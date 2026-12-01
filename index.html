@@ -200,7 +200,7 @@
       TVA is a Lean 4 library for proving Triton kernels correct. AI agents write the proofs; Lean checks them. On every covered launch, a proved kernel never faults, races or
       writes outside its outputs, and each output is within a stated bound of the exact result.
     </p>
-    <div class="byline">InfiniAI Lab, Carnegie Mellon University · November 2026</div>
+    <div class="byline">InfiniAI Lab, Carnegie Mellon University · November 2026, updated December 2026</div>
     <div class="head-links">
       <a class="btn primary" href="https://github.com/Infini-AI-Lab/TVA" target="_blank" rel="noopener">Code on GitHub ↗</a>
     </div>
@@ -331,9 +331,9 @@ exclusions; and the measured device facts. Lean checks the rest, including every
     <text x="484" y="48" text-anchor="middle" font-weight="600">Agent in a sandbox</text>
     <text x="484" y="74" text-anchor="middle" fill="#4a3f55">claim, library, docs,</text>
     <text x="484" y="92" text-anchor="middle" fill="#4a3f55">one worked example</text>
-    <text x="484" y="122" text-anchor="middle" fill="#4a3f55">writes Proof.lean:</text>
-    <text x="484" y="142" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12">theorem main :</text>
-    <text x="484" y="158" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12">claim.Holds</text>
+    <text x="484" y="122" text-anchor="middle" fill="#4a3f55">proves or refutes:</text>
+    <text x="484" y="142" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12">main : claim.Holds</text>
+    <text x="484" y="158" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12">refute : ¬ claim.Holds</text>
     <text x="484" y="188" text-anchor="middle" fill="#7a6f88" font-size="12">no other proof visible</text>
 
     <rect x="608" y="40" width="146" height="150" rx="12" fill="#fdf7fb" stroke="#ebe2ee"/>
@@ -351,50 +351,51 @@ exclusions; and the measured device facts. Lean checks the rest, including every
     <text x="681" y="232" text-anchor="middle" font-weight="600" fill="#b76cd9">reward 1 or 0</text>
   </g>
 </svg>
-<figcaption>The claim is fixed in advance; the agent writes only the proof.</figcaption>
+<figcaption>The claim is fixed in advance; the agent writes only the proof, of the claim or of its negation.</figcaption>
 </figure>
 
 <p>
 The agent gets one claim as a <a href="https://github.com/harbor-framework/harbor" target="_blank" rel="noopener">Harbor</a>
-task, plus the library, docs and a worked example, and proves
-<code>theorem main : claim.Holds</code>. A separate grader checks that:
+task, plus the library, docs and a worked example. It settles the claim either way: it proves
+<code>theorem main : claim.Holds</code>, or, if the claim is false, <code>theorem refute : ¬ claim.Holds</code>.
+A separate grader checks that:
 </p>
 <ol>
   <li>the claim file matches its pinned hash;</li>
   <li>the proof has no <code>sorry</code>, <code>axiom</code>, <code>native_decide</code>, meta code
       or other escape hatch;</li>
   <li>everything builds from scratch;</li>
-  <li><code>main</code> has type <code>claim.Holds</code> and uses only the standard axioms;</li>
+  <li>exactly one of <code>main : claim.Holds</code> and <code>refute : ¬ claim.Holds</code> is proved, using only the standard axioms;</li>
   <li>Lean's kernel re-checks every declaration.</li>
 </ol>
 <p>
 The reward is 1 or 0. Agents never see reference proofs: a task holds only the claim's files, and the container can reach only the model endpoint.
 </p>
 
-<h2>Results: agents proved all 41 claims</h2>
+<h2>Results: agents proved all 60 claims</h2>
 
 <p>
-We wrote fixed claims for 41 kernels: 14 Triton tutorial and library kernels (fp16, fp8 and
-mxfp8 GEMMs, stream-K, FlashAttention forward and backward, paged attention, …) and 27 production
-kernels from SGLang (12), vLLM (7) and flash-linear-attention (8): paged and varlen
-attention, fused MoE, LoRA, int8 GEMM, rejection sampling, and Mamba-2 and gated DeltaNet
-recurrences.
+We wrote fixed claims for 60 kernels: 14 Triton tutorial and library kernels (fp16, fp8 and
+mxfp8 GEMMs, stream-K, FlashAttention forward and backward, paged attention, …) and 46 production
+kernels from SGLang (17), vLLM (14) and flash-linear-attention (15): paged and varlen
+attention, fused MoE, LoRA, int8 GEMM, rejection sampling, speculative-decoding bookkeeping,
+norms, activations, cumulative sums, and Mamba-2 and gated DeltaNet recurrences.
 </p>
 <p>
-Claude Sonnet 5.5 agents proved 40 of them; the 41st is the vector-addition example. Every proof
+Claude Sonnet 5.5 and Opus 5.5 agents proved 59 of them; the 60th is the vector-addition example. Every proof
 passes the grader in a fresh container.
 </p>
 
 <div class="stats">
-  <div class="stat"><div class="n">41 / 41</div><div class="l">claims proved</div></div>
-  <div class="stat"><div class="n">27</div><div class="l">production kernels from SGLang, vLLM and flash-linear-attention</div></div>
-  <div class="stat"><div class="n">170k</div><div class="l">lines of agent-written Lean</div></div>
+  <div class="stat"><div class="n">60 / 60</div><div class="l">claims proved</div></div>
+  <div class="stat"><div class="n">46</div><div class="l">production kernels from SGLang, vLLM and flash-linear-attention</div></div>
+  <div class="stat"><div class="n">200k</div><div class="l">lines of agent-written Lean</div></div>
   <div class="stat"><div class="n">0</div><div class="l">claims found false</div></div>
 </div>
 
 <figure>
 <div class="bars" id="bars"></div>
-<figcaption>Lines of Lean per proof: 210 (vector addition) to 9,900 (fla LayerNorm); median 3,400.</figcaption>
+<figcaption>Lines of Lean per proof: 210 (vector addition) to 9,900 (fla LayerNorm); median 3,000.</figcaption>
 </figure>
 
 <p>
@@ -402,6 +403,77 @@ Proof size tracks reasoning, not code length. GEMMs need <code>tl.dot</code> err
 an online-softmax invariant, linear attention a state invariant across chunks. SGLang's extend
 attention took 49 modules.
 </p>
+
+<h2>False claims: agents refute them</h2>
+
+<p>
+A benchmark of true claims rewards only persistence. So we also wrote 15 false claims. Each is one of
+the fixed claims with a single change, in the same style, so a prover cannot tell it apart: a
+dropped or weakened condition, or a stronger <code>Post</code>. In <code>kv_cache_write</code>, for example, the
+dropped condition kept <code>num_heads × head_size</code> below 2<sup>31</sup>. Without it, the kernel's int32 tile
+offsets wrap, go negative, and a load leaves the input. A refutation is a Lean proof of
+<code>¬ claim.Holds</code>, usually built on one concrete launch that breaks the claim. The grader
+checks it like a proof. Every false claim has a reference refutation that passes it.
+</p>
+
+<h2>A small model on the benchmark</h2>
+
+<p>
+We ran Claude Haiku 5.5 on all 74 claims (59 true claims, without the worked example, and the 15
+false ones), one 6-hour attempt per claim, in Claude Code. It does not know which claims are false.
+We tried two harnesses; the second caps the context at 256k tokens, so long sessions are
+summarized sooner and each request carries less context.
+</p>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th></th><th>First harness</th><th>256k-context harness</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>True claims proved</td><td>53 / 59</td><td class="tva">53 / 59</td></tr>
+    <tr><td>False claims refuted</td><td>15 / 15</td><td class="tva">15 / 15</td></tr>
+    <tr><td>Wrong verdicts</td><td>0</td><td class="tva">0</td></tr>
+    <tr><td>Cost at API prices, all 74 claims</td><td>$530</td><td class="tva">$395 (74%)</td></tr>
+    <tr><td>Median context per request</td><td>189k tokens</td><td class="tva">99k tokens</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>
+Wrong verdicts cannot happen: the grader accepts only checked proofs. A second attempt on the six
+failures proved two more, 55 of 59. Three claims Haiku never proved in four runs: SGLang's extend
+and varlen prefill attention, and fla's gated DeltaNet state recurrence. Their reference proofs run
+6,400 to 9,400 lines.
+</p>
+
+<h2>Bugs we reported</h2>
+
+<p>
+We also checked production Triton kernels the TVA way, without full proofs: agents wrote down the
+conditions each kernel needs, then tried to break each condition on a GPU. We reported nine
+findings to vLLM and SGLang as issues, each with a reproducer and a suggested fix. Two turned out not
+to be bugs, and we closed them. Of the seven others, one is fixed and six have fix pull
+requests from other contributors.
+</p>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Issue</th><th>Kernel and bug</th><th>Status (1 December 2026)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70420" target="_blank" rel="noopener">#70420</a></td><td>TRITON_MLA returns its decode log-sum-exp in bf16, so the decode-context-parallel combine loses precision (up to 2.5% output error)</td><td class="tva">fixed: <a href="https://github.com/vllm-project/vllm/pull/70435" target="_blank" rel="noopener">#70435</a> merged</td></tr>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70415" target="_blank" rel="noopener">#70415</a></td><td>Model Runner V2 logit bias: a missing barrier can set an allowed token to −∞</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70462" target="_blank" rel="noopener">#70462</a> open</td></tr>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70417" target="_blank" rel="noopener">#70417</a></td><td>multi-module MTP draft-input shift kernels race between warps</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70439" target="_blank" rel="noopener">#70439</a> open; reproduced on an H200</td></tr>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70419" target="_blank" rel="noopener">#70419</a></td><td>the INT4 KV cache path of Triton unified attention ignores chunked-local and sliding-window masks</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70460" target="_blank" rel="noopener">#70460</a> open</td></tr>
+    <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53615" target="_blank" rel="noopener">#53615</a></td><td>Jet-Nemotron with unified memory never writes back its linear-attention state</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53630" target="_blank" rel="noopener">#53630</a> open</td></tr>
+    <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53616" target="_blank" rel="noopener">#53616</a></td><td>MiniMax lightning-attention prefill applies one decay step too few to the carried state</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53641" target="_blank" rel="noopener">#53641</a> open</td></tr>
+    <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53618" target="_blank" rel="noopener">#53618</a></td><td>TRT-LLM dense LoRA returns NaN for adapters below the maximum rank</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53644" target="_blank" rel="noopener">#53644</a> open</td></tr>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70418" target="_blank" rel="noopener">#70418</a>, SGLang <a href="https://github.com/sgl-project/sglang/issues/53617" target="_blank" rel="noopener">#53617</a></td><td>bf16 rounding helpers and NaN</td><td>closed by us: not a bug</td></tr>
+  </tbody>
+</table>
+</div>
 
 <h2>How TVA compares</h2>
 
@@ -449,7 +521,8 @@ TVA trades PTX-level depth for coverage: it trusts the Triton compiler and handl
 
 <h2>What's next</h2>
 <p>
-The 41 claims form a benchmark: fixed specifications, a binary machine-checked score. Next: agents that answer a buggy kernel with a launch that breaks it. Code:
+The 60 true and 15 false claims form a benchmark: fixed specifications, a binary machine-checked score, and
+no way to win by guessing. Next: false claims taken from real bugs, and smaller models that close the hardest proofs. Code:
 <a href="https://github.com/Infini-AI-Lab/TVA" target="_blank" rel="noopener">github.com/Infini-AI-Lab/TVA</a>.
 </p>
 
@@ -481,20 +554,29 @@ document.getElementById('year').textContent = new Date().getFullYear();
 const PROOFS = [
   ["Triton tutorials and library kernels", [
     ["vec_add_f32", 210], ["seeded_dropout_f32", 777], ["attn_bwd_pre_f16", 1252], ["softmax_f32", 2894],
-    ["persistent_matmul_f16", 3064], ["matmul_f16", 3192], ["matmul_e5m2", 3241], ["tma_persistent_matmul_f16", 3271],
-    ["attn_bwd_f16", 3403], ["layer_norm_fwd_f16", 3444], ["paged_attention_f16", 3986],
-    ["block_scaled_matmul_mxfp8", 4458], ["attn_fwd_f16", 6103], ["streamk_matmul_f16", 6740]]],
+    ["persistent_matmul_f16", 3064], ["matmul_f16", 3192], ["matmul_e5m2", 3241],
+    ["tma_persistent_matmul_f16", 3271], ["attn_bwd_f16", 3403], ["layer_norm_fwd_f16", 3444],
+    ["paged_attention_f16", 3986], ["block_scaled_matmul_mxfp8", 4458], ["attn_fwd_f16", 6103],
+    ["streamk_matmul_f16", 6740]]],
   ["SGLang", [
-    ["vocab_embedding_bf16", 1031], ["kv_indices_i32", 1136], ["route_histogram_i32", 2100], ["moe_sum_reduce_bf16", 2542],
-    ["ssd_state_passing_f32", 3180], ["ssd_bmm_chunk_bf16", 3443], ["prefill_attn_varlen_bf16", 6434],
-    ["moe_router_bf16", 6593], ["gdn_gating_bf16", 6672], ["ssd_chunk_scan_bf16", 7046], ["ssd_chunk_state_bf16", 7340],
-    ["extend_attn_bf16", 9388]]],
+    ["ep_src2dst_i32", 428], ["compute_position_i64", 698], ["token_bitmask_f32", 909],
+    ["write_req_to_token_pool_i32", 962], ["vocab_embedding_bf16", 1031], ["kv_indices_i32", 1136],
+    ["num_kv_splits_i32", 1659], ["route_histogram_i32", 2100], ["moe_sum_reduce_bf16", 2542],
+    ["ssd_state_passing_f32", 3180], ["ssd_bmm_chunk_bf16", 3444], ["prefill_attn_varlen_bf16", 6434],
+    ["moe_router_bf16", 6593], ["gdn_gating_bf16", 6672], ["ssd_chunk_scan_bf16", 7047],
+    ["ssd_chunk_state_bf16", 7340], ["extend_attn_bf16", 9388]]],
   ["vLLM", [
-    ["count_expert_tokens_i32", 1322], ["rejection_greedy_i32", 1447], ["kv_cache_write_bf16", 2346],
-    ["fused_moe_bf16", 3015], ["scaled_mm_int8", 3727], ["lora_shrink_bf16", 4522], ["merge_attn_states_bf16", 5110]]],
+    ["rejection_expand_f32", 403], ["logprob_ranks_i64", 636], ["prepare_pos_seq_lens_i32", 860],
+    ["combine_draft_tokens_i32", 942], ["count_expert_tokens_i32", 1322], ["slot_mappings_i64", 1392],
+    ["rejection_greedy_i32", 1447], ["kv_cache_write_bf16", 2346], ["topk_log_softmax_f32", 2686],
+    ["fused_moe_bf16", 3015], ["scaled_mm_int8", 3727], ["gelu_and_mul_sparse_bf16", 4140],
+    ["lora_shrink_bf16", 4522], ["merge_attn_states_bf16", 5110]]],
   ["flash-linear-attention", [
-    ["chunk_cumsum_f32", 2854], ["recompute_wu_bf16", 3823], ["l2norm_fwd_bf16", 4248], ["chunk_bwd_dv_local_bf16", 4953],
-    ["chunk_fwd_o_bf16", 5262], ["rotary_varlen_bf16", 5925], ["chunk_delta_h_bf16", 8553], ["layer_norm_fwd_bf16", 9924]]],
+    ["logsigmoid_fwd_bf16", 983], ["swiglu_fwd_bf16", 1093], ["l2norm_bwd_bf16", 1794],
+    ["mean_pooling_fwd_bf16", 1905], ["chunk_global_cumsum_f32", 2037], ["logsumexp_fwd_f32", 2120],
+    ["chunk_cumsum_f32", 2854], ["recompute_wu_bf16", 3823], ["layer_norm_gated_fwd_bf16", 4244],
+    ["l2norm_fwd_bf16", 4248], ["chunk_bwd_dv_local_bf16", 4953], ["chunk_fwd_o_bf16", 5262],
+    ["rotary_varlen_bf16", 5925], ["chunk_delta_h_bf16", 8553], ["layer_norm_fwd_bf16", 9924]]],
 ];
 const MAX = 10000;
 document.getElementById('bars').innerHTML = PROOFS.map(([grp, rows]) =>
