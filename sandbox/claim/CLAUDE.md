@@ -3,8 +3,10 @@
 **The task is in [/instruction.md](/instruction.md): read it first.** Before you stop, kill or clean anything,
 read [/process_safety.md](/process_safety.md): a broad `kill`/`pkill` can end your own session.
 
-The task: prove `theorem main : claim.Holds`, in the claim's namespace, in `/app/claim/Proof.lean` (lemmas may go
-in modules under `/app/claim/Proof/`). The claim is fixed; Lean checks the proof, and nobody else reads it.
+The task: settle the claim in `/app/claim/Proof.lean` (lemmas may go in modules under `/app/claim/Proof/`), in
+the claim's namespace, with `theorem main : claim.Holds` or, if the claim is false, `theorem refute : ¬
+claim.Holds` (a counterexample proved in Lean; /instruction.md shows how). The claim is fixed; Lean checks the
+proof, and nobody else reads it: a verdict without a checked proof scores 0.
 
 ## Paths
 
@@ -12,6 +14,7 @@ in modules under `/app/claim/Proof/`). The claim is fixed; Lean checks the proof
 |---|---|
 | `/app/claim/` | the fixed claim (`Claim.lean`, `claim.json`, `README.md`, `SETUP.md`, `source/`: never change them) and your proof (`Proof.lean`, `Proof/`) |
 | `/app/examples/vec_add_f32/` | a worked example: another fixed claim with its complete proof (`Proof.lean`). Read it; it is not built here (its modules have the same names as yours) |
+| `/app/examples/vec_add_f32_short_x/` | a worked refutation: a false claim (the example's, with the condition on `x`'s length left out) and its `theorem refute : ¬ claim.Holds` (`Proof.lean`); not built here either |
 | `/app/lean/` | the TVA library with Mathlib, built: `TVA/Claim.lean` (what `claim.Holds` means), the `tl.*` semantics (`TVA/Triton`, `TVA/Launch`), and the proof kit `TVA/Proof` |
 | `/app/docs/` | TVA's docs: `INDEX.md` (where each lemma is: start there; `index/NAMES.tsv` lists every declaration, one per line, for `grep`), `PROVING.md` (how proofs go, which kit module to use), `SEMANTICS.md`, `LIBRARY.md` (a map of the library), `DESIGN.md` |
 | `/tmp/` | your scratch files |
@@ -81,6 +84,6 @@ the time used and left. The harness reminds you as the end nears. Use the time o
 ## Stopping
 
 The harness does not let you end the session while `/usr/local/bin/tva-check check /app/claim` fails: it runs the
-check when you try, and shows you what fails. It lets you stop while a subagent is still running (its report
+check when you try, and shows you what fails (a checked `refute` passes it too). It lets you stop while a subagent is still running (its report
 starts a new turn), and after eight tries in a row with the proof files unchanged (the task then fails). When the
 check passes, you are done.

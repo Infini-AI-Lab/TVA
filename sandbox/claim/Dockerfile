@@ -1,6 +1,7 @@
 # tva3-claim:<tag>: the image every claim task starts from (claim/build.sh). Its /app:
 #   /app/claim/                 the task's claim (each task's image adds it) and the prover's proof
 #   /app/examples/vec_add_f32/  a fixed claim with its complete proof (Proof.lean), checked at build
+#   /app/examples/vec_add_f32_short_x/  a false claim with its refutation (Proof.lean: `refute`), checked at build
 #   /app/lean/                  the TVA library with Mathlib, built; its lakefile adds the claim's library
 #                               (ClaimTask: /app/claim's Claim and Proof)
 #   /app/docs/                  TVA's docs
@@ -22,6 +23,7 @@ COPY CLAUDE.md /app/CLAUDE.md
 COPY process_safety.md /process_safety.md
 COPY docs/ /app/docs/
 COPY example/ /app/examples/vec_add_f32/
+COPY example-refute/ /app/examples/vec_add_f32_short_x/
 WORKDIR /app/lean
 # The claim's library; every `lake` waits its turn (/usr/local/bin/lake); the library is built (no rebuild after
 # the lakefile change); the example's proof passes the check; then its build is removed, so a task's claim (the same
@@ -30,10 +32,12 @@ RUN printf '\n# the claim (/app/claim): the fixed Claim.lean and the proof, Proo
     && chmod 755 /usr/local/bin/tva-check /usr/local/bin/lake && chmod -R a+rX,go-w /usr/local/lib/tva \
     && touch /tmp/tva-lake.turn /tmp/tva-lake.lock && chmod 666 /tmp/tva-lake.turn /tmp/tva-lake.lock \
     && timeout 600 lake build TVA \
-    && cp -a /app/examples/vec_add_f32 /app/claim && tva-check prepare && tva-check check /app/claim \
-    && rm -rf /app/claim /app/lean/.lake/build/lib/lean/Claim.* /app/lean/.lake/build/lib/lean/Proof.* \
-       /app/lean/.lake/build/lib/lean/Proof /app/lean/.lake/build/ir/Claim.* /app/lean/.lake/build/ir/Proof.* \
-       /app/lean/.lake/build/ir/Proof /tmp/.tva-check-*
+    && for ex in vec_add_f32 vec_add_f32_short_x; do \
+         cp -a /app/examples/$ex /app/claim && tva-check prepare && tva-check check /app/claim \
+         && rm -rf /app/claim /app/lean/.lake/build/lib/lean/Claim.* /app/lean/.lake/build/lib/lean/Proof.* \
+            /app/lean/.lake/build/lib/lean/Proof /app/lean/.lake/build/ir/Claim.* /app/lean/.lake/build/ir/Proof.* \
+            /app/lean/.lake/build/ir/Proof /tmp/.tva-check-* || exit 1; \
+       done
 # The prover runs as `prover` (task.toml's [agent] user). Everything here is root's and read-only to it, except
 # where its builds and its proof go: /tmp, and the build folders of /app/lean (sticky, so a build adds the claim's
 # and the proof's outputs but never replaces or removes root's). Each task's image opens /app/claim the same way.

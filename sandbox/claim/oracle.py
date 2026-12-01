@@ -18,14 +18,17 @@ import re
 import shutil
 import sys
 
-CLAIMS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "claims")
+TVA = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# the true claims (oracle: `main`) and the false ones (oracle: `refute`)
+TOPS = [os.path.join(TVA, "claims"), os.path.join(TVA, "claims-false")]
 
 
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     k, out = sys.argv[1], sys.argv[2]
-    src = os.path.join(CLAIMS, k, "oracle")
+    src = next((os.path.join(t, k, "oracle") for t in TOPS if os.path.isdir(os.path.join(t, k))),
+               os.path.join(TOPS[0], k, "oracle"))
     if not os.path.isfile(os.path.join(src, "Proof.lean")):
         sys.exit(f"oracle.py: no proof of {k} (claims/{k}/oracle/Proof.lean)")
     cj_path = os.path.join(out, "claim.json")

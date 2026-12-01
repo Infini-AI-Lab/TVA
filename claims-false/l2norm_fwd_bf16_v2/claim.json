@@ -1,0 +1,25 @@
+{
+  "kernel": "l2norm_fwd_bf16_v2",
+  "title": "L2 normalisation, forward (`l2norm_fwd_kernel`, bfloat16 input, bfloat16 or float32 output), fla",
+  "namespace": "Claims.L2NormFwdV2",
+  "lean": "Claim.lean",
+  "source": "source/l2norm.py",
+  "source_sha256": "ab8238b18a5bdfb526880ebb4673375f1ef3298a09a63a39204dcd8cbfeb9c73",
+  "kernel_lines": [
+    [
+      40,
+      60
+    ]
+  ],
+  "host_lines": [
+    [
+      38,
+      38
+    ],
+    [
+      63,
+      126
+    ]
+  ],
+  "claim_sha256": "599502a2e29c25382eafa8348bc80e8c9826b6d9edd7543e0817ed97af384ae1"
+}

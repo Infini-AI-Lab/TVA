@@ -35,6 +35,8 @@ if ! python3 -I "$here/oracle.py" vec_add_f32 "$ctx/example"; then
   echo "the worked example's proof is not available (oracle.py failed): the claim image needs it" >&2
   exit 1
 fi
+# the worked refutation: a false claim (vec_add_f32 without the condition on x's length) with its refutation
+cp -a "$here/examples/vec_add_f32_short_x" "$ctx/example-refute"
 sub="$(cd "$ctx" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-8)"
 tag="tva3-claim:${base#tva3-base:}-$sub"
 DOCKER_BUILDKIT=1 docker build --build-arg "BASE=$base" -t "$tag" "$ctx" >&2

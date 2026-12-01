@@ -1,0 +1,25 @@
+{
+  "kernel": "prepare_pos_seq_lens_i32_v2",
+  "title": "Positions and sequence lengths of a batch, with the unused sequence lengths zeroed by an extra program (`_prepare_pos_seq_lens_kernel`, int32/int64), vLLM",
+  "namespace": "Claims.PreparePosSeqLensV2",
+  "lean": "Claim.lean",
+  "source": "source/prepare_pos_seq_lens.py",
+  "source_sha256": "e2921f682374f90911fdd84cdb19fdad1e6db56ea11e087f1f9810f71605f365",
+  "kernel_lines": [
+    [
+      50,
+      87
+    ]
+  ],
+  "host_lines": [
+    [
+      48,
+      48
+    ],
+    [
+      90,
+      165
+    ]
+  ],
+  "claim_sha256": "f8509d0ebbe756303b94591564ec712b857426c1cce1f136e2a02876d932ad81"
+}

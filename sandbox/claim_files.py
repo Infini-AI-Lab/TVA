@@ -44,7 +44,9 @@ def copy_claim(src, dst):
         shutil.copy(os.path.join(src, f), os.path.join(dst, f))
     shutil.copytree(os.path.join(src, SOURCE), os.path.join(dst, SOURCE),
                     ignore=shutil.ignore_patterns("__pycache__", "*.lean", "oracle", "Proof*"))
-    proofs = oracle_hashes(os.path.dirname(os.path.abspath(src)))
+    top = os.path.dirname(os.path.dirname(os.path.abspath(src)))  # TVA: the oracles of claims/ and claims-false/
+    proofs = set().union(*(oracle_hashes(os.path.join(top, t)) for t in ("claims", "claims-false")
+                           if os.path.isdir(os.path.join(top, t)))) or oracle_hashes(os.path.dirname(os.path.abspath(src)))
     for root, _, files in os.walk(dst):
         for f in files:
             rel = os.path.relpath(os.path.join(root, f), dst)

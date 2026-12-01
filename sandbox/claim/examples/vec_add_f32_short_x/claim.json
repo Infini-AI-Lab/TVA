@@ -1,0 +1,7 @@
+{
+  "kernel": "vec_add_f32_short_x",
+  "title": "A false claim, refuted: vector addition (Triton tutorial 01) with the condition on `x`'s length left out",
+  "namespace": "Claims.VecAddShortX",
+  "lean": "Claim.lean",
+  "claim_sha256": "e811b293a86842a9dc4e6a46e222d43b503bb5ddcacc898606d36e9c5ce5aa09"
+}

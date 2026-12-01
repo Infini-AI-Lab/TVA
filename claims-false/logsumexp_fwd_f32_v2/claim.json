@@ -1,0 +1,29 @@
+{
+  "kernel": "logsumexp_fwd_f32_v2",
+  "title": "Block-wise log-sum-exp of rows, forward (`logsumexp_fwd_kernel`, float32, without softcapping), fla",
+  "namespace": "Claims.LogsumexpFwdV2",
+  "lean": "Claim.lean",
+  "source": "source/ops.py",
+  "source_sha256": "93fa96a0c5c6aacb4183c58f114f9ca873dec53d3c9256ecf059067c04b02daf",
+  "kernel_lines": [
+    [
+      55,
+      60
+    ],
+    [
+      67,
+      91
+    ]
+  ],
+  "host_lines": [
+    [
+      50,
+      51
+    ],
+    [
+      94,
+      108
+    ]
+  ],
+  "claim_sha256": "d1ef6aac4d02523813ed5d5c9178456ff845db1e5c138b057d4f9ea4a03812a0"
+}

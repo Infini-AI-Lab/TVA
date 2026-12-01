@@ -1,8 +1,12 @@
 # TVA sandbox: an agent proves a fixed claim, in a container
 
-A claim task gives an agent one of TVA's fixed claims (`claims/<kernel>/`) and asks for a Lean proof of
-`theorem main : claim.Holds`. A machine check grades the proof (`tva-check`): reward 1 when it passes, 0
-otherwise. The task runs in the Harbor framework: the agent (Claude Code) works in one container, and a
+A claim task gives an agent one of TVA's fixed claims (`claims/<kernel>/`) and asks it to settle the claim with
+a Lean proof, one way or the other: `theorem main : claim.Holds` (the verdict `proved`) or `theorem refute : ¬
+claim.Holds` (the verdict `refuted`: a counterexample made formal, on a platform with the device facts such as
+`Device.refPlatform`). A machine check grades the answer (`tva-check`): reward 1 when either verdict passes, 0
+otherwise; an unproved opinion that the claim is false scores 0. Lean and the library being consistent, at most
+one verdict can pass for a claim, so a refutation never pays on a true claim (every claim in `claims/` has an
+oracle proof of `main`), and on a false one it is the counterexample. The task runs in the Harbor framework: the agent (Claude Code) works in one container, and a
 verifier checks the proof in another.
 
 ## Layout
@@ -45,7 +49,8 @@ verifier checks the proof in another.
    `synthInstance.maxHeartbeats`; imports only `TVA`, `Mathlib`, `Claim`, `Proof` (matched on the whole text,
    comments included);
 3. `lake build Claim Proof` succeeds;
-4. `theorem tva_check : TVA.Claim.Holds <ns>.claim := <ns>.main` elaborates and `#print axioms` shows only
+4. exactly one of `<ns>.main` and `<ns>.refute` exists, and `theorem tva_check : TVA.Claim.Holds <ns>.claim :=
+   <ns>.main` (or `… : ¬ TVA.Claim.Holds <ns>.claim := <ns>.refute`) elaborates and `#print axioms` shows only
    `propext`, `Classical.choice`, `Quot.sound`;
 5. Lean's kernel re-checks every declaration of `Claim` and of each proof module (`Proof` and the `Proof/`
    modules it imports) from the compiled files, one module at a time (`claim/replay.lean`: leanchecker's
@@ -137,8 +142,8 @@ than with the agent's last turn, and logs each run's exit in `/logs/agent/cc-run
 ## Results
 
 In Harbor's job folder (`runs/<task>/jobs/<job>/<trial>/`):
-- `verifier/reward.json`: `{"reward": 1}` or `0`; `verifier/details.json`: each of the five checks, PASS or FAIL,
-  with its detail;
+- `verifier/reward.json`: `{"reward": 1}` or `0`; `verifier/details.json`: the verdict (`proved`, `refuted`, or
+  `null` when nothing passed) and each of the five checks, PASS or FAIL, with its detail;
 - `agent/claude-code.txt`: the agent's transcript (stream JSON), `agent/cc-runs.txt`: each run's exit;
 - `artifacts/app/claim/`: the graded proof (`Proof.lean`, `Proof/`).
 

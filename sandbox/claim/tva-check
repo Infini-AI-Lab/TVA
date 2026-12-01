@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one tool of a claim task, at /usr/local/bin/tva-check in the claim image.
 
-  tva-check check /app/claim [--json OUT]   is the claim proved? (exit 0 when it is)
+  tva-check check /app/claim [--json OUT]   is the claim settled, proved or refuted? (exit 0 when it is)
   tva-check grade /app/claim                the grader's procedure, here: the proof's build outputs deleted, a
                                             fresh build, the check within the grader's time limit; prints the reward
   tva-check verify                          the verifier: check, then /logs/verifier/reward.json (1 or 0) and
@@ -12,14 +12,27 @@
                                             the prover's Claude Code hooks (/app/.claude/settings.json)
 
 The workspace is /app/claim: `Claim.lean` and `claim.json` (the fixed claim; `claim_sha256` is Claim.lean's
-sha256, `namespace` the claim's namespace) and the prover's proof, `Proof.lean` and `Proof/**.lean`, which must
-hold `theorem <namespace>.main : <namespace>.claim.Holds`. The check is a machine check, nothing else:
+sha256, `namespace` the claim's namespace) and the prover's answer, `Proof.lean` and `Proof/**.lean`.
+
+The contract: the prover settles the claim, one way or the other, with a proof Lean checks. The answer holds
+exactly one of
+
+  theorem <namespace>.main   : <namespace>.claim.Holds      the verdict `proved`: the claim holds
+  theorem <namespace>.refute : ¬ <namespace>.claim.Holds    the verdict `refuted`: the claim is false as stated
+
+and either verdict, checked, settles the task (reward 1). A refutation is a counterexample made formal: a
+platform satisfying `Device` (`TVA.Device.refPlatform`, by `Device.ref_ok`), a covered instance and initial
+memory, and a proof that the launch is not `Correct` there. An opinion that the claim is false, however argued,
+settles nothing: only the Lean proof counts, as for `main`. Since Lean and the library are consistent, at most
+one verdict can ever be checked for a claim. The check is a machine check, nothing else:
 
   1. `Claim.lean` is the claim (its sha256);
   2. the proof files pass the hygiene list below and import only `TVA`, `Mathlib`, `Claim` and `Proof` modules;
   3. `lake build Claim Proof` succeeds;
-  4. `theorem tva_check : TVA.Claim.Holds <namespace>.claim := <namespace>.main` elaborates, and
-     `#print axioms tva_check` shows only `propext`, `Classical.choice` and `Quot.sound`;
+  4. exactly one of `<namespace>.main` and `<namespace>.refute` exists, and `theorem tva_check :
+     TVA.Claim.Holds <namespace>.claim := <namespace>.main` (or `theorem tva_check : ¬ TVA.Claim.Holds
+     <namespace>.claim := <namespace>.refute`) elaborates, and `#print axioms tva_check` shows only `propext`,
+     `Classical.choice` and `Quot.sound`;
   5. Lean's kernel re-checks every declaration of `Claim`, then of `Proof` and each `Proof/` module, from the
      compiled files, one module at a time (/usr/local/lib/tva/replay.lean, leanchecker's replay).
 """
@@ -229,11 +242,17 @@ def check(out_json=None):
         print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}", flush=True)
         return ok
 
+    verdict = [None]
+
     def done():
-        ok = bool(checks) and all(c["ok"] for c in checks)
-        print(f"PASS: {ns}.claim.Holds is proved" if ok else f"FAIL: {ns}.claim.Holds is not proved yet", flush=True)
+        ok = bool(checks) and all(c["ok"] for c in checks) and verdict[0] is not None
+        print((f"PASS: {ns}.claim.Holds is proved" if verdict[0] == "proved" else
+               f"PASS: {ns}.claim is refuted: ¬ {ns}.claim.Holds is proved") if ok else
+              f"FAIL: {ns}.claim is not settled yet (neither {ns}.claim.Holds nor its negation is proved)",
+              flush=True)
         if out_json:
-            json.dump({"pass": ok, "checks": checks}, open(out_json, "w"), indent=2)
+            json.dump({"pass": ok, "verdict": verdict[0] if ok else None, "checks": checks}, open(out_json, "w"),
+                      indent=2)
         return ok
 
     good = sha(claim_file(cj)) == cj["claim_sha256"]
@@ -255,18 +274,39 @@ def check(out_json=None):
     errs = [l for l in log.splitlines() if "error" in l.lower()][:8]
     if not add("build", rc == 0, "lake build Claim Proof succeeds" if rc == 0 else " | ".join(errs) or log[-600:]):
         return done()
+    # which verdict the answer gives: is each of `main` and `refute` a constant of the claim's namespace? Line 4 of
+    # the probe checks `main`, line 5 `refute`; an unknown name is an error on its line.
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "TvaVerdict.lean")
+        open(f, "w").write(f"import Claim\nimport Proof\n\n#check (@{ns}.main)\n#check (@{ns}.refute)\n")
+        rc, log = run([LAKE, "env", "lean", f], 1800)
+    errs = {int(n) for n in re.findall(r"TvaVerdict\.lean:(\d+):\d+: error", log)}
+    m = bool(re.search(r"(?m)^" + re.escape(f"{ns}.") + r"(main|refute)\b", log)) or errs >= {4, 5}
+    has = {"main": 4 not in errs, "refute": 5 not in errs}
+    if not m:
+        add("statement", False, f"could not list the answer's theorems: {log.strip()[:600]}")
+        return done()
+    if has["main"] == has["refute"]:
+        add("statement", False, (f"both `{ns}.main` and `{ns}.refute` exist: give one verdict (remove the other)"
+                                 if has["main"] else
+                                 f"neither `theorem main : claim.Holds` nor `theorem refute : ¬ claim.Holds` is in "
+                                 f"namespace {ns}: the answer states one of them"))
+        return done()
+    name, stmt = ("main", statement) if has["main"] else ("refute", f"¬ {statement}")
     with tempfile.TemporaryDirectory() as d:
         f = os.path.join(d, "TvaCheck.lean")
-        open(f, "w").write(f"import Claim\nimport Proof\n\ntheorem tva_check : {statement} := {ns}.main\n\n"
+        open(f, "w").write(f"import Claim\nimport Proof\n\ntheorem tva_check : {stmt} := {ns}.{name}\n\n"
                            f"#print axioms tva_check\n")
         rc, log = run([LAKE, "env", "lean", f], 1800)
     m = re.search(r"depends on axioms: \[([^\]]*)\]", log)
     axioms = {a.strip() for a in m.group(1).split(",") if a.strip()} if m else set()
     ok = rc == 0 and "error" not in log.lower() and \
         ("does not depend on any axioms" in log or (m is not None and axioms <= STD_AXIOMS))
-    add("statement", ok, f"{ns}.main : {ns}.claim.Holds, axioms {sorted(axioms)}" if ok else
-        f"`theorem main : claim.Holds` in namespace {ns} is missing, has another type (it must be `{statement}`: "
-        f"`TVA.Claim.Holds` of the claim), or uses axioms other than {sorted(STD_AXIOMS)}: {log.strip()[:600]}")
+    add("statement", ok, f"{ns}.{name} : {stmt}, axioms {sorted(axioms)}" if ok else
+        f"`{ns}.{name}` has another type (it must be `{stmt}`) or uses axioms other than {sorted(STD_AXIOMS)}: "
+        f"{log.strip()[:600]}")
+    if ok:
+        verdict[0] = "proved" if name == "main" else "refuted"
     add("replay Claim", *replay(["Claim"]))
     add("replay Proof", *replay(proof_modules()))
     return done()
@@ -303,7 +343,7 @@ def verify():
             os.remove(os.path.join(out, f))
     ok = False
     try:
-        ok = check(os.path.join(out, "details.json"))
+        ok = check(os.path.join(out, "details.json"))  # details.json: the verdict (`proved` or `refuted`) and steps
     finally:  # a crash in the check leaves reward 0
         json.dump({"reward": 1 if ok else 0}, open(os.path.join(out, "reward.json"), "w"))
     print(json.dumps({"reward": 1 if ok else 0}))
@@ -357,6 +397,32 @@ def show_time():
 # ---- the prover's hooks ----
 
 STATE = "/tmp/.tva-check-stop.json"
+# The stop policy, from the environment (a harness's settings may set it): the defaults release the prover after
+# eight blocked stops in a row with the proof unchanged, at any time.
+STOP_RELEASE = int(os.environ.get("TVA_STOP_RELEASE", "8"))
+STOP_HOLD = float(os.environ.get("TVA_STOP_HOLD_FRAC", "0"))
+STOP_ALONE = os.environ.get("TVA_STOP_ALONE", "") == "1"
+STOP_PAUSE = float(os.environ.get("TVA_STOP_PAUSE_SEC", "0"))
+# A fresh session (TVA_STOP_FRESH > 0): after that many blocked stops in a row with the proof unchanged, while at
+# least TVA_FRESH_MIN_LEFT_SEC are left and fewer than TVA_FRESH_MAX fresh sessions have started, the stop is let
+# through with the marker FRESH written: the agent's wrapper (harness/cc_agent.py) then starts a new session on the
+# same files, without the old one's context (a session that has decided it cannot finish keeps deciding so).
+STOP_FRESH = int(os.environ.get("TVA_STOP_FRESH", "0"))
+FRESH_MIN_LEFT = float(os.environ.get("TVA_FRESH_MIN_LEFT_SEC", "900"))
+FRESH_MAX = int(os.environ.get("TVA_FRESH_MAX", "3"))
+# a session younger than this is held as before rather than replaced (a fresh session that gives up at once would
+# otherwise use up every fresh session within minutes)
+FRESH_MIN_AGE = float(os.environ.get("TVA_FRESH_MIN_AGE_SEC", "0"))
+# and only late: with at most this much time left (earlier, holding the same session keeps its context, which
+# a fresh session must rebuild from the files and the plan)
+FRESH_MAX_LEFT = float(os.environ.get("TVA_FRESH_MAX_LEFT_SEC", "inf"))
+SESSIONS = "/tmp/.tva-sessions.json"
+FRESH = "/tmp/.tva-fresh.json"
+FRESH_LOG = "/tmp/.tva-fresh-log.json"
+ALONE = ("Nobody reads your messages before the session ends: there is no one to give a go-ahead, choose an option "
+         "or answer a question, so never ask; decide and act. Ending the turn now changes nothing, and an unfinished "
+         "proof scores 0 like a wrong one, so use the time left: take the next unproved lemma in /tmp/plan.md (split "
+         "it if it is large, restate it if it is false: only Claim.lean is fixed) and work on it now.")
 PLAN = "/tmp/plan.md"
 CHECK_CMD = f"/usr/local/bin/tva-check check {WS}"
 BACKGROUND = ("Subagents run in the background here: this call returns at once, and the subagent's closing report "
@@ -397,10 +463,17 @@ def hook_pre_tool(inp):
 
 def hook_session_start(inp):
     c = clock(start=True)
+    try:
+        ss = json.load(open(SESSIONS))
+    except (OSError, ValueError):
+        ss = {}
+    ss.setdefault(inp.get("session_id") or "?", time.time())
+    json.dump(ss, open(SESSIONS, "w"))
     text = time_line(c) + (" Grading is all or nothing, and an unfinished proof scores 0: plan for the time you have. "
                            "`/usr/local/bin/tva-check time` shows what is left.")
-    # after a compaction (or a resume) the plan the prover keeps comes back in full: what is proved, what is next
-    if inp.get("source") in ("compact", "resume") and os.path.isfile(PLAN):
+    # after a compaction (or a resume) the plan the prover keeps comes back in full: what is proved, what is next;
+    # so does it at the start of a fresh session (harness/cc_agent.py), which continues an earlier session's work
+    if (inp.get("source") in ("compact", "resume") or os.path.isfile(FRESH_LOG)) and os.path.isfile(PLAN):
         plan = open(PLAN, errors="replace").read()
         if len(plan) > 12000:
             plan = plan[:12000] + "\n[... the rest of /tmp/plan.md is cut here: keep the plan short]"
@@ -458,13 +531,37 @@ def hook_stop(inp):
         sys.exit(0)
     n = st.get("blocked", 0) + 1 if st.get("key") == key else 1
     json.dump({"key": key, "passed": False, "blocked": n}, open(STATE, "w"))
-    if n > 8:
-        sys.exit(0)  # eight blocked stops in a row with the proof unchanged: let it stop
+    c = clock()
+    if STOP_FRESH and n >= STOP_FRESH and c:
+        left = c["start"] + c["limit"] - time.time()
+        try:
+            started = json.load(open(FRESH_LOG))
+        except (OSError, ValueError):
+            started = []
+        try:
+            born = json.load(open(SESSIONS)).get(inp.get("session_id") or "?", 0)
+        except (OSError, ValueError):
+            born = 0
+        if (FRESH_MIN_LEFT <= left <= FRESH_MAX_LEFT and len(started) < FRESH_MAX
+                and time.time() - born >= FRESH_MIN_AGE):
+            started.append({"t": time.time(), "left": left, "blocked": n})
+            json.dump(started, open(FRESH_LOG, "w"))
+            json.dump({"n": len(started), "left": left}, open(FRESH, "w"))
+            json.dump({"key": key, "passed": False, "blocked": 0}, open(STATE, "w"))
+            sys.exit(0)  # the wrapper starts the fresh session
+    # The release: after STOP_RELEASE blocked stops in a row with the proof unchanged (8), and only once STOP_HOLD
+    # of the time is used (0: at any time), the prover may stop (the task then fails).
+    held = c and time.time() - c["start"] < STOP_HOLD * c["limit"]
+    if n > STOP_RELEASE and not held:
+        sys.exit(0)
+    if n > STOP_RELEASE:
+        time.sleep(STOP_PAUSE)  # a prover that keeps stopping without changing the proof: slow the loop down
     fails = [l for l in r.stdout.splitlines() if l.startswith("[FAIL]")]
     out({"decision": "block", "reason": f"Do not stop: the task succeeds only when `{CHECK_CMD}` passes, and it "
          "fails:\n" + "\n".join(fails[:6]) + "\nKeep proving: the claim is fixed, so the way forward is a proof of "
-         "`claim.Holds` exactly as stated (split it into lemmas, delegate lemmas to subagents, build often). The "
-         "task is in /instruction.md." + (" " + time_line(clock()) if clock() else "")})
+         "`claim.Holds` exactly as stated (split it into lemmas, delegate lemmas to subagents, build often), or, if "
+         "you believe the claim is false, a Lean proof of `theorem refute : ¬ claim.Holds` at your counterexample "
+         "(an argument in words settles nothing). The task is in /instruction.md." + (" " + ALONE if STOP_ALONE else "") + (" " + time_line(c) if c else "")})
 
 
 def target(a, extra=()):

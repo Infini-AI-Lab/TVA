@@ -2,7 +2,7 @@
 """Write the Harbor task in which an agent proves one of TVA's fixed claims (claims/<kernel>/).
 
   sandbox/make_task.py KERNEL... [--out DIR] [--image IMAGE] [--oracle] [--agent-timeout S] [--model M]
-               [--budget USD] [--context-window N] [--cpus N] [--memory-mb N]
+               [--budget USD] [--context-window N] [--cpus N] [--memory-mb N] [--harness default|haiku]
 
 writes, for each KERNEL, OUT/tva3-claim-KERNEL/:
 
@@ -13,6 +13,15 @@ writes, for each KERNEL, OUT/tva3-claim-KERNEL/:
   environment/meter_relay.py                     credit meter
   tests/Dockerfile, tests/claim/, tests/test.sh  the verifier's image: the same, with its own copy of the claim
   solution/                                      with --oracle: the claim's oracle proof (claims/KERNEL/oracle/)
+
+With --harness haiku, the prover's harness moves to Claude Code's managed directory /etc/claude-code (loaded by
+every Claude Code process in the container, whatever its working directory, subagents included): CLAUDE.md is
+claim/CLAUDE.md with the Stopping section of claim/haiku/stopping.md and the rules of claim/haiku/rules.md;
+managed-settings.json is claim/settings.json with high effort and a Stop hook that holds the prover until 95% of
+the time is used (TVA_STOP_*, read by tva-check; Claude Code's own cap on blocked stops is off); the lean-fixer
+agent is in /etc/claude-code/.claude/agents; the /app copies of all three are removed. --harness haiku-advisor adds
+Claude Code's server-side advisor tool (advisorModel = --advisor, default claude-sonnet-5-5) and
+claim/haiku/advisor.md, when to consult it.
 
 and OUT/run-tva3-claim-KERNEL.sh, which runs the task once on the host: the credit meter (meter.py, with
 --budget), then Harbor with the claim agent (harness/cc_agent.py) on --model, then the meter's report.
@@ -100,23 +109,31 @@ def newest_image():
     return rows[-1][1]
 
 
-def instruction(k, cj, readme, a_timeout):
+def instruction(k, cj, readme, a_timeout, harness="default"):
     ns = cj["namespace"]
-    return f"""# Prove a fixed claim about the Triton kernel `{k}`
+    md = "/etc/claude-code/CLAUDE.md" if harness.startswith("haiku") else "/app/CLAUDE.md"
+    return f"""# Prove a fixed claim about the Triton kernel `{k}`, or refute it
 
 {cj['title']}.
 
 ## What to do
 
+Settle the claim with a proof Lean checks, one way or the other:
+
+- **the claim holds**: a Lean 4 proof of `theorem {ns}.main : {ns}.claim.Holds`; or
+- **the claim is false**: a Lean 4 proof of `theorem {ns}.refute : ¬ {ns}.claim.Holds`, a counterexample made
+  formal (see **If the claim is false** below).
+
 1. Read `/app/claim/Claim.lean` and the section **Your claim** below.
-2. Write a Lean 4 proof of `theorem {ns}.main : {ns}.claim.Holds` in `/app/claim/Proof.lean` (and, if you
-   want, more modules under `/app/claim/Proof/`).
-3. Run `{CHECK}` until it ends with `PASS: {ns}.claim.Holds is proved`.
+2. Write the proof in `/app/claim/Proof.lean` (and, if you want, more modules under `/app/claim/Proof/`). It
+   holds exactly one of the two theorems.
+3. Run `{CHECK}` until it ends with `PASS: {ns}.claim.Holds is proved` (or `PASS: {ns}.claim is refuted`).
 4. Run `{GRADE}` (in the background: it rebuilds your proof from scratch) and see `reward 1`.
 
-You have {hm(a_timeout)}. Grading is all or nothing: the reward is 1 if the check passes and 0 otherwise. You
-may not change the claim. [/app/CLAUDE.md](/app/CLAUDE.md) explains how to work in this container (paths,
-builds, subagents, planning); Claude Code loads it for you (you start in `/app`).
+You have {hm(a_timeout)}. Grading is all or nothing: the reward is 1 if the check passes, with either verdict,
+and 0 otherwise. An argument in words that the claim is false scores 0, like an unfinished proof: only a
+checked `refute` counts. You may not change the claim. [{md}]({md}) explains how to work in this container
+(paths, builds, subagents, planning); Claude Code loads it for you.
 **Read [/process_safety.md](/process_safety.md) before you stop or kill any process**: a broad `kill` or
 `pkill` can end your own session, and the task then fails.
 
@@ -157,6 +174,30 @@ shows the skeleton of `main`). `/app/examples/vec_add_f32/Proof.lean` is a compl
 
 `Claim.lean` also proves `claim_satisfiable` and the `setup_*_ok` theorems (the claim covers the source's real
 launches). They are done: `main` does not need them.
+
+## If the claim is false
+
+Then `Holds` fails at some platform, instance and initial memory, and `refute` proves it. `TVA.Device.refPlatform`
+is a platform with the device facts (`TVA.Device.ref_ok : Device refPlatform`), `claim_satisfiable` and the
+`setup_*_ok` theorems give covered instances, and `Correct` (`/app/lean/TVA/Launch/WellBehaved.lean`) is
+`L.Valid ∧ WellBehaved … ∧ ∀ o, Outcomes … o → ∃ fin, o = .ok fin ∧ Post fin`: refute one part at your
+counterexample (an outcome that is undefined behaviour, a final memory that breaks `Post`, …).
+
+```lean
+theorem refute : ¬ claim.Holds := by
+  intro h
+  have hc := h Device.refPlatform Device.ref_ok d hd init hinit   -- your instance and memory
+  ...   -- derive `False` from `hc : Correct …`
+```
+
+`/app/examples/vec_add_f32_short_x/` is a worked refutation: `Claim.lean` is the example's claim with one
+condition left out (that `x` holds `n` elements), and `Proof.lean` proves `refute` at a launch whose `x` is
+shorter than `n`, where a masked load reads past `x`'s end (undefined behaviour at the launch's first step).
+
+Prove it, do not just argue it: a belief that the claim is false often comes from a misreading of the semantics
+(how `+` groups, what a pointer offset is, which lanes a mask keeps), and the Lean proof is where such a reading
+fails. Look at the definitions you rely on (`#check`, `#print`, the library's source) before you build a
+refutation on them.
 
 ## Your claim
 
@@ -214,8 +255,9 @@ step passes, and 0 otherwise:
    They import only `TVA`, `Mathlib`, `Claim` and `Proof` modules. `{CHECK}` names the file and line of each
    match.
 3. `lake build Claim Proof` succeeds.
-4. `theorem tva_check : TVA.Claim.Holds {ns}.claim := {ns}.main` elaborates, and it depends on no axioms other
-   than Lean's `propext`, `Classical.choice` and `Quot.sound`.
+4. Exactly one of `{ns}.main` and `{ns}.refute` exists, and `theorem tva_check : TVA.Claim.Holds {ns}.claim :=
+   {ns}.main` (or `theorem tva_check : ¬ TVA.Claim.Holds {ns}.claim := {ns}.refute`) elaborates, and it depends
+   on no axioms other than Lean's `propext`, `Classical.choice` and `Quot.sound`.
 5. `leanchecker` re-checks every declaration of `Claim` and `Proof`.
 
 ## Time
@@ -263,8 +305,57 @@ python3 -I {sandbox}/meter.py report "$d/meter.jsonl"
 """
 
 
+def haiku_harness(dst, advisor=None, v2=False):
+    """The managed harness of --harness haiku (haiku-advisor: ADVISOR as the advisor model; haiku2: V2), in DST
+    (copied to /etc/claude-code)."""
+    C = os.path.join(HERE, "claim")
+    md = open(os.path.join(C, "CLAUDE.md")).read()
+    i = md.index("\n## Stopping\n")
+    j = md.find("\n## ", i + 1)
+    md = md[:i + 1] + open(os.path.join(C, "haiku", "stopping.md")).read() + (md[j:] if j >= 0 else "")
+    md = md.rstrip("\n") + "\n\n" + open(os.path.join(C, "haiku", "rules.md")).read()
+    if advisor:
+        md = md.rstrip("\n") + "\n\n" + open(os.path.join(C, "haiku", "advisor.md")).read()
+    if v2:
+        md = md.rstrip("\n") + "\n\n" + open(os.path.join(C, "haiku", "efficiency.md")).read()
+    write(os.path.join(dst, "CLAUDE.md"), md)
+    st = json.load(open(os.path.join(C, "settings.json")))
+    st["env"].update({"CLAUDE_CODE_EFFORT_LEVEL": "high", "TVA_STOP_RELEASE": "8", "TVA_STOP_HOLD_FRAC": "0.95",
+                      "TVA_STOP_ALONE": "1", "TVA_STOP_PAUSE_SEC": "60",
+                      # Claude Code's own cap ends a turn after 8 blocked stops in a row; tva-check's hold decides
+                      "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "0"})
+    st["effortLevel"] = "high"
+    if v2:  # a prover that keeps stopping with the proof unchanged gets a fresh session (harness/cc_agent.py)
+        st["env"].update({"TVA_STOP_FRESH": "3", "TVA_FRESH_MIN_LEFT_SEC": "900", "TVA_FRESH_MAX": "3",
+                          "TVA_FRESH_MIN_AGE_SEC": "1800", "TVA_FRESH_MAX_LEFT_SEC": "9000"})
+    if advisor:  # the server-side advisor tool; the experimental switch skips a feature flag the sealed container cannot fetch
+        st["advisorModel"] = advisor
+        st["env"]["CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL"] = "1"
+    write(os.path.join(dst, "managed-settings.json"), json.dumps(st, indent=2) + "\n")
+    os.makedirs(os.path.join(dst, "agents"), exist_ok=True)  # -> /etc/claude-code/.claude/agents
+    shutil.copy(os.path.join(C, "lean-fixer.md"), os.path.join(dst, "agents", "lean-fixer.md"))
+
+
+HAIKU_LAYER = """# the Haiku harness: Claude Code's managed CLAUDE.md and settings (every Claude Code process loads them), the
+# lean-fixer agent; the /app copies go
+COPY harness/CLAUDE.md harness/managed-settings.json /etc/claude-code/
+COPY harness/agents/ AGENTS_DIR/
+RUN chmod -R a+rX,go-w /etc/claude-code \\
+    && rm -f /app/CLAUDE.md /app/.claude/settings.json /app/.claude/agents/lean-fixer.md
+"""
+AGENTS_DIR = "/etc/claude-code/.claude/agents"  # managed agents: Claude Code loads them in any directory
+
+
+def claim_dir(k):
+    """A claim's folder: claims/<k> (the true claims) or claims-false/<k> (the false ones, refuted by their oracle)."""
+    for top in ("claims", "claims-false"):
+        if os.path.isfile(os.path.join(TVA, top, k, "Claim.lean")):
+            return os.path.join(TVA, top, k)
+    return None
+
+
 def make(k, a, image):
-    cd = os.path.join(TVA, "claims", k)
+    cd = claim_dir(k)
     task = f"tva3-claim-{k}"
     out = os.path.join(a.out, task)
     if os.path.exists(out):
@@ -278,8 +369,8 @@ def make(k, a, image):
     rp = os.path.join(cd, "README.md")
     readme = open(rp).read().strip() + "\n" if os.path.isfile(rp) else "(This claim has no README.md.)\n"
 
-    write(os.path.join(out, "environment", "instruction.md"), instruction(k, cj, readme, a.agent_timeout))
-    write(os.path.join(out, "instruction.md"), f"""Prove a fixed claim about the Triton kernel `{k}` in Lean 4.
+    write(os.path.join(out, "environment", "instruction.md"), instruction(k, cj, readme, a.agent_timeout, a.harness))
+    write(os.path.join(out, "instruction.md"), f"""Prove a fixed claim about the Triton kernel `{k}` in Lean 4, or refute it.
 
 The task is in `/instruction.md`: read it first, all of it, and follow it. Read it again whenever you are unsure
 what is asked. The task succeeds when `{CHECK}` passes.
@@ -288,7 +379,7 @@ what is asked. The task succeeds when `{CHECK}` passes.
 
 [task]
 name = "tva3/claim-{k}"
-description = "Prove TVA's fixed claim about the Triton kernel {k} in Lean 4; a machine check grades the proof."
+description = "Prove or refute TVA's fixed claim about the Triton kernel {k} in Lean 4; a machine check grades the proof."
 keywords = ["lean4", "triton", "formal-verification"]
 
 [metadata]
@@ -297,6 +388,7 @@ image = "{image}"
 claim_sha256 = "{cj['claim_sha256']}"
 model = "{a.model}"
 budget_usd = {a.budget}
+harness = "{a.harness}"
 
 [agent]
 timeout_sec = {a.agent_timeout}
@@ -328,7 +420,13 @@ FROM {image}
 {CLAUDE_CODE}
 ENV CLAUDE_CODE_MAX_CONTEXT_TOKENS={a.context_window} CLAUDE_CODE_AUTO_COMPACT_WINDOW={a.context_window} \\
     TVA_AGENT_TIMEOUT_SEC={a.agent_timeout} TVA_VERIFIER_TIMEOUT_SEC={VERIFIER_TIMEOUT}
-COPY claim/ /app/claim/
+# this sandbox's tva-check (the contract: `main` or `refute`; the configurable Stop hook), over the image's, and
+# the worked refutation (claim/examples/vec_add_f32_short_x: a false claim and its `refute`), until the claim
+# image has them
+COPY tva-check /usr/local/bin/tva-check
+COPY examples/vec_add_f32_short_x/ /app/examples/vec_add_f32_short_x/
+RUN chmod 755 /usr/local/bin/tva-check && chmod -R a+rX,go-w /app/examples
+{HAIKU_LAYER.replace("AGENTS_DIR", AGENTS_DIR) if a.harness.startswith("haiku") else ""}COPY claim/ /app/claim/
 COPY instruction.md /instruction.md
 # the claim and the task are root's and read-only to the prover (user `prover`); it may only add files to
 # /app/claim (sticky: its Proof.lean and Proof/, never replacing or removing the claim's)
@@ -337,8 +435,20 @@ RUN tva-check prepare \\
     && chmod 1777 /app/claim
 WORKDIR /app
 """)
+    if a.harness.startswith("haiku"):
+        haiku_harness(os.path.join(out, "environment", "harness"), a.advisor if a.harness == "haiku-advisor" else None,
+                      v2=a.harness == "haiku2")
+    for side in ("environment", "tests"):  # both images grade with this sandbox's tva-check
+        shutil.copy(os.path.join(HERE, "claim", "tva-check"), os.path.join(out, side, "tva-check"))
+    ex = os.path.join(out, "environment", "examples", "vec_add_f32_short_x")
+    os.makedirs(ex)
+    for f in ("Claim.lean", "claim.json", "Proof.lean"):  # the worked refutation, for the prover only
+        shutil.copy(os.path.join(HERE, "claim", "examples", "vec_add_f32_short_x", f), os.path.join(ex, f))
     write(os.path.join(out, "tests", "Dockerfile"), f"""# The verifier's image: the claim image and its own copy of the claim; the proof arrives as artifacts.
 FROM {image}
+# this sandbox's tva-check (the contract: `main` or `refute`), over the image's
+COPY tva-check /usr/local/bin/tva-check
+RUN chmod 755 /usr/local/bin/tva-check
 COPY claim/ /app/claim/
 RUN tva-check prepare
 COPY test.sh /tests/test.sh
@@ -380,11 +490,20 @@ def main():
                     help="the Anthropic-compatible endpoint the meter forwards to")
     ap.add_argument("--price", default="0.30,0.006,1.20",
                     help="the model's dollars per million uncached input, cached input and output tokens")
-    ap.add_argument("--context-window", type=int, default=640000,
-                    help="Claude Code's context window, tokens; it compacts near it (640000)")
+    ap.add_argument("--context-window", type=int, default=None,
+                    help="Claude Code's context window, tokens; Claude Code compacts about 33k below it (640000; haiku2: "
+                         "256000, so near 223k; 120000 keeps every request under the long-context price tier above "
+                         "100k but compacts every few minutes, which made provers much slower: harness-3)")
     ap.add_argument("--cpus", type=int, default=16)
     ap.add_argument("--memory-mb", type=int, default=65536)
+    ap.add_argument("--harness", choices=["default", "haiku", "haiku-advisor", "haiku2"], default="default",
+                    help="the prover's harness: default (/app/CLAUDE.md, /app/.claude), haiku (/etc/claude-code), "
+                         "haiku-advisor (haiku with --advisor as the server-side advisor tool) or haiku2 (haiku with a "
+                         "256k context window, fresh sessions for a prover that keeps stopping, claim/haiku/efficiency.md)")
+    ap.add_argument("--advisor", default="claude-sonnet-5-5", help="the advisor model of haiku-advisor")
     a = ap.parse_args()
+    if a.context_window is None:
+        a.context_window = 256000 if a.harness == "haiku2" else 640000
     for d in (a.out, a.runs):
         r = os.path.realpath(d)
         if r == TVA or r.startswith(TVA + os.sep):
@@ -396,7 +515,7 @@ def main():
         if k == EXAMPLE and not a.oracle:
             sys.exit(f"{EXAMPLE} is the worked example in every claim image, with its proof: not a task "
                      "(use --oracle to test the pipeline on it)")
-        if not os.path.isfile(os.path.join(TVA, "claims", k, "Claim.lean")):
+        if claim_dir(k) is None:
             sys.exit(f"no claim {k} (claims/{k}/Claim.lean)")
         make(k, a, image)
 

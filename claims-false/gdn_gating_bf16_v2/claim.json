@@ -1,0 +1,25 @@
+{
+  "kernel": "gdn_gating_bf16_v2",
+  "title": "Gated DeltaNet gating, softplus decay and sigmoid (`fused_gdn_gating_kernel`, bfloat16), SGLang",
+  "namespace": "Claims.GdnGatingV2",
+  "lean": "Claim.lean",
+  "source": "source/fused_gdn_gating.py",
+  "source_sha256": "53b3fe099f1deef4eb5d48658005e7e03c8c1beef88a4a7d34f4884f83ffc48f",
+  "kernel_lines": [
+    [
+      47,
+      84
+    ]
+  ],
+  "host_lines": [
+    [
+      45,
+      45
+    ],
+    [
+      87,
+      167
+    ]
+  ],
+  "claim_sha256": "f30bd52eb241d662723f752b80d1368015febbda226121bc8d86476e417f7c1b"
+}
