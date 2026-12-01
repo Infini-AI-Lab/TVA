@@ -451,10 +451,9 @@ and varlen prefill attention, and fla's gated DeltaNet state recurrence. Their r
 
 <p>
 We also checked production Triton kernels the TVA way, without full proofs: agents wrote down the
-conditions each kernel needs, then tried to break each condition on a GPU. We reported nine
-findings to vLLM and SGLang as issues, each with a reproducer and a suggested fix. Two turned out not
-to be bugs, and we closed them. Of the seven others, one is fixed and six have fix pull
-requests from other contributors.
+conditions each kernel needs, then tried to break each condition on a GPU. We reported seven
+bugs to vLLM and SGLang as issues, each with a reproducer and a suggested fix. One is fixed, and six
+have fix pull requests from other contributors.
 </p>
 
 <div class="table-wrap">
@@ -470,7 +469,6 @@ requests from other contributors.
     <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53615" target="_blank" rel="noopener">#53615</a></td><td>Jet-Nemotron with unified memory never writes back its linear-attention state</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53630" target="_blank" rel="noopener">#53630</a> open</td></tr>
     <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53616" target="_blank" rel="noopener">#53616</a></td><td>MiniMax lightning-attention prefill applies one decay step too few to the carried state</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53641" target="_blank" rel="noopener">#53641</a> open</td></tr>
     <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53618" target="_blank" rel="noopener">#53618</a></td><td>TRT-LLM dense LoRA returns NaN for adapters below the maximum rank</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53644" target="_blank" rel="noopener">#53644</a> open</td></tr>
-    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70418" target="_blank" rel="noopener">#70418</a>, SGLang <a href="https://github.com/sgl-project/sglang/issues/53617" target="_blank" rel="noopener">#53617</a></td><td>bf16 rounding helpers and NaN</td><td>closed by us: not a bug</td></tr>
   </tbody>
 </table>
 </div>
