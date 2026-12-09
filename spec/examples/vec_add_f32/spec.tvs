@@ -1,0 +1,25 @@
+spec vec_add_f32
+  "Every covered launch ends normally, element `j < n` of `output` is the IEEE `float32` sum
+   `x[j] + y[j]` (round to nearest even, up to NaN payload), and every other byte is unchanged."
+title "vector addition, Triton tutorial 01"
+namespace Spec.VecAdd
+source "source/01-vector-add.py" lines "29-54"
+model "Model.lean"
+
+param n : int32            "`n_elements` (the host passes `output.numel()`)"
+param BLOCK_SIZE : const   "the host passes `1024`"
+
+tensor x : f32[n] in       "`x_ptr`"
+tensor y : f32[n] in       "`y_ptr`"
+tensor output : f32[n] out "`output_ptr`"
+
+launch add_kernel(x, y, output, n, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
+
+
+
+ensure sum : forall j < n: output[j] == fadd(x[j], y[j])
+  "the IEEE `float32` sum, round to nearest even, up to NaN payload"
+
+instance test { n = 98432, BLOCK_SIZE = 1024 }  "the tutorial's test (source line 85)"

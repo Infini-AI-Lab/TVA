@@ -1,0 +1,69 @@
+spec matmul_f16
+  "Every covered launch ends normally; each element of `c` is the `float16` rounding of a finite
+   `float32` value within `tol` of the exact dot product of its row of `a` and column of `b` (when
+   those are finite), and, when `float16` has room, a finite value within `2^-11 |S| + 2^-15 M +
+   2^-24` of it; every other byte is unchanged."
+title "matrix multiplication, Triton tutorial 03 (float16)"
+namespace Spec.Matmul
+source "source/03-matrix-multiplication.py" lines "229-315"
+model "Model.lean"
+
+param M, N, K : int32  "`a.shape[0]`, `b.shape[1]`, `a.shape[1]`"
+param stride_am, stride_ak, stride_bk, stride_bn, stride_cm, stride_cn : int32
+  "the strides of `a`, `b`, `c`, in elements"
+
+tensor a : f16[M, K] strides [stride_am, stride_ak] in
+tensor b : f16[K, N] strides [stride_bk, stride_bn] in
+tensor c : f16[M, N] strides [stride_cm, stride_cn] out
+
+launch matmul_kernel(a, b, c, M, N, K, stride_am, stride_ak, stride_bk, stride_bn, stride_cm,
+    stride_cn, 128, 256, 64, 8)
+  grid (cdiv(M, 128) * cdiv(N, 256))
+  blocks [[128], [256], [64], [128, 1], [1, 64], [128, 64], [64, 1], [1, 256], [64, 256], [128, 256]]
+  num_stages = 3  num_warps = 8  ACTIVATION = ""
+
+require M_le : M + 128 <= 2^31  "`tl.cdiv(M, 128)` computes `M + 127` in `int32`"
+require N_le : N + 256 <= 2^31  "likewise for `tl.cdiv(N, 256)`"
+require K_le : K <= 2^13        "the loop has at most `128` steps (the tolerance's range)"
+require strides_pos : 0 < stride_am and 0 < stride_ak and 0 < stride_bk and 0 < stride_bn and
+    0 < stride_cm and 0 < stride_cn
+  "`tl.assume(stride_... > 0)` (source lines 268-273)"
+require a_fit : (M - 1) * stride_am + 64 * stride_ak < 2^31
+  "the `int32` offsets of `a_ptrs` and their step `64 * stride_ak` do not wrap"
+require b_fit : 64 * stride_bk + (N - 1) * stride_bn < 2^31
+  "the `int32` offsets of `b_ptrs` and their step `64 * stride_bk` do not wrap"
+require cm_fit : (M - 1) * stride_cm < 2^31  "the `int32` products `stride_cm * offs_cm` do not wrap"
+require cn_fit : (N - 1) * stride_cn < 2^31  "the `int32` products `stride_cn * offs_cn` do not wrap"
+require M_ctx : M <= 2^22  "`M` counts tokens: a context length"
+require N_dim : 0 < N and N % 128 == 0 and N <= 2^17  "`N` is a model dimension"
+require K_dim : 0 < K and K % 128 == 0 and K <= 2^17  "`K` is a model dimension"
+
+let steps := cdiv(K, 64)  "the `tl.dot` steps of the loop"
+def S(i : nat, j : nat) : real := sum(k < K: a[i, k] * b[k, j])
+  "the exact dot product of row `i` of `a` and column `j` of `b`"
+def prod(i : nat, j : nat, e : nat) : real := if e < K then a[i, e] * b[e, j] else 0
+  "product `e` of the reduction, `0` from `K` on (the masked lanes)"
+def lift(i : nat, j : nat, e : nat) : real :=
+  if e < K then liftmag(f16, a[i, e]) * liftmag(f16, b[e, j]) else 0
+  "the lifted magnitude of product `e` (`Device.liftMag`: a subnormal counts as `2^-14`)"
+def part(i : nat, j : nat, t : nat) : real := sum(e < 64 * t: prod(i, j, e))
+  "the exact partial sum before step `t`"
+def stepmag(i : nat, j : nat, t : nat) : real := sum(k < 64: lift(i, j, 64 * t + k))
+  "the lifted magnitude of step `t`'s 64 products"
+def pathmag(i : nat, j : nat) : real := sum(t < steps: |part(i, j, t)| + stepmag(i, j, t))
+  "the magnitude the tolerance scales with: what each step's `tl.dot` scales its error by, summed"
+def tol(i : nat, j : nat) : real := 2^-15 * pathmag(i, j) + 2^-100
+  "the accumulation's tolerance"
+
+ensure out : forall i < M, j < N:
+    (forall k < K: finite(a[i, k]) and finite(b[k, j])) ->
+      exists v in f32: finite(v) and |v - S(i, j)| <= tol(i, j) and c[i, j] == cvt(f16, v) and
+        (|S(i, j)| + tol(i, j) <= maxval(f16) ->
+           finite(c[i, j]) and |c[i, j] - S(i, j)| <= 2^-11 * |S(i, j)| + 2^-15 * pathmag(i, j) + 2^-24)
+  "each output: the `float16` rounding of an accumulation within `tol` of the exact product"
+
+instance small { M = 128, N = 128, K = 128, stride_am = 128, stride_ak = 1, stride_bk = 128,
+                 stride_bn = 1, stride_cm = 128, stride_cn = 1 }
+instance padded { M = 100, N = 256, K = 256, stride_am = 300, stride_ak = 1, stride_bk = 1,
+                  stride_bn = 256, stride_cm = 1, stride_cn = 100 }
+  "padded rows of `a`, column-major `b` and `c`"

@@ -1,0 +1,92 @@
+spec rejection_greedy_i32
+  "Every covered launch ends normally; for each greedy request `r` (`is_greedy[r]` true) with drafts
+   `st(r) .. st(r) + nd(r) - 1`, column `c < nd(r)` of row `r` of the output holds the target's
+   token (`target_argmax`, wrapped to `int32`) at draft `c` when every earlier draft equalled the
+   target's token, column `nd(r)` holds the bonus token when every draft did, and every other
+   element of the output (all of a non-greedy request's row) keeps its initial value; every other
+   byte is unchanged."
+title "greedy rejection sampling for speculative decoding, vLLM"
+namespace Spec.RejectionGreedy
+source "source/rejection_greedy.py" lines "67-122"
+model "Model.lean"
+
+param batch_size : nat    "the number of requests, the grid (`output_token_ids.shape[0]`)"
+param num_tokens : nat    "the length of `draft_token_ids` and `target_argmax` (the host: `sum_r n_r`)"
+param use_mask : bool
+  "`is_greedy` is a mask (a mixed batch), not `None` (an all-greedy batch)"
+param max_spec_len : int32
+  "the row length minus one (the host: `max_r n_r`); `do_not_specialize`, so always an `int32`"
+
+tensor output_token_ids : i32[batch_size, max_spec_len + 1] inout
+  "the host allocates it fresh, filled with `PLACEHOLDER_TOKEN_ID = -1`"
+tensor cu_num_draft_tokens : i32[batch_size] in  "the inclusive prefix sums of the draft counts"
+tensor draft_token_ids : i32[num_tokens] in      "the drafts, request after request"
+tensor target_argmax : i64[num_tokens] in        "the target model's argmax at each draft"
+tensor bonus_token_ids : i32[batch_size, 1] in   "one bonus token per request, contiguous"
+tensor is_greedy : i1[batch_size] in when use_mask  "`temperature == 0`, one `bool` per request"
+tensor uniform_probs : f32[num_tokens] extra
+  "passed by the host in a mixed batch; not read with `SYNTHETIC_MODE = False` (not a model argument)"
+
+launch rejection_greedy_sample_kernel(output_token_ids, cu_num_draft_tokens, draft_token_ids,
+    target_argmax, bonus_token_ids, if use_mask then some(is_greedy) else none, max_spec_len)
+  grid (batch_size)
+  blocks []
+  python (output_token_ids, cu_num_draft_tokens, draft_token_ids, target_argmax, bonus_token_ids,
+    if use_mask then is_greedy else None, max_spec_len, uniform_probs, None, SYNTHETIC_MODE = False)
+  num_warps = 4  num_stages = 3
+
+require batch_pos : 0 < batch_size  "the host launches only for a non-empty batch"
+require out_off : batch_size * (max_spec_len + 1) <= 2^31
+  "the `int32` offsets `req_idx * (max_spec_len + 1) + pos` (at most `batch_size * (max_spec_len + 1) - 1`) do not wrap"
+
+def st(r : nat) : int := if r == 0 then 0 else cu_num_draft_tokens[nat(r - 1)]
+  "request `r`'s first draft (`start_idx`)"
+def nd(r : nat) : int := cu_num_draft_tokens[r] - st(r)
+  "request `r`'s number of drafts (`num_draft_tokens`)"
+def greedy(r : nat) : prop := not use_mask or is_greedy[r]
+  "request `r` is greedy: every request of an all-greedy batch, else as the mask says"
+def tgt(k : nat) : int := wrap(i32, target_argmax[k])
+  "the target's token at draft `k`, as the kernel compares and stores it"
+def acc(r : nat, c : nat) : prop :=
+  forall k < c: draft_token_ids[nat(st(r) + k)] == tgt(nat(st(r) + k))
+  "request `r`'s drafts before column `c` all equal the target's tokens"
+
+assume cu_sorted : forall r < batch_size: 0 <= st(r) <= cu_num_draft_tokens[r] <= num_tokens
+  "the prefix sums are non-negative, non-decreasing and inside the drafts"
+assume cu_le : forall r < batch_size: nd(r) <= max_spec_len
+  "each request has at most `max_spec_len` drafts (the host: `max_spec_len = max_r n_r`)"
+
+ensure out : forall r < batch_size, c < max_spec_len + 1:
+    output_token_ids[r, c] ==
+      (if greedy(r) and c < nd(r) and acc(r, c) then tgt(nat(st(r) + c))
+       else if greedy(r) and c == nd(r) and acc(r, c) then bonus_token_ids[r, 0]
+       else init(output_token_ids[r, c]))
+  "the target's tokens up to the first rejection, the bonus token after a full acceptance,
+   the initial value elsewhere"
+
+gen output_token_ids := "np.full(shape, -1)"
+gen is_greedy := "rng.random(shape) < 0.7"
+gen cu_num_draft_tokens := "np.cumsum(rng.integers(0, max_spec_len + 1, shape))"
+gen target_argmax := "rng.integers(-2, 2, shape) * 2**32
+                        + (rng.random(shape) < 1 / (4 * max_spec_len + 4)) * (2**31 + 1)"
+  "high bits the `int32` conversion drops; rarely `2^31 + 1`, which wraps to `-2^31 + 1`"
+gen draft_token_ids := "(rng.random(shape) < 1 / (4 * max_spec_len + 4)) * (-2**31 + 1)"
+  "`0` or (rarely) `-2^31 + 1`: a draft is rejected with probability about `1 / (2 max_spec_len)`,
+   so full acceptances, early and late rejections all occur"
+gen bonus_token_ids := "rng.integers(-2**31, 2**31, shape)"
+
+instance vllm_small { use_mask = true, batch_size = 2, num_tokens = 6, max_spec_len = 3 }
+  "vLLM's hand-written cases: two requests of up to three drafts"
+instance single { use_mask = true, batch_size = 1, num_tokens = 1, max_spec_len = 1 }  "one request, one draft"
+instance batch8_k3 { use_mask = true, batch_size = 8, num_tokens = 24, max_spec_len = 3 }
+instance batch64_k5 { use_mask = true, batch_size = 64, num_tokens = 320, max_spec_len = 5 }
+instance batch1024_k8 { use_mask = true, batch_size = 1024, num_tokens = 8192, max_spec_len = 8 }
+  "a serving batch, `num_speculative_tokens = 8`"
+instance batch37_k128 { use_mask = true, batch_size = 37, num_tokens = 4736, max_spec_len = 128 }
+  "`MAX_SPEC_LEN = 128`"
+instance no_drafts { use_mask = true, batch_size = 16, num_tokens = 0, max_spec_len = 0 }
+  "no request has a draft: every greedy request gets its bonus token at column `0`"
+instance all_greedy_k3 { use_mask = false, batch_size = 8, num_tokens = 24, max_spec_len = 3 }
+  "an all-greedy batch (`is_greedy = None`)"
+instance all_greedy_k8 { use_mask = false, batch_size = 1024, num_tokens = 8192, max_spec_len = 8 }
+  "an all-greedy serving batch"

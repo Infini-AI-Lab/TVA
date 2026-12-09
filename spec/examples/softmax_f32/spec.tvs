@@ -1,0 +1,66 @@
+spec softmax_f32
+  "Every covered launch ends normally; each row whose inputs are finite or `-inf`, with at least one
+   finite, gets one factor `sc` within `sumTol` of `1` such that each output is finite and within
+   `elemTol * (gap + 4) * softmax + floorTol` of `sc * softmax`, where `softmax` is the exact
+   softmax of the row and `gap` how far the element lies below the row's largest output on a log
+   scale; every other byte is unchanged."
+title "fused softmax, Triton tutorial 02"
+namespace Spec.Softmax
+source "source/02-fused-softmax.py" lines "84-109"
+model "Model.lean"
+
+param n_rows : int32             "the host passes `x.shape[0]`"
+param n_cols : int32             "the host passes `x.shape[1]`"
+param input_row_stride : int32   "the host passes `x.stride(0)`, in elements"
+param output_row_stride : int32  "the host passes `y.stride(0)`, in elements"
+param BLOCK_SIZE : const         "the host passes `triton.next_power_of_2(n_cols)`"
+param num_stages : const         "the host passes `4` or `2`"
+param num_programs : nat         "the grid; the host passes `min(NUM_SM * occupancy, n_rows)`"
+
+tensor x : f32[n_rows, n_cols] strides [input_row_stride, 1] in    "`input_ptr`"
+tensor y : f32[n_rows, n_cols] strides [output_row_stride, 1] out  "`output_ptr`"
+
+launch softmax_kernel(y, x, input_row_stride, output_row_stride, n_rows, n_cols, BLOCK_SIZE, num_stages)
+  grid (num_programs)
+  blocks [[BLOCK_SIZE]]
+
+require block_le : BLOCK_SIZE <= 2^14   "the block size of the host's largest row (`12672` columns)"
+require cols_le : n_cols <= BLOCK_SIZE  "each row fits in one block"
+require cols_dim : 0 < n_cols and n_cols % 128 == 0 and n_cols <= 2^17
+  "`n_cols` is a model dimension: a positive multiple of `128`, at most `2^17`"
+require grid_pos : n_rows != 0 -> 0 < num_programs   "with a row to process, there is a program"
+require rows_grid : n_rows + num_programs <= 2^31
+  "the `int32` loop `tl.range(row_start, n_rows, row_step)` does not overflow its last increment"
+require in_off : (n_rows - 1) * input_row_stride < 2^31
+  "the `int32` product `row_idx * input_row_stride` does not wrap for any row"
+require out_off : (n_rows - 1) * output_row_stride < 2^31
+  "the `int32` product `row_idx * output_row_stride` does not wrap for any row"
+
+def row_ok(r : nat) : prop :=
+  (forall k < n_cols: finite(x[r, k]) or x[r, k] == -inf) and
+  (n_cols > 0 -> exists k < n_cols: finite(x[r, k]))
+  "row `r`'s softmax is defined: every value is finite or `-inf`, and one is finite"
+def exp_in(r : nat, k : nat) : real := if x[r, k] == -inf then 0 else exp(x[r, k])
+  "`e^x[r, k]`, with `e^-inf = 0`"
+def softmax(r : nat, j : nat) : real := exp_in(r, j) / sum(k < n_cols: exp_in(r, k))
+  "the exact softmax of row `r` at column `j`"
+def softmax_max(r : nat) : real := max(k < n_cols: softmax(r, k))
+  "row `r`'s largest exact softmax value (`0` for an empty row)"
+def gap(r : nat, j : nat) : real := log(softmax_max(r) / softmax(r, j))
+  "how far column `j` lies below the row's largest output, on a log scale (`x_max - x_j`)"
+
+let sumTol : real := 2^-17   "the tolerance of a row's common factor"
+let elemTol : real := 2^-22  "the relative tolerance of each output per unit of `gap + 4`"
+let floorTol : real := 2^-133 "the absolute floor of each output"
+
+ensure rows : forall r < n_rows:
+    row_ok(r) -> exists sc in real: |sc - 1| <= sumTol and
+      forall j < n_cols:
+        finite(y[r, j]) and
+        |y[r, j] - sc * softmax(r, j)| <= elemTol * (gap(r, j) + 4) * softmax(r, j) + floorTol
+  "one factor per row; each output close to the factor times the exact softmax"
+
+instance small { n_rows = 4, n_cols = 128, input_row_stride = 128, output_row_stride = 128,
+                 BLOCK_SIZE = 128, num_stages = 2, num_programs = 4 }
+instance bench_4096x768 { n_rows = 4096, n_cols = 768, input_row_stride = 768, output_row_stride = 768,
+                 BLOCK_SIZE = 1024, num_stages = 4, num_programs = 1056 }  "the benchmark's 4096 x 768"

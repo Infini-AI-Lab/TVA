@@ -1,0 +1,49 @@
+spec constructs
+  "Each `def` below exercises one construct of the language; `Meaning.lean` states, by `rfl` or
+   `Iff.rfl`, the Lean the README's tables give it."
+title "the meaning of each construct"
+namespace Spec.Constructs
+model "Model.lean"
+
+param n : int32
+param flag : bool
+tensor x : f32[n] in
+tensor y : f32[n] out
+tensor m : i1[n] in
+
+launch noop_kernel(x, y, n) grid (1) blocks [[1]]
+
+def sub_nat(a : nat, b : nat) : int := a - b
+def div_real(a : nat, b : nat) : real := a / b
+def div_int(a : nat, b : nat) : nat := a // b
+def mod_int(a : nat, b : nat) : nat := a % b
+def pow_neg(a : nat) : real := 2^-17 * a
+def pow_nat(a : nat) : nat := 2^a
+def sum_prec(m : nat) : real := sum(k < m: k) + 1
+def sum_body(m : nat) : real := sum(k < m: k + 1)
+def max_range(m : nat) : real := max(k < m: k)
+def wide_div(a : nat) : real := (a // 2) * 1.5
+def chain(a : nat, b : nat, c : nat) : prop := a <= b < c
+def all_lt(m : nat) : prop := forall i < m: i < 5
+def some_lt(m : nat) : prop := exists i < m: i < 5
+def real_ex(a : real) : prop := exists s in real: |s - a| <= 1
+def to_nat(a : int) : nat := nat(a)
+def cdiv_(a : nat, b : nat) : nat := cdiv(a, b)
+def ite(a : nat) : nat := if a < 3 then a else 3
+def imp(a : nat, b : nat) : prop := a < b -> b < 10
+def float_le(i : nat) : prop := x[i] <= 3
+def float_sum(m : nat) : prop := sum(k < m: x[k]) <= 3
+def float_ite(i : nat) : prop := (if x[i] == -inf then 0 else x[i]) <= 3
+def float_eq(i : nat) : prop := x[i] == y[i]
+def float_bits(i : nat) : prop := identical(x[i], y[i])
+def float_ops(i : nat) : prop := y[i] == fadd(x[i], fmul(x[i], x[i]))
+def float_class(i : nat) : prop := finite(x[i]) or isnan(x[i]) or x[i] == inf
+def real_of(i : nat) : real := x[i] * 2
+def wrap_i32(a : int) : int := wrap(i32, a)
+def wrap_u8(a : int) : int := wrap(u8, a)
+def bool_cond(i : nat) : prop := m[i] and i < 3
+def bool_num(i : nat) : int := m[i] + 1
+def flag_or(i : nat) : prop := flag or i < 3
+def uses_real_of(i : nat) : prop := real_of(i) <= 1
+
+ensure trivial : forall i < n: float_eq(i) or not float_eq(i)
