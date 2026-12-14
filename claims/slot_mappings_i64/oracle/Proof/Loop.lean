@@ -3,7 +3,7 @@ import Proof.Basic
 /-!
 # `slot_mappings_i64`: the token loops
 
-Both loops of the kernel run `for i in range(lo, hi, 1024)` over a token range `[L, H)` of one
+Both loops of the kernel (the generated `..._L103`, `..._L121`, `..._L121_2`) run `for i in range(lo, hi, 1024)` over a token range `[L, H)` of one
 group's row, trip `t` storing the elements `(g, x)` for `x` in `[L + 1024 t, min H (L + 1024 t +
 1024))`. `safe_tokLoop` turns a proof of one trip into one of the loop.
 -/
@@ -55,21 +55,23 @@ theorem read_frame {d : Inst} {g x : Nat} {L H : Int} {m m' : Mem}
 `for i in range(lo, hi, 1024)` over `[L, H)` leaves `v x` at every element `(g, x)` of `[L, H)`. -/
 theorem safe_tokLoop {d : Inst} (hd : d.ok) {init : Mem} {E : Env} {Rr : Set Int} {g : Nat}
     (hg : g < d.G) {lo hi : I32} {L H : Int} (hlo : lo.toInt = L) (hhi : hi.toInt = H)
-    (hL : 0 ≤ L) (hH : H ≤ d.N) (v : Nat → I64) {body : I32 → Unit → Prog Unit}
+    (hL : 0 ≤ L) (hH : H ≤ d.N) (v : Nat → Int) {body : I32 → Unit → Prog Unit}
     (htrip : ∀ t : Nat, L + 1024 * t < H → ∀ m, Inv d init m →
       Safe E Rr (tripW d g L H t)
         (fun _ m' => (∀ x : Nat, L + 1024 * t ≤ x → (x : Int) < min H (L + 1024 * t + 1024) →
-            m'.read .i64 (d.slot_mappings.ptr ((g * d.S + x : Nat) : Int)).addr = some (v x)) ∧
+            ∃ w : I64, m'.read .i64 (d.slot_mappings.ptr ((g * d.S + x : Nat) : Int)).addr = some w ∧
+              w.toInt = v x) ∧
           (∀ z, z ∉ tripW d g L H t → m' z = m z) ∧ (∀ z, m z ≠ none → m' z ≠ none))
-        m (body (IntV.ofInt (lo.toInt + (t : Int) * (IntV.ofNat 1024 : I32).toInt)) ()))
+        m (body (IntV.ofInt (lo.toInt + (t : Int) * (IntV.ofInt 1024 : I32).toInt)) ()))
     {m : Mem} (hm : Inv d init m) :
     Safe E Rr (d.slot_mappings.elems (tok d g L H))
       (fun _ m' => ∀ x : Nat, L ≤ x → (x : Int) < H →
-        m'.read .i64 (d.slot_mappings.ptr ((g * d.S + x : Nat) : Int)).addr = some (v x)) m
-      (tl.forRange lo hi (IntV.ofNat 1024 : I32) () body >>= fun _ => pure ()) := by
+        ∃ w : I64, m'.read .i64 (d.slot_mappings.ptr ((g * d.S + x : Nat) : Int)).addr = some w ∧
+          w.toInt = v x) m
+      (tl.forRange lo hi (IntV.ofInt 1024 : I32) () body >>= pure) := by
   have hN := hd.N_le
   have hmax : IntV.maxInt true 32 = 2 ^ 31 - 1 := by norm_num [IntV.maxInt]
-  have hrange : tl.RangeOk lo hi (IntV.ofNat 1024 : I32) := by
+  have hrange : tl.RangeOk lo hi (IntV.ofInt 1024 : I32) := by
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [toInt_1024]; norm_num
     · rw [hhi, toInt_1024, hmax]
@@ -79,17 +81,18 @@ theorem safe_tokLoop {d : Inst} (hd : d.ok) {init : Mem} {E : Env} {Rr : Set Int
       have : lo.toInt < 2 ^ 31 := (IntV.sfits_toInt lo).2
       omega
     · rw [toInt_1024, hmax]; norm_num
-  have hn : ∀ t, t < tl.tripCount lo.toInt hi.toInt (IntV.ofNat 1024 : I32).toInt ↔
+  have hn : ∀ t, t < tl.tripCount lo.toInt hi.toInt (IntV.ofInt 1024 : I32).toInt ↔
       L + 1024 * t < H := by
     intro t; rw [hlo, hhi, toInt_1024]; exact lt_tripCount_iff t
-  set n := tl.tripCount lo.toInt hi.toInt (IntV.ofNat 1024 : I32).toInt with hn_def
+  set n := tl.tripCount lo.toInt hi.toInt (IntV.ofInt 1024 : I32).toInt with hn_def
   let I : Nat → Unit → Mem → Prop := fun t _ m₁ =>
     Inv d init m₁ ∧ ∀ x : Nat, L ≤ x → (x : Int) < min H (L + 1024 * t) →
-      m₁.read .i64 (d.slot_mappings.ptr ((g * d.S + x : Nat) : Int)).addr = some (v x)
-  have hsub : ∀ t, tripW d g L H t ⊆ d.slot_mappings.bytes := fun t =>
-    Buf.elems_sub_bytes _ (tok_lt hd hg (le_trans (min_le_left _ _) hH))
+      ∃ w : I64, m₁.read .i64 (d.slot_mappings.ptr ((g * d.S + x : Nat) : Int)).addr = some w ∧
+        w.toInt = v x
+  have hsub : ∀ t, tripW d g L H t ⊆ outT d := fun t =>
+    d.slot_mappings.elems_mono (tok_sub hg (le_trans (min_le_left _ _) hH))
   refine Safe.mono (W := iterW (tripW d g L H) n ∪ ∅) ?_ (fun _ _ h => h) ?_
-  · refine safe_forRange (k := fun _ => pure ()) hrange I (tripW d g L H) ?_
+  · refine safe_forRange (k := pure) hrange I (tripW d g L H) ?_
       (Set.disjoint_empty _) ⟨hm, fun x h1 h2 => absurd h2 (by omega)⟩ ?_ ?_
     · intro t u htu _
       refine Buf.elems_disjoint _ (Set.disjoint_left.mpr ?_)

@@ -1,0 +1,100 @@
+{
+ "claim": "slot_mappings_i64",
+ "source": "source/block_table.py",
+ "namespace": "Claims.SlotMappings",
+ "kernels": [
+  {
+   "py": "_compute_slot_mappings_kernel",
+   "hand": "compute_slot_mappings_kernel",
+   "binders": "(max_num_tokens : I32) (idx_mapping : Ptr .i64) (query_start_loc : Ptr .i32) (pos : Ptr .i64) (block_table_ptrs : Ptr .u64) (block_table_strides : Ptr .i64) (block_sizes : Ptr .i32) (slot_mapping_enabled : Ptr .i1) (dcp_sharded : Ptr .i1) (slot_mappings_ptr : Ptr .i64) (slot_mappings_stride : I32) (cp_rank : I32) (CP_SIZE : Nat) (CP_INTERLEAVE : Nat)",
+   "specs": [
+    {
+     "def": "compute_slot_mappings_kernel",
+     "params": [
+      [
+       "max_num_tokens",
+       "max_num_tokens",
+       "i32"
+      ],
+      [
+       "idx_mapping",
+       "idx_mapping",
+       "ptr i64"
+      ],
+      [
+       "query_start_loc",
+       "query_start_loc",
+       "ptr i32"
+      ],
+      [
+       "pos",
+       "pos",
+       "ptr i64"
+      ],
+      [
+       "block_table_ptrs",
+       "block_table_ptrs",
+       "ptr u64"
+      ],
+      [
+       "block_table_strides",
+       "block_table_strides",
+       "ptr i64"
+      ],
+      [
+       "block_sizes",
+       "block_sizes",
+       "ptr i32"
+      ],
+      [
+       "slot_mapping_enabled",
+       "slot_mapping_enabled",
+       "ptr i1"
+      ],
+      [
+       "dcp_sharded",
+       "dcp_sharded",
+       "ptr i1"
+      ],
+      [
+       "slot_mappings_ptr",
+       "slot_mappings_ptr",
+       "ptr i64"
+      ],
+      [
+       "slot_mappings_stride",
+       "slot_mappings_stride",
+       "i32"
+      ],
+      [
+       "cp_rank",
+       "cp_rank",
+       "i32"
+      ],
+      [
+       "CP_SIZE",
+       "CP_SIZE",
+       "nat"
+      ],
+      [
+       "CP_INTERLEAVE",
+       "CP_INTERLEAVE",
+       "nat"
+      ],
+      [
+       "PAD_ID",
+       "PAD_ID",
+       "= -1"
+      ],
+      [
+       "TRITON_BLOCK_SIZE",
+       "TRITON_BLOCK_SIZE",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.SlotMappings.compute_slot_mappings_kernel max_num_tokens idx_mapping query_start_loc pos block_table_ptrs block_table_strides block_sizes slot_mapping_enabled dcp_sharded slot_mappings_ptr slot_mappings_stride cp_rank CP_SIZE CP_INTERLEAVE"
+    }
+   ]
+  }
+ ]
+}

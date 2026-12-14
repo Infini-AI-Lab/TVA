@@ -1,62 +1,21 @@
 import Proof.Copy
+import Proof.Disj
 
 /-!
 # `write_req_to_token_pool_i32`: one program
 
-Program `b` loads its four scalars, runs the prefix copy loop (source lines 76-85), sums
-`extend_lens[0 … b - 1]` (lines 88-90) and runs the copy loop of the new locations (lines
-92-104). `body_eq` writes the model's body with the two copy loops as `copyProg`.
+Program `b` loads its four scalars, runs the prefix copy loop (generated `..._L77`), sums
+`extend_lens[0 … b - 1]` (`..._L89`) and runs the copy loop of the new locations (`..._L93`). The
+walk follows the translation of the kernel; the loops use `safe_copy_loop` with the trip lemmas
+of `Proof.Trip`.
 -/
 
 namespace Claims.WriteReqToTokenPool
 
 open TVA
 
-/-- The program after the prefix loop: the running sum of `extend_lens` (source lines 88-90) and
-the copy loop of the new locations (lines 92-104). -/
-def restProg (d : Inst) (pid : I32) (req_pool_index pre_len seq_len : I64) : Prog Unit := do
-  let cs : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))).item
-  let cs ← tl.forRange (IntV.ofInt 0 : I32) pid (IntV.ofInt 1 : I32) cs fun i cs => do
-    let e ← tl.load1 (d.extend_lens.ptr 0 + i)
-    pure (cs + e)
-  copyLoop (seq_len - pre_len) (seq_len - pre_len) (fun o => d.out_cache_loc.ptr 0 + cs + o)
-    (fun o => d.req_to_token.ptr 0 + req_pool_index * (IntV.ofNat d.max_context_len : I64) +
-      o + (bc pre_len : Tensor [512] I64))
+/-! ## Footprint pieces and loads -/
 
-/-- The model's body, with its two copy loops as `copyProg`. -/
-theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = (do
-    let req_pool_index ← tl.load1 (d.req_pool_indices.ptr 0 + tl.program_id c 0)
-    let pre_len ← tl.load1 (d.prefix_lens.ptr 0 + tl.program_id c 0)
-    let seq_len ← tl.load1 (d.seq_lens.ptr 0 + tl.program_id c 0)
-    let pp ← tl.load1 (d.prefix_pointers.ptr 0 + tl.program_id c 0)
-    copyProg pre_len pre_len (fun o => tl.intToPtr .i64 pp + o)
-      (fun o => d.req_to_token.ptr 0 + req_pool_index * (IntV.ofNat d.max_context_len : I64) + o)
-      fun _ => restProg d (tl.program_id c 0) req_pool_index pre_len seq_len) := rfl
-
-end Claims.WriteReqToTokenPool
-
-namespace Claims.WriteReqToTokenPool
-
-open TVA
-
-/-! ## Values -/
-
-/-- The running sums of `extend_lens` are in `[0, t·2^22]`. -/
-theorem cum_bounds {d : Inst} {init : Mem} (hpre : Pre d init) :
-    ∀ t, t ≤ d.bs → 0 ≤ cum d init t ∧ cum d init t ≤ (t : Int) * 2 ^ 22 := by
-  intro t
-  induction t with
-  | zero => intro _; simp [cum]
-  | succ t ih =>
-    intro ht
-    obtain ⟨h0, h1⟩ := ih (by omega)
-    obtain ⟨e0, e1⟩ := hpre.ext t (by omega)
-    have hs : cum d init (t + 1) = cum d init t + elen d init t := Finset.sum_range_succ _ _
-    rw [hs]
-    push_cast
-    constructor <;> linarith
-
-/-- The pieces of the read footprint. -/
 theorem R_rpi (d : Inst) (init : Mem) (b : Nat) : d.req_pool_indices.elems {b} ⊆ R d init b :=
   fun z hz => by simp only [R, Set.mem_union]; tauto
 theorem R_pp (d : Inst) (init : Mem) (b : Nat) : d.prefix_pointers.elems {b} ⊆ R d init b :=
@@ -71,8 +30,13 @@ theorem R_prefix (d : Inst) (init : Mem) (b : Nat) :
     (d.prefixT b).elems (win 0 (pre d init b)) ⊆ R d init b :=
   fun z hz => by simp only [R, Set.mem_union]; tauto
 theorem R_out (d : Inst) (init : Mem) (b : Nat) :
-    d.out_cache_loc.elems (win (cum d init b) (seq d init b - pre d init b)) ⊆ R d init b :=
+    d.out_cache_loc.elems (win (cumM d init b) (seq d init b - pre d init b)) ⊆ R d init b :=
   fun z hz => by simp only [R, Set.mem_union]; tauto
+
+/-- `b.ptr 0 + k` is `b.ptr k`. -/
+theorem ptr_zero_add {d : DType} {sg : Bool} {w : Nat} (b : Buf d) (k : IntV sg w) :
+    (b.ptr 0 + k) = b.ptr k.toInt := by
+  simp [Buf.ptr, Ptr.offset]
 
 /-- A scalar load of element `i` of a valid buffer at `ptr 0 + i`. -/
 theorem load_at {dt : DType} {b : Buf dt} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len)
@@ -90,22 +54,9 @@ theorem span_at {dt : DType} (b : Buf dt) {i : Nat} (hi31 : i < 2 ^ 31) :
   rw [ptr_zero_add, IntV.I32.toInt_ofNat hi31]
   exact b.span_sub_elems rfl
 
-/-- Two windows one after the other do not meet. -/
-theorem win_disjoint_next (a p L : Int) : Disjoint (win a p) (win (a + p) L) := by
-  rw [Set.disjoint_left]
-  rintro e ⟨o, ho, he⟩ ⟨o', -, he'⟩
-  have : (0 : Int) ≤ o' := by positivity
-  linarith
-
-/-- Two windows one after the other make the window of their total length. -/
-theorem win_union_sub (a p L : Int) (hp : 0 ≤ p) (hL : 0 ≤ L) : win a p ∪ win (a + p) L ⊆ win a (p + L) := by
-  rintro e (⟨o, ho, he⟩ | ⟨o', ho', he'⟩)
-  · exact ⟨o, by linarith, he⟩
-  · refine ⟨(p + o').toNat, ?_, ?_⟩
-    · rw [Int.toNat_of_nonneg (by positivity)]; linarith
-    · rw [Int.toNat_of_nonneg (by positivity)]; linarith
-
-/-! ## The walk -/
+/-- An unsigned value `x` read back gives the pointer's address. -/
+theorem bits_of_toInt {vq : U64} {x : Int} (h : vq.toInt = x) : ((vq.bits.toNat : Nat) : Int) = x := by
+  simpa [IntV.toInt] using h
 
 /-- The table's length is at most `2^62` (its bytes lie in `[0, 2^64)`). -/
 theorem table_len_lt {d : Inst} {m : Mem} (hv : d.req_to_token.Valid m) :
@@ -115,33 +66,136 @@ theorem table_len_lt {d : Inst} {m : Mem} (hv : d.req_to_token.Valid m) :
   rw [this] at h1
   linarith
 
-/-- `req_pool_indices[b] * max_context_len`, the row's first element, in `int64`. -/
+/-! ## Facts from the generated conditions -/
+
+theorem rpi_len {d : Inst} (hd : d.ok) {b : Nat} (hb : b < d.bs) : b < d.req_pool_indices.len := by
+  have := hd.req_pool_indices_fits b hb; simpa [req_pool_indicesIdx] using this
+theorem pp_len {d : Inst} (hd : d.ok) {b : Nat} (hb : b < d.bs) : b < d.prefix_pointers.len := by
+  have := hd.prefix_pointers_fits b hb; simpa [prefix_pointersIdx] using this
+theorem pre_len {d : Inst} (hd : d.ok) {b : Nat} (hb : b < d.bs) : b < d.prefix_lens.len := by
+  have := hd.prefix_lens_fits b hb; simpa [prefix_lensIdx] using this
+theorem seq_len {d : Inst} (hd : d.ok) {b : Nat} (hb : b < d.bs) : b < d.seq_lens.len := by
+  have := hd.seq_lens_fits b hb; simpa [seq_lensIdx] using this
+theorem ext_len {d : Inst} (hd : d.ok) {b : Nat} (hb : b < d.bs) : b < d.extend_lens.len := by
+  have := hd.extend_lens_fits b hb; simpa [extend_lensIdx] using this
+
+/-- The table's tensor lies in its storage. -/
+theorem tbl_sub_bytes {d : Inst} (hd : d.ok) : tbl d ⊆ d.req_to_token.bytes :=
+  d.req_to_token.elems_sub_bytes fun j ⟨i0, i1, h0, h1, he⟩ => by
+    rw [he]; exact hd.req_to_token_fits i0 i1 h0 h1
+
+/-- A window inside one row of the table lies in the table's storage. -/
+theorem row_fits {d : Inst} (hd : d.ok) {r p L t0 : Int} (ht0 : t0 = r * (d.max_context_len : Int) + p)
+    (hr : 0 < L → 0 ≤ r ∧ r < d.rows) (hp : 0 ≤ p) (hpL : p + L ≤ d.max_context_len) :
+    ∀ o : Nat, (o : Int) < L → 0 ≤ t0 + o ∧ t0 + o < d.req_to_token.len := by
+  intro o ho
+  have hL : 0 < L := lt_of_le_of_lt (by positivity) ho
+  obtain ⟨hr0, hr1⟩ := hr hL
+  have h := hd.req_to_token_fits r.toNat (p.toNat + o) (by omega) (by omega)
+  simp only [req_to_tokenIdx] at h
+  have e1 : (r.toNat : Int) = r := Int.toNat_of_nonneg hr0
+  have e2 : (p.toNat : Int) = p := Int.toNat_of_nonneg hp
+  have h' : ((r.toNat * d.max_context_len + (p.toNat + o) : Nat) : Int) < d.req_to_token.len := by
+    exact_mod_cast h
+  push_cast at h'
+  rw [e1, e2] at h'
+  constructor
+  · rw [ht0]; positivity
+  · rw [ht0]; linarith
+
+/-- `req_pool_indices[b] * max_context_len` in `int64`, for a request that writes. -/
 theorem rowbase_toInt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b : Nat}
-    (hb : b < d.bs) {vr : I64} (hr : vr.toInt = rpi d init b) :
+    (hb : b < d.bs) (hpos : 0 < seq d init b) {vr : I64} (hr : vr.toInt = rpi d init b) :
     (vr * (IntV.ofNat d.max_context_len : I64)).toInt = rpi d init b * (d.max_context_len : Int) := by
-  obtain ⟨hp0, hps, hsm, hr0, hrl⟩ := hpre.req b hb
-  have hlen := table_len_lt hpre.table_valid
+  obtain ⟨hp0, hps, hsm, hrow⟩ := req_facts hpre hb
+  obtain ⟨hr0, hr1⟩ := hrow hpos
+  have hlen := table_len_lt (pre_table_valid hpre)
   have hm : (IntV.ofNat d.max_context_len : I64).toInt = (d.max_context_len : Int) :=
     IntV.I64.toInt_ofNat (by have := hd.mcl_le; omega)
   have hnn : 0 ≤ rpi d init b * (d.max_context_len : Int) := by positivity
+  have hf := row_fits hd (r := rpi d init b) (p := 0) (L := 1) (t0 := rpi d init b * (d.max_context_len : Int) + 0)
+    rfl (fun _ => ⟨hr0, hr1⟩) le_rfl (by omega) 0 (by norm_num)
+  have : rpi d init b * (d.max_context_len : Int) < 2 ^ 62 := by
+    have := hf.2; simp at this; linarith
   exact IntV.toInt_mul hr hm (IntV.I64.sfits (by linarith) (by linarith))
 
-/-- **The rest of the program** after the prefix loop: the running sum and the second copy loop,
-from a memory `m'` that agrees with `init` outside the table and holds the prefix. -/
-theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env) {b : Nat}
-    (hb : b < d.bs) {vr vp vs : I64} (hr : vr.toInt = rpi d init b) (hp : vp.toInt = pre d init b)
-    (hs : vs.toInt = seq d init b) {m' : Mem}
-    (hfr : ∀ z, z ∉ d.req_to_token.bytes → m' z = init z) (hTv : d.req_to_token.Valid m')
-    (hQ1 : ∀ o : Nat, (o : Int) < pre d init b →
-      Copied d init m' (d.prefixT b) 0 (rpi d init b * (d.max_context_len : Int)) o) :
-    Safe E (R d init b)
-      (d.req_to_token.elems
-        (win (rpi d init b * (d.max_context_len : Int) + pre d init b) (seq d init b - pre d init b)))
-      (fun _ m => Q d init b m) m' (restProg d (IntV.ofNat b) vr vp vs) := by
+open Translated.Claims.WriteReqToTokenPool in
+/-- **One program** of the grid is safe from `init`: it reads its request's entries, its prefix
+and its window of `out_cache_loc`, writes its row's window of the table, and ends with `Q`. -/
+theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
+    (i : Fin (launch d).size) :
+    Safe E (R d init (i : Nat)) (W d init (i : Nat)) (fun _ m => Q d init (i : Nat) m) init
+      ((model d).body ((launch d).ctx i)) := by
+  simp only [model, write_req_to_token_pool_triton, gen_write_req_to_token_pool_triton]
+  simp only [tl.program_id, launch_pid]
+  have hb : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
+  generalize (i : Nat) = b at hb ⊢
   have hb31 : b < 2 ^ 31 := by have := hd.bs_le; omega
-  obtain ⟨hp0, hps, hsm, hr0, hrl⟩ := hpre.req b hb
+  obtain ⟨vr, hvr, hvr'⟩ := load_at (pre_rpi_valid hpre) (rpi_len hd hb) hb31
+  refine safe_load1 hvr ((span_at _ hb31).trans (R_rpi d init b)) ?_
+  obtain ⟨vp, hvp, hvp'⟩ := load_at (pre_pre_valid hpre) (pre_len hd hb) hb31
+  refine safe_load1 hvp ((span_at _ hb31).trans (R_pre d init b)) ?_
+  obtain ⟨vs, hvs, hvs'⟩ := load_at (pre_seq_valid hpre) (seq_len hd hb) hb31
+  refine safe_load1 hvs ((span_at _ hb31).trans (R_seq d init b)) ?_
+  obtain ⟨vq, hvq, hvq'⟩ := load_at (pre_pp_valid hpre) (pp_len hd hb) hb31
+  refine safe_load1 hvq ((span_at _ hb31).trans (R_pp d init b)) ?_
+  have hr : vr.toInt = rpi d init b := (valOf_of_read hvr').symm
+  have hp : vp.toInt = pre d init b := (valOf_of_read hvp').symm
+  have hs : vs.toInt = seq d init b := (valOf_of_read hvs').symm
+  have hq : vq.toInt = uvalOf init d.prefix_pointers b := (uvalOf_of_read hvq').symm
+  obtain ⟨hp0, hps, hsm, hrow⟩ := req_facts hpre hb
   have hmcl := hd.mcl_le
-  unfold restProg
+  have hcb := cum_bounds hpre
+  have hlen62 := table_len_lt (pre_table_valid hpre)
+  -- the table's window of the first loop, and of the second
+  have hwin1 : d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int)) (pre d init b))
+      ⊆ tbl d := d.req_to_token.elems_mono (by
+    have := win_sub_elems (d := d) (r := rpi d init b) (p := 0) (L := pre d init b)
+      (fun h => hrow (by linarith)) le_rfl (by linarith)
+    simpa using this)
+  have hwin2 : d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int) + pre d init b)
+      (seq d init b - pre d init b)) ⊆ tbl d := d.req_to_token.elems_mono (by
+    refine win_sub_elems (d := d) (r := rpi d init b) (p := pre d init b) (L := seq d init b - pre d init b)
+      (fun h => hrow (by linarith)) hp0 (by linarith))
+  have hsub : d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int)) (pre d init b)) ∪
+      d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int) + pre d init b)
+        (seq d init b - pre d init b)) ⊆ W d init b := by
+    intro z hz
+    rw [← Buf.elems_union] at hz
+    have h := d.req_to_token.elems_mono (win_union_sub _ _ _ hp0 (by linarith)) hz
+    simp only [W, rowElems]
+    rwa [add_sub_cancel] at h
+  have h511 : (IntV.ofInt 511 : I64).toInt = 511 := IntV.I64.toInt_ofInt ⟨by norm_num, by norm_num⟩
+  have h512 : (IntV.ofInt 512 : I64).toInt = 512 := IntV.I64.toInt_ofInt ⟨by norm_num, by norm_num⟩
+  have hL1 : pre d init b ≤ 2 ^ 22 := by linarith
+  have hp511 : (vp + IntV.ofInt 511 : I64).toInt = pre d init b + 511 :=
+    IntV.toInt_add hp h511 (IntV.I64.sfits (by linarith) (by linarith))
+  refine safe_idiv1 (by rw [hp511]; linarith) (by rw [h512]; norm_num) fun n hn => ?_
+  have hn' : n.item.toInt = (pre d init b + 511) / 512 := by rw [hn, hp511, h512]
+  refine Safe.mono (safe_copy_loop (d := d) (d.prefixT b) (s0 := 0)
+    (t0 := rpi d init b * (d.max_context_len : Int)) hp0 hL1 hn' hwin1 ?_
+    (d.req_to_token.elems_disjoint (win_disjoint_next _ _ (seq d init b - pre d init b)))
+    (fun _ _ => rfl) (pre_table_valid hpre) ?_) (fun _ _ h => h) hsub
+  · intro t i m₁ hi ht hfr1 hV
+    have hpos : 0 < pre d init b := by
+      have : (0 : Int) ≤ t := by positivity
+      nlinarith
+    obtain ⟨hpl, hbase, hpv⟩ := prefix_facts hd hpre hb hpos
+    have hplen : d.plen b > 0 := by omega
+    refine safe_trip_prefix (d.prefixT b) (bits_of_toInt (hq.trans hbase)) hp
+      (rowbase_toInt hd hpre hb (by linarith) hr) hi hL1 ht ?_
+      (row_fits hd (r := rpi d init b) (p := 0) (L := pre d init b) (by simp)
+        (fun _ => hrow (by linarith)) le_rfl (by linarith))
+      ((R_disj_tbl hd hpre hb).mono_right (R_prefix d init b)) hpv (R_prefix d init b)
+      (tbl_sub_bytes hd) hfr1 hV
+    intro o ho
+    have := hd.prefixT_fits b o hb hplen (by omega)
+    simp only [prefixTIdx] at this
+    constructor
+    · simp
+    · simpa using this
+  intro m' hC hF hV
+  have hfr' : ∀ z, z ∉ tbl d → m' z = init z := fun z hz => hF z fun h => hz (hwin1 h)
   refine safe_convert (fun _ => ⟨_, rfl⟩) fun c0 hc0 => ?_
   have hc0' : c0.item.toInt = 0 := by
     have h := ConvRel.toInt_i32_i64 (hc0 ())
@@ -160,8 +214,7 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     · rw [hbv, hst, hir]; have := hd.bs_le; omega
     · rw [hlo, hir]; norm_num
     · rw [hst, hir]; norm_num
-  have hcb := cum_bounds hpre
-  let I : Nat → I64 → Mem → Prop := fun t cs m => cs.toInt = cum d init t ∧ m = m'
+  let I : Nat → I64 → Mem → Prop := fun t cs m => cs.toInt = cumM d init t ∧ m = m'
   rw [show d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int) + pre d init b)
       (seq d init b - pre d init b)) = iterW (fun _ => (∅ : Set Int))
         (tl.tripCount (IntV.ofInt 0 : I32).toInt (IntV.ofNat b : I32).toInt
@@ -169,7 +222,7 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int) + pre d init b)
         (seq d init b - pre d init b)) by simp]
   refine safe_forRange hrange I (fun _ => ∅) (by simp) (by simp) ⟨by
-      rw [hc0']; simp [cum], rfl⟩ ?_ ?_
+      rw [hc0']; simp [cumM], rfl⟩ ?_ ?_
   · intro t ht cs m₁ ⟨hcs, hm₁⟩
     subst hm₁
     rw [hN] at ht
@@ -180,123 +233,69 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       rw [hlo, hst, IntV.I32.toInt_ofNat ht31, IntV.I32.toInt_ofInt ⟨by omega, by omega⟩]
       ring
     rw [hi]
-    have htl : t < d.extend_lens.len := by have := hd.elen; omega
-    obtain ⟨ve, hve, hve'⟩ := load_at hpre.ext_valid htl ht31
-    have hdisj := hd.disj.2.2.2.2.1
+    simp only [gen_write_req_to_token_pool_triton_L89]
+    have htl : t < d.extend_lens.len := ext_len hd (by omega)
+    obtain ⟨ve, hve, hve'⟩ := load_at (pre_ext_valid hpre) htl ht31
     have hread : m₁.read .i64 (d.extend_lens.ptr 0 + (IntV.ofNat t : I32)).addr = some ve := by
-      rw [ptr_zero_add, IntV.I32.toInt_ofNat ht31,
-        read_init (d := d) d.extend_lens hdisj hfr (by positivity) (by exact_mod_cast htl)]
-      exact hve'
+      rw [ptr_zero_add, IntV.I32.toInt_ofNat ht31, ← hve']
+      refine Mem.read_congr fun x hx => hfr' x fun hx' => ?_
+      exact Set.disjoint_left.mp (R_disj_tbl hd hpre hb) hx'
+        (R_ext d init b (d.extend_lens.span_sub_elems (S := {i | i < b}) (j := t) ht hx))
     refine safe_load1 hread ((span_at d.extend_lens ht31).trans
       ((d.extend_lens.elems_mono (fun j (hj : j ∈ ({t} : Set Nat)) => by
         rw [Set.mem_singleton_iff.mp hj]; exact ht)).trans (R_ext d init b))) ?_
     refine safe_ret ⟨?_, rfl⟩
     have he : ve.toInt = elen d init t := (valOf_of_read hve').symm
     obtain ⟨c0', c1'⟩ := hcb t (by omega)
-    obtain ⟨e0, e1⟩ := hpre.ext t (by omega)
-    have hsum : cum d init (t + 1) = cum d init t + elen d init t := Finset.sum_range_succ _ _
+    obtain ⟨e0, e1⟩ := ext_facts hpre (show t < d.bs by omega)
+    have hsum : cumM d init (t + 1) = cumM d init t + elen d init t := Finset.sum_range_succ _ _
     rw [hsum]
     have h8 : (t : Int) ≤ 8192 := by have := hd.bs_le; omega
     exact IntV.toInt_add hcs he (IntV.I64.sfits (by linarith) (by nlinarith))
   · intro cs m₁ ⟨hcs, hm₁⟩
     subst hm₁
     rw [hN] at hcs
-    rw [← copyProg_pure]
     obtain ⟨c0', c1'⟩ := hcb b (by omega)
     have hb8 : (b : Int) ≤ 8192 := by have := hd.bs_le; omega
     have hL : (vs - vp).toInt = seq d init b - pre d init b :=
       IntV.toInt_sub hs hp (IntV.I64.sfits (by linarith) (by linarith))
-    have hwin := hpre.window b hb
-    have hlen := table_len_lt hpre.table_valid
-    have hrb := rowbase_toInt hd hpre hb hr
-    have hrow0 : 0 ≤ rpi d init b * (d.max_context_len : Int) := by positivity
-    refine Safe.mono (Q := fun _ m => Q d init b m) (W := d.req_to_token.elems
-        (win (rpi d init b * (d.max_context_len : Int) + pre d init b)
-          (seq d init b - pre d init b)) ∪ ∅)
-      (safe_copy (L := seq d init b - pre d init b) d.out_cache_loc hL (by linarith)
-        (by linarith) ?_ ?_ ?_ ?_ hd.disj.2.2.2.2.2 (fun _ => hpre.out_valid) (R_out d init b)
-        hfr hTv (Set.disjoint_empty _) ?_) (fun _ _ h => h) (by simp)
-    · intro _ off l
-      simp only [Tensor.get_ptrAdd, Ptr.add_int, Buf.ptr_offset, hcs, zero_add]
-    · intro off l
-      rw [Tensor.get_ptrAddT, Tensor.get_ptrAdd, Ptr.add_int, Buf.ptr_offset, Buf.ptr_offset,
-        Buf.ptr_offset, hrb]
-      simp only [bc, Tensor.get_full, hp]
-      ring_nf
-    · intro o ho
-      constructor <;> linarith
-    · intro o ho
-      constructor <;> nlinarith
-    · intro m'' hC hF hV
-      refine safe_ret ⟨fun o ho => ?_, hC⟩
-      obtain ⟨v, hv1, hv2⟩ := hQ1 o ho
+    have hL2 : seq d init b - pre d init b ≤ 2 ^ 22 := by linarith
+    have hwinfo := window_facts hpre hb
+    have hs511 : (vs - vp + IntV.ofInt 511 : I64).toInt = (seq d init b - pre d init b) + 511 :=
+      IntV.toInt_add hL h511 (IntV.I64.sfits (by linarith) (by linarith))
+    refine safe_idiv1 (by rw [hs511]; linarith) (by rw [h512]; norm_num) fun n2 hn2 => ?_
+    have hn2' : n2.item.toInt = (seq d init b - pre d init b + 511) / 512 := by
+      rw [hn2, hs511, h512]
+    refine safe_last ?_
+    refine Safe.mono (safe_copy_loop (d := d) d.out_cache_loc (s0 := cumM d init b)
+      (t0 := rpi d init b * (d.max_context_len : Int) + pre d init b)
+      (by linarith) hL2 hn2' hwin2 ?_ (Set.disjoint_empty _) hfr' hV (k := pure) ?_)
+      (fun _ _ h => h) (by simp)
+    · intro t i m₂ hi ht hfr1 hV2
+      have hpos : 0 < seq d init b := by
+        have : (0 : Int) ≤ t := by positivity
+        nlinarith
+      refine safe_trip_new (r0 := rpi d init b * (d.max_context_len : Int)) (p0 := pre d init b)
+        hcs hL (rowbase_toInt hd hpre hb hpos hr) hp rfl hi hL2 ht ?_
+        (row_fits hd (r := rpi d init b) (p := pre d init b) (L := seq d init b - pre d init b) rfl
+          (fun _ => hrow hpos) hp0 (by linarith))
+        ((R_disj_tbl hd hpre hb).mono_right (R_out d init b)) (pre_out_valid hpre) (R_out d init b)
+        (tbl_sub_bytes hd) hfr1 hV2
+      intro o ho
+      have h0 : 0 ≤ cumM d init b + o := by positivity
+      have hlt : (cumM d init b + o).toNat < d.nout := by omega
+      have := hd.out_cache_loc_fits (cumM d init b + o).toNat hlt
+      simp only [out_cache_locIdx] at this
+      exact ⟨h0, by omega⟩
+    · intro m'' hC2 hF2 hV2
+      refine safe_ret ⟨fun o ho => ?_, hC2⟩
+      obtain ⟨v, hv1, hv2⟩ := hC o ho
       refine ⟨v, hv1, ?_⟩
-      rw [read_frame hF ?_]
+      rw [read_frame hF2 ?_]
       · exact hv2
       · rintro j ⟨o', -, hj⟩ hje
         have : (0 : Int) ≤ o' := by positivity
         rw [hj] at hje
         linarith
-
-/-- **One program** of the grid is safe from `init`: it reads its request's entries, its prefix
-and its window of `out_cache_loc`, writes its row's window of the table, and ends with `Q`. -/
-theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
-    (i : Fin (launch d).size) :
-    Safe E (R d init (i : Nat)) (W d init (i : Nat)) (fun _ m => Q d init (i : Nat) m) init
-      ((model d).body ((launch d).ctx i)) := by
-  rw [body_eq]
-  simp only [tl.program_id, launch_pid]
-  have hb : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
-  generalize (i : Nat) = b at hb ⊢
-  have hb31 : b < 2 ^ 31 := by have := hd.bs_le; omega
-  obtain ⟨vr, hvr, hvr'⟩ := load_at hpre.rpi_valid (by have := hd.rplen; omega) hb31
-  refine safe_load1 hvr ((span_at _ hb31).trans (R_rpi d init b)) ?_
-  obtain ⟨vp, hvp, hvp'⟩ := load_at hpre.pre_valid (by have := hd.prelen; omega) hb31
-  refine safe_load1 hvp ((span_at _ hb31).trans (R_pre d init b)) ?_
-  obtain ⟨vs, hvs, hvs'⟩ := load_at hpre.seq_valid (by have := hd.slen; omega) hb31
-  refine safe_load1 hvs ((span_at _ hb31).trans (R_seq d init b)) ?_
-  obtain ⟨vq, hvq, hvq'⟩ := load_at hpre.pp_valid (by have := hd.pplen; omega) hb31
-  refine safe_load1 hvq ((span_at _ hb31).trans (R_pp d init b)) ?_
-  have hr : vr.toInt = rpi d init b := (valOf_of_read hvr').symm
-  have hp : vp.toInt = pre d init b := (valOf_of_read hvp').symm
-  have hs : vs.toInt = seq d init b := (valOf_of_read hvs').symm
-  have hq : vq.toInt = uvalOf init d.prefix_pointers b := (uvalOf_of_read hvq').symm
-  obtain ⟨hp0, hps, hsm, hr0, hrl⟩ := hpre.req b hb
-  have hmcl := hd.mcl_le
-  have hrb := rowbase_toInt hd hpre hb hr
-  have hrow0 : 0 ≤ rpi d init b * (d.max_context_len : Int) := by positivity
-  have hsub : d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int)) (pre d init b)) ∪
-      d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int) + pre d init b)
-        (seq d init b - pre d init b)) ⊆ W d init b := by
-    intro z hz
-    rw [← Buf.elems_union] at hz
-    have h := d.req_to_token.elems_mono (win_union_sub _ _ _ hp0 (by linarith)) hz
-    simp only [W, rowElems]
-    rwa [add_sub_cancel] at h
-  refine Safe.mono (safe_copy (L := pre d init b) (s0 := 0) (d.prefixT b) hp hp0 (by linarith)
-    ?_ ?_ ?_ ?_ (hd.prefix_disj b hb) (fun h => (hpre.prefixes b hb h).2.2) (R_prefix d init b)
-    (fun _ _ => rfl) hpre.table_valid
-    (d.req_to_token.elems_disjoint (win_disjoint_next _ _ _)) ?_) (fun _ _ h => h) hsub
-  · intro hpos off l
-    obtain ⟨hbase, -, -⟩ := hpre.prefixes b hb hpos
-    have e : ((vq.bits.toNat : Nat) : Int) = (d.prefixT b).base := by
-      rw [← hbase, ← hq]
-      rfl
-    simp only [Tensor.get_ptrAdd, tl.intToPtr, Ptr.offset, Buf.ptr, e]
-    congr 1
-    ring
-  · intro off l
-    simp only [Tensor.get_ptrAdd, Ptr.add_int, Buf.ptr_offset, hrb, zero_add]
-  · intro o ho
-    have hpos : 0 < pre d init b := lt_of_le_of_lt (by positivity) ho
-    obtain ⟨-, hlen, -⟩ := hpre.prefixes b hb hpos
-    constructor <;> linarith
-  · intro o ho
-    constructor <;> linarith
-  · intro m' hC hF hV
-    have hwin : d.req_to_token.elems (win (rpi d init b * (d.max_context_len : Int)) (pre d init b))
-        ⊆ d.req_to_token.bytes := d.req_to_token.elems_sub_bytes (win_lt fun o ho =>
-          ⟨by linarith, by linarith⟩)
-    exact safe_rest hd hpre E hb hr hp hs (fun z hz => hF z fun h => hz (hwin h)) hV hC
 
 end Claims.WriteReqToTokenPool
