@@ -46,53 +46,16 @@ theorem nBlocks_le {d : Inst} (hd : d.ok) : nBlocks d ≤ 2 ^ 10 := by
   simp only [nBlocks, BLOCK]
   omega
 
-private theorem tritonOk1 {x : Nat} (hx : ∃ e, x = 2 ^ e) (h : x ≤ 2 ^ 20) :
-    Shape.TritonOk [x] := by
-  refine ⟨?_, by simpa using h⟩
-  intro k hk
-  simp only [List.mem_singleton] at hk
-  subst hk; exact hx
-
-private theorem tritonOk2 {x y : Nat} (hx : ∃ e, x = 2 ^ e) (hy : ∃ e, y = 2 ^ e)
-    (h : x * y ≤ 2 ^ 20) : Shape.TritonOk [x, y] := by
-  refine ⟨?_, by simpa using h⟩
-  intro k hk
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl
-  exacts [hx, hy]
-
-/-- The shapes of the launch are valid Triton block shapes. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  obtain ⟨a, ha⟩ := hd.bd_pow2
-  have hbd := hd.bd_le
-  have hnb := nBlocks_le hd
-  refine ⟨by simpa [launch] using hd.batch_lt, by simpa [launch] using hd.H_lt, ?_, ?_,
-    rfl, rfl, rfl, ?_⟩
-  · simp only [launch]; show nBlocks d < 2 ^ 16; omega
-  · rw [launch_size]; exact hd.grid_lt
-  · have h128 : ∃ e, BLOCK = 2 ^ e := ⟨7, by norm_num [BLOCK]⟩
-    have h1 : ∃ e, (1 : Nat) = 2 ^ e := ⟨0, by norm_num⟩
-    have hbdp : ∃ e, d.BD = 2 ^ e := ⟨a, ha⟩
-    have hB : BLOCK = 128 := rfl
-    have hBD : 1 ≤ d.BD := by rw [ha]; exact Nat.one_le_two_pow
-    intro s hs
-    simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact tritonOk1 h128 (by rw [hB]; norm_num)
-    · exact tritonOk1 hbdp (by omega)
-    · exact tritonOk2 h128 hbdp (by rw [hB]; omega)
-    · exact tritonOk2 hbdp h128 (by rw [hB]; omega)
-    · exact tritonOk2 h128 h128 (by rw [hB]; norm_num)
-    · exact tritonOk2 h128 h1 (by rw [hB]; norm_num)
-    · exact tritonOk2 h1 h128 (by rw [hB]; norm_num)
-    · exact tritonOk2 h1 hbdp (by omega)
-    · exact tritonOk2 hbdp h1 (by omega)
+/-- The launch is valid: the grid and the block shapes are the generated `Inst.ok`'s. -/
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  ⟨hd.grid_x, hd.grid_y, hd.grid_z, hd.grid_size, rfl, rfl, rfl, hd.blocks⟩
 
 /-! ## Footprints -/
 
-/-- Program `i` reads (parts of) the five inputs. -/
+/-- Program `i` reads elements of the five inputs' tensors. -/
 def Rf (d : Inst) : Set Int :=
-  d.q.bytes ∪ d.k.bytes ∪ d.v.bytes ∪ d.b_start_loc.bytes ∪ d.b_seq_len.bytes
+  d.q.elems (qElems d) ∪ d.k.elems (kElems d) ∪ d.v.elems (vElems d) ∪
+    d.b_start_loc.elems (b_start_locElems d) ∪ d.b_seq_len.elems (b_seq_lenElems d)
 
 /-- The elements of `o` of the rows `sm·128 + r` (`r < 128`, below the sequence's length) of
 sequence `b`, head `h`, all `Lk` components. -/
@@ -105,16 +68,17 @@ def Wf (d : Inst) (init : Mem) (i : Nat) : Set Int :=
   d.o.elems (tile d init (bOf d i) (hOf d i) (mOf d i))
 
 /-- **What a program leaves**: each element of its tile of `o` holds a finite `bfloat16` within
-the claim's tolerance of the exact attention. -/
+the claim's tolerance of the exact attention (the generated `attnref`, `tolrel`, `attnabs`, `vsum`
+on the values the inputs hold). -/
 def Q (d : Inst) (init : Mem) (i : Nat) (m : Mem) : Prop :=
   ∀ r e, r < BLOCK → e < d.Lk → mOf d i * BLOCK + r < lenOf d init (bOf d i) →
     ∃ c : BF16, rdB m d.o (oIdx d (startOf d init (bOf d i) + (mOf d i * BLOCK + r)) (hOf d i) e) =
         some c ∧ c.isFinite = true ∧
       |c.toReal - attnRef d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e| ≤
-        tolRel d.BD (trips (lastKey d init (bOf d i) (mOf d i * BLOCK + r)))
-            (Xrow d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r)) *
-          attnAbs d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e +
-        tolAbs (vSum d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e)
+        (tolRelM d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) *
+          attnAbs d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e) +
+        (((1 : ℝ) / ((2 ^ 80 : ℕ) : ℝ)) *
+          ((1 : ℝ) + vSum d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e))
 
 end Claims.PrefillAttnVarlen
 
@@ -362,8 +326,8 @@ set_option maxHeartbeats 12000000 in
 theorem body_eq (Q K V Out : Ptr .bf16) (sm_scale : F32)
     (B_Start_Loc B_Seqlen : Ptr .i32)
     (stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh : I32)
-    (kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N : Nat) (IS_CAUSAL : Bool) (Lk : Nat) (ctx : Ctx) :
-    (Translated.Claims.PrefillAttnVarlen.fwd_kernel Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk).body ctx = (do
+    (kv_group_num BLOCK_DMODEL : Nat) (IS_CAUSAL : Bool) (Lk : Nat) (ctx : Ctx) :
+    (Translated.Claims.PrefillAttnVarlen.fwd_kernel Q K V sm_scale B_Start_Loc B_Seqlen Out stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_DMODEL IS_CAUSAL Lk).body ctx = (do
       let cur_batch := tl.program_id ctx 0
       -- line 76: axis 1
       let cur_head := tl.program_id ctx 1
@@ -377,7 +341,7 @@ theorem body_eq (Q K V Out : Ptr .bf16) (sm_scale : F32)
       let cur_batch_seq_len ← tl.load1 (B_Seqlen + cur_batch)
       -- line 82
       let cur_batch_in_all_start_index ← tl.load1 (B_Start_Loc + cur_batch)
-      restProg Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index) := by cases IS_CAUSAL <;> rfl
+      restProg Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK BLOCK_DMODEL BLOCK IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index) := by cases IS_CAUSAL <;> rfl
 
 /-! ## The pieces on an instance -/
 
@@ -467,7 +431,7 @@ open TVA
 /-- The exact data of the row of query `p` of sequence `b`, head `h`. -/
 noncomputable def rowSpec (d : Inst) (m : Mem) (b h p : Nat) : RowSpec d.BD where
   L := lastKey d m b p
-  sc := fun j => score d m b h p j
+  sc := fun j => scoreM d m b h p j
   vv := fun e j => if e.val < d.Lk then ((vv d m b h j e.val : ℚ) : ℝ) else 0
 
 /-- The error bound of a computed score when the row's score bound is `X`:

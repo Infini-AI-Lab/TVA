@@ -472,3 +472,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 15:31:38 layer_norm_fwd_bf16: PASS (270s)
 2026-12-14 15:32:07 tma_persistent_matmul_f16: PASS (47s)
 2026-12-14 15:37:03 moe_router_bf16: PASS (295s)
+2026-12-14 15:37:48 prefill_attn_varlen_bf16: PASS (195s)

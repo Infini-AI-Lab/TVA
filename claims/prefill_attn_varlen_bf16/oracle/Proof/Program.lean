@@ -20,44 +20,17 @@ open TVA
 
 /-! ## The facts about a valid row -/
 
-/-- A sequence of the batch is at most `max_input_len ≤ 2^17` long. -/
-private theorem len_le {d : Inst} (hd : d.ok) {init : Mem} (hs : SeqOk d init) {b : Nat}
-    (hb : b < d.batch) : lenOf d init b ≤ 2 ^ 17 := by
-  obtain ⟨s, n, h1, h2, h3, h4, h5, h6⟩ := hs.1 b hb
-  have := hd.maxLen_le
-  simp only [lenOf, val32, h2]
-  omega
-
-/-- The exact score of a pair is at most its magnitude `scoreMag`. -/
-private theorem abs_score_le {d : Inst} (hd : d.ok) (m : Mem) (b h p j : Nat) :
-    |score d m b h p j| ≤ scoreMag d m b h p j := by
-  have hsig : 0 ≤ sig d := by
-    have := hd.scale.2.1
-    have h0 : (0 : ℝ) ≤ (d.sm_scale.toRat : ℝ) := by
-      exact_mod_cast (le_trans (by positivity) this : (0 : ℚ) ≤ d.sm_scale.toRat)
-    exact h0
-  unfold score scoreMag
-  rw [abs_mul, abs_of_nonneg hsig]
-  refine mul_le_mul_of_nonneg_left ?_ hsig
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun e _ => ?_)
-  rw [← Rat.cast_mul, ← Rat.cast_abs]
-  exact_mod_cast Device.abs_mul_le_liftMag .bf16 .bf16 (qv d m b h p e) (kv d m b h j e)
-
 /-- The score bound `X` of a valid row: nonnegative, at most `2^12`, above every attended score. -/
 private theorem Xrow_facts {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h p : Nat}
     (hb : b < d.batch) (hh : h < d.H) (hp : p < lenOf d init b) :
     lastKey d init b p < lenOf d init b ∧ 0 ≤ Xrow d init b h p ∧ Xrow d init b h p ≤ 4096 ∧
-      ∀ j, j ≤ lastKey d init b p → |score d init b h p j| ≤ Xrow d init b h p := by
-  have hL : lastKey d init b p < lenOf d init b := by
-    unfold lastKey; split_ifs <;> omega
-  have hj : ∀ j, j ≤ lastKey d init b p → |score d init b h p j| ≤ Xrow d init b h p := fun j hj =>
-    (abs_score_le hd init b h p j).trans
-      (Finset.le_sup' (fun j => scoreMag d init b h p j) (Finset.mem_range.2 (by omega)))
+      ∀ j, j ≤ lastKey d init b p → |scoreM d init b h p j| ≤ Xrow d init b h p := by
+  have hL : lastKey d init b p < lenOf d init b := lastKey_lt hp
+  have hj : ∀ j, j ≤ lastKey d init b p → |scoreM d init b h p j| ≤ Xrow d init b h p :=
+    fun j hj => (abs_score_le_mag hd init b h p j).trans (le_Xrow hj)
   refine ⟨hL, (abs_nonneg _).trans (hj 0 (Nat.zero_le _)), ?_, hj⟩
-  have hX : Xrow d init b h p ≤ 2 ^ 12 := by
-    unfold Xrow
-    refine Finset.sup'_le _ _ fun j hjm => ?_
-    exact (hpre.2.2.2.2.2.2.2 b hb).2.2 h p j hh hp (by have := Finset.mem_range.1 hjm; omega)
+  have hX : Xrow d init b h p ≤ 2 ^ 12 :=
+    Xrow_le fun j hjm => scoreMag_le hd hpre hb hh hp (lt_of_le_of_lt hjm hL)
   linarith
 
 /-- **The output of a valid row.** After the row's last trip (`trips (lastKey ..)` of them) the
@@ -72,20 +45,21 @@ theorem row_post {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h p 
     (hc : FloatV.NaNEq (FloatV.cvtWith .rn (a e)) c) :
     c.isFinite = true ∧
       |c.toReal - attnRef d init b h p e.val| ≤
-        tolRel d.BD (trips (lastKey d init b p)) (Xrow d init b h p) * attnAbs d init b h p e.val +
-          tolAbs (vSum d init b h p e.val) := by
+        (tolRelM d init b h p * attnAbs d init b h p e.val) +
+          (((1 : ℝ) / ((2 ^ 80 : ℕ) : ℝ)) * ((1 : ℝ) + vSum d init b h p e.val)) := by
   obtain ⟨hL, hX0, hX4, hsc⟩ := Xrow_facts hd hpre hb hh hp
-  have hlen := len_le hd hpre.2.2.2.2.2.2.1 hb
+  have hlen := len_le hd hpre hb
   have hT : trips (lastKey d init b p) = lastKey d init b p / 128 + 1 := rfl
   have hT1 : trips (lastKey d init b p) ≤ 1024 := by omega
   have hD1 : 1 ≤ d.BD := le_trans hd.lk_pos hd.lk_le
   have hD2 := hd.bd_le
   have hvv : ∀ j, j ≤ lastKey d init b p → |((vv d init b h j e.val : ℚ) : ℝ)| ≤ 2 ^ 120 := by
     intro j hj
-    have := ((hpre.2.2.2.2.2.2.2 b hb).2.1 j (kvh d h) e.val (by omega) (kvh_lt hd hh) he).2.2
-    exact_mod_cast this
-  have hV0 : 0 ≤ vSum d init b h p e.val := Finset.sum_nonneg fun j _ => abs_nonneg _
+    exact vv_le hd hpre hb (by omega) hh he
+  have hV0 : 0 ≤ vSum d init b h p e.val := by
+    rw [vSum_eq]; exact Finset.sum_nonneg fun j _ => abs_nonneg _
   have hVu : vSum d init b h p e.val ≤ 2 ^ 138 := by
+    rw [vSum_eq]
     refine (Finset.sum_le_card_nsmul _ _ ((2 : ℝ) ^ 120) fun j hj => hvv j
       (by have := Finset.mem_range.1 hj; omega)).trans ?_
     rw [Finset.card_range, nsmul_eq_mul]
@@ -119,7 +93,16 @@ theorem row_post {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h p 
   have hacc := Num.acc_le hδ0 hY hY5 ht0 hT1 inv (fun j hj => hvv j hj) hV0 le_rfl hVu hclose
   obtain ⟨hcf, hce⟩ := cvt_store hfin hacc.1 hc
   refine ⟨hcf, ?_⟩
-  have := Num.final_bound hT hT1 hD1 hD2 hX0 hX4 hsc rfl rfl inv hvv rfl hclose hce
+  have := Num.final_bound hT hT1 hD1 hD2 hX0 hX4 hsc rfl rfl inv hvv (vSum_eq d init b h p e.val)
+    hclose hce
+  have e1 : tolRelM d init b h p = tolRel d.BD (trips (lastKey d init b p)) (Xrow d init b h p) := by
+    simp only [tolRelM, tolrel, tolRel, trips, lastKey, BLOCK]
+    push_cast
+    ring
+  have e2 : tolAbs (vSum d init b h p e.val) =
+      ((1 : ℝ) / ((2 ^ 80 : ℕ) : ℝ)) * ((1 : ℝ) + vSum d init b h p e.val) := by
+    unfold tolAbs; norm_num
+  rw [e1, ← e2]
   exact this
 
 /-! ## The epilogue -/
@@ -128,7 +111,8 @@ theorem row_post {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h p 
 private theorem nTrips_eq {d : Inst} {init : Mem} {i r : Nat} (hv : validRow d init i r)
     (hr : r < BLOCK) : nTrips d init i = trips (lastKey d init (bOf d i) (mOf d i * BLOCK + r)) := by
   unfold validRow at hv
-  unfold nTrips trips lastKey
+  unfold nTrips trips
+  rw [lastKey_eq]
   simp only [BLOCK] at hv hr ⊢
   have h1 : mOf d i * 128 < lenOf d init (bOf d i) := by omega
   by_cases hc : d.causal = true <;> simp [h1, hc] <;> omega
@@ -155,7 +139,7 @@ theorem post_safe_proof {P : Platform} (_hP : Device P) {d : Inst} (hd : d.ok) {
   have hb : bOf d i < d.batch := Nat.mod_lt _ hbatch
   have hh : hOf d i < d.H := Nat.mod_lt _ hH
   have hmN := mOf_lt d i
-  have hSL := seq_le hpre hb
+  have hSL := seq_le hd hpre hb
   unfold postProgD postProg
   refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun o16 hcv => ?_
   show Safe _ _ _ _ _ (tl.store (ptrsO d ch sm st) o16 (some (maskQ d len sm)) >>=
@@ -164,7 +148,7 @@ theorem post_safe_proof {P : Platform} (_hP : Device P) {d : Inst} (hd : d.ok) {
     (e := startOf d init (bOf d i) * d.sot + hOf d i * d.soh) (s0 := d.sot) (s1 := 1)
     (M := lenOf d init (bOf d i)) (N := d.Lk) (k := fun _ => Prog.ret ())
     (o_ptrs hd hs.st hs.ch hs.sm hSL hh hmN) (o_mask hd hs.len hs.sm hmN) (o_len hd hSL hh)
-    (o_inj hd hh) o_rows_inj o_cols_inj hpre.2.2.2.1 (o_Wf d init i) fun m' hrd hout hpres => ?_
+    (o_inj hd hSL hh) o_rows_inj o_cols_inj hpre.2.2.2.1 (o_Wf d init i) fun m' hrd hout hpres => ?_
   refine safe_ret ?_
   intro r e hr he hv
   have heB : e < d.BD := lt_of_lt_of_le he hd.lk_le
@@ -247,14 +231,6 @@ theorem hi_facts {sm len : I32} {SM LEN : Nat} (hsm : sm.toInt = SM) (hlen : len
     have := IntV.I32.mul_nat h0 hE (by omega)
     simpa using this
 
-/-- The sequence's length is at most `max_input_len`. -/
-theorem lenOf_le {d : Inst} {init : Mem} (hpre : Pre d init) {b : Nat} (hb : b < d.batch) :
-    lenOf d init b ≤ d.maxLen := by
-  obtain ⟨-, -, -, -, -, -, ⟨hseq, -⟩, -⟩ := id hpre
-  obtain ⟨s, n, -, hn, -, hn0, hnm, -⟩ := hseq b hb
-  have : lenOf d init b = n.toInt.toNat := by unfold lenOf val32; rw [hn]
-  omega
-
 /-- The loop bound `block_mask * end_n` of a program, and its trip count `nTrips`. -/
 theorem loop_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (i : Fin (launch d).size) {cb ch sm kvh len st : I32}
@@ -282,7 +258,7 @@ theorem loop_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     rw [Nat.div_lt_iff_lt_mul (Nat.mul_pos hbatch hH)]
     rw [Nat.mul_comm (nBlocks d)]; exact hsize
   have hnB := nBlocks_le hd
-  have hlm := lenOf_le hpre hb
+  have hlm := lenOf_le hd hpre hb
   have hmax := hd.maxLen_le
   have hf := hi_facts (SM := mOf d i) (LEN := lenOf d init (bOf d i)) (by rw [hs.sm])
     (by rw [hs.len]) (by omega) (by omega) d.causal
@@ -368,7 +344,7 @@ theorem rest_load_q {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
   have hb : bOf d i < d.batch := Nat.mod_lt _ hbatch
   have hh : hOf d i < d.H := Nat.mod_lt _ hH
   have hm : mOf d i < nBlocks d := mOf_lt d i
-  have hSL := seq_le hpre hb
+  have hSL := seq_le hd hpre hb
   have hptr := q_ptrs hd hs.st hs.ch hs.sm hSL hh hm
   have hmask := q_mask hd hs.len hs.sm hm
   have hlen := q_len hd hSL hh
@@ -381,8 +357,6 @@ theorem rest_load_q {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
   refine h v fun r e => ?_
   by_cases hc : mOf d i * BLOCK + r < lenOf d init (bOf d i) ∧ e.val < d.Lk
   · simp only [hc, and_self, ite_true]
-    obtain ⟨x, hx, hxf⟩ := (hpre.2.2.2.2.2.2.2 (bOf d i) hb).1 (mOf d i * BLOCK + r) (hOf d i)
-      e.val hc.1 hh hc.2
     have hrd := hv0 r e (by simpa [rowBlk] using hc.1) hc.2
     have hidx : d.q.ptr ((startOf d init (bOf d i) * d.sqt + hOf d i * d.sqh +
         rowBlk (mOf d i) r * d.sqt + lane d.BD e * 1 : Nat) : Int) =
@@ -391,14 +365,12 @@ theorem rest_load_q {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
       simp only [qIdx, rowBlk, lane]
       ring
     rw [hidx] at hrd
-    have hxv : v.get2 r e = x := by
-      have := hx
-      unfold rdB at this
-      rw [hrd] at this
-      exact Option.some.inj this
-    rw [hxv, DType.val?_bf16]
-    refine ⟨hxf, ?_⟩
-    simp [qv, valB, hx]
+    have hxq : qF d init (startOf d init (bOf d i) + (mOf d i * BLOCK + r)) (hOf d i) e.val =
+        v.get2 r e := by
+      unfold qF; rw [hrd]; rfl
+    rw [DType.val?_bf16]
+    refine ⟨by rw [← hxq]; exact q_fin hd hpre hb hc.1 hh hc.2, ?_⟩
+    unfold qv; rw [hxq]
   · simp only [hc, ite_false]
     have hn : ¬ (rowBlk (mOf d i) r < lenOf d init (bOf d i) ∧ lane d.BD e < d.Lk) := by
       simpa [rowBlk, lane] using hc
@@ -458,8 +430,8 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     rw [Nat.div_lt_iff_lt_mul (Nat.mul_pos hbatch hH)]
     rw [Nat.mul_comm (nBlocks d)]; exact hsize
   have hnB := nBlocks_le hd
-  have hbat31 := hd.batch_lt
-  have hH31 := hd.H_lt
+  have hbat31 := hd.grid_x
+  have hH31 := hd.grid_y
   have p0 : (tl.program_id ((launch d).ctx i) 0).toInt = (bOf d i : Int) := by
     rw [tl.program_id, launch_pid0]; exact IntV.I32.toInt_ofNat (by omega)
   have p1 : (tl.program_id ((launch d).ctx i) 1).toInt = (hOf d i : Int) := by
@@ -467,40 +439,44 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   have p2 : (tl.program_id ((launch d).ctx i) 2).toInt = (mOf d i : Int) := by
     rw [tl.program_id, launch_pid2]; exact IntV.I32.toInt_ofNat (by omega)
   have hkvg : 0 < kvg d := by
-    obtain ⟨c, hc⟩ := hd.kv_dvd
-    have := hd.kv_pos
-    unfold kvg
-    rw [hc, Nat.mul_div_cancel_left _ this]
-    rcases Nat.eq_zero_or_pos c with h | h
-    · rw [h] at hc; omega
-    · exact h
-  have hkvg31 : kvg d < 2 ^ 31 := lt_of_le_of_lt (Nat.div_le_self _ _) (by have := hd.H_lt; omega)
+    exact kvg_pos hd hH
+  have hkvg31 : kvg d < 2 ^ 31 := by
+    rw [kvg_eq hd]
+    exact lt_of_le_of_lt (Nat.div_le_self _ _) (by have := hd.grid_y; omega)
   unfold model
   rw [body_eq]
   refine safe_idiv1 (by rw [p1]; positivity) (by
-    rw [show (IntV.ofNat (kvg d) : I32).toInt = (kvg d : Int) from IntV.I32.toInt_ofNat hkvg31]
+    rw [show (IntV.ofNat d.kv_group_num : I32).toInt = (kvg d : Int) from IntV.I32.toInt_ofNat hkvg31]
     exact_mod_cast hkvg) fun r hr => ?_
   have hptr : ∀ b : Buf .i32, b.ptr 0 + tl.program_id ((launch d).ctx i) 0 = b.ptr (bOf d i : Int) := by
     intro b
     show (b.ptr 0).offset _ = _
     rw [Buf.ptr_offset, p0, zero_add]
-  obtain ⟨-, -, -, -, hvs, hvl, ⟨hseq, -⟩, -⟩ := id hpre
-  obtain ⟨s, n, hs, hn, hs0, hn0, -, -⟩ := hseq (bOf d i) hb
+  have hA := assumes_of_pre hd hpre
+  obtain ⟨⟨⟨hs0, hn0⟩, -⟩, -⟩ := hA.seq_ok (bOf d i) hb
+  obtain ⟨-, -, -, -, hvl, hvs, -⟩ := id hpre
   rw [hptr]
-  refine safe_load1_buf d.b_seq_len (i := bOf d i) (by have := hd.bsq_len; omega) hvl
+  refine safe_load1_buf d.b_seq_len (i := bOf d i) (hd.b_seq_len_fits _ hb) hvl
     (fun x hx => ?_) fun vlen hvlen => ?_
-  · exact Or.inr (d.b_seq_len.span_sub (by have := hd.bsq_len; omega) hx)
+  · exact Or.inr (d.b_seq_len.span_sub_elems (S := b_seq_lenElems d) (j := bOf d i)
+      ⟨bOf d i, hb, rfl⟩ hx)
   rw [hptr]
-  refine safe_load1_buf d.b_start_loc (i := bOf d i) (by have := hd.bsl_len; omega) hvs
+  refine safe_load1_buf d.b_start_loc (i := bOf d i) (hd.b_start_loc_fits _ hb) hvs
     (fun x hx => ?_) fun vst hvst => ?_
-  · exact Or.inl (Or.inr (d.b_start_loc.span_sub (by have := hd.bsl_len; omega) hx))
-  have e1 : vlen = n := by rw [hvlen] at hn; exact Option.some.inj hn
-  have e2 : vst = s := by rw [hvst] at hs; exact Option.some.inj hs
-  subst e1 e2
-  have hlen : lenOf d init (bOf d i) = vlen.toInt.toNat := by unfold lenOf val32; rw [hvlen]
-  have hst : startOf d init (bOf d i) = vst.toInt.toNat := by unfold startOf val32; rw [hvst]
+  · exact Or.inl (Or.inr (d.b_start_loc.span_sub_elems (S := b_start_locElems d) (j := bOf d i)
+      ⟨bOf d i, hb, rfl⟩ hx))
+  have hbq : bsqF d init (bOf d i) = vlen := by
+    simp only [bsqF, b_seq_lenIdx, hvlen, Option.getD_some]
+  have hbs : bslF d init (bOf d i) = vst := by
+    simp only [bslF, b_start_locIdx, hvst, Option.getD_some]
+  rw [hbq] at hn0
+  rw [hbs] at hs0
+  have hlen : lenOf d init (bOf d i) = vlen.toInt.toNat := by
+    unfold lenOf ln; rw [hbq]
+  have hst : startOf d init (bOf d i) = vst.toInt.toNat := by
+    unfold startOf st; rw [hbs]
   refine rest_safe hP hd hpre i _ _ _ _ _ _ p0 p1 p2 ?_ ?_ ?_
-  · rw [hr, p1, IntV.I32.toInt_ofNat hkvg31]
+  · rw [hr, p1, IntV.I32.toInt_ofNat (show d.kv_group_num < 2 ^ 31 from hkvg31)]; rfl
   · rw [hlen]; exact (Int.toNat_of_nonneg hn0).symm
   · rw [hst]; exact (Int.toNat_of_nonneg hs0).symm
 

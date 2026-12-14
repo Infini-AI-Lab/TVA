@@ -1,0 +1,236 @@
+{
+ "claim": "prefill_attn_varlen_bf16",
+ "source": "source/prefill_attention.py",
+ "namespace": "Claims.PrefillAttnVarlen",
+ "kernels": [
+  {
+   "py": "_fwd_kernel",
+   "hand": "fwd_kernel",
+   "binders": "(Q : Ptr .bf16) (K : Ptr .bf16) (V : Ptr .bf16) (sm_scale : F32) (B_Start_Loc : Ptr .i32) (B_Seqlen : Ptr .i32) (Out : Ptr .bf16) (stride_qbs : I32) (stride_qh : I32) (stride_kbs : I32) (stride_kh : I32) (stride_vbs : I32) (stride_vh : I32) (stride_obs : I32) (stride_oh : I32) (kv_group_num : Nat) (BLOCK_DMODEL : Nat) (IS_CAUSAL : Bool) (Lk : Nat)",
+   "specs": [
+    {
+     "def": "fwd_kernel_causal",
+     "params": [
+      [
+       "Q",
+       "Q",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "ptr bf16"
+      ],
+      [
+       "V",
+       "V",
+       "ptr bf16"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "B_Start_Loc",
+       "B_Start_Loc",
+       "ptr i32"
+      ],
+      [
+       "B_Seqlen",
+       "B_Seqlen",
+       "ptr i32"
+      ],
+      [
+       "Out",
+       "Out",
+       "ptr bf16"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 128"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "= True"
+      ],
+      [
+       "Lk",
+       "Lk",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.PrefillAttnVarlen.fwd_kernel Q K V sm_scale B_Start_Loc B_Seqlen Out stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_DMODEL true Lk"
+    },
+    {
+     "def": "fwd_kernel_no_causal",
+     "params": [
+      [
+       "Q",
+       "Q",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "ptr bf16"
+      ],
+      [
+       "V",
+       "V",
+       "ptr bf16"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "B_Start_Loc",
+       "B_Start_Loc",
+       "ptr i32"
+      ],
+      [
+       "B_Seqlen",
+       "B_Seqlen",
+       "ptr i32"
+      ],
+      [
+       "Out",
+       "Out",
+       "ptr bf16"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 128"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "= False"
+      ],
+      [
+       "Lk",
+       "Lk",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.PrefillAttnVarlen.fwd_kernel Q K V sm_scale B_Start_Loc B_Seqlen Out stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_DMODEL false Lk"
+    }
+   ]
+  }
+ ]
+}

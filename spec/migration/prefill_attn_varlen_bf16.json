@@ -1,0 +1,50 @@
+{
+ "claim": "prefill_attn_varlen_bf16",
+ "differences": [
+  {
+   "what": "o_layout (o row-major in one order or the other, i.e. strides (H*soh <= sot, Lk <= soh) or (total*sot <= soh, Lk <= sot)) is replaced by the generated o_inj: distinct elements of o's strided view are distinct storage elements",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Whole-buffer disjointness of o from q, k, v, b_start_loc, b_seq_len (byte ranges) becomes per-element disjointness of o's view elements from the other tensors' view elements",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "q_len/k_len/v_len/o_len ((total-1)*s0 + (H-1)*s1 + Lk <= len, when total > 0) and bsl_len/bsq_len (batch <= len) become per-element fits (every element index of the view is below the storage length); for non-empty tensors the last element is the maximum, so same condition",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "q_i32/k_i32/v_i32/o_i32 are stated over the integers: ((total-1)*s0 + (H-1)*s1 + Lk <= 2^31 with integer subtraction) instead of natural numbers; they differ only when H = 0 (the old natural (H-1) clamps to 0), where the grid is empty",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "kv_group_num is an Inst field with the condition kv_group == H // HKV (the old claim had the derived kvg d); HKV | H is H % HKV == 0; the grid, stride and head-dimension bounds (batch_lt, H_lt, grid_lt, strides_lt, bd_pow2, ...) are the generated grid_x, grid_y, grid_z, grid_size and *_int32 fields",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Inst.ok gains the auto field `translated` (the translation's range assumptions for the signature: 1 <= BD, kv_group_num < 2^31, Lk < 2^31); the old claim stated it as the lemma translation_ok. The fields are implied by the other conditions",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "sm_scale is a `double` param (finite by construction) with 2^-64 <= sm_scale <= 2^64 over the reals (old: finite and the same bounds over the rationals)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "SeqOk/ValsOk become `assume`s on the value functions the generated Pre quantifies over (b_start_loc, b_seq_len, q, k, v with their reads); same conditions (0 <= start, 0 <= len <= maxLen, start + len <= total, no two non-empty sequences share a token, finite q/k/v, |v| <= 2^120, scoremag <= 2^12 for every query-key pair of a sequence); the generated vals_score also states the finiteness of the operands (implied by vals_q, vals_kv)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Real values are `FloatV.toReal` of the stored bfloat16 (old: the rational cast to the reals); Xrow is the iSup over Fin (lastk+1) of scoremag (old: Finset.sup' over range (lastKey+1)); tolRel/tolAbs are inlined as tolrel and 1/2^80*(1+vsum)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post also states, for the final memory, that every element of o in the tensor reads back as a bfloat16 (the o value function), and the initial reads of every element of q, k, v and of b_start_loc, b_seq_len; the frame is `fin z = init z` outside o.elems (oWrites) with oWrites = the sequences' token rows (old outElems; the extra `p < maxLen` is implied by p < b_seq_len <= maxLen). Given Valid o and the frame these are consequences of the old Post",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The old claim's two general coverage theorems `canon_ok` (the host's contiguous launches at every size up to 8192 sequences, 2^17 tokens, 64 heads, head dims <= 256, causal or not) and `fusedQKV_ok` (the vision encoders' fused-qkv launches at every size) are not part of the generated claim: the spec language can state only named `instance`s (the 18 setups are all kept), not a theorem over a family of instances. They were auxiliary theorems, not part of claim.Holds",
+   "effect": "says less"
+  }
+ ],
+ "notes": "Spec: claims/prefill_attn_varlen_bf16/spec.tvs, from the earlier draft; regenerated with the current tool (one change: the `writes` binder `e` is reserved, renamed `c`). ttir_check: same 2 (causal and non-causal signatures). The proof (~6.5k lines) is re-ported: the numeric files (NumBase, NumStep, NumEnd, Floats) are unchanged; the new Proof/Pre.lean moves the generated Pre's Assumes to values read from the initial memory (the `getD` readers bslF, bsqF, qF, kF, vF) and Q/LoopInv state the generated attnref/tolrel/attnabs/vsum on those readers, so the last step produces the generated Post directly (witnesses: the readers, and the final-memory reader for o). No copy of the old Pre/Post/Inst.ok/claim remains. The program reads/writes are element footprints (Rf = the elements of q, k, v, b_start_loc, b_seq_len; Wf = elements of the program's tile of o); distinct programs' tiles are disjoint by the generated o_inj and the inputs' elements are disjoint from o's by the generated per-element disjointness."
+}

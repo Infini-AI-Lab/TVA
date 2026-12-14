@@ -1,4 +1,5 @@
 import Proof.Setup
+import Proof.Pre
 
 section
 /-!
@@ -158,25 +159,9 @@ section Statements
 
 variable {d : Inst} {init : Mem}
 
-/-- `kv_group_num` divides: the key/value head of a query head is a key/value head. -/
-theorem kvh_lt (hd : d.ok) {h : Nat} (hh : h < d.H) : kvh d h < d.HKV := by
-  have hpos := hd.kv_pos
-  have hkv : 0 < kvg d := Nat.div_pos (Nat.le_of_dvd (by omega) hd.kv_dvd) hpos
-  unfold kvh
-  rw [Nat.div_lt_iff_lt_mul hkv]
-  have : d.HKV * kvg d = d.H := Nat.mul_div_cancel' hd.kv_dvd
-  omega
-
 /-- The query block of a program is below `cdiv(max_input_len, 128)`. -/
 theorem mOf_lt (d : Inst) (i : Fin (launch d).size) : mOf d i < nBlocks d := by
   exact Nat.div_lt_of_lt_mul (lt_of_lt_of_eq i.isLt (launch_size d))
-
-/-- A sequence of the batch lies in the tokens: `start + len ≤ total_tokens`. -/
-theorem seq_le (hpre : Pre d init) {b : Nat} (hb : b < d.batch) :
-    startOf d init b + lenOf d init b ≤ d.total := by
-  obtain ⟨s, n, hs, hn, h0, h1, -, h3⟩ := hpre.2.2.2.2.2.2.1.1 b hb
-  simp only [startOf, lenOf, val32, hs, hn]
-  omega
 
 /-- **The `q` pointers**: on an enabled lane (row `m * 128 + i < L`, component `j < Lk`) the
 pointer is element `[S + m * 128 + i, hN, j]` of `q`, with no `int32` wrap. -/
@@ -188,10 +173,10 @@ theorem q_ptrs (hd : d.ok) {st h sm : I32} {S L hN mN : Nat} (hst : st.toInt = S
         d.q.ptr ((S * d.sqt + hN * d.sqh + rowBlk mN i * d.sqt + lane d.BD j * 1 : Nat) : Int) := by
   intro i j hi hj
   have htot := hd.total_le
-  have hq := hd.q_i32 (by omega)
+  have hq := i32N (by omega) (by omega) (hd.q_i32 (by omega))
   have hidx := idx_lt (t := S + rowBlk mN i) (T := d.total) (by omega) hhN (L := d.Lk) hj hq
-  have hsqt : d.sqt < 2 ^ 31 := hd.strides_lt.1
-  have hsqh : d.sqh < 2 ^ 31 := hd.strides_lt.2.1
+  have hsqt : d.sqt < 2 ^ 31 := hd.sqt_int32
+  have hsqh : d.sqh < 2 ^ 31 := hd.sqh_int32
   have hrow := offsM_lane hd hsm hmN i
   have hoff := off_sum (c := (IntV.ofNat d.sqh : I32)) (j := (offsD d).get1 j) hst hrow
     (IntV.I32.toInt_ofNat hsqt) hh (IntV.I32.toInt_ofNat hsqh) (offsD_lane hd j)
@@ -222,13 +207,18 @@ theorem q_len (hd : d.ok) {S L hN : Nat} (hSL : S + L ≤ d.total) (hhN : hN < d
   rcases Nat.eq_zero_or_pos d.Lk with h1 | hLk
   · exact Or.inr (Or.inl h1)
   refine Or.inr (Or.inr ?_)
-  have := last_lt (s0 := d.sqt) (s1 := d.sqh) hL hSL hhN hLk (hd.q_len (by omega))
+  have h := hd.q_fits (S + (L - 1)) hN (d.Lk - 1) (by omega) hhN (by omega)
+  simp only [qIdx] at h
+  have e := Nat.add_mul S (L - 1) d.sqt
   omega
 
 /-- **The `q` tile is read**: its bytes are in `Rf`. -/
 theorem q_Rf (hd : d.ok) {S L hN mN : Nat} (hSL : S + L ≤ d.total) (hhN : hN < d.H) :
-    d.q.tileAt (S * d.sqt + hN * d.sqh) d.sqt 1 (rowBlk mN) (lane d.BD) L d.Lk ⊆ Rf d :=
-  (d.q.tileAt_sub_bytes (q_len hd hSL hhN)).trans fun _ hx => Or.inl (Or.inl (Or.inl (Or.inl hx)))
+    d.q.tileAt (S * d.sqt + hN * d.sqh) d.sqt 1 (rowBlk mN) (lane d.BD) L d.Lk ⊆ Rf d := by
+  refine (d.q.elems_mono ?_).trans fun _ hx => Or.inl (Or.inl (Or.inl (Or.inl hx)))
+  rintro x ⟨i, j, hi, hj, rfl⟩
+  refine ⟨S + rowBlk mN i, hN, lane d.BD j, by omega, hhN, hj, ?_⟩
+  simp only [qIdx, rowBlk, lane]; ring
 
 /-- **The `k` pointers**: on an enabled lane (component `i < Lk`, key `T + j < L`) the pointer
 is element `[S + T + j, gN, i]` of `k`, with no `int32` wrap. -/
@@ -240,11 +230,11 @@ theorem k_ptrs (hd : d.ok) {st g sn : I32} {S L gN T : Nat} (hst : st.toInt = S)
         d.k.ptr ((S * d.skt + gN * d.skh + lane d.BD i * 1 + keyBlk T j * d.skt : Nat) : Int) := by
   intro i j hi hj
   have htot := hd.total_le
-  have hk := hd.k_i32 (by omega)
+  have hk := i32N (by omega) (by omega) (hd.k_i32 (by omega))
   have hidx := idx_lt (t := S + keyBlk T j) (T := d.total) (h := gN) (Hh := d.HKV) (L := d.Lk)
     (by omega) hgN hi hk
-  have hskt : d.skt < 2 ^ 31 := hd.strides_lt.2.2.1
-  have hskh : d.skh < 2 ^ 31 := hd.strides_lt.2.2.2.1
+  have hskt : d.skt < 2 ^ 31 := hd.skt_int32
+  have hskh : d.skh < 2 ^ 31 := hd.skh_int32
   have e : (S + keyBlk T j) * d.skt = S * d.skt + keyBlk T j * d.skt := Nat.add_mul _ _ _
   have e2 : (S + T) * d.skt = S * d.skt + T * d.skt := Nat.add_mul _ _ _
   have e3 : keyBlk T j * d.skt = T * d.skt + (j : Nat) * d.skt := by
@@ -282,13 +272,18 @@ theorem k_len (hd : d.ok) {S L gN : Nat} (hSL : S + L ≤ d.total) (hgN : gN < d
   rcases Nat.eq_zero_or_pos d.Lk with h1 | hLk
   · exact Or.inl h1
   refine Or.inr (Or.inr ?_)
-  have := last_lt (s0 := d.skt) (s1 := d.skh) hL hSL hgN hLk (hd.k_len (by omega))
+  have h := hd.k_fits (S + (L - 1)) gN (d.Lk - 1) (by omega) hgN (by omega)
+  simp only [kIdx] at h
+  have e := Nat.add_mul S (L - 1) d.skt
   omega
 
 /-- **The `k` tile is read**: its bytes are in `Rf`. -/
 theorem k_Rf (hd : d.ok) {S L gN T : Nat} (hSL : S + L ≤ d.total) (hgN : gN < d.HKV) :
-    d.k.tileAt (S * d.skt + gN * d.skh) 1 d.skt (lane d.BD) (keyBlk T) d.Lk L ⊆ Rf d :=
-  (d.k.tileAt_sub_bytes (k_len hd hSL hgN)).trans fun _ hx => Or.inl (Or.inl (Or.inl (Or.inr hx)))
+    d.k.tileAt (S * d.skt + gN * d.skh) 1 d.skt (lane d.BD) (keyBlk T) d.Lk L ⊆ Rf d := by
+  refine (d.k.elems_mono ?_).trans fun _ hx => Or.inl (Or.inl (Or.inl (Or.inr hx)))
+  rintro x ⟨i, j, hi, hj, rfl⟩
+  refine ⟨S + keyBlk T j, gN, lane d.BD i, by omega, hgN, hi, ?_⟩
+  simp only [kIdx, keyBlk, lane]; ring
 
 /-- **The `v` pointers**: on an enabled lane (key `T + i < L`, component `j < Lk`) the pointer
 is element `[S + T + i, gN, j]` of `v`, with no `int32` wrap. -/
@@ -300,11 +295,11 @@ theorem v_ptrs (hd : d.ok) {st g sn : I32} {S L gN T : Nat} (hst : st.toInt = S)
         d.v.ptr ((S * d.svt + gN * d.svh + keyBlk T i * d.svt + lane d.BD j * 1 : Nat) : Int) := by
   intro i j hi hj
   have htot := hd.total_le
-  have hv := hd.v_i32 (by omega)
+  have hv := i32N (by omega) (by omega) (hd.v_i32 (by omega))
   have hidx := idx_lt (t := S + keyBlk T i) (T := d.total) (h := gN) (Hh := d.HKV) (L := d.Lk)
     (by omega) hgN hj hv
-  have hsvt : d.svt < 2 ^ 31 := hd.strides_lt.2.2.2.2.1
-  have hsvh : d.svh < 2 ^ 31 := hd.strides_lt.2.2.2.2.2.1
+  have hsvt : d.svt < 2 ^ 31 := hd.svt_int32
+  have hsvh : d.svh < 2 ^ 31 := hd.svh_int32
   have e : (S + keyBlk T i) * d.svt = S * d.svt + keyBlk T i * d.svt := Nat.add_mul _ _ _
   have e2 : (S + T) * d.svt = S * d.svt + T * d.svt := Nat.add_mul _ _ _
   have e3 : keyBlk T i * d.svt = T * d.svt + (i : Nat) * d.svt := by
@@ -342,13 +337,18 @@ theorem v_len (hd : d.ok) {S L gN : Nat} (hSL : S + L ≤ d.total) (hgN : gN < d
   rcases Nat.eq_zero_or_pos d.Lk with h1 | hLk
   · exact Or.inr (Or.inl h1)
   refine Or.inr (Or.inr ?_)
-  have := last_lt (s0 := d.svt) (s1 := d.svh) hL hSL hgN hLk (hd.v_len (by omega))
+  have h := hd.v_fits (S + (L - 1)) gN (d.Lk - 1) (by omega) hgN (by omega)
+  simp only [vIdx] at h
+  have e := Nat.add_mul S (L - 1) d.svt
   omega
 
 /-- **The `v` tile is read**: its bytes are in `Rf`. -/
 theorem v_Rf (hd : d.ok) {S L gN T : Nat} (hSL : S + L ≤ d.total) (hgN : gN < d.HKV) :
-    d.v.tileAt (S * d.svt + gN * d.svh) d.svt 1 (keyBlk T) (lane d.BD) L d.Lk ⊆ Rf d :=
-  (d.v.tileAt_sub_bytes (v_len hd hSL hgN)).trans fun _ hx => Or.inl (Or.inl (Or.inr hx))
+    d.v.tileAt (S * d.svt + gN * d.svh) d.svt 1 (keyBlk T) (lane d.BD) L d.Lk ⊆ Rf d := by
+  refine (d.v.elems_mono ?_).trans fun _ hx => Or.inl (Or.inl (Or.inr hx))
+  rintro x ⟨i, j, hi, hj, rfl⟩
+  refine ⟨S + keyBlk T i, gN, lane d.BD j, by omega, hgN, hj, ?_⟩
+  simp only [vIdx, keyBlk, lane]; ring
 
 /-- **The `o` pointers**: on an enabled lane the pointer is element `[S + m * 128 + i, hN, j]`
 of `o`, with no `int32` wrap. -/
@@ -360,10 +360,10 @@ theorem o_ptrs (hd : d.ok) {st h sm : I32} {S L hN mN : Nat} (hst : st.toInt = S
         d.o.ptr ((S * d.sot + hN * d.soh + rowBlk mN i * d.sot + lane d.BD j * 1 : Nat) : Int) := by
   intro i j hi hj
   have htot := hd.total_le
-  have ho := hd.o_i32 (by omega)
+  have ho := i32N (by omega) (by omega) (hd.o_i32 (by omega))
   have hidx := idx_lt (t := S + rowBlk mN i) (T := d.total) (by omega) hhN (L := d.Lk) hj ho
-  have hsot : d.sot < 2 ^ 31 := hd.strides_lt.2.2.2.2.2.2.1
-  have hsoh : d.soh < 2 ^ 31 := hd.strides_lt.2.2.2.2.2.2.2
+  have hsot : d.sot < 2 ^ 31 := hd.sot_int32
+  have hsoh : d.soh < 2 ^ 31 := hd.soh_int32
   have hrow := offsM_lane hd hsm hmN i
   have hoff := off_sum (c := (IntV.ofNat d.soh : I32)) (j := (offsD d).get1 j) hst hrow
     (IntV.I32.toInt_ofNat hsot) hh (IntV.I32.toInt_ofNat hsoh) (offsD_lane hd j)
@@ -391,7 +391,9 @@ theorem o_len (hd : d.ok) {S L hN : Nat} (hSL : S + L ≤ d.total) (hhN : hN < d
   rcases Nat.eq_zero_or_pos d.Lk with h1 | hLk
   · exact Or.inr (Or.inl h1)
   refine Or.inr (Or.inr ?_)
-  have := last_lt (s0 := d.sot) (s1 := d.soh) hL hSL hhN hLk (hd.o_len (by omega))
+  have h := hd.o_fits (S + (L - 1)) hN (d.Lk - 1) (by omega) hhN (by omega)
+  simp only [oIdx] at h
+  have e := Nat.add_mul S (L - 1) d.sot
   omega
 
 /-- **The `o` tile is written**: its bytes are the program's `Wf`. -/
@@ -404,13 +406,13 @@ theorem o_Wf (d : Inst) (init : Mem) (i : Nat) :
   simp only [oIdx, rowBlk, lane]
   ring
 
-/-- **The `o` layout does not alias**. -/
-theorem o_inj (hd : d.ok) {hN L : Nat} (hhN : hN < d.H) : Inj d.sot 1 L d.Lk := by
-  refine inj_rowMajor1 ?_
-  rcases hd.o_layout with ⟨h1, h2⟩ | ⟨h1, -⟩
-  · have : d.soh ≤ d.H * d.soh := Nat.le_mul_of_pos_left _ (by omega)
-    omega
-  · exact h1
+/-- **The `o` layout does not alias** (the generated `o_inj`, on the rows of one sequence). -/
+theorem o_inj (hd : d.ok) {S hN L : Nat} (hSL : S + L ≤ d.total) (hhN : hN < d.H) :
+    Inj d.sot 1 L d.Lk := by
+  intro r c r' c' hr hc hr' hc' h
+  have := hd.o_inj (S + r) hN c (S + r') hN c' (by omega) hhN hc (by omega) hhN hc'
+    (by simp only [oIdx]; have e1 := Nat.add_mul S r d.sot; have e2 := Nat.add_mul S r' d.sot; omega)
+  omega
 
 /-- Distinct rows of the `o` tile are distinct lanes (`hρ`). -/
 theorem o_rows_inj {mN L : Nat} :

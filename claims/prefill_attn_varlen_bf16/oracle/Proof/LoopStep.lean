@@ -1,4 +1,5 @@
 import Proof.Setup
+import Proof.Pre
 import Proof.Access
 import Proof.Floats
 import Proof.NumStep
@@ -39,14 +40,10 @@ theorem prog_range {d : Inst} (i : Fin (launch d).size) :
 
 /-- The sequence of a program has `start + len ≤ total`, `len ≤ max_input_len` and both are
 `int32`-sized. -/
-theorem seq_facts {d : Inst} {init : Mem} (hpre : Pre d init) {b : Nat}
+theorem seq_facts {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b : Nat}
     (hb : b < d.batch) :
-    startOf d init b + lenOf d init b ≤ d.total ∧ lenOf d init b ≤ d.maxLen := by
-  refine ⟨seq_le hpre hb, ?_⟩
-  obtain ⟨-, -, -, -, -, -, ⟨hseq, -⟩, -⟩ := id hpre
-  obtain ⟨s, n, hs, hn, hs0, hn0, hnm, -⟩ := hseq b hb
-  have : lenOf d init b = n.toInt.toNat := by unfold lenOf val32; rw [hn]
-  omega
+    startOf d init b + lenOf d init b ≤ d.total ∧ lenOf d init b ≤ d.maxLen :=
+  ⟨seq_le hd hpre hb, lenOf_le hd hpre hb⟩
 
 /-- A loop trip `t` of program `i` has a key block inside the sequence (`128·t < len`), starts a
 query block inside the sequence, and (when causal) is at or below the query block. -/
@@ -55,7 +52,7 @@ theorem trip_facts {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     mOf d i * BLOCK < lenOf d init (bOf d i) ∧ 128 * t < lenOf d init (bOf d i) ∧
       (d.causal = true → t ≤ mOf d i) ∧ t < 1024 := by
   obtain ⟨hb, -, -⟩ := prog_range i
-  obtain ⟨-, hlm⟩ := seq_facts hpre hb
+  obtain ⟨-, hlm⟩ := seq_facts hd hpre hb
   have hmax := hd.maxLen_le
   unfold nTrips at ht
   by_cases h1 : mOf d i * BLOCK < lenOf d init (bOf d i)
@@ -110,7 +107,7 @@ def ScoreRow (d : Inst) (init : Mem) (i : Nat) (t : Nat) (r : Fin BLOCK)
     (qk : Tensor [BLOCK, BLOCK] F32) : Prop :=
   (∀ c : Fin BLOCK, c.val ∈ Num.blk (lastKey d init (bOf d i) (mOf d i * BLOCK + r)) t →
     (qk.get2 r c).isFinite = true ∧
-      |(qk.get2 r c).toReal - score d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) (128 * t + c)| ≤
+      |(qk.get2 r c).toReal - scoreM d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) (128 * t + c)| ≤
         scoreErr d.BD (Xrow d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r))) ∧
   ∀ c : Fin BLOCK, c.val ∉ Num.blk (lastKey d init (bOf d i) (mOf d i * BLOCK + r)) t →
     qk.get2 r c = FloatV.negInf
@@ -132,26 +129,21 @@ def VFacts (d : Inst) (init : Mem) (i : Nat) (t : Nat) (v : Tensor [BLOCK, d.BD]
 def ScoreFacts (d : Inst) (init : Mem) (i : Nat) (t : Nat) (qk : Tensor [BLOCK, BLOCK] F32) : Prop :=
   ∀ r : Fin BLOCK, validRow d init i r → ScoreRow d init i t r qk
 
-/-- The last key a row attends is inside the sequence. -/
-theorem lastKey_lt {d : Inst} {init : Mem} {b p : Nat} (hp : p < lenOf d init b) :
-    lastKey d init b p < lenOf d init b := by
-  unfold lastKey
-  cases d.causal <;> simp <;> omega
-
 /-- The exact score of a pair is at most its magnitude `scoreMag`. -/
 theorem abs_score_le_mag {d : Inst} (hd : d.ok) (m : Mem) (b h p j : Nat) :
-    |score d m b h p j| ≤ scoreMag d m b h p j := by
-  have hsig : 0 ≤ sig d := by
-    have := hd.scale.2.1
-    have h0 : (0 : ℝ) ≤ (d.sm_scale.toRat : ℝ) := by
-      exact_mod_cast (le_trans (by positivity) this : (0 : ℚ) ≤ d.sm_scale.toRat)
-    exact h0
-  unfold score scoreMag
+    |scoreM d m b h p j| ≤ scoreMag d m b h p j := by
+  have hsig : 0 ≤ d.sm_scale.toReal := by
+    have := (scale_rat hd).2.1
+    have h0 : (0 : ℚ) ≤ d.sm_scale.toRat := le_trans (by positivity) this
+    show (0 : ℝ) ≤ (d.sm_scale.toRat : ℝ)
+    exact_mod_cast h0
+  unfold scoreM scoreMag score scoremag
   rw [abs_mul, abs_of_nonneg hsig]
   refine mul_le_mul_of_nonneg_left ?_ hsig
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun e _ => ?_)
+  simp only [FloatV.toReal]
   rw [← Rat.cast_mul, ← Rat.cast_abs]
-  exact_mod_cast Device.abs_mul_le_liftMag .bf16 .bf16 (qv d m b h p e) (kv d m b h j e)
+  exact_mod_cast Device.abs_mul_le_liftMag .bf16 .bf16 _ _
 
 /-- The bounds of a valid row that a trip needs (`Trip.trip`): the score error is nonnegative, the
 computed scores are at most `Y ≤ 5000`, and the value sums are nonnegative, at most `2^138`, with
@@ -165,17 +157,14 @@ theorem row_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h 
     (∀ e, ∑ j ∈ Finset.range ((rowSpec d init b h p).L + 1), |(rowSpec d init b h p).vv e j| ≤
       rowV d init b h p e) ∧ (∀ e, rowV d init b h p e ≤ 2 ^ 138) ∧
     (∀ e j, j ≤ (rowSpec d init b h p).L → |(rowSpec d init b h p).vv e j| ≤ 2 ^ 120) := by
-  have hvals := (hpre.2.2.2.2.2.2.2 b hb).2.2
   have hLk := lastKey_lt (d := d) (init := init) hp
-  obtain ⟨hSL, hlm⟩ := seq_facts hpre hb
+  obtain ⟨hSL, hlm⟩ := seq_facts hd hpre hb
   have hmax := hd.maxLen_le
-  have hsc : ∀ j, j ≤ lastKey d init b p → |score d init b h p j| ≤ Xrow d init b h p :=
-    fun j hj => (abs_score_le_mag hd init b h p j).trans
-      (Finset.le_sup' (fun j => scoreMag d init b h p j) (Finset.mem_range.2 (by omega)))
+  have hsc : ∀ j, j ≤ lastKey d init b p → |scoreM d init b h p j| ≤ Xrow d init b h p :=
+    fun j hj => (abs_score_le_mag hd init b h p j).trans (le_Xrow hj)
   have hX0 : 0 ≤ Xrow d init b h p := (abs_nonneg _).trans (hsc 0 (Nat.zero_le _))
   have hX : Xrow d init b h p ≤ 2 ^ 12 :=
-    Finset.sup'_le _ _ fun j hj => hvals _ _ _ hh hp
-      (lt_of_le_of_lt (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)) hLk)
+    Xrow_le fun j hj => scoreMag_le hd hpre hb hh hp (lt_of_le_of_lt hj hLk)
   have hD2 := hd.bd_le
   have hδ0 : 0 ≤ scoreErr d.BD (Xrow d init b h p) := by unfold scoreErr; positivity
   have hδ1 : scoreErr d.BD (Xrow d init b h p) ≤ 1 := by
@@ -190,13 +179,12 @@ theorem row_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h 
   have hvv : ∀ j, j ≤ lastKey d init b p → ∀ e : Nat, e < d.Lk →
       |((vv d init b h j e : ℚ) : ℝ)| ≤ 2 ^ 120 := by
     intro j hj e he
-    have := ((hpre.2.2.2.2.2.2.2 b hb).2.1 j (kvh d h) e (by omega) (kvh_lt hd hh) he).2.2
-    exact_mod_cast this
+    exact vv_le hd hpre hb (by omega) hh he
   have hVe : ∀ e : Fin d.BD, rowV d init b h p e ≤ 2 ^ 138 := by
     intro e
     unfold rowV
     split_ifs with he
-    · unfold vSum
+    · rw [vSum_eq]
       refine (Finset.sum_le_card_nsmul _ _ ((2 : ℝ) ^ 120) fun j hj => hvv j
         (by have := Finset.mem_range.1 hj; omega) e he).trans ?_
       rw [Finset.card_range, nsmul_eq_mul]
@@ -214,7 +202,7 @@ theorem row_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h 
     · exact le_rfl
   · unfold rowV
     by_cases he : e.val < d.Lk
-    · simp [rowSpec, he, vSum]
+    · simp [rowSpec, he, vSum_eq]
     · simp [rowSpec, he]
   · by_cases he : e.val < d.Lk
     · simp only [rowSpec, he, ite_true]
@@ -261,7 +249,8 @@ theorem trip_conclude {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
   obtain ⟨hmT, hT, hcaus, ht1024⟩ := trip_facts hd hpre i ht
   obtain ⟨hδ, hY, hY5, hV0, hV, hVu, hvv⟩ := row_bounds hd hpre hb hh hr
   have hL : 128 * t ≤ (rowSpec d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r)).L := by
-    simp only [rowSpec, lastKey]
+    simp only [rowSpec]
+    rw [lastKey_eq]
     unfold BLOCK at hr ⊢
     split_ifs with hc
     · have := hcaus hc; omega
@@ -309,21 +298,17 @@ theorem kFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (
   intro e c
   by_cases hc : 128 * t + c < lenOf d init (bOf d i) ∧ e.val < d.Lk
   · simp only [hc, and_self, ite_true]
-    obtain ⟨hfk, -, -⟩ := (hpre.2.2.2.2.2.2.2 (bOf d i) hb).2.1 (128 * t + c) _ e.val hc.1 hgN hc.2
-    obtain ⟨x, hx, hxf⟩ := hfk
     have hidx : kIdx d (startOf d init (bOf d i) + (128 * t + c))
         (PrefillAttnVarlen.kvh d (hOf d i)) e.val = startOf d init (bOf d i) * d.skt +
         PrefillAttnVarlen.kvh d (hOf d i) * d.skh + lane d.BD e * 1 + keyBlk (128 * t) c * d.skt := by
       unfold kIdx lane keyBlk; ring
     have hx' := h1 e c hc.2 hc.1
-    unfold rdB at hx
-    rw [hidx] at hx
-    rw [hx'] at hx
-    have hxe : x = k.get2 e c := (Option.some.inj hx).symm
+    have hxk : kF d init (startOf d init (bOf d i) + (128 * t + c))
+        (PrefillAttnVarlen.kvh d (hOf d i)) e.val = k.get2 e c := by
+      unfold kF; rw [hidx, hx']; rfl
     rw [DType.val?_bf16]
-    refine ⟨by rw [← hxe]; exact hxf, ?_⟩
-    unfold kv valB rdB
-    rw [hidx, hx']
+    refine ⟨by rw [← hxk]; exact k_fin hd hpre hb hc.1 hgN hc.2, ?_⟩
+    unfold kv; rw [hxk]
   · simp only [hc, ite_false]
     rw [h2 e c (by unfold lane keyBlk; exact fun h => hc ⟨h.2, h.1⟩)]
     simp
@@ -346,21 +331,17 @@ theorem vFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (
   intro c e
   by_cases hc : 128 * t + c < lenOf d init (bOf d i) ∧ e.val < d.Lk
   · simp only [hc, and_self, ite_true]
-    obtain ⟨-, hfv, -⟩ := (hpre.2.2.2.2.2.2.2 (bOf d i) hb).2.1 (128 * t + c) _ e.val hc.1 hgN hc.2
-    obtain ⟨x, hx, hxf⟩ := hfv
     have hidx : vIdx d (startOf d init (bOf d i) + (128 * t + c))
         (PrefillAttnVarlen.kvh d (hOf d i)) e.val = startOf d init (bOf d i) * d.svt +
         PrefillAttnVarlen.kvh d (hOf d i) * d.svh + keyBlk (128 * t) c * d.svt + lane d.BD e * 1 := by
       unfold vIdx lane keyBlk; ring
     have hx' := h1 c e hc.1 hc.2
-    unfold rdB at hx
-    rw [hidx] at hx
-    rw [hx'] at hx
-    have hxe : x = v.get2 c e := (Option.some.inj hx).symm
+    have hxv : vF d init (startOf d init (bOf d i) + (128 * t + c))
+        (PrefillAttnVarlen.kvh d (hOf d i)) e.val = v.get2 c e := by
+      unfold vF; rw [hidx, hx']; rfl
     rw [DType.val?_bf16]
-    refine ⟨by rw [← hxe]; exact hxf, ?_⟩
-    unfold vv valB rdB
-    rw [hidx, hx']
+    refine ⟨by rw [← hxv]; exact v_fin hd hpre hb hc.1 hgN hc.2, ?_⟩
+    unfold vv; rw [hxv]
   · simp only [hc, ite_false]
     rw [h2 c e (by unfold lane keyBlk; exact fun h => hc ⟨h.1, h.2⟩)]
     simp
@@ -434,7 +415,7 @@ theorem qk_sums {BD Lk : ℕ} (h : Lk ≤ BD) (a b : ℕ → ℚ) (P : Prop) [De
 causal, not after the row. -/
 theorem attend_iff {d : Inst} {init : Mem} {b p j : Nat} (hp : p < lenOf d init b) :
     j ≤ lastKey d init b p ↔ (j < lenOf d init b ∧ (d.causal = true → j ≤ p)) := by
-  unfold lastKey
+  rw [lastKey_eq]
   cases d.causal <;> simp <;> omega
 
 /-- The scores of the lanes of `qk = qk₁ * sm_scale + mask`. -/
@@ -464,21 +445,19 @@ theorem score_facts {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
     ScoreFacts d init i t qk := by
   intro r hr
   obtain ⟨hb, hh, hmb⟩ := prog_range i
-  obtain ⟨hSL, hlm⟩ := seq_facts hpre hb
+  obtain ⟨hSL, hlm⟩ := seq_facts hd hpre hb
   obtain ⟨hmT, hT, hcaus, -⟩ := trip_facts hd hpre i ht
-  have hvals := (hpre.2.2.2.2.2.2.2 (bOf d i) hb).2.2
   have hmax := hd.maxLen_le
   have hml := fun c => mask_lane hd hsm hlen hmb (by omega) hT hmask r c
   have hLk := lastKey_lt (d := d) (init := init) hr
   have hX1 : Xrow d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) ≤ 2 ^ 12 :=
-    Finset.sup'_le _ _ fun j hj => hvals _ _ _ hh hr
-      (lt_of_le_of_lt (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)) hLk)
+    Xrow_le fun j hj => scoreMag_le hd hpre hb hh hr (lt_of_le_of_lt hj hLk)
   have hq' : ∀ e : Fin d.BD, DType.val? .bf16 (q.get2 r e) = some
       (if e.val < d.Lk then qv d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e else 0) := by
     intro e
     rw [hq r e]
     simp only [hr, true_and]
-  obtain ⟨hs1, hs2, hs3⟩ := hd.scale
+  obtain ⟨hs1, hs2, hs3⟩ := scale_rat hd
   have hz0 : ∀ x y : Fin BLOCK, DType.val? .f32 ((tl.zeros [BLOCK, BLOCK] DType.f32).get2 x y) = some 0 := by
     intro x y; simp only [tl.zeros, Tensor.get2]
     exact (by decide +kernel : DType.val? .f32 (DType.f32.ofBits 0) = some 0)
@@ -504,12 +483,13 @@ theorem score_facts {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
     have hsum := qk_sums hd.lk_le (fun e => qv d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e)
       (fun e => kv d init (bOf d i) (hOf d i) (128 * t + c) e) (128 * t + c < lenOf d init (bOf d i))
     beta_reduce at hsum
-    have hXj : sig d * ∑ e ∈ Finset.range d.Lk, ((Device.liftMag .bf16
+    have hXj : (d.sm_scale.toRat : ℝ) * ∑ e ∈ Finset.range d.Lk, ((Device.liftMag .bf16
         (qv d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) e) * Device.liftMag .bf16
         (kv d init (bOf d i) (hOf d i) (128 * t + c) e) : ℚ) : ℝ) ≤
         Xrow d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) :=
-      Finset.le_sup' (fun j => scoreMag d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r) j)
-        (Finset.mem_range.mpr (Nat.lt_succ_of_le hc.2))
+      by
+        rw [← scoreMag_eq]
+        exact le_Xrow (b := bOf d i) (h := hOf d i) (p := mOf d i * BLOCK + r) (j := 128 * t + c) hc.2
     have hres := score_lane hP (fusion := true) (BD := d.BD) hd.bd_le hdot r c (hzz r c) (hz0 r c)
       hq' hk' (sm := d.sm_scale) hs1 hs2 hs3
       (X := Xrow d init (bOf d i) (hOf d i) (mOf d i * BLOCK + r))
@@ -544,7 +524,9 @@ theorem score_facts {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
     rw [hsum.2]
     by_cases hj : 128 * t + c < lenOf d init (bOf d i)
     · simp only [hj, ite_true]
-      exact hvals _ _ _ hh hr hj
+      rw [← scoreMag_eq]
+      have := scoreMag_le hd hpre hb hh hr hj
+      exact this
     · simp only [hj, ite_false, mul_zero]; norm_num
 
 
@@ -562,7 +544,7 @@ theorem trip_safe_proof {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {i
   subst hm0
   obtain ⟨hb, hh, hmb⟩ := prog_range i
   obtain ⟨hmT, hT, -, ht1024⟩ := trip_facts hd hpre i ht
-  obtain ⟨hSL, -⟩ := seq_facts hpre hb
+  obtain ⟨hSL, -⟩ := seq_facts hd hpre hb
   have hgN : PrefillAttnVarlen.kvh d (hOf d i) < d.HKV := kvh_lt hd hh
   have hg : kvh.toInt = ((PrefillAttnVarlen.kvh d (hOf d i) : Nat) : Int) := by
     rw [hs.kvh]; unfold PrefillAttnVarlen.kvh; push_cast; rfl
