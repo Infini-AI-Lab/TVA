@@ -14,21 +14,21 @@ namespace Claims.BlockScaledMxfp8
 
 open TVA
 
-/-- The `e8m0` value of a byte in `e8m0Dom` is `scaleV`. -/
+/-- The `e8m0` value of a byte in `e8m0Dom` is `scaleQ`. -/
 theorem e8m0Value_eq {s : U8} (h : Device.e8m0Dom s.bits.toNat) :
-    e8m0Value s.bits.toNat = some (scaleV s) := by
+    e8m0Value s.bits.toNat = some (scaleQ s) := by
   have hb : s.bits.toNat ≠ 255 := by
     unfold Device.e8m0Dom at h
     omega
-  simp [e8m0Value, scaleV, hb]
+  simp [e8m0Value, scaleQ, hb]
 
 /-- **`scaledValue` of a finite element with an `e8m0` scale**: the value is the element's value
-times `scaleV`. -/
+times `scaleQ`. -/
 theorem scaledValue_e8m0 {fmt : MXFmt} {bits : Nat} {s : U8}
     (hfin : fmt.format.isFinite bits = true) (hd : Device.e8m0Dom s.bits.toNat) :
     scaledValue fmt ScaleFmt.e8m0 bits (some (DType.toBits .u8 s)) =
-      some (fmt.format.toRat bits * scaleV s) := by
-  have hs : e8m0Value (DType.toBits .u8 s) = some (scaleV s) := by
+      some (fmt.format.toRat bits * scaleQ s) := by
+  have hs : e8m0Value (DType.toBits .u8 s) = some (scaleQ s) := by
     simpa [DType.toBits] using e8m0Value_eq hd
   simp only [scaledValue, MXFmt.value, ScaleFmt.value, hfin, ite_true, hs, Option.map_some]
 
@@ -42,19 +42,19 @@ theorem scaledValue_lhs {x : F8E4} {s : U8} (hfin : x.isFinite = true)
 
 /-- The `rhs` of either dot: the value of a finite element of `b` with its scale. -/
 theorem scaledValue_rhs {d : Inst} {m : Mem} {j k : Nat} {s : U8}
-    (hfin : bFin d m j k = true) (hd : Device.e8m0Dom s.bits.toNat) :
-    scaledValue (if d.mixed then MXFmt.e2m1 else MXFmt.e4m3) ScaleFmt.e8m0 (xbBits d m j k)
+    (hfin : bFinM d m j k = true) (hd : Device.e8m0Dom s.bits.toNat) :
+    scaledValue (if d.EB = 2 then MXFmt.e2m1 else MXFmt.e4m3) ScaleFmt.e8m0 (xbBitsM d m j k)
         (some (DType.toBits .u8 s)) =
-      some (scaled (bVal d m j k) s) := by
-  by_cases hm : d.mixed
-  · have hfin' : MXFmt.e2m1.format.isFinite (xbBits d m j k) = true := by
-      simpa [bFin, bFmt, hm, MXFmt.format] using hfin
-    have h := scaledValue_e8m0 (fmt := MXFmt.e2m1) (bits := xbBits d m j k) hfin' hd
-    simpa [scaled, bVal, bFmt, hm, MXFmt.format] using h
-  · have hfin' : MXFmt.e4m3.format.isFinite (xbBits d m j k) = true := by
-      simpa [bFin, bFmt, hm, MXFmt.format] using hfin
-    have h := scaledValue_e8m0 (fmt := MXFmt.e4m3) (bits := xbBits d m j k) hfin' hd
-    simpa [scaled, bVal, bFmt, hm, MXFmt.format] using h
+      some (scaled (bValM d m j k) s) := by
+  by_cases hm : d.EB = 2
+  · have hfin' : MXFmt.e2m1.format.isFinite (xbBitsM d m j k) = true := by
+      simpa [bFinM, bFmtM, hm, MXFmt.format] using hfin
+    have h := scaledValue_e8m0 (fmt := MXFmt.e2m1) (bits := xbBitsM d m j k) hfin' hd
+    simpa [scaled, bValM, bFmtM, hm, MXFmt.format] using h
+  · have hfin' : MXFmt.e4m3.format.isFinite (xbBitsM d m j k) = true := by
+      simpa [bFinM, bFmtM, hm, MXFmt.format] using hfin
+    have h := scaledValue_e8m0 (fmt := MXFmt.e4m3) (bits := xbBitsM d m j k) hfin' hd
+    simpa [scaled, bValM, bFmtM, hm, MXFmt.format] using h
 
 /-! ## The two configurations' checks -/
 

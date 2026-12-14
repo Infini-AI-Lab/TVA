@@ -1,0 +1,232 @@
+{
+ "claim": "block_scaled_matmul_mxfp8",
+ "source": "source/10-block-scaled-matmul.py",
+ "namespace": "Claims.BlockScaledMxfp8",
+ "kernels": [
+  {
+   "py": "block_scaled_matmul_kernel",
+   "hand": "block_scaled_matmul_kernel",
+   "binders": "{dt_bdt : DType} (a_desc : TensorDesc .f8e4nv) (a_scale_desc : TensorDesc .u8) (b_desc : TensorDesc dt_bdt) (b_scale_desc : TensorDesc .u8) (c_desc : TensorDesc .f16) (M : Nat) (N : Nat) (K : Nat) (ELEM_PER_BYTE_B : Nat)",
+   "specs": [
+    {
+     "def": "block_scaled_matmul_kernel_f8e4nv",
+     "params": [
+      [
+       "a_desc",
+       "a_desc",
+       "desc f8e4nv [128, 128]"
+      ],
+      [
+       "a_scale_desc",
+       "a_scale_desc",
+       "desc u8 [1, 1, 1, 2, 256]"
+      ],
+      [
+       "b_desc",
+       "b_desc",
+       "desc f8e4nv [256, (128 / ELEM_PER_BYTE_B)]"
+      ],
+      [
+       "b_scale_desc",
+       "b_scale_desc",
+       "desc u8 [1, 2, 1, 2, 256]"
+      ],
+      [
+       "c_desc",
+       "c_desc",
+       "desc f16 [128, 256]"
+      ],
+      [
+       "M",
+       "M",
+       "nat"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "output_type",
+       "output_type",
+       "= 1"
+      ],
+      [
+       "ELEM_PER_BYTE_A",
+       "ELEM_PER_BYTE_A",
+       "= 1"
+      ],
+      [
+       "ELEM_PER_BYTE_B",
+       "ELEM_PER_BYTE_B",
+       "nat"
+      ],
+      [
+       "VEC_SIZE",
+       "VEC_SIZE",
+       "= 32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 256"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 128"
+      ],
+      [
+       "rep_m",
+       "rep_m",
+       "= 1"
+      ],
+      [
+       "rep_n",
+       "rep_n",
+       "= 2"
+      ],
+      [
+       "rep_k",
+       "rep_k",
+       "= 1"
+      ],
+      [
+       "NUM_STAGES",
+       "NUM_STAGES",
+       "= 4"
+      ],
+      [
+       "disallow_acc_multi_buffer",
+       "disallow_acc_multi_buffer",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.BlockScaledMxfp8.block_scaled_matmul_kernel (dt_bdt := .f8e4nv) a_desc a_scale_desc b_desc b_scale_desc c_desc M N K ELEM_PER_BYTE_B",
+     "ttir": {
+      "ELEM_PER_BYTE_B": 1
+     }
+    },
+    {
+     "def": "block_scaled_matmul_kernel_u8",
+     "params": [
+      [
+       "a_desc",
+       "a_desc",
+       "desc f8e4nv [128, 128]"
+      ],
+      [
+       "a_scale_desc",
+       "a_scale_desc",
+       "desc u8 [1, 1, 1, 2, 256]"
+      ],
+      [
+       "b_desc",
+       "b_desc",
+       "desc u8 [256, (128 / ELEM_PER_BYTE_B)]"
+      ],
+      [
+       "b_scale_desc",
+       "b_scale_desc",
+       "desc u8 [1, 2, 1, 2, 256]"
+      ],
+      [
+       "c_desc",
+       "c_desc",
+       "desc f16 [128, 256]"
+      ],
+      [
+       "M",
+       "M",
+       "nat"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "output_type",
+       "output_type",
+       "= 1"
+      ],
+      [
+       "ELEM_PER_BYTE_A",
+       "ELEM_PER_BYTE_A",
+       "= 1"
+      ],
+      [
+       "ELEM_PER_BYTE_B",
+       "ELEM_PER_BYTE_B",
+       "nat"
+      ],
+      [
+       "VEC_SIZE",
+       "VEC_SIZE",
+       "= 32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 256"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 128"
+      ],
+      [
+       "rep_m",
+       "rep_m",
+       "= 1"
+      ],
+      [
+       "rep_n",
+       "rep_n",
+       "= 2"
+      ],
+      [
+       "rep_k",
+       "rep_k",
+       "= 1"
+      ],
+      [
+       "NUM_STAGES",
+       "NUM_STAGES",
+       "= 4"
+      ],
+      [
+       "disallow_acc_multi_buffer",
+       "disallow_acc_multi_buffer",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.BlockScaledMxfp8.block_scaled_matmul_kernel (dt_bdt := .u8) a_desc a_scale_desc b_desc b_scale_desc c_desc M N K ELEM_PER_BYTE_B",
+     "ttir": {
+      "ELEM_PER_BYTE_B": 2
+     }
+    }
+   ]
+  }
+ ]
+}

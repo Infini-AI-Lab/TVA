@@ -169,11 +169,11 @@ theorem posB (n : Fin 256) (g : Fin 4) : Idx.pos [256,4] (n,g,()) = 4 * (n:Nat) 
   simp [Idx.pos]
   omega
 
-/-! ## Which byte `sIdx` names -/
+/-! ## Which byte `sIdxO` names -/
 
 theorem sIdx_a {d : Inst} (_hd : d.ok) (pm t r g : Nat) (hr : r < 128) (hg : g < 4) :
-    sIdx d.K (pm * 128 + r) (128 * t + 32 * g) = pm * (d.K / 128) * 512 + t * 512 + aU r g := by
-  unfold sIdx aU
+    sIdxO d.K (pm * 128 + r) (128 * t + 32 * g) = pm * (d.K / 128) * 512 + t * 512 + aU r g := by
+  unfold sIdxO aU
   have h1 : (pm * 128 + r) / 128 = pm := by omega
   have h2 : (pm * 128 + r) % 32 = r % 32 := by omega
   have h3 : (pm * 128 + r) % 128 / 32 = r / 32 := by omega
@@ -184,9 +184,9 @@ theorem sIdx_a {d : Inst} (_hd : d.ok) (pm t r g : Nat) (hr : r < 128) (hg : g <
 
 /-- The scale index of column `n` of a tile, group `g`, in the 5-D layout. -/
 theorem sIdx_b {d : Inst} (_hd : d.ok) (pn t n g : Nat) (_hn : n < 256) (hg : g < 4) :
-    sIdx d.K (pn * 256 + n) (128 * t + 32 * g) =
+    sIdxO d.K (pn * 256 + n) (128 * t + 32 * g) =
       (2 * pn + n / 128) * (d.K / 128) * 512 + t * 512 + bU n g := by
-  unfold sIdx bU
+  unfold sIdxO bU
   have h1 : (pn * 256 + n) / 128 = 2 * pn + n / 128 := by omega
   have h2 : (pn * 256 + n) % 32 = n % 32 := by omega
   have h3 : (pn * 256 + n) % 128 / 32 = n / 32 % 4 := by omega
@@ -365,7 +365,7 @@ theorem aScale_val {d : Inst} (hd : d.ok) {m : Mem} {pm t : Nat} {av : Tensor [1
   rw [hav (Idx.ofPos [1, 1, 1, 2, 256] (aU r g) (aU_lt hr hg))]
   rw [aScale_elemAt (d := d) pm t hr hg]
   show DType.toBits .u8 (rdU8 m d.a_scale (pm * (d.K / 128) * 512 + t * 512 + aU r g)) =
-    DType.toBits .u8 (rdU8 m d.a_scale (sIdx d.K (pm * 128 + r) (128 * t + 32 * g)))
+    DType.toBits .u8 (rdU8 m d.a_scale (sIdxO d.K (pm * 128 + r) (128 * t + 32 * g)))
   rw [sIdx_a hd pm t r g hr hg]
 
 /-- **`b`'s scale of the lane**: the byte the loaded tile holds is `sb`'s byte. -/
@@ -380,7 +380,7 @@ theorem bScale_val {d : Inst} (hd : d.ok) {m : Mem} {pn t : Nat} {bv : Tensor [1
   rw [hbv (Idx.ofPos [1, 2, 1, 2, 256] (bPos n g) (bPos_lt hn hg))]
   rw [bScale_elemAt (d := d) pn t hn hg]
   show DType.toBits .u8 (rdU8 m d.b_scale ((2 * pn + n / 128) * (d.K / 128) * 512 + t * 512 + bU n g)) =
-    DType.toBits .u8 (rdU8 m d.b_scale (sIdx d.K (pn * 256 + n) (128 * t + 32 * g)))
+    DType.toBits .u8 (rdU8 m d.b_scale (sIdxO d.K (pn * 256 + n) (128 * t + 32 * g)))
   rw [sIdx_b hd pn t n g hn hg]
 
 end Claims.BlockScaledMxfp8

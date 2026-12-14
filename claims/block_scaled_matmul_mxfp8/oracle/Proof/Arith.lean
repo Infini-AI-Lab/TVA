@@ -51,53 +51,37 @@ theorem ofInt_toInt {x : Int} (h : -(2 ^ 31 : Int) ≤ x ∧ x < 2 ^ 31) :
 
 /-! ## The prologue's divisions -/
 
-theorem gridM_cdiv (d : Inst) : (d.M + (128 - 1)) / 128 = gridM d := rfl
 
 /-- `cdiv(K, 128) = K / 128`, as `K` is a multiple of `128`. -/
-theorem cdivK_eq {d : Inst} (hd : d.ok) : (d.K + (128 - 1)) / 128 = d.K / 128 := by
+theorem cdivK_eq {d : Inst} (hd : d.ok) : (d.K + 127) / 128 = d.K / 128 := by
   conv => lhs; rw [K_div d hd]
   rw [Nat.mul_add_div (by norm_num : 0 < 128),
     Nat.div_eq_of_lt (by norm_num : 127 < 128), Nat.add_zero]
 
 /-- The loop bound `cdiv(K, 128)` fits in `int32`. -/
-theorem cdivK_lt {d : Inst} (hd : d.ok) : (d.K + (128 - 1)) / 128 < 2 ^ 31 := by
+theorem cdivK_lt {d : Inst} (hd : d.ok) : (d.K + 127) / 128 < 2 ^ 31 := by
   rw [cdivK_eq hd]
-  have h := hd.K_ok.2.2
+  have h := hd.K_ok.2
   have h2 : (2 : Nat) ^ 17 = 131072 := by norm_num
   omega
 
 /-- The loop runs at most `2^10` trips. -/
 theorem divK_le {d : Inst} (hd : d.ok) : d.K / 128 ≤ 2 ^ 10 := by
-  have h := hd.K_ok.2.2
+  have h := hd.K_ok.2
   have h2 : (2 : Nat) ^ 17 = 131072 := by norm_num
   omega
 
 /-! ## The loop -/
 
-/-- The translation's loop bound `tl.cdiv(K, BLOCK_K)` (Python's floor division of the constants) is
-`(K + 127) / 128`. -/
-theorem hiK_eq (d : Inst) :
-    (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ)) : I32) =
-      IntV.ofNat ((d.K + (128 - 1)) / 128) := by
-  have h : tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ) =
-      (((d.K + (128 - 1)) / 128 : Nat) : ℤ) := by
-    unfold tl.py.floordiv
-    have : (d.K : ℤ) + (((128 : Nat) : ℤ) - 1) = ((d.K + (128 - 1) : Nat) : ℤ) := by omega
-    rw [this, Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
-    exact (Int.natCast_div _ _).symm
-  rw [h]
-  show (⟨BitVec.ofInt 32 (((d.K + (128 - 1)) / 128 : Nat) : ℤ)⟩ : I32) = ⟨BitVec.ofNat 32 ((d.K + (128 - 1)) / 128)⟩
-  rw [BitVec.ofInt_natCast]
-
 /-- The loop `for k in range(0, K / 128)` is inside `int32`. -/
 theorem rangeOk {d : Inst} (hd : d.ok) :
-    tl.RangeOk (IntV.ofInt 0 : I32) (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32)
+    tl.RangeOk (IntV.ofInt 0 : I32) (IntV.ofNat ((d.K + 127) / 128) : I32)
       (IntV.ofInt 1 : I32) := by
-  have hhi : (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32).toInt
-      = (((d.K + (128 - 1)) / 128 : Nat) : Int) := ofNat_toInt (cdivK_lt hd)
+  have hhi : (IntV.ofNat ((d.K + 127) / 128) : I32).toInt
+      = (((d.K + 127) / 128 : Nat) : Int) := ofNat_toInt (cdivK_lt hd)
   have hlo : (IntV.ofInt 0 : I32).toInt = 0 := ofInt_toInt (by norm_num)
   have hst : (IntV.ofInt 1 : I32).toInt = 1 := ofInt_toInt (by norm_num)
-  have hb : (((d.K + (128 - 1)) / 128 : Nat) : Int) ≤ 2 ^ 31 - 1 := by
+  have hb : (((d.K + 127) / 128 : Nat) : Int) ≤ 2 ^ 31 - 1 := by
     have h1 := cdivK_lt hd
     omega
   have hmax : IntV.maxInt true 32 = 2 ^ 31 - 1 := by
@@ -109,10 +93,10 @@ theorem rangeOk {d : Inst} (hd : d.ok) :
 
 /-- The loop runs `K / 128` times. -/
 theorem tripCount_eq {d : Inst} (hd : d.ok) :
-    tl.tripCount (IntV.ofInt 0 : I32).toInt (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32).toInt
+    tl.tripCount (IntV.ofInt 0 : I32).toInt (IntV.ofNat ((d.K + 127) / 128) : I32).toInt
       (IntV.ofInt 1 : I32).toInt = d.K / 128 := by
-  have hhi : (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32).toInt
-      = (((d.K + (128 - 1)) / 128 : Nat) : Int) := ofNat_toInt (cdivK_lt hd)
+  have hhi : (IntV.ofNat ((d.K + 127) / 128) : I32).toInt
+      = (((d.K + 127) / 128 : Nat) : Int) := ofNat_toInt (cdivK_lt hd)
   have hlo : (IntV.ofInt 0 : I32).toInt = 0 := ofInt_toInt (by norm_num)
   have hst : (IntV.ofInt 1 : I32).toInt = 1 := ofInt_toInt (by norm_num)
   rw [tl.tripCount, hhi, hlo, hst, cdivK_eq hd]

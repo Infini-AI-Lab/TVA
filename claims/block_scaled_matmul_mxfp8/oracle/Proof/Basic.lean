@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Defs
 
 /-!
 # `block_scaled_matmul_mxfp8`: the grid, the per-program footprints and the launch facts
@@ -8,27 +9,6 @@ import TVA.Proof
 namespace Claims.BlockScaledMxfp8
 
 open TVA
-
-/-- The `tl.dot_scaled` configuration of line 230 (the `MIXED_PREC` branch): `"e4m3"` by
-`"e2m1"`, `e8m0` scales on both sides (`uint8` tensors), `32` elements per scale (the dot's
-`K = BLOCK_K = 128` over the scales' last dimension `BLOCK_K // VEC_SIZE = 4`), the defaults
-`lhs_k_pack=True`, `rhs_k_pack=True` (the `e2m1` `rhs` holds two elements per byte along `K`) and
-`fast_math=False`. -/
-abbrev cfgMixed : ScaledCfg :=
-  { lhs := .e4m3, rhs := .e2m1, lhsScale := .e8m0, rhsScale := .e8m0, group := 32,
-    lhsKPack := true, rhsKPack := true, fastMath := false }
-
-/-- The configuration of line 232: `"e2m1"` by `"e2m1"`, otherwise as `cfgMixed`. No covered
-instance reaches it (`ELEM_PER_BYTE_A = 1` on every instance). -/
-abbrev cfgFp4 : ScaledCfg :=
-  { lhs := .e2m1, rhs := .e2m1, lhsScale := .e8m0, rhsScale := .e8m0, group := 32,
-    lhsKPack := true, rhsKPack := true, fastMath := false }
-
-/-- The configuration of line 234: `"e4m3"` by `"e4m3"`, otherwise as `cfgMixed`. -/
-abbrev cfgMx : ScaledCfg :=
-  { lhs := .e4m3, rhs := .e4m3, lhsScale := .e8m0, rhsScale := .e8m0, group := 32,
-    lhsKPack := true, rhsKPack := true, fastMath := false }
-
 
 /-! ## The grid -/
 
@@ -55,32 +35,31 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid
   simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi']
 
 /-- `M` is positive. -/
-theorem M_pos {d : Inst} (hd : d.ok) : 0 < d.M := hd.M_ok.1
+theorem M_pos {d : Inst} (hd : d.ok) : 0 < d.M := hd.M_ok.1.1
 
 /-- `N` is positive. -/
-theorem N_pos {d : Inst} (hd : d.ok) : 0 < d.N := hd.N_ok.1
+theorem N_pos {d : Inst} (hd : d.ok) : 0 < d.N := hd.N_ok.1.1
 
 /-- `K` is positive. -/
-theorem K_pos {d : Inst} (hd : d.ok) : 0 < d.K := hd.K_ok.1
+theorem K_pos {d : Inst} (hd : d.ok) : 0 < d.K := hd.K_ok.1.1
 
 /-- `M` is a multiple of `128`. -/
 theorem M_div (d : Inst) (hd : d.ok) : d.M = 128 * (d.M / 128) :=
-  (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.M_ok.2.1)).symm
+  (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.M_ok.1.2)).symm
 
 /-- `N` is a multiple of `128`. -/
 theorem N_div (d : Inst) (hd : d.ok) : d.N = 128 * (d.N / 128) :=
-  (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.N_ok.2.1)).symm
+  (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.N_ok.1.2)).symm
 
 /-- `K` is a multiple of `128`. -/
 theorem K_div (d : Inst) (hd : d.ok) : d.K = 128 * (d.K / 128) :=
-  (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.K_ok.2.1)).symm
+  (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.K_ok.1.2)).symm
 
 /-- `gridM = M / 128`. -/
 theorem gridM_eq {d : Inst} (hd : d.ok) : gridM d = d.M / 128 := by
+  have := hd.M_ok.1.2
   unfold gridM
-  conv => lhs; rw [M_div d hd]
-  rw [Nat.mul_add_div (by norm_num : 0 < 128), Nat.div_eq_of_lt (by norm_num : 127 < 128),
-    Nat.add_zero]
+  omega
 
 /-- `gridN = cdiv(N, 256)`. -/
 theorem gridN_eq {d : Inst} (_hd : d.ok) : gridN d = (d.N + 255) / 256 := rfl
@@ -102,62 +81,131 @@ theorem gridM_le {d : Inst} (hd : d.ok) : gridM d ≤ d.M / 128 := by
   rw [gridM_eq hd]
 
 /-- The grid has fewer than `2^31` programs. -/
-theorem grid_lt {d : Inst} (hd : d.ok) : grid d < 2 ^ 31 := hd.grid_lt
-
-/-- The shapes of `launch` are Triton block shapes. -/
-theorem pow2_mem : ∀ k ∈ [128, 256, 64, 32, 16, 8, 4, 2, 1], ∃ e, k = 2 ^ e := by
-  intro k hk
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨7, by norm_num⟩
-  · exact ⟨8, by norm_num⟩
-  · exact ⟨6, by norm_num⟩
-  · exact ⟨5, by norm_num⟩
-  · exact ⟨4, by norm_num⟩
-  · exact ⟨3, by norm_num⟩
-  · exact ⟨2, by norm_num⟩
-  · exact ⟨1, by norm_num⟩
-  · exact ⟨0, by norm_num⟩
-
-/-- Every block shape of the launch is one Triton accepts. -/
-theorem block_ok : ∀ s ∈ [[128, 256], [128, 128], [256, 128], [128, 256], [256, 64], [64, 256],
-      [1, 1, 1, 2, 256], [1, 1, 32, 4, 4], [1, 4, 32, 1, 4], [128, 4], [1, 2, 1, 2, 256],
-      [2, 1, 32, 4, 4], [2, 4, 32, 1, 4], [256, 4]], Shape.TritonOk s := by
-  intro s hs
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    refine ⟨fun k hk => ?_, by decide⟩ <;>
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk <;>
-    rcases hk with rfl | rfl | rfl | rfl | rfl <;> exact pow2_mem _ (by simp)
+theorem grid_lt {d : Inst} (hd : d.ok) : grid d < 2 ^ 31 := hd.grid_x
 
 /-- The launch is valid. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 (grid_lt hd) fun s hs => ?_
-  -- the two shapes that depend on `epbB`
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with h | h | h | h | h | h | h | h | h | h | h | h <;> subst h
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · -- [256, 128 / epbB]
-    by_cases hm : d.mixed
-    · have : (128 : Nat) / epbB d.mixed = 64 := by simp [epbB, hm]
-      rw [this]; exact block_ok _ (by simp)
-    · have : (128 : Nat) / epbB d.mixed = 128 := by simp [epbB, hm]
-      rw [this]; exact block_ok _ (by simp)
-  · -- [128 / epbB, 256]
-    by_cases hm : d.mixed
-    · have : (128 : Nat) / epbB d.mixed = 64 := by simp [epbB, hm]
-      rw [this]; exact block_ok _ (by simp)
-    · have : (128 : Nat) / epbB d.mixed = 128 := by simp [epbB, hm]
-      rw [this]; exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
-  · exact block_ok _ (by simp)
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
+
+/-! ## Lengths of the storages (from the per-element fits) -/
+
+theorem pred_mul (A B : Nat) (hA : 0 < A) (hB : 0 < B) : (A - 1) * B + (B - 1) + 1 = A * B := by
+  obtain ⟨m, rfl⟩ : ∃ m, A = m + 1 := ⟨A - 1, by omega⟩
+  obtain ⟨k, rfl⟩ : ∃ k, B = k + 1 := ⟨B - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]
+  ring
+
+/-- `a`'s storage holds `M · K` elements. -/
+theorem a_len {d : Inst} (hd : d.ok) : d.M * d.K ≤ d.a.len := by
+  have hM := M_pos hd
+  have hK := K_pos hd
+  have h := hd.a_fits (d.M - 1) (d.K - 1) (by omega) (by omega)
+  simp only [aIdx] at h
+  have e := pred_mul d.M d.K hM hK
+  omega
+
+/-- `b`'s storage holds `N · (K / EB)` elements. -/
+theorem b_len {d : Inst} (hd : d.ok) : d.N * (d.K / d.EB) ≤ d.b.len := by
+  have hN := N_pos hd
+  have hK := hd.K_ok
+  have hE : d.EB = 1 ∨ d.EB = 2 := by
+    rcases hd.dtype_eb with h | h
+    · exact Or.inr h.2
+    · exact Or.inl h.2
+  have hKE : 0 < d.K / d.EB := by rcases hE with h | h <;> rw [h] <;> omega
+  have h := hd.b_fits (d.N - 1) (d.K / d.EB - 1) (by omega) (by omega)
+  simp only [bIdx] at h
+  have e := pred_mul d.N (d.K / d.EB) hN hKE
+  omega
+
+/-- `a_scale`'s storage holds `(M / 128) · (K / 128) · 512` elements. -/
+theorem as_len {d : Inst} (hd : d.ok) : d.M / 128 * (d.K / 128) * 512 ≤ d.a_scale.len := by
+  have hM : 0 < d.M / 128 := by have := hd.M_ok; omega
+  have hK : 0 < d.K / 128 := by have := hd.K_ok; omega
+  have h := hd.a_scale_fits 0 (d.M / 128 - 1) (d.K / 128 - 1) 1 255 (by omega) (by omega) (by omega)
+    (by omega) (by omega)
+  simp only [a_scaleIdx] at h
+  obtain ⟨m, hm⟩ : ∃ m, d.M / 128 = m + 1 := ⟨d.M / 128 - 1, by omega⟩
+  obtain ⟨k, hk⟩ : ∃ k, d.K / 128 = k + 1 := ⟨d.K / 128 - 1, by omega⟩
+  rw [hm, hk] at h ⊢
+  simp only [Nat.add_sub_cancel] at h
+  nlinarith
+
+/-- `b_scale`'s storage holds `(N / 128) · (K / 128) · 512` elements. -/
+theorem bs_len {d : Inst} (hd : d.ok) : d.N / 128 * (d.K / 128) * 512 ≤ d.b_scale.len := by
+  have hM : 0 < d.N / 128 := by have := hd.N_ok; omega
+  have hK : 0 < d.K / 128 := by have := hd.K_ok; omega
+  have h := hd.b_scale_fits 0 (d.N / 128 - 1) (d.K / 128 - 1) 1 255 (by omega) (by omega) (by omega)
+    (by omega) (by omega)
+  simp only [b_scaleIdx] at h
+  obtain ⟨m, hm⟩ : ∃ m, d.N / 128 = m + 1 := ⟨d.N / 128 - 1, by omega⟩
+  obtain ⟨k, hk⟩ : ∃ k, d.K / 128 = k + 1 := ⟨d.K / 128 - 1, by omega⟩
+  rw [hm, hk] at h ⊢
+  simp only [Nat.add_sub_cancel] at h
+  nlinarith
+
+/-- `c`'s storage holds `M · N` elements. -/
+theorem c_len {d : Inst} (hd : d.ok) : d.M * d.N ≤ d.c.len := by
+  have hM := M_pos hd
+  have hN := N_pos hd
+  have h := hd.c_fits (d.M - 1) (d.N - 1) (by omega) (by omega)
+  simp only [cIdx] at h
+  have e := pred_mul d.M d.N hM hN
+  omega
+
+/-! ## The storages' elements are the claim's element sets -/
+
+/-- Every element below `n * m` is some `(i0, i1)` of an `n x m` row-major tensor. -/
+theorem sub_rowmajor (n m : Nat) :
+    {e : Nat | e < n * m} ⊆ {e | ∃ i0 i1, i0 < n ∧ i1 < m ∧ e = i0 * m + i1} := by
+  intro e he
+  have hm : 0 < m := by
+    rcases Nat.eq_zero_or_pos m with h | h
+    · subst h; simp at he
+    · exact h
+  have he' : e < n * m := he
+  refine ⟨e / m, e % m, (Nat.div_lt_iff_lt_mul hm).2 he',
+    Nat.mod_lt _ hm, ?_⟩
+  have := Nat.div_add_mod e m
+  nlinarith
+
+/-- Every element below `R * C * 512` is some `[0, i1, i2, i3, i4]` of an `[1, R, C, 2, 256]` tensor. -/
+theorem sub_scale (R C : Nat) :
+    {e : Nat | e < R * C * 512} ⊆ {e | ∃ i0 i1 i2 i3 i4, i0 < 1 ∧ i1 < R ∧ i2 < C ∧ i3 < 2 ∧ i4 < 256 ∧
+      e = i0 * (((R * C) * 2) * 256) + i1 * ((C * 2) * 256) + i2 * (2 * 256) + i3 * 256 + i4} := by
+  intro e he
+  have he' : e < R * C * 512 := he
+  have hC : 0 < C := by
+    rcases Nat.eq_zero_or_pos C with h | h
+    · subst h; simp at he'
+    · exact h
+  have hq : e / 512 < R * C := by omega
+  have hr : e % 512 < 512 := Nat.mod_lt _ (by norm_num)
+  refine ⟨0, (e / 512) / C, (e / 512) % C, (e % 512) / 256, (e % 512) % 256, by norm_num, ?_,
+    Nat.mod_lt _ hC, by omega, Nat.mod_lt _ (by norm_num), ?_⟩
+  · exact (Nat.div_lt_iff_lt_mul hC).2 hq
+  · have h1 := Nat.div_add_mod e 512
+    have h2 := Nat.div_add_mod (e / 512) C
+    have h3 := Nat.div_add_mod (e % 512) 256
+    generalize e / 512 / C = x1 at *
+    generalize e / 512 % C = x2 at *
+    generalize e % 512 / 256 = y1 at *
+    generalize e % 512 % 256 = y2 at *
+    generalize e / 512 = q at *
+    generalize e % 512 = r at *
+    nlinarith
+
+/-- The output shares no byte with an input. -/
+theorem c_in {d : Inst} (hd : d.ok) : Disjoint (cEl d) (inEl d) := by
+  have hc : cEl d ⊆ d.c.elems (cElems d) := Buf.elems_mono d.c (sub_rowmajor d.M d.N)
+  simp only [inEl]
+  refine Disjoint.union_right (Disjoint.union_right (Disjoint.union_right ?_ ?_) ?_) ?_
+  · exact Disjoint.mono hc (Buf.elems_mono d.a (sub_rowmajor d.M d.K)) hd.c_a_disj
+  · exact Disjoint.mono hc (Buf.elems_mono d.b (sub_rowmajor d.N (d.K / d.EB))) hd.c_b_disj
+  · exact Disjoint.mono hc (Buf.elems_mono d.a_scale (sub_scale (d.M / 128) (d.K / 128)))
+      hd.c_a_scale_disj
+  · exact Disjoint.mono hc (Buf.elems_mono d.b_scale (sub_scale (d.N / 128) (d.K / 128)))
+      hd.c_b_scale_disj
 
 /-! ## The lanes of a program's tile of `c` -/
 
@@ -234,9 +282,25 @@ def R (d : Inst) (_i : Fin (launch d).size) : Set Int := inEl d
 /-- The write footprint of a program: its tile of `c`. -/
 def W (d : Inst) (i : Fin (launch d).size) : Set Int := d.c.elems (cImg d i)
 
-/-- What a program leaves behind: every in-bounds lane of its `c` tile is an `OutSpec`
-element. -/
+/-- What a program leaves behind: for every in-bounds lane of its `c` tile, the lane holds a
+`float16` value that is the rounding of a finite `float32` value near the exact result, as
+`Ensures.out` says of the element (the exact result, `vTol`, `cTol` of the values the initial
+memory holds). -/
 def Q (d : Inst) (init : Mem) (i : Fin (launch d).size) (m : Mem) : Prop :=
-  ∀ l : Idx [128, 256], laneMask d i l = true → OutSpec d init m (laneRow d i l) (laneCol d i l)
+  ∀ l : Idx [128, 256], laneMask d i l = true →
+    ∃ c : F16, m.read .f16 (d.c.ptr (cIdx d (laneRow d i l) (laneCol d i l))).addr = some c ∧
+      ∃ v : F32,
+        (((v.isFinite = true) ∧ (v.isFinite = true ∧
+          |v.toReal - (ref d (aR d init) (bR d init) (asR d init) (bsR d init)
+            (laneRow d i l) (laneCol d i l))| ≤
+            vTol d (aR d init) (bR d init) (asR d init) (bsR d init) (laneRow d i l) (laneCol d i l))) ∧
+          (FloatV.NaNEq c (v.cvt : F16))) ∧
+        (((|ref d (aR d init) (bR d init) (asR d init) (bsR d init) (laneRow d i l) (laneCol d i l)|) +
+            (tolOut d (aR d init) (bR d init) (asR d init) (bsR d init) (laneRow d i l) (laneCol d i l))
+            ≤ ((Format.binary16.maxVal : ℚ) : ℝ)) →
+          ((c.isFinite = true) ∧ (c.isFinite = true ∧
+            |(c.toReal) - (ref d (aR d init) (bR d init) (asR d init) (bsR d init)
+              (laneRow d i l) (laneCol d i l))| ≤
+              cTol d (aR d init) (bR d init) (asR d init) (bsR d init) (laneRow d i l) (laneCol d i l))))
 
 end Claims.BlockScaledMxfp8

@@ -93,30 +93,13 @@ theorem off_mul_add_lt_mul {A B M K : Nat} (hA : A < M) (hB : B < K) :
     exact Nat.mul_le_mul_right K (by omega)
   omega
 
+/-- `b`'s elements take one byte. -/
+theorem bdt_bytes {d : Inst} (hd : d.ok) : d.bdt.bytes = 1 := by
+  rcases hd.bdt_dtype with h | h <;> rw [h] <;> rfl
+
 /-! ## `a` -/
 
-theorem aDesc_valid {d : Inst} (hd : d.ok) : (aDesc d).Valid := by
-  have hM := hd.M_ok
-  have hK := hd.K_ok
-  simp only [TensorDesc.Valid, TensorDesc.rank, aDesc, List.length_cons, List.length_nil,
-    List.getLast?_cons_cons, Buf.ptr, DType.bytes, Nat.reduceAdd, Nat.reduceLeDiff]
-  refine ⟨trivial, trivial, trivial, trivial, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro k hk
-    interval_cases k
-    · simp only [List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-    · simp only [List.getD_cons_succ, List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-  · simpa using hd.base_al.1
-  · rfl
-  · intro k hk
-    have hk0 : k = 0 := by omega
-    subst hk0
-    simp only [List.getD_cons_zero, Nat.mul_one]
-    have hKd := K_div d hd
-    omega
-  · simp
-  · simp
+theorem aDesc_valid {d : Inst} (hd : d.ok) : (aDesc d).Valid := hd.a_desc
 
 /-- `a`'s block at a tile of the grid is an access the descriptor allows. -/
 theorem aDesc_access {d : Inst} (hd : d.ok) (pm t : Nat) :
@@ -173,52 +156,29 @@ theorem aDesc_hin {d : Inst} (hd : d.ok) (pm t : Nat) (l : Idx [128, 128])
   have hB : 128 * t + l.coord 1 < d.K := by
     have h := off_mul_add_lt_of_lt_div (p := t) (c := 128) (M := d.K) (l := l.coord 1) ht hl1
     omega
-  have hlen : d.M * d.K ≤ d.a.len := hd.a_len
+  have hlen : d.M * d.K ≤ d.a.len := a_len hd
   have hm' := off_mul_add_lt_mul hA hB
   omega
 
 /-! ## `b`, `"mixed"` (two elements per byte: block `[256, 64]`) -/
 
-theorem bDesc_valid_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) : (bDesc d).Valid := by
-  have hep : epbB true = 2 := by simp [epbB]
-  have hN := hd.N_ok
-  have hK := hd.K_ok
-  simp only [TensorDesc.Valid, TensorDesc.rank, bDesc, hm, hep, bDT, List.length_cons,
-    List.length_nil, List.getLast?_cons_cons, Buf.ptr, DType.bytes, Nat.reduceAdd, Nat.reduceLeDiff]
-  refine ⟨trivial, trivial, trivial, trivial, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro k hk
-    interval_cases k
-    · simp only [List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-    · simp only [List.getD_cons_succ, List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-  · simpa using hd.base_al.2.1
-  · rfl
-  · intro k hk
-    have hk0 : k = 0 := by omega
-    subst hk0
-    simp only [List.getD_cons_zero, Nat.mul_one]
-    have hKd := K_div d hd
-    omega
-  · simp
-  · simp
+theorem bDesc_valid_mixed {d : Inst} (hd : d.ok) (_hm : d.EB = 2) : (bDesc d).Valid := hd.b_desc
 
 /-- `b`'s block at a tile of the grid is an access the descriptor allows (`mixed`). -/
-theorem bDesc_access_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) (pn t : Nat) :
+theorem bDesc_access_mixed {d : Inst} (hd : d.ok) (hm : d.EB = 2) (pn t : Nat) :
     (bDesc d).Access [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] [256, 64] := by
   refine ⟨bDesc_valid_mixed hd hm, ?_, rfl, rfl, ?_⟩
-  · simp [bDesc, hm, epbB]
-  · simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.getD_some, DType.bytes,
-      bDT, hm]
+  · simp [bDesc, hm]
+  · simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.getD_some, bdt_bytes hd,
+      hm]
     rw [← Int.dvd_iff_emod_eq_zero]
     exact ⟨4 * (t : Int), by push_cast; ring⟩
 
 /-- A lane of `b`'s block at a tile of the grid is in bounds (`mixed`). -/
-theorem bDesc_inbAt_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) (pn t : Nat)
+theorem bDesc_inbAt_mixed {d : Inst} (hd : d.ok) (hm : d.EB = 2) (pn t : Nat)
     (l : Idx [256, 64]) (hpn : pn < d.N / 256) (ht : t < d.K / 128) :
     (bDesc d).inbAt (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l) =
       true := by
-  have hep : epbB true = 2 := by simp [epbB]
   have hKd := K_div d hd
   have hK2 : d.K / 2 = 64 * (d.K / 128) := by
     conv_lhs => rw [hKd]
@@ -228,23 +188,22 @@ theorem bDesc_inbAt_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) (pn t : N
   have hl1 : l.coord 1 < 64 := l.coord_lt (by simp)
   rw [TensorDesc.inbAt, decide_eq_true_iff]
   intro k hk
-  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm, hep] using hk
+  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm] using hk
   interval_cases k
   all_goals
-    simp only [TensorDesc.coord, bDesc, hm, hep, List.getD_cons_zero, List.getD_cons_succ]
+    simp only [TensorDesc.coord, bDesc, hm, List.getD_cons_zero, List.getD_cons_succ]
     constructor <;> push_cast <;> omega
 
 /-- The element of `b` that lane `l` of the block at tile `(pn, t)` addresses (`mixed`). -/
-theorem bDesc_elemAt_mixed {d : Inst} (_hd : d.ok) (hm : d.mixed = true) (pn t : Nat)
+theorem bDesc_elemAt_mixed {d : Inst} (_hd : d.ok) (hm : d.EB = 2) (pn t : Nat)
     (l : Idx [256, 64]) (_hpn : pn < d.N / 256) (_ht : t < d.K / 128) :
     ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l)).toNat =
       (pn * 256 + l.coord 0) * (d.K / 2) + (64 * t + l.coord 1) := by
-  have hep : epbB true = 2 := by simp [epbB]
   have key : ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l))
       = (((pn * 256 + l.coord 0) * (d.K / 2) + (64 * t + l.coord 1) : Nat) : Int) := by
-    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, hep, List.length_cons,
+    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, List.length_cons,
       List.length_nil, List.range_succ, List.range_zero, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, TensorDesc.coord, List.getD_cons_zero, List.getD_cons_succ,
       List.nil_append, List.cons_append]
@@ -253,13 +212,13 @@ theorem bDesc_elemAt_mixed {d : Inst} (_hd : d.ok) (hm : d.mixed = true) (pn t :
   rw [key, Int.toNat_natCast]
 
 /-- Every lane of `b`'s block in bounds addresses an element below the length of `b` (`mixed`). -/
-theorem bDesc_hin_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) (pn t : Nat)
+theorem bDesc_hin_mixed {d : Inst} (hd : d.ok) (hm : d.EB = 2) (pn t : Nat)
     (l : Idx [256, 64]) (hpn : pn < d.N / 256) (ht : t < d.K / 128) :
     ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l)).toNat <
       d.b.len := by
   rw [bDesc_elemAt_mixed hd hm pn t l hpn ht]
-  have hlen : d.N * (d.K / 2) ≤ d.b.len := by simpa [epbB, hm] using hd.b_len
+  have hlen : d.N * (d.K / 2) ≤ d.b.len := by have h := b_len hd; simp only [hm] at h; simpa using h
   have hKd := K_div d hd
   have hK2 : d.K / 2 = 64 * (d.K / 128) := by
     conv_lhs => rw [hKd]
@@ -282,70 +241,45 @@ theorem bDesc_hin_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) (pn t : Nat
 
 /-! ## `b`, `"mxfp8"` (block `[256, 128]`) -/
 
-theorem bDesc_valid_mx {d : Inst} (hd : d.ok) (hm : d.mixed = false) : (bDesc d).Valid := by
-  have hep : epbB false = 1 := by simp [epbB]
-  have hN := hd.N_ok
-  have hK := hd.K_ok
-  simp only [TensorDesc.Valid, TensorDesc.rank, bDesc, hm, hep, bDT, List.length_cons,
-    List.length_nil, List.getLast?_cons_cons, Buf.ptr, DType.bytes, Nat.reduceAdd,
-    Nat.reduceLeDiff, Nat.div_one]
-  refine ⟨trivial, trivial, trivial, trivial, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro k hk
-    interval_cases k
-    · simp only [List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-    · simp only [List.getD_cons_succ, List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-  · simpa using hd.base_al.2.1
-  · rfl
-  · intro k hk
-    have hk0 : k = 0 := by omega
-    subst hk0
-    simp only [List.getD_cons_zero, Nat.mul_one]
-    have hKd := K_div d hd
-    omega
-  · simp
-  · simp
+theorem bDesc_valid_mx {d : Inst} (hd : d.ok) (_hm : d.EB = 1) : (bDesc d).Valid := hd.b_desc
 
 /-- `b`'s block at a tile of the grid is an access the descriptor allows (`mxfp8`). -/
-theorem bDesc_access_mx {d : Inst} (hd : d.ok) (hm : d.mixed = false) (pn t : Nat) :
+theorem bDesc_access_mx {d : Inst} (hd : d.ok) (hm : d.EB = 1) (pn t : Nat) :
     (bDesc d).Access [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] [256, 128] := by
   refine ⟨bDesc_valid_mx hd hm, ?_, rfl, rfl, ?_⟩
-  · simp [bDesc, hm, epbB]
-  · simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.getD_some, DType.bytes,
-      bDT, hm]
+  · simp [bDesc, hm]
+  · simp only [List.getLast?_cons_cons, List.getLast?_singleton, Option.getD_some, bdt_bytes hd,
+      hm]
     rw [← Int.dvd_iff_emod_eq_zero]
     exact ⟨8 * (t : Int), by push_cast; ring⟩
 
 /-- A lane of `b`'s block at a tile of the grid is in bounds (`mxfp8`). -/
-theorem bDesc_inbAt_mx {d : Inst} (hd : d.ok) (hm : d.mixed = false) (pn t : Nat)
+theorem bDesc_inbAt_mx {d : Inst} (hd : d.ok) (hm : d.EB = 1) (pn t : Nat)
     (l : Idx [256, 128]) (hpn : pn < d.N / 256) (ht : t < d.K / 128) :
     (bDesc d).inbAt (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l) =
       true := by
-  have hep : epbB false = 1 := by simp [epbB]
   have hKd := K_div d hd
   have hl0 : l.coord 0 < 256 := l.coord_lt (by simp)
   have hl1 : l.coord 1 < 128 := l.coord_lt (by simp)
   rw [TensorDesc.inbAt, decide_eq_true_iff]
   intro k hk
-  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm, hep] using hk
+  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm] using hk
   interval_cases k
   all_goals
-    simp only [TensorDesc.coord, bDesc, hm, hep, List.getD_cons_zero, List.getD_cons_succ,
+    simp only [TensorDesc.coord, bDesc, hm, List.getD_cons_zero, List.getD_cons_succ,
       Nat.div_one]
     constructor <;> push_cast <;> omega
 
 /-- The element of `b` that lane `l` of the block at tile `(pn, t)` addresses (`mxfp8`). -/
-theorem bDesc_elemAt_mx {d : Inst} (_hd : d.ok) (hm : d.mixed = false) (pn t : Nat)
+theorem bDesc_elemAt_mx {d : Inst} (_hd : d.ok) (hm : d.EB = 1) (pn t : Nat)
     (l : Idx [256, 128]) (_hpn : pn < d.N / 256) (_ht : t < d.K / 128) :
     ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l)).toNat =
       (pn * 256 + l.coord 0) * d.K + (128 * t + l.coord 1) := by
-  have hep : epbB false = 1 := by simp [epbB]
   have key : ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l))
       = (((pn * 256 + l.coord 0) * d.K + (128 * t + l.coord 1) : Nat) : Int) := by
-    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, hep, List.length_cons,
+    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, List.length_cons,
       List.length_nil, List.range_succ, List.range_zero, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, TensorDesc.coord, List.getD_cons_zero, List.getD_cons_succ,
       List.nil_append, List.cons_append, Nat.div_one]
@@ -354,13 +288,13 @@ theorem bDesc_elemAt_mx {d : Inst} (_hd : d.ok) (hm : d.mixed = false) (pn t : N
   rw [key, Int.toNat_natCast]
 
 /-- Every lane of `b`'s block in bounds addresses an element below the length of `b` (`mxfp8`). -/
-theorem bDesc_hin_mx {d : Inst} (hd : d.ok) (hm : d.mixed = false) (pn t : Nat)
+theorem bDesc_hin_mx {d : Inst} (hd : d.ok) (hm : d.EB = 1) (pn t : Nat)
     (l : Idx [256, 128]) (hpn : pn < d.N / 256) (ht : t < d.K / 128) :
     ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l)).toNat <
       d.b.len := by
   rw [bDesc_elemAt_mx hd hm pn t l hpn ht]
-  have hlen : d.N * d.K ≤ d.b.len := by simpa [epbB, hm] using hd.b_len
+  have hlen : d.N * d.K ≤ d.b.len := by have h := b_len hd; simp only [hm] at h; simpa using h
   have hl0 : l.coord 0 < 256 := l.coord_lt (by simp)
   have hl1 : l.coord 1 < 128 := l.coord_lt (by simp)
   have hA : pn * 256 + l.coord 0 < d.N := off_mul_add_lt_of_lt_div hpn hl0
@@ -372,28 +306,7 @@ theorem bDesc_hin_mx {d : Inst} (hd : d.ok) (hm : d.mixed = false) (pn t : Nat)
 
 /-! ## `c` (the block a program stores, at its lane offsets) -/
 
-theorem cDesc_valid {d : Inst} (hd : d.ok) : (cDesc d).Valid := by
-  have hM := hd.M_ok
-  have hN := hd.N_ok
-  simp only [TensorDesc.Valid, TensorDesc.rank, cDesc, List.length_cons, List.length_nil,
-    List.getLast?_cons_cons, Buf.ptr, DType.bytes, Nat.reduceAdd, Nat.reduceLeDiff]
-  refine ⟨trivial, trivial, trivial, trivial, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro k hk
-    interval_cases k
-    · simp only [List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-    · simp only [List.getD_cons_succ, List.getD_cons_zero]
-      exact ⟨by omega, by omega⟩
-  · simpa using hd.base_al.2.2.2.2
-  · rfl
-  · intro k hk
-    have hk0 : k = 0 := by omega
-    subst hk0
-    simp only [List.getD_cons_zero]
-    have hNd := N_div d hd
-    omega
-  · simp
-  · simp
+theorem cDesc_valid {d : Inst} (hd : d.ok) : (cDesc d).Valid := hd.c_desc
 
 /-- The store of the program's tile is an access the descriptor allows. -/
 theorem cDesc_access {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :

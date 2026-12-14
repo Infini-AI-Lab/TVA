@@ -22,8 +22,8 @@ open TVA
 /-! ## Index arithmetic -/
 
 theorem sIdx_shift {K r t k : Nat} (hk : k < 128) :
-    sIdx K r (128 * t + 32 * (k / 32)) = sIdx K r (128 * t + k) := by
-  unfold sIdx
+    sIdxO K r (128 * t + 32 * (k / 32)) = sIdxO K r (128 * t + k) := by
+  unfold sIdxO
   have h1 : (128 * t + 32 * (k / 32)) / 128 = t := by omega
   have h2 : (128 * t + k) / 128 = t := by omega
   have h3 : (128 * t + 32 * (k / 32)) % 128 / 32 = k / 32 := by omega
@@ -108,15 +108,14 @@ theorem aDesc_elemAt_lt {d : Inst} (hd : d.ok) {pm t : Nat} (hpm : pm < d.M / 12
   exact off_mul_add_lt_mul hA hB
 
 /-- The element of `b` that lane `l` of a `256 x 64` block addresses (`mixed`). -/
-theorem bDesc_elemAt_mixed' {d : Inst} (hm : d.mixed = true) (pn t : Nat) (l : Idx [256, 64]) :
+theorem bDesc_elemAt_mixed' {d : Inst} (hm : d.EB = 2) (pn t : Nat) (l : Idx [256, 64]) :
     ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l)).toNat =
       (pn * 256 + l.coord 0) * (d.K / 2) + (64 * t + l.coord 1) := by
-  have hep : epbB true = 2 := by simp [epbB]
   have key : ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l))
       = (((pn * 256 + l.coord 0) * (d.K / 2) + (64 * t + l.coord 1) : Nat) : Int) := by
-    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, hep, List.length_cons,
+    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, List.length_cons,
       List.length_nil, List.range_succ, List.range_zero, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, TensorDesc.coord, List.getD_cons_zero, List.getD_cons_succ,
       List.nil_append, List.cons_append]
@@ -125,34 +124,32 @@ theorem bDesc_elemAt_mixed' {d : Inst} (hm : d.mixed = true) (pn t : Nat) (l : I
   rw [key, Int.toNat_natCast]
 
 /-- A lane of the `256 x 64` block of `b` in bounds has its row and column below the tensor's (`mixed`). -/
-theorem bDesc_inbAt_bnds_mixed {d : Inst} (hm : d.mixed = true) {pn t : Nat} (l : Idx [256, 64])
+theorem bDesc_inbAt_bnds_mixed {d : Inst} (hm : d.EB = 2) {pn t : Nat} (l : Idx [256, 64])
     (hl : (bDesc d).inbAt
       (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l) = true) :
     pn * 256 + l.coord 0 < d.N ∧ 64 * t + l.coord 1 < d.K / 2 := by
-  have hep : epbB true = 2 := by simp [epbB]
   rw [TensorDesc.inbAt, decide_eq_true_iff] at hl
-  have h0 := hl 0 (by simp [TensorDesc.rank, bDesc, hm, hep])
-  have h1 := hl 1 (by simp [TensorDesc.rank, bDesc, hm, hep])
-  simp only [TensorDesc.coord, bDesc, hm, hep, List.getD_cons_zero, List.getD_cons_succ] at h0 h1
+  have h0 := hl 0 (by simp [TensorDesc.rank, bDesc, hm])
+  have h1 := hl 1 (by simp [TensorDesc.rank, bDesc, hm])
+  simp only [TensorDesc.coord, bDesc, hm, List.getD_cons_zero, List.getD_cons_succ] at h0 h1
   push_cast at h0 h1
   omega
 
 /-- A lane of the `256 x 64` block of `b` with row and column below the tensor's is in bounds (`mixed`). -/
-theorem bDesc_inbAt_of_lt_mixed {d : Inst} (hm : d.mixed = true) {pn t : Nat} {l : Idx [256, 64]}
+theorem bDesc_inbAt_of_lt_mixed {d : Inst} (hm : d.EB = 2) {pn t : Nat} {l : Idx [256, 64]}
     (hrow : pn * 256 + l.coord 0 < d.N) (hcol : 64 * t + l.coord 1 < d.K / 2) :
     (bDesc d).inbAt
       (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l) = true := by
-  have hep : epbB true = 2 := by simp [epbB]
   rw [TensorDesc.inbAt, decide_eq_true_iff]
   intro k hk
-  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm, hep] using hk
+  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm] using hk
   interval_cases k
   all_goals
-    simp only [TensorDesc.coord, bDesc, hm, hep, List.getD_cons_zero, List.getD_cons_succ]
+    simp only [TensorDesc.coord, bDesc, hm, List.getD_cons_zero, List.getD_cons_succ]
     constructor <;> push_cast <;> omega
 
 /-- An in-bounds lane of the `256 x 64` block of `b` addresses an element below `N * K / 2` (`mixed`). -/
-theorem bDesc_elemAt_lt_mixed_inb {d : Inst} (hm : d.mixed = true) {pn t : Nat}
+theorem bDesc_elemAt_lt_mixed_inb {d : Inst} (hm : d.EB = 2) {pn t : Nat}
     (l : Idx [256, 64])
     (hl : (bDesc d).inbAt
       (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] l) = true) :
@@ -164,15 +161,14 @@ theorem bDesc_elemAt_lt_mixed_inb {d : Inst} (hm : d.mixed = true) {pn t : Nat}
   exact off_mul_add_lt_mul hA hB
 
 /-- The element of `b` that lane `l` of a `256 x 128` block addresses (`mxfp8`). -/
-theorem bDesc_elemAt_mx' {d : Inst} (hm : d.mixed = false) (pn t : Nat) (l : Idx [256, 128]) :
+theorem bDesc_elemAt_mx' {d : Inst} (hm : d.EB = 1) (pn t : Nat) (l : Idx [256, 128]) :
     ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l)).toNat =
       (pn * 256 + l.coord 0) * d.K + (128 * t + l.coord 1) := by
-  have hep : epbB false = 1 := by simp [epbB]
   have key : ((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l))
       = (((pn * 256 + l.coord 0) * d.K + (128 * t + l.coord 1) : Nat) : Int) := by
-    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, hep, List.length_cons,
+    simp only [TensorDesc.elemAt, TensorDesc.rank, bDesc, hm, List.length_cons,
       List.length_nil, List.range_succ, List.range_zero, List.map_cons, List.map_nil,
       List.sum_cons, List.sum_nil, TensorDesc.coord, List.getD_cons_zero, List.getD_cons_succ,
       List.nil_append, List.cons_append, Nat.div_one]
@@ -181,35 +177,33 @@ theorem bDesc_elemAt_mx' {d : Inst} (hm : d.mixed = false) (pn t : Nat) (l : Idx
   rw [key, Int.toNat_natCast]
 
 /-- A lane of the `256 x 128` block of `b` in bounds has its row and column below the tensor's (`mxfp8`). -/
-theorem bDesc_inbAt_bnds_mx {d : Inst} (hm : d.mixed = false) {pn t : Nat} (l : Idx [256, 128])
+theorem bDesc_inbAt_bnds_mx {d : Inst} (hm : d.EB = 1) {pn t : Nat} (l : Idx [256, 128])
     (hl : (bDesc d).inbAt
       (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l) = true) :
     pn * 256 + l.coord 0 < d.N ∧ 128 * t + l.coord 1 < d.K := by
-  have hep : epbB false = 1 := by simp [epbB]
   rw [TensorDesc.inbAt, decide_eq_true_iff] at hl
-  have h0 := hl 0 (by simp [TensorDesc.rank, bDesc, hm, hep])
-  have h1 := hl 1 (by simp [TensorDesc.rank, bDesc, hm, hep])
-  simp only [TensorDesc.coord, bDesc, hm, hep, List.getD_cons_zero, List.getD_cons_succ] at h0 h1
+  have h0 := hl 0 (by simp [TensorDesc.rank, bDesc, hm])
+  have h1 := hl 1 (by simp [TensorDesc.rank, bDesc, hm])
+  simp only [TensorDesc.coord, bDesc, hm, List.getD_cons_zero, List.getD_cons_succ] at h0 h1
   push_cast at h0 h1
   omega
 
 /-- A lane of the `256 x 128` block of `b` with row and column below the tensor's is in bounds (`mxfp8`). -/
-theorem bDesc_inbAt_of_lt_mx {d : Inst} (hm : d.mixed = false) {pn t : Nat} {l : Idx [256, 128]}
+theorem bDesc_inbAt_of_lt_mx {d : Inst} (hm : d.EB = 1) {pn t : Nat} {l : Idx [256, 128]}
     (hrow : pn * 256 + l.coord 0 < d.N) (hcol : 128 * t + l.coord 1 < d.K) :
     (bDesc d).inbAt
       (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l) = true := by
-  have hep : epbB false = 1 := by simp [epbB]
   rw [TensorDesc.inbAt, decide_eq_true_iff]
   intro k hk
-  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm, hep] using hk
+  have hk2 : k < 2 := by simpa [TensorDesc.rank, bDesc, hm] using hk
   interval_cases k
   all_goals
-    simp only [TensorDesc.coord, bDesc, hm, hep, List.getD_cons_zero, List.getD_cons_succ,
+    simp only [TensorDesc.coord, bDesc, hm, List.getD_cons_zero, List.getD_cons_succ,
       Nat.div_one]
     constructor <;> push_cast <;> omega
 
 /-- An in-bounds lane of the `256 x 128` block of `b` addresses an element below `N * K` (`mxfp8`). -/
-theorem bDesc_elemAt_lt_mx_inb {d : Inst} (hm : d.mixed = false) {pn t : Nat}
+theorem bDesc_elemAt_lt_mx_inb {d : Inst} (hm : d.EB = 1) {pn t : Nat}
     (l : Idx [256, 128])
     (hl : (bDesc d).inbAt
       (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] l) = true) :
@@ -381,17 +375,17 @@ theorem aTile_read {d : Inst} (hd : d.ok) {m : Mem} {pm t : Nat} (hpm : pm < d.M
   rw [hread]
   rfl
 
-/-- **The `b` tile's lanes are `xbBits`** (`"mixed"`), for a row inside `b`. -/
-theorem bTile_read_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) {m : Mem} {pn t : Nat}
-    (ht : t < d.K / 128) {bv : Tensor [256, 64] ((bDT d.mixed).Val)}
+/-- **The `b` tile's lanes are `xbBitsM`** (`"mixed"`), for a row inside `b`. -/
+theorem bTile_read_mixed {d : Inst} (hd : d.ok) (hm : d.EB = 2) {m : Mem} {pn t : Nat}
+    (ht : t < d.K / 128) {bv : Tensor [256, 64] ((d.bdt).Val)}
     (hbv : ∀ i : Idx [256, 64],
       (bDesc d).inbAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] i) = true →
-      m.read (bDT d.mixed) (d.b.ptr (((bDesc d).elemAt
+      m.read (d.bdt) (d.b.ptr (((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((64 * t : Nat) : Int)] i)).toNat : Int)).addr
         = some (bv.get i)) :
     ∀ (n : Fin 256), pn * 256 + (n : Nat) < d.N → ∀ j : Fin 64,
-      DType.toBits (bDT d.mixed) (bv.get2 n j) =
+      DType.toBits (d.bdt) (bv.get2 n j) =
         rdBits m d.b ((pn * 256 + (n : Nat)) * (d.K / 2) + (64 * t + (j : Nat))) := by
   intro n hrow j
   have hrow' : pn * 256 + Idx.coord (s := [256, 64]) ((n, j, ()) : Idx [256, 64]) 0 < d.N := by
@@ -411,17 +405,17 @@ theorem bTile_read_mixed {d : Inst} (hd : d.ok) (hm : d.mixed = true) {m : Mem} 
   rw [hread]
   rfl
 
-/-- **The `b` tile's lanes are `xbBits`** (`"mxfp8"`), for a row inside `b`. -/
-theorem bTile_read_mx {d : Inst} (_hd : d.ok) (hm : d.mixed = false) {m : Mem} {pn t : Nat}
-    (ht : t < d.K / 128) {bv : Tensor [256, 128] ((bDT d.mixed).Val)}
+/-- **The `b` tile's lanes are `xbBitsM`** (`"mxfp8"`), for a row inside `b`. -/
+theorem bTile_read_mx {d : Inst} (_hd : d.ok) (hm : d.EB = 1) {m : Mem} {pn t : Nat}
+    (ht : t < d.K / 128) {bv : Tensor [256, 128] ((d.bdt).Val)}
     (hbv : ∀ i : Idx [256, 128],
       (bDesc d).inbAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] i) = true →
-      m.read (bDT d.mixed) (d.b.ptr (((bDesc d).elemAt
+      m.read (d.bdt) (d.b.ptr (((bDesc d).elemAt
         (TensorDesc.coord [((pn * 256 : Nat) : Int), ((128 * t : Nat) : Int)] i)).toNat : Int)).addr
         = some (bv.get i)) :
     ∀ (n : Fin 256), pn * 256 + (n : Nat) < d.N → ∀ j : Fin 128,
-      DType.toBits (bDT d.mixed) (bv.get2 n j) =
+      DType.toBits (d.bdt) (bv.get2 n j) =
         rdBits m d.b ((pn * 256 + (n : Nat)) * d.K + (128 * t + (j : Nat))) := by
   intro n hrow j
   have hrow' : pn * 256 + Idx.coord (s := [256, 128]) ((n, j, ()) : Idx [256, 128]) 0 < d.N := by
@@ -505,7 +499,7 @@ theorem bScale_val_at {d : Inst} (hd : d.ok) {m : Mem} {pn t : Nat} (ht : t < d.
   rw [hval, bScale_elemAt (d := d) pn t hn hg]
   show DType.toBits .u8 (rdU8 m d.b_scale
       ((2 * pn + n / 128) * (d.K / 128) * 512 + t * 512 + bU n g)) =
-    DType.toBits .u8 (rdU8 m d.b_scale (sIdx d.K (pn * 256 + n) (128 * t + 32 * g)))
+    DType.toBits .u8 (rdU8 m d.b_scale (sIdxO d.K (pn * 256 + n) (128 * t + 32 * g)))
   rw [sIdx_b hd pn t n g hn hg]
 
 /-- **The `"mixed"` `lhs` scales of a lane**, as `sa`'s bytes. -/
@@ -564,29 +558,29 @@ theorem scalesR_at {d : Inst} (hd : d.ok) {m : Mem} {pn t : Nat} (ht : t < d.K /
     (sb_shift (d := d) (m := m) (j := pn * 256 + (n : Nat)) (t := t) (k := (k : Nat)) k.isLt)
 
 /-- Column `n` of the loaded `b` tile (`mixed`), unpacked, holds the `e2m1` values `xb` of `b`. -/
-theorem bTile_mixed_col {d : Inst} (hm : d.mixed = true) {m : Mem} {pn t : Nat}
+theorem bTile_mixed_col {d : Inst} (hm : d.EB = 2) {m : Mem} {pn t : Nat}
     {bv : Tensor [256, 64] U8} (n : Fin 256)
     (hbv : ∀ (j : Fin 64), DType.toBits .u8 (bv.get2 n j) =
         rdBits m d.b ((pn * 256 + (n : Nat)) * (d.K / 2) + (64 * t + (j : Nat))))
     (kk : Nat) (hkk : kk < 128) :
     ScaledCfg.rhsBits (d := .u8) cfgMixed bv.trans kk (n : Nat) =
-      xbBits d m (pn * 256 + (n : Nat)) (128 * t + kk) := by
+      xbBitsM d m (pn * 256 + (n : Nat)) (128 * t + kk) := by
   have h1 : kk / 2 < 64 := by omega
   have h2 : (n : Nat) < 256 := n.isLt
   have hdiv : (128 * t + kk) / 2 = 64 * t + kk / 2 := by omega
   have hmod : (128 * t + kk) % 2 = kk % 2 := by omega
-  simp [ScaledCfg.rhsBits, cfgMixed, Tensor.getD2, h1, h2, hbv, xbBits, hm, hdiv, hmod]
+  simp [ScaledCfg.rhsBits, cfgMixed, Tensor.getD2, h1, h2, hbv, xbBitsM, hm, hdiv, hmod]
 
 /-- Column `n` of the loaded `b` tile (`mxfp8`) holds the values `xb` of `b`. -/
-theorem bTile_mx_col {d : Inst} (hm : d.mixed = false) {m : Mem} {pn t : Nat}
+theorem bTile_mx_col {d : Inst} (hm : d.EB = 1) {m : Mem} {pn t : Nat}
     {bv : Tensor [256, 128] F8E4} (n : Fin 256)
     (hbv : ∀ (j : Fin 128), (bv.get2 n j).pat =
         rdBits m d.b ((pn * 256 + (n : Nat)) * d.K + (128 * t + (j : Nat))))
     (kk : Nat) (hkk : kk < 128) :
     ScaledCfg.rhsBits (d := .f8e4nv) cfgMx bv.trans kk (n : Nat) =
-      xbBits d m (pn * 256 + (n : Nat)) (128 * t + kk) := by
+      xbBitsM d m (pn * 256 + (n : Nat)) (128 * t + kk) := by
   have h2 : (n : Nat) < 256 := n.isLt
   have hbit : ∀ x : F8E4, DType.toBits .f8e4nv x = x.pat := fun _ => rfl
-  simp [ScaledCfg.rhsBits, cfgMx, Tensor.getD2, hkk, h2, hbit, hbv, xbBits, hm]
+  simp [ScaledCfg.rhsBits, cfgMx, Tensor.getD2, hkk, h2, hbit, hbv, xbBitsM, hm]
 
 end Claims.BlockScaledMxfp8

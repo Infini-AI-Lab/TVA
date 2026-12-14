@@ -487,3 +487,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 17:19:24 extend_attn_bf16: PASS (470s)
 2026-12-14 17:22:59 ssd_state_passing_f32: PASS (104s)
 2026-12-14 17:24:26 ssd_chunk_state_bf16: PASS (84s)
+2026-12-14 17:29:05 block_scaled_matmul_mxfp8: PASS (99s)

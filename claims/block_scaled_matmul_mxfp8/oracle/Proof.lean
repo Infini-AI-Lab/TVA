@@ -7,6 +7,7 @@ import Proof.Main
 Program `i` of the grid computes one `128 × 256` tile of `c` from every input element; the tiles are
 disjoint, and `correct_of_safe` composes the programs.
 
+0. `Proof.Defs`, `Proof.Bridge`: the proof's descriptors, readers of the initial memory, its `ℚ` step recursion, and the bridge from them to the claim's value functions and real-valued tolerances.
 1. `Proof.Basic`, `Proof.Foot`: the grid, each program's footprints `R` (the inputs), `W` (its tile of
    `c`) and its post-condition `Q`; the tiles are disjoint.
 2. `Proof.Off`, `Proof.ScaleOff`, `Proof.ScaleIdx`, `Proof.Fill`, `Proof.Body`: the loads of a trip

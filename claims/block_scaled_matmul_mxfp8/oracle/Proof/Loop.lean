@@ -6,7 +6,8 @@ import Proof.Off
 import Proof.Foot
 import Proof.Lane
 import Proof.Tol
-import Proof.Body
+import Proof.Step
+import Proof.Bridge
 
 /-!
 # The `K`-loop of one program: its trips keep the invariant, the final accumulator is rounded to `float16` and stored, and the store's footprint is the program's tile of `c`.
@@ -58,7 +59,7 @@ theorem cDesc_hin {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {am bn : I32}
   rw [cDesc_elemAt_offs ham hbn]
   obtain ⟨hrow, hcol⟩ := laneMask_bounds hl
   have h := off_mul_add_lt_mul hrow hcol
-  have hlen : d.M * d.N ≤ d.c.len := hd.c_len
+  have hlen : d.M * d.N ≤ d.c.len := c_len hd
   unfold laneIdx
   omega
 
@@ -106,30 +107,28 @@ theorem zeros_toRat (l : Idx [128, 256]) :
   exact Format.toRat_of_isZero (by decide)
 
 /-- The partial sum of `0` steps is `0`. -/
-theorem partSum_zero (p : Nat → ℚ) : partSum p 0 = 0 := by simp [partSum]
+theorem partSum_zero (p : Nat → ℚ) : partSumQ p 0 = 0 := by simp [partSumQ]
 
 /-- The tolerance after `0` steps is `0`. -/
-theorem tol_zero (p : Nat → ℚ) : tol p 0 = 0 := rfl
+theorem tol_zero (p : Nat → ℚ) : tolQ p 0 = 0 := rfl
 
 /-! ## The epilogue -/
 
-theorem epilogue_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
-    (i : Fin (launch d).size) {acc : Tensor [128, 256] F32} {am bn : I32} {m : Mem}
-    (hm : m = init)
+/-- **The store of the program's tile**: the converted accumulator `r` of the loop, stored at the
+program's offsets, is safe and leaves the claim's per-lane guarantee. -/
+theorem epilogue_store (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
+    (i : Fin (launch d).size) {acc : Tensor [128, 256] F32} {am bn : I32}
     (hacc : ∀ l : Idx [128, 256], laneMask d i l = true →
       (acc.get l).isFinite = true ∧
-        |(acc.get l).toRat - partSum (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128)| ≤
-          tol (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128))
+        |(acc.get l).toRat - partSumQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128)| ≤
+          tolQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128))
     (ham : am.toInt = (((i : Nat) % gridM d) * 128 : Nat))
-    (hbn : bn.toInt = (((i : Nat) / gridM d) * 256 : Nat)) :
-    Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d init i m) m
-      (do
-        let c ← tl.cvt acc
-        tl.desc_store (cDesc d) [am, bn] c) := by
-  rw [hm]
-  refine safe_cvt (g := .binary16) (rnd := .rn)
-    ⟨by simp [Format.Std], by simp [Format.Std], Or.inl rfl⟩ ?_
-  intro r hr
+    (hbn : bn.toInt = (((i : Nat) / gridM d) * 256 : Nat))
+    {r : Tensor [128, 256] F16}
+    (hr : ∀ l : Idx [128, 256], FloatV.NaNEq (FloatV.cvtWith .rn (acc.get l)) (r.get l)) :
+    Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d init i m) init
+      (tl.desc_store (cDesc d) [am, bn] r) := by
+  have hrr := reads_readers hd hpre
   have hinj : ∀ l l' : Idx [128, 256],
       (cDesc d).inbAt (TensorDesc.coord (([am, bn] : List I32).map IntV.toInt) l) = true →
       (cDesc d).inbAt (TensorDesc.coord (([am, bn] : List I32).map IntV.toInt) l') = true →
@@ -155,107 +154,53 @@ theorem epilogue_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre :
         (cDesc d).inbAt (TensorDesc.coord (([am, bn] : List I32).map IntV.toInt) l))) ⊆ W d i := by
     show storeBytes d am bn ⊆ W d i
     rw [storeBytes_eq ham hbn]
-  have hstore : Safe ((launch d).env P) (R d i) (W d i)
-      (fun _ m => Q d init i m) init
-      (tl.desc_store (cDesc d) [am, bn] r) := by
-    simpa only [Prog.bind_eq, Prog.bind_ret] using
-      (safe_desc_store (b := d.c) (bs := [128, 256]) (D := cDesc d) (offsets := [am, bn])
-        (vals := r) (k := Prog.ret) (Q := fun _ m => Q d init i m) (E := (launch d).env P)
-        (R := R d i) rfl
-        (by rw [cDesc_offsets ham hbn]; exact cDesc_access hd i)
-        hin hinj hpre.2.2.2.2.1 hW'
-        (fun m' hread _hout _hnone => Safe.ret (by
-          intro l hl
-          have hreadl : m'.read .f16 (d.c.ptr ((laneIdx d i l : Nat) : Int)).addr =
-              some (r.get l) := by
-            have h := hread l (by
-              show (cDesc d).inbAt (TensorDesc.coord (([am, bn] : List I32).map IntV.toInt) l) = true
-              rw [cDesc_inbAt_offs ham hbn]; exact hl)
-            simpa only [cDesc_elemAt_offs ham hbn] using h
-          have hv : |(acc.get l).toRat - ref d init (laneRow d i l) (laneCol d i l)| ≤
-              tol (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) := by
-            have h1 : ref d init (laneRow d i l) (laneCol d i l) =
-                partSum (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) := by
-              simp only [ref]
-              exact (partSum_ref hd
-                (prods d init (laneRow d i l) (laneCol d i l))).symm
-            rw [h1]
-            exact (hacc l hl).2
-          have hcvt : FloatV.NaNEq (FloatV.cvt (acc.get l)) (r.get l) := by
-            simpa only [FloatV.cvtWith_rn] using hr l
-          refine ⟨r.get l, by simpa only [laneIdx] using hreadl, acc.get l, (hacc l hl).1,
-            acc_ref_bound hd (hacc l hl).2, hcvt, ?_⟩
-          intro hroom
-          have hroom' : |ref d init (laneRow d i l) (laneCol d i l)| +
-              tol (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) ≤
+  simpa only [Prog.bind_eq, Prog.bind_ret] using
+    (safe_desc_store (b := d.c) (bs := [128, 256]) (D := cDesc d) (offsets := [am, bn])
+      (vals := r) (k := Prog.ret) (Q := fun _ m => Q d init i m) (E := (launch d).env P)
+      (R := R d i) rfl
+      (by rw [cDesc_offsets ham hbn]; exact cDesc_access hd i)
+      hin hinj hpre.2.2.2.2.1 hW'
+      (fun m' hread _hout _hnone => Safe.ret (by
+        intro l hl
+        have hreadl : m'.read .f16 (d.c.ptr ((laneIdx d i l : Nat) : Int)).addr =
+            some (r.get l) := by
+          have h := hread l (by
+            show (cDesc d).inbAt (TensorDesc.coord (([am, bn] : List I32).map IntV.toInt) l) = true
+            rw [cDesc_inbAt_offs ham hbn]; exact hl)
+          simpa only [cDesc_elemAt_offs ham hbn] using h
+        obtain ⟨hMrow, hNcol⟩ := laneMask_bounds hl
+        have hfin := (hacc l hl).1
+        have hinv := (hacc l hl).2
+        have hvQ := acc_ref_bound hd hinv
+        have hcvt : FloatV.NaNEq (FloatV.cvt (acc.get l)) (r.get l) := by
+          simpa only [FloatV.cvtWith_rn] using hr l
+        refine ⟨r.get l, by simpa only [laneIdx, cIdx] using hreadl, acc.get l, ⟨⟨hfin, hfin, ?_⟩, hcvt.symm⟩, ?_⟩
+        · rw [ref_cast hd hrr hMrow hNcol, vTol_cast hd hrr hMrow hNcol]
+          have h2 : |(acc.get l).toRat - dotSumQ (prods d init (laneRow d i l) (laneCol d i l)) d.K| ≤
+              2 ^ (-14 : ℤ) * stepMagQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) +
+                2 ^ (-108 : ℤ) := hvQ
+          have h3 := (Rat.cast_le (K := ℝ)).2 h2
+          push_cast at h3 ⊢
+          exact h3
+        · intro hroom
+          rw [ref_cast hd hrr hMrow hNcol, tolOut_cast hd hrr hMrow hNcol] at hroom
+          have hroomQ : |dotSumQ (prods d init (laneRow d i l) (laneCol d i l)) d.K| +
+              tolQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) ≤
               Format.binary16.maxVal := by
-            simpa only [tolOut] using hroom
-          exact cvt_bound (prods d init (laneRow d i l) (laneCol d i l))
-            (T := d.K / 128) (divK_le hd) (hacc l hl).1 hv hcvt hroom')))
-  exact hstore
-
-/-! ## The loop -/
-
-theorem loop_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
-    (i : Fin (launch d).size) (hdot : Device.DotScaledE4m3 P)
-    (hdotm : Device.DotScaledE4m3E2m1 P) (htot : Device.DotScaledTotal P cfgMx)
-    (htotm : Device.DotScaledTotal P cfgMixed) {am bn sm sn : I32}
-    (ham : am.toInt = (((i : Nat) % gridM d) * 128 : Nat))
-    (hbn : bn.toInt = (((i : Nat) / gridM d) * 256 : Nat))
-    (hsm : sm.toInt = (((i : Nat) % gridM d : Nat) : Int))
-    (hsn : sn.toInt = ((2 * ((i : Nat) / gridM d) : Nat) : Int)) :
-    Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d init i m) init
-      (do
-        let (accumulator, _offs_k_a, _offs_k_b, _offs_scale_k) ←
-          tl.forRange (IntV.ofInt 0 : I32)
-            (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ)) : I32)
-            (IntV.ofInt 1 : I32)
-            (tl.zeros [128, 256] .f32, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32),
-              (IntV.ofInt 0 : I32))
-            (bodyG d am bn sm sn)
-        let c ← tl.cvt accumulator
-        tl.desc_store (cDesc d) [am, bn] c) := by
-  rw [hiK_eq]
-  have h := safe_forRange (σ := LoopState) (lo := (IntV.ofInt 0 : I32))
-    (hi := (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32)) (step := (IntV.ofInt 1 : I32))
-    (init := ((tl.zeros [128, 256] .f32, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32),
-      (IntV.ofInt 0 : I32)) : LoopState))
-    (body := bodyG d am bn sm sn)
-    (k := fun (st : LoopState) => do
-        let c ← tl.cvt st.1
-        tl.desc_store (cDesc d) [am, bn] c)
-    (hrange := rangeOk hd) (I := fun t st m => Inv d init i t st m) (Wt := fun _ => ∅)
-    (Wk := W d i) (E := (launch d).env P) (R := R d i) (Q := fun _ m => Q d init i m)
-    (m := init)
-    (by intro t u _ _; exact Set.disjoint_empty ∅) ?_ ?_ ?_ ?_
-  · have hset : iterW (fun _ : Nat => (∅ : Set Int))
-        (tl.tripCount (IntV.ofInt 0 : I32).toInt
-          (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32).toInt
-          (IntV.ofInt 1 : I32).toInt) ∪ W d i = W d i := by
-      rw [tripCount_eq hd, iterW_empty, Set.empty_union]
-    rw [hset] at h
-    exact h
-  · rw [tripCount_eq hd, iterW_empty]
-    exact Set.empty_disjoint _
-  · refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-    · intro l hl
-      refine ⟨zeros_isFinite l, ?_⟩
-      rw [zeros_toRat l, partSum_zero, tol_zero]
-      simp
-    · rw [ofInt_toInt (by norm_num)]
-      simp
-    · rw [ofInt_toInt (by norm_num)]
-      simp
-    · rw [ofInt_toInt (by norm_num)]
-      simp
-  · intro t ht st m1 hI
-    rcases st with ⟨acc, ka, kb, ks⟩
-    rw [tripCount_eq hd] at ht
-    exact body_safe P hd hpre i hdot hdotm htot htotm ht hI.1 hI.2.1 ham hbn hsm hsn
-      hI.2.2.1 hI.2.2.2.1 hI.2.2.2.2
-  · intro st m1 hI
-    rcases st with ⟨acc, ka, kb, ks⟩
-    rw [tripCount_eq hd] at hI
-    exact epilogue_safe P hd hpre i hI.1 hI.2.1 ham hbn
+            have h := hroom
+            rw [← Rat.cast_abs, ← Rat.cast_add] at h
+            exact_mod_cast h
+          have hv : |(acc.get l).toRat - partSumQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128)| ≤
+              tolQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) := hinv
+          have hv' : |(acc.get l).toRat - dotSumQ (prods d init (laneRow d i l) (laneCol d i l)) d.K| ≤
+              tolQ (prods d init (laneRow d i l) (laneCol d i l)) (d.K / 128) := by
+            rw [← partSum_ref hd]; exact hv
+          obtain ⟨hcfin, hcb⟩ := cvt_bound (prods d init (laneRow d i l) (laneCol d i l))
+            (T := d.K / 128) (divK_le hd) hfin hv' hcvt hroomQ
+          refine ⟨hcfin, hcfin, ?_⟩
+          rw [ref_cast hd hrr hMrow hNcol, cTol_cast hd hrr hMrow hNcol]
+          have h3 := (Rat.cast_le (K := ℝ)).2 hcb
+          push_cast at h3 ⊢
+          exact h3)))
 
 end Claims.BlockScaledMxfp8

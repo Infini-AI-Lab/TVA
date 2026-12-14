@@ -1,0 +1,47 @@
+{
+ "claim": "block_scaled_matmul_mxfp8",
+ "status": "DONE",
+ "differences": [
+  {
+   "what": "Inst: `mixed : Bool` replaced by `bdt : dtype {f8e4nv, u8}` and `EB : const`, tied by `require dtype_eb : (bdt = u8 and EB = 2) or (bdt = f8e4nv and EB = 1)` (old: bDT mixed, epbB mixed)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "whole-buffer length conditions a_len/b_len/as_len/bs_len/c_len (n <= len) become per-element a_fits/b_fits/a_scale_fits/b_scale_fits/c_fits over the 5-D scale views (equivalent for these contiguous tensors: the last element's index is n - 1)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "c_in : Disjoint (cEl) (inEl) becomes c disjoint from a, b, a_scale, b_scale separately (a union is disjoint iff each part is); inputs may still overlap each other",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "grid_lt becomes the generated grid_x (same quantity (M+127)/128 * ((N+255)/256) < 2^31)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "added generated conditions: `translated` (the translation's range assumptions: (M+127)/128, (K+127)/128, 128/EB below 2^31), the five TensorDesc.Valid conditions, and `blocks` (Triton block shapes). All are implied by the old Inst.ok (the old proof derived Valid and TritonOk from it; the range bounds follow from M, K < 2^31 / K <= 2^17)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Pre/Post: values were read from memory by `xa/sa/sb/bVal` and `OutSpec` (c read, then exists v); now the value functions a, b, a_scale, b_scale (5-D scale index [0, i/128, k/128, sIdx/256, sIdx%256] instead of the flat sIdx K) are existentially quantified with their reading clauses, and `Ensures.out` states the per-element guarantee; NaNEq orientation is swapped (symmetric)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "ValsOk/InDom (Q arithmetic: `scaled x s = x * 2^(s-127)`, Device.scaledDomBF16 over Q) become `Assumes` a_dom/b_dom/room over R: fval/ffin/bits, scaleV, and `exists q : Q, (q : R) = aVal * scaleV (...) and scaledDomBF16 q`; ref/tol/partSum/chunkAbs/magOut/vTol/cTol are real-valued with `Int.toNat (t - 1)` in the recursion, rho/alpha the cast of the device constants",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "b element value: `bFmt`/`xbBits` of the old claim read memory directly (rdBits); now `xbBits`/`bVal`/`bFin` of the value function b with `bdtBits` (bits of f8e4nv or u8), `if mixed`, nibble `bits / 2^(4 (k % 2)) % 16` (same as old `>>> (4 (k%2)) % 16`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The old family coverage theorem `hostInst_ok` (any M, N, K meeting the bounds with the host's buffer layout is covered) and the non-vacuity instance `satInst` are not regenerated; the spec lists the 11 named setups (setup_*) as `instance` statements (their `inst_<name>_ok` are proved) plus small_* and tiny_* instances. The claim itself (forall covered launches) is unchanged",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "instances small_mxfp8, small_mixed, tiny_mxfp8, tiny_mixed added (small_* and all setup_* marked `notest`: the numpy evaluator is too slow for them; they stay covered in Lean). GPU test runs tiny_mxfp8 and tiny_mixed only (both PASS, tightest bound 0.78-0.80 of tolerance)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "No difference changes which launches are covered or what is guaranteed. Model: the translator's output for the two signatures (b of float8e4nv / uint8), `translate ttir ELEM_PER_BYTE_B = if bdt == u8 then 2 else 1`; ttir_check: same 2. The model's dead `if ELEM_PER_BYTE_B = 2` branch in the f8e4nv signature (and the dead else branch in the u8 signature) is discharged in the proof from `dtype_eb`. Proof re-ported: oracle/Proof/{Defs,Bridge} new; walk is prog_safe_mx / prog_safe_u8 over the generated gen_block_scaled_matmul_kernel_{f8e4nv,u8}(_L219); no copy of the old Pre/Post/Inst.ok. check_oracles: OK, axioms [propext, Classical.choice, Quot.sound]."
+}

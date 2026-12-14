@@ -21,7 +21,7 @@ theorem scaleOff_Mpos {d : Inst} (hd : d.ok) : 0 < d.M / 128 := by
 
 /-- `M / 128 < 2^31`. -/
 theorem scaleOff_Mlt {d : Inst} (hd : d.ok) : d.M / 128 < 2 ^ 31 := by
-  have h := M_div d hd; have h2 := hd.M_ok.2.2; omega
+  have h := M_div d hd; have h2 := hd.M_ok.2; omega
 
 /-- `0 < N / 128`. -/
 theorem scaleOff_Npos {d : Inst} (hd : d.ok) : 0 < d.N / 128 := by
@@ -29,7 +29,7 @@ theorem scaleOff_Npos {d : Inst} (hd : d.ok) : 0 < d.N / 128 := by
 
 /-- `N / 128 < 2^31`. -/
 theorem scaleOff_Nlt {d : Inst} (hd : d.ok) : d.N / 128 < 2 ^ 31 := by
-  have h := N_div d hd; have h2 := hd.N_ok.2.2; omega
+  have h := N_div d hd; have h2 := hd.N_ok.2; omega
 
 /-- `0 < K / 128`. -/
 theorem scaleOff_Kpos {d : Inst} (hd : d.ok) : 0 < d.K / 128 := by
@@ -37,7 +37,7 @@ theorem scaleOff_Kpos {d : Inst} (hd : d.ok) : 0 < d.K / 128 := by
 
 /-- `K / 128 < 2^31`. -/
 theorem scaleOff_Klt {d : Inst} (hd : d.ok) : d.K / 128 < 2 ^ 31 := by
-  have h := K_div d hd; have h2 := hd.K_ok.2.2; omega
+  have h := K_div d hd; have h2 := hd.K_ok.2; omega
 
 /-- A `uint8` is one byte. -/
 theorem scaleOff_u8bytes : (DType.u8).bytes = 1 := rfl
@@ -48,29 +48,7 @@ theorem scaleOff_mod16_512 (x : Nat) : (x * 512) % 16 = 0 :=
 
 /-! ## `a`'s scales (block `[1, 1, 1, 2, 256]`) -/
 
-theorem aScaleDesc_valid {d : Inst} (hd : d.ok) : (aScaleDesc d).Valid := by
-  have hMp := scaleOff_Mpos hd; have hMl := scaleOff_Mlt hd
-  have hKp := scaleOff_Kpos hd; have hKl := scaleOff_Klt hd
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [aScaleDesc, TensorDesc.rank]
-  · simp [aScaleDesc, TensorDesc.rank]
-  · simp [aScaleDesc, TensorDesc.rank]
-  · simp [aScaleDesc, TensorDesc.rank]
-  · intro k hk
-    have hk5 : k < 5 := by simpa [aScaleDesc, TensorDesc.rank] using hk
-    interval_cases k <;> simp [aScaleDesc] <;> omega
-  · show (d.a_scale.ptr 0).addr % 16 = 0
-    rw [Buf.ptr_addr]
-    simpa using hd.base_al.2.2.1
-  · simp [aScaleDesc]
-  · intro k hk
-    have hk4 : k < 4 := by
-      have h : k + 1 < 5 := by simpa [aScaleDesc, TensorDesc.rank] using hk
-      omega
-    interval_cases k <;> simp [aScaleDesc, scaleOff_u8bytes] <;> exact scaleOff_mod16_512 _
-  · simp [aScaleDesc]
-  · simp [aScaleDesc]
-
+theorem aScaleDesc_valid {d : Inst} (hd : d.ok) : (aScaleDesc d).Valid := hd.a_scale_desc
 
 /-- `Access` contains `Valid`, which needs `0 < d.M / 128`, so the model's hypotheses are
 essential here. -/
@@ -138,7 +116,7 @@ theorem aScaleDesc_hin {d : Inst} (hd : d.ok) (pm t : Nat) (i : Idx [1, 1, 1, 2,
     Nat.mul_le_mul_right A (by omega)
   have h4 : d.M / 128 * A = d.M / 128 * (d.K / 128) * 512 := by
     rw [hA, Nat.mul_assoc]
-  have h5 := hd.as_len
+  have h5 := as_len hd
   have heq : pm * (d.K / 128) * 512 + t * 512 + i.coord 3 * 256 + i.coord 4
       = pm * A + (t * 512 + i.coord 3 * 256 + i.coord 4) := by
     rw [hA, Nat.mul_assoc]
@@ -152,29 +130,7 @@ theorem aScaleDesc_hin {d : Inst} (hd : d.ok) (pm t : Nat) (i : Idx [1, 1, 1, 2,
 
 /-! ## `b`'s scales (block `[1, 2, 1, 2, 256]`) -/
 
-theorem bScaleDesc_valid {d : Inst} (hd : d.ok) : (bScaleDesc d).Valid := by
-  have hNp := scaleOff_Npos hd; have hNl := scaleOff_Nlt hd
-  have hKp := scaleOff_Kpos hd; have hKl := scaleOff_Klt hd
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [bScaleDesc, TensorDesc.rank]
-  · simp [bScaleDesc, TensorDesc.rank]
-  · simp [bScaleDesc, TensorDesc.rank]
-  · simp [bScaleDesc, TensorDesc.rank]
-  · intro k hk
-    have hk5 : k < 5 := by simpa [bScaleDesc, TensorDesc.rank] using hk
-    interval_cases k <;> simp [bScaleDesc] <;> omega
-  · show (d.b_scale.ptr 0).addr % 16 = 0
-    rw [Buf.ptr_addr]
-    simpa using hd.base_al.2.2.2.1
-  · simp [bScaleDesc]
-  · intro k hk
-    have hk4 : k < 4 := by
-      have h : k + 1 < 5 := by simpa [bScaleDesc, TensorDesc.rank] using hk
-      omega
-    interval_cases k <;> simp [bScaleDesc, scaleOff_u8bytes] <;> exact scaleOff_mod16_512 _
-  · simp [bScaleDesc]
-  · simp [bScaleDesc]
-
+theorem bScaleDesc_valid {d : Inst} (hd : d.ok) : (bScaleDesc d).Valid := hd.b_scale_desc
 
 /-- `Access` contains `Valid`, which needs `0 < d.N / 128`, so the model's hypotheses are
 essential here. -/
@@ -258,7 +214,7 @@ theorem bScaleDesc_hin {d : Inst} (hd : d.ok) (pn t : Nat) (i : Idx [1, 2, 1, 2,
     Nat.mul_le_mul_right A (by omega)
   have h4 : d.N / 128 * A = d.N / 128 * (d.K / 128) * 512 := by
     rw [hA, Nat.mul_assoc]
-  have h5 := hd.bs_len
+  have h5 := bs_len hd
   have heq : (2 * pn + i.coord 1) * (d.K / 128) * 512 + t * 512 + i.coord 3 * 256 +
         i.coord 4
       = (2 * pn + i.coord 1) * A + (t * 512 + i.coord 3 * 256 + i.coord 4) := by

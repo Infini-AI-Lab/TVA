@@ -2,7 +2,6 @@ import Claim
 import TVA.Proof
 import Proof.Basic
 import Proof.Foot
-import Proof.Tol
 import Proof.Walk
 
 /-!

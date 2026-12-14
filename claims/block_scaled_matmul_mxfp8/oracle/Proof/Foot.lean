@@ -89,21 +89,69 @@ theorem prog_disj {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) (hij : i �
     Disjoint (W d i) (R d j ∪ W d j) := by
   show Disjoint (d.c.elems (cImg d i)) (inEl d ∪ d.c.elems (cImg d j))
   rw [Set.disjoint_union_right]
-  exact ⟨Disjoint.mono (Buf.elems_mono d.c (cImg_sub d i)) (le_refl _) hd.c_in,
+  exact ⟨Disjoint.mono (Buf.elems_mono d.c (cImg_sub d i)) (le_refl _) (c_in hd),
     Buf.elems_disjoint d.c (cImg_disjoint i j hij)⟩
 
 /-- No program reads what it writes. -/
 theorem prog_rw {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
     Disjoint (R d i) (W d i) := by
   show Disjoint (inEl d) (d.c.elems (cImg d i))
-  exact Disjoint.mono (le_refl _) (Buf.elems_mono d.c (cImg_sub d i)) hd.c_in.symm
+  exact Disjoint.mono (le_refl _) (Buf.elems_mono d.c (cImg_sub d i)) (c_in hd).symm
+
+/-- The initial values of `a`: the memory holds `aR d init` (every element is readable). -/
+theorem reads_a {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
+    ∀ i0 i1, i0 < d.M → i1 < d.K →
+      init.read .f8e4nv (d.a.ptr (aIdx d i0 i1)).addr = some (aR d init i0 i1) := by
+  intro i0 i1 h0 h1
+  obtain ⟨v, hv⟩ := Buf.read_some d.a hpre.1 (hd.a_fits i0 i1 h0 h1)
+  simp only [aR, hv, Option.getD_some]
+
+/-- The initial values of `b`. -/
+theorem reads_b {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
+    ∀ i0 i1, i0 < d.N → i1 < d.K / d.EB →
+      init.read d.bdt (d.b.ptr (bIdx d i0 i1)).addr = some (bR d init i0 i1) := by
+  intro i0 i1 h0 h1
+  obtain ⟨v, hv⟩ := Buf.read_some d.b hpre.2.1 (hd.b_fits i0 i1 h0 h1)
+  simp only [bR, hv, Option.getD_some]
+
+/-- The initial values of `a_scale`. -/
+theorem reads_as {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
+    ∀ i0 i1 i2 i3 i4, i0 < 1 → i1 < d.M / 128 → i2 < d.K / 128 → i3 < 2 → i4 < 256 →
+      init.read .u8 (d.a_scale.ptr (a_scaleIdx d i0 i1 i2 i3 i4)).addr =
+        some (asR d init i0 i1 i2 i3 i4) := by
+  intro i0 i1 i2 i3 i4 h0 h1 h2 h3 h4
+  obtain ⟨v, hv⟩ := Buf.read_some d.a_scale hpre.2.2.1 (hd.a_scale_fits i0 i1 i2 i3 i4 h0 h1 h2 h3 h4)
+  simp only [asR, hv, Option.getD_some]
+
+/-- The initial values of `b_scale`. -/
+theorem reads_bs {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
+    ∀ i0 i1 i2 i3 i4, i0 < 1 → i1 < d.N / 128 → i2 < d.K / 128 → i3 < 2 → i4 < 256 →
+      init.read .u8 (d.b_scale.ptr (b_scaleIdx d i0 i1 i2 i3 i4)).addr =
+        some (bsR d init i0 i1 i2 i3 i4) := by
+  intro i0 i1 i2 i3 i4 h0 h1 h2 h3 h4
+  obtain ⟨v, hv⟩ := Buf.read_some d.b_scale hpre.2.2.2.1
+    (hd.b_scale_fits i0 i1 i2 i3 i4 h0 h1 h2 h3 h4)
+  simp only [bsR, hv, Option.getD_some]
 
 /-- The programs' results give `Post`. -/
-theorem prog_post {d : Inst} (hd : d.ok) {init : Mem} (_hpre : Pre d init) (fin : Mem)
+theorem prog_post {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : Mem)
     (hloc : ∀ i, ∃ m, Q d init i m ∧ ∀ x ∈ R d i ∪ W d i, fin x = m x)
     (hfr : ∀ x, (∀ i, x ∉ W d i) → fin x = init x) : Post d init fin := by
-  constructor
-  · intro i j hi hj
+  -- every element `(i, j)` of `c` is a lane of some program, and `fin` agrees with that program's memory
+  have key : ∀ i j, i < d.M → j < d.N → ∃ c : F16,
+      fin.read .f16 (d.c.ptr (cIdx d i j)).addr = some c ∧
+      ∃ v : F32,
+        (((v.isFinite = true) ∧ (v.isFinite = true ∧
+          |v.toReal - (ref d (aR d init) (bR d init) (asR d init) (bsR d init) i j)| ≤
+            vTol d (aR d init) (bR d init) (asR d init) (bsR d init) i j)) ∧
+          (FloatV.NaNEq c (v.cvt : F16))) ∧
+        (((|ref d (aR d init) (bR d init) (asR d init) (bsR d init) i j|) +
+            (tolOut d (aR d init) (bR d init) (asR d init) (bsR d init) i j)
+            ≤ ((Format.binary16.maxVal : ℚ) : ℝ)) →
+          ((c.isFinite = true) ∧ (c.isFinite = true ∧
+            |(c.toReal) - (ref d (aR d init) (bR d init) (asR d init) (bsR d init) i j)| ≤
+              cTol d (aR d init) (bR d init) (asR d init) (bsR d init) i j))) := by
+    intro i j hi hj
     have hMdiv : d.M = 128 * (d.M / 128) := M_div d hd
     have hNdiv : d.N = 128 * (d.N / 128) := N_div d hd
     have hgM : gridM d = d.M / 128 := gridM_eq hd
@@ -143,10 +191,8 @@ theorem prog_post {d : Inst} (hd : d.ok) {init : Mem} (_hpre : Pre d init) (fin 
       simp only [decide_eq_true_eq]
       rw [laneCoord_zero, laneCoord_one, hrow, hcol]
       exact ⟨by omega, by exact_mod_cast hi, by omega, by exact_mod_cast hj⟩
-    have hspec : OutSpec d init m i j := by
-      have h := hQ l hmask
-      rw [hrow, hcol] at h
-      exact h
+    have hspec := hQ l hmask
+    rw [hrow, hcol] at hspec
     have hmem : i * d.N + j ∈ cImg d p := by
       refine ⟨l, hmask, ?_⟩
       show laneRow d p l * d.N + laneCol d p l = i * d.N + j
@@ -154,9 +200,20 @@ theorem prog_post {d : Inst} (hd : d.ok) {init : Mem} (_hpre : Pre d init) (fin 
     have hread : fin.read .f16 (d.c.ptr (↑(i * d.N + j))).addr
         = m.read .f16 (d.c.ptr (↑(i * d.N + j))).addr :=
       Mem.read_congr fun x hx => hagree x (Or.inr (Buf.span_sub_elems d.c hmem hx))
-    obtain ⟨c, hc, v, hv1, hv2, hv3, hv4⟩ := hspec
-    exact ⟨c, by rw [hread]; exact hc, v, hv1, hv2, hv3, hv4⟩
+    obtain ⟨c, hc, hrest⟩ := hspec
+    exact ⟨c, by rw [show cIdx d i j = i * d.N + j from rfl, hread]; exact hc, hrest⟩
+  refine ⟨aR d init, bR d init, asR d init, bsR d init,
+    fun i j => (fin.read .f16 (d.c.ptr (cIdx d i j)).addr).getD default,
+    reads_a hd hpre, reads_b hd hpre, reads_as hd hpre, reads_bs hd hpre, ?_, ⟨?_⟩, ?_⟩
+  · intro i j hi hj
+    obtain ⟨c, hc, -⟩ := key i j hi hj
+    simp only [hc, Option.getD_some]
+  · intro i hi j hj
+    obtain ⟨c, hc, hrest⟩ := key i j hi hj
+    simp only [hc, Option.getD_some]
+    exact hrest
   · intro z hz
-    exact hfr z fun k hk => hz (Buf.elems_mono d.c (cImg_sub d k) hk)
+    refine hfr z fun k hk => hz ?_
+    exact Buf.elems_mono d.c (sub_rowmajor d.M d.N) (Buf.elems_mono d.c (cImg_sub d k) hk)
 
 end Claims.BlockScaledMxfp8

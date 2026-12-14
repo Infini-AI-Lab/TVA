@@ -5,8 +5,8 @@ import Proof.Basic
 /-!
 # The tolerance of the loop: the step recursion, its closed form and its relaxation
 
-`tol p T` is the accumulator's error after `T` steps of `tl.dot_scaled` of `128` products each;
-the loop has `T = K / 128` steps and the exact result is `partSum p (K / 128)`.
+`tolQ p T` is the accumulator's error after `T` steps of `tl.dot_scaled` of `128` products each;
+the loop has `T = K / 128` steps and the exact result is `partSumQ p (K / 128)`.
 -/
 
 namespace Claims.BlockScaledMxfp8
@@ -20,76 +20,76 @@ def chunkSum (p : Nat → ℚ) (t : Nat) : ℚ := ∑ e ∈ Finset.range 128, p 
 theorem chunkSum_zero (p : Nat → ℚ) : chunkSum p 0 = ∑ e ∈ Finset.range 128, p e := by
   simp [chunkSum]
 
-/-- `partSum` after one more step. -/
+/-- `partSumQ` after one more step. -/
 theorem partSum_succ (p : Nat → ℚ) (t : Nat) :
-    partSum p (t + 1) = partSum p t + chunkSum p t := by
-  simp only [partSum, chunkSum, Nat.mul_succ, Finset.sum_range_add]
+    partSumQ p (t + 1) = partSumQ p t + chunkSum p t := by
+  simp only [partSumQ, chunkSum, Nat.mul_succ, Finset.sum_range_add]
 
 /-- The magnitude of a chunk is at least the magnitude of its sum. -/
-theorem abs_chunkSum_le (p : Nat → ℚ) (t : Nat) : |chunkSum p t| ≤ chunkAbs p t := by
-  simp only [chunkSum, chunkAbs]
+theorem abs_chunkSum_le (p : Nat → ℚ) (t : Nat) : |chunkSum p t| ≤ chunkAbsQ p t := by
+  simp only [chunkSum, chunkAbsQ]
   exact Finset.abs_sum_le_sum_abs _ _
 
-/-- `stepMag` after one more step. -/
+/-- `stepMagQ` after one more step. -/
 theorem stepMag_succ (p : Nat → ℚ) (t : Nat) :
-    stepMag p (t + 1) = stepMag p t + (|partSum p t| + chunkAbs p t) := by
-  simp only [stepMag, Finset.sum_range_succ]
+    stepMagQ p (t + 1) = stepMagQ p t + (|partSumQ p t| + chunkAbsQ p t) := by
+  simp only [stepMagQ, Finset.sum_range_succ]
 
-/-- `stepMag` is nonnegative. -/
-theorem stepMag_nonneg (p : Nat → ℚ) (T : Nat) : 0 ≤ stepMag p T := by
-  simp only [stepMag]
+/-- `stepMagQ` is nonnegative. -/
+theorem stepMag_nonneg (p : Nat → ℚ) (T : Nat) : 0 ≤ stepMagQ p T := by
+  simp only [stepMagQ]
   refine Finset.sum_nonneg (fun t _ => ?_)
-  have h1 : (0:ℚ) ≤ |partSum p t| := abs_nonneg _
-  have h2 : (0:ℚ) ≤ chunkAbs p t := by
-    simp only [chunkAbs]
+  have h1 : (0:ℚ) ≤ |partSumQ p t| := abs_nonneg _
+  have h2 : (0:ℚ) ≤ chunkAbsQ p t := by
+    simp only [chunkAbsQ]
     exact Finset.sum_nonneg (fun e _ => abs_nonneg _)
   linarith
 
-/-- `rho` is positive. -/
-theorem rho_pos : 0 < rho := by
-  unfold rho Device.relDot16
+/-- `rhoQ` is positive. -/
+theorem rho_pos : 0 < rhoQ := by
+  unfold rhoQ Device.relDot16
   norm_num
 
-/-- `alpha` is nonnegative. -/
-theorem alpha_nonneg : 0 ≤ alpha := by
-  unfold alpha Device.absDot16
+/-- `alphaQ` is nonnegative. -/
+theorem alpha_nonneg : 0 ≤ alphaQ := by
+  unfold alphaQ Device.absDot16
   positivity
 
 /-- The closed form of the step recursion: each step's error is relative, so the error is bounded
-by `(1 + rho)^T` times the total magnitude. -/
+by `(1 + rhoQ)^T` times the total magnitude. -/
 theorem tol_bound (p : Nat → ℚ) (T : Nat) :
-    tol p T ≤ (1 + rho) ^ T * (rho * stepMag p T + (T : ℚ) * alpha) := by
+    tolQ p T ≤ (1 + rhoQ) ^ T * (rhoQ * stepMagQ p T + (T : ℚ) * alphaQ) := by
   induction T with
-  | zero => simp [tol, stepMag]
+  | zero => simp [tolQ, stepMagQ]
   | succ t ih =>
-    have hstep : tol p (t + 1) =
-        (1 + rho) * tol p t + rho * (|partSum p t| + chunkAbs p t) + alpha := by
-      simp only [tol]
+    have hstep : tolQ p (t + 1) =
+        (1 + rhoQ) * tolQ p t + rhoQ * (|partSumQ p t| + chunkAbsQ p t) + alphaQ := by
+      simp only [tolQ]
       ring
-    have hA : 0 ≤ |partSum p t| + chunkAbs p t := by
-      have h1 : (0:ℚ) ≤ |partSum p t| := abs_nonneg _
-      have h2 : (0:ℚ) ≤ chunkAbs p t := by simp only [chunkAbs]; positivity
+    have hA : 0 ≤ |partSumQ p t| + chunkAbsQ p t := by
+      have h1 : (0:ℚ) ≤ |partSumQ p t| := abs_nonneg _
+      have h2 : (0:ℚ) ≤ chunkAbsQ p t := by simp only [chunkAbsQ]; positivity
       linarith
-    have hSMA : stepMag p (t + 1) = stepMag p t + (|partSum p t| + chunkAbs p t) :=
+    have hSMA : stepMagQ p (t + 1) = stepMagQ p t + (|partSumQ p t| + chunkAbsQ p t) :=
       stepMag_succ p t
-    have hρ : (0:ℚ) ≤ rho := le_of_lt rho_pos
-    have hα : (0:ℚ) ≤ alpha := alpha_nonneg
-    have h1ρ : (0:ℚ) ≤ 1 + rho := by linarith
-    have hmul : (1 + rho) * tol p t ≤
-        (1 + rho) * ((1 + rho) ^ t * (rho * stepMag p t + (t : ℚ) * alpha)) :=
+    have hρ : (0:ℚ) ≤ rhoQ := le_of_lt rho_pos
+    have hα : (0:ℚ) ≤ alphaQ := alpha_nonneg
+    have h1ρ : (0:ℚ) ≤ 1 + rhoQ := by linarith
+    have hmul : (1 + rhoQ) * tolQ p t ≤
+        (1 + rhoQ) * ((1 + rhoQ) ^ t * (rhoQ * stepMagQ p t + (t : ℚ) * alphaQ)) :=
       mul_le_mul_of_nonneg_left ih h1ρ
-    have hkey : (1 + rho) * ((1 + rho) ^ t * (rho * stepMag p t + (t : ℚ) * alpha)) =
-        (1 + rho) ^ (t + 1) * (rho * stepMag p t + (t : ℚ) * alpha) := by
+    have hkey : (1 + rhoQ) * ((1 + rhoQ) ^ t * (rhoQ * stepMagQ p t + (t : ℚ) * alphaQ)) =
+        (1 + rhoQ) ^ (t + 1) * (rhoQ * stepMagQ p t + (t : ℚ) * alphaQ) := by
       rw [pow_succ]
       ring
-    have hP1 : (0:ℚ) ≤ (1 + rho) ^ (t + 1) - 1 := by
-      have h1 : (1:ℚ) ≤ 1 + rho := by linarith
-      have h2 : (1:ℚ) ≤ (1 + rho) ^ (t + 1) := one_le_pow₀ h1
+    have hP1 : (0:ℚ) ≤ (1 + rhoQ) ^ (t + 1) - 1 := by
+      have h1 : (1:ℚ) ≤ 1 + rhoQ := by linarith
+      have h2 : (1:ℚ) ≤ (1 + rhoQ) ^ (t + 1) := one_le_pow₀ h1
       linarith
-    have hPA : (0:ℚ) ≤ rho * (|partSum p t| + chunkAbs p t) := mul_nonneg hρ hA
-    have hsum : (0:ℚ) ≤ rho * (|partSum p t| + chunkAbs p t) + alpha := by linarith
-    have hprod : (0:ℚ) ≤ ((1 + rho) ^ (t + 1) - 1) *
-        (rho * (|partSum p t| + chunkAbs p t) + alpha) := mul_nonneg hP1 hsum
+    have hPA : (0:ℚ) ≤ rhoQ * (|partSumQ p t| + chunkAbsQ p t) := mul_nonneg hρ hA
+    have hsum : (0:ℚ) ≤ rhoQ * (|partSumQ p t| + chunkAbsQ p t) + alphaQ := by linarith
+    have hprod : (0:ℚ) ≤ ((1 + rhoQ) ^ (t + 1) - 1) *
+        (rhoQ * (|partSumQ p t| + chunkAbsQ p t) + alphaQ) := mul_nonneg hP1 hsum
     rw [hstep, hSMA]
     push_cast
     nlinarith [hmul, hkey, hprod]
@@ -97,120 +97,120 @@ theorem tol_bound (p : Nat → ℚ) (T : Nat) :
 /-- **The relaxation to `vTol`**: for at most `2^10` steps the error is at most
 `2^-14 · mu + 2^-108`. -/
 theorem tol_le_vTol (p : Nat → ℚ) {T : Nat} (hT : T ≤ 2 ^ 10) :
-    tol p T ≤ 2 ^ (-14 : ℤ) * stepMag p T + 2 ^ (-108 : ℤ) := by
+    tolQ p T ≤ 2 ^ (-14 : ℤ) * stepMagQ p T + 2 ^ (-108 : ℤ) := by
   have hT1024 : T ≤ 1024 := by
     have h : (2:Nat) ^ 10 = 1024 := by norm_num
     simpa only [h] using hT
   have hTq : (T:ℚ) ≤ 1024 := by exact_mod_cast hT1024
-  have hfac : 1 + 2 * (T:ℚ) * rho ≤ 1089/1024 := by
-    unfold rho Device.relDot16
+  have hfac : 1 + 2 * (T:ℚ) * rhoQ ≤ 1089/1024 := by
+    unfold rhoQ Device.relDot16
     norm_num
     nlinarith
-  have h1024 : (1024:ℚ) * rho ≤ 1/2 := by
-    unfold rho Device.relDot16
+  have h1024 : (1024:ℚ) * rhoQ ≤ 1/2 := by
+    unfold rhoQ Device.relDot16
     norm_num
-  have hTrho : (T:ℚ) * rho ≤ 1/2 :=
+  have hTrho : (T:ℚ) * rhoQ ≤ 1/2 :=
     le_trans (mul_le_mul_of_nonneg_right hTq (le_of_lt rho_pos)) h1024
   have hpow := DotLoop.pow_le (le_of_lt rho_pos) T hTrho
-  have hX : 0 ≤ rho * stepMag p T + (T:ℚ) * alpha := by
-    have h1 : (0:ℚ) ≤ rho * stepMag p T := mul_nonneg (le_of_lt rho_pos) (stepMag_nonneg p T)
-    have h2 : (0:ℚ) ≤ (T:ℚ) * alpha := mul_nonneg (Nat.cast_nonneg T) alpha_nonneg
+  have hX : 0 ≤ rhoQ * stepMagQ p T + (T:ℚ) * alphaQ := by
+    have h1 : (0:ℚ) ≤ rhoQ * stepMagQ p T := mul_nonneg (le_of_lt rho_pos) (stepMag_nonneg p T)
+    have h2 : (0:ℚ) ≤ (T:ℚ) * alphaQ := mul_nonneg (Nat.cast_nonneg T) alpha_nonneg
     linarith
-  have hA : (1089/1024) * rho ≤ 2^(-14:ℤ) := by
-    unfold rho Device.relDot16
+  have hA : (1089/1024) * rhoQ ≤ 2^(-14:ℤ) := by
+    unfold rhoQ Device.relDot16
     norm_num
-  have hB : (1089/1024) * ((1024:ℚ) * alpha) ≤ 2^(-108:ℤ) := by
-    unfold alpha Device.absDot16
+  have hB : (1089/1024) * ((1024:ℚ) * alphaQ) ≤ 2^(-108:ℤ) := by
+    unfold alphaQ Device.absDot16
     norm_num
-  have hTa : (T:ℚ) * alpha ≤ 1024 * alpha := mul_le_mul_of_nonneg_right hTq alpha_nonneg
-  have hSM : 0 ≤ stepMag p T := stepMag_nonneg p T
-  have s3 : (1089/1024) * rho * stepMag p T ≤ 2^(-14:ℤ) * stepMag p T :=
+  have hTa : (T:ℚ) * alphaQ ≤ 1024 * alphaQ := mul_le_mul_of_nonneg_right hTq alpha_nonneg
+  have hSM : 0 ≤ stepMagQ p T := stepMag_nonneg p T
+  have s3 : (1089/1024) * rhoQ * stepMagQ p T ≤ 2^(-14:ℤ) * stepMagQ p T :=
     mul_le_mul_of_nonneg_right hA hSM
-  have s4 : (1089/1024) * ((T:ℚ) * alpha) ≤ 2^(-108:ℤ) := by
-    have h1 : (1089/1024) * ((T:ℚ) * alpha) ≤ (1089/1024) * ((1024:ℚ) * alpha) :=
+  have s4 : (1089/1024) * ((T:ℚ) * alphaQ) ≤ 2^(-108:ℤ) := by
+    have h1 : (1089/1024) * ((T:ℚ) * alphaQ) ≤ (1089/1024) * ((1024:ℚ) * alphaQ) :=
       mul_le_mul_of_nonneg_left hTa (by norm_num)
     linarith
-  calc tol p T
-      ≤ (1 + rho) ^ T * (rho * stepMag p T + (T:ℚ) * alpha) := tol_bound p T
-    _ ≤ (1 + 2 * (T:ℚ) * rho) * (rho * stepMag p T + (T:ℚ) * alpha) :=
+  calc tolQ p T
+      ≤ (1 + rhoQ) ^ T * (rhoQ * stepMagQ p T + (T:ℚ) * alphaQ) := tol_bound p T
+    _ ≤ (1 + 2 * (T:ℚ) * rhoQ) * (rhoQ * stepMagQ p T + (T:ℚ) * alphaQ) :=
         mul_le_mul_of_nonneg_right hpow hX
-    _ ≤ (1089/1024) * (rho * stepMag p T + (T:ℚ) * alpha) :=
+    _ ≤ (1089/1024) * (rhoQ * stepMagQ p T + (T:ℚ) * alphaQ) :=
         mul_le_mul_of_nonneg_right hfac hX
-    _ = (1089/1024) * rho * stepMag p T + (1089/1024) * ((T:ℚ) * alpha) := by ring
-    _ ≤ 2^(-14:ℤ) * stepMag p T + 2^(-108:ℤ) := by linarith [s3, s4]
+    _ = (1089/1024) * rhoQ * stepMagQ p T + (1089/1024) * ((T:ℚ) * alphaQ) := by ring
+    _ ≤ 2^(-14:ℤ) * stepMagQ p T + 2^(-108:ℤ) := by linarith [s3, s4]
 
 /-- **The relaxation for the store**: for at most `2^10` steps, `(1 + 2^-11)` times the error is
 still below `2^-14 · mu + 2^-25`. -/
 theorem tol_le_cTol (p : Nat → ℚ) {T : Nat} (hT : T ≤ 2 ^ 10) :
-    (1 + 2 ^ (-11 : ℤ)) * tol p T ≤ 2 ^ (-14 : ℤ) * stepMag p T + 2 ^ (-25 : ℤ) := by
+    (1 + 2 ^ (-11 : ℤ)) * tolQ p T ≤ 2 ^ (-14 : ℤ) * stepMagQ p T + 2 ^ (-25 : ℤ) := by
   have hT1024 : T ≤ 1024 := by
     have h : (2:Nat) ^ 10 = 1024 := by norm_num
     simpa only [h] using hT
   have hTq : (T:ℚ) ≤ 1024 := by exact_mod_cast hT1024
-  have hfac : 1 + 2 * (T:ℚ) * rho ≤ 1089/1024 := by
-    unfold rho Device.relDot16
+  have hfac : 1 + 2 * (T:ℚ) * rhoQ ≤ 1089/1024 := by
+    unfold rhoQ Device.relDot16
     norm_num
     nlinarith
-  have h1024 : (1024:ℚ) * rho ≤ 1/2 := by
-    unfold rho Device.relDot16
+  have h1024 : (1024:ℚ) * rhoQ ≤ 1/2 := by
+    unfold rhoQ Device.relDot16
     norm_num
-  have hTrho : (T:ℚ) * rho ≤ 1/2 :=
+  have hTrho : (T:ℚ) * rhoQ ≤ 1/2 :=
     le_trans (mul_le_mul_of_nonneg_right hTq (le_of_lt rho_pos)) h1024
   have hpow := DotLoop.pow_le (le_of_lt rho_pos) T hTrho
-  have hX : 0 ≤ rho * stepMag p T + (T:ℚ) * alpha := by
-    have h1 : (0:ℚ) ≤ rho * stepMag p T := mul_nonneg (le_of_lt rho_pos) (stepMag_nonneg p T)
-    have h2 : (0:ℚ) ≤ (T:ℚ) * alpha := mul_nonneg (Nat.cast_nonneg T) alpha_nonneg
+  have hX : 0 ≤ rhoQ * stepMagQ p T + (T:ℚ) * alphaQ := by
+    have h1 : (0:ℚ) ≤ rhoQ * stepMagQ p T := mul_nonneg (le_of_lt rho_pos) (stepMag_nonneg p T)
+    have h2 : (0:ℚ) ≤ (T:ℚ) * alphaQ := mul_nonneg (Nat.cast_nonneg T) alpha_nonneg
     linarith
   have hc : (0:ℚ) ≤ 1 + 2 ^ (-11:ℤ) := by norm_num
   have hK : (0:ℚ) ≤ (1 + 2 ^ (-11:ℤ)) * (1089/1024) := by norm_num
-  have hA : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * rho ≤ 2^(-14:ℤ) := by
-    unfold rho Device.relDot16
+  have hA : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * rhoQ ≤ 2^(-14:ℤ) := by
+    unfold rhoQ Device.relDot16
     norm_num
-  have hB : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((1024:ℚ) * alpha) ≤ 2^(-25:ℤ) := by
-    unfold alpha Device.absDot16
+  have hB : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((1024:ℚ) * alphaQ) ≤ 2^(-25:ℤ) := by
+    unfold alphaQ Device.absDot16
     norm_num
-  have hTa : (T:ℚ) * alpha ≤ 1024 * alpha := mul_le_mul_of_nonneg_right hTq alpha_nonneg
-  have hSM : 0 ≤ stepMag p T := stepMag_nonneg p T
-  have s3 : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * (rho * stepMag p T) ≤
-      2^(-14:ℤ) * stepMag p T := by
+  have hTa : (T:ℚ) * alphaQ ≤ 1024 * alphaQ := mul_le_mul_of_nonneg_right hTq alpha_nonneg
+  have hSM : 0 ≤ stepMagQ p T := stepMag_nonneg p T
+  have s3 : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * (rhoQ * stepMagQ p T) ≤
+      2^(-14:ℤ) * stepMagQ p T := by
     have h := mul_le_mul_of_nonneg_right hA hSM
     linarith [h]
-  have s4 : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((T:ℚ) * alpha) ≤ 2^(-25:ℤ) := by
-    have h1 : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((T:ℚ) * alpha) ≤
-        (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((1024:ℚ) * alpha) :=
+  have s4 : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((T:ℚ) * alphaQ) ≤ 2^(-25:ℤ) := by
+    have h1 : (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((T:ℚ) * alphaQ) ≤
+        (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((1024:ℚ) * alphaQ) :=
       mul_le_mul_of_nonneg_left hTa hK
     linarith
-  calc (1 + 2 ^ (-11:ℤ)) * tol p T
+  calc (1 + 2 ^ (-11:ℤ)) * tolQ p T
       ≤ (1 + 2 ^ (-11:ℤ)) *
-          ((1 + rho) ^ T * (rho * stepMag p T + (T:ℚ) * alpha)) :=
+          ((1 + rhoQ) ^ T * (rhoQ * stepMagQ p T + (T:ℚ) * alphaQ)) :=
         mul_le_mul_of_nonneg_left (tol_bound p T) hc
     _ ≤ (1 + 2 ^ (-11:ℤ)) *
-          ((1 + 2 * (T:ℚ) * rho) * (rho * stepMag p T + (T:ℚ) * alpha)) :=
+          ((1 + 2 * (T:ℚ) * rhoQ) * (rhoQ * stepMagQ p T + (T:ℚ) * alphaQ)) :=
         mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hpow hX) hc
     _ ≤ (1 + 2 ^ (-11:ℤ)) *
-          ((1089/1024) * (rho * stepMag p T + (T:ℚ) * alpha)) :=
+          ((1089/1024) * (rhoQ * stepMagQ p T + (T:ℚ) * alphaQ)) :=
         mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hfac hX) hc
-    _ = (1 + 2 ^ (-11:ℤ)) * (1089/1024) * (rho * stepMag p T) +
-          (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((T:ℚ) * alpha) := by ring
-    _ ≤ 2^(-14:ℤ) * stepMag p T + 2^(-25:ℤ) := by linarith [s3, s4]
+    _ = (1 + 2 ^ (-11:ℤ)) * (1089/1024) * (rhoQ * stepMagQ p T) +
+          (1 + 2 ^ (-11:ℤ)) * (1089/1024) * ((T:ℚ) * alphaQ) := by ring
+    _ ≤ 2^(-14:ℤ) * stepMagQ p T + 2^(-25:ℤ) := by linarith [s3, s4]
 
 /-- The exact result is the partial sum after `K / 128` steps. -/
 theorem partSum_ref {d : Inst} (hd : d.ok) (p : Nat → ℚ) :
-    partSum p (d.K / 128) = dotSum p d.K := by
+    partSumQ p (d.K / 128) = dotSumQ p d.K := by
   have h := K_div d hd
-  simp only [partSum, dotSum]
+  simp only [partSumQ, dotSumQ]
   rw [← h]
 
-/-- **The store's rounding**: a finite `v` within `tol p T` of the exact result `ord`, rounded to
-`float16`, is finite and within `cTol = 2^-11·|ord| + 2^-14·mu + 2^-24` of it, when `|ord| + tol`
+/-- **The store's rounding**: a finite `v` within `tolQ p T` of the exact result `ord`, rounded to
+`float16`, is finite and within `cTol = 2^-11·|ord| + 2^-14·mu + 2^-24` of it, when `|ord| + tolQ`
 leaves room in `float16`. -/
 theorem cvt_bound (p : Nat → ℚ) {ord : ℚ} {T : Nat} {v : F32} {c : F16}
-    (hT : T ≤ 2 ^ 10) (hvfin : v.isFinite = true) (hv : |v.toRat - ord| ≤ tol p T)
+    (hT : T ≤ 2 ^ 10) (hvfin : v.isFinite = true) (hv : |v.toRat - ord| ≤ tolQ p T)
     (hc : FloatV.NaNEq (FloatV.cvt v) c)
-    (hroom : |ord| + tol p T ≤ Format.binary16.maxVal) :
+    (hroom : |ord| + tolQ p T ≤ Format.binary16.maxVal) :
     c.isFinite = true ∧
-      |c.toRat - ord| ≤ 2 ^ (-11 : ℤ) * |ord| + 2 ^ (-14 : ℤ) * stepMag p T + 2 ^ (-24 : ℤ) := by
-  have hvabs : |v.toRat| ≤ |ord| + tol p T := by
+      |c.toRat - ord| ≤ 2 ^ (-11 : ℤ) * |ord| + 2 ^ (-14 : ℤ) * stepMagQ p T + 2 ^ (-24 : ℤ) := by
+  have hvabs : |v.toRat| ≤ |ord| + tolQ p T := by
     have e : (v.toRat - ord) + ord = v.toRat := by ring
     have h := abs_add_le (v.toRat - ord) ord
     rw [e] at h
@@ -238,15 +238,15 @@ theorem cvt_bound (p : Nat → ℚ) {ord : ℚ} {T : Nat} {v : F32} {c : F16}
   have hcTol := tol_le_cTol p hT
   calc |c.toRat - ord|
       ≤ |c.toRat - v.toRat| + |v.toRat - ord| := h1
-    _ ≤ (|v.toRat| * 2 ^ (-11:ℤ) + 2 ^ (-25:ℤ)) + tol p T := by linarith
-    _ ≤ ((|ord| + tol p T) * 2 ^ (-11:ℤ) + 2 ^ (-25:ℤ)) + tol p T := by
-        have h2 : |v.toRat| * 2 ^ (-11:ℤ) ≤ (|ord| + tol p T) * 2 ^ (-11:ℤ) :=
+    _ ≤ (|v.toRat| * 2 ^ (-11:ℤ) + 2 ^ (-25:ℤ)) + tolQ p T := by linarith
+    _ ≤ ((|ord| + tolQ p T) * 2 ^ (-11:ℤ) + 2 ^ (-25:ℤ)) + tolQ p T := by
+        have h2 : |v.toRat| * 2 ^ (-11:ℤ) ≤ (|ord| + tolQ p T) * 2 ^ (-11:ℤ) :=
           mul_le_mul_of_nonneg_right hvabs (by norm_num)
         linarith
-    _ = 2 ^ (-11:ℤ) * |ord| + (1 + 2 ^ (-11:ℤ)) * tol p T + 2 ^ (-25:ℤ) := by ring
-    _ ≤ 2 ^ (-11:ℤ) * |ord| + (2 ^ (-14:ℤ) * stepMag p T + 2 ^ (-25:ℤ)) + 2 ^ (-25:ℤ) := by
+    _ = 2 ^ (-11:ℤ) * |ord| + (1 + 2 ^ (-11:ℤ)) * tolQ p T + 2 ^ (-25:ℤ) := by ring
+    _ ≤ 2 ^ (-11:ℤ) * |ord| + (2 ^ (-14:ℤ) * stepMagQ p T + 2 ^ (-25:ℤ)) + 2 ^ (-25:ℤ) := by
         linarith
-    _ = 2 ^ (-11:ℤ) * |ord| + 2 ^ (-14:ℤ) * stepMag p T + 2 ^ (-24:ℤ) := by
+    _ = 2 ^ (-11:ℤ) * |ord| + 2 ^ (-14:ℤ) * stepMagQ p T + 2 ^ (-24:ℤ) := by
         rw [show (2:ℚ)^(-24:ℤ) = 2^(-25:ℤ) + 2^(-25:ℤ) from by norm_num]
         ring
 
