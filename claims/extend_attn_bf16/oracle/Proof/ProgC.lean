@@ -265,7 +265,77 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       · 
           obtain ⟨acc, deno, e_max⟩ := st
           dsimp only
-          exact epilogue_safe hP hd hpre hi hs hE hcov hKT
+          obtain ⟨hb, hh, hmN⟩ := prog_range hi
+          have hbm := bm_le hd
+          have hnb := hd.nb_lt
+          have hH := hd.H_lt
+          have hsz := req_sizes hpre hb
+          obtain ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, -⟩ := hd.strides_lt
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_div (fun _ => hP.divTotal _ _ _) fun o ho => ?_
+          refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun o16 hcv => ?_
+          refine safe_last ?_
+          refine safe_store_en d.o
+            (fun ix : Idx [d.BM, d.BD] => decide (validRow d init i ix.1 ∧ ix.2.1.val < d.D))
+            (fun ix => oIdx d (qsOf d init (bOf d i) + (mOf d i * d.BM + ix.1)) (hOf d i) ix.2.1)
+            ?hm ?hp ?hin ?hinj hpre.2.2.2.1 ?hW ?hk
+          case hm =>
+            rintro ⟨r, e, ⟨⟩⟩
+            have h1 := maskM_lane hd hi hs r
+            change ((maskM d s).get1 r && IntV.lt ((tl.arange 0 d.BD).get1 e) (IntV.ofNat d.D)) = _
+            have hD : d.D < 2 ^ 31 := by have := hd.D_le; have := hd.bd_le; omega
+            rw [h1, IntV.lt_eq, IntV.I32.toInt_tl_arange (by have := hd.bd_le; omega),
+              IntV.I32.toInt_ofNat (by simpa using hD)]
+            simp
+          case hp =>
+            rintro ⟨r, e, ⟨⟩⟩ hen
+            simp only [decide_eq_true_eq] at hen
+            exact ptr0_add d.o (offsO d s) (r, e, ()) (offsO_lane hd hpre hi hs r e hen.1 hen.2)
+          case hin =>
+            rintro ⟨r, e, ⟨⟩⟩ hen
+            simp only [decide_eq_true_eq] at hen
+            obtain ⟨hv, he⟩ := hen
+            have hTpos : 0 < d.T := by unfold validRow at hv; omega
+            have hl := hd.o_len hTpos
+            have ht : qsOf d init (bOf d i) + (mOf d i * d.BM + r) ≤ d.T - 1 := by unfold validRow at hv; omega
+            have h1 : (qsOf d init (bOf d i) + (mOf d i * d.BM + r)) * d.sot ≤ (d.T - 1) * d.sot :=
+              Nat.mul_le_mul_right _ ht
+            have h2 : hOf d i * d.soh ≤ (d.H - 1) * d.soh := Nat.mul_le_mul_right _ (by omega)
+            simp only [oIdx]
+            omega
+          case hinj =>
+            rintro ⟨r, e, ⟨⟩⟩ ⟨r', e', ⟨⟩⟩ hen hen' hg
+            simp only [decide_eq_true_eq] at hen hen'
+            obtain ⟨hv, he⟩ := hen
+            obtain ⟨hv', he'⟩ := hen'
+            have ht : qsOf d init (bOf d i) + (mOf d i * d.BM + r) < d.T := by unfold validRow at hv; omega
+            have ht' : qsOf d init (bOf d i) + (mOf d i * d.BM + r') < d.T := by unfold validRow at hv'; omega
+            obtain ⟨h1, -, h3⟩ := epi_oIdx_inj hd ht ht' hh hh he he' hg
+            have hr : (r : Nat) = r' := by omega
+            have hr2 : r = r' := Fin.ext hr
+            have he2 : e = e' := Fin.ext h3
+            subst hr2; subst he2; rfl
+          case hW =>
+            refine d.o.elems_mono ?_
+            rintro x ⟨⟨r, e, ⟨⟩⟩, hen, rfl⟩
+            simp only [decide_eq_true_eq] at hen
+            exact ⟨r, e, r.isLt, hen.2, hen.1, rfl⟩
+          case hk =>
+            intro m' hrd _ _
+            refine safe_ret ?_
+            intro r e hr he hv
+            have heB : e < d.BD := lt_of_lt_of_le he hd.D_le
+            have hdiv : ((launch d).env P).P.div .binary32 (acc.get2 ⟨r, hr⟩ ⟨e, heB⟩)
+                (if FloatV.eq (deno.get1 ⟨r, hr⟩) zf32 = true then one32 else deno.get1 ⟨r, hr⟩)
+                (o.get (⟨r, hr⟩, ⟨e, heB⟩, ())) := ho (⟨r, hr⟩, ⟨e, heB⟩, ())
+            obtain ⟨hfin, hbound⟩ := epi_out hP hd hpre hi hE hcov hKT ⟨r, hr⟩ ⟨e, heB⟩ hv he hdiv
+              (hcv (⟨r, hr⟩, ⟨e, heB⟩, ()))
+            exact ⟨o16.get (⟨r, hr⟩, ⟨e, heB⟩, ()),
+              hrd (⟨r, hr⟩, ⟨e, heB⟩, ()) (by simp [hv, he]), hfin, hbound⟩
     · simp only [hsw, ite_false]
       try simp only [pure_bind]
       refine safe_conv64.2 ?_
@@ -295,7 +365,77 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       · 
           obtain ⟨acc, deno, e_max⟩ := st
           dsimp only
-          exact epilogue_safe hP hd hpre hi hs hE hcov hKT
+          obtain ⟨hb, hh, hmN⟩ := prog_range hi
+          have hbm := bm_le hd
+          have hnb := hd.nb_lt
+          have hH := hd.H_lt
+          have hsz := req_sizes hpre hb
+          obtain ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, -⟩ := hd.strides_lt
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_conv64.2 ?_
+          refine safe_div (fun _ => hP.divTotal _ _ _) fun o ho => ?_
+          refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun o16 hcv => ?_
+          refine safe_last ?_
+          refine safe_store_en d.o
+            (fun ix : Idx [d.BM, d.BD] => decide (validRow d init i ix.1 ∧ ix.2.1.val < d.D))
+            (fun ix => oIdx d (qsOf d init (bOf d i) + (mOf d i * d.BM + ix.1)) (hOf d i) ix.2.1)
+            ?hm ?hp ?hin ?hinj hpre.2.2.2.1 ?hW ?hk
+          case hm =>
+            rintro ⟨r, e, ⟨⟩⟩
+            have h1 := maskM_lane hd hi hs r
+            change ((maskM d s).get1 r && IntV.lt ((tl.arange 0 d.BD).get1 e) (IntV.ofNat d.D)) = _
+            have hD : d.D < 2 ^ 31 := by have := hd.D_le; have := hd.bd_le; omega
+            rw [h1, IntV.lt_eq, IntV.I32.toInt_tl_arange (by have := hd.bd_le; omega),
+              IntV.I32.toInt_ofNat (by simpa using hD)]
+            simp
+          case hp =>
+            rintro ⟨r, e, ⟨⟩⟩ hen
+            simp only [decide_eq_true_eq] at hen
+            exact ptr0_add d.o (offsO d s) (r, e, ()) (offsO_lane hd hpre hi hs r e hen.1 hen.2)
+          case hin =>
+            rintro ⟨r, e, ⟨⟩⟩ hen
+            simp only [decide_eq_true_eq] at hen
+            obtain ⟨hv, he⟩ := hen
+            have hTpos : 0 < d.T := by unfold validRow at hv; omega
+            have hl := hd.o_len hTpos
+            have ht : qsOf d init (bOf d i) + (mOf d i * d.BM + r) ≤ d.T - 1 := by unfold validRow at hv; omega
+            have h1 : (qsOf d init (bOf d i) + (mOf d i * d.BM + r)) * d.sot ≤ (d.T - 1) * d.sot :=
+              Nat.mul_le_mul_right _ ht
+            have h2 : hOf d i * d.soh ≤ (d.H - 1) * d.soh := Nat.mul_le_mul_right _ (by omega)
+            simp only [oIdx]
+            omega
+          case hinj =>
+            rintro ⟨r, e, ⟨⟩⟩ ⟨r', e', ⟨⟩⟩ hen hen' hg
+            simp only [decide_eq_true_eq] at hen hen'
+            obtain ⟨hv, he⟩ := hen
+            obtain ⟨hv', he'⟩ := hen'
+            have ht : qsOf d init (bOf d i) + (mOf d i * d.BM + r) < d.T := by unfold validRow at hv; omega
+            have ht' : qsOf d init (bOf d i) + (mOf d i * d.BM + r') < d.T := by unfold validRow at hv'; omega
+            obtain ⟨h1, -, h3⟩ := epi_oIdx_inj hd ht ht' hh hh he he' hg
+            have hr : (r : Nat) = r' := by omega
+            have hr2 : r = r' := Fin.ext hr
+            have he2 : e = e' := Fin.ext h3
+            subst hr2; subst he2; rfl
+          case hW =>
+            refine d.o.elems_mono ?_
+            rintro x ⟨⟨r, e, ⟨⟩⟩, hen, rfl⟩
+            simp only [decide_eq_true_eq] at hen
+            exact ⟨r, e, r.isLt, hen.2, hen.1, rfl⟩
+          case hk =>
+            intro m' hrd _ _
+            refine safe_ret ?_
+            intro r e hr he hv
+            have heB : e < d.BD := lt_of_lt_of_le he hd.D_le
+            have hdiv : ((launch d).env P).P.div .binary32 (acc.get2 ⟨r, hr⟩ ⟨e, heB⟩)
+                (if FloatV.eq (deno.get1 ⟨r, hr⟩) zf32 = true then one32 else deno.get1 ⟨r, hr⟩)
+                (o.get (⟨r, hr⟩, ⟨e, heB⟩, ())) := ho (⟨r, hr⟩, ⟨e, heB⟩, ())
+            obtain ⟨hfin, hbound⟩ := epi_out hP hd hpre hi hE hcov hKT ⟨r, hr⟩ ⟨e, heB⟩ hv he hdiv
+              (hcv (⟨r, hr⟩, ⟨e, heB⟩, ()))
+            exact ⟨o16.get (⟨r, hr⟩, ⟨e, heB⟩, ()),
+              hrd (⟨r, hr⟩, ⟨e, heB⟩, ()) (by simp [hv, he]), hfin, hbound⟩
 
   · exact absurd hc (by simp)
 
