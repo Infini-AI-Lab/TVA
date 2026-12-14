@@ -58,7 +58,7 @@ private theorem trips_eq_zero {d : Inst} {p : Nat} (hP : 0 < d.num_programs)
 theorem range_ok {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_programs) :
     tl.RangeOk (IntV.ofNat p : I32) (IntV.ofNat d.n_rows : I32) (IntV.ofNat d.num_programs : I32) := by
   have hP0 : 0 < d.num_programs := Nat.lt_of_le_of_lt (Nat.zero_le p) hp
-  have hP31 : d.num_programs < 2 ^ 31 := hd.grid_lt
+  have hP31 : d.num_programs < 2 ^ 31 := hd.grid_x
   have hrg : d.n_rows + d.num_programs ≤ 2 ^ 31 := hd.rows_grid
   have hN31 : d.n_rows < 2 ^ 31 := by omega
   have hp31 : p < 2 ^ 31 := by omega
@@ -110,40 +110,42 @@ whose `(n_rows - 1) * stride` is `2 ^ 31 - 128`, so the block size would take it
 theorem stride_mul_bound {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.n_rows) :
     (r : Int) * d.input_row_stride < 2 ^ 31 := by
   have h := hd.in_off
-  have hle : r ≤ d.n_rows - 1 := by omega
-  have hmul : r * d.input_row_stride ≤ (d.n_rows - 1) * d.input_row_stride :=
-    Nat.mul_le_mul_right _ hle
-  have hlt : r * d.input_row_stride < 2 ^ 31 := lt_of_le_of_lt hmul h
-  exact_mod_cast hlt
+  have hle : (r : Int) ≤ (d.n_rows : Int) - 1 := by omega
+  have hmul := Int.mul_le_mul_of_nonneg_right hle (Int.natCast_nonneg d.input_row_stride)
+  push_cast at h
+  linarith
 
 /-- The same for the output stride. -/
 theorem stride_mul_bound_out {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.n_rows) :
     (r : Int) * d.output_row_stride < 2 ^ 31 := by
   have h := hd.out_off
-  have hle : r ≤ d.n_rows - 1 := by omega
-  have hmul : r * d.output_row_stride ≤ (d.n_rows - 1) * d.output_row_stride :=
-    Nat.mul_le_mul_right _ hle
-  have hlt : r * d.output_row_stride < 2 ^ 31 := lt_of_le_of_lt hmul h
-  exact_mod_cast hlt
+  have hle : (r : Int) ≤ (d.n_rows : Int) - 1 := by omega
+  have hmul := Int.mul_le_mul_of_nonneg_right hle (Int.natCast_nonneg d.output_row_stride)
+  push_cast at h
+  linarith
 
 /-- Column `j < n_cols` of row `r < n_rows` is a valid element of `x`. -/
 theorem in_lane_lt {d : Inst} (hd : d.ok) {r j : Nat} (hr : r < d.n_rows) (hj : j < d.n_cols) :
     r * d.input_row_stride + j < d.x.len := by
-  simpa [inIdx] using hd.x_len r j hr hj
+  simpa [xIdx] using hd.x_fits r j hr hj
 
 /-- Column `j < n_cols` of row `r < n_rows` is a valid element of `y`. -/
 theorem out_lane_lt {d : Inst} (hd : d.ok) {r j : Nat} (hr : r < d.n_rows) (hj : j < d.n_cols) :
     r * d.output_row_stride + j < d.y.len := by
-  simpa [outIdx] using hd.y_len r j hr hj
+  simpa [yIdx] using hd.y_fits r j hr hj
 
 /-- `n_cols` is an `int32`. -/
 theorem n_cols_lt_two_pow {d : Inst} (hd : d.ok) : d.n_cols < 2 ^ 31 := by
-  have := hd.cols_dim.2.2
-  omega
+  exact hd.n_cols_int32
+
+/-- `BLOCK_SIZE` is a power of two (the launch's block shape is Triton-valid). -/
+theorem block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BLOCK_SIZE = 2 ^ e := by
+  have h := (hd.blocks [d.BLOCK_SIZE] (by simp [blockShapes])).1 d.BLOCK_SIZE (by simp)
+  exact h
 
 /-- `BLOCK_SIZE` is positive. -/
 theorem block_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK_SIZE := by
-  obtain ⟨e, he⟩ := hd.block_pow2
+  obtain ⟨e, he⟩ := block_pow2 hd
   rw [he]
   positivity
 

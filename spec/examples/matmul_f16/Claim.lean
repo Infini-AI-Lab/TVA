@@ -330,6 +330,10 @@ theorem tritonOk_of {s : Shape} (h : ∀ k ∈ s, ∃ e, e < 64 ∧ k = 2 ^ e) (
     s.TritonOk :=
   ⟨fun k hk => pow2_of_lt (h k hk), h2⟩
 
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
 /-- The launch `small`: each storage at its own address, holding exactly its tensor. -/
 def inst_small : Inst where
   M := 128
@@ -367,17 +371,17 @@ theorem inst_small_ok : inst_small.ok where
   M_ctx := by norm_num [inst_small, steps]
   N_dim := by norm_num [inst_small, steps]
   K_dim := by norm_num [inst_small, steps]
-  translated := by norm_num [inst_small, Translated.Spec.Matmul.matmul_kernel_ok, Translated.Spec.Matmul.gen_matmul_kernel_ok]
-  a_fits := by intros; simp only [aIdx, inst_small] at *; omega
-  b_fits := by intros; simp only [bIdx, inst_small] at *; omega
-  c_fits := by intros; simp only [cIdx, inst_small] at *; omega
-  c_inj := by intros; simp only [cIdx, inst_small] at *; omega
-  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_small] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_small] at *; omega)
-  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_small] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_small] at *; omega)
+  translated := by norm_num [inst_small, Translated.Spec.Matmul.matmul_kernel_ok, Translated.Spec.Matmul.gen_matmul_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_small, steps]
   blocks := by
     intro s hs
@@ -422,17 +426,17 @@ theorem inst_padded_ok : inst_padded.ok where
   M_ctx := by norm_num [inst_padded, steps]
   N_dim := by norm_num [inst_padded, steps]
   K_dim := by norm_num [inst_padded, steps]
-  translated := by norm_num [inst_padded, Translated.Spec.Matmul.matmul_kernel_ok, Translated.Spec.Matmul.gen_matmul_kernel_ok]
-  a_fits := by intros; simp only [aIdx, inst_padded] at *; omega
-  b_fits := by intros; simp only [bIdx, inst_padded] at *; omega
-  c_fits := by intros; simp only [cIdx, inst_padded] at *; omega
-  c_inj := by intros; simp only [cIdx, inst_padded] at *; omega
-  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_padded, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_padded] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_padded] at *; omega)
-  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_padded, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_padded] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_padded] at *; omega)
+  translated := by norm_num [inst_padded, Translated.Spec.Matmul.matmul_kernel_ok, Translated.Spec.Matmul.gen_matmul_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_padded, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_padded, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_padded, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_padded, steps]
   blocks := by
     intro s hs

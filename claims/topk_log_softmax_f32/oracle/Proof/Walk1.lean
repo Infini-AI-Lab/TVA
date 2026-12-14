@@ -17,12 +17,12 @@ open TVA
 
 /-- One trip of the max loop (source lines 47–49): the generated loop body. -/
 abbrev maxTrip (row_ptr : Ptr .f32) (vocab_size : I32) (i : I32) (max_val : F32) : Prog F32 :=
-  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L46 vocab_size 1024 row_ptr i max_val
+  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L46 vocab_size row_ptr i max_val
 
 /-- One trip of the sum loop (source lines 54–60): the generated loop body. -/
 abbrev sumTrip (row_ptr : Ptr .f32) (vocab_size : I32) (max_val : F32) (i : I32) (se : F32) :
     Prog F32 :=
-  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L53 vocab_size 1024 row_ptr max_val i se
+  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L53 vocab_size row_ptr max_val i se
 
 /-- One trip of the gather loop (source lines 64–72): the generated loop body. -/
 abbrev gatherTrip (output_ptr row_ptr : Ptr .f32) (topk_ids_ptr : Ptr .i64) (req_idx : I64)
@@ -81,7 +81,7 @@ lemma read_xs {d : Inst} (hd : d.ok) {m : Mem} (hv : d.logits.Valid m) {r k : Na
     (hr : r < d.batch) (hk : k < d.vocab) :
     m.read .f32 (d.logits.ptr (inIdx d r k)).addr = some (xsOf d m r k) := by
   obtain ⟨v, hv'⟩ := Buf.read_some d.logits hv (i := inIdx d r k)
-    (by have := hd.logits_len r hr; simp only [inIdx]; omega)
+    (by have := hd.logits_len r hr; simp only [inIdx, logitsIdx]; omega)
   rw [hv', xsOf_of_read hv']
 
 /-- The token ids of a row of the launch are read in a valid memory. -/
@@ -144,7 +144,7 @@ lemma maxInv_zero (xs : Nat → F32) (V : Nat) : MaxInv xs V 0 negInfC := by
 /-- A logit of a `RowOk` row is not NaN. -/
 lemma row_nan {xs : Nat → F32} {V k : Nat} (h : RowOk xs V) (hk : k < V) :
     (xs k).isNaN = false := by
-  rcases h.1 k hk with hf | hn
+  rcases h.fin_or k hk with hf | hn
   · exact (FloatV.isFinite_iff.mp hf).1
   · rw [hn]; exact FloatV.negInf_isNaN b32_ieee
 

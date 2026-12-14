@@ -1,5 +1,5 @@
 import TVA.Proof
-import Claim
+import Proof.Defs
 
 /-!
 # The error of the reduction loop
@@ -58,9 +58,9 @@ theorem partSum_succ (p : Nat → ℚ) (t : Nat) :
   congr 1
 
 /-- When `64 ∣ K` the loop has `K / 64` steps. -/
-theorem steps_eq {K : Nat} (hK : K % 64 = 0) : steps K = K / 64 := by
+theorem steps_eq {K : Nat} (hK : K % 64 = 0) : stepsK K = K / 64 := by
   obtain ⟨q, rfl⟩ := Nat.dvd_of_mod_eq_zero hK
-  unfold steps
+  unfold stepsK
   rw [Nat.mul_add_div (by norm_num : 0 < 64), Nat.div_eq_of_lt (by norm_num : 63 < 64),
     Nat.add_zero, Nat.mul_div_cancel_left _ (by norm_num : 0 < 64)]
 

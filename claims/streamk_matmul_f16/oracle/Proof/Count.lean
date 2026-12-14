@@ -95,8 +95,8 @@ end Claims.StreamKMatmul
 The chunk runs `[c0 p u, c1 p u)` of the programs on one tile `u` partition that tile's chunks
 (`Index.chunk_partition`), so
 
-* their lengths sum to `steps K` (the number of atomic additions one output element of a split
-  tile receives, at most `steps K ≤ 128`), and
+* their lengths sum to `stepsK K` (the number of atomic additions one output element of a split
+  tile receives, at most `stepsK K ≤ 128`), and
 * summing `pre (c1) - pre (c0)` over the **nonempty** runs gives the whole dot sum, while summing
   the absolute values is bounded by `Σ_t |chunkSum t|`, and the `fineOne` errors add up to at most
   `tolDotR`.
@@ -120,13 +120,13 @@ variable {d : Inst}
 
 /-- `pre` is a running sum: the chunks of `[a, b)` add up to `pre b - pre a`. -/
 theorem pre_sub {va vb : Nat → F16} {K a b : Nat} (h : a ≤ b) :
-    pre va vb K b - pre va vb K a = ∑ t ∈ Finset.Ico a b, chunkSum va vb K t := by
-  unfold pre
+    preQ va vb K b - preQ va vb K a = ∑ t ∈ Finset.Ico a b, chunkSum va vb K t := by
+  unfold preQ
   rw [Finset.sum_Ico_eq_sub _ h]
 
 /-- Triangle inequality: `|pre b - pre a|` is at most the sum of the chunk sums' magnitudes in between. -/
 theorem abs_pre_sub_le {va vb : Nat → F16} {K a b : Nat} (h : a ≤ b) :
-    |pre va vb K b - pre va vb K a| ≤ ∑ t ∈ Finset.Ico a b, |chunkSum va vb K t| := by
+    |preQ va vb K b - preQ va vb K a| ≤ ∑ t ∈ Finset.Ico a b, |chunkSum va vb K t| := by
   rw [pre_sub h]
   exact Finset.abs_sum_le_sum_abs _ _
 
@@ -161,7 +161,7 @@ theorem c_range_disjoint (hd : d.ok) {u p q : Nat} (hu : u ∈ tiles d) (hne : p
   simp only [Finset.mem_Ico] at hp hq
   have hpT : c0 d p u < c1 d p u := lt_of_le_of_lt hp.1 hp.2
   have hqT : c0 d q u < c1 d q u := lt_of_le_of_lt hq.1 hq.2
-  have hv : v < steps d.K := lt_of_lt_of_le hp.2 (c1_le (d := d) (p := p) (u := u))
+  have hv : v < stepsK d.K := lt_of_lt_of_le hp.2 (c1_le (d := d) (p := p) (u := u))
   obtain ⟨r, ⟨hr, hc0, hc1⟩, huniq⟩ := chunk_partition hd hu hv
   have hpr : p = r := huniq p ⟨lt_num_programs_of_c0_lt_c1 hd hpT, hp.1, hp.2⟩
   have hqr : q = r := huniq q ⟨lt_num_programs_of_c0_lt_c1 hd hqT, hq.1, hq.2⟩
@@ -177,7 +177,7 @@ theorem pairwiseDisjoint_c_range (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) (S :
 every chunk of the tile once. -/
 theorem biUnion_c_range_of_subset (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {S : Finset Nat}
     (hScov : ∀ p ∈ Finset.range d.num_programs, c0 d p u < c1 d p u → p ∈ S) :
-    S.biUnion (fun p => Finset.Ico (c0 d p u) (c1 d p u)) = Finset.range (steps d.K) := by
+    S.biUnion (fun p => Finset.Ico (c0 d p u) (c1 d p u)) = Finset.range (stepsK d.K) := by
   ext t
   simp only [Finset.mem_biUnion, Finset.mem_Ico, Finset.mem_range]
   constructor
@@ -189,7 +189,7 @@ theorem biUnion_c_range_of_subset (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {S 
 
 /-- The programs' chunk runs on tile `u` cover every chunk once. -/
 theorem sum_c1_sub_c0 (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) :
-    ∑ p ∈ Finset.range d.num_programs, (c1 d p u - c0 d p u) = steps d.K := by
+    ∑ p ∈ Finset.range d.num_programs, (c1 d p u - c0 d p u) = stepsK d.K := by
   have hdisj := pairwiseDisjoint_c_range (d := d) hd hu (Finset.range d.num_programs)
   have hunion := biUnion_c_range_of_subset (d := d) hd hu
     (S := Finset.range d.num_programs) fun p hp _ => hp
@@ -198,14 +198,14 @@ theorem sum_c1_sub_c0 (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) :
           Finset.sum_congr rfl fun p _ => (Nat.card_Ico (c0 d p u) (c1 d p u)).symm
     _ = ((Finset.range d.num_programs).biUnion
           (fun p => Finset.Ico (c0 d p u) (c1 d p u))).card := (Finset.card_biUnion hdisj).symm
-    _ = (Finset.range (steps d.K)).card := by rw [hunion]
-    _ = steps d.K := Finset.card_range _
+    _ = (Finset.range (stepsK d.K)).card := by rw [hunion]
+    _ = stepsK d.K := Finset.card_range _
 
 /-! ## Sums over the programs of one tile -/
 
-/-- The number of programs that run a nonempty chunk range on tile `u` is at most `steps K`. -/
+/-- The number of programs that run a nonempty chunk range on tile `u` is at most `stepsK K`. -/
 theorem sum_count_le_steps (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) :
-    (∑ i : Fin (launch d).size, (if c0 d i.1 u < c1 d i.1 u then 1 else 0)) ≤ steps d.K := by
+    (∑ i : Fin (launch d).size, (if c0 d i.1 u < c1 d i.1 u then 1 else 0)) ≤ stepsK d.K := by
   rw [Fin.sum_univ_eq_sum_range
     (fun i => if c0 d i u < c1 d i u then 1 else 0) (launch d).size, launch_size]
   calc ∑ p ∈ Finset.range d.num_programs, (if c0 d p u < c1 d p u then (1 : Nat) else 0)
@@ -214,26 +214,26 @@ theorem sum_count_le_steps (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) :
         split_ifs with h
         · omega
         · omega
-    _ = steps d.K := sum_c1_sub_c0 hd hu
+    _ = stepsK d.K := sum_c1_sub_c0 hd hu
 
 /-- The nonempty runs of the programs on one tile sum to the whole dot sum. -/
 theorem sum_pre_sub_split (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {va vb : Nat → F16} :
     (∑ i : Fin (launch d).size,
       (if c0 d i.1 u < c1 d i.1 u then
-        pre va vb d.K (c1 d i.1 u) - pre va vb d.K (c0 d i.1 u) else 0)) = dotSum va vb d.K := by
+        preQ va vb d.K (c1 d i.1 u) - preQ va vb d.K (c0 d i.1 u) else 0)) = dotSum va vb d.K := by
   rw [Fin.sum_univ_eq_sum_range
     (fun i => if c0 d i u < c1 d i u then
-      pre va vb d.K (c1 d i u) - pre va vb d.K (c0 d i u) else 0) (launch d).size,
+      preQ va vb d.K (c1 d i u) - preQ va vb d.K (c0 d i u) else 0) (launch d).size,
     launch_size]
   set S : Finset Nat :=
     (Finset.range d.num_programs).filter (fun p => c0 d p u < c1 d p u) with hS
   have hfilter : (∑ p ∈ Finset.range d.num_programs,
         (if c0 d p u < c1 d p u then
-          pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u) else 0))
-      = ∑ p ∈ S, (pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u)) := by
+          preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u) else 0))
+      = ∑ p ∈ S, (preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u)) := by
     rw [hS, Finset.sum_filter]
   rw [hfilter]
-  have hstep : ∀ p ∈ S, (pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u))
+  have hstep : ∀ p ∈ S, (preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u))
       = ∑ t ∈ Finset.Ico (c0 d p u) (c1 d p u), chunkSum va vb d.K t := by
     intro p hp
     rw [hS] at hp
@@ -243,33 +243,33 @@ theorem sum_pre_sub_split (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {va vb : Na
   have hunion := biUnion_c_range_of_subset (d := d) hd hu (S := S) fun p hp hlt => by
     rw [hS]
     exact Finset.mem_filter.mpr ⟨hp, hlt⟩
-  calc ∑ p ∈ S, (pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u))
+  calc ∑ p ∈ S, (preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u))
       = ∑ p ∈ S, ∑ t ∈ Finset.Ico (c0 d p u) (c1 d p u), chunkSum va vb d.K t :=
           Finset.sum_congr rfl hstep
     _ = ∑ t ∈ S.biUnion (fun p => Finset.Ico (c0 d p u) (c1 d p u)),
           chunkSum va vb d.K t := (Finset.sum_biUnion hdisj).symm
-    _ = ∑ t ∈ Finset.range (steps d.K), chunkSum va vb d.K t := by rw [hunion]
+    _ = ∑ t ∈ Finset.range (stepsK d.K), chunkSum va vb d.K t := by rw [hunion]
     _ = dotSum va vb d.K := pre_steps (va := va) (vb := vb) (K := d.K) hd.K_pos
 
 /-- The absolute values of the programs' sums are bounded by the sum of the chunks' magnitudes. -/
 theorem sum_abs_pre_sub_split (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {va vb : Nat → F16} :
     (∑ i : Fin (launch d).size,
       (if c0 d i.1 u < c1 d i.1 u then
-        |pre va vb d.K (c1 d i.1 u) - pre va vb d.K (c0 d i.1 u)| else 0))
-      ≤ ∑ t ∈ Finset.range (steps d.K), |chunkSum va vb d.K t| := by
+        |preQ va vb d.K (c1 d i.1 u) - preQ va vb d.K (c0 d i.1 u)| else 0))
+      ≤ ∑ t ∈ Finset.range (stepsK d.K), |chunkSum va vb d.K t| := by
   rw [Fin.sum_univ_eq_sum_range
     (fun i => if c0 d i u < c1 d i u then
-      |pre va vb d.K (c1 d i u) - pre va vb d.K (c0 d i u)| else 0) (launch d).size,
+      |preQ va vb d.K (c1 d i u) - preQ va vb d.K (c0 d i u)| else 0) (launch d).size,
     launch_size]
   set S : Finset Nat :=
     (Finset.range d.num_programs).filter (fun p => c0 d p u < c1 d p u) with hS
   have hfilter : (∑ p ∈ Finset.range d.num_programs,
         (if c0 d p u < c1 d p u then
-          |pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u)| else 0))
-      = ∑ p ∈ S, |pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u)| := by
+          |preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u)| else 0))
+      = ∑ p ∈ S, |preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u)| := by
     rw [hS, Finset.sum_filter]
   rw [hfilter]
-  have hstep : ∀ p ∈ S, |pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u)|
+  have hstep : ∀ p ∈ S, |preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u)|
       ≤ ∑ t ∈ Finset.Ico (c0 d p u) (c1 d p u), |chunkSum va vb d.K t| := by
     intro p hp
     rw [hS] at hp
@@ -279,12 +279,12 @@ theorem sum_abs_pre_sub_split (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {va vb 
   have hunion := biUnion_c_range_of_subset (d := d) hd hu (S := S) fun p hp hlt => by
     rw [hS]
     exact Finset.mem_filter.mpr ⟨hp, hlt⟩
-  calc ∑ p ∈ S, |pre va vb d.K (c1 d p u) - pre va vb d.K (c0 d p u)|
+  calc ∑ p ∈ S, |preQ va vb d.K (c1 d p u) - preQ va vb d.K (c0 d p u)|
       ≤ ∑ p ∈ S, ∑ t ∈ Finset.Ico (c0 d p u) (c1 d p u), |chunkSum va vb d.K t| :=
           Finset.sum_le_sum hstep
     _ = ∑ t ∈ S.biUnion (fun p => Finset.Ico (c0 d p u) (c1 d p u)),
           |chunkSum va vb d.K t| := (Finset.sum_biUnion hdisj).symm
-    _ = ∑ t ∈ Finset.range (steps d.K), |chunkSum va vb d.K t| := by rw [hunion]
+    _ = ∑ t ∈ Finset.range (stepsK d.K), |chunkSum va vb d.K t| := by rw [hunion]
 
 /-- The `fineOne` errors of the programs' runs on one tile add up to at most `tolDotR`. -/
 theorem sum_fineOne_tile (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {va vb : Nat → F16} :
@@ -316,8 +316,8 @@ theorem sum_fineOne_tile (hd : d.ok) {u : Nat} (hu : u ∈ tiles d) {va vb : Nat
     intro p hp
     rw [hS] at hp
     exact (Finset.mem_filter.mp hp).2
-  have hTle : ∀ p ∈ S, c1 d p u ≤ steps d.K := fun p _ => c1_le
-  have hpart : ∀ t, t < steps d.K → ∃! p, p ∈ S ∧ c0 d p u ≤ t ∧ t < c1 d p u := by
+  have hTle : ∀ p ∈ S, c1 d p u ≤ stepsK d.K := fun p _ => c1_le
+  have hpart : ∀ t, t < stepsK d.K → ∃! p, p ∈ S ∧ c0 d p u ≤ t ∧ t < c1 d p u := by
     intro t ht
     obtain ⟨p, ⟨hp, hc0, hc1⟩, huniq⟩ := chunk_partition hd hu ht
     refine ⟨p, ⟨?_, hc0, hc1⟩, ?_⟩

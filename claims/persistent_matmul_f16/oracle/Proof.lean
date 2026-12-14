@@ -44,6 +44,6 @@ theorem main : claim.Holds := by
     exact (Wr_disjoint_Rd hd).symm
   · -- the programs' results give `Post`
     intro fin hloc hfr
-    exact post_of_tiles (d := d) (init := init) (fin := fin) hd hloc hfr
+    exact post_of_tiles (d := d) (init := init) (fin := fin) hd hpre hloc hfr
 
 end Claims.PersistentMatmul

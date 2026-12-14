@@ -35,7 +35,7 @@ TOKEN_RE = re.compile(r"""
     (?P<ws>[ \t]+)
   | (?P<comment>\#[^\n]*)
   | (?P<str>"(?:[^"\\]|\\.)*")
-  | (?P<num>\d+(?:\.\d+)?)
+  | (?P<num>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)
   | (?P<name>[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*)
   | (?P<sym>""" + "|".join(re.escape(s) for s in SYMBOLS) + r""")
 """, re.X)
@@ -108,6 +108,7 @@ class Expr:
 @dataclass
 class Num(Expr):
     value: Fraction
+    is_float: bool = field(default=False, kw_only=True)    # written with a `.` or an exponent (`1.0`, `1e-6`)
 
 
 @dataclass
@@ -158,14 +159,16 @@ class If(Expr):
 @dataclass
 class Binder:
     var: str
-    bound: Expr | None     # `var < bound`; None for `var in real` / `var in <float dtype>`
+    bound: Expr | None     # `var < bound` (`var in lo..bound`: exclusive); None for `var in real|int|<float dtype>`
     line: int = 0
-    dtype: str = "real"    # for `exists v in f32`: the format whose values `v` ranges over
+    dtype: str = "real"    # `real`, `int`, or (`exists v in f32`) the format whose values `v` ranges over
+    lo: Expr | None = None # `var in lo..bound`: the first value (None: `0`, for `var < bound`)
+    cond: Expr | None = None   # `sum(k < n where φ: e)`: only the `k` for which `φ` holds
 
 
 @dataclass
 class Quant(Expr):
-    kind: str              # forall exists sum max min
+    kind: str              # forall exists sum prod max min
     binders: list[Binder]
     body: Expr
 
@@ -176,7 +179,9 @@ class Quant(Expr):
 DTYPES = {"i1", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f16", "bf16", "f32", "f64",
           "f8e5", "f8e4nv"}
 FLOAT_DTYPES = {"f16", "bf16", "f32", "f64", "f8e5", "f8e4nv"}
-PARAM_TYPES = {"int32", "int64", "nat", "const", "int", "bool"} | DTYPES
+PARAM_TYPES = {"int32", "int64", "nat", "const", "int", "bool", "double", "pyint", "sint32", "sint64",
+               "dtype"} | DTYPES
+INT_PARAMS = {"int", "pyint", "sint32", "sint64"}      # an integer that may be negative (an `ℤ`)
 ROLES = {"in", "out", "inout", "extra"}
 
 
@@ -186,6 +191,8 @@ class Param:
     type: str
     doc: str
     line: int
+    choices: list[str] = field(default_factory=list)   # `dtype {i32, i64}`: the dtypes it may be
+    when: Expr | None = None    # `param scale : double when has_scale`: its generated conditions hold only then
 
 
 @dataclass
@@ -197,7 +204,7 @@ class Tensor:
     role: str
     doc: str
     line: int
-    when: str = ""     # a `bool` param: the tensor is passed only when it is true
+    when: Expr | None = None   # a proposition about the params: the tensor is passed only when it holds
 
 
 @dataclass
@@ -220,11 +227,19 @@ class Def:
 
 
 @dataclass
+class BlocksIf:
+    """`blocks if c then <list> else <list>`: block shapes that depend on the instance."""
+    cond: Expr
+    then: "list[list[Expr]] | BlocksIf"
+    other: "list[list[Expr]] | BlocksIf"
+
+
+@dataclass
 class Launch:
     kernel: str
     args: list[Expr]
     grid: list[Expr]
-    blocks: list[list[Expr]]
+    blocks: "list[list[Expr]] | BlocksIf"      # the block shapes, or `if c then [...] else [...]`
     fusion: bool
     options: dict[str, Expr | str]
     doc: str
@@ -247,6 +262,14 @@ class Writes:
     index: list[Expr]
     binders: list[Binder]
     cond: Expr | None
+    doc: str
+    line: int
+
+
+@dataclass
+class Omit:
+    """`omit <name>`: an auto-generated `Inst.ok` condition left out (a deliberately false claim)."""
+    name: str
     doc: str
     line: int
 
@@ -277,6 +300,9 @@ class Spec:
     writes: list[Writes] = field(default_factory=list)
     instances: list[Instance] = field(default_factory=list)
     gens: dict[str, str] = field(default_factory=dict)
+    omits: list[Omit] = field(default_factory=list)
+    translate_style: dict = field(default_factory=dict)    # `translate style k = "v"`: the translator's options
+    only: list = field(default_factory=list)    # `only (p, q) in {(a, b), ...}`: (names, [tuples of dtype names], line)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -351,34 +377,94 @@ class Parser:
             self.fail("unexpected text at the end of the statement")
         return " ".join(parts)
 
+    def blocks_list(self):
+        """`[[a, b], [c]]`, or `if c then <blocks> else <blocks>` (block shapes that depend on the instance)."""
+        if self.eat("if"):
+            c = self.formula()
+            self.expect("then")
+            a = self.blocks_list()
+            self.expect("else")
+            return BlocksIf(c, a, self.blocks_list())
+        self.expect("[")
+        blocks = []
+        while self.eat("["):
+            blocks.append(self.exprlist("]"))
+            self.expect("]")
+            if not self.eat(","):
+                break
+        self.expect("]")
+        return blocks
+
+    def style_value(self):
+        """A translator option's value: a string or a bare word (`true`/`false` are booleans), or a list of them."""
+        if self.eat("["):
+            out = []
+            while not self.at("]"):
+                out.append(self.style_value())
+                if not self.eat(","):
+                    break
+            self.expect("]")
+            return out
+        t = self.tok
+        if t.kind == "str":
+            return self.string()
+        if t.kind in ("name", "kw"):
+            self.i += 1
+            return {"true": True, "false": False}.get(t.text, t.text)
+        self.fail("expected a string, a word or a list")
+
     # -- expressions
     def formula(self) -> Expr:
         line = self.tok.line
         if self.at("forall", "exists"):
             kind = self.tok.text
             self.i += 1
-            binders = self.binders(allow_real=(kind == "exists"))
+            binders = self.binders(kind)
             self.expect(":")
             return Quant(kind, binders, self.formula(), line=line)
         return self.iff()
 
-    def binders(self, allow_real: bool) -> list[Binder]:
+    def binders(self, kind: str) -> list[Binder]:
+        """The binders of a quantifier or a big operator (`kind`: forall exists sum prod max min, or `writes`):
+        `k < n`, `k in a..b` (`a <= k < b`), and for `forall`/`exists` `x in real`, `x in int`, and for `exists`
+        `v in f32` (a float format)."""
         out = []
+        quant = kind in ("forall", "exists")
         while True:
             line = self.tok.line
             v = self.ident()
             if self.eat("in"):
-                if allow_real and self.eat("real"):
+                after = self.toks[self.i + 1].text
+                if quant and self.eat("real"):
                     out.append(Binder(v, None, line))
-                elif allow_real and self.tok.kind == "name" and self.tok.text in FLOAT_DTYPES:
+                elif quant and self.tok.kind == "name" and self.tok.text == "int" and after in (":", ","):
+                    self.i += 1
+                    out.append(Binder(v, None, line, "int"))
+                elif kind == "exists" and self.tok.kind == "name" and self.tok.text in FLOAT_DTYPES \
+                        and after in (":", ","):
                     dt = self.ident()
                     out.append(Binder(v, None, line, dt))
+                elif kind == "writes":
+                    self.fail("expected `<` (`writes ... for b < n`)")
                 else:
-                    self.fail("expected `real` or a float dtype (`exists s in real: ...`, "
-                              "`exists v in f32: ...`)")
+                    lo = self.arith()
+                    if not self.at(".."):
+                        self.fail("expected `lo..hi` (a range), `real`, `int` or a float dtype after `in`")
+                    self.i += 1
+                    out.append(Binder(v, self.arith(), line, lo=lo))
+            elif quant and self.at(":") and self.toks[self.i + 1].text == "nat" and self.toks[self.i + 2].text == "->":
+                self.i += 2
+                self.expect("->")
+                ty = self.label()
+                if ty not in ("real", "int", "nat"):
+                    self.fail("a function binder is `x : nat -> real` (or `int`, `nat`)")
+                out.append(Binder(v, None, line, "fn:" + ty))
             else:
                 self.expect("<")
                 out.append(Binder(v, self.arith(), line))
+            if kind in ("sum", "prod", "max", "min") and self.at("where") and self.toks[self.i + 1].text != "=":
+                self.i += 1
+                out[-1].cond = self.formula()
             if not self.eat(","):
                 return out
 
@@ -497,7 +583,7 @@ class Parser:
         line = t.line
         if t.kind == "num":
             self.i += 1
-            return Num(Fraction(t.text), line=line)
+            return Num(Fraction(t.text), line=line, is_float="." in t.text or "e" in t.text.lower())
         if self.eat("inf"):
             return Inf(False, line=line)
         if self.eat("("):
@@ -515,10 +601,10 @@ class Parser:
             self.expect("else")
             b = self.formula()
             return If(c, a, b, line=line)
-        if self.at("sum", "max", "min") and self.toks[self.i + 1].text == "(" and self._is_binder_call():
+        if self.at("sum", "prod", "max", "min") and self.toks[self.i + 1].text == "(" and self._is_binder_call():
             kind = self.tok.text
             self.i += 2
-            binders = self.binders(allow_real=False)
+            binders = self.binders(kind)
             self.expect(":")
             body = self.formula()
             self.expect(")")
@@ -529,6 +615,29 @@ class Parser:
             args = self.exprlist(")")
             self.expect(")")
             return Call(t.text, args, line=line)
+        if t.kind == "name" and t.text == "tdesc" and self.toks[self.i + 1].text == "(":
+            self.i += 2
+            tn = self.ident()
+            self.expect(",")
+            if not (self.tok.kind == "name" and self.tok.text == "block"):
+                self.fail("`tdesc(t, block=[...])`")
+            self.i += 1
+            self.expect("=")
+            self.expect("[")
+            block = self.exprlist("]")
+            self.expect("]")
+            pad = "zero"
+            if self.eat(","):
+                if not (self.tok.kind == "name" and self.tok.text == "padding"):
+                    self.fail("`tdesc(t, block=[...], padding=zero)`")
+                self.i += 1
+                self.expect("=")
+                pad = self.ident()
+                if pad not in ("zero", "nan"):
+                    self.fail("padding is `zero` or `nan`")
+            self.expect(")")
+            return Call("tdesc", [Name(tn, line=line), Call("block", block, line=line), Name(pad, line=line)],
+                        line=line)
         if t.kind == "name":
             self.i += 1
             if self.eat("["):
@@ -548,9 +657,9 @@ class Parser:
         self.fail("expected an expression")
 
     def _is_binder_call(self) -> bool:
-        # `sum(k < n: e)`: a name, then `<`, after the parenthesis
+        # `sum(k < n: e)`, `sum(k in a..b: e)`: a name, then `<` or `in`, after the parenthesis
         t1, t2 = self.toks[self.i + 2], self.toks[self.i + 3]
-        return t1.kind == "name" and t2.text == "<"
+        return t1.kind == "name" and t2.text in ("<", "in")
 
 
 def parse_expr(text: str, line: int = 1) -> Expr:
@@ -598,14 +707,31 @@ def parse(src: str) -> Spec:
             ty = p.ident()
             if ty not in PARAM_TYPES:
                 raise SpecError(f"unknown parameter type {ty!r} (one of {sorted(PARAM_TYPES)})", line)
+            choices: list[str] = []
+            if ty == "dtype":
+                p.expect("{")
+                while not p.at("}"):
+                    c = p.ident()
+                    if c not in DTYPES:
+                        raise SpecError(f"`dtype {{...}}` lists dtypes; {c!r} is not one", line)
+                    if c in choices:
+                        raise SpecError(f"{c!r} is listed twice", line)
+                    choices.append(c)
+                    if not p.eat(","):
+                        break
+                p.expect("}")
+                if not choices:
+                    raise SpecError("`dtype {...}` lists the dtypes the parameter may be", line)
+            pwhen = p.formula() if p.eat("when") else None
             doc = p.doc()
-            spec.params += [Param(n, ty, doc, line) for n in names]
+            spec.params += [Param(n, ty, doc, line, list(choices), pwhen) for n in names]
         elif kw == "tensor":
             name = p.ident()
             p.expect(":")
             dt = p.ident()
-            if dt not in DTYPES:
-                raise SpecError(f"unknown dtype {dt!r}", line)
+            if dt not in DTYPES and not any(q.name == dt and q.type == "dtype" for q in spec.params):
+                raise SpecError(f"unknown dtype {dt!r} (a dtype, or a `param ... : dtype {{...}}` declared above)",
+                                line)
             p.expect("[")
             shape = p.exprlist("]")
             p.expect("]")
@@ -620,9 +746,9 @@ def parse(src: str) -> Spec:
             p.i += role in ROLES
             if role not in ROLES:
                 raise SpecError("a tensor ends with its role: `in`, `out`, `inout` or `extra`", line)
-            when = ""
+            when = None
             if p.eat("when"):
-                when = p.ident()
+                when = p.formula()
             spec.tensors.append(Tensor(name, dt, shape, strides, role, p.doc(), line, when))
         elif kw == "let":
             name = p.ident()
@@ -641,6 +767,8 @@ def parse(src: str) -> Spec:
                 p.expect(":")
                 at = p.tok.text
                 p.i += 1
+                if at == "nat" and p.eat("->"):
+                    at = "nat->" + p.label()
                 args.append((a, at))
                 if not p.eat(","):
                     break
@@ -662,14 +790,7 @@ def parse(src: str) -> Spec:
             if not 1 <= len(grid) <= 3:
                 raise SpecError("a grid has 1 to 3 dimensions", line)
             p.expect("blocks")
-            p.expect("[")
-            blocks = []
-            while p.eat("["):
-                blocks.append(p.exprlist("]"))
-                p.expect("]")
-                if not p.eat(","):
-                    break
-            p.expect("]")
+            blocks = p.blocks_list()
             fusion = True
             options: dict[str, Expr | str] = {}
             py_args = None
@@ -714,7 +835,7 @@ def parse(src: str) -> Spec:
             idx = p.exprlist("]")
             p.expect("]")
             p.expect("for")
-            binders = p.binders(allow_real=False)
+            binders = p.binders("writes")
             cond = None
             if p.eat("if"):
                 cond = p.formula()
@@ -731,6 +852,42 @@ def parse(src: str) -> Spec:
                     break
             p.expect("}")
             spec.instances.append(Instance(name, vals, p.doc(), line))
+        elif kw == "only":
+            p.expect("(")
+            names = [p.ident()]
+            while p.eat(","):
+                names.append(p.ident())
+            p.expect(")")
+            p.expect("in")
+            p.expect("{")
+            rows = []
+            while p.eat("("):
+                row = [p.ident()]
+                while p.eat(","):
+                    row.append(p.ident())
+                p.expect(")")
+                if len(row) != len(names):
+                    raise SpecError(f"`only`: each tuple has {len(names)} dtypes", line)
+                rows.append(tuple(row))
+                if not p.eat(","):
+                    break
+            p.expect("}")
+            spec.only.append((tuple(names), rows, line))
+            p.doc()
+        elif kw == "omit":
+            spec.omits.append(Omit(p.label(), "", line))
+            spec.omits[-1].doc = p.doc()
+        elif kw == "translate":
+            what = p.ident()
+            if what != "style":
+                raise SpecError("`translate style key = \"value\", ...` (the translator's options)", line)
+            while True:
+                key = p.ident()
+                p.expect("=")
+                spec.translate_style[key] = p.style_value()
+                if not p.eat(","):
+                    break
+            p.doc()
         elif kw == "gen":
             name = p.ident()
             p.expect(":=")

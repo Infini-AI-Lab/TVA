@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
@@ -97,7 +97,9 @@ theorem launch_size (d : Inst) : (launch d).size = min d.NUM_SMS (tiles d) :=
 /-- Program `i` of the launch has index `i`. -/
 theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
   have hi : (i : Nat) < min d.NUM_SMS (tiles d) := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+  have h2 : (i : Nat) < min d.NUM_SMS ((d.M + 127) / 128 * ((d.N + 255) / 256)) := by
+    simpa [tiles] using hi
+  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt h2]
 
 /-- Each block size of the kernel (1, 64, 128, 256) is a power of two. -/
 theorem one_mem_pow2 {k : Nat} (h : k ∈ ({1, 64, 128, 256} : Finset Nat)) : ∃ e, k = 2 ^ e := by
@@ -133,7 +135,7 @@ theorem grid_lt {d : Inst} (hd : d.ok) : min d.NUM_SMS (tiles d) < 2 ^ 31 := by
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   have hlt : min d.NUM_SMS (tiles d) < 2 ^ 31 := grid_lt hd
   have h := Launch.valid_grid1 (n := min d.NUM_SMS (tiles d)) (fusion := true) hlt blocks_ok
-  simpa [launch] using h
+  simpa [launch, tiles, blockShapes] using h
 
 /-- The number of tile rows, `M / 128`. -/
 def nPM (d : Inst) : Nat := d.M / 128
@@ -179,7 +181,7 @@ theorem tiles_eq {d : Inst} (hd : d.ok) : tiles d = nT d := tiles_eq_ok hd
 
 /-- There is at least one tile column. -/
 theorem nPN_pos {d : Inst} (hd : d.ok) : 0 < nPN d := by
-  have hN : 0 < d.N := hd.N_dim.1
+  have hN : 0 < d.N := hd.N_dim'.1
   have h : d.N = 256 * (d.N / 256) := by
     have hh := Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hd.N_tile)
     omega
@@ -441,17 +443,17 @@ def tileSet (d : Inst) (t : Nat) : Set Int := d.c.elems (tileOf d t)
 
 /-- The reads of program `i`: the matrices `a` and `b`. -/
 def Rd (d : Inst) (_init : Mem) (_i : Fin (launch d).size) : Set Int :=
-  d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)
+  d.a.elems (aElems d) ∪ d.b.elems (bElems d)
 
 /-- The writes of program `i`: the `c` tiles of its outer trips. -/
 def Wr (d : Inst) (_init : Mem) (i : Fin (launch d).size) : Set Int :=
   {x | ∃ t, t < tl.tripCount ((i : Nat) : Int) (nT d : Int) (d.NUM_SMS : Int) ∧
     x ∈ tileSet d ((i : Nat) + t * d.NUM_SMS)}
 
-/-- What program `i` leaves: every `c` element of its tiles satisfies `OutSpec`. -/
+/-- What program `i` leaves: every `c` element of its tiles satisfies `ElemFacts`. -/
 def Qd (d : Inst) (init : Mem) (i : Fin (launch d).size) (m : Mem) : Prop :=
   ∀ t, t < tl.tripCount ((i : Nat) : Int) (nT d : Int) (d.NUM_SMS : Int) →
-    ∀ a b : Nat, a < 128 → b < 256 → OutSpec d init m
+    ∀ a b : Nat, a < 128 → b < 256 → ElemFacts d init m
       (pm d ((i : Nat) + t * d.NUM_SMS) * 128 + a) (pn d ((i : Nat) + t * d.NUM_SMS) * 256 + b)
 
 /-! ### A tile is a piece of the matrix `c` -/
@@ -470,7 +472,7 @@ theorem N_eq {d : Inst} (hd : d.ok) : d.N = 256 * nPN d := by
 
 /-- A tile lies inside the matrix `c`. -/
 theorem tileOf_sub_cIdx {d : Inst} (hd : d.ok) {t : Nat} (ht : t < nT d) :
-    tileOf d t ⊆ cIdx d := by
+    tileOf d t ⊆ cElems d := by
   rintro e ⟨i', j', hi', hj', rfl⟩
   have hp := pm_lt hd ht
   have hq := pn_lt hd ht
@@ -507,7 +509,7 @@ theorem tileSet_disjoint {d : Inst} (hd : d.ok) {t u : Nat} (ht : t < nT d) (hu 
 
 /-- A program's writes are inside the matrix `c`. -/
 theorem Wr_sub_cIdx {d : Inst} (hd : d.ok) {init : Mem} {i : Fin (launch d).size} :
-    Wr d init i ⊆ d.c.elems (cIdx d) := by
+    Wr d init i ⊆ d.c.elems (cElems d) := by
   rintro x ⟨t, ht, hx⟩
   have hi : (i : Nat) < min d.NUM_SMS (tiles d) := lt_of_lt_of_eq i.isLt (launch_size d)
   have hp : (i : Nat) ≤ nT d := by

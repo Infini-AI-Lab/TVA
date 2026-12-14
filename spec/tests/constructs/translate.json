@@ -1,0 +1,202 @@
+{
+ "claim": "constructs",
+ "source": "source/noop.py",
+ "namespace": "Spec.Constructs",
+ "kernels": [
+  {
+   "py": "noop_kernel",
+   "hand": "noop_kernel",
+   "binders": "{dt_idx_t : DType} (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : Sum I32 I64) (idx_ptr : Ptr dt_idx_t) (S : I32) (W : I64)",
+   "specs": [
+    {
+     "def": "noop_kernel_i32_i32",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "idx_ptr",
+       "idx_ptr",
+       "ptr i32"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ]
+     ],
+     "hand_call": "Spec.Constructs.noop_kernel (dt_idx_t := .i32) x_ptr y_ptr n eps (.inl T) idx_ptr S W"
+    },
+    {
+     "def": "noop_kernel_i32_i64",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "idx_ptr",
+       "idx_ptr",
+       "ptr i64"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ]
+     ],
+     "hand_call": "Spec.Constructs.noop_kernel (dt_idx_t := .i64) x_ptr y_ptr n eps (.inl T) idx_ptr S W"
+    },
+    {
+     "def": "noop_kernel_i64_i32",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "idx_ptr",
+       "idx_ptr",
+       "ptr i32"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ]
+     ],
+     "hand_call": "Spec.Constructs.noop_kernel (dt_idx_t := .i32) x_ptr y_ptr n eps (.inr T) idx_ptr S W"
+    },
+    {
+     "def": "noop_kernel_i64_i64",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "idx_ptr",
+       "idx_ptr",
+       "ptr i64"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ]
+     ],
+     "hand_call": "Spec.Constructs.noop_kernel (dt_idx_t := .i64) x_ptr y_ptr n eps (.inr T) idx_ptr S W"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "if_value": "do",
+  "other_conv": "fold"
+ }
+}

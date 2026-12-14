@@ -25,14 +25,14 @@ variable {d : Inst}
 /-- **`Qg` across the store of an owned tile.** -/
 theorem Qg_store {init : Mem} {i it it' : Nat} {log : List AtomicStep} {m m' : Mem} {u : Nat}
     (hQg : Qg d init i it log m)
-    (hS : 0 < steps d.K) (hu : u ∈ tiles d) (hit : it < hi d i)
-    (hule : u * steps d.K ≤ it) (hult : it < (u + 1) * steps d.K)
-    (hnex : it' = min ((u + 1) * steps d.K) (hi d i))
+    (hS : 0 < stepsK d.K) (hu : u ∈ tiles d) (hit : it < hi d i)
+    (hule : u * stepsK d.K ≤ it) (hult : it < (u + 1) * stepsK d.K)
+    (hnex : it' = min ((u + 1) * stepsK d.K) (hi d i))
     (hne : c0 d i u < c1 d i u) (ho : owns d i u)
     (hframe : ∀ x, x ∉ touchedBytes d i → m' x = init x)
     (hnew : ∀ q ∈ tileOut d u, ∃ v : F32, m'.read .f32 (cAddr d q.1 q.2) = some v ∧
       ∀ va vb : Nat → F16, ReadsA d init q.1 q.2 va → ReadsB d init q.1 q.2 vb →
-        good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (steps d.K))
+        good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (stepsK d.K))
     (hkeep : ∀ w ∈ tiles d, w ≠ u → ∀ q ∈ tileOut d w,
       m'.read .f32 (cAddr d q.1 q.2) = m.read .f32 (cAddr d q.1 q.2))
     (hgate : ∀ w ∈ tiles d, w ≠ u → c0 d i w < c1 d i w → gate d i it' w → gate d i it w)
@@ -202,7 +202,7 @@ theorem splitTile_of_not_owns (hd : d.ok) {i u : Nat} (hu : u ∈ tiles d)
     (hi : i < d.num_programs) (hns : ¬ owns d i u) (hc : c0 d i u < c1 d i u) :
     splitTile d u := by
   have hT := T_pos hd
-  have hv : c0 d i u < steps d.K := lt_of_lt_of_le hc c1_le
+  have hv : c0 d i u < stepsK d.K := lt_of_lt_of_le hc c1_le
   obtain ⟨r, ⟨hr1, hr2, hr3⟩, huniq⟩ := chunk_partition hd hu hv
   have hir : i = r := huniq i ⟨hi, le_rfl, hc⟩
   intro p hp ho
@@ -232,21 +232,21 @@ theorem owns_c0_lt_c1 (hd : d.ok) {i u : Nat} (ho : owns d i u) : c0 d i u < c1 
 available at `it`.  (The only tile that becomes available at `it'` is the current one.) -/
 theorem gate_prev (hd : d.ok) {i it it' u w : Nat}
     (_hit : it < hi d i)
-    (hule : u * steps d.K ≤ it) (_hult : it < (u + 1) * steps d.K)
-    (hnex : it' = min ((u + 1) * steps d.K) (hi d i))
+    (hule : u * stepsK d.K ≤ it) (_hult : it < (u + 1) * stepsK d.K)
+    (hnex : it' = min ((u + 1) * stepsK d.K) (hi d i))
     (hne : c0 d i w < c1 d i w) (hw : w ≠ u) (hg : gate d i it' w) :
     gate d i it w := by
   have hT := T_pos hd
   unfold gate at hg ⊢
   rcases Nat.lt_or_gt_of_ne hw with hlt | hgt
   · -- the tile is before the current one
-    have hw1 : (w + 1) * steps d.K ≤ u * steps d.K := Nat.mul_le_mul_right _ (by omega)
+    have hw1 : (w + 1) * stepsK d.K ≤ u * stepsK d.K := Nat.mul_le_mul_right _ (by omega)
     rw [Nat.succ_mul] at hw1
     exact le_trans (min_le_left _ _) (by omega)
   · -- the tile is after the current one: an owned chunk range there cannot be nonempty
-    have hw1 : (u + 1) * steps d.K ≤ w * steps d.K := Nat.mul_le_mul_right _ (by omega)
-    have hWS : hi d i ≤ w * steps d.K := by
-      by_cases hcase : (u + 1) * steps d.K ≤ hi d i
+    have hw1 : (u + 1) * stepsK d.K ≤ w * stepsK d.K := Nat.mul_le_mul_right _ (by omega)
+    have hWS : hi d i ≤ w * stepsK d.K := by
+      by_cases hcase : (u + 1) * stepsK d.K ≤ hi d i
       · rw [hnex, min_eq_left hcase] at hg
         rcases min_le_iff.mp hg with h | h
         · rw [Nat.succ_mul] at hw1 h
@@ -268,7 +268,7 @@ When program `i` owns the tile `u = tileOf d it` of the iteration `it`, the tail
 stores the accumulated tile to `c`.  The tile's lanes write exactly `Wv d i (mu d i stv)` (the
 private write footprint of the tile), the accumulated value is the tile's dot product
 (`accI_val`), and after the store the gated invariant holds at the next counter `it'`, which is
-`min ((u+1) · steps K) (hi d i)`.
+`min ((u+1) · stepsK K) (hi d i)`.
 
 The statement is used with `stv`, `kf`, `kl`, `pm`, `pn` the locals of the loop body.
 -/
@@ -332,7 +332,7 @@ theorem tail_store (_hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (hQg : Qg d init i it log1 m1) (hpres : Pres d m1)
     (hacc : AccI d init i (tileOf d it) (c1 d i (tileOf d it) - c0 d i (tileOf d it)) acc)
     (ho : owns d i (tileOf d it))
-    (hrc : it = lo d i ∨ it % steps d.K = 0) :
+    (hrc : it = lo d i ∨ it % stepsK d.K = 0) :
     SafeA ((launch d).env P) (inElems d) (Wv d i (mu d i stv)) (Ccells d)
       (fun st' log m => Inv d init i st' log m ∧ mu d i st' < mu d i stv) log1 m1
       (tl.store
@@ -341,7 +341,7 @@ theorem tail_store (_hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
           acc
           (some (maskC (offs1 pm 128) (offs1 pn 128) (IntV.ofNat d.M) (IntV.ofNat d.N)))
         >>= fun _ => pure (stv + (kl - kf))) := by
-  have hS : 0 < steps d.K := T_pos hd
+  have hS : 0 < stepsK d.K := T_pos hd
   set u : Nat := tileOf d it with hu
   let A : Idx [128, 128] → Option Int :=
     tl.addrs
@@ -357,21 +357,21 @@ theorem tail_store (_hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
   have hutiles : u ∈ tiles d := by rw [mem_tiles]; exact hut
   have hne : c0 d i u < c1 d i u := owns_c0_lt_c1 hd ho
   have hcle : c0 d i u ≤ c1 d i u := le_of_lt hne
-  have haccS : AccI d init i u (steps d.K) acc := by
+  have haccS : AccI d init i u (stepsK d.K) acc := by
     rw [ho.1, ho.2] at hacc
     simpa using hacc
   have hkg : kFirstOf d it = c0 d i u := by
     simpa only [hu] using kFirstOf_eq_c0 (d := d) (i := i) (it := it) hd hlo hit hrc
   have hklg : kLastOf d it (hi d i) = c1 d i u := by
     simpa only [hu] using kLastOf_eq_c1 (d := d) (i := i) (it := it) hit
-  have hle : u * steps d.K ≤ it := by
+  have hle : u * stepsK d.K ≤ it := by
     have hdec := tile_decomp (d := d) (it := it)
     rw [← hu] at hdec
     omega
-  have hult : it < (u + 1) * steps d.K := by
+  have hult : it < (u + 1) * stepsK d.K := by
     have hdec := tile_decomp (d := d) (it := it)
     rw [← hu] at hdec
-    have hkf : kFirstOf d it < steps d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
+    have hkf : kFirstOf d it < stepsK d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
     rw [Nat.succ_mul]
     omega
   have hmu : mu d i stv = T d - u := by
@@ -400,12 +400,12 @@ theorem tail_store (_hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     have h1 := c1_le (d := d) (p := i) (u := u)
     have h2 := steps_le_128 hd.K_le
     omega
-  have hit' : it + (c1 d i u - c0 d i u) = min ((u + 1) * steps d.K) (hi d i) := by
+  have hit' : it + (c1 d i u - c0 d i u) = min ((u + 1) * stepsK d.K) (hi d i) := by
     have h := it_next (d := d) (i := i) (it := it) hd hit
     rw [hklg, hkg, ← hu] at h
     exact h
   have hit31 : it + (c1 d i u - c0 d i u) < 2 ^ 31 := by
-    have h1 : min ((u + 1) * steps d.K) (hi d i) ≤ lo d i + d.iters_per_program := by
+    have h1 : min ((u + 1) * stepsK d.K) (hi d i) ≤ lo d i + d.iters_per_program := by
       refine le_trans (min_le_right _ _) ?_
       rw [← succ_mul_ipp d i]
       exact hi_le_succ d i
@@ -417,9 +417,9 @@ theorem tail_store (_hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     IntV.I32.add_nat hstv hsub hit31
   have hitN : itN (stv + (kl - kf)) = it + (c1 d i u - c0 d i u) := by
     rw [itN, hadd, Int.toNat_natCast]
-  have hnextU : itN (stv + (kl - kf)) = min ((u + 1) * steps d.K) (hi d i) := by
+  have hnextU : itN (stv + (kl - kf)) = min ((u + 1) * stepsK d.K) (hi d i) := by
     rw [hitN, hit']
-  have hnextT : itN (stv + (kl - kf)) = min ((tileOf d it + 1) * steps d.K) (hi d i) := by
+  have hnextT : itN (stv + (kl - kf)) = min ((tileOf d it + 1) * stepsK d.K) (hi d i) := by
     rw [hitN]; exact hit'
   have hstIt : it = itN stv := by
     rw [itN, hstv, Int.toNat_natCast]
@@ -462,7 +462,7 @@ theorem tail_store (_hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
       writeAll_frame (d := .f32) (x := x) m1 A acc order (hnot x hx))
   have hnew : ∀ q ∈ tileOut d u, ∃ v : F32, m'.read .f32 (cAddr d q.1 q.2) = some v ∧
       ∀ va vb : Nat → F16, ReadsA d init q.1 q.2 va → ReadsB d init q.1 q.2 vb →
-        good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (steps d.K) := by
+        good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (stepsK d.K) := by
     intro q hq
     have hq1 : q.1 < d.M := hq.1.1
     have hq2 : q.2 < d.N := hq.1.2

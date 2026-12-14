@@ -242,6 +242,10 @@ theorem tritonOk_of {s : Shape} (h : ∀ k ∈ s, ∃ e, e < 64 ∧ k = 2 ^ e) (
     s.TritonOk :=
   ⟨fun k hk => pow2_of_lt (h k hk), h2⟩
 
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
 /-- rank 0 of one: the original vocabulary and 64 added tokens: each storage at its own address, holding exactly its tensor. -/
 def inst_rank0 : Inst where
   n_tokens := 64
@@ -268,16 +272,16 @@ theorem inst_rank0_ok : inst_rank0.ok where
   offset_range := by norm_num [inst_rank0, added_offset]
   stride_lt := by norm_num [inst_rank0, added_offset]
   rows_lt := by norm_num [inst_rank0, added_offset]
-  translated := by norm_num [inst_rank0, Translated.Spec.VocabEmbedding.vocab_parallel_embedding_kernel_ok, Translated.Spec.VocabEmbedding.gen_vocab_parallel_embedding_kernel_ok]
-  input__fits := by intros; simp only [input_Idx, inst_rank0] at *; omega
-  weight_fits := by intros; simp only [weightIdx, inst_rank0] at *; omega
-  output_fits := by intros; simp only [outputIdx, inst_rank0] at *; omega
-  output_input__disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank0, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank0] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [input_Idx, inst_rank0] at *; omega)
-  output_weight_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank0, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank0] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [weightIdx, inst_rank0] at *; omega)
+  translated := by norm_num [inst_rank0, Translated.Spec.VocabEmbedding.vocab_parallel_embedding_kernel_ok, Translated.Spec.VocabEmbedding.gen_vocab_parallel_embedding_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  input__fits := by intros; simp only [input_Idx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  weight_fits := by intros; simp only [weightIdx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_fits := by intros; simp only [outputIdx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_input__disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank0, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [input_Idx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_weight_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank0, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [weightIdx, inst_rank0, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_rank0, added_offset]
   grid_y := by norm_num [inst_rank0, added_offset]
   grid_size := by norm_num [inst_rank0, added_offset]
@@ -313,16 +317,16 @@ theorem inst_rank1_ok : inst_rank1.ok where
   offset_range := by norm_num [inst_rank1, added_offset]
   stride_lt := by norm_num [inst_rank1, added_offset]
   rows_lt := by norm_num [inst_rank1, added_offset]
-  translated := by norm_num [inst_rank1, Translated.Spec.VocabEmbedding.vocab_parallel_embedding_kernel_ok, Translated.Spec.VocabEmbedding.gen_vocab_parallel_embedding_kernel_ok]
-  input__fits := by intros; simp only [input_Idx, inst_rank1] at *; omega
-  weight_fits := by intros; simp only [weightIdx, inst_rank1] at *; omega
-  output_fits := by intros; simp only [outputIdx, inst_rank1] at *; omega
-  output_input__disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank1, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank1] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [input_Idx, inst_rank1] at *; omega)
-  output_weight_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank1, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank1] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [weightIdx, inst_rank1] at *; omega)
+  translated := by norm_num [inst_rank1, Translated.Spec.VocabEmbedding.vocab_parallel_embedding_kernel_ok, Translated.Spec.VocabEmbedding.gen_vocab_parallel_embedding_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  input__fits := by intros; simp only [input_Idx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  weight_fits := by intros; simp only [weightIdx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_fits := by intros; simp only [outputIdx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_input__disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank1, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [input_Idx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_weight_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_rank1, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outputIdx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [weightIdx, inst_rank1, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_rank1, added_offset]
   grid_y := by norm_num [inst_rank1, added_offset]
   grid_size := by norm_num [inst_rank1, added_offset]

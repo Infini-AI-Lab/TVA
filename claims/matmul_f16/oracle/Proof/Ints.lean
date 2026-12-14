@@ -85,13 +85,13 @@ theorem npm_le (d : Inst) (hd : d.ok) : npm d ≤ 2 ^ 15 := by
 /-- At most `2^9` column tiles. -/
 theorem npn_le (d : Inst) (hd : d.ok) : npn d ≤ 2 ^ 9 := by
   have h1 : (d.N + 255) / 256 ≤ (2 ^ 17 + 255) / 256 :=
-    Nat.div_le_div_right (by have := hd.N_dim.2.2; omega)
+    Nat.div_le_div_right (by have := hd.N_dim'.2.2; omega)
   have h2 : (2 ^ 17 + 255) / 256 = 2 ^ 9 := by norm_num
   have h3 : npn d = (d.N + 255) / 256 := rfl
   omega
 
 /-- A covered instance has a column tile. -/
-theorem npn_pos' (d : Inst) (hd : d.ok) : 0 < npn d := npn_pos hd.N_dim.1
+theorem npn_pos' (d : Inst) (hd : d.ok) : 0 < npn d := npn_pos hd.N_dim'.1
 
 /-- `8 · npn` fits `int32`. -/
 theorem eight_npn_lt (d : Inst) (hd : d.ok) : 8 * npn d < 2 ^ 31 := by
@@ -484,12 +484,12 @@ theorem aRow_lt {d : Inst} (i : Fin (launch d).size) (r : Nat) : aRow d i r < d.
 theorem bCol_lt {d : Inst} (i : Fin (launch d).size) (c : Nat) : bCol d i c < d.N :=
   Nat.mod_lt _ (N_pos i)
 
-/-- The `K`-step of the loop has `64 ∣ K`, so `t < steps K` and `kk < 64` put the lane's `k`
+/-- The `K`-step of the loop has `64 ∣ K`, so `t < stepsK K` and `kk < 64` put the lane's `k`
 below `K`. -/
 theorem step_lt {d : Inst} (hd : d.ok) {t kk : Nat}
-    (ht : t < steps d.K) (hk : kk < 64) : 64 * t + kk < d.K := by
+    (ht : t < stepsK d.K) (hk : kk < 64) : 64 * t + kk < d.K := by
   have hK : d.K % 64 = 0 := by
-    have := hd.K_dim.2.1
+    have := hd.K_dim'.2.1
     omega
   obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hK
   rw [steps_eq hK] at ht
@@ -497,12 +497,12 @@ theorem step_lt {d : Inst} (hd : d.ok) {t kk : Nat}
 
 /-- The address of an `a` lane is inside `a`'s storage. -/
 theorem aAdr_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {t kk r : Nat}
-    (ht : t < steps d.K) (hk : kk < 64) : aAdr d i t r kk < d.a.len :=
+    (ht : t < stepsK d.K) (hk : kk < 64) : aAdr d i t r kk < d.a.len :=
   hd.a_len _ _ (aRow_lt i r) (step_lt hd ht hk)
 
 /-- The address of a `b` lane is inside `b`'s storage. -/
 theorem bAdr_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {t kk c : Nat}
-    (ht : t < steps d.K) (hk : kk < 64) : bAdr d i t kk c < d.b.len :=
+    (ht : t < stepsK d.K) (hk : kk < 64) : bAdr d i t kk c < d.b.len :=
   hd.b_len _ _ (step_lt hd ht hk) (bCol_lt i c)
 
 /-- The address of a `c` lane is inside `c`'s storage. -/
@@ -512,12 +512,12 @@ theorem cAdr_lt {d : Inst} (hd : d.ok) {i r c : Nat}
 
 /-- An `a` lane's address is an element of the matrix `a`. -/
 theorem aAdr_mem {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {t kk r : Nat}
-    (ht : t < steps d.K) (hk : kk < 64) : aAdr d i t r kk ∈ aSet d :=
+    (ht : t < stepsK d.K) (hk : kk < 64) : aAdr d i t r kk ∈ aSet d :=
   ⟨aRow d i r, 64 * t + kk, aRow_lt i r, step_lt hd ht hk, rfl⟩
 
 /-- A `b` lane's address is an element of the matrix `b`. -/
 theorem bAdr_mem {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {t kk c : Nat}
-    (ht : t < steps d.K) (hk : kk < 64) : bAdr d i t kk c ∈ bSet d :=
+    (ht : t < stepsK d.K) (hk : kk < 64) : bAdr d i t kk c ∈ bSet d :=
   ⟨64 * t + kk, bCol d i c, step_lt hd ht hk, bCol_lt i c, rfl⟩
 
 /-- A `c` lane's address is an element of the matrix `c`. -/
@@ -535,7 +535,7 @@ theorem a_fit_lane {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (r kk : Nat)
   have h2 : kk * d.stride_ak ≤ 64 * d.stride_ak := Nat.mul_le_mul_right _ (by omega)
   have h3 : aRow d i r * d.stride_am ≤ (d.M - 1) * d.stride_am :=
     Nat.mul_le_mul_right _ h1
-  have := hd.a_fit
+  have := hd.a_fit' (by have := aRow_lt i r; omega)
   omega
 
 /-- The row part of an `a` offset does not wrap. -/
@@ -545,9 +545,9 @@ theorem a_fit_row {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (r : Nat) :
   omega
 
 /-- The `k` part of an `a` offset does not wrap. -/
-theorem a_fit_k {d : Inst} (hd : d.ok) (kk : Nat) (hk : kk < 64) :
+theorem a_fit_k {d : Inst} (hd : d.ok) (hM : 0 < d.M) (kk : Nat) (hk : kk < 64) :
     kk * d.stride_ak < 2 ^ 31 := by
-  have := hd.a_fit
+  have := hd.a_fit' hM
   have h2 : kk * d.stride_ak ≤ 64 * d.stride_ak := Nat.mul_le_mul_right _ (by omega)
   omega
 
@@ -559,7 +559,7 @@ theorem b_fit_lane {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (c kk : Nat)
   have h2 : bCol d i c * d.stride_bn ≤ (d.N - 1) * d.stride_bn :=
     Nat.mul_le_mul_right _ h1
   have h3 : kk * d.stride_bk ≤ 64 * d.stride_bk := Nat.mul_le_mul_right _ (by omega)
-  have := hd.b_fit
+  have := hd.b_fit'
   omega
 
 /-- The row part of a `c` offset does not wrap. -/
@@ -568,7 +568,7 @@ theorem c_fit_row {d : Inst} (hd : d.ok) {i r : Nat} (hM : cRow d i r < d.M) :
   have h1 : cRow d i r ≤ d.M - 1 := by omega
   have h2 : cRow d i r * d.stride_cm ≤ (d.M - 1) * d.stride_cm :=
     Nat.mul_le_mul_right _ h1
-  have := hd.cm_fit
+  have := hd.cm_fit'
   omega
 
 /-- The column part of a `c` offset does not wrap. -/
@@ -577,17 +577,17 @@ theorem c_fit_col {d : Inst} (hd : d.ok) {i c : Nat} (hN : cCol d i c < d.N) :
   have h1 : cCol d i c ≤ d.N - 1 := by omega
   have h2 : cCol d i c * d.stride_cn ≤ (d.N - 1) * d.stride_cn :=
     Nat.mul_le_mul_right _ h1
-  have := hd.cn_fit
+  have := hd.cn_fit'
   omega
 
 /-- The step `64 · stride_ak` fits `int32`. -/
-theorem stride_step_a {d : Inst} (hd : d.ok) : 64 * d.stride_ak < 2 ^ 31 := by
-  have := hd.a_fit
+theorem stride_step_a {d : Inst} (hd : d.ok) (hM : 0 < d.M) : 64 * d.stride_ak < 2 ^ 31 := by
+  have := hd.a_fit' hM
   omega
 
 /-- The step `64 · stride_bk` fits `int32`. -/
 theorem stride_step_b {d : Inst} (hd : d.ok) : 64 * d.stride_bk < 2 ^ 31 := by
-  have := hd.b_fit
+  have := hd.b_fit'
   omega
 
 end Claims.Matmul

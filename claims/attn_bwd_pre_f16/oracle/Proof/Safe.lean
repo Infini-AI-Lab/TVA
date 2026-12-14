@@ -55,18 +55,7 @@ theorem launch_valid (d : Inst) (hd : d.ok) : (launch d).Valid := by
   · rw [launch_size]
     show gx d * gy d < 2 ^ 31
     simpa [gx, gy] using hd.grid_lt
-  · intro s hs
-    simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl
-    · exact tritonOk_cons (s := []) hd.block_pow2 tritonOk_nil (by simpa using hBM)
-    · exact tritonOk_cons (s := []) hd.head_pow2 tritonOk_nil (by simpa using hHD)
-    · exact tritonOk_cons (s := [1]) hd.block_pow2 tritonOk_one (by simpa using hBM)
-    · exact tritonOk_cons (s := [d.HEAD_DIM]) ⟨0, rfl⟩
-        (tritonOk_cons (s := []) hd.head_pow2 tritonOk_nil (by simpa using hHD))
-        (by simpa using hHD)
-    · exact tritonOk_cons (s := [d.HEAD_DIM]) hd.block_pow2
-        (tritonOk_cons (s := []) hd.head_pow2 tritonOk_nil (by simpa using hHD))
-        (by simpa using hd.block_le)
+  · exact hd.blocks
 
 /-! ### The lanes as pointers -/
 
@@ -138,7 +127,7 @@ def W (d : Inst) (_ : Mem) (i : Nat) : Set Int := d.Delta.elems (writeSet d i)
 
 /-- Every row program `i` writes holds the value the claim asks for. -/
 def Q (d : Inst) (init : Mem) (i : Nat) (m : Mem) : Prop :=
-  ∀ l : Fin d.BLOCK_M, OutSpec d init m (writeRow d i l)
+  ∀ l : Fin d.BLOCK_M, RowQ d init m (writeRow d i l)
 
 /-! ### The program is safe -/
 

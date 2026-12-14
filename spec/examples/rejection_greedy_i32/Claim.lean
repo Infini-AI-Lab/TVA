@@ -328,6 +328,10 @@ theorem tritonOk_of {s : Shape} (h : ∀ k ∈ s, ∃ e, e < 64 ∧ k = 2 ^ e) (
     s.TritonOk :=
   ⟨fun k hk => pow2_of_lt (h k hk), h2⟩
 
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
 /-- vLLM's hand-written cases: two requests of up to three drafts: each storage at its own address, holding exactly its tensor. -/
 def inst_vllm_small : Inst where
   batch_size := 2
@@ -346,28 +350,28 @@ theorem inst_vllm_small_ok : inst_vllm_small.ok where
   max_spec_len_int32 := by norm_num [inst_vllm_small]
   batch_pos := by norm_num [inst_vllm_small]
   out_off := by norm_num [inst_vllm_small]
-  translated := by norm_num [inst_vllm_small, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_vllm_small] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_vllm_small] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_vllm_small] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_vllm_small] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_vllm_small] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_vllm_small] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_vllm_small] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_vllm_small] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_vllm_small] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_vllm_small] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_vllm_small] at *; omega)
+  translated := by norm_num [inst_vllm_small, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_vllm_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_vllm_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_vllm_small]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -389,28 +393,28 @@ theorem inst_single_ok : inst_single.ok where
   max_spec_len_int32 := by norm_num [inst_single]
   batch_pos := by norm_num [inst_single]
   out_off := by norm_num [inst_single]
-  translated := by norm_num [inst_single, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_single] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_single] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_single] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_single] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_single] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_single] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_single] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_single] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_single] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_single] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_single] at *; omega)
+  translated := by norm_num [inst_single, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_single, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_single, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_single]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -432,28 +436,28 @@ theorem inst_batch8_k3_ok : inst_batch8_k3.ok where
   max_spec_len_int32 := by norm_num [inst_batch8_k3]
   batch_pos := by norm_num [inst_batch8_k3]
   out_off := by norm_num [inst_batch8_k3]
-  translated := by norm_num [inst_batch8_k3, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch8_k3] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch8_k3] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch8_k3] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch8_k3] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch8_k3] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch8_k3] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch8_k3] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch8_k3] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch8_k3] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch8_k3] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch8_k3] at *; omega)
+  translated := by norm_num [inst_batch8_k3, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch8_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch8_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_batch8_k3]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -475,28 +479,28 @@ theorem inst_batch64_k5_ok : inst_batch64_k5.ok where
   max_spec_len_int32 := by norm_num [inst_batch64_k5]
   batch_pos := by norm_num [inst_batch64_k5]
   out_off := by norm_num [inst_batch64_k5]
-  translated := by norm_num [inst_batch64_k5, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch64_k5] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch64_k5] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch64_k5] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch64_k5] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch64_k5] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch64_k5] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch64_k5] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch64_k5] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch64_k5] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch64_k5] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch64_k5] at *; omega)
+  translated := by norm_num [inst_batch64_k5, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch64_k5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch64_k5, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_batch64_k5]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -518,28 +522,28 @@ theorem inst_batch1024_k8_ok : inst_batch1024_k8.ok where
   max_spec_len_int32 := by norm_num [inst_batch1024_k8]
   batch_pos := by norm_num [inst_batch1024_k8]
   out_off := by norm_num [inst_batch1024_k8]
-  translated := by norm_num [inst_batch1024_k8, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch1024_k8] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch1024_k8] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch1024_k8] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch1024_k8] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch1024_k8] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch1024_k8] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch1024_k8] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch1024_k8] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch1024_k8] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch1024_k8] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch1024_k8] at *; omega)
+  translated := by norm_num [inst_batch1024_k8, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch1024_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch1024_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_batch1024_k8]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -561,28 +565,28 @@ theorem inst_batch37_k128_ok : inst_batch37_k128.ok where
   max_spec_len_int32 := by norm_num [inst_batch37_k128]
   batch_pos := by norm_num [inst_batch37_k128]
   out_off := by norm_num [inst_batch37_k128]
-  translated := by norm_num [inst_batch37_k128, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch37_k128] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch37_k128] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch37_k128] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch37_k128] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch37_k128] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch37_k128] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch37_k128] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch37_k128] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch37_k128] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch37_k128] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch37_k128] at *; omega)
+  translated := by norm_num [inst_batch37_k128, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_batch37_k128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_batch37_k128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_batch37_k128]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -604,28 +608,28 @@ theorem inst_no_drafts_ok : inst_no_drafts.ok where
   max_spec_len_int32 := by norm_num [inst_no_drafts]
   batch_pos := by norm_num [inst_no_drafts]
   out_off := by norm_num [inst_no_drafts]
-  translated := by norm_num [inst_no_drafts, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_no_drafts] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_no_drafts] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_no_drafts] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_no_drafts] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_no_drafts] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_no_drafts] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_no_drafts] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_no_drafts] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_no_drafts] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_no_drafts] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_no_drafts] at *; omega)
+  translated := by norm_num [inst_no_drafts, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_no_drafts, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_no_drafts, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_no_drafts]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -647,28 +651,28 @@ theorem inst_all_greedy_k3_ok : inst_all_greedy_k3.ok where
   max_spec_len_int32 := by norm_num [inst_all_greedy_k3]
   batch_pos := by norm_num [inst_all_greedy_k3]
   out_off := by norm_num [inst_all_greedy_k3]
-  translated := by norm_num [inst_all_greedy_k3, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_all_greedy_k3] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k3] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_all_greedy_k3] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_all_greedy_k3] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_all_greedy_k3] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_all_greedy_k3] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k3] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_all_greedy_k3] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_all_greedy_k3] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_all_greedy_k3] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_all_greedy_k3] at *; omega)
+  translated := by norm_num [inst_all_greedy_k3, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k3, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_all_greedy_k3, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_all_greedy_k3]
   blocks := by intro s hs; simp [blockShapes] at hs
 
@@ -690,28 +694,28 @@ theorem inst_all_greedy_k8_ok : inst_all_greedy_k8.ok where
   max_spec_len_int32 := by norm_num [inst_all_greedy_k8]
   batch_pos := by norm_num [inst_all_greedy_k8]
   out_off := by norm_num [inst_all_greedy_k8]
-  translated := by norm_num [inst_all_greedy_k8, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok]
-  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_all_greedy_k8] at *; omega
-  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k8] at *; omega
-  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_all_greedy_k8] at *; omega
-  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_all_greedy_k8] at *; omega
-  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_all_greedy_k8] at *; omega
-  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_all_greedy_k8] at *; omega
-  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k8] at *; omega)
-  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_all_greedy_k8] at *; omega)
-  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_all_greedy_k8] at *; omega)
-  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_all_greedy_k8] at *; omega)
-  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_all_greedy_k8] at *; omega)
+  translated := by norm_num [inst_all_greedy_k8, Translated.Spec.RejectionGreedy.rejection_greedy_sample_kernel_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_some_ok, Translated.Spec.RejectionGreedy.gen_rejection_greedy_sample_kernel_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  output_token_ids_fits := by intros; simp only [output_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_num_draft_tokens_fits := by intros; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  draft_token_ids_fits := by intros; simp only [draft_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  target_argmax_fits := by intros; simp only [target_argmaxIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bonus_token_ids_fits := by intros; simp only [bonus_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  is_greedy_fits := by intros; simp only [is_greedyIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_token_ids_cu_num_draft_tokens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cu_num_draft_tokensIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_draft_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [draft_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_target_argmax_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [target_argmaxIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_bonus_token_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bonus_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_token_ids_is_greedy_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_all_greedy_k8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [output_token_idsIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [is_greedyIdx, inst_all_greedy_k8, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_all_greedy_k8]
   blocks := by intro s hs; simp [blockShapes] at hs
 

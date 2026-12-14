@@ -21,7 +21,7 @@ theorem safe_inner {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d
     (hacc : Device.DotLiftAcc E.P ⟨.f16, .f16, .f32, .tf32, 0⟩
       Device.relDot16 Device.absDot16)
     (htot : Device.DotTotal E.P ⟨.f16, .f16, .f32, .tf32, 0⟩)
-    {T t : Nat} (hT : T < nT d) (ht : t < steps d.K)
+    {T t : Nat} (hT : T < nT d) (ht : t < stepsK d.K)
     {offs_am : Tensor [128] I32} {offs_bn : Tensor [256] I32}
     {offs_k_for_mask : Tensor [64] I32} {ki : I32}
     (ham : ∀ i : Fin 128, (offs_am.get1 i).toInt = ((pm d T * 128 + i.val : Nat) : Int))
@@ -151,13 +151,13 @@ theorem safe_inner {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d
           -- `hc`: the accumulator element is bounded by 2^54
           have hSb : |partSum (prodV va vb d.K) t| ≤ accMag va vb d.K := partSum_le_accMag ht
           have hEm : errB rho' alpha' (partMag va vb d.K t) t ≤
-              errB rho' alpha' (accMag va vb d.K) (steps d.K) := by
+              errB rho' alpha' (accMag va vb d.K) (stepsK d.K) := by
             refine errB_mono rho'_nonneg alpha'_nonneg ?_ (accMag_nonneg va vb d.K) (Nat.le_of_lt ht)
             rw [← partMag_steps]
             exact partMag_mono (Nat.le_of_lt ht)
-          have hEtol : errB rho' alpha' (accMag va vb d.K) (steps d.K) ≤ tol va vb d.K :=
+          have hEtol : errB rho' alpha' (accMag va vb d.K) (stepsK d.K) ≤ tolQ va vb d.K :=
             errB_le_tol hd.K_le (fun k hk => (hva k hk).2) (fun k hk => (hvb k hk).2)
-          have hta : tol va vb d.K + accMag va vb d.K ≤ 2 ^ 54 :=
+          have hta : tolQ va vb d.K + accMag va vb d.K ≤ 2 ^ 54 :=
             tol_add_accMag_le hd.K_le (fun k hk => (hva k hk).2) (fun k hk => (hvb k hk).2)
           have hc : |(acc.get2 iX nX).toRat| ≤ 2 ^ 54 := by
             have h1 : |(acc.get2 iX nX).toRat| ≤
@@ -185,8 +185,8 @@ theorem safe_inner {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d
             (DType.val?_f32.mpr ⟨(FloatV.isFinite_ofPat_zero Format.binary32_regular), FloatV.toRat_ofPat_zero⟩) hvaK hvbK hcfin hroom
           -- identify the sums with the step magnitudes
           have ht64 : 64 * (t + 1) ≤ d.K := by
-            have h1 : t + 1 ≤ steps d.K := Nat.succ_le_of_lt ht
-            have h2 : steps d.K = d.K / 64 := steps_eq hd
+            have h1 : t + 1 ≤ stepsK d.K := Nat.succ_le_of_lt ht
+            have h2 : stepsK d.K = d.K / 64 := steps_eq hd
             have h3 : d.K / 64 * 64 = d.K := Nat.div_mul_cancel (K_dvd hd)
             have h4 := Nat.mul_le_mul_right 64 h1
             omega

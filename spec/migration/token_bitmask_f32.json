@@ -1,0 +1,30 @@
+{
+ "claim": "token_bitmask_f32",
+ "differences": [
+  {
+   "what": "Disjointness of logits from bitmask and indices: whole-buffer (`Disjoint logits.bytes bitmask.bytes`) became per-element on the tensors' views (`logits_bitmask_disj`, `logits_indices_disj`)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Storage sizes: `logits_len`/`bitmask_len`/`idx_len` (`rows*strides <= len`, `num_rows <= indices.len`) became the generated exact-view conditions `logits_fits`, `bitmask_fits`, `indices_fits` (every element of the [rows, strides] view lies in the storage); equal when the view is non-empty",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Auto int32 conditions `num_rows_int32`, `vocab_size_int32`, `logits_strides_int32`, `bitmask_strides_int32`, `grid_x`, `blocks` and `translated` (the translation's NUM_SMS < 2^31) added; all were already implied by or equal to old fields (`rows_lt`, `vocab_lt`, `ls_lt`, `bs_lt`, `sms_lt`, `grid_le`, Launch.valid)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post states values as existentially quantified functions with reads (`logits`, `bitmask`, `indices`) and `Ensures.masked`; the bit of token c is `(word / 2^(c%32)) % 2 = 0` on the signed int32 word (`cleared`) instead of `bits.getLsbD (c % 32)` (proved equal in the proof, `cleared_bit`); `-inf` is `= FloatV.negInf` as before",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post additionally asserts that every element of the logits view reads as a float32 in the final memory (it was already true: valid + only logits cells written)",
+   "effect": "says more"
+  },
+  {
+   "what": "The lemma `claim_satisfiable` and `mk_ok`-style families for arbitrary shapes are gone (the 13 setups are `instance`s; `inst_*_ok` prove each covered)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU test (tva-spec test): 6 of the 13 instances pass (bs1_v32000, padded_v32000, nosm_bs5_v16384, nosm_empty, indices_v32000, bs8_v262144). The larger instances (batches 64..8192) were not run: the numpy evaluator needs hours/GBs for >10^7 logits per row set. Language gaps: none."
+}

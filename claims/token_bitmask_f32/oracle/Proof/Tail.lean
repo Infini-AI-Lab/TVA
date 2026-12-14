@@ -81,11 +81,9 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   have hrB' : r < d.bitmask_rows := by rw [← hr] at hrB; exact_mod_cast hrB
   have hV := hd.vocab_lt
   have hj4096 : j * 4096 + 4096 ≤ d.vocab_size + 4095 := by unfold nb at hj; omega
-  obtain ⟨hIold, hIfr, hIval⟩ := hI
-  have hbm_agree : ∀ z ∈ d.bitmask.bytes, m z = init z :=
-    fun z hz => hIfr z (fun hz' => Set.disjoint_left.mp hd.disj_bitmask hz' hz)
-  have hbmV : d.bitmask.Valid m :=
-    Buf.valid_of_agree hpre.2.1 (fun x hx => by rw [hbm_agree x hx]; exact hpre.2.1.2.2.2 x hx)
+  obtain ⟨hIold, hIfr, hIval, hbmV, hidxV⟩ := hI
+  have hbm_agree : ∀ z ∈ d.bitmask.elems (bitmaskElems d), m z = init z :=
+    fun z hz => hIfr z (fun hz' => Set.disjoint_left.mp hd.logits_bitmask_disj hz' hz)
   simp only [tailProg]
   -- line 109: the block's token offsets
   have hoff : ∀ i : Fin 4096,
@@ -102,9 +100,8 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     fun i => IntV.I32.toInt_sadd_arange (n := 128) hq' (by omega) i
   -- lines 113-116: the load of the block's words of row `r`
   have hsB : (IntV.ofNat d.bitmask_strides : I32).toInt = (d.bitmask_strides : Int) :=
-    IntV.I32.toInt_ofNat hd.bs_lt
+    IntV.I32.toInt_ofNat hd.bitmask_strides_int32
   have hbfit := hd.bitmask_fit
-  have hblen := hd.bitmask_len
   have hrsB1 : r * d.bitmask_strides + d.bitmask_strides ≤ d.bitmask_rows * d.bitmask_strides := by
     rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hrB'
   have hrsB : r * d.bitmask_strides < 2 ^ 31 := by
@@ -132,12 +129,12 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     ring_nf
   have hinL : ∀ i, enL i = true → gL i < d.bitmask.len := by
     rintro ⟨i, ⟨⟩⟩ he
-    simp only [enL, decide_eq_true_eq] at he
-    simp only [gL]
-    omega
+    exact hd.bitmask_fits r _ hrB' (by simpa [enL] using he)
+  have himgB : Buf.img gL enL ⊆ bitmaskElems d := by
+    rintro e ⟨i, he, rfl⟩
+    exact ⟨r, j * 128 + i.1.val, hrB', by simpa [enL] using he, rfl⟩
   refine safe_load_buf d.bitmask (Buf.addrs_of_get d.bitmask hmaskL hptrL) hinL hbmV
-    (fun z hz => Or.inl (Buf.elems_sub_bytes d.bitmask
-      (by rintro e ⟨i, he, rfl⟩; exact hinL i he) hz)) fun v hv _ => ?_
+    (fun z hz => Or.inl (Buf.elems_mono d.bitmask himgB hz)) fun v hv _ => ?_
   -- line 117: the shifts, `& 1`, `== 0`
   refine safe_ashr (x := v.col 32) (n := (tl.arange 0 32 : Tensor [32] I32).row 128) ?_
     fun sh hsh => ?_
@@ -189,7 +186,8 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       ring
     have hmi : m.read .i32 (d.bitmask.ptr (gL (⟨i / 32, by omega⟩, ()) : Int)).addr =
         init.read .i32 (d.bitmask.ptr (gL (⟨i / 32, by omega⟩, ()) : Int)).addr :=
-      Mem.read_congr fun x hx => hbm_agree x (Buf.span_sub d.bitmask (hinL _ hen) hx)
+      Mem.read_congr fun x hx => hbm_agree x
+        ⟨_, ⟨r, j * 128 + i / 32, hrB', hw, rfl⟩, hx⟩
     rw [hmi, hgL] at hrd
     unfold bitOf
     rw [hrd]
@@ -198,9 +196,8 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     omega
   -- lines 120-124: the store of `-∞` to the block's cells of row `r`
   have hsL : (IntV.ofNat d.logits_strides : I32).toInt = (d.logits_strides : Int) :=
-    IntV.I32.toInt_ofNat hd.ls_lt
+    IntV.I32.toInt_ofNat hd.logits_strides_int32
   have hlfit := hd.logits_fit
-  have hllen := hd.logits_len
   have hvls := hd.vocab_ls
   have hrsL1 : r * d.logits_strides + d.logits_strides ≤ d.logits_rows * d.logits_strides := by
     rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hrL'
@@ -245,8 +242,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   have hinS : ∀ i, enS i = true → gS i < d.logits.len := by
     intro i he
     have hc := (henS i he).1
-    simp only [gS]
-    omega
+    exact hd.logits_fits r _ hrL' (by omega)
   have hinj : ∀ i i', enS i = true → enS i' = true → gS i = gS i' → i = i' := by
     rintro ⟨i, ⟨⟩⟩ ⟨i', ⟨⟩⟩ _ _ hg
     simp only [gS] at hg
@@ -266,13 +262,14 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     have : (j * 4096 + i.1.val) / 4096 = j := by omega
     rw [this]
     exact hitem
-  have himgLen : ∀ e ∈ Buf.img gS enS, e < d.logits.len := by
+  have himgL : Buf.img gS enS ⊆ logitsElems d := by
     rintro e ⟨i, he, rfl⟩
-    exact hinS i he
+    have hc := (henS i he).1
+    exact ⟨r, j * 4096 + i.1.val, hrL', by omega, rfl⟩
   refine safe_last ?_
   refine safe_store_buf d.logits (Buf.addrs_of_get d.logits hmaskS hptrS) hinS hinj hIval
     (Buf.elems_mono d.logits himg) fun m' hrd hfr hpres => safe_ret ?_
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro k' c' hM hmod hlt
     by_cases hold : itemOf d k' c' < p + t * d.NUM_SMS
     · -- an earlier trip's cell: not written here
@@ -305,8 +302,10 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       rw [h]
       exact congrArg some negInfC_eq
   · intro z hz
-    rw [hfr z (fun hz' => hz (Buf.elems_sub_bytes d.logits himgLen hz'))]
+    rw [hfr z (fun hz' => hz (Buf.elems_mono d.logits himgL hz'))]
     exact hIfr z hz
   · exact Buf.valid_of_agree hIval (fun x hx => hpres x (hIval.2.2.2 x hx))
+  · exact Buf.valid_of_agree hbmV (fun x hx => hpres x (hbmV.2.2.2 x hx))
+  · exact fun h => Buf.valid_of_agree (hidxV h) (fun x hx => hpres x ((hidxV h).2.2.2 x hx))
 
 end Claims.TokenBitmask

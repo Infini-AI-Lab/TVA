@@ -395,9 +395,9 @@ def tileSet (d : Inst) (p : Nat) : Set Nat :=
 def W (d : Inst) (_ : Mem) (i : Fin (launch d).size) : Set Int :=
   d.c.elems (tileSet d (i : Nat))
 
-/-- Program `i` leaves `OutSpec` at each element of its tile. -/
+/-- Program `i` leaves `ElemFacts` at each element of its tile. -/
 def Q (d : Inst) (init : Mem) (i : Fin (launch d).size) (m : Mem) : Prop :=
   ∀ r c, r < 128 → c < 256 → cRow d i r < d.M → cCol d i c < d.N →
-    OutSpec d init m (cRow d i r) (cCol d i c)
+    ElemFacts d init m (cRow d i r) (cCol d i c)
 
 end Claims.Matmul

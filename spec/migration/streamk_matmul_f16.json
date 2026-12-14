@@ -1,0 +1,12 @@
+{
+ "claim": "streamk_matmul_f16",
+ "differences": [
+  {"what": "assume c_zero: the old Pre said every element of c's matrix is finite with exact value 0 (a `z` with isFinite and toRat = 0, so +0 or -0); generated: `|init(c[i,j])| <= 0` with the finiteness guard, the same set of values. It needs `assume` about an `inout` tensor's initial values, which the tool's lean.py currently drops (line 1256 `names = [n for n in names if not n.endswith(\"_init\")]`); Claim.lean was generated with that one filter removed in a scratch copy of tvaspec (no other change), see the report", "effect": "same meaning, different form"},
+  {"what": "Inst.ok am_fit / ak_fit / bk_fit / bn_fit / cm_fit: ℕ truncated `(M-1)*stride < 2^31` vs integer; M, N, K >= 1 are required, so equal", "effect": "same meaning, different form"},
+  {"what": "tolerance: old `dev` is `Finset.sup'` over `range (t+1)`, generated `max(s < t+1: ...)` is `⨆ s : Fin (t+1)` (equal, the set is finite and nonempty); chunks `Finset.Ico (64t) (min (64t+64) K)` vs `sum(k < 64: if 64t+k < K ...)` (equal); mag16 vs `liftmag(f16, .)` (equal, Device.liftMag)", "effect": "same meaning, different form"},
+  {"what": "Post: the old OutSpec (finite and |c - S| <= tol, c ∃ read) in ℚ; generated Ensures: `finite(c) and |c - S| <= tol` in ℝ under the premise that row/column are finite, values a b c read from memory", "effect": "same meaning, different form"},
+  {"what": "num_programs is a `nat` param (grid size), iters_per_program and total_iters int32 params with the host's relations as requires (`total`, `cover`, `progs_lt`); `cn`, `c_rows` as requires; generated `grid_x` (num_programs < 2^31) replaces the old use of progs_lt for the grid", "effect": "same meaning, different form"},
+  {"what": "storage conditions per element; c_a/c_b disjointness per element as in the old claim", "effect": "same meaning, different form"}
+ ],
+ "notes": "GPU check: instances `small` (padded c, 7 programs splitting tiles) and `setup_512_512_512_p132` pass (tightest bound 0.0026 / 0.00099 of tolerance); the other two setups are too large for the numpy evaluation. A `gen c := zeros` hint is part of the spec."
+}

@@ -42,7 +42,7 @@ lemma maxFacts {xs : Nat → F32} {V : Nat} {mv : F32} (hrow : RowOk xs V)
     ∃ i0, i0 < V ∧ mv = xs i0 ∧ mv.isFinite = true ∧ ∀ k, k < V → (xs k).toRat ≤ mv.toRat := by
   obtain ⟨hnan, hle, hmem⟩ := hI hrow
   have hle' : ∀ k, k < V → (xs k).toRat ≤ mv.toRat := fun k hk => hle k hk (by unfold nT; omega)
-  obtain ⟨k0, hk0, hk0f⟩ := hrow.2.1
+  obtain ⟨k0, hk0, hk0f⟩ := hrow.exists_fin
   have hnot : mv ≠ FloatV.negInf := by
     intro hneg
     have h1 := hle' k0 hk0
@@ -53,7 +53,7 @@ lemma maxFacts {xs : Nat → F32} {V : Nat} {mv : F32} (hrow : RowOk xs V)
   rcases hmem with h | ⟨i0, hi0, h⟩
   · exact absurd h hnot
   · refine ⟨i0, hi0, h, ?_, hle'⟩
-    rcases hrow.1 i0 hi0 with hf | hn
+    rcases hrow.fin_or i0 hi0 with hf | hn
     · rw [h]; exact hf
     · exact absurd (h.trans hn) hnot
 
@@ -66,10 +66,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
       ((model d).body ((launch d).ctx i)) := by
   have hp : (i : Nat) < d.batch := lt_of_lt_of_eq i.isLt (launch_size d)
   set p := (i : Nat) with hpdef
-  have hp31 : p < 2 ^ 31 := lt_of_lt_of_le hp (le_of_lt hd.batch_lt)
+  have hp31 : p < 2 ^ 31 := lt_of_lt_of_le hp (le_of_lt hd.grid_x)
   have hV19 := hd.vocab_le
   have hV1 : d.vocab + 1024 ≤ 2 ^ 31 := by omega
-  obtain ⟨e, he, hTB⟩ := hd.tb
+  obtain ⟨e, he, hTB⟩ := tb_old hd
   have hTBle : d.TOPK_BLOCK_SIZE ≤ 1024 := by
     rw [hTB]; exact le_trans (Nat.pow_le_pow_right (by norm_num) he) (by norm_num)
   have hTBpos : 0 < d.TOPK_BLOCK_SIZE := by rw [hTB]; exact Nat.two_pow_pos e
@@ -81,9 +81,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   -- `logits_stride` to `int64`
   refine safe_convert (fun _ => ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩) fun st hst => ?_
   have hS : st.item.toInt = ((d.logits_stride : Nat) : Int) :=
-    (cast64 (hst ())).trans (IntV.I32.toInt_ofNat hd.stride_lt)
+    (cast64 (hst ())).trans (IntV.I32.toInt_ofNat hd.logits_stride_int32)
   dsimp only
-  rw [ptr_add64 d.logits (mul64 hreq hS hp31 hd.stride_lt)]
+  rw [ptr_add64 d.logits (mul64 hreq hS hp31 hd.logits_stride_int32)]
   have hrange := range_ok (n := d.vocab) (B := 1024) (by norm_num) hV1 (by norm_num)
   have htrips := trips_eq (n := d.vocab) (B := 1024) (by norm_num) hV1 (by norm_num)
   -- the max loop
@@ -182,30 +182,57 @@ theorem main : claim.Holds := by
     exact (out_Rd hd (hsz i) (hsz i)).symm
   · intro fin hloc hfr
     have hV19 := hd.vocab_le
-    refine ⟨fun r hr => ?_, fun z hz => hfr z fun i hzi =>
-      hz (Buf.elems_mono d.out (rowOut_sub (hsz i)) hzi)⟩
-    obtain ⟨m, hQ, hag⟩ := hloc ⟨r, lt_of_lt_of_eq hr (launch_size d).symm⟩
-    obtain ⟨mv, se, lse, hrowf, houts⟩ := hQ
-    have hread : ∀ j, j < d.topk →
-        fin.read .f32 (d.out.ptr (outIdx d r j)).addr = m.read .f32 (d.out.ptr (outIdx d r j)).addr :=
-      fun j hj => Mem.read_congr fun x hx =>
-        hag x (Or.inr (Buf.span_sub_elems d.out (S := rowOut d r) ⟨j, hj, rfl⟩ hx))
-    refine ⟨xsOf d init r, fun j => tidOf d init r j, fun k hk => read_xs hd hpre.1 hr hk,
-      fun j hj => read_tid hd hpre.2.1 hr hj, ?_, ?_⟩
-    · intro j hj
-      obtain ⟨c, hc, -⟩ := houts j hj
-      exact ⟨c, by rw [hread j hj]; exact hc⟩
-    · intro hrow
-      obtain ⟨⟨i0, hi0, hmv, hmvfin, hle⟩, hs, hlog⟩ := hrowf hrow
+    -- every row's program ends with its max, sum, `lse` and outputs, read in the final memory
+    have key : ∀ r, r < d.batch → ∃ mv se lse : F32,
+        (RowOk (xsOf d init r) d.vocab →
+          (∃ i0, i0 < d.vocab ∧ mv = xsOf d init r i0 ∧ mv.isFinite = true ∧
+            ∀ k, k < d.vocab → (xsOf d init r k).toRat ≤ mv.toRat) ∧
+          SumInv P d.vocab (xsOf d init r) mv (nT d.vocab) se ∧ P.math .log .binary32 se lse) ∧
+        ∀ j, j < d.topk → ∃ c : F32,
+          fin.read .f32 (d.out.ptr (outIdx d r j)).addr = some c ∧ OutRel d init r mv lse j c := by
+      intro r hr
+      obtain ⟨m, hQ, hag⟩ := hloc ⟨r, lt_of_lt_of_eq hr (launch_size d).symm⟩
+      obtain ⟨mv, se, lse, hrowf, houts⟩ := hQ
+      refine ⟨mv, se, lse, hrowf, fun j hj => ?_⟩
+      obtain ⟨c, hc, hoc⟩ := houts j hj
+      refine ⟨c, ?_, hoc⟩
+      have hrd : fin.read .f32 (d.out.ptr ((outIdx d r j : Nat) : Int)).addr =
+          m.read .f32 (d.out.ptr ((outIdx d r j : Nat) : Int)).addr :=
+        Mem.read_congr fun x hx =>
+          hag x (Or.inr (Buf.span_sub_elems d.out (S := rowOut d r) ⟨j, hj, rfl⟩ hx))
+      exact hrd.trans hc
+    refine ⟨fun r k => xsOf d init r k, fun r j => tidOf d init r j,
+      fun r j => (fin.read .f32 (d.out.ptr (outIdx d r j)).addr).getD default,
+      fun i0 i1 h0 h1 => read_xs hd hpre.1 h0 h1, fun i0 i1 h0 h1 => read_tid hd hpre.2.1 h0 h1,
+      ?_, ⟨?_⟩, fun z hz => hfr z fun i hzi =>
+        hz (Buf.elems_mono d.out (rowOut_sub (hsz i)) hzi)⟩
+    · intro i0 i1 h0 h1
+      obtain ⟨mv, se, lse, -, hj⟩ := key i0 h0
+      obtain ⟨c, hc, -⟩ := hj i1 h1
+      simp only [hc, Option.getD_some]
+    · intro r hr hrow
+      have hrow' : RowOk (xsOf d init r) d.vocab := hrow
+      obtain ⟨mv, se, lse, hrowf, houts⟩ := key r hr
+      obtain ⟨⟨i0, hi0, hmv, hmvfin, hle⟩, hs, hlog⟩ := hrowf hrow'
       obtain ⟨-, sh, hsh, hall⟩ := row_num hP.expF32 hP.expF32NegInf hP.logF32 hV19
-        (T := nT d.vocab) (by unfold nT; omega) (by unfold nT; omega) hrow hi0 hmv hmvfin hle hs
+        (T := nT d.vocab) (by unfold nT; omega) (by unfold nT; omega) hrow' hi0 hmv hmvfin hle hs
         hlog
       refine ⟨sh, hsh, fun j hj => ?_⟩
       obtain ⟨c, hc, dd, hdd, hoc⟩ := houts j hj
       have hid : (tidOf d init r j).toInt.toNat < d.vocab := by
-        have h := hpre.2.2.2 r j hr hj _ (read_tid hd hpre.2.1 hr hj)
+        have h := pre_ids hpre r j hr hj _ (read_tid hd hpre.2.1 hr hj)
         omega
       obtain ⟨h1, h2⟩ := hall _ hid dd c hdd hoc
-      exact ⟨c, by rw [hread j hj]; exact hc, h1, h2⟩
+      have hoc' : (fin.read .f32 (d.out.ptr (outIdx d r j)).addr).getD default = c := by
+        rw [hc]; rfl
+      show (xsOf d init r (tidOf d init r j).toInt.toNat = FloatV.negInf →
+          (fin.read .f32 (d.out.ptr (outIdx d r j)).addr).getD default = FloatV.negInf) ∧ _
+      refine ⟨fun h => by rw [hoc']; exact h1 h, fun hne => ?_⟩
+      obtain ⟨hf, hb⟩ := h2 hne
+      have hxf : (xsOf d init r (tidOf d init r j).toInt.toNat).isFinite = true :=
+        (hrow'.fin_or _ hid).resolve_right hne
+      rw [hoc']
+      refine ⟨hf, hf, ⟨hxf, fun k hk hk' => (hrow'.fin_or k hk).resolve_right hk'⟩, ?_⟩
+      exact hb
 
 end Claims.TopkLogSoftmax

@@ -1,0 +1,105 @@
+{
+ "claim": "streamk_matmul_f16",
+ "source": "source/streamk_matmul.py",
+ "namespace": "Claims.StreamKMatmul",
+ "kernels": [
+  {
+   "py": "streamk_matmul_kernel",
+   "hand": "streamk_matmul_kernel",
+   "binders": "(a_ptr : Ptr .f16) (b_ptr : Ptr .f16) (c_ptr : Ptr .f32) (M : I32) (N : I32) (K : I32) (stride_am : I32) (stride_ak : I32) (stride_bk : I32) (stride_bn : I32) (stride_cm : I32) (stride_cn : I32) (iters_per_program : I32) (total_iters : I32)",
+   "specs": [
+    {
+     "def": "streamk_matmul_kernel",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr f16"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr f16"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "i32"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "i32"
+      ],
+      [
+       "iters_per_program",
+       "iters_per_program",
+       "i32"
+      ],
+      [
+       "total_iters",
+       "total_iters",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 128"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 64"
+      ]
+     ],
+     "hand_call": "Claims.StreamKMatmul.streamk_matmul_kernel a_ptr b_ptr c_ptr M N K stride_am stride_ak stride_bk stride_bn stride_cm stride_cn iters_per_program total_iters"
+    }
+   ]
+  }
+ ]
+}

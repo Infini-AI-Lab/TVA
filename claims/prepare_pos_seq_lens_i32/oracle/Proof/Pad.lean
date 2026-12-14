@@ -57,7 +57,7 @@ theorem safe_padTrip {d : Inst} (hd : d.ok) (E : Env) (t : Nat)
   have hin : ∀ l, en l = true → g l < d.seq_lens.len := by
     intro l hl
     simp only [en, decide_eq_true_eq] at hl
-    have := hd.sl_M
+    have := sl_M hd
     show r0 + l.1.val < _
     omega
   have himg : Buf.img g en = padTrip d t := by
@@ -104,7 +104,7 @@ theorem safe_pad {d : Inst} (hd : d.ok) (E : Env) (m : Mem) (hV : d.seq_lens.Val
     (lo : I32) (hlo : lo.toInt = (d.N : Int)) :
     Safe E ∅ (d.seq_lens.elems (padElems d)) (fun _ m' => QPad d m') m (padProg d lo) := by
   have hM := hd.M_le
-  have hN := hd.grid_lt
+  have hN := hd.grid_x
   have hMv : (IntV.ofNat d.M : I32).toInt = (d.M : Int) := IntV.I32.toInt_ofNat (by omega)
   have hrange : tl.RangeOk lo (IntV.ofNat d.M : I32) (IntV.ofNat 1024 : I32) := by
     refine ⟨?_, ?_, ?_, ?_⟩

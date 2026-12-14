@@ -129,7 +129,7 @@ theorem blockrow_mul_head_lt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l
     (hl : l < d.BLOCK_M) : (pm d i * d.BLOCK_M + l) * d.HEAD_DIM < 2 ^ 31 := by
   have h1 := pm_block_lt d hd i l hl
   have h2 : pm d i * d.BLOCK_M + l ≤ d.N_CTX - 1 := by omega
-  have h3 := hd.row_fit
+  have h3 := row_fit' hd
   have hle : (pm d i * d.BLOCK_M + l) * d.HEAD_DIM ≤ (d.N_CTX - 1) * d.HEAD_DIM :=
     Nat.mul_le_mul_right _ h2
   omega
@@ -146,7 +146,7 @@ theorem hz_head_lt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
   have h2 : (d.Z * d.H - 1) * d.HEAD_DIM ≤ (d.Z * d.H - 1) * d.HEAD_DIM * d.N_CTX := by
     calc (d.Z * d.H - 1) * d.HEAD_DIM = (d.Z * d.H - 1) * d.HEAD_DIM * 1 := by ring
       _ ≤ (d.Z * d.H - 1) * d.HEAD_DIM * d.N_CTX := Nat.mul_le_mul_left _ hN
-  have h3 := hd.head_fit
+  have h3 := head_fit' hd
   omega
 
 /-- `off_hz · HEAD_DIM · N_CTX` does not wrap. -/
@@ -160,7 +160,7 @@ theorem hz_head_ctx_lt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
         = (bh d i * d.HEAD_DIM) * d.N_CTX := by ring
       _ ≤ ((d.Z * d.H - 1) * d.HEAD_DIM) * d.N_CTX :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hbh)
-  have h3 := hd.head_fit
+  have h3 := head_fit' hd
   omega
 
 /-- `off_hz · N_CTX` does not wrap. -/

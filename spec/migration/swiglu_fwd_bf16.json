@@ -1,0 +1,46 @@
+{
+ "claim": "swiglu_fwd_bf16",
+ "differences": [
+  {
+   "what": "the strides: the old Inst had Nat fields sx, sy (the host's `argOf` picks int32 or int64 by value); the spec keeps sx, sy : nat as the tensors' strides and adds sx_arg, sy_arg : pyint (Triton's value-width integer argument) with `require sx_arg == sx` (sy likewise); so the covered (sx, sy) are the same and the model receives the same Sum I32 I64 argument",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "T is a pyint field with `require T == N * D` (old: derived `N * D` through `argOf`, I32 below 2^31, else I64)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "stride_z_row: the model gets `IntV.ofNat D : I32` at the single int32 signature (old: `argOf D`, always the int32 case since the old claim requires D < 2^31); the corpus's 16 signatures become 8",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "sx_pyint / sy_pyint / T_pyint auto conditions (-2^63 <= v < 2^63) replace the old sx_lt, sy_lt (< 2^63); with the equalities they give the same bounds",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "fits are per element (x_fits, y_fits, z_fits) instead of the old per-row `r*s + D <= len` and `N*D <= len`; same under D >= 1",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "blocks (power of two per dimension, at most 2^20 elements) replaces b_pow2 and b_le",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Ensures.out is guarded by finite(x) in the two branches (`x finite and x <= -89 -> ...`), where the old ZOk used a.toReal directly; Assumes states finite(x), finite(y) for every element, so the premises are the old ones",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the added auto condition `translated` (1 <= B, B < 2^63, D < 2^63) is implied by the old conditions (B a power of two at most 2^20, D < 2^31)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Pre: values are existential value functions pinned by reads of init at every element of the views; |zref| <= 2^127 carries zref_ok (the finiteness of x, y), already stated",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "instances: each storage is exactly its view at its own address; the old `setup_test_chunk_4_1024_688` had x and y as the two halves of one overlapping storage (row stride 2D), now two separate storages with row stride 2D (the claim covers overlapping x and y: nothing in Inst.ok relates them)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Needed the (in progress) `pyint` param type. A first attempt with `param sx : pyint` and strides `[nat(sx), 1]` generated instance proofs that did not build (`Int.toNat 1` left by omega in the `x_fits` tactic): a gap in the tool, avoided by keeping sx, sy as nat and adding the pyint arguments. The old Pre/Post reals (zRef, zTol) are now the spec's defs zref/ztol (real, same formulas)."
+}

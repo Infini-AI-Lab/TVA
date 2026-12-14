@@ -1,0 +1,422 @@
+{
+ "claim": "swiglu_fwd_bf16",
+ "source": "source/swiglu.py",
+ "namespace": "Claims.SwigluFwd",
+ "kernels": [
+  {
+   "py": "swiglu_fwd_kernel",
+   "hand": "swiglu_fwd_kernel",
+   "binders": "(x : Ptr .bf16) (y : Ptr .bf16) (z : Ptr .bf16) (stride_x_row : Sum I32 I64) (stride_y_row : Sum I32 I64) (stride_z_row : I32) (T : Sum I32 I64) (D : Nat) (B : Nat)",
+   "specs": [
+    {
+     "def": "swiglu_fwd_kernel_i32_i32_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inl stride_x_row) (.inl stride_y_row) stride_z_row (.inl T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i32_i32_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inl stride_x_row) (.inl stride_y_row) stride_z_row (.inr T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i32_i64_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inl stride_x_row) (.inr stride_y_row) stride_z_row (.inl T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i32_i64_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inl stride_x_row) (.inr stride_y_row) stride_z_row (.inr T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i64_i32_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inr stride_x_row) (.inl stride_y_row) stride_z_row (.inl T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i64_i32_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inr stride_x_row) (.inl stride_y_row) stride_z_row (.inr T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i64_i64_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inr stride_x_row) (.inr stride_y_row) stride_z_row (.inl T) D B"
+    },
+    {
+     "def": "swiglu_fwd_kernel_i64_i64_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "z",
+       "z",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "stride_z_row",
+       "stride_z_row",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SwigluFwd.swiglu_fwd_kernel x y z (.inr stride_x_row) (.inr stride_y_row) stride_z_row (.inr T) D B"
+    }
+   ]
+  }
+ ]
+}

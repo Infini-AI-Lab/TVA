@@ -78,27 +78,27 @@ def cGs (d : Inst) (T : Nat) : Idx [128, 256] → Nat :=
 /-! ### Bounds on the integer offsets -/
 
 /-- A row of `a` times its stride fits in `int32`. -/
-theorem a_mul_lt {d : Inst} (hd : d.ok) {a : Nat} (ha : a ≤ d.M - 1) :
+theorem a_mul_lt {d : Inst} (hd : d.ok) (hM : 0 < d.M) {a : Nat} (ha : a ≤ d.M - 1) :
     a * d.stride_am < 2 ^ 31 := by
   have h1 : a * d.stride_am ≤ (d.M - 1) * d.stride_am := Nat.mul_le_mul_right _ ha
   have h2 : (d.M - 1) * d.stride_am ≤ (d.M - 1) * d.stride_am + (d.K - 1) * d.stride_ak := by
     omega
-  exact Nat.lt_of_le_of_lt (Nat.le_trans h1 h2) hd.a_fit
+  exact Nat.lt_of_le_of_lt (Nat.le_trans h1 h2) (hd.a_fit' hM)
 
 /-- A column of `a` times its stride fits in `int32`. -/
-theorem ak_mul_lt {d : Inst} (hd : d.ok) {a : Nat} (ha : a ≤ d.K - 1) :
+theorem ak_mul_lt {d : Inst} (hd : d.ok) (hM : 0 < d.M) {a : Nat} (ha : a ≤ d.K - 1) :
     a * d.stride_ak < 2 ^ 31 := by
   have h1 : a * d.stride_ak ≤ (d.K - 1) * d.stride_ak := Nat.mul_le_mul_right _ ha
   have h2 : (d.K - 1) * d.stride_ak ≤ (d.M - 1) * d.stride_am + (d.K - 1) * d.stride_ak := by
     omega
-  exact Nat.lt_of_le_of_lt (h1.trans h2) hd.a_fit
+  exact Nat.lt_of_le_of_lt (h1.trans h2) (hd.a_fit' hM)
 
 /-- The offset of an element of `a` fits in `int32`. -/
-theorem a_sum_lt {d : Inst} (hd : d.ok) {a b : Nat} (ha : a ≤ d.M - 1) (hb : b ≤ d.K - 1) :
+theorem a_sum_lt {d : Inst} (hd : d.ok) (hM : 0 < d.M) {a b : Nat} (ha : a ≤ d.M - 1) (hb : b ≤ d.K - 1) :
     a * d.stride_am + b * d.stride_ak < 2 ^ 31 := by
   have h1 : a * d.stride_am ≤ (d.M - 1) * d.stride_am := Nat.mul_le_mul_right _ ha
   have h2 : b * d.stride_ak ≤ (d.K - 1) * d.stride_ak := Nat.mul_le_mul_right _ hb
-  exact Nat.lt_of_le_of_lt (Nat.add_le_add h1 h2) hd.a_fit
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add h1 h2) (hd.a_fit' hM)
 
 /-- A row of `b` times its stride fits in `int32`. -/
 theorem bk_mul_lt {d : Inst} (hd : d.ok) {a : Nat} (ha : a ≤ d.K - 1) :
@@ -106,7 +106,7 @@ theorem bk_mul_lt {d : Inst} (hd : d.ok) {a : Nat} (ha : a ≤ d.K - 1) :
   have h1 : a * d.stride_bk ≤ (d.K - 1) * d.stride_bk := Nat.mul_le_mul_right _ ha
   have h2 : (d.K - 1) * d.stride_bk ≤ (d.K - 1) * d.stride_bk + (d.N - 1) * d.stride_bn := by
     omega
-  exact Nat.lt_of_le_of_lt (h1.trans h2) hd.b_fit
+  exact Nat.lt_of_le_of_lt (h1.trans h2) hd.b_fit'
 
 /-- A column of `b` times its stride fits in `int32`. -/
 theorem bn_mul_lt {d : Inst} (hd : d.ok) {b : Nat} (hb : b ≤ d.N - 1) :
@@ -114,26 +114,26 @@ theorem bn_mul_lt {d : Inst} (hd : d.ok) {b : Nat} (hb : b ≤ d.N - 1) :
   have h1 : b * d.stride_bn ≤ (d.N - 1) * d.stride_bn := Nat.mul_le_mul_right _ hb
   have h2 : (d.N - 1) * d.stride_bn ≤ (d.K - 1) * d.stride_bk + (d.N - 1) * d.stride_bn := by
     omega
-  exact Nat.lt_of_le_of_lt (h1.trans h2) hd.b_fit
+  exact Nat.lt_of_le_of_lt (h1.trans h2) hd.b_fit'
 
 /-- The offset of an element of `b` fits in `int32`. -/
 theorem b_sum_lt {d : Inst} (hd : d.ok) {a b : Nat} (ha : a ≤ d.K - 1) (hb : b ≤ d.N - 1) :
     a * d.stride_bk + b * d.stride_bn < 2 ^ 31 := by
   have h1 : a * d.stride_bk ≤ (d.K - 1) * d.stride_bk := Nat.mul_le_mul_right _ ha
   have h2 : b * d.stride_bn ≤ (d.N - 1) * d.stride_bn := Nat.mul_le_mul_right _ hb
-  exact Nat.lt_of_le_of_lt (Nat.add_le_add h1 h2) hd.b_fit
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add h1 h2) hd.b_fit'
 
 /-- A row of `c` times its stride fits in `int32`. -/
 theorem cm_mul_lt {d : Inst} (hd : d.ok) {a : Nat} (ha : a ≤ d.M - 1) :
     a * d.stride_cm < 2 ^ 31 := by
   have h1 : a * d.stride_cm ≤ (d.M - 1) * d.stride_cm := Nat.mul_le_mul_right _ ha
-  exact Nat.lt_of_le_of_lt h1 hd.cm_fit
+  exact Nat.lt_of_le_of_lt h1 hd.cm_fit'
 
 /-- A column of `c` times its stride fits in `int32`. -/
 theorem cn_mul_lt {d : Inst} (hd : d.ok) {a : Nat} (ha : a ≤ d.N - 1) :
     a * d.stride_cn < 2 ^ 31 := by
   have h1 : a * d.stride_cn ≤ (d.N - 1) * d.stride_cn := Nat.mul_le_mul_right _ ha
-  exact Nat.lt_of_le_of_lt h1 hd.cn_fit
+  exact Nat.lt_of_le_of_lt h1 hd.cn_fit'
 
 /-! ### The tile geometry: the indices are in range -/
 
@@ -156,59 +156,59 @@ theorem pn_mul_bound {d : Inst} (hd : d.ok) {T : Nat} (hT : T < nT d) {j : Nat} 
   omega
 
 /-- Column `j` of loop step `t` is below `K`. -/
-theorem kk_bound {d : Inst} (hd : d.ok) {t : Nat} (ht : t < steps d.K) {j : Nat} (hj : j < 64) :
+theorem kk_bound {d : Inst} (hd : d.ok) {t : Nat} (ht : t < stepsK d.K) {j : Nat} (hj : j < 64) :
     t * 64 + j < d.K := by
-  have h1 : steps d.K = d.K / 64 := steps_eq hd
+  have h1 : stepsK d.K = d.K / 64 := steps_eq hd
   have h2 : d.K / 64 * 64 = d.K := Nat.div_mul_cancel (K_dvd hd)
   omega
 
 /-- The first column of a loop step is below `K`. -/
-theorem kk_mul_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < steps d.K) : t * 64 < d.K := by
-  have h1 : steps d.K = d.K / 64 := steps_eq hd
+theorem kk_mul_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < stepsK d.K) : t * 64 < d.K := by
+  have h1 : stepsK d.K = d.K / 64 := steps_eq hd
   have h2 : d.K / 64 * 64 ≤ d.K := Nat.div_mul_le_self _ _
-  have h3 : t * 64 < steps d.K * 64 := by
+  have h3 : t * 64 < stepsK d.K * 64 := by
     rw [Nat.mul_lt_mul_right (by norm_num)]
     exact ht
-  calc t * 64 < steps d.K * 64 := h3
+  calc t * 64 < stepsK d.K * 64 := h3
     _ = d.K / 64 * 64 := by rw [h1]
     _ ≤ d.K := h2
 
 /-- A loaded element of `a` is in the footprint `aIdx`. -/
-theorem aG_mem {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
-    (hi : i < 128) (hj : j < 64) : aG d T kk i j ∈ aIdx d := by
+theorem aG_mem {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
+    (hi : i < 128) (hj : j < 64) : aG d T kk i j ∈ aElems d := by
   exact ⟨pm d T * 128 + i, kk * 64 + j, pm_mul_bound hd hT hi, kk_bound hd hkk hj, rfl⟩
 
 /-- A loaded element of `b` is in the footprint `bIdx`. -/
-theorem bG_mem {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
-    (hi : i < 64) (hj : j < 256) : bG d T kk i j ∈ bIdx d := by
+theorem bG_mem {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
+    (hi : i < 64) (hj : j < 256) : bG d T kk i j ∈ bElems d := by
   exact ⟨kk * 64 + i, pn d T * 256 + j, kk_bound hd hkk hi, pn_mul_bound hd hT hj, rfl⟩
 
 /-- A stored element of `c` is in the tile. -/
 theorem cG_mem {d : Inst} (hd : d.ok) {T i j : Nat} (hT : T < nT d) (hi : i < 128)
-    (hj : j < 256) : cG d T i j ∈ cIdx d := by
+    (hj : j < 256) : cG d T i j ∈ cElems d := by
   exact ⟨pm d T * 128 + i, pn d T * 256 + j, pm_mul_bound hd hT hi, pn_mul_bound hd hT hj, rfl⟩
 
 /-- The index of a loaded element of `a` fits in `int32`. -/
-theorem aG_lt {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
+theorem aG_lt {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
     (hi : i < 128) (hj : j < 64) : aG d T kk i j < 2 ^ 31 := by
   have hx : pm d T * 128 + i ≤ d.M - 1 := by have := pm_mul_bound hd hT hi; omega
   have hy : kk * 64 + j ≤ d.K - 1 := by have := kk_bound hd hkk hj; omega
-  exact a_sum_lt hd hx hy
+  exact a_sum_lt hd (by have := pm_mul_bound hd hT hi; omega) hx hy
 
 /-- A loaded element of `b` is a valid position of `b`. -/
-theorem bG_lt {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
+theorem bG_lt {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
     (hi : i < 64) (hj : j < 256) : bG d T kk i j < 2 ^ 31 := by
   have hx : kk * 64 + i ≤ d.K - 1 := by have := kk_bound hd hkk hi; omega
   have hy : pn d T * 256 + j ≤ d.N - 1 := by have := pn_mul_bound hd hT hj; omega
   exact b_sum_lt hd hx hy
 
 /-- A loaded element of `a` is inside the buffer. -/
-theorem aG_len {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
+theorem aG_len {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
     (hi : i < 128) (hj : j < 64) : aG d T kk i j < d.a.len :=
   hd.a_len _ _ (pm_mul_bound hd hT hi) (kk_bound hd hkk hj)
 
 /-- A loaded element of `b` is inside the buffer. -/
-theorem bG_len {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
+theorem bG_len {d : Inst} (hd : d.ok) {T kk i j : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
     (hi : i < 64) (hj : j < 256) : bG d T kk i j < d.b.len :=
   hd.b_len _ _ (kk_bound hd hkk hi) (pn_mul_bound hd hT hj)
 
@@ -218,8 +218,8 @@ theorem cG_len {d : Inst} (hd : d.ok) {T i j : Nat} (hT : T < nT d) (hi : i < 12
   hd.c_len _ _ (pm_mul_bound hd hT hi) (pn_mul_bound hd hT hj)
 
 /-- The lanes of an `a` load lie in `aIdx`. -/
-theorem aGs_mem {d : Inst} (hd : d.ok) {T kk : Nat} (hT : T < nT d) (hkk : kk < steps d.K) :
-    Buf.img (aGs d T kk) (fun _ => true) ⊆ aIdx d := by
+theorem aGs_mem {d : Inst} (hd : d.ok) {T kk : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K) :
+    Buf.img (aGs d T kk) (fun _ => true) ⊆ aElems d := by
   intro x hx
   simp only [Buf.img, Set.mem_ofPred_eq] at hx
   obtain ⟨i, -, hix⟩ := hx
@@ -227,8 +227,8 @@ theorem aGs_mem {d : Inst} (hd : d.ok) {T kk : Nat} (hT : T < nT d) (hkk : kk < 
   exact aG_mem hd hT hkk i.1.isLt i.2.1.isLt
 
 /-- The lanes of a `b` load lie in `bIdx`. -/
-theorem bGs_mem {d : Inst} (hd : d.ok) {T kk : Nat} (hT : T < nT d) (hkk : kk < steps d.K) :
-    Buf.img (bGs d T kk) (fun _ => true) ⊆ bIdx d := by
+theorem bGs_mem {d : Inst} (hd : d.ok) {T kk : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K) :
+    Buf.img (bGs d T kk) (fun _ => true) ⊆ bElems d := by
   intro x hx
   simp only [Buf.img, Set.mem_ofPred_eq] at hx
   obtain ⟨i, -, hix⟩ := hx
@@ -273,13 +273,14 @@ theorem cGs_inj {d : Inst} (hd : d.ok) {T : Nat} (hT : T < nT d) :
 
 /-- Lane `(i, k)` of the model's `a` pointers is the element `aGs` of `a`. -/
 theorem aptrs_lane {d : Inst} (hd : d.ok) {offs_am : Tensor [128] I32} {offs_k : Tensor [64] I32}
-    {T kk : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
+    {T kk : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
     (ham : ∀ i : Fin 128, (offs_am.get1 i).toInt = ((pm d T * 128 + i.val : Nat) : Int))
     (hok : ∀ j : Fin 64, (offs_k.get1 j).toInt = ((kk * 64 + j.val : Nat) : Int))
     (x : Idx [128, 64]) :
     ((d.a.ptr 0 + (offs_am.col 64 * (IntV.ofNat d.stride_am : I32) +
         offs_k.row 128 * (IntV.ofNat d.stride_ak : I32))).get x).addr =
       (d.a.ptr (aG d T kk x.1.val x.2.1.val)).addr := by
+  have hM : 0 < d.M := by have := pm_mul_bound hd hT x.1.isLt; omega
   have hx1 : pm d T * 128 + x.1.val ≤ d.M - 1 := by
     have := pm_mul_bound hd hT x.1.isLt; omega
   have hx2 : kk * 64 + x.2.1.val ≤ d.K - 1 := by
@@ -288,14 +289,14 @@ theorem aptrs_lane {d : Inst} (hd : d.ok) {offs_am : Tensor [128] I32} {offs_k :
       = (((pm d T * 128 + x.1.val) * d.stride_am : Nat) : Int) := by
     show ((offs_am.get1 x.1) * (IntV.ofNat d.stride_am : I32)).toInt = _
     exact IntV.I32.mul_nat (ham x.1) (IntV.I32.toInt_ofNat (by have := hd.am; omega))
-      (a_mul_lt hd hx1)
+      (a_mul_lt hd hM hx1)
   have hQ : ((offs_k.row 128 * (IntV.ofNat d.stride_ak : I32)).get x).toInt
       = (((kk * 64 + x.2.1.val) * d.stride_ak : Nat) : Int) := by
     show ((offs_k.get1 x.2.1) * (IntV.ofNat d.stride_ak : I32)).toInt = _
     exact IntV.I32.mul_nat (hok x.2.1) (IntV.I32.toInt_ofNat (by have := hd.ak; omega))
-      (ak_mul_lt hd hx2)
+      (ak_mul_lt hd hM hx2)
   have hs : ((pm d T * 128 + x.1.val) * d.stride_am
-      + (kk * 64 + x.2.1.val) * d.stride_ak) < 2 ^ 31 := a_sum_lt hd hx1 hx2
+      + (kk * 64 + x.2.1.val) * d.stride_ak) < 2 ^ 31 := a_sum_lt hd hM hx1 hx2
   have hSum : ((offs_am.col 64 * (IntV.ofNat d.stride_am : I32) +
       offs_k.row 128 * (IntV.ofNat d.stride_ak : I32)).get x).toInt
       = (aG d T kk x.1.val x.2.1.val : Int) := by
@@ -322,7 +323,7 @@ theorem aptrs_lane {d : Inst} (hd : d.ok) {offs_am : Tensor [128] I32} {offs_k :
 
 /-- Lane `(k, j)` of the model's `b` pointers is the element `bGs` of `b`. -/
 theorem bptrs_lane {d : Inst} (hd : d.ok) {offs_bn : Tensor [256] I32} {offs_k : Tensor [64] I32}
-    {T kk : Nat} (hT : T < nT d) (hkk : kk < steps d.K)
+    {T kk : Nat} (hT : T < nT d) (hkk : kk < stepsK d.K)
     (hbn : ∀ j : Fin 256, (offs_bn.get1 j).toInt = ((pn d T * 256 + j.val : Nat) : Int))
     (hok : ∀ i : Fin 64, (offs_k.get1 i).toInt = ((kk * 64 + i.val : Nat) : Int))
     (x : Idx [64, 256]) :
@@ -415,7 +416,7 @@ theorem cptrs_lane {d : Inst} (hd : d.ok) {offs_cm : Tensor [128] I32}
 /-- Lane `(i, k)` of the `a` mask holds when the column is below `K`. -/
 theorem amask_get {d : Inst} (hd : d.ok) {offs_k_for_mask : Tensor [64] I32}
     (hkm : ∀ j : Fin 64, (offs_k_for_mask.get1 j).toInt = (j.val : Int))
-    {ki : I32} {kk : Nat} (hki : ki.toInt = (kk : Int)) (hkk : kk < steps d.K)
+    {ki : I32} {kk : Nat} (hki : ki.toInt = (kk : Int)) (hkk : kk < stepsK d.K)
     (x : Idx [128, 64]) :
     ((offs_k_for_mask.row 128).ltS ((IntV.ofNat d.K : I32) - ki * (IntV.ofNat 64 : I32))).get x
       = true := by
@@ -441,7 +442,7 @@ theorem amask_get {d : Inst} (hd : d.ok) {offs_k_for_mask : Tensor [64] I32}
 /-- Lane `(k, j)` of the `b` mask holds when the row is below `K`. -/
 theorem bmask_get {d : Inst} (hd : d.ok) {offs_k_for_mask : Tensor [64] I32}
     (hkm : ∀ j : Fin 64, (offs_k_for_mask.get1 j).toInt = (j.val : Int))
-    {ki : I32} {kk : Nat} (hki : ki.toInt = (kk : Int)) (hkk : kk < steps d.K)
+    {ki : I32} {kk : Nat} (hki : ki.toInt = (kk : Int)) (hkk : kk < stepsK d.K)
     (x : Idx [64, 256]) :
     ((offs_k_for_mask.col 256).ltS ((IntV.ofNat d.K : I32) - ki * (IntV.ofNat 64 : I32))).get x
       = true := by
@@ -520,7 +521,7 @@ theorem firstsArange {n C B : Nat} {x : Tensor [n] I32} (hCn : n ≤ C)
 
 /-- The lane values of the inner loop's `ki * 64 + tl.arange 0 64`. -/
 theorem offsk_get1 {d : Inst} (hd : d.ok) {ki : I32} {t : Nat}
-    (hki : ki.toInt = (t : Int)) (ht : t < steps d.K) (j : Fin 64) :
+    (hki : ki.toInt = (t : Int)) (ht : t < stepsK d.K) (j : Fin 64) :
     ((ki * (IntV.ofNat 64 : I32) + tl.arange 0 64).get1 j).toInt = ((t * 64 + j.val : Nat) : Int) := by
   have hstep : t * 64 < d.K := kk_mul_lt hd ht
   have hmul : (ki * (IntV.ofNat 64 : I32)).toInt = ((t * 64 : Nat) : Int) :=

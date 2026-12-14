@@ -31,7 +31,7 @@ theorem safe_step {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m)
   obtain ⟨a, b⟩ := st
   obtain ⟨-, l, r, h1, h2, hlr, hrn, hl, hr⟩ := hI
   simp only at h1 h2 hlt
-  have hn := hd.n_lt
+  have hn := hd.n_int32
   have hlr' : l < r := by omega
   simp only [searchStep]
   have hsub : (b - a).toInt = ((r - l : Nat) : Int) := IntV.I32.sub_nat h2 h1 hlr (by omega)
@@ -45,7 +45,7 @@ theorem safe_step {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m)
   have hmr : mid < r := by omega
   have hptr : d.sorted.ptr 0 + (a + q.item) = d.sorted.ptr (mid : Int) := by
     rw [Ptr.add_int, Buf.ptr_offset, hmid, zero_add]
-  obtain ⟨v, hv⟩ := Buf.read_some d.sorted hpre.1 (i := mid) (by have := hd.sorted_len; omega)
+  obtain ⟨v, hv⟩ := Buf.read_some d.sorted (pf hpre).1 (i := mid) (by have := sorted_len hd; omega)
   refine safe_load1 (v0 := v) (by rw [hptr]; exact hv) ?_ ?_
   · rw [hptr]
     exact (d.sorted.span_sub_elems (show mid ∈ {j | j < d.n} by simp only [Set.mem_ofPred_eq]; omega)).trans hR
@@ -57,7 +57,7 @@ theorem safe_step {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m)
     · exact IntV.I32.add_nat hmid (by simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num))
         (by omega)
     · intro j hj
-      exact hpre.2.2.2.1 j mid (by omega) (by omega) (by rw [hsv]; exact hneg)
+      exact (pf hpre).2.2.2.1 j mid (by omega) (by omega) (by rw [hsv]; exact hneg)
     · have e : (a + q.item + IntV.ofInt 1 : I32).toInt = ((mid + 1 : Nat) : Int) :=
         IntV.I32.add_nat hmid (by simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num))
           (by omega)
@@ -66,7 +66,7 @@ theorem safe_step {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m)
   · rw [ite_eq_right (by simpa using hneg)]
     refine safe_ret ⟨⟨rfl, l, mid, h1, hmid, by omega, by omega, hl, ?_⟩, ?_⟩
     · intro j hj hjn hs
-      exact hneg (hsv ▸ hpre.2.2.2.1 mid j hj hjn hs)
+      exact hneg (hsv ▸ (pf hpre).2.2.2.1 mid j hj hjn hs)
     · simp only [μ, hmid, h2, h1]
       omega
 
@@ -76,7 +76,7 @@ theorem safe_searchIte {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m) (hn0 : 
     (hR : d.sorted.elems {j | j < d.n} ⊆ R) (s0 : I32) (hs0 : sid d m 0 = s0.toInt) :
     Safe E R ∅ (fun f m' => m' = m ∧ Found d m f) m
       (searchIte (d.sorted.ptr 0) (IntV.ofNat d.n) s0) := by
-  have hn := hd.n_lt
+  have hn := hd.n_int32
   unfold searchIte
   rw [IntV.lt_eq, IntV.toInt_ofInt_zero]
   by_cases h0 : s0.toInt < 0
@@ -106,6 +106,6 @@ theorem safe_searchIte {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m) (hn0 : 
     exact safe_ret hq
   · rw [ite_eq_right (by simpa using h0)]
     refine safe_ret ⟨rfl, 0, IntV.toInt_ofInt_zero, by omega, fun j hj => ⟨fun hs => ?_, fun h => by omega⟩⟩
-    exact (h0 (hs0 ▸ hpre.2.2.2.1 0 j (by omega) hj hs)).elim
+    exact (h0 (hs0 ▸ (pf hpre).2.2.2.1 0 j (by omega) hj hs)).elim
 
 end Claims.EpSrc2Dst

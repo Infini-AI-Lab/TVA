@@ -1,0 +1,3 @@
+{"claim": "vec_add_f32", "differences": [
+ {"what": "conditions restated by the spec language (per-element disjointness of the views, `x_fits` instead of `n ≤ x.len`, the generated `translated`/`grid_x`/`blocks` conditions)", "effect": "same meaning, different form"}],
+ "notes": "Proved equivalent to the old claim in Lean (spec/examples/vec_add_f32/EquivProof.lean, claim_iff)."}

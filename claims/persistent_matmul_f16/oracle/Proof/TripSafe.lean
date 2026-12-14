@@ -43,11 +43,11 @@ theorem safe_compute_pid_pair {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {
 
 /-- **One trip of the outer loop.** The trip computes the tile `T = i + t * NUM_SMS` and stores
 it; `CellInv` is carried by the inner loop (`hinner`), the store keeps the memory invariant and
-adds the tile's `OutSpec` to `Done`. -/
+adds the tile's `ElemFacts` to `Done`. -/
 theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d init)
     (hinner : ∀ {T t : Nat} {offs_am : Tensor [128] I32} {offs_bn : Tensor [256] I32}
       {offs_k_for_mask : Tensor [64] I32} {ki : I32} {acc : Tensor [128, 256] F32} {m₁ : Mem},
-      T < nT d → t < steps d.K → MemInv d init m₁ →
+      T < nT d → t < stepsK d.K → MemInv d init m₁ →
       (∀ i : Fin 128, (offs_am.get1 i).toInt = ((pm d T * 128 + i.val : Nat) : Int)) →
       (∀ j : Fin 256, (offs_bn.get1 j).toInt = ((pn d T * 256 + j.val : Nat) : Int)) →
       (∀ j : Fin 64, (offs_k_for_mask.get1 j).toInt = (j.val : Int)) →
@@ -64,7 +64,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d 
     (htc : tidc.toInt = (T : Int) - (d.NUM_SMS : Int))
     (hnpg : npg.toInt = ((8 * nPN d : Nat) : Int))
     (hnpm : npm.toInt = ((nPM d : Nat) : Int))
-    (hkt : kt.toInt = ((steps d.K : Nat) : Int)) :
+    (hkt : kt.toInt = ((stepsK d.K : Nat) : Int)) :
     Safe E (abSet d) (tileSet d T)
       (fun tidc' (m' : Mem) =>
         tidc'.toInt = (T : Int) ∧ MemInv d init m' ∧ Done d init i (t + 1) m')
@@ -129,7 +129,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d 
     (contigArange (n := 256) (C := 256) (B := pn d T * 256) (x := ob) hbn)
     (firstsArange (n := 256) (C := 256) (B := pn d T * 256) (x := ob) le_rfl hbn hdvB) ?_
   have htripc : tl.tripCount (IntV.ofInt 0 : I32).toInt kt.toInt (IntV.ofInt 1 : I32).toInt
-      = steps d.K := by
+      = stepsK d.K := by
     have h0i : (IntV.ofInt 0 : I32).toInt = (0 : Int) := IntV.I32.toInt_ofInt (by norm_num)
     have h1i : (IntV.ofInt 1 : I32).toInt = (1 : Int) := IntV.I32.toInt_ofInt (by norm_num)
     rw [h0i, hkt, h1i]
@@ -156,7 +156,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d 
       simp
     · intro t' ht' st m₁ hinv
       obtain ⟨hcell, hminv, hm₁⟩ := hinv
-      have ht'K : t' < steps d.K := by rwa [htripc] at ht'
+      have ht'K : t' < stepsK d.K := by rwa [htripc] at ht'
       have h0i : (IntV.ofInt 0 : I32).toInt = (0 : Int) := IntV.I32.toInt_ofInt (by norm_num)
       have h1i : (IntV.ofInt 1 : I32).toInt = (1 : Int) := IntV.I32.toInt_ofInt (by norm_num)
       have hkival :

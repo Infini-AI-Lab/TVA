@@ -95,20 +95,6 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) :
 
 /-- The launch is valid: the grid is below `2^31` and both block shapes are powers of two. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 hd.batch_lt fun s hs => ?_
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  obtain ⟨e, he, hTB⟩ := hd.tb
-  rcases hs with rfl | rfl
-  · refine ⟨fun k hk => ?_, by norm_num⟩
-    simp only [List.mem_singleton] at hk
-    subst hk
-    exact ⟨10, by norm_num⟩
-  · refine ⟨fun k hk => ?_, ?_⟩
-    · simp only [List.mem_singleton] at hk
-      subst hk
-      exact ⟨e, hTB⟩
-    · have : 2 ^ e ≤ 2 ^ 10 := Nat.pow_le_pow_right (by norm_num) he
-      simp only [List.prod_cons, List.prod_nil, mul_one, hTB]
-      omega
+  exact Launch.valid_grid1 hd.grid_x hd.blocks
 
 end Claims.TopkLogSoftmax

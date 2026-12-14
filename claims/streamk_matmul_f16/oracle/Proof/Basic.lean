@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
@@ -11,7 +11,7 @@ Iteration ranges of the programs, the chunks of the `K` loop, and the tolerance 
 # The program's place in the grid, and the iteration ranges
 
 `grid1` gives a 1-D grid, so program `i` of the launch has `pid i`.  Stream-K splits the
-`total_iters = tilesM · tilesN · steps K` iterations of the `K` loop into contiguous ranges of
+`total_iters = tilesM · tilesN · stepsK K` iterations of the `K` loop into contiguous ranges of
 `iters_per_program` iterations, one per program: program `p` runs `[lo p, hi p)`.  This file
 records the arithmetic of that partition.
 -/
@@ -24,13 +24,13 @@ open TVA
 
 /-- `total_iters` is at least one: the instance has `M`, `N`, `K` positive. -/
 theorem total_pos {d : Inst} (hd : d.ok) : 0 < d.total_iters := by
-  have hMp := hd.M_pos
-  have hNp := hd.N_pos
+  have hMp := hd.M_pos'
+  have hNp := hd.N_pos'
   have hKp := hd.K_pos
   have hM : 0 < tilesM d := by unfold tilesM; omega
   have hN : 0 < tilesN d := by unfold tilesN; omega
-  have hS : 0 < steps d.K := by unfold steps; omega
-  rw [hd.total]
+  have hS : 0 < stepsK d.K := by unfold stepsK; omega
+  rw [hd.total']
   exact Nat.mul_pos (Nat.mul_pos hM hN) hS
 
 /-- `iters_per_program` is at least one, so a program's range is not empty. -/
@@ -121,7 +121,7 @@ end Claims.StreamKMatmul
 /-!
 # The chunk decomposition of the `K` loop
 
-`steps K = (K + 63) / 64` chunks of `64` consecutive `k`, the sums `chunkSum`, `chunkMag`, the
+`stepsK K = (K + 63) / 64` chunks of `64` consecutive `k`, the sums `chunkSum`, `chunkMag`, the
 prefixes `pre`, the deviations `dev`, and the basic facts about them that the tolerance proof
 uses.  Pure arithmetic: no memory, no kernel.
 -/
@@ -134,14 +134,14 @@ variable {va vb : Nat → F16} {K t : Nat}
 
 /-! ## `steps` -/
 
-/-- `steps K` is positive when `K` is. -/
-theorem steps_pos {K : Nat} (hK : 0 < K) : 0 < steps K := by
-  unfold steps
+/-- `stepsK K` is positive when `K` is. -/
+theorem steps_pos {K : Nat} (hK : 0 < K) : 0 < stepsK K := by
+  unfold stepsK
   omega
 
-/-- `steps K ≤ 128` for `K ≤ 2^13`. -/
-theorem steps_le_128 {K : Nat} (hK : K ≤ 2 ^ 13) : steps K ≤ 128 := by
-  unfold steps
+/-- `stepsK K ≤ 128` for `K ≤ 2^13`. -/
+theorem steps_le_128 {K : Nat} (hK : K ≤ 2 ^ 13) : stepsK K ≤ 128 := by
+  unfold stepsK
   omega
 
 /-- A chunk lies in `range K`. -/
@@ -162,37 +162,37 @@ theorem chunk_disjoint {K s t : Nat} (h : s ≠ t) : Disjoint (chunk K s) (chunk
     have : 64 * t + 64 ≤ 64 * s := by omega
     omega
 
-/-- A product index in a chunk belongs to a chunk below `steps K`. -/
-theorem mem_chunk_range {K t k : Nat} (h : k ∈ chunk K t) : t < steps K := by
+/-- A product index in a chunk belongs to a chunk below `stepsK K`. -/
+theorem mem_chunk_range {K t k : Nat} (h : k ∈ chunk K t) : t < stepsK K := by
   simp only [chunk, Finset.mem_Ico] at h
-  unfold steps
+  unfold stepsK
   omega
 
 /-- The chunks cover `range K`. -/
 theorem biUnion_chunk {K : Nat} (hK : 0 < K) :
-    Finset.range K = (Finset.range (steps K)).biUnion (fun t => chunk K t) := by
+    Finset.range K = (Finset.range (stepsK K)).biUnion (fun t => chunk K t) := by
   ext k
   simp only [Finset.mem_range, Finset.mem_biUnion]
   constructor
   · intro hk
     refine ⟨k / 64, ?_, ?_⟩
     · have hK' : 0 < K := hK
-      unfold steps
+      unfold stepsK
       omega
     · simp only [chunk, Finset.mem_Ico]; omega
   · rintro ⟨t, -, ht⟩
     exact Finset.mem_range.mp (chunk_subset_range K t ht)
 
 /-- `pre (t+1) = pre t + chunkSum t`. -/
-theorem pre_succ : pre va vb K (t + 1) = pre va vb K t + chunkSum va vb K t := by
-  simp [pre, Finset.sum_range_succ]
+theorem pre_succ : preQ va vb K (t + 1) = preQ va vb K t + chunkSum va vb K t := by
+  simp [preQ, Finset.sum_range_succ]
 
 /-- `pre` over all chunks is the whole dot product. -/
-theorem pre_steps {K : Nat} (hK : 0 < K) : pre va vb K (steps K) = dotSum va vb K := by
-  have hdisj : ∀ s ∈ Finset.range (steps K), ∀ u ∈ Finset.range (steps K),
+theorem pre_steps {K : Nat} (hK : 0 < K) : preQ va vb K (stepsK K) = dotSum va vb K := by
+  have hdisj : ∀ s ∈ Finset.range (stepsK K), ∀ u ∈ Finset.range (stepsK K),
       s ≠ u → Disjoint (chunk K s) (chunk K u) :=
     fun s _ u _ hsu => chunk_disjoint hsu
-  unfold pre dotSum
+  unfold preQ dotSum
   rw [biUnion_chunk hK]
   exact (Finset.sum_biUnion hdisj).symm
 
@@ -233,25 +233,25 @@ theorem abs_chunkSum_le_chunkMag (va vb : Nat → F16) (K t : Nat) :
 /-! ## `pre` and `dev` -/
 
 /-- `dev` is nonnegative. -/
-theorem dev_nonneg (va vb : Nat → F16) (K t : Nat) : 0 ≤ dev va vb K t :=
-  Finset.le_sup'_of_le (f := fun s => |pre va vb K t - pre va vb K s|) (b := 0) (by simp)
+theorem dev_nonneg (va vb : Nat → F16) (K t : Nat) : 0 ≤ devQ va vb K t :=
+  Finset.le_sup'_of_le (f := fun s => |preQ va vb K t - preQ va vb K s|) (b := 0) (by simp)
     (abs_nonneg _)
 
 /-- `|pre t - pre s| ≤ dev t` for `s ≤ t`. -/
-theorem le_dev {s t : Nat} (h : s ≤ t) : |pre va vb K t - pre va vb K s| ≤ dev va vb K t :=
-  Finset.le_sup' (f := fun s => |pre va vb K t - pre va vb K s|) (by simp; omega)
+theorem le_dev {s t : Nat} (h : s ≤ t) : |preQ va vb K t - preQ va vb K s| ≤ devQ va vb K t :=
+  Finset.le_sup' (f := fun s => |preQ va vb K t - preQ va vb K s|) (by simp; omega)
 
 /-- `|chunkSum (t-1)| ≤ dev t`. -/
 theorem abs_chunkSum_le_dev {t : Nat} (ht : 1 ≤ t) :
-    |chunkSum va vb K (t - 1)| ≤ dev va vb K t := by
+    |chunkSum va vb K (t - 1)| ≤ devQ va vb K t := by
   have h := le_dev (va := va) (vb := vb) (K := K) (s := t - 1) (t := t) (by omega)
-  have h2 : pre va vb K t = pre va vb K (t - 1) + chunkSum va vb K (t - 1) := by
+  have h2 : preQ va vb K t = preQ va vb K (t - 1) + chunkSum va vb K (t - 1) := by
     simpa [Nat.sub_add_cancel ht] using pre_succ (va := va) (vb := vb) (K := K) (t := t - 1)
   simpa [h2, add_sub_cancel_left] using h
 
 /-- `|pre s - pre t| ≤ dev t` for `s ≤ t`. -/
 theorem abs_pre_sub_le_dev {s t : Nat} (h : s ≤ t) :
-    |pre va vb K s - pre va vb K t| ≤ dev va vb K t := by
+    |preQ va vb K s - preQ va vb K t| ≤ devQ va vb K t := by
   simpa [abs_sub_comm] using le_dev (va := va) (vb := vb) (K := K) h
 
 end Claims.StreamKMatmul

@@ -20,11 +20,11 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : N
     Safe E (R d p) (W d init p) (fun _ m => Q d init p m) init (restProg d c f) := by
   obtain ⟨hlt, hfit⟩ := prog_bounds hd hp
   obtain ⟨k, hfk, hkn, hk⟩ := hf
-  have hn := hd.n_lt
-  obtain ⟨hvs, hvr, hvo, hpfx, hrng, hinj⟩ := hpre
-  have hnn : nneg d init = k := nneg_eq hkn hk
+  have hn := hd.n_int32
+  obtain ⟨hvs, hvr, hvo, hpfx, hrng, hinj⟩ := pf hpre
+  have hnn : nnegM d init = k := nneg_eq hkn hk
   simp only [restProg, tl.program_id, hc]
-  refine safe_load_block d.reorder hfit hn hd.reorder_len hvr (fun z hz => Or.inr hz)
+  refine safe_load_block d.reorder hfit hn (reorder_len hd) hvr (fun z hz => Or.inr hz)
     (other := none) fun v hv _ => ?_
   -- the lanes of `src_id`: lane `l` holds `reorder_ids[p * 512 + l]`
   let g : Idx [512 - 0] → Nat := fun i => (rid d init (p * 512 + i.1.val)).toNat
@@ -46,6 +46,7 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : N
     intro i he
     have h1 := hg i he
     have h2 := (hrng _ ((hen i).mp he)).2
+    have h3 := m_len hd
     omega
   have hinj' : ∀ i j, en i = true → en j = true → g i = g j → i = j := by
     intro i j hi hj h
@@ -78,7 +79,7 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : N
   rw [h1]
   congr 1
   -- the packed row of lane `i`
-  have hoff : (IntV.ofNat p * (IntV.ofNat 512 : I32) + (tl.arange 0 512).get i).toInt = (j : Int) := by
+  have hoff : (IntV.ofNat p * (IntV.ofInt 512 : I32) + (tl.arange 0 512).get i).toInt = (j : Int) := by
     have := lane_toInt hfit i.1
     rw [← hji]
     exact this
@@ -87,7 +88,7 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : N
   have hs := hk j hj3
   by_cases hjk : k ≤ j
   · rw [ite_eq_left (by simpa using hjk), ite_eq_right (by rw [hs]; omega)]
-    have e : (IntV.ofNat p * (IntV.ofNat 512 : I32) + (tl.arange 0 512).get i) - f =
+    have e : (IntV.ofNat p * (IntV.ofInt 512 : I32) + (tl.arange 0 512).get i) - f =
         (IntV.ofInt ((j : Int) - (k : Int)) : I32) := by
       apply IntV.ext_toInt
       rw [IntV.toInt_sub hoff hfk (IntV.I32.sfits (by omega) (by omega)),
@@ -104,7 +105,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p 
   obtain ⟨hlt, -⟩ := prog_bounds hd hp
   rw [body_eq]
   have hR : d.sorted.elems {j | j < d.n} ⊆ R d p := fun z hz => Or.inl hz
-  obtain ⟨v, hv⟩ := Buf.read_some d.sorted hpre.1 (i := 0) (by have := hd.sorted_len; omega)
+  obtain ⟨v, hv⟩ := Buf.read_some d.sorted (pf hpre).1 (i := 0) (by have := sorted_len hd; omega)
   refine safe_load1 (v0 := v) (by simpa using hv) ?_ ?_
   · exact (d.sorted.span_sub_elems (show (0 : Nat) ∈ {j | j < d.n} by
       simp only [Set.mem_ofPred_eq]; omega)).trans hR |> fun h => by simpa using h

@@ -1,3 +1,4 @@
+import Proof.Compat
 import Proof.Basic
 import Proof.Draft
 import Proof.Tail
@@ -31,7 +32,7 @@ theorem main : claim.Holds := by
   refine correct_of_safe (fun _ => R d) (fun i => W d init (i : Nat))
     (fun i m => Q d init (i : Nat) m) (launch_valid hd) (fun i => safe_program hd hpre _ i)
     (fun i j hij => ?_) (fun i => R_disj_W hd hpre (hlt i))
-    (fun fin hloc hfr => post_of hpre fin hloc hfr)
+    (fun fin hloc hfr => post_of hd hpre fin hloc hfr)
   refine Disjoint.union_right (R_disj_W hd hpre (hlt i)).symm ?_
   exact W_disj hd hpre (hlt i) (hlt j) (fun h => hij (Fin.ext h))
 

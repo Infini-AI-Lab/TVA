@@ -13,6 +13,25 @@ namespace Claims.TokenBitmask
 
 open TVA
 
+/-! ## Rows, bits and cells (the proof reads them through memory) -/
+
+/-- The value of index `k` in `m` (`0` when absent). -/
+def idxVal (d : Inst) (m : Mem) (k : Nat) : Int :=
+  match m.read .i32 (d.indices.ptr (k : Int)).addr with
+  | some v => v.toInt
+  | none => 0
+
+/-- The row the `k`-th processed row is: `indices[k]` with indices, `k` without. -/
+def rowOf (d : Inst) (m : Mem) (k : Nat) : Int :=
+  if d.hasIdx then idxVal d m k else (k : Int)
+
+/-- Token `c`'s bit in row `r` of the bitmask in `m`: bit `c % 32` (the least significant bit
+is bit `0`) of the `int32` element `r * bitmask_strides + c / 32` (`true` when absent). -/
+def bitOf (d : Inst) (m : Mem) (r : Int) (c : Nat) : Bool :=
+  match m.read .i32 (d.bitmask.ptr (r * (d.bitmask_strides : Int) + ((c / 32 : Nat) : Int))).addr with
+  | some v => v.bits.getLsbD (c % 32)
+  | none => true
+
 /-! ## Items and cells -/
 
 /-- The blocks of a row: `cdiv(vocab_size, 4096)`. -/
@@ -39,8 +58,9 @@ def progElems (d : Inst) (init : Mem) (p : Nat) : Set Nat :=
 
 /-! ## Footprints, post-condition, invariant -/
 
-/-- The read footprint of every program: the bitmask and the indices. -/
-def R (d : Inst) : Set Int := d.bitmask.bytes ∪ (if d.hasIdx then d.indices.bytes else ∅)
+/-- The read footprint of every program: the bitmask's and the indices' elements. -/
+def R (d : Inst) : Set Int :=
+  d.bitmask.elems (bitmaskElems d) ∪ (if d.hasIdx then d.indices.elems (indicesElems d) else ∅)
 
 /-- The write footprint of program `p`. -/
 def W (d : Inst) (init : Mem) (p : Nat) : Set Int := d.logits.elems (progElems d init p)
@@ -51,12 +71,13 @@ def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
     m.read .f32 (d.logits.ptr (cell d init k c)).addr = some (FloatV.negInf : F32)
 
 /-- The loop invariant of program `p` after `t` trips: the cells of its items below
-`p + t * NUM_SMS` hold `-∞`, every byte outside the logits is as at the launch, and the logits are
-still valid. -/
+`p + t * NUM_SMS` hold `-∞`, every byte outside the logits' elements is as at the launch, and the
+logits, the bitmask and the indices are still valid. -/
 def Inv (d : Inst) (init : Mem) (p t : Nat) (m : Mem) : Prop :=
   (∀ k c, Mk d init k c → itemOf d k c % d.NUM_SMS = p → itemOf d k c < p + t * d.NUM_SMS →
     m.read .f32 (d.logits.ptr (cell d init k c)).addr = some (FloatV.negInf : F32)) ∧
-  (∀ z, z ∉ d.logits.bytes → m z = init z) ∧ d.logits.Valid m
+  (∀ z, z ∉ d.logits.elems (logitsElems d) → m z = init z) ∧ d.logits.Valid m ∧
+    d.bitmask.Valid m ∧ (d.hasIdx = true → d.indices.Valid m)
 
 /-! ## The launch -/
 
@@ -71,21 +92,42 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) :
 
 /-- The launch is valid: fewer than `2^31` programs, the source's block shapes. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 (by have := hd.grid_le; have := hd.sms_lt; omega) ?_
-  intro s hs
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl
-  · exact ⟨by intro k hk; simp at hk; subst hk; exact ⟨12, by norm_num⟩, by norm_num⟩
-  · exact ⟨by intro k hk; simp at hk; subst hk; exact ⟨7, by norm_num⟩, by norm_num⟩
-  · exact ⟨by intro k hk; simp at hk; subst hk; exact ⟨5, by norm_num⟩, by norm_num⟩
-  · refine ⟨?_, by norm_num⟩
-    intro k hk
-    simp at hk
-    rcases hk with rfl | rfl
-    · exact ⟨7, by norm_num⟩
-    · exact ⟨5, by norm_num⟩
+  exact Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-! ## Rows -/
+
+/-- `idxVal` reads the index values `ix` that `Pre` names. -/
+theorem idxVal_eq {d : Inst} {init : Mem} {ix : Nat → I32}
+    (h : ∀ i0, i0 < d.num_rows →
+      init.read .i32 (d.indices.ptr (indicesIdx d i0)).addr = some (ix i0))
+    {k : Nat} (hk : k < d.num_rows) : idxVal d init k = (ix k).toInt := by
+  have h' : init.read .i32 (d.indices.ptr (k : Int)).addr = some (ix k) := h k hk
+  simp only [idxVal, h']
+
+/-- With indices, the index values `ix` of `Pre` give `rowOf`. -/
+theorem rowOf_eq {d : Inst} {init : Mem} {ix : Nat → I32}
+    (h : d.hasIdx = true → ∀ i0, i0 < d.num_rows →
+      init.read .i32 (d.indices.ptr (indicesIdx d i0)).addr = some (ix i0))
+    {k : Nat} (hk : k < d.num_rows) :
+    rowOf d init k = if d.hasIdx then (ix k).toInt else (k : Int) := by
+  unfold rowOf
+  cases hI : d.hasIdx
+  · simp
+  · simp only [↓reduceIte]; exact idxVal_eq (h hI) hk
+
+/-- The assumptions on the indices, about `idxVal`. -/
+theorem pre_idx {d : Inst} {init : Mem} (hpre : Pre d init) (h : d.hasIdx = true) :
+    (∀ k, k < d.num_rows →
+      0 ≤ idxVal d init k ∧ idxVal d init k < d.logits_rows ∧ idxVal d init k < d.bitmask_rows) ∧
+    (∀ k k', k < d.num_rows → k' < d.num_rows → idxVal d init k = idxVal d init k' → k = k') := by
+  obtain ⟨-, -, -, ix, hr, ha⟩ := hpre
+  have hr' := hr h
+  refine ⟨fun k hk => ?_, fun k k' hk hk' he => ?_⟩
+  · rw [idxVal_eq hr' hk]
+    obtain ⟨⟨h1, h2⟩, h3⟩ := ha.idx_range h k hk
+    exact ⟨h1, h2, h3⟩
+  · rw [idxVal_eq hr' hk, idxVal_eq hr' hk'] at he
+    exact ha.idx_distinct h k hk k' hk' (IntV.ext_toInt he)
 
 /-- A processed row is a row of both tensors. -/
 theorem rowOf_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {k : Nat}
@@ -93,12 +135,12 @@ theorem rowOf_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {k 
     0 ≤ rowOf d init k ∧ rowOf d init k < d.logits_rows ∧ rowOf d init k < d.bitmask_rows := by
   unfold rowOf
   cases h : d.hasIdx
-  · obtain ⟨h1, h2⟩ := hd.rows_le h
+  · obtain ⟨h1, h2⟩ := hd.rows_le (by simp [h])
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨by positivity, by exact_mod_cast (by omega : k < d.logits_rows),
       by exact_mod_cast (by omega : k < d.bitmask_rows)⟩
   · simp only [↓reduceIte]
-    exact hpre.2.2.2.1 h k hk
+    exact (pre_idx hpre h).1 k hk
 
 /-- Distinct processed rows are distinct rows. -/
 theorem rowOf_inj {d : Inst} {init : Mem} (hpre : Pre d init) {k k' : Nat}
@@ -109,7 +151,7 @@ theorem rowOf_inj {d : Inst} {init : Mem} (hpre : Pre d init) {k k' : Nat}
   · simp only [hI, Bool.false_eq_true, ↓reduceIte] at h
     exact_mod_cast h
   · simp only [hI, ↓reduceIte] at h
-    exact hpre.2.2.2.2 hI k k' hk hk' h
+    exact (pre_idx hpre hI).2 k k' hk hk' h
 
 /-! ## Cells -/
 
@@ -143,14 +185,37 @@ theorem cell_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {k c
   obtain ⟨h0, h1, -⟩ := rowOf_bounds hd hpre h.1
   have hc : (c : Int) < d.logits_strides := by
     have := hd.vocab_ls; have := h.2.1; exact_mod_cast (by omega : c < d.logits_strides)
-  have hlen : ((d.logits_rows * d.logits_strides : Nat) : Int) ≤ d.logits.len := by
-    exact_mod_cast hd.logits_len
-  push_cast at hlen
-  unfold cell
-  constructor
-  · positivity
-  · have : rowOf d init k + 1 ≤ d.logits_rows := h1
-    nlinarith
+  have hr' : (rowOf d init k).toNat < d.logits_rows := by omega
+  have hfit := hd.logits_fits _ c hr' (by omega)
+  have hcell : cell d init k c = ((logitsIdx d (rowOf d init k).toNat c : Nat) : Int) := by
+    simp only [cell, logitsIdx]; push_cast; rw [Int.toNat_of_nonneg h0]
+  rw [hcell]
+  exact ⟨by positivity, by exact_mod_cast hfit⟩
+
+/-- The cell of row `k`, token `c` is the logits element `logitsIdx` of the row's natural number. -/
+theorem cell_eq {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {k c : Nat}
+    (hk : k < d.num_rows) :
+    cell d init k c = ((logitsIdx d (rowOf d init k).toNat c : Nat) : Int) := by
+  obtain ⟨h0, -⟩ := rowOf_bounds hd hpre hk
+  simp only [cell, logitsIdx]; push_cast; rw [Int.toNat_of_nonneg h0]
+
+/-- A cell set to `-∞` is an element of the logits tensor (`logitsElems`). -/
+theorem cell_mem {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {k c : Nat}
+    (h : Mk d init k c) : (cell d init k c).toNat ∈ logitsElems d := by
+  obtain ⟨h0, h1, -⟩ := rowOf_bounds hd hpre h.1
+  have hc : c < d.logits_strides := by have := hd.vocab_ls; have := h.2.1; omega
+  refine ⟨(rowOf d init k).toNat, c, by omega, hc, ?_⟩
+  simp only [cell, logitsIdx]
+  zify
+  have hcl : 0 ≤ rowOf d init k * (d.logits_strides : Int) + (c : Int) := by positivity
+  rw [Int.toNat_of_nonneg h0, Int.toNat_of_nonneg hcl]
+
+/-- A program's cells are elements of the logits tensor. -/
+theorem progElems_sub {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} :
+    progElems d init p ⊆ logitsElems d := by
+  rintro e ⟨k, c, h, -, he⟩
+  have : e = (cell d init k c).toNat := by rw [← he]; simp
+  rw [this]; exact cell_mem hd hpre h
 
 /-- An element in `itemElems` or `progElems` is below `len`. -/
 theorem progElems_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} :
@@ -170,10 +235,11 @@ theorem blk_lt {d : Inst} {c : Nat} (hc : c < d.vocab_size) : c / 4096 < nb d :=
 theorem itemOf_lt {d : Inst} {k c : Nat} (hk : k < d.num_rows) (hc : c < d.vocab_size) :
     itemOf d k c < items d := by
   have hb := blk_lt hc
-  unfold itemOf items
+  have hit : items d = d.num_rows * nb d := rfl
+  rw [hit]
+  unfold itemOf
   have : k * nb d + nb d ≤ d.num_rows * nb d := by
     rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hk
-  unfold nb at *
   omega
 
 /-- `a * n + b = w` with `b < n` gives `a = w / n` and `b = w % n`. -/

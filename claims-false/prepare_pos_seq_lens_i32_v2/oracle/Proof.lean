@@ -4,10 +4,10 @@ import TVA.Proof
 /-!
 # A refutation: `theorem refute : ¬ claim.Holds`
 
-The counterexample: one request (`N = 1`) with `max_num_reqs = 1` (two programs), an empty query
-(`query_start_loc = [0, 0]`), slot `0`, and one computed token (`num_computed_tokens[0] = 1`); every
-other byte is `0`. `Post` asks `pos[query_start_loc[0] + 0] = 1` (`j = 0 ≤ qlen = 0`), but no program
-writes `pos`, which stays `0`.
+The counterexample is the spec's instance `setup_one_request` (`N = 1`, `max_num_reqs = 1`, two
+programs): an empty query (`query_start_loc = [0, 0]`), slot `0`, and one computed token
+(`num_computed_tokens[0] = 1`); every other byte is `0`. `Post` asks `pos[query_start_loc[0] + 0] = 1`
+(`j = 0 ≤ qlen = 0`), but no program writes `pos`, which stays `0`.
 
 The run: program `1` (the zeroing program) has no trip and is finished from the start; program `0`
 takes its four loads and its store of `seq_lens[0]`, then its position loop has no trip. That
@@ -19,11 +19,13 @@ namespace Claims.PreparePosSeqLensV2
 
 open TVA
 
-/-- The counterexample: `mk 1 1 16` (one request, `max_num_reqs = 1`, 16 positions). -/
-def bad : Inst := mk 1 1 16
+/-- The counterexample: the spec's instance of one request. -/
+def bad : Inst := inst_setup_one_request
+
+theorem bad_ok : bad.ok := inst_setup_one_request_ok
 
 /-- The base address of `num_computed_tokens` in `bad`. -/
-def c0 : Int := 2 ^ 30 + 16 * 8 + 2 ^ 20 + 1 * 8 + 2 ^ 20 + 1 * 8 + 2 ^ 20 + (1 + 1) * 8 + 2 ^ 20
+def c0 : Int := 5 * 2 ^ 34
 
 theorem bad_nct : bad.num_computed_tokens = ⟨c0, 1⟩ := rfl
 
@@ -31,34 +33,38 @@ theorem bad_nct : bad.num_computed_tokens = ⟨c0, 1⟩ := rfl
 which is `1`. -/
 def mem : Mem := fun a => if a = c0 then some 1 else some 0
 
-theorem bad_ok : bad.ok := mk_ok 1 1 16 (by norm_num) (by norm_num) (by norm_num)
-
 theorem valid_mem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
     (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid mem :=
   ⟨h0, h1, h2, fun x _ => by unfold mem; split_ifs <;> simp⟩
 
-theorem qsl_bad (r : Nat) (hr : r ≤ 1) : qsl bad mem r = 0 := by
-  interval_cases r <;> decide
-
-theorem slot_bad : slot bad mem 0 = 0 := by decide
-
-theorem computed_bad : computed bad mem 0 = 1 := by decide
-
 theorem bad_pre : Pre bad mem := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals try (apply valid_mem <;> norm_num [bad, mk, DType.bytes])
-  · rw [qsl_bad 0 (by norm_num)]
-  · intro r hr
-    have : r = 0 := by simp [bad, mk] at hr; omega
-    subst this; rw [qsl_bad 0 (by norm_num), qsl_bad 1 (by norm_num)]
-  · show qsl bad mem 1 ≤ _; rw [qsl_bad 1 (by norm_num)]; norm_num
-  · show qsl bad mem 1 ≤ _; rw [qsl_bad 1 (by norm_num)]; norm_num
-  · intro r hr
-    have : r = 0 := by simp [bad, mk] at hr; omega
-    subst this; rw [slot_bad]; norm_num [bad, mk]
-  · intro r hr
-    have : r = 0 := by simp [bad, mk] at hr; omega
-    subst this; rw [computed_bad]; norm_num
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun _ => 0, fun _ => 0, fun _ => 1, ?_, ?_, ?_, ?_⟩
+  all_goals try (apply valid_mem <;> norm_num [bad, inst_setup_one_request, DType.bytes])
+  · intro i0 hi0
+    have : i0 < 2 := by simpa [bad, inst_setup_one_request] using hi0
+    interval_cases i0 <;> decide
+  · intro i0 hi0
+    have : i0 = 0 := by simpa [bad, inst_setup_one_request] using hi0
+    subst this; decide
+  · intro i0 hi0
+    have : i0 = 0 := by simpa [bad, inst_setup_one_request] using hi0
+    subst this; decide
+  · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · decide
+    · intro r hr
+      have : r = 0 := by simpa [bad, inst_setup_one_request] using hr
+      subst this; decide
+    · refine ⟨?_, ?_⟩ <;> decide
+    · intro r hr
+      have : r = 0 := by simpa [bad, inst_setup_one_request] using hr
+      subst this; refine ⟨by decide, ?_⟩
+      show (0 : I64).toInt < ((bad.C : Nat) : Int)
+      decide
+    · intro r hr
+      have : r = 0 := by simpa [bad, inst_setup_one_request] using hr
+      subst this
+      show 0 ≤ ((1 : I32).toInt) ∧ (1 : I32).toInt ≤ ((2 ^ 22 : Nat) : Int)
+      decide
 
 /-- A trace from `c'` after one step from `c` is a trace from `c`. -/
 theorem Reach.head {N : Nat} {E : Env} {c c' c'' : Config N} {ev : Fin N × Event}
@@ -117,16 +123,30 @@ theorem refute_hand : ¬ claim.Holds := by
   obtain ⟨tr, c, hr, hdone, hread⟩ := bad_run Device.refPlatform
   obtain ⟨fin, hfin, hpost⟩ := hout (.ok c.mem) ⟨tr, c, hr, hdone, rfl⟩
   cases hfin
-  obtain ⟨-, hpos, -, -⟩ := hpost
-  have hq : qlen bad mem 0 = 0 := by
-    simp only [qlen, qsl_bad 0 (by norm_num), qsl_bad 1 (by norm_num)]; norm_num
-  obtain ⟨v, hv, hval⟩ := hpos 0 (by decide) 0 (by rw [hq]; norm_num)
-  rw [computed_bad] at hval
-  rw [qsl_bad 0 (by norm_num)] at hv
-  simp only [add_zero, Nat.cast_zero] at hv
-  rw [show (bad.pos.ptr 0).addr = pos0 from rfl, hread] at hv
-  cases hv
-  revert hval
+  obtain ⟨pos, seqv, idx, qf, nct, hrp, -, hri, hrq, hrc, ⟨-, hp, -⟩, -⟩ := hpost
+  have e1 := hrp 0 (by decide)
+  have e2 := hri 0 (by decide)
+  have e3 := hrq 0 (by decide)
+  have e4 := hrq 1 (by decide)
+  have e5 := hrc 0 (by decide)
+  have f1 : c.mem.read .i64 (bad.pos.ptr (posIdx bad 0)).addr = some (0 : I64) := hread
+  have f2 : mem.read .i64 (bad.idx_mapping.ptr (idx_mappingIdx bad 0)).addr = some (0 : I64) := by decide
+  have f3 : mem.read .i32 (bad.query_start_loc.ptr (query_start_locIdx bad 0)).addr = some (0 : I32) := by decide
+  have f4 : mem.read .i32 (bad.query_start_loc.ptr (query_start_locIdx bad 1)).addr = some (0 : I32) := by decide
+  have f5 : mem.read .i32 (bad.num_computed_tokens.ptr (num_computed_tokensIdx bad 0)).addr = some (1 : I32) := by decide
+  rw [f1] at e1; rw [f2] at e2; rw [f3] at e3; rw [f4] at e4; rw [f5] at e5
+  have hpos : pos 0 = 0 := (Option.some.inj e1).symm
+  have hidx : idx 0 = 0 := (Option.some.inj e2).symm
+  have hq0 : qf 0 = 0 := (Option.some.inj e3).symm
+  have hq1 : qf 1 = 0 := (Option.some.inj e4).symm
+  have hnct : nct 0 = 1 := (Option.some.inj e5).symm
+  have := hp 0 (by decide) 0 (by simp [qlen, qsl, hq0, hq1])
+  have h1 : (0 : I32).toInt = 0 := by decide
+  have h2 : (0 : I64).toInt = 0 := by decide
+  simp only [qsl, computed, slot, hq0, hidx, h1, h2, Int.toNat_zero, add_zero, zero_add,
+    Nat.cast_zero] at this
+  rw [hpos, hnct] at this
+  revert this
   decide
 
 /-- **The claim is false.** -/

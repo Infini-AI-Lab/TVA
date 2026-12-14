@@ -60,16 +60,17 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       simp only [rowOf, hI', Bool.false_eq_true, ↓reduceIte]
     exact safe_tail hd hpre E hk hj hr hitem hbo hrow hI
   · simp only [↓reduceIte]
-    have hkl : (p + t * d.NUM_SMS) / nb d < d.indices.len := by
-      have := hd.idx_len hI'; omega
-    have hk31 : (p + t * d.NUM_SMS) / nb d < 2 ^ 31 := by have := hd.rows_lt; omega
+    have hkl : (p + t * d.NUM_SMS) / nb d < d.indices.len := hd.indices_fits hI' _ hk
+    have hk31 : (p + t * d.NUM_SMS) / nb d < 2 ^ 31 := by have := hd.num_rows_int32; omega
     obtain ⟨v, hv⟩ := Buf.read_some d.indices (hpre.2.2.1 hI') hkl
     have hptr : (d.indices.ptr 0 + rq.item).addr =
         (d.indices.ptr (((p + t * d.NUM_SMS) / nb d : Nat) : Int)).addr := by
       simp only [Ptr.add_int, Buf.ptr_offset, zero_add, hrow]
-    have hspan := Buf.span_sub d.indices hkl
-    have hag : ∀ z ∈ d.indices.bytes, m z = init z :=
-      fun z hz => hI.2.1 z (fun hz' => Set.disjoint_left.mp (hd.disj_idx hI') hz' hz)
+    have hspan : Mem.span .i32 (d.indices.ptr
+        (((p + t * d.NUM_SMS) / nb d : Nat) : Int)).addr ⊆ d.indices.elems (indicesElems d) :=
+      fun x hx => ⟨_, ⟨_, hk, rfl⟩, hx⟩
+    have hag : ∀ z ∈ d.indices.elems (indicesElems d), m z = init z :=
+      fun z hz => hI.2.1 z (fun hz' => Set.disjoint_left.mp (hd.logits_indices_disj hI') hz' hz)
     have hvm : m.read .i32 (d.indices.ptr 0 + rq.item).addr = some v := by
       rw [hptr, Mem.read_congr fun x hx => hag x (hspan hx)]
       exact hv

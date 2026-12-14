@@ -105,7 +105,7 @@ theorem pathMag_le {d : Inst} (hd : d.ok) {va vb : Nat → F16}
     (hb : ∀ e, e < d.K → (vb e).isFinite = true) :
     pathMag va vb d.K ≤ 2 ^ 52 := by
   unfold pathMag
-  set n := steps d.K with hn
+  set n := stepsK d.K with hn
   have hn128 : n ≤ 128 := steps_le d hd
   have h238 : (0 : ℚ) ≤ 2 ^ 38 := by norm_num
   have hterm : ∀ s ∈ Finset.range n,
@@ -132,9 +132,9 @@ theorem pathMag_le {d : Inst} (hd : d.ok) {va vb : Nat → F16}
   have hpow : (128 : ℚ) * 128 * 2 ^ 38 = 2 ^ 52 := by norm_num
   nlinarith
 
-/-- The accumulator's error after `t ≤ steps K` steps is within the fine bound. -/
+/-- The accumulator's error after `t ≤ stepsK K` steps is within the fine bound. -/
 theorem AccB_le_fine {d : Inst} (hd : d.ok) {va vb : Nat → F16}
-    {T : Nat} (hT : T ≤ steps d.K) :
+    {T : Nat} (hT : T ≤ stepsK d.K) :
     AccB d.K va vb T ≤ (3 / 2) * rho * pathMag va vb d.K + (3 / 2) * (T : ℚ) * alp := by
   unfold AccB
   have hT128 : T ≤ 128 := le_trans hT (steps_le d hd)
@@ -160,23 +160,23 @@ theorem AccB_le_fine {d : Inst} (hd : d.ok) {va vb : Nat → F16}
   have hfb := fine_bound hρ hα hP hpow
   linarith
 
-/-- The accumulator's error after `t ≤ steps K` steps is within the claim's `tol`. -/
+/-- The accumulator's error after `t ≤ stepsK K` steps is within the claim's `tol`. -/
 theorem AccB_le_tol {d : Inst} (hd : d.ok) {va vb : Nat → F16}
     (_ha : ∀ e, e < d.K → (va e).isFinite = true)
     (_hb : ∀ e, e < d.K → (vb e).isFinite = true)
-    {T : Nat} (hT : T ≤ steps d.K) :
-    AccB d.K va vb T ≤ tol va vb d.K := by
+    {T : Nat} (hT : T ≤ stepsK d.K) :
+    AccB d.K va vb T ≤ tolQ va vb d.K := by
   have h1 := AccB_le_fine (va := va) (vb := vb) hd hT
   have hT128 : T ≤ 128 := le_trans hT (steps_le d hd)
   have h2 := relax_tol (pathMag_nonneg va vb d.K) T hT128
-  unfold tol
+  unfold tolQ
   exact h1.trans h2
 
-/-- The accumulator's error after `t ≤ steps K` steps is at most `2^37 + 2^-100`. -/
+/-- The accumulator's error after `t ≤ stepsK K` steps is at most `2^37 + 2^-100`. -/
 theorem AccB_le {d : Inst} (hd : d.ok) {va vb : Nat → F16}
     (ha : ∀ e, e < d.K → (va e).isFinite = true)
     (hb : ∀ e, e < d.K → (vb e).isFinite = true)
-    {T : Nat} (hT : T ≤ steps d.K) :
+    {T : Nat} (hT : T ≤ stepsK d.K) :
     AccB d.K va vb T ≤ 2 ^ 37 + 2 ^ (-100 : ℤ) := by
   have h1 := AccB_le_tol hd ha hb hT
   have hM := pathMag_le hd ha hb
@@ -184,7 +184,7 @@ theorem AccB_le {d : Inst} (hd : d.ok) {va vb : Nat → F16}
   have h3 : 2 ^ (-15 : ℤ) * pathMag va vb d.K ≤ 2 ^ (-15 : ℤ) * 2 ^ 52 :=
     mul_le_mul_of_nonneg_left hM hc
   have h4 : (2 : ℚ) ^ (-15 : ℤ) * 2 ^ 52 = 2 ^ 37 := by norm_num
-  unfold tol at h1
+  unfold tolQ at h1
   refine h1.trans ?_
   have h5 := add_le_add_right h3 (2 ^ (-100 : ℤ))
   rw [h4] at h5
@@ -210,7 +210,7 @@ set_option maxHeartbeats 1000000
 
 /-- The lifted magnitude of step `t`, elementwise. -/
 theorem stepMag_liftV_eq {d : Inst} (hd : d.ok) {va vb : Nat → F16} {t : Nat}
-    (ht : t < steps d.K) :
+    (ht : t < stepsK d.K) :
     stepMag (liftV va vb d.K) t
       = ∑ kk : Fin 64, Device.liftMag .f16 (va (64 * t + kk)).toRat *
           Device.liftMag .f16 (vb (64 * t + kk)).toRat := by
@@ -221,7 +221,7 @@ theorem stepMag_liftV_eq {d : Inst} (hd : d.ok) {va vb : Nat → F16} {t : Nat}
 
 /-- The exact products of step `t`, elementwise. -/
 theorem stepMag_prodV_eq {d : Inst} (hd : d.ok) {va vb : Nat → F16} {t : Nat}
-    (ht : t < steps d.K) :
+    (ht : t < stepsK d.K) :
     stepMag (prodV va vb d.K) t
       = ∑ kk : Fin 64, (va (64 * t + kk)).toRat * (vb (64 * t + kk)).toRat := by
   unfold stepMag
@@ -231,7 +231,7 @@ theorem stepMag_prodV_eq {d : Inst} (hd : d.ok) {va vb : Nat → F16} {t : Nat}
 
 /-- **One step at one lane.** -/
 theorem lane_step {P : Platform} {d : Inst} (hd : d.ok) (hdot : Device.DotF16 P)
-    {t : Nat} (ht : t < steps d.K) {rr : Fin 128} {cc : Fin 256}
+    {t : Nat} (ht : t < stepsK d.K) {rr : Fin 128} {cc : Fin 256}
     {va vb : Nat → F16}
     (ha : ∀ e, e < d.K → (va e).isFinite = true)
     (hb : ∀ e, e < d.K → (vb e).isFinite = true)
@@ -357,14 +357,14 @@ theorem get2_full {m n : Nat} {α : Type} (a : α) (i : Fin m) (j : Fin n) :
     (Tensor.full a : Tensor [m, n] α).get2 i j = a := rfl
 
 /-- The broadcast step offset `64 * stride_ak` of `a`'s pointers, at its integer value. -/
-theorem step_a_toInt {d : Inst} (hd : d.ok) :
+theorem step_a_toInt {d : Inst} (hd : d.ok) (hM : 0 < d.M) :
     ((IntV.ofNat 64 : I32) * (IntV.ofNat d.stride_ak : I32)).toInt
       = 64 * (d.stride_ak : Int) := by
   have hak : ((IntV.ofNat d.stride_ak : I32)).toInt = (d.stride_ak : Int) :=
     IntV.I32.toInt_ofNat (by have := hd.ak.2; omega)
   have h64' : ((IntV.ofNat 64 : I32)).toInt = (64 : Int) := i32_64
   rw [IntV.toInt_mul rfl rfl
-    (by rw [h64', hak]; exact s32 (by omega) (by have := stride_step_a hd; omega)),
+    (by rw [h64', hak]; exact s32 (by omega) (by have := stride_step_a hd hM; omega)),
     h64', hak]
 
 /-- The address advances by one step: `aAdr t + 64 * stride_ak = aAdr (t + 1)`. -/
@@ -382,7 +382,7 @@ theorem aStep_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     (st1 + (Tensor.full ((IntV.ofNat 64 : I32) * (IntV.ofNat d.stride_ak : I32)) :
         Tensor [128, 64] I32)).get2 r kk
       = d.a.ptr ↑(aAdr d i (t + 1) r kk) := by
-  rw [ptrAddT_get2, get2_full, step_a_toInt hd, h, Buf_ptr_offset, aAdr_succ]
+  rw [ptrAddT_get2, get2_full, step_a_toInt hd (by have := aRow_lt i r; omega), h, Buf_ptr_offset, aAdr_succ]
 
 /-- The broadcast step offset `64 * stride_bk` of `b`'s pointers, at its integer value. -/
 theorem step_b_toInt {d : Inst} (hd : d.ok) :
@@ -465,7 +465,7 @@ theorem step_mask_val {d : Inst} (hd : d.ok) {t : Nat} (ht : t ≤ 128) :
   ring
 
 /-- The `a` mask at a lane is on. -/
-theorem a_mask_get2 {d : Inst} (hd : d.ok) {t : Nat} (ht : t < steps d.K) (r : Fin 128) (kk : Fin 64) :
+theorem a_mask_get2 {d : Inst} (hd : d.ok) {t : Nat} (ht : t < stepsK d.K) (r : Fin 128) (kk : Fin 64) :
     (((tl.arange 0 64).row 128).ltS
       (IntV.ofNat d.K - IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) * (IntV.ofInt 1 : I32).toInt) *
         (IntV.ofNat 64 : I32))).get2 r kk = true := by
@@ -476,7 +476,7 @@ theorem a_mask_get2 {d : Inst} (hd : d.ok) {t : Nat} (ht : t < steps d.K) (r : F
   exact mask_k_true hd hs ht
 
 /-- The `b` mask at a lane is on. -/
-theorem b_mask_get2 {d : Inst} (hd : d.ok) {t : Nat} (ht : t < steps d.K) (kk : Fin 64) (c : Fin 256) :
+theorem b_mask_get2 {d : Inst} (hd : d.ok) {t : Nat} (ht : t < stepsK d.K) (kk : Fin 64) (c : Fin 256) :
     (((tl.arange 0 64).col 256).ltS
       (IntV.ofNat d.K - IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) * (IntV.ofInt 1 : I32).toInt) *
         (IntV.ofNat 64 : I32))).get2 kk c = true := by

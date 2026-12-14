@@ -31,14 +31,11 @@ theorem main : claim.Holds := by
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   have hB := b_pos hd
   have hsize : (launch d).size = G d := by simp [launch, G]
+  obtain ⟨hvx, hvy, hvz, xP, yP, hrx, hry, hAs⟩ := id hpre
   refine correct_of_safe (fun i => Rset d i) (fun i => Wset d i) (fun i m => Q d init i m) ?_
     (fun i => ?_) ?_ ?_ ?_
   · -- the launch is valid
-    refine Launch.valid_grid1 hd.grid_lt ?_
-    intro s hs
-    simp only [List.mem_singleton] at hs
-    subst hs
-    exact ⟨by simpa using hd.b_pow2, by simpa using hd.b_le⟩
+    exact Launch.valid_grid1 hd.grid_x hd.blocks
   · -- program `i`
     have hi : (i : Nat) < G d := hsize ▸ i.isLt
     refine safe_program hP hd hpre hi _ ?_
@@ -53,21 +50,40 @@ theorem main : claim.Holds := by
     exact (w_r_disjoint hd i i).symm
   · -- the programs' results give `Post`
     intro fin hloc hfr
-    refine ⟨fun r hr c hc => ?_, fun w hw => hfr w fun i hwi => hw (w_sub d i hwi)⟩
-    have hk : r * d.D + c < d.N * d.D := by
-      have : (r + 1) * d.D ≤ d.N * d.D := Nat.mul_le_mul_right _ hr
-      rw [Nat.succ_mul] at this
-      omega
-    obtain ⟨hkb, hkG⟩ := mem_blk hd hk
-    obtain ⟨m, hQ, hagree⟩ := hloc ⟨(r * d.D + c) / d.B, hsize ▸ hkG⟩
-    obtain ⟨a, b, o, ha, hb, ho, hok⟩ := hQ _ hkb
-    obtain ⟨hdr, hmc⟩ := div_mod_flat hd (r := r) hc
-    have ein : ∀ s : Nat, ((inIdx d s (r * d.D + c) : Nat) : Int) = (r : Int) * (s : Int) + c := by
-      intro s; simp only [inIdx, hdr, hmc]; push_cast; ring
-    refine ⟨a, b, o, by rw [← ein]; exact ha, by rw [← ein]; exact hb, ?_, hok⟩
-    have hz : ((r * d.D + c : Nat) : Int) = (r : Int) * (d.D : Int) + c := by push_cast; ring
-    rw [← hz, Mem.read_congr fun x hx => hagree x (Or.inr (d.z.span_sub_elems hkb hx))]
-    exact ho
-
+    -- the output element `(r, c)`: the inputs' values, its final value, and `ZOk`
+    have hcell : ∀ r, r < d.N → ∀ c, c < d.D → ∃ o : BF16,
+        fin.read .bf16 (d.z.ptr (zIdx d r c)).addr = some o ∧ ZOk (xP r c) (yP r c) o := by
+      intro r hr c hc
+      have hk : r * d.D + c < d.N * d.D := by
+        have : (r + 1) * d.D ≤ d.N * d.D := Nat.mul_le_mul_right _ hr
+        rw [Nat.succ_mul] at this
+        omega
+      obtain ⟨hkb, hkG⟩ := mem_blk hd hk
+      obtain ⟨m, hQ, hagree⟩ := hloc ⟨(r * d.D + c) / d.B, hsize ▸ hkG⟩
+      obtain ⟨a, b, o, ha, hb, ho, hok⟩ := hQ _ hkb
+      obtain ⟨hdr, hmc⟩ := div_mod_flat hd (r := r) hc
+      have ha' : init.read .bf16 (d.x.ptr (xIdx d r c)).addr = some a := by
+        have := ha; simp only [inIdx, hdr, hmc] at this; exact this
+      have hb' : init.read .bf16 (d.y.ptr (yIdx d r c)).addr = some b := by
+        have := hb; simp only [inIdx, hdr, hmc] at this; exact this
+      have hxa : xP r c = a := Option.some.inj ((hrx r c hr hc).symm.trans ha')
+      have hyb : yP r c = b := Option.some.inj ((hry r c hr hc).symm.trans hb')
+      refine ⟨o, ?_, by rw [hxa, hyb]; exact hok⟩
+      show fin.read .bf16 (d.z.ptr ((r * d.D + c : Nat) : Int)).addr = some o
+      rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.z.span_sub_elems hkb hx))]
+      exact ho
+    let zF : Nat → Nat → BF16 := fun r c => (fin.read .bf16 (d.z.ptr (zIdx d r c)).addr).getD default
+    refine ⟨xP, yP, zF, hrx, hry, ?_, ⟨?_⟩, fun w hw => hfr w fun i hwi => hw (w_sub hd i hwi)⟩
+    · intro r c hr hc
+      obtain ⟨o, ho, -⟩ := hcell r hr c hc
+      simp only [zF, ho, Option.getD_some]
+    · intro r hr c hc
+      obtain ⟨o, ho, hfin, hneg, hpos⟩ := hcell r hr c hc
+      have hzF : zF r c = o := by simp only [zF, ho, Option.getD_some]
+      obtain ⟨⟨haf, hbf⟩, -, -⟩ := hAs.inputs r hr c hc
+      rw [hzF]
+      refine ⟨⟨hfin, fun h => ⟨hfin, ?_⟩⟩, fun h => ⟨hfin, ⟨haf, hbf⟩, ?_⟩⟩
+      · rw [hneg h.2]; simp
+      · exact hpos h.2
 
 end Claims.SwigluFwd

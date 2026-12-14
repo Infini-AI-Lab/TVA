@@ -6,7 +6,7 @@ import Proof.Sum
 From `SumInv` after the last trip and the device facts: the computed `se` is within
 `(T + 143)·u·ZR` of the exact `ZR = Σ_k e^(x_k − mv)` (`sum_bound`, `T` trips), and
 `lse = tl.log(se)` within `(T + 196)·u` of `log ZR` (`lse_bound`), which is at most
-`lseTol vocab_size`.
+`2^-34·vocab_size + 2^-16`.
 -/
 namespace Claims.TopkLogSoftmax
 

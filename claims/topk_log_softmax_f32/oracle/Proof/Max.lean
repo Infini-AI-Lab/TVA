@@ -95,7 +95,7 @@ lemma ER_self {mv : F32} (h : mv ≠ FloatV.negInf) : ER mv mv = 1 := by
     unfold mR; ring
   rw [h0, Real.exp_zero]
 
-/-- The claim's `expIn x` is `e^mv · ER mv x`. -/
+/-- `expIn x` is `e^mv · ER mv x`. -/
 lemma expIn_eq (mv x : F32) : expIn x = Real.exp (mR mv) * ER mv x := by
   unfold expIn ER
   by_cases h : x = FloatV.negInf

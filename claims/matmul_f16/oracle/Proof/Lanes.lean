@@ -152,29 +152,29 @@ theorem lane_bn {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r7 : Tensor []
   push_cast
   ring
 
-/-- The trip count `cdiv(K, 64)` is `steps K`. -/
+/-- The trip count `cdiv(K, 64)` is `stepsK K`. -/
 theorem steps_val {d : Inst} (hd : d.ok) {r : Tensor [] I32}
     (h : r.item.toInt
       = ((IntV.ofNat d.K : I32) + (IntV.ofNat (64 - 1) : I32)).toInt
           / (IntV.ofNat 64 : I32).toInt) :
-    r.item.toInt = (steps d.K : Int) := by
+    r.item.toInt = (stepsK d.K : Int) := by
   have hsum : (((IntV.ofNat d.K : I32)) + (IntV.ofNat (64 - 1) : I32)).toInt
       = (d.K : Int) + 63 := by
     rw [toInt_add_ofNat (by have := hd.K_le; omega)]; push_cast; ring
   rw [h, hsum, i32_64]
   have hcast : ((d.K + 63 : Nat) : Int) = (d.K : Int) + 63 := by push_cast; ring
   rw [← hcast]
-  show ((d.K + 63 : Nat) : Int) / 64 = ((steps d.K : Nat) : Int)
-  unfold steps
+  show ((d.K + 63 : Nat) : Int) / 64 = ((stepsK d.K : Nat) : Int)
+  unfold stepsK
   rw [Int.natCast_div]
   norm_num
 
 /-- The trip count is at most `128`. -/
-theorem steps_le (d : Inst) (hd : d.ok) : steps d.K ≤ 128 := by
+theorem steps_le (d : Inst) (hd : d.ok) : stepsK d.K ≤ 128 := by
   have h1 : d.K + 63 ≤ 2 ^ 13 + 63 := by have := hd.K_le; omega
   have h2 : (d.K + 63) / 64 ≤ (2 ^ 13 + 63) / 64 := Nat.div_le_div_right h1
   have h3 : (2 ^ 13 + 63) / 64 = 128 := by norm_num
-  unfold steps
+  unfold stepsK
   omega
 
 end Claims.Matmul
@@ -396,7 +396,7 @@ theorem aOff_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {res : Tensor 
         (IntV.ofNat d.stride_ak : I32)).toInt
       = ((kk : Nat) : Int) * (d.stride_ak : Int) := by
     rw [Tensor.get_arange,
-      IntV.toInt_mul rfl rfl (by rw [hkk, hak]; exact s32_mul_nat (a_fit_k hd (kk : Nat) kk.isLt)),
+      IntV.toInt_mul rfl rfl (by rw [hkk, hak]; exact s32_mul_nat (a_fit_k hd (by have := aRow_lt i 0; omega) (kk : Nat) kk.isLt)),
       hkk, hak]
   have hsumfit : (aRow d i r : Int) * (d.stride_am : Int)
       + ((kk : Nat) : Int) * (d.stride_ak : Int) < 2 ^ 31 := by
@@ -531,9 +531,9 @@ open TVA
 
 set_option maxHeartbeats 1000000
 
-/-- The `k` mask of a step below `steps K` is true on every lane. -/
+/-- The `k` mask of a step below `stepsK K` is true on every lane. -/
 theorem mask_k_true {d : Inst} (hd : d.ok) {t : Nat} {kk : Fin 64} {s : I32}
-    (hs : s.toInt = (d.K : Int) - 64 * (t : Int)) (ht : t < steps d.K) :
+    (hs : s.toInt = (d.K : Int) - 64 * (t : Int)) (ht : t < stepsK d.K) :
     (IntV.lt ((tl.arange 0 64).get (kk, ())) s) = true := by
   have hval : ((tl.arange 0 64).get (kk, ())).toInt = (kk.val : Int) := by
     rw [tl.arange, Tensor.get_arange]

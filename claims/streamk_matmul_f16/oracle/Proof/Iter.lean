@@ -14,12 +14,12 @@ Loop rules for `SafeA`, the inner-loop bounds, and the safety of the accumulator
 The body of the stream-K `while` loop recomputes, from the loop counter `st`, which tile it is on
 and which chunks of it to run:
 
-* `tile = st / steps K`, `pid_m = tile / tilesN`, `pid_n = tile % tilesN`;
-* `k_first = st - tile * steps K = st % steps K`, `k_last = min (steps K) (k_first + (end - st))`.
+* `tile = st / stepsK K`, `pid_m = tile / tilesN`, `pid_n = tile % tilesN`;
+* `k_first = st - tile * stepsK K = st % stepsK K`, `k_last = min (stepsK K) (k_first + (end - st))`.
 
 This file proves that these `int32` computations agree with the `Nat` values the invariant of
 `Proof/Inv.lean` is stated with (`kFirstOf`, `kLastOf`, `c0`, `c1`, `tileOf`), and the facts about
-the loop step: the counter advances to `min ((tile + 1) · steps K) (hi p)`, the measure `mu`
+the loop step: the counter advances to `min ((tile + 1) · stepsK K) (hi p)`, the measure `mu`
 decreases, and the `if` that chooses the store branch fires exactly on `owns`.
 -/
 
@@ -82,9 +82,9 @@ theorem rem_toNat {st b w : I32} {T : Nat} (hs : 0 ≤ st.toInt) (hb : b.toInt =
     _ = ((st.toInt.toNat : Nat) : Int) % (T : Int) := by rw [Int.toNat_of_nonneg hs]
     _ = ((st.toInt.toNat % T : Nat) : Int) := (Int.natCast_emod _ _).symm
 
-/-- The tile index: `st / steps K` is `tileOf`. -/
-theorem tile_toInt {st b w : I32} (hs : 0 ≤ st.toInt) (hK : 0 < steps d.K)
-    (hb : b.toInt = (steps d.K : Int)) (h : st.div? b = some w) :
+/-- The tile index: `st / stepsK K` is `tileOf`. -/
+theorem tile_toInt {st b w : I32} (hs : 0 ≤ st.toInt) (hK : 0 < stepsK d.K)
+    (hb : b.toInt = (stepsK d.K : Int)) (h : st.div? b = some w) :
     w.toInt.toNat = tileOf d (itN st) := by
   rw [div_toNat hs hb hK h, Int.toNat_natCast]
   rfl
@@ -110,11 +110,11 @@ theorem kFirst_toInt {st b w kf : I32} {T : Nat} (hs : 0 ≤ st.toInt) (hb : b.t
   omega
 
 /-- `k_first` against `kFirstOf`. -/
-theorem kFirst_toInt' {st b w kf : I32} (hs : 0 ≤ st.toInt) (hK : 0 < steps d.K)
-    (hb : b.toInt = (steps d.K : Int)) (hst : st.toInt < 2 ^ 31) (h : st.div? b = some w)
+theorem kFirst_toInt' {st b w kf : I32} (hs : 0 ≤ st.toInt) (hK : 0 < stepsK d.K)
+    (hb : b.toInt = (stepsK d.K : Int)) (hst : st.toInt < 2 ^ 31) (h : st.div? b = some w)
     (hk : kf = st - w * b) :
     kf.toInt = ((kFirstOf d (itN st) : Nat) : Int) := by
-  exact kFirst_toInt (T := steps d.K) hs hb hK hst h hk
+  exact kFirst_toInt (T := stepsK d.K) hs hb hK hst h hk
 
 /-! ## The end of the program's range, and `k_last` -/
 
@@ -131,7 +131,7 @@ theorem kfAdd_toInt {kf r s : I32} {a b : Nat} (hk : kf.toInt = (a : Int)) (hr :
   rw [hs]
   exact IntV.I32.add_nat hk hr hab
 
-/-- `k_last = min (steps K) (k_first + (end - st))`. -/
+/-- `k_last = min (stepsK K) (k_first + (end - st))`. -/
 theorem kLast_toInt {s b kl : I32} {x T : Nat} (hs : s.toInt = (x : Int)) (hb : b.toInt = (T : Int))
     (hk : kl = IntV.min b s) : kl.toInt = ((min T x : Nat) : Int) := by
   rw [hk, IntV.toInt_min, hs, hb, ← Nat.cast_min]
@@ -147,68 +147,68 @@ theorem kLast_sub_kFirst {kl kf r : I32} {c0 c1 : Nat} (hl : kl.toInt = (c1 : In
 
 /-- `k_first` is the start `c0` of the run in the tile. -/
 theorem kFirstOf_eq_c0 {i it : Nat} (hd : d.ok) (hlo : lo d i ≤ it) (_hit : it < hi d i)
-    (hrc : it = lo d i ∨ it % steps d.K = 0) :
+    (hrc : it = lo d i ∨ it % stepsK d.K = 0) :
     kFirstOf d it = c0 d i (tileOf d it) := by
-  have hS : 0 < steps d.K := T_pos hd
+  have hS : 0 < stepsK d.K := T_pos hd
   have hdec := tile_decomp (d := d) (it := it)
-  have hkf : kFirstOf d it < steps d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
+  have hkf : kFirstOf d it < stepsK d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
   unfold c0 tileOf kFirstOf at *
   rcases hrc with hrc | hrc
   · rw [hrc]
-    have hmod : lo d i - lo d i / steps d.K * steps d.K = lo d i % steps d.K := by
-      have := Nat.div_add_mod (lo d i) (steps d.K)
+    have hmod : lo d i - lo d i / stepsK d.K * stepsK d.K = lo d i % stepsK d.K := by
+      have := Nat.div_add_mod (lo d i) (stepsK d.K)
       rw [Nat.mul_comm] at this
       omega
     rw [hmod, max_eq_right (Nat.zero_le _), min_eq_right (le_of_lt (Nat.mod_lt _ hS))]
   · rw [hrc]
-    have hlt : lo d i ≤ it / steps d.K * steps d.K := by omega
-    have hz : lo d i - it / steps d.K * steps d.K = 0 := by omega
+    have hlt : lo d i ≤ it / stepsK d.K * stepsK d.K := by omega
+    have hz : lo d i - it / stepsK d.K * stepsK d.K = 0 := by omega
     rw [hz, max_self, min_eq_right (Nat.zero_le _)]
 
 /-- `k_last` is the end `c1` of the run in the tile. -/
 theorem kLastOf_eq_c1 {i it : Nat} (hit : it < hi d i) :
     kLastOf d it (hi d i) = c1 d i (tileOf d it) := by
   unfold kLastOf c1
-  by_cases hS : steps d.K = 0
+  by_cases hS : stepsK d.K = 0
   · simp [hS]
   · have hdec := tile_decomp (d := d) (it := it)
-    have hle : tileOf d it * steps d.K ≤ hi d i := by omega
-    have h1 : kFirstOf d it + (hi d i - it) = hi d i - tileOf d it * steps d.K := by omega
+    have hle : tileOf d it * stepsK d.K ≤ hi d i := by omega
+    have h1 : kFirstOf d it + (hi d i - it) = hi d i - tileOf d it * stepsK d.K := by omega
     rw [h1, max_eq_right (by omega)]
 
 /-- The counter's next value. -/
 theorem it_next {i it : Nat} (hd : d.ok) (hit : it < hi d i) :
     it + (kLastOf d it (hi d i) - kFirstOf d it) =
-      min ((tileOf d it + 1) * steps d.K) (hi d i) := by
-  have hS : 0 < steps d.K := T_pos hd
+      min ((tileOf d it + 1) * stepsK d.K) (hi d i) := by
+  have hS : 0 < stepsK d.K := T_pos hd
   have hdec := tile_decomp (d := d) (it := it)
-  have hkf : kFirstOf d it < steps d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
+  have hkf : kFirstOf d it < stepsK d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
   have hsub := kLastOf_sub (d := d) (it := it) (end_ := hi d i) (le_of_lt hit)
   rw [hsub, Nat.succ_mul]
   omega
 
 /-- The tile index stays below the number of tiles. -/
 theorem tileOf_lt_T {i it : Nat} (hd : d.ok) (hit : it < hi d i) : tileOf d it < T d := by
-  rcases Nat.eq_zero_or_pos (steps d.K) with h0 | h0
+  rcases Nat.eq_zero_or_pos (stepsK d.K) with h0 | h0
   · exfalso
-    have htot := hd.total
+    have htot := hd.total'
     rw [h0, Nat.mul_zero] at htot
     have hhi : hi d i ≤ d.total_iters := hi_le_total d i
     omega
   · have hle : it < d.total_iters := lt_of_lt_of_le hit (hi_le_total d i)
     unfold tileOf T
-    rw [Nat.div_lt_iff_lt_mul h0, ← hd.total]
+    rw [Nat.div_lt_iff_lt_mul h0, ← hd.total']
     exact hle
 
 /-- One loop step strictly decreases the measure. -/
 theorem mu_step {i : Nat} {st st' : I32} {it it' : Nat} (hd : d.ok)
     (hit : it < hi d i) (hst : it = itN st) (hst' : it' = itN st')
-    (hnext : it' = min ((tileOf d it + 1) * steps d.K) (hi d i)) :
+    (hnext : it' = min ((tileOf d it + 1) * stepsK d.K) (hi d i)) :
     mu d i st' < mu d i st := by
-  have hS : 0 < steps d.K := by
-    rcases Nat.eq_zero_or_pos (steps d.K) with h0 | h0
+  have hS : 0 < stepsK d.K := by
+    rcases Nat.eq_zero_or_pos (stepsK d.K) with h0 | h0
     · exfalso
-      have htot := hd.total
+      have htot := hd.total'
       rw [h0, Nat.mul_zero] at htot
       have hhi : hi d i ≤ d.total_iters := hi_le_total d i
       omega
@@ -224,13 +224,13 @@ theorem mu_step {i : Nat} {st st' : I32} {it it' : Nat} (hd : d.ok)
   · have hmu' : mu d i st' = T d - tileOf d it' := by
       unfold mu
       rw [hstN', ite_eq_left hlt]
-    have hAle : (tileOf d it + 1) * steps d.K ≤ hi d i := by
+    have hAle : (tileOf d it + 1) * stepsK d.K ≤ hi d i := by
       by_contra hc
-      have hmin : min ((tileOf d it + 1) * steps d.K) (hi d i) = hi d i :=
+      have hmin : min ((tileOf d it + 1) * stepsK d.K) (hi d i) = hi d i :=
         min_eq_right (le_of_lt (not_le.mp hc))
       rw [hnext, hmin] at hlt
       exact lt_irrefl _ hlt
-    have heq : it' = (tileOf d it + 1) * steps d.K := by rw [hnext, min_eq_left hAle]
+    have heq : it' = (tileOf d it + 1) * stepsK d.K := by rw [hnext, min_eq_left hAle]
     have htil : tileOf d it' = tileOf d it + 1 := by
       rw [heq]
       unfold tileOf
@@ -245,10 +245,10 @@ theorem mu_step {i : Nat} {st st' : I32} {it it' : Nat} (hd : d.ok)
 
 /-- The loop invariant's reachability clause is preserved. -/
 theorem reach_step {i : Nat} {it : Nat} (_hit : it < hi d i) :
-    min ((tileOf d it + 1) * steps d.K) (hi d i) = lo d i ∨
-      min ((tileOf d it + 1) * steps d.K) (hi d i) % steps d.K = 0 ∨
-      min ((tileOf d it + 1) * steps d.K) (hi d i) = hi d i := by
-  by_cases h : hi d i ≤ (tileOf d it + 1) * steps d.K
+    min ((tileOf d it + 1) * stepsK d.K) (hi d i) = lo d i ∨
+      min ((tileOf d it + 1) * stepsK d.K) (hi d i) % stepsK d.K = 0 ∨
+      min ((tileOf d it + 1) * stepsK d.K) (hi d i) = hi d i := by
+  by_cases h : hi d i ≤ (tileOf d it + 1) * stepsK d.K
   · exact Or.inr (Or.inr (min_eq_right h))
   · refine Or.inr (Or.inl ?_)
     rw [min_eq_left (le_of_lt (not_le.mp h))]
@@ -256,11 +256,11 @@ theorem reach_step {i : Nat} {it : Nat} (_hit : it < hi d i) :
 
 /-- `lo p ≤ it` is preserved. -/
 theorem lo_le_next {i it : Nat} (hd : d.ok) (hlo : lo d i ≤ it) (hit : it < hi d i) :
-    lo d i ≤ min ((tileOf d it + 1) * steps d.K) (hi d i) := by
-  have hS : 0 < steps d.K := T_pos hd
+    lo d i ≤ min ((tileOf d it + 1) * stepsK d.K) (hi d i) := by
+  have hS : 0 < stepsK d.K := T_pos hd
   have hdec := tile_decomp (d := d) (it := it)
-  have hkf : kFirstOf d it < steps d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
-  have hle : it ≤ (tileOf d it + 1) * steps d.K := by
+  have hkf : kFirstOf d it < stepsK d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
+  have hle : it ≤ (tileOf d it + 1) * stepsK d.K := by
     rw [Nat.succ_mul]
     omega
   exact le_min (le_trans hlo hle) (by omega)
@@ -478,9 +478,9 @@ theorem acc_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     SafeA ((launch d).env P) (inElems d) Wk (Ccells d) Q log0 init0
       (tl.forRange kf kl (IntV.ofInt 1) acc0
           (fun kk acc => ChunkBody d (offs1 pm 128) (offs1 pn 128) kk acc) >>= k) := by
-  have hS : 0 < steps d.K := T_pos hd
-  have hc1 : c1 d i u ≤ steps d.K := c1_le
-  have hS128 : steps d.K ≤ 128 := steps_le_128 hd.K_le
+  have hS : 0 < stepsK d.K := T_pos hd
+  have hc1 : c1 d i u ≤ stepsK d.K := c1_le
+  have hS128 : stepsK d.K ≤ 128 := steps_le_128 hd.K_le
   refine (SafeA.forRange (hrange := rangeOk hkf hkl hc (by omega))
     (I := fun t acc log m => log = log0 ∧ m = init0 ∧ AccI d init i u t acc)
     (Wt := fun _ => ∅) (Wk := Wk) ?_ ?_ ?_ ?_ ?_).mono (fun a _ _ h => h) ?_
@@ -494,7 +494,7 @@ theorem acc_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     have htc : t < c1 d i u - c0 d i u := by
       rw [← tripCount_eq hkf hkl hc]; exact ht
     have ht128 : t < 128 := by omega
-    have hks : c0 d i u + t < steps d.K := by omega
+    have hks : c0 d i u + t < stepsK d.K := by omega
     have hkk : (IntV.ofInt (IntV.toInt kf + (t : Int) * (IntV.ofInt 1 : I32).toInt) : I32).toInt =
         ((c0 d i u + t : Nat) : Int) :=
       chunk_val hkf t (by omega) (by omega)
@@ -531,7 +531,7 @@ variable {d : Inst}
 or `hi`. -/
 def Inv (d : Inst) (init : Mem) (i : Nat) (st : I32) (log : List AtomicStep) (m : Mem) : Prop :=
   0 ≤ st.toInt ∧ lo d i ≤ itN st ∧ Qg d init i (itN st) log m ∧ Pres d m ∧
-    (itN st < hi d i → (itN st = lo d i ∨ itN st % steps d.K = 0))
+    (itN st < hi d i → (itN st = lo d i ∨ itN st % stepsK d.K = 0))
 
 /-- The loop invariant holds at the start. -/
 theorem inv_zero {init : Mem} {i : Nat} {st : I32} (hst : st.toInt = ((lo d i : Nat) : Int))

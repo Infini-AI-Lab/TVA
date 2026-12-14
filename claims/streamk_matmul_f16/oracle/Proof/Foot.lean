@@ -82,7 +82,7 @@ def RunVal (d : Inst) (init : Mem) (i u : Nat) (q : Nat × Nat) (w : ℚ) : Prop
   ∃ v : F32, w = v.toRat ∧
     ∀ va vb : Nat → F16, ReadsA d init q.1 q.2 va → ReadsB d init q.1 q.2 vb →
       good v ∧
-        |v.toRat - (pre va vb d.K (c1 d i u) - pre va vb d.K (c0 d i u))| ≤
+        |v.toRat - (preQ va vb d.K (c1 d i u) - preQ va vb d.K (c0 d i u))| ≤
           fineOne va vb d.K (c0 d i u) (c1 d i u - c0 d i u)
 
 /-! ## The invariant -/
@@ -93,7 +93,7 @@ atomic steps of `log`, ends with the memory `m` such that
 * `log` is paired, cell by cell over the split output elements, with the operands it added;
 * `m` is `init` outside the bytes the program writes;
 * every output element of a tile the program owns holds the full dot product of its row times its
-  column, up to the `fineOne` error of `steps K` dot steps.
+  column, up to the `fineOne` error of `stepsK K` dot steps.
 -/
 def Q (d : Inst) (init : Mem) (i : Nat) (log : List AtomicStep) (m : Mem) : Prop :=
   ∃ L : List (AtomicStep × (Nat × Nat → Option ℚ)),
@@ -106,7 +106,7 @@ def Q (d : Inst) (init : Mem) (i : Nat) (log : List AtomicStep) (m : Mem) : Prop
     (∀ u ∈ tiles d, owns d i u → ∀ q ∈ tileOut d u,
       ∃ v : F32, m.read .f32 (cAddr d q.1 q.2) = some v ∧
         ∀ va vb : Nat → F16, ReadsA d init q.1 q.2 va → ReadsB d init q.1 q.2 vb →
-          good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (steps d.K)) ∧
+          good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (stepsK d.K)) ∧
     (∀ p ∈ L, ∀ q ∈ splitOuts d, ∀ w : ℚ, p.2 q = some w →
       ∃ u ∈ tiles d, splitTile d u ∧ q ∈ tileOut d u ∧ ¬ owns d i u ∧ RunVal d init i u q w) ∧
     (∀ q ∈ splitOuts d, ∀ u ∈ tiles d, q ∈ tileOut d u →
@@ -190,7 +190,7 @@ theorem cAddr_eq (i j : Nat) :
 /-- A row of `c` fits inside `c`'s row stride. -/
 theorem row_lt (hd : d.ok) {i j : Nat} (hj : j < d.N) :
     i * d.stride_cm + j * d.stride_cn < (i + 1) * d.stride_cm := by
-  have hcn := hd.cn.1
+  have hcn := hd.cn'.1
   have hrows := hd.c_rows
   have hj' : j ≤ d.N - 1 := by omega
   have h1 : j * d.stride_cn ≤ (d.N - 1) * d.stride_cn := Nat.mul_le_mul_right _ hj'
@@ -230,7 +230,7 @@ theorem idx_inj (hd : d.ok) {q q' : Nat × Nat} (hq : q ∈ allOuts d) (hq' : q'
       have h' := h
       rw [hii] at h'
       omega
-    exact Nat.mul_right_cancel hd.cn.1 h2
+    exact Nat.mul_right_cancel hd.cn'.1 h2
   exact Prod.ext hii hjj
 
 /-- Distinct in-bounds output elements have distinct addresses. -/
@@ -356,21 +356,21 @@ theorem outElems_eq : outElems d = outBytes d (allOuts d) := by
 theorem owns_lt (hd : d.ok) {p u : Nat} (hu : u ∈ tiles d) (h : owns d p u) :
     p < d.num_programs := by
   obtain ⟨h0, h1⟩ := h
-  have hT : 0 < steps d.K := T_pos hd
-  have hX : max 0 (lo d p - u * steps d.K) = 0 := by
+  have hT : 0 < stepsK d.K := T_pos hd
+  have hX : max 0 (lo d p - u * stepsK d.K) = 0 := by
     unfold c0 at h0
-    rcases Nat.lt_or_ge (steps d.K) (max 0 (lo d p - u * steps d.K)) with hlt | hge
+    rcases Nat.lt_or_ge (stepsK d.K) (max 0 (lo d p - u * stepsK d.K)) with hlt | hge
     · rw [min_eq_left (le_of_lt hlt)] at h0
       omega
     · rwa [min_eq_right hge] at h0
-  have hlo : lo d p ≤ u * steps d.K := by
+  have hlo : lo d p ≤ u * stepsK d.K := by
     rw [Nat.zero_max] at hX
     omega
   have hu' : u < tilesM d * tilesN d := hu
-  have htu : u * steps d.K < d.total_iters := by
+  have htu : u * stepsK d.K < d.total_iters := by
     rw [total_eq hd]
     have h1 : u + 1 ≤ tilesM d * tilesN d := hu'
-    have h2 : u * steps d.K < (u + 1) * steps d.K := by
+    have h2 : u * stepsK d.K < (u + 1) * stepsK d.K := by
       rw [Nat.succ_mul]; omega
     exact lt_of_lt_of_le h2 (Nat.mul_le_mul_right _ h1)
   have h2 : lo d p < d.num_programs * d.iters_per_program :=
@@ -385,7 +385,7 @@ theorem owns_unique (hd : d.ok) {p q u : Nat} (hu : u ∈ tiles d) (hp : owns d 
   have hqq : q < d.num_programs := owns_lt hd hu hq
   obtain ⟨hp0, hp1⟩ := hp
   obtain ⟨hq0, hq1⟩ := hq
-  have hT : 0 < steps d.K := T_pos hd
+  have hT : 0 < stepsK d.K := T_pos hd
   obtain ⟨r, ⟨hr, hrc0, hrc1⟩, huniq⟩ := chunk_partition hd hu (v := 0) (T_pos hd)
   have hpr : p = r := huniq p ⟨hpp, by omega, by omega⟩
   have hqr : q = r := huniq q ⟨hqq, by omega, by omega⟩
@@ -483,7 +483,7 @@ theorem Wset_sub_outElems (p : Nat) : Wset d p ⊆ outElems d := by
   exact outBytes_mono (storedOuts_sub_allOuts p)
 
 /-- A write footprint lies in the matrix `c`. -/
-theorem Wset_sub_cElems (p : Nat) : Wset d p ⊆ d.c.elems (cIdx d) := Wset_sub_outElems p
+theorem Wset_sub_cElems (p : Nat) : Wset d p ⊆ d.c.elems (cElems d) := Wset_sub_outElems p
 
 /-- The shared cells lie in the output matrix. -/
 theorem Cbytes_sub_outElems : Cbytes d ⊆ outElems d := by
@@ -491,22 +491,22 @@ theorem Cbytes_sub_outElems : Cbytes d ⊆ outElems d := by
   exact outBytes_mono splitOuts_sub_allOuts
 
 /-- The shared cells lie in the matrix `c`. -/
-theorem Cbytes_sub_cElems : Cbytes d ⊆ d.c.elems (cIdx d) := Cbytes_sub_outElems
+theorem Cbytes_sub_cElems : Cbytes d ⊆ d.c.elems (cElems d) := Cbytes_sub_outElems
 
 /-- The operands and the private writes are disjoint. -/
 theorem inElems_disjoint_Wset (hd : d.ok) (p : Nat) : Disjoint (inElems d) (Wset d p) := by
-  have hW : Wset d p ⊆ d.c.elems (cIdx d) := Wset_sub_cElems p
-  have ha : Disjoint (d.a.elems (aIdx d)) (Wset d p) := hd.c_a.symm.mono_right hW
-  have hb : Disjoint (d.b.elems (bIdx d)) (Wset d p) := hd.c_b.symm.mono_right hW
-  show Disjoint (d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)) (Wset d p)
+  have hW : Wset d p ⊆ d.c.elems (cElems d) := Wset_sub_cElems p
+  have ha : Disjoint (d.a.elems (aElems d)) (Wset d p) := hd.c_a.symm.mono_right hW
+  have hb : Disjoint (d.b.elems (bElems d)) (Wset d p) := hd.c_b.symm.mono_right hW
+  show Disjoint (d.a.elems (aElems d) ∪ d.b.elems (bElems d)) (Wset d p)
   exact ha.union_left hb
 
 /-- The operands and the atomic cells are disjoint. -/
 theorem inElems_disjoint_Cbytes (hd : d.ok) : Disjoint (inElems d) (Cbytes d) := by
-  have hC : Cbytes d ⊆ d.c.elems (cIdx d) := Cbytes_sub_cElems
-  have ha : Disjoint (d.a.elems (aIdx d)) (Cbytes d) := hd.c_a.symm.mono_right hC
-  have hb : Disjoint (d.b.elems (bIdx d)) (Cbytes d) := hd.c_b.symm.mono_right hC
-  show Disjoint (d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)) (Cbytes d)
+  have hC : Cbytes d ⊆ d.c.elems (cElems d) := Cbytes_sub_cElems
+  have ha : Disjoint (d.a.elems (aElems d)) (Cbytes d) := hd.c_a.symm.mono_right hC
+  have hb : Disjoint (d.b.elems (bElems d)) (Cbytes d) := hd.c_b.symm.mono_right hC
+  show Disjoint (d.a.elems (aElems d) ∪ d.b.elems (bElems d)) (Cbytes d)
   exact ha.union_left hb
 
 /-! ## The atomic cells -/

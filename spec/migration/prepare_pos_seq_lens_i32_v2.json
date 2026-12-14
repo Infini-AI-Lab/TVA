@@ -1,0 +1,38 @@
+{
+ "claim": "prepare_pos_seq_lens_i32_v2",
+ "differences": [
+  {
+   "what": "Inst.ok disjointness: the old claim required whole storages to be byte-disjoint (pos, seq_lens, idx_mapping, query_start_loc, num_computed_tokens); the generated claim requires only the tensors' view elements (T, max(N,M), N, N+1, C elements) to be disjoint",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Inst gains the lengths T (pos) and C (num_computed_tokens) as params; the old claim took them as the storages' lengths (pos.len, num_computed_tokens.len). Fits are per-element (T <= pos.len, C <= len, max(N,M) <= seq_lens.len) instead of whole-length; every old launch is the new launch with T := pos.len, C := len",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Pre: the old Pre bounded qsl[N] by pos.len and slots by num_computed_tokens.len; the generated Assumes bound them by T and C (which are <= the lengths). The values are given through existential value functions pinned by reads instead of a Mem-reading helper",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Inst.ok gains the auto conditions M < 2^31 (implied by the kept M + 1024 <= 2^31) and `translated` (True for this kernel)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: the generated Post also states that every element of pos (T of them) and of seq_lens (max(N,M)) reads as a value in the final memory (old: only the written ones); true on every covered launch since the buffers are valid and the kernel only stores",
+   "effect": "says more"
+  },
+  {
+   "what": "Post's frame: written set of seq_lens is max(N,M) elements (= {r<N or r<M}), of pos the request windows (writes statement); unchanged",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the nonnegativity of the query length in `positions`: j < toNat(qlen) instead of (j:Int) < qlen; same under Pre (qsl nondecreasing)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the mutation is kept: positions quantifies j < toNat(qlen)+1 (j <= q) instead of j < q",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "The mutated ensure (j <= q_r) is written `forall j < nat(qlen(r)) + 1` because bounds only allow `<`. The claim stays false: pos[s_r + q_r] is never written by request r. Same notes as the base claim."
+}

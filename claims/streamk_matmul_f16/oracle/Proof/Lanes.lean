@@ -99,13 +99,13 @@ theorem ptrsA_lane (hd : d.ok) {pm kk : I32} {u v : Nat} (hpm : pm.toInt = (u : 
     have h1 : u * 128 + i.val ≤ d.M - 1 := by omega
     have h2 : (u * 128 + i.val) * d.stride_am ≤ (d.M - 1) * d.stride_am :=
       Nat.mul_le_mul_right _ h1
-    have h3 := hd.am_fit
+    have h3 := hd.am_fit'
     omega
   have hp2 : (v * 64 + j.val) * d.stride_ak < 2 ^ 31 := by
     have h1 : v * 64 + j.val ≤ d.K - 1 := by omega
     have h2 : (v * 64 + j.val) * d.stride_ak ≤ (d.K - 1) * d.stride_ak :=
       Nat.mul_le_mul_right _ h1
-    have h3 := hd.ak_fit
+    have h3 := hd.ak_fit'
     omega
   have hmul1 : ((((offs1 pm 128).get (i, ())) * (IntV.ofNat d.stride_am : I32)).toInt)
       = (((u * 128 + i.val) * d.stride_am : Nat) : Int) :=
@@ -179,13 +179,13 @@ theorem ptrsB_lane (hd : d.ok) {kk pn : I32} {v w : Nat} (hkk : kk.toInt = (v : 
     have h1 : v * 64 + i.val ≤ d.K - 1 := by omega
     have h2 : (v * 64 + i.val) * d.stride_bk ≤ (d.K - 1) * d.stride_bk :=
       Nat.mul_le_mul_right _ h1
-    have h3 := hd.bk_fit
+    have h3 := hd.bk_fit'
     omega
   have hp2 : (w * 128 + j.val) * d.stride_bn < 2 ^ 31 := by
     have h1 : w * 128 + j.val ≤ d.N - 1 := by omega
     have h2 : (w * 128 + j.val) * d.stride_bn ≤ (d.N - 1) * d.stride_bn :=
       Nat.mul_le_mul_right _ h1
-    have h3 := hd.bn_fit
+    have h3 := hd.bn_fit'
     omega
   have hmul1 : ((((offs1 kk 64).get (i, ())) * (IntV.ofNat d.stride_bk : I32)).toInt)
       = (((v * 64 + i.val) * d.stride_bk : Nat) : Int) :=
@@ -254,12 +254,12 @@ theorem ptrsC_lane (hd : d.ok) {pm pn : I32} {u w : Nat} (hpm : pm.toInt = (u : 
   have hcm : (IntV.ofNat d.stride_cm : I32).toInt = (d.stride_cm : Int) :=
     IntV.I32.toInt_ofNat (by have := hd.cm; omega)
   have hcn : (IntV.ofNat d.stride_cn : I32).toInt = (d.stride_cn : Int) :=
-    IntV.I32.toInt_ofNat (by have := hd.cn.2; omega)
+    IntV.I32.toInt_ofNat (by have := hd.cn'.2; omega)
   have hp1 : (u * 128 + i.val) * d.stride_cm < 2 ^ 31 := by
     have h1 : u * 128 + i.val ≤ d.M - 1 := by omega
     have h2 : (u * 128 + i.val) * d.stride_cm ≤ (d.M - 1) * d.stride_cm :=
       Nat.mul_le_mul_right _ h1
-    have h3 := hd.cm_fit
+    have h3 := hd.cm_fit'
     omega
   have hp2 : (w * 128 + j.val) * d.stride_cn < 2 ^ 31 := by
     have h1 : w * 128 + j.val ≤ d.N - 1 := by omega
@@ -351,12 +351,12 @@ theorem pidN_bound {u : Nat} (hd : d.ok) (hu : u < tilesM d * tilesN d) (j : Fin
   omega
 
 /-- The `k` lane of a chunk is below `2 ^ 31`. -/
-theorem kk_bound {v : Nat} (hd : d.ok) (hv : v < steps d.K) (j : Fin 64) :
+theorem kk_bound {v : Nat} (hd : d.ok) (hv : v < stepsK d.K) (j : Fin 64) :
     v * 64 + j.val < 2 ^ 31 := by
-  have h1 : v + 1 ≤ steps d.K := hv
-  have h2 : (v + 1) * 64 ≤ steps d.K * 64 := Nat.mul_le_mul_right _ h1
-  have h3 : steps d.K * 64 ≤ d.K + 63 := by
-    unfold steps
+  have h1 : v + 1 ≤ stepsK d.K := hv
+  have h2 : (v + 1) * 64 ≤ stepsK d.K * 64 := Nat.mul_le_mul_right _ h1
+  have h3 : stepsK d.K * 64 ≤ d.K + 63 := by
+    unfold stepsK
     exact Nat.div_mul_le_self _ _
   have h4 := K_lt hd
   have h5 : j.val < 64 := j.isLt
@@ -369,9 +369,9 @@ end Claims.StreamKMatmul
 /-!
 # The shared cells and write footprints of the Stream-K launch
 
-The launch splits the `total_iters = tilesM · tilesN · steps K` iterations (chunk `it % steps K`
-of tile `it / steps K`) into contiguous runs, one per program.  A tile whose chunk run is the
-whole `[0, steps K)` for one program is *stored* by that program; a tile no program owns entirely
+The launch splits the `total_iters = tilesM · tilesN · stepsK K` iterations (chunk `it % stepsK K`
+of tile `it / stepsK K`) into contiguous runs, one per program.  A tile whose chunk run is the
+whole `[0, stepsK K)` for one program is *stored* by that program; a tile no program owns entirely
 is accumulated with `tl.atomic_add`, so its cells are shared between the programs that handle it.
 
 * `owns d p u` — program `p`'s run is the whole of tile `u`.
@@ -405,7 +405,7 @@ def tileOut (d : Inst) (u : Nat) : Set (Nat × Nat) :=
   {q | q ∈ allOuts d ∧ q.1 / 128 = pidMOf d u ∧ q.2 / 128 = pidNOf d u}
 
 /-- Program `p` handles the whole chunk range of tile `u`: it stores the tile. -/
-def owns (d : Inst) (p u : Nat) : Prop := c0 d p u = 0 ∧ c1 d p u = steps d.K
+def owns (d : Inst) (p u : Nat) : Prop := c0 d p u = 0 ∧ c1 d p u = stepsK d.K
 
 instance (d : Inst) (p u : Nat) : Decidable (owns d p u) := by
   unfold owns
@@ -439,10 +439,10 @@ def Ccells (d : Inst) : Set (DType × Int) :=
   {c | ∃ q ∈ splitOuts d, c = (.f32, cAddr d q.1 q.2)}
 
 /-- The bytes of the `a` and `b` operands, read by every program. -/
-def inElems (d : Inst) : Set Int := d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)
+def inElems (d : Inst) : Set Int := d.a.elems (aElems d) ∪ d.b.elems (bElems d)
 
 /-- The bytes of the output buffer. -/
-def outElems (d : Inst) : Set Int := d.c.elems (cIdx d)
+def outElems (d : Inst) : Set Int := d.c.elems (cElems d)
 
 end Claims.StreamKMatmul
 

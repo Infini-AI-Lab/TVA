@@ -1,0 +1,45 @@
+{
+ "claim": "vec_add_f32",
+ "source": "source/01-vector-add.py",
+ "namespace": "Claims.VecAdd",
+ "kernels": [
+  {
+   "py": "add_kernel",
+   "hand": "add_kernel",
+   "binders": "(x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (output_ptr : Ptr .f32) (n_elements : I32) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "add_kernel",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "n_elements",
+       "n_elements",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.VecAdd.add_kernel x_ptr y_ptr output_ptr n_elements BLOCK_SIZE"
+    }
+   ]
+  }
+ ]
+}

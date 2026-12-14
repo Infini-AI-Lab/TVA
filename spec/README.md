@@ -29,9 +29,11 @@ kernel.py ──┬─ the author writes ──► spec.tvs
 
 The model is not written by hand: `tva-spec lean` translates the kernel (`translate/`, the translator of
 `docs/WORKFLOW.md`) at the signature the spec's `launch` gives (each tensor a pointer of its dtype, each `int32` /
-`int64` param an integer argument of that width, each `const` / `bool` / `int` param a `tl.constexpr`, a literal a
-fixed constexpr, `if b then some(t) else none` one signature with the pointer and one without; the Python call's
-other arguments from `python (…)`), writes the translation into the claim (`namespace Translated.<ns>`, each loop body
+`int64` / `sint32` / `sint64` param an integer argument of that width, a `pyint` param an `int32` or an `int64`
+argument (one signature each, chosen by the value), a `double` param a `float32` argument, each `const` / `bool` /
+`int` param a `tl.constexpr`, a literal a fixed constexpr, `if c then some(t) else none` one signature with the
+pointer and one without, a tensor of a `dtype` param one signature per listed dtype; the Python call's other
+arguments from `python (…)`; `translate style …` selects the translator's options), writes the translation into the claim (`namespace Translated.<ns>`, each loop body
 its own definition), and the translator's input next to the spec (`translate.json`), which
 `translate/ttir_check.py translate.json` checks against Triton's own TTIR. `Inst.ok` gets one more generated
 condition, `translated`: the translation's range assumptions (each symbolic `tl.constexpr` integer fits the dtype
@@ -85,12 +87,16 @@ The conditions that every kernel needs and authors forget are generated, each wi
 | Generated | From | Says |
 |---|---|---|
 | `<p>_int32`, `<p>_int64` | `param p : int32` | `p < 2^31` (`2^63`): the host passes it as that integer |
-| `<t>_fits` | every `tensor` | the storage holds every element of the tensor's view |
+| `<p>_sint32`, `<p>_sint64`, `<p>_pyint` | `param p : sint32` / `sint64` / `pyint` | `-2^31 ≤ p < 2^31` (`2^63`; a `pyint`: `2^63`): a signed runtime integer |
+| `<p>_dtype` | `param p : dtype {a, b}` | `p` is one of the listed dtypes |
+| `<t>_desc` | a `tdesc(t, ...)` launch argument | the host's `TensorDescriptor` is valid (`TensorDesc.Valid`: rank, positive `int32` shape, 16-byte-aligned base and strides, last stride `1`) |
+| `dtypes` | `only (p, q) in {...}` | the dtype params are one of the listed combinations |
+| `<t>_fits` | every `tensor` | the storage holds every element of the tensor's view (a tensor `when c`: if `c` holds) |
 | `<t>_inj` | a written tensor with explicit `strides` | distinct elements are distinct storage elements |
-| `<t>_<u>_disj` | each written tensor `t`, every other `u` | `t`'s elements share no byte with `u`'s |
+| `<t>_<u>_disj` | each written tensor `t`, every other `u` | `t`'s elements share no byte with `u`'s (for tensors `when c`: if `c` holds) |
 | `grid_x`, `grid_y`, `grid_z`, `grid_size` | `grid (...)` | CUDA's limits (`2^31`, `2^16`, fewer than `2^31` programs) |
 | `blocks` | `blocks [...]` | every block shape is a power of two per dimension, at most `2^20` elements |
-| the frame | `out` / `inout` / `writes` | every byte outside the elements the launch may write is unchanged |
+| the frame | `out` / `inout` / `writes` | every byte outside the elements the launch may write is unchanged (an output `when c` writes nothing unless `c` holds) |
 | storage validity | every tensor | `Pre`: each storage aligned, inside `[0, 2^64)`, every byte present |
 | finiteness guards | a float element used as a number | see "Floats" below |
 
@@ -111,16 +117,18 @@ docstring of what it generates.
 | `spec <name> "doc"` | the spec's name and summary (first statement) |
 | `title "..."`, `namespace A.B` | the claim's title and Lean namespace |
 | `source "file.py" lines "a-b" kernel "name"` | the kernel's source (`kernel`: its Python name, when it differs from the model's `launch` name) |
-| `param a, b : <type> "doc"` | what the host chooses: `int32`, `int64` (a runtime integer argument, `0 ≤ a < 2^31` / `2^63`), `const` (a `tl.constexpr`, a `Nat`), `int` (a `tl.constexpr` that may be negative, an `ℤ`), `nat` (a number that is not an argument, e.g. the grid size or a tensor's length), `bool` (a flag: a boolean `tl.constexpr`, or whether an optional argument is passed; a condition in expressions; `true`/`false` in an `instance`), or a float dtype (`f32`, ...: a float scalar argument) |
-| `tensor t : <dtype>[d0, d1, ...] strides [s0, s1, ...] <role> [when b] "doc"` | a tensor argument: its dtype, shape, strides in elements (default: contiguous, row-major), and role: `in` (read), `out` (written at every element of the view), `inout` (read, and written at some or all elements: an output written only in places, whose other elements keep their initial value `init(t[i])`, is `inout`), `extra` (passed only to the Python call, e.g. a pointer the covered launches never read: allocated by the test, not part of the claim). `when b` (an input, `b` a `bool` param): the tensor is passed only when `b` holds, and every statement about it (its storage, its values) holds under `b`. A shape `[]` is a scalar (one element) |
-| `launch k(args...) grid (gx[, gy[, gz]]) blocks [[...], ...] [python (...)] [fusion = false] [num_warps = 8 ...]` | the kernel `k` and its arguments (a tensor passes a pointer to its storage's element `0`; `some(t)` / `none` for a model argument of type `Option (Ptr _)`, or `if b then some(t) else none` with `b` a `bool` param; an `int32`/`int64` param its integer; a `const` its number; a literal like `128` that number), the grid, the source's block shapes (`blocks []` for a kernel with no block value; `[]` inside the list is the scalar shape), and launch options passed to the GPU test (`num_warps = 8`, or a string: `ACTIVATION = ""`; `fusion` is `enable_fp_fusion`, default `true`). `python (a, b, None, MODE = False)` gives the Python kernel's arguments when they differ from the model's (extra pointers the model does not read, `None`, `True`/`False`, strings, keywords) |
+| `param a, b : <type> "doc"` | what the host chooses: `int32`, `int64` (a runtime integer argument, `0 ≤ a < 2^31` / `2^63`), `const` (a `tl.constexpr`, a `Nat`), `int` (a `tl.constexpr` that may be negative, an `ℤ`), `nat` (a number that is not an argument, e.g. the grid size or a tensor's length), `bool` (a flag: a boolean `tl.constexpr`, or whether an optional argument is passed; a condition in expressions; `true`/`false` in an `instance`), a float dtype (`f32`, ...: a float scalar argument), `double` (a Python `float`, see below), `pyint` (a Python `int` argument that may be negative, see below), `sint32` / `sint64` (a signed runtime integer of that width, an `ℤ` in `[-2^31, 2^31)` / `[-2^63, 2^63)`), or `dtype {i32, i64}` (a dtype the host chooses among those listed, see below) |
+| `tensor t : <dtype>[d0, d1, ...] strides [s0, s1, ...] <role> [when c] "doc"` | a tensor argument: its dtype (or a `dtype` param), shape, strides in elements (default: contiguous, row-major), and role: `in` (read), `out` (written at every element of the view), `inout` (read, and written at some or all elements: an output written only in places, whose other elements keep their initial value `init(t[i])`, is `inout`), `extra` (passed only to the Python call, e.g. a pointer the covered launches never read: allocated by the test, not part of the claim). `when c` (an input or an output; `c` a proposition about the params, e.g. a `bool` param or `mode > 0`): the tensor is passed only when `c` holds, and what the claim says about its *storage* holds under `c`: `Valid`, `<t>_fits`, the disjointness, the reads in `Pre` / `Post`, and the frame (an absent output writes nothing). The `assume`/`ensure` clauses that read it are not guarded for you: write `c -> ...` where the clause is about the tensor alone. A shape `[]` is a scalar (one element) |
+| `launch k(args...) grid (gx[, gy[, gz]]) blocks [[...], ...] [python (...)] [fusion = false] [num_warps = 8 ...]` | the kernel `k` and its arguments (a tensor passes a pointer to its storage's element `0`; `some(t)` / `none` for a model argument of type `Option (Ptr _)`, or `if c then some(t) else none` with `c` a proposition about the params (usually the tensor's `when`); an `int32`/`int64` param its integer; a `sint32`/`sint64`/`pyint` param its integer (see below); a `double` param the `float32` Triton passes for it (`FloatV.hostF32`); a `dtype` param, passed as the kernel's `tl.constexpr` dtype, or through a tensor of that dtype; a `const` its number; a literal like `128` that number), the grid, the source's block shapes (`blocks []` for a kernel with no block value; `[]` inside the list is the scalar shape), and launch options passed to the GPU test (`num_warps = 8`, or a string: `ACTIVATION = ""`; `fusion` is `enable_fp_fusion`, default `true`). `python (a, b, None, MODE = False)` gives the Python kernel's arguments when they differ from the model's (extra pointers the model does not read, `None`, `True`/`False`, strings, keywords) |
 | `let n := e "doc"` | a named quantity of the instance (a number or a proposition) |
 | `def f(a : nat, b : real) : real := e "doc"` | a helper: `nat`, `int`, `real` or `prop`, which may read tensor elements |
 | `require name : φ "doc"` | a condition on the instance (`Inst.ok`): no tensor element may appear |
 | `assume name : φ "doc"` | a condition on the inputs' initial values (`Pre`) |
 | `ensure name : φ "doc"` | what the launch leaves (`Post`): inputs are their initial values, outputs their final ones (`init(t[i])` for an `inout`'s initial value) |
 | `writes t[i, j] for b0 < n0, b1 < n1 if φ "doc"` | for an output written at some elements only (a scatter): the elements it may write; every other element of its storage is unchanged |
-| `instance name { a = 1, b = 2 } "doc"` | a covered launch: tested on the GPU, proved covered in Lean |
+| `instance name { a = 1, b = 2 } "doc"` | a covered launch: tested on the GPU, proved covered in Lean (a `double` as a decimal, `eps = 0.000001`, or `1e-6`: the nearest Python float; a `dtype` param as the dtype's name, `idx_t = i64`) |
+| `omit name "doc"` | **leaves one generated condition out of `Inst.ok`** (`omit x_fits`, `omit out_x_disj`, ... any name in the table above, except `translated`). It exists to state a *deliberately false* claim (a covered launch the kernel gets wrong because the condition does not hold), as the claims of `claims-false/` do. The tool prints a warning and `Claim.lean` says so in its header. A claim with an `omit` is not a claim to prove |
+| `translate style key = "value", ...` | options of the translator (`translate/corpus/README.md`, "Style": `int_conv`, `float_conv`, `other_conv`, `itof`, `same_dtype`, `loop_order`, `if_value`, `pieces`, `range_split`), written to `translate.json`'s `style`. They change only **how the generated code is written** (`tl.convert` or its narrower part, a `do` or a term `if`, ...), never what it computes: each style is checked against Triton's TTIR like the default (`ttir_check.py`). Use one only when the proof is easier on that form |
 | `gen t := "python"` | test data for a tensor (numpy; `rng`, `shape`, the params, and the tensors declared earlier, by name, in scope); default: normal floats, integers in `[0, 16)`, an `out` tensor a NaN sentinel |
 
 ### Expressions
@@ -139,17 +147,52 @@ integer division, then multiplies the real result.
 | `cdiv(a, b)` | `(a + b - 1) / b` |
 | `a ^ k` | power; `2^-17` is a real |
 | `\|e\|`, `min(a, b)`, `max(a, b)`, `exp`, `log`, `sqrt` | `Real.exp` etc. (`log 0 = 0`, `log x = log \|x\|`, `sqrt x = 0` below 0) |
+| `exp2(x)`, `log2(x)`, `tanh(x)` | `Real.rpow 2 x` (`= 2 ^ x`), `Real.logb 2 x` (`= log x / log 2`, `0` at `0`), `Real.tanh x` |
+| `pow(x, y)` | `Real.rpow x y`: `x ^ y` for `x > 0`; `0 ^ 0 = 1`, `0 ^ y = 0`; for `x < 0` Lean's `exp (log \|x\| * y) * cos (y * π)` (use `x ^ k` for an integer power) |
+| `clog2(n)`, `flog2(n)` | `Nat.clog 2 n` (the least `k` with `n ≤ 2^k`), `Nat.log 2 n` (the greatest `k` with `2^k ≤ n`); both `0` for `n = 0`; `n` and the result are `nat` |
 | `sum(k < n: e)` | `∑ k ∈ Finset.range n, e` (the parentheses are required) |
+| `sum(k in a..b: e)` | `∑ k ∈ Finset.Ico a b, e`: `a ≤ k < b`, empty when `b ≤ a` (`a`, `b` are `nat`) |
+| `prod(k < n: e)`, `prod(k in a..b: e)` | `∏ k ∈ Finset.range n, e`, `∏ k ∈ Finset.Ico a b, e` (`1` for an empty range) |
 | `max(k < n: e)`, `min(k < n: e)` | `⨆ k : Fin n, e` / `⨅` (`0` for `n = 0`) |
+| `max(k in a..b: e)`, `min(k in a..b: e)` | `⨆ k : Fin (b - a), e[a + k]` / `⨅` (`0` when `b ≤ a`) |
 | `if c then a else b` | `if c then a else b` |
 | `forall i < n, j < m: φ` | `∀ i, i < n → ∀ j, j < m → φ` |
-| `exists k < n: φ`, `exists s in real: φ`, `exists v in f32: φ` | `∃ k, k < n ∧ φ`, `∃ s : ℝ, φ`, `∃ v : F32, φ` (any value of the format, NaN and infinities included) |
+| `forall k in a..b: φ` | `∀ k, a ≤ k → k < b → φ` |
+| `exists k < n: φ`, `exists k in a..b: φ` | `∃ k, k < n ∧ φ`, `∃ k, a ≤ k ∧ k < b ∧ φ` |
+| `forall s in real: φ`, `exists s in real: φ`, `exists v in f32: φ` | `∀ s : ℝ, φ`, `∃ s : ℝ, φ`, `∃ v : F32, φ` (any value of the format, NaN and infinities included) |
+| `forall x in int: φ`, `exists x in int: φ` | `∀ x : ℤ, φ`, `∃ x : ℤ, φ` |
 | `and`, `or`, `not`, `->`, `<->` (or `∧ ∨ ¬ → ↔`) | the connectives; `forall`/`exists` extend as far right as possible |
 | `a <= b < c` | `a ≤ b ∧ b < c` |
 | `t[i, j]` | the element (`Nat` indices) |
 | `init(t[i])` | an `inout` tensor's initial element |
 | `pow2(n)` | `∃ e, n = 2 ^ e` |
+| `base(t)` | `d.t.base`: the storage's base address, an `int` (`Pre` makes it `≥ 0`). An address predicate: `require a16 : base(a) % 16 == 0`, `base(bias) != 0`. The test evaluates it on the allocated storage (its `require`s run after the allocation) |
+| `eps` (a `double` param) | `d.eps.toReal`: the Python float's exact value, a `real`. Like a float element it must be finite where it is used as a number: a comparison using it is read as `d.eps.isFinite = true ∧ ...` (there is no blanket `eps_finite` condition; write `require e : finite(eps)` for one). `finite(eps)`, `isnan(eps)`, `isinf(eps)` test it |
+| `f32(eps)` | `(FloatV.hostF32 d.eps).toReal`: the value of the `float32` Triton passes for `eps` (nearest even; an overflow is not finite, so a comparison using it fails there) |
+| `idx_t == i64`, `idx_t != f32` | `d.idx_t = DType.i64`: a `dtype` param compared with a dtype name |
 | `wrap(i32, x)` | the `int32` with `x`'s low 32 bits, two's complement (`Int.bmod x (2^32)`: what `.to(tl.int32)` of a wider integer gives); `wrap(u8, x)` is `x % 2^8` |
+
+### What the host passes: Python floats, Python ints, dtypes
+
+| Param | `Inst` field | Passed to the kernel as | Conditions generated |
+|---|---|---|---|
+| `eps : double` | `eps : F64` | `FloatV.hostF32 d.eps`: Triton passes a Python `float` as a `float32` (translator spec `f32`) | none (used as a number, it must be finite there) |
+| `T : pyint` | `T : ℤ` | an `int32` (`IntV.ofInt`) when `-2^31 ≤ T < 2^31`, else an `int64`: the model's argument is `Sum.inl` / `Sum.inr` of it, and the translator makes one signature per width | `T_pyint`: `-2^63 ≤ T < 2^63` |
+| `S : sint32`, `W : sint64` | `ℤ` | `IntV.ofInt` at that width | `S_sint32`, `W_sint64`: the range of the width |
+| `idx_t : dtype {i32, i64}` | `idx_t : DType` | nothing by itself: it is the dtype of the tensors that name it (`Buf idx_t`), and a `tl.constexpr` dtype if the launch passes it; the translator makes one signature per listed dtype (all tensors naming one param take the same one), and the dispatcher takes `{dt_idx_t : DType}` | `idx_t_dtype`: it is one of the list |
+
+*Triton's rule for a Python `int`* (Triton 3.8.0, `triton/runtime/jit.py` `mangle_type`, which calls the native
+`native_specialize_impl`): `-2^31 ≤ v < 2^31` is `i32`, `2^31 ≤ v < 2^63` and `-2^63 ≤ v < -2^31` are `i64`, `2^63 ≤ v < 2^64`
+is `u64` (not covered: `T_pyint` excludes it), anything else is an error. The value `1` also gets a constexpr
+specialization (a kernel without `do_not_specialize` is compiled for `T = 1` as a constant; the same program, which
+the model covers), and a multiple of 16 an alignment attribute (not a semantic difference).
+
+A tensor of a `dtype` param: `tensor idx : idx_t[n] in`. Its elements read as integers (`idx[i]`, an `int`) when
+every listed dtype is an integer dtype, and as reals (finite elements only, as for a float dtype) when every one is
+a float dtype; a list that mixes them (or `i1`) is rejected for a tensor. Two elements of the same dtype param
+compare with `identical(x, y)` (bit for bit); `==` of two float elements of a dtype param, `cvt`, `fadd`, ... are not
+available on them. A test of the dtype is `idx_t == i64`. The generated claim defines the readers for each such
+param (`idx_tInt`, or `idx_tReal` and `idx_tFin`).
 
 ### Elements
 
@@ -186,17 +229,44 @@ Lean), which every comparison using it includes. So `y[i] <= 3` is false for a N
 cannot be satisfied by a NaN that happens to read as `0`. To state something about non-finite
 elements, use `finite`, `isnan`, `== inf`, `==` between elements.
 
+## Batch 2 constructs
+
+| Construct | Syntax | Lean meaning (`Claim.lean`) | Test (`evalnp`) |
+|---|---|---|---|
+| **device facts** | `device.relDot16(K)`, `device.absDot16(K)`, `device.stepRel(K)`, `device.stepAbs(K)`, `device.u(f16)`, `device.eta(f16)`, `device.rhoChunk8` (also `sigmaChunk8`, `alphaChunk8`, `kappaChunk8`, `rhoLossChunk8`), `device.e8m0Dom(b)`, `device.scaledDomBF16(x)` | the `TVA.Device` definition as a real: `((Device.relDot16 K : ℚ) : ℝ)`; `stepRel`/`stepAbs` are `DotLoop.stepRel Device.relDot16 K` / `DotLoop.stepAbs Device.absDot16 K`; `u`/`eta` are `Format.<fmt>.u/eta` (`eta(f16)` is `2^-25`); `e8m0Dom(b)` is `Device.e8m0Dom b`; `scaledDomBF16(x)` is `∃ q : ℚ, (q : ℝ) = x ∧ Device.scaledDomBF16 q` (`x` is a rational) | the same numbers in float64 |
+| **float literal launch argument** | `launch k(..., 1.0, ...)` | a runtime scalar parameter gets `FloatV.hostF32 (FloatV.ofPat 0x3FF0...)` (the Python float as a `float32`, translator spec `f32`); a `tl.constexpr` parameter gets that fixed value (`= 1.0`) | `float(1.0)` |
+| **bool literal / constexpr selectors** | `launch k(..., False, ...)`; `if cd == f8e4nv then True else False` (a constexpr that follows a dtype param or a condition) | a fixed constexpr; one translator signature per value of the selector | the value |
+| **tdesc** | `tdesc(t, block=[BM, D])` (`, padding=nan`) | the host's `TensorDescriptor`: `⟨d.t.ptr 0, [shape], [strides], [block], .zero⟩ : TensorDesc .<dtype>` with the tensor's shape and strides, and the generated condition `<t>_desc : TensorDesc.Valid ...`. The translator signature is `desc <dtype> [block]` (block entries: numbers, params passed to the kernel, `+ - * //`) | `TensorDescriptor(view, shape, strides, block)` |
+| **dtype params, int and float mixed** | `param dt : dtype {f32, i32}` | a tensor of it has elements read as reals (floats: the exact value; integers: their value) with the finiteness guard (`dtReal`, `dtFin`); `bits(x)`, `identical`, `finite` work on them | the instance's dtype |
+| **float dtype params as targets** | `cvt(cd, x)`, `cvtsat(cd, x)`, `fadd/fsub/fmul/fdiv/ffma/fneg`, `flt/fle/feq` on elements of a float-only dtype param; `cvt(f32, x)` of such an element | generated helpers `<p>Cvt`, `<p>CvtSat`, `<p>Add`, ..., `<p>To<Fmt>`: a match on the dtype | the instance's dtype |
+| **`cvtsat`** | `cvtsat(f8e4nv, x)` | `FloatV.cvtSat .rn x` (saturating: beyond the range and `±∞` give `±maxVal`) | clip to the format's largest value |
+| **correlated dtypes** | `only (kd, cd) in {(bf16, bf16), (bf16, f8e4nv)}` | the condition `dtypes`; the translator makes only those signatures | the instance must list one |
+| **IEEE comparisons** | `flt(x, y)`, `fle`, `fgt`, `fge`, `feq` (float elements of one dtype, either may be `inf` / `-inf`) | `FloatV.lt x y = true`, `FloatV.le`, `FloatV.eq` (ordered: false when a NaN is involved; `-0 = +0`; infinities compare) | numpy `<` `<=` `==` |
+| **infinity elements** | `lit(f32, -inf)`, `lit(bf16, inf)` | `(FloatV.negInf : F32)` | `-inf` |
+| **recursive def** | `def f(n : nat, ...) : T := if n == 0 then A else B` with `f(n - 1)` in `B` | structural: `match n with \| 0 => A \| n' + 1 => B` (`n` in `B` is `n' + 1`, `f(n - 1)` is `f n'`); `f_ok` likewise | scalar arguments: lazy; arrays: once per distinct argument tuple |
+| **filtered reductions** | `sum(k < n where φ: e)`, `prod`, `max`, `min` (also `k in a..b where φ`) | `∑ k ∈ (Finset.range n).filter (fun k => φ), e`; `max`/`min`: `⨆ k_ : {k : Nat // k < n ∧ φ}, e` (`0` when empty, like the other `max`) | a mask |
+| **function-valued binders** | `exists C : nat -> real: φ`, a def argument `C : nat -> real`, `C(e)` | `∃ C : ℕ → ℝ, φ`; `C e` | `NOT TESTED` |
+| **block shapes by param** | `blocks if BINS == 0 then [[B]] else [[B], [BINS]]` | `def blockShapes d := if ... then ... else ...` | not used |
+| **fp4 / bit patterns** | `bits(x)` (the bit pattern of an element, a `nat`), `fval(e2m1, n)`, `ffin(e4m3, n)`, `2^e` with an integer `e` | `x.bits.toNat`; `((Format.e2m1.toRat n : ℚ) : ℝ)`; `Format.e4m3.isFinite n = true`; `(2 : ℝ) ^ (e : ℤ)` | decoding in numpy |
+| **Philox** | `rand(seed, j)` (`seed` an `int`, `j` a `nat`): an `f32` element | the generated `randF32 seed j`: Philox 4x32-10, the counter `(j, 0, 0, 0)`, the key `(seed mod 2^32, (seed mod 2^64) / 2^32)`, the first word made non-negative, rounded to `float32` and multiplied by `Philox.scale32` (one IEEE product) | numpy `uint64` |
+| **correlated launch variants** | `if c then some(t) else none`, `python (K = if c then True else False)`, a bool param passed as a constexpr, `if not c ...` | one selector per condition (a bool param by its name, `not c` swaps the values, a dtype test `p == i64` by the dtype); the translator makes one signature per selector value | the value |
+| **`forall x in real` / `exists x in int`** | `forall X in real: X <= H -> (forall t < n: s_t <= X) -> concl(X)` | `∀ X : ℝ, ...` | premises give an interval of `X`, the conclusion another (linear in `X`): contained, or not |
+
+**Reading a double**: see "Expressions" (`eps`). **Bool constexprs**: every `bool` param passed to the kernel (as an argument) is a `tl.constexpr`: Triton compiles one program per value, so the translator makes one signature per value (`= True` / `= False`) and the dispatcher matches on it; int constexprs stay symbolic. **Lean keywords**: a tensor or param named like a Lean keyword (`do`, `at`, ...) is `do_` in the claim. **`param p : T when c`**: the conditions generated for `p` hold only when `c` does.
+
+Generated-text changes of this batch (an old spec regenerates differently): no `<p>_finite` for a `double` (its uses are guarded); a `let` that uses a double or a float element gets a `<let>_ok`; the instance proofs use `Bool.false_eq_true, ↓reduceIte` (a shape with an `if`), `tl.py.floordiv, Int.fdiv_eq_ediv` (the `translated` proof), `decide +kernel` for a `forall` or a double or `pow2` in a `require` (and `pow2_small`), and every claim with instances sets the three linter options; `max`/`min` of a reduction is typed `real`; bool constexprs choose a signature (the dispatcher matches on `Bool`).
+
 ## What each construct means
 
 The generated `Claim.lean`, section by section (`examples/*/Claim.lean` are complete instances):
 
 | Spec | `Claim.lean` |
 |---|---|
-| `param`s, `tensor`s | `structure Inst`: one field per param (`Nat`, `ℤ` or a float), one `Buf <dtype>` per tensor |
+| `param`s, `tensor`s | `structure Inst`: one field per param (`Nat`, `ℤ`, a float, `F64` for a `double`, `DType` for a `dtype`), one `Buf <dtype>` per tensor (`Buf idx_t` for a tensor of a `dtype` param) |
 | a tensor's view | `def <t>Idx (d) (i0 ...) : Nat` (`Σ i_k * stride_k`), `def <t>Elems (d) : Set Nat` |
 | `let`, `def` | `def <name> (d : Inst) [value functions] (args) : T`; `def <name>_ok` for a real def that needs finite elements |
 | `require`s and the generated conditions | `structure Inst.ok (d : Inst) : Prop`, one field each |
-| `launch` | `def model (d) : Kernel` (the model applied to the arguments), `def blockShapes`, `def launch (d) : Launch` |
+| `launch` | `def model (d) : Kernel` (the model applied to the arguments: a `double` as `FloatV.hostF32 d.eps`, a `pyint` as `if -2^31 ≤ d.T ∧ d.T < 2^31 then Sum.inl (IntV.ofInt d.T) else Sum.inr (IntV.ofInt d.T)`, a dtype param as the named `(dt_<p> := d.<p>)`), `def blockShapes`, `def launch (d) : Launch` |
 | storage validity, `assume`s | `def Pre (d) (init) : Prop := Valid ∧ ... ∧ ∃ values, reads ∧ Assumes d values` |
 | `ensure`s, `writes`, the frame | `structure Ensures (d) (values) : Prop`; `def Post (d) (init fin) := ∃ values, reads ∧ Ensures d values ∧ frame` |
 | | `def claim : TVA.Claim` |
@@ -224,11 +294,15 @@ for each instance:
    `forall r, c: ... forall k < c: ...` is `r = 1, c = 1, k = 0`.
 
 The evaluation is the Lean meaning computed with numpy (float64 for reals, exact integers).
-`exists s in real` is decided when `s` enters linearly (`|A + B*s| <= T`: the set of `s` is an
+`forall s in real` with premises and a conclusion linear in `s` (`P(s) -> Q(s)`, each an interval of `s`) is decided by containment; `exists x in int` is an interval of integers, or else a witness is searched in `[-8, 4096)` (found: true; not found: `NOT TESTED`). A very large instance is evaluated in chunks of the outermost `forall` so that no array exceeds `2^24` elements; a def of scalar arguments is evaluated once per argument tuple. `exists s in real` is decided when `s` enters linearly (`|A + B*s| <= T`: the set of `s` is an
 interval, intersected over the clause), which covers "one common factor per row" specs;
 `exists v in f32` the same way, with `c == cvt(f16, v)` read as "`v` lies in the interval that
 rounds to `c`" (ties and `v`'s own format are approximated: a test, not the definition). Other
-uses are reported `NOT TESTED`. The test also reports, per instance, each `if` branch and `->`
+uses are reported `NOT TESTED`: `exists x in int` with no witness in the window, a function-valued quantifier, and `forall x in real` unless its body
+does not depend on `x` or holds for every `x` as one interval of the kind above (so a bound like `forall X in real:
+X <= H -> (...) -> |c - ref| <= tol(X)` is proved, not tested). A tensor passed `when c` is allocated always; the
+test passes `None` when `c` is false (the launch's `if c then some(t) else none`) and expects every byte of it
+unchanged. A `require` that uses `base(t)` is checked after the storages are allocated. The test also reports, per instance, each `if` branch and `->`
 premise its data never exercised: a clause that passes only because its premise never held has
 not been tested (a small instance may miss a branch by chance; the instances together should not).
 
@@ -252,7 +326,10 @@ folder with `oracle/Proof.lean` (a proof of its claim, `import Claim`) can be ru
 
 1. **Params**: every argument of the kernel and every number the host chooses (grid sizes too).
    Integer runtime arguments are `int32` (Triton passes `int` arguments below `2^31` as `int32`)
-   or `int64`; `tl.constexpr` arguments are `const` (or `int` when negative values occur).
+   or `int64`, `sint32` / `sint64` when they may be negative, or `pyint` for a Python `int` whose width Triton
+   picks by value (`T` of fla's kernels); `tl.constexpr` arguments are `const` (or `int` when negative values
+   occur); a Python `float` argument is a `double`; a dtype the host chooses (an index table in `int32` or `int64`,
+   the output dtype) is a `dtype {...}` param that the tensors name.
 2. **Tensors**: each pointer argument, with the shape and strides of the view the kernel uses.
    Name the strides as params when the kernel takes them.
 3. **Launch**: the arguments in the kernel's order; the grid as the host computes it; every block
@@ -285,8 +362,8 @@ spec/
   tvaspec/translated.py  the spec's signature for the translator
   equiv/               assemble.py and Common.lean: proofs that a spec's claim equals a
                        hand-written claim (examples/<k>/EquivProof.lean)
-  tests/constructs/    a spec using every construct, and Meaning.lean: its Lean, checked by `rfl`
-                       against the tables above
+  tests/constructs/    a spec using every construct (and source/noop.py, the kernel it launches), and
+                       Meaning.lean: its Lean, checked by `rfl` against the tables above
   tests/test_eval.py   the test's evaluation of the same constructs, against the same meaning
   check.sh             regenerate and build every example, the equivalences, the construct
                        checks (`GPU=<n>`: and the GPU tests)

@@ -3,7 +3,7 @@ import Proof.Num
 /-!
 # `lse` and the outputs
 
-`lse_bound`: `lse = tl.log(se)` is within `lseTol vocab_size` of `log ZR`. `out_bound`: an output
+`lse_bound`: `lse = tl.log(se)` is within `2^-34·vocab_size + 2^-16` of `log ZR`. `out_bound`: an output
 `(x − mv) − lse` of a finite logit is within `2^-22·|L| + 2^-37` of `L − sh`, `sh = lse − log ZR`;
 `ninf_out`: a `-∞` logit gives `-∞`. `row_num` puts them together in the claim's terms.
 -/
@@ -21,12 +21,12 @@ lemma log_le_of_le {Z : ℝ} (hZ0 : 0 < Z) (hZ : Z ≤ 2 ^ 19) : Real.log Z ≤ 
   linarith
 
 /-- **`lse`.** From `se` within `(T + 143)·u·Z` of `Z ∈ [1, V]`, `T·1024 < V + 1024`, the
-platform's `log` of `se` is finite and within `lseTol V` of `log Z`. -/
+platform's `log` of `se` is finite and within `2^-34·V + 2^-16` of `log Z`. -/
 theorem lse_bound {P : Platform} (hlog : Device.LogF32 P) {V T : Nat} (hV19 : V ≤ 2 ^ 19)
     (hTV : T * 1024 < V + 1024) {Z : ℝ} (hZ1 : 1 ≤ Z) (hZV : Z ≤ (V : ℝ)) {se lse : F32}
     (hsefin : se.isFinite = true) (hse : |se.toReal - Z| ≤ ((T : ℝ) + 143) * uR * Z)
     (hl : P.math .log .binary32 se lse) :
-    lse.isFinite = true ∧ |lse.toReal - Real.log Z| ≤ (lseTol V : ℝ) := by
+    lse.isFinite = true ∧ |lse.toReal - Real.log Z| ≤ ((2 : ℝ) ^ (-34 : ℤ) * (V : ℝ) + 2 ^ (-16 : ℤ)) := by
   have hu := uR_pos
   have hT : (T : ℝ) * 1024 < V + 1024 := by exact_mod_cast hTV
   have hV19r : (V : ℝ) ≤ 2 ^ 19 := by exact_mod_cast hV19
@@ -94,8 +94,8 @@ theorem lse_bound {P : Platform} (hlog : Device.LogF32 P) {V T : Nat} (hV19 : V 
   have h1 := abs_sub_le lse.toReal (Real.log se.toReal) (Real.log Z)
   have h2 : (2 : ℝ) ^ (-22 : ℤ) = 4 * uR := by unfold uR; norm_num
   rw [h2] at hlerr
-  have hlt : (lseTol V : ℝ) = (V : ℝ) / 1024 * uR + 256 * uR := by
-    unfold lseTol uR; push_cast; ring
+  have hlt : ((2 : ℝ) ^ (-34 : ℤ) * (V : ℝ) + 2 ^ (-16 : ℤ)) = (V : ℝ) / 1024 * uR + 256 * uR := by
+    unfold uR; ring
   rw [hlt]
   have h3 : 4 * uR * |Real.log se.toReal| ≤ 4 * uR * ((66 / 5) + ρ + 2 * ρ ^ 2) :=
     mul_le_mul_of_nonneg_left hlogse (by positivity)
@@ -130,7 +130,7 @@ theorem out_bound {mv lse x d o : F32} {Z sh : ℝ} (hmvfin : mv.isFinite = true
     (hd : FloatV.NaNEq (FloatV.sub x mv) d) (ho : FloatV.NaNEq (FloatV.sub d lse) o) :
     o.isFinite = true ∧
       |o.toReal - ((x.toReal - mv.toReal - Real.log Z) - sh)| ≤
-        (elemTol : ℝ) * |x.toReal - mv.toReal - Real.log Z| + (floorTol : ℝ) := by
+        (2 : ℝ) ^ (-22 : ℤ) * |x.toReal - mv.toReal - Real.log Z| + (2 : ℝ) ^ (-37 : ℤ) := by
   have hu := uR_pos
   have he := etaR_pos
   have hmax : ((Format.binary32.maxVal : ℚ) : ℝ) = ((2 : ℝ) ^ 24 - 1) * 2 ^ 104 := b32_maxVal_cast
@@ -191,9 +191,8 @@ theorem out_bound {mv lse x d o : F32} {Z sh : ℝ} (hmvfin : mv.isFinite = true
     rw [mul_comm] at h4
     have h5 := mul_le_mul_of_nonneg_left hdl hu.le
     linarith
-  have hel : (elemTol : ℝ) = 4 * uR := by unfold elemTol uR; push_cast; norm_num
-  have hfl : (floorTol : ℝ) = 2 ^ (-37 : ℤ) := by unfold floorTol; push_cast; ring
-  rw [hel, hfl]
+  have hel : (2 : ℝ) ^ (-22 : ℤ) = 4 * uR := by unfold uR; norm_num
+  rw [hel]
   have h6 : uR * |sh| + uR * etaR + 2 * etaR ≤ (2 : ℝ) ^ (-37 : ℤ) := by
     have h7 : uR * |sh| ≤ uR * 2 ^ (-14 : ℤ) := mul_le_mul_of_nonneg_left hshb hu.le
     have h8 : uR * 2 ^ (-14 : ℤ) + uR * etaR + 2 * etaR ≤ (2 : ℝ) ^ (-37 : ℤ) := by
@@ -225,31 +224,31 @@ theorem ninf_out {mv lse d o : F32} (hmvfin : mv.isFinite = true) (hlsefin : lse
   exact FloatV.NaNEq.eq ho hn
 
 /-- The claim's log-softmax in terms of the row's max: `L = x − mv − log ZR`. -/
-lemma logSoftmax_eq {xs : Nat → F32} {V j : Nat} {mv : F32} (hZ : 0 < ZR mv xs V) :
-    logSoftmax xs V j = (xs j).toReal - mv.toReal - Real.log (ZR mv xs V) := by
-  unfold logSoftmax
+lemma ZS_sub_eq {xs : Nat → F32} {V j : Nat} {mv : F32} (hZ : 0 < ZR mv xs V) :
+    ((xs j).toReal - Real.log (ZS xs V)) = (xs j).toReal - mv.toReal - Real.log (ZR mv xs V) := by
+  rw [ZS_eq]
   rw [expIn_sum mv xs V, Real.log_mul (Real.exp_pos _).ne' hZ.ne', Real.log_exp]
   simp only [mR, FloatV.toReal]
   ring
 
 /-- **The numerics of one row.** On a `RowOk` row with max `mv = xs i0`, after the sum loop
 (`SumInv` after `T` trips covering the row) and `lse = tl.log(se)`: there is one shift `sh`, within
-`lseTol`, such that every output `(x_j − mv) − lse` is `-∞` for a `-∞` logit and otherwise finite
-and within the claim's tolerance of `logSoftmax − sh`. -/
+`2^-34·V + 2^-16`, such that every output `(x_j − mv) − lse` is `-∞` for a `-∞` logit and otherwise finite
+and within the claim's tolerance of the log-softmax minus `sh`. -/
 theorem row_num {P : Platform} (hexp : Device.ExpF32 P) (hninf : Device.ExpF32NegInf P)
     (hlog : Device.LogF32 P) {V T : Nat} (hV19 : V ≤ 2 ^ 19) (hVT : V ≤ T * 1024)
     (hTV : T * 1024 < V + 1024) {xs : Nat → F32} (hrow : RowOk xs V) {mv : F32} {i0 : Nat}
     (hi0 : i0 < V) (hmv : mv = xs i0) (hmvfin : mv.isFinite = true)
     (hle : ∀ k, k < V → (xs k).toRat ≤ mv.toRat) {se lse : F32} (hs : SumInv P V xs mv T se)
     (hl : P.math .log .binary32 se lse) :
-    lse.isFinite = true ∧ ∃ sh : ℝ, |sh| ≤ (lseTol V : ℝ) ∧
+    lse.isFinite = true ∧ ∃ sh : ℝ, |sh| ≤ ((2 : ℝ) ^ (-34 : ℤ) * (V : ℝ) + 2 ^ (-16 : ℤ)) ∧
       ∀ j, j < V → ∀ d o : F32, FloatV.NaNEq (FloatV.sub (xs j) mv) d →
         FloatV.NaNEq (FloatV.sub d lse) o →
         (xs j = FloatV.negInf → o = FloatV.negInf) ∧
         (xs j ≠ FloatV.negInf → o.isFinite = true ∧
-          |o.toReal - (logSoftmax xs V j - sh)| ≤
-            (elemTol : ℝ) * |logSoftmax xs V j| + (floorTol : ℝ)) := by
-  obtain ⟨hsefin, hse⟩ := sum_bound hexp hninf hV19 hVT hTV hi0 hmv hmvfin hrow.1 hle hs
+          |o.toReal - (((xs j).toReal - Real.log (ZS xs V)) - sh)| ≤
+            (2 : ℝ) ^ (-22 : ℤ) * |((xs j).toReal - Real.log (ZS xs V))| + (2 : ℝ) ^ (-37 : ℤ)) := by
+  obtain ⟨hsefin, hse⟩ := sum_bound hexp hninf hV19 hVT hTV hi0 hmv hmvfin hrow.fin_or hle hs
   have hmvne : mv ≠ FloatV.negInf := finite_ne_negInf hmvfin
   have hE1 : ∀ k, k < V → ER mv (xs k) ≤ 1 := by
     intro k hk
@@ -266,19 +265,15 @@ theorem row_num {P : Platform} (hexp : Device.ExpF32 P) (hninf : Device.ExpF32Ne
     rw [hneg] at hd
     exact ninf_out hmvfin hlfin hd ho
   · intro hne
-    have hxfin : (xs j).isFinite = true := (hrow.1 j hj).resolve_right hne
+    have hxfin : (xs j).isFinite = true := (hrow.fin_or j hj).resolve_right hne
     have hgap : |(xs j).toReal - mv.toReal| ≤ 2 ^ 127 := by
-      rw [hmv]; exact hrow.2.2 j i0 hj hi0 hxfin (by rw [← hmv]; exact hmvfin)
+      rw [hmv]; exact hrow.close j i0 hj hi0 hxfin (by rw [← hmv]; exact hmvfin)
     have hshb : |lse.toReal - Real.log (ZR mv xs V)| ≤ 2 ^ (-14 : ℤ) := by
       refine hlerr.trans ?_
-      unfold lseTol
-      have : ((2 ^ (-34 : ℤ) * (V : ℚ) + 2 ^ (-16 : ℤ) : ℚ) : ℝ) =
-          (2 : ℝ) ^ (-34 : ℤ) * (V : ℝ) + 2 ^ (-16 : ℤ) := by push_cast; ring
-      rw [this]
       have h2 : (2 : ℝ) ^ (-34 : ℤ) * 2 ^ 19 + 2 ^ (-16 : ℤ) ≤ 2 ^ (-14 : ℤ) := by norm_num
       have h3 : (0 : ℝ) ≤ 2 ^ (-34 : ℤ) := by positivity
       nlinarith
-    rw [logSoftmax_eq (lt_of_lt_of_le one_pos hZ1)]
+    rw [ZS_sub_eq (lt_of_lt_of_le one_pos hZ1)]
     exact out_bound hmvfin hxfin (hle j hj) hgap hZ1 (hZV.trans hV19r) hlfin rfl hshb hd ho
 
 end Claims.TopkLogSoftmax

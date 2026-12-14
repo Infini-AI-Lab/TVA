@@ -1,0 +1,55 @@
+{
+ "claim": "prepare_pos_seq_lens_i32",
+ "source": "source/prepare_pos_seq_lens.py",
+ "namespace": "Claims.PreparePosSeqLens",
+ "kernels": [
+  {
+   "py": "_prepare_pos_seq_lens_kernel",
+   "hand": "prepare_pos_seq_lens_kernel",
+   "binders": "(pos_ptr : Ptr .i64) (seq_lens_ptr : Ptr .i32) (idx_mapping_ptr : Ptr .i64) (query_start_loc_ptr : Ptr .i32) (num_computed_tokens_ptr : Ptr .i32) (max_num_reqs : I32)",
+   "specs": [
+    {
+     "def": "prepare_pos_seq_lens_kernel",
+     "params": [
+      [
+       "pos_ptr",
+       "pos_ptr",
+       "ptr i64"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "idx_mapping_ptr",
+       "idx_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "query_start_loc_ptr",
+       "query_start_loc_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_computed_tokens_ptr",
+       "num_computed_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "max_num_reqs",
+       "max_num_reqs",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.PreparePosSeqLens.prepare_pos_seq_lens_kernel pos_ptr seq_lens_ptr idx_mapping_ptr query_start_loc_ptr num_computed_tokens_ptr max_num_reqs"
+    }
+   ]
+  }
+ ]
+}

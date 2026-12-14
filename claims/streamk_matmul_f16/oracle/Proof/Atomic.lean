@@ -26,9 +26,9 @@ value function is supported exactly on the output elements of the tile `u`. -/
 theorem Qg_atomics {init : Mem} {i it it' : Nat} {log : List AtomicStep} {m : Mem}
     {u : Nat} {newL : List (AtomicStep × (Nat × Nat → Option ℚ))}
     (hQg : Qg d init i it log m)
-    (hS : 0 < steps d.K) (hu : u ∈ tiles d) (hit : it < hi d i)
-    (hule : u * steps d.K ≤ it) (hult : it < (u + 1) * steps d.K)
-    (hnex : it' = min ((u + 1) * steps d.K) (hi d i))
+    (hS : 0 < stepsK d.K) (hu : u ∈ tiles d) (hit : it < hi d i)
+    (hule : u * stepsK d.K ≤ it) (hult : it < (u + 1) * stepsK d.K)
+    (hnex : it' = min ((u + 1) * stepsK d.K) (hi d i))
     (hne : c0 d i u < c1 d i u) (hns : ¬ owns d i u) (hsp : splitTile d u)
     (haccs : ∀ p ∈ newL, ∀ q ∈ splitOuts d, ∀ va vb : Nat → F16,
       ReadsA d init q.1 q.2 va → ReadsB d init q.1 q.2 vb →
@@ -79,7 +79,7 @@ theorem Qg_atomics {init : Mem} {i it it' : Nat} {log : List AtomicStep} {m : Me
       have hqu' : q ∈ tileOut d u := by rw [← hwu]; exact hqu
       have hgate_old : ¬ gate d i it u0 := by
         rw [hwu]
-        show ¬ (min (u * steps d.K + steps d.K) (hi d i) ≤ it)
+        show ¬ (min (u * stepsK d.K + stepsK d.K) (hi d i) ≤ it)
         intro hg
         rcases min_le_iff.mp hg with h | h
         · rw [Nat.succ_mul] at hult
@@ -93,7 +93,7 @@ theorem Qg_atomics {init : Mem} {i it it' : Nat} {log : List AtomicStep} {m : Me
         hcnt1 q hq hqu'
       have hgate_new : gate d i it' u0 := by
         rw [hwu]
-        show min (u * steps d.K + steps d.K) (hi d i) ≤ it'
+        show min (u * stepsK d.K + stepsK d.K) (hi d i) ≤ it'
         rw [hnex, Nat.succ_mul]
       rw [hLf, hold, hnewlen]
       simp [hne', hgate_new]
@@ -131,7 +131,7 @@ end Claims.StreamKMatmul
 When program `i` does *not* own the tile `u = tileOf d it` of the iteration `it`, the tail of the
 loop body adds the accumulated tile into `c` with one shared `atomic_add` per output element.  The
 cells written are exactly the split tiles' cells (`Ccells`), the footprint is `Wv`, and the gated
-invariant holds at the next counter `min ((u+1) · steps K) (hi d i)`.
+invariant holds at the next counter `min ((u+1) · stepsK K) (hi d i)`.
 
 This file should also record that the atomic run's old values read as the dot products of the
 programs that stored the cells before (that is what `Qg_atomics` asks for).
@@ -313,7 +313,7 @@ theorem tail_atomic (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (hacc : AccI d init i (tileOf d it) (c1 d i (tileOf d it) - c0 d i (tileOf d it)) acc)
     (hns : ¬ owns d i (tileOf d it))
     (hsp : splitTile d (tileOf d it))
-    (hrc : it = lo d i ∨ it % steps d.K = 0) :
+    (hrc : it = lo d i ∨ it % stepsK d.K = 0) :
     SafeA ((launch d).env P) (inElems d) (Wv d i (mu d i stv)) (Ccells d)
       (fun st' log m => Inv d init i st' log m ∧ mu d i st' < mu d i stv) log1 m1
       (tl.atomic_add
@@ -322,7 +322,7 @@ theorem tail_atomic (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
           acc
           (some (maskC (offs1 pm 128) (offs1 pn 128) (IntV.ofNat d.M) (IntV.ofNat d.N)))
         >>= fun _ => pure (stv + (kl - kf))) := by
-  have hS : 0 < steps d.K := T_pos hd
+  have hS : 0 < stepsK d.K := T_pos hd
   set u : Nat := tileOf d it with hu
   have huT : u < T d := by rw [hu]; exact tileOf_lt_T hd hit
   have hut : u < tilesM d * tilesN d := by simpa only [T] using huT
@@ -333,7 +333,7 @@ theorem tail_atomic (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     simpa only [hu] using kLastOf_eq_c1 (d := d) (i := i) (it := it) hit
   have hne : c0 d i u < c1 d i u := by
     rw [← hkg, ← hklg]
-    show kFirstOf d it < min (steps d.K) (kFirstOf d it + (hi d i - it))
+    show kFirstOf d it < min (stepsK d.K) (kFirstOf d it + (hi d i - it))
     exact lt_min (by unfold kFirstOf; exact Nat.mod_lt _ hS) (by omega)
   have hcle : c0 d i u ≤ c1 d i u := le_of_lt hne
   have haccu : AccI d init i u (c1 d i u - c0 d i u) acc := by simpa only [hu] using hacc
@@ -347,26 +347,26 @@ theorem tail_atomic (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     cases t
     rfl
   -- the next counter
-  have hle : u * steps d.K ≤ it := by
+  have hle : u * stepsK d.K ≤ it := by
     have hdec := tile_decomp (d := d) (it := it)
     rw [← hu] at hdec
     omega
-  have hult : it < (u + 1) * steps d.K := by
+  have hult : it < (u + 1) * stepsK d.K := by
     have hdec := tile_decomp (d := d) (it := it)
     rw [← hu] at hdec
-    have hkf : kFirstOf d it < steps d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
+    have hkf : kFirstOf d it < stepsK d.K := by unfold kFirstOf; exact Nat.mod_lt _ hS
     rw [Nat.succ_mul]
     omega
   have hc1lt : c1 d i u < 2 ^ 31 := by
     have h1 := c1_le (d := d) (p := i) (u := u)
     have h2 := steps_le_128 hd.K_le
     omega
-  have hit' : it + (c1 d i u - c0 d i u) = min ((u + 1) * steps d.K) (hi d i) := by
+  have hit' : it + (c1 d i u - c0 d i u) = min ((u + 1) * stepsK d.K) (hi d i) := by
     have h := it_next (d := d) (i := i) (it := it) hd hit
     rw [hklg, hkg, ← hu] at h
     exact h
   have hit31 : it + (c1 d i u - c0 d i u) < 2 ^ 31 := by
-    have h1 : min ((u + 1) * steps d.K) (hi d i) ≤ lo d i + d.iters_per_program := by
+    have h1 : min ((u + 1) * stepsK d.K) (hi d i) ≤ lo d i + d.iters_per_program := by
       refine le_trans (min_le_right _ _) ?_
       rw [← succ_mul_ipp d i]
       exact hi_le_succ d i
@@ -378,9 +378,9 @@ theorem tail_atomic (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     IntV.I32.add_nat hstv hsub hit31
   have hitN : itN (stv + (kl - kf)) = it + (c1 d i u - c0 d i u) := by
     rw [itN, hadd, Int.toNat_natCast]
-  have hnextU : itN (stv + (kl - kf)) = min ((u + 1) * steps d.K) (hi d i) := by
+  have hnextU : itN (stv + (kl - kf)) = min ((u + 1) * stepsK d.K) (hi d i) := by
     rw [hitN, hit']
-  have hnextT : itN (stv + (kl - kf)) = min ((tileOf d it + 1) * steps d.K) (hi d i) := by
+  have hnextT : itN (stv + (kl - kf)) = min ((tileOf d it + 1) * stepsK d.K) (hi d i) := by
     rw [hitN]; exact hit'
   have hstIt : it = itN stv := by
     rw [itN, hstv, Int.toNat_natCast]
@@ -598,10 +598,10 @@ theorem tail_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (hkl : kl.toInt = (c1 d i (tileOf d it) : Int))
     (hpm : pm.toInt = (pidMOf d (tileOf d it) : Int))
     (hpn : pn.toInt = (pidNOf d (tileOf d it) : Int))
-    (hitp : itp.toInt = (steps d.K : Int))
+    (hitp : itp.toInt = (stepsK d.K : Int))
     (hQg : Qg d init i it log1 m1) (hpres : Pres d m1)
     (hacc : AccI d init i (tileOf d it) (c1 d i (tileOf d it) - c0 d i (tileOf d it)) acc)
-    (hrc : it = lo d i ∨ it % steps d.K = 0) :
+    (hrc : it = lo d i ∨ it % stepsK d.K = 0) :
     SafeA ((launch d).env P) (inElems d) (Wv d i (mu d i stv)) (Ccells d)
       (fun st' log m => Inv d init i st' log m ∧ mu d i st' < mu d i stv) log1 m1
       (if (IntV.eq kf (IntV.ofInt 0 : I32) && IntV.eq kl itp) = true then
@@ -630,7 +630,7 @@ theorem tail_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
       have h1 : kFirstOf d it = c0 d i (tileOf d it) := kFirstOf_eq_c0 hd hlo hit hrc
       have h2 : kLastOf d it (hi d i) = c1 d i (tileOf d it) := kLastOf_eq_c1 hit
       rw [← h1, ← h2]
-      have hlt : kFirstOf d it < steps d.K := by
+      have hlt : kFirstOf d it < stepsK d.K := by
         unfold kFirstOf
         exact Nat.mod_lt _ (T_pos hd)
       unfold kLastOf

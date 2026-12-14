@@ -1,0 +1,30 @@
+{
+ "claim": "topk_log_softmax_f32",
+ "differences": [
+  {
+   "what": "`logits_len` (`r*stride + vocab <= len` for every row), `ids_len`, `out_len` became the generated exact-view conditions `logits_fits`, `ids_fits`, `out_fits` (per element); equal because the views are exactly [batch, vocab] with strides [logits_stride, 1] etc.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`tb : exists e <= 10, TBS = 2^e` is `pow2(TOPK_BLOCK_SIZE) and TOPK_BLOCK_SIZE <= 1024` (`tb`); `vocab_int32`, `topk_int32`, `logits_stride_int32`, `ids_stride_int32`, `grid_x`, `blocks`, `translated` are generated and implied by old fields",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Tolerances are real expressions (`2^-34 * vocab + 2^-16`, `2^-22`, `2^-37`) instead of casts of rationals `lseTol`, `elemTol`, `floorTol` (same values); RowOk/logSoftmax/expIn become the defs `rowok`, `lsum`, `lsm` (with `rowok`'s pair clause carrying the finiteness guards in its conclusion; equivalent under its premise)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`lsm_ok` finiteness guards (token logit finite when not -inf; every logit finite or -inf) appear in the conclusion of `Ensures`; they hold on every RowOk row",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: values `xs`, `tid`, `out` are functions over all rows rather than per-row existentials; `out` clause states one `sh` per RowOk row exactly as before",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The two `mk_ok`/`claim_satisfiable` families are replaced by the 9 `instance`s (the `mk_ok` family for every shape, e <= 10, is not restated)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU test: the spec's own 9 instances were NOT run (the numpy evaluator broadcasts the row sum over batch x topk x vocab: 50 GB and counting on setup_sample_llama3_k21; killed). A copy of the spec with three small instances (batch 2-4, vocab 1025-3000, TBS 1-64, a column slice stride) passes: 3 of 3. Language gaps: none."
+}

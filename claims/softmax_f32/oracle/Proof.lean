@@ -9,7 +9,7 @@ Program `p` of the grid runs `tl.forRange p n_rows num_programs`: trip `t` softm
 1. `Proof.Lanes`, `Proof.Rows`: the lanes' addresses, masks and `int32` arithmetic, the rows of a
    program (`trips`, `rowIn`, `rowOut`), and that distinct rows have disjoint output elements;
 2. `Proof.Numeric`: `row_bound`, the error analysis of one row from the device facts (`tl.exp`,
-   `/`, the depth of `tl.sum`'s tree): one factor `sc` per row, within `sumTol` of `1`;
+   `/`, the depth of `tl.sum`'s tree): one factor `sc` per row, within `sumTolQ` of `1`;
 3. `safe_trip`: one trip, walked line by line with the rules of `TVA.Proof.Rules`, reads the
    input and writes only its row, keeping the invariant `Inv` (rows done hold their softmax);
 4. `safe_program`: the row loop, by `safe_forRange` with the invariant `Inv`;
@@ -62,22 +62,12 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid
 theorem launch_grid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).grid 0 = d.num_programs := by
   simp [Launch.ctx, launch, Launch.grid1]
 
-/-- The launch is valid: the grid is below `2^31` and the block shape is a power of two. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 hd.grid_lt fun s hs => ?_
-  simp only [List.mem_singleton] at hs
-  subst hs
-  refine ⟨fun k hk => ?_, ?_⟩
-  · simp only [List.mem_singleton] at hk
-    subst hk
-    exact hd.block_pow2
-  · have h : d.BLOCK_SIZE ≤ 2 ^ 20 := by
-      have := hd.block_le
-      omega
-    simpa using h
+/-- The launch is valid: the grid is below `2^31` and the block shape is Triton-valid. -/
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-- The bytes of `x` the launch reads, unchanged from `init`. -/
-def xAgree (d : Inst) (init m : Mem) : Prop := ∀ a ∈ d.x.elems (inSet d), m a = init a
+def xAgree (d : Inst) (init m : Mem) : Prop := ∀ a ∈ d.x.elems (xElems d), m a = init a
 
 /-- Every byte present at the start is still present. -/
 def Presence (init m : Mem) : Prop := ∀ x, init x ≠ none → m x ≠ none
@@ -85,14 +75,14 @@ def Presence (init m : Mem) : Prop := ∀ x, init x ≠ none → m x ≠ none
 /-- Row `r` of the output holds a softmax of row `r` of the input (as read in `init`). -/
 def RowQ (d : Inst) (init : Mem) (r : Nat) (m : Mem) : Prop :=
   ∃ xs : Nat → F32,
-    (∀ k, k < d.n_cols → init.read .f32 (d.x.ptr (inIdx d r k)).addr = some (xs k)) ∧
-    (∀ j, j < d.n_cols → ∃ c : F32, m.read .f32 (d.y.ptr (outIdx d r j)).addr = some c) ∧
-    (RowOk xs d.n_cols → ∃ sc : ℝ, |sc - 1| ≤ (sumTol : ℝ) ∧
-      ∀ j, j < d.n_cols → ∃ c : F32, m.read .f32 (d.y.ptr (outIdx d r j)).addr = some c ∧
+    (∀ k, k < d.n_cols → init.read .f32 (d.x.ptr (xIdx d r k)).addr = some (xs k)) ∧
+    (∀ j, j < d.n_cols → ∃ c : F32, m.read .f32 (d.y.ptr (yIdx d r j)).addr = some c) ∧
+    (RowOk xs d.n_cols → ∃ sc : ℝ, |sc - 1| ≤ (sumTolQ : ℝ) ∧
+      ∀ j, j < d.n_cols → ∃ c : F32, m.read .f32 (d.y.ptr (yIdx d r j)).addr = some c ∧
         c.isFinite = true ∧
         |c.toReal - sc * softmaxRef xs d.n_cols j| ≤
-          (elemTol : ℝ) * (softmaxGap xs d.n_cols j + 4) * softmaxRef xs d.n_cols j +
-            (floorTol : ℝ))
+          (elemTolQ : ℝ) * (softmaxGap xs d.n_cols j + 4) * softmaxRef xs d.n_cols j +
+            (floorTolQ : ℝ))
 
 /-- The invariant of the row loop: the rows already handled hold their softmax. -/
 def Inv (d : Inst) (init : Mem) (p t : Nat) (m : Mem) : Prop :=
@@ -103,7 +93,7 @@ def Qp (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
   ∀ t, t < trips d p → RowQ d init (p + t * d.num_programs) m
 
 /-- The read footprint of a program: the input elements the launch reads. -/
-def R (d : Inst) (_init : Mem) (_i : Fin (launch d).size) : Set Int := d.x.elems (inSet d)
+def R (d : Inst) (_init : Mem) (_i : Fin (launch d).size) : Set Int := d.x.elems (xElems d)
 
 /-- The write footprint of program `p`: the output elements of its rows. -/
 def Wy (d : Inst) (p : Nat) : Set Int :=
@@ -137,23 +127,23 @@ theorem add_mul_ne {d : Inst} {p t u : Nat} (hP : 0 < d.num_programs) (h : t ≠
 /-- Reading row `r`'s input does not depend on what happens to the output. -/
 theorem read_x_eq {d : Inst} {init m : Mem} (hx : xAgree d init m) {r k : Nat}
     (hr : r < d.n_rows) (hk : k < d.n_cols) :
-    init.read .f32 (d.x.ptr (inIdx d r k)).addr = m.read .f32 (d.x.ptr (inIdx d r k)).addr := by
+    init.read .f32 (d.x.ptr (xIdx d r k)).addr = m.read .f32 (d.x.ptr (xIdx d r k)).addr := by
   refine (Mem.read_congr (m₁ := m) (m₂ := init) ?_).symm
   intro a ha
-  have hspan : a ∈ d.x.elems (inSet d) :=
+  have hspan : a ∈ d.x.elems (xElems d) :=
     Buf.elems_mono d.x (rowIn_subset hr)
-      (Buf.span_sub_elems d.x (S := rowIn d r) (j := inIdx d r k) ⟨k, hk, rfl⟩ ha)
+      (Buf.span_sub_elems d.x (S := rowIn d r) (j := xIdx d r k) ⟨k, hk, rfl⟩ ha)
   exact hx a hspan
 
 /-- Reading output row `r'` does not see a write confined to the disjoint row `r`. -/
 theorem read_row {d : Inst} {m m' : Mem} {r r' j : Nat}
     (hdisj : Disjoint (d.y.elems (rowOut d r')) (d.y.elems (rowOut d r)))
     (hframe : ∀ x, x ∉ d.y.elems (rowOut d r) → m' x = m x) (hj : j < d.n_cols) :
-    m'.read .f32 (d.y.ptr (outIdx d r' j)).addr = m.read .f32 (d.y.ptr (outIdx d r' j)).addr := by
+    m'.read .f32 (d.y.ptr (yIdx d r' j)).addr = m.read .f32 (d.y.ptr (yIdx d r' j)).addr := by
   refine Mem.read_congr fun x hx => hframe x ?_
   exact fun hc =>
     Set.disjoint_left.mp hdisj
-      (Buf.span_sub_elems d.y (S := rowOut d r') (j := outIdx d r' j) ⟨j, hj, rfl⟩ hx) hc
+      (Buf.span_sub_elems d.y (S := rowOut d r') (j := yIdx d r' j) ⟨j, hj, rfl⟩ hx) hc
 
 /-- `RowQ` of a row survives any change confined to a disjoint output row. -/
 theorem RowQ.frame {d : Inst} {init : Mem} {r r' : Nat} {m m' : Mem}
@@ -182,7 +172,7 @@ theorem row_mem_Wy {d : Inst} {r t p' : Nat} (ht : t < trips d p')
 
 /-- A program writes only output elements of the launch. -/
 theorem Wy_subset {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_programs) :
-    Wy d p ⊆ d.y.elems (outSet d) := by
+    Wy d p ⊆ d.y.elems (yElems d) := by
   rintro x ⟨t, ht, hx⟩
   exact Buf.elems_mono d.y (rowOut_subset (row_lt hd hp ht)) hx
 
@@ -200,10 +190,10 @@ theorem Wy_disjoint {d : Inst} (hd : d.ok) {p q : Nat} (hp : p < d.num_programs)
 
 /-- No program writes an input element the launch reads. -/
 theorem Wy_disjoint_R {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_programs) :
-    Disjoint (Wy d p) (d.x.elems (inSet d)) := by
+    Disjoint (Wy d p) (d.x.elems (xElems d)) := by
   rw [Set.disjoint_left]
   intro x hx hx'
-  exact Set.disjoint_left.mp hd.y_x (Wy_subset hd hp hx) hx'
+  exact Set.disjoint_left.mp hd.y_x_disj (Wy_subset hd hp hx) hx'
 
 /-- **One trip** of the row loop is safe: it reads the input, writes only its row, and the invariant `Inv` holds after it (`row_bound` gives the row's tolerance). -/
 theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
@@ -215,7 +205,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
     (hrow : row_idx.toInt = ((p + t * d.num_programs : Nat) : Int))
     (hx : xAgree d init m₁) (hpres : Presence init m₁)
     (hprev : ∀ t' < t, RowQ d init (p + t' * d.num_programs) m₁) :
-    Safe ((launch d).env P) (d.x.elems (inSet d)) (d.y.elems (rowOut d (p + t * d.num_programs)))
+    Safe ((launch d).env P) (d.x.elems (xElems d)) (d.y.elems (rowOut d (p + t * d.num_programs)))
       (fun _ m' => Inv d init p (t + 1) m') m₁ (trip d row_idx) := by
   have hPn : 0 < d.num_programs := Nat.lt_of_le_of_lt (Nat.zero_le p) hp
   have hrs : p + t * d.num_programs < d.n_rows := row_lt hd hp ht
@@ -229,10 +219,10 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
     Buf.valid_of_agree hpre.2 fun x hx' => hpres x (hpre.2.2.2.2 x hx')
   have hprodIn : (row_idx * IntV.ofNat d.input_row_stride : I32).toInt =
       ((p + t * d.num_programs : Nat) : Int) * d.input_row_stride :=
-    stride_mul hd.in_stride_lt hrow (stride_mul_bound hd hrs)
+    stride_mul hd.input_row_stride_int32 hrow (stride_mul_bound hd hrs)
   have hprodOut : (row_idx * IntV.ofNat d.output_row_stride : I32).toInt =
       ((p + t * d.num_programs : Nat) : Int) * d.output_row_stride :=
-    stride_mul hd.out_stride_lt hrow (stride_mul_bound_out hd hrs)
+    stride_mul hd.output_row_stride_int32 hrow (stride_mul_bound_out hd hrs)
   have himgin : Buf.img (s := [d.BLOCK_SIZE - 0])
       (fun i : Idx [d.BLOCK_SIZE - 0] =>
         (p + t * d.num_programs) * d.input_row_stride + (i.1 : Nat))
@@ -335,7 +325,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
                       P.div .binary32 (num.get1 ⟨i, hi⟩) den (q.get1 ⟨i, hi⟩) :=
                     fun i hi => hq (⟨i, hi⟩, ())
                   have hreadQ : ∀ (j : Nat) (hj : j < d.n_cols) (hjB : j < d.BLOCK_SIZE),
-                      m'.read .f32 (d.y.ptr (outIdx d (p + t * d.num_programs) j)).addr
+                      m'.read .f32 (d.y.ptr (yIdx d (p + t * d.num_programs) j)).addr
                         = some (q.get1 ⟨j, hjB⟩) := by
                     intro j hj hjB
                     have hen : (fun i : Idx [d.BLOCK_SIZE - 0] => decide ((i.1 : Nat) < d.n_cols))
@@ -343,7 +333,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
                       show decide (j < d.n_cols) = true
                       exact decide_eq_true hj
                     have hread := hstore (⟨⟨j, hjB⟩, ()⟩ : Idx [d.BLOCK_SIZE - 0]) hen
-                    simpa only [outIdx, Tensor.get1] using hread
+                    simpa only [yIdx, Tensor.get1] using hread
                   refine ⟨xs, ?_, ?_, ?_⟩
                   · intro k hk
                     have hkB : k < d.BLOCK_SIZE := lt_of_lt_of_le hk hd.cols_le
@@ -354,9 +344,9 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
                     have hread := hlane (⟨⟨k, hkB⟩, ()⟩ : Idx [d.BLOCK_SIZE - 0]) hen
                     rw [read_x_eq hx hrs hk]
                     rw [show m₁.read .f32
-                          (d.x.ptr (inIdx d (p + t * d.num_programs) k)).addr =
+                          (d.x.ptr (xIdx d (p + t * d.num_programs) k)).addr =
                           some (v.get1 ⟨k, hkB⟩) from by
-                      simpa only [inIdx, Tensor.get1] using hread]
+                      simpa only [xIdx, Tensor.get1] using hread]
                     have hxs : xs k = v.get1 ⟨k, hkB⟩ := by
                       change (if h : k < d.BLOCK_SIZE then v.get1 ⟨k, h⟩ else default) =
                         v.get1 ⟨k, hkB⟩
@@ -367,7 +357,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
                     exact ⟨q.get1 ⟨j, hjB⟩, hreadQ j hj hjB⟩
                   · intro hok
                     obtain ⟨sc, hsc1, hsc2⟩ := row_bound (n := d.n_cols) (B := d.BLOCK_SIZE)
-                      hd.cols_dim.1 hd.cols_le hd.block_le P hexp hninf hdiv hsum
+                      hd.cols_dim.1.1 hd.cols_le hd.block_le P hexp hninf hdiv hsum
                       hvrow hmv hrsm' hnum' hden hq' hok
                     refine ⟨sc, hsc1, fun j hj => ?_⟩
                     have hjB : j < d.BLOCK_SIZE := lt_of_lt_of_le hj hd.cols_le
@@ -381,7 +371,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
                   (fun i : Idx [d.BLOCK_SIZE - 0] => decide ((i.1 : Nat) < d.n_cols))) := by
                 rw [himgout]
                 intro hc
-                exact Set.disjoint_left.mp hd.y_x (Buf.elems_mono d.y (rowOut_subset hrs) hc) ha
+                exact Set.disjoint_left.mp hd.y_x_disj (Buf.elems_mono d.y (rowOut_subset hrs) hc) ha
               rw [hframe a hnotin]
               exact hx a ha
 
@@ -399,9 +389,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
     have hP0 : 0 < d.num_programs := Nat.lt_of_le_of_lt (Nat.zero_le (i : Nat)) hp
     exact IntV.I32.toInt_ofNat (by omega)
   have hP : (IntV.ofNat d.num_programs : I32).toInt = (d.num_programs : Int) :=
-    IntV.I32.toInt_ofNat hd.grid_lt
+    IntV.I32.toInt_ofNat hd.grid_x
   have hi0 : (IntV.ofNat (i : Nat) : I32).toInt = ((i : Nat) : Int) := by
-    have hgl := hd.grid_lt
+    have hgl := hd.grid_x
     exact IntV.I32.toInt_ofNat (by omega)
   rw [body_eq, tl.program_id, tl.num_programs, launch_pid, launch_grid]
   refine safe_last ?_
@@ -432,6 +422,83 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
         (trips d (i : Nat)) := by simpa [hN, hP, hi0] using hx
     simpa only [W, Wy] using hx'
 
+/-! ## The claim's definitions, at one row
+
+`row_ok`, `softmax`, `softmax_max`, `gap` of the claim read the row `x r`; on columns `k < n_cols`
+that is any `xs` with `x r k = xs k`. -/
+
+theorem softmax_eq {d : Inst} {x : Nat → Nat → F32} {xs : Nat → F32} {r j : Nat}
+    (hxe : ∀ k, k < d.n_cols → x r k = xs k) (hj : j < d.n_cols) :
+    softmax d x r j = softmaxRef xs d.n_cols j := by
+  unfold softmax softmaxRef exp_in expIn
+  rw [hxe j hj]
+  congr 1
+  exact Finset.sum_congr rfl fun k hk => by rw [hxe k (Finset.mem_range.mp hk)]
+
+theorem softmax_max_eq {d : Inst} {x : Nat → Nat → F32} {xs : Nat → F32} {r : Nat}
+    (hxe : ∀ k, k < d.n_cols → x r k = xs k) : softmax_max d x r = softmaxMax xs d.n_cols := by
+  unfold softmax_max softmaxMax
+  congr 1
+  funext k
+  exact softmax_eq hxe k.2
+
+theorem gap_eq {d : Inst} {x : Nat → Nat → F32} {xs : Nat → F32} {r j : Nat}
+    (hxe : ∀ k, k < d.n_cols → x r k = xs k) (hj : j < d.n_cols) :
+    gap d x r j = softmaxGap xs d.n_cols j := by
+  unfold gap softmaxGap
+  rw [softmax_max_eq hxe, softmax_eq hxe hj]
+
+theorem sumTol_eq (d : Inst) : sumTol d = (sumTolQ : ℝ) := by
+  unfold sumTol sumTolQ; rw [Rat.cast_zpow]; norm_num
+
+theorem elemTol_eq (d : Inst) : elemTol d = (elemTolQ : ℝ) := by
+  unfold elemTol elemTolQ; rw [Rat.cast_zpow]; norm_num
+
+theorem floorTol_eq (d : Inst) : floorTol d = (floorTolQ : ℝ) := by
+  unfold floorTol floorTolQ; rw [Rat.cast_zpow]; norm_num
+
+/-- **The rows' results give `Post`**: every row holds its softmax in `fin`, and every byte outside
+the output elements is unchanged. -/
+theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem}
+    (hrowQ : ∀ r, r < d.n_rows → RowQ d init r fin)
+    (hfr : ∀ x, (∀ i : Fin (launch d).size, x ∉ W d init i) → fin x = init x) :
+    Post d init fin := by
+  let x : Nat → Nat → F32 := fun r k => (init.read .f32 (d.x.ptr (xIdx d r k)).addr).getD default
+  let y : Nat → Nat → F32 := fun r j => (fin.read .f32 (d.y.ptr (yIdx d r j)).addr).getD default
+  refine ⟨x, y, ?_, ?_, ⟨?_⟩, fun z hz => hfr z fun i hzi => hz ?_⟩
+  · intro r k hr hk
+    obtain ⟨xs, hxr, -, -⟩ := hrowQ r hr
+    simp only [x, hxr k hk, Option.getD_some]
+  · intro r j hr hj
+    obtain ⟨xs, -, hy, -⟩ := hrowQ r hr
+    obtain ⟨c, hc⟩ := hy j hj
+    simp only [y, hc, Option.getD_some]
+  · intro r hr hok
+    obtain ⟨xs, hxr, hy, hsc⟩ := hrowQ r hr
+    have hxe : ∀ k, k < d.n_cols → x r k = xs k := fun k hk => by
+      simp only [x, hxr k hk, Option.getD_some]
+    have hrk : RowOk xs d.n_cols :=
+      ⟨fun k hk => by rw [← hxe k hk]; exact hok.1 k hk,
+       fun h0 => by
+        obtain ⟨k, hk, hf⟩ := hok.2 h0
+        exact ⟨k, hk, by rw [← hxe k hk]; exact hf⟩⟩
+    obtain ⟨sc, h1, h2⟩ := hsc hrk
+    refine ⟨sc, ?_, fun j hj => ?_⟩
+    · exact h1.trans_eq (sumTol_eq d).symm
+    · obtain ⟨c, hc, hfin, herr⟩ := h2 j hj
+      have hyj : y r j = c := by simp only [y, hc, Option.getD_some]
+      have hok_k : ∀ k, k < d.n_cols → exp_in_ok d x r k := fun k hk hneg => by
+        rcases hok.1 k hk with h | h
+        · exact h
+        · exact absurd h hneg
+      have hsok : softmax_ok d x r j := ⟨hok_k j hj, hok_k⟩
+      have hgok : gap_ok d x r j := ⟨fun k hk => ⟨hok_k k hk, hok_k⟩, hsok⟩
+      rw [hyj]
+      refine ⟨hfin, hfin, hsok, hgok, ?_⟩
+      rw [gap_eq hxe hj, softmax_eq hxe hj, elemTol_eq, floorTol_eq]
+      exact herr
+  · exact Wy_subset hd (lt_of_lt_of_eq i.isLt (launch_size d)) hzi
+
 /-- **The claim.** Each program is safe on its own rows (`safe_program`); the programs' output rows
 are disjoint from each other and from the input, and together they give `Post`. -/
 theorem main : claim.Holds := by
@@ -449,8 +516,9 @@ theorem main : claim.Holds := by
     have hip : (i : Nat) < d.num_programs := lt_of_lt_of_eq i.isLt (launch_size d)
     exact (Wy_disjoint_R hd hip).symm
   · intro fin hloc hfr
-    refine ⟨fun r hr => ?_, fun z hz => hfr z fun i hzi => hz ?_⟩
-    · obtain ⟨hp, ht, hpr⟩ := trip_cover hd hr
+    have hrowQ : ∀ r, r < d.n_rows → RowQ d init r fin := by
+      intro r hr
+      obtain ⟨hp, ht, hpr⟩ := trip_cover hd hr
       have hsize : r % d.num_programs < (launch d).size := by
         rw [launch_size d]; exact hp
       obtain ⟨m, hQ, hagree⟩ := hloc ⟨r % d.num_programs, hsize⟩
@@ -458,26 +526,21 @@ theorem main : claim.Holds := by
         have h := hQ (r / d.num_programs) ht
         rwa [hpr] at h
       obtain ⟨xs, hxread, hyread, hsc⟩ := hrow
+      have hfin : ∀ j, j < d.n_cols → fin.read .f32 (d.y.ptr (yIdx d r j)).addr =
+          m.read .f32 (d.y.ptr (yIdx d r j)).addr := by
+        intro j hj
+        have hspan : Mem.span .f32 (d.y.ptr (yIdx d r j)).addr ⊆ d.y.elems (rowOut d r) :=
+          Buf.span_sub_elems d.y (S := rowOut d r) (j := yIdx d r j) ⟨j, hj, rfl⟩
+        exact Mem.read_congr fun x hxx => hagree x (Or.inr (row_mem_Wy ht hpr (hspan hxx)))
       refine ⟨xs, hxread, ?_, ?_⟩
       · intro j hj
         obtain ⟨c, hc⟩ := hyread j hj
-        have hspan : Mem.span .f32 (d.y.ptr (outIdx d r j)).addr ⊆ d.y.elems (rowOut d r) :=
-          Buf.span_sub_elems d.y (S := rowOut d r) (j := outIdx d r j) ⟨j, hj, rfl⟩
-        have hfin : fin.read .f32 (d.y.ptr (outIdx d r j)).addr =
-            m.read .f32 (d.y.ptr (outIdx d r j)).addr :=
-          Mem.read_congr fun x hxx => hagree x (Or.inr (row_mem_Wy ht hpr (hspan hxx)))
-        exact ⟨c, by rw [hfin]; exact hc⟩
+        exact ⟨c, by rw [hfin j hj]; exact hc⟩
       · intro hok
         obtain ⟨sc, hsc1, hsc2⟩ := hsc hok
         refine ⟨sc, hsc1, fun j hj => ?_⟩
         obtain ⟨c, hc, hfin', herr⟩ := hsc2 j hj
-        have hspan : Mem.span .f32 (d.y.ptr (outIdx d r j)).addr ⊆ d.y.elems (rowOut d r) :=
-          Buf.span_sub_elems d.y (S := rowOut d r) (j := outIdx d r j) ⟨j, hj, rfl⟩
-        have hfin : fin.read .f32 (d.y.ptr (outIdx d r j)).addr =
-            m.read .f32 (d.y.ptr (outIdx d r j)).addr :=
-          Mem.read_congr fun x hxx => hagree x (Or.inr (row_mem_Wy ht hpr (hspan hxx)))
-        exact ⟨c, by rw [hfin]; exact hc, hfin', herr⟩
-    · exact Wy_subset hd (lt_of_lt_of_eq i.isLt (launch_size d)) hzi
-
+        exact ⟨c, by rw [hfin j hj]; exact hc, hfin', herr⟩
+    exact post_of_rows hd hrowQ hfr
 
 end Claims.Softmax

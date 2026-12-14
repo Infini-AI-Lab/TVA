@@ -1,0 +1,18 @@
+{
+ "claim": "compute_position_i64_v2",
+ "differences": [
+  {
+   "what": "the mutation is kept: `ensure starts` says extend_start_loc[b] == sum(i < b + 1: len(i)) (the inclusive running sum) where the true claim says start(b); the kernel stores the exclusive prefix, so the claim is false (counterexample: one request of length 1)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "all the differences of compute_position_i64 (per-element disjointness, `total` parameter, per-tensor `when hasPrefix`, existential value functions)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "the spec adds an instance `counterexample { bs = 1, hasPrefix = false, total = 1 }`, so the refutation's counterexample is a generated instance (`inst_counterexample`, with `inst_counterexample_ok`) rather than a hand-built `mk 1 false 1`",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU test of the spec: 1 of 9 instances meet it (the empty batch), the 8 others fail at `starts` as expected for a false claim. `refute : not claim.Holds` is re-ported (same run, new Pre witnesses)."
+}

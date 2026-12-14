@@ -69,11 +69,11 @@ theorem tail_eq (c : Prop) [Decidable c] (cp : Tensor [128, 128] (Ptr DType.f32)
 /-- **One iteration of the outer loop is safe.** -/
 theorem step_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     {i : Nat} (hpi : i < d.num_programs) {stv qn qk endv : I32}
-    (hqn : qn.toInt = (tilesN d : Int)) (hqk : qk.toInt = (steps d.K : Int))
+    (hqn : qn.toInt = (tilesN d : Int)) (hqk : qk.toInt = (stepsK d.K : Int))
     (hendv : endv.toInt = (hi d i : Int))
     {it : Nat} (hstv : stv.toInt = (it : Int))
     (hlo : lo d i ≤ it) (hit : it < hi d i)
-    (hrc : it = lo d i ∨ it % steps d.K = 0)
+    (hrc : it = lo d i ∨ it % stepsK d.K = 0)
     {log1 : List AtomicStep} {m1 : Mem}
     (hQg : Qg d init i it log1 m1) (hpres : Pres d m1)
     (hfr : ∀ x ∈ inElems d, m1 x = init x) :
@@ -81,7 +81,7 @@ theorem step_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
       (fun st' log m => Inv d init i st' log m ∧ mu d i st' < mu d i stv) log1 m1
       (LoopBody d qn qk endv stv) := by
   have hs0 : 0 ≤ stv.toInt := by rw [hstv]; exact Int.natCast_nonneg _
-  have hK : 0 < steps d.K := T_pos hd
+  have hK : 0 < stepsK d.K := T_pos hd
   have hk0 : 0 < qk.toInt := by rw [hqk]; exact_mod_cast hK
   have hn0 : 0 < qn.toInt := by rw [hqn]; exact_mod_cast tilesN_pos hd
   have hhi31 : hi d i < 2 ^ 31 := lt_of_le_of_lt (hi_le_total d i) (total_lt hd)
@@ -159,11 +159,11 @@ theorem step_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
             = (c1 d i (tileOf d it) : Int) := by
           rw [iminimum_item]
           have h1 : (IntV.min qk (stv - tv * qk + (endv - stv))).toInt
-              = ((min (steps d.K) (c0 d i (tileOf d it) + (hi d i - it)) : Nat) : Int) :=
+              = ((min (stepsK d.K) (c0 d i (tileOf d it) + (hi d i - it)) : Nat) : Int) :=
             kLast_toInt (s := stv - tv * qk + (endv - stv)) (b := qk)
-              (x := c0 d i (tileOf d it) + (hi d i - it)) (T := steps d.K)
+              (x := c0 d i (tileOf d it) + (hi d i - it)) (T := stepsK d.K)
               (kl := IntV.min qk (stv - tv * qk + (endv - stv))) hkfAdd hqk rfl
-          have hnat : min (steps d.K) (c0 d i (tileOf d it) + (hi d i - it))
+          have hnat : min (stepsK d.K) (c0 d i (tileOf d it) + (hi d i - it))
               = c1 d i (tileOf d it) := by
             rw [← kFirstOf_eq_c0 hd hlo hit hrc, ← kLastOf_eq_c1 (i := i) (it := it) hit]
             rfl
@@ -253,7 +253,7 @@ end TVA
 # One program of the launch
 
 Program `i` of the model is the two compile-time divisions of the kernel (which the `pick` rule
-fixes to the values `tilesN` and `steps K`), then the outer `while` loop.  This file states that
+fixes to the values `tilesN` and `stepsK K`), then the outer `while` loop.  This file states that
 the model's body is exactly the loop body of `Proof.StepSafe` and runs the loop with the
 invariant `Inv`, from the initial memory to `Q`.
 -/
@@ -332,7 +332,7 @@ theorem prog_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
         exact hqk_eq
       · intro b2 hb2
         rw [Prog.ret_bind]
-        have hbk : b2.item.toInt = ((steps d.K : Nat) : Int) := by
+        have hbk : b2.item.toInt = ((stepsK d.K : Nat) : Int) := by
           have h1 := hb2 ()
           simp only [Tensor.scalar] at h1
           exact iters_per_tile_toInt hd (q := b2.item) (by simpa only [Tensor.item] using h1)

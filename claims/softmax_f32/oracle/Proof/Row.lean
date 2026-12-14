@@ -4,7 +4,7 @@ import Proof.Lane
 # One row
 
 The row sum along a tree, the division and the final per-element inequality: `row_bound` gives the
-row's factor `sc` within `sumTol` of `1`, and each output within the claim's tolerance of
+row's factor `sc` within `sumTolQ` of `1`, and each output within the claim's tolerance of
 `sc · softmaxRef`.
 -/
 namespace Claims.Softmax
@@ -121,7 +121,7 @@ lemma lane_abs_le {mv x num : F32}
     nlinarith [hE0]
   linarith
 
-/-- From `|D - A| ≤ 110·u·A` and `A ≥ 1`, the ratio `A/D` is within `sumTol`. -/
+/-- From `|D - A| ≤ 110·u·A` and `A ≥ 1`, the ratio `A/D` is within `sumTolQ`. -/
 lemma sc_close {D A : ℝ} (hA1 : 1 ≤ A) (hD : |D - A| ≤ 110 * uR * A) :
     |A / D - 1| ≤ (2 : ℝ) ^ (-17 : ℤ) := by
   have hu := uR_pos
@@ -317,7 +317,7 @@ lemma list_cast_abs_sum_map {α : Type} (l : List α) (f : α → ℚ) :
   | cons a t ih => simp [ih]
 
 set_option maxHeartbeats 1000000 in
-/-- **The numerics of one row.** From the device facts and the lanes' relations (max tree, rounded difference, `exp`, sum tree, division) there is one factor `sc` within `sumTol` of `1` such that every output is finite and within the claim's tolerance of `sc · softmaxRef`. -/
+/-- **The numerics of one row.** From the device facts and the lanes' relations (max tree, rounded difference, `exp`, sum tree, division) there is one factor `sc` within `sumTolQ` of `1` such that every output is finite and within the claim's tolerance of `sc · softmaxRef`. -/
 theorem row_bound {n B : Nat} (hn : 0 < n) (hnB : n ≤ B) (hB : B ≤ 2 ^ 14) (P : Platform)
     (hexp : Device.ExpF32 P) (hninf : Device.ExpF32NegInf P) (hdiv : Device.DivFull P)
     (hsum : Device.SumDepth P)
@@ -334,10 +334,10 @@ theorem row_bound {n B : Nat} (hn : 0 < n) (hnB : n ≤ B) (hB : B ≤ 2 ^ 14) (
     (hq : ∀ (i : Nat) (hi : i < B),
       P.div .binary32 (num.get1 ⟨i, hi⟩) den (q.get1 ⟨i, hi⟩))
     (hok : RowOk xs n) :
-    ∃ sc : ℝ, |sc - 1| ≤ (sumTol : ℝ) ∧
+    ∃ sc : ℝ, |sc - 1| ≤ (sumTolQ : ℝ) ∧
       ∀ (j : Nat) (_hj : j < n) (hjb : j < B), (q.get1 ⟨j, hjb⟩).isFinite = true ∧
         |(q.get1 ⟨j, hjb⟩).toReal - sc * softmaxRef xs n j| ≤
-          (elemTol : ℝ) * (softmaxGap xs n j + 4) * softmaxRef xs n j + (floorTol : ℝ) := by
+          (elemTolQ : ℝ) * (softmaxGap xs n j + 4) * softmaxRef xs n j + (floorTolQ : ℝ) := by
   obtain ⟨i0, hi0n, hi0B, hmv_eq, hmv_fin, hmv_nan, hxsok, hxsle⟩ :=
     max_facts hn hnB hv hmv hok
   have hmv_ne : mv ≠ FloatV.negInf := finite_ne_negInf hmv_fin
@@ -653,16 +653,16 @@ theorem row_bound {n B : Nat} (hn : 0 < n) (hnB : n ≤ B) (hB : B ≤ 2 ^ 14) (
     linarith only [h1, hdenA, h2, hA1]
   have hAD : A / den.toReal ≤ 1 + 220 * uR := AD_le hA1 hdenA
   have hsc : |A / den.toReal - 1| ≤ (2 : ℝ) ^ (-17 : ℤ) := sc_close hA1 hdenA
-  have hsumTol : (sumTol : ℝ) = (2 : ℝ) ^ (-17 : ℤ) := by
-    unfold sumTol
+  have hsumTol : (sumTolQ : ℝ) = (2 : ℝ) ^ (-17 : ℤ) := by
+    unfold sumTolQ
     rw [Rat.cast_zpow]
     norm_num
-  have helemTol : (elemTol : ℝ) = (2 : ℝ) ^ (-22 : ℤ) := by
-    unfold elemTol
+  have helemTol : (elemTolQ : ℝ) = (2 : ℝ) ^ (-22 : ℤ) := by
+    unfold elemTolQ
     rw [Rat.cast_zpow]
     norm_num
-  have hfloorTol : (floorTol : ℝ) = (2 : ℝ) ^ (-133 : ℤ) := by
-    unfold floorTol
+  have hfloorTol : (floorTolQ : ℝ) = (2 : ℝ) ^ (-133 : ℤ) := by
+    unfold floorTolQ
     rw [Rat.cast_zpow]
     norm_num
   refine ⟨A / den.toReal, ?_, ?_⟩

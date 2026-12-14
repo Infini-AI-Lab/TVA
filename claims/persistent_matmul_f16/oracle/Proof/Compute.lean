@@ -66,25 +66,25 @@ theorem N255_div {d : Inst} (hd : d.ok) : (d.N + 255) / 256 = nPN d := by
   rw [← h, cdiv_eq (by norm_num : 0 < 256) hd.N_tile]
   rfl
 
-/-- `cdiv(K, 64)` is `steps d.K`. -/
-theorem K63_div {d : Inst} (_hd : d.ok) : (d.K + 63) / 64 = steps d.K := rfl
+/-- `cdiv(K, 64)` is `stepsK d.K`. -/
+theorem K63_div {d : Inst} (_hd : d.ok) : (d.K + 63) / 64 = stepsK d.K := rfl
 
 /-- `64` divides `d.K`. -/
 theorem K_dvd {d : Inst} (hd : d.ok) : 64 ∣ d.K := by
-  have h := hd.K_dim.2.1
+  have h := hd.K_dim'.2.1
   omega
 
-/-- `steps d.K` is `d.K / 64`. -/
-theorem steps_eq {d : Inst} (hd : d.ok) : steps d.K = d.K / 64 := by
-  unfold steps
+/-- `stepsK d.K` is `d.K / 64`. -/
+theorem steps_eq {d : Inst} (hd : d.ok) : stepsK d.K = d.K / 64 := by
+  unfold stepsK
   have h : d.K + 64 - 1 = d.K + 63 := by omega
-  have hdvd : d.K % 64 = 0 := by have := hd.K_dim.2.1; omega
+  have hdvd : d.K % 64 = 0 := by have := hd.K_dim'.2.1; omega
   rw [← h, cdiv_eq (by norm_num : 0 < 64) hdvd]
 
-/-- `steps d.K` is below `2^31`. -/
-theorem steps_lt {d : Inst} (hd : d.ok) : steps d.K < 2 ^ 31 := by
+/-- `stepsK d.K` is below `2^31`. -/
+theorem steps_lt {d : Inst} (hd : d.ok) : stepsK d.K < 2 ^ 31 := by
   have := hd.K_le
-  unfold steps
+  unfold stepsK
   omega
 
 /-! ### The scalar operations of the model -/
@@ -105,7 +105,7 @@ theorem safe_setup {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
     {k : I32 → I32 → I32 → I32 → I32 → Prog α}
     (hk : ∀ npm npn kt nt tidc : I32,
       npm.toInt = ((nPM d : Nat) : Int) → npn.toInt = ((nPN d : Nat) : Int) →
-      kt.toInt = ((steps d.K : Nat) : Int) → nt.toInt = ((nT d : Nat) : Int) →
+      kt.toInt = ((stepsK d.K : Nat) : Int) → nt.toInt = ((nT d : Nat) : Int) →
       tidc.toInt = ((i : Int) - (d.NUM_SMS : Int)) →
       Safe E R W Q m (k npm npn kt nt tidc)) :
     Safe E R W Q m (do
@@ -156,8 +156,8 @@ theorem safe_setup {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
   refine safe_idiv1 (x := (IntV.ofNat d.K : I32) + (IntV.ofNat 63 : I32))
     (y := (IntV.ofNat 64 : I32)) (by rw [hK]; exact hK8) (by rw [h64]; norm_num) ?_
   intro tk htk
-  have hkt' : tk.item.toInt = ((steps d.K : Nat) : Int) := by
-    have h1 : ((d.K + 63 : Nat) : Int) / ((64 : Nat) : Int) = ((steps d.K : Nat) : Int) := by
+  have hkt' : tk.item.toInt = ((stepsK d.K : Nat) : Int) := by
+    have h1 : ((d.K + 63 : Nat) : Int) / ((64 : Nat) : Int) = ((stepsK d.K : Nat) : Int) := by
       rw [← Int.natCast_ediv, K63_div hd]
     rw [htk, hK, h64]; exact h1
   have hnt : (tm.item * tn.item).toInt = ((nT d : Nat) : Int) := by
@@ -290,13 +290,13 @@ theorem rangeOk_outer {d : Inst} (hd : d.ok) {sp nt : I32} {i : Nat}
 
 /-- The inner `tl.forRange` bounds are valid. -/
 theorem rangeOk_inner {d : Inst} (hd : d.ok) {kt : I32}
-    (hkt : kt.toInt = ((steps d.K : Nat) : Int)) :
+    (hkt : kt.toInt = ((stepsK d.K : Nat) : Int)) :
     tl.RangeOk (IntV.ofInt 0 : I32) kt (IntV.ofInt 1 : I32) := by
   have h0 : (IntV.ofInt 0 : I32).toInt = (0 : Int) :=
     IntV.I32.toInt_ofInt (by norm_num)
   have h1 : (IntV.ofInt 1 : I32).toInt = (1 : Int) :=
     IntV.I32.toInt_ofInt (by norm_num)
-  have hst : steps d.K ≤ 128 := steps_le hd.K_le
+  have hst : stepsK d.K ≤ 128 := steps_le hd.K_le
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [h1]; norm_num
   · rw [hkt, h1, show IntV.maxInt true 32 = ((2 ^ 31 : Int) - 1) from by

@@ -22,18 +22,18 @@ namespace Claims.Softmax
 open TVA 
 
 /-- The input elements of row `r`. -/
-def rowIn (d : Inst) (r : Nat) : Set Nat := {j | ∃ l, l < d.n_cols ∧ j = inIdx d r l}
+def rowIn (d : Inst) (r : Nat) : Set Nat := {j | ∃ l, l < d.n_cols ∧ j = xIdx d r l}
 
 /-- The output elements of row `r`. -/
-def rowOut (d : Inst) (r : Nat) : Set Nat := {j | ∃ l, l < d.n_cols ∧ j = outIdx d r l}
+def rowOut (d : Inst) (r : Nat) : Set Nat := {j | ∃ l, l < d.n_cols ∧ j = yIdx d r l}
 
 /-- The elements of an input row are input elements of the launch. -/
-theorem rowIn_subset {d : Inst} {r : Nat} (hr : r < d.n_rows) : rowIn d r ⊆ inSet d := by
+theorem rowIn_subset {d : Inst} {r : Nat} (hr : r < d.n_rows) : rowIn d r ⊆ xElems d := by
   rintro j ⟨l, hl, rfl⟩
   exact ⟨r, l, hr, hl, rfl⟩
 
 /-- The elements of an output row are output elements of the launch. -/
-theorem rowOut_subset {d : Inst} {r : Nat} (hr : r < d.n_rows) : rowOut d r ⊆ outSet d := by
+theorem rowOut_subset {d : Inst} {r : Nat} (hr : r < d.n_rows) : rowOut d r ⊆ yElems d := by
   rintro j ⟨l, hl, rfl⟩
   exact ⟨r, l, hr, hl, rfl⟩
 
@@ -185,30 +185,12 @@ theorem addrs_row' {dt : DType} (b : Buf dt) {row : I32} {stride B n r : Nat}
   intro i
   exact addrs_row_i' b hprod hB hn i
 
-/-- Two different rows' output elements share no byte (`out_rows`). -/
+/-- Two different rows' output elements share no byte (`y_inj`). -/
 theorem rowOut_disjoint {d : Inst} (hd : d.ok) {r s : Nat} (hr : r < d.n_rows) (hs : s < d.n_rows)
     (hrs : r ≠ s) : Disjoint (d.y.elems (rowOut d r)) (d.y.elems (rowOut d s)) := by
   refine Buf.elems_disjoint _ ?_
   rw [Set.disjoint_left]
   rintro j ⟨l, hl, rfl⟩ ⟨l', hl', h⟩
-  unfold outIdx at h
-  have hrs' : r = s := by
-    rcases hd.out_rows with h1 | h1
-    · omega
-    · have hl1 : l < d.output_row_stride := lt_of_lt_of_le hl h1
-      have hl2 : l' < d.output_row_stride := lt_of_lt_of_le hl' h1
-      rcases lt_trichotomy r s with hlt | heq | hgt
-      · exfalso
-        have hs1 : (r + 1) * d.output_row_stride ≤ s * d.output_row_stride :=
-          Nat.mul_le_mul_right _ hlt
-        rw [Nat.succ_mul] at hs1
-        omega
-      · exact heq
-      · exfalso
-        have hr1 : (s + 1) * d.output_row_stride ≤ r * d.output_row_stride :=
-          Nat.mul_le_mul_right _ hgt
-        rw [Nat.succ_mul] at hr1
-        omega
-  exact hrs hrs'
+  exact hrs (hd.y_inj r l s l' hr hl hs hl' h).1
 
 end Claims.Softmax

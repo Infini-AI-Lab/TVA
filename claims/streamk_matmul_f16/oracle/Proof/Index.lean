@@ -12,7 +12,7 @@ The kernel's `int32` scalars (`pid`, `it`, `end`, `num_pid_n`, `iters_per_tile`)
 # The loop indices of one program
 
 One program of the launch runs the iterations `[lo p, hi p)`.  Iteration `it` handles the chunk
-`it % T` (`T = steps K`) of the tile `it / T`.  This file records the `int32` values the kernel
+`it % T` (`T = stepsK K`) of the tile `it / T`.  This file records the `int32` values the kernel
 computes for those indices, the two-dimensional lanes of the `a`, `b` and `c` accesses, and the
 per-tile chunk ranges of a program.
 -/
@@ -127,13 +127,13 @@ theorem num_pid_n_toInt (hd : d.ok) {q : I32}
   unfold tilesN
   exact (Int.natCast_div (d.N + 127) 128).symm
 
-/-- The kernel's `iters_per_tile` is `steps K`. -/
+/-- The kernel's `iters_per_tile` is `stepsK K`. -/
 theorem iters_per_tile_toInt (hd : d.ok) {q : I32}
     (hq : (IntV.ofNat d.K + (IntV.ofNat 63 : I32)).div? (IntV.ofNat 64 : I32) = some q) :
-    q.toInt = ((steps d.K : Nat) : Int) := by
+    q.toInt = ((stepsK d.K : Nat) : Int) := by
   rw [div?_toInt (by rw [K_add63_toInt hd]; positivity) (by rw [lit64_toInt]; norm_num) hq,
     K_add63_toInt hd, lit64_toInt]
-  unfold steps
+  unfold stepsK
   exact (Int.natCast_div (d.K + 63) 64).symm
 
 /-- A range start is below `2^31`. -/
@@ -186,30 +186,30 @@ theorem end_val (hd : d.ok) {p : Nat} (hp : p < d.num_programs) :
 /-! ## The per-iteration derived indices -/
 
 /-- The tile of iteration `it`. -/
-def tileOf (d : Inst) (it : Nat) : Nat := it / steps d.K
+def tileOf (d : Inst) (it : Nat) : Nat := it / stepsK d.K
 /-- The chunk within the tile of iteration `it`. -/
-def kFirstOf (d : Inst) (it : Nat) : Nat := it % steps d.K
+def kFirstOf (d : Inst) (it : Nat) : Nat := it % stepsK d.K
 /-- One past the last chunk of the tile handled by the iteration range `[it, end)`. -/
-def kLastOf (d : Inst) (it end_ : Nat) : Nat := min (steps d.K) (kFirstOf d it + (end_ - it))
+def kLastOf (d : Inst) (it end_ : Nat) : Nat := min (stepsK d.K) (kFirstOf d it + (end_ - it))
 /-- The tile row of tile `u`. -/
 def pidMOf (d : Inst) (u : Nat) : Nat := u / tilesN d
 /-- The tile column of tile `u`. -/
 def pidNOf (d : Inst) (u : Nat) : Nat := u % tilesN d
 
-/-- `steps K` is positive. -/
-theorem T_pos {d : Inst} (hd : d.ok) : 0 < steps d.K := steps_pos hd.K_pos
+/-- `stepsK K` is positive. -/
+theorem T_pos {d : Inst} (hd : d.ok) : 0 < stepsK d.K := steps_pos hd.K_pos
 
 /-- `tilesN` is positive. -/
 theorem tilesN_pos {d : Inst} (hd : d.ok) : 0 < tilesN d := by
-  have := hd.N_pos; unfold tilesN; omega
+  have := hd.N_pos'; unfold tilesN; omega
 
 /-- `tilesM` is positive. -/
 theorem tilesM_pos {d : Inst} (hd : d.ok) : 0 < tilesM d := by
-  have := hd.M_pos; unfold tilesM; omega
+  have := hd.M_pos'; unfold tilesM; omega
 
-/-- `total_iters = tilesM * tilesN * steps K`. -/
-theorem total_eq {d : Inst} (hd : d.ok) : d.total_iters = tilesM d * tilesN d * steps d.K :=
-  hd.total
+/-- `total_iters = tilesM * tilesN * stepsK K`. -/
+theorem total_eq {d : Inst} (hd : d.ok) : d.total_iters = tilesM d * tilesN d * stepsK d.K :=
+  hd.total'
 
 /-- The tile of an iteration below `total_iters` is a tile. -/
 theorem tileOf_lt {d : Inst} (hd : d.ok) {it : Nat} (h : it < d.total_iters) :
@@ -220,15 +220,15 @@ theorem tileOf_lt {d : Inst} (hd : d.ok) {it : Nat} (h : it < d.total_iters) :
   rw [total_eq hd] at h
   exact h
 
-/-- An iteration is its tile times `steps K` plus its offset in the tile. -/
-theorem tile_decomp {d : Inst} {it : Nat} : it = tileOf d it * steps d.K + kFirstOf d it := by
+/-- An iteration is its tile times `stepsK K` plus its offset in the tile. -/
+theorem tile_decomp {d : Inst} {it : Nat} : it = tileOf d it * stepsK d.K + kFirstOf d it := by
   unfold tileOf kFirstOf
   rw [Nat.mul_comm]
-  exact (Nat.div_add_mod it (steps d.K)).symm
+  exact (Nat.div_add_mod it (stepsK d.K)).symm
 
-/-- The offset in the tile is below `steps K`. -/
+/-- The offset in the tile is below `stepsK K`. -/
 theorem kFirstOf_lt {d : Inst} (hd : d.ok) {it : Nat} (_h : it < d.total_iters) :
-    kFirstOf d it < steps d.K := by
+    kFirstOf d it < stepsK d.K := by
   have hT := T_pos hd
   unfold kFirstOf
   exact Nat.mod_lt _ hT
@@ -255,8 +255,8 @@ theorem tile_reassemble {d : Inst} (hd : d.ok) (u : Nat) :
   unfold pidMOf pidNOf
   simpa [Nat.mul_comm] using Nat.div_add_mod u (tilesN d)
 
-/-- `k_last ≤ steps K`. -/
-theorem kLastOf_le {d : Inst} {it end_ : Nat} : kLastOf d it end_ ≤ steps d.K := min_le_left _ _
+/-- `k_last ≤ stepsK K`. -/
+theorem kLastOf_le {d : Inst} {it end_ : Nat} : kLastOf d it end_ ≤ stepsK d.K := min_le_left _ _
 
 /-- `k_last ≥ k_first`. -/
 theorem kLastOf_ge {d : Inst} (hd : d.ok) {it end_ : Nat} (_h : it ≤ end_) :
@@ -268,16 +268,16 @@ theorem kLastOf_ge {d : Inst} (hd : d.ok) {it end_ : Nat} (_h : it ≤ end_) :
 
 /-- `k_last - k_first` is the length of the run. -/
 theorem kLastOf_sub {d : Inst} {it end_ : Nat} (h : it ≤ end_) :
-    kLastOf d it end_ - kFirstOf d it = min (steps d.K - kFirstOf d it) (end_ - it) := by
+    kLastOf d it end_ - kFirstOf d it = min (stepsK d.K - kFirstOf d it) (end_ - it) := by
   unfold kLastOf
   omega
 
 /-- The chunks of one tile that a program handles are `[c0, c1)`. -/
 def c0 (d : Inst) (p u : Nat) : Nat :=
-  min (steps d.K) (max 0 (lo d p - u * steps d.K))
+  min (stepsK d.K) (max 0 (lo d p - u * stepsK d.K))
 /-- The end of the chunk range `[c0, c1)` of one tile that a program handles. -/
 def c1 (d : Inst) (p u : Nat) : Nat :=
-  min (steps d.K) (max 0 (hi d p - u * steps d.K))
+  min (stepsK d.K) (max 0 (hi d p - u * stepsK d.K))
 
 /-- A program's run in a tile is ordered. -/
 theorem c0_le_c1 {d : Inst} {p u : Nat} (h : lo d p ≤ hi d p) : c0 d p u ≤ c1 d p u := by
@@ -285,24 +285,24 @@ theorem c0_le_c1 {d : Inst} {p u : Nat} (h : lo d p ≤ hi d p) : c0 d p u ≤ c
   omega
 
 /-- A run ends within the tile. -/
-theorem c1_le {d : Inst} {p u : Nat} : c1 d p u ≤ steps d.K := min_le_left _ _
+theorem c1_le {d : Inst} {p u : Nat} : c1 d p u ≤ stepsK d.K := min_le_left _ _
 
 /-- Chunk `v` of tile `u` is handled by program `p` iff `c0 p u ≤ v < c1 p u`. -/
-theorem mem_c_iff {d : Inst} {p u v : Nat} (hv : v < steps d.K) :
-    (c0 d p u ≤ v ∧ v < c1 d p u) ↔ (lo d p ≤ u * steps d.K + v ∧ u * steps d.K + v < hi d p) := by
+theorem mem_c_iff {d : Inst} {p u v : Nat} (hv : v < stepsK d.K) :
+    (c0 d p u ≤ v ∧ v < c1 d p u) ↔ (lo d p ≤ u * stepsK d.K + v ∧ u * stepsK d.K + v < hi d p) := by
   unfold c0 c1
   omega
 
 /-- The per-tile chunk ranges of the programs partition the chunks of the tile. -/
 theorem chunk_partition {d : Inst} (hd : d.ok) {u : Nat} (hu : u < tilesM d * tilesN d)
-    {v : Nat} (hv : v < steps d.K) :
+    {v : Nat} (hv : v < stepsK d.K) :
     ∃! p, p < d.num_programs ∧ c0 d p u ≤ v ∧ v < c1 d p u := by
   have hT := T_pos hd
-  have hit : u * steps d.K + v < d.total_iters := by
+  have hit : u * stepsK d.K + v < d.total_iters := by
     rw [total_eq hd]
-    have h1 : u * steps d.K + v < (u + 1) * steps d.K := by
+    have h1 : u * stepsK d.K + v < (u + 1) * stepsK d.K := by
       rw [Nat.succ_mul]; omega
-    have h2 : (u + 1) * steps d.K ≤ tilesM d * tilesN d * steps d.K :=
+    have h2 : (u + 1) * stepsK d.K ≤ tilesM d * tilesN d * stepsK d.K :=
       Nat.mul_le_mul_right _ (Nat.succ_le_of_lt hu)
     omega
   obtain ⟨p, hp, hlo, hhi⟩ := cover_all hd hit

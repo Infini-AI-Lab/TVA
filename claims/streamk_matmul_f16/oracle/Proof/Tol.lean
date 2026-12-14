@@ -23,11 +23,11 @@ of the exact partial sum, with `ρ = DotLoop.stepRel relDot16 64` and
 the running accumulator (each step's error is relative to `|acc| + Σ|a·b|`), and `chunkMag` the
 products.
 
-Summed over the programs' chunk runs, which partition `[0, steps K)`, the amplification
-`(1+ρ)^(n-1-i) ≤ (1+ρ)^(steps K - 1 - t)` gives the global `tolDotR`.
+Summed over the programs' chunk runs, which partition `[0, stepsK K)`, the amplification
+`(1+ρ)^(n-1-i) ≤ (1+ρ)^(stepsK K - 1 - t)` gives the global `tolDotR`.
 
 The atomics that combine the programs' partial sums add a further
-`DotLoop.bound 2^-23 2^-124 na (C + e)`, with `na ≤ steps K` additions and `C = Σ|chunkSum|`,
+`DotLoop.bound 2^-23 2^-124 na (C + e)`, with `na ≤ stepsK K` additions and `C = Σ|chunkSum|`,
 from `Claim.Assumptions.atomic`.
 
 This file is pure rational arithmetic.  `tol_close` is the single inequality the kernel proof
@@ -84,13 +84,13 @@ theorem alpha_le : alpha ≤ 2 ^ (-119 : ℤ) := by
 /-- The error of `n` `tl.dot` steps over the chunk run starting at `c0`, in closed form. -/
 def fineOne (va vb : Nat → F16) (K c0 n : Nat) : ℚ :=
   ∑ i ∈ Finset.range n,
-    (1 + rho) ^ (n - 1 - i) * (rho * (dev va vb K (c0 + i) + chunkMag va vb K (c0 + i)) + alpha)
+    (1 + rho) ^ (n - 1 - i) * (rho * (devQ va vb K (c0 + i) + chunkMag va vb K (c0 + i)) + alpha)
 
 /-- **The recursion of `fineOne`**: one more step. -/
 theorem fineOne_step {va vb : Nat → F16} {K c0 n : Nat} :
     fineOne va vb K c0 (n + 1) =
       (1 + rho) * fineOne va vb K c0 n +
-        (rho * (dev va vb K (c0 + n) + chunkMag va vb K (c0 + n)) + alpha) := by
+        (rho * (devQ va vb K (c0 + n) + chunkMag va vb K (c0 + n)) + alpha) := by
   unfold fineOne
   rw [Finset.sum_range_succ, Finset.mul_sum]
   have hlast : (1 + rho) ^ (n + 1 - 1 - n) = 1 := by
@@ -99,10 +99,10 @@ theorem fineOne_step {va vb : Nat → F16} {K c0 n : Nat} :
   rw [hlast, one_mul]
   have hsum : ∑ x ∈ Finset.range n,
         (1 + rho) ^ (n + 1 - 1 - x) *
-          (rho * (dev va vb K (c0 + x) + chunkMag va vb K (c0 + x)) + alpha)
+          (rho * (devQ va vb K (c0 + x) + chunkMag va vb K (c0 + x)) + alpha)
       = ∑ i ∈ Finset.range n,
         (1 + rho) * ((1 + rho) ^ (n - 1 - i) *
-          (rho * (dev va vb K (c0 + i) + chunkMag va vb K (c0 + i)) + alpha)) := by
+          (rho * (devQ va vb K (c0 + i) + chunkMag va vb K (c0 + i)) + alpha)) := by
     refine Finset.sum_congr rfl fun i hi => ?_
     have hi' : i < n := Finset.mem_range.mp hi
     have hexp : n + 1 - 1 - i = (n - 1 - i) + 1 := by omega
@@ -114,27 +114,27 @@ theorem fineOne_step {va vb : Nat → F16} {K c0 n : Nat} :
 theorem fineOne_nonneg {va vb : Nat → F16} {K c0 n : Nat} : 0 ≤ fineOne va vb K c0 n := by
   refine Finset.sum_nonneg fun i _ => ?_
   have h1 : (0 : ℚ) ≤ 1 + rho := by linarith [rho_nonneg]
-  have h2 : (0 : ℚ) ≤ rho * (dev va vb K (c0 + i) + chunkMag va vb K (c0 + i)) + alpha := by
+  have h2 : (0 : ℚ) ≤ rho * (devQ va vb K (c0 + i) + chunkMag va vb K (c0 + i)) + alpha := by
     have := dev_nonneg va vb K (c0 + i)
     have := chunkMag_nonneg va vb K (c0 + i)
     nlinarith [rho_nonneg, alpha_nonneg]
   exact mul_nonneg (pow_nonneg h1 _) h2
 
-/-- The global fine bound: every chunk of `[0, steps K)` once, at the largest amplification its
+/-- The global fine bound: every chunk of `[0, stepsK K)` once, at the largest amplification its
 position allows. -/
 def tolDotR (va vb : Nat → F16) (K : Nat) : ℚ :=
-  ∑ t ∈ Finset.range (steps K),
-    (1 + rho) ^ (steps K - 1 - t) *
-      (rho * (dev va vb K t + chunkMag va vb K t) + alpha)
+  ∑ t ∈ Finset.range (stepsK K),
+    (1 + rho) ^ (stepsK K - 1 - t) *
+      (rho * (devQ va vb K t + chunkMag va vb K t) + alpha)
 
 /-- **The programs' fine errors add up to the global bound.**  The chunk runs `[c0 p, c1 p)` of the
-programs partition `[0, steps K)`, so every chunk appears exactly once, and its amplification
-`(1+ρ)^(n p - 1 - i)` is at most the global `(1+ρ)^(steps K - 1 - t)`. -/
+programs partition `[0, stepsK K)`, so every chunk appears exactly once, and its amplification
+`(1+ρ)^(n p - 1 - i)` is at most the global `(1+ρ)^(stepsK K - 1 - t)`. -/
 theorem sum_fineOne_le {va vb : Nat → F16} {K : Nat} {S : Finset Nat} {c0 c1 : Nat → Nat}
-    (hS : ∀ p ∈ S, c0 p ≤ c1 p) (hT : ∀ p ∈ S, c1 p ≤ steps K)
-    (hpart : ∀ t, t < steps K → ∃! p, p ∈ S ∧ c0 p ≤ t ∧ t < c1 p) :
+    (hS : ∀ p ∈ S, c0 p ≤ c1 p) (hT : ∀ p ∈ S, c1 p ≤ stepsK K)
+    (hpart : ∀ t, t < stepsK K → ∃! p, p ∈ S ∧ c0 p ≤ t ∧ t < c1 p) :
     ∑ p ∈ S, fineOne va vb K (c0 p) (c1 p - c0 p) ≤ tolDotR va vb K := by
-  have hg : ∀ t : Nat, 0 ≤ rho * (dev va vb K t + chunkMag va vb K t) + alpha := by
+  have hg : ∀ t : Nat, 0 ≤ rho * (devQ va vb K t + chunkMag va vb K t) + alpha := by
     intro t
     have h1 := dev_nonneg va vb K t
     have h2 := chunkMag_nonneg va vb K t
@@ -144,39 +144,39 @@ theorem sum_fineOne_le {va vb : Nat → F16} {K : Nat} {S : Finset Nat} {c0 c1 :
   have hLHS : (∑ p ∈ S, fineOne va vb K (c0 p) (c1 p - c0 p))
       = ∑ p ∈ S, ∑ i ∈ Finset.range (c1 p - c0 p),
           (1 + rho) ^ (c1 p - c0 p - 1 - i) *
-            (rho * (dev va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := by
+            (rho * (devQ va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := by
     unfold fineOne
     rfl
   have hstep : (∑ p ∈ S, ∑ i ∈ Finset.range (c1 p - c0 p),
           (1 + rho) ^ (c1 p - c0 p - 1 - i) *
-            (rho * (dev va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha))
+            (rho * (devQ va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha))
       ≤ ∑ p ∈ S, ∑ i ∈ Finset.range (c1 p - c0 p),
-          (1 + rho) ^ (steps K - 1 - (c0 p + i)) *
-            (rho * (dev va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := by
+          (1 + rho) ^ (stepsK K - 1 - (c0 p + i)) *
+            (rho * (devQ va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := by
     refine Finset.sum_le_sum fun p hp => Finset.sum_le_sum fun i hi => ?_
     have hlt : i < c1 p - c0 p := Finset.mem_range.mp hi
     have h01 : c0 p ≤ c1 p := hS p hp
-    have hleN : c1 p ≤ steps K := hT p hp
+    have hleN : c1 p ≤ stepsK K := hT p hp
     have hexp : c1 p - c0 p - 1 - i = c1 p - 1 - (c0 p + i) := by omega
-    have hexp2 : c1 p - 1 - (c0 p + i) ≤ steps K - 1 - (c0 p + i) := by omega
+    have hexp2 : c1 p - 1 - (c0 p + i) ≤ stepsK K - 1 - (c0 p + i) := by omega
     have hpow : (1 + rho) ^ (c1 p - c0 p - 1 - i)
-        ≤ (1 + rho) ^ (steps K - 1 - (c0 p + i)) := by
+        ≤ (1 + rho) ^ (stepsK K - 1 - (c0 p + i)) := by
       rw [hexp]
       exact pow_le_pow_right₀ hbase hexp2
     exact mul_le_mul_of_nonneg_right hpow (hg (c0 p + i))
   have hper : ∀ p ∈ S, (∑ i ∈ Finset.range (c1 p - c0 p),
-          (1 + rho) ^ (steps K - 1 - (c0 p + i)) *
-            (rho * (dev va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha))
+          (1 + rho) ^ (stepsK K - 1 - (c0 p + i)) *
+            (rho * (devQ va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha))
       = ∑ t ∈ J p,
-          (1 + rho) ^ (steps K - 1 - t) *
-            (rho * (dev va vb K t + chunkMag va vb K t) + alpha) := by
+          (1 + rho) ^ (stepsK K - 1 - t) *
+            (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) := by
     intro p hp
     have hinj : Set.InjOn (fun i => c0 p + i) ↑(Finset.range (c1 p - c0 p)) := by
       intro a _ b _ hab
       exact Nat.add_left_cancel hab
     rw [hJ]
-    exact (Finset.sum_image (g := fun i => c0 p + i) (f := fun t => (1 + rho) ^ (steps K - 1 - t) *
-      (rho * (dev va vb K t + chunkMag va vb K t) + alpha)) hinj).symm
+    exact (Finset.sum_image (g := fun i => c0 p + i) (f := fun t => (1 + rho) ^ (stepsK K - 1 - t) *
+      (rho * (devQ va vb K t + chunkMag va vb K t) + alpha)) hinj).symm
   have hdisj : ∀ p ∈ S, ∀ q ∈ S, p ≠ q → Disjoint (J p) (J q) := by
     intro p hp q hq hpq
     rw [hJ]
@@ -186,19 +186,19 @@ theorem sum_fineOne_le {va vb : Nat → F16} {K : Nat} {S : Finset Nat} {c0 c1 :
     obtain ⟨j, hj, hji⟩ := htm
     have h01p : c0 p ≤ c1 p := hS p hp
     have h01q : c0 q ≤ c1 q := hS q hq
-    have hleN : c1 p ≤ steps K := hT p hp
-    have hltN : c0 p + i < steps K := by omega
+    have hleN : c1 p ≤ stepsK K := hT p hp
+    have hltN : c0 p + i < stepsK K := by omega
     obtain ⟨r, hr, huniq⟩ := hpart (c0 p + i) hltN
     have hpr : p = r := huniq p ⟨hp, by omega, by omega⟩
     have hqr : q = r := huniq q ⟨hq, by omega, by omega⟩
     exact hpq (by omega)
-  have hunion : S.biUnion J = Finset.range (steps K) := by
+  have hunion : S.biUnion J = Finset.range (stepsK K) := by
     ext t
     simp only [hJ, Finset.mem_biUnion, Finset.mem_image, Finset.mem_range]
     constructor
     · rintro ⟨p, hpS, i, hi, rfl⟩
       have h01 : c0 p ≤ c1 p := hS p hpS
-      have hleN : c1 p ≤ steps K := hT p hpS
+      have hleN : c1 p ≤ stepsK K := hT p hpS
       omega
     · intro ht
       obtain ⟨p, hp, -⟩ := hpart t ht
@@ -207,27 +207,27 @@ theorem sum_fineOne_le {va vb : Nat → F16} {K : Nat} {S : Finset Nat} {c0 c1 :
   calc ∑ p ∈ S, fineOne va vb K (c0 p) (c1 p - c0 p)
       = ∑ p ∈ S, ∑ i ∈ Finset.range (c1 p - c0 p),
           (1 + rho) ^ (c1 p - c0 p - 1 - i) *
-            (rho * (dev va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := hLHS
+            (rho * (devQ va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := hLHS
     _ ≤ ∑ p ∈ S, ∑ i ∈ Finset.range (c1 p - c0 p),
-          (1 + rho) ^ (steps K - 1 - (c0 p + i)) *
-            (rho * (dev va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := hstep
+          (1 + rho) ^ (stepsK K - 1 - (c0 p + i)) *
+            (rho * (devQ va vb K (c0 p + i) + chunkMag va vb K (c0 p + i)) + alpha) := hstep
     _ = ∑ p ∈ S, ∑ t ∈ J p,
-          (1 + rho) ^ (steps K - 1 - t) *
-            (rho * (dev va vb K t + chunkMag va vb K t) + alpha) :=
+          (1 + rho) ^ (stepsK K - 1 - t) *
+            (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) :=
           Finset.sum_congr rfl hper
     _ = ∑ t ∈ S.biUnion J,
-          (1 + rho) ^ (steps K - 1 - t) *
-            (rho * (dev va vb K t + chunkMag va vb K t) + alpha) := (Finset.sum_biUnion hdisj).symm
-    _ = ∑ t ∈ Finset.range (steps K),
-          (1 + rho) ^ (steps K - 1 - t) *
-            (rho * (dev va vb K t + chunkMag va vb K t) + alpha) := by
+          (1 + rho) ^ (stepsK K - 1 - t) *
+            (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) := (Finset.sum_biUnion hdisj).symm
+    _ = ∑ t ∈ Finset.range (stepsK K),
+          (1 + rho) ^ (stepsK K - 1 - t) *
+            (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) := by
           rw [hunion]
     _ = tolDotR va vb K := rfl
 
 /-- The atomic part is bounded by `Σ_t |chunkSum t| ≤ Σ_t chunkMag t`. -/
 theorem abs_chunkSum_sum_le {va vb : Nat → F16} {K : Nat} :
-    (∑ t ∈ Finset.range (steps K), |chunkSum va vb K t|) ≤
-      ∑ t ∈ Finset.range (steps K), chunkMag va vb K t :=
+    (∑ t ∈ Finset.range (stepsK K), |chunkSum va vb K t|) ≤
+      ∑ t ∈ Finset.range (stepsK K), chunkMag va vb K t :=
   Finset.sum_le_sum fun t _ => abs_chunkSum_le_chunkMag va vb K t
 
 /-- `DotLoop.bound` with the atomic constants and at most 128 steps is at most `(2^-16 + 2^-31)·B + 2^-116`. -/
@@ -282,14 +282,14 @@ theorem bound_atomic_le {na : ℕ} (hna : (na : ℚ) ≤ 128) {B : ℚ} (hB : 0 
   linarith [hT1, hT2]
 
 /-- **The tolerance.**  The fine error `e` of the dot accumulation over one tile's chunk range,
-plus the atomic error of combining the programs' partial sums (`na ≤ steps K` additions from `0`,
+plus the atomic error of combining the programs' partial sums (`na ≤ stepsK K` additions from `0`,
 `DotLoop.bound 2^-23 2^-124`) is within `tol`.  This is the README's "Tolerances" chain: `ρ/2^-15`
-and the atomic coefficient `2^-23·steps K` each take about half of `2^-15`, and `stepRel`'s extra
+and the atomic coefficient `2^-23·stepsK K` each take about half of `2^-15`, and `stepRel`'s extra
 `3u` still fits. -/
 theorem tol_close {va vb : Nat → F16} {K na : Nat} (_hK : 0 < K) (hK13 : K ≤ 2 ^ 13)
-    (hna : na ≤ steps K) {e : ℚ} (he : 0 ≤ e) (hele : e ≤ tolDotR va vb K) :
+    (hna : na ≤ stepsK K) {e : ℚ} (he : 0 ≤ e) (hele : e ≤ tolDotR va vb K) :
     e + DotLoop.bound (2 ^ (-23 : ℤ)) (2 ^ (-124 : ℤ)) na
-        ((∑ t ∈ Finset.range (steps K), |chunkSum va vb K t|) + e) ≤ tol va vb K := by
+        ((∑ t ∈ Finset.range (stepsK K), |chunkSum va vb K t|) + e) ≤ tolQ va vb K := by
   have h15 : (2:ℚ)^(-15:ℤ) = 1/32768 := by norm_num
   have h100 : (2:ℚ)^(-100:ℤ) = 1/1267650600228229401496703205376 := by norm_num
   have h23 : (2:ℚ)^(-23:ℤ) = 1/8388608 := by norm_num
@@ -299,102 +299,102 @@ theorem tol_close {va vb : Nat → F16} {K na : Nat} (_hK : 0 < K) (hK13 : K ≤
   have h116 : (2:ℚ)^(-116:ℤ) = 1/83076749736557242056487941267521536 := by norm_num
   have h112 : (2:ℚ)^(-112:ℤ) = 1/5192296858534827628530496329220096 := by norm_num
   have h119 : (2:ℚ)^(-119:ℤ) = 1/664613997892457936451903530140172288 := by norm_num
-  have htol : tol va vb K = (1/32768) *
-      ((∑ t ∈ Finset.range (steps K), dev va vb K t) + dev va vb K (steps K) +
-        (∑ t ∈ Finset.range (steps K), chunkMag va vb K t)) +
+  have htol : tolQ va vb K = (1/32768) *
+      ((∑ t ∈ Finset.range (stepsK K), devQ va vb K t) + devQ va vb K (stepsK K) +
+        (∑ t ∈ Finset.range (stepsK K), chunkMag va vb K t)) +
       1/1267650600228229401496703205376 := by
-    unfold tol tolMag
+    unfold tolQ tolMag
     rw [Finset.sum_range_succ, h15, h100]
   rw [htol, h23, h124]
-  have hN128 : steps K ≤ 128 := steps_le_128 hK13
-  set M : ℚ := ∑ t ∈ Finset.range (steps K), dev va vb K t with hM
-  set D : ℚ := dev va vb K (steps K) with hD
-  set Kk : ℚ := ∑ t ∈ Finset.range (steps K), chunkMag va vb K t with hKk
-  set C : ℚ := ∑ t ∈ Finset.range (steps K), |chunkSum va vb K t| with hC
+  have hN128 : stepsK K ≤ 128 := steps_le_128 hK13
+  set M : ℚ := ∑ t ∈ Finset.range (stepsK K), devQ va vb K t with hM
+  set D : ℚ := devQ va vb K (stepsK K) with hD
+  set Kk : ℚ := ∑ t ∈ Finset.range (stepsK K), chunkMag va vb K t with hKk
+  set C : ℚ := ∑ t ∈ Finset.range (stepsK K), |chunkSum va vb K t| with hC
   have hM0 : 0 ≤ M := by rw [hM]; exact Finset.sum_nonneg fun t _ => dev_nonneg va vb K t
   have hKk0 : 0 ≤ Kk := by rw [hKk]; exact Finset.sum_nonneg fun t _ => chunkMag_nonneg va vb K t
   have hC0 : 0 ≤ C := by rw [hC]; exact Finset.sum_nonneg fun t _ => abs_nonneg _
   have hna128 : (na:ℚ) ≤ 128 := by
-    have h1 : (na:ℚ) ≤ (steps K : ℚ) := by exact_mod_cast hna
-    have h2 : (steps K : ℚ) ≤ 128 := by exact_mod_cast hN128
+    have h1 : (na:ℚ) ≤ (stepsK K : ℚ) := by exact_mod_cast hna
+    have h2 : (stepsK K : ℚ) ≤ 128 := by exact_mod_cast hN128
     linarith
   -- C ≤ M + D
   have hCD : C ≤ M + D := by
     rw [hC]
-    have hle : ∀ t ∈ Finset.range (steps K), |chunkSum va vb K t| ≤ dev va vb K (t+1) := by
+    have hle : ∀ t ∈ Finset.range (stepsK K), |chunkSum va vb K t| ≤ devQ va vb K (t+1) := by
       intro t ht
       have h := abs_chunkSum_le_dev (va := va) (vb := vb) (K := K) (t := t+1) (by omega)
       simpa using h
     have h1 := Finset.sum_le_sum hle
-    have h2 : (∑ t ∈ Finset.range (steps K), dev va vb K (t+1)) + dev va vb K 0
-        = (∑ t ∈ Finset.range (steps K), dev va vb K t) + dev va vb K (steps K) := by
+    have h2 : (∑ t ∈ Finset.range (stepsK K), devQ va vb K (t+1)) + devQ va vb K 0
+        = (∑ t ∈ Finset.range (stepsK K), devQ va vb K t) + devQ va vb K (stepsK K) := by
       rw [← Finset.sum_range_succ', Finset.sum_range_succ]
     rw [← hM, ← hD] at h2
-    have hdev0 : (0:ℚ) ≤ dev va vb K 0 := dev_nonneg va vb K 0
+    have hdev0 : (0:ℚ) ≤ devQ va vb K 0 := dev_nonneg va vb K 0
     linarith
   have hCK : C ≤ Kk := by
     rw [hC, hKk]
     exact abs_chunkSum_sum_le (va := va) (vb := vb) (K := K)
   have h2C : 2*C ≤ M + D + Kk := by linarith
   -- the sum of the per-step bounds
-  have hsum_g : (∑ t ∈ Finset.range (steps K),
-        (rho * (dev va vb K t + chunkMag va vb K t) + alpha))
-      = rho * (M + Kk) + (steps K : ℚ) * alpha := by
+  have hsum_g : (∑ t ∈ Finset.range (stepsK K),
+        (rho * (devQ va vb K t + chunkMag va vb K t) + alpha))
+      = rho * (M + Kk) + (stepsK K : ℚ) * alpha := by
     rw [Finset.sum_add_distrib]
-    have hdiv : ∑ t ∈ Finset.range (steps K),
-          rho * (dev va vb K t + chunkMag va vb K t) = rho * (M + Kk) := by
+    have hdiv : ∑ t ∈ Finset.range (stepsK K),
+          rho * (devQ va vb K t + chunkMag va vb K t) = rho * (M + Kk) := by
       rw [← Finset.mul_sum]
       congr 1
       rw [Finset.sum_add_distrib, ← hM, ← hKk]
-    have hconst : ∑ t ∈ Finset.range (steps K), alpha = (steps K : ℚ) * alpha := by
+    have hconst : ∑ t ∈ Finset.range (stepsK K), alpha = (stepsK K : ℚ) * alpha := by
       rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
     rw [hdiv, hconst]
-  have hg : ∀ t : Nat, 0 ≤ rho * (dev va vb K t + chunkMag va vb K t) + alpha := by
+  have hg : ∀ t : Nat, 0 ≤ rho * (devQ va vb K t + chunkMag va vb K t) + alpha := by
     intro t
     have h1 := dev_nonneg va vb K t
     have h2 := chunkMag_nonneg va vb K t
     nlinarith [rho_nonneg, alpha_nonneg]
   have hbase : (1:ℚ) ≤ 1 + rho := by linarith [rho_nonneg]
-  have hNr : (steps K : ℚ) * rho ≤ 1/100 := by
-    have h1 : (steps K : ℚ) ≤ 128 := by exact_mod_cast hN128
+  have hNr : (stepsK K : ℚ) * rho ≤ 1/100 := by
+    have h1 : (stepsK K : ℚ) ≤ 128 := by exact_mod_cast hN128
     have h2 : rho ≤ 1/60000 := rho_le
     have h3 : (0:ℚ) ≤ rho := rho_nonneg
     have hm := mul_le_mul h1 h2 h3 (by norm_num : (0:ℚ) ≤ 128)
     linarith
-  have hNr2 : (steps K : ℚ) * rho ≤ 1/2 := by linarith
-  have hNa : (steps K : ℚ) * alpha ≤ 1/5192296858534827628530496329220096 := by
-    have h1 : (steps K : ℚ) ≤ 128 := by exact_mod_cast hN128
+  have hNr2 : (stepsK K : ℚ) * rho ≤ 1/2 := by linarith
+  have hNa : (stepsK K : ℚ) * alpha ≤ 1/5192296858534827628530496329220096 := by
+    have h1 : (stepsK K : ℚ) ≤ 128 := by exact_mod_cast hN128
     have h2 : alpha ≤ 2 ^ (-119 : ℤ) := alpha_le
     have h3 : (0:ℚ) ≤ alpha := alpha_nonneg
     have hm := mul_le_mul h1 h2 h3 (by norm_num : (0:ℚ) ≤ 128)
     have h4 : (128:ℚ) * 2 ^ (-119:ℤ) = 1/5192296858534827628530496329220096 := by
       rw [h119]; norm_num
     exact hm.trans_eq h4
-  have hE : e ≤ (1 + 2 * ((steps K:ℚ) * rho)) * (rho * (M + Kk) + (steps K:ℚ) * alpha) := by
+  have hE : e ≤ (1 + 2 * ((stepsK K:ℚ) * rho)) * (rho * (M + Kk) + (stepsK K:ℚ) * alpha) := by
     refine le_trans hele ?_
     calc tolDotR va vb K
-        = ∑ t ∈ Finset.range (steps K), (1 + rho) ^ (steps K - 1 - t) *
-            (rho * (dev va vb K t + chunkMag va vb K t) + alpha) := rfl
-      _ ≤ ∑ t ∈ Finset.range (steps K), (1 + 2 * ((steps K:ℚ) * rho)) *
-            (rho * (dev va vb K t + chunkMag va vb K t) + alpha) := by
+        = ∑ t ∈ Finset.range (stepsK K), (1 + rho) ^ (stepsK K - 1 - t) *
+            (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) := rfl
+      _ ≤ ∑ t ∈ Finset.range (stepsK K), (1 + 2 * ((stepsK K:ℚ) * rho)) *
+            (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) := by
           refine Finset.sum_le_sum fun t ht => ?_
-          have hpow : (1 + rho) ^ (steps K - 1 - t) ≤ 1 + 2 * ((steps K:ℚ) * rho) := by
-            calc (1 + rho) ^ (steps K - 1 - t) ≤ (1 + rho) ^ (steps K) :=
+          have hpow : (1 + rho) ^ (stepsK K - 1 - t) ≤ 1 + 2 * ((stepsK K:ℚ) * rho) := by
+            calc (1 + rho) ^ (stepsK K - 1 - t) ≤ (1 + rho) ^ (stepsK K) :=
                   pow_le_pow_right₀ hbase (by omega)
-              _ ≤ 1 + 2 * ↑(steps K) * rho := DotLoop.pow_le rho_nonneg (steps K) hNr2
-              _ = 1 + 2 * ((steps K:ℚ) * rho) := by ring
+              _ ≤ 1 + 2 * ↑(stepsK K) * rho := DotLoop.pow_le rho_nonneg (stepsK K) hNr2
+              _ = 1 + 2 * ((stepsK K:ℚ) * rho) := by ring
           exact mul_le_mul_of_nonneg_right hpow (hg t)
-      _ = (1 + 2 * ((steps K:ℚ) * rho)) *
-            ∑ t ∈ Finset.range (steps K), (rho * (dev va vb K t + chunkMag va vb K t) + alpha) := by
+      _ = (1 + 2 * ((stepsK K:ℚ) * rho)) *
+            ∑ t ∈ Finset.range (stepsK K), (rho * (devQ va vb K t + chunkMag va vb K t) + alpha) := by
           rw [Finset.mul_sum]
-      _ = (1 + 2 * ((steps K:ℚ) * rho)) * (rho * (M + Kk) + (steps K:ℚ) * alpha) := by
+      _ = (1 + 2 * ((stepsK K:ℚ) * rho)) * (rho * (M + Kk) + (stepsK K:ℚ) * alpha) := by
           rw [hsum_g]
   have hElin : e ≤ (17/1000000) * (M + Kk) + 1/2596148429267413814265248164610048 := by
     have hA0 : 0 ≤ rho * (M + Kk) := mul_nonneg rho_nonneg (by linarith)
-    have hv0 : 0 ≤ (steps K:ℚ) * alpha := mul_nonneg (Nat.cast_nonneg _) alpha_nonneg
-    have huA : ((steps K:ℚ) * rho) * (rho * (M + Kk)) ≤ (1/100) * (rho * (M + Kk)) :=
+    have hv0 : 0 ≤ (stepsK K:ℚ) * alpha := mul_nonneg (Nat.cast_nonneg _) alpha_nonneg
+    have huA : ((stepsK K:ℚ) * rho) * (rho * (M + Kk)) ≤ (1/100) * (rho * (M + Kk)) :=
       mul_le_mul_of_nonneg_right hNr hA0
-    have huB : ((steps K:ℚ) * rho) * ((steps K:ℚ) * alpha) ≤
+    have huB : ((stepsK K:ℚ) * rho) * ((stepsK K:ℚ) * alpha) ≤
         (1/100) * (1/5192296858534827628530496329220096) :=
       mul_le_mul hNr hNa hv0 (by norm_num)
     have hA : rho * (M + Kk) ≤ (1/60000) * (M + Kk) :=
@@ -407,7 +407,7 @@ theorem tol_close {va vb : Nat → F16} {K na : Nat} (_hK : 0 < K) (hK13 : K ≤
     have h := bound_atomic_le (na := na) hna128 (B := C + e) (by linarith)
     rw [h23, h124, h16, h31, h116] at h
     exact h
-  have hD0 : 0 ≤ D := by rw [hD]; exact dev_nonneg va vb K (steps K)
+  have hD0 : 0 ≤ D := by rw [hD]; exact dev_nonneg va vb K (stepsK K)
   have hMDK : 0 ≤ M + D + Kk := by linarith
   nlinarith [hb', hElin, h2C, hC0, he, hM0, hKk0, hD0, hMDK]
 
@@ -415,15 +415,15 @@ theorem tol_close {va vb : Nat → F16} {K na : Nat} (_hK : 0 < K) (hK13 : K ≤
 of a program is at most `S`, and the atomic accumulation of the programs' partial sums adds
 `DotLoop.bound 2^-23 2^-124 na (C + S)`; both together stay within `tol`. -/
 theorem tol_close2 {va vb : Nat → F16} {K na : Nat} (hK : 0 < K) (hK13 : K ≤ 2 ^ 13)
-    (hna : na ≤ steps K) {e S : ℚ} (heS : e ≤ S) (hS0 : 0 ≤ S)
+    (hna : na ≤ stepsK K) {e S : ℚ} (heS : e ≤ S) (hS0 : 0 ≤ S)
     (hS : S ≤ tolDotR va vb K) :
     e + DotLoop.bound (2 ^ (-23 : ℤ)) (2 ^ (-124 : ℤ)) na
-        ((∑ t ∈ Finset.range (steps K), |chunkSum va vb K t|) + S) ≤ tol va vb K := by
+        ((∑ t ∈ Finset.range (stepsK K), |chunkSum va vb K t|) + S) ≤ tolQ va vb K := by
   have h := tol_close (va := va) (vb := vb) (K := K) (na := na) hK hK13 hna hS0 hS
   linarith
 
 /-- A program that runs every chunk from `0` has `fineOne` the global bound. -/
-theorem fineOne_zero {va vb : Nat → F16} {K : Nat} : fineOne va vb K 0 (steps K) = tolDotR va vb K := by
+theorem fineOne_zero {va vb : Nat → F16} {K : Nat} : fineOne va vb K 0 (stepsK K) = tolDotR va vb K := by
   rw [fineOne, tolDotR]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [Nat.zero_add]
@@ -436,14 +436,14 @@ theorem tolDotR_nonneg {va vb : Nat → F16} {K : Nat} : 0 ≤ tolDotR va vb K :
 /-- One program's fine error over the whole tile, which is what the `tl.store` branch leaves in
 the output, is already within `tol`. -/
 theorem tolDotR_le_tol {va vb : Nat → F16} {K : Nat} (hK : 0 < K) (hK13 : K ≤ 2 ^ 13) :
-    tolDotR va vb K ≤ tol va vb K := by
-  have h := tol_close (va := va) (vb := vb) (K := K) (na := steps K)
+    tolDotR va vb K ≤ tolQ va vb K := by
+  have h := tol_close (va := va) (vb := vb) (K := K) (na := stepsK K)
     hK hK13 le_rfl tolDotR_nonneg le_rfl
   have hb := DotLoop.bound_nonneg (ρ := 2 ^ (-23 : ℤ)) (α := 2 ^ (-124 : ℤ))
-    (by norm_num) (by norm_num) (steps K)
-    (B := (∑ t ∈ Finset.range (steps K), |chunkSum va vb K t|) + tolDotR va vb K)
+    (by norm_num) (by norm_num) (stepsK K)
+    (B := (∑ t ∈ Finset.range (stepsK K), |chunkSum va vb K t|) + tolDotR va vb K)
     (by
-      have h1 : (0 : ℚ) ≤ ∑ t ∈ Finset.range (steps K), |chunkSum va vb K t| :=
+      have h1 : (0 : ℚ) ≤ ∑ t ∈ Finset.range (stepsK K), |chunkSum va vb K t| :=
         Finset.sum_nonneg fun _ _ => abs_nonneg _
       linarith [tolDotR_nonneg (va := va) (vb := vb) (K := K)])
   linarith

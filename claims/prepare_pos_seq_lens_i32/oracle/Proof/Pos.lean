@@ -26,11 +26,11 @@ def posTrip (S Q t : Nat) : Set Nat :=
   {k | S + t * 1024 ≤ k ∧ k < S + t * 1024 + 1024 ∧ k < S + Q}
 
 /-- The invariant after `t` trips: the positions below `1024 t` are written, nothing outside
-`pos` changed since `m0`, and `pos` is still valid. -/
+the request's window of `pos` changed since `m0`, and `pos` is still valid. -/
 def posInv (d : Inst) (S Q C : Nat) (m0 : Mem) (t : Nat) (m : Mem) : Prop :=
   (∀ j : Nat, j < Q → j < t * 1024 → ∃ v : I64,
       m.read .i64 (d.pos.ptr ((S + j : Nat) : Int)).addr = some v ∧ v.toInt = ((C + j : Nat) : Int)) ∧
-    (∀ z ∉ d.pos.bytes, m z = m0 z) ∧ d.pos.Valid m
+    (∀ z ∉ d.pos.elems {k | S ≤ k ∧ k < S + Q}, m z = m0 z) ∧ d.pos.Valid m
 
 /-- One trip of the positions loop. -/
 theorem safe_posTrip {d : Inst} (E : Env) {R : Set Int} (S Q C : Nat)
@@ -119,7 +119,8 @@ theorem safe_posTrip {d : Inst} (E : Env) {R : Set Int} (S Q C : Nat)
           congr 1
           omega
     · have hz' : z ∉ d.pos.elems (posTrip S Q t) := fun h =>
-        hz (Buf.elems_sub_bytes d.pos hsub h)
+        hz (Buf.elems_mono d.pos (S := posTrip S Q t) (T := {k | S ≤ k ∧ k < S + Q})
+          (fun k hk => ⟨by have := hk.1; omega, hk.2.2⟩) h)
       rw [hfr z hz']
       exact hfr0 z hz
 
@@ -132,7 +133,7 @@ theorem safe_posProg {d : Inst} (E : Env) {R : Set Int} (S Q C : Nat)
     Safe E R (d.pos.elems {k | S ≤ k ∧ k < S + Q})
       (fun _ m => (∀ j : Nat, j < Q → ∃ v : I64,
           m.read .i64 (d.pos.ptr ((S + j : Nat) : Int)).addr = some v ∧
-          v.toInt = ((C + j : Nat) : Int)) ∧ ∀ z ∉ d.pos.bytes, m z = m0 z)
+          v.toInt = ((C + j : Nat) : Int)) ∧ ∀ z ∉ d.pos.elems {k | S ≤ k ∧ k < S + Q}, m z = m0 z)
       m0 (posProg d nc start ql) := by
   have hrange : tl.RangeOk (IntV.ofInt 0 : I32) ql (IntV.ofNat 1024 : I32) := by
     refine ⟨?_, ?_, ?_, ?_⟩

@@ -35,7 +35,7 @@ def AccI (d : Inst) (init : Mem) (i u t : Nat) (acc : Tensor [128, 128] F32) : P
       ReadsA d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) va →
       ReadsB d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) vb →
       ∃ v : F32, acc.get2 ii jj = v ∧ good v ∧
-        |v.toRat - (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))| ≤
+        |v.toRat - (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))| ≤
           fineOne va vb d.K (c0 d i u) t
 
 /-- The accumulator starts zeroed. -/
@@ -73,7 +73,7 @@ theorem accI_cell {init : Mem} {i u t : Nat} {acc : Tensor [128, 128] F32}
     (hva : ReadsA d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) va)
     (hvb : ReadsB d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) vb) :
     ∃ v : F32, acc.get2 ii jj = v ∧ good v ∧
-      |v.toRat - (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))| ≤
+      |v.toRat - (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))| ≤
         fineOne va vb d.K (c0 d i u) t :=
   hacc ii jj hi hj va vb hva hvb
 
@@ -85,18 +85,18 @@ theorem accI_bnd {init : Mem} {i u t : Nat} {acc : Tensor [128, 128] F32}
     (hva : ReadsA d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) va)
     (hvb : ReadsB d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) vb) :
     ∃ v : F32, acc.get2 ii jj = v ∧ good v ∧
-      |v.toRat| ≤ dev va vb d.K (c0 d i u + t) + fineOne va vb d.K (c0 d i u) t := by
+      |v.toRat| ≤ devQ va vb d.K (c0 d i u + t) + fineOne va vb d.K (c0 d i u) t := by
   obtain ⟨v, hv, hg, hb⟩ := hacc ii jj hi hj va vb hva hvb
   refine ⟨v, hv, hg, ?_⟩
-  have hdev : |pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u)| ≤
-      dev va vb d.K (c0 d i u + t) :=
+  have hdev : |preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u)| ≤
+      devQ va vb d.K (c0 d i u + t) :=
     le_dev (va := va) (vb := vb) (K := d.K) (s := c0 d i u) (t := c0 d i u + t)
       (Nat.le_add_right _ _)
   have hsplit : |v.toRat| ≤
-      |v.toRat - (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))| +
-        |pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u)| := by
+      |v.toRat - (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))| +
+        |preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u)| := by
     have := abs_sub_abs_le_abs_sub v.toRat
-      (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))
+      (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))
     linarith [neg_le_abs v.toRat]
   linarith [abs_nonneg v.toRat]
 
@@ -115,7 +115,7 @@ theorem accI_mag (hd : d.ok) {init : Mem} {i u t : Nat} {acc : Tensor [128, 128]
     f16_toRat_abs_le (hva k hk).2
   have hbvb : ∀ k, k < d.K → |(vb k).toRat| ≤ 65504 := fun k hk =>
     f16_toRat_abs_le (hvb k hk).2
-  have hdev : |pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u)| ≤ 2 ^ 45 :=
+  have hdev : |preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u)| ≤ 2 ^ 45 :=
     (le_dev (va := va) (vb := vb) (K := d.K) (s := c0 d i u) (t := c0 d i u + t)
       (Nat.le_add_right _ _)).trans
       (abs_le.mp (dev_abs_le (va := va) (vb := vb) (t := c0 d i u + t) hd.K_le hbva hbvb)).2
@@ -123,29 +123,29 @@ theorem accI_mag (hd : d.ok) {init : Mem} {i u t : Nat} {acc : Tensor [128, 128]
     fineOne_le hd.K_le ht hbva hbvb
   refine ⟨v, hv, hg, ?_⟩
   have hsplit : |v.toRat| ≤
-      |v.toRat - (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))| +
-        |pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u)| := by
+      |v.toRat - (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))| +
+        |preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u)| := by
     have := abs_sub_abs_le_abs_sub v.toRat
-      (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))
+      (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))
     linarith [neg_le_abs v.toRat]
   linarith
 
 /-- **The end of an owned tile's chunk run**: the accumulator holds the full dot product up to
 `fineOne`. -/
 theorem accI_val {init : Mem} {i u : Nat} {acc : Tensor [128, 128] F32} (hd : d.ok)
-    (ho : owns d i u) (hacc : AccI d init i u (steps d.K) acc) {ii jj : Fin 128}
+    (ho : owns d i u) (hacc : AccI d init i u (stepsK d.K) acc) {ii jj : Fin 128}
     (hi : pidMOf d u * 128 + ii.val < d.M) (hj : pidNOf d u * 128 + jj.val < d.N)
     {va vb : Nat → F16}
     (hva : ReadsA d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) va)
     (hvb : ReadsB d init (pidMOf d u * 128 + ii.val) (pidNOf d u * 128 + jj.val) vb) :
     ∃ v : F32, acc.get2 ii jj = v ∧ good v ∧
-      |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (steps d.K) := by
+      |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (stepsK d.K) := by
   obtain ⟨v, hv, hg, hb⟩ := hacc ii jj hi hj va vb hva hvb
   refine ⟨v, hv, hg, ?_⟩
   have h0 := ho.1
   rw [h0] at hb
   rw [Nat.zero_add] at hb
-  rw [show pre va vb d.K 0 = 0 from by unfold pre; simp] at hb
+  rw [show preQ va vb d.K 0 = 0 from by unfold preQ; simp] at hb
   rw [sub_zero] at hb
   rw [pre_steps (va := va) (vb := vb) hd.K_pos] at hb
   exact hb
@@ -159,7 +159,7 @@ theorem accI_runVal {init : Mem} {i u : Nat} {acc : Tensor [128, 128] F32}
       (acc.get2 ii jj).toRat := by
   refine ⟨acc.get2 ii jj, rfl, fun va vb hva hvb => ?_⟩
   obtain ⟨v, hv, hg, hb⟩ := hacc ii jj hi hj va vb hva hvb
-  have hpre : pre va vb d.K (c0 d i u + (c1 d i u - c0 d i u)) = pre va vb d.K (c1 d i u) := by
+  have hpre : preQ va vb d.K (c0 d i u + (c1 d i u - c0 d i u)) = preQ va vb d.K (c1 d i u) := by
     rw [Nat.add_sub_cancel' hle]
   rw [hpre] at hb
   rw [hv]
@@ -192,7 +192,7 @@ variable {d : Inst}
 /-- Tiles of the launch. -/
 def T (d : Inst) : Nat := tilesM d * tilesN d
 
-/-- `steps K` is positive, as a natural number. -/
+/-- `stepsK K` is positive, as a natural number. -/
 theorem T_nat_pos {d : Inst} (hd : d.ok) : 0 < T d := by
   unfold T
   exact Nat.mul_pos (tilesM_pos hd) (tilesN_pos hd)
@@ -201,7 +201,7 @@ theorem T_nat_pos {d : Inst} (hd : d.ok) : 0 < T d := by
 def itN (st : I32) : Nat := st.toInt.toNat
 
 /-- Tile `u` has been handled once the iteration value reaches the end of its chunk range. -/
-abbrev gate (d : Inst) (i it u : Nat) : Prop := min (u * steps d.K + steps d.K) (hi d i) ≤ it
+abbrev gate (d : Inst) (i it u : Nat) : Prop := min (u * stepsK d.K + stepsK d.K) (hi d i) ≤ it
 
 /-- The gate stays open when `it` grows. -/
 theorem gate_mono {d : Inst} {i u it it' : Nat} (h : it ≤ it') (hg : gate d i it u) :
@@ -220,7 +220,7 @@ def Qg (d : Inst) (init : Mem) (i it : Nat) (log : List AtomicStep) (m : Mem) : 
     (∀ u ∈ tiles d, owns d i u → gate d i it u → ∀ q ∈ tileOut d u,
       ∃ v : F32, m.read .f32 (cAddr d q.1 q.2) = some v ∧
         ∀ va vb : Nat → F16, ReadsA d init q.1 q.2 va → ReadsB d init q.1 q.2 vb →
-          good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (steps d.K)) ∧
+          good v ∧ |v.toRat - dotSum va vb d.K| ≤ fineOne va vb d.K 0 (stepsK d.K)) ∧
     (∀ p ∈ L, ∀ q ∈ splitOuts d, ∀ w : ℚ, p.2 q = some w →
       ∃ u ∈ tiles d, splitTile d u ∧ q ∈ tileOut d u ∧ ¬ owns d i u ∧ RunVal d init i u q w) ∧
     (∀ q ∈ splitOuts d, ∀ u ∈ tiles d, q ∈ tileOut d u →
@@ -271,7 +271,7 @@ theorem Qg_end {init : Mem} {i it : Nat} {log : List AtomicStep} {m : Mem}
 are the ones before it, whose chunk range is empty. -/
 theorem Qg_init (hd : d.ok) {init : Mem} {i : Nat} :
     Qg d init i (lo d i) [] init := by
-  have hT : 0 < steps d.K := T_pos hd
+  have hT : 0 < stepsK d.K := T_pos hd
   refine ⟨[], rfl, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp
     simp at hp
@@ -280,12 +280,12 @@ theorem Qg_init (hd : d.ok) {init : Mem} {i : Nat} :
   · intro u hu ho hg q hq
     obtain ⟨hc0, hc1⟩ := ho
     unfold gate at hg
-    by_cases hA : u * steps d.K + steps d.K ≤ lo d i
-    · have hc : c0 d i u = steps d.K := by
+    by_cases hA : u * stepsK d.K + stepsK d.K ≤ lo d i
+    · have hc : c0 d i u = stepsK d.K := by
         unfold c0
         rw [min_eq_left]
         exact le_max_of_le_right (by omega)
-      have hcl : c1 d i u ≤ steps d.K := c1_le
+      have hcl : c1 d i u ≤ stepsK d.K := c1_le
       omega
     · have hB : hi d i ≤ lo d i := by omega
       have hle : c1 d i u ≤ c0 d i u := by
@@ -296,14 +296,14 @@ theorem Qg_init (hd : d.ok) {init : Mem} {i : Nat} :
     simp at hp
   · intro q hq u hu hqu
     simp only [List.filter_nil, List.length_nil]
-    have hnot : ¬ (c0 d i u < c1 d i u ∧ min (u * steps d.K + steps d.K) (hi d i) ≤ lo d i) := by
+    have hnot : ¬ (c0 d i u < c1 d i u ∧ min (u * stepsK d.K + stepsK d.K) (hi d i) ≤ lo d i) := by
       rintro ⟨hlt, hg⟩
       rcases min_le_iff.mp hg with h | h
-      · have hc : c0 d i u = steps d.K := by
+      · have hc : c0 d i u = stepsK d.K := by
           unfold c0
           rw [min_eq_left]
           exact le_max_of_le_right (by omega)
-        have hcl : c1 d i u ≤ steps d.K := c1_le
+        have hcl : c1 d i u ≤ stepsK d.K := c1_le
         omega
       · have hle : c1 d i u ≤ c0 d i u := by
           unfold c1 c0
@@ -492,7 +492,7 @@ theorem storeOk_of_addrs {dd : DType} {b : Buf dd} {init m : Mem} (hv : b.Valid 
 /-- The bytes a masked load of an `a` tile reads lie in the input footprint. -/
 theorem aAccBytes_sub (hd : d.ok) {pm kk : I32} {u v : Nat}
     (hpm : pm.toInt = (pidMOf d u : Int)) (hkk : kk.toInt = (v : Int))
-    (hu : u < tilesM d * tilesN d) (hv : v < steps d.K) :
+    (hu : u < tilesM d * tilesN d) (hv : v < stepsK d.K) :
     accBytes .f16
         (tl.addrs (ptrsA (d.a.ptr 0) (offs1 pm 128) (offs1 kk 64) (IntV.ofNat d.stride_am)
             (IntV.ofNat d.stride_ak))
@@ -504,7 +504,7 @@ theorem aAccBytes_sub (hd : d.ok) {pm kk : I32} {u v : Nat}
 /-- The bytes a masked load of a `b` tile reads lie in the input footprint. -/
 theorem bAccBytes_sub (hd : d.ok) {kk pn : I32} {v w : Nat}
     (hkk : kk.toInt = (v : Int)) (hpn : pn.toInt = (w : Int))
-    (hv : v < steps d.K) (hw : w < tilesN d) :
+    (hv : v < stepsK d.K) (hw : w < tilesN d) :
     accBytes .f16
         (tl.addrs (ptrsB (d.b.ptr 0) (offs1 kk 64) (offs1 pn 128) (IntV.ofNat d.stride_bk)
             (IntV.ofNat d.stride_bn))
@@ -581,10 +581,10 @@ theorem inElems_disjoint_touched (hd : d.ok) (p : Nat) :
     exact outBytes_mono (fun q hq => by
       obtain ⟨u, _hu, _hne, hqu⟩ := hq
       exact tileOut_sub_allOuts u hqu)
-  have hC : touchedBytes d p ⊆ d.c.elems (cIdx d) := hE
-  have ha : Disjoint (d.a.elems (aIdx d)) (touchedBytes d p) := hd.c_a.symm.mono_right hC
-  have hb : Disjoint (d.b.elems (bIdx d)) (touchedBytes d p) := hd.c_b.symm.mono_right hC
-  show Disjoint (d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)) (touchedBytes d p)
+  have hC : touchedBytes d p ⊆ d.c.elems (cElems d) := hE
+  have ha : Disjoint (d.a.elems (aElems d)) (touchedBytes d p) := hd.c_a.symm.mono_right hC
+  have hb : Disjoint (d.b.elems (bElems d)) (touchedBytes d p) := hd.c_b.symm.mono_right hC
+  show Disjoint (d.a.elems (aElems d) ∪ d.b.elems (bElems d)) (touchedBytes d p)
   exact ha.union_left hb
 
 /-- The lanes of the current tile write exactly `Wv` at the measure's current value, when the

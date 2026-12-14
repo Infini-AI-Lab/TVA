@@ -4,7 +4,7 @@ import Proof.Geometry
 import Proof.Numeric
 
 /-!
-# The invariants of the loops: memory invariants, partial magnitudes, and the `OutSpec` of a finished
+# The invariants of the loops: memory invariants, partial magnitudes, and the `ElemFacts` of a finished
 tile from the accumulator's bound.
 -/
 
@@ -19,7 +19,7 @@ def partMag (va vb : Nat → F16) (K t : Nat) : ℚ :=
   ∑ u ∈ Finset.range t, (|partSum (prodV va vb K) u| + stepMag (liftV va vb K) u)
 
 /-- The bytes of the matrices `a` and `b` (the reads of every program). -/
-def abSet (d : Inst) : Set Int := d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)
+def abSet (d : Inst) : Set Int := d.a.elems (aElems d) ∪ d.b.elems (bElems d)
 
 /-- **The accumulator invariant.** After `t` steps of the reduction of the tile `T`, every element
 `(i, n)` is finite and within `errB` of the partial dot product of the inputs it has summed. -/
@@ -41,10 +41,10 @@ def MemInv (d : Inst) (init m : Mem) : Prop :=
   (∀ x ∈ abSet d, m x = init x) ∧ (∀ x, init x ≠ none → m x ≠ none)
 
 /-- **The stores made so far.** Each of the first `T` trips of program `i` left its `c` tile as
-`OutSpec` says. -/
+`ElemFacts` says. -/
 def Done (d : Inst) (init : Mem) (i T : Nat) (m : Mem) : Prop :=
   ∀ u, u < T → ∀ a b : Nat, a < 128 → b < 256 →
-    OutSpec d init m (pm d (i + u * d.NUM_SMS) * 128 + a) (pn d (i + u * d.NUM_SMS) * 256 + b)
+    ElemFacts d init m (pm d (i + u * d.NUM_SMS) * 128 + a) (pn d (i + u * d.NUM_SMS) * 256 + b)
 
 
 
@@ -74,7 +74,7 @@ theorem partMag_succ (va vb : Nat → F16) (K t : Nat) :
 
 /-- All steps give `accMag`. -/
 theorem partMag_steps (va vb : Nat → F16) (K : Nat) :
-    partMag va vb K (steps K) = accMag va vb K := by
+    partMag va vb K (stepsK K) = accMag va vb K := by
   unfold partMag accMag
   rfl
 
@@ -110,11 +110,11 @@ theorem accMag_nonneg (va vb : Nat → F16) (K : Nat) : 0 ≤ accMag va vb K := 
   linarith
 
 /-- A partial sum is at most `accMag`. -/
-theorem partSum_le_accMag {K : Nat} {va vb : Nat → F16} {t : Nat} (ht : t < steps K) :
+theorem partSum_le_accMag {K : Nat} {va vb : Nat → F16} {t : Nat} (ht : t < stepsK K) :
     |partSum (prodV va vb K) t| ≤ accMag va vb K := by
   rw [accMag_eq]
-  have hmem : t ∈ Finset.range (steps K) := Finset.mem_range.2 ht
-  have hnn : ∀ x ∈ Finset.range (steps K),
+  have hmem : t ∈ Finset.range (stepsK K) := Finset.mem_range.2 ht
+  have hnn : ∀ x ∈ Finset.range (stepsK K),
       0 ≤ |partSum (prodV va vb K) x| + stepMag (liftV va vb K) x := by
     intro x _
     have h1 : 0 ≤ |partSum (prodV va vb K) x| := abs_nonneg _
@@ -127,19 +127,19 @@ theorem partSum_le_accMag {K : Nat} {va vb : Nat → F16} {t : Nat} (ht : t < st
 
 
 
-/-- The inner loop runs `steps K` trips. -/
+/-- The inner loop runs `stepsK K` trips. -/
 theorem tripCount_steps (K : Nat) :
-    tl.tripCount (0 : Int) ((steps K : Nat) : Int) (1 : Int) = steps K := by
+    tl.tripCount (0 : Int) ((stepsK K : Nat) : Int) (1 : Int) = stepsK K := by
   unfold tl.tripCount
   rw [Int.ediv_one]
   simp
 
-/-- `OutSpec` reads only the two bytes of its own output element: a memory that agrees with `m`
+/-- `ElemFacts` reads only the two bytes of its own output element: a memory that agrees with `m`
 there satisfies it too. -/
 theorem outSpec_frame {d : Inst} {init m m' : Mem} {i j : Nat}
     (h : ∀ x ∈ Mem.span .f16 (d.c.ptr ((i * d.stride_cm + j * d.stride_cn : Nat) : Int)).addr,
       m' x = m x)
-    (hs : OutSpec d init m i j) : OutSpec d init m' i j := by
+    (hs : ElemFacts d init m i j) : ElemFacts d init m' i j := by
   obtain ⟨c, hc, hrest⟩ := hs
   exact ⟨c, (Mem.read_congr h).trans hc, hrest⟩
 
@@ -152,7 +152,7 @@ theorem memInv_store {d : Inst} (hd : d.ok) {init m m' : Mem} {T : Nat} (hT : T 
   · intro x hx
     have hxle : x ∉ tileSet d T := by
       intro hxc
-      have hsub : tileSet d T ⊆ d.c.elems (cIdx d) :=
+      have hsub : tileSet d T ⊆ d.c.elems (cElems d) :=
         Buf.elems_mono d.c (tileOf_sub_cIdx hd hT)
       have hc := hsub hxc
       simp only [abSet, Set.mem_union] at hx
@@ -164,7 +164,7 @@ theorem memInv_store {d : Inst} (hd : d.ok) {init m m' : Mem} {T : Nat} (hT : T 
   · intro x hx
     exact hpres x (hm.2 x hx)
 
-/-- `Done` grows by one trip: the new tile's elements satisfy `OutSpec`, and the earlier tiles are
+/-- `Done` grows by one trip: the new tile's elements satisfy `ElemFacts`, and the earlier tiles are
 untouched by the store. -/
 theorem done_succ {d : Inst} {init : Mem} {i T t : Nat} {m m' : Mem}
     (hT : T = i + t * d.NUM_SMS)
@@ -172,7 +172,7 @@ theorem done_succ {d : Inst} {init : Mem} {i T t : Nat} {m m' : Mem}
     (hdisj : ∀ u, u < t → Disjoint (tileSet d (i + u * d.NUM_SMS)) (tileSet d T))
     (hframe : ∀ x, x ∉ tileSet d T → m' x = m x)
     (hnew : ∀ a b : Nat, a < 128 → b < 256 →
-      OutSpec d init m' (pm d T * 128 + a) (pn d T * 256 + b)) :
+      ElemFacts d init m' (pm d T * 128 + a) (pn d T * 256 + b)) :
     Done d init i (t + 1) m' := by
   unfold Done at hdone ⊢
   intro u hu a b ha hb
@@ -188,31 +188,31 @@ theorem done_succ {d : Inst} {init : Mem} {i T t : Nat} {m m' : Mem}
   · rw [heq, ← hT]
     exact hnew a b ha hb
 
-/-- The `OutSpec` of the tile `T` of the accumulator: `CellInv` at the end of the reduction plus
+/-- The `ElemFacts` of the tile `T` of the accumulator: `CellInv` at the end of the reduction plus
 the rounded `float16` value stored in each element. -/
 theorem outspec_body {d : Inst} (hd : d.ok) {init m : Mem} {T : Nat}
     {acc : Tensor [128, 256] F32} {vals : Tensor [128, 256] F16}
-    (hcell : CellInv d init T (steps d.K) acc)
+    (hcell : CellInv d init T (stepsK d.K) acc)
     (hvals : ∀ (iX : Fin 128) (nX : Fin 256),
       FloatV.NaNEq (FloatV.cvt (acc.get2 iX nX)) (vals.get2 iX nX))
     (hread : ∀ (iX : Fin 128) (nX : Fin 256),
       m.read .f16 (d.c.ptr (((pm d T * 128 + iX.val) * d.stride_cm +
         (pn d T * 256 + nX.val) * d.stride_cn : Nat) : Int)).addr = some (vals.get2 iX nX))
     (a b : Nat) (ha : a < 128) (hb : b < 256) :
-    OutSpec d init m (pm d T * 128 + a) (pn d T * 256 + b) := by
+    ElemFacts d init m (pm d T * 128 + a) (pn d T * 256 + b) := by
   refine ⟨vals.get2 ⟨a, ha⟩ ⟨b, hb⟩, hread ⟨a, ha⟩ ⟨b, hb⟩, ?_⟩
   intro va vb hva hvb
   obtain ⟨hfin, hbound⟩ := hcell ⟨a, ha⟩ ⟨b, hb⟩ va vb hva hvb
-  have hKdvd : 64 ∣ d.K := by have h := hd.K_dim.2.1; omega
-  have hps : partSum (prodV va vb d.K) (steps d.K) = dotSum va vb d.K :=
+  have hKdvd : 64 ∣ d.K := by have h := hd.K_dim'.2.1; omega
+  have hps : partSum (prodV va vb d.K) (stepsK d.K) = dotSum va vb d.K :=
     partSum_steps hKdvd va vb
-  have hpmg : partMag va vb d.K (steps d.K) = accMag va vb d.K := partMag_steps va vb d.K
-  have herr : errB rho' alpha' (partMag va vb d.K (steps d.K)) (steps d.K) ≤
-      tol va vb d.K := by
+  have hpmg : partMag va vb d.K (stepsK d.K) = accMag va vb d.K := partMag_steps va vb d.K
+  have herr : errB rho' alpha' (partMag va vb d.K (stepsK d.K)) (stepsK d.K) ≤
+      tolQ va vb d.K := by
     have h := errB_le_tol hd.K_le (fun k hk => (hva k hk).2) (fun k hk => (hvb k hk).2)
     rw [hpmg]
     exact h
-  have hle : |(acc.get2 ⟨a, ha⟩ ⟨b, hb⟩).toRat - dotSum va vb d.K| ≤ tol va vb d.K := by
+  have hle : |(acc.get2 ⟨a, ha⟩ ⟨b, hb⟩).toRat - dotSum va vb d.K| ≤ tolQ va vb d.K := by
     rw [← hps]
     exact le_trans hbound herr
   refine ⟨acc.get2 ⟨a, ha⟩ ⟨b, hb⟩, hfin, hle, hvals ⟨a, ha⟩ ⟨b, hb⟩, ?_⟩

@@ -51,9 +51,9 @@ lemma outBlk_sub {d : Inst} {p t : Nat} : outBlk d p t ⊆ rowOut d p := by
 lemma out_Rd {d : Inst} (hd : d.ok) {p q : Nat} (hp : p < d.batch) (hq : q < d.batch) :
     Disjoint (d.out.elems (rowOut d p)) (Rd d q) := by
   refine Disjoint.union_right ?_ ?_
-  · exact hd.out_logits.mono (Buf.elems_mono d.out (rowOut_sub hp))
+  · exact hd.out_logits_disj.mono (Buf.elems_mono d.out (rowOut_sub hp))
       (Buf.elems_mono d.logits (rowIn_sub hq))
-  · exact hd.out_ids.mono (Buf.elems_mono d.out (rowOut_sub hp))
+  · exact hd.out_ids_disj.mono (Buf.elems_mono d.out (rowOut_sub hp))
       (Buf.elems_mono d.ids (rowIds_sub hq))
 
 /-- Reads inside `Rd` agree with the initial memory. -/
@@ -72,16 +72,17 @@ lemma safe_gatherTrip {d : Inst} (hd : d.ok) {E : Env} {init : Mem} (hpre : Pre 
     Safe E (Rd d p) (d.out.elems (outBlk d p t)) (fun _ m₂ => GInv d init p mv lse (t + 1) m₂) m₁
       (gatherTrip (d.out.ptr 0) (d.logits.ptr ((p * d.logits_stride : Nat) : Int)) (d.ids.ptr 0)
         req (IntV.ofNat d.ids_stride) (IntV.ofNat d.topk) d.TOPK_BLOCK_SIZE mv lse c ()) := by
-  obtain ⟨e, he, hTB⟩ := hd.tb
+  obtain ⟨e, he, hTB⟩ := tb_old hd
   have hTBle : d.TOPK_BLOCK_SIZE ≤ 1024 := by
     rw [hTB]; exact le_trans (Nat.pow_le_pow_right (by norm_num) he) (by norm_num)
   have hTBpos : 0 < d.TOPK_BLOCK_SIZE := by rw [hTB]; exact Nat.two_pow_pos e
   have hk := hd.topk_lt
   have hfit : t * d.TOPK_BLOCK_SIZE + d.TOPK_BLOCK_SIZE ≤ 2 ^ 31 := by omega
   have htopk31 : d.topk < 2 ^ 31 := by omega
-  have hp31 : p < 2 ^ 31 := lt_of_lt_of_le hp (le_of_lt hd.batch_lt)
+  have hp31 : p < 2 ^ 31 := lt_of_lt_of_le hp (le_of_lt hd.grid_x)
   obtain ⟨hagree, hpres, hdone⟩ := hI
-  obtain ⟨hvl0, hvi0, hvo0, hids⟩ := hpre
+  obtain ⟨hvl0, hvi0, hvo0, -⟩ := id hpre
+  have hids := pre_ids hpre
   have hvl : d.logits.Valid m₁ := Buf.valid_of_agree hvl0 fun x hx => hpres x (hvl0.2.2.2 x hx)
   have hvi : d.ids.Valid m₁ := Buf.valid_of_agree hvi0 fun x hx => hpres x (hvi0.2.2.2 x hx)
   have hvo : d.out.Valid m₁ := Buf.valid_of_agree hvo0 fun x hx => hpres x (hvo0.2.2.2 x hx)
@@ -93,8 +94,10 @@ lemma safe_gatherTrip {d : Inst} (hd : d.ok) {E : Env} {init : Mem} (hpre : Pre 
   -- `topk_ids_stride` to `int64`
   refine safe_convert (fun _ => ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩) fun is his => ?_
   have hIS : is.item.toInt = ((d.ids_stride : Nat) : Int) :=
-    (cast64 (his ())).trans (IntV.I32.toInt_ofNat hd.ids_stride_lt)
-  rw [ptr_add64 d.ids (mul64 hreq hIS hp31 hd.ids_stride_lt)]
+    (cast64 (his ())).trans (IntV.I32.toInt_ofNat hd.ids_stride_int32)
+  rw [ptr_add64 d.ids (mul64 hreq hIS hp31 hd.ids_stride_int32)]
+  -- `other = 0`, converted to `int64`
+  refine safe_convert (fun _ => ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩) fun z0 hz0 => ?_
   -- the ids
   refine safe_load_buf d.ids (blk_addrs d.ids (p * d.ids_stride) hc hfit htopk31) ?_ hvi ?_
     fun tids ht1 _ => ?_

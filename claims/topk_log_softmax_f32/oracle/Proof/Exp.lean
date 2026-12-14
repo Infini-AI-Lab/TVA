@@ -11,6 +11,115 @@ namespace Claims.TopkLogSoftmax
 
 open TVA
 
+/-! ## The proof's names for the generated claim
+
+
+names the walk uses, the facts `Inst.ok` and `Pre` give in the form the walk needs, and a row's
+predicates (`RowOk`, `expIn`, `logSoftmax`, tolerances) that the numerics are stated with, with the
+lemmas that identify them with the generated `rowok`, `lsm` and the bounds of `Ensures`. -/
+
+/-- Logit `k` of row `r` is element `logitsIdx d r k` of the storage. -/
+abbrev inIdx (d : Inst) (r k : Nat) : Nat := logitsIdx d r k
+/-- Token id `j` of row `r` is element `idsIdx d r j` of the storage. -/
+abbrev idIdx (d : Inst) (r j : Nat) : Nat := idsIdx d r j
+/-- The logits the launch reads. -/
+abbrev inSet (d : Inst) : Set Nat := logitsElems d
+/-- The token ids the launch reads. -/
+abbrev idSet (d : Inst) : Set Nat := idsElems d
+/-- The output elements the launch writes. -/
+abbrev outSet (d : Inst) : Set Nat := outElems d
+
+/-- `logits` holds every row's `vocab_size` logits (from `logits_fits`). -/
+theorem Inst.ok.logits_len {d : Inst} (hd : d.ok) :
+    ∀ r, r < d.batch → r * d.logits_stride + d.vocab ≤ d.logits.len := by
+  intro r hr
+  have hv := hd.vocab_pos
+  have := hd.logits_fits r (d.vocab - 1) hr (by omega)
+  simp only [logitsIdx] at this
+  omega
+
+/-- `ids` holds every id the launch reads (`ids_fits`). -/
+theorem Inst.ok.ids_len {d : Inst} (hd : d.ok) :
+    ∀ r j, r < d.batch → j < d.topk → idIdx d r j < d.ids.len := hd.ids_fits
+
+/-- `out` holds `batch` rows of `topk` (from `out_fits`). -/
+theorem Inst.ok.out_len {d : Inst} (hd : d.ok) : d.batch * d.topk ≤ d.out.len := by
+  rcases Nat.eq_zero_or_pos d.batch with h | h
+  · simp [h]
+  rcases Nat.eq_zero_or_pos d.topk with h' | h'
+  · simp [h']
+  have := hd.out_fits (d.batch - 1) (d.topk - 1) (by omega) (by omega)
+  simp only [outIdx] at this
+  have h2 : (d.batch - 1 + 1) * d.topk = (d.batch - 1) * d.topk + d.topk := Nat.succ_mul _ _
+  have h3 : d.batch - 1 + 1 = d.batch := by omega
+  rw [h3] at h2
+  omega
+
+/-- `TOPK_BLOCK_SIZE = 2^e` with `e ≤ 10`. -/
+theorem tb_old {d : Inst} (hd : d.ok) : ∃ e, e ≤ 10 ∧ d.TOPK_BLOCK_SIZE = 2 ^ e := by
+  obtain ⟨⟨e, he⟩, hle⟩ := hd.tb
+  refine ⟨e, ?_, he⟩
+  by_contra h
+  have : 2 ^ 11 ≤ 2 ^ e := Nat.pow_le_pow_right (by norm_num) (by omega)
+  omega
+
+/-- Every token id the launch reads is a column of the row (from `Assumes`). -/
+theorem pre_ids {d : Inst} {init : Mem} (hpre : Pre d init) :
+    ∀ r j, r < d.batch → j < d.topk → ∀ v : I64,
+      init.read .i64 (d.ids.ptr (idIdx d r j)).addr = some v → 0 ≤ v.toInt ∧ v.toInt < d.vocab := by
+  obtain ⟨-, -, -, ids, hr, ha⟩ := hpre
+  intro r j hr' hj v hv
+  have h2 : init.read .i64 (d.ids.ptr (idIdx d r j)).addr = some (ids r j) := hr r j hr' hj
+  rw [h2] at hv
+  have := Option.some.inj hv
+  subst this
+  exact ha.ids_range r hr' j hj
+
+/-- A stand-in instance of vocabulary `V`: the generated row predicates (`rowok`, `lsum`) read only
+`d.vocab`, so the numerics, which are about one row of values, use them through it. -/
+def rowInst (V : Nat) : Inst where
+  batch := 0
+  vocab := V
+  topk := 0
+  logits_stride := 0
+  ids_stride := 0
+  TOPK_BLOCK_SIZE := 1
+  logits := ⟨0, 0⟩
+  ids := ⟨0, 0⟩
+  out := ⟨0, 0⟩
+
+/-- The generated `rowok` of the row `xs 0, …, xs (n-1)`. -/
+abbrev RowOk (xs : Nat → F32) (n : Nat) : Prop := rowok (rowInst n) (fun _ => xs) 0
+
+/-- `e^a` of a logit `a`, with `e^(-∞) = 0` (the summand of the generated `lsum`). -/
+noncomputable def expIn (a : F32) : ℝ := if a = FloatV.negInf then 0 else Real.exp a.toReal
+
+/-- The generated `lsum` of the row `xs 0, …, xs (n-1)`. -/
+noncomputable abbrev ZS (xs : Nat → F32) (n : Nat) : ℝ := lsum (rowInst n) (fun _ => xs) 0
+
+theorem ZS_eq (xs : Nat → F32) (n : Nat) : ZS xs n = ∑ k ∈ Finset.range n, expIn (xs k) := rfl
+
+/-- Every value of a `RowOk` row is finite or `-∞`. -/
+theorem RowOk.fin_or {xs : Nat → F32} {n : Nat} (h : RowOk xs n) :
+    ∀ k, k < n → (xs k).isFinite = true ∨ xs k = FloatV.negInf := h.1.1
+
+/-- A `RowOk` row has a finite value. -/
+theorem RowOk.exists_fin {xs : Nat → F32} {n : Nat} (h : RowOk xs n) :
+    ∃ k, k < n ∧ (xs k).isFinite = true := h.1.2
+
+/-- Finite values of a `RowOk` row are within `2^127` of each other. -/
+theorem RowOk.close {xs : Nat → F32} {n : Nat} (h : RowOk xs n) :
+    ∀ k k', k < n → k' < n → (xs k).isFinite = true → (xs k').isFinite = true →
+      |(xs k).toReal - (xs k').toReal| ≤ 2 ^ 127 := by
+  intro k k' hk hk' f1 f2
+  have := (h.2 k hk k' hk' ⟨f1, f2⟩).2.2
+  have h127 : ((2 ^ 127 : ℕ) : ℝ) = 2 ^ 127 := by norm_num
+  rwa [h127] at this
+
+/-- The generated `lsm` is the log-softmax expression the numerics state. -/
+theorem lsm_eq (d : Inst) (L : Nat → Nat → F32) (ids : Nat → Nat → I64) (r j : Nat) :
+    lsm d L ids r j = (L r (ids r j).toInt.toNat).toReal - Real.log (ZS (L r) d.vocab) := rfl
+
 /-- `float("-inf")`, the `float32` constant Triton builds for the Python double `-∞`. -/
 def negInfC : F32 := FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)
 

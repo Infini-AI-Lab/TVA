@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Compat
 
 /-!
 # `attn_bwd_pre_f16`: the value of one output element
@@ -123,7 +124,7 @@ theorem room_bound (K : Nat) {B : ℚ} (hK : K ≤ 256) (hB0 : 0 ≤ B) (hB : B 
 
 /-- **One output element**: `HEAD_DIM` products of widened `float16`s, rounded once each in
 `float32` and summed along a tree of depth `⌈log₂ HEAD_DIM⌉` with fusable additions, are within
-`tol` of the exact dot product. -/
+`tolQ` of the exact dot product. -/
 theorem row_value {P : Platform} {fusion : Bool} {K : Nat} (hK : K ≤ 256)
     {vo vdo : Nat → F16} {a b p : Nat → F32} {t : Tree} {r : F32}
     (hvo : ∀ k, k < K → (vo k).isFinite = true)
@@ -133,7 +134,7 @@ theorem row_value {P : Platform} {fusion : Bool} {K : Nat} (hK : K ≤ 256)
     (hp : ∀ k, k < K → tl.MulRel .f32 (a k) (b k) (p k))
     (hcov : t.Covers K) (hdep : t.depth ≤ Nat.clog 2 K)
     (ht : t.Eval (AccAdd fusion .f32) p r) :
-    r.isFinite = true ∧ |r.toRat - dotSum vo vdo K| ≤ tol (dotAbs vo vdo K) := by
+    r.isFinite = true ∧ |r.toRat - dotQ vo vdo K| ≤ tolQ (dotAbsQ vo vdo K) := by
   have haf : ∀ k, k < K → (a k).isFinite = true :=
     fun k hk => (cvt_f16_f32 (ha k hk) (hvo k hk)).2.1
   have har : ∀ k, k < K → (a k).toRat = (vo k).toRat :=
@@ -144,15 +145,15 @@ theorem row_value {P : Platform} {fusion : Bool} {K : Nat} (hK : K ≤ 256)
     fun k hk => (cvt_f16_f32 (hb k hk) (hvdo k hk)).2.2
   have hAB : ∀ k, k < K → (a k).toRat * (b k).toRat = (vo k).toRat * (vdo k).toRat :=
     fun k hk => by rw [har k hk, hbr k hk]
-  have hdot : dotSum vo vdo K =
+  have hdot : dotQ vo vdo K =
       ((List.range K).map fun k => (a k).toRat * (b k).toRat).sum := by
-    unfold dotSum
+    unfold dotQ
     rw [← sum_range_list]
     congr 1
     exact List.map_congr_left (fun k hk => (hAB k (List.mem_range.mp hk)).symm)
-  have hdotabs : dotAbs vo vdo K =
+  have hdotabs : dotAbsQ vo vdo K =
       ((List.range K).map fun k => |(a k).toRat * (b k).toRat|).sum := by
-    unfold dotAbs
+    unfold dotAbsQ
     rw [← sum_range_list]
     congr 1
     exact List.map_congr_left (fun k hk => by rw [hAB k (List.mem_range.mp hk)])

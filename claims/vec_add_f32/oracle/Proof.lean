@@ -8,6 +8,8 @@ Program `p` of the grid owns the elements `blk d p` (its block of `BLOCK_SIZE` e
 `n`). It reads them in `x` and `y` and writes them in `output`, so the footprints of distinct
 programs are disjoint, and `correct_of_safe` composes the programs:
 
+0. `blocks_facts`, `len_of_fits`, `elems_sub`: the generated conditions (`blocks`, `*_fits`, the
+   `*Elems` sets) turned into the facts the walk uses;
 1. `start_bound`: the block's `int32` offsets do not wrap (`BLOCK_SIZE` divides `2^31`);
 2. `safe_program`: one program, walked line by line with the rules of `TVA.Proof.Rules`;
 3. `main`: the launch is valid, the footprints are disjoint, and the blocks cover `[0, n)`.
@@ -16,6 +18,27 @@ programs are disjoint, and `correct_of_safe` composes the programs:
 namespace Claims.VecAdd
 
 open TVA
+
+/-- The generated `blocks` condition at the one block shape: `BLOCK_SIZE` is a power of two at most `2^20`. -/
+theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 := by
+  have hb := hd.blocks [d.BLOCK_SIZE] (by simp [blockShapes])
+  simpa [Shape.TritonOk] using hb
+
+/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n` elements. -/
+theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
+    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Nat.zero_le _
+  · have := h (n - 1) (by omega); rw [hid] at this; omega
+
+theorem x_len {d : Inst} (hd : d.ok) : d.n ≤ d.x.len := len_of_fits (xIdx d) (fun _ => rfl) hd.x_fits
+theorem y_len {d : Inst} (hd : d.ok) : d.n ≤ d.y.len := len_of_fits (yIdx d) (fun _ => rfl) hd.y_fits
+theorem output_len {d : Inst} (hd : d.ok) : d.n ≤ d.output.len :=
+  len_of_fits (outputIdx d) (fun _ => rfl) hd.output_fits
+
+/-- `NaNEq` is symmetric (the rules state `add a b ≈ c`, the generated `Ensures` states `c ≈ add a b`). -/
+theorem nanEq_symm {f : _} {a b : FloatV f} (h : FloatV.NaNEq a b) : FloatV.NaNEq b a :=
+  h.elim (fun h => Or.inl h.symm) (fun h => Or.inr ⟨h.2, h.1⟩)
 
 /-- The number of programs, `cdiv(n, BLOCK_SIZE)`. -/
 def G (d : Inst) : Nat := (d.n + d.BLOCK_SIZE - 1) / d.BLOCK_SIZE
@@ -34,13 +57,13 @@ def W (d : Inst) (p : Nat) : Set Int := d.output.elems (blk d p)
 def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
   ∀ j ∈ blk d p, ∃ a b c : F32,
     init.read .f32 (d.x.ptr j).addr = some a ∧ init.read .f32 (d.y.ptr j).addr = some b ∧
-    m.read .f32 (d.output.ptr j).addr = some c ∧ FloatV.NaNEq (FloatV.add a b) c
+    m.read .f32 (d.output.ptr j).addr = some c ∧ FloatV.NaNEq c (FloatV.add a b)
 
 /-- A program's block start and end fit in `int32`: `p · B < n` and, since `B` divides `2^31`,
 `p · B + B ≤ 2^31`. -/
 theorem start_bound {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) :
     p * d.BLOCK_SIZE < d.n ∧ p * d.BLOCK_SIZE + d.BLOCK_SIZE ≤ 2 ^ 31 := by
-  obtain ⟨e, he⟩ := hd.block_pow2
+  obtain ⟨e, he⟩ := (blocks_facts hd).1
   have hB : 0 < d.BLOCK_SIZE := by rw [he]; positivity
   have hlt : p * d.BLOCK_SIZE < d.n := by
     have h1 := (Nat.le_div_iff_mul_le hB).mp (Nat.succ_le_of_lt hp)
@@ -50,14 +73,14 @@ theorem start_bound {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) :
   have he20 : e ≤ 20 := by
     by_contra h
     have : 2 ^ 21 ≤ 2 ^ e := Nat.pow_le_pow_right (by norm_num) (by omega)
-    have := hd.block_le
+    have := (blocks_facts hd).2
     omega
   have h31 : 2 ^ 31 = 2 ^ (31 - e) * 2 ^ e := by rw [← pow_add]; congr 1; omega
   have hp' : p < 2 ^ (31 - e) := by
     by_contra h
     have h2 := Nat.mul_le_mul_right (2 ^ e) (Nat.le_of_not_lt h)
     rw [← h31, ← he] at h2
-    have := hd.n_lt
+    have := hd.n_int32
     omega
   rw [he, h31, ← Nat.succ_mul]
   exact Nat.mul_le_mul_right _ hp'
@@ -69,10 +92,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     Safe E (R d p) (W d p) (fun _ m => Q d init p m) init ((model d).body c) := by
   obtain ⟨hlt, hend⟩ := start_bound hd hp
   obtain ⟨hvx, hvy, hvo⟩ := hpre
-  have hB : d.BLOCK_SIZE ≤ 2 ^ 20 := hd.block_le
-  have hn31 : d.n < 2 ^ 31 := hd.n_lt
+  have hB : d.BLOCK_SIZE ≤ 2 ^ 20 := (blocks_facts hd).2
+  have hn31 : d.n < 2 ^ 31 := hd.n_int32
   have hp31 : p < 2 ^ 31 := by
-    obtain ⟨e, he⟩ := hd.block_pow2
+    obtain ⟨e, he⟩ := (blocks_facts hd).1
     have : 1 ≤ d.BLOCK_SIZE := by rw [he]; exact Nat.one_le_two_pow
     have : p ≤ p * d.BLOCK_SIZE := Nat.le_mul_of_pos_right p this
     omega
@@ -90,7 +113,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
         = ((g i : Nat) : Int) := by
     rintro ⟨i, ⟨⟩⟩
     exact IntV.I32.toInt_sadd_arange hstart (by omega) i
-  have hn : (IntV.ofNat d.n : I32).toInt = (d.n : Int) := IntV.I32.toInt_ofNat hd.n_lt
+  have hn : (IntV.ofNat d.n : I32).toInt = (d.n : Int) := IntV.I32.toInt_ofNat hd.n_int32
   have hmask : ∀ i, ((tl.program_id c 0 * (IntV.ofNat d.BLOCK_SIZE : I32) +
       tl.arange 0 d.BLOCK_SIZE).ltS (IntV.ofNat d.n : I32)).get i = en i := by
     intro i
@@ -114,14 +137,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     show (b.ptr 0).offset _ = _
     rw [hoff i, Buf.ptr_offset, zero_add]
   simp only [model, Translated.Claims.VecAdd.add_kernel, Translated.Claims.VecAdd.gen_add_kernel]
-  refine safe_load_buf d.x (Buf.addrs_of_get d.x hmask (fun i _ => hptr d.x i)) (hin d.x hd.x_len)
+  refine safe_load_buf d.x (Buf.addrs_of_get d.x hmask (fun i _ => hptr d.x i)) (hin d.x (x_len hd))
     hvx (fun z hz => Or.inl (d.x.elems_mono himg hz)) fun vx hx _ => ?_
-  refine safe_load_buf d.y (Buf.addrs_of_get d.y hmask (fun i _ => hptr d.y i)) (hin d.y hd.y_len)
+  refine safe_load_buf d.y (Buf.addrs_of_get d.y hmask (fun i _ => hptr d.y i)) (hin d.y (y_len hd))
     hvy (fun z hz => Or.inr (d.y.elems_mono himg hz)) fun vy hy _ => ?_
   refine safe_add fun vo hvadd => ?_
   refine safe_last ?_
   refine safe_store_buf d.output (Buf.addrs_of_get d.output hmask (fun i _ => hptr d.output i))
-    (hin d.output hd.output_len) ?_ hvo (d.output.elems_mono himg) fun m' hm' _ _ => safe_ret ?_
+    (hin d.output (output_len hd)) ?_ hvo (d.output.elems_mono himg) fun m' hm' _ _ => safe_ret ?_
   · intro i j _ _ h
     rcases i with ⟨i, ⟨⟩⟩; rcases j with ⟨j, ⟨⟩⟩
     dsimp only [g] at h
@@ -135,7 +158,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     · have := hx i hei; rwa [hgi] at this
     · have := hy i hei; rwa [hgi] at this
     · have := hm' i hei; rwa [hgi] at this
-    · simpa using hvadd i
+    · exact nanEq_symm (by simpa using hvadd i)
 
 /-- The blocks of distinct programs are disjoint. -/
 theorem blk_disjoint {d : Inst} {p q : Nat} (hpq : p ≠ q) : Disjoint (blk d p) (blk d q) := by
@@ -149,10 +172,15 @@ theorem blk_disjoint {d : Inst} {p q : Nat} (hpq : p ≠ q) : Disjoint (blk d p)
 /-- A block holds elements below `n` only. -/
 theorem blk_sub {d : Inst} (p : Nat) : blk d p ⊆ {j | j < d.n} := fun _ h => h.2.2
 
+/-- A block lies in each generated element set (`xElems`, `yElems`, `outputElems`: the elements `< n`). -/
+theorem blk_sub_x {d : Inst} (p : Nat) : blk d p ⊆ xElems d := fun j h => ⟨j, h.2.2, rfl⟩
+theorem blk_sub_y {d : Inst} (p : Nat) : blk d p ⊆ yElems d := fun j h => ⟨j, h.2.2, rfl⟩
+theorem blk_sub_o {d : Inst} (p : Nat) : blk d p ⊆ outputElems d := fun j h => ⟨j, h.2.2, rfl⟩
+
 /-- Element `j < n` is in the block of program `j / B`, and that program is in the grid. -/
 theorem mem_blk {d : Inst} (hd : d.ok) {j : Nat} (hj : j < d.n) :
     j ∈ blk d (j / d.BLOCK_SIZE) ∧ j / d.BLOCK_SIZE < G d := by
-  obtain ⟨e, he⟩ := hd.block_pow2
+  obtain ⟨e, he⟩ := (blocks_facts hd).1
   have hB : 0 < d.BLOCK_SIZE := by rw [he]; positivity
   have h1 := Nat.div_mul_le_self j d.BLOCK_SIZE
   have h2 := Nat.lt_div_mul_add (a := j) hB
@@ -166,25 +194,22 @@ are disjoint, and together they give `Post`. -/
 theorem main : claim.Holds := by
   intro P _ d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
-  have hB : 0 < d.BLOCK_SIZE := by obtain ⟨e, he⟩ := hd.block_pow2; rw [he]; positivity
+  have hB : 0 < d.BLOCK_SIZE := by obtain ⟨e, he⟩ := (blocks_facts hd).1; rw [he]; positivity
   have hsize : (launch d).size = G d := by simp [launch, G]
-  have hW : ∀ p, W d p ⊆ d.output.elems {j | j < d.n} := fun p => d.output.elems_mono (blk_sub p)
-  have hRx : ∀ p, d.x.elems (blk d p) ⊆ d.x.elems {j | j < d.n} := fun p => d.x.elems_mono (blk_sub p)
-  have hRy : ∀ p, d.y.elems (blk d p) ⊆ d.y.elems {j | j < d.n} := fun p => d.y.elems_mono (blk_sub p)
+  have hW : ∀ p, W d p ⊆ d.output.elems (outputElems d) := fun p => d.output.elems_mono (blk_sub_o p)
+  have hRx : ∀ p, d.x.elems (blk d p) ⊆ d.x.elems (xElems d) := fun p => d.x.elems_mono (blk_sub_x p)
+  have hRy : ∀ p, d.y.elems (blk d p) ⊆ d.y.elems (yElems d) := fun p => d.y.elems_mono (blk_sub_y p)
   have hWR : ∀ p q, Disjoint (W d p) (R d q) := fun p q =>
-    Disjoint.union_right (hd.output_x.mono (hW p) (hRx q)) (hd.output_y.mono (hW p) (hRy q))
+    Disjoint.union_right (hd.output_x_disj.mono (hW p) (hRx q)) (hd.output_y_disj.mono (hW p) (hRy q))
   refine correct_of_safe (fun i => R d i) (fun i => W d i) (fun i m => Q d init i m) ?_
     (fun i => ?_) ?_ ?_ ?_
   · -- the launch is valid
     refine Launch.valid_grid1 ?_ ?_
     · show (d.n + d.BLOCK_SIZE - 1) / d.BLOCK_SIZE < 2 ^ 31
       rw [Nat.div_lt_iff_lt_mul hB]
-      have := hd.n_lt
+      have := hd.n_int32
       omega
-    · intro s hs
-      simp only [List.mem_singleton] at hs
-      subst hs
-      exact ⟨by simpa using hd.block_pow2, by simpa using hd.block_le⟩
+    · exact hd.blocks
   · -- program `i`
     have hi : (i : Nat) < G d := hsize ▸ i.isLt
     refine safe_program hd hpre _ hi _ ?_
@@ -199,12 +224,25 @@ theorem main : claim.Holds := by
     exact (hWR i i).symm
   · -- the programs' results give `Post`
     intro fin hloc hfr
-    refine ⟨fun j hj => ?_, fun z hz => hfr z fun i hzi => hz (hW i hzi)⟩
-    obtain ⟨hjb, hjG⟩ := mem_blk hd hj
-    obtain ⟨m, hQ, hagree⟩ := hloc ⟨j / d.BLOCK_SIZE, hsize ▸ hjG⟩
-    obtain ⟨a, b, c, ha, hb, hc, hab⟩ := hQ j hjb
-    refine ⟨a, b, c, ha, hb, ?_, hab⟩
-    rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.output.span_sub_elems hjb hx))]
-    exact hc
+    -- every `j < n` has its values: pick the ones the programs' `Q` names
+    have key : ∀ j, j < d.n → ∃ a b c : F32,
+        init.read .f32 (d.x.ptr j).addr = some a ∧ init.read .f32 (d.y.ptr j).addr = some b ∧
+        fin.read .f32 (d.output.ptr j).addr = some c ∧ FloatV.NaNEq c (FloatV.add a b) := by
+      intro j hj
+      obtain ⟨hjb, hjG⟩ := mem_blk hd hj
+      obtain ⟨m, hQ, hagree⟩ := hloc ⟨j / d.BLOCK_SIZE, hsize ▸ hjG⟩
+      obtain ⟨a, b, c, ha, hb, hc, hab⟩ := hQ j hjb
+      refine ⟨a, b, c, ha, hb, ?_, hab⟩
+      rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.output.span_sub_elems hjb hx))]
+      exact hc
+    let pick := fun (m : Mem) (b : Buf .f32) (j : Nat) => (m.read .f32 (b.ptr j).addr).getD default
+    refine ⟨pick init d.x, pick init d.y, pick fin d.output, ?_, ?_, ?_, ⟨?_⟩,
+      fun z hz => hfr z fun i hzi => hz (hW i hzi)⟩
+    · intro j hj; obtain ⟨a, b, c, ha, -⟩ := key j hj; simp only [pick, xIdx, ha, Option.getD_some]
+    · intro j hj; obtain ⟨a, b, c, -, hb, -⟩ := key j hj; simp only [pick, yIdx, hb, Option.getD_some]
+    · intro j hj; obtain ⟨a, b, c, -, -, hc, -⟩ := key j hj; simp only [pick, outputIdx, hc, Option.getD_some]
+    · intro j hj
+      obtain ⟨a, b, c, ha, hb, hc, hab⟩ := key j hj
+      simpa only [pick, ha, hb, hc, Option.getD_some] using hab
 
 end Claims.VecAdd

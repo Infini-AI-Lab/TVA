@@ -31,7 +31,7 @@ open TVA
 variable {P : Platform} {d : Inst} {VA VB : Nat → F16}
 
 /-- `dev` is nonnegative (restated for the local `VA VB`). -/
-private theorem dev_nonneg' (K t : Nat) : 0 ≤ dev VA VB K t := dev_nonneg VA VB K t
+private theorem dev_nonneg' (K t : Nat) : 0 ≤ devQ VA VB K t := dev_nonneg VA VB K t
 
 /-- **The numeric step of one chunk, on one lane.** -/
 theorem stepLane {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 128] F16}
@@ -39,19 +39,19 @@ theorem stepLane {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 128] F
     (hacc : Device.DotLiftAcc P ⟨.f16, .f16, .f32, .tf32, 0⟩
       Device.relDot16 Device.absDot16)
     (hr : P.dot ⟨.f16, .f16, .f32, .tf32, 0⟩ a b c r)
-    (hmod : d.K % 64 = 0) (hv : c0 + t < steps d.K)
+    (hmod : d.K % 64 = 0) (hv : c0 + t < stepsK d.K)
     (hva : ∀ k : Fin 64, DType.val? .f16 (a.get2 ii k) =
       some ((VA (64 * (c0 + t) + k.val)).toRat))
     (hvb : ∀ k : Fin 64, DType.val? .f16 (b.get2 k jj) =
       some ((VB (64 * (c0 + t) + k.val)).toRat))
     (hcg : (c.get2 ii jj).isFinite = true)
     (hta : |(c.get2 ii jj).toRat -
-      (pre VA VB d.K (c0 + t) - pre VA VB d.K c0)| ≤ fineOne VA VB d.K c0 t)
+      (preQ VA VB d.K (c0 + t) - preQ VA VB d.K c0)| ≤ fineOne VA VB d.K c0 t)
     (htb : |(c.get2 ii jj).toRat| ≤
-      dev VA VB d.K (c0 + t) + fineOne VA VB d.K c0 t)
+      devQ VA VB d.K (c0 + t) + fineOne VA VB d.K c0 t)
     (hbig : |(c.get2 ii jj).toRat| ≤ 2 ^ 46) :
     ∃ w : F32, r.get2 ii jj = w ∧ good w ∧
-      |w.toRat| ≤ dev VA VB d.K (c0 + t + 1) + fineOne VA VB d.K c0 (t + 1) := by
+      |w.toRat| ≤ devQ VA VB d.K (c0 + t + 1) + fineOne VA VB d.K c0 (t + 1) := by
   -- the two per-lane values of the chunk
   set v := c0 + t with hvdef
   have hvq : v = c0 + t := rfl
@@ -93,9 +93,9 @@ theorem stepLane {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 128] F
     rw [Nat.mul_comm 64 v]
     exact sum_fin_chunkMag (va := VA) (vb := VB) (K := d.K) hmod hv
   -- the previous bound, rewritten
-  have hdev0 : (0 : ℚ) ≤ dev VA VB d.K v := dev_nonneg' (K := d.K) v
+  have hdev0 : (0 : ℚ) ≤ devQ VA VB d.K v := dev_nonneg' (K := d.K) v
   
-  have hcAbs : |(c.get2 ii jj).toRat| ≤ dev VA VB d.K v + fineOne VA VB d.K c0 t := htb
+  have hcAbs : |(c.get2 ii jj).toRat| ≤ devQ VA VB d.K v + fineOne VA VB d.K c0 t := htb
   -- the two error terms
   have hsumEq : ∑ k : Fin 64,
       (VA (64 * v + k.val)).toRat * (VB (64 * v + k.val)).toRat = chunkSum VA VB d.K v := hchunk
@@ -106,57 +106,57 @@ theorem stepLane {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 128] F
     rw [hsumEq, hmag] at h
     exact h
   -- the running-sum step
-  have hpre : pre VA VB d.K (v + 1) = pre VA VB d.K v + chunkSum VA VB d.K v :=
+  have hpre : preQ VA VB d.K (v + 1) = preQ VA VB d.K v + chunkSum VA VB d.K v :=
     pre_succ
   -- the new lane is within `fineOne (t + 1)` of the exact value
-  have hmain : |(r.get2 ii jj).toRat - (pre VA VB d.K (v + 1) - pre VA VB d.K c0)| ≤
+  have hmain : |(r.get2 ii jj).toRat - (preQ VA VB d.K (v + 1) - preQ VA VB d.K c0)| ≤
       fineOne VA VB d.K c0 (t + 1) := by
-    have hsplit : |(r.get2 ii jj).toRat - (pre VA VB d.K (v + 1) - pre VA VB d.K c0)| ≤
+    have hsplit : |(r.get2 ii jj).toRat - (preQ VA VB d.K (v + 1) - preQ VA VB d.K c0)| ≤
         |(r.get2 ii jj).toRat - ((c.get2 ii jj).toRat + chunkSum VA VB d.K v)| +
-          |(c.get2 ii jj).toRat - (pre VA VB d.K v - pre VA VB d.K c0)| := by
-      have e : pre VA VB d.K (v + 1) - pre VA VB d.K c0 =
+          |(c.get2 ii jj).toRat - (preQ VA VB d.K v - preQ VA VB d.K c0)| := by
+      have e : preQ VA VB d.K (v + 1) - preQ VA VB d.K c0 =
           ((c.get2 ii jj).toRat + chunkSum VA VB d.K v) +
-            ((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat) := by
+            ((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat) := by
         rw [hpre]; ring
       rw [e]
       have h1 : (r.get2 ii jj).toRat -
           (((c.get2 ii jj).toRat + chunkSum VA VB d.K v) +
-            ((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat)) =
+            ((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat)) =
           ((r.get2 ii jj).toRat - ((c.get2 ii jj).toRat + chunkSum VA VB d.K v)) +
-            (-(((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat))) := by ring
+            (-(((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat))) := by ring
       rw [h1]
       have habs := abs_add_le
         ((r.get2 ii jj).toRat - ((c.get2 ii jj).toRat + chunkSum VA VB d.K v))
-        (-(((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat)))
-      have hx : |(-(((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat)))| =
-          |(c.get2 ii jj).toRat - (pre VA VB d.K v - pre VA VB d.K c0)| := by
+        (-(((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat)))
+      have hx : |(-(((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat)))| =
+          |(c.get2 ii jj).toRat - (preQ VA VB d.K v - preQ VA VB d.K c0)| := by
         rw [abs_neg, abs_sub_comm]
       rw [hx] at habs
       exact habs
     have hstep : rho * (|(c.get2 ii jj).toRat| + chunkMag VA VB d.K v) + alpha +
         fineOne VA VB d.K c0 t ≤
         (1 + rho) * fineOne VA VB d.K c0 t +
-          (rho * (dev VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) := by
+          (rho * (devQ VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) := by
       have hmul := mul_le_mul_of_nonneg_left htb rho_nonneg
       simp only [hvdef] at hmul ⊢
       ring_nf at hmul ⊢
       linarith
     have hrec : (1 + rho) * fineOne VA VB d.K c0 t +
-        (rho * (dev VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) =
+        (rho * (devQ VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) =
         fineOne VA VB d.K c0 (t + 1) := by
       rw [fineOne_step]
     simp only [hvdef] at hrec hstep herr' hsplit hta
     linarith
   -- the exact value itself
-  have hD : |pre VA VB d.K (v + 1) - pre VA VB d.K c0| ≤ dev VA VB d.K (v + 1) :=
+  have hD : |preQ VA VB d.K (v + 1) - preQ VA VB d.K c0| ≤ devQ VA VB d.K (v + 1) :=
     le_dev (va := VA) (vb := VB) (K := d.K) (s := c0) (t := v + 1) (by omega)
   have hv1 : v + 1 = c0 + t + 1 := by omega
   refine ⟨r.get2 ii jj, rfl, hfin, ?_⟩
   have htri2 : |(r.get2 ii jj).toRat| ≤
-      |(r.get2 ii jj).toRat - (pre VA VB d.K (v + 1) - pre VA VB d.K c0)| +
-        |pre VA VB d.K (v + 1) - pre VA VB d.K c0| := by
+      |(r.get2 ii jj).toRat - (preQ VA VB d.K (v + 1) - preQ VA VB d.K c0)| +
+        |preQ VA VB d.K (v + 1) - preQ VA VB d.K c0| := by
     have h := abs_sub_abs_le_abs_sub (r.get2 ii jj).toRat
-      (pre VA VB d.K (v + 1) - pre VA VB d.K c0)
+      (preQ VA VB d.K (v + 1) - preQ VA VB d.K c0)
     linarith [neg_le_abs (r.get2 ii jj).toRat]
   rw [hv1] at hmain hD htri2 ⊢
   linarith
@@ -198,19 +198,19 @@ theorem stepLaneTight {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 1
     (hacc : Device.DotLiftAcc P ⟨.f16, .f16, .f32, .tf32, 0⟩
       Device.relDot16 Device.absDot16)
     (hr : P.dot ⟨.f16, .f16, .f32, .tf32, 0⟩ a b c r)
-    (hmod : d.K % 64 = 0) (hv : c0 + t < steps d.K)
+    (hmod : d.K % 64 = 0) (hv : c0 + t < stepsK d.K)
     (hva : ∀ k : Fin 64, DType.val? .f16 (a.get2 ii k) =
       some ((VA (64 * (c0 + t) + k.val)).toRat))
     (hvb : ∀ k : Fin 64, DType.val? .f16 (b.get2 k jj) =
       some ((VB (64 * (c0 + t) + k.val)).toRat))
     (hcg : (c.get2 ii jj).isFinite = true)
     (hta : |(c.get2 ii jj).toRat -
-      (pre VA VB d.K (c0 + t) - pre VA VB d.K c0)| ≤ fineOne VA VB d.K c0 t)
+      (preQ VA VB d.K (c0 + t) - preQ VA VB d.K c0)| ≤ fineOne VA VB d.K c0 t)
     (htb : |(c.get2 ii jj).toRat| ≤
-      dev VA VB d.K (c0 + t) + fineOne VA VB d.K c0 t)
+      devQ VA VB d.K (c0 + t) + fineOne VA VB d.K c0 t)
     (hbig : |(c.get2 ii jj).toRat| ≤ 2 ^ 46) :
     ∃ w : F32, r.get2 ii jj = w ∧ good w ∧
-      |w.toRat - (pre VA VB d.K (c0 + t + 1) - pre VA VB d.K c0)| ≤
+      |w.toRat - (preQ VA VB d.K (c0 + t + 1) - preQ VA VB d.K c0)| ≤
         fineOne VA VB d.K c0 (t + 1) := by
   -- the two per-lane values of the chunk
   set v := c0 + t with hvdef
@@ -253,9 +253,9 @@ theorem stepLaneTight {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 1
     rw [Nat.mul_comm 64 v]
     exact sum_fin_chunkMag (va := VA) (vb := VB) (K := d.K) hmod hv
   -- the previous bound, rewritten
-  have hdev0 : (0 : ℚ) ≤ dev VA VB d.K v := dev_nonneg VA VB d.K v
+  have hdev0 : (0 : ℚ) ≤ devQ VA VB d.K v := dev_nonneg VA VB d.K v
 
-  have hcAbs : |(c.get2 ii jj).toRat| ≤ dev VA VB d.K v + fineOne VA VB d.K c0 t := htb
+  have hcAbs : |(c.get2 ii jj).toRat| ≤ devQ VA VB d.K v + fineOne VA VB d.K c0 t := htb
   -- the two error terms
   have hsumEq : ∑ k : Fin 64,
       (VA (64 * v + k.val)).toRat * (VB (64 * v + k.val)).toRat = chunkSum VA VB d.K v := hchunk
@@ -266,43 +266,43 @@ theorem stepLaneTight {c0 t : Nat} {a : Tensor [128, 64] F16} {b : Tensor [64, 1
     rw [hsumEq, hmag] at h
     exact h
   -- the running-sum step
-  have hpre : pre VA VB d.K (v + 1) = pre VA VB d.K v + chunkSum VA VB d.K v :=
+  have hpre : preQ VA VB d.K (v + 1) = preQ VA VB d.K v + chunkSum VA VB d.K v :=
     pre_succ
   -- the new lane is within `fineOne (t + 1)` of the exact value
-  have hmain : |(r.get2 ii jj).toRat - (pre VA VB d.K (v + 1) - pre VA VB d.K c0)| ≤
+  have hmain : |(r.get2 ii jj).toRat - (preQ VA VB d.K (v + 1) - preQ VA VB d.K c0)| ≤
       fineOne VA VB d.K c0 (t + 1) := by
-    have hsplit : |(r.get2 ii jj).toRat - (pre VA VB d.K (v + 1) - pre VA VB d.K c0)| ≤
+    have hsplit : |(r.get2 ii jj).toRat - (preQ VA VB d.K (v + 1) - preQ VA VB d.K c0)| ≤
         |(r.get2 ii jj).toRat - ((c.get2 ii jj).toRat + chunkSum VA VB d.K v)| +
-          |(c.get2 ii jj).toRat - (pre VA VB d.K v - pre VA VB d.K c0)| := by
-      have e : pre VA VB d.K (v + 1) - pre VA VB d.K c0 =
+          |(c.get2 ii jj).toRat - (preQ VA VB d.K v - preQ VA VB d.K c0)| := by
+      have e : preQ VA VB d.K (v + 1) - preQ VA VB d.K c0 =
           ((c.get2 ii jj).toRat + chunkSum VA VB d.K v) +
-            ((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat) := by
+            ((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat) := by
         rw [hpre]; ring
       rw [e]
       have h1 : (r.get2 ii jj).toRat -
           (((c.get2 ii jj).toRat + chunkSum VA VB d.K v) +
-            ((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat)) =
+            ((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat)) =
           ((r.get2 ii jj).toRat - ((c.get2 ii jj).toRat + chunkSum VA VB d.K v)) +
-            (-(((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat))) := by ring
+            (-(((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat))) := by ring
       rw [h1]
       have habs := abs_add_le
         ((r.get2 ii jj).toRat - ((c.get2 ii jj).toRat + chunkSum VA VB d.K v))
-        (-(((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat)))
-      have hx : |(-(((pre VA VB d.K v - pre VA VB d.K c0) - (c.get2 ii jj).toRat)))| =
-          |(c.get2 ii jj).toRat - (pre VA VB d.K v - pre VA VB d.K c0)| := by
+        (-(((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat)))
+      have hx : |(-(((preQ VA VB d.K v - preQ VA VB d.K c0) - (c.get2 ii jj).toRat)))| =
+          |(c.get2 ii jj).toRat - (preQ VA VB d.K v - preQ VA VB d.K c0)| := by
         rw [abs_neg, abs_sub_comm]
       rw [hx] at habs
       exact habs
     have hstep : rho * (|(c.get2 ii jj).toRat| + chunkMag VA VB d.K v) + alpha +
         fineOne VA VB d.K c0 t ≤
         (1 + rho) * fineOne VA VB d.K c0 t +
-          (rho * (dev VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) := by
+          (rho * (devQ VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) := by
       have hmul := mul_le_mul_of_nonneg_left htb rho_nonneg
       simp only [hvdef] at hmul ⊢
       ring_nf at hmul ⊢
       linarith
     have hrec : (1 + rho) * fineOne VA VB d.K c0 t +
-        (rho * (dev VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) =
+        (rho * (devQ VA VB d.K (c0 + t) + chunkMag VA VB d.K (c0 + t)) + alpha) =
         fineOne VA VB d.K c0 (t + 1) := by
       rw [fineOne_step]
     simp only [hvdef] at hrec hstep herr' hsplit hta
@@ -320,12 +320,12 @@ theorem chunkSafe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
     {i u t : Nat} {pm pn kk : I32}
     (hpm : pm.toInt = (pidMOf d u : Int)) (hpn : pn.toInt = (pidNOf d u : Int))
     (hkk : kk.toInt = ((c0 d i u + t : Nat) : Int))
-    (hu : u < T d) (ht : t < 128) (hks : c0 d i u + t < steps d.K)
+    (hu : u < T d) (ht : t < 128) (hks : c0 d i u + t < stepsK d.K)
     {acc : Tensor [128, 128] F32} (hacc : AccI d init i u t acc) :
     Safe ((launch d).env P) (inElems d) ∅ (fun acc' m' => m' = m ∧ AccI d init i u (t + 1) acc')
       m (ChunkBody d (offs1 pm 128) (offs1 pn 128) kk acc) := by
   have hu' : u < tilesM d * tilesN d := hu
-  have hmod : d.K % 64 = 0 := by have := hd.K_mul; omega
+  have hmod : d.K % 64 = 0 := by have := hd.K_mul'; omega
   dsimp only [ChunkBody, ptrsA, maskA, ptrsB, maskB]
   refine safe_convert ?_ ?_
   · intro i
@@ -362,11 +362,11 @@ theorem chunkSafe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
             have h31 : v3 = v1 := by rw [← hv3, hv1]
             have hcg : (acc.get2 ii jj).isFinite = true := by rw [hv1]; exact hg1
             have hta' : |(acc.get2 ii jj).toRat -
-                (pre va vb d.K (c0 d i u + t) - pre va vb d.K (c0 d i u))| ≤
+                (preQ va vb d.K (c0 d i u + t) - preQ va vb d.K (c0 d i u))| ≤
                 fineOne va vb d.K (c0 d i u) t := by
               rw [hv1]; exact hta
             have htb' : |(acc.get2 ii jj).toRat| ≤
-                dev va vb d.K (c0 d i u + t) + fineOne va vb d.K (c0 d i u) t := by
+                devQ va vb d.K (c0 d i u + t) + fineOne va vb d.K (c0 d i u) t := by
               rw [hv1]; simpa only [h21] using htb
             have hbig' : |(acc.get2 ii jj).toRat| ≤ 2 ^ 46 := by
               rw [hv1]; simpa only [h31] using hbig
@@ -399,7 +399,7 @@ theorem chunkSafe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
                 rw [hAd (ii, k, ())]
                 simp only [hen, ite_true]
               have hmem : ((pidMOf d u * 128 + ii.val) * d.stride_am +
-                  ((c0 d i u + t) * 64 + k.val) * d.stride_ak) ∈ aIdx d :=
+                  ((c0 d i u + t) * 64 + k.val) * d.stride_ak) ∈ aElems d :=
                 aImg_sub hd hu' hks ⟨(ii, k, ()), hen, rfl⟩
               have hsub := Buf.span_sub_elems d.a hmem
               have hmread : m.read .f16
@@ -453,7 +453,7 @@ theorem chunkSafe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
                 rw [hBd (k, jj, ())]
                 simp only [hen, ite_true]
               have hmem : (((c0 d i u + t) * 64 + k.val) * d.stride_bk +
-                  (pidNOf d u * 128 + jj.val) * d.stride_bn) ∈ bIdx d :=
+                  (pidNOf d u * 128 + jj.val) * d.stride_bn) ∈ bElems d :=
                 bImg_sub hd hks (pidNOf_lt' hd hu') ⟨(k, jj, ()), hen, rfl⟩
               have hsub := Buf.span_sub_elems d.b hmem
               have hmread : m.read .f16

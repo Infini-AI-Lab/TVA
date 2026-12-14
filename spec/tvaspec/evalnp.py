@@ -11,6 +11,10 @@ The meaning is the Lean translation's (`tvaspec.lean`), computed with numpy:
 * `exists s in real: ...` is decided when `s` enters linearly (`|A + B*s| <= T`, `A + B*s <= T`,
   in conjunctions, implications from `s`-free premises and `forall`): the set of `s` is an
   interval, intersected over the constraints;
+* `pow(x, y)` is Lean's `Real.rpow` (`0^0 = 1`, `0^y = 0`, a negative base `exp(y log|x|) cos(y pi)`),
+  `clog2`/`flog2` are `Nat.clog 2` / `Nat.log 2` (`0` at `0`), `sum`/`prod`/`max`/`min` over `a..b` are over
+  `a <= k < b` (empty when `b <= a`); `forall x in real` is decided when the body does not depend on `x` (or
+  holds for every `x` as an interval); `exists x in int` is not evaluated (`NOT TESTED`);
 * a real comparison `a <= b` allows a relative slack of `1e-12` (float64 rounding of the exact
   value; every tolerance TVA states is far above it).
 
@@ -22,14 +26,16 @@ arrays broadcast from the right.
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
 from fractions import Fraction
 
 import numpy as np
 
-from .syntax import (FLOAT_DTYPES, Bin, Call, Def, Expr, If, Inf, Let, Name, Num, Quant, Read,
-                     SpecError, Un)
+from .syntax import (DTYPES, FLOAT_DTYPES, INT_PARAMS, Bin, Call, Def, Expr, If, Inf, Let, Name, Num,
+                     Quant, Read, SpecError, Un)
 
+sys.setrecursionlimit(50000)
 SLACK = 1e-12
 # (precision p, smallest normal exponent, largest finite value, has infinities)
 FORMATS = {"f64": (53, -1022, float(np.finfo(np.float64).max), True),
@@ -84,6 +90,17 @@ class Interval:
     hi: np.ndarray
 
 
+@dataclass
+class Contain:
+    """`forall s: P(s) -> Q(s)` for the real variable `s`: the values of `s` where the premises hold (`P`) must lie
+    inside those where the conclusion holds (`Q`): decided by comparing the two intervals."""
+    P: Interval
+    Q: Interval
+
+
+INT_SEARCH = range(-8, 1 << 12)      # `exists x in int` that is not an interval of `x`: a witness is looked for here
+
+
 class Unsupported(Exception):
     pass
 
@@ -94,7 +111,7 @@ def _all(a, axis):
 
 class Evaluator:
     def __init__(self, spec, params: dict, values: dict | None = None, strides: dict | None = None,
-                 raw: dict | None = None):
+                 raw: dict | None = None, bases: dict | None = None):
         """`params`: name -> number; `values`: value function name (`t`, `t_init`) -> flat storage
         array (float64 for float dtypes, int64 for integer ones); `strides`: tensor -> list."""
         self.spec = spec
@@ -102,6 +119,7 @@ class Evaluator:
         self.values = values or {}
         self.strides = strides or {}
         self.raw = raw or {}
+        self.bases = bases        # tensor -> its storage's base address (for `base(t)`), once allocated
         self.tensors = {t.name: t for t in spec.tensors}
         self.defs = {d.name: d for d in spec.lets}
         self.depth = 0
@@ -109,6 +127,7 @@ class Evaluator:
         self.stats: dict = {}
         self.clause = None
         self.oob = 0
+        self.peak = 0             # the largest array made so far (elements): sizes the chunks of an outer `forall`
         self.cover: dict = {}     # (clause, line, branch) -> how many evaluations took it
 
     # ------------------------------------------------------------------ helpers
@@ -134,18 +153,24 @@ class Evaluator:
         if isinstance(e, Name):
             if e.id in env:
                 return env[e.id]
+            if e.id.startswith("device."):
+                return V(np.float64(DEVICE_CONST_EVAL[e.id[7:]]), "real")
             if e.id in self.params:
                 p = next((p for p in self.spec.params if p.name == e.id), None)
                 val = self.params[e.id]
                 if p is None:          # a `let` over the parameters, already evaluated
-                    if isinstance(val, Fraction):
+                    if isinstance(val, (Fraction, float)):
                         return V(np.float64(float(val)), "real")
                     return V(int(val), "nat" if val >= 0 else "int")
                 if p.type in FLOAT_DTYPES:
                     return V(np.float64(val), ("val", p.type))
+                if p.type == "double":
+                    return V(np.float64(val), "real", bool(np.isfinite(val)))
                 if p.type == "bool":
                     return V(np.int64(int(val)), ("val", "i1"))
-                return V(int(val), "int" if p.type == "int" else "nat")
+                if p.type == "dtype":
+                    raise SpecError(f"{e.id!r} is a dtype: compare it (`{e.id} == i64`)", e.line)
+                return V(int(val), "int" if p.type in INT_PARAMS else "nat")
             if e.id in self.defs:
                 d = self.defs[e.id]
                 if isinstance(d, Let):
@@ -173,6 +198,8 @@ class Evaluator:
                 raise Unsupported("`if` on the real variable")
             self.note_branch(e.line, "then", c)
             self.note_branch(e.line, "else", ~np.asarray(c))
+            if np.ndim(c) == 0:            # a scalar condition: only the branch taken (a recursive def ends here)
+                return self.num(e.then if bool(c) else e.other, env)
             a, b = self.num(e.then, env), self.num(e.other, env)
             if isinstance(a, V) and isinstance(a.t, tuple) and a.t == getattr(b, "t", None):
                 raw = None
@@ -215,11 +242,13 @@ class Evaluator:
         ok = a.ok & b.ok if not (a.ok is True and b.ok is True) else True
         if op == "^":
             k = b.a
-            if np.ndim(k) == 0 and int(k) < 0 or a.t == "real" or b.t == "real":
+            if np.ndim(k) == 0 and int(k) < 0 or a.t == "real" or b.t in ("real", "int"):
                 return V(np.power(np.asarray(a.a, dtype=np.float64), np.asarray(k, dtype=np.float64)),
                          "real", ok)
             if np.ndim(a.a) == 0 and np.ndim(k) == 0:
                 return V(int(a.a) ** int(k), a.t, ok)
+            if a.t != "real" and not _huge(a.a, k):
+                return V(np.power(np.asarray(a.a, dtype=np.int64), np.asarray(k, dtype=np.int64)), a.t, ok)
             return V(np.power(np.asarray(a.a, dtype=object), k), a.t, ok)
         t = join(a.t, b.t)
         if op == "/":
@@ -264,21 +293,35 @@ class Evaluator:
         raise Unsupported(f"`{op}` with the real variable")
 
     def reduce(self, e: Quant, env) -> V:
-        if e.kind not in ("sum", "max", "min"):
+        if e.kind not in ("sum", "prod", "max", "min"):
             raise SpecError("expected a number", e.line)
         return self._reduce(e.kind, e.binders, e.body, env)
 
+    def range_of(self, b, env):
+        """`(var, valid, ok)` of a binder `k < n` / `k in lo..hi`: the values of `k` along a new axis (as many as
+        the longest range), which of them are inside the range, and the finiteness the bounds need."""
+        n = self.as_number(self.num(b.bound, env))
+        lo = self.as_number(self.num(b.lo, env)) if b.lo is not None else None
+        cnt = n.a if lo is None else np.maximum(np.asarray(n.a) - np.asarray(lo.a), 0)
+        nmax = max(int(np.max(cnt)) if np.size(cnt) else 0, 0)
+        idx = self.bind_axis(nmax)
+        valid = idx < cnt
+        var = idx if lo is None else idx + np.asarray(lo.a)
+        ok = n.ok if lo is None or lo.ok is True else (lo.ok if n.ok is True else n.ok & lo.ok)
+        return var, valid, ok
+
     def _reduce(self, kind, binders, body, env):
         b = binders[0]
-        n = self.as_number(self.num(b.bound, env))
-        nmax = int(np.max(n.a)) if np.size(n.a) else 0
-        nmax = max(nmax, 0)
-        var = self.bind_axis(nmax)
-        valid = var < n.a
+        var, valid, nok = self.range_of(b, env)
         env2 = dict(env)
         env2[b.var] = V(var, "nat")
         self.depth += 1
         try:
+            if b.cond is not None:
+                c = self.prop(b.cond, env2)
+                if isinstance(c, Interval):
+                    raise Unsupported("`where` on the real variable")
+                valid = np.asarray(valid) & np.asarray(c)
             if len(binders) > 1:
                 x = self._reduce(kind, binders[1:], body, env2)
             else:
@@ -286,14 +329,20 @@ class Evaluator:
             if isinstance(x, Affine):
                 raise Unsupported("a sum over the real variable")
             ok_arr = np.broadcast_to(np.asarray(x.ok), np.broadcast_shapes(np.shape(x.ok), np.shape(valid)))
-            val = np.asarray(x.a, dtype=np.float64 if (x.t == "real" or kind != "sum") else None)
+            val = np.asarray(x.a, dtype=np.float64 if (x.t == "real" or kind in ("max", "min")) else None)
             shp = np.broadcast_shapes(np.shape(val), np.shape(valid))
+            self.peak = max(self.peak, int(np.prod(shp, dtype=np.int64)))
             val = np.broadcast_to(val, shp)
             vb = np.broadcast_to(valid, shp)
             okb = np.broadcast_to(ok_arr, np.broadcast_shapes(shp, np.shape(ok_arr))) if np.ndim(ok_arr) else ok_arr
             ax = len(shp) - self.depth
             if kind == "sum":
                 r = np.sum(np.where(vb, val, 0), axis=ax)
+            elif kind == "prod":
+                one = np.where(vb, val, 1)
+                r = np.prod(one if x.t == "real" else one.astype(object), axis=ax)
+                if x.t != "real" and np.ndim(r) == 0:
+                    r = int(r)
             elif kind == "max":
                 m = np.where(vb, val, -np.inf).max(axis=ax) if shp[ax] else np.full(np.delete(shp, ax), -np.inf)
                 r = np.where(np.isneginf(m), 0.0, m)
@@ -305,24 +354,91 @@ class Evaluator:
                 ok = np.all(np.where(vb, okb, True), axis=ax)
             else:
                 ok = okb
-            t = "real" if kind != "sum" else x.t
+            t = "real" if kind in ("max", "min") else x.t
         finally:
             self.depth -= 1
-        return V(r, t, ok & n.ok if n.ok is not True else ok)
+        return V(r, t, ok & nok if nok is not True else ok)
+
+    def elem_arg(self, x, env):
+        """A float element operand, or an infinity literal, as float64 values."""
+        if isinstance(x, Inf):
+            return np.float64(-np.inf if x.neg else np.inf)
+        return np.asarray(self.num(x, env).a, np.float64)
 
     def call(self, e: Call, env):
         f = e.fn
-        if f in ("exp", "log", "sqrt"):
+        if f.startswith("device."):
+            name = f[7:]
+            if name in ("u", "eta"):
+                p, emin = FORMATS[e.args[0].id][:2]
+                return V(np.float64(2.0 ** -p if name == "u" else 2.0 ** (emin - p)), "real")
+            x = self.as_number(self.num(e.args[0], env))
+            a = np.asarray(x.a, np.float64)
+            if name == "e8m0Dom":
+                return V((a >= 1) & (a <= 254), "prop")
+            if name == "scaledDomBF16":
+                m = np.abs(a)
+                return V((a == 0) | ((m >= 2.0 ** -126) & (m <= FORMATS["bf16"][2])), "prop")
+            return V(np.asarray(DEVICE_EVAL[name](a), np.float64), "real", x.ok)
+        if f == "bits":
+            x = self.num(e.args[0], env)
+            dt = x.t[1]
+            if x.raw is not None:
+                return V(np.asarray(x.raw, np.int64) & ((1 << (8 * (4 if dt == "f32" else 2 if dt in ("f16", "bf16") else 8 if dt == "f64" else 1))) - 1)
+                         if dt in FLOAT_DTYPES else np.asarray(x.raw, np.int64), "nat")
+            if dt in FLOAT_DTYPES:
+                return V(float_bits(dt, x.a), "nat")
+            w = {"i8": 8, "u8": 8, "i16": 16, "u16": 16, "i32": 32, "u32": 32, "i64": 64, "u64": 64}.get(dt, 1)
+            return V(int_op(lambda a, b: a % b, x.a, 2 ** w), "nat")
+        if f == "fval":
+            n = self.as_number(self.num(e.args[1], env))
+            return V(fmt_decode(e.args[0].id, n.a), "real", n.ok)
+        if f == "rand":
+            sd = self.as_number(self.num(e.args[0], env))
+            j = self.as_number(self.num(e.args[1], env))
+            return V(philox_f32(int(np.asarray(sd.a).reshape(-1)[0]), j.a), ("val", "f32"))
+        if f in ("exp", "log", "sqrt", "tanh", "log2", "exp2"):
             x = self.as_number(self.num(e.args[0], env))
             a = np.asarray(x.a, dtype=np.float64)
             with np.errstate(all="ignore"):
                 if f == "exp":
                     r = np.exp(a)
+                elif f == "exp2":
+                    r = rpow(2.0, a)
+                elif f == "tanh":
+                    r = np.tanh(a)
                 elif f == "log":
                     r = np.where(a == 0, 0.0, np.log(np.abs(np.where(a == 0, 1.0, a))))
+                elif f == "log2":
+                    r = np.where(a == 0, 0.0, np.log2(np.abs(np.where(a == 0, 1.0, a))))
                 else:
                     r = np.where(a < 0, 0.0, np.sqrt(np.maximum(a, 0.0)))
             return V(r, "real", x.ok)
+        if f == "pow":
+            x, y = (self.as_number(self.num(a, env)) for a in e.args)
+            ok = x.ok & y.ok if not (x.ok is True and y.ok is True) else True
+            return V(rpow(x.a, y.a), "real", ok)
+        if f in ("clog2", "flog2"):
+            x = self.as_number(self.num(e.args[0], env))
+            fn = clog2 if f == "clog2" else flog2
+            a = np.asarray(x.a)
+            if a.ndim == 0:
+                return V(fn(int(a)), "nat", x.ok)
+            if a.dtype != object:       # vectorised: `bit_length` through `frexp` (exact below 2^53)
+                n = a.astype(np.int64)
+                bl = lambda v: np.where(v >= 1, np.frexp(np.maximum(v, 1).astype(np.float64))[1], 0)
+                r = np.where(n > 1, bl(n - 1), 0) if f == "clog2" else np.where(n >= 1, bl(n) - 1, 0)
+                return V(r.astype(np.int64), "nat", x.ok)
+            return V(np.array([fn(int(v)) for v in a.reshape(-1)], dtype=np.int64).reshape(a.shape), "nat", x.ok)
+        if f == "base":
+            if not self.bases or e.args[0].id not in self.bases:
+                raise SpecError("`base(t)` needs the allocated storages (a `require` that uses it is "
+                                "evaluated after the allocation)", e.line)
+            return V(int(self.bases[e.args[0].id]), "int")
+        if f == "f32" and f not in self.defs:
+            p = self.as_number(self.num(e.args[0], env))
+            r = round_to("f32", np.asarray(p.a, np.float64))
+            return V(np.where(np.isfinite(r), r, 0.0), "real", np.isfinite(r))
         if f in ("min", "max"):
             a, b = (self.as_number(self.num(x, env)) for x in e.args)
             r = np.minimum(a.a, b.a) if f == "min" else np.maximum(a.a, b.a)
@@ -342,6 +458,8 @@ class Evaluator:
             return self.num(e.args[0], env)
         if f in ("fadd", "fsub", "fmul", "fdiv", "ffma", "fneg"):
             xs = [self.num(a, env) for a in e.args]
+            if any(isinstance(x, (Affine, tuple)) for x in xs):
+                raise Unsupported(f"`{f}` of the real variable (a rounding of an unknown value)")
             dt = xs[0].t[1]
             a = [np.asarray(x.a, dtype=np.float64) for x in xs]
             with np.errstate(all="ignore"):
@@ -349,6 +467,8 @@ class Evaluator:
                      "fmul": lambda: a[0] * a[1], "fdiv": lambda: a[0] / a[1],
                      "ffma": lambda: a[0] * a[1] + a[2], "fneg": lambda: -a[0]}[f]()
             return V(round_to(dt, r), ("val", dt))
+        if f == "lit" and isinstance(e.args[1], Inf):
+            return V(np.float64(-np.inf if e.args[1].neg else np.inf), ("val", e.args[0].id))
         if f == "lit":
             dt = e.args[0].id
             v = const_eval(e.args[1], {})
@@ -371,21 +491,77 @@ class Evaluator:
             return V(np.where(a == 0, 0.0, np.maximum(np.abs(a), floor)), "real", x.ok)
         if f == "maxval":
             return V(np.float64(FORMATS[e.args[0].id][2]), "real")
-        if f == "cvt":
+        if f in ("cvt", "cvtsat"):
             dt = e.args[0].id
+            pm = next((q for q in self.spec.params if q.name == dt and q.type == "dtype"), None)
+            if pm is not None:
+                dt = self.params[dt]
             x = self.num(e.args[1], env)
             if isinstance(x, Affine):
                 return ("cvt", dt, x)
-            return V(round_to(dt, np.asarray(x.a, dtype=np.float64)), ("val", dt))
+            a = np.asarray(x.a, dtype=np.float64)
+            r = round_to(dt, a)
+            if f == "cvtsat" and dt in ("f8e5", "f8e4nv"):
+                fmax = FORMATS[dt][2]
+                r = np.where(np.isnan(a), np.nan, np.where(np.abs(a) > fmax, np.copysign(fmax, a),
+                                                           np.where(np.isfinite(r), r, np.copysign(fmax, a))))
+            return V(r, ("val", dt))
         if f in self.defs:
             d = self.defs[f]
-            env2 = {}
-            for (an, at), ae in zip(d.args, e.args):
-                env2[an] = self.as_number(self.num(ae, env))
+            vals = [self.as_number(self.num(ae, env)) for ae in e.args]
+            if all(isinstance(v, V) and np.ndim(v.a) == 0 and np.ndim(v.ok) == 0 for v in vals) and \
+                    not isinstance(self.real_var, str) and not self.is_rec(d):
+                # a def of scalars reads only its arguments and the tensors: evaluated once per argument tuple, at depth 0
+                key = (f,) + tuple((float(v.a) if v.t == "real" else int(v.a), v.t if not isinstance(v.t, tuple) else v.t[1],
+                                    bool(v.ok)) for v in vals)
+                cache = self.__dict__.setdefault("_defcache", {})
+                if key not in cache:
+                    saved, self.depth = self.depth, 0
+                    try:
+                        env2 = {an: v for (an, at), v in zip(d.args, vals)}
+                        if d.type == "prop":
+                            cache[key] = V(self.prop(d.body, env2), "prop")
+                        else:
+                            r = self.num(d.body, env2)
+                            if d.type == "real" and isinstance(r, V) and r.t != "real":
+                                r = V(np.asarray(r.a, np.float64), "real", r.ok)
+                            cache[key] = r
+                    finally:
+                        self.depth = saved
+                return cache[key]
+            if self.is_rec(d) and any(np.ndim(v.a) > 0 for v in vals):
+                return self.call_rec(d, vals)
+            env2 = {an: v for (an, at), v in zip(d.args, vals)}
             if d.type == "prop":
                 return V(self.prop(d.body, env2), "prop")
-            return self.num(d.body, env2)
+            r = self.num(d.body, env2)
+            if d.type == "real" and isinstance(r, V) and r.t != "real":
+                r = V(np.asarray(r.a, np.float64), "real", r.ok)
+            return r
         raise SpecError(f"unknown function {f!r}", e.line)
+
+    def is_rec(self, d) -> bool:
+        from .ext import nodes
+        return any(isinstance(x, Call) and x.fn == d.name for x in nodes(d.body))
+
+    def call_rec(self, d, vals):
+        """A recursive def applied to arrays: evaluated once per distinct argument tuple (a def reads only its
+        arguments and the tensors)."""
+        shp = np.broadcast_shapes(*[np.shape(v.a) for v in vals])
+        flat = [np.broadcast_to(np.asarray(v.a), shp).reshape(-1) for v in vals]
+        cache, out, oks = {}, [], []
+        for k in range(flat[0].size if flat else 0):
+            key = tuple(int(f_[k]) if np.issubdtype(f_.dtype, np.integer) else float(f_[k]) for f_ in flat)
+            if key not in cache:
+                env2 = {an: V(key[i], v.t) for i, ((an, at), v) in enumerate(zip(d.args, vals))}
+                cache[key] = self.prop(d.body, env2) if d.type == "prop" else self.num(d.body, env2)
+            r = cache[key]
+            out.append(r)
+        if d.type == "prop":
+            return V(np.array([bool(np.all(r)) for r in out]).reshape(shp), "prop")
+        a = np.array([np.asarray(r.a).item() for r in out], dtype=np.float64 if d.type == "real" else object).reshape(shp)
+        ok = np.array([bool(np.all(r.ok)) for r in out]).reshape(shp)
+        return V(a if d.type == "real" else a.astype(np.int64), d.type, ok)
 
     def read(self, e: Read, env) -> V:
         t = self.tensors[e.tensor]
@@ -415,20 +591,29 @@ class Evaluator:
                 raw = self.raw[name][pos]
         if np.ndim(inb) and not np.all(inb):
             self.oob += int(np.size(inb) - np.count_nonzero(inb))
-        return V(vals, ("val", t.dtype), True, raw)
+        return V(vals, ("val", self.params.get(t.dtype, t.dtype)), True, raw)
 
     # ------------------------------------------------------------------ propositions
     def prop(self, e: Expr, env):
         """A bool array, or an `Interval` of the real variable."""
         if isinstance(e, Bin) and e.op in ("and", "or", "->", "<->"):
             a = self.prop(e.a, env)
-            if e.op == "->" and not isinstance(a, Interval):
+            if e.op == "->" and not isinstance(a, (Interval, Contain)):
                 self.note_branch(e.line, "premise", a)
                 b = self.prop(e.b, env)
                 if isinstance(b, Interval):
                     return Interval(np.where(a, b.lo, -np.inf), np.where(a, b.hi, np.inf))
+                if isinstance(b, Contain):
+                    return Contain(b.P, Interval(np.where(a, b.Q.lo, -np.inf), np.where(a, b.Q.hi, np.inf)))
                 return ~a | b
             b = self.prop(e.b, env)
+            if e.op == "->" and isinstance(a, Interval):      # `forall s: P(s) -> ...`
+                if isinstance(b, Contain):
+                    return Contain(Interval(np.maximum(a.lo, b.P.lo), np.minimum(a.hi, b.P.hi)), b.Q)
+                if isinstance(b, Interval):
+                    return Contain(a, b)
+                bb = np.asarray(b)
+                return Contain(a, Interval(np.where(bb, -np.inf, np.inf), np.where(bb, np.inf, -np.inf)))
             if isinstance(a, Interval) or isinstance(b, Interval):
                 if e.op != "and":
                     raise Unsupported(f"`{e.op}` of propositions about the real variable")
@@ -461,25 +646,75 @@ class Evaluator:
         a, b = iv(a), iv(b)
         return Interval(np.maximum(a.lo, b.lo), np.minimum(a.hi, b.hi))
 
-    def quant(self, kind, binders, body, env):
+    CHUNK_ELEMS = 1 << 24
+
+    def quant(self, kind, binders, body, env, window=None):
         b = binders[0]
+        if kind == "forall" and b.bound is not None and self.depth == 0 and self.real_var is None and window is None:
+            # the outermost `forall`: its values in chunks, sized so that no array has more than CHUNK_ELEMS elements
+            # (the first chunk is one value, which measures the arrays the body makes)
+            nmax = len(self.range_of(b, env)[0])
+            if nmax > 1:
+                self.peak = 0
+                out, pos, c = None, 0, 1
+                while pos < nmax:
+                    stop = min(nmax, pos + c)
+                    r = np.asarray(self.quant(kind, binders, body, env, (pos, stop)))
+                    out = r if out is None else out & r
+                    if pos == 0:
+                        c = max(1, self.CHUNK_ELEMS // max(self.peak, 1))
+                    pos = stop
+                return out
+        if b.bound is None and b.dtype.startswith("fn:"):
+            raise Unsupported("a function-valued quantifier (`exists C : nat -> real`)")
         if b.bound is None:
             if self.real_var is not None:
                 raise Unsupported("two real variables")
+            is_int = b.dtype == "int"
             self.real_var = b.var
             env2 = dict(env)
             env2[b.var] = Affine(np.float64(0.0), np.float64(1.0))
             try:
                 r = self.quant(kind, binders[1:], body, env2) if len(binders) > 1 else self.prop(body, env2)
+            except Unsupported:
+                if not is_int or kind != "exists":
+                    raise
+                r = None
             finally:
                 self.real_var = None
+            if r is None:                 # an integer witness, searched for (a test: found = true, else not tested)
+                out = None
+                for v in INT_SEARCH:
+                    env3 = dict(env)
+                    env3[b.var] = V(v, "int")
+                    q = np.asarray(self.quant(kind, binders[1:], body, env3) if len(binders) > 1
+                                   else self.prop(body, env3))
+                    out = q if out is None else out | q
+                    if np.all(out):
+                        return out
+                raise Unsupported(f"`exists {b.var} in int`: no witness among the integers in "
+                                  f"[{INT_SEARCH.start}, {INT_SEARCH.stop})")
+            if isinstance(r, Contain):
+                if kind != "forall":
+                    raise Unsupported("`exists` over premises and a conclusion about the real variable")
+                P, Q = r.P, r.Q
+                if is_int:
+                    plo, phi = np.ceil(P.lo), np.floor(P.hi)
+                else:
+                    plo, phi = P.lo, P.hi
+                tol = SLACK * np.maximum(np.maximum(np.abs(np.where(np.isfinite(P.lo), P.lo, 0.0)),
+                                                    np.abs(np.where(np.isfinite(P.hi), P.hi, 0.0))), 1.0)
+                return (plo > phi) | ((Q.lo <= plo + tol) & (phi <= Q.hi + tol))
             if not isinstance(r, Interval):
                 return r
+            if kind == "forall":      # every real number: the set is the whole line
+                return np.isneginf(r.lo) & np.isposinf(r.hi)
+            if is_int:
+                return np.ceil(r.lo) <= np.floor(r.hi)
             return r.lo <= r.hi + SLACK * np.maximum(np.abs(r.lo), np.abs(r.hi))
-        n = self.as_number(self.num(b.bound, env))
-        nmax = max(int(np.max(n.a)) if np.size(n.a) else 0, 0)
-        var = self.bind_axis(nmax)
-        valid = var < n.a
+        var, valid, _ = self.range_of(b, env)
+        if window is not None:
+            var, valid = var[window[0]:window[1]], np.asarray(valid)[window[0]:window[1]]
         env2 = dict(env)
         env2[b.var] = V(var, "nat")
         self.depth += 1
@@ -509,11 +744,27 @@ class Evaluator:
                     if bad.size and self.clause not in wit:
                         # the failing values of the variables bound so far, outermost first
                         wit[self.clause] = list(reversed(bad[0].tolist()))
+                        if window is not None:
+                            wit[self.clause][0] += window[0]
         finally:
             self.depth -= 1
         return out
 
+    def dtype_of(self, e: Expr):
+        """The dtype a `dtype` param or a dtype name stands for (None for other expressions)."""
+        if isinstance(e, Name):
+            p = next((p for p in self.spec.params if p.name == e.id), None)
+            if p is not None:
+                return self.params[e.id] if p.type == "dtype" else None
+            if e.id in DTYPES and e.id not in self.defs:
+                return e.id
+        return None
+
     def atom(self, e: Expr, env):
+        if isinstance(e, Bin) and e.op in ("==", "!=") and self.dtype_of(e.a) is not None and \
+                self.dtype_of(e.b) is not None:
+            r = np.asarray(self.dtype_of(e.a) == self.dtype_of(e.b))
+            return r if e.op == "==" else ~r
         if isinstance(e, Bin) and e.op in ("==", "!=", "<", "<=", ">", ">="):
             if isinstance(e.a, Inf) or isinstance(e.b, Inf):
                 x, inf = (e.a, e.b) if isinstance(e.b, Inf) else (e.b, e.a)
@@ -548,6 +799,14 @@ class Evaluator:
                 r = {"==": np.equal, "!=": np.not_equal, "<": np.less, "<=": np.less_equal,
                      ">": np.greater, ">=": np.greater_equal}[e.op](x, y)
             return np.asarray(ok & r) if ok is not True else np.asarray(r)
+        if isinstance(e, Call) and e.fn in ("flt", "fle", "feq", "fgt", "fge"):
+            x, y = self.elem_arg(e.args[0], env), self.elem_arg(e.args[1], env)
+            with np.errstate(all="ignore"):
+                return np.asarray({"flt": x < y, "fle": x <= y, "feq": x == y, "fgt": x > y, "fge": x >= y}[e.fn])
+        if isinstance(e, Call) and e.fn == "ffin":
+            return np.asarray(fmt_finite(e.args[0].id, self.as_number(self.num(e.args[1], env)).a))
+        if isinstance(e, Call) and e.fn.startswith("device."):
+            return np.asarray(self.call(e, env).a)
         if isinstance(e, Call):
             f = e.fn
             if f in ("finite", "isnan", "isinf"):
@@ -603,6 +862,15 @@ class Evaluator:
             op = "<=" if op == ">=" else "<"
         if op not in ("<=", "<"):
             raise Unsupported(f"`{op}` with the real variable")
+        if isinstance(b, Affine):               # `a <= B s + C`  is  `-B s - C <= -a`
+            if isinstance(a, Affine):
+                return self.affine_atom(op, Affine(a.c0 - b.c0, a.c1 - b.c1,
+                                                   a.ok & b.ok if not (a.ok is True and b.ok is True) else True),
+                                        V(np.float64(0.0), "real"))
+            if not isinstance(a, tuple):
+                av = self.as_number(a)
+                return self.affine_atom(op, Affine(-b.c0, -b.c1, b.ok),
+                                        V(-np.asarray(av.a, np.float64), "real", av.ok))
         if isinstance(b, (Affine, tuple)):
             raise Unsupported("the real variable on the right of a comparison")
         bv = self.as_number(b)
@@ -672,6 +940,107 @@ def preimage(fmt: str, c: np.ndarray, aff) -> "Interval":
     return Interval(lo, hi)
 
 
+FMT_BITS = {"e2m1": (2, 1, 1, "finite"), "e4m3": (4, 3, 7, "nanonly"), "f8e4nv": (4, 3, 7, "nanonly"),
+            "e5m2": (5, 2, 15, "ieee"), "f8e5": (5, 2, 15, "ieee"), "f16": (5, 10, 15, "ieee"),
+            "bf16": (8, 7, 127, "ieee"), "f32": (8, 23, 127, "ieee"), "f64": (11, 52, 1023, "ieee")}
+
+
+def fmt_decode(fmt, n):
+    """`Format.<fmt>.toRat n`: the value of bit pattern `n` (`Format.toRat`: a subnormal `F 2^(emin-m)`, a normal
+    `(2^m + F) 2^(E - bias - m)`; an infinity is `2^(bias+1)`, a NaN meaningless: here its exponent field's value)."""
+    e, m, bias, _ = FMT_BITS[fmt]
+    n = np.asarray(n, dtype=np.int64)
+    sign = (n >> (e + m)) & 1
+    mag = n & ((1 << (e + m)) - 1)
+    E, F = mag >> m, mag & ((1 << m) - 1)
+    sub = F.astype(np.float64) * 2.0 ** (1 - bias - m)
+    nor = (2.0 ** m + F) * np.exp2((E - bias - m).astype(np.float64))
+    v = np.where(E == 0, sub, nor)
+    return np.where(sign == 1, -v, v)
+
+
+def fmt_finite(fmt, n):
+    e, m, bias, kind = FMT_BITS[fmt]
+    n = np.asarray(n, dtype=np.int64)
+    mag = n & ((1 << (e + m)) - 1)
+    E, F = mag >> m, mag & ((1 << m) - 1)
+    if kind == "ieee":
+        return E != (1 << e) - 1
+    if kind == "nanonly":
+        return ~((E == (1 << e) - 1) & (F == (1 << m) - 1))
+    return np.ones(n.shape, bool)
+
+
+def float_bits(fmt, a):
+    """The bit pattern of float64 values that are values of `fmt`."""
+    a = np.asarray(a, np.float64)
+    if fmt == "f64":
+        return a.view(np.int64)
+    if fmt == "f32":
+        return a.astype(np.float32).view(np.int32).astype(np.int64) & 0xFFFFFFFF
+    if fmt == "f16":
+        return a.astype(np.float16).view(np.int16).astype(np.int64) & 0xFFFF
+    if fmt == "bf16":
+        return (a.astype(np.float32).view(np.int32).astype(np.int64) >> 16) & 0xFFFF
+    raise Unsupported(f"`bits` of a {fmt} element that was computed here (only elements read from memory)")
+
+
+def philox_f32(seed, j):
+    """`randF32 seed j`: Philox 4x32-10, first word, made non-negative, `float32` of it times `Philox.scale32`."""
+    seed = int(seed)
+    k0 = np.uint64(seed % 2 ** 32)
+    k1 = np.uint64((seed % 2 ** 64) // 2 ** 32)
+    M = np.uint64(0xFFFFFFFF)
+    j = np.asarray(j, dtype=np.int64)
+    c0 = (j.astype(np.uint64)) & M
+    c1 = np.zeros_like(c0)
+    c2 = np.zeros_like(c0)
+    c3 = np.zeros_like(c0)
+    RA, RB = np.uint64(0xD2511F53), np.uint64(0xCD9E8D57)
+    KA, KB = np.uint64(0x9E3779B9), np.uint64(0xBB67AE85)
+    sh = np.uint64(32)
+    for _ in range(10):
+        n0 = (((RB * c2) >> sh) ^ c1 ^ k0) & M
+        n1 = (RB * c2) & M
+        n2 = (((RA * c0) >> sh) ^ c3 ^ k1) & M
+        n3 = (RA * c0) & M
+        c0, c1, c2, c3 = n0, n1, n2, n3
+        k0 = (k0 + KA) & M
+        k1 = (k1 + KB) & M
+    r = c0.astype(np.int64)
+    r = np.where(r < 2 ** 31, r, 2 ** 32 - 1 - r)
+    scale = np.float32(4.6566127342e-10)
+    return (r.astype(np.float32) * scale).astype(np.float64)
+
+
+DEVICE_EVAL = {
+    "relDot16": lambda K: (K + 2) * 2.0 ** -22, "absDot16": lambda K: (K + 2) * 2.0 ** -126,
+    "stepRel": lambda K: (K + 2) * 2.0 ** -22 + 3 * 2.0 ** -24 * (1 + (K + 2) * 2.0 ** -22),
+    "stepAbs": lambda K: (K + 2) * 2.0 ** -126 * (1 + 3 * 2.0 ** -24) + 4 * 2.0 ** -150,
+}
+DEVICE_CONST_EVAL = {"rhoChunk8": 2.0 ** -7, "sigmaChunk8": 2.0 ** -12, "alphaChunk8": 2.0 ** -126, "kappaChunk8": 2.0,
+                     "rhoLossChunk8": 2.0 ** -12}
+
+
+def rpow(x, y):
+    """Lean's `Real.rpow x y`: `0 ^ 0 = 1`, `0 ^ y = 0`, `exp (log x * y)` for `x > 0`, and
+    `exp (log |x| * y) * cos (y * pi)` for `x < 0`."""
+    x, y = np.broadcast_arrays(np.asarray(x, np.float64), np.asarray(y, np.float64))
+    with np.errstate(all="ignore"):
+        pos = np.exp(np.log(np.abs(np.where(x == 0, 1.0, x))) * y)
+        return np.where(x == 0, np.where(y == 0, 1.0, 0.0), np.where(x > 0, pos, pos * np.cos(y * np.pi)))
+
+
+def clog2(n: int) -> int:
+    """`Nat.clog 2 n`: the least `k` with `n <= 2^k` (`0` for `n <= 1`)."""
+    return (n - 1).bit_length() if n > 1 else 0
+
+
+def flog2(n: int) -> int:
+    """`Nat.log 2 n`: the greatest `k` with `2^k <= n` (`0` for `n = 0`)."""
+    return n.bit_length() - 1 if n >= 1 else 0
+
+
 def join(a, b):
     order = {"nat": 0, "int": 1, "real": 2}
     return a if order.get(a, 0) >= order.get(b, 0) else b
@@ -682,12 +1051,13 @@ def int_op(f, x, y):
     object arrays."""
     if np.ndim(x) == 0 and np.ndim(y) == 0:
         return f(int(x), int(y))
-    def big(v):
+    def mag(v):
         if np.ndim(v) == 0:
-            return abs(int(v)) >= 2 ** 31
+            return abs(int(v))
         a = np.asarray(v)
-        return a.dtype == object or (a.size and int(np.max(np.abs(a))) >= 2 ** 31)
-    if big(x) or big(y):
+        return None if a.dtype == object else (int(np.max(np.abs(a))) if a.size else 0)
+    mx, my = mag(x), mag(y)
+    if mx is None or my is None or not (mx * my < 2 ** 62 and mx + my < 2 ** 62):
         xo = np.asarray(x, dtype=object) if np.ndim(x) else int(x)
         yo = np.asarray(y, dtype=object) if np.ndim(y) else int(y)
         return f(xo, yo)
@@ -709,6 +1079,8 @@ def const_eval(e: Expr, env: dict):
     if isinstance(e, Name):
         if e.id in ("true", "false") and e.id not in env:
             return int(e.id == "true")
+        if e.id in DTYPES and e.id not in env:
+            return e.id
         if e.id not in env:
             raise SpecError(f"no value for {e.id!r}", e.line)
         return env[e.id]
@@ -730,6 +1102,16 @@ def const_eval(e: Expr, env: dict):
             return Fraction(a) / Fraction(b) if b else 0
         if e.op == "^":
             return a ** b if b >= 0 else Fraction(a) ** b
+        cmp = {"==": lambda: a == b, "!=": lambda: a != b, "<": lambda: a < b, "<=": lambda: a <= b,
+               ">": lambda: a > b, ">=": lambda: a >= b, "and": lambda: bool(a) and bool(b),
+               "or": lambda: bool(a) or bool(b), "->": lambda: (not a) or bool(b),
+               "<->": lambda: bool(a) == bool(b)}
+        if e.op in cmp:
+            return int(cmp[e.op]())
+    if isinstance(e, Un) and e.op == "not":
+        return int(not const_eval(e.a, env))
+    if isinstance(e, If):
+        return const_eval(e.then if const_eval(e.cond, env) else e.other, env)
     if isinstance(e, Call):
         args = [const_eval(a, env) for a in e.args]
         if e.fn == "cdiv":
@@ -739,6 +1121,29 @@ def const_eval(e: Expr, env: dict):
         if e.fn in ("int32", "int64", "nat"):
             return max(args[0], 0) if e.fn == "nat" else args[0]
     raise SpecError("not a constant expression", getattr(e, "line", None))
+
+
+def instance_params(spec, ins) -> dict:
+    """An instance's parameters as values: numbers (exact), `1`/`0` for a bool, the dtype's name for a `dtype`
+    param (it must be one of its choices), the nearest `float` for a `double`."""
+    missing = [p.name for p in spec.params if p.name not in ins.values]
+    if missing:
+        raise SpecError(f"instance {ins.name} gives no value to {missing}", ins.line)
+    unknown = [k for k in ins.values if all(p.name != k for p in spec.params)]
+    if unknown:
+        raise SpecError(f"instance {ins.name} gives a value to {unknown}, which are not params", ins.line)
+    env = {}
+    for p in spec.params:
+        e = ins.values[p.name]
+        if p.type == "dtype":
+            if not (isinstance(e, Name) and e.id in p.choices):
+                raise SpecError(f"instance {ins.name}: {p.name} is one of {', '.join(p.choices)}", ins.line)
+            env[p.name] = e.id
+        elif p.type == "double":
+            env[p.name] = float(const_eval(e, {}))
+        else:
+            env[p.name] = const_eval(e, {})
+    return env
 
 
 def lets_env(spec, params: dict) -> dict:

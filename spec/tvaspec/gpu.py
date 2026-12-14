@@ -24,15 +24,33 @@ import time
 
 import numpy as np
 
-from .evalnp import Evaluator, Unsupported, const_eval, lets_env
+from .evalnp import Evaluator, Unsupported, const_eval, instance_params, lets_env
 from .lean import default_strides
-from .syntax import FLOAT_DTYPES, Call, If, Name, Spec, SpecError
+from .syntax import DTYPES, FLOAT_DTYPES, Call, If, Name, Num, Spec, SpecError, Quant, Bin, Un
 
 GUARD = 64
 TORCH_DTYPE = {"f32": "float32", "f16": "float16", "bf16": "bfloat16", "f64": "float64",
                "i8": "int8", "i16": "int16", "i32": "int32", "i64": "int64", "u8": "uint8",
                "i1": "bool", "f8e5": "float8_e5m2", "f8e4nv": "float8_e4m3fn"}
 INT_VIEW = {1: "uint8", 2: "int16", 4: "int32", 8: "int64"}
+TL_DTYPE = {"i1": "int1", "i8": "int8", "i16": "int16", "i32": "int32", "i64": "int64", "u8": "uint8",
+            "u16": "uint16", "u32": "uint32", "u64": "uint64", "f16": "float16", "bf16": "bfloat16",
+            "f32": "float32", "f64": "float64", "f8e5": "float8e5", "f8e4nv": "float8e4nv"}
+
+
+def uses_base(e) -> bool:
+    """Whether an expression mentions `base(t)` (known only once the storages exist)."""
+    if isinstance(e, Call):
+        return e.fn == "base" or any(uses_base(a) for a in e.args)
+    if isinstance(e, Bin):
+        return uses_base(e.a) or uses_base(e.b)
+    if isinstance(e, Un):
+        return uses_base(e.a)
+    if isinstance(e, If):
+        return uses_base(e.cond) or uses_base(e.then) or uses_base(e.other)
+    if isinstance(e, Quant):
+        return uses_base(e.body) or any(b.bound is not None and uses_base(b.bound) for b in e.binders)
+    return False
 
 
 def load_kernel(spec: Spec, here: str):
@@ -88,17 +106,14 @@ def run_tests(spec: Spec, here: str, only, seed: int, trials: int) -> int:
 
 
 def run_one(spec, kernel, ins, rng, torch) -> bool:
-    params = {k: const_eval(v, {}) for k, v in ins.values.items()}
-    missing = [p.name for p in spec.params if p.name not in params]
-    if missing:
-        raise SpecError(f"instance {ins.name} gives no value to {missing}", ins.line)
+    params = instance_params(spec, ins)
     env = lets_env(spec, params)
     print(f"== instance {ins.name}: " + ", ".join(f"{k}={v}" for k, v in params.items()))
     ev = Evaluator(spec, env)
     # 1. the conditions
     bad = []
     for c in spec.clauses:
-        if c.kind == "require":
+        if c.kind == "require" and not uses_base(c.body):
             if not bool(np.all(ev.prop(c.body, {}))):
                 bad.append(c.name)
     if bad:
@@ -112,7 +127,7 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         shape = [const_eval(s, env) for s in t.shape]
         strides[t.name] = st
         n = 0 if any(d == 0 for d in shape) else sum((d - 1) * s for d, s in zip(shape, st)) + 1
-        tdt = getattr(torch, TORCH_DTYPE[t.dtype])
+        tdt = getattr(torch, TORCH_DTYPE[env.get(t.dtype, t.dtype)])
         buf = torch.empty(n + 2 * GUARD, dtype=tdt, device=dev)
         fill_sentinel(buf, torch)
         idx = view_index(shape, st)
@@ -132,8 +147,13 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         if t.role in ("inout", "out"):
             values[f"{t.name}_init"] = values[t.name]
             raw[f"{t.name}_init"] = raw[t.name]
-    ev = Evaluator(spec, env, values, strides, raw)
+    bases = {t.name: store[t.name].data_ptr() + GUARD * store[t.name].element_size() for t in spec.tensors}
+    ev = Evaluator(spec, env, values, strides, raw, bases)
     bad = []
+    for c in spec.clauses:
+        if c.kind == "require" and uses_base(c.body) and not bool(np.all(ev.prop(c.body, {}))):
+            print(f"   not covered: the instance fails require {c.name} (a storage's address)")
+            return False
     for c in spec.clauses:
         if c.kind == "assume":
             if not bool(np.all(ev.prop(c.body, {}))):
@@ -143,6 +163,29 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         return False
     # 3. launch
     args, kwargs = [], {}
+    def py_scalar(a):
+        """A scalar launch argument as Python passes it: a float for a float or `double` param, a `tl` dtype
+        for a `dtype` param."""
+        if isinstance(a, Name) and a.id in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[a.id]
+        v = const_eval(a, env)
+        if isinstance(a, Num) and a.is_float:
+            return float(v)
+        p = next((p for p in spec.params if isinstance(a, Name) and p.name == a.id), None)
+        if p is not None and p.type == "dtype":
+            import triton.language as tl
+            return getattr(tl, TL_DTYPE[v])
+        return float(v) if p is not None and (p.type in FLOAT_DTYPES or p.type == "double") else v
+
+    def make_desc(a):
+        """`tdesc(t, block=[...])`: the host's `TensorDescriptor` of tensor `t`'s view."""
+        from triton.tools.tensor_descriptor import TensorDescriptor
+        t = a.args[0].id
+        shape = [int(const_eval(x, env)) for x in ev.tensors[t].shape]
+        view = torch.as_strided(store[t][GUARD:], shape, strides[t])
+        return TensorDescriptor(view, shape, list(strides[t]), [int(const_eval(x, env)) for x in a.args[1].args],
+                                a.args[2].id)
+
     def py_value(a):
         if isinstance(a, If):
             return py_value(a.then if const_eval(a.cond, env) else a.other)
@@ -154,9 +197,9 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             return store[a.id][GUARD:]
         if isinstance(a, Call) and a.fn in ("int32", "int64"):
             return int(const_eval(a.args[0], env))
-        v = const_eval(a, env)
-        p = next((p for p in spec.params if isinstance(a, Name) and p.name == a.id), None)
-        return float(v) if p is not None and p.type in FLOAT_DTYPES else v
+        if isinstance(a, Call) and a.fn == "tdesc":
+            return make_desc(a)
+        return py_scalar(a)
     if spec.launch.py_args is not None:
         for key, (kind, v) in spec.launch.py_args:
             val = v if kind == "str" else {"None": None, "True": True, "False": False}[v] \
@@ -173,10 +216,10 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             args.append(store[a.id][GUARD:])
         elif isinstance(a, Call) and a.fn in ("int32", "int64"):
             args.append(int(const_eval(a.args[0], env)))
+        elif isinstance(a, Call) and a.fn == "tdesc":
+            args.append(make_desc(a))
         else:
-            v = const_eval(a, env)
-            p = next((p for p in spec.params if isinstance(a, Name) and p.name == a.id), None)
-            args.append(float(v) if p is not None and p.type in FLOAT_DTYPES else v)
+            args.append(py_scalar(a))
     grid = tuple(int(const_eval(g, env)) for g in spec.launch.grid)
     opts = {k: v if isinstance(v, str) else int(const_eval(v, env))
             for k, v in spec.launch.options.items()}
@@ -193,7 +236,7 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         if t.role != "in":
             values[f"{t.name}_init"] = Store(init[t.name][GUARD:])
             raw[f"{t.name}_init"] = Store(init[t.name][GUARD:], raw=True)
-    ev = Evaluator(spec, env, values, strides, raw)
+    ev = Evaluator(spec, env, values, strides, raw, bases)
     all_ok = True
     for c in spec.clauses:
         if c.kind != "ensure":
@@ -240,6 +283,9 @@ def written_elements(spec, ev, env, views, strides) -> dict:
     out = {}
     for t in spec.tensors:
         if t.role in ("in", "extra"):
+            continue
+        if t.when is not None and not const_eval(t.when, env):
+            out[t.name] = np.zeros(0, np.int64)          # not passed: nothing is written
             continue
         wr = [w for w in spec.writes if w.tensor == t.name]
         if not wr:
@@ -318,8 +364,9 @@ def gen_values(spec, t, shape, env, rng, made=None):
         if v.shape != tuple(shape):
             v = np.broadcast_to(v, tuple(shape))
         return v
-    if t.dtype in FLOAT_DTYPES:
+    dt = env.get(t.dtype, t.dtype)          # a dtype parameter's value in this instance
+    if dt in FLOAT_DTYPES:
         return rng.standard_normal(tuple(shape)).astype(np.float32)
-    if t.dtype == "i1":
+    if dt == "i1":
         return rng.integers(0, 2, tuple(shape)).astype(bool)
     return rng.integers(0, 16, tuple(shape)).astype(np.int64)

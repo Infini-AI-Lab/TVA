@@ -3,15 +3,28 @@ spec constructs
    `Iff.rfl`, the Lean the README's tables give it."
 title "the meaning of each construct"
 namespace Spec.Constructs
-model "Model.lean"
+source "source/noop.py" kernel "noop_kernel"
 
 param n : int32
 param flag : bool
+param eps : double      "a Python float"
+param T : pyint         "a Python int"
+param S : sint32        "a signed int32 argument"
+param W : sint64        "a signed int64 argument"
+param idx_t : dtype {i32, i64}
 tensor x : f32[n] in
 tensor y : f32[n] out
 tensor m : i1[n] in
+tensor idx : idx_t[n] in
+tensor io : f32[n] inout       "an accumulator: read and written"
+tensor o2 : f32[n] out when flag             "an optional output"
+tensor s2 : f32[n] in when n > 4 and not flag  "an input passed when a condition on the params holds"
 
-launch noop_kernel(x, y, n) grid (1) blocks [[1]]
+launch noop_kernel(x, y, n, eps, T, idx, S, W) grid (1) blocks [[1]]
+translate style if_value = "do", other_conv = "fold"
+
+require x_aligned : base(x) % 16 == 0   "an address predicate"
+require y_set : base(y) != 0
 
 def sub_nat(a : nat, b : nat) : int := a - b
 def div_real(a : nat, b : nat) : real := a / b
@@ -46,4 +59,64 @@ def bool_num(i : nat) : int := m[i] + 1
 def flag_or(i : nat) : prop := flag or i < 3
 def uses_real_of(i : nat) : prop := real_of(i) <= 1
 
+assume io_small : forall i < n: |init(io[i])| <= 1  "an assume about an inout tensor's initial values"
 ensure trivial : forall i < n: float_eq(i) or not float_eq(i)
+
+# the host double: its value, and the value of the float32 Triton passes
+let eps_real := eps
+let eps_f32 := f32(eps)
+def eps_le() : prop := f32(eps) <= 1
+# a tensor whose dtype is a parameter
+let idx_is64 := idx_t == i64
+def idx_int(i : nat) : int := idx[i]
+def idx_lt(i : nat) : prop := idx[i] < 3
+def idx_same(i : nat) : prop := identical(idx[i], idx[i + 1])
+# the value-width integers
+let t_plus := T + 1
+# math
+def exp2_(a : real) : real := exp2(a)
+def log2_(a : real) : real := log2(a)
+def tanh_(a : real) : real := tanh(a)
+def pow_(a : real, b : real) : real := pow(a, b)
+def clog_(a : nat) : nat := clog2(a)
+def flog_(a : nat) : nat := flog2(a)
+def sum_range(a : nat, b : nat) : nat := sum(k in a..b: k)
+def prod_lt(m : nat) : nat := prod(k < m: k + 1)
+def prod_range(a : nat, b : nat) : nat := prod(k in a..b: k)
+def max_in(a : nat, b : nat) : real := max(k in a..b: k)
+def min_in(a : nat, b : nat) : real := min(k in a..b: k)
+def all_in(a : nat, b : nat) : prop := forall k in a..b: k < 5
+def some_in(a : nat, b : nat) : prop := exists k in a..b: k >= 5
+def all_real(a : real) : prop := forall s in real: s - s <= a
+def some_int(a : int) : prop := exists v in int: v + 1 == a
+# an address
+let x_base := base(x)
+# batch 2: recursion, device facts, element comparisons, filters, function-valued existentials, real/int quantifiers
+def rec_sum(k : nat) : real := if k == 0 then 0 else rec_sum(k - 1) + 1 / 2
+def rec_x(k : nat, i : nat) : real := if k == 0 then x[i] else rec_x(k - 1, i) + 1
+def dev_rel(k : nat) : real := device.relDot16(k) + device.absDot16(k)
+def dev_step(k : nat) : real := device.stepRel(k) + device.stepAbs(k)
+let dev_c := device.rhoChunk8 + device.sigmaChunk8 + device.alphaChunk8 + device.kappaChunk8 + device.rhoLossChunk8
+def dev_u() : real := device.u(f16) + device.eta(bf16)
+def dev_dom(b : nat, q : real) : prop := device.e8m0Dom(b) and device.scaledDomBF16(q)
+def zpow(e : int) : real := 2^e
+def bits_f(i : nat) : nat := bits(x[i])
+def fval4(n : nat) : real := fval(e2m1, n)
+def ffin8(n : nat) : prop := ffin(e4m3, n)
+def ord_lt(i : nat) : prop := flt(x[i], y[i])
+def ord_le(i : nat) : prop := fle(x[i], y[i])
+def ord_gt(i : nat) : prop := fgt(x[i], y[i])
+def ord_eq(i : nat) : prop := feq(x[i], y[i])
+def ord_inf(i : nat) : prop := fle(-inf, x[i]) and fgt(inf, x[i])
+def sat_big() : prop := cvtsat(f8e4nv, lit(f32, 1000)) == lit(f8e4nv, 448)
+def cvt_big() : prop := isnan(cvt(f8e4nv, lit(f32, 1000)))
+def filt_sum(m : nat) : nat := sum(k < m where k % 2 == 0: k)
+def filt_max(m : nat) : real := max(k < m where k % 2 == 0: k)
+def filt_in(a : nat, b : nat) : nat := sum(k in a..b where k > 2: k)
+def rand_u(s : int, j : nat) : real := rand(s, j)
+def fnc(C : nat -> real, j : nat) : real := C(j) + 1
+def fn_ex() : prop := exists C : nat -> real: fnc(C, 0) == 1
+def real_cont(h : real) : prop := forall X in real: X <= h -> (forall k < 3: k <= X) -> 2 <= X
+def real_cont2(h : real) : prop := forall X in real: X <= h -> (forall k < 3: k <= X) -> 3 <= X
+def int_ex(a : int) : prop := exists v in int: 2 * v == a
+def dbl_ok() : prop := eps <= 1

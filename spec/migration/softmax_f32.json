@@ -1,0 +1,38 @@
+{
+ "claim": "softmax_f32",
+ "differences": [
+  {
+   "what": "Output rows do not overlap: old `out_rows : n_rows <= 1 or n_cols <= output_row_stride`; generated `y_inj`: distinct elements of the y view are distinct storage elements (for n_rows >= 2 this is n_cols <= output_row_stride; for n_rows <= 1 it is trivial)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "block size: old `block_pow2` (BLOCK_SIZE = 2^e) + `block_le`; generated `blocks` (every block shape power of two per dimension, at most 2^20 elements) + the kept `block_le` (<= 2^14)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Added auto conditions n_rows < 2^31 and n_cols < 2^31 (n_cols <= 2^17 and n_rows + num_programs <= 2^31 were already conditions)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Disjointness y/x and fits are per element of the views (same sets as the old inSet/outSet); strides < 2^31 as before",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: values are global functions x, y : Nat -> Nat -> F32 pinned by reads of init / fin at every element of the views (old: a per-row xs plus an existential read of every y element of the row, also for rows that are not RowOk); the reads of all y elements now hold for every row, as before",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Ensures adds finiteness side conditions (softmax_ok, gap_ok: each element used as a number is finite or -inf) inside the per-element conclusion; they follow from row_ok, so they add nothing under the row_ok premise",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "tolerances are real constants (2^-17, 2^-22, 2^-133 in R) instead of rational constants cast to R",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "instances: the 98 benchmark launches 4096 x N (setup_bench_4096xN), each with its BLOCK_SIZE, num_stages = 4 and num_programs, are proved covered; the old general lemma `mk_ok` (every contiguous R x C launch is covered) is not part of the claim and is not restated. The covered launches of the claim are unchanged",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "The spec is the pilot spec/examples/softmax_f32 under namespace Claims.Softmax, plus the 98 setups. The old mk_ok lemma (a covered contiguous launch for every R, C, e, num_stages, num_programs) is a theorem about covered launches, not part of the claim's meaning; instance statements only prove the named setups covered. The old claim's covered launches are unchanged."
+}

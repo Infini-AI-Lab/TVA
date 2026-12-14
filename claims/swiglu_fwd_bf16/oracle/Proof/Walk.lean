@@ -30,6 +30,17 @@ theorem safe_arg_l {α : Type} {E : Env} {R W : Set Int} {Qp : α → Mem → Pr
   show (IntV.cast (IntV.ofNat n : I32) : I64).toInt = n
   rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat hn]
 
+/-- A promoted `int32` argument `IntV.ofInt n` (`tl.convert .i32 .i64` of the scalar): its value. -/
+theorem safe_arg_i {α : Type} {E : Env} {R W : Set Int} {Qp : α → Mem → Prop} {m : Mem} {n : Int}
+    (hn : -(2 ^ 31 : Int) ≤ n ∧ n < 2 ^ 31) {k : Tensor [] I64 → Prog α}
+    (hk : ∀ t : Tensor [] I64, t.item.toInt = n → Safe E R W Qp m (k t)) :
+    Safe E R W Qp m (tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt n : I32)) >>= k) := by
+  rw [safe_convert_iff (y := Tensor.scalar (IntV.cast (IntV.ofInt n : I32) : I64))
+    (fun _ _ => ConvRel.iff_cast_i32_i64)]
+  refine hk _ ?_
+  show (IntV.cast (IntV.ofInt n : I32) : I64).toInt = n
+  rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofInt hn]
+
 /-- The block `offs = i_n·B + o_a` has, in lane `i`, the flat element `p·B + i`. -/
 theorem lane_offs {B p : Nat} {i_n : I64} {o_a : Tensor [B] I64}
     (hi_n : i_n.toInt = (p : Int))
@@ -61,19 +72,19 @@ theorem lane_ptr {dt : DType} {B D : Nat} (b : Buf dt) {row col : Tensor [B] I64
 
 /-- The bounds of program `p`'s block: `p·B + B ≤ 2^51`. -/
 theorem p_bound {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) : p * d.B + d.B ≤ 2 ^ 51 := by
-  have hg : G d < 2 ^ 31 := hd.grid_lt
+  have hg : G d < 2 ^ 31 := hd.grid_x
   have h31 : p + 1 ≤ 2 ^ 31 := by omega
   calc p * d.B + d.B = (p + 1) * d.B := by ring
-    _ ≤ 2 ^ 31 * 2 ^ 20 := Nat.mul_le_mul h31 hd.b_le
+    _ ≤ 2 ^ 31 * 2 ^ 20 := Nat.mul_le_mul h31 (b_le hd)
     _ = 2 ^ 51 := by norm_num
 
 /-- `T = N·D < 2^51`. -/
 theorem t_lt {d : Inst} (hd : d.ok) : d.N * d.D < 2 ^ 51 := by
   have hB := b_pos hd
-  have hg := hd.grid_lt
+  have hg := hd.grid_x
   rw [Nat.div_lt_iff_lt_mul hB] at hg
   have h2 : 2 ^ 31 * d.B ≤ 2 ^ 51 := by
-    calc 2 ^ 31 * d.B ≤ 2 ^ 31 * 2 ^ 20 := Nat.mul_le_mul_left _ hd.b_le
+    calc 2 ^ 31 * d.B ≤ 2 ^ 31 * 2 ^ 20 := Nat.mul_le_mul_left _ (b_le hd)
       _ = 2 ^ 51 := by norm_num
   omega
 
@@ -93,15 +104,15 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   have hpB := p_bound hd hp
   have hT := t_lt hd
   have hD := hd.d_pos
-  obtain ⟨hvx, hvy, hvz, hin⟩ := hpre
+  obtain ⟨hvx, hvy, hvz, xP, yP, hrx, hry, hAs⟩ := hpre
   have hxl := len_le hvx
   have hyl := len_le hvy
-  have hG : G d < 2 ^ 31 := hd.grid_lt
+  have hG : G d < 2 ^ 31 := hd.grid_x
   have hpid : (tl.program_id c 0).toInt = (p : Int) := by
     rw [tl.program_id, hc]; exact IntV.I32.toInt_ofNat (by omega)
   have hDl := hd.d_lt
-  simp only [model, Translated.Claims.SwigluFwd.swiglu_fwd_kernel, argOf]
-  split_ifs <;> simp only [Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_32_32_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_32_32_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_32_64_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_32_64_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_64_32_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_64_32_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_64_64_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_32_64_64_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_32_32_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_32_32_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_32_64_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_32_64_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_64_32_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_64_32_64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_64_64_32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_64_64_64_64]
+  simp only [model, Translated.Claims.SwigluFwd.swiglu_fwd_kernel]
+  split_ifs <;> simp only [Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i32_i32_i32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i32_i32_i64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i32_i64_i32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i32_i64_i64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i64_i32_i32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i64_i32_i64, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i64_i64_i32, Translated.Claims.SwigluFwd.gen_swiglu_fwd_kernel_i64_i64_i64]
   all_goals
       rw [safe_convert_iff (y := Tensor.scalar (IntV.cast (tl.program_id c 0) : I64))
         (fun _ _ => ConvRel.iff_cast_i32_i64)]
@@ -116,13 +127,13 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
         have h1 : (((tl.arange 0 d.B).map (fun v => (IntV.cast v : I64))).get (i, ())) =
             IntV.cast ((tl.arange 0 d.B).get1 i) := rfl
         rw [h1, IntV.toInt_cast _ (by norm_num)]
-        exact IntV.I32.toInt_tl_arange (n := d.B) (by have := hd.b_le; omega) i
+        exact IntV.I32.toInt_tl_arange (n := d.B) (by have := b_le hd; omega) i
       have hoffs := lane_offs hi_n hoa hpB
       first
-      | (refine safe_arg_l (n := d.T) (by assumption) fun t hT64 => ?_
+      | (refine safe_arg_i (n := d.T) (by assumption) fun t hT64 => ?_
          generalize Tensor.item t = T64 at hT64 ⊢)
-      | (have hT64 : (IntV.ofNat d.T : I64).toInt = d.T := IntV.I64.toInt_ofNat (by unfold Inst.T; omega)
-         generalize (IntV.ofNat d.T : I64) = T64 at hT64 ⊢)
+      | (have hT64 : (IntV.ofInt d.T : I64).toInt = d.T := IntV.I64.toInt_ofInt hd.T_pyint
+         generalize (IntV.ofInt d.T : I64) = T64 at hT64 ⊢)
       -- `row`, `col`
       have hx : ∀ i : Fin d.B, (((bc ((Tensor.scalar (IntV.cast (tl.program_id c 0) : I64)).item *
           (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + (tl.arange 0 d.B).map (fun v => (IntV.cast v : I64))).get1 i).toInt =
@@ -138,8 +149,8 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
           (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + (tl.arange 0 d.B).map (fun v => (IntV.cast v : I64)))
           (bc T64 : Tensor [d.B] I64)).get i = en d p i := by
         intro i
-        rw [Tensor.get_lt, show ((bc T64 : Tensor [d.B] I64).get i) = T64 from rfl, IntV.lt_eq, hoffs i, hT64, en]
-        unfold Inst.T
+        rw [Tensor.get_lt, show ((bc T64 : Tensor [d.B] I64).get i) = T64 from rfl, IntV.lt_eq, hoffs i, hT64, en,
+          hd.t_eq]
         simp only [decide_eq_decide]
         norm_cast
       -- lane facts of an enabled lane
@@ -164,22 +175,24 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
           omega
       -- line 99: `x`
       first
-      | (refine safe_arg_l (n := d.sx) (by assumption) fun t hsx => ?_
+      | (refine safe_arg_i (n := d.sx_arg) (by assumption) fun t hsx => ?_
          generalize Tensor.item t = sx at hsx ⊢)
-      | (have hsx : (IntV.ofNat d.sx : I64).toInt = d.sx := IntV.I64.toInt_ofNat hd.sx_lt
-         generalize (IntV.ofNat d.sx : I64) = sx at hsx ⊢)
-      obtain ⟨hpx, hlx⟩ := hptrIn d.x d.sx sx hsx hd.x_len hxl
+      | (have hsx : (IntV.ofInt d.sx_arg : I64).toInt = d.sx_arg := IntV.I64.toInt_ofInt hd.sx_arg_pyint
+         generalize (IntV.ofInt d.sx_arg : I64) = sx at hsx ⊢)
+      obtain ⟨hpx, hlx⟩ := hptrIn d.x (sxN d) sx (by rw [hsx]; exact hd.sx_eq) (fun r hr => x_rows hd hr) hxl
+      refine safe_convert (fun l => ⟨_, ConvRel.f32_bf16_iff.mpr (FloatV.NaNEq.refl _)⟩) fun _ _ => ?_
       refine safe_load_buf d.x (Buf.addrs_of_get d.x hmask hpx) hlx hvx Set.subset_union_left
         fun b_x16 hx16 _ => ?_
       refine safe_cvt (g := .binary32) (rnd := .rn)
         ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩ fun b_x hbx => ?_
       -- line 100: `y`
       first
-      | (refine safe_arg_l (n := d.sy) (by assumption) fun t hsy => ?_
+      | (refine safe_arg_i (n := d.sy_arg) (by assumption) fun t hsy => ?_
          generalize Tensor.item t = sy at hsy ⊢)
-      | (have hsy : (IntV.ofNat d.sy : I64).toInt = d.sy := IntV.I64.toInt_ofNat hd.sy_lt
-         generalize (IntV.ofNat d.sy : I64) = sy at hsy ⊢)
-      obtain ⟨hpy, hly⟩ := hptrIn d.y d.sy sy hsy hd.y_len hyl
+      | (have hsy : (IntV.ofInt d.sy_arg : I64).toInt = d.sy_arg := IntV.I64.toInt_ofInt hd.sy_arg_pyint
+         generalize (IntV.ofInt d.sy_arg : I64) = sy at hsy ⊢)
+      obtain ⟨hpy, hly⟩ := hptrIn d.y (syN d) sy (by rw [hsy]; exact hd.sy_eq) (fun r hr => y_rows hd hr) hyl
+      refine safe_convert (fun l => ⟨_, ConvRel.f32_bf16_iff.mpr (FloatV.NaNEq.refl _)⟩) fun _ _ => ?_
       refine safe_load_buf d.y (Buf.addrs_of_get d.y hmask hpy) hly hvy Set.subset_union_right
         fun b_y16 hy16 _ => ?_
       refine safe_cvt (g := .binary32) (rnd := .rn)
@@ -193,11 +206,8 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
       refine safe_mul fun xs hxs => ?_
       refine safe_mul fun b_z hbz => ?_
       -- line 102: the rounding and the store
-      first
-      | (refine safe_arg_l (n := d.D) (by assumption) fun t hsz => ?_
-         generalize Tensor.item t = sz at hsz ⊢)
-      | (have hsz : (IntV.ofNat d.D : I64).toInt = d.D := IntV.I64.toInt_ofNat (by have := hd.d_lt; omega)
-         generalize (IntV.ofNat d.D : I64) = sz at hsz ⊢)
+      refine safe_arg_l (n := d.D) hDl fun t hsz => ?_
+      generalize Tensor.item t = sz at hsz ⊢
       refine safe_cvt (g := .bfloat16) (rnd := .rn)
         ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), Or.inl rfl⟩ fun b_z16 hbz16 => ?_
       refine safe_last ?_
@@ -209,7 +219,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
         congr 2
         exact Nat.div_add_mod' (gk d p i) d.D
       refine safe_store_buf d.z (Buf.addrs_of_get d.z hmask hpz)
-        (fun i hi => by have := hen i hi; have := hd.z_len; omega)
+        (fun i hi => by have := hen i hi; have := z_len hd; omega)
         (fun i j _ _ h => ?_) hvz (by rw [img_gk]; exact le_refl _) fun m' hm' _ _ => safe_ret ?_
       · rcases i with ⟨i, ⟨⟩⟩; rcases j with ⟨j, ⟨⟩⟩
         change p * d.B + i.val = p * d.B + j.val at h
@@ -219,29 +229,42 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
         have hgi : gk d p i = k := by simp only [gk, i]; omega
         have hei : en d p i = true := by simp only [en, decide_eq_true_eq, i]; omega
         obtain ⟨h1, h2⟩ := row_col hd hk3
-        obtain ⟨a, b, ha, hb, haf, hbf, hz⟩ := hin _ h1 _ h2
+        have ha := hrx _ _ h1 h2
+        have hb := hry _ _ h1 h2
+        obtain ⟨⟨haf, hbf⟩, -, hz⟩ := hAs.inputs _ h1 _ h2
+        have hz' : |zRef (xP (k / d.D) (k % d.D)).toReal (yP (k / d.D) (k % d.D)).toReal| ≤ 2 ^ 127 := by
+          have h : |zRef (xP (k / d.D) (k % d.D)).toReal (yP (k / d.D) (k % d.D)).toReal| ≤
+              ((2 ^ 127 : ℕ) : ℝ) := hz
+          exact_mod_cast h
+        generalize xP (k / d.D) (k % d.D) = a at ha haf hz'
+        generalize yP (k / d.D) (k % d.D) = b at hb hbf hz'
+        clear hz
         have ein : ∀ s : Nat, ((gin d s p i : Nat) : Int) =
             ((k / d.D : Nat) : Int) * (s : Int) + ((k % d.D : Nat) : Int) := by
           intro s; simp only [gin, inIdx, hgi]; push_cast; ring
         have ein' : ∀ s : Nat, ((inIdx d s k : Nat) : Int) =
             ((k / d.D : Nat) : Int) * (s : Int) + ((k % d.D : Nat) : Int) := by
           intro s; simp only [inIdx]; push_cast; ring
+        have ha' : init.read .bf16 (d.x.ptr (((k / d.D : Nat) : Int) * ((sxN d : Nat) : Int) +
+            ((k % d.D : Nat) : Int))).addr = some a := by rw [← ein' (sxN d)]; exact ha
+        have hb' : init.read .bf16 (d.y.ptr (((k / d.D : Nat) : Int) * ((syN d : Nat) : Int) +
+            ((k % d.D : Nat) : Int))).addr = some b := by rw [← ein' (syN d)]; exact hb
         have hxa := hx16 i hei
-        rw [ein, ha] at hxa
+        rw [ein, ha'] at hxa
         have hyb := hy16 i hei
-        rw [ein, hb] at hyb
+        rw [ein, hb'] at hyb
         have hza := hm' i hei
         rw [hgi] at hza
-        refine ⟨a, b, b_z16.get i, by rw [ein']; exact ha, by rw [ein']; exact hb, hza, ?_⟩
+        refine ⟨a, b, b_z16.get i, ha, hb, hza, ?_⟩
         have hax : b_x16.get i = a := (Option.some.inj hxa).symm
         have hby' : b_y16.get i = b := (Option.some.inj hyb).symm
         have hden' := hden i
         have hsg' := hsg i
         simp only [Tensor.get_full] at hden' hsg'
-        rw [← hax, ← hby'] at hz ⊢
+        rw [← hax, ← hby'] at hz' ⊢
         rw [← hax] at haf
         rw [← hby'] at hbf
-        exact lane hP.expF32 hP.expF32Overflow hP.divFull hP.divF32InfDivisor haf hbf hz
+        exact lane hP.expF32 hP.expF32Overflow hP.divFull hP.divF32InfDivisor haf hbf hz'
           (hbx i) (hby i) (hnx i) (hex i) hden' hsg' (hxs i) (hbz i) (hbz16 i)
 
 end Claims.SwigluFwd

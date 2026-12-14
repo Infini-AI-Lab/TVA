@@ -113,7 +113,7 @@ theorem safe_body {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
       have h1 : nPN d ≤ d.N := by
         simp only [nPN]
         exact Nat.div_le_self _ _
-      have h2 : d.N ≤ 2 ^ 17 := hd.N_dim.2.2
+      have h2 : d.N ≤ 2 ^ 17 := hd.N_dim'.2.2
       omega
     have hnpg : ((IntV.ofNat 8 : I32) * npn).toInt = ((8 * nPN d : Nat) : Int) :=
       IntV.I32.mul_nat (a := (IntV.ofNat 8 : I32)) (b := npn) (x := 8) (y := nPN d)

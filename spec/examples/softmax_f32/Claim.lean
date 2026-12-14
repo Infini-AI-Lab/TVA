@@ -249,6 +249,10 @@ theorem tritonOk_of {s : Shape} (h : ∀ k ∈ s, ∃ e, e < 64 ∧ k = 2 ^ e) (
     s.TritonOk :=
   ⟨fun k hk => pow2_of_lt (h k hk), h2⟩
 
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
 /-- The launch `small`: each storage at its own address, holding exactly its tensor. -/
 def inst_small : Inst where
   n_rows := 4
@@ -274,13 +278,13 @@ theorem inst_small_ok : inst_small.ok where
   rows_grid := by norm_num [inst_small, sumTol, elemTol, floorTol]
   in_off := by norm_num [inst_small, sumTol, elemTol, floorTol]
   out_off := by norm_num [inst_small, sumTol, elemTol, floorTol]
-  translated := by norm_num [inst_small, Translated.Spec.Softmax.softmax_kernel_ok, Translated.Spec.Softmax.gen_softmax_kernel_ok]
-  x_fits := by intros; simp only [xIdx, inst_small] at *; omega
-  y_fits := by intros; simp only [yIdx, inst_small] at *; omega
-  y_inj := by intros; simp only [yIdx, inst_small] at *; omega
-  y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, inst_small] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, inst_small] at *; omega)
+  translated := by norm_num [inst_small, Translated.Spec.Softmax.softmax_kernel_ok, Translated.Spec.Softmax.gen_softmax_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_inj := by intros; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, inst_small, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_small, sumTol, elemTol, floorTol]
   blocks := by
     intro s hs
@@ -313,13 +317,13 @@ theorem inst_bench_4096x768_ok : inst_bench_4096x768.ok where
   rows_grid := by norm_num [inst_bench_4096x768, sumTol, elemTol, floorTol]
   in_off := by norm_num [inst_bench_4096x768, sumTol, elemTol, floorTol]
   out_off := by norm_num [inst_bench_4096x768, sumTol, elemTol, floorTol]
-  translated := by norm_num [inst_bench_4096x768, Translated.Spec.Softmax.softmax_kernel_ok, Translated.Spec.Softmax.gen_softmax_kernel_ok]
-  x_fits := by intros; simp only [xIdx, inst_bench_4096x768] at *; omega
-  y_fits := by intros; simp only [yIdx, inst_bench_4096x768] at *; omega
-  y_inj := by intros; simp only [yIdx, inst_bench_4096x768] at *; omega
-  y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_bench_4096x768, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, inst_bench_4096x768] at *; omega)
-    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, inst_bench_4096x768] at *; omega)
+  translated := by norm_num [inst_bench_4096x768, Translated.Spec.Softmax.softmax_kernel_ok, Translated.Spec.Softmax.gen_softmax_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_bench_4096x768, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_bench_4096x768, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_inj := by intros; simp only [yIdx, inst_bench_4096x768, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_bench_4096x768, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, inst_bench_4096x768, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, inst_bench_4096x768, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_bench_4096x768, sumTol, elemTol, floorTol]
   blocks := by
     intro s hs

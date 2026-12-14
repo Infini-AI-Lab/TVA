@@ -177,6 +177,10 @@ theorem tritonOk_of {s : Shape} (h : ∀ k ∈ s, ∃ e, e < 64 ∧ k = 2 ^ e) (
     s.TritonOk :=
   ⟨fun k hk => pow2_of_lt (h k hk), h2⟩
 
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
 /-- the tutorial's test (source line 85): each storage at its own address, holding exactly its tensor. -/
 def inst_test : Inst where
   n := 98432
@@ -188,16 +192,16 @@ def inst_test : Inst where
 /-- `inst_test` is covered. -/
 theorem inst_test_ok : inst_test.ok where
   n_int32 := by norm_num [inst_test]
-  translated := by norm_num [inst_test, Translated.Spec.VecAdd.add_kernel_ok, Translated.Spec.VecAdd.gen_add_kernel_ok]
-  x_fits := by intros; simp only [xIdx, inst_test] at *; omega
-  y_fits := by intros; simp only [yIdx, inst_test] at *; omega
-  output_fits := by intros; simp only [outputIdx, inst_test] at *; omega
-  output_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_test, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outputIdx, inst_test] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_test] at *; omega)
-  output_y_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_test, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outputIdx, inst_test] at *; omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_test] at *; omega)
+  translated := by norm_num [inst_test, Translated.Spec.VecAdd.add_kernel_ok, Translated.Spec.VecAdd.gen_add_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_fits := by intros; simp only [outputIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_test, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outputIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  output_y_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_test, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outputIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_test, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
   grid_x := by norm_num [inst_test]
   blocks := by
     intro s hs

@@ -1,0 +1,12 @@
+{
+ "claim": "persistent_matmul_f16",
+ "differences": [
+  {"what": "Inst.ok a_fit / b_fit / cm_fit / cn_fit: old ℕ inequalities with truncated `M - 1`, `K - 1`, `N - 1`; generated integer inequalities. Equal for M, N, K >= 1; for M = 0 the old a_fit demanded `(K-1)*stride_ak < 2^31`, the generated one does not", "effect": "covers more launches"},
+  {"what": "strides: old `stride < 2^31` fields `am..cn`; generated `stride_*_int32`", "effect": "same meaning, different form"},
+  {"what": "tile counts: old `tiles d` and `tiles_le : tiles d + NUM_SMS <= 2^31` kept as a spec `let` and require; `sms` (0 < NUM_SMS < 2^31) is a require", "effect": "same meaning, different form"},
+  {"what": "storage conditions per element (`a_fits`, `b_fits`, `c_fits`, `c_inj`, `c_a_disj`, `c_b_disj`) = old `a_len..`, `c_inj`, `c_a`, `c_b`", "effect": "same meaning, different form"},
+  {"what": "extra generated fields `translated`, `blocks`, `grid_x` (old: proved inside `launch_valid`)", "effect": "same meaning, different form"},
+  {"what": "Post: values a, b, c existentially read from the initial/final memory, Ensures in ℝ with finiteness side conditions implied by the premise; same tolerance `2^-15 accMag + 2^-112`, same room clause and bound `tol + (|S|+tol) 2^-11 + 2^-25`", "effect": "same meaning, different form"}
+ ],
+ "notes": "GPU check: tvaspec test passes on instance `padded` (0.724 of tolerance); the setup instances (8192 x 8192) are proved covered in Lean but not run by the test (the numpy evaluation of 67M elements is too slow). ttir_check same. Proof re-ported: Proof/Defs.lean (the proof's rational quantities, accessors), Proof/Post.lean proves the generated Post directly from the per-tile element facts."
+}

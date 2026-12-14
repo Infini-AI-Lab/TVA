@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Compat
 
 /-!
 # `attn_bwd_pre_f16`: the grid, the launch and the index arithmetic
@@ -76,7 +77,7 @@ theorem gy_pos (d : Inst) (i : Fin (launch d).size) : 0 < gy d := by
 /-- `BLOCK_M · (N_CTX / BLOCK_M) = N_CTX`. -/
 theorem block_mul_gx (d : Inst) (hd : d.ok) : d.BLOCK_M * gx d = d.N_CTX := by
   unfold gx
-  rw [Nat.mul_comm, Nat.div_mul_cancel hd.ctx_dvd]
+  rw [Nat.mul_comm, Nat.div_mul_cancel (ctx_dvd' hd)]
 
 /-- Program `i`'s axis-0 coordinate is inside the grid. -/
 theorem pm_lt (d : Inst) (i : Fin (launch d).size) : pm d i < gx d :=

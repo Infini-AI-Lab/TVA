@@ -22,14 +22,14 @@ namespace Claims.ComputePositionV2
 
 open TVA
 
-/-- The counterexample: `mk 1 false 1` (one request, no prefixes, one position). -/
-def bad : Inst := mk 1 false 1
+/-- The counterexample: the spec's instance `counterexample` (one request, no prefixes, one position). -/
+def bad : Inst := inst_counterexample
 
 /-- The initial memory: every byte present, `0`, except the low byte of `extend_seq_lens[0]`
-(at `2^30`), which is `1`. -/
-def mem : Mem := fun a => if a = 2 ^ 30 then some 1 else some 0
+(at `4 * 2^34`), which is `1`. -/
+def mem : Mem := fun a => if a = 4 * 2 ^ 34 then some 1 else some 0
 
-theorem bad_ok : bad.ok := mk_ok 1 false 1 (by norm_num)
+theorem bad_ok : bad.ok := inst_counterexample_ok
 
 theorem mem_present (x : Int) : mem x ≠ none := by
   unfold mem; split_ifs <;> simp
@@ -38,22 +38,32 @@ theorem valid_mem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
     (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid mem :=
   ⟨h0, h1, h2, fun x _ => mem_present x⟩
 
-theorem len_bad0 : len bad mem 0 = 1 := by decide
+/-- `extend_seq_lens[0]` reads `1`. -/
+theorem seq0 : mem.read .i32 (bad.extend_seq_lens.ptr ((0 : Nat) : Int)).addr = some (IntV.ofInt 1) := by
+  decide +kernel
 
-theorem pre_bad (b : Nat) : pre bad mem b = 0 := rfl
-
-theorem start_bad0 : start bad mem 0 = 0 := by simp [start]
-
-theorem start_bad1 : start bad mem 1 = 1 := by simp [start, len_bad0]
+/-- The values of the lengths: `1` at request `0`, `0` elsewhere (every other byte is `0`). -/
+def seqv : Nat → I32 := fun i => if i = 0 then IntV.ofInt 1 else IntV.ofInt 0
 
 theorem bad_pre : Pre bad mem := by
-  refine ⟨?_, ?_, ?_, fun h => by simp [bad, mk] at h, ?_, ?_⟩
-  all_goals try (apply valid_mem <;> norm_num [bad, mk, DType.bytes])
-  · intro b hb
-    have : b = 0 := by simp [bad, mk] at hb; omega
+  refine ⟨?_, ?_, fun h => by simp [bad, inst_counterexample] at h, ?_, seqv, fun _ => IntV.ofInt 0, ?_,
+    fun h => by simp [bad, inst_counterexample] at h, ⟨?_, ?_⟩⟩
+  all_goals try (apply valid_mem <;> norm_num [bad, inst_counterexample, DType.bytes])
+  · intro i hi
+    have : i = 0 := by simp [bad, inst_counterexample] at hi; omega
     subst this
-    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [len_bad0, pre_bad, start_bad0] <;> norm_num
-  · show start bad mem 1 ≤ _; rw [start_bad1]; norm_num [bad, mk]
+    exact seq0
+  · intro b hb
+    have : b = 0 := by simp [bad, inst_counterexample] at hb; omega
+    subst this
+    have h1 : len bad seqv 0 = 1 := by simp [len, seqv, IntV.toInt, IntV.ofInt]
+    have h2 : pre bad (fun _ => IntV.ofInt 0) 0 = 0 := by simp [pre, bad, inst_counterexample]
+    have h3 : start bad seqv 0 = 0 := by simp [start]
+    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩ <;> simp only [h1, h2, h3] <;> norm_num
+  · have h1 : len bad seqv 0 = 1 := by simp [len, seqv, IntV.toInt, IntV.ofInt]
+    have h3 : start bad seqv 1 = 1 := by simp [start, h1]
+    show start bad seqv 1 ≤ ((1 : Nat) : Int)
+    rw [h3]; norm_num
 
 /-! ## The run -/
 
@@ -149,12 +159,23 @@ theorem refute : ¬ claim.Holds := by
   obtain ⟨tr, c, hr, hdone, hread⟩ := bad_run Device.refPlatform
   obtain ⟨fin, hfin, hpost⟩ := hout (.ok c.mem) ⟨tr, c, hr, hdone, rfl⟩
   cases hfin
-  obtain ⟨-, hesl, -⟩ := hpost
-  obtain ⟨v, hv, hval⟩ := hesl 0 (by decide)
-  rw [show (bad.extend_start_loc.ptr ((0 : Nat) : Int)).addr = esl0 from rfl, hread] at hv
-  cases hv
-  rw [Finset.sum_range_one, len_bad0] at hval
-  revert hval
+  obtain ⟨posv, stv, pfv, sqv, -, hrs, -, hrsq, ⟨-, hens⟩, -⟩ := hpost
+  -- the final start reads `0`
+  have hst : stv 0 = IntV.ofInt 0 := by
+    have h0 := hrs 0 (by decide)
+    rw [show (bad.extend_start_loc.ptr ((extend_start_locIdx bad 0 : Nat) : Int)).addr = esl0 from rfl,
+      hread] at h0
+    exact (Option.some.inj h0).symm
+  -- the length reads `1`
+  have hsq : sqv 0 = IntV.ofInt 1 := by
+    have h0 := hrsq 0 (by decide)
+    rw [show (bad.extend_seq_lens.ptr ((extend_seq_lensIdx bad 0 : Nat) : Int)).addr =
+      (bad.extend_seq_lens.ptr ((0 : Nat) : Int)).addr from rfl, seq0] at h0
+    exact (Option.some.inj h0).symm
+  have h1 := hens 0 (by decide)
+  rw [hst] at h1
+  simp only [start, Finset.sum_range_succ, Finset.sum_range_zero, zero_add, len, hsq] at h1
+  revert h1
   decide
 
 end Claims.ComputePositionV2

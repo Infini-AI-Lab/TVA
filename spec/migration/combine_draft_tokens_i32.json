@@ -1,0 +1,34 @@
+{
+ "claim": "combine_draft_tokens_i32",
+ "differences": [
+  {
+   "what": "disjointness of the two written tensors (input_ids, logits_indices) from each other and from every input is per tensor element (the elements of the tensor of T / L / ... elements) instead of whole buffers; an output may now overlap an input's storage beyond that input's tensor, which the proof does not touch",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "tensor lengths are spec parameters PL, LS, D, T, L (the lengths of prefill_len, last_sampled_tokens, draft_tokens, input_ids, logits_indices) with the storage holding at least that many elements (`*_fits`); the old claim used the buffers' own lengths in ReqOk (ridx < prefill_len.len, ridx*dstride + ndraft <= draft_tokens.len, qsl(B) <= input_ids.len, cu(B) <= logits_indices.len); taking each length parameter equal to the old buffer length gives the old conditions",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "idx_mapping, seq_lens are i64[B]/i32[B], cu_num_logits and query_start_loc i32[B+1]: storage holds exactly those elements (old: hidx, hseq, hcu, hqsl, the same bounds)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "input_ids and logits_indices are `inout` tensors with three `writes` clauses (the last-token slot, the draft slots, the logits slots); the frame is `forall z outside the union of the written elements: fin z = init z`, as the old two-set frame; the draft and logit loops carry the bound j < BLOCK, which nlog <= BLOCK (in Pre) makes vacuous",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "values are existentially quantified functions pinned by reads; indices are Nat (`nat(...)`) where the old claim used integer pointers; under Pre every such index is nonnegative (cu >= 0 and nondecreasing, qsl >= 0 and qsl[b]+nl <= qsl[b+1], ridx >= 0)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "dstride is an int32 parameter (dstride < 2^31) as before; BLOCK is a const whose block shape [BLOCK] must be a power of two with at most 2^20 elements (old: BLOCK = 2^e, e <= 20); the grid B < 2^31 (and B*1*1 < 2^31) as before; the generated `translated` condition is implied as before",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "named setups: seven instances (single, decode_b256, mtp1, eagle3, ngram8, spec128, n0_s7) plus the empty batch, instead of the twelve setup_*_ok and the family mk_ok (every B, N <= 1, BLOCK = 2^e)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "The old Post's `exists w` reads at every written slot now appear as reads of the whole input_ids / logits_indices tensors in fin (every element of the tensors holds a value in the final memory: written ones by the programs, others unchanged), which is implied by Valid in the old claim as well. GPU test: 8 of 8 instances pass; premises of `last` and `drafts` never held in the empty-batch instance only."
+}

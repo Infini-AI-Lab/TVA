@@ -1,0 +1,6 @@
+{"claim": "gdn_gating_bf16_v2",
+ "differences": [
+  {"what": "Mutation kept: `require arow_le` (the int32 offset i_b * stride_a + h of every element of a read is below 2^31) is removed; stride_a_int32, stride_b_int32, brow_le and flat_le stay. The claim stays false (stride_a = 2^30, batch = 3: i_b * stride_a wraps).", "effect": "same meaning, different form"},
+  {"what": "All other differences are those of gdn_gating_bf16 (per-element instead of whole-buffer disjointness: covers more launches; per-element storage fits; integer-literal seq_len/beta/threshold in the model; value-function Pre/Post; generated grid_y/grid_size/translated fields).", "effect": "same meaning, different form"}
+ ],
+ "notes": "refute: the counterexample (batch 3, H 1, stride_a 2^30, a of 2^31 + 1 elements, all-zero memory) is unchanged; the generated Inst.ok holds on it because a's view [3, 1] at row stride 2^30 fits in 2^31 + 1 elements and the other six storages are disjoint. Same 15 instances as the true claim; the GPU test cannot reach the bug (it needs a 4 GB `a`)."}

@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
@@ -83,13 +83,13 @@ theorem alpha'_le : (10021 / 10000) * ((128 : ℚ) * alpha') ≤ 2 ^ (-112 : ℤ
   norm_num
 
 /-- The number of inner steps is at most `128`. -/
-theorem steps_le {K : Nat} (hK : K ≤ 2 ^ 13) : steps K ≤ 128 := by
-  unfold steps
+theorem steps_le {K : Nat} (hK : K ≤ 2 ^ 13) : stepsK K ≤ 128 := by
+  unfold stepsK
   omega
 
 /-- A `K` that is a multiple of `64` fills `cdiv(K, 64)` steps of `64`. -/
-theorem steps_mul {K : Nat} (hK : 64 ∣ K) : 64 * steps K = K := by
-  unfold steps
+theorem steps_mul {K : Nat} (hK : 64 ∣ K) : 64 * stepsK K = K := by
+  unfold stepsK
   omega
 
 /-- One step of the reduction: `partSum` grows by the step's terms. -/
@@ -124,7 +124,7 @@ theorem stepMag_liftV {K t : Nat} (ht : 64 * (t + 1) ≤ K) (va vb : Nat → F16
 
 /-- `partSum` over the whole reduction is the exact dot product. -/
 theorem partSum_steps {K : Nat} (hK : 64 ∣ K) (va vb : Nat → F16) :
-    partSum (prodV va vb K) (steps K) = dotSum va vb K := by
+    partSum (prodV va vb K) (stepsK K) = dotSum va vb K := by
   unfold partSum dotSum
   rw [steps_mul hK]
   refine Finset.sum_congr rfl fun e he => ?_
@@ -135,7 +135,7 @@ theorem partSum_steps {K : Nat} (hK : 64 ∣ K) (va vb : Nat → F16) :
 /-- `accMag` is the sum of the per-step magnitudes. -/
 theorem accMag_eq (va vb : Nat → F16) (K : Nat) :
     accMag va vb K =
-      ∑ t ∈ Finset.range (steps K),
+      ∑ t ∈ Finset.range (stepsK K),
         (|partSum (prodV va vb K) t| + stepMag (liftV va vb K) t) := rfl
 
 /-- One step of the error recursion, as arithmetic. -/
@@ -280,14 +280,14 @@ theorem accMag_le {K : Nat} (hK : K ≤ 2 ^ 13) {va vb : Nat → F16}
     accMag va vb K ≤ 2 ^ 53 := by
   rw [accMag_eq]
   have hT := steps_le hK
-  have h2 : ∑ t ∈ Finset.range (steps K),
+  have h2 : ∑ t ∈ Finset.range (stepsK K),
       (|partSum (prodV va vb K) t| + stepMag (liftV va vb K) t) ≤
-      ∑ t ∈ Finset.range (steps K), (((64 * t : Nat) : ℚ) * 65504 ^ 2 + 64 * 65504 ^ 2) := by
+      ∑ t ∈ Finset.range (stepsK K), (((64 * t : Nat) : ℚ) * 65504 ^ 2 + 64 * 65504 ^ 2) := by
     refine Finset.sum_le_sum fun t _ => ?_
     have h1 := partSum_abs_le (K := K) hva hvb t
     have h3 := stepMag_liftV_le (K := K) hva hvb t
     linarith
-  have h3 : ∑ t ∈ Finset.range (steps K),
+  have h3 : ∑ t ∈ Finset.range (stepsK K),
       (((64 * t : Nat) : ℚ) * 65504 ^ 2 + 64 * 65504 ^ 2) ≤
       ∑ t ∈ Finset.range (128),
         (((64 * t : Nat) : ℚ) * 65504 ^ 2 + 64 * 65504 ^ 2) := by
@@ -308,7 +308,7 @@ theorem accMag_le {K : Nat} (hK : K ≤ 2 ^ 13) {va vb : Nat → F16}
 /-- `tol` plus `accMag` is at most `2^54`. -/
 theorem tol_add_accMag_le {K : Nat} (hK : K ≤ 2 ^ 13) {va vb : Nat → F16}
     (hva : ∀ k, k < K → (va k).isFinite = true) (hvb : ∀ k, k < K → (vb k).isFinite = true) :
-    tol va vb K + accMag va vb K ≤ 2 ^ 54 := by
+    tolQ va vb K + accMag va vb K ≤ 2 ^ 54 := by
   have h := accMag_le hK hva hvb
   have h0 : 0 ≤ accMag va vb K := by
     rw [accMag_eq]
@@ -324,7 +324,7 @@ theorem tol_add_accMag_le {K : Nat} (hK : K ≤ 2 ^ 13) {va vb : Nat → F16}
           nlinarith
         · simp
     linarith
-  unfold tol
+  unfold tolQ
   have hy : ((2 : ℚ) ^ (-15 : ℤ)) * accMag va vb K ≤ 2 ^ 38 := by
     have h1 : (2 : ℚ) ^ (-15 : ℤ) * accMag va vb K ≤ (2 : ℚ) ^ (-15 : ℤ) * 2 ^ 53 :=
       mul_le_mul_of_nonneg_left h (by norm_num)
@@ -364,14 +364,14 @@ theorem room {va vb : Fin 64 → ℚ} (hva : ∀ k, |va k| ≤ 65504) (hvb : ∀
 /-- **The final rounding.** Rounding a `float32` within `tol` of the sum to `float16` stays within
 `tol` plus one `float16` rounding of the sum. -/
 theorem cvt_out {x : F32} {K : Nat} {va vb : Nat → F16}
-    (hxd : |x.toRat - dotSum va vb K| ≤ tol va vb K)
-    (hroom16 : |dotSum va vb K| + tol va vb K ≤ Format.binary16.maxVal) :
+    (hxd : |x.toRat - dotSum va vb K| ≤ tolQ va vb K)
+    (hroom16 : |dotSum va vb K| + tolQ va vb K ≤ Format.binary16.maxVal) :
     (FloatV.cvt x : F16).isFinite = true ∧
       |(FloatV.cvt x : F16).toRat - dotSum va vb K| ≤
-        tol va vb K + (|dotSum va vb K| + tol va vb K) * Format.binary16.u +
+        tolQ va vb K + (|dotSum va vb K| + tolQ va vb K) * Format.binary16.u +
           Format.binary16.eta := by
   have hxle : |x.toRat| ≤ Format.binary16.maxVal := by
-    have h1 : |x.toRat| ≤ |dotSum va vb K| + tol va vb K := by
+    have h1 : |x.toRat| ≤ |dotSum va vb K| + tolQ va vb K := by
       have e : |x.toRat| ≤ |x.toRat - dotSum va vb K| + |dotSum va vb K| := by
         have h := abs_add_le (x.toRat - dotSum va vb K) (dotSum va vb K)
         rwa [sub_add_cancel] at h
@@ -388,7 +388,7 @@ theorem cvt_out {x : F32} {K : Nat} {va vb : Nat → F16}
     have h := abs_add_le ((FloatV.cvt x : F16).toRat - x.toRat) (x.toRat - dotSum va vb K)
     rwa [sub_add_sub_cancel] at h
   have h2 : |x.toRat| * Format.binary16.u ≤
-      (|dotSum va vb K| + tol va vb K) * Format.binary16.u := by
+      (|dotSum va vb K| + tolQ va vb K) * Format.binary16.u := by
     refine mul_le_mul_of_nonneg_right ?_ (by rw [Format.binary16_u]; norm_num)
     have h3 : |x.toRat| ≤ |x.toRat - dotSum va vb K| + |dotSum va vb K| := by
       have h := abs_add_le (x.toRat - dotSum va vb K) (dotSum va vb K)
@@ -399,10 +399,10 @@ theorem cvt_out {x : F32} {K : Nat} {va vb : Nat → F16}
 /-- **The inner loop's error bound.** The accumulator is within `tol` of the exact dot product. -/
 theorem acc_err_le {d : Inst} (hd : d.ok) {va vb : Nat → F16} {e : Nat → ℚ}
     (h0 : e 0 = 0)
-    (hstep : ∀ t, t < steps d.K →
+    (hstep : ∀ t, t < stepsK d.K →
       |e (t + 1)| ≤ (1 + rho') * |e t| +
         rho' * (|partSum (prodV va vb d.K) t| + stepMag (liftV va vb d.K) t) + alpha') :
-    |e (steps d.K)| ≤ tol va vb d.K := by
+    |e (stepsK d.K)| ≤ tolQ va vb d.K := by
   have hK := hd.K_le
   have hA : ∀ t, 0 ≤ |partSum (prodV va vb d.K) t| + stepMag (liftV va vb d.K) t := by
     intro t
@@ -422,9 +422,9 @@ theorem acc_err_le {d : Inst} (hd : d.ok) {va vb : Nat → F16} {e : Nat → ℚ
     exact Finset.sum_nonneg fun t _ => hA t
   have h := err_le_upto rho' alpha' rho'_nonneg alpha'_nonneg
     (fun t => |partSum (prodV va vb d.K) t| + stepMag (liftV va vb d.K) t) hA e h0
-    (steps d.K) hstep
-  have htb := tol_bound (accMag va vb d.K) hacc0 (steps d.K) (steps_le hK)
-  unfold tol
+    (stepsK d.K) hstep
+  have htb := tol_bound (accMag va vb d.K) hacc0 (stepsK d.K) (steps_le hK)
+  unfold tolQ
   exact h.trans htb
 
 
@@ -534,7 +534,7 @@ theorem errB_step {ρ α B : ℚ} (hρ : 0 ≤ ρ) (hα : 0 ≤ α) {t : Nat} {c
 /-- After all steps, `errB` is within the claim's `tol`. -/
 theorem errB_le_tol {K : Nat} (hK : K ≤ 2 ^ 13) {va vb : Nat → F16}
     (_hva : ∀ k, k < K → (va k).isFinite = true) (_hvb : ∀ k, k < K → (vb k).isFinite = true) :
-    errB rho' alpha' (accMag va vb K) (steps K) ≤ tol va vb K := by
+    errB rho' alpha' (accMag va vb K) (stepsK K) ≤ tolQ va vb K := by
   have h0 : 0 ≤ accMag va vb K := by
     rw [accMag_eq]
     refine Finset.sum_nonneg fun t _ => ?_
@@ -549,8 +549,8 @@ theorem errB_le_tol {K : Nat} (hK : K ≤ 2 ^ 13) {va vb : Nat → F16}
           nlinarith
         · simp
     linarith
-  have h := tol_bound (accMag va vb K) h0 (steps K) (steps_le hK)
-  unfold errB tol
+  have h := tol_bound (accMag va vb K) h0 (stepsK K) (steps_le hK)
+  unfold errB tolQ
   exact h
 
 end Claims.PersistentMatmul

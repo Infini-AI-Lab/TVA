@@ -116,15 +116,15 @@ theorem safe_program {d : Inst} (hd : d.ok) (P : Platform) (init : Mem) (hpre : 
                     · show 0 < (IntV.ofNat 64 : I32).toInt
                       rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
                     · intro rt ht
-                      have hrt : rt.item.toInt = (steps d.K : Int) := steps_val hd ht
+                      have hrt : rt.item.toInt = (stepsK d.K : Int) := steps_val hd ht
                       have htz : (IntV.ofInt 0 : I32).toInt = 0 := ofInt_zero
                       have hto : (IntV.ofInt 1 : I32).toInt = 1 := by
                         rw [IntV.I32.toInt_ofInt (by norm_num)]
                       have hT : tl.tripCount (IntV.ofInt 0 : I32).toInt rt.item.toInt
-                          (IntV.ofInt 1 : I32).toInt = steps d.K := by
-                        show ((rt.item.toInt - 0 + 1 - 1) / 1).toNat = steps d.K
+                          (IntV.ofInt 1 : I32).toInt = stepsK d.K := by
+                        show ((rt.item.toInt - 0 + 1 - 1) / 1).toNat = stepsK d.K
                         rw [hrt]
-                        have h2 : ((steps d.K : Int) - 0 + 1 - 1) = (steps d.K : Int) := by ring
+                        have h2 : ((stepsK d.K : Int) - 0 + 1 - 1) = (stepsK d.K : Int) := by ring
                         rw [h2]
                         simp
                       rw [show W d init i =
@@ -136,7 +136,7 @@ theorem safe_program {d : Inst} (hd : d.ok) (P : Platform) (init : Mem) (hpre : 
                       case hrange =>
                         unfold tl.RangeOk
                         rw [htz, hrt, hto]
-                        have hsteple : (steps d.K : Int) ≤ 128 := by
+                        have hsteple : (stepsK d.K : Int) ≤ 128 := by
                           exact_mod_cast steps_le d hd
                         have hbnd : IntV.maxInt true 32 = 2 ^ 31 - 1 := by
                           simp [IntV.maxInt]
@@ -169,7 +169,7 @@ theorem safe_program {d : Inst} (hd : d.ok) (P : Platform) (init : Mem) (hpre : 
                         intro t htc st m1 hinv
                         obtain ⟨hm1, hpA, hpB, hacc⟩ := hinv
                         subst hm1
-                        have ht : t < steps d.K := by rw [← hT]; exact htc
+                        have ht : t < stepsK d.K := by rw [← hT]; exact htc
                         refine safe_convert (d := .f32) (d' := .f16)
                           (x := tl.full [128, 64] (FloatV.ofPat 0).litF32) ?_ ?_
                         · intro idx
@@ -397,35 +397,35 @@ theorem safe_program {d : Inst} (hd : d.ok) (P : Platform) (init : Mem) (hpre : 
                                 exact hb kk hk
                               obtain ⟨v0, hval0, hprev⟩ := hacc rf cf hM hN va vb ha' hb'
                               have hK64 : d.K % 64 = 0 := by
-                                have := hd.K_dim.2.1
+                                have := hd.K_dim'.2.1
                                 omega
-                              have hsteps : steps d.K = d.K / 64 := steps_eq hK64
-                              have hds : dotSum va vb d.K = partSum (prodV va vb d.K) (steps d.K) := by
+                              have hsteps : stepsK d.K = d.K / 64 := steps_eq hK64
+                              have hds : dotSum va vb d.K = partSum (prodV va vb d.K) (stepsK d.K) := by
                                 rw [hsteps]
                                 exact dotSum_eq hK64
                               have hfinA : (st.2.2.get2 rf cf).isFinite = true :=
                                 (DType.val?_f32.mp hval0).1
                               have hvalA : (st.2.2.get2 rf cf).toRat = v0 :=
                                 (DType.val?_f32.mp hval0).2
-                              have htol0 : |v0 - dotSum va vb d.K| ≤ tol va vb d.K := by
+                              have htol0 : |v0 - dotSum va vb d.K| ≤ tolQ va vb d.K := by
                                 rw [hds]
                                 exact hprev.trans (AccB_le_tol hd (fun e he => (ha e he).2)
-                                  (fun e he => (hb e he).2) (T := steps d.K) (le_refl _))
+                                  (fun e he => (hb e he).2) (T := stepsK d.K) (le_refl _))
                               have htolA : |(st.2.2.get2 rf cf).toRat - dotSum va vb d.K| ≤
-                                  tol va vb d.K := by
+                                  tolQ va vb d.K := by
                                 rw [hvalA]
                                 exact htol0
                               have hv : |(st.2.2.get2 rf cf).toRat - dotSum va vb d.K| ≤
                                   (3 / 2) * rho * pathMag va vb d.K +
-                                    (3 / 2) * (steps d.K : ℚ) * alp := by
+                                    (3 / 2) * (stepsK d.K : ℚ) * alp := by
                                 rw [hvalA, hds]
-                                exact hprev.trans (AccB_le_fine hd (T := steps d.K) (le_refl _))
+                                exact hprev.trans (AccB_le_fine hd (T := stepsK d.K) (le_refl _))
                               have hnanA : FloatV.NaNEq (FloatV.cvt (st.2.2.get2 rf cf))
                                   (cc.get2 rf cf) := by
                                 simpa only [Tensor.get2, FloatV.cvtWith_rn] using hcc (rf, cf, ())
                               refine ⟨st.2.2.get2 rf cf, hfinA, htolA, hnanA, ?_⟩
                               intro hroom
-                              have hab : |v0| ≤ |dotSum va vb d.K| + tol va vb d.K := by
+                              have hab : |v0| ≤ |dotSum va vb d.K| + tolQ va vb d.K := by
                                 have h := abs_add_le (v0 - dotSum va vb d.K) (dotSum va vb d.K)
                                 have e : (v0 - dotSum va vb d.K) + dotSum va vb d.K = v0 := by ring
                                 rw [e] at h

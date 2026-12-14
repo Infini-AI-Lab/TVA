@@ -1,0 +1,60 @@
+{
+ "claim": "softmax_f32",
+ "source": "source/02-fused-softmax.py",
+ "namespace": "Claims.Softmax",
+ "kernels": [
+  {
+   "py": "softmax_kernel",
+   "hand": "softmax_kernel",
+   "binders": "(output_ptr : Ptr .f32) (input_ptr : Ptr .f32) (input_row_stride : I32) (output_row_stride : I32) (n_rows : I32) (n_cols : I32) (BLOCK_SIZE : Nat) (num_stages : Nat)",
+   "specs": [
+    {
+     "def": "softmax_kernel",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr f32"
+      ],
+      [
+       "input_row_stride",
+       "input_row_stride",
+       "i32"
+      ],
+      [
+       "output_row_stride",
+       "output_row_stride",
+       "i32"
+      ],
+      [
+       "n_rows",
+       "n_rows",
+       "i32"
+      ],
+      [
+       "n_cols",
+       "n_cols",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "num_stages",
+       "num_stages",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.Softmax.softmax_kernel output_ptr input_ptr input_row_stride output_row_stride n_rows n_cols BLOCK_SIZE num_stages"
+    }
+   ]
+  }
+ ]
+}

@@ -92,7 +92,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   -- line 105: the bounds of the loop
   have hT : ((IntV.ofNat d.num_rows : I32) * nbT.item).toInt = ((items d : Nat) : Int) := by
     rw [hitems]
-    exact IntV.I32.mul_nat (IntV.I32.toInt_ofNat hd.rows_lt) hnb (by rw [← hitems]; omega)
+    exact IntV.I32.mul_nat (IntV.I32.toInt_ofNat hd.num_rows_int32) hnb (by rw [← hitems]; omega)
   have hlo : (IntV.ofNat (i : Nat) : I32).toInt = ((i : Nat) : Int) := IntV.I32.toInt_ofNat (by omega)
   have hst : (IntV.ofNat d.NUM_SMS : I32).toInt = (d.NUM_SMS : Int) := IntV.I32.toInt_ofNat hS31
   have hmax : IntV.maxInt true 32 = 2 ^ 31 - 1 := by norm_num [IntV.maxInt]
@@ -117,7 +117,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       intro h
       have : t * d.NUM_SMS = u * d.NUM_SMS := by omega
       exact absurd (Nat.eq_of_mul_eq_mul_right hS this) (ne_of_lt htu)
-    · refine ⟨?_, fun _ _ => rfl, hpre.1⟩
+    · refine ⟨?_, fun _ _ => rfl, hpre.1, hpre.2.1, hpre.2.2.1⟩
       intro k c _ hmod hlt
       have := Nat.mod_le (itemOf d k c) d.NUM_SMS
       omega

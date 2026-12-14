@@ -1,4 +1,5 @@
 import Proof.Exp
+import Proof.Spec
 
 /-!
 # The maximum of the block and the exact quantities of a row
