@@ -35,22 +35,6 @@ theorem toW_ofW {dt : DType} (h : dt = .i64 ∨ dt = .i32) (x : IntV true (wOf d
 theorem cast_self_i32 (x : I32) : (IntV.cast x : I32) = x := by
   cases x; simp [IntV.cast, BitVec.signExtend_eq]
 
-/-- The model's `ext` (the promotion of an `int32` to the lengths' width) is `IntV.cast`. -/
-theorem ext_cast {dt : DType} (h : dt = .i64 ∨ dt = .i32) (x : I32) :
-    ext dt x = (IntV.cast x : IntV true (wOf dt)) := by
-  rcases h with rfl | rfl
-  · rfl
-  · exact (cast_self_i32 x).symm
-
-/-- The model's `narrow` (the store's conversion to `int32`) is `Tensor.castInt`. -/
-theorem narrow_castInt {dt : DType} {n : Nat} (h : dt = .i64 ∨ dt = .i32)
-    (x : Tensor [n] (IntV true (wOf dt))) :
-    narrow dt x = (Tensor.castInt x : Tensor [n] I32) := by
-  rcases h with rfl | rfl
-  · rfl
-  · refine Tensor.ext (funext fun i => ?_)
-    exact (cast_self_i32 (x.get i)).symm
-
 /-- The value of an element is that of its signed integer. -/
 theorem ivOf_eq {dt : DType} (h : dt = .i64 ∨ dt = .i32) (x : dt.Val) :
     ivOf x = (toW dt x).toInt := by

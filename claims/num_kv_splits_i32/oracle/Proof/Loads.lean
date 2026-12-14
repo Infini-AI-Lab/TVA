@@ -36,27 +36,6 @@ theorem seq_addrs {d : Inst} (hd : d.ok) :
   · show (d.seq.ptr 0).offset _ = _
     rw [arange_val hd i, Buf.ptr_offset, zero_add]
 
-/-- **A load of `seq_lens`** (source lines 73 and 75), with `other = o`: the batch's lanes hold
-their elements of the memory, the others `o`. -/
-theorem safe_load_seq {d : Inst} (hd : d.ok) {m : Mem} (hv : d.seq.Valid m) (hR : Rd d ⊆ R)
-    (o : d.dL.Val) {k : Tensor [d.MAX - 0] d.dL.Val → Prog α}
-    (hk : ∀ v : Tensor [d.MAX - 0] d.dL.Val,
-      (∀ i : Idx [d.MAX - 0], i.1.val < d.S →
-        m.read d.dL (d.seq.ptr (i.1.val : ℤ)).addr = some (v.get i)) →
-      (∀ i : Idx [d.MAX - 0], d.S ≤ i.1.val → v.get i = o) → Safe E R W Q m (k v)) :
-    Safe E R W Q m (tl.load (d.seq.ptr 0 + tl.arange 0 d.MAX)
-      (some ((tl.arange 0 d.MAX).ltS (IntV.ofNat d.S))) (some (Tensor.full o)) >>= k) := by
-  refine safe_load_buf d.seq (seq_addrs hd) (fun i hi => ?_) hv ?_ fun v h1 h2 => hk v ?_ ?_
-  · simp only [decide_eq_true_eq] at hi
-    exact lt_of_lt_of_le hi hd.seq_len
-  · rintro x ⟨j, ⟨i, hi, rfl⟩, hx⟩
-    simp only [decide_eq_true_eq] at hi
-    exact hR ⟨i.1.val, hi, hx⟩
-  · intro i hi
-    exact h1 i (by simpa using hi)
-  · intro i hi
-    exact h2 i (by simpa using hi) _ rfl
-
 /-- The value of a batch lane: the request's length. -/
 theorem lane_len {d : Inst} (hd : d.ok) {m : Mem} {i : Nat} {x : d.dL.Val}
     (h : m.read d.dL (d.seq.ptr (i : ℤ)).addr = some x) : (toW d.dL x).toInt = len d m i := by

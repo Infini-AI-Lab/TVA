@@ -15,9 +15,12 @@ The launch is one program. It reads the batch's lengths (`Rd`) and writes the ou
    bounds;
 4. `Proof/Ints.lean`: `tl.cdiv` without wrapping (`safe_cdiv`) and the bounds of the chunk sizes;
 5. `Proof/Loads.lean`: the two loads and the values of `tl.max`, `tl.min`;
-6. `Proof/Tail.lean`: lines 81-103 in stages;
-7. `Proof/Loop.lean`: the store loop, trip `t` writing the elements `j ≡ t (mod num_group)`;
-8. `Proof/Body.lean`: the walk (`safe_program`).
+6. `Proof/Tail.lean`: value facts and the rules the walk uses (`safe_cdiv_s`, `ps_bind`, the
+   load facts);
+7. `Proof/Loop.lean`: the store loop `gen_<sig>_L107`, trip `t` writing the elements
+   `j ≡ t (mod num_group)`;
+8. `Proof/Body.lean`: the walk (`safe_program`) over the generated code of `model`, one case per
+   signature (`int64`/`int32` lengths, with/without `uneven_batch`).
 -/
 
 namespace Claims.NumKvSplits

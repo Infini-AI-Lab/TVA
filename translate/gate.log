@@ -384,3 +384,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 05:52:29 attn_bwd_f16: PASS (607s)
 2026-12-14 05:58:14 recompute_wu_bf16: PASS (299s)
 2026-12-14 05:59:35 chunk_bwd_dv_local_bf16: PASS (323s)
+2026-12-14 06:02:01 num_kv_splits_i32: PASS (219s)
