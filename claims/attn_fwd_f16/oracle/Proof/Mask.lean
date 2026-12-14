@@ -471,32 +471,7 @@ theorem expo_masked {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
   exact ⟨⟨hm1f, hm1B, hmono, hlanes, hwit⟩, hmasked⟩
 
 
-/-- The body of the key loop for `STAGE = 2` (source lines 70–109): the trip with the causal mask,
-`start_n` the induction variable. -/
-def maskedTrip (d : Inst) (q : Tensor [128, d.HEAD_DIM] F16) (desc_k desc_v : TensorDesc .f16)
-    (c : F32) (offs_m : Tensor [128] I32) (offs_n : Tensor [64] I32) (start_n : I32) (x : St d) :
-    Prog (St d) := do
-  let kt ← tl.desc_load (bs := [64, d.HEAD_DIM]) desc_k [x.2.2.2.1, IntV.ofInt 0]
-  let qk ← tl.dot cfg16 q kt.trans (tl.zeros [128, 64] DType.f32)
-  let mask := (start_n + offs_n.row 128).le (offs_m.col 64)
-  let qk1 ← tl.mul_add qk (bc c)
-    (Tensor.where_ mask (bc (FloatV.litF32 (FloatV.ofPat 0)))
-      (bc (FloatV.litF32 (FloatV.ofPat 0xC12E848000000000))))
-  let mx ← tl.max1 true qk1
-  let m1 ← tl.maximum x.2.2.1 mx
-  let y ← tl.sub qk1 (m1.col 64)
-  let p ← tl.exp2 y
-  let s ← tl.sub x.2.2.1 m1
-  let al ← tl.exp2 s
-  let lij ← tl.sum1 p
-  let acc1 ← tl.mul x.1 (al.col d.HEAD_DIM)
-  let vt ← tl.desc_load (bs := [64, d.HEAD_DIM]) desc_v [x.2.2.2.2, IntV.ofInt 0]
-  let p16 : Tensor [128, 64] F16 ← tl.cvt p
-  let acc' ← tl.dot cfg16 p16 vt acc1
-  let l' ← tl.mul_add x.2.1 al lij
-  pure (acc', l', m1, x.2.2.2.1 + IntV.ofNat 64, x.2.2.2.2 + IntV.ofNat 64)
-
-/-- **The masked trip**: from the state after `τ` blocks (`τ = 2·sm` or `2·sm + 1`, so
+/-- **The masked trip**: the loop body `gen_attn_fwd_L69_2` (the `STAGE = 2` instance of the helper), from the state after `τ` blocks (`τ = 2·sm` or `2·sm + 1`, so
 `start_n = 64τ` is in the query tile), the body leaves the state after `τ + 1` blocks. -/
 theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
     (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
@@ -519,11 +494,14 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
       (fun x m' => m' = init ∧ StateOK d init bh sm (τ + 1) x.2.2.1 x.2.1 x.1 ∧
         x.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int) ∧
         x.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int)) init
-      (maskedTrip d q (hostDesc d d.k 64) (hostDesc d d.v 64) c offs_m offs_n start_n st) := by
+      (Translated.Claims.AttnFwd.gen_attn_fwd_L69_2 (hostDesc d d.k 64) (hostDesc d d.v 64) d.HEAD_DIM 128 64
+        offs_m offs_n c q start_n st) := by
   have hbN := row_bound' hd hbh
   have hN32 := hd.n_le
   have hrl := hd.rows_lt
-  unfold maskedTrip
+  obtain ⟨acc, l_i, m_i, ok, ov⟩ := st
+  unfold Translated.Claims.AttnFwd.gen_attn_fwd_L69_2
+  simp only [Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
   refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using hd.align.2.1) hd.lens.2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
   · rw [ho]; positivity
   · rw [ho]; push_cast; omega
@@ -593,7 +571,7 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
   have hX1024 : Par d.HEAD_DIM (1024 : ℝ) := ⟨hd.head_dim, by norm_num, le_rfl⟩
   have hexp : ∀ (h : HeadOk d init bh) (r : Fin 128) (X : ℝ), Par d.HEAD_DIM X →
       (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X) →
-      ExpoOK d init bh (sm * 128 + r) τ X (st.2.2.1.get1 r) (m1.get1 r) (fun j => y.get2 r j) ∧
+      ExpoOK d init bh (sm * 128 + r) τ X (m_i.get1 r) (m1.get1 r) (fun j => y.get2 r j) ∧
       ∀ j : Fin 64, 64 * τ + (j : Nat) ∉ keys d (sm * 128 + r) →
         (y.get2 r j).isFinite = true ∧ (y.get2 r j).toReal ≤ -900000 := by
     intro h r X hX hk

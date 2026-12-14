@@ -65,11 +65,13 @@ theorem expo_plain {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
   · exact Or.inl hw
   · exact Or.inr ⟨j, hall j, hj⟩
 
-/-- **The unmasked trip**: from the state after `τ` blocks (offsets at row `bh·N + 64τ`), the body
-reads the next block of `k` and `v`, writes nothing, and leaves the state after `τ + 1` blocks. -/
+/-- **The unmasked trip**: the loop body `gen_attn_fwd_L69` (source lines 70–109, `STAGE ≠ 2` after
+`4 - STAGE`), from the state after `τ` blocks (offsets at row `bh·N + 64τ`), reads the next block of `k` and `v`, writes nothing, and leaves the state after `τ + 1` blocks. -/
 theorem safe_plain_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
     (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
     {q : Tensor [128, d.HEAD_DIM] F16} {c : F32}
+    {STAGE : Nat} (hS : 4 - (STAGE : ℤ) ≠ 2) {offs_m : Tensor [128] I32} {offs_n : Tensor [64] I32}
+    {start_n : I32}
     (hq : ∀ (r : Fin 128) (e : Fin d.HEAD_DIM),
       init.read .f16 (d.q.ptr (idx d bh (sm * 128 + r) e : Int)).addr = some (q.get2 r e))
     (hc : c.isFinite = true ∧ 0 < c.toReal ∧
@@ -83,11 +85,14 @@ theorem safe_plain_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {i
       (fun x m' => m' = init ∧ StateOK d init bh sm (τ + 1) x.2.2.1 x.2.1 x.1 ∧
         x.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int) ∧
         x.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int)) init
-      (plainTrip d q (hostDesc d d.k 64) (hostDesc d d.v 64) c st) := by
+      (Translated.Claims.AttnFwd.gen_attn_fwd_L69 (hostDesc d d.k 64) (hostDesc d d.v 64) d.HEAD_DIM 128 64
+        STAGE offs_m offs_n c q start_n st) := by
   have hbN := row_bound' hd hbh
   have hN32 := hd.n_le
   have hrl := hd.rows_lt
-  unfold plainTrip
+  obtain ⟨acc, l_i, m_i, ok, ov⟩ := st
+  unfold Translated.Claims.AttnFwd.gen_attn_fwd_L69
+  simp only [hS, if_false, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
   refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using hd.align.2.1) hd.lens.2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
   · rw [ho]; positivity
   · rw [ho]; push_cast; omega

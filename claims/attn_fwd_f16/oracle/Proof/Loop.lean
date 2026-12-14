@@ -16,13 +16,13 @@ noncomputable section
 /-- **A key loop**: from the state after `t0` blocks, `T` trips of a body that advances the state
 by one block each (reading, never writing) leave the state after `t0 + T` blocks. The offsets
 start at row `bh·N + lo`. -/
-theorem safe_keyloop {d : Inst} {P : Platform} {init : Mem} {bh sm t0 T t1 : Nat} (ht1 : t0 + T = t1)
+theorem safe_keyloop {α : Type} {d : Inst} {P : Platform} {init : Mem} {bh sm t0 T t1 : Nat} (ht1 : t0 + T = t1)
     (hT : t0 + T ≤ 1024) (hN : bh * d.N_CTX + 64 * (t0 + T) < 2 ^ 31)
     {lo hi offset_y : I32} (hlo : lo.toInt = ((64 * t0 : Nat) : Int))
     (hhi : hi.toInt = ((64 * (t0 + T) : Nat) : Int)) (hoff : offset_y.toInt = ((bh * d.N_CTX : Nat) : Int))
     {acc : Tensor [128, d.HEAD_DIM] F32} {l_i m_i : Tensor [128] F32}
     (hst : StateOK d init bh sm t0 m_i l_i acc)
-    {body : I32 → St d → Prog (St d)}
+    {body : I32 → St d → Prog (St d)} {W : Set Int} {Q : α → Mem → Prop} {k : St d → Prog α}
     (hbody : ∀ t, t < T → ∀ (start_n : I32) (st : St d), start_n.toInt = ((64 * (t0 + t) : Nat) : Int) →
       st.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (t0 + t) : Nat) : Int) →
       st.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (t0 + t) : Nat) : Int) →
@@ -30,11 +30,10 @@ theorem safe_keyloop {d : Inst} {P : Platform} {init : Mem} {bh sm t0 T t1 : Nat
       Safe ((launch d).env P) (Rset d) ∅
         (fun x m' => m' = init ∧ StateOK d init bh sm (t0 + t + 1) x.2.2.1 x.2.1 x.1 ∧
           x.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (t0 + t + 1) : Nat) : Int) ∧
-          x.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (t0 + t + 1) : Nat) : Int)) init (body start_n st)) :
-    Safe ((launch d).env P) (Rset d) ∅
-      (fun r m' => m' = init ∧ StateOK d init bh sm t1 r.2.2 r.2.1 r.1) init
-      (tl.forRange lo hi (IntV.ofNat 64 : I32) (acc, l_i, m_i, offset_y + lo, offset_y + lo) body >>=
-        fun x => pure (x.1, x.2.1, x.2.2.1)) := by
+          x.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (t0 + t + 1) : Nat) : Int)) init (body start_n st))
+    (hk : ∀ st : St d, StateOK d init bh sm t1 st.2.2.1 st.2.1 st.1 → Safe ((launch d).env P) (Rset d) W Q init (k st)) :
+    Safe ((launch d).env P) (Rset d) W Q init
+      (tl.forRange lo hi (IntV.ofNat 64 : I32) (acc, l_i, m_i, offset_y + lo, offset_y + lo) body >>= k) := by
   subst ht1
   have h64 : (IntV.ofNat 64 : I32).toInt = 64 := IntV.I32.toInt_ofNat (by norm_num)
   have hrange : tl.RangeOk lo hi (IntV.ofNat 64 : I32) := by
@@ -48,7 +47,7 @@ theorem safe_keyloop {d : Inst} {P : Platform} {init : Mem} {bh sm t0 T t1 : Nat
     have : (64 * ((t0 : Int) + T) - 64 * t0 + 64 - 1) / 64 = T := by omega
     rw [this]; simp
   refine Safe.mono (W := iterW (fun _ => (∅ : Set Int))
-    (tl.tripCount lo.toInt hi.toInt (IntV.ofNat 64 : I32).toInt) ∪ ∅) ?_ (fun _ _ h => h) (by simp)
+    (tl.tripCount lo.toInt hi.toInt (IntV.ofNat 64 : I32).toInt) ∪ W) ?_ (fun _ _ h => h) (by simp)
   refine safe_forRange hrange
     (fun t st m' => m' = init ∧ StateOK d init bh sm (t0 + t) st.2.2.1 st.2.1 st.1 ∧
       st.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (t0 + t) : Nat) : Int) ∧
@@ -69,7 +68,7 @@ theorem safe_keyloop {d : Inst} {P : Platform} {init : Mem} {bh sm t0 T t1 : Nat
   · intro st m1 hI
     obtain ⟨rfl, hs, -⟩ := hI
     rw [htrip] at hs
-    exact .ret ⟨rfl, hs⟩
+    exact hk st hs
 
 end
 

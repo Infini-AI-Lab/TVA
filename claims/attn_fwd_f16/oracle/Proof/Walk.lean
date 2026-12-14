@@ -28,223 +28,6 @@ structure InCtx (d : Inst) (init : Mem) (bh sm : Nat) (q : Tensor [128, d.HEAD_D
   hoffm : ∀ r : Fin 128, (offs_m.get1 r).toInt = ((sm * 128 + r : Nat) : Int)
   hoffn : ∀ j : Fin 64, (offs_n.get1 j).toInt = ((j : Nat) : Int)
 
-/-- **The unmasked key loop** over all the keys (`STAGE = 3`, non-causal). -/
-theorem safe_inner3 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
-    (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
-    {q : Tensor [128, d.HEAD_DIM] F16} {c : F32} {offset_y start_m N_CTX : I32}
-    {offs_m : Tensor [128] I32} {offs_n : Tensor [64] I32}
-    (hin : InCtx d init bh sm q c offset_y start_m N_CTX offs_m offs_n)
-    (acc : Tensor [128, d.HEAD_DIM] F32) (l_i m_i : Tensor [128] F32)
-    (hst : StateOK d init bh sm 0 m_i l_i acc) (hcau : d.causal = false) :
-    Safe ((launch d).env P) (Rset d) ∅
-      (fun r m' => m' = init ∧ StateOK d init bh sm (d.N_CTX / 64) r.2.2 r.2.1 r.1) init
-      (attn_fwd_inner (BLOCK_M := 128) (HEAD_DIM := d.HEAD_DIM) (BLOCK_N := 64) acc l_i m_i q
-        (hostDesc d d.k 64) (hostDesc d d.v 64) offset_y start_m c 3 offs_m offs_n N_CTX) := by
-  unfold attn_fwd_inner attn_fwd_inner_k
-  simp (config := {decide := true}) only [ite_false, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
-  have hN := hd.n_mul
-  have hNle := hd.n_le
-  have hbN := row_bound' hd hbh
-  have hrl := hd.rows_lt
-  have hnum : d.N_CTX / 64 * 64 = d.N_CTX := by omega
-  refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 0) (T := d.N_CTX / 64) (t1 := d.N_CTX / 64) (by omega) (by omega) (by omega)
-    (lo := IntV.ofInt 0) (hi := N_CTX) (offset_y := offset_y) (by simpa using IntV.toInt_ofInt_zero)
-    (by rw [hin.hN]; omega) (by rw [hin.hoff]) hst
-    (body := fun _ x => plainTrip d q (hostDesc d d.k 64) (hostDesc d d.v 64) c x) ?_
-  · intro t ht _ st _ ho ho2 hs
-    have := safe_plain_trip hd hP hpre hbh hsm hin.hq hin.hc (0 + t) (by omega) (by omega) ?_ st ho ho2 hs
-    · simpa using this
-    · intro r j
-      simp only [keys, hcau, Finset.mem_filter, Finset.mem_range, true_or, and_true]
-      have := j.isLt
-      omega
-
-/-- **The unmasked part of the causal key loop** (`STAGE = 1`): the keys below the query tile. -/
-theorem safe_inner1 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
-    (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
-    {q : Tensor [128, d.HEAD_DIM] F16} {c : F32} {offset_y start_m N_CTX : I32}
-    {offs_m : Tensor [128] I32} {offs_n : Tensor [64] I32}
-    (hin : InCtx d init bh sm q c offset_y start_m N_CTX offs_m offs_n)
-    (acc : Tensor [128, d.HEAD_DIM] F32) (l_i m_i : Tensor [128] F32)
-    (hst : StateOK d init bh sm 0 m_i l_i acc) :
-    Safe ((launch d).env P) (Rset d) ∅
-      (fun r m' => m' = init ∧ StateOK d init bh sm (2 * sm) r.2.2 r.2.1 r.1) init
-      (attn_fwd_inner (BLOCK_M := 128) (HEAD_DIM := d.HEAD_DIM) (BLOCK_N := 64) acc l_i m_i q
-        (hostDesc d d.k 64) (hostDesc d d.v 64) offset_y start_m c 1 offs_m offs_n N_CTX) := by
-  unfold attn_fwd_inner attn_fwd_inner_k
-  simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
-  have hN := hd.n_mul
-  have hNle := hd.n_le
-  have hbN := row_bound' hd hbh
-  have hrl := hd.rows_lt
-  have hG := G_mul hd
-  have h128 : (IntV.ofNat 128 : I32).toInt = 128 := IntV.I32.toInt_ofNat (by norm_num)
-  have hsm128 : sm * 128 + 128 ≤ d.N_CTX := by omega
-  have hmul : (start_m * IntV.ofNat 128 : I32).toInt = ((sm * 128 : Nat) : Int) :=
-    IntV.I32.mul_nat hin.hstart h128 (by omega)
-  refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 0) (T := 2 * sm) (t1 := 2 * sm)
-    (by omega) (by omega) (by omega)
-    (lo := IntV.ofInt 0) (hi := start_m * IntV.ofNat 128) (offset_y := offset_y)
-    (by simpa using IntV.toInt_ofInt_zero) (by rw [hmul]; push_cast; ring) (by rw [hin.hoff]) hst
-    (body := fun _ x => plainTrip d q (hostDesc d d.k 64) (hostDesc d d.v 64) c x) ?_
-  intro t ht _ st _ ho ho2 hs
-  have := safe_plain_trip hd hP hpre hbh hsm hin.hq hin.hc (0 + t) (by omega) (by omega) ?_ st ho ho2 hs
-  · simpa using this
-  · intro r j
-    simp only [keys, Finset.mem_filter, Finset.mem_range]
-    have := j.isLt
-    have := r.isLt
-    exact ⟨by omega, Or.inr (by omega)⟩
-
-/-- **The masked part of the causal key loop** (`STAGE = 2`): the two blocks of the query tile. -/
-theorem safe_inner2 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
-    (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
-    {q : Tensor [128, d.HEAD_DIM] F16} {c : F32} {offset_y start_m N_CTX : I32}
-    {offs_m : Tensor [128] I32} {offs_n : Tensor [64] I32}
-    (hin : InCtx d init bh sm q c offset_y start_m N_CTX offs_m offs_n)
-    (acc : Tensor [128, d.HEAD_DIM] F32) (l_i m_i : Tensor [128] F32)
-    (hst : StateOK d init bh sm (2 * sm) m_i l_i acc) (hc : d.causal = true) :
-    Safe ((launch d).env P) (Rset d) ∅
-      (fun r m' => m' = init ∧ StateOK d init bh sm (2 * sm + 2) r.2.2 r.2.1 r.1) init
-      (attn_fwd_inner (BLOCK_M := 128) (HEAD_DIM := d.HEAD_DIM) (BLOCK_N := 64) acc l_i m_i q
-        (hostDesc d d.k 64) (hostDesc d d.v 64) offset_y start_m c 2 offs_m offs_n N_CTX) := by
-  unfold attn_fwd_inner attn_fwd_inner_k
-  simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
-  have hN := hd.n_mul
-  have hNle := hd.n_le
-  have hbN := row_bound' hd hbh
-  have hrl := hd.rows_lt
-  have hG := G_mul hd
-  have h128 : (IntV.ofNat 128 : I32).toInt = 128 := IntV.I32.toInt_ofNat (by norm_num)
-  have hsm128 : sm * 128 + 128 ≤ d.N_CTX := by omega
-  have hmul : (start_m * IntV.ofNat 128 : I32).toInt = ((sm * 128 : Nat) : Int) :=
-    IntV.I32.mul_nat hin.hstart h128 (by omega)
-  have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
-  have hsum : (start_m + IntV.ofInt 1 : I32).toInt = ((sm + 1 : Nat) : Int) :=
-    IntV.I32.add_nat (y := 1) hin.hstart (by rw [h1]; rfl) (by omega)
-  have hfit : (sm + 1) * 128 < 2 ^ 31 := by
-    have : (sm + 1) * 128 = sm * 128 + 128 := by ring
-    omega
-  have hhi : ((start_m + IntV.ofInt 1) * IntV.ofNat 128 : I32).toInt = ((64 * (2 * sm + 2) : Nat) : Int) := by
-    rw [IntV.I32.mul_nat hsum h128 hfit]; push_cast; ring
-  have hdvd : ((128 : Nat) : Int) ∣ HintVal.val (start_m * IntV.ofNat 128 : I32) := by
-    show ((128 : Nat) : Int) ∣ (start_m * IntV.ofNat 128 : I32).toInt
-    rw [hmul]; exact ⟨sm, by push_cast; ring⟩
-  refine safe_multiple_of1 (v := 128) hdvd ?_
-  refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 2 * sm) (T := 2) (t1 := 2 * sm + 2)
-    rfl (by omega) (by omega)
-    (lo := start_m * IntV.ofNat 128) (hi := (start_m + IntV.ofInt 1) * IntV.ofNat 128) (offset_y := offset_y)
-    (by rw [hmul]; push_cast; ring) hhi (by rw [hin.hoff]) hst
-    (body := fun start_n x => maskedTrip d q (hostDesc d d.k 64) (hostDesc d d.v 64) c offs_m offs_n start_n x) ?_
-  intro t ht start_n st hsn ho ho2 hs
-  exact safe_masked_trip hd hP hpre hbh hsm hc hin.hq hin.hc hin.hoffm hin.hoffn (2 * sm + t)
-    (by omega) (by omega) (by omega) hsn st ho ho2 hs
-
-/-- The epilogue of the kernel (source lines 241–245). -/
-def epilogue (d : Inst) (c : Ctx) (desc_o : TensorDesc .f16) (qo : I32)
-    (x : Tensor [128, d.HEAD_DIM] F32 × Tensor [128] F32 × Tensor [128] F32) : Prog Unit := do
-  let w ← tl.log2 x.2.1
-  let m_i ← tl.add x.2.2 w
-  let acc ← tl.div x.1 (x.2.1.col d.HEAD_DIM)
-  tl.store (d.M.ptr 0 + tl.program_id c 1 * IntV.ofNat d.N_CTX +
-    (tl.program_id c 0 * IntV.ofNat 128 + tl.arange 0 128)) m_i
-  let o16 : Tensor [128, d.HEAD_DIM] F16 ← tl.cvt acc
-  tl.desc_store desc_o [qo, IntV.ofInt 0] o16
-
-/-- **The epilogue** after `T` blocks of keys writes the tile's `M` and `o`. -/
-theorem safe_epilogue {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
-    (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d) (T : Nat)
-    (hT2 : 2 ≤ T) (hT1 : T ≤ 1024) (hTN : 64 * T ≤ d.N_CTX)
-    (hTk : ∀ r : Fin 128, keys d (sm * 128 + r) ⊆ Finset.range (T * 64))
-    {c : Ctx} (hc0 : c.pid 0 = sm) (hc1 : c.pid 1 = bh) {qo : I32}
-    (hqo : qo.toInt = ((bh * d.N_CTX + sm * 128 : Nat) : Int))
-    (x : Tensor [128, d.HEAD_DIM] F32 × Tensor [128] F32 × Tensor [128] F32)
-    (hst : StateOK d init bh sm T x.2.2 x.2.1 x.1) :
-    Safe ((launch d).env P) (Rset d) (Wset d bh sm) (fun _ m => Qpost d init bh sm m) init
-      (epilogue d c (hostDesc d d.o 128) qo x) := by
-  unfold epilogue
-  refine safe_math (fn := .log2) (fun i => hP.mathTotal _ _ _) fun w hw => ?_
-  refine safe_add fun mi hmi => ?_
-  refine safe_div (fun i => hP.divTotal _ _ _) fun qh hqh => ?_
-  have hN := hd.n_mul
-  have hrowsLt := hd.rows_lt
-  have hNle := hd.n_le
-  have hrowb := row_bound' hd hbh
-  have hG128 := G_mul hd
-  have hsm128' : sm * 128 + 128 ≤ d.N_CTX := by omega
-  have hN32 : (IntV.ofNat d.N_CTX : I32).toInt = d.N_CTX := IntV.I32.toInt_ofNat (by omega)
-  have h128 : (IntV.ofNat 128 : I32).toInt = 128 := IntV.I32.toInt_ofNat (by norm_num)
-  have hpid1 : (tl.program_id c 1).toInt = bh := by
-    rw [tl.program_id, hc1]; exact IntV.I32.toInt_ofNat (by have := hd.zh_lt; omega)
-  have hpid0 : (tl.program_id c 0).toInt = sm := by
-    rw [tl.program_id, hc0]; exact IntV.I32.toInt_ofNat (by omega)
-  have h1 : (tl.program_id c 1 * IntV.ofNat d.N_CTX : I32).toInt = ((bh * d.N_CTX : Nat) : Int) :=
-    IntV.I32.mul_nat hpid1 hN32 (by omega)
-  have hsm128 : (tl.program_id c 0 * IntV.ofNat 128 : I32).toInt = ((sm * 128 : Nat) : Int) :=
-    IntV.I32.mul_nat (x := sm) (y := 128) hpid0 h128 (by omega)
-  have h2 : ∀ i : Idx [128], ((tl.program_id c 0 * IntV.ofNat 128 + tl.arange 0 128 : Tensor [128] I32).get i).toInt
-      = ((sm * 128 + i.1.val : Nat) : Int) := by
-    rintro ⟨i, ⟨⟩⟩
-    exact IntV.I32.toInt_sadd_arange (n := 128) hsm128 (by omega) i
-  have hptr : ∀ i : Idx [128],
-      (d.M.ptr 0 + tl.program_id c 1 * IntV.ofNat d.N_CTX +
-        (tl.program_id c 0 * IntV.ofNat 128 + tl.arange 0 128)).get i =
-      d.M.ptr (((fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) i : Nat) : Int) := by
-    intro i
-    show ((d.M.ptr 0).offset (tl.program_id c 1 * IntV.ofNat d.N_CTX).toInt).offset _ = _
-    rw [h2 i, Buf.ptr_offset, Buf.ptr_offset, h1]
-    push_cast; ring_nf
-  have hMlen := hd.lens.2.2.2.2
-  have himgM : Buf.img (fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) (fun _ => true) ⊆ mTile d bh sm := by
-    rintro _ ⟨i, _, rfl⟩
-    exact ⟨i.1.val, i.1.isLt, rfl⟩
-  refine safe_store_buf d.M (Buf.addrs_of_get_all d.M hptr) (fun i _ => ?_) (fun i j _ _ hij => ?_)
-    hpre.2.2.2.2 ((d.M.elems_mono himgM).trans Set.subset_union_right) fun m' hm' hfr hpres => ?_
-  · have := row_bound hd hbh (sm_row_lt hd hsm i.1.isLt)
-    show bh * d.N_CTX + (sm * 128 + i.1.val) < d.M.len
-    unfold rows at this hMlen; omega
-  · rcases i with ⟨i, ⟨⟩⟩; rcases j with ⟨j, ⟨⟩⟩
-    have hij' : bh * d.N_CTX + (sm * 128 + (i : Nat)) = bh * d.N_CTX + (sm * 128 + (j : Nat)) := hij
-    exact Prod.ext (Fin.ext (by omega)) rfl
-  refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩ fun o16 ho16 => ?_
-  refine safe_last ?_
-  have hqo0 : 0 ≤ qo.toInt := by rw [hqo]; positivity
-  have hqoN : qo.toInt.toNat = bh * d.N_CTX + sm * 128 := by rw [hqo, Int.toNat_natCast]
-  have hvo : d.o.Valid m' := Buf.valid_of_agree hpre.2.2.2.1 fun x hx => hpres x (hpre.2.2.2.1.2.2.2 x hx)
-  have hdisjOM := hd.disj.2.2.2.1
-  have himgM' : d.M.elems (Buf.img (fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) (fun _ => true))
-      ⊆ d.M.elems (mTile d bh sm) := d.M.elems_mono himgM
-  refine safe_tile_store hd (b := d.o) (by simpa [Buf.ptr] using hd.align.2.2.2) hd.lens.2.2.2.1 hvo 128 qo hqo0
-    (by rw [hqo]; push_cast; omega) (oTile d bh sm) (fun r e => ?_) ?_ fun m'' hm'' hfr'' => safe_ret ?_
-  · rw [hqoN]
-    exact ⟨r, r.isLt, e, e.isLt, by unfold idx; ring⟩
-  · intro x hx
-    refine ⟨Or.inl hx, fun hxM => ?_⟩
-    exact Set.disjoint_left.mp (hdisjOM.mono (d.o.elems_mono (oTile_sub hd hbh hsm))
-      (himgM'.trans (d.M.elems_mono (mTile_sub hd hbh hsm)))) hx hxM
-  · intro r hr
-    let rF : Fin 128 := ⟨r, hr⟩
-    refine ⟨fun e he => ?_, ?_⟩
-    · let eF : Fin d.HEAD_DIM := ⟨e, he⟩
-      refine ⟨o16.get2 rF eF, ?_, fun h => ?_⟩
-      · have := hm'' rF eF
-        have hidx : ((qo.toInt.toNat + (rF : Nat)) * d.HEAD_DIM + (eF : Nat)) = idx d bh (sm * 128 + r) e := by
-          rw [hqoN]; unfold idx; show (bh * d.N_CTX + sm * 128 + r) * d.HEAD_DIM + e = _; ring
-        rw [hidx] at this
-        exact this
-      · exact (row_O hP hd hsm hT2 hT1 hTN hTk hst rF eF (qh := qh.get2 rF eF) (o := o16.get2 rF eF)
-          (hqh (rF, eF, ())) (ho16 (rF, eF, ())) h).2 |> fun h2 => by
-            exact ⟨(row_O hP hd hsm hT2 hT1 hTN hTk hst rF eF (hqh (rF, eF, ())) (ho16 (rF, eF, ())) h).1, h2⟩
-    · refine ⟨mi.get1 rF, ?_, fun h => ?_⟩
-      · have hmem : bh * d.N_CTX + (sm * 128 + r) ∈ mTile d bh sm := ⟨r, hr, rfl⟩
-        have hrd := hm' (rF, ()) rfl
-        rw [Mem.read_congr (m₂ := m') (fun y hy => hfr'' y (fun hyo => ?_))]
-        · exact hrd
-        · exact Set.disjoint_left.mp (hdisjOM.mono (d.o.elems_mono (oTile_sub hd hbh hsm))
-            (d.M.elems_mono (mTile_sub hd hbh hsm))) hyo (d.M.span_sub_elems hmem hy)
-      · exact row_M hP hd hsm hT2 hT1 hTN hTk hst rF (hw (rF, ())) (hmi (rF, ())) h
-
-
 /-- The kernel's start state: `m_i = −∞`, `l_i = 1`, `acc = 0`. -/
 theorem state_init {d : Inst} (bh sm : Nat) {m_i l_i : Tensor [128] F32}
     (hm : ∀ i, FloatV.NaNEq (FloatV.sub ((tl.zeros [128] DType.f32).get i)
@@ -513,23 +296,6 @@ theorem ctx_pid1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
   show (i : Nat) / G d % (d.Z * d.H) = _
   exact Nat.mod_eq_of_lt this
 
-/-- The helper with a continuation is the helper's program followed by the continuation. -/
-theorem inner_k_eq {α : Type} {BLOCK_M HEAD_DIM BLOCK_N : Nat}
-    (acc : Tensor [BLOCK_M, HEAD_DIM] F32) (l_i m_i : Tensor [BLOCK_M] F32)
-    (q : Tensor [BLOCK_M, HEAD_DIM] F16) (desc_k desc_v : TensorDesc .f16)
-    (offset_y start_m : I32) (qk_scale : F32) (STAGE : Int)
-    (offs_m : Tensor [BLOCK_M] I32) (offs_n : Tensor [BLOCK_N] I32) (N_CTX : I32)
-    (k : Tensor [BLOCK_M, HEAD_DIM] F32 × Tensor [BLOCK_M] F32 × Tensor [BLOCK_M] F32 → Prog α) :
-    attn_fwd_inner_k acc l_i m_i q desc_k desc_v offset_y start_m qk_scale STAGE offs_m offs_n N_CTX k =
-      (attn_fwd_inner acc l_i m_i q desc_k desc_v offset_y start_m qk_scale STAGE offs_m offs_n N_CTX).bind
-        k := by
-  unfold attn_fwd_inner attn_fwd_inner_k
-  by_cases h1 : STAGE = 1
-  · simp [h1, Prog.bind_assoc]
-  · by_cases h2 : STAGE = 2
-    · simp [h2, Prog.bind_assoc]
-    · simp [h1, h2, Prog.bind_assoc]
-
 /-- **One program** of the launch is safe from the initial memory: it reads only `q`, `k`, `v`,
 writes only its tile of `o` and `M`, and leaves `Qpost` in it. The prologue computes the offsets,
 the scale and the `q` tile; the key loops (`safe_inner3`, or `safe_inner1` then `safe_inner2` when
@@ -548,7 +314,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   have hc0 : ((launch d).ctx i).pid 0 = sm := by rw [ctx_pid0, hsmd]
   have hc1 : ((launch d).ctx i).pid 1 = bh := by rw [ctx_pid1 d hd, hbhd]
   generalize ((launch d).ctx i) = c at hc0 hc1 ⊢
-  simp only [model, body_gen, maybe_make_tensor_desc, inner_k_eq]
+  simp only [model, Translated.Claims.AttnFwd.attn_fwd, Translated.Claims.AttnFwd.gen_attn_fwd]
   have hN := hd.n_mul
   have hrows := hd.rows_lt
   have hzh := hd.zh_pos
@@ -629,7 +395,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     fun q hq => ?_
   have hin : InCtx d init bh sm q cs.item
       (off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
-      (tl.program_id c 0) (IntV.ofNat d.N_CTX) (tl.program_id c 0 * IntV.ofNat 128 + tl.arange 0 128)
+      (tl.program_id c 0) (IntV.ofNat d.N_CTX) (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)
       (tl.arange 0 64) := by
     refine ⟨fun r e => ?_, scale_fact hd hcs, hoff, hpid0, hN32, fun r => ?_, fun j => ?_⟩
     · have := hq r e
@@ -645,24 +411,162 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   have hst0 := state_init (d := d) bh sm hm hl
   have hrow := row_bound' hd hbh'
   have hG128 := G_mul hd
+  have hN := hd.n_mul
+  have hNle := hd.n_le
+  have hbN := row_bound' hd hbh'
+  have hrl := hd.rows_lt
+  have hG := G_mul hd
+  have h128 : (IntV.ofNat 128 : I32).toInt = 128 := IntV.I32.toInt_ofNat (by norm_num)
+  have hsm128' : sm * 128 + 128 ≤ d.N_CTX := by omega
+  have hmul : (tl.program_id c 0 * IntV.ofNat 128 : I32).toInt = ((sm * 128 : Nat) : Int) := hsm128
   cases hcaus : d.causal
-  · simp (config := {decide := true}) only [ite_false]
-    refine Safe.bind_ro ((safe_inner3 hd hP hpre hbh' hsm' hin _ _ _ (hst0 init) hcaus).mono (fun r m' hr => ?_) le_rfl)
-    obtain ⟨rfl, hr⟩ := hr
-    exact safe_epilogue hd hP hpre hbh' hsm' (d.N_CTX / 64) (by omega) (by omega) (by omega) (by
-      intro r k hk
-      simp only [keys, Finset.mem_filter, Finset.mem_range, hcaus] at hk ⊢
-      omega) hc0 hc1 hqo r hr
-  · simp (config := {decide := true}) only [ite_true]
-    refine Safe.bind_ro ((safe_inner1 hd hP hpre hbh' hsm' hin _ _ _ (hst0 init)).mono (fun r m' hr => ?_) le_rfl)
-    obtain ⟨rfl, hr⟩ := hr
-    refine Safe.bind_ro ((safe_inner2 hd hP hpre hbh' hsm' hin _ _ _ hr hcaus).mono (fun r' m' hr' => ?_) le_rfl)
-    obtain ⟨rfl, hr'⟩ := hr'
-    exact safe_epilogue hd hP hpre hbh' hsm' (2 * sm + 2) (by omega) (by omega) (by omega) (by
-      intro r k hk
-      have hrr := r.isLt
-      simp [keys, hcaus] at hk ⊢
-      omega) hc0 hc1 hqo r' hr'
+  focus -- non-causal: `STAGE = 1`, one loop over all the keys
+    simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq,
+      Prog.ret_bind]
+    have hnum : d.N_CTX / 64 * 64 = d.N_CTX := by omega
+    refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 0) (T := d.N_CTX / 64) (t1 := d.N_CTX / 64)
+      (by omega) (by omega) (by omega) (lo := IntV.ofInt 0) (hi := IntV.ofNat d.N_CTX)
+      (offset_y := off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
+      (by simpa using IntV.toInt_ofInt_zero) (by rw [hN32]; omega) hoff (hst0 init) ?body ?tail
+    case body =>
+      intro t ht sn st _ ho ho2 hs
+      obtain ⟨acc', l', m', ok, ov⟩ := st
+      have := safe_plain_trip hd hP hpre hbh' hsm' (offs_m := (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)) (offs_n := tl.arange 0 64) (start_n := sn) (STAGE := 1) (by decide) hin.hq hin.hc (0 + t) (by omega) (by omega) ?_
+        (acc', l', m', ok, ov) ho ho2 hs
+      · simpa using this
+      · intro r j
+        simp only [keys, hcaus, Finset.mem_filter, Finset.mem_range, true_or, and_true]
+        have := j.isLt
+        omega
+  swap
+  focus -- causal: `STAGE = 3`, the keys below the query tile, then the two blocks of the query tile
+    simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq,
+      Prog.ret_bind]
+    refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 0) (T := 2 * sm) (t1 := 2 * sm)
+      (by omega) (by omega) (by omega) (lo := IntV.ofInt 0) (hi := tl.program_id c 0 * IntV.ofNat 128)
+      (offset_y := off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
+      (by simpa using IntV.toInt_ofInt_zero) (by rw [hmul]; push_cast; ring) hoff (hst0 init) ?body1 ?tail1
+    case body1 =>
+      intro t ht sn st _ ho ho2 hs
+      obtain ⟨acc', l', m', ok, ov⟩ := st
+      have := safe_plain_trip hd hP hpre hbh' hsm' (offs_m := (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)) (offs_n := tl.arange 0 64) (start_n := sn) (STAGE := 3) (by decide) hin.hq hin.hc (0 + t) (by omega) (by omega) ?_
+        (acc', l', m', ok, ov) ho ho2 hs
+      · simpa using this
+      · intro r j
+        simp only [keys, hcaus, Finset.mem_filter, Finset.mem_range]
+        have := j.isLt
+        have := r.isLt
+        exact ⟨by omega, Or.inr (by omega)⟩
+    intro st hs
+    obtain ⟨acc', l', m', ok, ov⟩ := st
+    simp only [Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
+    have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
+    have hsum : (tl.program_id c 0 + IntV.ofInt 1 : I32).toInt = ((sm + 1 : Nat) : Int) :=
+      IntV.I32.add_nat (y := 1) hpid0 (by rw [h1]; rfl) (by omega)
+    have hfit : (sm + 1) * 128 < 2 ^ 31 := by
+      have : (sm + 1) * 128 = sm * 128 + 128 := by ring
+      omega
+    have hhi : ((tl.program_id c 0 + IntV.ofInt 1) * IntV.ofNat 128 : I32).toInt = ((64 * (2 * sm + 2) : Nat) : Int) := by
+      rw [IntV.I32.mul_nat hsum h128 hfit]; push_cast; ring
+    have hdvd : ((128 : Nat) : Int) ∣ HintVal.val (tl.program_id c 0 * IntV.ofNat 128 : I32) := by
+      show ((128 : Nat) : Int) ∣ (tl.program_id c 0 * IntV.ofNat 128 : I32).toInt
+      rw [hmul]; exact ⟨sm, by push_cast; ring⟩
+    refine safe_multiple_of1 (v := 128) hdvd ?_
+    refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 2 * sm) (T := 2) (t1 := 2 * sm + 2)
+      rfl (by omega) (by omega)
+      (lo := tl.program_id c 0 * IntV.ofNat 128) (hi := (tl.program_id c 0 + IntV.ofInt 1) * IntV.ofNat 128)
+      (offset_y := off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
+      (by rw [hmul]; push_cast; ring) hhi hoff hs ?body2 ?tail2
+    case body2 =>
+      intro t ht start_n st hsn ho ho2 hs
+      obtain ⟨acc', l', m', ok, ov⟩ := st
+      exact safe_masked_trip hd hP hpre hbh' hsm' hcaus hin.hq hin.hc hin.hoffm hin.hoffn (2 * sm + t)
+        (by omega) (by omega) (by omega) hsn (acc', l', m', ok, ov) ho ho2 hs
+  -- the epilogue (source lines 241–245) after `T` blocks of keys writes the tile's `M` and `o`
+  all_goals
+    intro st hs
+    obtain ⟨acc', l', m', ok, ov⟩ := st
+    simp only [Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
+    obtain ⟨T, hT2, hT1, hTN, hTk, hst⟩ : ∃ T : Nat, 2 ≤ T ∧ T ≤ 1024 ∧ 64 * T ≤ d.N_CTX ∧
+        (∀ r : Fin 128, keys d (sm * 128 + r) ⊆ Finset.range (T * 64)) ∧ StateOK d init bh sm T m' l' acc' := by
+      first
+      | exact ⟨d.N_CTX / 64, by omega, by omega, by omega, (by
+          intro r k hk
+          simp only [keys, Finset.mem_filter, Finset.mem_range, hcaus] at hk ⊢
+          omega), hs⟩
+      | exact ⟨2 * sm + 2, by omega, by omega, by omega, (by
+          intro r k hk
+          have hrr := r.isLt
+          simp [keys, hcaus] at hk ⊢
+          omega), hs⟩
+    generalize hqoe : off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX +
+      tl.program_id c 0 * IntV.ofNat 128 = qo at hqo ⊢
+    refine safe_math (fn := .log2) (fun i => hP.mathTotal _ _ _) fun w hw => ?_
+    refine safe_add fun mi hmi => ?_
+    refine safe_div (fun i => hP.divTotal _ _ _) fun qh hqh => ?_
+    have h1 : (tl.program_id c 1 * IntV.ofNat d.N_CTX : I32).toInt = ((bh * d.N_CTX : Nat) : Int) :=
+      IntV.I32.mul_nat hpid1 hN32 (by omega)
+    have h2 : ∀ i : Idx [128], ((bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32).get i).toInt
+        = ((sm * 128 + i.1.val : Nat) : Int) := by
+      rintro ⟨i, ⟨⟩⟩
+      exact IntV.I32.toInt_sadd_arange (n := 128) hsm128 (by omega) i
+    have hptr : ∀ i : Idx [128],
+        (d.M.ptr 0 + tl.program_id c 1 * IntV.ofNat d.N_CTX +
+          (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)).get i =
+        d.M.ptr (((fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) i : Nat) : Int) := by
+      intro i
+      show ((d.M.ptr 0).offset (tl.program_id c 1 * IntV.ofNat d.N_CTX).toInt).offset _ = _
+      rw [h2 i, Buf.ptr_offset, Buf.ptr_offset, h1]
+      push_cast; ring_nf
+    have hMlen := hd.lens.2.2.2.2
+    have himgM : Buf.img (fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) (fun _ => true) ⊆ mTile d bh sm := by
+      rintro _ ⟨i, _, rfl⟩
+      exact ⟨i.1.val, i.1.isLt, rfl⟩
+    refine safe_store_buf d.M (Buf.addrs_of_get_all d.M hptr) (fun i _ => ?_) (fun i j _ _ hij => ?_)
+      hpre.2.2.2.2 ((d.M.elems_mono himgM).trans Set.subset_union_right) fun m' hm' hfr hpres => ?_
+    · have := row_bound hd hbh' (sm_row_lt hd hsm' i.1.isLt)
+      show bh * d.N_CTX + (sm * 128 + i.1.val) < d.M.len
+      unfold rows at this hMlen; omega
+    · rcases i with ⟨i, ⟨⟩⟩; rcases j with ⟨j, ⟨⟩⟩
+      have hij' : bh * d.N_CTX + (sm * 128 + (i : Nat)) = bh * d.N_CTX + (sm * 128 + (j : Nat)) := hij
+      exact Prod.ext (Fin.ext (by omega)) rfl
+    refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩ fun o16 ho16 => ?_
+    refine safe_last ?_
+    have hqo0 : 0 ≤ qo.toInt := by rw [hqo]; positivity
+    have hqoN : qo.toInt.toNat = bh * d.N_CTX + sm * 128 := by rw [hqo, Int.toNat_natCast]
+    have hvo : d.o.Valid m' := Buf.valid_of_agree hpre.2.2.2.1 fun x hx => hpres x (hpre.2.2.2.1.2.2.2 x hx)
+    have hdisjOM := hd.disj.2.2.2.1
+    have himgM' : d.M.elems (Buf.img (fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) (fun _ => true))
+        ⊆ d.M.elems (mTile d bh sm) := d.M.elems_mono himgM
+    refine safe_tile_store hd (b := d.o) (by simpa [Buf.ptr] using hd.align.2.2.2) hd.lens.2.2.2.1 hvo 128 qo hqo0
+      (by rw [hqo]; push_cast; omega) (oTile d bh sm) (fun r e => ?_) ?_ fun m'' hm'' hfr'' => safe_ret ?_
+    · rw [hqoN]
+      exact ⟨r, r.isLt, e, e.isLt, by unfold idx; ring⟩
+    · intro x hx
+      refine ⟨Or.inl hx, fun hxM => ?_⟩
+      exact Set.disjoint_left.mp (hdisjOM.mono (d.o.elems_mono (oTile_sub hd hbh' hsm'))
+        (himgM'.trans (d.M.elems_mono (mTile_sub hd hbh' hsm')))) hx hxM
+    · intro r hr
+      let rF : Fin 128 := ⟨r, hr⟩
+      refine ⟨fun e he => ?_, ?_⟩
+      · let eF : Fin d.HEAD_DIM := ⟨e, he⟩
+        refine ⟨o16.get2 rF eF, ?_, fun h => ?_⟩
+        · have := hm'' rF eF
+          have hidx : ((qo.toInt.toNat + (rF : Nat)) * d.HEAD_DIM + (eF : Nat)) = idx d bh (sm * 128 + r) e := by
+            rw [hqoN]; unfold idx; show (bh * d.N_CTX + sm * 128 + r) * d.HEAD_DIM + e = _; ring
+          rw [hidx] at this
+          exact this
+        · exact (row_O hP hd hsm' hT2 hT1 hTN hTk hst rF eF (qh := qh.get2 rF eF) (o := o16.get2 rF eF)
+            (hqh (rF, eF, ())) (ho16 (rF, eF, ())) h).2 |> fun h2 => by
+              exact ⟨(row_O hP hd hsm' hT2 hT1 hTN hTk hst rF eF (hqh (rF, eF, ())) (ho16 (rF, eF, ())) h).1, h2⟩
+      · refine ⟨mi.get1 rF, ?_, fun h => ?_⟩
+        · have hmem : bh * d.N_CTX + (sm * 128 + r) ∈ mTile d bh sm := ⟨r, hr, rfl⟩
+          have hrd := hm' (rF, ()) rfl
+          rw [Mem.read_congr (m₂ := m') (fun y hy => hfr'' y (fun hyo => ?_))]
+          · exact hrd
+          · exact Set.disjoint_left.mp (hdisjOM.mono (d.o.elems_mono (oTile_sub hd hbh' hsm'))
+              (d.M.elems_mono (mTile_sub hd hbh' hsm'))) hyo (d.M.span_sub_elems hmem hy)
+        · exact row_M hP hd hsm' hT2 hT1 hTN hTk hst rF (hw (rF, ())) (hmi (rF, ())) h
 
 end
 

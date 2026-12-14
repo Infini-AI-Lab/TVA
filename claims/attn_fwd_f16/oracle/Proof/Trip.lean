@@ -15,27 +15,6 @@ noncomputable section
 abbrev St (d : Inst) :=
   Tensor [128, d.HEAD_DIM] F32 × Tensor [128] F32 × Tensor [128] F32 × I32 × I32
 
-/-- The body of the key loop for `STAGE ≠ 2` (source lines 70–109), as it unfolds in the model. -/
-def plainTrip (d : Inst) (q : Tensor [128, d.HEAD_DIM] F16) (desc_k desc_v : TensorDesc .f16)
-    (c : F32) (x : St d) : Prog (St d) := do
-  let kt ← tl.desc_load (bs := [64, d.HEAD_DIM]) desc_k [x.2.2.2.1, IntV.ofInt 0]
-  let qk ← tl.dot cfg16 q kt.trans (tl.zeros [128, 64] DType.f32)
-  let mx ← tl.max1 true qk
-  let mc ← tl.mul mx (bc c)
-  let m1 ← tl.maximum x.2.2.1 mc
-  let prod ← tl.mul qk (bc c)
-  let y ← tl.subc prod (m1.col 64)
-  let p ← tl.exp2 y
-  let s ← tl.sub x.2.2.1 m1
-  let al ← tl.exp2 s
-  let lij ← tl.sum1 p
-  let acc1 ← tl.mul x.1 (al.col d.HEAD_DIM)
-  let vt ← tl.desc_load (bs := [64, d.HEAD_DIM]) desc_v [x.2.2.2.2, IntV.ofInt 0]
-  let p16 : Tensor [128, 64] F16 ← tl.cvt p
-  let acc' ← tl.dot cfg16 p16 vt acc1
-  let l' ← tl.mul_add x.2.1 al lij
-  pure (acc', l', m1, x.2.2.2.1 + IntV.ofNat 64, x.2.2.2.2 + IntV.ofNat 64)
-
 /-- Everything a trip computes after the exponents `y`, as the program's steps give it: the weights,
 the rescaling factor, the sum, the rescaled accumulator, the weights in `float16`, the second `dot`
 and the new row sum. -/
