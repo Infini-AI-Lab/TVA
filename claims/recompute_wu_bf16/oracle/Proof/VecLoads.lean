@@ -23,6 +23,16 @@ theorem hIdx_lt {d : Inst} {s0 len it h r : Nat} (hs : s0 + len ≤ nTok d) (hh 
   have h1 : (s0 + it * 64 + r + 1) * d.HV ≤ nTok d * d.HV := Nat.mul_le_mul_right _ this
   nlinarith
 
+/-- A row's `beta`/`g` element is an element of the tensor. -/
+theorem hIdx_mem {d : Inst} {s0 len it h r : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
+    (hr : it * 64 + r < len) : hIdx d (tokOf s0 it r) h ∈ betaElems d :=
+  ⟨tokOf s0 it r, h, by unfold tokOf nTok at *; omega, hh, rfl⟩
+
+/-- The same for `g`. -/
+theorem hIdx_mem_g {d : Inst} {s0 len it h r : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
+    (hr : it * 64 + r < len) : hIdx d (tokOf s0 it r) h ∈ gElems d :=
+  ⟨tokOf s0 it r, h, by unfold tokOf nTok at *; omega, hh, rfl⟩
+
 /-- The pointer lane of `P + o_t · c`, with `P` the buffer's element `e`. -/
 theorem ptr_vec {dt : DType} (b : Buf dt) {P : Ptr dt} {o_t : Tensor [64] I64} {c : I64}
     {e s it : Nat} (hP : P = b.ptr (e : Int)) (hc : c.toInt = s)
@@ -49,13 +59,13 @@ theorem ptr_base_hv {dt : DType} (b : Buf dt) {d : Inst} (hd : d.ok) {bos i_h : 
 
 /-- **Lines 103–104 for a `float32` `beta`.** -/
 theorem loadBeta32_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init)
-    (hbb : d.bbf = false) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hbb : d.beta_t = .f32) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
     (hh : h < d.HV) {bos i_h : I64} {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool}
     (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
     (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hag : Ag d init m)
     {ptrs : Tensor [64] (Ptr .f32)} {oth : Tensor [64] F32}
-    (hptr : ptrs = (d.beta.ptr 0 + (bos * (IntV.ofNat d.HV : I64))) + i_h +
+    (hptr : ptrs = ((betaf d).ptr 0 + (bos * (IntV.ofNat d.HV : I64))) + i_h +
           o_t * (bc (IntV.ofNat d.HV : I64) : Tensor [64] I64))
     (hoth : oth = (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64] F32))
     {k : Tensor [64] F32 → Prog Unit}
@@ -63,18 +73,19 @@ theorem loadBeta32_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init
     Safe E (Rall d) W Q m (tl.load ptrs (some m_t) (some oth) >>= k) := by
   subst hptr hoth
   have hHV := HV_small hd
-  have hP := ptr_base_hv d.beta hd (by omega) hbos hih
-  refine safe_vec_load hag d.beta (g := fun r => hIdx d (tokOf s0 it r) h)
-    (fun x hx => by simp [Rall, hx]) (hpre.betav hbb) hmt ?_ ?_ ?_
+  have hP := ptr_base_hv (betaf d) hd (by omega) hbos hih
+  refine safe_vec_load hag (betaf d) (g := fun r => hIdx d (tokOf s0 it r) h)
+    (S := betaElems d) (R_betaf hbb) (betaf_valid hbb hpre.betav) hmt ?_ ?_
+    (fun r hr => hIdx_mem hs hh (by simpa [rowEn] using hr)) ?_
   · intro r hr
-    have := ptr_vec d.beta hP (c := (IntV.ofNat d.HV : I64)) (IntV.I64.toInt_ofNat (by omega)) ho
+    have := ptr_vec (betaf d) hP (c := (IntV.ofNat d.HV : I64)) (IntV.I64.toInt_ofNat (by omega)) ho
       (lt_of_lt_of_le (fit_stride hd hs hl (s := d.HV) (by nlinarith [hd.hv_pos])) (by norm_num)) r
     rw [this]
     congr 1
     unfold hIdx tokOf; push_cast; ring
   · intro r hr
     have hrow : it * 64 + r < len := by simpa [rowEn] using hr
-    exact lt_of_lt_of_le (hIdx_lt hs hh hrow) (hd.beta_len hbb)
+    exact lt_of_lt_of_le (hIdx_lt hs hh hrow) hd.beta_len
   · intro v h1 h2
     refine hk v fun r => ⟨fun hr => ?_, fun hr => ?_⟩
     · have := h1 r hr
@@ -86,13 +97,13 @@ theorem loadBeta32_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init
 
 /-- **Lines 103–104 for a `bfloat16` `beta`.** -/
 theorem loadBeta16_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init)
-    (hbb : d.bbf = true) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hbb : d.beta_t = .bf16) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
     (hh : h < d.HV) {bos i_h : I64} {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool}
     (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
     (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hag : Ag d init m)
     {ptrs : Tensor [64] (Ptr .bf16)} {z : Tensor [64] BF16}
-    (hptr : ptrs = (d.betab.ptr 0 + (bos * (IntV.ofNat d.HV : I64))) + i_h +
+    (hptr : ptrs = ((betab d).ptr 0 + (bos * (IntV.ofNat d.HV : I64))) + i_h +
           o_t * (bc (IntV.ofNat d.HV : I64) : Tensor [64] I64))
     (hz : ∀ i, z.get i = FloatV.ofPat 0)
     {k : Tensor [64] BF16 → Prog Unit}
@@ -100,18 +111,19 @@ theorem loadBeta16_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init
     Safe E (Rall d) W Q m (tl.load ptrs (some m_t) (some z) >>= k) := by
   subst hptr
   have hHV := HV_small hd
-  have hP := ptr_base_hv d.betab hd (by omega) hbos hih
-  refine safe_vec_load hag d.betab (g := fun r => hIdx d (tokOf s0 it r) h)
-    (fun x hx => by simp [Rall, hx]) (hpre.betabv hbb) hmt ?_ ?_ ?_
+  have hP := ptr_base_hv (betab d) hd (by omega) hbos hih
+  refine safe_vec_load hag (betab d) (g := fun r => hIdx d (tokOf s0 it r) h)
+    (S := betaElems d) (R_betab hbb) (betab_valid hbb hpre.betav) hmt ?_ ?_
+    (fun r hr => hIdx_mem hs hh (by simpa [rowEn] using hr)) ?_
   · intro r hr
-    have := ptr_vec d.betab hP (c := (IntV.ofNat d.HV : I64)) (IntV.I64.toInt_ofNat (by omega)) ho
+    have := ptr_vec (betab d) hP (c := (IntV.ofNat d.HV : I64)) (IntV.I64.toInt_ofNat (by omega)) ho
       (lt_of_lt_of_le (fit_stride hd hs hl (s := d.HV) (by nlinarith [hd.hv_pos])) (by norm_num)) r
     rw [this]
     congr 1
     unfold hIdx tokOf; push_cast; ring
   · intro r hr
     have hrow : it * 64 + r < len := by simpa [rowEn] using hr
-    exact lt_of_lt_of_le (hIdx_lt hs hh hrow) (hd.betab_len hbb)
+    exact lt_of_lt_of_le (hIdx_lt hs hh hrow) hd.beta_len
   · intro v h1 h2
     refine hk v fun r => ⟨fun hr => ?_, fun hr => ?_⟩
     · have := h1 r hr
@@ -148,7 +160,8 @@ theorem loadG_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init)
   have hP : d.g.ptr 0 + (bos * (IntV.ofNat d.HV : I64) + i_h) = d.g.ptr ((s0 * d.HV + h : Nat) : Int) :=
     ptr_zero_add d.g h2
   refine safe_vec_load hag d.g (g := fun r => hIdx d (tokOf s0 it r) h)
-    (fun x hx => by simp [Rall, hx]) hpre.gv hmt ?_ ?_ ?_
+    (S := gElems d) (R_g d) hpre.gv hmt ?_ ?_
+    (fun r hr => hIdx_mem_g hs hh (by simpa [rowEn] using hr)) ?_
   · intro r hr
     have := ptr_vec d.g hP (c := (IntV.ofNat d.HV : I64)) (IntV.I64.toInt_ofNat (by omega)) ho
       (lt_of_lt_of_le (fit_stride hd hs hl (s := d.HV) (by nlinarith [hd.hv_pos])) (by norm_num)) r

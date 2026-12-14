@@ -21,7 +21,7 @@ writes: the base `S` is the buffer's element `e`, the row stride `c` is `s`, the
 `c0 + j` below `N`. Lane `(i, j)` reads element `e + (it·64 + i)·s + (c0 + j)`, and a masked lane
 holds `0`. -/
 theorem safe_load_tile_ptr {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Buf .bf16)
-    (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init) {S c : I64} {nv : I32}
+    {Sx : Set Nat} (hbR : b.elems Sx ⊆ Rall d) (hv : b.Valid init) {S c : I64} {nv : I32}
     {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool} {cols : Tensor [64] I32} {it len c0 N e s : Nat}
     (hS : S.toInt = e) (hc : c.toInt = s)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
@@ -29,6 +29,8 @@ theorem safe_load_tile_ptr {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Bu
     (hcols : ∀ j : Fin 64, (cols.get1 j).toInt = ((c0 + j : Nat) : Int))
     (hnv : nv.toInt = N) (hfit : (len - 1) * s < 2 ^ 63)
     (hlen : len = 0 ∨ N = 0 ∨ e + (len - 1) * s + (N - 1) * 1 < b.len)
+    (hmem : ∀ i j : Fin 64, it * 64 + i < len → c0 + j < N →
+      e + (it * 64 + i) * s + (c0 + j) * 1 ∈ Sx)
     {ptrs : Tensor [64, 64] (Ptr .bf16)} {mk : Tensor [64, 64] Bool} {z : Tensor [64, 64] BF16}
     (hptr : ptrs = (Tensor.bcastCols ((b.ptr 0 + S) +
             ((Tensor.unsqueeze1 o_t) * (bc c : Tensor [64, 1] I64))) 64 +
@@ -44,7 +46,7 @@ theorem safe_load_tile_ptr {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Bu
       Safe E (Rall d) W Q m (k v)) :
     Safe E (Rall d) W Q m (tl.load ptrs (some mk) (some z) >>= k) := by
   subst hptr hmk
-  refine safe_tile_load hag b hbR hv ?_ ?_ hlen
+  refine safe_tile_load hag b hbR hv hmem ?_ ?_ hlen
     (fun i j => hz (i, j, ())) hk
   · intro i j hi hj
     exact Tile2.ptr_lane_seq_of_on b (base := b.ptr 0 + S) (x := o_t.col 64 * c) (y := cols.row 64) (ρ := fun i : Fin 64 => it * 64 + i.val)

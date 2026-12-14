@@ -21,7 +21,7 @@ theorem lane_col {α : Type} (b : Tensor [64] α) (r c : Fin 64) :
 
 /-- **Line 115 for a `float32` `beta`**: the lanes of `b_vb`, from the three operations'
 results. -/
-theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = false)
+theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.beta_t = .f32)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
     {b_b : Tensor [64] F32} {b_v : Tensor [64, 64] BF16} {b_vf p : Tensor [64, 64] F32} {b_vb : Tensor [64, 64] BF16}
     (hB : BLane32 d init s0 len it h b_b) (hV : VLane d init s0 len it h t b_v)
@@ -39,10 +39,10 @@ theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = fal
     have htok : tokOf s0 it r < nTok d := by unfold tokOf; omega
     have hvc : t * 64 + c < d.V := by simpa [colEn] using hc
     obtain ⟨hvf, hvb⟩ := v_ok hpre htok hh hvc
-    have hbk := beta_ok hpre hbb htok hh
+    obtain ⟨x, hx, hbk⟩ := hpre.beta_vals32 hbb htok hh
     have eV : b_v.get (r, c, ()) = bfV d.v init (vIdx d (tokOf s0 it r) h (t * 64 + c)) :=
       ((hV r c hc).1 hr)
-    have eB : b_b.get1 r = f32V d.beta init (hIdx d (tokOf s0 it r) h) := (hB r).1 hr
+    have eB : b_b.get1 r = x := ((hB r).1 hr).trans (f32V_of hx)
     rw [eV, FloatV.cvtWith_rn] at e1
     obtain ⟨f1, -, -⟩ := FloatV.cvt_bf16_f32_exact hvf
     have e1' := e1.eq_of_isFinite f1
@@ -51,13 +51,14 @@ theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = fal
     have e2' := e2.eq_of_isFinite f2
     rw [e2', FloatV.cvtWith_rn] at e3
     have e3' := e3.eq_of_isFinite f3
-    have hval : b_vb.get2 r c = vbV d init (tokOf s0 it r) h (t * 64 + c) := by
+    have hval : b_vb.get2 r c = vb32 (bfV d.v init (vIdx d (tokOf s0 it r) h (t * 64 + c))) x := by
       show b_vb.get (r, c, ()) = _
-      rw [e3']
-      simp only [vbV, hbb]; rfl
-    refine ⟨?_, ?_, fun _ => hval, fun h' => absurd hr (by simp [h'])⟩
-    · rw [hval]; simp only [vbV, hbb, Bool.false_eq_true, ite_false]; exact f3
-    · rw [hval]; simp only [vbV, hbb, Bool.false_eq_true, ite_false]; exact f4
+      rw [e3']; rfl
+    have hvb : vbE d init (tokOf s0 it r) h (t * 64 + c) =
+        vb32 (bfV d.v init (vIdx d (tokOf s0 it r) h (t * 64 + c))) x := vbE_f32 hbb hx
+    refine ⟨?_, ?_, fun _ => by rw [hval, hvb], fun h' => absurd hr (by simp [h'])⟩
+    · rw [hval]; exact f3
+    · rw [hval]; exact f4
   · have hr' : rowEn it len r = false := by simpa using hr
     have eV : b_v.get (r, c, ()) = FloatV.ofPat 0 := ((hV r c hc).2 hr')
     have eB : b_b.get1 r = FloatV.ofPat 0 := (hB r).2 hr'
@@ -82,7 +83,7 @@ theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = fal
 
 
 /-- **Line 115 for a `bfloat16` `beta`.** -/
-theorem vb16_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = true)
+theorem vb16_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.beta_t = .bf16)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
     {b_b : Tensor [64] BF16} {b_v b_vb : Tensor [64, 64] BF16}
     (hB : BLane16 d init s0 len it h b_b) (hV : VLane d init s0 len it h t b_v)
@@ -96,18 +97,22 @@ theorem vb16_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = tru
     have htok : tokOf s0 it r < nTok d := by unfold tokOf; omega
     have hvc : t * 64 + c < d.V := by simpa [colEn] using hc
     have hv0 := v_ok hpre htok hh hvc
-    have hbk := betab_ok hpre hbb htok hh
+    obtain ⟨x, hx, hbk⟩ := hpre.beta_vals16 hbb htok hh
     have eV : b_v.get (r, c, ()) = bfV d.v init (vIdx d (tokOf s0 it r) h (t * 64 + c)) :=
       ((hV r c hc).1 hr)
-    rw [eV, (hB r).1 hr] at e2
+    have eB : b_b.get1 r = x := ((hB r).1 hr).trans (bfV_of hx)
+    rw [eV, eB] at e2
     obtain ⟨f2, f4⟩ := vb16_ok hv0 hbk
     have e2' := e2.eq_of_isFinite f2
-    have hval : b_vb.get2 r c = vbV d init (tokOf s0 it r) h (t * 64 + c) := by
+    have hval : b_vb.get2 r c = vb16 (bfV d.v init (vIdx d (tokOf s0 it r) h (t * 64 + c))) x := by
       show b_vb.get (r, c, ()) = _
-      rw [e2']; simp only [vbV, hbb, ite_true]
-    refine ⟨?_, ?_, fun _ => hval, fun h' => absurd hr (by simp [h'])⟩
-    · rw [hval]; simp only [vbV, hbb, ite_true]; exact f2
-    · rw [hval]; simp only [vbV, hbb, ite_true]; exact f4
+      rw [e2']; rfl
+    have hvb : vbE d init (tokOf s0 it r) h (t * 64 + c) =
+        vb16s (bfV d.v init (vIdx d (tokOf s0 it r) h (t * 64 + c))) x := vbE_bf16 hbb hx
+    have hvs := (vb16s_val hv0 hbk).2
+    refine ⟨?_, ?_, fun _ => by rw [hval, hvb, hvs], fun h' => absurd hr (by simp [h'])⟩
+    · rw [hval]; exact f2
+    · rw [hval]; exact f4
   · have hr' : rowEn it len r = false := by simpa using hr
     have eV : b_v.get (r, c, ()) = FloatV.ofPat 0 := ((hV r c hc).2 hr')
     rw [eV, (hB r).2 hr'] at e2
@@ -130,13 +135,13 @@ theorem kHead_lt {d : Inst} (hd : d.ok) {h : Nat} (hh : h < d.HV) : kHead d h < 
     rcases Nat.eq_zero_or_pos q with h0 | h0
     · rw [h0] at hq; have := hd.hv_pos; omega
     · exact h0
-  unfold kHead
+  unfold kHead hk
   have : d.HV / d.H = q := by rw [hq]; exact Nat.mul_div_cancel_left q hH
   rw [this]
   exact (Nat.div_lt_iff_lt_mul hq0).mpr (by rw [hq] at hh; linarith [Nat.mul_comm d.H q])
 
 /-- **Lines 129–132 for a `float32` `beta`.** -/
-theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.bbf = false)
+theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.beta_t = .f32)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
     {b_b : Tensor [64] F32} {l_g b_g : Tensor [64] F32} {b_k : Tensor [64, 64] BF16}
     {b_kf p1 p2 : Tensor [64, 64] F32} {b_kbh : Tensor [64, 64] BF16}
@@ -160,14 +165,15 @@ theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
     have htok : tokOf s0 it r < nTok d := by unfold tokOf; omega
     have hkc : t * 64 + c < d.K := by simpa [colEn] using hc
     have hk0 := k_ok hpre htok (kHead_lt hd hh) hkc
-    have hbk := beta_ok hpre hbb htok hh
+    obtain ⟨x, hx, hbk⟩ := hpre.beta_vals32 hbb htok hh
+    have eB : b_b.get1 r = x := ((hB r).1 hr).trans (f32V_of hx)
     have eg : l_g.get1 r = f32V d.g init (hIdx d (tokOf s0 it r) h) := (hG r).1 hr
     have eK : b_k.get (r, c, ()) =
         bfV d.k init (kIdx d (tokOf s0 it r) (kHead d h) (t * 64 + c)) := ((hK r c hc).1 hr)
     rw [eK, FloatV.cvtWith_rn] at e1
     obtain ⟨f1, -, -⟩ := FloatV.cvt_bf16_f32_exact hk0.1
     have e1' := e1.eq_of_isFinite f1
-    rw [e1', (hB r).1 hr] at e2
+    rw [e1', eB] at e2
     rw [eg] at hEg hEe
     obtain ⟨g1, g2, g3, g4⟩ := kb32_ok hk0 hbk hEg hef hEe
     have e2' := e2.eq_of_isFinite g1
@@ -176,13 +182,12 @@ theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
     rw [e3', FloatV.cvtWith_rn] at e4
     have e4' := e4.eq_of_isFinite g3
     have hval : b_kbh.get2 r c = kb32 (bfV d.k init (kIdx d (tokOf s0 it r) (kHead d h) (t * 64 + c)))
-        (f32V d.beta init (hIdx d (tokOf s0 it r) h)) (b_g.get1 r) := by
+        x (b_g.get1 r) := by
       show b_kbh.get (r, c, ()) = _
       rw [e4']; rfl
     refine ⟨by rw [hval]; exact g3, fun _ => ?_, fun h' => absurd hr (by simp [h'])⟩
-    rw [hval]
-    unfold KbNear kbX gE betaR
-    simp only [hbb, Bool.false_eq_true, ite_false]
+    rw [hval, kbX_f32 hbb hx, gE_eq]
+    unfold KbNear
     exact g4
   · have hr' : rowEn it len r = false := by simpa using hr
     have eK : b_k.get (r, c, ()) = FloatV.ofPat 0 := ((hK r c hc).2 hr')
@@ -210,7 +215,7 @@ theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
 
 
 /-- **Lines 129–132 for a `bfloat16` `beta`.** -/
-theorem kb16_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.bbf = true)
+theorem kb16_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.beta_t = .bf16)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
     {b_b : Tensor [64] BF16} {l_g b_g : Tensor [64] F32} {b_k b_kb16 : Tensor [64, 64] BF16}
     {b_kbf p2 : Tensor [64, 64] F32} {b_kbh : Tensor [64, 64] BF16}
@@ -234,11 +239,12 @@ theorem kb16_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
     have htok : tokOf s0 it r < nTok d := by unfold tokOf; omega
     have hkc : t * 64 + c < d.K := by simpa [colEn] using hc
     have hk0 := k_ok hpre htok (kHead_lt hd hh) hkc
-    have hbk := betab_ok hpre hbb htok hh
+    obtain ⟨x, hx, hbk⟩ := hpre.beta_vals16 hbb htok hh
+    have eB : b_b.get1 r = x := ((hB r).1 hr).trans (bfV_of hx)
     have eg : l_g.get1 r = f32V d.g init (hIdx d (tokOf s0 it r) h) := (hG r).1 hr
     have eK : b_k.get (r, c, ()) =
         bfV d.k init (kIdx d (tokOf s0 it r) (kHead d h) (t * 64 + c)) := ((hK r c hc).1 hr)
-    rw [eK, (hB r).1 hr] at e1
+    rw [eK, eB] at e1
     rw [eg] at hEg hEe
     obtain ⟨g1, g2, g3, g4⟩ := kb16_ok hk0 hbk hEg hef hEe
     have e1' := e1.eq_of_isFinite g1
@@ -250,13 +256,12 @@ theorem kb16_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
     rw [e3', FloatV.cvtWith_rn] at e4
     have e4' := e4.eq_of_isFinite g3
     have hval : b_kbh.get2 r c = kb16 (bfV d.k init (kIdx d (tokOf s0 it r) (kHead d h) (t * 64 + c)))
-        (bfV d.betab init (hIdx d (tokOf s0 it r) h)) (b_g.get1 r) := by
+        x (b_g.get1 r) := by
       show b_kbh.get (r, c, ()) = _
       rw [e4']; rfl
     refine ⟨by rw [hval]; exact g3, fun _ => ?_, fun h' => absurd hr (by simp [h'])⟩
-    rw [hval]
-    unfold KbNear kbX gE betaR
-    simp only [hbb, ite_true]
+    rw [hval, kbX_bf16 hbb hx, gE_eq]
+    unfold KbNear
     exact g4
   · have hr' : rowEn it len r = false := by simpa using hr
     have eK : b_k.get (r, c, ()) = FloatV.ofPat 0 := ((hK r c hc).2 hr')

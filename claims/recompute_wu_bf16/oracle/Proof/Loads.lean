@@ -8,8 +8,8 @@ import Proof.Lanes
 Rules for the three kinds of load the body makes, each from the input buffers: a `[64, 64]` tile
 of `bfloat16` with a `0` default (`safe_tile_load`), a `[64]` vector with an `other` tensor
 (`safe_vec_load`), and the conversion of `0.0` that supplies the `bfloat16` default
-(`safe_conv_zero`). Memory `m` agrees with `init` on the inputs, so every element read is
-`init`'s.
+(`safe_conv_zero`). Memory `m` agrees with `init` on the elements of the input tensors, so every
+element read is `init`'s.
 -/
 
 namespace Claims.RecomputeWU
@@ -18,16 +18,17 @@ open TVA
 
 variable {E : Env} {W : Set Int} {Q : Unit → Mem → Prop}
 
-/-- An input element read in `m` is `init`'s. -/
+/-- An element of an input tensor (element `j` of the set `S`, whose footprint is read) read in
+`m` is `init`'s. -/
 theorem read_ag {d : Inst} {init m : Mem} (hag : Ag d init m) {dt : DType} (b : Buf dt)
-    (hb : b.bytes ⊆ Rall d) {j : Nat} (hj : j < b.len) :
+    {S : Set Nat} (hb : b.elems S ⊆ Rall d) {j : Nat} (hj : j ∈ S) :
     m.read dt (b.ptr (j : Int)).addr = init.read dt (b.ptr (j : Int)).addr :=
-  Mem.read_congr fun x hx => hag x (hb (b.span_sub hj hx))
+  Mem.read_congr fun x hx => hag.1 x (hb (b.span_sub_elems hj hx))
 
-/-- An input buffer valid in `init` is valid in `m`. -/
+/-- A buffer valid in `init` is valid in `m` (every byte `init` has stays present). -/
 theorem valid_ag {d : Inst} {init m : Mem} (hag : Ag d init m) {dt : DType} {b : Buf dt}
-    (hb : b.bytes ⊆ Rall d) (hv : b.Valid init) : b.Valid m :=
-  Buf.valid_of_agree hv fun x hx => by rw [hag x (hb hx)]; exact hv.2.2.2 x hx
+    (hv : b.Valid init) : b.Valid m :=
+  Buf.valid_of_agree hv fun x hx => hag.2 x (hv.2.2.2 x hx)
 
 /-- **`tl.convert(0.0, bfloat16)`** (the default `other=0.0` of a `bfloat16` load) is a tile of
 `+0`. -/
@@ -50,7 +51,9 @@ theorem safe_conv_zero {s : Shape} {R : Set Int} {m : Mem} {k : Tensor s BF16 �
 /-- **A masked `[64, 64]` tile load from a `bfloat16` input.** Rows are `it·64 + i` below `len`,
 columns `c0 + j` below `N`, the element of lane `(i, j)` is `e + (it·64 + i)·s + (c0 + j)`. -/
 theorem safe_tile_load {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Buf .bf16)
-    (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init) {it len c0 N e s : Nat}
+    {S : Set Nat} (hbR : b.elems S ⊆ Rall d) (hv : b.Valid init) {it len c0 N e s : Nat}
+    (hS : ∀ i j : Fin 64, it * 64 + i < len → c0 + j < N →
+      e + (it * 64 + i) * s + (c0 + j) * 1 ∈ S)
     {ptrs : Tensor [64, 64] (Ptr .bf16)} {mk : Tensor [64, 64] Bool} {z : Tensor [64, 64] BF16}
     (hp : ∀ i j : Fin 64, it * 64 + i < len → c0 + j < N →
       ptrs.get2 i j = b.ptr ((e + (it * 64 + i) * s + (c0 + j) * 1 : Nat) : Int))
@@ -65,7 +68,8 @@ theorem safe_tile_load {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Buf .b
     Safe E (Rall d) W Q m (tl.load ptrs (some mk) (some z) >>= k) := by
   refine safe_load_tileAt (ρ := fun i : Fin 64 => it * 64 + i.val) (κ := fun j : Fin 64 => c0 + j.val)
     (M := len) (N := N) (e := e) (s0 := s) (s1 := 1) b hp (Tile2.maskAt_of_get hmk) hlen
-    (valid_ag hag hbR hv) ((b.tileAt_sub_bytes hlen).trans hbR) ?_
+    (valid_ag hag hv) ((b.elems_mono (by
+      rintro x ⟨i, j, hi, hj, rfl⟩; exact hS i j hi hj)).trans hbR) ?_
   intro v h1 h2
   refine hk v (fun i j hi hj => ?_) (fun i j hij => ?_)
   · have hlt : e + (it * 64 + i) * s + (c0 + j) * 1 < b.len := by
@@ -76,7 +80,7 @@ theorem safe_tile_load {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Buf .b
         have h2 : (c0 + (j : Nat)) * 1 ≤ (N - 1) * 1 := Nat.mul_le_mul_right 1 (by omega)
         omega
     have := h1 i j hi hj
-    rw [read_ag hag b hbR hlt] at this
+    rw [read_ag hag b hbR (hS i j hi hj)] at this
     unfold bfV bfAt
     rw [this]; rfl
   · exact h2 i j hij _ rfl |>.trans (hz i j)
@@ -85,11 +89,12 @@ theorem safe_tile_load {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Buf .b
 /-- **A masked `[64]` load from an input**: lane `r` reads element `g r` when row `r` is inside the
 sequence. -/
 theorem safe_vec_load {d : Inst} {init m : Mem} (hag : Ag d init m) {dt : DType} (b : Buf dt)
-    (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init) {it len : Nat} {g : Fin 64 → Nat}
+    {S : Set Nat} (hbR : b.elems S ⊆ Rall d) (hv : b.Valid init) {it len : Nat} {g : Fin 64 → Nat}
     {ptrs : Tensor [64] (Ptr dt)} {mk : Tensor [64] Bool} {other : Option (Tensor [64] dt.Val)}
     (hmk : ∀ r : Fin 64, mk.get1 r = rowEn it len r)
     (hp : ∀ r : Fin 64, rowEn it len r = true → ptrs.get1 r = b.ptr (g r))
     (hlt : ∀ r : Fin 64, rowEn it len r = true → g r < b.len)
+    (hS : ∀ r : Fin 64, rowEn it len r = true → g r ∈ S)
     {k : Tensor [64] dt.Val → Prog Unit}
     (hk : ∀ v : Tensor [64] dt.Val,
       (∀ r : Fin 64, rowEn it len r = true → init.read dt (b.ptr (g r)).addr = some (v.get1 r)) →
@@ -98,14 +103,14 @@ theorem safe_vec_load {d : Inst} {init m : Mem} (hag : Ag d init m) {dt : DType}
     Safe E (Rall d) W Q m (tl.load ptrs (some mk) other >>= k) := by
   refine safe_load_buf b (g := fun i : Idx [64] => g i.1) (en := fun i => rowEn it len i.1)
     (Buf.addrs_of_get b (fun i => hmk i.1) (fun i hi => hp i.1 hi)) (fun i hi => hlt i.1 hi)
-    (valid_ag hag hbR hv) ?_ ?_
-  · refine (b.elems_sub_bytes ?_).trans hbR
+    (valid_ag hag hv) ?_ ?_
+  · refine (b.elems_mono ?_).trans hbR
     rintro j ⟨i, hi, rfl⟩
-    exact hlt i.1 hi
+    exact hS i.1 hi
   · intro v h1 h2
     refine hk v (fun r hr => ?_) (fun r hr o ho => h2 (r, ()) hr o ho)
     have := h1 (r, ()) hr
-    rw [read_ag hag b hbR (hlt r hr)] at this
+    rw [read_ag hag b hbR (hS r hr)] at this
     exact this
 
 end Claims.RecomputeWU

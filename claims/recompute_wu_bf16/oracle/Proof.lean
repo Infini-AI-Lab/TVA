@@ -7,24 +7,28 @@ import Proof.Post
 
 Program `(it, b·HV + h)` of the grid owns the tile of `u` and of `w` of the chunk `it` of one
 sequence and the value head `h`. It only reads the inputs, so the proof is the
-independent-programs route (`correct_of_safe`):
+independent-programs route (`correct_of_safe`). It is stated against the generated claim:
+`Inst.ok`, `Pre` and `Post` as `tva-spec lean` writes them, and the generated `uRef`, `tolU`,
+`wRef`, `tolW` evaluated on the values the initial memory holds.
 
-1. `Num`, `Lane`: the rounding chains. `kb = k·beta·2^g` rounded three times is within
+1. `Reads`: the value readers and the value functions of the initial memory (`kF`, `vF`,
+   `betaF`, `cuF`, ...), and the facts `Inst.ok` and `Pre` give (lengths, values, the packed
+   batch's tables).
+2. `Num`, `Lane`: the rounding chains. `kb = k·beta·2^g` rounded three times is within
    `(2^-7 + 2^-10)·|k beta|·2^g + 2^-125 (|k beta| + 1)` of the exact value; `vb = v·beta` is
    finite and small.
-2. `Cell`: an element of the `bfloat16` dot (`Device.DotBF16`) rounded to `bfloat16` meets
-   `tolU` (`u_cell`) and `tolW` (`w_cell`) against the exact sum of the operands' products.
-3. `Defs`, `Geo`, `Spec`, `Fit`: the programs (chunk, sequence, head), their footprints, the
-   lanes each tile holds, and the `int64` arithmetic of the offsets.
-4. `Prog`, `Steps`, `Lanes`, `Loads`, `VecLoads`, `TileLoads`: the loop bounds, the operand steps
-   (lines 115 and 129-132) lane by lane, the row offsets and masks, and what each load gives; all
-   about the generated expressions.
-5. `UBound`, `UTrip`, `WTrip`, `Stable`, `Loops`: one trip of each loop (the generated
-   `gen_<sig>_L109`, `_L123`) meets the cell bounds, the loops' invariants (inputs unchanged,
-   outputs present, cells done) and the loops themselves; `Tail`, `Pre`, `Body`, `Body32`,
-   `Body16`, `Safe`: the generated dispatcher is walked directly, so the whole body is `Safe`.
-6. `Foot`, `Post`, `Valid`: different programs write different tokens; the programs' results
-   give `Post`; the launch is valid.
+3. `Cell`, `Spec`, `Steps`, `UBound`: an element of the `bfloat16` dot (`Device.DotBF16`) rounded
+   to `bfloat16` meets the generated `tolU` (`u_lane_bound`) and `tolW` (`w_lane_bound`) against
+   the generated reference, from the lanes of the operands.
+4. `Defs`, `Geo`, `Fit`: the programs (chunk, sequence, head), their footprints (the elements of
+   the tensors' views), and the `int64` arithmetic of the offsets.
+5. `Lanes`, `Loads`, `VecLoads`, `TileLoads`, `Pre`, `UTrip`, `WTrip`, `Stable`, `Loops`, `Tail`,
+   `Body`, `Body32`, `Body16`, `Safe`: the generated dispatcher is walked directly (once for each
+   dtype of `beta`, for a packed and for a padded batch): the head, the loads, one trip of each
+   loop (the generated `gen_<signature>_L109`, `_L123`) and the loops themselves.
+6. `Foot`, `Ok`, `Post`, `Valid`: different programs write different tokens; the programs'
+   results give the generated `Post` (values read back from the final memory, the finiteness
+   conditions `uRef_ok`, ..., the frame); the launch is valid.
 -/
 
 namespace Claims.RecomputeWU

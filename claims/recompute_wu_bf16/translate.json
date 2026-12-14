@@ -1,0 +1,825 @@
+{
+ "claim": "recompute_wu_bf16",
+ "source": "source/wy_fast.py",
+ "namespace": "Claims.RecomputeWU",
+ "kernels": [
+  {
+   "py": "recompute_w_u_fwd_kernel",
+   "hand": "recompute_w_u_fwd_kernel",
+   "binders": "{dt_beta_t : DType} {dt_idx : DType} (k : Ptr .bf16) (v : Ptr .bf16) (beta : Ptr dt_beta_t) (w : Ptr .bf16) (u : Ptr .bf16) (A : Ptr .bf16) (g : Ptr .f32) (cu_seqlens : Ptr dt_idx) (chunk_indices : Ptr dt_idx) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (IS_VARLEN : Bool)",
+   "specs": [
+    {
+     "def": "recompute_w_u_fwd_kernel_f32_i32_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .f32) (dt_idx := .i32) k v beta w u A g cu_seqlens chunk_indices T H HV K V true"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_f32_i32_no_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .f32) (dt_idx := .i32) k v beta w u A g cu_seqlens chunk_indices T H HV K V false"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_f32_i64_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .f32) (dt_idx := .i64) k v beta w u A g cu_seqlens chunk_indices T H HV K V true"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_f32_i64_no_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .f32) (dt_idx := .i64) k v beta w u A g cu_seqlens chunk_indices T H HV K V false"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_bf16_i32_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .bf16) (dt_idx := .i32) k v beta w u A g cu_seqlens chunk_indices T H HV K V true"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_bf16_i32_no_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .bf16) (dt_idx := .i32) k v beta w u A g cu_seqlens chunk_indices T H HV K V false"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_bf16_i64_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .bf16) (dt_idx := .i64) k v beta w u A g cu_seqlens chunk_indices T H HV K V true"
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_bf16_i64_no_isVarlen",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 64"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel (dt_beta_t := .bf16) (dt_idx := .i64) k v beta w u A g cu_seqlens chunk_indices T H HV K V false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "int_conv": "cast"
+ }
+}

@@ -54,27 +54,26 @@ theorem tok_ne {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i j : Na
       unfold hOf at hh; rw [Nat.mod_eq_of_lt hb1, Nat.mod_eq_of_lt hb2] at hh; exact hh
     have hp0 : p0Of d i ≠ p0Of d j := by
       intro hp0; apply hij; rw [ei, ej, hp0, hbh]
-    have hS := hpre.seqs hv
     have hNT : p0Of d i < d.NT := by rw [← g0_varlen hv]; exact hp
     have hNT' : p0Of d j < d.NT := by rw [← g0_varlen hv]; exact hp'
-    obtain ⟨hn, hc⟩ := hS.ci_ok _ hNT
-    obtain ⟨hn', hc'⟩ := hS.ci_ok _ hNT'
+    obtain ⟨hn, hc⟩ := hpre.ci_ok hv _ hNT
+    obtain ⟨hn', hc'⟩ := hpre.ci_ok hv _ hNT'
     simp only [itOf, s0Of, lenOf, hv, ite_true] at heq hrow hrow'
     by_cases hseq : chSeq d init (p0Of d i) = chSeq d init (p0Of d j)
     · rw [hseq] at heq
       have hch : chChunk d init (p0Of d i) ≠ chChunk d init (p0Of d j) := by
         intro hch
-        exact hp0 (hS.ci_once _ _ hNT hNT' hseq hch)
+        exact hp0 (hpre.ci_once hv _ _ hNT hNT' hseq hch)
       omega
     · rcases Nat.lt_or_gt_of_ne hseq with hlt | hgt
-      · have h1 := cuN_mono hS (chSeq d init (p0Of d i) + 1) (chSeq d init (p0Of d j)) (by omega)
+      · have h1 := hpre.cu_mono' hv (chSeq d init (p0Of d i) + 1) (chSeq d init (p0Of d j)) (by omega)
           (by omega)
-        have h2 := seqLen_add hS hn
+        have h2 := seqLen_add hpre hv hn
         unfold seqLen at hrow
         omega
-      · have h1 := cuN_mono hS (chSeq d init (p0Of d j) + 1) (chSeq d init (p0Of d i)) (by omega)
+      · have h1 := hpre.cu_mono' hv (chSeq d init (p0Of d j) + 1) (chSeq d init (p0Of d i)) (by omega)
           (by omega)
-        have h2 := seqLen_add hS hn'
+        have h2 := seqLen_add hpre hv hn'
         unfold seqLen at hrow'
         omega
   · have hv' : d.isVarlen = false := by simpa using hv
@@ -112,6 +111,7 @@ theorem UE_disjoint {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
       (UE d (s0Of d init j) (lenOf d init j) (itOf d init j) (hOf d j)) := by
   rw [Set.disjoint_left]
   rintro x ⟨r, c, hr, hrow, hc, rfl⟩ ⟨r', c', hr', hrow', hc', e⟩
+  rw [uIdx_eq, uIdx_eq] at e
   have := idx_inj (hOf_lt hd i) (hOf_lt hd j) hc hc' e
   have hi : (i : Nat) < g0 d * (d.B * d.HV) := by
     have := Nat.lt_of_lt_of_eq i.isLt (launch_size_eq d); omega
@@ -126,6 +126,7 @@ theorem WE_disjoint {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
       (WE d (s0Of d init j) (lenOf d init j) (itOf d init j) (hOf d j)) := by
   rw [Set.disjoint_left]
   rintro x ⟨r, c, hr, hrow, hc, rfl⟩ ⟨r', c', hr', hrow', hc', e⟩
+  rw [wIdx_eq, wIdx_eq] at e
   have := idx_inj (hOf_lt hd i) (hOf_lt hd j) hc hc' e
   have hi : (i : Nat) < g0 d * (d.B * d.HV) := by
     have := Nat.lt_of_lt_of_eq i.isLt (launch_size_eq d); omega
@@ -138,8 +139,8 @@ theorem UE_WE_disjoint' {d : Inst} (hd : d.ok) {init : Mem} (i j : Fin (launch d
     (hpre : Pre d init) :
     Disjoint (d.u.elems (UE d (s0Of d init i) (lenOf d init i) (itOf d init i) (hOf d i)))
       (d.w.elems (WE d (s0Of d init j) (lenOf d init j) (itOf d init j) (hOf d j))) :=
-  d.u.elems_disjoint_of d.w hd.w_u.symm (UE_lt hd (geo' hd hpre i).2 (hOf_lt hd i))
-    (WE_lt hd (geo' hd hpre j).2 (hOf_lt hd j))
+  Set.disjoint_of_subset (d.u.elems_mono (UE_sub (geo' hd hpre i).2 (hOf_lt hd i)))
+    (d.w.elems_mono (WE_sub (geo' hd hpre j).2 (hOf_lt hd j))) hd.w_u_disj.symm
 
 /-- **Different programs write disjoint bytes.** -/
 theorem Wf_disjoint {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
@@ -154,9 +155,9 @@ theorem Wf_disjoint_R {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (i : Fin (launch d).size) : Disjoint (Wf d init i) (Rall d) := by
   unfold Wf
   rw [Set.disjoint_union_left]
-  exact ⟨Set.disjoint_of_subset_left (d.u.elems_sub_bytes (UE_lt hd (geo' hd hpre i).2
+  exact ⟨Set.disjoint_of_subset_left (d.u.elems_mono (UE_sub (geo' hd hpre i).2
       (hOf_lt hd i))) (u_disj_R hd),
-    Set.disjoint_of_subset_left (d.w.elems_sub_bytes (WE_lt hd (geo' hd hpre i).2
+    Set.disjoint_of_subset_left (d.w.elems_mono (WE_sub (geo' hd hpre i).2
       (hOf_lt hd i))) (w_disj_R hd)⟩
 
 end Claims.RecomputeWU

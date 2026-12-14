@@ -15,7 +15,7 @@ open TVA
 
 /-- `HV < 2^62`. -/
 theorem HV_small {d : Inst} (hd : d.ok) : d.HV < 2 ^ 62 := by
-  have h := hd.size_lt
+  have h := hd.size_lt'
   have h1 : 64 ≤ nTok d + 64 := by omega
   have h2 : 64 ≤ d.K + d.V + 64 := by omega
   have h3 : d.HV ≤ (nTok d + 64) * d.HV * (d.K + d.V + 64) := by
@@ -38,7 +38,7 @@ theorem fit_stride {d : Inst} (hd : d.ok) {s0 len it s : Nat} (hs0 : s0 + len �
   have h1 : it * 64 + 63 ≤ nTok d + 64 := by omega
   calc (it * 64 + 63) * s ≤ (nTok d + 64) * (d.HV * (d.K + d.V + 64)) := Nat.mul_le_mul h1 hs
     _ = (nTok d + 64) * d.HV * (d.K + d.V + 64) := by ring
-    _ < 2 ^ 62 := hd.size_lt
+    _ < 2 ^ 62 := hd.size_lt'
 
 /-- A flat offset `(f·X + h)·Y + c` of a token `f < nTok + 64`. -/
 theorem fit_idx {d : Inst} (hd : d.ok) {f X h Y c : Nat} (hf : f < nTok d + 64) (hX : X ≤ d.HV)
@@ -47,7 +47,7 @@ theorem fit_idx {d : Inst} (hd : d.ok) {f X h Y c : Nat} (hf : f < nTok d + 64) 
   calc _ < (nTok d + 64) * X * Y := this
     _ ≤ (nTok d + 64) * d.HV * (d.K + d.V + 64) :=
         Nat.mul_le_mul (Nat.mul_le_mul_left _ hX) hY
-    _ < 2 ^ 62 := hd.size_lt
+    _ < 2 ^ 62 := hd.size_lt'
 
 
 /-- `len · s < 2^62` for a stride `s ≤ HV·(K + V + 64)`. -/
@@ -56,7 +56,7 @@ theorem fit_len {d : Inst} (hd : d.ok) {s0 len s : Nat} (hs0 : s0 + len ≤ nTok
   calc len * s ≤ (nTok d + 64) * (d.HV * (d.K + d.V + 64)) :=
         Nat.mul_le_mul (by omega) hs
     _ = (nTok d + 64) * d.HV * (d.K + d.V + 64) := by ring
-    _ < 2 ^ 62 := hd.size_lt
+    _ < 2 ^ 62 := hd.size_lt'
 
 /-- A tile of the buffer of an `[·, X, Y]` tensor lies in it. -/
 theorem tile_lt {nT s0 len X h Y N L : Nat} (hs : s0 + len ≤ nT) (hl : 1 ≤ len) (hh : h < X)
@@ -95,7 +95,7 @@ theorem base_val {d : Inst} (hd : d.ok) {bos i_h : I64} {s0 h X Y : Nat} (hs : s
 /-- A stride `s ≤ HV·(K + V + 64)` is below `2^62`. -/
 theorem stride_lt {d : Inst} (hd : d.ok) {s : Nat} (hs : s ≤ d.HV * (d.K + d.V + 64)) :
     s < 2 ^ 62 := by
-  have h := hd.size_lt
+  have h := hd.size_lt'
   have : d.HV * (d.K + d.V + 64) ≤ (nTok d + 64) * d.HV * (d.K + d.V + 64) := by
     rw [Nat.mul_assoc]; exact Nat.le_mul_of_pos_left _ (by omega)
   omega

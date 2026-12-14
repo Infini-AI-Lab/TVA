@@ -7,33 +7,23 @@ import Proof.Defs
 
 For a program of the grid, its value head is below `HV`, its chunk starts inside its sequence, and
 its sequence lies inside the batch (`geo`). Packed, the sequence comes from `cu_seqlens` and
-`chunk_indices` (`SeqOk`).
+`chunk_indices` (the tables' assumptions, `Pre.ci_ok`, ...).
 -/
 
 namespace Claims.RecomputeWU
 
 open TVA
 
-/-- `cu_seqlens` is non-decreasing up to `N`. -/
-theorem cuN_mono {d : Inst} {init : Mem} (hS : SeqOk d init) :
-    ∀ n n', n ≤ n' → n' ≤ d.N → cuN d init n ≤ cuN d init n' := by
-  intro n n' hn
-  induction n', hn using Nat.le_induction with
-  | base => intro _; exact le_rfl
-  | succ n' hn ih =>
-    intro h
-    exact (ih (by omega)).trans (hS.cu_mono n' (by omega))
-
 /-- The sequence `n < N` ends inside the batch. -/
-theorem cuN_succ_le {d : Inst} {init : Mem} (hS : SeqOk d init) {n : Nat} (hn : n < d.N) :
-    cuN d init (n + 1) ≤ d.T := by
-  have := cuN_mono hS (n + 1) d.N (by omega) le_rfl
-  rwa [hS.cu_last] at this
+theorem cuN_succ_le {d : Inst} {init : Mem} (hpre : Pre d init) (hv : d.isVarlen = true)
+    {n : Nat} (hn : n < d.N) : cuN d init (n + 1) ≤ d.T :=
+  hpre.cuN_le hv (by omega)
 
 /-- `cu_seqlens[n] + (cu_seqlens[n+1] - cu_seqlens[n]) = cu_seqlens[n+1]`. -/
-theorem seqLen_add {d : Inst} {init : Mem} (hS : SeqOk d init) {n : Nat} (hn : n < d.N) :
+theorem seqLen_add {d : Inst} {init : Mem} (hpre : Pre d init) (hv : d.isVarlen = true)
+    {n : Nat} (hn : n < d.N) :
     cuN d init n + seqLen d init n = cuN d init (n + 1) := by
-  have := hS.cu_mono n hn
+  have := hpre.cu_mono hv hn
   unfold seqLen; omega
 
 /-- A padded grid's axis 0 is `cdiv(T, 64)`. -/
@@ -69,14 +59,13 @@ theorem geo {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) {i : Nat}
     itOf d init i * 64 < lenOf d init i ∧ s0Of d init i + lenOf d init i ≤ nTok d := by
   obtain ⟨hp, hb, hh, hbB⟩ := coords hd hi
   by_cases hv : d.isVarlen = true
-  · have hS := hpre.seqs hv
-    have hNT : p0Of d i < d.NT := by rw [← g0_varlen hv]; exact hp
-    obtain ⟨hn, hc⟩ := hS.ci_ok _ hNT
+  · have hNT : p0Of d i < d.NT := by rw [← g0_varlen hv]; exact hp
+    obtain ⟨hn, hc⟩ := hpre.ci_ok hv _ hNT
     have hB := hd.varlen_b hv
     simp only [itOf, lenOf, s0Of, hv, ite_true]
     refine ⟨hc, ?_⟩
-    have h1 := seqLen_add hS hn
-    have h2 := cuN_succ_le hS hn
+    have h1 := seqLen_add hpre hv hn
+    have h2 := cuN_succ_le hpre hv hn
     unfold nTok; rw [hB]; omega
   · have hv' : d.isVarlen = false := by simpa using hv
     simp only [itOf, lenOf, s0Of, hv', Bool.false_eq_true, ite_false]

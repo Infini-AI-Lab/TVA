@@ -1,13 +1,14 @@
 import Proof.Cfg
 import TVA.Proof
+import Proof.Reads
 
 /-!
 # Programs, footprints and the post-condition
 
 Program `i` of the grid `(g0, B·HV, 1)` is the chunk `it` of a sequence (first flat token `s0`,
 `len` tokens) and the value head `h`: it reads the input buffers, and writes the elements of `u`
-and `w` of the tokens `s0 + it·64 + r` (`r < 64`, inside the sequence) of head `h`. `Q` says every
-such token meets `TokOk`.
+and `w` of the tokens `s0 + it·64 + r` (`r < 64`, inside the sequence) of head `h`. `Qf` says
+every such token's cells hold what the generated `Ensures` asks.
 -/
 
 namespace Claims.RecomputeWU
@@ -47,17 +48,76 @@ def rowEn (it len r : Nat) : Bool := decide (it * 64 + r < len)
 /-- Whether column `c` of block `t` (of width `64`) is below `n`. -/
 def colEn (t n c : Nat) : Bool := decide (t * 64 + c < n)
 
+/-- The sequence (row of the padded batch, or sequence of the packed one) of program `i`. -/
+def nOf (d : Inst) (init : Mem) (i : Nat) : Nat :=
+  if d.isVarlen then chSeq d init (p0Of d i) else bOf d i
+
+/-- Sequence `n` starts at flat token `s0` and has `len` tokens (the spec's `lo`, `hi`). -/
+def Chunk (d : Inst) (init : Mem) (n s0 len : Nat) : Prop :=
+  lo d (cuF d init) n = s0 ∧ hi d (cuF d init) n = s0 + len
+
 /-! ## Footprints -/
 
-/-- Every program reads (within) the input buffers. -/
+/-- Every program reads (within) the elements of the input tensors (and of the tables when
+packed). -/
 def Rall (d : Inst) : Set Int :=
-  d.k.bytes ∪ d.v.bytes ∪ d.beta.bytes ∪ d.betab.bytes ∪ d.A.bytes ∪ d.g.bytes ∪ d.cu.bytes ∪
-    d.ci.bytes
+  d.k.elems (kElems d) ∪ d.v.elems (vElems d) ∪ d.beta.elems (betaElems d) ∪
+    d.A.elems (AElems d) ∪ d.g.elems (gElems d) ∪
+    (if d.isVarlen = true then d.cu.elems (cuElems d) ∪ d.ci.elems (ciElems d) else ∅)
+
+theorem R_k (d : Inst) : d.k.elems (kElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [Set.mem_union]; exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))
+
+theorem R_v (d : Inst) : d.v.elems (vElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [Set.mem_union]; exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))
+
+theorem R_beta (d : Inst) : d.beta.elems (betaElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [Set.mem_union]; exact Or.inl (Or.inl (Or.inl (Or.inr h)))
+
+theorem R_A (d : Inst) : d.A.elems (AElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [Set.mem_union]; exact Or.inl (Or.inl (Or.inr h))
+
+theorem R_g (d : Inst) : d.g.elems (gElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [Set.mem_union]; exact Or.inl (Or.inr h)
+
+theorem R_cu (d : Inst) (hv : d.isVarlen = true) : d.cu.elems (cuElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [hv, if_true, Set.mem_union]; exact Or.inr (Or.inl h)
+
+theorem R_ci (d : Inst) (hv : d.isVarlen = true) : d.ci.elems (ciElems d) ⊆ Rall d := fun _ h => by
+  unfold Rall; simp only [hv, if_true, Set.mem_union]; exact Or.inr (Or.inr h)
+
+/-- `beta` as a `float32` buffer: the same elements. -/
+theorem R_betaf {d : Inst} (hbt : d.beta_t = .f32) : (betaf d).elems (betaElems d) ⊆ Rall d := by
+  obtain ⟨isV, bt, idx, B, T, H, HV, K, V, N, NT, k, v, beta, A, g, w, u, cu, ci⟩ := d
+  simp only at hbt
+  subst hbt
+  exact R_beta _
+
+/-- `beta` as a `bfloat16` buffer: the same elements. -/
+theorem R_betab {d : Inst} (hbt : d.beta_t = .bf16) : (betab d).elems (betaElems d) ⊆ Rall d := by
+  obtain ⟨isV, bt, idx, B, T, H, HV, K, V, N, NT, k, v, beta, A, g, w, u, cu, ci⟩ := d
+  simp only at hbt
+  subst hbt
+  exact R_beta _
+
+theorem betaf_valid {d : Inst} {init : Mem} (hbt : d.beta_t = .f32) (h : d.beta.Valid init) :
+    (betaf d).Valid init := by
+  obtain ⟨isV, bt, idx, B, T, H, HV, K, V, N, NT, k, v, beta, A, g, w, u, cu, ci⟩ := d
+  simp only at hbt
+  subst hbt
+  exact h
+
+theorem betab_valid {d : Inst} {init : Mem} (hbt : d.beta_t = .bf16) (h : d.beta.Valid init) :
+    (betab d).Valid init := by
+  obtain ⟨isV, bt, idx, B, T, H, HV, K, V, N, NT, k, v, beta, A, g, w, u, cu, ci⟩ := d
+  simp only at hbt
+  subst hbt
+  exact h
 
 /-- The elements of `u` that the chunk `it` of the sequence at `s0` of length `len` writes, head
 `h`. -/
 def UE (d : Inst) (s0 len it h : Nat) : Set Nat :=
-  {x | ∃ r c, r < 64 ∧ it * 64 + r < len ∧ c < d.V ∧ x = vIdx d (s0 + it * 64 + r) h c}
+  {x | ∃ r c, r < 64 ∧ it * 64 + r < len ∧ c < d.V ∧ x = uIdx d (s0 + it * 64 + r) h c}
 
 /-- The elements of `w` that the chunk writes. -/
 def WE (d : Inst) (s0 len it h : Nat) : Set Nat :=
@@ -68,16 +128,51 @@ def Wf (d : Inst) (init : Mem) (i : Nat) : Set Int :=
   d.u.elems (UE d (s0Of d init i) (lenOf d init i) (itOf d init i) (hOf d i)) ∪
     d.w.elems (WE d (s0Of d init i) (lenOf d init i) (itOf d init i) (hOf d i))
 
-/-- What program `i` leaves: every token of its chunk meets `TokOk`. -/
-def Qf (d : Inst) (init : Mem) (i : Nat) (m : Mem) : Prop :=
-  ∀ r, r < 64 → itOf d init i * 64 + r < lenOf d init i →
-    TokOk d init m (s0Of d init i) (lenOf d init i) (itOf d init i * 64 + r) (hOf d i)
-
-/-- The memory agrees with `init` on the inputs. -/
-def Ag (d : Inst) (init m : Mem) : Prop := ∀ x ∈ Rall d, m x = init x
+/-- The memory agrees with `init` on the inputs, and every byte `init` has is present. -/
+def Ag (d : Inst) (init m : Mem) : Prop :=
+  (∀ x ∈ Rall d, m x = init x) ∧ ∀ x, init x ≠ none → m x ≠ none
 
 /-- The output buffers are present in `m`. -/
 def Pres (d : Inst) (m : Mem) : Prop := d.u.Valid m ∧ d.w.Valid m
+
+/-- The cell `(p, h, c)` of `u`, in the sequence `n`, holds a finite `bfloat16` within the
+generated tolerance `tolU` of the generated reference `uRef` (of the initial memory's values). -/
+def UCell (d : Inst) (init m : Mem) (n p h c : Nat) : Prop :=
+  ∃ o : BF16, bfAt d.u m (uIdx d p h c) = some o ∧ o.isFinite = true ∧
+    |o.toReal - uRef d (vF d init) (betaF d init) (AF d init) (cuF d init) n p h c| ≤
+      tolU d (vF d init) (betaF d init) (AF d init) (cuF d init) n p h c
+
+/-- The cell `(p, h, c)` of `w`: within `tolW` of `wRef`. -/
+def WCell (d : Inst) (init m : Mem) (n p h c : Nat) : Prop :=
+  ∃ o : BF16, bfAt d.w m (wIdx d p h c) = some o ∧ o.isFinite = true ∧
+    |o.toReal - wRef d (kF d init) (betaF d init) (AF d init) (gF d init) (cuF d init) n p h c| ≤
+      tolW d (kF d init) (betaF d init) (AF d init) (gF d init) (cuF d init) n p h c
+
+/-- What program `i` leaves: the output buffers are present, and every token of its chunk has its
+cells. -/
+def Qf (d : Inst) (init : Mem) (i : Nat) (m : Mem) : Prop :=
+  d.u.Valid m ∧ d.w.Valid m ∧ ∀ r, r < 64 → itOf d init i * 64 + r < lenOf d init i →
+    (∀ c, c < d.V → UCell d init m (nOf d init i)
+      (s0Of d init i + (itOf d init i * 64 + r)) (hOf d i) c) ∧
+    (∀ c, c < d.K → WCell d init m (nOf d init i)
+      (s0Of d init i + (itOf d init i * 64 + r)) (hOf d i) c)
+
+/-! ## The generated element indices, as the walk writes them -/
+
+theorem kIdx_eq (d : Inst) (f h c : Nat) : kIdx d f h c = (f * d.H + h) * d.K + c := by
+  unfold kIdx; ring
+
+theorem vIdx_eq (d : Inst) (f h c : Nat) : vIdx d f h c = (f * d.HV + h) * d.V + c := by
+  unfold vIdx; ring
+
+theorem uIdx_eq (d : Inst) (f h c : Nat) : uIdx d f h c = (f * d.HV + h) * d.V + c := by
+  unfold uIdx; ring
+
+theorem wIdx_eq (d : Inst) (f h c : Nat) : wIdx d f h c = (f * d.HV + h) * d.K + c := by
+  unfold wIdx; ring
+
+theorem AIdx_eq (d : Inst) (f h c : Nat) : AIdx d f h c = (f * d.HV + h) * 64 + c := by
+  unfold AIdx; ring
 
 /-! ## Element indices -/
 
@@ -137,13 +232,13 @@ def tileW (d : Inst) (s0 len it h t : Nat) : Set Int :=
     (fun j : Fin 64 => t * 64 + j.val) len d.K
 
 /-- What trip `t` of the `u` loop leaves: the cells of its columns. -/
-def UNew (d : Inst) (init : Mem) (s0 len it h t : Nat) (m : Mem) : Prop :=
+def UNew (d : Inst) (init : Mem) (n s0 len it h t : Nat) (m : Mem) : Prop :=
   ∀ i j : Fin 64, rowEn it len i = true → colEn t d.V j = true →
-    CellU d init m s0 len (it * 64 + i) h (t * 64 + j)
+    UCell d init m n (s0 + (it * 64 + i)) h (t * 64 + j)
 
 /-- What trip `t` of the `w` loop leaves. -/
-def WNew (d : Inst) (init : Mem) (s0 len it h t : Nat) (m : Mem) : Prop :=
+def WNew (d : Inst) (init : Mem) (n s0 len it h t : Nat) (m : Mem) : Prop :=
   ∀ i j : Fin 64, rowEn it len i = true → colEn t d.K j = true →
-    CellW d init m s0 len (it * 64 + i) h (t * 64 + j)
+    WCell d init m n (s0 + (it * 64 + i)) h (t * 64 + j)
 
 end Claims.RecomputeWU

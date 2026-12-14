@@ -13,8 +13,8 @@ open TVA
 /-- **One trip of the `w` loop** (lines 124–133) of the `float32`-`beta` translation, at either index
 dtype (the generated text is the same). -/
 theorem wTrip32_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) (hbb : d.bbf = false) {s0 len it h t : Nat}
-    (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hpre : Pre d init) (hbb : d.beta_t = .f32) {n s0 len it h t : Nat}
+    (hch : Chunk d init n s0 len) (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
     (hh : h < d.HV) (ht : t * 64 < d.K) {bos i_h : I64} {o_t : Tensor [64] I64}
     {m_t : Tensor [64] Bool} {b_A : Tensor [64, 64] BF16} {b_b : Tensor [64] F32}
     {l_g b_g : Tensor [64] F32}
@@ -24,9 +24,9 @@ theorem wTrip32_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     (hB : BLane32 d init s0 len it h b_b) (hG : GLane d init s0 len it h l_g)
     (hE : ELane l_g b_g) {i_k : I32} (hik : i_k.toInt = t)
     {m : Mem} (hag : Ag d init m) (hpres : Pres d m) :
-    Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WNew d init s0 len it h t m') m
-      (Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b32_i32_L123 (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K 64 64 i_h bos o_t m_t b_b b_A b_g i_k ()) := by
-  unfold Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b32_i32_L123
+    Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WNew d init n s0 len it h t m') m
+      (Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_f32_i32_isVarlen_L123 (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K i_h bos o_t m_t b_b b_A b_g i_k ()) := by
+  unfold Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_f32_i32_isVarlen_L123
   dsimp only
   have hHV := HV_small hd
   have hK31 := hd.K_lt
@@ -73,9 +73,14 @@ theorem wTrip32_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     Or.inr (Or.inr (lt_of_lt_of_le (tile_lt hs (by omega) hh hd.k_pos le_rfl le_rfl)
       hd.w_len))
   have hnv : (IntV.ofNat d.K : I32).toInt = d.K := IntV.I32.toInt_ofNat (by omega)
+  have hmemK : ∀ i j : Fin 64, it * 64 + i < len → t * 64 + j < d.K →
+      (s0 * d.H + kHead d h) * d.K + (it * 64 + i) * (d.H * d.K) + (t * 64 + j) * 1 ∈ kElems d := by
+    intro i j hi hj
+    have hlt : s0 + it * 64 + i < nTok d := by omega
+    exact ⟨s0 + it * 64 + i, kHead d h, t * 64 + j, hlt, hkhlt, hj, by unfold kIdx; ring⟩
   refine safe_conv_zero fun z hz => ?_
-  refine safe_load_tile_ptr hag d.k (fun x hx => by simp [Rall, hx]) hpre.kv hSk hck ho hmt hok hnv
-    hfitk hlenk rfl rfl hz ?_
+  refine safe_load_tile_ptr hag d.k (R_k d) hpre.kv hSk hck ho hmt hok hnv
+    hfitk hlenk hmemK rfl rfl hz ?_
   intro b_k hk1 hk2
   have hK : KLane d init s0 len it h t b_k := by
     intro r c hc'
@@ -107,7 +112,7 @@ theorem wTrip32_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
   intro i j hi hj
   have hrow : it * 64 + i < len := by simpa [rowEn] using hi
   have hcol : t * 64 + j < d.K := by simpa [colEn] using hj
-  have hb := w_lane_bound hP hd hpre hs hh hr hA hKb i j hi hj (o := s_w.get2 i j) (by
+  have hb := w_lane_bound hP hd hpre hch hs hh hr hA hKb i j hi hj (o := s_w.get2 i j) (by
     have := hsw (i, j, ())
     rw [FloatV.cvtWith_rn] at this
     exact this)
@@ -120,8 +125,8 @@ theorem wTrip32_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
 /-- **One trip of the `w` loop** (lines 124–133) of the `bfloat16`-`beta` translation, at either index
 dtype (the generated text is the same). -/
 theorem wTrip16_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) (hbb : d.bbf = true) {s0 len it h t : Nat}
-    (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hpre : Pre d init) (hbb : d.beta_t = .bf16) {n s0 len it h t : Nat}
+    (hch : Chunk d init n s0 len) (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
     (hh : h < d.HV) (ht : t * 64 < d.K) {bos i_h : I64} {o_t : Tensor [64] I64}
     {m_t : Tensor [64] Bool} {b_A : Tensor [64, 64] BF16} {b_b : Tensor [64] BF16}
     {l_g b_g : Tensor [64] F32}
@@ -131,9 +136,9 @@ theorem wTrip16_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     (hB : BLane16 d init s0 len it h b_b) (hG : GLane d init s0 len it h l_g)
     (hE : ELane l_g b_g) {i_k : I32} (hik : i_k.toInt = t)
     {m : Mem} (hag : Ag d init m) (hpres : Pres d m) :
-    Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WNew d init s0 len it h t m') m
-      (Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b16_i32_L123 (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K 64 64 i_h bos o_t m_t b_b b_A b_g i_k ()) := by
-  unfold Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b16_i32_L123
+    Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WNew d init n s0 len it h t m') m
+      (Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_bf16_i32_isVarlen_L123 (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K i_h bos o_t m_t b_b b_A b_g i_k ()) := by
+  unfold Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_bf16_i32_isVarlen_L123
   dsimp only
   have hHV := HV_small hd
   have hK31 := hd.K_lt
@@ -180,9 +185,14 @@ theorem wTrip16_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     Or.inr (Or.inr (lt_of_lt_of_le (tile_lt hs (by omega) hh hd.k_pos le_rfl le_rfl)
       hd.w_len))
   have hnv : (IntV.ofNat d.K : I32).toInt = d.K := IntV.I32.toInt_ofNat (by omega)
+  have hmemK : ∀ i j : Fin 64, it * 64 + i < len → t * 64 + j < d.K →
+      (s0 * d.H + kHead d h) * d.K + (it * 64 + i) * (d.H * d.K) + (t * 64 + j) * 1 ∈ kElems d := by
+    intro i j hi hj
+    have hlt : s0 + it * 64 + i < nTok d := by omega
+    exact ⟨s0 + it * 64 + i, kHead d h, t * 64 + j, hlt, hkhlt, hj, by unfold kIdx; ring⟩
   refine safe_conv_zero fun z hz => ?_
-  refine safe_load_tile_ptr hag d.k (fun x hx => by simp [Rall, hx]) hpre.kv hSk hck ho hmt hok hnv
-    hfitk hlenk rfl rfl hz ?_
+  refine safe_load_tile_ptr hag d.k (R_k d) hpre.kv hSk hck ho hmt hok hnv
+    hfitk hlenk hmemK rfl rfl hz ?_
   intro b_k hk1 hk2
   have hK : KLane d init s0 len it h t b_k := by
     intro r c hc'
@@ -214,7 +224,7 @@ theorem wTrip16_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
   intro i j hi hj
   have hrow : it * 64 + i < len := by simpa [rowEn] using hi
   have hcol : t * 64 + j < d.K := by simpa [colEn] using hj
-  have hb := w_lane_bound hP hd hpre hs hh hr hA hKb i j hi hj (o := s_w.get2 i j) (by
+  have hb := w_lane_bound hP hd hpre hch hs hh hr hA hKb i j hi hj (o := s_w.get2 i j) (by
     have := hsw (i, j, ())
     rw [FloatV.cvtWith_rn] at this
     exact this)

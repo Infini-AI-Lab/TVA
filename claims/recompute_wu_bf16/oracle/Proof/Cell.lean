@@ -95,9 +95,10 @@ theorem u_cell {P : Platform} (hP : Device P) (p : InputPrecision) {N : Nat}
     (ho : o = FloatV.cvt (r.get2 i n)) :
     o.isFinite = true ∧
       |o.toRat - ∑ k ∈ Finset.range 64, (if en k = true then (ea k).toRat * (eb k).toRat else 0)| ≤
-        tolU (∑ k ∈ Finset.range 64, (if en k = true then (ea k).toRat * (eb k).toRat else 0))
-          (∑ k ∈ Finset.range 64, (if en k = true then
-            Device.liftMag .bf16 (ea k).toRat * Device.liftMag .bf16 (eb k).toRat else 0)) := by
+        2 ^ (-8 : ℤ) * |∑ k ∈ Finset.range 64, (if en k = true then (ea k).toRat * (eb k).toRat else 0)| +
+          2 ^ (-15 : ℤ) * (∑ k ∈ Finset.range 64, (if en k = true then
+            Device.liftMag .bf16 (ea k).toRat * Device.liftMag .bf16 (eb k).toRat else 0)) +
+          2 ^ (-119 : ℤ) := by
   have hterm : ∀ k < 64, Device.liftMag .bf16 (ea k).toRat * Device.liftMag .bf16 (eb k).toRat
       ≤ 2 ^ 107 := by
     intro k hk
@@ -154,9 +155,7 @@ theorem u_cell {P : Platform} (hP : Device P) (p : InputPrecision) {N : Nat}
         Device.liftMag .bf16 (eb k).toRat = L at *
       norm_num
       linarith) (by norm_num at hoe ⊢; linarith)
-  unfold tolU
-  norm_num at this ⊢
-  linarith
+  exact this
 
 
 /-- The operand bound of an enabled column of the `w` dot: `eb` is within `α·s + γ·(|x| + 1)` of
@@ -200,10 +199,10 @@ theorem w_cell {P : Platform} (hP : Device P) (p : InputPrecision) {N : Nat}
     (ho : o = FloatV.cvt (r.get2 i n)) :
     o.isFinite = true ∧
       |o.toReal - ∑ k ∈ Finset.range 64, (if en k = true then (ea k).toReal * xs k * Gs k else 0)| ≤
-        tolW (∑ k ∈ Finset.range 64, (if en k = true then
-            (Device.liftMag .bf16 (ea k).toRat : ℝ) * |xs k| * Gs k else 0))
-          (∑ k ∈ Finset.range 64, (if en k = true then
-            (Device.liftMag .bf16 (ea k).toRat : ℝ) * (|xs k| + 1) else 0)) := by
+        2 ^ (-6 : ℤ) * (∑ k ∈ Finset.range 64, (if en k = true then
+            (Device.liftMag .bf16 (ea k).toRat : ℝ) * |xs k| * Gs k else 0)) +
+          2 ^ (-124 : ℤ) * (∑ k ∈ Finset.range 64, (if en k = true then
+            (Device.liftMag .bf16 (ea k).toRat : ℝ) * (|xs k| + 1) else 0)) + 2 ^ (-119 : ℤ) := by
   -- the operands' magnitudes
   have hbr : ∀ k < 64, |(eb k).toReal| ≤ 2 ^ 49 := by
     intro k hk
@@ -366,7 +365,6 @@ theorem w_cell {P : Platform} (hP : Device P) (p : InputPrecision) {N : Nat}
   rw [← ho] at hof hoe
   rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at hoe
   refine ⟨hof, ?_⟩
-  unfold tolW
   exact w_arith hM0 hF0 hw hS hL herr' hoe
 
 end Claims.RecomputeWU

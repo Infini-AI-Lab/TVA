@@ -28,18 +28,18 @@ theorem cast_pid (c : Nat) (hc : c < 2 ^ 31) :
 /-- **A scalar table entry loaded and converted to `int64`** (`tl.load1`, then the pure `idxToI64`):
 the rest sees the entry's value. -/
 theorem safe_load_conv64 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType}
-    (hsD : sD = .i32 ∨ sD = .i64) (b : Buf sD) (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init)
-    {j : Nat} (hj : j < b.len) {x : Int} (hx : idxAt b init j = some x) {ptr : Ptr sD}
+    (hsD : sD = .i32 ∨ sD = .i64) (b : Buf sD) {Sx : Set Nat} (hbR : b.elems Sx ⊆ Rall d)
+    (hv : b.Valid init) {j : Nat} (hj : j < b.len) (hjS : j ∈ Sx) {x : Int} (hx : idxAt b init j = some x) {ptr : Ptr sD}
     (hp : ptr = b.ptr (j : Int)) {k : sD.Val → Prog Unit}
     (hk : ∀ r : sD.Val, (idxToI64 sD r).toInt = x → Safe E (Rall d) W Q m (k r)) :
     Safe E (Rall d) W Q m (tl.load1 ptr >>= k) := by
   subst hp
   have hspan : Mem.span sD (b.ptr (j : Int)).addr ⊆ Rall d :=
-    fun y hy => hbR (b.span_sub hj hy)
+    fun y hy => hbR (b.span_sub_elems hjS hy)
   unfold idxAt at hx
-  rw [← read_ag hag b hbR hj] at hx
+  rw [← read_ag hag b hbR hjS] at hx
   rcases hsD with rfl | rfl
-  · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
+  · refine safe_load1_buf b hj (valid_ag hag hv) hspan fun v hrd => ?_
     rw [hrd] at hx
     have hxv : v.toInt = x := Option.some.inj hx
     refine hk v ?_
@@ -47,28 +47,28 @@ theorem safe_load_conv64 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType
     rw [IntV.toInt_cast_of_sfits _ (by norm_num) (by
       have := IntV.sfits_toInt v
       simp only [IntV.SFits] at this ⊢; omega), hxv]
-  · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
+  · refine safe_load1_buf b hj (valid_ag hag hv) hspan fun v hrd => ?_
     rw [hrd] at hx
     exact hk v (Option.some.inj hx)
 
 /-- The same converted to `int32` (`idxToI32`), for an entry that fits. -/
 theorem safe_load_conv32 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType}
-    (hsD : sD = .i32 ∨ sD = .i64) (b : Buf sD) (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init)
-    {j : Nat} (hj : j < b.len) {x : Int} (hx : idxAt b init j = some x)
+    (hsD : sD = .i32 ∨ sD = .i64) (b : Buf sD) {Sx : Set Nat} (hbR : b.elems Sx ⊆ Rall d)
+    (hv : b.Valid init) {j : Nat} (hj : j < b.len) (hjS : j ∈ Sx) {x : Int} (hx : idxAt b init j = some x)
     (hfit : IntV.SFits 32 x) {ptr : Ptr sD}
     (hp : ptr = b.ptr (j : Int)) {k : sD.Val → Prog Unit}
     (hk : ∀ r : sD.Val, (idxToI32 sD r).toInt = x → Safe E (Rall d) W Q m (k r)) :
     Safe E (Rall d) W Q m (tl.load1 ptr >>= k) := by
   subst hp
   have hspan : Mem.span sD (b.ptr (j : Int)).addr ⊆ Rall d :=
-    fun y hy => hbR (b.span_sub hj hy)
+    fun y hy => hbR (b.span_sub_elems hjS hy)
   unfold idxAt at hx
-  rw [← read_ag hag b hbR hj] at hx
+  rw [← read_ag hag b hbR hjS] at hx
   rcases hsD with rfl | rfl
-  · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
+  · refine safe_load1_buf b hj (valid_ag hag hv) hspan fun v hrd => ?_
     rw [hrd] at hx
     exact hk v (Option.some.inj hx)
-  · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
+  · refine safe_load1_buf b hj (valid_ag hag hv) hspan fun v hrd => ?_
     rw [hrd] at hx
     have hxv : v.toInt = x := Option.some.inj hx
     refine hk v ?_

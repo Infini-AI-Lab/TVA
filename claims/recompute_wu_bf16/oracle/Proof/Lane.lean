@@ -1,6 +1,7 @@
 import Proof.Cfg
 import TVA.Proof
 import Proof.Num
+import Proof.Reads
 
 /-!
 # One lane of the operands
@@ -216,5 +217,51 @@ theorem cvt_zero_fin {f g : Format} (hg : g.Regular) {x : FloatV f} (hx : x.isFi
   unfold FloatV.isFinite FloatV.toRat
   rw [FloatV.pat_ofPat h1]
   exact ⟨h2, h3⟩
+
+
+/-! ## The `bfloat16` operand as the spec states it
+
+For a `bfloat16` `beta` the spec's operand is `cvt(bf16, fmul(cvt(bf16, v), beta))`: the kernel's
+`bfloat16` product, with two conversions between equal formats. They change no value. -/
+
+/-- Rounding `x · y` depends on `x` only through its value (the sign of an exact zero aside). -/
+theorem mul_toRat_congr {f : Format} (hf : f.Regular) {x x' y : FloatV f}
+    (hx : x.isFinite = true) (hx' : x'.isFinite = true) (hy : y.isFinite = true)
+    (hq : x.toRat = x'.toRat) :
+    (FloatV.mul x y).toRat = (FloatV.mul x' y).toRat := by
+  unfold FloatV.mul
+  rw [Format.mul_of_finite .rn hx hy, Format.mul_of_finite .rn hx' hy]
+  have hq' : f.toRat x'.pat * f.toRat y.pat = f.toRat x.pat * f.toRat y.pat := by
+    unfold FloatV.toRat at hq; rw [hq]
+  rw [hq']
+  by_cases h0 : f.toRat x.pat * f.toRat y.pat = 0
+  · rw [h0]
+    obtain ⟨h1, -, h3⟩ := Format.roundRat_zero_spec (f := f) hf (rnd := .rn) (sat := false)
+      (zs := (f.sign x.pat != f.sign y.pat))
+    obtain ⟨h1', -, h3'⟩ := Format.roundRat_zero_spec (f := f) hf (rnd := .rn) (sat := false)
+      (zs := (f.sign x'.pat != f.sign y.pat))
+    unfold FloatV.toRat
+    rw [FloatV.pat_ofPat h1, FloatV.pat_ofPat h1', h3, h3']
+  · rw [Format.roundRat_of_ne h0, Format.roundRat_of_ne h0]
+
+/-- The `bfloat16` operand `vb` of line 115 for a `bfloat16` `beta`, as the spec states it. -/
+def vb16s (v β : BF16) : BF16 := FloatV.cvt (FloatV.mul (FloatV.cvt v : BF16) β)
+
+/-- **The spec's operand for a `bfloat16` `beta`** has the kernel's value. -/
+theorem vb16s_val {v β : BF16} (hv : KVOk v) (hβ : BetaOkB β) :
+    (vb16s v β).isFinite = true ∧ (vb16s v β).toRat = (vb16 v β).toRat := by
+  obtain ⟨hvf, hvb⟩ := hv
+  obtain ⟨hβf, hββ⟩ := hβ
+  have hwid : Format.Wider Format.bfloat16 Format.bfloat16 := ⟨le_rfl, le_rfl, le_rfl⟩
+  obtain ⟨c1, c2, -⟩ := FloatV.cvt_of_wider (g := Format.bfloat16) Format.bfloat16_regular
+    Format.bfloat16_regular hwid hvf
+  have h5 := abs_mul_le_2_40 hvb hββ
+  obtain ⟨m1, -⟩ := FloatV.mul_err Format.bfloat16_regular c1 hβf
+    (by rw [c2, Format.bfloat16_maxVal]; exact h5.trans (by norm_num))
+  have e := mul_toRat_congr Format.bfloat16_regular c1 hvf hβf c2
+  obtain ⟨d1, d2, -⟩ := FloatV.cvt_of_wider (g := Format.bfloat16) Format.bfloat16_regular
+    Format.bfloat16_regular hwid m1
+  unfold vb16s vb16
+  exact ⟨d1, by rw [d2, e]⟩
 
 end Claims.RecomputeWU
