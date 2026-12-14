@@ -1,4 +1,4 @@
-import Proof.BodyGen
+import Claim
 import Proof.Tail
 import Proof.Zero
 import Proof.Loop
@@ -315,188 +315,168 @@ theorem h_sb_bcast_get {d : Inst} {p : Nat} {init : Mem} {sb : Tensor [BSB d, 1]
 
 /-! ### The epilogue's tail, with only the covered lanes specified -/
 
-/-- The tail (convert to the output dtype, build the pointers and mask, store) is safe, given that every conversion of the `float32` accumulator satisfies `LaneQ` in the covered lanes. -/
-theorem tail_safe_cov (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre d init)
-    (p : Nat) (hp : p < grid d) (pmT pnT : I32) (acc : Tensor [d.BM, d.BN] F32)
-    (hpm : pmT.toInt = (pm d p : Int)) (hpn : pnT.toInt = (pn d p : Int))
-    (hval : ∀ (cc : Tensor [d.BM, d.BN] d.od.Val),
-      (∀ i, ConvRel P .f32 d.od (acc.get i) (cc.get i)) →
-      ∀ (i : Idx [d.BM, d.BN]), pm d p * d.BM + i.1 < d.M → pn d p * d.BN + i.2.1 < d.N →
-        LaneQ d init (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i)) :
-    Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init
-      (do
-        let c : Tensor [d.BM, d.BN] d.od.Val ← tl.convert .f32 d.od acc
-        let _t40 : Tensor [d.BM] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BM)
-        let _t41 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (pmT * (IntV.ofNat d.BM : I32)))
-        let offs_cm : Tensor [d.BM] I64 := (bc _t41.item : Tensor [d.BM] I64) + _t40
-        let _t42 : Tensor [d.BN] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BN)
-        let _t43 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (pnT * (IntV.ofNat d.BN : I32)))
-        let offs_cn : Tensor [d.BN] I64 := (bc _t43.item : Tensor [d.BN] I64) + _t42
-        let _t44 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cm : I32))
-        let _t45 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cn : I32))
-        let c_ptrs : Tensor [d.BM, d.BN] (Ptr d.od) :=
-          (Tensor.bcastCols (d.c.ptr 0 + ((bc _t44.item : Tensor [d.BM, 1] I64) * (Tensor.unsqueeze1 offs_cm))) d.BN) +
-            (Tensor.bcastRows ((bc _t45.item : Tensor [1, d.BN] I64) * (Tensor.unsqueeze0 offs_cn)) d.BM)
-        let _t46 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.M : I32))
-        let _t47 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.N : I32))
-        let c_mask : Tensor [d.BM, d.BN] Bool :=
-          Tensor.and (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_cm) (bc _t46.item : Tensor [d.BM, 1] I64)) d.BN)
-            (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_cn) (bc _t47.item : Tensor [1, d.BN] I64)) d.BM)
-        tl.store c_ptrs c (some c_mask)) := by
-  refine safe_convert (d := .f32) (d' := d.od) (x := acc)
-    (fun i => convRel_f32_exists hd.od_ok (acc.get i)) ?_
-  intro cc hcc
-  refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
-  · intro i; exact ⟨_, rfl⟩
-  · intro r5 h5
-    refine safe_convert (d := .i32) (d' := .i64)
-      (x := Tensor.scalar (pmT * (IntV.ofNat d.BM : I32))) ?_ ?_
+set_option hygiene false in
+/-- Walks the tail (convert the `float32` accumulator to the output dtype, build the pointers and
+the mask, store) of a generated body, given that every conversion of the accumulator satisfies
+`LaneQ` in the covered lanes (`hval`). It is a macro, not a lemma, so that it runs on the
+generated text itself, at each signature. It uses `P d hd init hpre p hp` from the context. -/
+macro "tail_cov " pmT:term:max pnT:term:max acc:term:max hpm:term:max hpn:term:max hval:term:max : tactic =>
+  `(tactic| (
+    refine safe_convert (d := .f32) (d' := d.od) (x := $acc)
+      (fun i => convRel_f32_exists hd.od_ok (($acc).get i)) ?_
+    intro cc hcc
+    refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
     · intro i; exact ⟨_, rfl⟩
-    · intro r4 h4
-      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
+    · intro r5 h5
+      refine safe_convert (d := .i32) (d' := .i64)
+        (x := Tensor.scalar ($pmT * (IntV.ofNat d.BM : I32))) ?_ ?_
       · intro i; exact ⟨_, rfl⟩
-      · intro r7 h7
-        refine safe_convert (d := .i32) (d' := .i64)
-          (x := Tensor.scalar (pnT * (IntV.ofNat d.BN : I32))) ?_ ?_
+      · intro r4 h4
+        refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
         · intro i; exact ⟨_, rfl⟩
-        · intro r6 h6
+        · intro r7 h7
           refine safe_convert (d := .i32) (d' := .i64)
-            (x := Tensor.scalar (IntV.ofNat d.stride_cm : I32)) ?_ ?_
+            (x := Tensor.scalar ($pnT * (IntV.ofNat d.BN : I32))) ?_ ?_
           · intro i; exact ⟨_, rfl⟩
-          · intro r8 h8
+          · intro r6 h6
             refine safe_convert (d := .i32) (d' := .i64)
-              (x := Tensor.scalar (IntV.ofNat d.stride_cn : I32)) ?_ ?_
+              (x := Tensor.scalar (IntV.ofNat d.stride_cm : I32)) ?_ ?_
             · intro i; exact ⟨_, rfl⟩
-            · intro r9 h9
+            · intro r8 h8
               refine safe_convert (d := .i32) (d' := .i64)
-                (x := Tensor.scalar (IntV.ofNat d.M : I32)) ?_ ?_
+                (x := Tensor.scalar (IntV.ofNat d.stride_cn : I32)) ?_ ?_
               · intro i; exact ⟨_, rfl⟩
-              · intro r10 h10
+              · intro r9 h9
                 refine safe_convert (d := .i32) (d' := .i64)
-                  (x := Tensor.scalar (IntV.ofNat d.N : I32)) ?_ ?_
+                  (x := Tensor.scalar (IntV.ofNat d.M : I32)) ?_ ?_
                 · intro i; exact ⟨_, rfl⟩
-                · intro r11 h11
-                  have e4 : r4.item.toInt = ((pm d p * d.BM : Nat) : Int) := by
-                    have h := convRel_i32_i64 (h4 ())
-                    have h2 : (pmT * (IntV.ofNat d.BM : I32)).toInt
-                        = ((pm d p * d.BM : Nat) : Int) :=
-                      IntV.I32.mul_nat hpm
-                        (IntV.I32.toInt_ofNat (by have := BM_le256 hd; omega))
-                        (pmBM_lt31 hd hp)
-                    exact h.trans h2
-                  have e5 : ∀ k : Fin d.BM, (r5.get (k, ())).toInt = (k.1 : Int) := by
-                    intro k
-                    have h := convRel_i32_i64 (h5 (k, ()))
-                    have h2 : ((tl.arange 0 d.BM).get ((k, ()) : Idx [d.BM])).toInt
-                        = (k.1 : Int) := by
-                      have hk : (k.1 : Int) < 2 ^ 31 := by
-                        have := k.2
-                        have := BM_le256 hd
-                        omega
-                      rw [tl.arange, Tensor.get_arange]
-                      simp only [Nat.cast_zero, zero_add]
-                      have hsf : IntV.SFits 32 (k.1 : Int) := by
-                        simp only [IntV.SFits]
-                        push_cast
-                        constructor <;> omega
-                      rw [IntV.toInt_ofInt (by norm_num) hsf]
-                    exact h.trans h2
-                  have e6 : r6.item.toInt = ((pn d p * d.BN : Nat) : Int) := by
-                    have h := convRel_i32_i64 (h6 ())
-                    have h2 : (pnT * (IntV.ofNat d.BN : I32)).toInt
-                        = ((pn d p * d.BN : Nat) : Int) :=
-                      IntV.I32.mul_nat hpn
-                        (IntV.I32.toInt_ofNat (by have := BN_le256 hd; omega))
-                        (pnBN_lt31 hd p)
-                    exact h.trans h2
-                  have e7 : ∀ k : Fin d.BN, (r7.get (k, ())).toInt = (k.1 : Int) := by
-                    intro k
-                    have h := convRel_i32_i64 (h7 (k, ()))
-                    have h2 : ((tl.arange 0 d.BN).get ((k, ()) : Idx [d.BN])).toInt
-                        = (k.1 : Int) := by
-                      have hk : (k.1 : Int) < 2 ^ 31 := by
-                        have := k.2
-                        have := BN_le256 hd
-                        omega
-                      rw [tl.arange, Tensor.get_arange]
-                      simp only [Nat.cast_zero, zero_add]
-                      have hsf : IntV.SFits 32 (k.1 : Int) := by
-                        simp only [IntV.SFits]
-                        push_cast
-                        constructor <;> omega
-                      rw [IntV.toInt_ofInt (by norm_num) hsf]
-                    exact h.trans h2
-                  have e8 : r8.item.toInt = (d.stride_cm : Int) := by
-                    have h := convRel_i32_i64 (h8 ())
-                    have h2 : (IntV.ofNat d.stride_cm : I32).toInt = (d.stride_cm : Int) :=
-                      IntV.I32.toInt_ofNat (by have := hd.strides.2.2.2.2.1; omega)
-                    exact h.trans h2
-                  have e9 : r9.item.toInt = (d.stride_cn : Int) := by
-                    have h := convRel_i32_i64 (h9 ())
-                    have h2 : (IntV.ofNat d.stride_cn : I32).toInt = (d.stride_cn : Int) :=
-                      IntV.I32.toInt_ofNat (by have := hd.strides.2.2.2.2.2; omega)
-                    exact h.trans h2
-                  have e10 : r10.item.toInt = (d.M : Int) := by
-                    have h := convRel_i32_i64 (h10 ())
-                    have h2 : (IntV.ofNat d.M : I32).toInt = (d.M : Int) :=
-                      IntV.I32.toInt_ofNat (by have := hd.M_le; have := BM_pos hd; omega)
-                    exact h.trans h2
-                  have e11 : r11.item.toInt = (d.N : Int) := by
-                    have h := convRel_i32_i64 (h11 ())
-                    have h2 : (IntV.ofNat d.N : I32).toInt = (d.N : Int) :=
-                      IntV.I32.toInt_ofNat (by have := hd.N_le; have := BN_pos hd; omega)
-                    exact h.trans h2
-                  refine safe_store_buf_ret (b := d.c)
-                    (g := fun i : Idx [d.BM, d.BN] =>
-                      (pm d p * d.BM + (i.1 : Nat)) * d.stride_cm +
-                        (pn d p * d.BN + (i.2.1 : Nat)) * d.stride_cn)
-                    (en := fun i : Idx [d.BM, d.BN] =>
-                      decide (pm d p * d.BM + (i.1 : Nat) < d.M) &&
-                        decide (pn d p * d.BN + (i.2.1 : Nat) < d.N))
-                    ?_ ?_ ?_ ?_ ?_ ?_
-                  · refine Buf.addrs_of_get d.c ?_ ?_
-                    · intro i
-                      exact t_mask_get hd hp r4 r6 r10 r11 r5 r7 e4 e5 e6 e7 e10 e11 i
+                · intro r10 h10
+                  refine safe_convert (d := .i32) (d' := .i64)
+                    (x := Tensor.scalar (IntV.ofNat d.N : I32)) ?_ ?_
+                  · intro i; exact ⟨_, rfl⟩
+                  · intro r11 h11
+                    have e4 : r4.item.toInt = ((pm d p * d.BM : Nat) : Int) := by
+                      have h := convRel_i32_i64 (h4 ())
+                      have h2 : ($pmT * (IntV.ofNat d.BM : I32)).toInt
+                          = ((pm d p * d.BM : Nat) : Int) :=
+                        IntV.I32.mul_nat $hpm
+                          (IntV.I32.toInt_ofNat (by have := BM_le256 hd; omega))
+                          (pmBM_lt31 hd hp)
+                      exact h.trans h2
+                    have e5 : ∀ k : Fin d.BM, (r5.get (k, ())).toInt = (k.1 : Int) := by
+                      intro k
+                      have h := convRel_i32_i64 (h5 (k, ()))
+                      have h2 : ((tl.arange 0 d.BM).get ((k, ()) : Idx [d.BM])).toInt
+                          = (k.1 : Int) := by
+                        have hk : (k.1 : Int) < 2 ^ 31 := by
+                          have := k.2
+                          have := BM_le256 hd
+                          omega
+                        rw [tl.arange, Tensor.get_arange]
+                        simp only [Nat.cast_zero, zero_add]
+                        have hsf : IntV.SFits 32 (k.1 : Int) := by
+                          simp only [IntV.SFits]
+                          push_cast
+                          constructor <;> omega
+                        rw [IntV.toInt_ofInt (by norm_num) hsf]
+                      exact h.trans h2
+                    have e6 : r6.item.toInt = ((pn d p * d.BN : Nat) : Int) := by
+                      have h := convRel_i32_i64 (h6 ())
+                      have h2 : ($pnT * (IntV.ofNat d.BN : I32)).toInt
+                          = ((pn d p * d.BN : Nat) : Int) :=
+                        IntV.I32.mul_nat $hpn
+                          (IntV.I32.toInt_ofNat (by have := BN_le256 hd; omega))
+                          (pnBN_lt31 hd p)
+                      exact h.trans h2
+                    have e7 : ∀ k : Fin d.BN, (r7.get (k, ())).toInt = (k.1 : Int) := by
+                      intro k
+                      have h := convRel_i32_i64 (h7 (k, ()))
+                      have h2 : ((tl.arange 0 d.BN).get ((k, ()) : Idx [d.BN])).toInt
+                          = (k.1 : Int) := by
+                        have hk : (k.1 : Int) < 2 ^ 31 := by
+                          have := k.2
+                          have := BN_le256 hd
+                          omega
+                        rw [tl.arange, Tensor.get_arange]
+                        simp only [Nat.cast_zero, zero_add]
+                        have hsf : IntV.SFits 32 (k.1 : Int) := by
+                          simp only [IntV.SFits]
+                          push_cast
+                          constructor <;> omega
+                        rw [IntV.toInt_ofInt (by norm_num) hsf]
+                      exact h.trans h2
+                    have e8 : r8.item.toInt = (d.stride_cm : Int) := by
+                      have h := convRel_i32_i64 (h8 ())
+                      have h2 : (IntV.ofNat d.stride_cm : I32).toInt = (d.stride_cm : Int) :=
+                        IntV.I32.toInt_ofNat (by have := hd.strides.2.2.2.2.1; omega)
+                      exact h.trans h2
+                    have e9 : r9.item.toInt = (d.stride_cn : Int) := by
+                      have h := convRel_i32_i64 (h9 ())
+                      have h2 : (IntV.ofNat d.stride_cn : I32).toInt = (d.stride_cn : Int) :=
+                        IntV.I32.toInt_ofNat (by have := hd.strides.2.2.2.2.2; omega)
+                      exact h.trans h2
+                    have e10 : r10.item.toInt = (d.M : Int) := by
+                      have h := convRel_i32_i64 (h10 ())
+                      have h2 : (IntV.ofNat d.M : I32).toInt = (d.M : Int) :=
+                        IntV.I32.toInt_ofNat (by have := hd.M_le; have := BM_pos hd; omega)
+                      exact h.trans h2
+                    have e11 : r11.item.toInt = (d.N : Int) := by
+                      have h := convRel_i32_i64 (h11 ())
+                      have h2 : (IntV.ofNat d.N : I32).toInt = (d.N : Int) :=
+                        IntV.I32.toInt_ofNat (by have := hd.N_le; have := BN_pos hd; omega)
+                      exact h.trans h2
+                    refine safe_store_buf_ret (b := d.c)
+                      (g := fun i : Idx [d.BM, d.BN] =>
+                        (pm d p * d.BM + (i.1 : Nat)) * d.stride_cm +
+                          (pn d p * d.BN + (i.2.1 : Nat)) * d.stride_cn)
+                      (en := fun i : Idx [d.BM, d.BN] =>
+                        decide (pm d p * d.BM + (i.1 : Nat) < d.M) &&
+                          decide (pn d p * d.BN + (i.2.1 : Nat) < d.N))
+                      ?_ ?_ ?_ ?_ ?_ ?_
+                    · refine Buf.addrs_of_get d.c ?_ ?_
+                      · intro i
+                        exact t_mask_get hd hp r4 r6 r10 r11 r5 r7 e4 e5 e6 e7 e10 e11 i
+                      · intro i hi
+                        exact t_cptr_get hd hp r4 r6 r8 r9 r5 r7 e4 e5 e6 e7 e8 e9 i
                     · intro i hi
-                      exact t_cptr_get hd hp r4 r6 r8 r9 r5 r7 e4 e5 e6 e7 e8 e9 i
-                  · intro i hi
-                    simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
-                    exact hd.c_len _ _ hi.1 hi.2
-                  · intro i j hi hj hg
-                    simp only [Bool.and_eq_true, decide_eq_true_eq] at hi hj
-                    obtain ⟨i1, i2, u⟩ := i
-                    obtain ⟨j1, j2, v⟩ := j
-                    have hg' : (pm d p * d.BM + (i1 : Nat)) * d.stride_cm +
-                          (pn d p * d.BN + (i2 : Nat)) * d.stride_cn =
-                        (pm d p * d.BM + (j1 : Nat)) * d.stride_cm +
-                          (pn d p * d.BN + (j2 : Nat)) * d.stride_cn := hg
-                    have hinj := hd.c_inj (pm d p * d.BM + (i1 : Nat))
-                      (pn d p * d.BN + (i2 : Nat)) (pm d p * d.BM + (j1 : Nat))
-                      (pn d p * d.BN + (j2 : Nat)) hi.1 hi.2 hj.1 hj.2 hg'
-                    refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) ?_)
-                    · exact Nat.add_left_cancel hinj.1
-                    · exact Nat.add_left_cancel hinj.2
-                    · cases u; cases v; rfl
-                  · exact hpre.2.2.2.2.1
-                  · refine Buf.elems_mono d.c ?_
-                    intro e he
-                    obtain ⟨i, hen, rfl⟩ := he
-                    simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
-                    exact ⟨i.1, i.2.1, i.1.isLt, i.2.1.isLt, hen.1, hen.2, rfl⟩
-                  · intro m' hread hframe hpres
-                    refine Safe.ret ?_
-                    intro i j hi hj hiM hjN
-                    have hL := hval cc hcc ((⟨i, hi⟩, ⟨j, hj⟩, ()) : Idx [d.BM, d.BN])
-                      (by simpa using hiM) (by simpa using hjN)
-                    refine ⟨_, ?_, hL⟩
-                    have hen : (fun i' : Idx [d.BM, d.BN] =>
-                        decide (pm d p * d.BM + (i'.1 : Nat) < d.M) &&
-                          decide (pn d p * d.BN + (i'.2.1 : Nat) < d.N))
-                        ((⟨i, hi⟩, ⟨j, hj⟩, ()) : Idx [d.BM, d.BN]) = true := by
-                      simp only [Bool.and_eq_true, decide_eq_true_eq]
-                      exact ⟨by simpa using hiM, by simpa using hjN⟩
-                    have := hread _ hen
-                    simpa using this
+                      simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
+                      exact hd.c_len _ _ hi.1 hi.2
+                    · intro i j hi hj hg
+                      simp only [Bool.and_eq_true, decide_eq_true_eq] at hi hj
+                      obtain ⟨i1, i2, u⟩ := i
+                      obtain ⟨j1, j2, v⟩ := j
+                      have hg' : (pm d p * d.BM + (i1 : Nat)) * d.stride_cm +
+                            (pn d p * d.BN + (i2 : Nat)) * d.stride_cn =
+                          (pm d p * d.BM + (j1 : Nat)) * d.stride_cm +
+                            (pn d p * d.BN + (j2 : Nat)) * d.stride_cn := hg
+                      have hinj := hd.c_inj (pm d p * d.BM + (i1 : Nat))
+                        (pn d p * d.BN + (i2 : Nat)) (pm d p * d.BM + (j1 : Nat))
+                        (pn d p * d.BN + (j2 : Nat)) hi.1 hi.2 hj.1 hj.2 hg'
+                      refine Prod.ext (Fin.ext ?_) (Prod.ext (Fin.ext ?_) ?_)
+                      · exact Nat.add_left_cancel hinj.1
+                      · exact Nat.add_left_cancel hinj.2
+                      · cases u; cases v; rfl
+                    · exact hpre.2.2.2.2.1
+                    · refine Buf.elems_mono d.c ?_
+                      intro e he
+                      obtain ⟨i, hen, rfl⟩ := he
+                      simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
+                      exact ⟨i.1, i.2.1, i.1.isLt, i.2.1.isLt, hen.1, hen.2, rfl⟩
+                    · intro m' hread hframe hpres
+                      refine Safe.ret ?_
+                      intro i j hi hj hiM hjN
+                      have hL := $hval cc hcc ((⟨i, hi⟩, ⟨j, hj⟩, ()) : Idx [d.BM, d.BN])
+                        (by simpa using hiM) (by simpa using hjN)
+                      refine ⟨_, ?_, hL⟩
+                      have hen : (fun i' : Idx [d.BM, d.BN] =>
+                          decide (pm d p * d.BM + (i'.1 : Nat) < d.M) &&
+                            decide (pn d p * d.BN + (i'.2.1 : Nat) < d.N))
+                          ((⟨i, hi⟩, ⟨j, hj⟩, ()) : Idx [d.BM, d.BN]) = true := by
+                        simp only [Bool.and_eq_true, decide_eq_true_eq]
+                        exact ⟨by simpa using hiM, by simpa using hjN⟩
+                      have := hread _ hen
+                      simpa using this
+ ))
 
 /-! ### The bias value in `float32` -/
 
@@ -814,326 +794,350 @@ theorem cond_one (c : Prop) [Decidable c] :
       (IntV.ofNat (if c then 1 else 0) : I32) := by
   by_cases h : c <;> simp [h] <;> rfl
 
-/-- **One program is safe**: from `init`, program `p` of the grid runs without undefined behaviour or race inside its footprints and ends with `Qfp`. -/
+/-- What the tail needs of the accumulator `acc`: every conversion of it to the output dtype
+satisfies `LaneQ` in the covered lanes. -/
+def TailVal (P : Platform) (d : Inst) (init : Mem) (p : Nat) (acc : Tensor [d.BM, d.BN] F32) : Prop :=
+  ∀ (cc : Tensor [d.BM, d.BN] d.od.Val),
+    (∀ i, ConvRel P .f32 d.od (acc.get i) (cc.get i)) →
+    ∀ (i : Idx [d.BM, d.BN]), pm d p * d.BM + i.1 < d.M → pn d p * d.BN + i.2.1 < d.N →
+      LaneQ d init (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i)
+
+/-- **One program is safe**: from `init`, program `p` of the grid runs without undefined behaviour or race inside its footprints and ends with `Qfp`. The walk is over the translation's own code (`model`, the dispatcher, `gen_scaled_mm_kernel_<dtype>_<bias>`, and its loop body `…_L151`), at each of the four signatures at once. -/
 theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre d init)
     (hdot : Device.DotI8 P)
     (htot : Device.DotTotal P
       { a := .i8, b := .i8, acc := .i32, precision := .tf32, maxImpreciseAcc := 0 })
     (c : Ctx) (p : Nat) (hc : c.pid 0 = p) (hp : p < grid d) :
     Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init ((model d).body c) := by
-  have hb : (model d).body c = _ := body_gen d.od (d.a.ptr 0) (d.b.ptr 0) (d.sa.ptr 0) (d.sb.ptr 0)
-    (d.c.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) _ _ _ _ _ _ _ _ _ _ _ _ _ _
-    c (translation_ok d hd)
-  rw [hb]
-  simp only [tl.program_id, hc]
-  refine safe_idiv1 (x := IntV.ofNat d.N + (IntV.ofNat (d.BN - 1) : I32))
-    (y := (IntV.ofNat d.BN : I32)) ?_ ?_ ?_
-  · rw [toInt_Nadd hd]
-    exact_mod_cast Nat.zero_le _
-  · rw [toInt_BN hd]
-    exact_mod_cast BN_pos hd
-  · intro r1 h1
-    refine safe_idiv1 (x := (IntV.ofNat p : I32)) (y := r1.item) ?_ ?_ ?_
-    · rw [IntV.I32.toInt_ofNat (n := p) (by have hg : grid d < 2 ^ 31 := hd.grid_lt; omega)]
-      exact_mod_cast Nat.zero_le p
-    · rw [h1, toInt_Nadd hd, toInt_BN hd, ← Int.natCast_ediv]
-      exact_mod_cast Nat.div_pos (by have := hd.N_pos; omega) (BN_pos hd)
-    · intro r2 h2
-      refine safe_irem1 (x := (IntV.ofNat p : I32)) (y := r1.item) ?_ ?_ ?_
+  rcases d with ⟨M, N, K, sam, sak, sbk, sbn, scm, scn, BM, BN, BK, saVec, sbVec, od, hasBias,
+    a, b, sa, sb, cb, bias, ssa, ssb, sbias⟩
+  have hod : od = .bf16 ∨ od = .f16 := hd.od_ok
+  rcases hod with rfl | rfl
+  all_goals
+    let d : Inst := ⟨M, N, K, sam, sak, sbk, sbn, scm, scn, BM, BN, BK, saVec, sbVec, _, hasBias,
+      a, b, sa, sb, cb, bias, ssa, ssb, sbias⟩
+    have hd : d.ok := hd
+    have hpre : Pre d init := hpre
+    have hp : p < grid d := hp
+    change Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init ((model d).body c)
+    by_cases hb : d.hasBias = true
+  all_goals
+    unfold model
+    first | rw [if_pos hb] | rw [if_neg hb]
+    first
+      | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_1]
+      | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_2]
+      | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_3]
+      | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_4]
+    first
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bias
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_nobias
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_bias
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_nobias
+    dsimp only
+    simp only [tl.program_id, hc]
+    refine safe_idiv1 (x := IntV.ofNat d.N + (IntV.ofNat (d.BN - 1) : I32))
+      (y := (IntV.ofNat d.BN : I32)) ?_ ?_ ?_
+    · rw [toInt_Nadd hd]
+      exact_mod_cast Nat.zero_le _
+    · rw [toInt_BN hd]
+      exact_mod_cast BN_pos hd
+    · intro r1 h1
+      refine safe_idiv1 (x := (IntV.ofNat p : I32)) (y := r1.item) ?_ ?_ ?_
       · rw [IntV.I32.toInt_ofNat (n := p) (by have hg : grid d < 2 ^ 31 := hd.grid_lt; omega)]
         exact_mod_cast Nat.zero_le p
       · rw [h1, toInt_Nadd hd, toInt_BN hd, ← Int.natCast_ediv]
         exact_mod_cast Nat.div_pos (by have := hd.N_pos; omega) (BN_pos hd)
-      · intro r3 h3
-        refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
-        · intro i; exact ⟨_, rfl⟩
-        · intro r5 h5
-          refine safe_convert (d := .i32) (d' := .i64)
-            (x := Tensor.scalar (r2.item * (IntV.ofNat d.BM : I32))) ?_ ?_
+      · intro r2 h2
+        refine safe_irem1 (x := (IntV.ofNat p : I32)) (y := r1.item) ?_ ?_ ?_
+        · rw [IntV.I32.toInt_ofNat (n := p) (by have hg : grid d < 2 ^ 31 := hd.grid_lt; omega)]
+          exact_mod_cast Nat.zero_le p
+        · rw [h1, toInt_Nadd hd, toInt_BN hd, ← Int.natCast_ediv]
+          exact_mod_cast Nat.div_pos (by have := hd.N_pos; omega) (BN_pos hd)
+        · intro r3 h3
+          refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
           · intro i; exact ⟨_, rfl⟩
-          · intro r4 h4
+          · intro r5 h5
             refine safe_convert (d := .i32) (d' := .i64)
-              (x := Tensor.scalar (IntV.ofNat d.M : I32)) ?_ ?_
+              (x := Tensor.scalar (r2.item * (IntV.ofNat d.BM : I32))) ?_ ?_
             · intro i; exact ⟨_, rfl⟩
-            · intro r6 h6
-              refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
+            · intro r4 h4
+              refine safe_convert (d := .i32) (d' := .i64)
+                (x := Tensor.scalar (IntV.ofNat d.M : I32)) ?_ ?_
               · intro i; exact ⟨_, rfl⟩
-              · intro r8 h8
-                refine safe_convert (d := .i32) (d' := .i64)
-                  (x := Tensor.scalar (r3.item * (IntV.ofNat d.BN : I32))) ?_ ?_
+              · intro r6 h6
+                refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
                 · intro i; exact ⟨_, rfl⟩
-                · intro r7 h7
+                · intro r8 h8
                   refine safe_convert (d := .i32) (d' := .i64)
-                    (x := Tensor.scalar (IntV.ofNat d.N : I32)) ?_ ?_
+                    (x := Tensor.scalar (r3.item * (IntV.ofNat d.BN : I32))) ?_ ?_
                   · intro i; exact ⟨_, rfl⟩
-                  · intro r9 h9
-                    refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BK) ?_ ?_
+                  · intro r7 h7
+                    refine safe_convert (d := .i32) (d' := .i64)
+                      (x := Tensor.scalar (IntV.ofNat d.N : I32)) ?_ ?_
                     · intro i; exact ⟨_, rfl⟩
-                    · intro r10 h10
-                      refine safe_convert (d := .i32) (d' := .i64)
-                        (x := Tensor.scalar (IntV.ofNat d.stride_am : I32)) ?_ ?_
+                    · intro r9 h9
+                      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BK) ?_ ?_
                       · intro i; exact ⟨_, rfl⟩
-                      · intro r11 h11
+                      · intro r10 h10
                         refine safe_convert (d := .i32) (d' := .i64)
-                          (x := Tensor.scalar (IntV.ofNat d.stride_ak : I32)) ?_ ?_
+                          (x := Tensor.scalar (IntV.ofNat d.stride_am : I32)) ?_ ?_
                         · intro i; exact ⟨_, rfl⟩
-                        · intro r12 h12
+                        · intro r11 h11
                           refine safe_convert (d := .i32) (d' := .i64)
-                            (x := Tensor.scalar (IntV.ofNat d.stride_bk : I32)) ?_ ?_
+                            (x := Tensor.scalar (IntV.ofNat d.stride_ak : I32)) ?_ ?_
                           · intro i; exact ⟨_, rfl⟩
-                          · intro r13 h13
+                          · intro r12 h12
                             refine safe_convert (d := .i32) (d' := .i64)
-                              (x := Tensor.scalar (IntV.ofNat d.stride_bn : I32)) ?_ ?_
+                              (x := Tensor.scalar (IntV.ofNat d.stride_bk : I32)) ?_ ?_
                             · intro i; exact ⟨_, rfl⟩
-                            · intro r14 h14
-                              refine safe_idiv1
-                                (x := IntV.ofNat d.K + (IntV.ofNat (d.BK - 1) : I32))
-                                (y := (IntV.ofNat d.BK : I32)) ?_ ?_ ?_
-                              · rw [toInt_Kadd hd]
-                                exact_mod_cast Nat.zero_le _
-                              · rw [toInt_BK hd]
-                                exact_mod_cast BK_pos hd
-                              · intro r15 h15
-                                have hp31 : p < 2 ^ 31 := by
-                                  have hg : grid d < 2 ^ 31 := hd.grid_lt
-                                  omega
-                                have hBM31 : d.BM < 2 ^ 31 := by
-                                  have := BM_pos hd; have := BM_le256 hd; omega
-                                have hBN31 : d.BN < 2 ^ 31 := by
-                                  have := BN_pos hd; have := BN_le256 hd; omega
-                                have hBK31 : d.BK < 2 ^ 31 := by
-                                  have := BK_pos hd; have := BK_le hd; omega
-                                have hM31 : d.M < 2 ^ 31 := by
-                                  have := hd.M_le; have := BM_pos hd; omega
-                                have hN31 : d.N < 2 ^ 31 := by
-                                  have := hd.N_le; have := BN_pos hd; omega
-                                have hr1 : r1.item.toInt
-                                    = ((d.N + d.BN - 1 : Nat) : ℤ) / (d.BN : ℤ) := by
-                                  rw [h1, toInt_Nadd hd, toInt_BN hd]
-                                  have e : d.N + (d.BN - 1) = d.N + d.BN - 1 := by
-                                    have := BN_pos hd; omega
-                                  rw [e]
-                                have h2v : r2.item.toInt = ((pm d p : Nat) : ℤ) := by
-                                  rw [h2, IntV.I32.toInt_ofNat hp31, hr1,
-                                    ← Int.natCast_ediv, ← Int.natCast_ediv]
-                                have h3v : r3.item.toInt = ((pn d p : Nat) : ℤ) := by
-                                  rw [h3, IntV.I32.toInt_ofNat hp31, hr1]
-                                  simp only [pn, gridN, Int.natCast_mod, Int.natCast_ediv]
-                                have h4v : r4.item.toInt = ((pm d p * d.BM : Nat) : ℤ) :=
-                                  convRel_i32_i64_mul h2v (IntV.I32.toInt_ofNat hBM31)
-                                    (pmBM_lt31 hd hp) (h4 ())
-                                have h5v : ∀ i : Fin d.BM, (r5.get1 i).toInt = (i.1 : ℤ) :=
-                                  convRel_i32_i64_arange hBM31 h5
-                                have h6v : r6.item.toInt = ((d.M : Nat) : ℤ) :=
-                                  convRel_i32_i64_ofNat hM31 (h6 ())
-                                have h7v : r7.item.toInt = ((pn d p * d.BN : Nat) : ℤ) :=
-                                  convRel_i32_i64_mul h3v (IntV.I32.toInt_ofNat hBN31)
-                                    (pnBN_lt31 hd p) (h7 ())
-                                have h8v : ∀ j : Fin d.BN, (r8.get1 j).toInt = (j.1 : ℤ) :=
-                                  convRel_i32_i64_arange hBN31 h8
-                                have h9v : r9.item.toInt = ((d.N : Nat) : ℤ) :=
-                                  convRel_i32_i64_ofNat hN31 (h9 ())
-                                have h10v : ∀ kk : Fin d.BK, (r10.get1 kk).toInt = (kk.1 : ℤ) :=
-                                  convRel_i32_i64_arange hBK31 h10
-                                have h11v : r11.item.toInt = (d.stride_am : ℤ) :=
-                                  convRel_i32_i64_ofNat hd.strides.1 (h11 ())
-                                have h12v : r12.item.toInt = (d.stride_ak : ℤ) :=
-                                  convRel_i32_i64_ofNat hd.strides.2.1 (h12 ())
-                                have h13v : r13.item.toInt = (d.stride_bk : ℤ) :=
-                                  convRel_i32_i64_ofNat hd.strides.2.2.1 (h13 ())
-                                have h14v : r14.item.toInt = (d.stride_bn : ℤ) :=
-                                  convRel_i32_i64_ofNat hd.strides.2.2.2.1 (h14 ())
-                                have h15v : r15.item.toInt = ((d.K / d.BK : Nat) : ℤ) := by
-                                  rw [h15, toInt_Kadd hd, toInt_BK hd, ← Int.natCast_ediv,
-                                    divK_eq hd]
-                                refine safe_forRange_ro (lo := (IntV.ofInt 0 : I32)) (hi := r15.item)
-                                  (step := (IntV.ofInt 1 : I32))
-                                  (I := fun t st m => m = init ∧ Inv d init p t st) ?_ ?_ ?_ ?_
-                                · have hR : IntV.maxInt true 32 = 2 ^ 31 - 1 := rfl
-                                  unfold tl.RangeOk
-                                  refine ⟨?_, ?_, ?_, ?_⟩
-                                  · rw [IntV.I32.toInt_ofInt (by norm_num)]
-                                    norm_num
-                                  · rw [h15, toInt_Kadd hd, toInt_BK hd,
-                                      IntV.I32.toInt_ofInt (by norm_num), hR]
-                                    have hle := divK_le hd
-                                    have hK := hd.K_lt
+                            · intro r13 h13
+                              refine safe_convert (d := .i32) (d' := .i64)
+                                (x := Tensor.scalar (IntV.ofNat d.stride_bn : I32)) ?_ ?_
+                              · intro i; exact ⟨_, rfl⟩
+                              · intro r14 h14
+                                refine safe_idiv1
+                                  (x := IntV.ofNat d.K + (IntV.ofNat (d.BK - 1) : I32))
+                                  (y := (IntV.ofNat d.BK : I32)) ?_ ?_ ?_
+                                · rw [toInt_Kadd hd]
+                                  exact_mod_cast Nat.zero_le _
+                                · rw [toInt_BK hd]
+                                  exact_mod_cast BK_pos hd
+                                · intro r15 h15
+                                  have hp31 : p < 2 ^ 31 := by
+                                    have hg : grid d < 2 ^ 31 := hd.grid_lt
                                     omega
-                                  · rw [IntV.I32.toInt_ofInt (by norm_num), hR]
-                                    norm_num
-                                  · rw [IntV.I32.toInt_ofInt (by norm_num), hR]
-                                    norm_num
-                                · exact ⟨rfl, inv_zero d hd init p hp r4 r11 r12 r13 r14 r5 r7 r8 r10
-                                    h4v h5v h7v h8v h10v h11v h12v h13v h14v⟩
-                                · intro t ht st m1 hI
-                                  obtain ⟨hm, hInv⟩ := hI
-                                  rw [hm]
-                                  obtain ⟨acc, ok, ap, bp⟩ := st
-                                  have htK : t * d.BK + d.BK ≤ d.K := by
-                                    have ht' : t < d.K / d.BK := by
-                                      have e0 : (IntV.ofInt 0 : I32).toInt = 0 :=
-                                        IntV.I32.toInt_ofInt (by norm_num)
-                                      have e1 : (IntV.ofInt 1 : I32).toInt = 1 :=
-                                        IntV.I32.toInt_ofInt (by norm_num)
-                                      have hstep : tl.tripCount (IntV.ofInt 0 : I32).toInt
-                                          r15.item.toInt (IntV.ofInt 1 : I32).toInt = d.K / d.BK := by
-                                        unfold tl.tripCount
-                                        simp only [e0, e1, h15v]
-                                        have hnum : ((d.K / d.BK : Nat) : ℤ) - 0 + 1 - 1
-                                            = ((d.K / d.BK : Nat) : ℤ) := by ring
-                                        rw [hnum, Int.ediv_one]
-                                        exact Int.toNat_natCast _
-                                      rw [hstep] at ht
-                                      exact ht
-                                    have h1 : (t + 1) * d.BK ≤ d.K := by
-                                      have h2 : t + 1 ≤ d.K / d.BK := by omega
-                                      calc (t + 1) * d.BK ≤ (d.K / d.BK) * d.BK :=
-                                            Nat.mul_le_mul_right _ h2
-                                        _ ≤ d.K := Nat.div_mul_le_self _ _
-                                    calc t * d.BK + d.BK = (t + 1) * d.BK := by ring
-                                      _ ≤ d.K := h1
-                                  refine loop_safe P d hd init hpre hdot htot p t
-                                    ((r4.item + r5).ltS r6.item)
-                                    ((r7.item + r8).ltS r9.item) ?_ ?_ ok ap bp acc htK hInv
-                                  · exact mask_am d hd p hp r4 r6 r5 h4v h5v h6v
-                                  · exact mask_bn d hd p r7 r9 r8 h7v h8v h9v
-                                · intro st m1 hI
-                                  obtain ⟨hm, hInv⟩ := hI
-                                  rw [hm]
-                                  obtain ⟨acc, ok, ap, bp⟩ := st
-                                  have htK : tl.tripCount (IntV.ofInt 0 : I32).toInt r15.item.toInt
-                                      (IntV.ofInt 1 : I32).toInt = d.K / d.BK := by
-                                    have e0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt (by norm_num)
-                                    have e1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt (by norm_num)
-                                    unfold tl.tripCount
-                                    simp only [e0, e1, h15v]
-                                    have hnum : ((d.K / d.BK : Nat) : ℤ) - 0 + 1 - 1 = ((d.K / d.BK : Nat) : ℤ) := by ring
-                                    rw [hnum, Int.ediv_one]
-                                    exact Int.toNat_natCast _
-                                  rw [htK] at hInv
-                                  refine safe_load_buf (b := d.sa)
-                                    (g := fun i : Idx [BSA d, 1] => saIdx d (saOff d p (i.1 : Nat)))
-                                    (en := fun i : Idx [BSA d, 1] => decide (saOff d p (i.1 : Nat) < d.M)) ?_ ?_ ?_ ?_ ?_
-                                  · refine Buf.addrs_of_get d.sa ?_ ?_
-                                    · intro i
-                                      rw [cond_one]; exact h_mask_sa_full d hd p hp r2 h2v i
-                                    · intro i hi
-                                      rw [cond_one]; exact h_sa_ptr_get d hd p hp r2 h2v i
-                                  · intro i hi
-                                    simp only [decide_eq_true_eq] at hi
-                                    exact Nat.lt_of_lt_of_le (saTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sa_len
-                                  · exact hpre.2.2.1
-                                  · exact h_sa_elems_sub d p
-                                  · intro sa hsa hsaO
-                                    rw [dite_eq_left (h_sa_bcast_ok (d := d))]
-                                    simp only [Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
-                                    refine safe_itof (f := .binary32) ?_ ?_
-                                    · exact Or.inr (Or.inr (Or.inl rfl))
-                                    · intro accf haccf
-                                      refine safe_mul ?_
-                                      intro acc1 hacc1
-                                      refine safe_load_buf (b := d.sb)
-                                        (g := fun i : Idx [BSB d, 1] => sbIdx d (sbOff d p (i.1 : Nat)))
-                                        (en := fun i : Idx [BSB d, 1] => decide (sbOff d p (i.1 : Nat) < d.N)) ?_ ?_ ?_ ?_ ?_
-                                      · refine Buf.addrs_of_get d.sb ?_ ?_
-                                        · intro i
-                                          rw [cond_one]; exact h_mask_sb_full d hd p r3 h3v i
-                                        · intro i hi
-                                          rw [cond_one]; exact h_sb_ptr_get d hd p r3 h3v i
+                                  have hBM31 : d.BM < 2 ^ 31 := by
+                                    have := BM_pos hd; have := BM_le256 hd; omega
+                                  have hBN31 : d.BN < 2 ^ 31 := by
+                                    have := BN_pos hd; have := BN_le256 hd; omega
+                                  have hBK31 : d.BK < 2 ^ 31 := by
+                                    have := BK_pos hd; have := BK_le hd; omega
+                                  have hM31 : d.M < 2 ^ 31 := by
+                                    have := hd.M_le; have := BM_pos hd; omega
+                                  have hN31 : d.N < 2 ^ 31 := by
+                                    have := hd.N_le; have := BN_pos hd; omega
+                                  have hr1 : r1.item.toInt
+                                      = ((d.N + d.BN - 1 : Nat) : ℤ) / (d.BN : ℤ) := by
+                                    rw [h1, toInt_Nadd hd, toInt_BN hd]
+                                    have e : d.N + (d.BN - 1) = d.N + d.BN - 1 := by
+                                      have := BN_pos hd; omega
+                                    rw [e]
+                                  have h2v : r2.item.toInt = ((pm d p : Nat) : ℤ) := by
+                                    rw [h2, IntV.I32.toInt_ofNat hp31, hr1,
+                                      ← Int.natCast_ediv, ← Int.natCast_ediv]
+                                  have h3v : r3.item.toInt = ((pn d p : Nat) : ℤ) := by
+                                    rw [h3, IntV.I32.toInt_ofNat hp31, hr1]
+                                    simp only [pn, gridN, Int.natCast_mod, Int.natCast_ediv]
+                                  have h4v : r4.item.toInt = ((pm d p * d.BM : Nat) : ℤ) :=
+                                    convRel_i32_i64_mul h2v (IntV.I32.toInt_ofNat hBM31)
+                                      (pmBM_lt31 hd hp) (h4 ())
+                                  have h5v : ∀ i : Fin d.BM, (r5.get1 i).toInt = (i.1 : ℤ) :=
+                                    convRel_i32_i64_arange hBM31 h5
+                                  have h6v : r6.item.toInt = ((d.M : Nat) : ℤ) :=
+                                    convRel_i32_i64_ofNat hM31 (h6 ())
+                                  have h7v : r7.item.toInt = ((pn d p * d.BN : Nat) : ℤ) :=
+                                    convRel_i32_i64_mul h3v (IntV.I32.toInt_ofNat hBN31)
+                                      (pnBN_lt31 hd p) (h7 ())
+                                  have h8v : ∀ j : Fin d.BN, (r8.get1 j).toInt = (j.1 : ℤ) :=
+                                    convRel_i32_i64_arange hBN31 h8
+                                  have h9v : r9.item.toInt = ((d.N : Nat) : ℤ) :=
+                                    convRel_i32_i64_ofNat hN31 (h9 ())
+                                  have h10v : ∀ kk : Fin d.BK, (r10.get1 kk).toInt = (kk.1 : ℤ) :=
+                                    convRel_i32_i64_arange hBK31 h10
+                                  have h11v : r11.item.toInt = (d.stride_am : ℤ) :=
+                                    convRel_i32_i64_ofNat hd.strides.1 (h11 ())
+                                  have h12v : r12.item.toInt = (d.stride_ak : ℤ) :=
+                                    convRel_i32_i64_ofNat hd.strides.2.1 (h12 ())
+                                  have h13v : r13.item.toInt = (d.stride_bk : ℤ) :=
+                                    convRel_i32_i64_ofNat hd.strides.2.2.1 (h13 ())
+                                  have h14v : r14.item.toInt = (d.stride_bn : ℤ) :=
+                                    convRel_i32_i64_ofNat hd.strides.2.2.2.1 (h14 ())
+                                  have h15v : r15.item.toInt = ((d.K / d.BK : Nat) : ℤ) := by
+                                    rw [h15, toInt_Kadd hd, toInt_BK hd, ← Int.natCast_ediv,
+                                      divK_eq hd]
+                                  refine safe_forRange_ro (lo := (IntV.ofInt 0 : I32)) (hi := r15.item)
+                                    (step := (IntV.ofInt 1 : I32))
+                                    (I := fun t st m => m = init ∧ Inv d init p t st) ?_ ?_ ?_ ?_
+                                  · have hR : IntV.maxInt true 32 = 2 ^ 31 - 1 := rfl
+                                    unfold tl.RangeOk
+                                    refine ⟨?_, ?_, ?_, ?_⟩
+                                    · rw [IntV.I32.toInt_ofInt (by norm_num)]
+                                      norm_num
+                                    · rw [h15, toInt_Kadd hd, toInt_BK hd,
+                                        IntV.I32.toInt_ofInt (by norm_num), hR]
+                                      have hle := divK_le hd
+                                      have hK := hd.K_lt
+                                      omega
+                                    · rw [IntV.I32.toInt_ofInt (by norm_num), hR]
+                                      norm_num
+                                    · rw [IntV.I32.toInt_ofInt (by norm_num), hR]
+                                      norm_num
+                                  · exact ⟨rfl, inv_zero d hd init p hp r4 r11 r12 r13 r14 r5 r7 r8 r10
+                                      h4v h5v h7v h8v h10v h11v h12v h13v h14v⟩
+                                  · intro t ht st m1 hI
+                                    obtain ⟨hm, hInv⟩ := hI
+                                    rw [hm]
+                                    obtain ⟨acc, ok, ap, bp⟩ := st
+                                    have htK : t * d.BK + d.BK ≤ d.K := by
+                                      have ht' : t < d.K / d.BK := by
+                                        have e0 : (IntV.ofInt 0 : I32).toInt = 0 :=
+                                          IntV.I32.toInt_ofInt (by norm_num)
+                                        have e1 : (IntV.ofInt 1 : I32).toInt = 1 :=
+                                          IntV.I32.toInt_ofInt (by norm_num)
+                                        have hstep : tl.tripCount (IntV.ofInt 0 : I32).toInt
+                                            r15.item.toInt (IntV.ofInt 1 : I32).toInt = d.K / d.BK := by
+                                          unfold tl.tripCount
+                                          simp only [e0, e1, h15v]
+                                          have hnum : ((d.K / d.BK : Nat) : ℤ) - 0 + 1 - 1
+                                              = ((d.K / d.BK : Nat) : ℤ) := by ring
+                                          rw [hnum, Int.ediv_one]
+                                          exact Int.toNat_natCast _
+                                        rw [hstep] at ht
+                                        exact ht
+                                      have h1 : (t + 1) * d.BK ≤ d.K := by
+                                        have h2 : t + 1 ≤ d.K / d.BK := by omega
+                                        calc (t + 1) * d.BK ≤ (d.K / d.BK) * d.BK :=
+                                              Nat.mul_le_mul_right _ h2
+                                          _ ≤ d.K := Nat.div_mul_le_self _ _
+                                      calc t * d.BK + d.BK = (t + 1) * d.BK := by ring
+                                        _ ≤ d.K := h1
+                                    refine loop_safe P d hd init hpre hdot htot p t
+                                      (IntV.ofInt ((IntV.ofInt 0 : I32).toInt + t * (IntV.ofInt 1 : I32).toInt))
+                                      ((r4.item + r5).ltS r6.item)
+                                      ((r7.item + r8).ltS r9.item) ?_ ?_ ok ap bp acc htK hInv
+                                    · exact mask_am d hd p hp r4 r6 r5 h4v h5v h6v
+                                    · exact mask_bn d hd p r7 r9 r8 h7v h8v h9v
+                                  · intro st m1 hI
+                                    obtain ⟨hm, hInv⟩ := hI
+                                    rw [hm]
+                                    obtain ⟨acc, ok, ap, bp⟩ := st
+                                    have htK : tl.tripCount (IntV.ofInt 0 : I32).toInt r15.item.toInt
+                                        (IntV.ofInt 1 : I32).toInt = d.K / d.BK := by
+                                      have e0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt (by norm_num)
+                                      have e1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt (by norm_num)
+                                      unfold tl.tripCount
+                                      simp only [e0, e1, h15v]
+                                      have hnum : ((d.K / d.BK : Nat) : ℤ) - 0 + 1 - 1 = ((d.K / d.BK : Nat) : ℤ) := by ring
+                                      rw [hnum, Int.ediv_one]
+                                      exact Int.toNat_natCast _
+                                    rw [htK] at hInv
+                                    refine safe_load_buf (b := d.sa)
+                                      (g := fun i : Idx [BSA d, 1] => saIdx d (saOff d p (i.1 : Nat)))
+                                      (en := fun i : Idx [BSA d, 1] => decide (saOff d p (i.1 : Nat) < d.M)) ?_ ?_ ?_ ?_ ?_
+                                    · refine Buf.addrs_of_get d.sa ?_ ?_
+                                      · intro i
+                                        rw [cond_one]; exact h_mask_sa_full d hd p hp r2 h2v i
                                       · intro i hi
-                                        simp only [decide_eq_true_eq] at hi
-                                        exact Nat.lt_of_lt_of_le (sbTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sb_len
-                                      · exact hpre.2.2.2.1
-                                      · exact h_sb_elems_sub d p
-                                      · intro sb hsb hsbO
-                                        rw [dite_eq_left (h_sb_bcast_ok (d := d))]
+                                        rw [cond_one]; exact h_sa_ptr_get d hd p hp r2 h2v i
+                                    · intro i hi
+                                      simp only [decide_eq_true_eq] at hi
+                                      exact Nat.lt_of_lt_of_le (saTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sa_len
+                                    · exact hpre.2.2.1
+                                    · exact h_sa_elems_sub d p
+                                    · intro sa hsa hsaO
+                                      rw [dite_eq_left (h_sa_bcast_ok (d := d))]
+                                      simp only [Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
+                                      refine safe_itof (f := .binary32) ?_ ?_
+                                      · exact Or.inr (Or.inr (Or.inl rfl))
+                                      · intro accf haccf
                                         refine safe_mul ?_
-                                        intro acc2 hacc2
-                                        by_cases hb : d.hasBias = true
-                                        · rw [ite_eq_left hb]
-                                          dsimp only
-                                          rw [ite_eq_left (by simpa using hd.bias_nz hb)]
-                                          simp only [Prog.bind_assoc]
-                                          refine safe_convert ?_ ?_
+                                        intro acc1 hacc1
+                                        refine safe_load_buf (b := d.sb)
+                                          (g := fun i : Idx [BSB d, 1] => sbIdx d (sbOff d p (i.1 : Nat)))
+                                          (en := fun i : Idx [BSB d, 1] => decide (sbOff d p (i.1 : Nat) < d.N)) ?_ ?_ ?_ ?_ ?_
+                                        · refine Buf.addrs_of_get d.sb ?_ ?_
                                           · intro i
-                                            exact ⟨_, rfl⟩
-                                          · intro r16 h16
-                                            have h16v : r16.item.toInt = ((d.N : Nat) : ℤ) :=
-                                              convRel_i32_i64_ofNat hN31 (h16 ())
-                                            refine safe_load_buf (b := d.bias)
-                                              (g := fun i : Idx [d.BN] => pn d p * d.BN + (i.1 : Nat))
-                                              (en := fun i : Idx [d.BN] => decide (pn d p * d.BN + (i.1 : Nat) < d.N))
-                                              ?_ ?_ ?_ ?_ ?_
-                                            · refine Buf.addrs_of_get d.bias ?_ ?_
-                                              · intro i
-                                                exact mask_bn d hd p r7 r16 r8 h7v h8v h16v i
-                                              · intro i hi
-                                                exact h_bias_ptr_get d hd p r7 r8 h7v h8v i
-                                            · intro i hi
-                                              simp only [decide_eq_true_eq] at hi
-                                              exact Nat.lt_of_lt_of_le hi (hd.bias_len hb)
-                                            · exact hpre.2.2.2.2.2 hb
-                                            · exact h_bias_elems_sub d p hb
-                                            · intro bv hbv hbvO
-                                              refine safe_convert ?_ ?_
-                                              · intro i
-                                                exact convRel_to_f32_exists d.od hd.od_ok (bv.get i)
-                                              · intro bv32 hbv32
-                                                refine safe_addc ?_
-                                                intro acc3 hacc3
-                                                refine tail_safe_cov P d hd init hpre p hp r2.item r3.item acc3 ?_ ?_ ?_
-                                                · simpa using h2v
-                                                · simpa using h3v
-                                                · intro cc hcc i hiM hjN
-                                                  obtain ⟨i1, j1, u⟩ := i
-                                                  cases u
-                                                  exact laneQ_bias P d hd init p
-                                                    (fun i j hiM hjN => hInv.acc i j hiM hjN)
-                                                    haccf hacc1 hacc2 hacc3
-                                                    (by
-                                                      intro j hjN β hB
-                                                      rw [BiasIs, ite_eq_left hb] at hB
-                                                      obtain ⟨x, hxread, hxv⟩ := hB
-                                                      have hstride : d.stride_bias = 1 := hd.scales_contig.2.2 hb
-                                                      have h1 : init.read d.od (d.bias.ptr
-                                                          (((pn d p * d.BN + (j.1 : Nat)) * d.stride_bias : Nat) : Int)).addr
-                                                          = some (bv.get1 j) := by
-                                                        have hread := hbv ((j, ()) : Idx [d.BN]) (by
-                                                          simp only [decide_eq_true_eq]
-                                                          exact hjN)
-                                                        rw [hstride, Nat.mul_one]
-                                                        exact hread
-                                                      have h2 : init.read d.od (d.bias.ptr
-                                                          (((pn d p * d.BN + (j.1 : Nat)) * d.stride_bias : Nat) : Int)).addr
-                                                          = some x := hxread
-                                                      have hxj : x = bv.get1 j := Option.some.inj (h2.symm.trans h1)
-                                                      rw [hxj] at hxv
-                                                      exact bias_f32_toRat hd.od_ok hxv
-                                                        (hbv32 ((j, ()) : Idx [d.BN])))
-                                                    hcc
-                                                    (fun i j hiM saL hL =>
-                                                      h_sa_bcast_get hd (h_sa_bcast_ok (d := d)) hsa i j hiM hL)
-                                                    (fun i j hjN sbL hL =>
-                                                      h_sb_bcast_get hd (h_sb_bcast_ok (d := d)) hsb i j hjN hL)
-                                                    ((i1, j1, ()) : Idx [d.BM, d.BN]) hiM hjN
-                                        · have hbf : d.hasBias = false := by
-                                            cases hbb : d.hasBias
-                                            · rfl
-                                            · exact absurd hbb hb
-                                          rw [ite_eq_right hb]
-                                          refine tail_safe_cov P d hd init hpre p hp r2.item r3.item acc2 ?_ ?_ ?_
-                                          · simpa using h2v
-                                          · simpa using h3v
-                                          · intro cc hcc i hiM hjN
-                                            obtain ⟨i1, j1, u⟩ := i
-                                            cases u
-                                            exact laneQ_nobias P d hd init p hbf
-                                              (fun i j hiM hjN => hInv.acc i j hiM hjN)
-                                              haccf hacc1 hacc2 hcc
-                                              (fun i j hiM saL hL =>
-                                                h_sa_bcast_get hd (h_sa_bcast_ok (d := d)) hsa i j hiM hL)
-                                              (fun i j hjN sbL hL =>
-                                                h_sb_bcast_get hd (h_sb_bcast_ok (d := d)) hsb i j hjN hL)
-                                              ((i1, j1, ()) : Idx [d.BM, d.BN]) hiM hjN
+                                            rw [cond_one]; exact h_mask_sb_full d hd p r3 h3v i
+                                          · intro i hi
+                                            rw [cond_one]; exact h_sb_ptr_get d hd p r3 h3v i
+                                        · intro i hi
+                                          simp only [decide_eq_true_eq] at hi
+                                          exact Nat.lt_of_lt_of_le (sbTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sb_len
+                                        · exact hpre.2.2.2.1
+                                        · exact h_sb_elems_sub d p
+                                        · intro sb hsb hsbO
+                                          rw [dite_eq_left (h_sb_bcast_ok (d := d))]
+                                          refine safe_mul ?_
+                                          intro acc2 hacc2
+                                          first
+                                            | (have hbb : d.hasBias = true := hb
+                                               rw [ite_eq_left (by simpa using hd.bias_nz hb)]
+                                               simp only [Prog.bind_assoc]
+                                               refine safe_convert ?_ ?_
+                                               · intro i
+                                                 exact ⟨_, rfl⟩
+                                               · intro r16 h16
+                                                 have h16v : r16.item.toInt = ((d.N : Nat) : ℤ) :=
+                                                   convRel_i32_i64_ofNat hN31 (h16 ())
+                                                 refine safe_load_buf (b := d.bias)
+                                                   (g := fun i : Idx [d.BN] => pn d p * d.BN + (i.1 : Nat))
+                                                   (en := fun i : Idx [d.BN] => decide (pn d p * d.BN + (i.1 : Nat) < d.N))
+                                                   ?_ ?_ ?_ ?_ ?_
+                                                 · refine Buf.addrs_of_get d.bias ?_ ?_
+                                                   · intro i
+                                                     exact mask_bn d hd p r7 r16 r8 h7v h8v h16v i
+                                                   · intro i hi
+                                                     exact h_bias_ptr_get d hd p r7 r8 h7v h8v i
+                                                 · intro i hi
+                                                   simp only [decide_eq_true_eq] at hi
+                                                   exact Nat.lt_of_lt_of_le hi (hd.bias_len hb)
+                                                 · exact hpre.2.2.2.2.2 hb
+                                                 · exact h_bias_elems_sub d p hb
+                                                 · intro bv hbv hbvO
+                                                   refine safe_convert ?_ ?_
+                                                   · intro i
+                                                     exact convRel_to_f32_exists d.od hd.od_ok (bv.get i)
+                                                   · intro bv32 hbv32
+                                                     refine safe_addc ?_
+                                                     intro acc3 hacc3
+                                                     have hval : TailVal P d init p acc3 := by
+                                                       intro cc hcc i hiM hjN
+                                                       obtain ⟨i1, j1, u⟩ := i
+                                                       cases u
+                                                       exact laneQ_bias P d hd init p
+                                                         (fun i j hiM hjN => hInv.acc i j hiM hjN)
+                                                         haccf hacc1 hacc2 hacc3
+                                                         (by
+                                                           intro j hjN β hB
+                                                           rw [BiasIs, ite_eq_left hb] at hB
+                                                           obtain ⟨x, hxread, hxv⟩ := hB
+                                                           have hstride : d.stride_bias = 1 := hd.scales_contig.2.2 hb
+                                                           have h1 : init.read d.od (d.bias.ptr
+                                                               (((pn d p * d.BN + (j.1 : Nat)) * d.stride_bias : Nat) : Int)).addr
+                                                               = some (bv.get1 j) := by
+                                                             have hread := hbv ((j, ()) : Idx [d.BN]) (by
+                                                               simp only [decide_eq_true_eq]
+                                                               exact hjN)
+                                                             rw [hstride, Nat.mul_one]
+                                                             exact hread
+                                                           have h2 : init.read d.od (d.bias.ptr
+                                                               (((pn d p * d.BN + (j.1 : Nat)) * d.stride_bias : Nat) : Int)).addr
+                                                               = some x := hxread
+                                                           have hxj : x = bv.get1 j := Option.some.inj (h2.symm.trans h1)
+                                                           rw [hxj] at hxv
+                                                           exact bias_f32_toRat hd.od_ok hxv
+                                                             (hbv32 ((j, ()) : Idx [d.BN])))
+                                                         hcc
+                                                         (fun i j hiM saL hL =>
+                                                           h_sa_bcast_get hd (h_sa_bcast_ok (d := d)) hsa i j hiM hL)
+                                                         (fun i j hjN sbL hL =>
+                                                           h_sb_bcast_get hd (h_sb_bcast_ok (d := d)) hsb i j hjN hL)
+                                                         ((i1, j1, ()) : Idx [d.BM, d.BN]) hiM hjN
+                                                     tail_cov r2.item r3.item acc3 (by simpa using h2v) (by simpa using h3v) hval)
+                                            | (have hbf : d.hasBias = false := by simpa using hb
+                                               have hval : TailVal P d init p acc2 := by
+                                                 intro cc hcc i hiM hjN
+                                                 obtain ⟨i1, j1, u⟩ := i
+                                                 cases u
+                                                 exact laneQ_nobias P d hd init p hbf
+                                                   (fun i j hiM hjN => hInv.acc i j hiM hjN)
+                                                   haccf hacc1 hacc2 hcc
+                                                   (fun i j hiM saL hL =>
+                                                     h_sa_bcast_get hd (h_sa_bcast_ok (d := d)) hsa i j hiM hL)
+                                                   (fun i j hjN sbL hL =>
+                                                     h_sb_bcast_get hd (h_sb_bcast_ok (d := d)) hsb i j hjN hL)
+                                                   ((i1, j1, ()) : Idx [d.BM, d.BN]) hiM hjN
+                                               tail_cov r2.item r3.item acc2 (by simpa using h2v) (by simpa using h3v) hval)
 
 end Claims.ScaledMmInt8

@@ -119,7 +119,7 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
     (hdot : Device.DotI8 P)
     (htot : Device.DotTotal P
       { a := .i8, b := .i8, acc := .i32, precision := .tf32, maxImpreciseAcc := 0 })
-    (p : Nat) (t : Nat)
+    (p : Nat) (t : Nat) (kt : I32)
     (masks_am : Tensor [d.BM] Bool) (masks_bn : Tensor [d.BN] Bool)
     (hmam : ∀ i : Idx [d.BM], masks_am.get i = decide (pm d p * d.BM + i.1 < d.M))
     (hmbn : ∀ i : Idx [d.BN], masks_bn.get i = decide (pn d p * d.BN + i.1 < d.N))
@@ -128,21 +128,11 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
     (ht : t * d.BK + d.BK ≤ d.K)
     (hInv : Inv d init p t (accumulator, offsets_k, a_ptrs, b_ptrs)) :
     Safe ⟨P, true⟩ (Rfp d p) ∅ (fun st' m₂ => m₂ = init ∧ Inv d init p (t + 1) st') init
-      (do
-        let masks_k : Tensor [d.BK] Bool :=
-          offsets_k.ltS (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.K : I32))).item
-        let masks_a := (masks_am.col d.BK).and (masks_k.row d.BM)
-        let a ← tl.load a_ptrs (some masks_a)
-        let masks_b := (masks_k.col d.BN).and (masks_bn.row d.BK)
-        let b ← tl.load b_ptrs (some masks_b)
-        let accumulator ← tl.dot
-          { a := .i8, b := .i8, acc := .i32, precision := .tf32, maxImpreciseAcc := 0 } a b accumulator
-        let offsets_k := offsets_k + (IntV.ofNat d.BK : I64)
-        let a_ptrs := a_ptrs +
-          (bc ((IntV.ofNat d.BK : I32) * (IntV.ofNat d.stride_ak : I32)) : Tensor [d.BM, d.BK] I32)
-        let b_ptrs := b_ptrs +
-          (bc ((IntV.ofNat d.BK : I32) * (IntV.ofNat d.stride_bk : I32)) : Tensor [d.BK, d.BN] I32)
-        return (accumulator, offsets_k, a_ptrs, b_ptrs)) := by
+      (Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bias_L151 (IntV.ofNat d.K)
+        (IntV.ofNat d.stride_ak) (IntV.ofNat d.stride_bk) d.BM d.BN d.BK masks_am masks_bn kt
+        (accumulator, offsets_k, a_ptrs, b_ptrs)) := by
+  unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bias_L151
+  dsimp only
   obtain ⟨h1, h2, h3, h4⟩ := hInv
   have hBKpos : 0 < d.BK := BK_pos hd
   have hBK256 : d.BK ≤ 256 := BK_le hd
@@ -167,7 +157,6 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
     have hkk : ∀ kk : Idx [d.BK],
         (offsets_k.ltS r.item).get kk = decide (t * d.BK + kk.1 < d.K) :=
       lp_mask_k offsets_k r.item hKv h1
-    simp only []
     refine safe_load_buf (b := d.a)
       (g := fun i : Idx [d.BM, d.BK] =>
         (pm d p * d.BM + i.1) * d.stride_am + (t * d.BK + i.2.1) * d.stride_ak)
