@@ -32,7 +32,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from .syntax import (DTYPES, FLOAT_DTYPES, INT_PARAMS, Bin, Call, Def, Expr, Family, If, Inf, Let, ListLit, Name, Num,
+from .syntax import (DTYPES, FLOAT_DTYPES, INT_PARAMS, Bin, Call, Def, Expr, Family, HostFn, If, Inf, Let, ListLit, Name, Num,
                      Quant, Read, SpecError, Un)
 
 sys.setrecursionlimit(50000)
@@ -410,6 +410,10 @@ class Evaluator:
         f = e.fn
         if f in self.hosts:               # a `host` function: the instance's list, `0` beyond it
             x = self.as_number(self.num(e.args[0], env))
+            if isinstance(self.params[f], HostFormula):      # a formula: its body at the argument
+                fn = self.params[f].fn
+                r = self.num(fn.body, {**env, fn.var: V(np.asarray(x.a, dtype=np.int64), "nat", x.ok)})
+                return V(r.a, self.hosts[f].type, x.ok)
             lst = np.asarray(self.params[f] or [0], dtype=np.int64)
             a = np.asarray(x.a, dtype=np.int64)
             inb = (a >= 0) & (a < len(self.params[f]))
@@ -1275,6 +1279,22 @@ def _huge(a, k) -> bool:
         return True
 
 
+class HostFormula:
+    """An instance's host function given by a formula (`tIdx = (i => i)`): `f(k)` is the body at `i = k`, over the
+    instance's parameters (`penv`, filled in once they are known) and the arguments' own values."""
+
+    def __init__(self, fn, penv):
+        self.fn, self.penv = fn, penv
+
+    def __call__(self, k):
+        return const_eval(self.fn.body, {**self.penv, self.fn.var: int(k)})
+
+    def __getitem__(self, k):      # a `gen` hint reads `f[:M]` or `f[k]`
+        if isinstance(k, slice):
+            return [self(j) for j in range(*k.indices(1 << 24))]
+        return self(k)
+
+
 def const_eval(e: Expr, env: dict):
     """An expression over the parameters, exactly."""
     if isinstance(e, Num):
@@ -1318,6 +1338,8 @@ def const_eval(e: Expr, env: dict):
         return const_eval(e.then if const_eval(e.cond, env) else e.other, env)
     if isinstance(e, Call):
         args = [const_eval(a, env) for a in e.args]
+        if isinstance(env.get(e.fn), HostFormula):    # a `host` function given by a formula
+            return env[e.fn](args[0])
         if isinstance(env.get(e.fn), list):          # a `host` function: its list, `0` beyond
             return env[e.fn][args[0]] if 0 <= args[0] < len(env[e.fn]) else 0
         if e.fn == "cdiv":
@@ -1342,8 +1364,12 @@ def instance_params(spec, ins) -> dict:
     env = {}
     for h in spec.hosts:
         e = ins.values[h.name]
+        if isinstance(e, HostFn):
+            env[h.name] = HostFormula(e, env)       # `env` is complete when the function is called
+            continue
         if not isinstance(e, ListLit):
-            raise SpecError(f"instance {ins.name}: the host function {h.name} is given as a list, `{h.name} = [0, 5, 17]`", ins.line)
+            raise SpecError(f"instance {ins.name}: the host function {h.name} is given as a list, `{h.name} = [0, 5, 17]`, "
+                            f"or a formula, `{h.name} = (i => i + 1)` / `{h.name} = identity`", ins.line)
         env[h.name] = [const_eval(x, {}) for x in e.items]
         if h.type == "nat" and any(v < 0 for v in env[h.name]):
             raise SpecError(f"instance {ins.name}: {h.name} is a natural number for each argument", ins.line)

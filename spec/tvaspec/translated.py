@@ -14,6 +14,8 @@ against Triton's TTIR.
 """
 from __future__ import annotations
 
+import os
+
 import ast
 import itertools
 import os
@@ -104,8 +106,8 @@ class Translated:
         binders, alts, self.model_pos = [], [], []
         implicit: list[str] = []      # the dtype params the signatures vary over: `{dt_<p> : DType}` binders
 
-        def choice(py, sp, hand, label=None, sel=None):
-            return {"param": (py, lean_name(py), sp), "hand": hand, "label": label, "sel": sel or {}}
+        def choice(py, sp, hand, label=None, sel=None, facts=None):
+            return {"param": (py, lean_name(py), sp), "hand": hand, "label": label, "sel": sel or {}, "facts": facts or {}}
 
         def ptr_choices(t, py, option=False):
             """The pointer argument of tensor `t`: one choice per dtype, if its dtype is a parameter."""
@@ -205,6 +207,18 @@ class Translated:
             if isinstance(a, Name) and a.id == "none":
                 alts.append([choice(py, "none", None)])
                 continue
+            if isinstance(a, If) and isinstance(a.then, Num) and not a.then.is_float and a.then.value.denominator == 1 and \
+                    isinstance(a.other, Name) and a.other.id in params and params[a.other.id].type in ("nat", "const") \
+                    and not params[a.other.id].choices and py in spec.translate_facts:
+                # `K = if c then 1 else S` with `translate facts K >= 2`: one signature with the constant, one with `K` symbolic
+                # under the fact (the model's argument is the param itself; ttir_check samples it)
+                self.model_pos.append(i)
+                binders.append(f"({lean_name(py)} : Nat)")
+                ck, tv, fv = selkey(a.cond)
+                lo = spec.translate_facts[py]
+                alts.append([choice(py, f"= {int(a.then.value)}", str(int(a.then.value)), "one", {ck: tv}),
+                             choice(py, "nat", f"({lean_name(py)} + {lo})", "sym", {ck: fv}, {lean_name(py): lo})])
+                continue
             if isinstance(a, If) and all(isinstance(z, (Name, Num, Str)) and not (isinstance(z, Name) and z.id == "none")
                                          and (not isinstance(z, Name) or z.id in ("True", "False"))
                                          for z in (a.then, a.other)):
@@ -231,6 +245,9 @@ class Translated:
                         implicit.append(p.name)
                     binders.append(f"({lean_name(py)} : TensorDesc dt_{p.name})")
                     alts.append([choice(py, f"desc {c} [{blk}]", py, c, {p.name: c}) for c in p.choices])
+                continue
+            if isinstance(a, Un) and a.op == "-" and isinstance(a.a, Num) and not a.a.is_float and a.a.value.denominator == 1:
+                alts.append([choice(py, lit_num(a), None)])      # a negative integer literal (`-1`), as a positive one
                 continue
             if isinstance(a, Num):  # a literal: a fixed constexpr, not an argument of the model
                 if a.is_float:       # a Python float constexpr
@@ -300,6 +317,11 @@ class Translated:
                     alts.append([choice(py, f"= {v}", v, v, {a.id: v}) for v in params[a.id].choices])
                     continue
                 sp = PARAM_SPEC.get(t, t)
+                if py in spec.translate_facts and sp == "nat":      # a symbolic constexpr under `translate facts`
+                    lo = spec.translate_facts[py]
+                    binders.append(f"({lean_name(py)} : Nat)")
+                    alts.append([choice(py, "nat", f"({lean_name(py)} + {lo})", None, None, {lean_name(py): lo})])
+                    continue
                 from check import lean_type
                 lt = lean_type(sp)
                 if lt is None:
@@ -399,8 +421,10 @@ class Translated:
             call = " ".join([f"(dt_{p} := .{sel[p]})" for p in implicit if p in sel] +
                             [c["hand"] for c in combo if c["hand"] is not None] +
                             [sel.get(k, "true") for k in extra_bools])
+            facts = {k: v for c in combo for k, v in c["facts"].items()}
             specs.append({"def": self.kernel + suffix, "params": [list(c["param"]) for c in combo],
                           "hand_call": f"{spec.namespace}.{self.kernel} {call}",
+                          **({"facts": facts} if facts else {}),
                           **({"ttir": {k: self.ttir_value(k, v, sel) for k, v in spec.translate_ttir.items()}}
                              if spec.translate_ttir else {})})
         binders = [f"{{dt_{p} : DType}}" for p in implicit] + binders
@@ -451,7 +475,96 @@ class Translated:
                 f"namespace Translated.{ns}\n\nopen TVA\n\nset_option linter.unusedVariables false\n\n"
                 + "\n".join(g.replace("\nend ", "\n-- end ") for g in gen) + "\n"
                 + "\n".join(x.replace("translate/adopt.py", "tva-spec lean (translate/)") for x in disp)
+                + self.row_lemmas(disp)
                 + f"\nend Translated.{ns}\n")
+
+    # more signatures than any committed spec has (32): the instance proofs of `translated` unfold the dispatcher first, and
+    # each signature gets a `<dispatcher>_eq_gen_<sig>` lemma. TVASPEC_MANY_SIGNATURES lowers it (tests/instances is built both ways).
+    MANY_SIGNATURES = int(os.environ.get("TVASPEC_MANY_SIGNATURES", "32"))
+
+    def row_lemmas(self, disp: list[str]) -> str:
+        """With more than `MANY_SIGNATURES` signatures: for each signature, `<dispatcher> args = gen_<sig> args` at that
+        signature's selector values (proved by `rfl`: the dispatcher is a `match` whose row for the signature this is), for the
+        model and for its `_ok`. A proof about one instance then rewrites with the lemma instead of unfolding the `match`
+        over every signature."""
+        if len(self.cfg["kernels"][0]["specs"]) <= self.MANY_SIGNATURES:
+            return ""
+        import re
+
+        def split_top(t: str, sep: str = ",") -> list[str]:
+            out, d, cur = [], 0, ""
+            for ch in t:
+                d += ch in "([{"
+                d -= ch in ")]}"
+                if ch == sep and d == 0:
+                    out.append(cur.strip())
+                    cur = ""
+                else:
+                    cur += ch
+            return out + [cur.strip()]
+        res = []
+        defs = []
+        for text in disp:
+            for part in re.split(r"(?m)^(?=def )", text):
+                if part.startswith("def "):
+                    defs.append(part)
+        for text in defs:
+            lines = text.strip("\n").split("\n")
+            head = lines[0]
+            m = re.match(r"def (\w+) (.*) : \w+ :=$", head)
+            if not m:
+                continue
+            name, rest = m.groups()
+            params = []      # (name, type, implicit)
+            for bm in re.finditer(r"([({])(\w+) : ((?:[^(){}]|\([^()]*(?:\([^()]*\)[^()]*)*\))*)[)}]", rest):
+                params.append((bm.group(2), bm.group(3), bm.group(1) == "{"))
+            discs = [x.strip() for x in lines[1].strip()[len("match "):-len(" with")].split(",")]
+            pnames = [p[0] for p in params]
+            for ln in lines[2:]:
+                rm = re.match(r"\s*\| (.*) => (\S+) (.*)$", ln)
+                if not rm or rm.group(1).startswith("_"):
+                    continue
+                cells, gen, gargs = split_top(rm.group(1)), rm.group(2), rm.group(3)
+                row = dict(zip(discs, cells))
+                lits = {d: c for d, c in row.items() if c not in (d, f"some {d}")}
+                binders, call = [], []
+                for pn, pt, imp in params:
+                    c = row.get(pn, pn)
+                    ty = pt
+                    for d, lit in lits.items():
+                        if re.fullmatch(r"\.\w+", lit) and d.startswith("dt_"):
+                            ty = re.sub(rf"\b{d}\b", lit, ty)
+                    if c == pn:
+                        binders.append(f"{{{pn} : {pt}}}" if imp else f"({pn} : {ty})")
+                        if imp:      # named, so that it is known when every argument typed by it is `none`
+                            call.insert(0, f"({pn} := {pn})")
+                        else:
+                            call.append(pn)
+                    elif re.fullmatch(r"(\(?\.(inl|inr) )+" + re.escape(pn) + r"\)*", c):
+                        # a `Sum` constructor pattern: the binder has the payload's type
+                        for ctor in re.findall(r"\.(inl|inr)", c):
+                            sm = re.fullmatch(r"Sum (\(.*\)|\S+) (\(.*\)|\S+)", ty)
+                            if not sm:
+                                raise SpecError(f"tva-spec lean: cannot read the Sum type {ty!r} of {pn}")
+                            ty = sm.group(1 if ctor == "inl" else 2)
+                            if ty.startswith("(") and ty.endswith(")"):
+                                ty = ty[1:-1]
+                        binders.append(f"({pn} : {ty})")
+                        call.append(f"({c})")
+                    elif c == f"some {pn}":
+                        om = re.fullmatch(r"Option (.*)", ty)
+                        binders.append(f"({pn} : {om.group(1) if om else ty})")
+                        call.append(f"(some {pn})")
+                    elif imp:
+                        call.insert(0, f"({pn} := {c})")
+                    else:
+                        call.append(f"({c})" if " " in c else c)
+                # a dtype the signature leaves open (its row names the variable): the `match` reduces once it is cased
+                opens = [pn for pn, pt, imp in params if imp and row.get(pn, pn) == pn]
+                pf = "rfl" if not opens else "by first | rfl | (" + " <;> ".join([f"cases {o}" for o in opens] + ["rfl"]) + ")"
+                lname = f"{name}_eq_{gen}"
+                res.append(("set_option linter.unusedTactic false in\n" if opens else "") + f"theorem {lname} {' '.join(binders)} :\n    {name} {' '.join(call)} = {gen} {gargs} := {pf}\n")
+        return "\n" + "\n".join(res) if res else ""
 
     def ok_names(self) -> list[str]:
         ns = self.spec.namespace

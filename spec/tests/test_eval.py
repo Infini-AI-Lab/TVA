@@ -2,7 +2,9 @@
 (the values `Meaning.lean` pins down, computed here on concrete inputs).
 
 Run: python -I tests/test_eval.py (from spec/)."""
+import json
 import math
+import re
 import os
 import sys
 
@@ -541,6 +543,54 @@ checks += [
     ("a spec with assume and no witness says why claim_satisfiable is missing",
      "does not construct" in emit(parse(src14.replace("witness t\n", "")), "", "spec.tvs",
                                    Translated(parse(src14.replace("witness t\n", "")), os.path.join(HERE, "witness")))),
+]
+
+# more than MANY_SIGNATURES signatures: lemmas `<dispatcher> args = gen_<sig> args` and an unfold-first `translated` proof
+src15 = open(os.path.join(HERE, "instances", "spec.tvs")).read()
+def _many(n):
+    old_n, Translated.MANY_SIGNATURES = Translated.MANY_SIGNATURES, n
+    try:
+        sp_ = parse(src15)
+        return emit(sp_, "", "spec.tvs", Translated(sp_, os.path.join(HERE, "instances")))
+    finally:
+        Translated.MANY_SIGNATURES = old_n
+text15, text15b = _many(32), _many(0)
+checks += [
+    ("at most MANY_SIGNATURES signatures: no per-signature lemma, `translated` proved by one norm_num",
+     "_eq_gen_" not in text15 and "  translated := by norm_num [" in text15),
+    ("more than MANY_SIGNATURES signatures: a lemma `<dispatcher> args = gen_<sig> args` per signature (model and _ok), by rfl",
+     text15b.count("theorem ") - text15.count("theorem ") == 2 * len(re.findall(r"(?m)^def gen_\w+_ok ", text15)) and ":= rfl" in text15b and "cases dt_od" in text15b),
+    ("translate facts SL >= 2: the symbolic constexpr is a `SL + 2` pattern of its own signature (fact recorded), the constant 1 a literal row",
+     "match dt_od, T, bias_ptr, SL with" in text15 and "| .bf16, .inl T, some bias_ptr, 1 => gen_noop3_kernel_i32_bf16_one" in text15
+     and "| .bf16, .inl T, some bias_ptr, SL + 2 => gen_noop3_kernel_i32_bf16_sym" in text15
+     and "gen_noop3_kernel_i32_bf16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)" in text15
+     and all(sp_.get("facts") == {"SL": 2} for sp_ in Translated(parse(src15), os.path.join(HERE, "instances")).cfg["kernels"][0]["specs"]
+             if sp_["def"].endswith("_sym"))),
+    ("a shape `if sw > 0 then NW else 0`: the index proofs decide the `if` on a literal param (Nat.reduceGT) before omega",
+     "Nat.reduceGT" in text15 and "if sw > 0 then NW else 0" in text15),
+    ("a negative integer literal launch argument is a fixed argument (`= -1`), as a positive one",
+     "= -1" in json.dumps(Translated(parse(src15), os.path.join(HERE, "instances")).cfg)),
+    ("more than MANY_SIGNATURES signatures: `translated` unfolds the dispatcher first (dsimp only), then norm_num",
+     "  translated := by\n    dsimp only [" in text15b and "  translated := by norm_num [" not in text15b),
+]
+
+# a host function given by a formula in an instance (`identity`, `(i => ...)`): evaluated, not listed
+from tvaspec.evalnp import instance_params                    # noqa: E402
+sp16 = parse(mini + "host f : nat -> nat\nensure e : forall k < n: f(k) == 2 * k + 1\n"
+             "instance a { n = 4, f = (i => 2 * i + 1) }\ninstance b { n = 4, f = [1, 3, 5, 7] }\ninstance c { n = 4, f = identity }\n")
+_pa, _pb = instance_params(sp16, sp16.instances[0]), instance_params(sp16, sp16.instances[1])
+_va = Evaluator(sp16, _pa, {"dv": np.zeros(4)}, {"dv": [4]})
+_vb = Evaluator(sp16, _pb, {"dv": np.zeros(4)}, {"dv": [4]})
+_vc = Evaluator(sp16, instance_params(sp16, sp16.instances[2]), {"dv": np.zeros(4)}, {"dv": [4]})
+checks += [
+    ("a host function by a formula `(i => 2 * i + 1)` evaluates as the list it stands for",
+     bool(np.all(_va.prop(sp16.clauses[0].body, {}))) and bool(np.all(_vb.prop(sp16.clauses[0].body, {})))
+     and _pa["f"](1000) == 2001),
+    ("a host function `identity` is `f(k) = k` (the claim `f(k) == 2 * k + 1` fails)",
+     not bool(np.all(_vc.prop(sp16.clauses[0].body, {})))),
+    ("a host function by a formula is `fun i => <body>` in the instance, for any number of arguments",
+     "ident := fun i => (i : Nat)" in text15 and "ident := fun i => (((2 * i) / 2) : Nat)" in text15
+     and "ident := fun i => ((i + (0 * 4)) : Nat)" in text15),
 ]
 
 bad = [name for name, ok in checks if not ok]

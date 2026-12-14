@@ -26,7 +26,7 @@ from fractions import Fraction
 
 from .ext import CMP_OPS, DEVICE_CONSTS, DEVICE_FUNS, DYN_OPS, FMT_ELEMS, nodes, used_calls
 from .syntax import (BlocksIf, DTYPES, Instance, FLOAT_DTYPES, INT_PARAMS, Bin, Binder, Call, Clause, Def, Expr, If, Inf, Let,
-                     Family, Host, Name, Num, Param, Quant, Read, Spec, SpecError, Str, Tensor, Un, Writes)
+                     Family, Host, HostFn, Name, Num, Param, Quant, Read, Spec, SpecError, Str, Tensor, Un, Writes)
 
 NAT, INT, REAL, PROP = "nat", "int", "real", "prop"
 NUMERIC = (NAT, INT, REAL)
@@ -1051,8 +1051,12 @@ class Emitter:
             isinstance(y, Name) and y.id == x.name for t in spec.tensors for y in nodes([t.shape, t.strides or []]))]
         self.has_lists = bool(spec.hosts) or any(isinstance(t, Family) for t in spec.tensors)
         # `nat(sx)` of a signed param in a shape or stride: the instance leaves `Int.toNat <literal>` for `omega`
+        # an `if` on an ordering in a shape or stride (`if sw > 0 then NW else 0`; not a flag param): the condition on a literal is decided before `omega`
+        self.ite_shape = any(isinstance(y, If) and isinstance(y.cond, Bin) and y.cond.op in ("<", "<=", ">", ">=") for t in spec.tensors for y in nodes([t.shape, t.strides or []]))
         self.red_tonat = any(isinstance(x, Call) and x.fn == "nat" for t in spec.tensors
                              for x in nodes(t.strides or []))
+
+    ITE_SIMPS = ", Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe"
 
     def w(self, s: str = ""):
         self.out.append(s)
@@ -1936,6 +1940,9 @@ class Emitter:
             for h in s.hosts:
                 vals = env[h.name]
                 ty = "Nat" if h.type == "nat" else "ℤ"
+                if isinstance(ins.values[h.name], HostFn):      # a formula: `fun i => <body>`, the instance's params as numerals
+                    pf.append(f"  {h.name} := fun i => ({host_formula_lean(ins.values[h.name], h, env, ins)} : {ty})")
+                    continue
                 pf.append(f"  {h.name} := fun i => (({', '.join(f'({v})' if v < 0 else str(v) for v in vals).join('[]')} : List {ty}).getD i 0)")
             iname = f"inst_{ins.name}"
             self.w(doc((ins.doc + ": " if ins.doc else f"The launch `{ins.name}`: ") +
@@ -2135,7 +2142,7 @@ class Emitter:
             idx = " ".join(f"{t}Idx" for t in ts)
             hs = " ".join(f"_" for _ in range(n))
             rt = ", Int.reduceToNat" if self.red_tonat else ""
-            rt += "".join(f", {x}" for x in self.shape_lets)
+            rt += "".join(f", {x}" for x in self.shape_lets) + self.ITE_SIMPS * self.ite_shape
             if self.has_lists:      # a `host` function or a family's lengths are lists: `List.getD [..] g 0`
                 rt += ", List.getD_cons_succ, List.getD_cons_zero"
             tail = " <;> omega"
@@ -2157,7 +2164,7 @@ class Emitter:
                 hs = " ".join(f"h{j}" for j in range(k))
                 pat = ", ".join([f"i{j}" for j in range(k)] + [f"h{j}" for j in range(k)] + ["rfl"]) if k else "rfl"
                 rt = ", Int.reduceToNat" if self.red_tonat else ""
-                rt += "".join(f", {y}" for y in self.shape_lets) + lst
+                rt += "".join(f", {y}" for y in self.shape_lets) + self.ITE_SIMPS * self.ite_shape + lst
                 return (f"(by rintro _ ⟨{pat}⟩; simp only [{x.name}Idx, {iname}, Bool.false_eq_true, ↓reduceIte{rt}] at *{ftail})")
             sep = (f"(by rw [Set.disjoint_left]; intro z hz hz'; "
                    f"simp only [Buf.bytes, {iname}, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte{lst}] at "
@@ -2170,6 +2177,12 @@ class Emitter:
         if kind[0] == "translated":
             # the dispatcher's match on a dtype parameter (a dependent discriminant) is reduced by `dsimp`
             names = ", ".join(self.translated.ok_names())
+            if len(self.translated.cfg["kernels"][0]["specs"]) > self.translated.MANY_SIGNATURES:
+                # more than `MANY_SIGNATURES` (32; the largest committed spec has 32): `norm_num` with every `gen_<sig>_ok` at once exceeds the whnf heartbeat limit; unfold the
+                # dispatcher first (it selects one signature), then simplify with the signature's own `_ok`
+                disp, gens = self.translated.ok_names()[0], ", ".join(self.translated.ok_names()[1:])
+                return (f"by\n    dsimp only [{iname}, {disp}]\n"
+                        f"    norm_num [{gens}, tl.py.floordiv, Int.fdiv_eq_ediv]")
             if not self.translated.implicit:
                 return f"by norm_num [{iname}, {names}, tl.py.floordiv, Int.fdiv_eq_ediv]"
             return (f"by norm_num [{iname}, {names}, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [{iname}] <;> "
@@ -2199,6 +2212,28 @@ class Emitter:
                     "    subst hs\n") + \
                 f"    all_goals exact tritonOk_of (by decide) (by decide)"
         raise SpecError(f"no proof for {kind}")
+
+
+def host_formula_lean(fn: HostFn, h: Host, env: dict, ins) -> str:
+    """The body of a host function given by a formula, as a Lean term over `i : Nat` (the instance's params are numerals)."""
+    nat = h.type == "nat"
+
+    def go(e):
+        if isinstance(e, Num) and e.value.denominator == 1 and e.value >= 0:
+            return str(int(e.value))
+        if isinstance(e, Name) and e.id == fn.var:
+            return "i" if nat else "(i : ℤ)"
+        if isinstance(e, Name) and e.id in env and isinstance(env[e.id], int) and not isinstance(env[e.id], bool):
+            v = env[e.id]
+            return f"({v} : ℤ)" if v < 0 else str(v)
+        if isinstance(e, Bin) and e.op in ("+", "*", "//", "%") or isinstance(e, Bin) and e.op == "-" and not nat:
+            op = {"//": "/"}.get(e.op, e.op)
+            return f"({go(e.a)} {op} {go(e.b)})"
+        if isinstance(e, Call) and e.fn in ("min", "max") and len(e.args) == 2:
+            return f"({e.fn} {go(e.args[0])} {go(e.args[1])})"
+        raise SpecError(f"instance {ins.name}: the host function {h.name} by a formula: numbers, `{fn.var}`, the instance's "
+                        "integer params, `+ * // %` (`-` for an integer function) and min/max", getattr(e, "line", ins.line))
+    return go(fn.body)
 
 
 def lean_value(p: Param, v) -> str:

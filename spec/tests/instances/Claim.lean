@@ -6,7 +6,7 @@ set_option linter.unusedSimpArgs false
 /-!
 # `instances`: instance proofs
 
-The instance proofs of batch 3: a `double` in a `require`, `f32(p)` of a double, an `upyint` of 2^63 and more, an `assume` that reads no tensor, a `require` that calls a def about a double, `nat(S)` in a stride, `base(t)` of a tensor of a dtype param, a `host` function and a family.
+The instance proofs of batch 3: a `double` in a `require`, `f32(p)` of a double, an `upyint` of 2^63 and more, an `assume` that reads no tensor, a `require` that calls a def about a double, `nat(S)` in a stride, `base(t)` of a tensor of a dtype param, a `host` function and a family; batch 5: a shape `if sw > 0 then NW else 0` on a literal param (decided before omega) and a negative literal launch argument (`-1`).
 
 The kernel is `noop3_kernel` of `source/noop3.py`.
 
@@ -23,106 +23,196 @@ open TVA
 
 set_option linter.unusedVariables false
 
-def gen_noop3_kernel_i32_bf16 (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i32_bf16_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_i32_bf16` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_i32_bf16_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Prop :=
+/-- Where `gen_noop3_kernel_i32_bf16_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i32_bf16_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Prop :=
   True
 
-def gen_noop3_kernel_i32_f16 (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i32_bf16_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) (SL : Nat) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_i32_f16` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_i32_f16_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Prop :=
-  True
+/-- Where `gen_noop3_kernel_i32_bf16_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i32_bf16_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
 
-def gen_noop3_kernel_i32_none (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i32_f16_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_i32_none` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_i32_none_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Prop :=
+/-- Where `gen_noop3_kernel_i32_f16_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i32_f16_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Prop :=
   True
 
-def gen_noop3_kernel_i64_bf16 (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i32_f16_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) (SL : Nat) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_i64_bf16` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_i64_bf16_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Prop :=
-  True
+/-- Where `gen_noop3_kernel_i32_f16_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i32_f16_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
 
-def gen_noop3_kernel_i64_f16 (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i32_none_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_i64_f16` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_i64_f16_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Prop :=
+/-- Where `gen_noop3_kernel_i32_none_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i32_none_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Prop :=
   True
 
-def gen_noop3_kernel_i64_none (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i32_none_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (S : I32) (W : I64) (SL : Nat) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_i64_none` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_i64_none_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Prop :=
-  True
+/-- Where `gen_noop3_kernel_i32_none_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i32_none_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I32) (tab_ptr : Ptr .u64) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
 
-def gen_noop3_kernel_u64_bf16 (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i64_bf16_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_u64_bf16` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_u64_bf16_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Prop :=
+/-- Where `gen_noop3_kernel_i64_bf16_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i64_bf16_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Prop :=
   True
 
-def gen_noop3_kernel_u64_f16 (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i64_bf16_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) (SL : Nat) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_u64_f16` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_u64_f16_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Prop :=
-  True
+/-- Where `gen_noop3_kernel_i64_bf16_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i64_bf16_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
 
-def gen_noop3_kernel_u64_none (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Kernel where
+def gen_noop3_kernel_i64_f16_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Kernel where
   body ctx := do
     pure ()
 
-/-- Where `gen_noop3_kernel_u64_none` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
-def gen_noop3_kernel_u64_none_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Prop :=
+/-- Where `gen_noop3_kernel_i64_f16_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i64_f16_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Prop :=
   True
+
+def gen_noop3_kernel_i64_f16_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) (SL : Nat) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_i64_f16_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i64_f16_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
+
+def gen_noop3_kernel_i64_none_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_i64_none_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i64_none_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Prop :=
+  True
+
+def gen_noop3_kernel_i64_none_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) (SL : Nat) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_i64_none_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_i64_none_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : I64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
+
+def gen_noop3_kernel_u64_bf16_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_u64_bf16_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_u64_bf16_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) : Prop :=
+  True
+
+def gen_noop3_kernel_u64_bf16_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) (SL : Nat) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_u64_bf16_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_u64_bf16_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .bf16) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
+
+def gen_noop3_kernel_u64_f16_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_u64_f16_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_u64_f16_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) : Prop :=
+  True
+
+def gen_noop3_kernel_u64_f16_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) (SL : Nat) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_u64_f16_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_u64_f16_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (bias_ptr : Ptr .f16) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
+
+def gen_noop3_kernel_u64_none_one (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_u64_none_one` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_u64_none_one_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) : Prop :=
+  True
+
+def gen_noop3_kernel_u64_none_sym (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) (SL : Nat) : Kernel where
+  body ctx := do
+    pure ()
+
+/-- Where `gen_noop3_kernel_u64_none_sym` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_noop3_kernel_u64_none_sym_ok (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : U64) (tab_ptr : Ptr .u64) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  (2 ≤ SL)
 
 /-- `noop3_kernel` at the signatures the claim covers: the translation of each (generated by tva-spec lean (translate/) from the kernel's source; do not edit); on any
 other arguments (no covered launch: `noop3_kernel_ok` is `False` there), the undefined program. -/
-def noop3_kernel {dt_od : DType} (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : Sum I32 (Sum I64 U64)) (tab_ptr : Ptr .u64) (bias_ptr : Option (Ptr dt_od)) (S : I32) (W : I64) : Kernel :=
-  match dt_od, T, bias_ptr with
-  | .bf16, .inl T, some bias_ptr => gen_noop3_kernel_i32_bf16 x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | .f16, .inl T, some bias_ptr => gen_noop3_kernel_i32_f16 x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | dt_od, .inl T, none => gen_noop3_kernel_i32_none x_ptr y_ptr n eps T tab_ptr S W
-  | .bf16, .inr (.inl T), some bias_ptr => gen_noop3_kernel_i64_bf16 x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | .f16, .inr (.inl T), some bias_ptr => gen_noop3_kernel_i64_f16 x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | dt_od, .inr (.inl T), none => gen_noop3_kernel_i64_none x_ptr y_ptr n eps T tab_ptr S W
-  | .bf16, .inr (.inr T), some bias_ptr => gen_noop3_kernel_u64_bf16 x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | .f16, .inr (.inr T), some bias_ptr => gen_noop3_kernel_u64_f16 x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | dt_od, .inr (.inr T), none => gen_noop3_kernel_u64_none x_ptr y_ptr n eps T tab_ptr S W
-  | _, _, _ => { body := fun _ => .ub }
+def noop3_kernel {dt_od : DType} (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : Sum I32 (Sum I64 U64)) (tab_ptr : Ptr .u64) (bias_ptr : Option (Ptr dt_od)) (S : I32) (W : I64) (SL : Nat) : Kernel :=
+  match dt_od, T, bias_ptr, SL with
+  | .bf16, .inl T, some bias_ptr, 1 => gen_noop3_kernel_i32_bf16_one x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .bf16, .inl T, some bias_ptr, SL + 2 => gen_noop3_kernel_i32_bf16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | .f16, .inl T, some bias_ptr, 1 => gen_noop3_kernel_i32_f16_one x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .f16, .inl T, some bias_ptr, SL + 2 => gen_noop3_kernel_i32_f16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | dt_od, .inl T, none, 1 => gen_noop3_kernel_i32_none_one x_ptr y_ptr n eps T tab_ptr S W
+  | dt_od, .inl T, none, SL + 2 => gen_noop3_kernel_i32_none_sym x_ptr y_ptr n eps T tab_ptr S W (SL + 2)
+  | .bf16, .inr (.inl T), some bias_ptr, 1 => gen_noop3_kernel_i64_bf16_one x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .bf16, .inr (.inl T), some bias_ptr, SL + 2 => gen_noop3_kernel_i64_bf16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | .f16, .inr (.inl T), some bias_ptr, 1 => gen_noop3_kernel_i64_f16_one x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .f16, .inr (.inl T), some bias_ptr, SL + 2 => gen_noop3_kernel_i64_f16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | dt_od, .inr (.inl T), none, 1 => gen_noop3_kernel_i64_none_one x_ptr y_ptr n eps T tab_ptr S W
+  | dt_od, .inr (.inl T), none, SL + 2 => gen_noop3_kernel_i64_none_sym x_ptr y_ptr n eps T tab_ptr S W (SL + 2)
+  | .bf16, .inr (.inr T), some bias_ptr, 1 => gen_noop3_kernel_u64_bf16_one x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .bf16, .inr (.inr T), some bias_ptr, SL + 2 => gen_noop3_kernel_u64_bf16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | .f16, .inr (.inr T), some bias_ptr, 1 => gen_noop3_kernel_u64_f16_one x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .f16, .inr (.inr T), some bias_ptr, SL + 2 => gen_noop3_kernel_u64_f16_sym x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | dt_od, .inr (.inr T), none, 1 => gen_noop3_kernel_u64_none_one x_ptr y_ptr n eps T tab_ptr S W
+  | dt_od, .inr (.inr T), none, SL + 2 => gen_noop3_kernel_u64_none_sym x_ptr y_ptr n eps T tab_ptr S W (SL + 2)
+  | _, _, _, _ => { body := fun _ => .ub }
 
 /-- Where `noop3_kernel` is Triton's program (`gen_<sig>_ok` at the signature the arguments select). -/
-def noop3_kernel_ok {dt_od : DType} (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : Sum I32 (Sum I64 U64)) (tab_ptr : Ptr .u64) (bias_ptr : Option (Ptr dt_od)) (S : I32) (W : I64) : Prop :=
-  match dt_od, T, bias_ptr with
-  | .bf16, .inl T, some bias_ptr => gen_noop3_kernel_i32_bf16_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | .f16, .inl T, some bias_ptr => gen_noop3_kernel_i32_f16_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | dt_od, .inl T, none => gen_noop3_kernel_i32_none_ok x_ptr y_ptr n eps T tab_ptr S W
-  | .bf16, .inr (.inl T), some bias_ptr => gen_noop3_kernel_i64_bf16_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | .f16, .inr (.inl T), some bias_ptr => gen_noop3_kernel_i64_f16_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | dt_od, .inr (.inl T), none => gen_noop3_kernel_i64_none_ok x_ptr y_ptr n eps T tab_ptr S W
-  | .bf16, .inr (.inr T), some bias_ptr => gen_noop3_kernel_u64_bf16_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | .f16, .inr (.inr T), some bias_ptr => gen_noop3_kernel_u64_f16_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
-  | dt_od, .inr (.inr T), none => gen_noop3_kernel_u64_none_ok x_ptr y_ptr n eps T tab_ptr S W
-  | _, _, _ => False
+def noop3_kernel_ok {dt_od : DType} (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : Sum I32 (Sum I64 U64)) (tab_ptr : Ptr .u64) (bias_ptr : Option (Ptr dt_od)) (S : I32) (W : I64) (SL : Nat) : Prop :=
+  match dt_od, T, bias_ptr, SL with
+  | .bf16, .inl T, some bias_ptr, 1 => gen_noop3_kernel_i32_bf16_one_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .bf16, .inl T, some bias_ptr, SL + 2 => gen_noop3_kernel_i32_bf16_sym_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | .f16, .inl T, some bias_ptr, 1 => gen_noop3_kernel_i32_f16_one_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .f16, .inl T, some bias_ptr, SL + 2 => gen_noop3_kernel_i32_f16_sym_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | dt_od, .inl T, none, 1 => gen_noop3_kernel_i32_none_one_ok x_ptr y_ptr n eps T tab_ptr S W
+  | dt_od, .inl T, none, SL + 2 => gen_noop3_kernel_i32_none_sym_ok x_ptr y_ptr n eps T tab_ptr S W (SL + 2)
+  | .bf16, .inr (.inl T), some bias_ptr, 1 => gen_noop3_kernel_i64_bf16_one_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .bf16, .inr (.inl T), some bias_ptr, SL + 2 => gen_noop3_kernel_i64_bf16_sym_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | .f16, .inr (.inl T), some bias_ptr, 1 => gen_noop3_kernel_i64_f16_one_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .f16, .inr (.inl T), some bias_ptr, SL + 2 => gen_noop3_kernel_i64_f16_sym_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | dt_od, .inr (.inl T), none, 1 => gen_noop3_kernel_i64_none_one_ok x_ptr y_ptr n eps T tab_ptr S W
+  | dt_od, .inr (.inl T), none, SL + 2 => gen_noop3_kernel_i64_none_sym_ok x_ptr y_ptr n eps T tab_ptr S W (SL + 2)
+  | .bf16, .inr (.inr T), some bias_ptr, 1 => gen_noop3_kernel_u64_bf16_one_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .bf16, .inr (.inr T), some bias_ptr, SL + 2 => gen_noop3_kernel_u64_bf16_sym_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | .f16, .inr (.inr T), some bias_ptr, 1 => gen_noop3_kernel_u64_f16_one_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W
+  | .f16, .inr (.inr T), some bias_ptr, SL + 2 => gen_noop3_kernel_u64_f16_sym_ok x_ptr y_ptr n eps T tab_ptr bias_ptr S W (SL + 2)
+  | dt_od, .inr (.inr T), none, 1 => gen_noop3_kernel_u64_none_one_ok x_ptr y_ptr n eps T tab_ptr S W
+  | dt_od, .inr (.inr T), none, SL + 2 => gen_noop3_kernel_u64_none_sym_ok x_ptr y_ptr n eps T tab_ptr S W (SL + 2)
+  | _, _, _, _ => False
 
 end Translated.Spec.Instances
 
@@ -162,14 +252,24 @@ structure Inst where
   od : DType
   /-- `hasBias`, a flag (a `tl.constexpr` or the host's choice of an optional argument). -/
   hasBias : Bool
+  /-- `sw`, a natural number. -/
+  sw : Nat
+  /-- `NW`, a natural number. -/
+  NW : Nat
+  /-- `ns`, a natural number. -/
+  ns : Nat
   /-- `plen`, a function the host holds (a natural number for each natural number; not a kernel argument). -/
   plen : Nat → Nat
+  /-- `ident`, a function the host holds (a natural number for each natural number; not a kernel argument): a host function given by a formula in the instances (`identity`, `(i => ...)`), checked over 3000 arguments -/
+  ident : Nat → Nat
   /-- The storage of `x` (`f32`, input). -/
   x : Buf .f32
   /-- The storage of `y` (`f32`, output). -/
   y : Buf .f32
   /-- The storage of `tab` (`u64`, input). -/
   tab : Buf .u64
+  /-- The storage of `z` (`i64`, input). -/
+  z : Buf .i64
   /-- The storage of `bias` (dtype `od`, input). -/
   bias : Buf od
   /-- The storage of member `g` of the family `fam` (`f32`, input; `tab[g]` holds its base address). -/
@@ -199,6 +299,13 @@ def tabIdx (d : Inst) (i0 : Nat) : Nat := i0
 /-- The elements of `tab`'s storage that make up the tensor `tab`. -/
 def tabElems (d : Inst) : Set Nat :=
   {e | ∃ i0, i0 < 3 ∧ e = tabIdx d i0}
+
+/-- Element `z[i0]` is element `i0` of `z`'s storage. -/
+def zIdx (d : Inst) (i0 : Nat) : Nat := i0
+
+/-- The elements of `z`'s storage that make up the tensor `z`. -/
+def zElems (d : Inst) : Set Nat :=
+  {e | ∃ i0, (i0 < (if d.sw > 0 then d.NW else 0)) ∧ e = zIdx d i0}
 
 /-- Element `bias[i0]` is element `i0` of `bias`'s storage. -/
 def biasIdx (d : Inst) (i0 : Nat) : Nat := i0
@@ -235,16 +342,19 @@ structure Inst.ok (d : Inst) : Prop where
   eps_f32 : ((FloatV.hostF32 d.eps).isFinite = true ∧ (0 : ℝ) ≤ (FloatV.hostF32 d.eps).toReal) ∧ ((FloatV.hostF32 d.eps).isFinite = true ∧ (FloatV.hostF32 d.eps).toReal ≤ (1 : ℝ))
   eps_def : epsfin d
   bias_nz : (d.hasBias = true) → (d.bias.base ≠ (0 : ℤ))
+  ident_ok : ∀ p, p < 3000 → d.ident p = p
   /-- every member is 16-byte aligned (a hint of the kernel) -/
   fam_align : ∀ g, g < 3 → ((d.fam g).base) % (16 : ℤ) = (0 : ℤ)
   /-- Triton compiles the kernel at this launch's signature: the translation's range assumptions hold (each symbolic `tl.constexpr` integer fits the dtype Triton builds it in; Triton rejects the launch otherwise) (auto). -/
-  translated : Translated.Spec.Instances.noop3_kernel_ok (d.x.ptr 0) (d.y.ptr 0) (IntV.ofNat d.n) (FloatV.hostF32 d.eps) (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else if d.T < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.T)) else Sum.inr (Sum.inr (IntV.ofInt d.T))) (d.tab.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) (IntV.ofInt d.S) (IntV.ofInt d.W) (dt_od := d.od)
+  translated : Translated.Spec.Instances.noop3_kernel_ok (d.x.ptr 0) (d.y.ptr 0) (IntV.ofNat d.n) (FloatV.hostF32 d.eps) (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else if d.T < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.T)) else Sum.inr (Sum.inr (IntV.ofInt d.T))) (d.tab.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) (IntV.ofInt d.S) (IntV.ofInt d.W) (if d.ns = 1 then 1 else d.ns) (dt_od := d.od)
   /-- `x`'s storage holds every element of the tensor (auto). -/
   x_fits : ∀ i0, i0 < d.n → xIdx d i0 < d.x.len
   /-- `y`'s storage holds every element of the tensor (auto). -/
   y_fits : ∀ i0, i0 < d.n → yIdx d i0 < d.y.len
   /-- `tab`'s storage holds every element of the tensor (auto). -/
   tab_fits : ∀ i0, i0 < 3 → tabIdx d i0 < d.tab.len
+  /-- `z`'s storage holds every element of the tensor (auto). -/
+  z_fits : ∀ i0, i0 < (if d.sw > 0 then d.NW else 0) → zIdx d i0 < d.z.len
   /-- `bias`'s storage holds every element of the tensor (auto). -/
   bias_fits : d.hasBias = true → ∀ i0, i0 < d.n → biasIdx d i0 < d.bias.len
   /-- `fam`'s storage holds every element of the tensor (auto). -/
@@ -255,6 +365,8 @@ structure Inst.ok (d : Inst) : Prop where
   y_x_disj : Disjoint (d.y.elems (yElems d)) (d.x.elems (xElems d))
   /-- The output `y` shares no byte with `tab` (auto). -/
   y_tab_disj : Disjoint (d.y.elems (yElems d)) (d.tab.elems (tabElems d))
+  /-- The output `y` shares no byte with `z` (auto). -/
+  y_z_disj : Disjoint (d.y.elems (yElems d)) (d.z.elems (zElems d))
   /-- The output `y` shares no byte with `bias` (auto). -/
   y_bias_disj : d.hasBias = true → Disjoint (d.y.elems (yElems d)) (d.bias.elems (biasElems d))
   /-- The output `y` shares no byte with any member of the family `fam` (auto). -/
@@ -266,11 +378,11 @@ structure Inst.ok (d : Inst) : Prop where
 
 /-- The model on an instance: the kernel's translation (`Translated`) at the launch's arguments (each tensor a pointer to its storage's element `0`, each `int32`/`int64` argument the integer of that width, each `tl.constexpr` the number). -/
 def model (d : Inst) : Kernel :=
-  Translated.Spec.Instances.noop3_kernel (d.x.ptr 0) (d.y.ptr 0) (IntV.ofNat d.n) (FloatV.hostF32 d.eps) (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else if d.T < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.T)) else Sum.inr (Sum.inr (IntV.ofInt d.T))) (d.tab.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) (IntV.ofInt d.S) (IntV.ofInt d.W) (dt_od := d.od)
+  Translated.Spec.Instances.noop3_kernel (d.x.ptr 0) (d.y.ptr 0) (IntV.ofNat d.n) (FloatV.hostF32 d.eps) (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else if d.T < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.T)) else Sum.inr (Sum.inr (IntV.ofInt d.T))) (d.tab.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) (IntV.ofInt d.S) (IntV.ofInt d.W) (if d.ns = 1 then 1 else d.ns) (dt_od := d.od)
 
 /-- Where the model is Triton's program: the translation's range assumptions at the instance's arguments. -/
 def modelOk (d : Inst) : Prop :=
-  Translated.Spec.Instances.noop3_kernel_ok (d.x.ptr 0) (d.y.ptr 0) (IntV.ofNat d.n) (FloatV.hostF32 d.eps) (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else if d.T < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.T)) else Sum.inr (Sum.inr (IntV.ofInt d.T))) (d.tab.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) (IntV.ofInt d.S) (IntV.ofInt d.W) (dt_od := d.od)
+  Translated.Spec.Instances.noop3_kernel_ok (d.x.ptr 0) (d.y.ptr 0) (IntV.ofNat d.n) (FloatV.hostF32 d.eps) (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else if d.T < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.T)) else Sum.inr (Sum.inr (IntV.ofInt d.T))) (d.tab.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) (IntV.ofInt d.S) (IntV.ofInt d.W) (if d.ns = 1 then 1 else d.ns) (dt_od := d.od)
 
 /-- **The translation is Triton's program on every covered launch** (`Inst.ok`'s `translated`). -/
 theorem translation_ok (d : Inst) (h : Inst.ok d) : modelOk d := h.translated
@@ -288,6 +400,7 @@ def Pre (d : Inst) (init : Mem) : Prop :=
   d.x.Valid init ∧
     d.y.Valid init ∧
     d.tab.Valid init ∧
+    d.z.Valid init ∧
     (d.hasBias = true → d.bias.Valid init) ∧
     (∀ g, g < 3 → d.plen g > 0 → (d.fam g).Valid init) ∧
     (∀ g, g < 3 → d.plen g > 0 → init.read .u64 (d.tab.ptr (tabIdx d g)).addr = some (IntV.ofInt (d.fam g).base)) ∧
@@ -346,12 +459,17 @@ def inst_big : Inst where
   W := 2
   od := DType.bf16
   hasBias := true
+  sw := 0
+  NW := 5
+  ns := 2
   plen := fun i => (([0, 3, 130] : List Nat).getD i 0)
+  ident := fun i => (i : Nat)
   x := ⟨1 * 2 ^ 34, 4⟩
   y := ⟨2 * 2 ^ 34, 4⟩
   tab := ⟨3 * 2 ^ 34, 3⟩
-  bias := ⟨4 * 2 ^ 34, 4⟩
-  fam := fun g => ⟨(6 + g) * 2 ^ 34, ([0, 3, 130] : List Nat).getD g 0⟩
+  z := ⟨4 * 2 ^ 34, 0⟩
+  bias := ⟨5 * 2 ^ 34, 4⟩
+  fam := fun g => ⟨(7 + g) * 2 ^ 34, ([0, 3, 130] : List Nat).getD g 0⟩
 
 /-- The value of the double `eps` of `inst_big`, exactly. -/
 theorem inst_big_eps_toReal : ((FloatV.ofPat 0x3FE0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 2 := by
@@ -376,26 +494,31 @@ theorem inst_big_ok : inst_big.ok where
   eps_f32 := by norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin] <;> decide +kernel
   eps_def := by norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin] <;> decide +kernel
   bias_nz := by first | (norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin]; done) | (simp [inst_big]; done) | decide +kernel
+  ident_ok := by first | decide +kernel | (norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin] <;> decide)
   fam_align := by first | decide +kernel | (norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin] <;> decide)
-  translated := by norm_num [inst_big, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_big] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
-  x_fits := by intros; simp only [xIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  y_fits := by intros; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  tab_fits := by intros; simp only [tabIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  bias_fits := by intros; simp only [biasIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  fam_fits := by intro g i1; intros; simp only [famIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  translated := by norm_num [inst_big, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_sym_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_big] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_sym_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  z_fits := by intros; simp only [zIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  fam_fits := by intro g i1; intros; simp only [famIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
   fam_table := by norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin]
   y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_big, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_tab_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_big, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  y_z_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_big, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [zIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_big, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_fam_disj := fun g h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_big, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_big, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
   grid_x := by norm_num [inst_big, epsfin, inst_big_eps_toReal, inst_big_eps_f32_toReal, inst_big_eps_f32_fin]
   blocks := by
     intro s hs
@@ -412,12 +535,17 @@ def inst_small : Inst where
   W := 2
   od := DType.f16
   hasBias := false
+  sw := 3
+  NW := 5
+  ns := 1
   plen := fun i => (([2, 0, 1] : List Nat).getD i 0)
+  ident := fun i => (((2 * i) / 2) : Nat)
   x := ⟨1 * 2 ^ 34, 4⟩
   y := ⟨2 * 2 ^ 34, 4⟩
   tab := ⟨3 * 2 ^ 34, 3⟩
-  bias := ⟨4 * 2 ^ 34, 4⟩
-  fam := fun g => ⟨(6 + g) * 2 ^ 34, ([2, 0, 1] : List Nat).getD g 0⟩
+  z := ⟨4 * 2 ^ 34, 5⟩
+  bias := ⟨5 * 2 ^ 34, 4⟩
+  fam := fun g => ⟨(7 + g) * 2 ^ 34, ([2, 0, 1] : List Nat).getD g 0⟩
 
 /-- The value of the double `eps` of `inst_small`, exactly. -/
 theorem inst_small_eps_toReal : ((FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64).toReal : ℝ) = (4722366482869645 : ℝ) / 4722366482869645213696 := by
@@ -442,26 +570,31 @@ theorem inst_small_ok : inst_small.ok where
   eps_f32 := by norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin] <;> decide +kernel
   eps_def := by norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin] <;> decide +kernel
   bias_nz := by first | (norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin]; done) | (simp [inst_small]; done) | decide +kernel
+  ident_ok := by first | decide +kernel | (norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin] <;> decide)
   fam_align := by first | decide +kernel | (norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin] <;> decide)
-  translated := by norm_num [inst_small, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_small] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
-  x_fits := by intros; simp only [xIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  y_fits := by intros; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  tab_fits := by intros; simp only [tabIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  bias_fits := by intros; simp only [biasIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  fam_fits := by intro g i1; intros; simp only [famIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  translated := by norm_num [inst_small, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_sym_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_small] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_sym_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  z_fits := by intros; simp only [zIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  fam_fits := by intro g i1; intros; simp only [famIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
   fam_table := by norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin]
   y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_tab_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  y_z_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [zIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_fam_disj := fun g h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_small, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
   grid_x := by norm_num [inst_small, epsfin, inst_small_eps_toReal, inst_small_eps_f32_toReal, inst_small_eps_f32_fin]
   blocks := by
     intro s hs
@@ -478,12 +611,17 @@ def inst_small_nt : Inst where
   W := 2
   od := DType.f16
   hasBias := false
+  sw := 3
+  NW := 5
+  ns := 1
   plen := fun i => (([2, 0, 1] : List Nat).getD i 0)
+  ident := fun i => ((i + (0 * 4)) : Nat)
   x := ⟨1 * 2 ^ 34, 4⟩
   y := ⟨2 * 2 ^ 34, 4⟩
   tab := ⟨3 * 2 ^ 34, 3⟩
-  bias := ⟨4 * 2 ^ 34, 4⟩
-  fam := fun g => ⟨(6 + g) * 2 ^ 34, ([2, 0, 1] : List Nat).getD g 0⟩
+  z := ⟨4 * 2 ^ 34, 5⟩
+  bias := ⟨5 * 2 ^ 34, 4⟩
+  fam := fun g => ⟨(7 + g) * 2 ^ 34, ([2, 0, 1] : List Nat).getD g 0⟩
 
 /-- The value of the double `eps` of `inst_small_nt`, exactly. -/
 theorem inst_small_nt_eps_toReal : ((FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64).toReal : ℝ) = (4722366482869645 : ℝ) / 4722366482869645213696 := by
@@ -508,26 +646,31 @@ theorem inst_small_nt_ok : inst_small_nt.ok where
   eps_f32 := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide +kernel
   eps_def := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide +kernel
   bias_nz := by first | (norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]; done) | (simp [inst_small_nt]; done) | decide +kernel
+  ident_ok := by first | decide +kernel | (norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide)
   fam_align := by first | decide +kernel | (norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide)
-  translated := by norm_num [inst_small_nt, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_small_nt] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
-  x_fits := by intros; simp only [xIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  y_fits := by intros; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  tab_fits := by intros; simp only [tabIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  bias_fits := by intros; simp only [biasIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
-  fam_fits := by intro g i1; intros; simp only [famIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  translated := by norm_num [inst_small_nt, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_sym_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_small_nt] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_sym_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_one_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_sym_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  z_fits := by intros; simp only [zIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  fam_fits := by intro g i1; intros; simp only [famIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
   fam_table := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
   y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_tab_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  y_z_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [zIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
   y_fam_disj := fun g h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, Nat.reduceGT, Nat.reduceLT, Int.reduceGT, Int.reduceLT, Nat.reduceEqDiff, Nat.reduceBEq, Nat.reduceBNe, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
   grid_x := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
   blocks := by
     intro s hs

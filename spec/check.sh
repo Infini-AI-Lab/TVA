@@ -61,6 +61,13 @@ if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tes
 else
   echo "FAIL instances: instance proofs"; echo "$out" | head -20; fail=1
 fi
+# the same spec with the many-signatures form: the dispatcher unfolded first, one `<dispatcher>_eq_gen_<sig>` lemma per signature
+(cd "$HERE" && TVASPEC_MANY_SIGNATURES=0 $PY -m tvaspec lean tests/instances/spec.tvs -o "$TMP/ManyInstances.lean")
+if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$TMP/ManyInstances.lean" 2>&1) && [ -z "$out" ]; then
+  echo "ok   instances (many signatures): dispatcher unfolded first, per-signature lemmas"
+else
+  echo "FAIL instances (many signatures)"; echo "$out" | head -20; fail=1
+fi
 # a `tdesc` of a dtype-param tensor, `translate ttir` per signature, and `witness` (claim_satisfiable of a spec with assume)
 (cd "$HERE" && $PY -m tvaspec lean tests/witness/spec.tvs -o tests/witness/Claim.lean)
 if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tests/witness/Claim.lean" 2>&1) && [ -z "$out" ]; then

@@ -1,7 +1,8 @@
 spec instances
   "The instance proofs of batch 3: a `double` in a `require`, `f32(p)` of a double, an `upyint` of 2^63 and more, an `assume` that
    reads no tensor, a `require` that calls a def about a double, `nat(S)` in a stride, `base(t)` of a tensor of a dtype param,
-   a `host` function and a family."
+   a `host` function and a family; batch 5: a shape `if sw > 0 then NW else 0` on a literal param (decided before omega) and a negative
+   literal launch argument (`-1`)."
 title "instance proofs"
 namespace Spec.Instances
 source "source/noop3.py" kernel "noop3_kernel"
@@ -13,25 +14,33 @@ param S : sint32
 param W : sint64
 param od : dtype {bf16, f16}
 param hasBias : bool
+param sw : nat
+param NW : nat
+param ns : nat
 host plen : nat -> nat
+host ident : nat -> nat      "a host function given by a formula in the instances (`identity`, `(i => ...)`), checked over 3000 arguments"
 
 tensor x : f32[n] strides [nat(S)] in
 tensor y : f32[n] out
 tensor tab : u64[3] in
+tensor z : i64[if sw > 0 then NW else 0] in
 tensor bias : od[n] in when hasBias
 family fam : f32[plen(g)] for g < 3 via tab when plen(g) > 0
 
-launch noop3_kernel(x, y, n, eps, T, tab, if hasBias then some(bias) else none, S, W) grid (1) blocks [[1]]
+launch noop3_kernel(x, y, n, eps, T, tab, if hasBias then some(bias) else none, S, W, -1, if ns == 1 then 1 else ns) grid (1) blocks [[1]]
 
 def epsfin() : prop := finite(eps)
 require eps_range : 2^-64 <= eps and eps <= 2^64
 require eps_f32 : 0 <= f32(eps) and f32(eps) <= 1
 require eps_def : epsfin()
 require bias_nz : hasBias -> base(bias) != 0
+require ident_ok : forall p < 3000: ident(p) == p
 require fam_align : forall g < 3: base(fam[g]) % 16 == 0   "every member is 16-byte aligned (a hint of the kernel)"
 assume no_tensor : n > 0
 ensure t : forall i < n: y[i] == x[i * 0 + i]  "a place holder"
 
-instance big { n = 4, eps = 0.5, T = 9223372036854775813, S = 1, W = 2, od = bf16, hasBias = true, plen = [0, 3, 130] }
-instance small { n = 4, eps = 0.000001, T = -5, S = 1, W = 2, od = f16, hasBias = false, plen = [2, 0, 1] }
-instance small_nt { n = 4, eps = 0.000001, T = -5, S = 1, W = 2, od = f16, hasBias = false, plen = [2, 0, 1] } notest "proved covered; the GPU test skips it"
+instance big { n = 4, eps = 0.5, T = 9223372036854775813, S = 1, W = 2, od = bf16, hasBias = true, ns = 2, sw = 0, NW = 5, plen = [0, 3, 130], ident = identity }
+instance small { n = 4, eps = 0.000001, T = -5, S = 1, W = 2, od = f16, hasBias = false, ns = 1, sw = 3, NW = 5, plen = [2, 0, 1], ident = (i => 2 * i // 2) }
+instance small_nt { n = 4, eps = 0.000001, T = -5, S = 1, W = 2, od = f16, hasBias = false, ns = 1, sw = 3, NW = 5, plen = [2, 0, 1], ident = (i => i + 0 * n) } notest "proved covered; the GPU test skips it"
+
+translate facts SL >= 2   "the constexpr `SL` is symbolic under the fact `SL >= 2` where the launch passes `ns` (`ns == 1` has its own signature)"

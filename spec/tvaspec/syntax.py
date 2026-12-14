@@ -29,7 +29,7 @@ UNICODE = {"∀": "forall", "∃": "exists", "≤": "<=", "≥": ">=", "≠": "!
            "¬": "not", "→": "->", "↔": "<->", "∑": "sum", "Σ": "sum"}
 KEYWORDS = {"forall", "exists", "and", "or", "not", "if", "then", "else", "sum", "max", "min",
             "in", "real", "for", "inf"}
-SYMBOLS = ["<->", "->", "//", "<=", ">=", "==", "!=", ":=", "..", "<", ">", "+", "-", "*", "/",
+SYMBOLS = ["<->", "=>", "->", "//", "<=", ">=", "==", "!=", ":=", "..", "<", ">", "+", "-", "*", "/",
            "%", "^", "(", ")", "[", "]", "{", "}", ",", ":", "|", "="]
 TOKEN_RE = re.compile(r"""
     (?P<ws>[ \t]+)
@@ -120,6 +120,13 @@ class Name(Expr):
 class Str(Expr):
     """A string literal as a value: the string a `tl.constexpr` takes (`ACTIVATION = if swish then "swish" else "sigmoid"`)."""
     value: str
+
+
+@dataclass
+class HostFn(Expr):
+    """An instance's host function given by a formula: `tIdx = (i => i)` or `tIdx = identity`."""
+    var: str
+    body: Expr
 
 
 @dataclass
@@ -336,6 +343,7 @@ class Spec:
     witness: tuple | None = None        # `witness <instance>`: (instance name, line) for `claim_satisfiable` of a spec with `assume`
     omits: list[Omit] = field(default_factory=list)
     translate_ttir: dict = field(default_factory=dict)     # `translate ttir K = 32`: values of symbolic constexprs for `ttir_check.py`
+    translate_facts: dict = field(default_factory=dict)    # `translate facts K >= 2`: lower bounds of symbolic constexprs
     translate_style: dict = field(default_factory=dict)    # `translate style k = "v"`: the translator's options
     hosts: list = field(default_factory=list)       # `host f : nat -> nat`
     only: list = field(default_factory=list)    # `only (p, q) in {(a, b), ...}`: (names, [tuples of dtype names], line)
@@ -945,6 +953,15 @@ def parse(src: str) -> Spec:
                     p.i += 1
                     vals[k] = ListLit(p.exprlist("]"), line=line)
                     p.expect("]")
+                elif p.at("(") and p.toks[p.i + 1].kind == "name" and p.toks[p.i + 2].text == "=>":
+                    p.i += 1
+                    var = p.ident()
+                    p.expect("=>")
+                    vals[k] = HostFn(var, p.arith(), line=line)
+                    p.expect(")")
+                elif p.at("identity"):
+                    p.i += 1
+                    vals[k] = HostFn("i", Name("i", line=line), line=line)
                 else:
                     vals[k] = p.arith()
                 if not p.eat(","):
@@ -993,6 +1010,18 @@ def parse(src: str) -> Spec:
                 if isinstance(v, Num) and v.value.denominator != 1:
                     raise SpecError("`translate ttir NAME = 32, ...`: integer values", line)
                 spec.translate_ttir[key] = int(v.value) if isinstance(v, Num) else v    # or `if bdt == u8 then 2 else 1`
+                if not p.eat(","):
+                    break
+            p.doc()
+        elif kw == "translate" and p.tok.text == "facts":
+            p.i += 1
+            while True:
+                key = p.ident()
+                p.expect(">=")
+                v = p.arith()
+                if not (isinstance(v, Num) and v.value.denominator == 1 and v.value >= 1):
+                    raise SpecError("`translate facts NAME >= K, ...`: a positive integer lower bound", line)
+                spec.translate_facts[key] = int(v.value)
                 if not p.eat(","):
                     break
             p.doc()

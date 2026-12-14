@@ -4,5 +4,5 @@ import triton.language as tl
 
 
 @triton.jit
-def noop3_kernel(x_ptr, y_ptr, n, eps, T, tab_ptr, bias_ptr, S, W):
+def noop3_kernel(x_ptr, y_ptr, n, eps, T, tab_ptr, bias_ptr, S, W, NEG, SL: tl.constexpr):
     pass
