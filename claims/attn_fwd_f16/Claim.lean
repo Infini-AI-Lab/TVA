@@ -839,6 +839,231 @@ theorem inst_setup_bench_like_ok : inst_setup_bench_like.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- the test's largest launch (`Z = 4`, `H = 48`, `N_CTX = 4096`, not causal, `sm_scale = 0.5`): too big for the numpy evaluator: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_test_large : Inst where
+  Z := 4
+  H := 48
+  N_CTX := 4096
+  HEAD_DIM := 128
+  STAGE := 1
+  sm_scale := FloatV.ofPat 0x3FE0000000000000
+  q := ⟨1 * 2 ^ 34, 100663296⟩
+  k := ⟨2 * 2 ^ 34, 100663296⟩
+  v := ⟨3 * 2 ^ 34, 100663296⟩
+  o := ⟨4 * 2 ^ 34, 100663296⟩
+  M := ⟨5 * 2 ^ 34, 786432⟩
+
+/-- The value of the double `sm_scale` of `inst_setup_test_large`, exactly. -/
+theorem inst_setup_test_large_sm_scale_toReal : ((FloatV.ofPat 0x3FE0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.ofPat 0x3FE0000000000000 : F64).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- `inst_setup_test_large` is covered. -/
+theorem inst_setup_test_large_ok : inst_setup_test_large.ok where
+  Z_int32 := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  H_int32 := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  N_CTX_int32 := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  head_dim := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  stage := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  n_mul := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  n_le := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  zh_pos := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  z_batch := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  zh_lt := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  rows_lt := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  scale := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal] <;> decide +kernel
+  align := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  translated := by norm_num [inst_setup_test_large, Translated.Claims.AttnFwd.attn_fwd_ok, Translated.Claims.AttnFwd.gen_attn_fwd_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  q_fits := by intros; simp only [qIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  k_fits := by intros; simp only [kIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  v_fits := by intros; simp only [vIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_fits := by intros; simp only [oIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  M_fits := by intros; simp only [MIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [qIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [kIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [vIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_M_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [qIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [kIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_test_large, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [vIdx, inst_setup_test_large, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  grid_y := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  grid_size := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  grid_z := by norm_num [inst_setup_test_large, sigma, inst_setup_test_large_sm_scale_toReal]
+  q_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_test_large, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  k_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_test_large, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  v_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_test_large, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  o_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_test_large, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- the benchmark's launch at `N_CTX = 2^14` (causal, `sm_scale = 1.3`): each storage at its own address, holding exactly its tensor. -/
+def inst_setup_bench_causal : Inst where
+  Z := 4
+  H := 32
+  N_CTX := 16384
+  HEAD_DIM := 128
+  STAGE := 3
+  sm_scale := FloatV.ofPat 0x3FF4CCCCCCCCCCCD
+  q := ⟨1 * 2 ^ 34, 268435456⟩
+  k := ⟨2 * 2 ^ 34, 268435456⟩
+  v := ⟨3 * 2 ^ 34, 268435456⟩
+  o := ⟨4 * 2 ^ 34, 268435456⟩
+  M := ⟨5 * 2 ^ 34, 2097152⟩
+
+/-- The value of the double `sm_scale` of `inst_setup_bench_causal`, exactly. -/
+theorem inst_setup_bench_causal_sm_scale_toReal : ((FloatV.ofPat 0x3FF4CCCCCCCCCCCD : F64).toReal : ℝ) = (5854679515581645 : ℝ) / 4503599627370496 := by
+  have h : (FloatV.ofPat 0x3FF4CCCCCCCCCCCD : F64).toRat = (5854679515581645 : ℚ) / 4503599627370496 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- `inst_setup_bench_causal` is covered. -/
+theorem inst_setup_bench_causal_ok : inst_setup_bench_causal.ok where
+  Z_int32 := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  H_int32 := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  N_CTX_int32 := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  head_dim := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  stage := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  n_mul := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  n_le := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  zh_pos := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  z_batch := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  zh_lt := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  rows_lt := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  scale := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal] <;> decide +kernel
+  align := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  translated := by norm_num [inst_setup_bench_causal, Translated.Claims.AttnFwd.attn_fwd_ok, Translated.Claims.AttnFwd.gen_attn_fwd_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  q_fits := by intros; simp only [qIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  k_fits := by intros; simp only [kIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  v_fits := by intros; simp only [vIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_fits := by intros; simp only [oIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  M_fits := by intros; simp only [MIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [qIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [kIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [vIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_M_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [qIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [kIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_causal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [vIdx, inst_setup_bench_causal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  grid_y := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  grid_size := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  grid_z := by norm_num [inst_setup_bench_causal, sigma, inst_setup_bench_causal_sm_scale_toReal]
+  q_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_causal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  k_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_causal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  v_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_causal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  o_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_causal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- the same, not causal: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_bench_noncausal : Inst where
+  Z := 4
+  H := 32
+  N_CTX := 16384
+  HEAD_DIM := 128
+  STAGE := 1
+  sm_scale := FloatV.ofPat 0x3FF4CCCCCCCCCCCD
+  q := ⟨1 * 2 ^ 34, 268435456⟩
+  k := ⟨2 * 2 ^ 34, 268435456⟩
+  v := ⟨3 * 2 ^ 34, 268435456⟩
+  o := ⟨4 * 2 ^ 34, 268435456⟩
+  M := ⟨5 * 2 ^ 34, 2097152⟩
+
+/-- The value of the double `sm_scale` of `inst_setup_bench_noncausal`, exactly. -/
+theorem inst_setup_bench_noncausal_sm_scale_toReal : ((FloatV.ofPat 0x3FF4CCCCCCCCCCCD : F64).toReal : ℝ) = (5854679515581645 : ℝ) / 4503599627370496 := by
+  have h : (FloatV.ofPat 0x3FF4CCCCCCCCCCCD : F64).toRat = (5854679515581645 : ℚ) / 4503599627370496 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- `inst_setup_bench_noncausal` is covered. -/
+theorem inst_setup_bench_noncausal_ok : inst_setup_bench_noncausal.ok where
+  Z_int32 := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  H_int32 := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  N_CTX_int32 := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  head_dim := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  stage := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  n_mul := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  n_le := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  zh_pos := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  z_batch := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  zh_lt := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  rows_lt := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  scale := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal] <;> decide +kernel
+  align := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  translated := by norm_num [inst_setup_bench_noncausal, Translated.Claims.AttnFwd.attn_fwd_ok, Translated.Claims.AttnFwd.gen_attn_fwd_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  q_fits := by intros; simp only [qIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  k_fits := by intros; simp only [kIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  v_fits := by intros; simp only [vIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_fits := by intros; simp only [oIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  M_fits := by intros; simp only [MIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [qIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [kIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [vIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_M_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [oIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [qIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [kIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  M_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_bench_noncausal, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [MIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [vIdx, inst_setup_bench_noncausal, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  grid_y := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  grid_size := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  grid_z := by norm_num [inst_setup_bench_noncausal, sigma, inst_setup_bench_noncausal_sm_scale_toReal]
+  q_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_noncausal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  k_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_noncausal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  v_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_noncausal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  o_desc := by norm_num [TensorDesc.Valid, TensorDesc.rank, inst_setup_bench_noncausal, Buf.ptr, Ptr.addr, DType.bytes, List.getLast?, List.getD] <;> decide
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 /-- **Not vacuous**: the claim covers a launch. -/
 theorem claim_satisfiable : claim.Satisfiable := by
   refine ⟨inst_setup_test_small, testMem, inst_setup_test_small_ok, ⟨?_, ?_, ?_, ?_, ?_⟩⟩

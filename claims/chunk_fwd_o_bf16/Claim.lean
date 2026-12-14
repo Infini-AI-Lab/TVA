@@ -5233,6 +5233,196 @@ theorem inst_setup_lightning_h96_bk128_ok : inst_setup_lightning_h96_bk128.ok wh
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- The launch `setup_qwen3next_1m`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_qwen3next_1m : Inst where
+  varlen := true
+  useG := true
+  useGamma := false
+  svf := true
+  B := 1
+  T := 1048576
+  H := 16
+  HV := 32
+  K := 128
+  V := 128
+  bk := 64
+  scale := FloatV.ofPat 0x3FB6A09E667F3BCC
+  idxD := DType.i32
+  N := 256
+  NT := 16384
+  q := ⟨1 * 2 ^ 35, 2147483648⟩
+  k := ⟨2 * 2 ^ 35, 2147483648⟩
+  v := ⟨3 * 2 ^ 35, 4294967296⟩
+  h := ⟨4 * 2 ^ 35, 8589934592⟩
+  g := ⟨5 * 2 ^ 35, 33554432⟩
+  gg := ⟨6 * 2 ^ 35, 32⟩
+  o := ⟨7 * 2 ^ 35, 4294967296⟩
+  cu := ⟨8 * 2 ^ 35, 257⟩
+  ci := ⟨9 * 2 ^ 35, 32768⟩
+
+/-- The value of the double `scale` of `inst_setup_qwen3next_1m`, exactly. -/
+theorem inst_setup_qwen3next_1m_scale_toReal : ((FloatV.ofPat 0x3FB6A09E667F3BCC : F64).toReal : ℝ) = (1592262918131443 : ℝ) / 18014398509481984 := by
+  have h : (FloatV.ofPat 0x3FB6A09E667F3BCC : F64).toRat = (1592262918131443 : ℚ) / 18014398509481984 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- `inst_setup_qwen3next_1m` is covered. -/
+theorem inst_setup_qwen3next_1m_ok : inst_setup_qwen3next_1m.ok where
+  T_int32 := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  idxD_dtype := by decide
+  B_pos := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  H_pos := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  HV_pos := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  hv_dvd := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  bk_ok := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  K_pos := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  K_le := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  V_pos := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  V_le := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  T_wrap := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  T_le := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  B_le := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  one_gate := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  varlen_B := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  N_le := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  scale_ok := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal] <;> decide +kernel
+  translated := by norm_num [inst_setup_qwen3next_1m, Translated.Claims.ChunkFwdO.chunk_fwd_kernel_o_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_no_svf_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_qwen3next_1m] <;> norm_num [Translated.Claims.ChunkFwdO.chunk_fwd_kernel_o_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_no_svf_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  q_fits := by intros; simp only [qIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  k_fits := by intros; simp only [kIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  v_fits := by intros; simp only [vIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  h_fits := by intros; simp only [hIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  g_fits := by intros; simp only [gIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  gg_fits := by intros; simp only [ggIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_fits := by intros; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_fits := by intros; simp only [cuIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  ci_fits := by intros; simp only [ciIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [qIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [kIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [vIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_h_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [hIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_g_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [gIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_gg_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [ggIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_cu_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cuIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_ci_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [ciIdx, inst_setup_qwen3next_1m, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  grid_y := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  grid_size := by norm_num [inst_setup_qwen3next_1m, nch, nrows, sig, inst_setup_qwen3next_1m_scale_toReal]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- The launch `setup_qwen3next_1m_bk128`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_qwen3next_1m_bk128 : Inst where
+  varlen := true
+  useG := true
+  useGamma := false
+  svf := true
+  B := 1
+  T := 1048576
+  H := 16
+  HV := 32
+  K := 128
+  V := 128
+  bk := 128
+  scale := FloatV.ofPat 0x3FB6A09E667F3BCC
+  idxD := DType.i32
+  N := 256
+  NT := 16384
+  q := ⟨1 * 2 ^ 35, 2147483648⟩
+  k := ⟨2 * 2 ^ 35, 2147483648⟩
+  v := ⟨3 * 2 ^ 35, 4294967296⟩
+  h := ⟨4 * 2 ^ 35, 8589934592⟩
+  g := ⟨5 * 2 ^ 35, 33554432⟩
+  gg := ⟨6 * 2 ^ 35, 32⟩
+  o := ⟨7 * 2 ^ 35, 4294967296⟩
+  cu := ⟨8 * 2 ^ 35, 257⟩
+  ci := ⟨9 * 2 ^ 35, 32768⟩
+
+/-- The value of the double `scale` of `inst_setup_qwen3next_1m_bk128`, exactly. -/
+theorem inst_setup_qwen3next_1m_bk128_scale_toReal : ((FloatV.ofPat 0x3FB6A09E667F3BCC : F64).toReal : ℝ) = (1592262918131443 : ℝ) / 18014398509481984 := by
+  have h : (FloatV.ofPat 0x3FB6A09E667F3BCC : F64).toRat = (1592262918131443 : ℚ) / 18014398509481984 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- `inst_setup_qwen3next_1m_bk128` is covered. -/
+theorem inst_setup_qwen3next_1m_bk128_ok : inst_setup_qwen3next_1m_bk128.ok where
+  T_int32 := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  idxD_dtype := by decide
+  B_pos := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  H_pos := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  HV_pos := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  hv_dvd := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  bk_ok := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  K_pos := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  K_le := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  V_pos := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  V_le := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  T_wrap := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  T_le := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  B_le := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  one_gate := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  varlen_B := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  N_le := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  scale_ok := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal] <;> decide +kernel
+  translated := by norm_num [inst_setup_qwen3next_1m_bk128, Translated.Claims.ChunkFwdO.chunk_fwd_kernel_o_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_no_svf_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_qwen3next_1m_bk128] <;> norm_num [Translated.Claims.ChunkFwdO.chunk_fwd_kernel_o_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_some_none_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_some_none_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i32_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_i64_no_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_svf_ok, Translated.Claims.ChunkFwdO.gen_chunk_fwd_kernel_o_none_none_none_no_svf_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  q_fits := by intros; simp only [qIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  k_fits := by intros; simp only [kIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  v_fits := by intros; simp only [vIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  h_fits := by intros; simp only [hIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  g_fits := by intros; simp only [gIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  gg_fits := by intros; simp only [ggIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_fits := by intros; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  cu_fits := by intros; simp only [cuIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  ci_fits := by intros; simp only [ciIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  o_q_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [qIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_k_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [kIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_v_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [vIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_h_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [hIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_g_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [gIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_gg_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [ggIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_cu_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cuIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  o_ci_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_qwen3next_1m_bk128, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [oIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [ciIdx, inst_setup_qwen3next_1m_bk128, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  grid_y := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  grid_size := by norm_num [inst_setup_qwen3next_1m_bk128, nch, nrows, sig, inst_setup_qwen3next_1m_bk128_scale_toReal]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 -- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
 -- meet them, which `tva-spec` does not construct.
 

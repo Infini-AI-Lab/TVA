@@ -48,7 +48,7 @@ tensor cmask : i1[NM] in when cm                          "`custom_mask` (`bool`
 
 launch fwd_kernel(q, k, v, o, none, kb, vb, qo, kvp, kvi, if cm then some(cmask) else none, if cm then some(mip) else none,
     none, if cm then some(wko) else none, sm_scale, 1.0, 1.0, kv_group_num, sqt, sqh, skt, skh, svt, svh, sot, soh,
-    0, 0, sbkt, sbkh, sbvt, sbvh, 0, 0, 0, 0, 0, sw, 0.0, 0, D, D, BD, 0, BD, BM, 64, 64, cm, True, True,
+    0, 0, sbkt, sbkh, sbvt, sbvh, 0, 0, 0, 0, 0, sw, 0.0, -1, D, D, BD, 0, BD, BM, 64, 64, cm, True, True,
     False, False, False, False, False, False, False, False, False, 1.0, False, 1, False, none, none, 0, 0, 0)
   grid (batch, H, cdiv(maxExt, BM))
   blocks [[BM], [BD], [64], [BM, BD], [BD, 64], [BM, 64], [64, BD], [BM, 1], [1, BD], [1, 64], [BD, 1], [64, 1]]

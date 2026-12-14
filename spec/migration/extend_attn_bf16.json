@@ -18,7 +18,7 @@
    "effect": "same meaning, different form"
   },
   {
-   "what": "xai_temperature_len is the literal 0 in the model (the host passes -1; the kernel only tests `> 0`); the GPU test passes -1 through `python (...)`",
+   "what": "xai_temperature_len is the literal -1 in the model call, as the host passes it (the kernel only tests `> 0`, so the generated model is the same as with 0); the GPU test passes -1 through `python (...)`",
    "effect": "same meaning, different form"
   },
   {
@@ -46,7 +46,7 @@
    "effect": "same meaning, different form"
   },
   {
-   "what": "Xrow: the old sup' over {own position} ∪ keys is the generated max over the attended positions (`max(j < pre + ext where attends: scoremag)`, a real iSup, 0 for none); the row's own position is always attended on covered inputs (masks: the diagonal; causal; the window), so the value is the same",
+   "what": "Xrow: the old sup' over {own position} \u222a keys is the generated max over the attended positions (`max(j < pre + ext where attends: scoremag)`, a real iSup, 0 for none); the row's own position is always attended on covered inputs (masks: the diagonal; causal; the window), so the value is the same",
    "effect": "same meaning, different form"
   },
   {
@@ -54,7 +54,7 @@
    "effect": "says more"
   },
   {
-   "what": "tolerances: tolrel/tolabs/dlt/rho/gam/errE are the same expressions over ℝ with `(2^n : ℕ)` casts instead of real powers (equal numbers); BD is read from the instance",
+   "what": "tolerances: tolrel/tolabs/dlt/rho/gam/errE are the same expressions over \u211d with `(2^n : \u2115)` casts instead of real powers (equal numbers); BD is read from the instance",
    "effect": "same meaning, different form"
   },
   {
@@ -62,5 +62,5 @@
    "effect": "says less"
   }
  ],
- "notes": "GPU test (tva-spec test, GPU 1): the five small_* instances pass (extend, window 9, head dim 13 with two blocks per request, target verification, verification with a window), 3 trials each, tightest bound 0.56 of its tolerance. The 16 named setups are proved covered in Lean (inst_<name>_ok) but not run: the evaluator cannot compute attnref at those sizes. ttir_check: the spec has `translate ttir SLIDING_WINDOW_SIZE = 64, Lq = 64, Lv = 64, BLOCK_DMODEL = 64, BLOCK_DV = 64, BLOCK_M = 64` (the old corpus's map); all four signatures are `reordered`. The wko shape is written `NW * min(sw, 1)` because the instance proofs' simp set does not decide `if sw > 0 ...` / `if sw == 0 ...` for literal sw (omega does `min` of literals). Language gaps: (1) instance proofs for shapes with an `if` on a param; (2) negative literals as launch arguments (xai_temperature_len = -1); (3) a branch value that is a param (`SLIDING_WINDOW_SIZE = if win then W else -1`) for a window flag that selects signatures."
+ "notes": "GPU test (tva-spec test, GPU 1): the five small_* instances pass (extend, window 9, head dim 13 with two blocks per request, target verification, verification with a window), 3 trials each, tightest bound 0.56 of its tolerance. The 16 named setups are proved covered in Lean (inst_<name>_ok) but not run: the evaluator cannot compute attnref at those sizes. ttir_check: the spec has `translate ttir SLIDING_WINDOW_SIZE = 64, Lq = 64, Lv = 64, BLOCK_DMODEL = 64, BLOCK_DV = 64, BLOCK_M = 64` (the old corpus's map); all four signatures are `reordered`. The wko shape is written `NW * min(sw, 1)` because the instance proofs' simp set does not decide `if sw > 0 ...` / `if sw == 0 ...` for literal sw (omega does `min` of literals). Language gaps: (1) instance proofs for shapes with an `if` on a param; (2) closed: xai_temperature_len = -1 is the literal; (3) a branch value that is a param (`SLIDING_WINDOW_SIZE = if win then W else -1`) for a window flag that selects signatures."
 }

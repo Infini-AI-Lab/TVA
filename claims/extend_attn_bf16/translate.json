@@ -209,7 +209,7 @@
       [
        "xai_temperature_len",
        "xai_temperature_len",
-       "= 0"
+       "= -1"
       ],
       [
        "Lq",
@@ -568,7 +568,7 @@
       [
        "xai_temperature_len",
        "xai_temperature_len",
-       "= 0"
+       "= -1"
       ],
       [
        "Lq",
@@ -927,7 +927,7 @@
       [
        "xai_temperature_len",
        "xai_temperature_len",
-       "= 0"
+       "= -1"
       ],
       [
        "Lq",
@@ -1286,7 +1286,7 @@
       [
        "xai_temperature_len",
        "xai_temperature_len",
-       "= 0"
+       "= -1"
       ],
       [
        "Lq",

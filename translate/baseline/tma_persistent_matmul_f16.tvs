@@ -65,13 +65,13 @@ ensure out : forall i < M, j < N:
         (|S(i, j)| + tol(i, j) <= maxval(f16) -> finite(c[i, j]))
   "each output: the `float16` rounding of a finite `float32` value within `tol` of the exact product"
 
-instance setup_k128 { M = 8192, N = 8192, K = 128, NUM_SMS = 132, lda = 128, ldb = 128, ldc = 8192 }
-instance setup_k256 { M = 8192, N = 8192, K = 256, NUM_SMS = 132, lda = 256, ldb = 256, ldc = 8192 }
-instance setup_k384 { M = 8192, N = 8192, K = 384, NUM_SMS = 132, lda = 384, ldb = 384, ldc = 8192 }
-instance setup_k512 { M = 8192, N = 8192, K = 512, NUM_SMS = 132, lda = 512, ldb = 512, ldc = 8192 }
-instance setup_k640 { M = 8192, N = 8192, K = 640, NUM_SMS = 132, lda = 640, ldb = 640, ldc = 8192 }
-instance setup_k768 { M = 8192, N = 8192, K = 768, NUM_SMS = 132, lda = 768, ldb = 768, ldc = 8192 }
-instance setup_k896 { M = 8192, N = 8192, K = 896, NUM_SMS = 132, lda = 896, ldb = 896, ldc = 8192 }
-instance setup_k1024 { M = 8192, N = 8192, K = 1024, NUM_SMS = 132, lda = 1024, ldb = 1024, ldc = 8192 }
+instance setup_k128 { M = 8192, N = 8192, K = 128, NUM_SMS = 132, lda = 128, ldb = 128, ldc = 8192 } notest
+instance setup_k256 { M = 8192, N = 8192, K = 256, NUM_SMS = 132, lda = 256, ldb = 256, ldc = 8192 } notest
+instance setup_k384 { M = 8192, N = 8192, K = 384, NUM_SMS = 132, lda = 384, ldb = 384, ldc = 8192 } notest
+instance setup_k512 { M = 8192, N = 8192, K = 512, NUM_SMS = 132, lda = 512, ldb = 512, ldc = 8192 } notest
+instance setup_k640 { M = 8192, N = 8192, K = 640, NUM_SMS = 132, lda = 640, ldb = 640, ldc = 8192 } notest
+instance setup_k768 { M = 8192, N = 8192, K = 768, NUM_SMS = 132, lda = 768, ldb = 768, ldc = 8192 } notest
+instance setup_k896 { M = 8192, N = 8192, K = 896, NUM_SMS = 132, lda = 896, ldb = 896, ldc = 8192 } notest
+instance setup_k1024 { M = 8192, N = 8192, K = 1024, NUM_SMS = 132, lda = 1024, ldb = 1024, ldc = 8192 } notest
 instance padded { M = 300, N = 384, K = 256, NUM_SMS = 7, lda = 264, ldb = 256, ldc = 392 }
   "partial row tiles, padded rows of `a` and `c`, a small `NUM_SMS`"

@@ -185,3 +185,5 @@ instance setup_gdn_default_bk128 { varlen = true, useG = true, useGamma = false,
 instance setup_dims_60_100_bk128 { varlen = false, useG = true, useGamma = false, svf = false, B = 2, T = 500, H = 4, HV = 4, K = 60, V = 100, bk = 128, scale = 0.12909944487358058, idxD = i32, N = 0, NT = 0 }
 instance setup_retnet_bk128 { varlen = false, useG = false, useGamma = true, svf = false, B = 2, T = 4096, H = 8, HV = 8, K = 128, V = 256, bk = 128, scale = 0.08838834764831843, idxD = i32, N = 0, NT = 0 }
 instance setup_lightning_h96_bk128 { varlen = false, useG = false, useGamma = true, svf = false, B = 1, T = 8192, H = 96, HV = 96, K = 128, V = 128, bk = 128, scale = 0.08838834764831843, idxD = i32, N = 0, NT = 0 }
+instance setup_qwen3next_1m { varlen = true, useG = true, useGamma = false, svf = true, B = 1, T = 1048576, H = 16, HV = 32, K = 128, V = 128, bk = 64, scale = 0.08838834764831843, idxD = i32, N = 256, NT = 16384 } notest
+instance setup_qwen3next_1m_bk128 { varlen = true, useG = true, useGamma = false, svf = true, B = 1, T = 1048576, H = 16, HV = 32, K = 128, V = 128, bk = 128, scale = 0.08838834764831843, idxD = i32, N = 256, NT = 16384 } notest

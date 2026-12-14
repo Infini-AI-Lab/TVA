@@ -1,14 +1,42 @@
-{"claim": "tma_persistent_matmul_f16",
+{
+ "claim": "tma_persistent_matmul_f16",
  "differences": [
-  {"what": "Post: the old Post quantified over row values va, vb read from init (a hypothesis 'reads give va k and finite'); the generated Post states existence of value functions a, b, c with reads for every i<M,k<K / j<N,k<K / i<M,j<N and Ensures about them (finite rows -> exists v ...). Same content: the old OutSpec says 'c holds some f16 value, and for finite rows read from init ...'", "effect": "same meaning, different form"},
-  {"what": "numbers in R instead of Q: |v.toReal - S| <= tol, |S| + tol <= (maxVal : R). S, part, prod, lift, stepmag, pathmag, tol are the same finite sums over the same f16 values (Device.liftMag still computed in Q then cast); the generated definitions add finiteness guards S_ok/tol_ok to the room clause, which hold when the rows are finite (the clause is under that hypothesis)", "effect": "same meaning, different form"},
-  {"what": "NaNEq orientation: generated NaNEq (c i j) (cvt v), old NaNEq (cvt v) c (NaNEq is symmetric)", "effect": "same meaning, different form"},
-  {"what": "Inst.ok: positivity, M_le/N_le/sms/tiles_le/K_le/N_dim/K_dim/M_ctx, ld8 (as a nested conjunction), N_ldc, base_al are the old conditions with the same statements; a_len/b_len/c_len become a_fits/b_fits/c_fits (per element, same statement); c_a/c_b (Disjoint of elems of the matrices) become c_a_disj/c_b_disj over aElems/bElems/cElems, the same sets", "effect": "same meaning, different form"},
-  {"what": "Added generated conditions M_int32/N_int32/K_int32 (implied by M_le, N_le, K_le), c_inj (implied by N_ldc: distinct elements of c are distinct storage elements), grid_x (implied by sms), a_desc/b_desc/c_desc = TensorDesc.Valid of the three descriptors (the old Inst.ok implied each: pos, M_le/N_le, ld8, base_al, last stride 1), blocks (the old launch had the same block shapes and the old proof derived TritonOk), translated (the old claim proved translation_ok from Inst.ok); all implied by the old Inst.ok", "effect": "same meaning, different form"},
-  {"what": "The old Inst.ok did not include N_ldc-free injectivity or K <= lda / K <= ldb; the spec does not add them either (a, b may have overlapping rows)", "effect": "same meaning, different form"},
-  {"what": "Pre unchanged (Valid of the three storages); frame: every byte outside c's matrix elements unchanged (same set cElems = {i*ldc+j | i<M, j<N})", "effect": "same meaning, different form"},
-  {"what": "Launch unchanged: grid min(NUM_SMS, cdiv(M,128)*cdiv(N,256)), the same 7 block shapes, fusion true; num_warps=8, num_stages=4 are now recorded in the spec (used by the GPU test only; the claim's launch does not use them, as before)", "effect": "same meaning, different form"},
-  {"what": "Named setups: setup_k128..setup_k1024 (M=N=8192, NUM_SMS=132, lda=ldb=K, ldc=N) are `instance` statements generating inst_setup_k*, inst_setup_k*_ok; the old setup_k*/setup_k*_ok and hostInst helper are replaced; new extra instance `padded` (M=300, N=384, K=256, NUM_SMS=7, lda=264, ldc=392) exercising partial row tiles and padded rows. claim_satisfiable is generated (the spec has no assume)", "effect": "same meaning, different form"}
+  {
+   "what": "Post: the old Post quantified over row values va, vb read from init (a hypothesis 'reads give va k and finite'); the generated Post states existence of value functions a, b, c with reads for every i<M,k<K / j<N,k<K / i<M,j<N and Ensures about them (finite rows -> exists v ...). Same content: the old OutSpec says 'c holds some f16 value, and for finite rows read from init ...'",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "numbers in R instead of Q: |v.toReal - S| <= tol, |S| + tol <= (maxVal : R). S, part, prod, lift, stepmag, pathmag, tol are the same finite sums over the same f16 values (Device.liftMag still computed in Q then cast); the generated definitions add finiteness guards S_ok/tol_ok to the room clause, which hold when the rows are finite (the clause is under that hypothesis)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "NaNEq orientation: generated NaNEq (c i j) (cvt v), old NaNEq (cvt v) c (NaNEq is symmetric)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Inst.ok: positivity, M_le/N_le/sms/tiles_le/K_le/N_dim/K_dim/M_ctx, ld8 (as a nested conjunction), N_ldc, base_al are the old conditions with the same statements; a_len/b_len/c_len become a_fits/b_fits/c_fits (per element, same statement); c_a/c_b (Disjoint of elems of the matrices) become c_a_disj/c_b_disj over aElems/bElems/cElems, the same sets",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Added generated conditions M_int32/N_int32/K_int32 (implied by M_le, N_le, K_le), c_inj (implied by N_ldc: distinct elements of c are distinct storage elements), grid_x (implied by sms), a_desc/b_desc/c_desc = TensorDesc.Valid of the three descriptors (the old Inst.ok implied each: pos, M_le/N_le, ld8, base_al, last stride 1), blocks (the old launch had the same block shapes and the old proof derived TritonOk), translated (the old claim proved translation_ok from Inst.ok); all implied by the old Inst.ok",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The old Inst.ok did not include N_ldc-free injectivity or K <= lda / K <= ldb; the spec does not add them either (a, b may have overlapping rows)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Pre unchanged (Valid of the three storages); frame: every byte outside c's matrix elements unchanged (same set cElems = {i*ldc+j | i<M, j<N})",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Launch unchanged: grid min(NUM_SMS, cdiv(M,128)*cdiv(N,256)), the same 7 block shapes, fusion true; num_warps=8, num_stages=4 are now recorded in the spec (used by the GPU test only; the claim's launch does not use them, as before)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Named setups: setup_k128..setup_k1024 (M=N=8192, NUM_SMS=132, lda=ldb=K, ldc=N) are `instance` statements generating inst_setup_k*, inst_setup_k*_ok; the old setup_k*/setup_k*_ok and hostInst helper are replaced; new extra instance `padded` (M=300, N=384, K=256, NUM_SMS=7, lda=264, ldc=392) exercising partial row tiles and padded rows. claim_satisfiable is generated (the spec has no assume); the 8192 setups are `notest` so the GPU test runs the `padded` instance",
+   "effect": "same meaning, different form"
+  }
  ],
  "notes": "No language gap. The model is the translator's output with the three host descriptors as tdesc launch arguments and the config's constexprs as literals (BLOCK 128/256/64, GROUP_SIZE_M 8, FP8_OUTPUT False, EPILOGUE_SUBTILE True, WARP_SPECIALIZE False); the old corpus kept BLOCK_SIZE_* and GROUP_SIZE_M symbolic, so the generated loop bodies now have literals (gen_..._L438/L432 take fewer arguments). Proof re-port: kept the walk (compute_pid restatement body_eq is still rfl against the generated body); definitions of the exact partial sums etc. in Q (qDot/qProd/qLift/qPart/qStep/qPath/qTol) live in the proof's Setup as the proof's own Q-valued arithmetic for the device-fact recursion, and Epilogue.S_eq/tol_eq cast them to the generated real S/tol on the rows read from init. Post is proved directly from the per-program facts (value functions aGet/bGet and the getD read of fin)."
 }

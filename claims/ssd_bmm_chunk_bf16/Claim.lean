@@ -3794,6 +3794,86 @@ theorem inst_setup_long_g8_c256_ok : inst_setup_long_g8_c256.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- the longest prefill SGLang accepts with chunked prefill disabled (2,096,896 tokens); `a.stride(0) = b.stride(0)` are int64 arguments: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_longest_g8_c256 : Inst where
+  T := 2096896
+  G := 8
+  K := 128
+  C := 256
+  aS := 10240
+  aH := 128
+  aK := 1
+  bS := 10240
+  bH := 128
+  bK := 1
+  aB := 21472215040
+  bB := 21472215040
+  oB := 4294443008
+  IS_CAUSAL := false
+  HAS_SEQ_IDX := true
+  dot_dtype := DType.bf16
+  a := ⟨1 * 2 ^ 36, 21472205824⟩
+  b := ⟨2 * 2 ^ 36, 21472205824⟩
+  seq_idx := ⟨3 * 2 ^ 36, 2096896⟩
+  out := ⟨4 * 2 ^ 36, 4294443008⟩
+
+/-- `inst_setup_longest_g8_c256` is covered. -/
+theorem inst_setup_longest_g8_c256_ok : inst_setup_longest_g8_c256.ok where
+  T_int32 := by norm_num [inst_setup_longest_g8_c256]
+  G_int32 := by norm_num [inst_setup_longest_g8_c256]
+  K_int32 := by norm_num [inst_setup_longest_g8_c256]
+  C_int32 := by norm_num [inst_setup_longest_g8_c256]
+  aS_int32 := by norm_num [inst_setup_longest_g8_c256]
+  aH_int32 := by norm_num [inst_setup_longest_g8_c256]
+  aK_int32 := by norm_num [inst_setup_longest_g8_c256]
+  bS_int32 := by norm_num [inst_setup_longest_g8_c256]
+  bH_int32 := by norm_num [inst_setup_longest_g8_c256]
+  bK_int32 := by norm_num [inst_setup_longest_g8_c256]
+  aB_pyint := by norm_num [inst_setup_longest_g8_c256]
+  bB_pyint := by norm_num [inst_setup_longest_g8_c256]
+  oB_pyint := by norm_num [inst_setup_longest_g8_c256]
+  dot_dtype_dtype := by decide
+  not_causal := by norm_num [inst_setup_longest_g8_c256]
+  has_seq := by norm_num [inst_setup_longest_g8_c256]
+  T_pos := by norm_num [inst_setup_longest_g8_c256]
+  G_pos := by norm_num [inst_setup_longest_g8_c256]
+  K_pos := by norm_num [inst_setup_longest_g8_c256]
+  C_pow2 := by norm_num [inst_setup_longest_g8_c256, pow2_small] <;> decide +kernel
+  C_ge := by norm_num [inst_setup_longest_g8_c256]
+  K_le := by norm_num [inst_setup_longest_g8_c256]
+  T_le := by norm_num [inst_setup_longest_g8_c256]
+  aB_range := by norm_num [inst_setup_longest_g8_c256]
+  bB_range := by norm_num [inst_setup_longest_g8_c256]
+  oB_eq := by norm_num [inst_setup_longest_g8_c256]
+  oC_lt := by norm_num [inst_setup_longest_g8_c256]
+  a_fit := by norm_num [inst_setup_longest_g8_c256]
+  b_fit := by norm_num [inst_setup_longest_g8_c256]
+  aK_step := by norm_num [inst_setup_longest_g8_c256]
+  bK_step := by norm_num [inst_setup_longest_g8_c256]
+  translated := by norm_num [inst_setup_longest_g8_c256, Translated.Claims.SsdBmm.bmm_chunk_fwd_kernel_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_longest_g8_c256] <;> norm_num [Translated.Claims.SsdBmm.bmm_chunk_fwd_kernel_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i32_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i32_i64_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i32_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i32_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_IS_CAUSAL_no_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_no_IS_CAUSAL_HAS_SEQ_IDX_ok, Translated.Claims.SsdBmm.gen_bmm_chunk_fwd_kernel_i64_i64_i64_no_IS_CAUSAL_no_HAS_SEQ_IDX_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  seq_idx_fits := by intros; simp only [seq_idxIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  out_fits := by intros; simp only [outIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  out_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_longest_g8_c256, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [outIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [aIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  out_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_longest_g8_c256, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [outIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [bIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  out_seq_idx_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_longest_g8_c256, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [outIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [seq_idxIdx, inst_setup_longest_g8_c256, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_longest_g8_c256]
+  grid_y := by norm_num [inst_setup_longest_g8_c256]
+  grid_size := by norm_num [inst_setup_longest_g8_c256]
+  grid_z := by norm_num [inst_setup_longest_g8_c256]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 -- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
 -- meet them, which `tva-spec` does not construct.
 
