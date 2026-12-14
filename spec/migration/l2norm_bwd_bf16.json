@@ -1,0 +1,12 @@
+{"claim": "l2norm_bwd_bf16",
+ "differences": [
+  {"what": "storage conditions: whole-buffer `T*D <= len` (y, dy, dx) and `T <= len` (rstd) become per-element `*_fits`; equivalent here since D >= 1", "effect": "same meaning, different form"},
+  {"what": "disjointness: the three old whole-set conditions (dx vs y, dx vs dy, dx vs rstd over the rows' elements) become the generated per-tensor `dx_y_disj`, `dx_dy_disj`, `dx_rstd_disj` over the elements of each view (the same sets)", "effect": "same meaning, different form"},
+  {"what": "T is an integer (`pyint`, 0 <= T by `require rows`); the int32/int64 argument is `if -2^31 <= T < 2^31` (was `T < 2^31`)", "effect": "same meaning, different form"},
+  {"what": "the old block conditions (BT, BD powers of two, BT*BD <= 2^20) are replaced by the generated `blocks` (every one of the five block shapes is Triton-OK) and `translated` (the translation's range assumptions: all follow from the old conditions)", "effect": "same meaning, different form"},
+  {"what": "y, dy, dx dtypes are `dtype {bf16, f32}` params (`Buf y_t` ...) instead of Sums; the old claim also allowed all 8 combinations", "effect": "same meaning, different form"},
+  {"what": "Pre: the finiteness of y, dy, rstd and the room `(1+|r|)(1+|a_j|)(1+|g_j|+A) <= 2^124` are `assume`s over the initial value functions (an existential function of the reads) instead of a quantifier over every row agreeing with the reads; A, S are exact real sums", "effect": "same meaning, different form"},
+  {"what": "`eps` is a Python float the kernel never reads: the old claim required it finite (Inst.ok `eps_fin`), the spec states `require eps_fin : finite(eps)` (the generator no longer adds a finiteness condition for a param no expression mentions)", "effect": "same meaning, different form"},
+  {"what": "Post: values are existential functions (y, rstd, dy, dx) with reads; tolerance constants the same reals (2^-8|ref| + 2^-17 M + 2^-133 F for bf16 dx, 2^-18 M + 2^-138 F for f32 dx); the old Q constants cast to R", "effect": "same meaning, different form"}
+ ],
+ "notes": "Instances: the 12 old setup_* launches (y and dx share the dtype, dy as the old mk's dyf32) as `instance`s with the same names. TTIR check: same (16 signatures). GPU test: see report. Proof re-ported: oracle/Proof/Facts.lean new; Lanes, Defs, Leaf, Walk edited."}

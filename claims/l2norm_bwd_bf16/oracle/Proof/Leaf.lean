@@ -1,3 +1,4 @@
+import Proof.Facts
 import Proof.Defs
 import Proof.Num
 import Proof.RowSum
@@ -26,29 +27,16 @@ open TVA
 /-- What a load of a `[BT, BD]` tile of `y` or `dy` (`b`), widened to `float32`, gives: each
 enabled lane is the finite value of its element in `init`, and each disabled lane is a finite
 zero. -/
-def LoadOk (b : Sum (Buf .bf16) (Buf .f32)) (init : Mem) (d : Inst) (p : Nat)
+def LoadOk {t : DType} (b : Buf t) (init : Mem) (d : Inst) (p : Nat)
     (v : Tensor [d.BT, d.BD] F32) : Prop :=
   (∀ i, enx d p i = true → ValAt b init (gx d p i) (v.get i).toReal ∧ (v.get i).isFinite = true) ∧
     (∀ i, enx d p i = false → (v.get i).isFinite = true ∧ (v.get i).toReal = 0)
 
-/-- Element `k` of `dx` in memory `m` holds the store of the `float32` value `x`: its rounding to
-`bfloat16` (up to NaN payload), or `x` itself. -/
-def Stored (b : Sum (Buf .bf16) (Buf .f32)) (m : Mem) (k : Nat) (x : F32) : Prop :=
-  match b with
-  | .inl b => ∃ c : BF16, m.read .bf16 (b.ptr k).addr = some c ∧
-      FloatV.NaNEq (FloatV.cvtWith .rn x) c
-  | .inr b => m.read .f32 (b.ptr k).addr = some x
-
-/-- Two reads of one element give one value. -/
-theorem valAt_unique {b : Sum (Buf .bf16) (Buf .f32)} {m : Mem} {k : Nat} {v w : ℝ}
-    (hv : ValAt b m k v) (hw : ValAt b m k w) : v = w := by
-  cases b with
-  | inl b =>
-    obtain ⟨c, hc, -, rfl⟩ := hv; obtain ⟨c', hc', -, rfl⟩ := hw
-    rw [hc] at hc'; cases hc'; rfl
-  | inr b =>
-    obtain ⟨c, hc, -, rfl⟩ := hv; obtain ⟨c', hc', -, rfl⟩ := hw
-    rw [hc] at hc'; cases hc'; rfl
+/-- A load of the view of a buffer at its dtype is a load of the buffer. -/
+theorem loadOk_of {t t0 : DType} (b : Buf t) (h : t = t0) {init : Mem} {d : Inst} {p : Nat}
+    {v : Tensor [d.BT, d.BD] F32} :
+    LoadOk (⟨b.base, b.len⟩ : Buf t0) init d p v → LoadOk b init d p v := by
+  subst h; exact id
 
 /-- The depth bound of a sum over `BD ≤ 512` lanes on a platform with balanced trees is `9`. -/
 theorem sumBound_le {P : Platform} (hP : Device.SumDepth P) {n : Nat} (hn : n ≤ 512) :
@@ -77,7 +65,7 @@ theorem elem_ok {d : Inst} {m : Mem} {k : Nat} {fusion : Bool}
     (h2 : FloatV.NaNEq (FloatV.mul sv yv) t2)
     (h3 : FloatV.NaNEq (FloatV.mul t2 rv) t3)
     (hsub : AddRel fusion t1 (FloatV.neg t3) dx)
-    (hst : Stored d.dx m k dx) :
+    (hdt : d.dx_t = .bf16 ∨ d.dx_t = .f32) (hst : Stored d.dx m k dx) :
     DxOk d m k (g * r - S * a * r) (|r| * (|g| + A * |a|)) ((1 + |r|) * (1 + |a|)) := by
   obtain ⟨hA', ha', hr', hAa, hX, hY, hZ, hXY⟩ := room hA hP
   subst hg ha hr
@@ -100,25 +88,18 @@ theorem elem_ok {d : Inst} {m : Mem} {k : Nat} {fusion : Bool}
     nlinarith
   obtain ⟨hdxf, hdx⟩ := subcR hsub ht1f ht3f hroom
   have hE := dx_err32 hA hS hs ht1 ht2 ht3 hdx
-  unfold DxOk
-  unfold Stored at hst
-  cases hb : d.dx with
-  | inl b =>
-    rw [hb] at hst
-    obtain ⟨c, hc, hcv⟩ := hst
+  rcases hdt with ht | ht
+  · obtain ⟨c, hc, hcv⟩ := stored_bf16 d.dx ht hst
     obtain ⟨hcf, hce⟩ := cvt16R hcv hdxf (room_dx hA hS hE hP)
-    refine ⟨c, hc, hcf, ?_⟩
+    refine DxOk_bf16 ht _ _ _ _ _ ⟨c, hc, hcf, ?_⟩
     have hM : 0 ≤ |rv.toReal| * (|gv.toReal| + A * |yv.toReal|) := by positivity
     have hF : 1 ≤ (1 + |rv.toReal|) * (1 + |yv.toReal|) := by nlinarith [abs_nonneg rv.toReal, abs_nonneg yv.toReal]
     have h := dx_err16 hM hF hE hce
-    simp only [dxRnd16, dxTol16, dxFloor16]
     push_cast
     norm_num [zpow_neg] at h ⊢
     linarith
-  | inr b =>
-    rw [hb] at hst
-    refine ⟨dx, hst, hdxf, ?_⟩
-    simp only [dxTol32, dxFloor32]
+  · have hc := stored_f32 d.dx ht hst
+    refine DxOk_f32 ht _ _ _ _ _ ⟨dx, hc, hdxf, ?_⟩
     push_cast
     norm_num [zpow_neg] at hE ⊢
     linarith
@@ -174,12 +155,12 @@ theorem leaf {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} {
     have := hr (i0, ()) (lane_enT ht)
     rwa [lane_gT ht] at this
   have hrfin : (b_rstd.get (i0, ())).isFinite = true := by
-    obtain ⟨r', c, hc, hcf, -⟩ := (hpre.2.2.2.2.1 t ht.1).1
+    obtain ⟨r', c, hc, hcf, -⟩ := (pre_facts hpre).1 t ht.1 |>.1
     rw [hrread] at hc; cases hc; exact hcf
   have hvr : RstdAt d init t r := ⟨_, hrread, hrfin, rfl⟩
   refine ⟨a, g, r, hva, hvg, hvr, ?_⟩
   -- the room of the row
-  have hroom := hpre.2.2.2.2.2 t ht.1 a g r hva hvg hvr
+  have hroom := (pre_facts hpre).2 t ht.1 a g r hva hvg hvr
   have hA0 := rowAbs_nonneg a g d.D
   have hAle : rowAbs a g d.D ≤ 2 ^ 124 := (room hA0 (hroom 0 hd.d_pos)).1
   -- the row sum
@@ -219,7 +200,7 @@ theorem leaf {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} {
     (rowDot_abs a g d.D) hserr (hroom j hj)
     (by rw [← hcolr]; exact h1 _) (by rw [← hcols]; exact h2 _)
     (by rw [← hcolr]; exact h3 _) (hsub _)
-    (by rw [← hLg j hjB]; exact hst _ hLj)
+    hd.dx_t_dtype (by rw [← hLg j hjB]; exact hst _ hLj)
   exact e
 
 end Claims.L2NormBwd

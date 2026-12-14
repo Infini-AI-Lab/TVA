@@ -1,0 +1,110 @@
+{
+ "claim": "paged_attention_f16",
+ "source": "source/paged_attention.py",
+ "namespace": "Claims.PagedAttention",
+ "kernels": [
+  {
+   "py": "paged_attention_kernel",
+   "hand": "paged_attention_kernel",
+   "binders": "(out_ptr : Ptr .f16) (q_ptr : Ptr .f16) (k_cache_ptr : Ptr .f16) (v_cache_ptr : Ptr .f16) (block_tables_ptr : Ptr .i32) (seq_lens_ptr : Ptr .i32) (scale : F32) (stride_qs : I32) (stride_qh : I32) (stride_kp : I32) (stride_kt : I32) (stride_kh : I32) (stride_bs : I32) (stride_os : I32) (stride_oh : I32) (QUERIES_PER_KV : Nat) (PAGE_SIZE : Nat) (HEAD_DIM : Nat)",
+   "specs": [
+    {
+     "def": "paged_attention_kernel",
+     "params": [
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f16"
+      ],
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f16"
+      ],
+      [
+       "k_cache_ptr",
+       "k_cache_ptr",
+       "ptr f16"
+      ],
+      [
+       "v_cache_ptr",
+       "v_cache_ptr",
+       "ptr f16"
+      ],
+      [
+       "block_tables_ptr",
+       "block_tables_ptr",
+       "ptr i32"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "stride_qs",
+       "stride_qs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kp",
+       "stride_kp",
+       "i32"
+      ],
+      [
+       "stride_kt",
+       "stride_kt",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_bs",
+       "stride_bs",
+       "i32"
+      ],
+      [
+       "stride_os",
+       "stride_os",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "QUERIES_PER_KV",
+       "QUERIES_PER_KV",
+       "nat"
+      ],
+      [
+       "PAGE_SIZE",
+       "PAGE_SIZE",
+       "nat"
+      ],
+      [
+       "HEAD_DIM",
+       "HEAD_DIM",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.PagedAttention.paged_attention_kernel out_ptr q_ptr k_cache_ptr v_cache_ptr block_tables_ptr seq_lens_ptr scale stride_qs stride_qh stride_kp stride_kt stride_kh stride_bs stride_os stride_oh QUERIES_PER_KV PAGE_SIZE HEAD_DIM"
+    }
+   ]
+  }
+ ]
+}

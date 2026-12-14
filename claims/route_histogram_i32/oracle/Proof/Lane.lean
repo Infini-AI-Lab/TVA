@@ -5,7 +5,7 @@ import Proof.Arith
 
 The value the model computes for a lane: `route_bucket_ids` gives the bucket, or `int32` `-1`
 when the lane's pair is not live, and `add_counts` turns `-1` into `NUM_BUCKETS - 1`
-(`bucketOf`'s value for a pair that is not live). This file states what `bucketOf` is on live and
+(`bk`'s value for a pair that is not live). This file states what `bk` is on live and
 dead pairs, the range and no-wrap facts that make the `int32` arithmetic exact, and the
 `int32`-sum lemmas the atomics need.
 -/
@@ -15,7 +15,9 @@ namespace Claims.RouteHistogram
 open TVA
 open TVA.Block
 
-/-! ## `bucketOf`: the bucket of a pair -/
+/-! ## `bk`: the bucket of a pair -/
+
+variable {init : Mem}
 
 /-- The "live" condition of the kernel: the slot is in `[0, MAX_LORAS)` and, with groups, the
 group is in `[0, GROUPS_PER_SLOT)`. -/
@@ -25,13 +27,13 @@ def liveCond (d : Inst) (sl g : Int) : Prop :=
 /-- There is at least one bucket. -/
 theorem numBuckets_pos {d : Inst} (hd : d.ok) : 0 < d.numBuckets := by
   have h1 := hd.buckets_eq
-  have h2 := hd.gps_pos
+  have h2 := hd.gps_pos.1
   omega
 
 /-- `MAX_LORAS * GROUPS_PER_SLOT` is below `NUM_BUCKETS`. -/
 theorem maxLoras_mul_gps_lt {d : Inst} (hd : d.ok) : d.maxLoras * d.gps < d.numBuckets := by
   have h1 := hd.buckets_eq
-  have h2 := hd.gps_pos
+  have h2 := hd.gps_pos.1
   have h3 : d.maxLoras * d.gps = d.gps * d.maxLoras := Nat.mul_comm _ _
   omega
 
@@ -44,7 +46,7 @@ theorem live_slot_lt {d : Inst} (hd : d.ok) {sl g : Int} (h : liveCond d sl g) :
   have h3 : sl.toNat < d.maxLoras := by omega
   have h4 : d.maxLoras < d.numBuckets := by
     have h5 := maxLoras_mul_gps_lt hd
-    have h6 : d.maxLoras ≤ d.maxLoras * d.gps := Nat.le_mul_of_pos_right _ hd.gps_pos
+    have h6 : d.maxLoras ≤ d.maxLoras * d.gps := Nat.le_mul_of_pos_right _ hd.gps_pos.1
     omega
   omega
 
@@ -91,7 +93,7 @@ theorem live_slot_sfits {d : Inst} (hd : d.ok) {sl g : Int} (h : liveCond d sl g
   have h1 : sl < (d.maxLoras : Int) := h.2.1
   have hml : (d.maxLoras : Int) < 2 ^ 31 := by
     have hb := hd.buckets_lt
-    have hgp : 0 < d.gps := hd.gps_pos
+    have hgp : 0 < d.gps := hd.gps_pos.1
     have he := hd.buckets_eq
     have hle : d.maxLoras ≤ d.gps * d.maxLoras := Nat.le_mul_of_pos_left _ hgp
     omega
@@ -119,78 +121,79 @@ theorem live_group_sfits {d : Inst} (hd : d.ok) {sl g : Int} (h : liveCond d sl 
   constructor <;> omega
 
 /-- The bucket of a pair whose lane is not live. -/
-theorem bucketOf_dead {d : Inst} {p : Nat} {sl g : Int}
-    (hsl : (d.tsVal (p / d.width)).toInt = sl) (hgi : (d.giVal p).toInt = g)
-    (h : ¬ liveCond d sl g) : bucketOf d p = d.numBuckets - 1 := by
-  have hc : ¬ (0 ≤ sl ∧ sl < (d.maxLoras : Int) ∧
+theorem bk_dead {d : Inst} {p : Nat} {sl g : Int}
+    (hsl : (tsV d init (p / d.width)).toInt = sl) (hgi : (giV d init p).toInt = g)
+    (h : ¬ liveCond d sl g) : bk d init p = d.numBuckets - 1 := by
+  have hc : ¬ ((0 ≤ sl ∧ sl < (d.maxLoras : Int)) ∧
       (d.hasGroups = true → 0 ≤ g ∧ (d.gps = 1 ∨ g < (d.gps : Int)))) := by
-    simpa only [liveCond] using h
-  simp only [bucketOf, hsl, hgi, ite_eq_right hc]
+    rw [and_assoc]; simpa only [liveCond] using h
+  simp only [bk, bucket, hsl, hgi, ite_eq_right hc]
+  omega
 
 /-- The bucket of a live pair, without groups. -/
-theorem bucketOf_live_slot {d : Inst} {p : Nat} {sl g : Int}
-    (hsl : (d.tsVal (p / d.width)).toInt = sl) (hgi : (d.giVal p).toInt = g)
-    (h : liveCond d sl g) : bucketOf d p = (if d.hasGroups = true ∧ d.gps ≠ 1 then sl * (d.gps : Int) + g else sl).toNat := by
-  have hc : 0 ≤ sl ∧ sl < (d.maxLoras : Int) ∧
+theorem bk_live_slot {d : Inst} {p : Nat} {sl g : Int}
+    (hsl : (tsV d init (p / d.width)).toInt = sl) (hgi : (giV d init p).toInt = g)
+    (h : liveCond d sl g) : bk d init p = (if d.hasGroups = true ∧ d.gps ≠ 1 then sl * (d.gps : Int) + g else sl).toNat := by
+  have hc : (0 ≤ sl ∧ sl < (d.maxLoras : Int)) ∧
       (d.hasGroups = true → 0 ≤ g ∧ (d.gps = 1 ∨ g < (d.gps : Int))) := by
-    simpa only [liveCond] using h
-  simp only [bucketOf, hsl, hgi, ite_eq_left hc]
+    rw [and_assoc]; simpa only [liveCond] using h
+  simp only [bk, bucket, hsl, hgi, ite_eq_left hc]
 
 /-- The bucket of a live pair, with one group per slot. -/
-theorem bucketOf_live_g1 {d : Inst} {p : Nat} {sl g : Int}
-    (hsl : (d.tsVal (p / d.width)).toInt = sl) (hgi : (d.giVal p).toInt = g)
+theorem bk_live_g1 {d : Inst} {p : Nat} {sl g : Int}
+    (hsl : (tsV d init (p / d.width)).toInt = sl) (hgi : (giV d init p).toInt = g)
     (h : liveCond d sl g) (hgps : d.gps = 1) :
-    bucketOf d p = sl.toNat := by
+    bk d init p = sl.toNat := by
   have hc : ¬ (d.hasGroups = true ∧ d.gps ≠ 1) := by
     rintro ⟨-, hne⟩
     exact hne hgps
-  rw [bucketOf_live_slot hsl hgi h, ite_eq_right hc]
+  rw [bk_live_slot hsl hgi h, ite_eq_right hc]
 
 /-- The bucket of a live pair, with groups and more than one group per slot. -/
-theorem bucketOf_live_gN {d : Inst} {p : Nat} {sl g : Int}
-    (hsl : (d.tsVal (p / d.width)).toInt = sl) (hgi : (d.giVal p).toInt = g)
+theorem bk_live_gN {d : Inst} {p : Nat} {sl g : Int}
+    (hsl : (tsV d init (p / d.width)).toInt = sl) (hgi : (giV d init p).toInt = g)
     (h : liveCond d sl g) (hg : d.hasGroups = true) (hgps : d.gps ≠ 1) :
-    bucketOf d p = (sl * (d.gps : Int) + g).toNat := by
-  rw [bucketOf_live_slot hsl hgi h, ite_eq_left ⟨hg, hgps⟩]
+    bk d init p = (sl * (d.gps : Int) + g).toNat := by
+  rw [bk_live_slot hsl hgi h, ite_eq_left ⟨hg, hgps⟩]
 
 /-- Every bucket is below `NUM_BUCKETS`. -/
-theorem bucketOf_lt {d : Inst} (hd : d.ok) (p : Nat) : bucketOf d p < d.numBuckets := by
-  by_cases hlive : liveCond d (d.tsVal (p / d.width)).toInt (d.giVal p).toInt
+theorem bk_lt {d : Inst} (hd : d.ok) (p : Nat) : bk d init p < d.numBuckets := by
+  by_cases hlive : liveCond d (tsV d init (p / d.width)).toInt (giV d init p).toInt
   · by_cases h2 : d.hasGroups = true ∧ d.gps ≠ 1
-    · rw [bucketOf_live_gN rfl rfl hlive h2.1 h2.2]
+    · rw [bk_live_gN rfl rfl hlive h2.1 h2.2]
       exact live_group_lt hd hlive h2.1 h2.2
-    · rw [bucketOf_live_slot rfl rfl hlive, ite_eq_right h2]
+    · rw [bk_live_slot rfl rfl hlive, ite_eq_right h2]
       exact live_slot_lt hd hlive
-  · rw [bucketOf_dead rfl rfl hlive]
+  · rw [bk_dead rfl rfl hlive]
     have := numBuckets_pos hd
     omega
 
 /-- A bucket as an integer is nonnegative. -/
-theorem bucketOf_nonneg (d : Inst) (p : Nat) : 0 ≤ (bucketOf d p : Int) := by
-  simp only [bucketOf]
+theorem bk_nonneg (d : Inst) (p : Nat) : 0 ≤ (bk d init p : Int) := by
+  simp only [bk, bucket]
   split_ifs <;> exact Int.natCast_nonneg _
 
 /-! ## The lane value of `route_bucket_ids` -/
 
 /-- Each live lane of `route_bucket_ids` gets its pair's bucket, a dead one `-1`. -/
-def RawOk (d : Inst) (p : Nat) (t : Tensor [d.block] I32) : Prop :=
+def RawOk (d : Inst) (init : Mem) (p : Nat) (t : Tensor [d.block] I32) : Prop :=
   ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-    (t.get (l, ())).toInt = (bucketOf d (p * d.block + (l : Nat)) : Int) ∨
-      ((t.get (l, ())).toInt = -1 ∧ bucketOf d (p * d.block + (l : Nat)) = d.numBuckets - 1)
+    (t.get (l, ())).toInt = (bk d init (p * d.block + (l : Nat)) : Int) ∨
+      ((t.get (l, ())).toInt = -1 ∧ bk d init (p * d.block + (l : Nat)) = d.numBuckets - 1)
 
 /-- `add_counts` turns the `-1` of a dead lane into `NUM_BUCKETS - 1`: after it, every enabled
 lane's value is its pair's bucket. -/
 theorem laneOf_raw {d : Inst} (hd : d.ok) {p : Nat} {t : Tensor [d.block] I32}
-    (h : RawOk d p t) :
+    (h : RawOk d init p t) :
     ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
       ((tl.where (t.ltS (IntV.ofInt 0 : I32))
           (tl.full [d.block] (IntV.ofNat (d.numBuckets - 1) : I32)) t).get (l, ())).toInt
-        = (bucketOf d (p * d.block + (l : Nat)) : Int) := by
+        = (bk d init (p * d.block + (l : Nat)) : Int) := by
   intro l hl
   obtain h1 | ⟨h1, h2⟩ := h l hl
   · have hneg : ¬ ((t.get (l, ())).toInt < (0 : Int)) := by
       rw [h1]
-      have := bucketOf_nonneg d (p * d.block + (l : Nat))
+      have := bk_nonneg d (init := init) (p * d.block + (l : Nat))
       omega
     have hlt : IntV.lt (t.get (l, ())) (IntV.ofInt 0 : I32) = false := by
       rw [IntV.lt_eq, IntV.I32.toInt_ofInt (by norm_num)]
@@ -259,7 +262,7 @@ theorem stepInc_counts_ne {d : Inst} {k b : Int} (h : k ≠ b) (o n : I32) :
 
 `route_bucket_ids` selects, per lane, the bucket of its pair, or `int32` `-1` when the pair is dead.
 Given the values the two loads read, the resulting tensor is `RawOk`: every lane below `n` holds
-its pair's bucket, or `-1` where `bucketOf` is `NUM_BUCKETS - 1`. -/
+its pair's bucket, or `-1` where `bk` is `NUM_BUCKETS - 1`. -/
 
 private theorem castInt_toInt_eq {s : Shape} (x : Tensor s I32) (i : Idx s) :
     ((x.castInt : Tensor s I32).get i).toInt = (x.get i).toInt := by
@@ -280,7 +283,7 @@ private theorem where_false {s : Shape} {α : Type} {c : Tensor s Bool} {x y : T
 private theorem maxLoras_lt_i32 {d : Inst} (hd : d.ok) : d.maxLoras < 2 ^ 31 := by
   have hbe := hd.buckets_eq
   have hb := hd.buckets_lt
-  have hgp := hd.gps_pos
+  have hgp := hd.gps_pos.1
   have h1 : d.maxLoras ≤ d.gps * d.maxLoras := Nat.le_mul_of_pos_left _ hgp
   omega
 
@@ -303,7 +306,7 @@ theorem live_mul_sfits {d : Inst} (hd : d.ok) {sl g : Int} (h : liveCond d sl g)
   have hcast : ((d.maxLoras * d.gps : Nat) : Int) = (d.maxLoras : Int) * (d.gps : Int) := by
     push_cast; ring
   have hb := hd.buckets_lt
-  have hgp : (0 : Int) < (d.gps : Int) := by exact_mod_cast hd.gps_pos
+  have hgp : (0 : Int) < (d.gps : Int) := by exact_mod_cast hd.gps_pos.1
   have h2p : ((2 : Int) ^ (32 - 1)) = 2 ^ 31 := by norm_num
   simp only [IntV.SFits, h2p]
   constructor
@@ -317,8 +320,8 @@ theorem live_mul_sfits {d : Inst} (hd : d.ok) {sl g : Int} (h : liveCond d sl g)
 theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] I32}
     (hn : d.hasGroups = false)
     (hsl : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (slots.get (l, ())).toInt = (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt) :
-    RawOk d p
+      (slots.get (l, ())).toInt = (tsV d init ((p * d.block + (l : Nat)) / d.width)).toInt) :
+    RawOk d init p
       (tl.where
         (((tl.full [d.block] (IntV.ofInt 0 : I32)).le slots).and
           (slots.ltS (IntV.ofNat d.maxLoras)))
@@ -328,10 +331,10 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
   intro l hl
   set i : Idx [d.block] := (l, ()) with hi_def
   set sl := (slots.get i).toInt with hsl_def
-  set g := (d.giVal (p * d.block + (l : Nat))).toInt with hg_def
-  have hslv : (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt = sl := by
+  set g := (giV d init (p * d.block + (l : Nat))).toInt with hg_def
+  have hslv : (tsV d init ((p * d.block + (l : Nat)) / d.width)).toInt = sl := by
     rw [hsl_def]; exact (hsl l hl).symm
-  have hgiv : (d.giVal (p * d.block + (l : Nat))).toInt = g := rfl
+  have hgiv : (giV d init (p * d.block + (l : Nat))).toInt = g := rfl
   have hif : ¬ (d.hasGroups = true ∧ d.gps ≠ 1) := by rw [hn]; simp
   by_cases hlive : liveCond d sl g
   · have hz : 0 ≤ sl := hlive.1
@@ -345,8 +348,8 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
     rw [where_true i hcond]
     left
     rw [castInt_toInt_eq, ← hsl_def]
-    have hb : bucketOf d (p * d.block + (l : Nat)) = sl.toNat := by
-      rw [bucketOf_live_slot hslv hgiv hlive, ite_eq_right hif]
+    have hb : bk d init (p * d.block + (l : Nat)) = sl.toNat := by
+      rw [bk_live_slot hslv hgiv hlive, ite_eq_right hif]
     rw [hb, Int.toNat_of_nonneg hz]
   · have hc : ¬ (0 ≤ sl ∧ sl < (d.maxLoras : Int)) := by
       rintro ⟨a, b⟩
@@ -364,17 +367,17 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
     rw [where_false i hcond]
     right
     exact ⟨by simp only [tl.full, Tensor.get_full, ofInt_neg_one_toInt],
-      bucketOf_dead hslv hgiv hlive⟩
+      bk_dead hslv hgiv hlive⟩
 
 /-- With groups and one group per slot, `route_bucket_ids` gives every lane below `n` its pair's
 bucket, or `-1`. -/
 theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block] I32}
     (hg : d.hasGroups = true) (hgps : d.gps = 1)
     (hsl : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (slots.get (l, ())).toInt = (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt)
+      (slots.get (l, ())).toInt = (tsV d init ((p * d.block + (l : Nat)) / d.width)).toInt)
     (hgr : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (groups.get (l, ())).toInt = (d.giVal (p * d.block + (l : Nat))).toInt) :
-    RawOk d p
+      (groups.get (l, ())).toInt = (giV d init (p * d.block + (l : Nat))).toInt) :
+    RawOk d init p
       (tl.where
         ((((tl.full [d.block] (IntV.ofInt 0 : I32)).le slots).and
             (slots.ltS (IntV.ofNat d.maxLoras))).and
@@ -386,9 +389,9 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
   set i : Idx [d.block] := (l, ()) with hi_def
   set sl := (slots.get i).toInt with hsl_def
   set g := (groups.get i).toInt with hg_def
-  have hslv : (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt = sl := by
+  have hslv : (tsV d init ((p * d.block + (l : Nat)) / d.width)).toInt = sl := by
     rw [hsl_def]; exact (hsl l hl).symm
-  have hgiv : (d.giVal (p * d.block + (l : Nat))).toInt = g := by
+  have hgiv : (giV d init (p * d.block + (l : Nat))).toInt = g := by
     rw [hg_def]; exact (hgr l hl).symm
   by_cases hlive : liveCond d sl g
   · have hz : 0 ≤ sl := hlive.1
@@ -404,8 +407,8 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
     rw [where_true i hcond]
     left
     rw [castInt_toInt_eq, ← hsl_def]
-    have hb : bucketOf d (p * d.block + (l : Nat)) = sl.toNat :=
-      bucketOf_live_g1 hslv hgiv hlive hgps
+    have hb : bk d init (p * d.block + (l : Nat)) = sl.toNat :=
+      bk_live_g1 hslv hgiv hlive hgps
     rw [hb, Int.toNat_of_nonneg hz]
   · have hc : ¬ (0 ≤ sl ∧ sl < (d.maxLoras : Int) ∧ 0 ≤ g) := by
       rintro ⟨a, b, c⟩
@@ -427,7 +430,7 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
     rw [where_false i hcond]
     right
     exact ⟨by simp only [tl.full, Tensor.get_full, ofInt_neg_one_toInt],
-      bucketOf_dead hslv hgiv hlive⟩
+      bk_dead hslv hgiv hlive⟩
 
 /-- With groups and more than one group per slot, `route_bucket_ids` gives every lane below `n`
 its pair's bucket, or `-1`.
@@ -438,10 +441,10 @@ a negative group id would pass the condition while its bucket is dead). -/
 theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block] I32}
     (hg : d.hasGroups = true) (hgps : d.gps ≠ 1)
     (hsl : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (slots.get (l, ())).toInt = (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt)
+      (slots.get (l, ())).toInt = (tsV d init ((p * d.block + (l : Nat)) / d.width)).toInt)
     (hgr : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (groups.get (l, ())).toInt = (d.giVal (p * d.block + (l : Nat))).toInt) :
-    RawOk d p
+      (groups.get (l, ())).toInt = (giV d init (p * d.block + (l : Nat))).toInt) :
+    RawOk d init p
       (tl.where
         (((((tl.full [d.block] (IntV.ofInt 0 : I32)).le slots).and
             (slots.ltS (IntV.ofNat d.maxLoras))).and
@@ -451,16 +454,16 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
           (groups.castInt : Tensor [d.block] I32))
         (tl.full [d.block] (IntV.ofInt (-1) : I32))) := by
   have hml := maxLoras_lt_i32 hd
-  have hgpslt := hd.gps_lt
+  have hgpslt := hd.gps_pos.2
   intro l hl
   set i : Idx [d.block] := (l, ()) with hi_def
   set sl := (slots.get i).toInt with hsl_def
   set g := (groups.get i).toInt with hg_def
-  have hslv : (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt = sl := by
+  have hslv : (tsV d init ((p * d.block + (l : Nat)) / d.width)).toInt = sl := by
     rw [hsl_def]; exact (hsl l hl).symm
-  have hgiv : (d.giVal (p * d.block + (l : Nat))).toInt = g := by
+  have hgiv : (giV d init (p * d.block + (l : Nat))).toInt = g := by
     rw [hg_def]; exact (hgr l hl).symm
-  have hgp : (0 : Int) < (d.gps : Int) := by exact_mod_cast hd.gps_pos
+  have hgp : (0 : Int) < (d.gps : Int) := by exact_mod_cast hd.gps_pos.1
   by_cases hlive : liveCond d sl g
   · have hz : 0 ≤ sl := hlive.1
     have hlt : sl < (d.maxLoras : Int) := hlive.2.1
@@ -526,7 +529,7 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
       simp only [Tensor.get_add, Tensor.get_muls, Tensor.get_castInt]
       rw [hadd, hrot]
       exact (Int.toNat_of_nonneg (add_nonneg (mul_nonneg hz (le_of_lt hgp)) hgz)).symm
-    rw [bucketOf_live_gN hslv hgiv hlive hg hgps]
+    rw [bk_live_gN hslv hgiv hlive hg hgps]
     exact hval
   · have hc : ¬ (0 ≤ sl ∧ sl < (d.maxLoras : Int) ∧ 0 ≤ g ∧ g < (d.gps : Int)) := by
       rintro ⟨a, b, c, e⟩
@@ -553,6 +556,6 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
     rw [where_false i hcond]
     right
     exact ⟨by simp only [tl.full, Tensor.get_full, ofInt_neg_one_toInt],
-      bucketOf_dead hslv hgiv hlive⟩
+      bk_dead hslv hgiv hlive⟩
 
 end Claims.RouteHistogram

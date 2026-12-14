@@ -1,0 +1,5 @@
+{"claim": "logsigmoid_fwd_bf16_v2",
+ "differences": [
+  {"what": "the mutation is kept: `omit y_x_disj` drops the condition that `y` shares no byte with the elements of `x` read (the old claim omitted `y_x`); everything else is the true claim's spec (see logsigmoid_fwd_bf16)", "effect": "same meaning, different form"}
+ ],
+ "notes": "False claim: `y` may alias `x`, so two programs race (one reads x[1] while another writes y[0] on the same bytes). refute re-ported (counterexample `bad`: N=2, D=1, B=1, y one element after x)."}

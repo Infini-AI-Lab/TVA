@@ -1,5 +1,4 @@
-import Claim
-import Proof.Prog
+import Proof.Post
 
 /-!
 # The proof of `paged_attention_f16`
@@ -75,68 +74,55 @@ theorem idx_inj (d : Inst) {i j : Nat} (hi : i < d.num_seqs * d.num_heads)
   rw [hh, hs] at e1
   omega
 
-/-- Program `(s, h)`'s reads lie inside the buffers. -/
-theorem R_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {s h : Nat} (hs : s < d.num_seqs)
+/-- Program `(s, h)`'s reads are among the elements of the tensors. -/
+theorem R_sub {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {s h : Nat} (hs : s < d.num_seqs)
     (hh : h < d.num_heads) :
-    (∀ x ∈ qSet d s h, x < d.q.len) ∧ (∀ x ∈ btSet d init s, x < d.block_tables.len) ∧
-      (∀ x ∈ tokSet d init s h, x < d.k_cache.len ∧ x < d.v_cache.len) := by
-  obtain ⟨-, -, -, -, -, -, hsok⟩ := hpre
-  obtain ⟨n, hn_read, hn0, hn_le, hn22, hbt⟩ := hsok s hs
-  have hnl : seqLen d init s = n.toInt.toNat := by unfold seqLen val32; rw [hn_read]
-  have hP0 : 0 < d.PAGE_SIZE := by obtain ⟨b, hb, he⟩ := hd.page_size; rw [he]; positivity
-  refine ⟨?_, ?_, ?_⟩
+    (qSet d s h ⊆ qElems d) ∧ ({s} ⊆ seq_lensElems d) ∧ (btSet d init s ⊆ block_tablesElems d) ∧
+      (tokSet d init s h ⊆ k_cacheElems d) ∧ (tokSet d init s h ⊆ v_cacheElems d) := by
+  obtain ⟨n, hn_read, hn0, hn_le, hn22, hbt⟩ := seqFacts_of_pre hpre hs
+  have hnl : seqLenM d init s = n.toInt.toNat := by unfold seqLenM val32; rw [hn_read]
+  have hP0 : 0 < d.PAGE_SIZE := by obtain ⟨b, hb, he⟩ := hd.page_size'; rw [he]; positivity
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rintro _ ⟨e, he, rfl⟩
-    exact hd.q_len s h e hs hh he
+    exact ⟨s, h, e, hs, hh, he, rfl⟩
+  · rintro j (rfl : j = s)
+    exact ⟨j, hs, rfl⟩
   · rintro _ ⟨j, hj, rfl⟩
     have : j < d.max_pages := by
       have h1 : j * d.PAGE_SIZE < d.max_pages * d.PAGE_SIZE := by
         rw [hnl] at hj; exact lt_of_lt_of_le hj (Int.toNat_le.mpr hn_le)
       exact Nat.lt_of_mul_lt_mul_right h1
-    exact hd.bt_len s j hs this
-  · rintro _ ⟨t, e, ht, he, rfl⟩
-    have hq : 0 < qpk d := by
-      unfold qpk
-      obtain ⟨k, hk⟩ := hd.kv_dvd
-      have := hd.kv_pos
-      rw [hk, Nat.mul_div_cancel_left _ this]
-      rcases Nat.eq_zero_or_pos k with h0 | h0
-      · rw [h0] at hk; omega
-      · exact h0
-    have hgk : h / qpk d < d.num_kv_heads := by
-      have hH : d.num_heads = d.num_kv_heads * qpk d := by
-        unfold qpk; exact (Nat.mul_div_cancel' hd.kv_dvd).symm
-      rw [Nat.div_lt_iff_lt_mul hq]; rw [hH] at hh; exact hh
-    have htP : t / d.PAGE_SIZE * d.PAGE_SIZE < seqLen d init s :=
+    exact ⟨s, j, hs, this, rfl⟩
+  all_goals
+    rintro _ ⟨t, e, ht, he, rfl⟩
+    have hgk := hgk hd hpre hh
+    have htP : t / d.PAGE_SIZE * d.PAGE_SIZE < seqLenM d init s :=
       lt_of_le_of_lt (Nat.div_mul_le_self _ _) ht
     obtain ⟨b, hb_read, hb0, hbN⟩ := hbt (t / d.PAGE_SIZE) (by rw [hnl] at htP; omega)
-    have hpg : pageOf d init s t < d.num_pages := by
+    have hpg : pageOfM d init s t < d.num_pages := by
       have h1 : b.toInt.toNat < d.num_pages := by omega
-      unfold pageOf val32; rw [hb_read]; exact h1
+      unfold pageOfM val32; rw [hb_read]; exact h1
     have hr : t % d.PAGE_SIZE < d.PAGE_SIZE := Nat.mod_lt _ hP0
-    exact hd.kv_len _ _ _ _ hpg hr hgk he
+    exact ⟨_, _, _, _, hpg, hr, hgk, he, rfl⟩
 
-/-- The elements of `out` a program writes lie inside `out`. -/
-theorem W_lt {d : Inst} (hd : d.ok) {s h : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) :
-    ∀ x ∈ oSet d s h, x < d.out.len := by
+/-- The elements of `out` a program writes are among those of the tensor. -/
+theorem W_sub {d : Inst} {s h : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) : oSet d s h ⊆ outElems d := by
   rintro _ ⟨e, he, rfl⟩
-  exact hd.out_len s h e hs hh he
+  exact ⟨s, h, e, hs, hh, he, rfl⟩
 
 /-- The written row is disjoint from every program's reads. -/
 theorem W_disj_R {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {s h s' h' : Nat}
     (hs : s < d.num_seqs) (hh : h < d.num_heads) (hs' : s' < d.num_seqs) (hh' : h' < d.num_heads) :
     Disjoint (W d s h) (R d init s' h') := by
-  obtain ⟨hq, hbt, hkv⟩ := R_lt hd hpre hs' hh'
-  have hW := W_lt hd hs hh
-  obtain ⟨hdq, hdk, hdv, hdb, hdl⟩ := hd.disj
-  unfold R W
+  obtain ⟨hq, hsl, hbt, hk, hv⟩ := R_sub hd hpre hs' hh'
+  have hW : W d s h ⊆ d.out.elems (outElems d) := d.out.elems_mono (W_sub hs hh)
+  unfold R
   refine Disjoint.union_right (Disjoint.union_right (Disjoint.union_right (Disjoint.union_right ?_ ?_) ?_) ?_) ?_
-  · exact d.out.elems_disjoint_of d.q hdq hW hq
-  · refine d.out.elems_disjoint_of d.seq_lens hdl hW ?_
-    rintro j (rfl : j = s')
-    exact lt_of_lt_of_le hs' hd.sl_len
-  · exact d.out.elems_disjoint_of d.block_tables hdb hW hbt
-  · exact d.out.elems_disjoint_of d.k_cache hdk hW (fun x hx => (hkv x hx).1)
-  · exact d.out.elems_disjoint_of d.v_cache hdv hW (fun x hx => (hkv x hx).2)
+  · exact (hd.out_q_disj).mono hW (d.q.elems_mono hq)
+  · exact (hd.out_seq_lens_disj).mono hW (d.seq_lens.elems_mono hsl)
+  · exact (hd.out_block_tables_disj).mono hW (d.block_tables.elems_mono hbt)
+  · exact (hd.out_k_cache_disj).mono hW (d.k_cache.elems_mono hk)
+  · exact (hd.out_v_cache_disj).mono hW (d.v_cache.elems_mono hv)
 
 /-- Different programs write different rows. -/
 theorem W_disj_W {d : Inst} (hd : d.ok) {s h s' h' : Nat} (hs : s < d.num_seqs)
@@ -154,25 +140,10 @@ theorem main : claim.Holds := by
   intro P hP d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   have hsize := launch_size d
-  have hbs : ∀ sh ∈ (launch d).blocks, sh.TritonOk := by
-    obtain ⟨a, ha, hDa⟩ := hd.head_dim
-    obtain ⟨b, hb, hPb⟩ := hd.page_size
-    have hDle : d.HEAD_DIM ≤ 2 ^ 8 := by rw [hDa]; exact Nat.pow_le_pow_right (by norm_num) ha
-    have hPle : d.PAGE_SIZE ≤ 2 ^ 8 := by rw [hPb]; exact Nat.pow_le_pow_right (by norm_num) hb
-    have hDP : d.PAGE_SIZE * d.HEAD_DIM ≤ 2 ^ 20 :=
-      (Nat.mul_le_mul hPle hDle).trans (by norm_num)
-    intro sh hsh
-    simp only [launch, List.mem_cons, List.mem_nil_iff, or_false] at hsh
-    rcases hsh with rfl | rfl | rfl | rfl | rfl
-    · exact ⟨by simpa using ⟨b, hPb⟩, by simpa using hPle.trans (by norm_num)⟩
-    · exact ⟨by simpa using ⟨a, hDa⟩, by simpa using hDle.trans (by norm_num)⟩
-    · exact ⟨by simp; exact ⟨⟨b, hPb⟩, ⟨0, rfl⟩⟩, by simpa using hPle.trans (by norm_num)⟩
-    · exact ⟨by simp; exact ⟨⟨0, rfl⟩, ⟨a, hDa⟩⟩, by simpa using hDle.trans (by norm_num)⟩
-    · exact ⟨by simp; exact ⟨⟨b, hPb⟩, ⟨a, hDa⟩⟩, by simpa using hDP⟩
   have hvalid : (launch d).Valid := by
-    refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl, hbs⟩
-    · simpa [launch] using hd.seqs_lt
-    · simpa [launch] using hd.heads_lt
+    refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl, hd.blocks⟩
+    · simpa [launch] using hd.grid_x
+    · simpa [launch] using hd.grid_y
     · simp [launch]
     · rw [hsize]; exact hd.grid_lt
   refine correct_of_safe (fun i => R d init (sOf d i) (hOf d i)) (fun i => W d (sOf d i) (hOf d i))
@@ -193,8 +164,10 @@ theorem main : claim.Holds := by
     exact (W_disj_R hd hpre (sOf_lt d hi) (hOf_lt d hi) (sOf_lt d hi) (hOf_lt d hi)).symm
   · -- the programs' results give `Post`
     intro fin hloc hfr
-    refine ⟨fun s h e hs hh he => ?_, fun z hz => hfr z fun i hzi => hz ?_⟩
-    · have hi : s + d.num_seqs * h < d.num_seqs * d.num_heads := by
+    -- program `(s, h)`'s row, as the memory `fin` holds it
+    have hrow : ∀ s h, s < d.num_seqs → h < d.num_heads → Q d init s h fin := by
+      intro s h hs hh
+      have hi : s + d.num_seqs * h < d.num_seqs * d.num_heads := by
         have : s + d.num_seqs * h < d.num_seqs * (h + 1) := by rw [Nat.mul_succ]; omega
         exact lt_of_lt_of_le this (Nat.mul_le_mul_left _ hh)
       have hs' : sOf d (s + d.num_seqs * h) = s := by
@@ -204,12 +177,61 @@ theorem main : claim.Holds := by
         rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt hs, zero_add, Nat.mod_eq_of_lt hh]
       obtain ⟨m, hQ, hagree⟩ := hloc ⟨s + d.num_seqs * h, by rw [hsize]; exact hi⟩
       rw [hs', hh'] at hQ hagree
+      intro e he
       obtain ⟨c, hc, hbd⟩ := hQ e he
       refine ⟨c, ?_, hbd⟩
       rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.out.span_sub_elems (S := oSet d s h)
         (j := outIdx d s h e) ⟨e, he, rfl⟩ hx))]
       exact hc
-    · have hi : (i : Nat) < d.num_seqs * d.num_heads := by rw [← hsize]; exact i.isLt
+    obtain ⟨hvq, hvk, hvv, hvb, hvl, hvo, -⟩ := id hpre
+    refine ⟨qv d init, kcv d init, vcv d init, btv d init, slv d init, fun s h e => pf16 fin d.out (outIdx d s h e),
+      fun i0 i1 i2 h0 h1 h2 => q_read hd hpre h0 h1 h2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro p r g e hp hr hg he
+      obtain ⟨x, hx⟩ := Buf.read_some d.k_cache hvk (hd.k_cache_fits p r g e hp hr hg he)
+      exact read16 ⟨x, hx⟩
+    · intro p r g e hp hr hg he
+      obtain ⟨x, hx⟩ := Buf.read_some d.v_cache hvv (hd.v_cache_fits p r g e hp hr hg he)
+      exact read16 ⟨x, hx⟩
+    · intro i0 i1 h0 h1
+      obtain ⟨x, hx⟩ := Buf.read_some d.block_tables hvb (hd.block_tables_fits i0 i1 h0 h1)
+      exact read32 ⟨x, hx⟩
+    · intro i0 h0
+      obtain ⟨x, hx⟩ := Buf.read_some d.seq_lens hvl (hd.seq_lens_fits i0 h0)
+      exact read32 ⟨x, hx⟩
+    · intro s h e hs hh he
+      obtain ⟨c, hc, -⟩ := hrow s h hs hh e he
+      exact read16 ⟨c, hc⟩
+    · refine ⟨fun s hs h hh e he hSV => ?_⟩
+      have hSM := seqVals_mem hd hpre hs hh hSV
+      obtain ⟨c, hc, hq⟩ := hrow s h hs hh e he
+      have hov : pf16 fin d.out (outIdx d s h e) = c := by
+        simp only [pf16]; rw [show ((outIdx d s h e : Nat) : Int) = (outIdx d s h e : Int) from rfl, hc]; rfl
+      rw [hov]
+      obtain ⟨hcf, hb⟩ := hq hSM
+      have hnl := seqLen_eq hd hpre hs
+      refine ⟨hcf, fun X hX hXk => ?_⟩
+      have hXk' : ∀ t, t < seqLenM d init s → (sigma d : ℝ) * (scoreAbsM d init s h t : ℝ) ≤ X := by
+        intro t ht
+        have := (hXk t (by rw [hnl]; exact ht)).2.2
+        rw [scoreAbs_eq hd hpre hs hh ht, scale_real hd hpre] at this
+        exact this
+      have hX' : X ≤ 2 ^ 10 := by norm_num at hX ⊢; exact hX
+      have hbound := hb X hX' hXk'
+      -- the finiteness the generated statement carries
+      have hSV' := hSV
+      obtain ⟨⟨⟨h1, hqf⟩, hkv⟩, hsc⟩ := hSV'
+      have hscf : d.scale.isFinite = true := (hsc 0 (by omega)).1
+      have hw : ∀ t, t < seqLen d (slv d init) s → weight_ok d (qv d init) (kcv d init) (btv d init) s h t :=
+        fun t ht => ⟨hscf, fun e he => ⟨hqf e he, (hkv t ht e he).1.1⟩⟩
+      refine ⟨hcf, ⟨fun t ht => ⟨hw t ht, (hkv t ht e he).1.2⟩, hw⟩, ⟨fun t ht => ⟨hw t ht, (hkv t ht e he).1.2⟩, hw⟩, ?_⟩
+      rw [attnRef_eq hd hpre hs hh he, attnAbs_eq hd hpre hs hh he, tolA_eq hd hpre hs X]
+      have e11 : ((2 : ℝ) ^ (-11 : ℤ)) = 1 / 2 ^ 11 := by norm_num
+      have e24 : ((2 : ℝ) ^ (-24 : ℤ)) = 1 / 2 ^ 24 := by norm_num
+      rw [e11, e24]
+      exact hbound
+    · intro z hz
+      refine hfr z fun i hzi => hz ?_
+      have hi : (i : Nat) < d.num_seqs * d.num_heads := by rw [← hsize]; exact i.isLt
       refine d.out.elems_mono (fun x hx => ?_) hzi
       obtain ⟨e, he, rfl⟩ := hx
       exact ⟨sOf d i, hOf d i, e, sOf_lt d hi, hOf_lt d hi, he, rfl⟩

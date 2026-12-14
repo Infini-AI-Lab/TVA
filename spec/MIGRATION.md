@@ -59,3 +59,14 @@ host-computed metadata, a hidden-state existential, a spectral norm).
   ssd_chunk_scan_bf16, ssd_chunk_state_bf16, ssd_state_passing_f32.
 - Meaning notes: spec/migration/<k>.json (one per converted claim). Narrowings so far: `double`
   finiteness (being removed from the language), attn_bwd_pre `Z, H < 2^31` (degenerate only).
+
+## Follow-ups (meaning to restore once the tool allows)
+
+- seeded_dropout_f32 (+ _v2): `0 <= f32(p) <= 1` back to a `require` (needs hostF32 instance proofs); seeds in
+  [2^63, 2^64) (needs u64 pyint).
+- kv_cache_write: key_quant/value_quant ensures untested on GPU (evaluator crash).
+- rejection_expand_f32: float32 replace values limited to |rf|, |rt| < 2^24 (needs int→f32 rounding of a param).
+- num_kv_splits_i32: GPU test crashes (evaluator, cdiv with an existential).
+- scaled_mm_int8: restore the 6 bias instances (scratchpad sp_smm/spec_with_bias_instances.tvs) once base(t) instance proofs are fixed.
+- kv_indices_i32: same base(t) instance-proof bug.
+- fused_moe_bf16: proof keeps tripBody/tailOf (generated text restated, linked by body_eq rfl) — cleanup pass; ensure out NOT TESTED on GPU.

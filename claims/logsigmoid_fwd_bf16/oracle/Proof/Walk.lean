@@ -1,12 +1,13 @@
 import Claim
 import TVA.Proof
+import Proof.Facts
 import Proof.Lane
 
 /-!
 # One program
 
 Program `p` handles the elements `blk d p = {k | p·B ≤ k < p·B + B, k < T}`: lane `i` is element
-`k = p·B + i`, enabled when `k < T`; it reads element `xIdx d k` of `x` and writes element `k` of
+`k = p·B + i`, enabled when `k < T`; it reads element `xk d k` of `x` and writes element `k` of
 `y`. `safe_program` walks the model's body line by line: the `int64` offsets (`offs`, `row`, `col`,
 the three runtime integers through `arg64`), the masked load, the float operations, the store, and
 `lane` for each enabled lane at the end.
@@ -19,20 +20,20 @@ namespace Claims.LogsigmoidFwd
 open TVA
 
 /-- The number of programs, `cdiv(T, B)`. -/
-def G (d : Inst) : Nat := (d.T + d.B - 1) / d.B
+def G (d : Inst) : Nat := (Tn d + d.B - 1) / d.B
 
 /-- The elements program `p` owns: its block, cut at `T`. -/
-def blk (d : Inst) (p : Nat) : Set Nat := {k | p * d.B ≤ k ∧ k < p * d.B + d.B ∧ k < d.T}
+def blk (d : Inst) (p : Nat) : Set Nat := {k | p * d.B ≤ k ∧ k < p * d.B + d.B ∧ k < Tn d}
 
 /-- Program `p` reads the elements of `x` of its block. -/
-def R (d : Inst) (p : Nat) : Set Int := d.x.elems {j | ∃ k ∈ blk d p, j = xIdx d k}
+def R (d : Inst) (p : Nat) : Set Int := d.x.elems {j | ∃ k ∈ blk d p, j = xk d k}
 
 /-- Program `p` writes its block of `y`. -/
 def W (d : Inst) (p : Nat) : Set Int := d.y.elems (blk d p)
 
 /-- After program `p`, each element of its block of `y` is as `Post` says. -/
 def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
-  ∀ k ∈ blk d p, ∃ v : BF16, init.read .bf16 (d.x.ptr (xIdx d k)).addr = some v ∧
+  ∀ k ∈ blk d p, ∃ v : BF16, init.read .bf16 (d.x.ptr (xk d k)).addr = some v ∧
     ∃ c : BF16, m.read .bf16 (d.y.ptr k).addr = some c ∧ c.isFinite = true ∧
       |c.toReal - lsRef v.toReal / d.temperature.toReal| ≤ yTol v.toReal d.temperature.toReal
 
@@ -49,16 +50,16 @@ theorem p_bound {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) : p * d.B + d.B 
     _ = 2 ^ 51 := by norm_num
 
 /-- A program exists only when `T > 0`; its first element is below `T`. -/
-theorem p_lt {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) : p * d.B < d.T := by
+theorem p_lt {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) : p * d.B < Tn d := by
   have hB := B_pos hd
   have h1 := (Nat.le_div_iff_mul_le hB).mp (Nat.succ_le_of_lt hp)
   rw [Nat.succ_mul] at h1
   omega
 
 /-- `T < 2^51`. -/
-theorem T_lt {d : Inst} (hd : d.ok) : d.T < 2 ^ 51 := by
+theorem T_lt {d : Inst} (hd : d.ok) : Tn d < 2 ^ 51 := by
   have hB := B_pos hd
-  have hg : (d.T + d.B - 1) / d.B < 2 ^ 31 := hd.grid_lt
+  have hg : (Tn d + d.B - 1) / d.B < 2 ^ 31 := hd.grid_lt
   have h2 := (Nat.div_lt_iff_lt_mul hB).mp hg
   have : 2 ^ 31 * d.B ≤ 2 ^ 51 := by
     calc 2 ^ 31 * d.B ≤ 2 ^ 31 * 2 ^ 20 := Nat.mul_le_mul_left _ hd.block_le
@@ -95,7 +96,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     (hdtot : Device.DivTotal E.P .binary32) {p : Nat} (hp : p < G d) (c : Ctx)
     (hc : c.pid 0 = p) :
     Safe E (R d p) (W d p) (fun _ m => Q d init p m) init ((model d).body c) := by
-  obtain ⟨hvx, hvy, hin⟩ := hpre
+  have hin := pre_k hd hpre
+  obtain ⟨hvx, hvy, -⟩ := hpre
   have hB := B_pos hd
   have hpb := p_bound hd hp
   have hplt := p_lt hd hp
@@ -103,14 +105,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hB20 := hd.block_le
   have hN : 0 < d.N := by
     rcases Nat.eq_zero_or_pos d.N with h | h
-    · simp [Inst.T, h] at hplt
+    · simp [Tn, h] at hplt
     · exact h
   have hD : 0 < d.D := by
     rcases Nat.eq_zero_or_pos d.D with h | h
-    · simp [Inst.T, h] at hplt
+    · simp [Tn, h] at hplt
     · exact h
-  have hDT : d.D ≤ d.T := by
-    unfold Inst.T; exact Nat.le_mul_of_pos_left _ hN
+  have hDT : d.D ≤ Tn d := by
+    unfold Tn; exact Nat.le_mul_of_pos_left _ hN
   have hp31 : p < 2 ^ 31 := lt_trans hp hd.grid_lt
   have hxlen : d.x.len ≤ 2 ^ 63 := by
     have := hvx.2.1; have := hvx.1
@@ -120,31 +122,32 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have := hvy.2.1; have := hvy.1
     simp only [DType.bytes] at *
     omega
-  have hsx63 : d.sx < 2 ^ 63 := hd.sx_lt
+  have hsx63 : d.sxn < 2 ^ 63 := hd.sx_lt
   -- the lanes: lane `i` is element `k i = p·B + i`, enabled below `T`
   let k : Fin d.B → Nat := fun i => p * d.B + i.val
-  let en : Idx [d.B] → Bool := fun i => decide (k i.1 < d.T)
-  let g : Idx [d.B] → Nat := fun i => xIdx d (k i.1)
+  let en : Idx [d.B] → Bool := fun i => decide (k i.1 < Tn d)
+  let g : Idx [d.B] → Nat := fun i => xk d (k i.1)
   let gy : Idx [d.B] → Nat := fun i => k i.1
-  have hen : ∀ i : Idx [d.B], en i = true → k i.1 < d.T := fun i h => of_decide_eq_true h
-  have hsx' := intArg_cases d.sx hsx63
+  have hen : ∀ i : Idx [d.B], en i = true → k i.1 < Tn d := fun i h => of_decide_eq_true h
+  have hsx' := intArg_cases d.sxn hsx63
   have hD' := intArg_cases d.D (by omega)
-  have hT' := intArg_cases d.T (by omega)
+  have hT' := intArg_cases (Tn d) (by omega)
   have hmodel : (model d).body c = (Translated.Claims.LogsigmoidFwd.logsigmoid_fwd_kernel (d.x.ptr 0) (d.y.ptr 0)
-      (intArg d.sx) (intArg d.D) (FloatV.hostF32 d.temperature) (intArg d.T) d.D d.B).body c := rfl
+      (intArg d.sxn) (intArg d.D) (FloatV.hostF32 d.temperature) (intArg (Tn d)) d.D d.B).body c := by
+    rw [model_eq hd]
   rw [hmodel]
   rcases hsx' with ⟨sx0, hsx0, hsxv, hsx32⟩ | ⟨sx0, hsx0, hsxv⟩ <;>
   rcases hD' with ⟨sy0, hsy0, hsyv, hsy32⟩ | ⟨sy0, hsy0, hsyv⟩ <;>
   rcases hT' with ⟨T0, hT0, hTv, hT32⟩ | ⟨T0, hT0, hTv⟩ <;>
   simp only [hsx0, hsy0, hT0, Translated.Claims.LogsigmoidFwd.logsigmoid_fwd_kernel,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_32_32,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_32_64,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_64_32,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_64_64,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_32_32,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_32_64,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_64_32,
-    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_64_64] <;>
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i32_i32_i32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i32_i32_i64,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i32_i64_i32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i32_i64_i64,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i64_i32_i32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i64_i32_i64,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i64_i64_i32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_i64_i64_i64] <;>
   (
   refine safe_convert (hex := fun _ => ⟨_, rfl⟩) ?_
   intro r hr
@@ -192,19 +195,21 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       ((bc (r.item * (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + o_a).get1 i.1 from rfl, hoffs i.1,
       show (bc T64 : Tensor [d.B] I64).get i = T64 from rfl, hT64]
     simp only [en, Nat.cast_lt]
-  have hkrow : ∀ i : Fin d.B, k i < d.T → k i / d.D < d.N := fun i h =>
-    (Nat.div_lt_iff_lt_mul hD).mpr (by simpa [Inst.T] using h)
+  have hkrow : ∀ i : Fin d.B, k i < Tn d → k i / d.D < d.N := fun i h =>
+    (Nat.div_lt_iff_lt_mul hD).mpr (by simpa [Tn] using h)
   have hptrx : ∀ i : Idx [d.B], en i = true →
       (d.x.ptr 0 + row * (bc sx : Tensor [d.B] I64) + col).get i = d.x.ptr (g i : Int) := by
     intro i hi
     have hkT := hen _ hi
     have hr1 := hkrow i.1 hkT
-    have hxl := hd.x_len _ hr1
-    have hmul : ((row.get i * sx)).toInt = ((k i.1 / d.D * d.sx : Nat) : Int) :=
+    have hxl : k i.1 / d.D * d.sxn < d.x.len := by
+      have := hd.x_fits (k i.1 / d.D) 0 hr1 hD
+      simpa [xIdx] using this
+    have hmul : ((row.get i * sx)).toInt = ((k i.1 / d.D * d.sxn : Nat) : Int) :=
       IntV.I64.mul_nat (hrow' i.1) hsx (by omega)
     rw [Tensor.get_ptrAddT, Tensor.get_ptrAdd, Tensor.get_mul, show (bc sx : Tensor [d.B] I64).get i = sx from rfl, Buf.ptr_offset, Buf.ptr_offset,
       hmul, show col.get i = col.get1 i.1 from rfl, hcol i.1]
-    simp only [g, xIdx]
+    simp only [g, xk]
     push_cast
     rw [zero_add]
   have hblk : ∀ i : Idx [d.B], en i = true → k i.1 ∈ blk d p := by
@@ -212,7 +217,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have := i.1.isLt
     exact ⟨Nat.le_add_right _ _, by simp only [k]; omega, hen i hi⟩
   refine safe_load_buf d.x (Buf.addrs_of_get d.x hmask hptrx)
-    (fun i hi => xIdx_lt hd.x_len (hen i hi)) hvx ?_ ?_
+    (fun i hi => xk_lt hd (hen i hi)) hvx ?_ ?_
   · rintro z ⟨j, ⟨i, hi, rfl⟩, hz⟩
     exact ⟨g i, ⟨k i.1, hblk i hi, rfl⟩, hz⟩
   intro bx16 hx16 _
@@ -263,7 +268,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     rw [zero_add]
     exact_mod_cast h1
   refine safe_store_buf d.y (Buf.addrs_of_get d.y hmask hptry)
-    (fun i hi => by have := hen i hi; have := hd.y_len; simp only [gy]; omega) ?_ hvy ?_ ?_
+    (fun i hi => by simp only [gy]; exact yk_lt hd (hen i hi)) ?_ hvy ?_ ?_
   · intro i j _ _ h
     simp only [gy, k] at h
     exact Prod.ext (Fin.ext (by omega)) rfl
@@ -288,7 +293,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   · have := hm' i hei
     simp only [gy] at this
     rwa [hki] at this
-  · refine lane hexp hlog hfull hvf hd.t_fin hd.t_lo hd.t_hi hvroom ?_ (hbm i) (hba i) (hbna i)
+  · refine lane hexp hlog hfull hvf hd.t_fin hd.t_lo' hd.t_hi' hvroom ?_ (hbm i) (hba i) (hbna i)
       (hbe i) (hbz i) (hbl i) (hbs i) (hby i) (hby16 i)
     rw [← hxv]; exact hbx i
 

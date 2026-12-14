@@ -1,6 +1,4 @@
-import Claim
-import Proof.Flt1
-import Proof.Final
+import Proof.Compat
 
 /-!
 # The program's footprints, its post-condition, and the body of the kernel
@@ -18,11 +16,11 @@ def qSet (d : Inst) (s h : Nat) : Set Nat := {x | ∃ e, e < d.HEAD_DIM ∧ x = 
 
 /-- The elements of `block_tables` it reads: the entries of the pages the sequence spans. -/
 def btSet (d : Inst) (m : Mem) (s : Nat) : Set Nat :=
-  {x | ∃ j, j * d.PAGE_SIZE < seqLen d m s ∧ x = btIdx d s j}
+  {x | ∃ j, j * d.PAGE_SIZE < seqLenM d m s ∧ x = btIdx d s j}
 
 /-- The elements of `k_cache` (and of `v_cache`) it reads: those of the sequence's tokens. -/
 def tokSet (d : Inst) (m : Mem) (s h : Nat) : Set Nat :=
-  {x | ∃ t e, t < seqLen d m s ∧ e < d.HEAD_DIM ∧ x = tokElem d m s h t e}
+  {x | ∃ t e, t < seqLenM d m s ∧ e < d.HEAD_DIM ∧ x = tokElem d m s h t e}
 
 /-- The elements of `out` it writes: its output row. -/
 def oSet (d : Inst) (s h : Nat) : Set Nat := {x | ∃ e, e < d.HEAD_DIM ∧ x = outIdx d s h e}
@@ -40,11 +38,11 @@ and, when the sequence's values are covered, one within the claim's tolerance of
 attention. -/
 def Q (d : Inst) (init : Mem) (s h : Nat) (m : Mem) : Prop :=
   ∀ e, e < d.HEAD_DIM → ∃ c : F16, m.read .f16 (d.out.ptr (outIdx d s h e : Int)).addr = some c ∧
-    (SeqVals d init s h → c.isFinite = true ∧ ∀ X : ℚ, X ≤ 2 ^ 10 →
-      (∀ t, t < seqLen d init s → sigma d * scoreAbs d init s h t ≤ X) →
-      |c.toReal - attnRef d init s h e| ≤
-        (tolA (nblocks d init s) X : ℝ) * (attnAbs d init s h e + |attnRef d init s h e|) +
-          1 / 2 ^ 11 * |attnRef d init s h e| + 1 / 2 ^ 24)
+    (SeqValsM d init s h → c.isFinite = true ∧ ∀ X : ℝ, X ≤ 2 ^ 10 →
+      (∀ t, t < seqLenM d init s → (sigma d : ℝ) * (scoreAbsM d init s h t : ℝ) ≤ X) →
+      |c.toReal - attnRefM d init s h e| ≤
+        (tolAM (nblocksM d init s) X : ℝ) * (attnAbsM d init s h e + |attnRefM d init s h e|) +
+          1 / 2 ^ 11 * |attnRefM d init s h e| + 1 / 2 ^ 24)
 
 /-- The loop body of the kernel (lines 55–69): one page. -/
 def trip (d : Inst) (seq kv_head seq_len : I32) (q : Tensor [d.HEAD_DIM] F32) (j : I32)
@@ -101,8 +99,8 @@ def st0 (d : Inst) : F32 × F32 × Tensor [d.HEAD_DIM] F32 :=
   (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000), FloatV.litF32 (FloatV.ofPat 0),
     tl.zeros [d.HEAD_DIM] .f32)
 
-/-- The exact scaled score `scale · q·k` of token `k` of sequence `s` at head `h`. -/
-noncomputable def Sx (d : Inst) (m : Mem) (s h k : Nat) : ℝ := (sigma d : ℝ) * (score d m s h k : ℝ)
+/-- The exact scaled scoreM `scale · q·k` of token `k` of sequence `s` at head `h`. -/
+noncomputable def Sx (d : Inst) (m : Mem) (s h k : Nat) : ℝ := (sigma d : ℝ) * (scoreM d m s h k : ℝ)
 
 /-- Component `e` of the value of token `k`. -/
 noncomputable def Vx (d : Inst) (m : Mem) (s h e k : Nat) : ℝ :=
@@ -117,19 +115,19 @@ def StPos (d : Inst) (m : Mem) (s h : Nat) (X : ℝ) (t : Nat)
   st.1.isFinite = true ∧ st.2.1.isFinite = true ∧
     (∀ e (he : e < d.HEAD_DIM), (st.2.2.get1 ⟨e, he⟩).isFinite = true) ∧
     -(Num.Kx X) ≤ st.1.toReal ∧ st.1.toReal ≤ Num.Kx X ∧
-    (∀ k, k < min (t * d.PAGE_SIZE) (seqLen d m s) → Sx d m s h k ≤ st.1.toReal + Num.dS X) ∧
-    (∃ k, k < min (t * d.PAGE_SIZE) (seqLen d m s) ∧ st.1.toReal ≤ Sx d m s h k + Num.dS X) ∧
-    Num.InvL X (Sx d m s h) (min (t * d.PAGE_SIZE) (seqLen d m s)) t st.1.toReal st.2.1.toReal ∧
+    (∀ k, k < min (t * d.PAGE_SIZE) (seqLenM d m s) → Sx d m s h k ≤ st.1.toReal + Num.dS X) ∧
+    (∃ k, k < min (t * d.PAGE_SIZE) (seqLenM d m s) ∧ st.1.toReal ≤ Sx d m s h k + Num.dS X) ∧
+    Num.InvL X (Sx d m s h) (min (t * d.PAGE_SIZE) (seqLenM d m s)) t st.1.toReal st.2.1.toReal ∧
     ∀ e (he : e < d.HEAD_DIM), Num.InvA X (Sx d m s h) (Vx d m s h e)
-      (min (t * d.PAGE_SIZE) (seqLen d m s)) t st.1.toReal (st.2.2.get1 ⟨e, he⟩).toReal
+      (min (t * d.PAGE_SIZE) (seqLenM d m s)) t st.1.toReal (st.2.2.get1 ⟨e, he⟩).toReal
 
 /-- **The loop invariant** after `t` pages: the memory is still `init`, and, when the sequence's
-values are covered, for every bound `X ≤ 2^10` on the scaled score magnitudes the state is the
+values are covered, for every bound `X ≤ 2^10` on the scaled scoreM magnitudes the state is the
 initial one (`t = 0`) or satisfies `StPos`. -/
 def Inv (d : Inst) (init : Mem) (s h : Nat) (t : Nat)
     (st : F32 × F32 × Tensor [d.HEAD_DIM] F32) (m : Mem) : Prop :=
-  m = init ∧ (SeqVals d init s h → ∀ X : ℝ, 0 ≤ X → X ≤ 1024 →
-    (∀ k, k < seqLen d init s → (sigma d : ℝ) * (scoreAbs d init s h k : ℝ) ≤ X) →
+  m = init ∧ (SeqValsM d init s h → ∀ X : ℝ, 0 ≤ X → X ≤ 1024 →
+    (∀ k, k < seqLenM d init s → (sigma d : ℝ) * (scoreAbsM d init s h k : ℝ) ≤ X) →
       (t = 0 → st = st0 d) ∧ (0 < t → StPos d init s h X t st))
 
 end Claims.PagedAttention

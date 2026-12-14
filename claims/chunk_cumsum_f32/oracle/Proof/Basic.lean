@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Facts
 
 /-!
 # The model's body, unfolded, and the launch
@@ -24,13 +25,13 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
         let i_b := (← tl.idiv (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
         let i_h := (← tl.irem (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
         let (i_t, bos, Tv) ← if d.varlen then do
-            let i_n := (← tl.convert d.idxD .i32 (Tensor.scalar
-              (← tl.load1 (d.ci.ptr 0 + i_t * (IntV.ofNat 2 : I64))))).item
-            let i_t := (← tl.convert d.idxD .i64 (Tensor.scalar
-              (← tl.load1 (d.ci.ptr 0 + i_t * (IntV.ofNat 2 : I64) + (IntV.ofNat 1 : I32))))).item
-            let bos := (← tl.convert d.idxD .i64 (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n)))).item
-            let eos := (← tl.convert d.idxD .i64
-              (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofNat 1 : I32))))).item
+            let i_n := (← tl.convert d.idx_t .i32 (Tensor.scalar
+              (← tl.load1 (d.chunk_indices.ptr 0 + i_t * (IntV.ofNat 2 : I64))))).item
+            let i_t := (← tl.convert d.idx_t .i64 (Tensor.scalar
+              (← tl.load1 (d.chunk_indices.ptr 0 + i_t * (IntV.ofNat 2 : I64) + (IntV.ofNat 1 : I32))))).item
+            let bos := (← tl.convert d.idx_t .i64 (Tensor.scalar (← tl.load1 (d.cu_seqlens.ptr 0 + i_n)))).item
+            let eos := (← tl.convert d.idx_t .i64
+              (Tensor.scalar (← tl.load1 (d.cu_seqlens.ptr 0 + i_n + (IntV.ofNat 1 : I32))))).item
             pure (i_t, bos, some (eos - bos))
           else do
             let T64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
@@ -47,24 +48,20 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
         let b_s ← tl.load p_s (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0))))
         let b_s ← tl.convert .f32 .f32 b_s
         let b_o ← if d.reverse then tl.cumsum b_s 0 true else tl.cumsum b_s 0 false
-        let b_o ← if d.hasScale then tl.mul b_o (bc (sigma32 d)) else pure b_o
+        let b_o ← if d.hasScale then tl.mul b_o (bc (FloatV.hostF32 d.scale)) else pure b_o
         let b_o ← tl.convert .f32 .f32 b_o
         tl.store p_o b_o (some m_t)) := by
-  have h : d.idxD = .i32 ∨ d.idxD = .i64 := by
-    cases hv : d.varlen
-    · exact Or.inl (hd.fixed_idx hv)
-    · exact hd.idx_ok hv
-  have h2 := hd.fixed_idx
-  obtain ⟨varlen, B, T, H, BT, reverse, hasScale, scale, s, sv, o, idxD, N, cu, cuVal, NT, ci, ciVal⟩ := d
-  simp only at h h2
-  cases varlen <;> cases reverse <;> cases hasScale <;> rcases h with rfl | rfl <;> first | rfl | (simp at h2)
+  have h : d.idx_t = .i32 ∨ d.idx_t = .i64 := hd.idx_t_dtype
+  obtain ⟨varlen, B, T, H, BT, reverse, hasScale, scale, idx_t, N, NT, s, o, cu_seqlens, chunk_indices⟩ := d
+  simp only at h
+  cases varlen <;> cases reverse <;> cases hasScale <;> rcases h with rfl | rfl <;> rfl
 
 /-- The grid has `gridSize d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = gridSize d := Launch.size_grid1 _ _ _
 
 /-- Program number `i`'s first grid coordinate. -/
 theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < gridSize d := lt_of_lt_of_eq i.isLt (launch_size d)
+  have hi : (i : Nat) < nt d * d.B * d.H := lt_of_lt_of_eq i.isLt (launch_size d)
   simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
 
 /-- `BT` is positive. -/
@@ -74,16 +71,7 @@ theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by
   exact Nat.two_pow_pos e
 
 /-- The launch is valid. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 hd.grid_lt ?_
-  intro s hs
-  simp only [List.mem_singleton] at hs
-  subst hs
-  refine ⟨?_, ?_⟩
-  · intro k hk
-    simp only [List.mem_singleton] at hk
-    subst hk
-    exact hd.bt_pow2
-  · simpa using hd.bt_le
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 end Claims.ChunkCumsum

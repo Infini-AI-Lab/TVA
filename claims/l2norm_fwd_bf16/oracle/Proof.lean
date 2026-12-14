@@ -1,6 +1,7 @@
 import Claim
 import TVA.Proof
 import Proof.Defs
+import Proof.Facts
 import Proof.Walk
 
 /-!
@@ -34,7 +35,7 @@ theorem main : claim.Holds := by
   intro P hP d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   refine correct_of_safe (R d init) (W d init) (Q d init) (launch_valid hd) (fun i => ?_)
-    (fun i j hij => hdisj hd init i j hij) (fun i => hRW hd init i) (fun fin hloc hfr => hpost hd hloc hfr)
+    (fun i j hij => hdisj hd init i j hij) (fun i => hRW hd init i) (fun fin hloc hfr => hpost hd hpre hloc hfr)
   exact safe_program hd hpre P (hP.mathTotal _ _) hP.sqrtF32 (hP.divTotal _) hP.divFull i
 
 end Claims.L2NormFwd

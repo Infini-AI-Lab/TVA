@@ -1,0 +1,58 @@
+{
+ "claim": "chunk_global_cumsum_f32",
+ "differences": [
+  {
+   "what": "with the current tool `scale : double` has no `scale_finite` in `Inst.ok`: a non-finite scale is covered (as in the old claim), and the guarantee of an in-range element carries the guards `sig32_ok` (the float32 conversion of the scale is finite, a premise of `inrange` when `hasScale`) and `sig_ok` (the double is finite, part of the conclusion, derived by `hostF32_finite`), as the old `InRange` had `d.scale.isFinite` and `(sigma32 d).isFinite`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output/input disjointness is per element of the views (`o_s_disj`, `o_cu_seqlens_disj`, ...) instead of the old whole-buffer `Disjoint o.bytes s.bytes`",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "storage must hold exactly the view (`*_fits`, per element) instead of `len >= B*T*H`; here the same condition for contiguous views",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the unread table dtype `idx_t` is any listed dtype on a fixed-length launch (old: pinned to i32 by `fixed_idx`); the translation's fixed signature does not read it",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "old `N_lt` (N < 2^31) is dropped: implied by `N_le` (N <= 8192)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "\u211d (exact reals, `Real.rpow`, `Finset.Ico`) instead of \u211a for the reference and tolerance; `depth` an int; scale as the double's exact value `d.scale.toReal`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`USE_GRAPH` is passed as the literal `0` (the language has no boolean literal in `launch`); the translation treats it as a fixed constexpr, as the old `= False`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "no `claim_satisfiable` theorem is generated (the spec has an `assume`); old claim had one",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the model's signatures are chosen by the `varlen` flag and the optional pointers (new translator option in translated.py: a bool param that decides `if c then some(t) else none` is a fixed `= True/= False` per signature); the scale is always a float32 argument (old: no scale argument in the no-scale signatures, HAS_SCALE fixed)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "TablesOk is `0 <= cu(0), nondecreasing, cu(N) <= T` verbatim",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`nblk`, `blk`, `before`, `carrydepth` are int-valued defs (old: Nat with truncated subtraction; no truncation occurs inside a sequence); `Nat.clog 2 BT` is `clog2(BT)`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the model is dispatched by `varlen`, `reverse`, `hasScale` and the table dtype (12 translated signatures with those flags fixed in each); the proof reduces the dispatch to one generic body",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post also states that every element `o[i0, i1]` of the tensor is readable at the end (`fin.read ... = some`) including elements outside every sequence (varlen with `cu[N] < T`), which the old Post did not; the proof gets those from the frame clause and the validity of `o`",
+   "effect": "says more"
+  }
+ ],
+ "notes": "GPU: full test too slow in the evaluator at the larger instances (stuck >10 min on setup_fixed_2x1000x5_fwd_scale); PASS on setup_fixed_1x63x1_fwd_scale, setup_varlen_15x2_n1_rev_scale_i64, setup_varlen_1000x3_n3_fwd_scale_i32. generated; builds; ttir_check same (12); 70 instances. GPU test run, see report. Proof re-ported (step 6): oracle/Proof.lean + Proof/*.lean, check_oracles OK. Artifacts saved in scratchpad/sp10/new_chunk_global_cumsum_f32/ (repo restored to the old claim: proof not re-ported). Regenerated 2026-12-14 with the current tool (signature split by reverse/hasScale, sig_ok/sig32_ok guards); ttir same 12; GPU PASS (2 trials each) on setup_fixed_1x63x1_fwd_scale, setup_varlen_15x2_n1_rev_scale_i64, setup_varlen_1000x3_n3_fwd_scale_i32."
+}

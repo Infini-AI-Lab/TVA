@@ -18,9 +18,9 @@ theorem dS_le {X : ℝ} (_hX0 : 0 ≤ X) (hX1 : X ≤ 1024) : Num.dS X ≤ 2 / 1
 /-- **The new maximum, the rescaling and the weights of a page**: the facts `lcol_stage` and `acol_stage` need. -/
 theorem weights_stage {d : Inst} (_hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem} {s h t c : Nat}
     {X : ℝ} (hX0 : 0 ≤ X) (hX1 : X ≤ 1024)
-    (hSb : ∀ k, k < seqLen d m s → |Sx d m s h k| ≤ X)
+    (hSb : ∀ k, k < seqLenM d m s → |Sx d m s h k| ≤ X)
     (hc1 : 1 ≤ c) (hcP : c ≤ d.PAGE_SIZE)
-    (hcv : ∀ r : Fin d.PAGE_SIZE, r.val < c → t * d.PAGE_SIZE + r.val < seqLen d m s)
+    (hcv : ∀ r : Fin d.PAGE_SIZE, r.val < c → t * d.PAGE_SIZE + r.val < seqLenM d m s)
     {sc sp xl pp : Tensor [d.PAGE_SIZE] F32} {m_i mx mn al xa : F32}
     (hscore : ∀ r : Fin d.PAGE_SIZE, r.val < c → (sc.get1 r).isFinite = true ∧
       |(sc.get1 r).toReal - Sx d m s h (t * d.PAGE_SIZE + r.val)| ≤ Num.dS X)
@@ -399,14 +399,14 @@ theorem acol_stage {d : Inst} {E : Env} (_hP : Device E.P) {m : Mem} {s h t c e 
 /-- **The values of one page**: the `float32` conversion of the loaded `float16` values. A valid
 row holds the cache's values (finite, at most `2^15`); every row is finite (masked rows hold
 the converted `other = 0`). -/
-theorem v_stage {d : Inst} {m : Mem} {s h t pgN : Nat} (hSV : SeqVals d m s h)
+theorem v_stage {d : Inst} {m : Mem} {s h t pgN : Nat} (hSV : SeqValsM d m s h)
     {vraw oth : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F16} {vv : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F32}
     (hvraw : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM],
-      decide (t * d.PAGE_SIZE + i.1.val < seqLen d m s) = true →
+      decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m s) = true →
         m.read .f16 (d.v_cache.ptr (kvIdx d pgN i.1.val (h / qpk d) i.2.1.val : Int)).addr =
           some (vraw.get i))
     (hvoth : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM],
-      decide (t * d.PAGE_SIZE + i.1.val < seqLen d m s) = false →
+      decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m s) = false →
         ∀ o : Tensor [d.PAGE_SIZE, d.HEAD_DIM] DType.f16.Val, some oth = some o → vraw.get i = o.get i)
     (hoth : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], (oth.get i).isFinite = true ∧ (oth.get i).toReal = 0)
     (hTok : ∀ r e, r < d.PAGE_SIZE → tokElem d m s h (t * d.PAGE_SIZE + r) e =
@@ -414,15 +414,15 @@ theorem v_stage {d : Inst} {m : Mem} {s h t pgN : Nat} (hSV : SeqVals d m s h)
     (hvv : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM],
       (FloatV.cvtWith RoundMode.rn (vraw.get i)).NaNEq (vv.get i)) :
     ∀ (r : Fin d.PAGE_SIZE) (e : Fin d.HEAD_DIM), (vv.get2 r e).isFinite = true ∧
-      (t * d.PAGE_SIZE + r.val < seqLen d m s →
+      (t * d.PAGE_SIZE + r.val < seqLenM d m s →
         (vv.get2 r e).toReal = Vx d m s h e.val (t * d.PAGE_SIZE + r.val) ∧
           |(vv.get2 r e).toReal| ≤ 2 ^ 15) := by
   intro r e
-  by_cases hr : t * d.PAGE_SIZE + r.val < seqLen d m s
+  by_cases hr : t * d.PAGE_SIZE + r.val < seqLenM d m s
   · obtain ⟨-, ⟨y, hy, hyf⟩, hvb⟩ := hSV.2.2.1 (t * d.PAGE_SIZE + r.val) e.val hr e.isLt
     have h2 := (hTok r.val e.val r.isLt)
     rw [h2] at hy
-    have hrd : decide (t * d.PAGE_SIZE + (r, e, ()).1.val < seqLen d m s) = true := decide_eq_true hr
+    have hrd : decide (t * d.PAGE_SIZE + (r, e, ()).1.val < seqLenM d m s) = true := decide_eq_true hr
     have h1 := hvraw (r, e, ()) hrd
     have hye : vraw.get (r, e, ()) = y := by rw [hy] at h1; exact (Option.some.inj h1).symm
     obtain ⟨hf, hv⟩ := Num.cvt16_exact (x := vraw.get (r, e, ())) (by rw [hye]; exact hyf) RoundMode.rn
@@ -443,7 +443,7 @@ theorem v_stage {d : Inst} {m : Mem} {s h t pgN : Nat} (hSV : SeqVals d m s h)
       rw [hval] at this
       exact this
   · refine ⟨?_, fun h' => absurd h' hr⟩
-    have hrd : decide (t * d.PAGE_SIZE + (r, e, ()).1.val < seqLen d m s) = false := decide_eq_false hr
+    have hrd : decide (t * d.PAGE_SIZE + (r, e, ()).1.val < seqLenM d m s) = false := decide_eq_false hr
     have h1 := hvoth (r, e, ()) hrd oth rfl
     obtain ⟨hf, -⟩ := Num.cvt16_exact (x := vraw.get (r, e, ())) (by rw [h1]; exact (hoth _).1) RoundMode.rn
       (hvv (r, e, ()))

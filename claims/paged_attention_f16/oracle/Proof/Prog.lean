@@ -18,25 +18,24 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     (hc0 : c.pid 0 = s) (hc1 : c.pid 1 = h) :
     Safe ((launch d).env P) (R d init s h) (W d s h) (fun _ m => Q d init s h m) init
       ((model d).body c) := by
-  obtain ⟨hvq, hvk, hvv, hvo, hvb, hvs, hsok⟩ := hpre
-  have hsok_s := hsok s hs
-  obtain ⟨n, hn_read, hn0, hn_le, hn22, hbt⟩ := hsok s hs
+  have hsok_s := seqFacts_of_pre hpre hs
+  obtain ⟨hvq, hvk, hvv, hvb, hvs, hvo, -⟩ := hpre
+  obtain ⟨n, hn_read, hn0, hn_le, hn22, hbt⟩ := id hsok_s
   have hseq : (tl.program_id c 0).toInt = s := by
     rw [tl.program_id, hc0]; exact IntV.I32.toInt_ofNat (by have := hd.seqs_lt; omega)
   have hhead : (tl.program_id c 1).toInt = h := by
     rw [tl.program_id, hc1]; exact IntV.I32.toInt_ofNat (by have := hd.heads_lt; omega)
   have hqpk : 0 < qpk d := by
-    unfold qpk
-    obtain ⟨k, hk⟩ := hd.kv_dvd
-    have := hd.kv_pos
-    have hH : 0 < d.num_heads := by omega
-    rw [hk]
-    rw [Nat.mul_div_cancel_left _ this]
-    rcases Nat.eq_zero_or_pos k with h0 | h0
-    · rw [h0] at hk; omega
-    · exact h0
+    by_contra h0
+    have h0' : d.QUERIES_PER_KV = 0 := by unfold qpk at h0; omega
+    have := hd.kv_dvd
+    rw [h0'] at this
+    omega
   have hqpk_val : (IntV.ofNat (qpk d) : I32).toInt = qpk d := IntV.I32.toInt_ofNat (by
-    have : qpk d ≤ d.num_heads := Nat.div_le_self _ _
+    have h1 := hd.kv_dvd
+    have h2 := hd.kv_pos
+    have : qpk d ≤ d.num_heads := by
+      unfold qpk; rw [← h1]; exact Nat.le_mul_of_pos_right _ h2
     have := hd.heads_lt; omega)
   have hRq : d.q.elems (qSet d s h) ⊆ R d init s h := fun x hx => Or.inl (Or.inl (Or.inl (Or.inl hx)))
   have hRsl : d.seq_lens.elems {s} ⊆ R d init s h := fun x hx => Or.inl (Or.inl (Or.inl (Or.inr hx)))
@@ -74,7 +73,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
             Nat.mul_le_mul_right _ (by omega)
           omega)
       have hD31 : d.HEAD_DIM ≤ 2 ^ 31 := by
-        obtain ⟨a, ha, he⟩ := hd.head_dim
+        obtain ⟨a, ha, he⟩ := hd.head_dim'
         rw [he]; calc 2 ^ a ≤ 2 ^ 8 := Nat.pow_le_pow_right (by norm_num) ha
           _ ≤ 2 ^ 31 := by norm_num
       refine safe_load_buf d.q (g := fun i : Idx [d.HEAD_DIM - 0] => qIdx d s h i.1.val)
@@ -95,7 +94,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
         rintro _ ⟨i, -, rfl⟩
         exact ⟨i.1.val, i.1.isLt, rfl⟩
       · refine safe_cvt ⟨Format.binary16_std, Format.binary32_std, Or.inl rfl⟩ fun q hq => ?_
-        have hQF : SeqVals d init s h → ∀ (e : Nat) (he : e < d.HEAD_DIM),
+        have hQF : SeqValsM d init s h → ∀ (e : Nat) (he : e < d.HEAD_DIM),
             (q.get1 ⟨e, he⟩).isFinite = true ∧
               (q.get1 ⟨e, he⟩).toReal = (val16 init d.q (qIdx d s h e) : ℝ) := by
           intro hSV e he
@@ -108,11 +107,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
           refine ⟨hf, ?_⟩
           show FloatV.toReal (q.get (⟨e, he⟩, ())) = _
           rw [hv, hxe, val16_eq hx]; rfl
-        have hP0 : 0 < d.PAGE_SIZE := by obtain ⟨b, hb, he⟩ := hd.page_size; rw [he]; positivity
+        have hP0 : 0 < d.PAGE_SIZE := by obtain ⟨b, hb, he⟩ := hd.page_size'; rw [he]; positivity
         have hP8 : d.PAGE_SIZE ≤ 2 ^ 8 := by
-          obtain ⟨b', hb', he⟩ := hd.page_size
+          obtain ⟨b', hb', he⟩ := hd.page_size'
           rw [he]; exact Nat.pow_le_pow_right (by norm_num) hb'
-        have hnl : seqLen d init s = sl.toInt.toNat := by unfold seqLen val32; rw [hn_read]
+        have hnl : seqLenM d init s = sl.toInt.toNat := by unfold seqLenM val32; rw [hn_read]
         have hn_nat : (sl.toInt.toNat : Int) = sl.toInt := Int.toNat_of_nonneg hn0
         have hxn : (sl + (IntV.ofNat (d.PAGE_SIZE - 1) : I32)).toInt =
             ((sl.toInt.toNat + (d.PAGE_SIZE - 1) : Nat) : Int) :=
@@ -123,15 +122,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
         refine safe_idiv1 (x := sl + (IntV.ofNat (d.PAGE_SIZE - 1) : I32))
           (y := (IntV.ofNat d.PAGE_SIZE : I32)) (by rw [hxn]; positivity) (by rw [hyn]; exact_mod_cast hP0)
           fun nb hnb => ?_
-        have hnb_val : nb.item.toInt = (nblocks d init s : Int) := by
+        have hnb_val : nb.item.toInt = (nblocksM d init s : Int) := by
           rw [hnb, hxn, hyn]
-          unfold nblocks
+          unfold nblocksM
           rw [hnl]
           have : (sl.toInt.toNat + (d.PAGE_SIZE - 1) : Nat) = sl.toInt.toNat + d.PAGE_SIZE - 1 := by omega
           rw [this]
           exact (Int.natCast_div _ _).symm
         obtain ⟨hT2, hnT, hn22'⟩ := nblocks_le hd hsok_s
-        have hsl' : sl.toInt = seqLen d init s := by rw [hnl, hn_nat]
+        have hsl' : sl.toInt = seqLenM d init s := by rw [hnl, hn_nat]
         have hRange : tl.RangeOk (IntV.ofInt 0 : I32) nb.item (IntV.ofInt 1 : I32) := by
           have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.toInt_ofInt_zero
           have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.toInt_ofInt_one (by norm_num)
@@ -141,7 +140,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
           norm_num
           omega
         have hcount : tl.tripCount (IntV.ofInt 0 : I32).toInt nb.item.toInt (IntV.ofInt 1 : I32).toInt =
-            nblocks d init s := by
+            nblocksM d init s := by
           rw [IntV.toInt_ofInt_zero, IntV.toInt_ofInt_one (by norm_num), hnb_val]
           unfold tl.tripCount
           simp
@@ -153,7 +152,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
           ⟨rfl, fun hSV X hX0 hX1 hXk => ⟨fun _ => rfl, fun h' => absurd h' (lt_irrefl 0)⟩⟩
           ?_ ?_).mono (fun _ _ h => h) ?_
         · intro t ht st m₁ hI
-          have ht' : t < nblocks d init s := by rw [hcount] at ht; exact ht
+          have ht' : t < nblocksM d init s := by rw [hcount] at ht; exact ht
           refine safe_trip hd hP hvk hvv hvb hs hh hsok_s ht' hseq hkvt hsl' hQF (j := IntV.ofInt (0 + t * 1)) ?_ hI
           have hT31 : t < 2 ^ 31 := by omega
           rw [IntV.I32.toInt_ofInt (x := ((0 : Int) + t * 1)) ⟨by omega, by omega⟩]; ring
@@ -205,16 +204,16 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
             refine ⟨o16.get1 ⟨e, he⟩, hrd (⟨e, he⟩, ()) rfl, fun hSV => ?_⟩
             have hnum' := hnum hSV
             rw [hcount] at hnum'
-            have key : ∀ X : ℚ, X ≤ 2 ^ 10 → (∀ k, k < seqLen d init s → sigma d * scoreAbs d init s h k ≤ X) →
+            have key : ∀ X : ℝ, X ≤ 2 ^ 10 → (∀ k, k < seqLenM d init s → (sigma d : ℝ) * (scoreAbsM d init s h k : ℝ) ≤ X) →
                 (o16.get1 ⟨e, he⟩).isFinite = true ∧
-                  |(o16.get1 ⟨e, he⟩).toReal - attnRef d init s h e| ≤
-                    (tolA (nblocks d init s) X : ℝ) * (attnAbs d init s h e + |attnRef d init s h e|) +
-                      1 / 2 ^ 11 * |attnRef d init s h e| + 1 / 2 ^ 24 := by
+                  |(o16.get1 ⟨e, he⟩).toReal - attnRefM d init s h e| ≤
+                    (tolAM (nblocksM d init s) X : ℝ) * (attnAbsM d init s h e + |attnRefM d init s h e|) +
+                      1 / 2 ^ 11 * |attnRefM d init s h e| + 1 / 2 ^ 24 := by
               intro X hXle hXk
               refine out_lane hd hP hsok_s hSV hXle hXk (acc := acc) (l_i := l_i) (m_i := m_i)
                 (fun Y hY0 hY1 hYk => (hnum' Y hY0 hY1 hYk).2 (nblocks_pos hd hSV.1)) he
                 (hqd (⟨e, he⟩, ())) (ho16 (⟨e, he⟩, ()))
-            refine ⟨(key (2 ^ 10) le_rfl hSV.2.2.2).1, fun X hXle hXk => (key X hXle hXk).2⟩
+            refine ⟨(key (2 ^ 10) le_rfl (fun k hk => by exact_mod_cast hSV.2.2.2 k hk)).1, fun X hXle hXk => (key X hXle hXk).2⟩
         · intro x hx
           rcases hx with ⟨t, ht, hx⟩ | hx
           · exact absurd hx (Set.notMem_empty _)

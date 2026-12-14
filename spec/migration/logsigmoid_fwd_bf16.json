@@ -1,0 +1,11 @@
+{"claim": "logsigmoid_fwd_bf16",
+ "differences": [
+  {"what": "the flattened element index becomes a 2-D tensor `[N, D]` with strides `[sxn, 1]` for x and contiguous `[N, D]` for y; the claim now reads `x[i, j]` and states `y[i, j]` for i < N, j < D, where the old claim used the flat element k = i*D + j with x at (k / D) * sx + k % D: the same elements", "effect": "same meaning, different form"},
+  {"what": "extra params: `sxn : nat` (the row stride as a natural number, needed because tensor strides are naturals) with `require sx_def : sx == sxn`; `T : pyint` with `require t_def : T == N * D`; `Dr : pyint` with `require dr_def : Dr == D` (the runtime `stride_y_row`): Inst has these fields instead of the derived `Inst.T` and the shared D; the covered launches are the same", "effect": "same meaning, different form"},
+  {"what": "`sx` (and T, Dr) are Python ints (`pyint`: int32 below 2^31, else int64) as the old `intArg`; `sx >= 0` is part of `sx_def`", "effect": "same meaning, different form"},
+  {"what": "x_len `forall i < N, i*sx + D <= len` becomes per-element `x_fits`; y_len `T <= len` becomes `y_fits`; for D = 0 the old row condition `i*sx <= len` is no longer required (no element is read)", "effect": "covers more launches"},
+  {"what": "disjointness `Disjoint (y.elems ySet) (x.elems xSet)` is the generated `y_x_disj` over the elements of the two views (the same sets)", "effect": "same meaning, different form"},
+  {"what": "Pre: the old per-element finite input with `|v|+1 <= 2^125 |t|` is the `assume x_range` over `x[i, j]`; t_lo/t_hi (`2^-126 <= |t| <= 2^127`) are `require`s on the double's real value", "effect": "same meaning, different form"},
+  {"what": "the old Inst.ok `sx_lt : sx < 2^63` and `D_lt` become the generated `sx_pyint`, `Dr_pyint`, `T_pyint` and `translated` (range assumptions of the translation); `B` power of two and `B <= 2^20` become `blocks`", "effect": "same meaning, different form"}
+ ],
+ "notes": "Instances: the 11 old setup_* launches (contiguous and split views, the same temperatures as decimals). The tolerance `yTol` is written inline in the `ensure` (old definition). Proof re-ported: oracle/Proof/Facts.lean new; Walk, Proof edited."}

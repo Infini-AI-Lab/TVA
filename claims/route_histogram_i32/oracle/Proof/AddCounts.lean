@@ -28,14 +28,14 @@ theorem where_get_false {d : Inst} {p : Nat} {buckets : Tensor [d.block] I32}
 theorem hist_card_none {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) (hbins : d.bins ≠ 0)
     {buckets : Tensor [d.block] I32}
     (hbuckets : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (buckets.get (l, ())).toInt = (bucketOf d (p * d.block + (l : Nat)) : Int))
+      (buckets.get (l, ())).toInt = (bk d init (p * d.block + (l : Nat)) : Int))
     (b : Nat) (hb : b < d.numBuckets) :
     (Finset.univ.filter fun j : Fin d.block =>
       tl.enabledBy none j = true ∧
         ((tl.where (mask p d.block d.n) buckets
           (tl.full [d.block] (IntV.ofNat (d.bins - 1) : I32))).get1 j).toInt
           = ((b : Nat) : Int)).card
-      = progCount d p b := by
+      = progCount d init p b := by
   have hfilter : (Finset.univ.filter fun j : Fin d.block =>
         tl.enabledBy none j = true ∧
           ((tl.where (mask p d.block d.n) buckets
@@ -65,7 +65,7 @@ theorem hist_card_none {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) (hbins
           rw [where_get_false j hmf]
           exact IntV.I32.toInt_ofNat (by
             have hle : d.bins ≤ 2 ^ 20 := by
-              rcases hd.bins_ok with h0 | ⟨-, hle, -⟩
+              rcases hd.bins_ok with h0 | ⟨hle, -⟩
               · exact absurd h0 hbins
               · exact hle
             have hpos : 0 < d.bins := Nat.pos_of_ne_zero hbins
@@ -86,9 +86,9 @@ theorem hist_card_none {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) (hbins
 theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
     (hp : p < grid d) (hvc : d.counts.Valid m) {bid : Tensor [d.block] I32}
     (hval : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (bid.get (l, ())).toInt = (bucketOf d (p * d.block + (l : Nat)) : Int)) :
+      (bid.get (l, ())).toInt = (bk d init (p * d.block + (l : Nat)) : Int)) :
     SafeA E (Rpriv d) ∅ (cells d)
-      (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d p log m) [] m
+      (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d init p log m) [] m
       (add_counts (d.counts.ptr 0) bid (mask p d.block d.n) d.numBuckets d.bins) := by
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
@@ -104,7 +104,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
     tl.where (bid.ltS (IntV.ofInt 0 : I32))
       (tl.full [d.block] (IntV.ofInt ((d.numBuckets : Int) - 1) : I32)) bid with hbwdef
   have hbwv : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (bw.get (l, ())).toInt = (bucketOf d (p * d.block + (l : Nat)) : Int) := by
+      (bw.get (l, ())).toInt = (bk d init (p * d.block + (l : Nat)) : Int) := by
     intro l hl
     rw [hbwdef, hb1]
     exact laneOf_raw hd (fun l hl => Or.inl (hval l hl)) l hl
@@ -117,7 +117,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
   have hptrs0 : ∀ i : Idx [d.block],
       (tl.addrs (d.counts.ptr 0 + bw) (some (mask p d.block d.n)) i).isSome = true →
       ((d.counts.ptr 0 + bw).get i).addr
-        = (d.counts.ptr ((bucketOf d (p * d.block + (i.1 : Nat)) : Nat) : Int)).addr := by
+        = (d.counts.ptr ((bk d init (p * d.block + (i.1 : Nat)) : Nat) : Int)).addr := by
     intro i hi
     obtain ⟨l, u⟩ := i
     have hu : u = () := by cases u; rfl
@@ -137,12 +137,12 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
         Mem.Aligned DType.i32 ((d.counts.ptr 0 + bw).get i).addr ∧
           (DType.i32, ((d.counts.ptr 0 + bw).get i).addr) ∈ cells d := by
       intro i hi
-      have hlt := bucketOf_lt hd (p * d.block + (i.1 : Nat))
+      have hlt := bk_lt (init := init) hd (p * d.block + (i.1 : Nat))
       refine ⟨?_, ?_⟩
       · rw [hptrs0 i hi]
         exact Buf.aligned d.counts hvc (by omega)
       · rw [hptrs0 i hi]
-        exact ⟨bucketOf d (p * d.block + (i.1 : Nat)), hlt, rfl⟩
+        exact ⟨bk d init (p * d.block + (i.1 : Nat)), hlt, rfl⟩
     have htot0 : ∀ i old, ∃ new,
         tl.addUpd E DType.i32 ((tl.full [d.block] (IntV.ofInt 1 : I32)).get i) old new :=
       fun i old => ⟨old + IntV.ofInt 1, by simp only [tl.addUpd, tl.full, Tensor.get_full]⟩
@@ -152,7 +152,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
         ∀ olds news : Idx [d.block] → I32,
           (∀ i ∈ order, tl.addUpd E DType.i32
             ((tl.full [d.block] (IntV.ofInt 1 : I32)).get i) (olds i) (news i)) →
-          SafeA E (Rpriv d) ∅ (cells d) (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d p log m)
+          SafeA E (Rpriv d) ∅ (cells d) (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d init p log m)
             ([] ++ order.map fun i => ⟨DType.i32, ((d.counts.ptr 0 + bw).get i).addr, olds i, news i⟩) m
             (Prog.ret ()) := by
       intro order horder olds news hup
@@ -181,7 +181,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
       simp [IntV.ofInt, IntV.ofNat, BitVec.ofInt_natCast]
     rw [hb2]
     have hbinsle : d.bins ≤ 2 ^ 20 := by
-      rcases hd.bins_ok with h0 | ⟨-, hle, -⟩
+      rcases hd.bins_ok with h0 | ⟨hle, -⟩
       · exact absurd h0 hbins
       · exact hle
     have hxval : ∀ j : Fin d.block, tl.enabledBy none j = true →
@@ -190,15 +190,15 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
       by_cases hm : (mask p d.block d.n).get (j, ()) = true
       · have hl := hmaskL j hm
         have hget : (tl.where (mask p d.block d.n) bw (tl.full [d.block] (IntV.ofNat (d.bins - 1) : I32))).get1 j = bw.get1 j := where_get j hm
-        have hb : (bw.get1 j).toInt = (bucketOf d (p * d.block + (j : Nat)) : Int) := hbwv j hl
+        have hb : (bw.get1 j).toInt = (bk d init (p * d.block + (j : Nat)) : Int) := hbwv j hl
         constructor
         · rw [hget, hb]
-          exact bucketOf_nonneg d _
+          exact bk_nonneg d _
         · rw [hget, hb]
-          have h3 : ((bucketOf d (p * d.block + (j : Nat)) : Nat) : Int) < (d.bins : Int) := by
-            have h1 := bucketOf_lt hd (p * d.block + (j : Nat))
+          have h3 : ((bk d init (p * d.block + (j : Nat)) : Nat) : Int) < (d.bins : Int) := by
+            have h1 := bk_lt (init := init) hd (p * d.block + (j : Nat))
             have h2 := bins_gt_buckets hd hbins
-            exact_mod_cast (show bucketOf d (p * d.block + (j : Nat)) < d.bins by omega)
+            exact_mod_cast (show bk d init (p * d.block + (j : Nat)) < d.bins by omega)
           exact h3
       · have hmf : (mask p d.block d.n).get (j, ()) = false := by
           cases h : (mask p d.block d.n).get (j, ())
@@ -271,7 +271,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
     have htotH : ∀ i old, ∃ new, tl.addUpd E DType.i32 (r.get i) old new :=
       fun i old => ⟨old + r.get i, rfl⟩
     have hcount : ∀ (b : Fin d.bins), (b : Nat) < d.numBuckets →
-        r.get1 b = IntV.ofNat (progCount d p (b : Nat)) := by
+        r.get1 b = IntV.ofNat (progCount d init p (b : Nat)) := by
       intro b hb
       rw [hr.2 b, hist_card_none hd hp hbins hbwv (b : Nat) hb]
     have hkH : ∀ order : List (Idx [d.bins]),
@@ -279,7 +279,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
           fun i => (tl.addrs (d.counts.ptr 0 + tl.arange 0 d.bins) (some (((tl.arange 0 d.bins).ltS (IntV.ofNat d.numBuckets : I32)).and ((tl.full [d.bins] (IntV.ofInt 0 : I32)).lt r))) i).isSome) →
         ∀ olds news : Idx [d.bins] → I32,
           (∀ i ∈ order, tl.addUpd E DType.i32 (r.get i) (olds i) (news i)) →
-          SafeA E (Rpriv d) ∅ (cells d) (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d p log m)
+          SafeA E (Rpriv d) ∅ (cells d) (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d init p log m)
             ([] ++ order.map fun i => (⟨DType.i32,
               ((d.counts.ptr 0 + tl.arange 0 d.bins).get i).addr, olds i, news i⟩ : AtomicStep)) m
             (Prog.ret ()) := by

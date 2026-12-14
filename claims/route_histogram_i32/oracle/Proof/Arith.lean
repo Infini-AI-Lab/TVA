@@ -17,6 +17,18 @@ open TVA.Block
 
 theorem ofNat_zero {s : Bool} {w : Nat} : (IntV.ofNat 0 : IntV s w) = 0 := rfl
 
+/-- Adding the count `k` to an `int32` is the wrapping sum of the values. -/
+theorem toInt_add_ofNat (a : I32) (k : Nat) :
+    (a + IntV.ofNat k : I32).toInt = Int.bmod (a.toInt + k) (2 ^ 32) := by
+  show (a.bits + BitVec.ofNat 32 k).toInt = _
+  rw [BitVec.toInt_add]
+  have h : (BitVec.ofNat 32 k).toInt = Int.bmod (k : Int) (2 ^ 32) := by
+    rw [← BitVec.ofInt_natCast, BitVec.toInt_ofInt]
+  rw [h]
+  simp only [IntV.toInt, ite_true]
+  have := @Int.add_bmod_bmod a.bits.toInt (k : Int) (2 ^ 32)
+  simpa using this
+
 /-- A `Finset` sum of constants `IntV.ofNat (f i)` is the constant of the `Nat` sum. -/
 theorem ofNat_sum {s : Bool} {w : Nat} {ι : Type} (t : Finset ι) (f : ι → Nat) :
     (∑ i ∈ t, (IntV.ofNat (f i) : IntV s w)) = IntV.ofNat (∑ i ∈ t, f i) := by
@@ -113,19 +125,19 @@ theorem length_filter_idx (B : Nat) (c : Nat → Bool) :
       simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
       exact hl.2, rfl⟩
 
-/-- Program `p`'s enabled lanes in bucket `b` are `progCount d p b` many. -/
+/-- Program `p`'s enabled lanes in bucket `b` are `progCount d init p b` many. -/
 theorem card_enabled_bucket {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) (b : Nat) :
     (((Idx.all [d.block]).filter (fun i =>
         (mask p d.block d.n).get i &&
-          decide (bucketOf d (p * d.block + (i.1 : Nat)) = b))).length)
-      = progCount d p b := by
+          decide (bk d init (p * d.block + (i.1 : Nat)) = b))).length)
+      = progCount d init p b := by
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
   set c : Nat → Bool := fun l =>
-    decide (p * d.block + l < d.n ∧ bucketOf d (p * d.block + l) = b) with hcdef
+    decide (p * d.block + l < d.n ∧ bk d init (p * d.block + l) = b) with hcdef
   have hcongr : (Idx.all [d.block]).filter (fun i =>
         (mask p d.block d.n).get i &&
-          decide (bucketOf d (p * d.block + (i.1 : Nat)) = b))
+          decide (bk d init (p * d.block + (i.1 : Nat)) = b))
       = (Idx.all [d.block]).filter (fun i => c (i.1 : Nat)) := by
     refine List.filter_congr ?_
     intro i _
@@ -140,19 +152,19 @@ theorem card_enabled_bucket {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) (
 
 /-- The programs' pair ranges partition `[0, n)`, so the pairs in a bucket are the sum over the
 programs of their lanes in it. -/
-theorem pairsIn_eq_sum_progCount {d : Inst} (hd : d.ok) (b : Nat) :
-    pairsIn d b = ∑ p : Fin (launch d).size, progCount d p b := by
+theorem pairCount_eq_sum_progCount {d : Inst} (hd : d.ok) (b : Nat) :
+    pairCount d init b = ∑ p : Fin (launch d).size, progCount d init p b := by
   have hB : 0 < d.block := block_pos hd
   have hG : (launch d).size = grid d := launch_size d
-  have hsum : (∑ p : Fin (launch d).size, progCount d p b)
-      = ∑ p ∈ Finset.range (grid d), progCount d p b := by
+  have hsum : (∑ p : Fin (launch d).size, progCount d init p b)
+      = ∑ p ∈ Finset.range (grid d), progCount d init p b := by
     rw [hG]
-    exact Fin.sum_univ_eq_sum_range (fun p => progCount d p b) (grid d)
+    exact Fin.sum_univ_eq_sum_range (fun p => progCount d init p b) (grid d)
   rw [hsum]
-  unfold pairsIn
+  unfold pairCount
   have hfib : ∀ p ∈ Finset.range (grid d),
-      (((Finset.range d.n).filter (fun j => bucketOf d j = b)).filter
-          (fun j => j / d.block = p)).card = progCount d p b := by
+      (((Finset.range d.n).filter (fun j => bk d init j = b)).filter
+          (fun j => j / d.block = p)).card = progCount d init p b := by
     intro p hp
     unfold progCount
     refine Finset.card_nbij (fun j => j - p * d.block) ?_ ?_ ?_

@@ -134,28 +134,59 @@ theorem conv_i32_i64 {E : Env} {m : Mem} {α : Type} {P : Platform} {s : Shape} 
 
 /-! ## The counterexample -/
 
+/-- The double `1.0`, pattern `0x3FF0000000000000`. -/
+def t1 : F64 := FloatV.ofPat 0x3FF0000000000000
+
+theorem t1_toReal : t1.toReal = 1 := by
+  have h1 : t1.toRat = 1 := by decide +kernel
+  simp only [FloatV.toReal, h1, Rat.cast_one]
+
+theorem zero_bf16 : (DType.ofBits .bf16 0 : BF16).isFinite = true ∧
+    (DType.ofBits .bf16 0 : BF16).toReal = 0 := by
+  refine ⟨by decide, ?_⟩
+  have : (DType.ofBits .bf16 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, this]
+
 /-- The counterexample: `y` is `x` shifted by one element (one block). -/
 def bad : Inst where
   N := 2
   D := 1
   sx := 1
+  sxn := 1
   B := 1
   temperature := t1
+  T := 2
+  Dr := 1
   x := ⟨2 ^ 34, 2⟩
   y := ⟨2 ^ 34 + 2, 2⟩
 
 /-- It is covered. -/
 theorem bad_ok : bad.ok where
-  block_pow2 := ⟨0, rfl⟩
-  block_le := by norm_num [bad]
-  grid_lt := by norm_num [bad, Inst.T]
-  sx_lt := by norm_num [bad]
-  x_len := fun i hi => by simp only [bad] at hi ⊢; omega
-  y_len := by norm_num [bad, Inst.T]
-  t_fin := tok_t1.1
-  t_lo := tok_t1.2.1
-  t_hi := tok_t1.2.2
-  D_lt := by norm_num [bad]
+  sx_pyint := by norm_num [bad]
+  T_pyint := by norm_num [bad]
+  Dr_pyint := by norm_num [bad]
+  t_def := by norm_num [bad]
+  dr_def := by norm_num [bad]
+  sx_def := by norm_num [bad]
+  t_lo := by
+    refine ⟨by decide, ?_⟩
+    simp only [bad, t1_toReal, abs_one]
+    norm_num
+  t_hi := by
+    refine ⟨by decide, ?_⟩
+    simp only [bad, t1_toReal, abs_one]
+    norm_num
+  translated := by
+    norm_num [bad, Translated.Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel_ok,
+      Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_i32_i32_i32_ok]
+  x_fits := by intros; simp only [xIdx, bad] at *; omega
+  y_fits := by intros; simp only [yIdx, bad] at *; omega
+  grid_x := by norm_num [bad]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, bad, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    exact ⟨by intro k hk; simp at hk; subst hk; exact ⟨0, by norm_num⟩, by simp⟩
 
 /-- The initial memory: the bytes of `x` and `y` (six bytes from `2^34`), all `0`. -/
 def mem : Mem := fun a => if 2 ^ 34 ≤ a ∧ a < 2 ^ 34 + 6 then some 0 else none
@@ -238,10 +269,9 @@ theorem bad_race (P : Platform) (hnub : ∀ tr c, Reach ((launch bad).env P)
 /-- The memory is covered: `x` and `y` are valid, every input `+0`. -/
 theorem bad_pre : Pre bad mem := by
   have bf : DType.bytes DType.bf16 = 2 := rfl
-  have h1 : t1.toRat = 1 := by decide +kernel
-  have ht : bad.temperature.toReal = 1 := by simp only [bad, FloatV.toReal, h1, Rat.cast_one]
   refine ⟨⟨by norm_num [bad], by norm_num [bad, bf], by norm_num [bad, bf], ?_⟩,
-    ⟨by norm_num [bad], by norm_num [bad, bf], by norm_num [bad, bf], ?_⟩, ?_⟩
+    ⟨by norm_num [bad], by norm_num [bad, bf], by norm_num [bad, bf], ?_⟩,
+    fun _ _ => DType.ofBits .bf16 0, ?_, ?_⟩
   · intro z hz
     simp only [Buf.bytes, bad, bf, Set.mem_ofPred_eq] at hz
     simp only [mem]
@@ -252,11 +282,18 @@ theorem bad_pre : Pre bad mem := by
     simp only [mem]
     norm_num at hz ⊢
     omega
-  · intro k hk
-    have hk' : k = 0 ∨ k = 1 := by simp only [bad, Inst.T] at hk; omega
-    refine ⟨DType.ofBits .bf16 0, ?_, zero_bf16.1, ?_⟩
-    · rcases hk' with rfl | rfl <;> decide
-    · rw [zero_bf16.2, ht]; norm_num
+  · intro i0 i1 h0 h1
+    have h0' : i0 = 0 ∨ i0 = 1 := by simp only [bad] at h0; omega
+    have h1' : i1 = 0 := by simp only [bad] at h1; omega
+    subst h1'
+    rcases h0' with rfl | rfl <;> decide
+  · refine ⟨fun i hi j hj => ?_⟩
+    have hz := zero_bf16
+    refine ⟨hz.1, hz.1, (by decide : t1.isFinite = true), ?_⟩
+    show |(DType.ofBits .bf16 0 : BF16).toReal| + 1 ≤ ((2 ^ 125 : ℕ) : ℝ) * |bad.temperature.toReal|
+    rw [hz.2]
+    simp only [bad, t1_toReal, abs_zero, zero_add, abs_one, mul_one]
+    norm_num
 
 /-- **The claim is false.** -/
 theorem refute : ¬ claim.Holds := by

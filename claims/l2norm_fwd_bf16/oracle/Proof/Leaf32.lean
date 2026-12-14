@@ -18,7 +18,7 @@ open TVA TVA.Format
 
 /-- **One program, `float32` `y`**: as `qn16`, with the stored value `b_y` itself. -/
 theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .f32}
-    (hy : d.y = .inr yc) (p : Nat) (m : Mem)
+    (hyt : d.y_t = .f32) (hy : yc = ycf d) (p : Nat) (m : Mem)
     (P : Platform) (hsqrt_acc : Device.SqrtF32 P) (hdiv_full : Device.DivFull P)
     (b_x16 : Tensor [d.BT, d.BD] BF16) (b_x b_xx : Tensor [d.BT, d.BD] F32)
     (s1 s2 sq b_rstd : Tensor [d.BT] F32) (b_y : Tensor [d.BT, d.BD] F32)
@@ -47,7 +47,7 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
       m.read .f32 (d.rstd.ptr (gT d p j)).addr = some (b_rstd.get j)) :
     Qn d init p m := by
   intro t ht
-  have htT : t < d.T := ht.1
+  have htT : t < Tn d := ht.1
   have hlo : p * d.BT ≤ t := ht.2.1
   have hhi : t < p * d.BT + d.BT := ht.2.2
   have hsub : t - p * d.BT < d.BT := by omega
@@ -66,7 +66,7 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
     rw [hav]
     have h := hx16 (i0, (⟨j, col_lt_bd hd hj⟩, ())) (lane_enx htm hj)
     rwa [lane_gx htm] at h
-  have hAe := hpre.2.2.2.2 t htT a hreadA
+  have hAe := (row_facts hpre).2 t htT a hreadA
   have hAeZ : rowSum a d.D + d.eps.toReal ≤ (2 : ℝ) ^ (126 : ℤ) := by simpa using hAe
   have hA0 : (0 : ℝ) ≤ rowSum a d.D := Finset.sum_nonneg (fun j _ => sq_nonneg _)
   have he : (2 : ℝ) ^ (-125 : ℤ) ≤ d.eps.toReal := by
@@ -86,7 +86,7 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
     by_cases hjd : j < d.D
     · have hreadj := hx16 (i0, (⟨j, hj⟩, ())) (lane_enx htm hjd)
       rw [lane_gx htm] at hreadj
-      obtain ⟨a', ha', hfin'⟩ := hpre.2.2.2.1 t htT j hjd
+      obtain ⟨a', ha', hfin'⟩ := (row_facts hpre).1 t htT j hjd
       have hb16eq : b_x16.get2 i0 ⟨j, hj⟩ = a' := by
         have hs : some (b_x16.get (i0, (⟨j, hj⟩, ()))) = some a' := by rw [← hreadj]; exact ha'
         exact Option.some.inj hs
@@ -156,7 +156,7 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
         simpa [pow_two, mul_comm, mul_left_comm, mul_assoc] using h
       exact ⟨hfin16, hbxfin, hbxR, hq63, hxxfin', hxxerrR⟩
     · have henx : enx d p (i0, (⟨j, hj⟩, ())) = false := by
-        have hrow : p * d.BT + (i0 : Fin d.BT).val < d.T := by rw [hi0]; omega
+        have hrow : p * d.BT + (i0 : Fin d.BT).val < Tn d := by rw [hi0]; omega
         simp only [enx]
         rw [decide_eq_true_eq.mpr hrow, decide_eq_false_iff_not.mpr hjd, Bool.and_false]
       have hz16 : b_x16.get2 i0 ⟨j, hj⟩ = FloatV.litBF16 (FloatV.ofPat 0) := hz _ henx
@@ -486,17 +486,15 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
         (c := (b_y.get2 i0 ⟨j, hjbd⟩).toReal) hR0 hfinal hy_err (by rw [hbyeq])
     have hreadj := hyread (i0, (⟨j, hjbd⟩, ())) (lane_enx htm hj)
     rw [lane_gx htm] at hreadj
-    unfold YOk
-    rw [hy]
+    refine YOk_f32 hyt m (xIdx d t j) _ _ ?_
+    subst hy
     refine ⟨b_y.get2 i0 ⟨j, hjbd⟩, ?_, hyfin, ?_⟩
-    · show m.read .f32 (yc.ptr (xIdx d t j)).addr = some (b_y.get (i0, (⟨j, hjbd⟩, ())))
+    · show m.read .f32 ((ycf d).ptr (xIdx d t j)).addr = some (b_y.get (i0, (⟨j, hjbd⟩, ())))
       exact hreadj
-    · have htol : (yTol32 : ℝ) = (2 : ℝ) ^ (-11 : ℤ) := by rw [yTol32]; norm_num
-      have hfloor : (yFloor32 : ℝ) = (2 : ℝ) ^ (-149 : ℤ) := by rw [yFloor32]; norm_num
-      have hscale : (yTol32 : ℝ) * (|(a j).toReal| * rstdRef a d.D d.eps.toReal)
-          = (yTol32 : ℝ) * |(a j).toReal * rstdRef a d.D d.eps.toReal| := by
+    · have hscale : (2 : ℝ) ^ (-11 : ℤ) * (|(a j).toReal| * rstdRef a d.D d.eps.toReal)
+          = (2 : ℝ) ^ (-11 : ℤ) * |(a j).toReal * rstdRef a d.D d.eps.toReal| := by
         rw [abs_mul, abs_of_pos hR0]
-      rw [hscale, htol, hfloor]
+      rw [hscale]
       exact hyfinal
 
 end Claims.L2NormFwd

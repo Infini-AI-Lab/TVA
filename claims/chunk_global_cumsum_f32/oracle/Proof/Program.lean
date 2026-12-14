@@ -17,7 +17,7 @@ namespace Claims.ChunkGlobalCumsum
 
 open TVA
 
-variable {d : Inst} {i : Nat}
+variable {d : Inst} {V : Vals d} {i : Nat}
 
 /-- A pointer advanced by an integer of value `i` is the buffer's element `i`. -/
 theorem addr_ptr_add {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w} {j : Int}
@@ -35,15 +35,16 @@ theorem addr_ptr_add2 {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV 
 /-- A scalar load of an `int32`/`int64` table entry, converted to `int64`, is safe; the rest sees
 the entry's value. -/
 theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
-    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} (hH : b.Holds init v) {n : Nat} (hn : n < b.len)
+    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} {n : Nat}
+    (hH : init.read dt (b.ptr n).addr = some (v n))
     {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
     {p : Ptr dt} (hp : p.addr = (b.ptr n).addr) (hR : Mem.span dt p.addr ⊆ R)
     {rest : Tensor [] I64 → Prog α}
-    (hrest : ∀ a : Tensor [] I64, a.item.toInt = entryInt dt (v n) → Safe E R W Q init (rest a)) :
+    (hrest : ∀ a : Tensor [] I64, a.item.toInt = idx_tInt (v n) → Safe E R W Q init (rest a)) :
     Safe E R W Q init (tl.load1 p >>= fun x => tl.convert dt .i64 (Tensor.scalar x) >>= rest) := by
   rcases hh with h | h
   · subst h
-    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH n hn
+    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH
     refine safe_load1 (v0 := v n) hv0 hR ?_
     refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
     · intro j
@@ -58,7 +59,7 @@ theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
         omega
       · rfl
   · subst h
-    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH n hn
+    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH
     refine safe_load1 (v0 := v n) hv0 hR ?_
     refine safe_convert (d := .i64) (d' := .i64) ?_ ?_
     · intro j
@@ -74,38 +75,41 @@ theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
       · rfl
 
 /-- **The rest of the body** from the sequence's bounds. -/
-theorem safe_tail (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform} (hP : Device P)
-    (hT : d.varlen = true → TablesOk d) (hi : i < gridSize d) {bos eos ih : I64}
-    (hbos : bos.toInt = (loOf d i : Int)) (heos : eos.toInt = (hiOf d i : Int))
+theorem safe_tail (hd : d.ok) {init : Mem} (hvs : d.s.Valid init) (hvo : d.o.Valid init)
+    (hsr : SRead d V init) {P : Platform} (hP : Device P)
+    (hAm : Assumes d V.cu) (hi : i < gridSize d) {bos eos ih : I64}
+    (hbos : bos.toInt = (loOf d V i : Int)) (heos : eos.toInt = (hiOf d V i : Int))
     (hih : ih.toInt = (headOf d i : Int)) :
-    Safe ((launch d).env P) (R d) (W d i) (fun _ m => Q d i m) init (tail d bos eos ih) := by
-  have hle := loOf_le_hiOf hT hi
-  have hhi := hiOf_le hd hT hi
+    Safe ((launch d).env P) (R d) (W d V i) (fun _ m => Q d V i m) init (tail d bos eos ih) := by
+  have hle := loOf_le_hiOf hAm hi
+  have hhi := hiOf_le hd hAm hi
   have hBT := BT_le hd
-  have hbt := hd.bt_le
+  have hbt := bt_le hd
   have hb := bt_pos hd
-  have hTT : (eos - bos).toInt = (lenOf d i : Int) :=
+  have hTT : (eos - bos).toInt = (lenOf d V i : Int) :=
     IntV.I64.sub_nat heos hbos hle (by omega)
-  have hlen := lenOf_le hT hi
+  have hlen := lenOf_le hAm hi
   have hT22 := hd.T_le
-  have hx : (eos - bos + (IntV.ofNat (d.BT - 1) : I64)).toInt = ((lenOf d i + (d.BT - 1) : Nat) : Int) :=
+  have hx : (eos - bos + (IntV.ofNat (d.BT - 1) : I64)).toInt = ((lenOf d V i + (d.BT - 1) : Nat) : Int) :=
     IntV.I64.add_nat hTT (IntV.I64.toInt_ofNat (by omega)) (by omega)
   have hy : (IntV.ofNat d.BT : I64).toInt = (d.BT : Int) := IntV.I64.toInt_ofNat (by omega)
   unfold tail
   refine safe_idiv1 (by rw [hx]; omega) (by rw [hy]; omega) ?_
   intro r hr
-  have hNT : r.item.toInt = (nbOf d i : Int) := by
+  have hNT : r.item.toInt = (nbOf d V i : Int) := by
     rw [hr, hx, hy, nbOf_eq, ← Int.natCast_div]
     congr 2
     omega
-  exact safe_loop hd hpre hP hT hi hNT hTT hbos hih
+  exact safe_loop hd hvs hvo hsr hP hAm hi hNT hTT hbos hih
 
 /-- **One program** is safe: it reads within `R`, writes within `W` and ends with `Q`. -/
-theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform} (hP : Device P)
+theorem safe_program (hd : d.ok) {init : Mem} (hvs : d.s.Valid init) (hvo : d.o.Valid init)
+    (hsr : SRead d V init) {P : Platform} (hP : Device P)
+    (hAm : Assumes d V.cu)
+    (hcr : d.varlen = true → ∀ i0, i0 < d.N + 1 →
+      init.read d.idx_t (d.cu_seqlens.ptr (cu_seqlensIdx d i0)).addr = some (V.cu i0))
     (hi : i < gridSize d) {c : Ctx} (hc : c.pid 0 = i) :
-    Safe ((launch d).env P) (R d) (W d i) (fun _ m => Q d i m) init ((model d).body c) := by
-  have hT : d.varlen = true → TablesOk d := fun hv => (hpre.2.2.2 hv).2.2
-  have hcuH : d.varlen = true → d.cu.Holds init d.cuVal := fun hv => (hpre.2.2.2 hv).2.1
+    Safe ((launch d).env P) (R d) (W d V i) (fun _ m => Q d V i m) init ((model d).body c) := by
   have hi31 : i < 2 ^ 31 := lt_trans hi (grid_lt hd)
   have hH17 := hd.H_le
   have hHpos := hd.H_pos
@@ -142,27 +146,28 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
     simp only [hvv, ite_true]
     simp only [Prog.bind_eq]
     rw [nSeq_true hvv] at hn
-    have hcu := hd.cu_len hvv
-    have hR : ∀ k, k < d.cu.len → Mem.span d.idxD (d.cu.ptr k).addr ⊆ R d := by
+    have hR : ∀ k, k < d.N + 1 → Mem.span d.idx_t (d.cu_seqlens.ptr k).addr ⊆ R d := by
       intro k hk x hx
-      exact Or.inr (by rw [ite_eq_left hvv]; exact d.cu.span_sub hk hx)
-    refine load_conv_i64 (dt := d.idxD) (b := d.cu) (v := d.cuVal) (n := seqOf d i)
-      (hd.idx_ok hvv) (hcuH hvv) (by omega) (addr_ptr_add d.cu hv2) (by
-        rw [addr_ptr_add d.cu hv2]; exact hR _ (by omega)) ?_
+      exact Or.inr (by
+        rw [ite_eq_left hvv]
+        exact d.cu_seqlens.span_sub_elems (j := k) (S := cu_seqlensElems d) ⟨k, hk, rfl⟩ hx)
+    refine load_conv_i64 (dt := d.idx_t) (b := d.cu_seqlens) (v := V.cu) (n := seqOf d i)
+      hd.idx_t_dtype (hcr hvv (seqOf d i) (by omega)) (addr_ptr_add d.cu_seqlens hv2) (by
+        rw [addr_ptr_add d.cu_seqlens hv2]; exact hR (seqOf d i) (by omega)) ?_
     intro b3 hb3
     have h2 : r2.item.toInt + (IntV.ofNat 1 : I32).toInt = ((seqOf d i + 1 : Nat) : Int) := by
       rw [hv2, IntV.I32.toInt_ofNat (by norm_num)]; push_cast; ring
-    refine load_conv_i64 (dt := d.idxD) (b := d.cu) (v := d.cuVal) (n := seqOf d i + 1)
-      (hd.idx_ok hvv) (hcuH hvv) (by omega) (addr_ptr_add2 d.cu h2) (by
-        rw [addr_ptr_add2 d.cu h2]; exact hR _ (by omega)) ?_
+    refine load_conv_i64 (dt := d.idx_t) (b := d.cu_seqlens) (v := V.cu) (n := seqOf d i + 1)
+      hd.idx_t_dtype (hcr hvv (seqOf d i + 1) (by omega)) (addr_ptr_add2 d.cu_seqlens h2) (by
+        rw [addr_ptr_add2 d.cu_seqlens h2]; exact hR (seqOf d i + 1) (by omega)) ?_
     intro e4 he4
-    have hbos : b3.item.toInt = (loOf d i : Int) := by
-      rw [hb3]; unfold loOf; rw [lo_true hvv, Int.toNat_of_nonneg (cuAt_nonneg (hT hvv) (by omega))]
+    have hbos : b3.item.toInt = (loOf d V i : Int) := by
+      rw [hb3]; unfold loOf; rw [lo_true _ hvv, Int.toNat_of_nonneg (cuAt_nonneg hAm hvv (by omega))]
       rfl
-    have heos : e4.item.toInt = (hiOf d i : Int) := by
-      rw [he4]; unfold hiOf; rw [hi_true hvv, Int.toNat_of_nonneg (cuAt_nonneg (hT hvv) (by omega))]
+    have heos : e4.item.toInt = (hiOf d V i : Int) := by
+      rw [he4]; unfold hiOf; rw [hi_true _ hvv, Int.toNat_of_nonneg (cuAt_nonneg hAm hvv (by omega))]
       rfl
-    exact safe_tail hd hpre hP hT hi hbos heos hv3
+    exact safe_tail hd hvs hvo hsr hP hAm hi hbos heos hv3
   · -- fixed length: the `T` conversion
     have hvf : d.varlen = false := by simpa using hvv
     simp only [hvf, Bool.false_eq_true, ite_false]
@@ -180,7 +185,7 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
       · have hs := IntV.sfits_toInt (IntV.ofNat d.T : I32)
         simp only [IntV.SFits] at hs ⊢
         omega
-      · exact IntV.I32.toInt_ofNat hd.T_lt
+      · exact IntV.I32.toInt_ofNat hd.T_int32
     refine safe_convert (d := .i32) (d' := .i64) hex ?_
     intro ta hta
     refine safe_convert (d := .i32) (d' := .i64) hex ?_
@@ -195,12 +200,12 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
       have : (seqOf d i + 1) * d.T ≤ d.B * d.T := Nat.mul_le_mul_right _ hn
       have e : (seqOf d i + 1) * d.T = seqOf d i * d.T + d.T := by ring
       omega
-    have hbos : (r2.item * ta.item).toInt = (loOf d i : Int) := by
+    have hbos : (r2.item * ta.item).toInt = (loOf d V i : Int) := by
       rw [IntV.I64.mul_nat hv2 hTa (by omega)]
-      unfold loOf; rw [lo_false hvf]
-    have heos : (r2.item * tb.item + tc.item).toInt = (hiOf d i : Int) := by
+      unfold loOf; rw [lo_false _ hvf]
+    have heos : (r2.item * tb.item + tc.item).toInt = (hiOf d V i : Int) := by
       rw [IntV.I64.add_nat (IntV.I64.mul_nat hv2 hTb (by omega)) hTc (by omega)]
-      unfold hiOf; rw [hi_false hvf]
-    exact safe_tail hd hpre hP hT hi hbos heos hv3
+      unfold hiOf; rw [hi_false _ hvf]
+    exact safe_tail hd hvs hvo hsr hP hAm hi hbos heos hv3
 
 end Claims.ChunkGlobalCumsum

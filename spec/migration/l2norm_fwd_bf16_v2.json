@@ -1,0 +1,5 @@
+{"claim": "l2norm_fwd_bf16_v2",
+ "differences": [
+  {"what": "the mutation is kept: `omit y_fits` drops the condition that `y`'s storage holds the elements of the view (the old claim omitted `y_len`); everything else is the true claim's spec (see l2norm_fwd_bf16): same differences of form (per-element fits, per-tensor disjointness, pyint T, dtype param for y, assumes over value functions)", "effect": "same meaning, different form"}
+ ],
+ "notes": "False claim: a launch with an empty `y` storage stores outside memory (undefined behaviour). refute re-ported (counterexample `bad`: T=D=BD=BT=1, y of zero elements)."}

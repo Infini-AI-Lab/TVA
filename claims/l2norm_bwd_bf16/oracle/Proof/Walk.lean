@@ -1,4 +1,6 @@
 import Claim
+import Proof.Facts
+import Proof.View
 import Proof.Leaf
 
 /-!
@@ -11,7 +13,7 @@ arithmetic (`program_id`, `arange`, the `T64` conversion), splits on the three d
 the rest one `tl.*` operation at a time, ending in `leaf`.
 -/
 
-set_option maxHeartbeats 1000000
+set_option maxHeartbeats 4000000
 
 namespace Claims.L2NormBwd
 
@@ -35,7 +37,7 @@ theorem p_bound (hd : d.ok) (hp : p < grid d) : p * d.BT + d.BT ≤ 2 ^ 51 := by
 /-- The lanes of the `[BT, BD]` accesses address the tile's elements of a buffer. -/
 theorem addrs_of {d' : DType} (b : Buf d') (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int)) :
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int)) :
     b.Addrs (tl.addrs (pTile (b.ptr 0) d o_t) (some (mX d o_t T64))) (gx d p) (enx d p) :=
   addrs_tile b (by have := hd.d_le; omega) hd.d_le (by have := bd_le20 hd; omega)
     (hrow_of_hot hp hot) hot hT64
@@ -43,16 +45,15 @@ theorem addrs_of {d' : DType} (b : Buf d') (hd : d.ok) (hp : p * d.BT + d.BT ≤
 /-- **The load of a `bfloat16` tile**, widened to `float32` (source lines 63 and 65). -/
 theorem safe_loadT16 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
-    {B : Sum (Buf .bf16) (Buf .f32)} {b : Buf .bf16} (hB : B = .inl b)
-    (hlen : d.T * d.D ≤ lenOf B) (hv : validOf B init) (hR : elemsOf B (tileIdx d p) ⊆ R)
-    (hfin : ∀ i, enx d p i = true → ∃ v, ValAt B init (gx d p i) v)
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
+    {b : Buf .bf16}
+    (hlen : Tn d * d.D ≤ b.len) (hv : b.Valid init) (hR : b.elems (tileIdx d p) ⊆ R)
+    (hfin : ∀ i, enx d p i = true → ∃ v, ValAt b init (gx d p i) v)
     {k : Tensor [d.BT, d.BD] F32 → Prog α}
-    (hk : ∀ v, LoadOk B init d p v → Safe E R W Q init (k v)) :
+    (hk : ∀ v, LoadOk b init d p v → Safe E R W Q init (k v)) :
     Safe E R W Q init
       (tl.load (pTile (b.ptr 0) d o_t) (some (mX d o_t T64))
           (some (bc (FloatV.litBF16 (FloatV.ofPat 0)))) >>= fun b16 => tl.cvt b16 >>= k) := by
-  subst hB
   refine safe_load_buf b (addrs_of b hd hp hot hT64) (fun i hi => gx_lt_len hd hlen hi) hv
     (by rw [img_x hd]; exact hR) fun v hv1 hv0 => ?_
   refine safe_cvt (g := .binary32) (rnd := .rn)
@@ -66,6 +67,7 @@ theorem safe_loadT16 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     refine ⟨⟨c, hv1 i hi ▸ hvc ▸ rfl, hcf, ?_⟩, by rw [hweq]; exact hcvf⟩
     simp only [FloatV.toReal]
     rw [hweq, hcvs, hvc]
+    rfl
   · intro i hi
     have hz : v.get i = FloatV.litBF16 (FloatV.ofPat 0) := by
       have h := hv0 i hi (bc (FloatV.litBF16 (FloatV.ofPat 0))) rfl
@@ -84,22 +86,21 @@ theorem safe_loadT16 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
 itself). -/
 theorem safe_loadT32 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
-    {B : Sum (Buf .bf16) (Buf .f32)} {b : Buf .f32} (hB : B = .inr b)
-    (hlen : d.T * d.D ≤ lenOf B) (hv : validOf B init) (hR : elemsOf B (tileIdx d p) ⊆ R)
-    (hfin : ∀ i, enx d p i = true → ∃ v, ValAt B init (gx d p i) v)
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
+    {b : Buf .f32}
+    (hlen : Tn d * d.D ≤ b.len) (hv : b.Valid init) (hR : b.elems (tileIdx d p) ⊆ R)
+    (hfin : ∀ i, enx d p i = true → ∃ v, ValAt b init (gx d p i) v)
     {k : Tensor [d.BT, d.BD] F32 → Prog α}
-    (hk : ∀ v, LoadOk B init d p v → Safe E R W Q init (k v)) :
+    (hk : ∀ v, LoadOk b init d p v → Safe E R W Q init (k v)) :
     Safe E R W Q init
       (tl.load (pTile (b.ptr 0) d o_t) (some (mX d o_t T64))
           (some (bc (FloatV.litF32 (FloatV.ofPat 0)))) >>= k) := by
-  subst hB
   refine safe_load_buf b (addrs_of b hd hp hot hT64) (fun i hi => gx_lt_len hd hlen hi) hv
     (by rw [img_x hd]; exact hR) fun v hv1 hv0 => hk v ⟨?_, ?_⟩
   · intro i hi
     obtain ⟨_, c, hc, hcf, -⟩ := hfin i hi
     have hvc : v.get i = c := by rw [hv1 i hi] at hc; exact Option.some.inj hc
-    exact ⟨⟨c, hv1 i hi ▸ hvc ▸ rfl, hcf, by rw [hvc]⟩, hvc ▸ hcf⟩
+    exact ⟨⟨c, hv1 i hi ▸ hvc ▸ rfl, hcf, by rw [hvc]; rfl⟩, hvc ▸ hcf⟩
   · intro i hi
     have hz : v.get i = FloatV.litF32 (FloatV.ofPat 0) := by
       have h := hv0 i hi (bc (FloatV.litF32 (FloatV.ofPat 0))) rfl
@@ -111,7 +112,7 @@ theorem safe_loadT32 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
 /-- **The load of the block's `rstd`** (source line 64). -/
 theorem safe_loadR (hd : d.ok)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
     (hv : d.rstd.Valid init) (hR : d.rstd.elems (tileRow d p) ⊆ R)
     {k : Tensor [d.BT] F32 → Prog α}
     (hk : ∀ v : Tensor [d.BT] F32, (∀ i, enT d p i = true →
@@ -125,15 +126,14 @@ theorem safe_loadR (hd : d.ok)
 /-- **The store of a `bfloat16` `dx`**, after the rounding (source line 67). -/
 theorem safe_store16 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
-    {B : Sum (Buf .bf16) (Buf .f32)} {b : Buf .bf16} (hB : B = .inl b)
-    (hlen : d.T * d.D ≤ lenOf B) (hv : validOf B init) (hW : elemsOf B (tileIdx d p) ⊆ W)
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
+    {b : Buf .bf16}
+    (hlen : Tn d * d.D ≤ b.len) (hv : b.Valid init) (hW : b.elems (tileIdx d p) ⊆ W)
     {Q : Unit → Mem → Prop} {x : Tensor [d.BT, d.BD] F32}
-    (hQ : ∀ m', (∀ i, enx d p i = true → Stored B m' (gx d p i) (x.get i)) → Q () m') :
+    (hQ : ∀ m', (∀ i, enx d p i = true → Stored b m' (gx d p i) (x.get i)) → Q () m') :
     Safe E R W Q init
       (tl.cvt x >>= fun c : Tensor [d.BT, d.BD] BF16 =>
         tl.store (pTile (b.ptr 0) d o_t) c (some (mX d o_t T64))) := by
-  subst hB
   refine safe_cvt (g := .bfloat16) (rnd := .rn)
     ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), Or.inl rfl⟩ fun c hc => ?_
   refine safe_last ?_
@@ -144,13 +144,12 @@ theorem safe_store16 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
 /-- **The store of a `float32` `dx`** (source line 67; the conversion is `b_dx` itself). -/
 theorem safe_store32 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
-    {B : Sum (Buf .bf16) (Buf .f32)} {b : Buf .f32} (hB : B = .inr b)
-    (hlen : d.T * d.D ≤ lenOf B) (hv : validOf B init) (hW : elemsOf B (tileIdx d p) ⊆ W)
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
+    {b : Buf .f32}
+    (hlen : Tn d * d.D ≤ b.len) (hv : b.Valid init) (hW : b.elems (tileIdx d p) ⊆ W)
     {Q : Unit → Mem → Prop} {x : Tensor [d.BT, d.BD] F32}
-    (hQ : ∀ m', (∀ i, enx d p i = true → Stored B m' (gx d p i) (x.get i)) → Q () m') :
+    (hQ : ∀ m', (∀ i, enx d p i = true → Stored b m' (gx d p i) (x.get i)) → Q () m') :
     Safe E R W Q init (tl.store (pTile (b.ptr 0) d o_t) x (some (mX d o_t T64))) := by
-  subst hB
   refine safe_last ?_
   exact safe_store_buf b (addrs_of b hd hp hot hT64) (fun i hi => gx_lt_len hd hlen hi)
     (fun i j hi hj h => gx_inj hd hi hj h) hv (by rw [img_x hd]; exact hW)
@@ -173,8 +172,21 @@ theorem safe_arg_l {α : Type} {E : Env} {R W : Set Int} {Qp : α → Mem → Pr
 theorem fin_y {d : Inst} (_hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} (i : Idx [d.BT, d.BD])
     (hi : enx d p i = true) :
     (∃ v, ValAt d.y init (gx d p i) v) ∧ (∃ v, ValAt d.dy init (gx d p i) v) := by
-  have h := (hpre.2.2.2.2.1 (p * d.BT + i.1.val) (enx_row hi)).2 i.2.1.val (enx_col hi)
+  have h := ((pre_facts hpre).1 (p * d.BT + i.1.val) (enx_row hi)).2 i.2.1.val (enx_col hi)
   simpa only [xIdx, gx] using h
+
+/-- The model, with each buffer read at its dtype. -/
+theorem model_of3 {d : Inst} {t1 t2 t3 : DType} (h1 : d.y_t = t1) (h2 : d.dy_t = t2) (h3 : d.dx_t = t3) :
+    model d = Translated.Claims.L2NormBwd.l2norm_bwd_kernel (dt_y_t := t1) (dt_dy_t := t2)
+      (dt_dx_t := t3) ((⟨d.y.base, d.y.len⟩ : Buf t1).ptr 0) (d.rstd.ptr 0)
+      ((⟨d.dy.base, d.dy.len⟩ : Buf t2).ptr 0) ((⟨d.dx.base, d.dx.len⟩ : Buf t3).ptr 0)
+      (FloatV.hostF32 d.eps)
+      (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else Sum.inr (IntV.ofInt d.T))
+      d.D d.BD d.NB d.BT := by
+  obtain ⟨T, D, BD, NB, BT, eps, y_t, dy_t, dx_t, y, rstd, dy, dx⟩ := d
+  simp only at h1 h2 h3
+  subst h1 h2 h3
+  rfl
 
 /-- **One program is `Safe`**: the index arithmetic, then the walk for each dtype of `y`, `dy`,
 `dx`. -/
@@ -188,19 +200,23 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
     have hg : grid d < 2 ^ 31 := hd.grid_lt
     omega
   have hBT31 : d.BT < 2 ^ 31 := by have := bt_le hd; omega
-  have hRy : elemsOf d.y (tileIdx d i.val) ⊆ R d init i := fun x hx => Or.inl (Or.inl hx)
-  have hRg : elemsOf d.dy (tileIdx d i.val) ⊆ R d init i := fun x hx => Or.inl (Or.inr hx)
+  have hRy : d.y.elems (tileIdx d i.val) ⊆ R d init i := fun x hx => Or.inl (Or.inl hx)
+  have hRg : d.dy.elems (tileIdx d i.val) ⊆ R d init i := fun x hx => Or.inl (Or.inr hx)
   have hRr : d.rstd.elems (tileRow d i.val) ⊆ R d init i := fun x hx => Or.inr hx
-  have hWx : elemsOf d.dx (tileIdx d i.val) ⊆ W d init i := fun x hx => hx
+  have hWx : d.dx.elems (tileIdx d i.val) ⊆ W d init i := fun x hx => hx
   have hfy : ∀ j, enx d i.val j = true → ∃ v, ValAt d.y init (gx d i.val j) v :=
     fun j hj => (fin_y hd hpre j hj).1
   have hfg : ∀ j, enx d i.val j = true → ∃ v, ValAt d.dy init (gx d i.val j) v :=
     fun j hj => (fin_y hd hpre j hj).2
-  simp only [model]
-  by_cases hT : d.T < 2 ^ 31
-  · simp only [hT, ↓reduceIte]
-    cases hy : d.y <;> cases hg : d.dy <;> cases hx : d.dx <;>
-      simp only [ptrOf, Translated.Claims.L2NormBwd.l2norm_bwd_kernel, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64]
+  have hTc := Tn_cast hd
+  have hTo32 : (IntV.ofInt d.T : I32) = IntV.ofNat (Tn d) := by rw [← hTc, IntV.ofInt_natCast]
+  have hTo64 : (IntV.ofInt d.T : I64) = IntV.ofNat (Tn d) := by rw [← hTc, IntV.ofInt_natCast]
+  by_cases hT : Tn d < 2 ^ 31
+  · have hc : (-(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31) := ⟨by have := hd.rows; omega, by omega⟩
+    rcases hd.y_t_dtype with h1 | h1 <;> rcases hd.dy_t_dtype with h2 | h2 <;>
+      rcases hd.dx_t_dtype with h3 | h3 <;>
+      rw [model_of3 h1 h2 h3, if_pos hc, hTo32] <;>
+      simp only [Translated.Claims.L2NormBwd.l2norm_bwd_kernel, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64]
     all_goals
       refine safe_convert (d := .i32) (d' := .i64)
         (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
@@ -224,37 +240,46 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
       have hot := get_o_t (p := i.val) hi_t hoa' hp
       first
-      | (refine safe_arg_l (n := d.T) hT fun t hT64' => ?_
+      | (refine safe_arg_l (n := Tn d) hT fun t hT64' => ?_
          generalize Tensor.item t = T64 at hT64' ⊢
-         have hT64 : IntV.toInt T64 = (d.T : Int) := hT64')
-      | (have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) :=
+         have hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int) := hT64')
+      | (have hT64 : IntV.toInt (IntV.ofNat (Tn d) : I64) = ((Tn d : Nat) : Int) :=
            IntV.toInt_ofNat (by have := t_lt hd; omega)
-         generalize (IntV.ofNat d.T : I64) = T64 at hT64 ⊢)
+         generalize (IntV.ofNat (Tn d) : I64) = T64 at hT64 ⊢)
       simp only [pTile_gen, mX_gen, lt_bc_ltS]
       first
-      | refine safe_loadT16 (B := d.y) hd hp hot hT64 hy hd.y_len hpre.1 hRy hfy ?_
-      | refine safe_loadT32 (B := d.y) hd hp hot hT64 hy hd.y_len hpre.1 hRy hfy ?_
+      | refine safe_loadT16 (b := ⟨d.y.base, d.y.len⟩) hd hp hot hT64 hd.y_len ((buf_valid_of d.y h1 init).1 hpre.1)
+          (elems_sub_of d.y h1 hRy) (fun j hj => (hfy j hj).imp fun v hv => valAt_view d.y h1 hv) ?_
+      | refine safe_loadT32 (b := ⟨d.y.base, d.y.len⟩) hd hp hot hT64 hd.y_len ((buf_valid_of d.y h1 init).1 hpre.1)
+          (elems_sub_of d.y h1 hRy) (fun j hj => (hfy j hj).imp fun v hv => valAt_view d.y h1 hv) ?_
       intro b_y hyl
-      refine safe_loadR hd hot hT64 hpre.2.2.2.1 hRr ?_
+      refine safe_loadR hd hot hT64 hpre.2.1 hRr ?_
       intro b_rstd hrl
       first
-      | refine safe_loadT16 (B := d.dy) hd hp hot hT64 hg hd.dy_len hpre.2.1 hRg hfg ?_
-      | refine safe_loadT32 (B := d.dy) hd hp hot hT64 hg hd.dy_len hpre.2.1 hRg hfg ?_
+      | refine safe_loadT16 (b := ⟨d.dy.base, d.dy.len⟩) hd hp hot hT64 hd.dy_len ((buf_valid_of d.dy h2 init).1 hpre.2.2.1)
+          (elems_sub_of d.dy h2 hRg) (fun j hj => (hfg j hj).imp fun v hv => valAt_view d.dy h2 hv) ?_
+      | refine safe_loadT32 (b := ⟨d.dy.base, d.dy.len⟩) hd hp hot hT64 hd.dy_len ((buf_valid_of d.dy h2 init).1 hpre.2.2.1)
+          (elems_sub_of d.dy h2 hRg) (fun j hj => (hfg j hj).imp fun v hv => valAt_view d.dy h2 hv) ?_
       intro b_dy hgl
-      refine safe_mul fun t1 h1 => ?_
+      refine safe_mul fun t1 h1' => ?_
       refine safe_mul fun pr hpr => ?_
       refine safe_sum1c (bd_pos hd) fun s hs => ?_
-      refine safe_mul fun t2 h2 => ?_
-      refine safe_mul fun t3 h3 => ?_
+      refine safe_mul fun t2 h2' => ?_
+      refine safe_mul fun t3 h3' => ?_
       refine safe_subc fun b_dx hsub => ?_
       first
-      | refine safe_store16 (B := d.dx) hd hp hot hT64 hx hd.dx_len hpre.2.2.1 hWx ?_
-      | refine safe_store32 (B := d.dx) hd hp hot hT64 hx hd.dx_len hpre.2.2.1 hWx ?_
+      | refine safe_store16 (b := ⟨d.dx.base, d.dx.len⟩) hd hp hot hT64 hd.dx_len ((buf_valid_of d.dx h3 init).1 hpre.2.2.2.1)
+          (elems_sub_of d.dx h3 hWx) ?_
+      | refine safe_store32 (b := ⟨d.dx.base, d.dx.len⟩) hd hp hot hT64 hd.dx_len ((buf_valid_of d.dx h3 init).1 hpre.2.2.2.1)
+          (elems_sub_of d.dx h3 hWx) ?_
       intro m hst
-      exact leaf hd hpre hsd b_y b_dy t1 pr t2 t3 b_dx b_rstd s hyl hgl hrl h1 hpr hs h2 h3 hsub hst
-  · simp only [hT, ↓reduceIte]
-    cases hy : d.y <;> cases hg : d.dy <;> cases hx : d.dx <;>
-      simp only [ptrOf, Translated.Claims.L2NormBwd.l2norm_bwd_kernel, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64]
+      exact leaf hd hpre hsd b_y b_dy t1 pr t2 t3 b_dx b_rstd s (loadOk_of d.y h1 hyl)
+        (loadOk_of d.dy h2 hgl) hrl h1' hpr hs h2' h3' hsub (fun i hi => stored_of d.dx h3 (hst i hi))
+  · have hc : ¬(-(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31) := fun h => hT (by omega)
+    rcases hd.y_t_dtype with h1 | h1 <;> rcases hd.dy_t_dtype with h2 | h2 <;>
+      rcases hd.dx_t_dtype with h3 | h3 <;>
+      rw [model_of3 h1 h2 h3, if_neg hc, hTo64] <;>
+      simp only [Translated.Claims.L2NormBwd.l2norm_bwd_kernel, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64]
     all_goals
       refine safe_convert (d := .i32) (d' := .i64)
         (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
@@ -278,33 +303,40 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
       have hot := get_o_t (p := i.val) hi_t hoa' hp
       first
-      | (refine safe_arg_l (n := d.T) hT fun t hT64' => ?_
+      | (refine safe_arg_l (n := Tn d) hT fun t hT64' => ?_
          generalize Tensor.item t = T64 at hT64' ⊢
-         have hT64 : IntV.toInt T64 = (d.T : Int) := hT64')
-      | (have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) :=
+         have hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int) := hT64')
+      | (have hT64 : IntV.toInt (IntV.ofNat (Tn d) : I64) = ((Tn d : Nat) : Int) :=
            IntV.toInt_ofNat (by have := t_lt hd; omega)
-         generalize (IntV.ofNat d.T : I64) = T64 at hT64 ⊢)
+         generalize (IntV.ofNat (Tn d) : I64) = T64 at hT64 ⊢)
       simp only [pTile_gen, mX_gen, lt_bc_ltS]
       first
-      | refine safe_loadT16 (B := d.y) hd hp hot hT64 hy hd.y_len hpre.1 hRy hfy ?_
-      | refine safe_loadT32 (B := d.y) hd hp hot hT64 hy hd.y_len hpre.1 hRy hfy ?_
+      | refine safe_loadT16 (b := ⟨d.y.base, d.y.len⟩) hd hp hot hT64 hd.y_len ((buf_valid_of d.y h1 init).1 hpre.1)
+          (elems_sub_of d.y h1 hRy) (fun j hj => (hfy j hj).imp fun v hv => valAt_view d.y h1 hv) ?_
+      | refine safe_loadT32 (b := ⟨d.y.base, d.y.len⟩) hd hp hot hT64 hd.y_len ((buf_valid_of d.y h1 init).1 hpre.1)
+          (elems_sub_of d.y h1 hRy) (fun j hj => (hfy j hj).imp fun v hv => valAt_view d.y h1 hv) ?_
       intro b_y hyl
-      refine safe_loadR hd hot hT64 hpre.2.2.2.1 hRr ?_
+      refine safe_loadR hd hot hT64 hpre.2.1 hRr ?_
       intro b_rstd hrl
       first
-      | refine safe_loadT16 (B := d.dy) hd hp hot hT64 hg hd.dy_len hpre.2.1 hRg hfg ?_
-      | refine safe_loadT32 (B := d.dy) hd hp hot hT64 hg hd.dy_len hpre.2.1 hRg hfg ?_
+      | refine safe_loadT16 (b := ⟨d.dy.base, d.dy.len⟩) hd hp hot hT64 hd.dy_len ((buf_valid_of d.dy h2 init).1 hpre.2.2.1)
+          (elems_sub_of d.dy h2 hRg) (fun j hj => (hfg j hj).imp fun v hv => valAt_view d.dy h2 hv) ?_
+      | refine safe_loadT32 (b := ⟨d.dy.base, d.dy.len⟩) hd hp hot hT64 hd.dy_len ((buf_valid_of d.dy h2 init).1 hpre.2.2.1)
+          (elems_sub_of d.dy h2 hRg) (fun j hj => (hfg j hj).imp fun v hv => valAt_view d.dy h2 hv) ?_
       intro b_dy hgl
-      refine safe_mul fun t1 h1 => ?_
+      refine safe_mul fun t1 h1' => ?_
       refine safe_mul fun pr hpr => ?_
       refine safe_sum1c (bd_pos hd) fun s hs => ?_
-      refine safe_mul fun t2 h2 => ?_
-      refine safe_mul fun t3 h3 => ?_
+      refine safe_mul fun t2 h2' => ?_
+      refine safe_mul fun t3 h3' => ?_
       refine safe_subc fun b_dx hsub => ?_
       first
-      | refine safe_store16 (B := d.dx) hd hp hot hT64 hx hd.dx_len hpre.2.2.1 hWx ?_
-      | refine safe_store32 (B := d.dx) hd hp hot hT64 hx hd.dx_len hpre.2.2.1 hWx ?_
+      | refine safe_store16 (b := ⟨d.dx.base, d.dx.len⟩) hd hp hot hT64 hd.dx_len ((buf_valid_of d.dx h3 init).1 hpre.2.2.2.1)
+          (elems_sub_of d.dx h3 hWx) ?_
+      | refine safe_store32 (b := ⟨d.dx.base, d.dx.len⟩) hd hp hot hT64 hd.dx_len ((buf_valid_of d.dx h3 init).1 hpre.2.2.2.1)
+          (elems_sub_of d.dx h3 hWx) ?_
       intro m hst
-      exact leaf hd hpre hsd b_y b_dy t1 pr t2 t3 b_dx b_rstd s hyl hgl hrl h1 hpr hs h2 h3 hsub hst
+      exact leaf hd hpre hsd b_y b_dy t1 pr t2 t3 b_dx b_rstd s (loadOk_of d.y h1 hyl)
+        (loadOk_of d.dy h2 hgl) hrl h1' hpr hs h2' h3' hsub (fun i hi => stored_of d.dx h3 (hst i hi))
 
 end Claims.L2NormBwd

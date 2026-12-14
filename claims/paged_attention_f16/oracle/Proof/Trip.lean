@@ -15,11 +15,11 @@ and the state after it satisfies `Inv (t+1)` when the one before satisfied `Inv 
 theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ : Mem}
     (hvk : d.k_cache.Valid init) (hvv : d.v_cache.Valid init) (hvb : d.block_tables.Valid init)
     {s h t : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads)
-    (hsok : SeqOk d init s) (ht : t < nblocks d init s)
+    (hsok : SeqFacts d init s) (ht : t < nblocksM d init s)
     {seq kv_head seq_len : I32} (hseq : seq.toInt = s) (hkv : kv_head.toInt = h / qpk d)
-    (hsl : seq_len.toInt = seqLen d init s)
+    (hsl : seq_len.toInt = seqLenM d init s)
     {q : Tensor [d.HEAD_DIM] F32}
-    (hq : SeqVals d init s h → ∀ (e : Nat) (he : e < d.HEAD_DIM),
+    (hq : SeqValsM d init s h → ∀ (e : Nat) (he : e < d.HEAD_DIM),
       (q.get1 ⟨e, he⟩).isFinite = true ∧
         (q.get1 ⟨e, he⟩).toReal = (val16 init d.q (qIdx d s h e) : ℝ))
     {j : I32} (hj : j.toInt = t)
@@ -32,13 +32,13 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
   unfold trip
   dsimp only
   obtain ⟨n, hn_read, hn0, hn_le, hn22, hbt⟩ := hsok
-  have hnl : seqLen d m₁ s = n.toInt.toNat := by
-    unfold seqLen val32
+  have hnl : seqLenM d m₁ s = n.toInt.toNat := by
+    unfold seqLenM val32
     rw [hn_read]
   have hn_nat : (n.toInt.toNat : Int) = n.toInt := Int.toNat_of_nonneg hn0
-  have hP0 : 0 < d.PAGE_SIZE := by obtain ⟨b, hb, he⟩ := hd.page_size; rw [he]; positivity
-  have htn : t * d.PAGE_SIZE < seqLen d m₁ s := by
-    unfold nblocks at ht
+  have hP0 : 0 < d.PAGE_SIZE := by obtain ⟨b, hb, he⟩ := hd.page_size'; rw [he]; positivity
+  have htn : t * d.PAGE_SIZE < seqLenM d m₁ s := by
+    unfold nblocksM at ht
     have h1 := (Nat.le_div_iff_mul_le hP0).mp (Nat.succ_le_of_lt ht)
     rw [Nat.succ_mul] at h1
     omega
@@ -77,7 +77,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
     have hpage : (pgt.item).toInt = bv.toInt := ConvRel.toInt_i32_i64 (hpgt ())
     -- the mask
     have hP31 : d.PAGE_SIZE ≤ 2 ^ 8 := by
-      obtain ⟨b', hb', he⟩ := hd.page_size
+      obtain ⟨b', hb', he⟩ := hd.page_size'
       rw [he]; exact Nat.pow_le_pow_right (by norm_num) hb'
     have htn' : t * d.PAGE_SIZE < n.toInt.toNat := by rw [← hnl]; exact htn
     have htn22 : t * d.PAGE_SIZE < 2 ^ 22 := by omega
@@ -85,7 +85,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       IntV.I32.mul_nat (x := t) (y := d.PAGE_SIZE) hj (IntV.I32.toInt_ofNat (by omega)) (by omega)
     have hmaskl : ∀ r : Fin d.PAGE_SIZE,
         ((j * (IntV.ofNat d.PAGE_SIZE : I32) + tl.arange 0 d.PAGE_SIZE).ltS seq_len).get1 r =
-          decide (t * d.PAGE_SIZE + r.val < seqLen d m₁ s) := by
+          decide (t * d.PAGE_SIZE + r.val < seqLenM d m₁ s) := by
       intro r
       have hl := IntV.I32.toInt_sadd_arange (c := j * (IntV.ofNat d.PAGE_SIZE : I32)) hjP
         (by show t * d.PAGE_SIZE + d.PAGE_SIZE ≤ 2 ^ 31; omega) r
@@ -117,7 +117,8 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
     refine safe_convert (hcvt _) fun Bt hBt => ?_
     have hgk : h / qpk d < d.num_kv_heads := by
       have hH : d.num_heads = d.num_kv_heads * qpk d := by
-        unfold qpk; exact (Nat.mul_div_cancel' hd.kv_dvd).symm
+        have := hd.kv_dvd
+        unfold qpk; rw [Nat.mul_comm]; exact this.symm
       have hq0 : 0 < qpk d := by
         by_contra hq0; have : qpk d = 0 := by omega
         rw [this] at hH; omega
@@ -137,7 +138,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       intro e
       rw [show c3t.get2 0 e = c3t.get (0, e, ()) from rfl, ConvRel.toInt_i32_i64 (hc3t (0, e, ()))]
       have hD31 : d.HEAD_DIM ≤ 2 ^ 31 := by
-        obtain ⟨a, ha, he⟩ := hd.head_dim
+        obtain ⟨a, ha, he⟩ := hd.head_dim'
         rw [he]; calc 2 ^ a ≤ 2 ^ 8 := Nat.pow_le_pow_right (by norm_num) ha
           _ ≤ 2 ^ 31 := by norm_num
       exact IntV.I32.toInt_tl_arange hD31 e
@@ -172,28 +173,28 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       rw [hlane i, Buf.ptr_offset]; simp
     have hmask : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM],
         (((j * (IntV.ofNat d.PAGE_SIZE : I32) + tl.arange 0 d.PAGE_SIZE).ltS seq_len).col d.HEAD_DIM).get i =
-          decide (t * d.PAGE_SIZE + i.1.val < seqLen d m₁ s) := by
+          decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m₁ s) := by
       rintro ⟨r, e, ⟨⟩⟩
       exact hmaskl r
-    have hRtok : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], t * d.PAGE_SIZE + i.1.val < seqLen d m₁ s →
+    have hRtok : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], t * d.PAGE_SIZE + i.1.val < seqLenM d m₁ s →
         kvIdx d pgN i.1.val (h / qpk d) i.2.1.val ∈ tokSet d m₁ s h := by
       intro i hi
       refine ⟨t * d.PAGE_SIZE + i.1.val, i.2.1.val, hi, i.2.1.isLt, ?_⟩
       rw [tokElem_eq i.1.isLt (by rw [hpgval])]
     have hRtok' : d.k_cache.elems (Buf.img (s := [d.PAGE_SIZE, d.HEAD_DIM])
         (fun i => kvIdx d pgN i.1.val (h / qpk d) i.2.1.val)
-        (fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLen d m₁ s))) ⊆ R d m₁ s h := by
+        (fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m₁ s))) ⊆ R d m₁ s h := by
       refine Set.Subset.trans (d.k_cache.elems_mono ?_) (fun x hx => Or.inl (Or.inr hx))
       rintro _ ⟨i, hi, rfl⟩
       exact hRtok i (of_decide_eq_true hi)
     refine safe_load_buf d.k_cache (g := fun i : Idx [d.PAGE_SIZE, d.HEAD_DIM] => kvIdx d pgN i.1.val (h / qpk d) i.2.1.val)
-      (en := fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLen d m₁ s))
+      (en := fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m₁ s))
       (Buf.addrs_of_get d.k_cache hmask (fun i _ => hAddr d.k_cache rfl i)) ?_ hvk hRtok' fun kraw hkraw hkoth => ?_
     · intro i hi
       exact (hd.kv_len pgN i.1.val (h / qpk d) i.2.1.val hpgN_lt i.1.isLt hgk' i.2.1.isLt).1
     · refine safe_cvt ⟨Format.binary16_std, Format.binary32_std, Or.inl rfl⟩ fun kk hkk => ?_
       refine safe_mul fun prod hprod => ?_
-      refine safe_sum1c (by obtain ⟨a, -, he⟩ := hd.head_dim; show 0 < d.HEAD_DIM; rw [he]; positivity) fun sums hsums => ?_
+      refine safe_sum1c (by obtain ⟨a, -, he⟩ := hd.head_dim'; show 0 < d.HEAD_DIM; rw [he]; positivity) fun sums hsums => ?_
       refine safe_mul fun sc hsc => ?_
       refine safe_maxAll hP0 true fun mx hmx => ?_
       refine safe_maximum fun mn hmn => ?_
@@ -206,12 +207,12 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       refine safe_convert (hcvt0 : ∀ i, ∃ r : F16, ConvRel E.P .f32 .f16 ((tl.full [d.PAGE_SIZE, d.HEAD_DIM] (FloatV.litF32 (FloatV.ofPat 0)) : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F32).get i) r) fun oth2 hoth2 => ?_
       have hRtokv : d.v_cache.elems (Buf.img (s := [d.PAGE_SIZE, d.HEAD_DIM])
           (fun i => kvIdx d pgN i.1.val (h / qpk d) i.2.1.val)
-          (fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLen d m₁ s))) ⊆ R d m₁ s h := by
+          (fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m₁ s))) ⊆ R d m₁ s h := by
         refine Set.Subset.trans (d.v_cache.elems_mono ?_) (fun x hx => Or.inr hx)
         rintro _ ⟨i, hi, rfl⟩
         exact hRtok i (of_decide_eq_true hi)
       refine safe_load_buf d.v_cache (g := fun i : Idx [d.PAGE_SIZE, d.HEAD_DIM] => kvIdx d pgN i.1.val (h / qpk d) i.2.1.val)
-        (en := fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLen d m₁ s))
+        (en := fun i => decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m₁ s))
         (Buf.addrs_of_get d.v_cache hmask (fun i _ => hAddr d.v_cache rfl i)) ?_ hvv hRtokv fun vraw hvraw hvoth => ?_
       · intro i hi
         exact (hd.kv_len pgN i.1.val (h / qpk d) i.2.1.val hpgN_lt i.1.isLt hgk' i.2.1.isLt).2
@@ -221,32 +222,32 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
         refine safe_acc_update d acc pv al.item (fun acc' hupd => ?_)
         refine safe_ret ?_
         refine ⟨rfl, fun hSV X hX0 hX1 hXk => ⟨fun h0 => absurd h0 (Nat.succ_ne_zero t), fun _ => ?_⟩⟩
-        have hn1 : 1 ≤ seqLen d m₁ s := hSV.1
-        have hn22' : seqLen d m₁ s ≤ 2 ^ 22 := by rw [hnl]; omega
+        have hn1 : 1 ≤ seqLenM d m₁ s := hSV.1
+        have hn22' : seqLenM d m₁ s ≤ 2 ^ 22 := by rw [hnl]; omega
         have hP256 : d.PAGE_SIZE ≤ 256 := by
-          obtain ⟨b', hb', he⟩ := hd.page_size
+          obtain ⟨b', hb', he⟩ := hd.page_size'
           rw [he]; calc 2 ^ b' ≤ 2 ^ 8 := Nat.pow_le_pow_right (by norm_num) hb'
             _ = 256 := by norm_num
-        have hc1 : 1 ≤ min d.PAGE_SIZE (seqLen d m₁ s - t * d.PAGE_SIZE) := by omega
-        set c := min d.PAGE_SIZE (seqLen d m₁ s - t * d.PAGE_SIZE) with hcdef
+        have hc1 : 1 ≤ min d.PAGE_SIZE (seqLenM d m₁ s - t * d.PAGE_SIZE) := by omega
+        set c := min d.PAGE_SIZE (seqLenM d m₁ s - t * d.PAGE_SIZE) with hcdef
         have hcP : c ≤ d.PAGE_SIZE := min_le_left _ _
-        have hcv : ∀ r : Fin d.PAGE_SIZE, r.val < c → t * d.PAGE_SIZE + r.val < seqLen d m₁ s := by
+        have hcv : ∀ r : Fin d.PAGE_SIZE, r.val < c → t * d.PAGE_SIZE + r.val < seqLenM d m₁ s := by
           intro r hr; omega
-        have hcv' : ∀ r : Fin d.PAGE_SIZE, t * d.PAGE_SIZE + r.val < seqLen d m₁ s → r.val < c := by
+        have hcv' : ∀ r : Fin d.PAGE_SIZE, t * d.PAGE_SIZE + r.val < seqLenM d m₁ s → r.val < c := by
           intro r hr; omega
-        have hmin : min ((t + 1) * d.PAGE_SIZE) (seqLen d m₁ s) = t * d.PAGE_SIZE + c := by
+        have hmin : min ((t + 1) * d.PAGE_SIZE) (seqLenM d m₁ s) = t * d.PAGE_SIZE + c := by
           rw [Nat.succ_mul]; omega
-        have hminN : min (t * d.PAGE_SIZE) (seqLen d m₁ s) = t * d.PAGE_SIZE := min_eq_left (by omega)
+        have hminN : min (t * d.PAGE_SIZE) (seqLenM d m₁ s) = t * d.PAGE_SIZE := min_eq_left (by omega)
         have hσ0 : 0 ≤ (sigma d : ℝ) := by
           have := hd.scale.2.1
           unfold sigma
           have h1 : (0 : ℚ) ≤ d.scale.toRat := le_trans (by norm_num) this
           exact_mod_cast h1
-        have hSb : ∀ k, k < seqLen d m₁ s → |Sx d m₁ s h k| ≤ X := by
+        have hSb : ∀ k, k < seqLenM d m₁ s → |Sx d m₁ s h k| ≤ X := by
           intro k hk
-          have h1 : |(score d m₁ s h k : ℚ)| ≤ scoreAbs d m₁ s h k := by
-            unfold score scoreAbs; exact Finset.abs_sum_le_sum_abs _ _
-          have h2 : |(score d m₁ s h k : ℝ)| ≤ (scoreAbs d m₁ s h k : ℝ) := by exact_mod_cast h1
+          have h1 : |(scoreM d m₁ s h k : ℚ)| ≤ scoreAbsM d m₁ s h k := by
+            unfold scoreM scoreAbsM; exact Finset.abs_sum_le_sum_abs _ _
+          have h2 : |(scoreM d m₁ s h k : ℝ)| ≤ (scoreAbsM d m₁ s h k : ℝ) := by exact_mod_cast h1
           unfold Sx
           rw [abs_mul, abs_of_nonneg hσ0]
           exact (mul_le_mul_of_nonneg_left h2 hσ0).trans (hXk k hk)
@@ -307,10 +308,10 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
             have := congrArg (fun p => p.2.1) (hst0 h0)
             simp only [st0] at this
             exact ⟨by rw [this]; exact Num.lit0, hal0 h0⟩)
-        have hNle : t * d.PAGE_SIZE + c ≤ seqLen d m₁ s := by rw [← hmin]; exact min_le_right _ _
+        have hNle : t * d.PAGE_SIZE + c ≤ seqLenM d m₁ s := by rw [← hmin]; exact min_le_right _ _
         -- the values
         have hvst := v_stage hSV hvraw hvoth (fun i => Num.conv_zero_f16 E.P (hoth2 i)) hTok hvv'
-        have hVx : ∀ e k, e < d.HEAD_DIM → k < seqLen d m₁ s → |Vx d m₁ s h e k| ≤ 2 ^ 15 := by
+        have hVx : ∀ e k, e < d.HEAD_DIM → k < seqLenM d m₁ s → |Vx d m₁ s h e k| ≤ 2 ^ 15 := by
           intro e k he hk
           obtain ⟨-, -, hvb⟩ := hSV.2.2.1 k e hk he
           have h3 : ((|val16 m₁ d.v_cache (tokElem d m₁ s h k e)| : ℚ) : ℝ) ≤ ((2 ^ 15 : ℚ) : ℝ) := by

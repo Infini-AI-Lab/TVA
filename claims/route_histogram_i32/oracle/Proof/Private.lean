@@ -51,20 +51,21 @@ private theorem castInt_self {s : Shape} (x : Tensor s I32) : (x.castInt : Tenso
 theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : p < grid d)
     (hpre : Pre d m) :
     SafeA E (Rpriv d) ∅ (cells d)
-      (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d p log m) [] m
+      (fun (_ : Unit) (log : List AtomicStep) (m' : Mem) => Qset d m p log m') [] m
       (do
         let pair_ids := offs p d.block
         let pair_mask := mask p d.block d.n
         let bucket_ids ← route_bucket_ids (d.groupIds.ptr 0) (d.tokenSlots.ptr 0) pair_ids
           pair_mask d.gps d.maxLoras d.width d.hasGroups
         add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins) := by
-  obtain ⟨htokV, hcntV, htokH, hcntH, hgrp⟩ := hpre
+  obtain ⟨htokV, hgrpV, hcntV⟩ := hpre
+  have htokH : d.tokenSlots.Holds m (tsV d m) := fun j hj => read_pk htokV hj
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
-  have hw : 0 < d.width := hd.width_pos
-  have hwlt : d.width < 2 ^ 31 := hd.width_lt
+  have hw : 0 < d.width := hd.width_pos.1
+  have hwlt : d.width < 2 ^ 31 := hd.width_pos.2
   have hmain : SafeA E (Rpriv d) (∅ ∪ ∅) (cells d)
-      (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d p log m) [] m
+      (fun (_ : Unit) (log : List AtomicStep) (m' : Mem) => Qset d m p log m') [] m
       ((let pair_ids := offs p d.block
         let pair_mask := mask p d.block d.n
         route_bucket_ids (d.groupIds.ptr 0) (d.tokenSlots.ptr 0) pair_ids
@@ -135,13 +136,13 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           rw [hrval (l, ())]
           rw [Buf.ptr_offset]
           rw [zero_add]
-      have hin : ∀ i : Idx [d.block - 0],
+      have hlt : ∀ i : Idx [d.block - 0],
           decide (p * d.block + i.1 < d.n) = true →
-            (p * d.block + i.1) / d.width < d.tokenSlots.len := by
+            (p * d.block + i.1) / d.width < (d.n + d.width - 1) / d.width := by
         rintro ⟨l, u⟩ hi
         have hu : u = () := by cases u; rfl
         rw [hu] at hi ⊢
-        show (p * d.block + (l : Nat)) / d.width < d.tokenSlots.len
+        show (p * d.block + (l : Nat)) / d.width < (d.n + d.width - 1) / d.width
         have hj : p * d.block + (l : Nat) < d.n := of_decide_eq_true hi
         have h1 : (p * d.block + (l : Nat)) / d.width ≤ (d.n - 1) / d.width :=
           Nat.div_le_div_right (by omega)
@@ -149,17 +150,21 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           have he : d.n + d.width - 1 = (d.n - 1) + d.width := by omega
           rw [he, Nat.add_div_right _ hw]
           omega
-        exact lt_of_lt_of_le (lt_of_le_of_lt h1 h2) hd.tokenSlots_len
+        exact lt_of_le_of_lt h1 h2
+      have hin : ∀ i : Idx [d.block - 0],
+          decide (p * d.block + i.1 < d.n) = true →
+            (p * d.block + i.1) / d.width < d.tokenSlots.len :=
+        fun i hi => lt_of_lt_of_le (hlt i hi) hd.tokenSlots_len
       have hR : d.tokenSlots.elems
           (Buf.img (fun i : Idx [d.block - 0] => (p * d.block + i.1) / d.width)
             (fun i : Idx [d.block - 0] => decide (p * d.block + i.1 < d.n))) ⊆ Rpriv d := by
         have hsub : d.tokenSlots.elems
             (Buf.img (fun i : Idx [d.block - 0] => (p * d.block + i.1) / d.width)
               (fun i : Idx [d.block - 0] => decide (p * d.block + i.1 < d.n)))
-            ⊆ d.tokenSlots.bytes := by
-          refine d.tokenSlots.elems_sub_bytes ?_
+            ⊆ d.tokenSlots.elems (tokenSlotsElems d) := by
+          refine d.tokenSlots.elems_mono ?_
           rintro j ⟨i, hi, rfl⟩
-          exact hin i hi
+          exact ⟨_, hlt i hi, rfl⟩
         intro x hx
         simp only [Rpriv]
         exact Or.inl (hsub hx)
@@ -171,7 +176,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
         hA hin htokV hR ?_
       intro v hread hother
       have hsl : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-          (v.get (l, ())).toInt = (d.tsVal ((p * d.block + (l : Nat)) / d.width)).toInt := by
+          (v.get (l, ())).toInt = (tsV d m ((p * d.block + (l : Nat)) / d.width)).toInt := by
         intro l hl
         have he : decide (p * d.block + (l : Nat) < d.n) = true := decide_eq_true hl
         have hr : m.read DType.i32
@@ -182,15 +187,15 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
         have hts : m.read DType.i32
             (d.tokenSlots.ptr ↑(((fun i : Idx [d.block - 0] => (p * d.block + i.1) / d.width)
               (l, ())))).addr
-            = some (d.tsVal (((fun i : Idx [d.block - 0] => (p * d.block + i.1) / d.width)
+            = some (tsV d m (((fun i : Idx [d.block - 0] => (p * d.block + i.1) / d.width)
               (l, ())))) := htokH _ hgl
-        have hv : v.get (l, ()) = d.tsVal (((fun i : Idx [d.block - 0] =>
+        have hv : v.get (l, ()) = tsV d m (((fun i : Idx [d.block - 0] =>
             (p * d.block + i.1) / d.width) (l, ()))) := Option.some.inj (hr.symm.trans hts)
         rw [hv]
       by_cases hg : d.hasGroups = true
       · rw [ite_eq_left hg]
-        have hgiV : d.groupIds.Valid m := (hgrp hg).1
-        have hgiH : d.groupIds.Holds m d.giVal := (hgrp hg).2
+        have hgiV : d.groupIds.Valid m := hgrpV hg
+        have hgiH : d.groupIds.Holds m (giV d m) := fun j hj => read_pk hgiV hj
         have hA2 : d.groupIds.Addrs
             (tl.addrs (d.groupIds.ptr 0 + offs p d.block) (some (mask p d.block d.n)))
             (fun i : Idx [d.block - 0] => p * d.block + i.1)
@@ -222,12 +227,14 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           have hsub : d.groupIds.elems
               (Buf.img (fun i : Idx [d.block - 0] => p * d.block + i.1)
                 (fun i : Idx [d.block - 0] => decide (p * d.block + i.1 < d.n)))
-              ⊆ d.groupIds.bytes := by
-            refine d.groupIds.elems_sub_bytes ?_
+              ⊆ d.groupIds.elems (groupIdsElems d) := by
+            refine d.groupIds.elems_mono ?_
             rintro j ⟨i, hi, rfl⟩
-            exact hin2 i hi
+            refine ⟨_, ?_, rfl⟩
+            obtain ⟨l, u⟩ := i
+            exact of_decide_eq_true hi
           intro x hx
-          have hx' : x ∈ d.groupIds.bytes := hsub hx
+          have hx' := hsub hx
           simp only [Rpriv, ite_eq_left hg]
           exact Or.inr hx'
         refine safe_load_buf (b := d.groupIds) (ptrs := d.groupIds.ptr 0 + offs p d.block)
@@ -238,7 +245,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           hA2 hin2 hgiV hR2 ?_
         intro v2 hread2 hother2
         have hgr : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-            (v2.get (l, ())).toInt = (d.giVal (p * d.block + (l : Nat))).toInt := by
+            (v2.get (l, ())).toInt = (giV d m (p * d.block + (l : Nat))).toInt := by
           intro l hl
           have he : decide (p * d.block + (l : Nat) < d.n) = true := decide_eq_true hl
           have hr : m.read DType.i32
@@ -248,14 +255,14 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
               < d.groupIds.len := hin2 (l, ()) he
           have hts : m.read DType.i32
               (d.groupIds.ptr ↑(((fun i : Idx [d.block - 0] => p * d.block + i.1) (l, ())))).addr
-              = some (d.giVal (((fun i : Idx [d.block - 0] => p * d.block + i.1) (l, ())))) :=
+              = some (giV d m (((fun i : Idx [d.block - 0] => p * d.block + i.1) (l, ())))) :=
             hgiH _ hgl
-          have hv : v2.get (l, ()) = d.giVal (((fun i : Idx [d.block - 0] =>
+          have hv : v2.get (l, ()) = giV d m (((fun i : Idx [d.block - 0] =>
               p * d.block + i.1) (l, ()))) := Option.some.inj (hr.symm.trans hts)
           rw [hv]
         by_cases hgps : d.gps = 1
         · rw [ite_eq_left hgps]
-          have hraw : RawOk d p
+          have hraw : RawOk d m p
               (tl.where
                 ((((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v).and
                     (v.ltS (IntV.ofNat d.maxLoras))).and
@@ -272,7 +279,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           rw [add_counts_where_self _ _ _ _ _ (by have := hd.buckets_eq; omega)] at hsa
           exact hsa
         · rw [ite_eq_right hgps]
-          have hraw : RawOk d p
+          have hraw : RawOk d m p
               (tl.where
                 (((((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v).and
                     (v.ltS (IntV.ofNat d.maxLoras))).and
@@ -292,7 +299,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           exact hsa
       · rw [ite_eq_right hg]
         have hnofalse : d.hasGroups = false := Bool.eq_false_iff.mpr hg
-        have hraw : RawOk d p
+        have hraw : RawOk d m p
             (tl.where
               (((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v).and
                 (v.ltS (IntV.ofNat d.maxLoras)))

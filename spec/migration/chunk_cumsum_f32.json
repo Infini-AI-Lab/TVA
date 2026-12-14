@@ -1,0 +1,54 @@
+{
+ "claim": "chunk_cumsum_f32",
+ "differences": [
+  {
+   "what": "`scale : double`: the old InRange required `scale.isFinite`, `sigma32.isFinite` and `|sigma32| * A <= 2^126` (any F64 scale covered, no condition in `Inst.ok`). The generated `inrange` has `sig_ok d` (the double is finite) and `sig32_ok d` (its float32 is finite) as hypotheses, and `Inst.ok` has no `scale_finite` any more (the tool no longer adds it). The language has no `finite` of a double parameter in a prop, so the spec writes `|sig| <= maxval(f64)` (every finite double, nothing else) to bring the guard `sig_ok` into `inrange`; the conclusion's `sig_ok` is then a consequence of the hypothesis",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output/input disjointness is per element of the views (`o_s_disj`, `o_cu_seqlens_disj`, ...) instead of the old whole-buffer `Disjoint o.bytes s.bytes`",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "storage must hold exactly the view (`*_fits`, per element) instead of `len >= B*T*H`; here the same condition for contiguous views",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the unread table dtype `idx_t` is any listed dtype on a fixed-length launch (old: pinned to i32 by `fixed_idx`); the translation's fixed signature does not read it",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "old `N_lt` (N < 2^31) is dropped: implied by `N_le` (N <= 8192)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "ℝ (exact reals, `Real.rpow`, `Finset.Ico`) instead of ℚ for the reference and tolerance; `depth` an int; scale as the double's exact value `d.scale.toReal`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`USE_GRAPH` is passed as the literal `0` (the language has no boolean literal in `launch`); the translation treats it as a fixed constexpr, as the old `= False`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "no `claim_satisfiable` theorem is generated (the spec has an `assume`); old claim had one",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the model's signatures are chosen by the `varlen` flag and the optional pointers (new translator option in translated.py: a bool param that decides `if c then some(t) else none` is a fixed `= True/= False` per signature); the scale is always a float32 argument (old: no scale argument in the no-scale signatures, HAS_SCALE fixed)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "TablesOk: the last clause `forall n c : Nat` is `forall n < N, c < T` (implied by the other clauses: c*BT < len <= T); the rest identical",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`written`: `writes o[lo n + q, h] for n < nseq, q < T, h < H if q < hi n - lo n` (same set)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old Inst carried the contents (`sv`, `cuVal`, `ciVal`); the generated claim quantifies over the memory (`Pre`: valid storages, the tables' entries read at their elements, `Assumes`) and `Post` names the values (`s`, `o`, `cu_seqlens` and a read clause per element, including every element of `o` and the elements of `s` outside the sequences)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "spec.tvs, Claim.lean and translate.json generated (tvaspec of 2026-12-14 14:3x); builds; ttir_check same (12); GPU test see report. Oracle proof re-ported to the generated claim (no copy of the old claim)."
+}

@@ -16,21 +16,21 @@ open TVA.Block
 
 /-- With `BINS ≠ 0`, the histogram's bins cover the buckets. -/
 theorem bins_gt_buckets {d : Inst} (hd : d.ok) (h : d.bins ≠ 0) : d.numBuckets < d.bins := by
-  rcases hd.bins_ok with h0 | ⟨-, -, h2⟩
+  rcases hd.bins_ok with h0 | ⟨-, h2⟩
   · exact absurd h0 h
   · exact h2
 
 /-- A program has at most `BLOCK` lanes in a bucket. -/
-theorem progCount_le_block (d : Inst) (p b : Nat) : progCount d p b ≤ d.block := by
+theorem progCount_le_block (d : Inst) (init : Mem) (p b : Nat) : progCount d init p b ≤ d.block := by
   unfold progCount
   calc ((Finset.range d.block).filter
-        (fun l => p * d.block + l < d.n ∧ bucketOf d (p * d.block + l) = b)).card
+        (fun l => p * d.block + l < d.n ∧ bk d init (p * d.block + l) = b)).card
       ≤ (Finset.range d.block).card := Finset.card_filter_le _ _
     _ = d.block := Finset.card_range d.block
 
 /-- `progCount` fits `int32`. -/
-theorem progCount_lt (d : Inst) (hd : d.ok) (p b : Nat) : progCount d p b < 2 ^ 31 := by
-  have h1 := progCount_le_block d p b
+theorem progCount_lt (d : Inst) (hd : d.ok) (p b : Nat) : progCount d init p b < 2 ^ 31 := by
+  have h1 := progCount_le_block d init p b
   have h2 := hd.block_le
   have h3 : (2 : Nat) ^ 20 < 2 ^ 31 := by norm_num
   omega
@@ -49,7 +49,7 @@ theorem hist_mask_get {d : Inst} (hd : d.ok) (hbins : d.bins ≠ 0)
         ((tl.full [d.bins] (IntV.ofInt 0 : I32)).lt mine)).get (i, ()) = true)
       ↔ ((i : Nat) < d.numBuckets ∧ 0 < (mine.get (i, ())).toInt) := by
   have hbins_le : d.bins ≤ 2 ^ 20 := by
-    rcases hd.bins_ok with h0 | ⟨-, hle, -⟩
+    rcases hd.bins_ok with h0 | ⟨hle, -⟩
     · exact absurd h0 hbins
     · exact hle
   have hiv : -(2 ^ 31 : Int) ≤ (0 : Int) + (i : Nat) ∧ (0 : Int) + (i : Nat) < 2 ^ 31 := by
@@ -100,15 +100,15 @@ theorem ofInt_one_eq {s : Bool} {w : Nat} : (IntV.ofInt 1 : IntV s w) = 1 := by
 theorem card_enabled_bucket' {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d)
     (b : Nat) :
     (((Idx.all [d.block]).filter (fun i =>
-        decide (bucketOf d (p * d.block + (i.1 : Nat)) = b) &&
+        decide (bk d init (p * d.block + (i.1 : Nat)) = b) &&
           (mask p d.block d.n).get i)).length)
-      = progCount d p b := by
+      = progCount d init p b := by
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
   set c : Nat → Bool := fun l =>
-    decide (p * d.block + l < d.n ∧ bucketOf d (p * d.block + l) = b) with hcdef
+    decide (p * d.block + l < d.n ∧ bk d init (p * d.block + l) = b) with hcdef
   have hcongr : (Idx.all [d.block]).filter (fun i =>
-        decide (bucketOf d (p * d.block + (i.1 : Nat)) = b) &&
+        decide (bk d init (p * d.block + (i.1 : Nat)) = b) &&
           (mask p d.block d.n).get i)
       = (Idx.all [d.block]).filter (fun i => c (i.1 : Nat)) := by
     refine List.filter_congr ?_
@@ -130,9 +130,9 @@ theorem Qset_steps_inc {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) {m : M
     (hperm : order.Perm (enabled (tl.addrs ptrs (some (mask p d.block d.n)))))
     (haddr : ∀ i, (tl.addrs ptrs (some (mask p d.block d.n)) i).isSome = true →
       (ptrs.get i).addr
-        = (d.counts.ptr ((bucketOf d (p * d.block + (i.1 : Nat)) : Nat) : Int)).addr)
+        = (d.counts.ptr ((bk d init (p * d.block + (i.1 : Nat)) : Nat) : Int)).addr)
     (hupd : ∀ i, news i = olds i + (IntV.ofInt 1 : I32)) :
-    Qset d p (order.map (fun i => ⟨DType.i32, (ptrs.get i).addr, olds i, news i⟩)) m := by
+    Qset d init p (order.map (fun i => ⟨DType.i32, (ptrs.get i).addr, olds i, news i⟩)) m := by
   have hmem : ∀ i ∈ order, (tl.addrs ptrs (some (mask p d.block d.n)) i).isSome = true := by
     intro i hi
     have hien : i ∈ enabled (tl.addrs ptrs (some (mask p d.block d.n))) :=
@@ -143,21 +143,21 @@ theorem Qset_steps_inc {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) {m : M
   · intro s hs
     rw [List.mem_map] at hs
     obtain ⟨i, hi, rfl⟩ := hs
-    exact ⟨(bucketOf d (p * d.block + (i.1 : Nat)) : Nat), bucketOf_lt hd _, by
+    exact ⟨(bk d init (p * d.block + (i.1 : Nat)) : Nat), bk_lt hd _, by
       rw [haddr i (hmem i hi)]⟩
   · intro b hb
     have hstep : ∀ i ∈ order,
         stepInc (d.counts.ptr (b : Int)).addr
           ⟨DType.i32, (ptrs.get i).addr, olds i, news i⟩
-        = (if decide (bucketOf d (p * d.block + (i.1 : Nat)) = b) then (1 : I32) else 0) := by
+        = (if decide (bk d init (p * d.block + (i.1 : Nat)) = b) then (1 : I32) else 0) := by
       intro i hi
       rw [haddr i (hmem i hi)]
-      by_cases hkb : bucketOf d (p * d.block + (i.1 : Nat)) = b
-      · have hcast : (((bucketOf d (p * d.block + (i.1 : Nat)) : Nat)) : Int) = (b : Int) := by
+      by_cases hkb : bk d init (p * d.block + (i.1 : Nat)) = b
+      · have hcast : (((bk d init (p * d.block + (i.1 : Nat)) : Nat)) : Int) = (b : Int) := by
           rw [hkb]
         rw [hcast, stepInc_self, hupd i, add_sub_cancel, ite_eq_left (by simp [hkb])]
         exact ofInt_one_eq
-      · have hne : (((bucketOf d (p * d.block + (i.1 : Nat)) : Nat)) : Int) ≠ (b : Int) := by
+      · have hne : (((bk d init (p * d.block + (i.1 : Nat)) : Nat)) : Int) ≠ (b : Int) := by
           intro h
           exact hkb (by exact_mod_cast h)
         rw [stepInc_counts_ne hne (olds i) (news i), ite_eq_right (by simp [hkb])]
@@ -165,11 +165,11 @@ theorem Qset_steps_inc {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) {m : M
           ⟨DType.i32, (ptrs.get i).addr, olds i, news i⟩)).map
         (stepInc (d.counts.ptr (b : Int)).addr))
         = order.map (fun i =>
-            if decide (bucketOf d (p * d.block + (i.1 : Nat)) = b) then (1 : I32) else 0) := by
+            if decide (bk d init (p * d.block + (i.1 : Nat)) = b) then (1 : I32) else 0) := by
       rw [List.map_map]
       exact List.map_congr_left hstep
     have hcnt : order.countP
-        (fun i => decide (bucketOf d (p * d.block + (i.1 : Nat)) = b)) = progCount d p b := by
+        (fun i => decide (bk d init (p * d.block + (i.1 : Nat)) = b)) = progCount d init p b := by
       rw [List.Perm.countP_eq _ hperm, List.countP_eq_length_filter]
       have hen : enabled (tl.addrs ptrs (some (mask p d.block d.n)))
           = (Idx.all [d.block]).filter (fun i => (mask p d.block d.n).get i) := by
@@ -186,14 +186,14 @@ theorem Qset_steps_inc {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) {m : M
 theorem hist_card {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) (_hbins : d.bins ≠ 0)
     {buckets : Tensor [d.block] I32}
     (hbuckets : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
-      (buckets.get (l, ())).toInt = (bucketOf d (p * d.block + (l : Nat)) : Int))
+      (buckets.get (l, ())).toInt = (bk d init (p * d.block + (l : Nat)) : Int))
     (b : Nat) (_hb : b < d.numBuckets) :
     (Finset.univ.filter fun j : Fin d.block =>
       tl.enabledBy (some (mask p d.block d.n)) j = true ∧
         ((tl.where (mask p d.block d.n) buckets
           (tl.full [d.block] (IntV.ofNat (d.bins - 1) : I32))).get1 j).toInt
           = ((b : Nat) : Int)).card
-      = progCount d p b := by
+      = progCount d init p b := by
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
   unfold progCount
@@ -246,8 +246,8 @@ theorem Qset_steps_hist {d : Inst} (hd : d.ok) (hbins : d.bins ≠ 0) {p : Nat} 
         ((tl.full [d.bins] (IntV.ofInt 0 : I32)).lt mine))) i).isSome = true →
       (ptrs.get i).addr = (d.counts.ptr (i.1 : Nat)).addr)
     (hcount : ∀ (b : Fin d.bins), (b : Nat) < d.numBuckets →
-      mine.get1 b = IntV.ofNat (progCount d p (b : Nat))) :
-    Qset d p (order.map (fun i =>
+      mine.get1 b = IntV.ofNat (progCount d init p (b : Nat))) :
+    Qset d init p (order.map (fun i =>
       ⟨DType.i32, (ptrs.get i).addr, olds i, olds i + mine.get1 i.1⟩)) m := by
   have hmem : ∀ i ∈ order,
       (tl.addrs ptrs
@@ -316,9 +316,9 @@ theorem Qset_steps_hist {d : Inst} (hd : d.ok) (hbins : d.bins ≠ 0) {p : Nat} 
     · by_cases hin : bI ∈ order
       · rw [ite_eq_left hin, ite_eq_left rfl, hcount b' hb]
       · rw [ite_eq_right hin]
-        have hzero : progCount d p b = 0 := by
+        have hzero : progCount d init p b = 0 := by
           by_contra hne
-          have hpos : 0 < progCount d p b := Nat.pos_of_ne_zero hne
+          have hpos : 0 < progCount d init p b := Nat.pos_of_ne_zero hne
           apply hin
           rw [List.Perm.mem_iff hperm]
           show bI ∈ (Idx.all [d.bins]).filter (fun i => (tl.addrs ptrs

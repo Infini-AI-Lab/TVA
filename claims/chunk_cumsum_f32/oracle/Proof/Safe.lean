@@ -1,6 +1,7 @@
 import Claim
 import TVA.Proof
 import Proof.Basic
+import Proof.Facts
 import Proof.Geo
 import Proof.GeoBound
 import Proof.GeoSum
@@ -13,7 +14,8 @@ import Proof.Util
 
 The model's body first computes the lane's four `int64` scalars (the chunk, the sequence's base,
 the number of positions, the head) and then runs the loop tail (`tail_safe`). Here those first
-steps are taken through the safety rules of the library.
+steps are taken through the safety rules of the library; the table entries are read at the
+elements the precondition names (`cu_seqlens[i0]`, `chunk_indices[i0, i1]`).
 -/
 
 namespace Claims.ChunkCumsum
@@ -37,76 +39,76 @@ theorem addr_ptr_add2 {d : DType} (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg
 
 /-- A scalar load of an `int32`/`int64` table entry, converted to `int64`, is safe; the rest sees the entry's value. -/
 theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
-    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} (hH : b.Holds init v) {n : Nat} (hn : n < b.len)
+    {init : Mem} {b : Buf dt} {n : Nat} {val : dt.Val} (hv : init.read dt (b.ptr n).addr = some val)
     {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
     {p : Ptr dt} (hp : p.addr = (b.ptr n).addr) (hR : Mem.span dt p.addr ⊆ R)
     {rest : Tensor [] I64 → Prog α}
-    (hrest : ∀ a : Tensor [] I64, a.item.toInt = entryInt dt (v n) → Safe E R W Q init (rest a)) :
+    (hrest : ∀ a : Tensor [] I64, a.item.toInt = idx_tInt val → Safe E R W Q init (rest a)) :
     Safe E R W Q init (tl.load1 p >>= fun x => tl.convert dt .i64 (Tensor.scalar x) >>= rest) := by
   rcases hh with h | h
   · subst h
-    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH n hn
-    refine safe_load1 (v0 := v n) hv0 hR ?_
+    have hv0 : init.read .i32 p.addr = some val := by rw [hp]; exact hv
+    refine safe_load1 (v0 := val) hv0 hR ?_
     refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
     · intro j
-      exact ⟨IntV.ofInt ((v n).toInt), rfl⟩
+      exact ⟨IntV.ofInt (val.toInt), rfl⟩
     · intro r hr
       refine hrest r ?_
-      have h1 : r.item = IntV.ofInt ((v n).toInt) := hr ()
+      have h1 : r.item = IntV.ofInt (val.toInt) := hr ()
       rw [h1]
       refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
-      · have hs := IntV.sfits_toInt (v n)
+      · have hs := IntV.sfits_toInt val
         simp only [IntV.SFits] at hs ⊢
         omega
       · rfl
   · subst h
-    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH n hn
-    refine safe_load1 (v0 := v n) hv0 hR ?_
+    have hv0 : init.read .i64 p.addr = some val := by rw [hp]; exact hv
+    refine safe_load1 (v0 := val) hv0 hR ?_
     refine safe_convert (d := .i64) (d' := .i64) ?_ ?_
     · intro j
-      exact ⟨IntV.ofInt ((v n).toInt), rfl⟩
+      exact ⟨IntV.ofInt (val.toInt), rfl⟩
     · intro r hr
       refine hrest r ?_
-      have h1 : r.item = IntV.ofInt ((v n).toInt) := hr ()
+      have h1 : r.item = IntV.ofInt (val.toInt) := hr ()
       rw [h1]
       refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
-      · have hs := IntV.sfits_toInt (v n)
+      · have hs := IntV.sfits_toInt val
         simp only [IntV.SFits] at hs ⊢
         omega
       · rfl
 
 /-- The same converted to `int32`, when the entry fits in `int32`. -/
 theorem load_conv_i32 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
-    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} (hH : b.Holds init v) {n : Nat} (hn : n < b.len)
+    {init : Mem} {b : Buf dt} {n : Nat} {val : dt.Val} (hv : init.read dt (b.ptr n).addr = some val)
     {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
     {p : Ptr dt} (hp : p.addr = (b.ptr n).addr) (hR : Mem.span dt p.addr ⊆ R)
-    (hz : IntV.SFits 32 (entryInt dt (v n)))
+    (hz : IntV.SFits 32 (idx_tInt val))
     {rest : Tensor [] I32 → Prog α}
-    (hrest : ∀ a : Tensor [] I32, a.item.toInt = entryInt dt (v n) → Safe E R W Q init (rest a)) :
+    (hrest : ∀ a : Tensor [] I32, a.item.toInt = idx_tInt val → Safe E R W Q init (rest a)) :
     Safe E R W Q init (tl.load1 p >>= fun x => tl.convert dt .i32 (Tensor.scalar x) >>= rest) := by
   rcases hh with h | h
   · subst h
-    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH n hn
-    refine safe_load1 (v0 := v n) hv0 hR ?_
+    have hv0 : init.read .i32 p.addr = some val := by rw [hp]; exact hv
+    refine safe_load1 (v0 := val) hv0 hR ?_
     refine safe_convert (d := .i32) (d' := .i32) ?_ ?_
     · intro j
-      exact ⟨IntV.ofInt ((v n).toInt), rfl⟩
+      exact ⟨IntV.ofInt (val.toInt), rfl⟩
     · intro r hr
       refine hrest r ?_
-      have h1 : r.item = IntV.ofInt ((v n).toInt) := hr ()
+      have h1 : r.item = IntV.ofInt (val.toInt) := hr ()
       rw [h1]
       refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
       · exact hz
       · rfl
   · subst h
-    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH n hn
-    refine safe_load1 (v0 := v n) hv0 hR ?_
+    have hv0 : init.read .i64 p.addr = some val := by rw [hp]; exact hv
+    refine safe_load1 (v0 := val) hv0 hR ?_
     refine safe_convert (d := .i64) (d' := .i32) ?_ ?_
     · intro j
-      exact ⟨IntV.ofInt ((v n).toInt), rfl⟩
+      exact ⟨IntV.ofInt (val.toInt), rfl⟩
     · intro r hr
       refine hrest r ?_
-      have h1 : r.item = IntV.ofInt ((v n).toInt) := hr ()
+      have h1 : r.item = IntV.ofInt (val.toInt) := hr ()
       rw [h1]
       refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
       · exact hz
@@ -114,53 +116,49 @@ theorem load_conv_i32 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
 
 /-! ## The table entries are in the read footprint -/
 
+section Safe
+
+variable {d : Inst} {cuf : Nat → d.idx_t.Val} {cif : Nat → Nat → d.idx_t.Val} {s : Nat → Nat → F32}
+
 /-- The first `chunk_indices` entry of the program's row is in its read footprint. -/
-theorem R_mem_ci0 {d : Inst} (hvv : d.varlen = true) (i : Nat)
-    {sg : Bool} {w : Nat} {k : IntV sg w} (hk : k.toInt = ((2 * row d i : Nat) : Int)) :
-    Mem.span d.idxD (d.ci.ptr 0 + k).addr ⊆ R d i := by
+theorem R_mem_ci0 (hvv : d.varlen = true) (i : Nat)
+    {sg : Bool} {w : Nat} {k : IntV sg w} (hk : k.toInt = ((chunk_indicesIdx d (row d i) 0 : Nat) : Int)) :
+    Mem.span d.idx_t (d.chunk_indices.ptr 0 + k).addr ⊆ R d cuf cif i := by
   intro x hx
-  have hp : (d.ci.ptr 0 + k).addr = (d.ci.ptr ((2 * (row d i : Nat)) : Int)).addr :=
-    addr_ptr_add d.ci hk
-  rw [hp] at hx
+  rw [addr_ptr_add d.chunk_indices hk] at hx
   unfold R extraReads
   simp only [hvv, ite_true, Set.mem_union]
   tauto
 
 /-- The second `chunk_indices` entry of the program's row is in its read footprint. -/
-theorem R_mem_ci1 {d : Inst} (hvv : d.varlen = true) (i : Nat)
+theorem R_mem_ci1 (hvv : d.varlen = true) (i : Nat)
     {sg : Bool} {w : Nat} {k : IntV sg w} {sg' : Bool} {w' : Nat} {k' : IntV sg' w'}
-    (hk : k.toInt + k'.toInt = (((2 * row d i + 1 : Nat)) : Int)) :
-    Mem.span d.idxD ((d.ci.ptr 0 + k) + k').addr ⊆ R d i := by
+    (hk : k.toInt + k'.toInt = ((chunk_indicesIdx d (row d i) 1 : Nat) : Int)) :
+    Mem.span d.idx_t ((d.chunk_indices.ptr 0 + k) + k').addr ⊆ R d cuf cif i := by
   intro x hx
-  have hp : ((d.ci.ptr 0 + k) + k').addr = (d.ci.ptr ((2 * (row d i : Nat) + 1 : Nat))).addr :=
-    addr_ptr_add2 d.ci hk
-  rw [hp] at hx
+  rw [addr_ptr_add2 d.chunk_indices hk] at hx
   unfold R extraReads
   simp only [hvv, ite_true, Set.mem_union]
   tauto
 
 /-- The sequence's `cu_seqlens` start entry is in the read footprint. -/
-theorem R_mem_cu0 {d : Inst} (hvv : d.varlen = true) (i : Nat)
+theorem R_mem_cu0 (hvv : d.varlen = true) (i : Nat)
     {sg : Bool} {w : Nat} {k : IntV sg w}
-    (hk : k.toInt = (((seqAt d (row d i)).toNat : Nat) : Int)) :
-    Mem.span d.idxD (d.cu.ptr 0 + k).addr ⊆ R d i := by
+    (hk : k.toInt = ((cu_seqlensIdx d (seqat d cif (row d i)).toNat : Nat) : Int)) :
+    Mem.span d.idx_t (d.cu_seqlens.ptr 0 + k).addr ⊆ R d cuf cif i := by
   intro x hx
-  have hp : (d.cu.ptr 0 + k).addr = (d.cu.ptr (seqAt d (row d i)).toNat).addr :=
-    addr_ptr_add d.cu hk
-  rw [hp] at hx
+  rw [addr_ptr_add d.cu_seqlens hk] at hx
   unfold R extraReads
   simp only [hvv, ite_true, Set.mem_union]
   tauto
 
 /-- The sequence's `cu_seqlens` end entry is in the read footprint. -/
-theorem R_mem_cu1 {d : Inst} (hvv : d.varlen = true) (i : Nat)
+theorem R_mem_cu1 (hvv : d.varlen = true) (i : Nat)
     {sg : Bool} {w : Nat} {k : IntV sg w} {sg' : Bool} {w' : Nat} {k' : IntV sg' w'}
-    (hk : k.toInt + k'.toInt = (((seqAt d (row d i)).toNat + 1 : Nat) : Int)) :
-    Mem.span d.idxD ((d.cu.ptr 0 + k) + k').addr ⊆ R d i := by
+    (hk : k.toInt + k'.toInt = ((cu_seqlensIdx d ((seqat d cif (row d i)).toNat + 1) : Nat) : Int)) :
+    Mem.span d.idx_t ((d.cu_seqlens.ptr 0 + k) + k').addr ⊆ R d cuf cif i := by
   intro x hx
-  have hp : ((d.cu.ptr 0 + k) + k').addr = (d.cu.ptr ((seqAt d (row d i)).toNat + 1)).addr :=
-    addr_ptr_add2 d.cu hk
-  rw [hp] at hx
+  rw [addr_ptr_add2 d.cu_seqlens hk] at hx
   unfold R extraReads
   simp only [hvv, ite_true, Set.mem_union]
   tauto
@@ -168,12 +166,16 @@ theorem R_mem_cu1 {d : Inst} (hvv : d.varlen = true) (i : Nat)
 /-! ## The first steps -/
 
 /-- **One program** is safe: it reads within `R`, writes within `W` and ends with `Q`. -/
-theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
+theorem safe_program (hd : d.ok) {init : Mem} (hvs : d.s.Valid init) (hvo : d.o.Valid init)
+    (hsH : ∀ i0 i1, i0 < d.B * d.T → i1 < d.H →
+      init.read .f32 (d.s.ptr (sIdx d i0 i1)).addr = some (s i0 i1))
+    (hcu : d.varlen = true → ∀ i0, i0 < (d.N + 1) →
+      init.read d.idx_t (d.cu_seqlens.ptr (cu_seqlensIdx d i0)).addr = some (cuf i0))
+    (hci : d.varlen = true → ∀ i0 i1, i0 < d.NT → i1 < 2 →
+      init.read d.idx_t (d.chunk_indices.ptr (chunk_indicesIdx d i0 i1)).addr = some (cif i0 i1))
+    (hA : Assumes d cuf cif) (E : Env)
     {i : Nat} (hi : i < gridSize d) {c : Ctx} (hc : c.pid 0 = i) :
-    Safe E (R d i) (W d i) (fun _ m => Q d i m) init ((model d).body c) := by
-  have hT : d.varlen = true → TablesOk d := fun hv => (hpre.2.2.2 hv).2.2.2.2
-  have hciH : d.varlen = true → d.ci.Holds init d.ciVal := fun hv => (hpre.2.2.2 hv).2.2.2.1
-  have hcuH : d.varlen = true → d.cu.Holds init d.cuVal := fun hv => (hpre.2.2.2 hv).2.2.1
+    Safe E (R d cuf cif i) (W d cuf cif i) (fun _ m => Q d s cuf cif i m) init ((model d).body c) := by
   have hi31 : i < 2 ^ 31 := lt_trans hi hd.grid_lt
   have hpid : tl.program_id c 0 = (IntV.ofNat i : I32) := by simp only [tl.program_id, hc]
   rw [body_eq d hd, hpid]
@@ -245,92 +247,96 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
               simp only [hvv, ite_true]
               have hrNT : row d i < d.NT := by
                 have := row_lt hd hi
-                simpa [rowsOf, hvv] using this
-              obtain ⟨hseq0, hseqN, hchk0, hchklt⟩ := (hT hvv).2.2.2.1 (row d i) hrNT
-              have hsN : (seqAt d (row d i)).toNat < d.N := by omega
-              have hsN1 : (seqAt d (row d i)).toNat + 1 ≤ d.N := by omega
-              have hz1 : IntV.SFits 32 (entryInt d.idxD (d.ciVal (2 * row d i))) := by
-                show IntV.SFits 32 (seqAt d (row d i))
+                simpa [rowsOf, nt, hvv] using this
+              obtain ⟨hseq0, hseqN, hchk0, hchklt⟩ := hA.rows hvv hrNT
+              have hsN : (seqat d cif (row d i)).toNat < d.N := by omega
+              have hsN1 : (seqat d cif (row d i)).toNat + 1 ≤ d.N := by omega
+              have hz1 : IntV.SFits 32 (idx_tInt (cif (row d i) 0)) := by
+                show IntV.SFits 32 (seqat d cif (row d i))
                 have hN31 : ((d.N : Nat) : Int) < 2 ^ 31 := by
                   exact_mod_cast hd.N_lt hvv
                 simp only [IntV.SFits]
                 omega
-              have hk1 : (r3.item * (IntV.ofNat 2 : I64)).toInt = ((2 * row d i : Nat) : Int) := by
+              have hk1 : (r3.item * (IntV.ofNat 2 : I64)).toInt = ((chunk_indicesIdx d (row d i) 0 : Nat) : Int) := by
                 have h2 : (IntV.ofNat 2 : I64).toInt = ((2 : Nat) : Int) := IntV.I64.toInt_ofNat (by norm_num)
                 have hm := IntV.I64.mul_nat (x := row d i) (y := 2) hv3 h2
                   (by have := row_lt_two_31 hd hi; omega)
-                simpa [Nat.mul_comm] using hm
+                simpa [chunk_indicesIdx] using hm
               have hk2 : (r3.item * (IntV.ofNat 2 : I64)).toInt + (IntV.ofNat 1 : I32).toInt
-                  = ((2 * row d i + 1 : Nat) : Int) := by
+                  = ((chunk_indicesIdx d (row d i) 1 : Nat) : Int) := by
                 rw [hk1, IntV.I32.toInt_ofNat (by norm_num)]
+                simp only [chunk_indicesIdx]
                 push_cast
                 ring
               simp only [Prog.bind_eq]
               -- row of `chunk_indices`: the sequence
-              refine load_conv_i32 (dt := d.idxD) (b := d.ci) (v := d.ciVal) (n := 2 * row d i)
-                (hd.idx_ok hvv) (hciH hvv) (ci_len_le hd hvv (by omega)) ?_ ?_ ?_ ?_
-              · exact addr_ptr_add d.ci hk1
+              refine load_conv_i32 (dt := d.idx_t) (b := d.chunk_indices) (n := chunk_indicesIdx d (row d i) 0)
+                hd.idx_t_dtype (hci hvv (row d i) 0 hrNT (by omega)) ?_ ?_ ?_ ?_
+              · exact addr_ptr_add d.chunk_indices hk1
               · exact R_mem_ci0 hvv i hk1
               · exact hz1
               · intro a1 ha1
-                have hn1 : a1.item.toInt = (((seqAt d (row d i)).toNat : Nat) : Int) := by
-                  rw [ha1, Int.toNat_of_nonneg hseq0]
-                  rfl
+                have hn1 : a1.item.toInt = ((cu_seqlensIdx d (seqat d cif (row d i)).toNat : Nat) : Int) := by
+                  rw [ha1]
+                  show seqat d cif (row d i) = (((seqat d cif (row d i)).toNat : Nat) : Int)
+                  rw [Int.toNat_of_nonneg hseq0]
                 -- the chunk
-                refine load_conv_i64 (dt := d.idxD) (b := d.ci) (v := d.ciVal)
-                  (n := 2 * row d i + 1) (hd.idx_ok hvv) (hciH hvv)
-                  (ci_len_le hd hvv (by omega)) ?_ ?_ ?_
-                · exact addr_ptr_add2 d.ci hk2
+                refine load_conv_i64 (dt := d.idx_t) (b := d.chunk_indices)
+                  (n := chunk_indicesIdx d (row d i) 1) hd.idx_t_dtype
+                  (hci hvv (row d i) 1 hrNT (by omega)) ?_ ?_ ?_
+                · exact addr_ptr_add2 d.chunk_indices hk2
                 · exact R_mem_ci1 hvv i hk2
                 · intro t2 ht2
-                  have hchk : t2.item.toInt = (chkOf d i : Int) := by
-                    rw [ht2, chkOf_true hvv, Int.toNat_of_nonneg hchk0]
+                  have hchk : t2.item.toInt = (chkOf d cif i : Int) := by
+                    rw [ht2, chkOf_true cif hvv, Int.toNat_of_nonneg hchk0]
                     rfl
                   -- the base
-                  refine load_conv_i64 (dt := d.idxD) (b := d.cu) (v := d.cuVal)
-                    (n := (seqAt d (row d i)).toNat) (hd.idx_ok hvv) (hcuH hvv)
-                    (cu_len_le hd hvv (by omega)) ?_ ?_ ?_
-                  · exact addr_ptr_add d.cu hn1
+                  refine load_conv_i64 (dt := d.idx_t) (b := d.cu_seqlens)
+                    (n := cu_seqlensIdx d (seqat d cif (row d i)).toNat) hd.idx_t_dtype
+                    (hcu hvv _ (by omega)) ?_ ?_ ?_
+                  · exact addr_ptr_add d.cu_seqlens hn1
                   · exact R_mem_cu0 hvv i hn1
                   · intro b3 hb3
-                    have hbs : b3.item.toInt = (baseOf d i : Int) := by
-                      rw [hb3, baseOf_true hvv, nOf_true hvv, Int.toNat_of_nonneg
-                        (cuAt_nonneg (hT hvv) (le_of_lt hsN))]
+                    have hbs : b3.item.toInt = (baseOf d cuf cif i : Int) := by
+                      rw [hb3, baseOf_true cuf cif hvv, nOf_true cif hvv, Int.toNat_of_nonneg
+                        (cu_nonneg hA hvv (le_of_lt hsN))]
                       rfl
                     -- the end
-                    refine load_conv_i64 (dt := d.idxD) (b := d.cu) (v := d.cuVal)
-                      (n := (seqAt d (row d i)).toNat + 1) (hd.idx_ok hvv) (hcuH hvv)
-                      (cu_len_le hd hvv (by omega)) ?_ ?_ ?_
-                    · refine addr_ptr_add2 d.cu ?_
+                    refine load_conv_i64 (dt := d.idx_t) (b := d.cu_seqlens)
+                      (n := cu_seqlensIdx d ((seqat d cif (row d i)).toNat + 1)) hd.idx_t_dtype
+                      (hcu hvv _ (by omega)) ?_ ?_ ?_
+                    · refine addr_ptr_add2 d.cu_seqlens ?_
                       rw [hn1, IntV.I32.toInt_ofNat (by norm_num)]
+                      simp only [cu_seqlensIdx]
                       push_cast
                       ring
                     · refine R_mem_cu1 hvv i ?_
                       rw [hn1, IntV.I32.toInt_ofNat (by norm_num)]
+                      simp only [cu_seqlensIdx]
                       push_cast
                       ring
                     · intro e4 he4
-                      have hes : e4.item.toInt = (((cuAt d ((seqAt d (row d i)).toNat + 1)).toNat : Nat) : Int) := by
+                      have hes : e4.item.toInt = (((cu d cuf ((seqat d cif (row d i)).toNat + 1)).toNat : Nat) : Int) := by
                         rw [he4, Int.toNat_of_nonneg
-                          (cuAt_nonneg (hT hvv) (by omega))]
+                          (cu_nonneg hA hvv (by omega))]
                         rfl
-                      have hlen : (e4.item - b3.item).toInt = (lenOf d i : Int) := by
-                        rw [IntV.I64.sub_nat (x := (cuAt d ((seqAt d (row d i)).toNat + 1)).toNat)
-                          (y := (cuAt d ((seqAt d (row d i)).toNat)).toNat) hes
-                          (by rw [hb3, Int.toNat_of_nonneg (cuAt_nonneg (hT hvv) (le_of_lt hsN))]
+                      have hlen : (e4.item - b3.item).toInt = (lenOf d cuf cif i : Int) := by
+                        rw [IntV.I64.sub_nat (x := (cu d cuf ((seqat d cif (row d i)).toNat + 1)).toNat)
+                          (y := (cu d cuf ((seqat d cif (row d i)).toNat)).toNat) hes
+                          (by rw [hb3, Int.toNat_of_nonneg (cu_nonneg hA hvv (le_of_lt hsN))]
                               rfl)
-                          (by have := cuAt_step (hT hvv) hsN
-                              have h2 : (cuAt d ((seqAt d (row d i)).toNat)).toNat
-                                  ≤ (cuAt d ((seqAt d (row d i)).toNat + 1)).toNat :=
+                          (by have := hA.step hvv hsN
+                              have h2 : (cu d cuf ((seqat d cif (row d i)).toNat)).toNat
+                                  ≤ (cu d cuf ((seqat d cif (row d i)).toNat + 1)).toNat :=
                                 Int.toNat_le_toNat (by omega)
                               exact h2)
-                          (by have hq : cuAt d ((seqAt d (row d i)).toNat + 1) ≤ d.T :=
-                                le_trans (cuAt_mono_le (hT hvv) hsN1 le_rfl) (hT hvv).2.2.1
+                          (by have hq : cu d cuf ((seqat d cif (row d i)).toNat + 1) ≤ d.T :=
+                                le_trans (cu_mono_le hA hvv hsN1 le_rfl) (hA.cuN hvv)
                               have h2 := T_lt_two_63 hd
                               omega)]
                         congr 1
-                        rw [lenOf, hi_true hvv, lo_true hvv, nOf_true hvv]
-                      exact tail_safe hd hpre E hT hi (it := t2.item) (bos := b3.item)
+                        rw [lenOf, hi_true cuf hvv, lo_true cuf hvv, nOf_true cif hvv]
+                      exact tail_safe hd hvs hvo hsH E hA hi (it := t2.item) (bos := b3.item)
                         (TT := e4.item - b3.item) (ih := r5.item) hchk hbs hlen hv5
             · -- fixed length: the `T` conversion
               have hvf : d.varlen = false := by cases h : d.varlen <;> simp_all
@@ -341,25 +347,25 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                 exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
               · intro t64 ht64
                 have ht1 : t64.item = IntV.ofInt ((IntV.ofNat d.T : I32).toInt) := ht64 ()
-                have hT64 : t64.item.toInt = (d.T : Int) := by
+                have hA64 : t64.item.toInt = (d.T : Int) := by
                   rw [ht1]
                   refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
                   · have hs := IntV.sfits_toInt (IntV.ofNat d.T : I32)
                     simp only [IntV.SFits] at hs ⊢
                     omega
                   · exact IntV.I32.toInt_ofNat hd.T_lt
-                have hchk : r3.item.toInt = (chkOf d i : Int) := by
-                  rw [chkOf_false hvf]
+                have hchk : r3.item.toInt = (chkOf d cif i : Int) := by
+                  rw [chkOf_false cif hvf]
                   exact hv3
-                have hbs : (r4.item * t64.item).toInt = (baseOf d i : Int) := by
-                  have hm := IntV.I64.mul_nat (x := batchOf d i) (y := d.T) hv4 hT64 (by
+                have hbs : (r4.item * t64.item).toInt = (baseOf d cuf cif i : Int) := by
+                  have hm := IntV.I64.mul_nat (x := batchOf d i) (y := d.T) hv4 hA64 (by
                     have h1 : batchOf d i < d.B := batchOf_lt hd i
                     have h2 : d.T ≤ 2 ^ 22 := hd.T_le
                     have h3 : d.B ≤ 8192 := hd.B_le
                     have h4 : batchOf d i * d.T ≤ d.B * 2 ^ 22 := Nat.mul_le_mul h1.le h2
                     have h5 : d.B * 2 ^ 22 ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul_right _ h3
                     omega)
-                  rw [hm, baseOf_false hvf, nOf_false hvf]
+                  rw [hm, baseOf_false cuf cif hvf, nOf_false cif hvf]
                 -- the two further promotions of `T` (`eos = i_b * T + T`; its value is unused)
                 refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
                 · intro j
@@ -369,7 +375,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                   · intro j
                     exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
                   · intro _ _
-                    exact tail_safe_fixed hd hpre E hT hi (it := r3.item)
+                    exact tail_safe_fixed hd hvs hvo hsH E hA hi (it := r3.item)
                       (bos := r4.item * t64.item) (ih := r5.item) hchk hbs hvf hv5
+
+end Safe
 
 end Claims.ChunkCumsum

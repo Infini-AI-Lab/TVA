@@ -28,41 +28,97 @@ abbrev grid (d : Inst) : Nat := (max d.n 1 + d.block - 1) / d.block
 def cells (d : Inst) : Set (DType × Int) :=
   {c | ∃ b : Nat, b < d.numBuckets ∧ c = (DType.i32, (d.counts.ptr (b : Int)).addr)}
 
-/-- The bytes of the cells are the bytes of the first `NUM_BUCKETS` elements of `counts`. -/
+/-- The bytes of the cells are the bytes of the elements of the tensor `counts`. -/
 theorem cellBytes_cells (d : Inst) :
-    cellBytes (cells d) = d.counts.elems {b : Nat | b < d.numBuckets} := by
+    cellBytes (cells d) = d.counts.elems (countsElems d) := by
   ext x
   constructor
   · rintro ⟨c, ⟨b, hb, rfl⟩, hx⟩
-    exact ⟨b, hb, hx⟩
-  · rintro ⟨b, hb, hx⟩
-    exact ⟨_, ⟨b, hb, rfl⟩, hx⟩
+    exact ⟨b, ⟨b, hb, rfl⟩, hx⟩
+  · rintro ⟨b, ⟨i0, hi0, hb⟩, hx⟩
+    have hb' : b = i0 := hb
+    subst hb'
+    exact ⟨_, ⟨b, hi0, rfl⟩, hx⟩
 
-/-- The bytes the private part of a program may read: the token slots, and the group ids when
-the kernel has groups. -/
+/-- The bytes the private part of a program may read: the elements of the tensor `token_slots`,
+and those of `group_ids` when the kernel has groups. -/
 def Rpriv (d : Inst) : Set Int :=
-  d.tokenSlots.bytes ∪ (if d.hasGroups = true then d.groupIds.bytes else ∅)
+  d.tokenSlots.elems (tokenSlotsElems d) ∪
+    (if d.hasGroups = true then d.groupIds.elems (groupIdsElems d) else ∅)
 
-/-- The shared cells are bytes of `counts`. -/
-theorem cellBytes_cells_le {d : Inst} (hd : d.ok) :
-    cellBytes (cells d) ⊆ d.counts.bytes := by
-  rw [cellBytes_cells]
-  exact d.counts.elems_sub_bytes (fun j hj => Nat.lt_of_lt_of_le hj hd.counts_len)
-
-/-- `counts` shares no byte with the inputs, so the shared cells are disjoint from what a program
-reads privately. -/
+/-- The shared cells are not read privately: `counts` shares no byte with the inputs. -/
 theorem disjoint_cellBytes_Rpriv {d : Inst} (hd : d.ok) :
     Disjoint (cellBytes (cells d)) (Rpriv d) := by
+  rw [cellBytes_cells]
   refine Set.disjoint_left.mpr ?_
   intro x hx1 hx2
-  have h1 : x ∈ d.counts.bytes := cellBytes_cells_le hd hx1
   rcases hx2 with h2 | h2
-  · exact Set.disjoint_left.mp hd.counts_ts h1 h2
+  · exact Set.disjoint_left.mp hd.counts_tokenSlots_disj hx1 h2
   · by_cases hg : d.hasGroups = true
     · rw [ite_eq_left hg] at h2
-      exact Set.disjoint_left.mp (hd.counts_gi hg) h1 h2
+      exact Set.disjoint_left.mp (hd.counts_groupIds_disj hg) hx1 h2
     · rw [ite_eq_right hg] at h2
       exact h2
+
+/-! ## The values the buffers hold
+
+The generated `Pre` says only that the storages are valid; the values are what the initial memory
+reads there (`pk`, the value an element holds, `default` if its bytes were absent, which `Valid`
+excludes). -/
+
+/-- The value an `int32` element holds in `m`. -/
+def pk (m : Mem) (b : Buf .i32) (j : Nat) : I32 := (m.read .i32 (b.ptr (j : Int)).addr).getD default
+
+theorem read_pk {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
+    m.read .i32 (b.ptr (i : Int)).addr = some (pk m b i) := by
+  obtain ⟨v, hv'⟩ := b.read_some hv hi
+  simp only [pk, hv', Option.getD_some]
+
+/-- The initial values of `token_slots`. -/
+def tsV (d : Inst) (init : Mem) : Nat → I32 := pk init d.tokenSlots
+/-- The initial values of `group_ids`. -/
+def giV (d : Inst) (init : Mem) : Nat → I32 := pk init d.groupIds
+/-- The initial values of `counts`. -/
+def cntV (d : Inst) (init : Mem) : Nat → I32 := pk init d.counts
+
+/-- The bucket of pair `p` (the spec's `bucket`) at the initial values. -/
+abbrev bk (d : Inst) (init : Mem) (p : Nat) : Nat := bucket d (tsV d init) (giV d init) p
+
+/-- The number of pairs `p < n` in bucket `b`. -/
+def pairCount (d : Inst) (init : Mem) (b : Nat) : Nat :=
+  ((Finset.range d.n).filter (fun p => bk d init p = b)).card
+
+/-- A tensor of the identity view that fits has at most `len` elements. -/
+theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
+    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
+  rcases Nat.eq_zero_or_pos n with h0 | h0
+  · omega
+  · have := h (n - 1) (by omega)
+    rw [hid] at this
+    omega
+
+theorem Inst.ok.tokenSlots_len {d : Inst} (hd : d.ok) :
+    (d.n + d.width - 1) / d.width ≤ d.tokenSlots.len :=
+  len_of_fits (tokenSlotsIdx d) (fun _ => rfl) hd.tokenSlots_fits
+
+theorem Inst.ok.groupIds_len {d : Inst} (hd : d.ok) (hg : d.hasGroups = true) :
+    d.n ≤ d.groupIds.len :=
+  len_of_fits (groupIdsIdx d) (fun _ => rfl) (hd.groupIds_fits hg)
+
+theorem Inst.ok.counts_len {d : Inst} (hd : d.ok) : d.numBuckets ≤ d.counts.len :=
+  len_of_fits (countsIdx d) (fun _ => rfl) hd.counts_fits
+
+/-- Every shape of the launch is Triton's: in particular `[BLOCK]`. -/
+theorem blocks_block {d : Inst} (hd : d.ok) : Shape.TritonOk [d.block] :=
+  hd.blocks _ (by unfold blockShapes; split <;> simp)
+
+theorem Inst.ok.block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.block = 2 ^ e := by
+  have := (blocks_block hd).1 d.block (by simp)
+  exact this
+
+theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.block ≤ 2 ^ 20 := by
+  have := (blocks_block hd).2
+  simpa using this
 
 /-- The increment an atomic step makes to the `int32` cell at `a`: `new - old` when the step is
 on that cell, `0` otherwise. -/
@@ -80,20 +136,20 @@ theorem stepInc_ne {a a' : Int} (o n : I32) (ha : a' ≠ a) : stepInc a ⟨DType
   simp [stepInc, ha]
 
 /-- The number of program `p`'s lanes that are enabled and in bucket `b`. -/
-def progCount (d : Inst) (p b : Nat) : Nat :=
+def progCount (d : Inst) (init : Mem) (p b : Nat) : Nat :=
   ((Finset.range d.block).filter
-    (fun l => p * d.block + l < d.n ∧ bucketOf d (p * d.block + l) = b)).card
+    (fun l => p * d.block + l < d.n ∧ bk d init (p * d.block + l) = b)).card
 
 /-- What program `p` leaves in the shared cells: every step it logs is on a cell, and the log adds
 its own pairs to each bucket. -/
-def Qset (d : Inst) (p : Nat) (log : List AtomicStep) (_m : Mem) : Prop :=
+def Qset (d : Inst) (init : Mem) (p : Nat) (log : List AtomicStep) (_m : Mem) : Prop :=
   (∀ s ∈ log, (s.d, s.a) ∈ cells d) ∧
     ∀ b : Nat, b < d.numBuckets →
-      (log.map (stepInc (d.counts.ptr (b : Int)).addr)).sum = IntV.ofNat (progCount d p b)
+      (log.map (stepInc (d.counts.ptr (b : Int)).addr)).sum = IntV.ofNat (progCount d init p b)
 
 /-- `Qset` does not depend on the order of the log. -/
-theorem Qset_perm (d : Inst) (p : Nat) :
-    PermInv (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d p log m) := by
+theorem Qset_perm (d : Inst) (init : Mem) (p : Nat) :
+    PermInv (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Qset d init p log m) := by
   intro _ l l' m hpl h
   obtain ⟨h1, h2⟩ := h
   refine ⟨fun s hs => h1 s (hpl.mem_iff.mpr hs), fun b hb => ?_⟩
@@ -108,7 +164,7 @@ theorem block_pos {d : Inst} (hd : d.ok) : 0 < d.block := by
 
 /-- `max n 1` fits `int32`. -/
 theorem n_max_lt {d : Inst} (hd : d.ok) : max d.n 1 < 2 ^ 31 := by
-  have := hd.n_lt; omega
+  have := hd.n_int32; omega
 
 /-- The launch has `grid d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
@@ -131,28 +187,8 @@ theorem grid_lt {d : Inst} (hd : d.ok) : grid d < 2 ^ 31 := by
   omega
 
 /-- The launch is valid. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 (n := grid d)
-    (blocks := if d.bins = 0 then [[d.block]] else [[d.block], [d.bins]]) (grid_lt hd) ?_
-  by_cases hbin : d.bins = 0
-  · simp only [hbin, ite_true]
-    intro s hs
-    simp only [List.mem_singleton] at hs
-    subst hs
-    exact ⟨fun k hk => by
-      simp only [List.mem_singleton] at hk; subst hk; exact hd.block_pow2,
-      by simpa using hd.block_le⟩
-  · simp only [hbin, ite_false]
-    intro s hs
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl
-    · exact ⟨fun k hk => by
-        simp only [List.mem_singleton] at hk; subst hk; exact hd.block_pow2,
-        by simpa using hd.block_le⟩
-    · obtain ⟨⟨e, he⟩, hble, -⟩ := hd.bins_ok.resolve_left hbin
-      exact ⟨fun k hk => by
-        simp only [List.mem_singleton] at hk; subst hk; exact ⟨e, he⟩,
-        by simpa using hble⟩
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 (n := grid d) hd.grid_x hd.blocks
 
 /-- Every program of the grid has `int32` offsets that do not wrap. -/
 theorem fits {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) : Fits p d.block := by
@@ -295,12 +331,21 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let bucket_ids ← route_bucket_ids (d.groupIds.ptr 0) (d.tokenSlots.ptr 0) pair_ids
           pair_mask d.gps d.maxLoras d.width d.hasGroups
         add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins) := by
-  show (do
+  have key : (model d).body c =
+      (do
         let pair_ids := tl.program_id c 0 * (IntV.ofNat d.block : I32) + tl.arange 0 d.block
         let pair_mask := pair_ids.ltS (IntV.ofNat d.n)
         route_bucket_ids_k (d.groupIds.ptr 0) (d.tokenSlots.ptr 0) pair_ids pair_mask
           d.gps d.maxLoras d.width d.hasGroups
-          (fun bucket_ids => add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins)) = _
+          (fun bucket_ids => add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins)) := by
+    cases hg : d.hasGroups
+    · simp only [model, Translated.Claims.RouteHistogram._route_histogram_kernel, hg,
+        Bool.false_eq_true, ↓reduceIte]
+      rfl
+    · simp only [model, Translated.Claims.RouteHistogram._route_histogram_kernel, hg,
+        ↓reduceIte]
+      rfl
+  rw [key]
   simp only [route_bucket_ids_k_eq]
   rfl
 

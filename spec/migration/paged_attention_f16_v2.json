@@ -1,0 +1,3 @@
+{"claim":"paged_attention_f16_v2","differences":[
+{"what":"same differences as paged_attention_f16; the mutation is `omit grid_y` (old: heads_lt, num_heads < 2^16, removed)","effect":"same meaning, different form"}],
+"notes":"refute: one sequence, 2^16 heads (1 kv head, HEAD_DIM 128, PAGE_SIZE 16, QUERIES_PER_KV 2^16), memory of zeros; covered (every generated condition except grid_y), but the grid's y = 2^16 is not a valid launch. Counterexample instance written out (`bad`) with the proof scripts the generator uses for instances."}

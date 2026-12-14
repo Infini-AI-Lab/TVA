@@ -1,3 +1,4 @@
+import Proof.Facts
 import Proof.Defs
 import Proof.Lanes
 import Proof.Leaf16
@@ -33,10 +34,10 @@ theorem p_bound {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) :
 /-- The `Safe` walk when the output is `bf16`: the tile of `x` is loaded and converted to `f32`,
 squared, summed, `eps` added, `sqrt`, reciprocal, multiplied back and rounded to `bf16`. -/
 theorem walk16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf .bf16}
-    (hy : d.y = .inl yb) {p : Nat} (hp : p * d.BT + d.BT ≤ 2 ^ 51)
+    (hyt : d.y_t = .bf16) (hy : yb = ybf d) {p : Nat} (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     {o_t : Tensor [d.BT] I64} {T64 : I64}
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
     {P : Platform} {R W : Set Int} {Q : Unit → Mem → Prop}
     (hR : d.x.elems (tileIdx d p) ⊆ R)
     (hW1 : yb.elems (tileIdx d p) ⊆ W)
@@ -60,7 +61,8 @@ theorem walk16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf
   have hD31 : d.D < 2 ^ 31 := by have := hd.d_le; omega
   have hBD31 : d.BD < 2 ^ 31 := by have := bd_le20 hd; omega
   have hrow := hrow_of_hot hp hot
-  have hvY : yb.Valid init := by simpa only [yValid, hy] using hpre.2.1
+  have hvY : yb.Valid init := by
+    rw [hy]; exact (buf_valid_of d.y hyt init).1 hpre.2.1
   refine safe_load_buf (b := d.x) (g := gx d p) (en := enx d p)
     (addrs_x hD31 hd.d_le hBD31 hrow hot hT64)
     (fun i hi => gx_lt_xLen hd hi) hpre.1 ?_ ?_
@@ -93,7 +95,7 @@ theorem walk16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf
   intro b_y16 hcvt16
   refine safe_store_buf (b := yb) (g := gx d p) (en := enx d p)
     (addrs_y16 hD31 hd.d_le hBD31 hrow hot hT64)
-    (fun i hi => by simpa only [yLen, hy] using gx_lt_yLen hd hi)
+    (fun i hi => by rw [hy]; exact gx_lt_yLen hd hi)
     (fun i j hi hj h => gx_inj hd hi hj h) hvY ?_ ?_
   · rw [img_x hd]
     exact hW1
@@ -121,15 +123,15 @@ theorem walk16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf
     rw [Mem.read_congr (m₁ := m2) (m₂ := m1) (d := .bf16)
       (a := (yb.ptr (gx d p j)).addr) (fun x hx => hfr2 x (hnot x hx))]
     exact hyread j hj
-  exact safe_ret (hQ m2 (qn16 hd hpre hy p m2 P hsqrt_acc hdiv_full b_x16 b_x b_xx s1 s2 sq b_rstd
+  exact safe_ret (hQ m2 (qn16 hd hpre hyt hy p m2 P hsqrt_acc hdiv_full b_x16 b_x b_xx s1 s2 sq b_rstd
     b_y b_y16 hx16 hz hcvt hmul (fun r => (htree r).imp fun t h => ⟨h.1, h.2.2⟩) haddc hsqrt hdiv hmul2 hcvt16 hyread2 hrread))
 
 /-- The `Safe` walk when the output is `f32`: same as `walk16`, without the final conversion. -/
 theorem walk32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .f32}
-    (hy : d.y = .inr yc) {p : Nat} (hp : p * d.BT + d.BT ≤ 2 ^ 51)
+    (hyt : d.y_t = .f32) (hy : yc = ycf d) {p : Nat} (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     {o_t : Tensor [d.BT] I64} {T64 : I64}
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int))
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
     {P : Platform} {R W : Set Int} {Q : Unit → Mem → Prop}
     (hR : d.x.elems (tileIdx d p) ⊆ R)
     (hW1 : yc.elems (tileIdx d p) ⊆ W)
@@ -152,7 +154,8 @@ theorem walk32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf
   have hD31 : d.D < 2 ^ 31 := by have := hd.d_le; omega
   have hBD31 : d.BD < 2 ^ 31 := by have := bd_le20 hd; omega
   have hrow := hrow_of_hot hp hot
-  have hvY : yc.Valid init := by simpa only [yValid, hy] using hpre.2.1
+  have hvY : yc.Valid init := by
+    rw [hy]; exact (buf_valid_of d.y hyt init).1 hpre.2.1
   refine safe_load_buf (b := d.x) (g := gx d p) (en := enx d p)
     (addrs_x hD31 hd.d_le hBD31 hrow hot hT64)
     (fun i hi => gx_lt_xLen hd hi) hpre.1 ?_ ?_
@@ -182,7 +185,7 @@ theorem walk32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf
   intro b_y hmul2
   refine safe_store_buf (b := yc) (g := gx d p) (en := enx d p)
     (addrs_y32 hD31 hd.d_le hBD31 hrow hot hT64)
-    (fun i hi => by simpa only [yLen, hy] using gx_lt_yLen hd hi)
+    (fun i hi => by rw [hy]; exact gx_lt_yLen hd hi)
     (fun i j hi hj h => gx_inj hd hi hj h) hvY ?_ ?_
   · rw [img_x hd]
     exact hW1
@@ -210,8 +213,38 @@ theorem walk32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf
     rw [Mem.read_congr (m₁ := m2) (m₂ := m1) (d := .f32)
       (a := (yc.ptr (gx d p j)).addr) (fun x hx => hfr2 x (hnot x hx))]
     exact hyread j hj
-  exact safe_ret (hQ m2 (qn32 hd hpre hy p m2 P hsqrt_acc hdiv_full b_x16 b_x b_xx s1 s2 sq b_rstd
+  exact safe_ret (hQ m2 (qn32 hd hpre hyt hy p m2 P hsqrt_acc hdiv_full b_x16 b_x b_xx s1 s2 sq b_rstd
     b_y hx16 hz hcvt hmul (fun r => (htree r).imp fun t h => ⟨h.1, h.2.2⟩) haddc hsqrt hdiv hmul2 hyread2 hrread))
+
+
+/-- `y`'s elements as the buffer of its dtype. -/
+theorem y_elems_eq {d : Inst} {t0 : DType} (hyt : d.y_t = t0) (S : Set Nat) :
+    d.y.elems S = (⟨d.y.base, d.y.len⟩ : Buf t0).elems S := buf_elems_of d.y hyt S
+
+/-- The model at a `y` of dtype `t0`. -/
+theorem model_of {d : Inst} {t0 : DType} (hyt : d.y_t = t0) :
+    model d = Translated.Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := t0) (d.x.ptr 0)
+      ((⟨d.y.base, d.y.len⟩ : Buf t0).ptr 0) (d.rstd.ptr 0) (FloatV.hostF32 d.eps)
+      (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else Sum.inr (IntV.ofInt d.T))
+      d.D d.BD d.NB d.BT := by
+  obtain ⟨T, D, BD, NB, BT, eps, y_t, x, y, rstd⟩ := d
+  simp only at hyt
+  subst hyt
+  rfl
+
+/-- The model at a `bfloat16` `y`. -/
+theorem model_bf16 {d : Inst} (hyt : d.y_t = .bf16) :
+    model d = Translated.Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := .bf16) (d.x.ptr 0)
+      ((ybf d).ptr 0) (d.rstd.ptr 0) (FloatV.hostF32 d.eps)
+      (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else Sum.inr (IntV.ofInt d.T))
+      d.D d.BD d.NB d.BT := model_of hyt
+
+/-- The model at a `float32` `y`. -/
+theorem model_f32 {d : Inst} (hyt : d.y_t = .f32) :
+    model d = Translated.Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := .f32) (d.x.ptr 0)
+      ((ycf d).ptr 0) (d.rstd.ptr 0) (FloatV.hostF32 d.eps)
+      (if -(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31 then Sum.inl (IntV.ofInt d.T) else Sum.inr (IntV.ofInt d.T))
+      d.D d.BD d.NB d.BT := model_of hyt
 
 /-- `safe_program`: peel the index arithmetic of the kernel (`program_id`, `arange`, the `T64`
 conversion) and hand the remaining tile computation to `walk16`/`walk32`. -/
@@ -227,42 +260,43 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
     have hg : grid d < 2 ^ 31 := hd.grid_lt
     omega
   have hBT31 : d.BT < 2 ^ 31 := by have := bt_le hd; omega
-  cases hy : d.y with
-  | inl yb =>
-    unfold model Translated.Claims.L2NormFwd.l2norm_fwd_kernel
-    try dsimp only
-    by_cases hT : d.T < 2 ^ 31
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hT)]
-      simp only [yPtr, hy]
-      have hxi : tileIdx d i.val ⊆ rowSet d := tileIdx_subset_rowSet hd
-      have hri : tileRow d i.val ⊆ rSet d := tileRow_subset_rSet
-      have hdisjY : Disjoint (yb.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) := by
-        have h := hd.r_y.symm.mono (yElems_mono hxi) (Buf.elems_mono _ hri)
-        simpa only [yElems, hy] using h
-      have hW1 : yb.elems (tileIdx d i.val) ⊆ W d init i := by
-        simp only [W, yElems, hy]
-        exact Set.subset_union_left
-      have hW2 : d.rstd.elems (tileRow d i.val) ⊆ W d init i \ yb.elems (tileIdx d i.val) := by
-        intro x hx
-        refine ⟨?_, ?_⟩
-        · simp only [W, yElems, hy]
-          exact Set.mem_union_right _ hx
-        · intro hxy
-          exact Set.disjoint_left.mp hdisjY hxy hx
+  have hTc := Tn_cast hd
+  have hTo32 : (IntV.ofInt d.T : I32) = IntV.ofNat (Tn d) := by rw [← hTc, IntV.ofInt_natCast]
+  have hTo64 : (IntV.ofInt d.T : I64) = IntV.ofNat (Tn d) := by rw [← hTc, IntV.ofInt_natCast]
+  have hxi : tileIdx d i.val ⊆ xElems d := tileIdx_subset_xElems
+  have hri : tileRow d i.val ⊆ rstdElems d := tileRow_subset_rstdElems
+  have hdisjY0 : Disjoint (d.y.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) :=
+    hd.y_rstd_disj.mono (Buf.elems_mono _ tileIdx_subset_yElems) (Buf.elems_mono _ hri)
+  rcases hd.y_t_dtype with hyt | hyt
+  · rw [model_bf16 hyt]
+    generalize hyb : ybf d = yb
+    have hye : ∀ S, d.y.elems S = yb.elems S := fun S => by
+      rw [← hyb]; exact buf_elems_of d.y hyt S
+    have hdisjY : Disjoint (yb.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) := by
+      rw [← hye]; exact hdisjY0
+    have hW1 : yb.elems (tileIdx d i.val) ⊆ W d init i := by
+      rw [← hye]; exact Set.subset_union_left
+    have hW2 : d.rstd.elems (tileRow d i.val) ⊆ W d init i \ yb.elems (tileIdx d i.val) := by
+      intro x hx
+      exact ⟨Set.mem_union_right _ hx, fun hxy => Set.disjoint_left.mp hdisjY hxy hx⟩
+    by_cases hT : Tn d < 2 ^ 31
+    · rw [if_pos ⟨by have := hd.rows; omega, by omega⟩, hTo32]
+      unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
+      dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
         (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
       intro r hr
       refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
         (hex := fun _ => ⟨_, rfl⟩) ?_
       intro o_a hoa
-      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat d.T))
+      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat (Tn d)))
         (hex := fun _ => ⟨_, rfl⟩) ?_
       intro r1 hr1
       simp only [Prog.pure_eq]
       have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
         simp only [tl.program_id, launch_pid]
         exact IntV.I32.toInt_ofNat hi_lt
-      have hT32 : IntV.toInt (IntV.ofNat d.T : I32) = (d.T : Int) := IntV.I32.toInt_ofNat hT
+      have hT32 : IntV.toInt (IntV.ofNat (Tn d) : I32) = ((Tn d : Nat) : Int) := IntV.I32.toInt_ofNat hT
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
         have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
         rw [h1, hi32]
@@ -274,31 +308,17 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
           arange_toInt d.BT hBT31 j.1
         rw [h1, h2]
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-      have hT64 : IntV.toInt r1.item = (d.T : Int) := by
-        have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ())) :=
+      have hT64 : IntV.toInt r1.item = ((Tn d : Nat) : Int) := by
+        have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat (Tn d))).get ())) :=
           hr1 ()
-        have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ()) = (d.T : Int) := hT32
+        have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat (Tn d))).get ()) = ((Tn d : Nat) : Int) := hT32
         rw [h1, h2]
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-      exact walk16 hd hpre hy hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
+      exact walk16 hd hpre hyt hyb.symm hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hT)]
-      simp only [yPtr, hy]
-      have hxi : tileIdx d i.val ⊆ rowSet d := tileIdx_subset_rowSet hd
-      have hri : tileRow d i.val ⊆ rSet d := tileRow_subset_rSet
-      have hdisjY : Disjoint (yb.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) := by
-        have h := hd.r_y.symm.mono (yElems_mono hxi) (Buf.elems_mono _ hri)
-        simpa only [yElems, hy] using h
-      have hW1 : yb.elems (tileIdx d i.val) ⊆ W d init i := by
-        simp only [W, yElems, hy]
-        exact Set.subset_union_left
-      have hW2 : d.rstd.elems (tileRow d i.val) ⊆ W d init i \ yb.elems (tileIdx d i.val) := by
-        intro x hx
-        refine ⟨?_, ?_⟩
-        · simp only [W, yElems, hy]
-          exact Set.mem_union_right _ hx
-        · intro hxy
-          exact Set.disjoint_left.mp hdisjY hxy hx
+    · rw [if_neg (fun h => hT (by omega)), hTo64]
+      unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
+      dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
         (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
       intro r hr
@@ -320,47 +340,41 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
           arange_toInt d.BT hBT31 j.1
         rw [h1, h2]
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-      have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) := by
+      have hT64 : IntV.toInt (IntV.ofNat (Tn d) : I64) = ((Tn d : Nat) : Int) := by
         refine IntV.toInt_ofNat ?_
         have := t_lt hd
         omega
-      exact walk16 hd hpre hy hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
+      exact walk16 hd hpre hyt hyb.symm hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
-  | inr yc =>
-    unfold model Translated.Claims.L2NormFwd.l2norm_fwd_kernel
-    try dsimp only
-    by_cases hT : d.T < 2 ^ 31
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hT)]
-      simp only [yPtr, hy]
-      have hxi : tileIdx d i.val ⊆ rowSet d := tileIdx_subset_rowSet hd
-      have hri : tileRow d i.val ⊆ rSet d := tileRow_subset_rSet
-      have hdisjY : Disjoint (yc.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) := by
-        have h := hd.r_y.symm.mono (yElems_mono hxi) (Buf.elems_mono _ hri)
-        simpa only [yElems, hy] using h
-      have hW1 : yc.elems (tileIdx d i.val) ⊆ W d init i := by
-        simp only [W, yElems, hy]
-        exact Set.subset_union_left
-      have hW2 : d.rstd.elems (tileRow d i.val) ⊆ W d init i \ yc.elems (tileIdx d i.val) := by
-        intro x hx
-        refine ⟨?_, ?_⟩
-        · simp only [W, yElems, hy]
-          exact Set.mem_union_right _ hx
-        · intro hxy
-          exact Set.disjoint_left.mp hdisjY hxy hx
+  · rw [model_f32 hyt]
+    generalize hyb : ycf d = yc
+    have hye : ∀ S, d.y.elems S = yc.elems S := fun S => by
+      rw [← hyb]; exact buf_elems_of d.y hyt S
+    have hdisjY : Disjoint (yc.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) := by
+      rw [← hye]; exact hdisjY0
+    have hW1 : yc.elems (tileIdx d i.val) ⊆ W d init i := by
+      rw [← hye]; exact Set.subset_union_left
+    have hW2 : d.rstd.elems (tileRow d i.val) ⊆ W d init i \ yc.elems (tileIdx d i.val) := by
+      intro x hx
+      exact ⟨Set.mem_union_right _ hx, fun hxy => Set.disjoint_left.mp hdisjY hxy hx⟩
+    by_cases hT : Tn d < 2 ^ 31
+    · rw [if_pos ⟨by have := hd.rows; omega, by omega⟩, hTo32]
+      unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
+      dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
         (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
       intro r hr
       refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
         (hex := fun _ => ⟨_, rfl⟩) ?_
       intro o_a hoa
-      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat d.T))
+      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat (Tn d)))
         (hex := fun _ => ⟨_, rfl⟩) ?_
       intro r1 hr1
       simp only [Prog.pure_eq]
       have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
         simp only [tl.program_id, launch_pid]
         exact IntV.I32.toInt_ofNat hi_lt
-      have hT32 : IntV.toInt (IntV.ofNat d.T : I32) = (d.T : Int) := IntV.I32.toInt_ofNat hT
+      have hT32 : IntV.toInt (IntV.ofNat (Tn d) : I32) = ((Tn d : Nat) : Int) := IntV.I32.toInt_ofNat hT
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
         have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
         rw [h1, hi32]
@@ -372,31 +386,17 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
           arange_toInt d.BT hBT31 j.1
         rw [h1, h2]
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-      have hT64 : IntV.toInt r1.item = (d.T : Int) := by
-        have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ())) :=
+      have hT64 : IntV.toInt r1.item = ((Tn d : Nat) : Int) := by
+        have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat (Tn d))).get ())) :=
           hr1 ()
-        have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ()) = (d.T : Int) := hT32
+        have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat (Tn d))).get ()) = ((Tn d : Nat) : Int) := hT32
         rw [h1, h2]
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-      exact walk32 hd hpre hy hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
+      exact walk32 hd hpre hyt hyb.symm hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hT)]
-      simp only [yPtr, hy]
-      have hxi : tileIdx d i.val ⊆ rowSet d := tileIdx_subset_rowSet hd
-      have hri : tileRow d i.val ⊆ rSet d := tileRow_subset_rSet
-      have hdisjY : Disjoint (yc.elems (tileIdx d i.val)) (d.rstd.elems (tileRow d i.val)) := by
-        have h := hd.r_y.symm.mono (yElems_mono hxi) (Buf.elems_mono _ hri)
-        simpa only [yElems, hy] using h
-      have hW1 : yc.elems (tileIdx d i.val) ⊆ W d init i := by
-        simp only [W, yElems, hy]
-        exact Set.subset_union_left
-      have hW2 : d.rstd.elems (tileRow d i.val) ⊆ W d init i \ yc.elems (tileIdx d i.val) := by
-        intro x hx
-        refine ⟨?_, ?_⟩
-        · simp only [W, yElems, hy]
-          exact Set.mem_union_right _ hx
-        · intro hxy
-          exact Set.disjoint_left.mp hdisjY hxy hx
+    · rw [if_neg (fun h => hT (by omega)), hTo64]
+      unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
+      dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
         (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
       intro r hr
@@ -418,11 +418,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
           arange_toInt d.BT hBT31 j.1
         rw [h1, h2]
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-      have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) := by
+      have hT64 : IntV.toInt (IntV.ofNat (Tn d) : I64) = ((Tn d : Nat) : Int) := by
         refine IntV.toInt_ofNat ?_
         have := t_lt hd
         omega
-      exact walk32 hd hpre hy hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
+      exact walk32 hd hpre hyt hyb.symm hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
 
 end Claims.L2NormFwd

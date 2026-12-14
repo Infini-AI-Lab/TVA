@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Facts
 
 /-!
 # `l2norm_bwd_bf16`: the geometry of one program
@@ -20,36 +21,34 @@ open TVA
 
 /-- The rows program `p` handles: `p·BT ≤ t < p·BT + BT`, and `t < T`. -/
 def tileRow (d : Inst) (p : Nat) : Set Nat :=
-  {t | t < d.T ∧ p * d.BT ≤ t ∧ t < p * d.BT + d.BT}
+  {t | t < Tn d ∧ p * d.BT ≤ t ∧ t < p * d.BT + d.BT}
 
 /-- The elements `t·D + j` of the tile of program `p` (`t` in its row block, `j < D`). -/
 def tileIdx (d : Inst) (p : Nat) : Set Nat :=
   {k | ∃ t ∈ tileRow d p, ∃ j, j < d.D ∧ k = t * d.D + j}
 
-/-- The rows of a block are below `T·D` as element indices (each row has at least one element). -/
-theorem tileRow_subset_rowSet {d : Inst} (hd : d.ok) {p : Nat} : tileRow d p ⊆ rowSet d := by
-  rintro t ⟨hT, -, -⟩
-  show t < d.T * d.D
-  have h1 : t + 1 ≤ d.T := hT
-  have h2 : t < t + 1 := by omega
-  calc t < t + 1 := h2
-    _ ≤ d.T := h1
-    _ = d.T * 1 := (Nat.mul_one _).symm
-    _ ≤ d.T * d.D := Nat.mul_le_mul_left _ hd.d_pos
-
-/-- The elements of a program's tile lie among the first `T·D` elements. -/
-theorem tileIdx_subset_rowSet {d : Inst} (_hd : d.ok) {p : Nat} : tileIdx d p ⊆ rowSet d := by
+/-- The elements of a program's tile are elements of the tensor `y`. -/
+theorem tileIdx_subset_yElems {d : Inst} {p : Nat} : tileIdx d p ⊆ yElems d := by
   rintro k ⟨t, ht, j, hj, rfl⟩
-  have hT := ht.1
-  show t * d.D + j < d.T * d.D
-  have h1 : t + 1 ≤ d.T := hT
-  have h2 : t * d.D + j < (t + 1) * d.D := by
-    rw [Nat.succ_mul]; omega
-  exact lt_of_lt_of_le h2 (Nat.mul_le_mul_right _ h1)
+  exact ⟨t, j, ht.1, hj, rfl⟩
+
+/-- The elements of a program's tile are elements of the tensor `dy`. -/
+theorem tileIdx_subset_dyElems {d : Inst} {p : Nat} : tileIdx d p ⊆ dyElems d := by
+  rintro k ⟨t, ht, j, hj, rfl⟩
+  exact ⟨t, j, ht.1, hj, rfl⟩
+
+/-- The elements of a program's tile are elements of the tensor `dx`. -/
+theorem tileIdx_subset_dxElems {d : Inst} {p : Nat} : tileIdx d p ⊆ dxElems d := by
+  rintro k ⟨t, ht, j, hj, rfl⟩
+  exact ⟨t, j, ht.1, hj, rfl⟩
+
+/-- The rows of a block are rows of `rstd`. -/
+theorem tileRow_subset_rstdElems {d : Inst} {p : Nat} : tileRow d p ⊆ rstdElems d :=
+  fun t h => ⟨t, h.1, rfl⟩
 
 /-- A row of the block of program `p` is `t = p·BT + i` with `i < BT`. -/
 theorem mem_tileRow_iff {d : Inst} {p t : Nat} :
-    t ∈ tileRow d p ↔ t < d.T ∧ ∃ i, i < d.BT ∧ t = p * d.BT + i := by
+    t ∈ tileRow d p ↔ t < Tn d ∧ ∃ i, i < d.BT ∧ t = p * d.BT + i := by
   constructor
   · rintro ⟨ht, hlo, hhi⟩
     exact ⟨ht, t - p * d.BT, by omega, (Nat.add_sub_cancel' hlo).symm⟩
@@ -65,13 +64,13 @@ def gx (d : Inst) (p : Nat) (i : Idx [d.BT, d.BD]) : Nat :=
 /-- Whether lane `(i, j)` of a `[BT, BD]` tile is enabled: its row is in `[0, T)` and its column
 in `[0, D)`. -/
 def enx (d : Inst) (p : Nat) (i : Idx [d.BT, d.BD]) : Bool :=
-  decide (p * d.BT + i.1.val < d.T) && decide (i.2.1.val < d.D)
+  decide (p * d.BT + i.1.val < Tn d) && decide (i.2.1.val < d.D)
 
 /-- The row of lane `i` of a `[BT]` tile. -/
 def gT (d : Inst) (p : Nat) (i : Idx [d.BT]) : Nat := p * d.BT + i.1.val
 
 /-- Whether row `i` of a `[BT]` tile is enabled: it is in `[0, T)`. -/
-def enT (d : Inst) (p : Nat) (i : Idx [d.BT]) : Bool := decide (p * d.BT + i.1.val < d.T)
+def enT (d : Inst) (p : Nat) (i : Idx [d.BT]) : Bool := decide (p * d.BT + i.1.val < Tn d)
 
 /-- The enabled lanes of the `[BT, BD]` tile address exactly the tile's elements. -/
 theorem img_x {d : Inst} (hd : d.ok) (p : Nat) : Buf.img (gx d p) (enx d p) = tileIdx d p := by
@@ -85,7 +84,7 @@ theorem img_x {d : Inst} (hd : d.ok) (p : Nat) : Buf.img (gx d p) (enx d p) = ti
   · rintro ⟨t, ⟨ht, hlo, hhi⟩, j, hj, hk⟩
     refine ⟨(⟨t - p * d.BT, by omega⟩, ⟨j, lt_of_lt_of_le hj hd.d_bd⟩, ()), ?_, ?_⟩
     · simp only [enx, Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨by show p * d.BT + (t - p * d.BT) < d.T; omega, hj⟩
+      exact ⟨by show p * d.BT + (t - p * d.BT) < Tn d; omega, hj⟩
     · show (p * d.BT + (t - p * d.BT)) * d.D + j = k
       rw [hk, show p * d.BT + (t - p * d.BT) = t by omega]
 
@@ -101,7 +100,7 @@ theorem img_T (d : Inst) (p : Nat) : Buf.img (gT d p) (enT d p) = tileRow d p :=
   · rintro ⟨ht, hlo, hhi⟩
     refine ⟨(⟨t - p * d.BT, by omega⟩, ()), ?_, ?_⟩
     · simp only [enT, decide_eq_true_eq]
-      show p * d.BT + (t - p * d.BT) < d.T
+      show p * d.BT + (t - p * d.BT) < Tn d
       omega
     · show p * d.BT + (t - p * d.BT) = t
       omega
@@ -256,7 +255,7 @@ theorem get_row_ptr {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64}
 
 /-- The `[BT, BD]` mask, lane by lane. -/
 theorem get_tile_mask {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
-    (hD : d.D < 2 ^ 31) (hBD : d.BD < 2 ^ 31) (hT64 : IntV.toInt T64 = (d.T : Int))
+    (hD : d.D < 2 ^ 31) (hBD : d.BD < 2 ^ 31) (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
     (i : Idx [d.BT, d.BD]) :
     (mX d o_t T64).get i = enx d p i := by
@@ -269,7 +268,7 @@ theorem get_tile_mask {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
   have hDval : IntV.toInt (IntV.ofNat d.D : I32) = (d.D : Int) := IntV.I32.toInt_ofNat hD
   simp only [mX, enx, Tensor.and, Tensor.get_map2, h1, h2, IntV.lt_eq]
   have hp : decide (IntV.toInt (o_t.get (i.1, ())) < IntV.toInt T64)
-      = decide (p * d.BT + i.1.val < d.T) := by
+      = decide (p * d.BT + i.1.val < Tn d) := by
     rw [decide_eq_decide, hoti, hT64]
     norm_cast
   have hq : decide (IntV.toInt ((tl.arange 0 d.BD).get1 i.2.1)
@@ -280,7 +279,7 @@ theorem get_tile_mask {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
 
 /-- The `[BT]` mask, lane by lane. -/
 theorem get_row_mask {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
-    (hT64 : IntV.toInt T64 = (d.T : Int))
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int))
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
     (i : Idx [d.BT]) :
     (mT d o_t T64).get i = enT d p i := by
@@ -288,7 +287,7 @@ theorem get_row_mask {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
   have hoti : IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int) := hot i
   rw [enT, h1, IntV.lt_eq]
   have hp : decide (IntV.toInt (o_t.get i) < IntV.toInt T64)
-      = decide (p * d.BT + i.1.val < d.T) := by
+      = decide (p * d.BT + i.1.val < Tn d) := by
     rw [decide_eq_decide, hoti, hT64]
     norm_cast
   rw [hp]
@@ -302,7 +301,7 @@ theorem addrs_tile {d' : DType} (b : Buf d') {d : Inst} {p : Nat} {o_t : Tensor 
     (hD : d.D < 2 ^ 31) (hD512 : d.D ≤ 512) (hBD : d.BD < 2 ^ 31)
     (hrow : ∀ i : Idx [d.BT], 0 ≤ IntV.toInt (o_t.get i) ∧ IntV.toInt (o_t.get i) < 2 ^ 51)
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int)) :
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int)) :
     b.Addrs (tl.addrs (pTile (b.ptr 0) d o_t) (some (mX d o_t T64))) (gx d p) (enx d p) := by
   refine Buf.addrs_of_get b ?_ ?_
   · intro i
@@ -313,7 +312,7 @@ theorem addrs_tile {d' : DType} (b : Buf d') {d : Inst} {p : Nat} {o_t : Tensor 
 /-- The pointers and mask of the `rstd` load address the block's rows of `rstd`. -/
 theorem addrs_rstd {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
     (hot : ∀ i : Idx [d.BT], IntV.toInt (o_t.get i) = ((p * d.BT + i.1.val : Nat) : Int))
-    (hT64 : IntV.toInt T64 = (d.T : Int)) :
+    (hT64 : IntV.toInt T64 = ((Tn d : Nat) : Int)) :
     d.rstd.Addrs (tl.addrs (pR d o_t) (some (mT d o_t T64))) (gT d p) (enT d p) := by
   refine Buf.addrs_of_get d.rstd ?_ ?_
   · intro i
@@ -324,7 +323,7 @@ theorem addrs_rstd {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64} {T64 : I64}
 /-! ## The offset block `o_t = i_t · BT + o_a`, lane by lane -/
 
 /-- The rows the grid covers stay inside `int64`: `T < 2^51`. -/
-theorem t_lt {d : Inst} (hd : d.ok) : d.T < 2 ^ 51 := by
+theorem t_lt {d : Inst} (hd : d.ok) : Tn d < 2 ^ 51 := by
   have hB : 0 < d.BT := by
     obtain ⟨e, he⟩ := hd.bt_pow2
     rw [he]
@@ -340,7 +339,7 @@ theorem t_lt {d : Inst} (hd : d.ok) : d.T < 2 ^ 51 := by
     omega
   have hg := hd.grid_lt
   rw [Nat.div_lt_iff_lt_mul hB] at hg
-  have h1 : d.T ≤ d.T + d.BT - 1 := by omega
+  have h1 : Tn d ≤ Tn d + d.BT - 1 := by omega
   have h2 : 2 ^ 31 * d.BT ≤ 2 ^ 51 := by
     have h3 : (2 : Nat) ^ 31 * 2 ^ 20 = 2 ^ 51 := by norm_num
     rw [← h3]
@@ -410,7 +409,7 @@ theorem hrow_of_hot {d : Inst} {p : Nat} {o_t : Tensor [d.BT] I64}
 
 /-- An enabled lane of the tile is in a row below `T`. -/
 theorem enx_row {d : Inst} {p : Nat} {i : Idx [d.BT, d.BD]} (h : enx d p i = true) :
-    p * d.BT + i.1.val < d.T := by
+    p * d.BT + i.1.val < Tn d := by
   simp only [enx, Bool.and_eq_true, decide_eq_true_eq] at h
   exact h.1
 
@@ -422,17 +421,17 @@ theorem enx_col {d : Inst} {p : Nat} {i : Idx [d.BT, d.BD]} (h : enx d p i = tru
 
 /-- An enabled lane of the `[BT]` block is in a row below `T`. -/
 theorem enT_row {d : Inst} {p : Nat} {i : Idx [d.BT]} (h : enT d p i = true) :
-    p * d.BT + i.1.val < d.T := by
+    p * d.BT + i.1.val < Tn d := by
   simpa only [enT, decide_eq_true_eq] using h
 
 /-- A lane in a row below `T` and a column below `D` is enabled. -/
 theorem enx_of {d : Inst} {p : Nat} {i : Idx [d.BT, d.BD]}
-    (h1 : p * d.BT + i.1.val < d.T) (h2 : i.2.1.val < d.D) : enx d p i = true := by
+    (h1 : p * d.BT + i.1.val < Tn d) (h2 : i.2.1.val < d.D) : enx d p i = true := by
   simp only [enx, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨h1, h2⟩
 
 /-- A lane in a row below `T` is enabled. -/
-theorem enT_of {d : Inst} {p : Nat} {i : Idx [d.BT]} (h1 : p * d.BT + i.1.val < d.T) :
+theorem enT_of {d : Inst} {p : Nat} {i : Idx [d.BT]} (h1 : p * d.BT + i.1.val < Tn d) :
     enT d p i = true := by
   simpa only [enT, decide_eq_true_eq] using h1
 
@@ -440,27 +439,25 @@ theorem enT_of {d : Inst} {p : Nat} {i : Idx [d.BT]} (h1 : p * d.BT + i.1.val < 
 
 /-- An enabled tile lane addresses an element below `T·D`. -/
 theorem gx_lt_rowSet {d : Inst} (hd : d.ok) {p : Nat} {i : Idx [d.BT, d.BD]}
-    (h : enx d p i = true) : gx d p i ∈ rowSet d := by
+    (h : enx d p i = true) : gx d p i < Tn d * d.D := by
   have h1 := enx_row h
   have h2 := enx_col h
-  show gx d p i < d.T * d.D
   have hD := hd.d_pos
-  have h3 : p * d.BT + i.1.val + 1 ≤ d.T := h1
+  have h3 : p * d.BT + i.1.val + 1 ≤ Tn d := h1
   simp only [gx]
   calc (p * d.BT + i.1.val) * d.D + i.2.1.val
       < (p * d.BT + i.1.val) * d.D + d.D := by omega
     _ = (p * d.BT + i.1.val + 1) * d.D := by ring
-    _ ≤ d.T * d.D := Nat.mul_le_mul_right _ h3
+    _ ≤ Tn d * d.D := Nat.mul_le_mul_right _ h3
 
 /-- An enabled `[BT]` lane addresses a row below `T`. -/
 theorem gT_lt_rSet {d : Inst} {p : Nat} {i : Idx [d.BT]} (h : enT d p i = true) :
-    gT d p i ∈ rSet d := by
+    gT d p i < Tn d := by
   have h1 := enT_row h
-  show gT d p i < d.T
   simpa only [gT] using h1
 
 /-- An enabled tile lane addresses an element inside a buffer of at least `T·D` elements. -/
-theorem gx_lt_len {d : Inst} (hd : d.ok) {p n : Nat} (hn : d.T * d.D ≤ n) {i : Idx [d.BT, d.BD]}
+theorem gx_lt_len {d : Inst} (hd : d.ok) {p n : Nat} (hn : Tn d * d.D ≤ n) {i : Idx [d.BT, d.BD]}
     (h : enx d p i = true) : gx d p i < n :=
   lt_of_lt_of_le (gx_lt_rowSet hd h) hn
 
@@ -513,7 +510,7 @@ theorem lane_enx {d : Inst} {p t j : Nat} (ht : t ∈ tileRow d p) (hj : j < d.D
     enx d p (⟨t - p * d.BT, h1⟩, (⟨j, h2⟩, ())) = true := by
   apply enx_of
   · obtain ⟨hT, hlo, _⟩ := ht
-    show p * d.BT + (t - p * d.BT) < d.T
+    show p * d.BT + (t - p * d.BT) < Tn d
     omega
   · simpa using hj
 
@@ -530,7 +527,7 @@ theorem lane_enT {d : Inst} {p t : Nat} (ht : t ∈ tileRow d p)
     enT d p (⟨t - p * d.BT, h1⟩, ()) = true := by
   apply enT_of
   obtain ⟨hT, hlo, _⟩ := ht
-  show p * d.BT + (t - p * d.BT) < d.T
+  show p * d.BT + (t - p * d.BT) < Tn d
   omega
 
 /-- A row of the block has lane index `t - p·BT < BT`. -/

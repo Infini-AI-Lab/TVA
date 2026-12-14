@@ -1,0 +1,3 @@
+{"claim":"matmul_f16_v2","differences":[
+{"what":"the spec is the already-ported claims/matmul_f16/spec.tvs (see migration/matmul_f16.json for its differences from the old claim) with the namespace Claims.MatmulV2 and `omit a_fits`, the old mutation (a_len, `a`'s storage holds the matrix, removed)","effect":"same meaning, different form"}],
+"notes":"refute: M=1, N=K=128 contiguous, a = <2^32, 1> (one element), b, c full; program 0 loads a lane past a's end (Step.loadUB). The counterexample instance is written out (`bad`) with the generator's proof scripts, except c_a_disj (a has no element for most of its view, so the disjointness is proved by hand). GPU test run on two instances only (setup_test_512, padded) since the instance list is 40 launches."}

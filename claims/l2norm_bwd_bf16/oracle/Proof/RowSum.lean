@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Facts
 
 /-!
 # `l2norm_bwd_bf16`: the row sum `tl.sum(b_dy * b_y, 1)`

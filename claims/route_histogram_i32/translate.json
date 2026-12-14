@@ -1,0 +1,149 @@
+{
+ "claim": "route_histogram_i32",
+ "source": "source/route_histogram.py",
+ "namespace": "Claims.RouteHistogram",
+ "kernels": [
+  {
+   "py": "_route_histogram_kernel",
+   "hand": "_route_histogram_kernel",
+   "binders": "(group_ids_ptr : Option (Ptr .i32)) (token_slots_ptr : Ptr .i32) (counts_ptr : Ptr .i32) (num_pairs : I32) (NUM_BUCKETS : Nat) (GROUPS_PER_SLOT : Nat) (MAX_LORAS : Nat) (WIDTH : Nat) (HAS_GROUPS : Bool) (BLOCK : Nat) (BINS : Nat)",
+   "specs": [
+    {
+     "def": "_route_histogram_kernel_some",
+     "params": [
+      [
+       "group_ids_ptr",
+       "group_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "token_slots_ptr",
+       "token_slots_ptr",
+       "ptr i32"
+      ],
+      [
+       "counts_ptr",
+       "counts_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_pairs",
+       "num_pairs",
+       "i32"
+      ],
+      [
+       "NUM_BUCKETS",
+       "NUM_BUCKETS",
+       "nat"
+      ],
+      [
+       "GROUPS_PER_SLOT",
+       "GROUPS_PER_SLOT",
+       "nat"
+      ],
+      [
+       "MAX_LORAS",
+       "MAX_LORAS",
+       "nat"
+      ],
+      [
+       "WIDTH",
+       "WIDTH",
+       "nat"
+      ],
+      [
+       "HAS_GROUPS",
+       "HAS_GROUPS",
+       "= True"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ],
+      [
+       "BINS",
+       "BINS",
+       "nat"
+      ],
+      [
+       "USE_PDL",
+       "USE_PDL",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RouteHistogram._route_histogram_kernel (some group_ids_ptr) token_slots_ptr counts_ptr num_pairs NUM_BUCKETS GROUPS_PER_SLOT MAX_LORAS WIDTH true BLOCK BINS"
+    },
+    {
+     "def": "_route_histogram_kernel_none",
+     "params": [
+      [
+       "group_ids_ptr",
+       "group_ids_ptr",
+       "none"
+      ],
+      [
+       "token_slots_ptr",
+       "token_slots_ptr",
+       "ptr i32"
+      ],
+      [
+       "counts_ptr",
+       "counts_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_pairs",
+       "num_pairs",
+       "i32"
+      ],
+      [
+       "NUM_BUCKETS",
+       "NUM_BUCKETS",
+       "nat"
+      ],
+      [
+       "GROUPS_PER_SLOT",
+       "GROUPS_PER_SLOT",
+       "nat"
+      ],
+      [
+       "MAX_LORAS",
+       "MAX_LORAS",
+       "nat"
+      ],
+      [
+       "WIDTH",
+       "WIDTH",
+       "nat"
+      ],
+      [
+       "HAS_GROUPS",
+       "HAS_GROUPS",
+       "= False"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ],
+      [
+       "BINS",
+       "BINS",
+       "nat"
+      ],
+      [
+       "USE_PDL",
+       "USE_PDL",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RouteHistogram._route_histogram_kernel none token_slots_ptr counts_ptr num_pairs NUM_BUCKETS GROUPS_PER_SLOT MAX_LORAS WIDTH false BLOCK BINS"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "if_value": "do"
+ }
+}

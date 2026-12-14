@@ -16,20 +16,24 @@ namespace Claims.ChunkCumsum
 
 open TVA
 
+section Cover
+
+variable {d : Inst} {cuf : Nat → d.idx_t.Val} {cif : Nat → Nat → d.idx_t.Val}
+
 /-- **Coverage, fixed length**: every position of every sequence and every head is written by some enabled lane of some program. -/
-theorem cover_fixed {d : Inst} (hd : d.ok) (hv : d.varlen = false)
-    {n p h : Nat} (hn : n < nSeq d) (hp1 : lo d n ≤ p) (hp2 : p < hi d n) (hh : h < d.H) :
-    ∃ i l, i < gridSize d ∧ l < d.BT ∧ en d i l = true ∧ nOf d i = n ∧
-      pos d i l = p ∧ headOf d i = h := by
-  have hlo : lo d n = n * d.T := lo_false hv n
-  have hhi : hi d n = n * d.T + d.T := hi_false hv n
+theorem cover_fixed (hd : d.ok) (hv : d.varlen = false)
+    {n p h : Nat} (hn : n < nseq d) (hp1 : lo d cuf n ≤ p) (hp2 : p < hi d cuf n) (hh : h < d.H) :
+    ∃ i l, i < gridSize d ∧ l < d.BT ∧ en d cuf cif i l = true ∧ nOf d cif i = n ∧
+      pos d cuf cif i l = p ∧ headOf d i = h := by
+  have hlo : lo d cuf n = n * d.T := lo_false cuf hv n
+  have hhi : hi d cuf n = n * d.T + d.T := hi_false cuf hv n
   have hB : n < d.B := by simpa [nSeq_false hv] using hn
-  have hTpos : 0 < d.T := by omega
+  have hApos : 0 < d.T := by omega
   have hBTpos : 0 < d.BT := by
     obtain ⟨e, he⟩ := hd.bt_pow2
     rw [he]; positivity
   have hBHpos : 0 < BH d := BH_pos hd
-  set q := p - lo d n with hq
+  set q := p - lo d cuf n with hq
   have hqT : q < d.T := by omega
   have hr : n * d.H + h < BH d := by
     have h1 : n * d.H < d.B * d.H := Nat.mul_lt_mul_of_pos_right hB hd.H_pos
@@ -54,12 +58,12 @@ theorem cover_fixed {d : Inst} (hd : d.ok) (hv : d.varlen = false)
   have hhead : headOf d i = h := by
     unfold headOf
     rw [hlin', Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt hh]
-  have hnOf : nOf d i = n := by rw [nOf_false hv]; exact hbatch
-  have hchk : chkOf d i = q / d.BT := by rw [chkOf_false hv]; exact hrow
-  have hbase : baseOf d i = n * d.T := by
+  have hnOf : nOf d cif i = n := by rw [nOf_false cif hv]; exact hbatch
+  have hchk : chkOf d cif i = q / d.BT := by rw [chkOf_false cif hv]; exact hrow
+  have hbase : baseOf d cuf cif i = n * d.T := by
     unfold baseOf
     rw [hnOf, hlo]
-  have hlen : lenOf d i = d.T := by
+  have hlen : lenOf d cuf cif i = d.T := by
     unfold lenOf
     rw [hnOf, hlo, hhi]
     omega
@@ -68,7 +72,7 @@ theorem cover_fixed {d : Inst} (hd : d.ok) (hv : d.varlen = false)
     exact Nat.div_add_mod q d.BT
   refine ⟨i, l, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [gridSize_eq]
-    have hrw : rowsOf d = (d.T + d.BT - 1) / d.BT := by simp [rowsOf, hv]
+    have hrw : rowsOf d = (d.T + d.BT - 1) / d.BT := by simp [rowsOf, nt, hv]
     rw [hrw, hieq]
     have hqrows : q / d.BT < (d.T + d.BT - 1) / d.BT := by
       have hqle : q ≤ d.T - 1 := by omega
@@ -94,16 +98,16 @@ theorem cover_fixed {d : Inst} (hd : d.ok) (hv : d.varlen = false)
   · exact hhead
 
 /-- **Coverage, variable length**: every position of every sequence and every head is written by some enabled lane of some program. -/
-theorem cover_varlen {d : Inst} (hd : d.ok) (hv : d.varlen = true) (hT : TablesOk d)
-    {n p h : Nat} (hn : n < nSeq d) (hp1 : lo d n ≤ p) (hp2 : p < hi d n) (hh : h < d.H) :
-    ∃ i l, i < gridSize d ∧ l < d.BT ∧ en d i l = true ∧ nOf d i = n ∧
-      pos d i l = p ∧ headOf d i = h := by
+theorem cover_varlen (hd : d.ok) (hv : d.varlen = true) (hA : Assumes d cuf cif)
+    {n p h : Nat} (hn : n < nseq d) (hp1 : lo d cuf n ≤ p) (hp2 : p < hi d cuf n) (hh : h < d.H) :
+    ∃ i l, i < gridSize d ∧ l < d.BT ∧ en d cuf cif i l = true ∧ nOf d cif i = n ∧
+      pos d cuf cif i l = p ∧ headOf d i = h := by
   have hnN : n < d.N := by simpa [nSeq_true hv] using hn
-  have hlo : lo d n = (cuAt d n).toNat := lo_true hv n
-  have hhi : hi d n = (cuAt d (n + 1)).toNat := hi_true hv n
-  have hnonneg : 0 ≤ cuAt d n := cuAt_nonneg hT (by omega)
-  have hstep : cuAt d n ≤ cuAt d (n + 1) := cuAt_step hT hnN
-  have hBA : (cuAt d n).toNat ≤ (cuAt d (n + 1)).toNat := Int.toNat_le_toNat hstep
+  have hlo : lo d cuf n = (cu d cuf n).toNat := lo_true cuf hv n
+  have hhi : hi d cuf n = (cu d cuf (n + 1)).toNat := hi_true cuf hv n
+  have hnonneg : 0 ≤ cu d cuf n := cu_nonneg hA hv (by omega)
+  have hstep : cu d cuf n ≤ cu d cuf (n + 1) := hA.step hv hnN
+  have hBA : (cu d cuf n).toNat ≤ (cu d cuf (n + 1)).toNat := Int.toNat_le_toNat hstep
   have hBTpos : 0 < d.BT := by
     obtain ⟨e, he⟩ := hd.bt_pow2
     rw [he]; positivity
@@ -112,27 +116,31 @@ theorem cover_varlen {d : Inst} (hd : d.ok) (hv : d.varlen = true) (hT : TablesO
     have h1 : d.H ≤ d.B * d.H := Nat.le_mul_of_pos_left d.H hd.B_pos
     unfold BH
     omega
-  set q := p - lo d n with hq
-  have hq_len : q < hi d n - lo d n := by omega
-  have hqInt : (q : Int) < cuAt d (n + 1) - cuAt d n := by
-    have h1 : (q : Int) < ((cuAt d (n + 1)).toNat : Int) - ((cuAt d n).toNat : Int) := by
-      have hq' : q < (cuAt d (n + 1)).toNat - (cuAt d n).toNat := by
+  set q := p - lo d cuf n with hq
+  have hq_len : q < hi d cuf n - lo d cuf n := by omega
+  have hqInt : (q : Int) < cu d cuf (n + 1) - cu d cuf n := by
+    have h1 : (q : Int) < ((cu d cuf (n + 1)).toNat : Int) - ((cu d cuf n).toNat : Int) := by
+      have hq' : q < (cu d cuf (n + 1)).toNat - (cu d cuf n).toNat := by
         have h9 := hq_len
         rw [hlo, hhi] at h9
         exact h9
-      have hcast : (((cuAt d (n + 1)).toNat - (cuAt d n).toNat : Nat) : Int)
-          = ((cuAt d (n + 1)).toNat : Int) - ((cuAt d n).toNat : Int) := Nat.cast_sub hBA
-      have h2 : (q : Int) < (((cuAt d (n + 1)).toNat - (cuAt d n).toNat : Nat) : Int) := by
+      have hcast : (((cu d cuf (n + 1)).toNat - (cu d cuf n).toNat : Nat) : Int)
+          = ((cu d cuf (n + 1)).toNat : Int) - ((cu d cuf n).toNat : Int) := Nat.cast_sub hBA
+      have h2 : (q : Int) < (((cu d cuf (n + 1)).toNat - (cu d cuf n).toNat : Nat) : Int) := by
         exact_mod_cast hq'
       rw [hcast] at h2
       exact h2
     rw [Int.toNat_of_nonneg (le_trans hnonneg hstep), Int.toNat_of_nonneg hnonneg] at h1
     exact h1
-  have hcInt : (((q / d.BT) * d.BT : Nat) : Int) < cuAt d (n + 1) - cuAt d n := by
+  have hcInt : (((q / d.BT) * d.BT : Nat) : Int) < cu d cuf (n + 1) - cu d cuf n := by
     have hle : q / d.BT * d.BT ≤ q := Nat.div_mul_le_self q d.BT
     have hcast : (((q / d.BT) * d.BT : Nat) : Int) ≤ (q : Int) := Int.ofNat_le.mpr hle
     omega
-  obtain ⟨r, hrlt, hseq, hchkr⟩ := hT.2.2.2.2.2 n (q / d.BT) hnN hcInt
+  have hqT : q / d.BT < d.T := by
+    have h1 := Nat.div_le_self q d.BT
+    have h2 := hi_sub_lo_le_T hA hn
+    omega
+  obtain ⟨r, hrlt, hseq, hchkr⟩ := hA.cover hv hnN hqT hcInt
   set i := BH d * r + h with hieq
   set l := q % d.BT with hl
   have hrow : row d i = r := by
@@ -144,15 +152,15 @@ theorem cover_varlen {d : Inst} (hd : d.ok) (hv : d.varlen = true) (hT : TablesO
   have hhead : headOf d i = h := by
     unfold headOf
     rw [hlin, Nat.mod_eq_of_lt hh]
-  have hnOf : nOf d i = n := by
-    rw [nOf_true hv, hrow, hseq]
+  have hnOf : nOf d cif i = n := by
+    rw [nOf_true cif hv, hrow, hseq]
     exact Int.toNat_natCast n
-  have hchk : chkOf d i = q / d.BT := by
-    rw [chkOf_true hv, hrow, hchkr]
+  have hchk : chkOf d cif i = q / d.BT := by
+    rw [chkOf_true cif hv, hrow, hchkr]
     exact Int.toNat_natCast (q / d.BT)
-  have hbase : baseOf d i = lo d n := by
-    rw [baseOf_true hv, hnOf, ← hlo]
-  have hlen : lenOf d i = hi d n - lo d n := by
+  have hbase : baseOf d cuf cif i = lo d cuf n := by
+    rw [baseOf_true cuf cif hv, hnOf, ← hlo]
+  have hlen : lenOf d cuf cif i = hi d cuf n - lo d cuf n := by
     unfold lenOf
     rw [hnOf]
   have hdm : q / d.BT * d.BT + q % d.BT = q := by
@@ -160,7 +168,7 @@ theorem cover_varlen {d : Inst} (hd : d.ok) (hv : d.varlen = true) (hT : TablesO
     exact Nat.div_add_mod q d.BT
   refine ⟨i, l, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [gridSize_eq]
-    have hrw : rowsOf d = d.NT := by simp [rowsOf, hv]
+    have hrw : rowsOf d = d.NT := by simp [rowsOf, nt, hv]
     rw [hrw, hieq]
     calc BH d * r + h < BH d * r + BH d := by omega
       _ = BH d * (r + 1) := by ring
@@ -176,22 +184,24 @@ theorem cover_varlen {d : Inst} (hd : d.ok) (hv : d.varlen = true) (hT : TablesO
   · exact hhead
 
 /-- Every written element is touched by an enabled lane of some program. -/
-theorem cover_exists {d : Inst} (hd : d.ok) (hT : d.varlen = true → TablesOk d)
-    {n p h : Nat} (hn : n < nSeq d) (hp1 : lo d n ≤ p) (hp2 : p < hi d n) (hh : h < d.H) :
-    ∃ i l, i < gridSize d ∧ l < d.BT ∧ en d i l = true ∧ nOf d i = n ∧
-      pos d i l = p ∧ headOf d i = h := by
+theorem cover_exists (hd : d.ok) (hA : Assumes d cuf cif)
+    {n p h : Nat} (hn : n < nseq d) (hp1 : lo d cuf n ≤ p) (hp2 : p < hi d cuf n) (hh : h < d.H) :
+    ∃ i l, i < gridSize d ∧ l < d.BT ∧ en d cuf cif i l = true ∧ nOf d cif i = n ∧
+      pos d cuf cif i l = p ∧ headOf d i = h := by
   cases hvv : d.varlen
   · exact cover_fixed hd hvv hn hp1 hp2 hh
-  · exact cover_varlen hd hvv (hT hvv) hn hp1 hp2 hh
+  · exact cover_varlen hd hvv hA hn hp1 hp2 hh
 
 /-- The element identity that `Post` needs. -/
-theorem cover_elem {d : Inst} (hd : d.ok) (hT : d.varlen = true → TablesOk d)
-    {n p h : Nat} (hn : n < nSeq d) (hp1 : lo d n ≤ p) (hp2 : p < hi d n) (hh : h < d.H) :
-    ∃ i l, i < gridSize d ∧ en d i l = true ∧ nOf d i = n ∧ headOf d i = h ∧
-      elem d i l = p * d.H + h := by
-  obtain ⟨i, l, hi, -, he, hn', hp, hh'⟩ := cover_exists hd hT hn hp1 hp2 hh
+theorem cover_elem (hd : d.ok) (hA : Assumes d cuf cif)
+    {n p h : Nat} (hn : n < nseq d) (hp1 : lo d cuf n ≤ p) (hp2 : p < hi d cuf n) (hh : h < d.H) :
+    ∃ i l, i < gridSize d ∧ en d cuf cif i l = true ∧ nOf d cif i = n ∧ headOf d i = h ∧
+      elem d cuf cif i l = p * d.H + h := by
+  obtain ⟨i, l, hi, -, he, hn', hp, hh'⟩ := cover_exists hd hA hn hp1 hp2 hh
   refine ⟨i, l, hi, he, hn', hh', ?_⟩
   unfold elem
   rw [hp, hh']
+
+end Cover
 
 end Claims.ChunkCumsum

@@ -1,0 +1,221 @@
+{
+ "claim": "l2norm_fwd_bf16",
+ "source": "source/l2norm.py",
+ "namespace": "Claims.L2NormFwd",
+ "kernels": [
+  {
+   "py": "l2norm_fwd_kernel",
+   "hand": "l2norm_fwd_kernel",
+   "binders": "{dt_y_t : DType} (x : Ptr .bf16) (y : Ptr dt_y_t) (rstd : Ptr .f32) (eps : F32) (T : Sum I32 I64) (D : Nat) (BD : Nat) (NB : Nat) (BT : Nat)",
+   "specs": [
+    {
+     "def": "l2norm_fwd_kernel_bf16_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := .bf16) x y rstd eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_fwd_kernel_bf16_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := .bf16) x y rstd eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_fwd_kernel_f32_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := .f32) x y rstd eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_fwd_kernel_f32_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwd.l2norm_fwd_kernel (dt_y_t := .f32) x y rstd eps (.inr T) D BD NB BT"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}

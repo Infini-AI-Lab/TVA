@@ -48,7 +48,7 @@ theorem scale_f32 {d : Inst} (hd : d.ok) :
   linarith
 
 /-- A covered query element is a finite `float16`; its converted value is `val16`. -/
-theorem q_facts {d : Inst} {m : Mem} {s h : Nat} (hSV : SeqVals d m s h)
+theorem q_facts {d : Inst} {m : Mem} {s h : Nat} (hSV : SeqValsM d m s h)
     {q : Tensor [d.HEAD_DIM] F32} 
     (hq : ∀ (e : Nat) (he : e < d.HEAD_DIM), (q.get1 ⟨e, he⟩).isFinite = true ∧
       (q.get1 ⟨e, he⟩).toReal = (val16 m d.q (qIdx d s h e) : ℝ)) (e : Nat) (he : e < d.HEAD_DIM) :
@@ -61,16 +61,16 @@ theorem q_facts {d : Inst} {m : Mem} {s h : Nat} (hSV : SeqVals d m s h)
   rw [this]
   exact abs_f16_le hxf
 
-/-- **The scores of a page**: every valid lane's computed scaled score is finite and within `dS X` of the exact one `Sx`. -/
+/-- **The scores of a page**: every valid lane's computed scaled scoreM is finite and within `dS X` of the exact one `Sx`. -/
 theorem scores_stage {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem}
-    {s h t pgN : Nat} (hSV : SeqVals d m s h)
+    {s h t pgN : Nat} (hSV : SeqValsM d m s h)
     {q : Tensor [d.HEAD_DIM] F32}
     (hq : ∀ (e : Nat) (he : e < d.HEAD_DIM), (q.get1 ⟨e, he⟩).isFinite = true ∧
       (q.get1 ⟨e, he⟩).toReal = (val16 m d.q (qIdx d s h e) : ℝ))
     {kraw : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F16}
     {kk prod : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F32} {sums sc : Tensor [d.PAGE_SIZE] F32}
     (hkraw : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM],
-      decide (t * d.PAGE_SIZE + i.1.val < seqLen d m s) = true →
+      decide (t * d.PAGE_SIZE + i.1.val < seqLenM d m s) = true →
         m.read .f16 (d.k_cache.ptr (kvIdx d pgN i.1.val (h / qpk d) i.2.1.val : Int)).addr =
           some (kraw.get i))
     (hTok : ∀ r e, r < d.PAGE_SIZE → tokElem d m s h (t * d.PAGE_SIZE + r) e =
@@ -86,23 +86,23 @@ theorem scores_stage {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem
     (hsc : ∀ i : Idx [d.PAGE_SIZE],
       ((sums.get i).mul ((bc (FloatV.hostF32 d.scale)).get i)).NaNEq (sc.get i))
     {X : ℝ} (_hX0 : 0 ≤ X) (hX1 : X ≤ 1024)
-    (hXk : ∀ k, k < seqLen d m s → (sigma d : ℝ) * (scoreAbs d m s h k : ℝ) ≤ X) :
-    ∀ r : Fin d.PAGE_SIZE, t * d.PAGE_SIZE + r.val < seqLen d m s →
+    (hXk : ∀ k, k < seqLenM d m s → (sigma d : ℝ) * (scoreAbsM d m s h k : ℝ) ≤ X) :
+    ∀ r : Fin d.PAGE_SIZE, t * d.PAGE_SIZE + r.val < seqLenM d m s →
       (sc.get1 r).isFinite = true ∧
         |(sc.get1 r).toReal - Sx d m s h (t * d.PAGE_SIZE + r.val)| ≤ Num.dS X := by
   intro r hr
   have hD : d.HEAD_DIM ≤ 256 := by
-    obtain ⟨a, ha, he⟩ := hd.head_dim
+    obtain ⟨a, ha, he⟩ := hd.head_dim'
     rw [he]; calc 2 ^ a ≤ 2 ^ 8 := Nat.pow_le_pow_right (by norm_num) ha
       _ = 256 := by norm_num
-  have hDpos : 0 < d.HEAD_DIM := by obtain ⟨a, ha, he⟩ := hd.head_dim; rw [he]; positivity
+  have hDpos : 0 < d.HEAD_DIM := by obtain ⟨a, ha, he⟩ := hd.head_dim'; rw [he]; positivity
   obtain ⟨hσf, hσe⟩ := scale_f32 hd
   have hk' : ∀ (e : Nat) (he : e < d.HEAD_DIM), (kk.get2 r ⟨e, he⟩).isFinite = true ∧
       (kk.get2 r ⟨e, he⟩).toReal = (val16 m d.k_cache (tokElem d m s h (t * d.PAGE_SIZE + r.val) e) : ℝ) ∧
       |(val16 m d.k_cache (tokElem d m s h (t * d.PAGE_SIZE + r.val) e) : ℝ)| ≤ 65504 := by
     intro e he
     obtain ⟨⟨x, hx, hxf⟩, -, -⟩ := hSV.2.2.1 (t * d.PAGE_SIZE + r.val) e hr he
-    have hrd : decide (t * d.PAGE_SIZE + (r : Fin d.PAGE_SIZE).val < seqLen d m s) = true :=
+    have hrd : decide (t * d.PAGE_SIZE + (r : Fin d.PAGE_SIZE).val < seqLenM d m s) = true :=
       decide_eq_true hr
     have h1 := hkraw (r, ⟨e, he⟩, ()) hrd
     have h2 : kvIdx d pgN r.val (h / qpk d) e = tokElem d m s h (t * d.PAGE_SIZE + r.val) e :=
@@ -133,9 +133,9 @@ theorem scores_stage {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem
   have hXr := hXk (t * d.PAGE_SIZE + r.val) hr
   have hXs : (sigma d : ℝ) * ∑ e ∈ Finset.range d.HEAD_DIM,
       |(val16 m d.q (qIdx d s h e) : ℝ) * (val16 m d.k_cache (tokElem d m s h (t * d.PAGE_SIZE + r.val) e) : ℝ)| ≤ X := by
-    have : (scoreAbs d m s h (t * d.PAGE_SIZE + r.val) : ℝ) = ∑ e ∈ Finset.range d.HEAD_DIM,
+    have : (scoreAbsM d m s h (t * d.PAGE_SIZE + r.val) : ℝ) = ∑ e ∈ Finset.range d.HEAD_DIM,
         |(val16 m d.q (qIdx d s h e) : ℝ) * (val16 m d.k_cache (tokElem d m s h (t * d.PAGE_SIZE + r.val) e) : ℝ)| := by
-      unfold scoreAbs; push_cast; rfl
+      unfold scoreAbsM; push_cast; rfl
     rw [← this]; exact hXr
   obtain ⟨hfin, herr⟩ := Num.scores_row hP hD hDpos q kk prod sums r (FloatV.hostF32 d.scale) (sc.get1 r)
     (qr := fun e => (val16 m d.q (qIdx d s h e) : ℝ))
@@ -147,7 +147,7 @@ theorem scores_stage {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem
   refine ⟨hfin, ?_⟩
   have hSx : Sx d m s h (t * d.PAGE_SIZE + r.val) = (sigma d : ℝ) * ∑ e ∈ Finset.range d.HEAD_DIM,
       (val16 m d.q (qIdx d s h e) : ℝ) * (val16 m d.k_cache (tokElem d m s h (t * d.PAGE_SIZE + r.val) e) : ℝ) := by
-    unfold Sx score; push_cast; rfl
+    unfold Sx scoreM; push_cast; rfl
   rw [hSx]
   refine herr.trans ?_
   have hu := Num.u_pos
@@ -180,7 +180,7 @@ theorem kv_offs_lane {d : Inst} (hd : d.ok) {page A B : I64}
   have hgh : g * d.stride_kh < 2 ^ 31 :=
     lt_of_le_of_lt (Nat.mul_le_mul_right _ (by omega)) hkh
   have hei : i.2.1.val < 2 ^ 8 := by
-    obtain ⟨a, ha, he⟩ := hd.head_dim
+    obtain ⟨a, ha, he⟩ := hd.head_dim'
     have h1 := i.2.1.isLt
     have h2 : d.HEAD_DIM ≤ 2 ^ 8 := by rw [he]; exact Nat.pow_le_pow_right (by norm_num) ha
     omega
@@ -212,7 +212,7 @@ theorem tokElem_eq {d : Inst} {m : Mem} {s h t r e pgv : Nat} (hr : r < d.PAGE_S
     (hpg : (val32 m d.block_tables (btIdx d s t)).toNat = pgv) :
     tokElem d m s h (t * d.PAGE_SIZE + r) e = kvIdx d pgv r (h / qpk d) e := by
   have hP0 : 0 < d.PAGE_SIZE := by omega
-  unfold tokElem pageOf
+  unfold tokElem pageOfM
   have h1 : (t * d.PAGE_SIZE + r) / d.PAGE_SIZE = t := by
     rw [Nat.mul_comm, Nat.mul_add_div hP0, Nat.div_eq_of_lt hr]; simp
   have h2 : (t * d.PAGE_SIZE + r) % d.PAGE_SIZE = r := by

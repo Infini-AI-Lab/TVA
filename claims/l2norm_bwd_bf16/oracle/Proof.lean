@@ -36,7 +36,7 @@ theorem main : claim.Holds := by
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   refine correct_of_safe (R d init) (W d init) (Q d init) (launch_valid hd) (fun i => ?_)
     (fun i j hij => hdisj hd init i j hij) (fun i => hRW hd init i)
-    (fun fin hloc hfr => hpost hd hloc hfr)
+    (fun fin hloc hfr => hpost hd hpre hloc hfr)
   exact safe_program hd hpre P hP.sumDepth i
 
 
