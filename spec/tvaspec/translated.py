@@ -139,7 +139,8 @@ class Translated:
         note = GEN_NOTE.replace("translate/adopt.py", "tva-spec lean (translate/)")
         return (f"/-! ## The translation\n\n{SECTION_DOC.format(note=note)} -/\n\n"
                 f"namespace Translated.{ns}\n\nopen TVA\n\nset_option linter.unusedVariables false\n\n"
-                + "\n".join(g.replace("\nend ", "\n-- end ") for g in gen) + "\n" + "\n".join(disp)
+                + "\n".join(g.replace("\nend ", "\n-- end ") for g in gen) + "\n"
+                + "\n".join(x.replace("translate/adopt.py", "tva-spec lean (translate/)") for x in disp)
                 + f"\nend Translated.{ns}\n")
 
     def ok_names(self) -> list[str]:
