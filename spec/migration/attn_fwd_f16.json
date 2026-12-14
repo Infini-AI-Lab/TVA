@@ -1,0 +1,42 @@
+{
+ "claim": "attn_fwd_f16",
+ "differences": [
+  {
+   "what": "The bound X on a row's scaled score magnitudes ranges over all reals (`forall X in real`), was over all rationals (X : Q). The tolerances epsO, epsM, the scores, weights, attnRef, lseRef and sigma = sm_scale are reals (sigma is the exact value of the double), were rationals / exp, logb in R with Q arguments cast.",
+   "effect": "says more"
+  },
+  {
+   "what": "`causal : Bool` is replaced by the constexpr `STAGE : Nat` with the generated-by-`require` condition `STAGE = 1 or STAGE = 3` (the host passes 3 when causal, 1 otherwise); keys / mask use `STAGE = 1 or j <= n` where the old claim used `causal = false or j <= n`. The model receives `d.STAGE` where it received `if d.causal then 3 else 1`.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Whole-buffer length conditions (`rows * HEAD_DIM <= q.len`, ...) and whole-buffer disjointness (`o.elems (below (rows*D))` vs `q.elems (below (rows*D))`, 7 pairs) become per-element: `<t>_fits` (every element of the view is in the storage) and `<t>_<u>_disj` over the view's element set. For HEAD_DIM > 0 and rows > 0 (guaranteed) the view is exactly the elements below rows*D (proved in Proof/Vals.lean `elems_eq`), so the two forms are equivalent; the frame (`outBytes`) is likewise the o and M views.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Generated conditions added to Inst.ok: Z_int32, H_int32, N_CTX_int32 (each < 2^31), grid_x/grid_y/grid_z/grid_size, `blocks` (block shapes powers of two, at most 2^20 elements; the old launch was Launch.Valid by a hand proof of the same facts), `translated` (1 <= HEAD_DIM) and `<t>_desc` for q, k, v, o (TensorDesc.Valid of the host descriptor: positive int32 shape, 16-byte aligned base and row stride, last stride 1). All follow from the explicit conditions (HEAD_DIM in {64,128,256}, N_CTX positive multiple of 128 <= 2^16, Z*H*N_CTX < 2^31, 16-byte alignment); the old hostDesc_valid proof used the same facts.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The `forall X` premise and conclusion carry the generated finiteness guards: premise `sigma_ok and scoreMag_ok and sigma*scoreMag <= X` per attended key, conclusion `finite(o) and attnRef_ok and attnMag_ok and |o - attnRef| <= ...` (`lseRef_ok` for M). Under `HeadOk` (every q, k, v element finite, sm_scale finite) all guards hold, so for covered heads this is the old statement; `HeadOk` itself also carries `sigma_ok and scoreMag_ok` in its third conjunct (implied by its first).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`|keys|` (the plain-mean denominator of attnMag) is written as the sum of 1 over the attended keys, as a real; equal to the cardinality.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The constant `1/2^24` is `2^-24` (same real).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The coverage theorems of the old Claim.lean (`canon`, `canon_ok`, `setup_test_ok`, `setup_bench_ok`, `setup_test_large`, `setup_bench_causal`, `setup_bench_noncausal`: every launch of the test and of the benchmark at the host's layout is covered) are not part of a spec. The spec has `instance` statements instead: setup_test_small (the test's smallest launch), setup_test_mid / setup_test_mid_causal (N_CTX=1024, D=128, sm_scale 0.5) and setup_bench_like / setup_bench_like_causal (the benchmark's sm_scale 1.3 at Z=1, H=2, N_CTX=1024). The old setup_test_large (Z=4,H=48,N=4096) and the benchmark's N_CTX=2^14 launches are NOT instances: the GPU test evaluates the spec with numpy in O(Z*H*N^2*D) (about 1.5 min for Z=2,H=4,N=2048,D=64; the large ones would take hours to days). Each is proved covered in Lean and run on the GPU for the instances listed. The claim itself (Inst.ok, Pre, Post) is unaffected; only the in-Lean proof that all 48 + 20 host launches are covered is not generated.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The launch passes BLOCK_M = 128 and BLOCK_N = 64 as literal constexprs (the old model took them as symbolic parameters instantiated at 128 and 64), and FP8_OUTPUT = False, warp_specialize = False, IS_HOPPER = True as in the old translator spec. The translator output therefore has the tile sizes inlined; same program.",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Contract unchanged: same launch (grid (cdiv(N_CTX,128), Z*H, 1), same block shapes, fusion default true, num_warps 4, num_stages 2), same conditions (head_dim, n_mul, n_le, zh_pos, z_batch, zh_lt, rows_lt, scale, align), same HeadOk, same tolerances, same frame. Field names of Inst.ok follow the old claim except `lens`/`disj` (per-element `<t>_fits`, `<t>_<u>_disj`) and `causal` (STAGE). The spec uses `tdesc(t, block=[...])` launch arguments, `base(t) % 16 == 0`, a `double` sm_scale (finite via the `scale` require) and `forall X in real`."
+}

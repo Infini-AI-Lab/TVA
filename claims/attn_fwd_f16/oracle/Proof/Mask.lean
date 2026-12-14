@@ -413,8 +413,8 @@ theorem masked_weight {P : Platform} (hP : Device P) {y p : F32} {p16 : F16}
 `−900000`. -/
 theorem expo_masked {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
     {bh sm τ : Nat} (hsm : sm < G d) (hτ : 64 * τ + 64 ≤ d.N_CTX)
-    (h : HeadOk d init bh) (r : Fin 128) {X : ℝ} (hPar : Par d.HEAD_DIM X)
-    (hkeys : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X)
+    (h : HeadOkAt d init bh) (r : Fin 128) {X : ℝ} (hPar : Par d.HEAD_DIM X)
+    (hkeys : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ X)
     {c : F32} (hc : c.isFinite = true ∧ 0 < c.toReal ∧
       |c.toReal - (sigma d : ℝ) / Real.log 2| ≤ 31 / 10 * u32 * ((sigma d : ℝ) / Real.log 2))
     {q : Tensor [128, d.HEAD_DIM] F16} {kt : Tensor [64, d.HEAD_DIM] F16}
@@ -439,33 +439,23 @@ theorem expo_masked {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
     ExpoOK d init bh (sm * 128 + r) τ X (mt.get1 r) (m1.get1 r) (fun j => y.get2 r j) ∧
       ∀ j : Fin 64, 64 * τ + (j : Nat) ∉ keys d (sm * 128 + r) →
         (y.get2 r j).isFinite = true ∧ (y.get2 r j).toReal ≤ -900000 := by
-  have hσ : 1 / 2 ^ 64 ≤ (sigma d : ℝ) ∧ (sigma d : ℝ) ≤ 2 ^ 64 := by
-    obtain ⟨-, hlo, hhi⟩ := hd.scale
-    refine ⟨?_, ?_⟩
-    · have : ((1 / 2 ^ 64 : ℚ) : ℝ) ≤ (sigma d : ℝ) := by exact_mod_cast hlo
-      simpa using this
-    · have : (sigma d : ℝ) ≤ ((2 ^ 64 : ℚ) : ℝ) := by exact_mod_cast hhi
-      simpa using this
+  have hσ : 1 / 2 ^ 64 ≤ sigma d ∧ sigma d ≤ 2 ^ 64 := ⟨(scale_facts hd).2.1, (scale_facts hd).2.2⟩
   have hn : sm * 128 + (r : Nat) < d.N_CTX := sm_row_lt hd hsm r.isLt
   have hlane := fun j : Fin 64 => lane_dot1 hd hP h hτ hsm hq hk hdot r j
-  have hΛ0 : ∀ j : Fin 64, 0 ≤ (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) := fun j => by
-    exact_mod_cast scoreMag_nonneg (d := d) init bh (sm * 128 + r) (64 * τ + j)
-  have hΛ : ∀ j : Fin 64, (sigma d : ℝ) * (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) ≤ 1024 := fun j => by
-    have := h.2.2 (sm * 128 + r) (64 * τ + j) hn (by have := j.isLt; omega)
-    exact_mod_cast this
+  have hΛ0 : ∀ j : Fin 64, 0 ≤ scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) := fun j =>
+    scoreMag_nonneg d init bh (sm * 128 + r) (64 * τ + j)
+  have hΛ : ∀ j : Fin 64, sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) ≤ 1024 :=
+    fun j => h.sc_le hn (by have := j.isLt; omega)
   have hΛX : ∀ j : Fin 64, 64 * τ + (j : Nat) ∈ keys d (sm * 128 + r) →
-      (sigma d : ℝ) * (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) ≤ X := fun j hj => by
-    have := hkeys _ hj
-    exact_mod_cast this
-  have hsc : ∀ j : Fin 64, |(score d init bh (sm * 128 + r) (64 * τ + j) : ℝ)| ≤
-      (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) := fun j => by
-    have := abs_score_le (d := d) init bh (sm * 128 + r) (64 * τ + j)
-    exact_mod_cast this
+      sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) ≤ X := fun j hj => hkeys _ hj
+  have hsc : ∀ j : Fin 64, |score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j)| ≤
+      scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) := fun j =>
+    abs_score_le (d := d) init bh (sm * 128 + r) (64 * τ + j)
   obtain ⟨hm1f, hm1B, hmono, hlanes, hmasked, hwit⟩ := trip_expo_m (fusion := fusion) (D := d.HEAD_DIM)
-    hd.head_dim hPar.hX hσ (qkr := fun j => qk.get2 r j) (q1r := fun j => qk1.get2 r j)
+    (head_dim' hd) hPar.hX hσ (qkr := fun j => qk.get2 r j) (q1r := fun j => qk1.get2 r j)
     (yr := fun j => y.get2 r j) (w := w) (ok := fun j => 64 * τ + (j : Nat) ∈ keys d (sm * 128 + r))
-    (sc := fun j => (score d init bh (sm * 128 + r) (64 * τ + j) : ℝ))
-    (Λ := fun j => (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ)) (c := c) (mx := mx.get1 r)
+    (sc := fun j => (score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ))
+    (Λ := fun j => (scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ)) (c := c) (mx := mx.get1 r)
     (m0 := mt.get1 r) (m1 := m1.get1 r)
     (fun j => hlane j) hΛ0 hΛ hΛX hsc hc.1 hc.2.1 hc.2.2 hw0 hw1 hq1 hmx hm1 hm0 hne hy
   exact ⟨⟨hm1f, hm1B, hmono, hlanes, hwit⟩, hmasked⟩
@@ -475,7 +465,7 @@ theorem expo_masked {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
 `start_n = 64τ` is in the query tile), the body leaves the state after `τ + 1` blocks. -/
 theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
     (hpre : Pre d init) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
-    (hcau : d.causal = true)
+    (hcau : d.STAGE = 3)
     {q : Tensor [128, d.HEAD_DIM] F16} {c : F32}
     (hq : ∀ (r : Fin 128) (e : Fin d.HEAD_DIM),
       init.read .f16 (d.q.ptr (idx d bh (sm * 128 + r) e : Int)).addr = some (q.get2 r e))
@@ -494,15 +484,15 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
       (fun x m' => m' = init ∧ StateOK d init bh sm (τ + 1) x.2.2.1 x.2.1 x.1 ∧
         x.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int) ∧
         x.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int)) init
-      (Translated.Claims.AttnFwd.gen_attn_fwd_L69_2 (hostDesc d d.k 64) (hostDesc d d.v 64) d.HEAD_DIM 128 64
+      (Translated.Claims.AttnFwd.gen_attn_fwd_L69_2 (hostDesc d d.k 64) (hostDesc d d.v 64) d.HEAD_DIM
         offs_m offs_n c q start_n st) := by
   have hbN := row_bound' hd hbh
   have hN32 := hd.n_le
-  have hrl := hd.rows_lt
+  have hrl := rows_lt' hd
   obtain ⟨acc, l_i, m_i, ok, ov⟩ := st
   unfold Translated.Claims.AttnFwd.gen_attn_fwd_L69_2
   simp only [Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
-  refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using hd.align.2.1) hd.lens.2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
+  refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using (align_facts hd).2.1) (lens_facts hd).2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
   · rw [ho]; positivity
   · rw [ho]; push_cast; omega
   · exact Set.subset_union_right.trans (Set.subset_union_left)
@@ -516,7 +506,7 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
   refine safe_math (fn := .exp2) (fun i => hP.mathTotal _ _ _) fun al hal => ?_
   refine safe_sum1 (by norm_num) fun lij hl => ?_
   refine safe_mul fun acc1 ha1 => ?_
-  refine safe_tile_load hd (b := d.v) (by simpa [Buf.ptr] using hd.align.2.2.1) hd.lens.2.2.1 hpre.2.2.1 64 _ ?_ ?_ ?_ fun vt hvt => ?_
+  refine safe_tile_load hd (b := d.v) (by simpa [Buf.ptr] using (align_facts hd).2.2.1) (lens_facts hd).2.2.1 hpre.2.2.1 64 _ ?_ ?_ ?_ fun vt hvt => ?_
   · rw [ho2]; positivity
   · rw [ho2]; push_cast; omega
   · exact Set.subset_union_right
@@ -546,13 +536,12 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
     rw [show ((start_n + offs_n.row 128).le (offs_m.col 64)).get ((r, j, ()) : Idx [128, 64]) = IntV.le ((start_n + offs_n.row 128).get ((r, j, ()) : Idx [128, 64])) ((offs_m.col 64).get ((r, j, ()) : Idx [128, 64])) from rfl, IntV.le_eq, decide_eq_true_iff]
     show (start_n + offs_n.get1 j).toInt ≤ (offs_m.get1 r).toInt ↔ _
     rw [show (start_n + offs_n.get1 j) = start_n + (offs_n.row 128).get ((r, j, ()) : Idx [128, 64]) from rfl, hs, hoffm r]
-    simp only [keys, hcau, Finset.mem_filter, Finset.mem_range]
+    simp only [keys, hcau, Finset.mem_filter, Finset.mem_range, Nat.reduceEqDiff, false_or]
     have := j.isLt
     constructor
-    · intro hh; refine ⟨by omega, Or.inr (by omega)⟩
-    · rintro ⟨-, h1 | h1⟩
-      · simp at h1
-      · omega
+    · intro hh; refine ⟨by omega, by omega⟩
+    · rintro ⟨-, h1⟩
+      omega
   have hW0 : ∀ (r : Fin 128) (j : Fin 64), 64 * τ + (j : Nat) ∈ keys d (sm * 128 + r) →
       (Tensor.where_ ((start_n + offs_n.row 128).le (offs_m.col 64))
         (bc (FloatV.litF32 (FloatV.ofPat 0))) (bc (FloatV.litF32 (FloatV.ofPat 0xC12E848000000000)))).get ((r, j, ()) : Idx [128, 64]) =
@@ -568,9 +557,9 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
       by_contra hh
       exact hj ((hmaskl r j).mp (by simpa using hh))
     refine (Tensor.get_where _ _ _ _).trans ((ite_eq_right (by rw [this]; simp)).trans rfl)
-  have hX1024 : Par d.HEAD_DIM (1024 : ℝ) := ⟨hd.head_dim, by norm_num, le_rfl⟩
-  have hexp : ∀ (h : HeadOk d init bh) (r : Fin 128) (X : ℝ), Par d.HEAD_DIM X →
-      (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X) →
+  have hX1024 : Par d.HEAD_DIM (1024 : ℝ) := ⟨head_dim' hd, by norm_num, le_rfl⟩
+  have hexp : ∀ (h : HeadOkAt d init bh) (r : Fin 128) (X : ℝ), Par d.HEAD_DIM X →
+      (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ X) →
       ExpoOK d init bh (sm * 128 + r) τ X (m_i.get1 r) (m1.get1 r) (fun j => y.get2 r j) ∧
       ∀ j : Fin 64, 64 * τ + (j : Nat) ∉ keys d (sm * 128 + r) →
         (y.get2 r j).isFinite = true ∧ (y.get2 r j).toReal ≤ -900000 := by
@@ -583,9 +572,9 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
     rcases hrow with h1 | h1
     · left
       refine ⟨⟨0, by norm_num⟩, ?_⟩
-      simp only [keys, hcau, Finset.mem_filter, Finset.mem_range]
+      simp only [keys, hcau, Finset.mem_filter, Finset.mem_range, Nat.reduceEqDiff, false_or]
       have := r.isLt
-      exact ⟨by omega, Or.inr (by omega)⟩
+      exact ⟨by omega, by omega⟩
     · right
       rcases hst h r with ⟨h0, -⟩ | ⟨-, hf, -⟩
       · omega
@@ -596,8 +585,8 @@ theorem safe_masked_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {
     have hn : sm * 128 + (r : Nat) < d.N_CTX := sm_row_lt hd hsm r.isLt
     obtain ⟨hyf, hyle⟩ := (hexp h r 1024 hX1024 (keys_1024 h hn)).2 j hj
     exact masked_weight hP hyf hyle (hp (r, j, ())) (hp16 (r, j, ()))
-  · exact (IntV.I32.add_nat ho (IntV.I32.toInt_ofNat (by norm_num)) (by omega)).trans (by push_cast; ring_nf)
-  · exact (IntV.I32.add_nat ho2 (IntV.I32.toInt_ofNat (by norm_num)) (by omega)).trans (by push_cast; ring_nf)
+  · exact (IntV.I32.add_nat ho ofInt64_toInt (by omega)).trans (by push_cast; ring_nf)
+  · exact (IntV.I32.add_nat ho2 ofInt64_toInt (by omega)).trans (by push_cast; ring_nf)
 
 end
 

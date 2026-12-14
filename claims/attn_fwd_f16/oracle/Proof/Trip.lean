@@ -43,21 +43,23 @@ def ExpoOK (d : Inst) (init : Mem) (bh n τ : Nat) (X : ℝ) (m0 m1 : F32) (y : 
   m1.isFinite = true ∧ |m1.toReal| ≤ Bm X ∧ (m0.isFinite = true → m0.toReal ≤ m1.toReal) ∧
   (∀ j : Fin 64, 64 * τ + (j : Nat) ∈ keys d n →
     (y j).isFinite = true ∧
-    |(y j).toReal - ((sigma d : ℝ) * (score d init bh n (64 * τ + j) : ℝ) / Real.log 2 - m1.toReal)| ≤
+    |(y j).toReal - ((sigma d : ℝ) * (score d (qf d init) (kf d init) bh n (64 * τ + j) : ℝ) / Real.log 2 - m1.toReal)| ≤
       xi d.HEAD_DIM X ∧
-    (sigma d : ℝ) * (score d init bh n (64 * τ + j) : ℝ) / Real.log 2 - m1.toReal ≤ xi d.HEAD_DIM X) ∧
+    (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n (64 * τ + j) : ℝ) / Real.log 2 - m1.toReal ≤ xi d.HEAD_DIM X) ∧
   ((m0.isFinite = true ∧ m1.toReal = m0.toReal) ∨
     ∃ j : Fin 64, 64 * τ + (j : Nat) ∈ keys d n ∧
-      m1.toReal - xi d.HEAD_DIM X ≤ (sigma d : ℝ) * (score d init bh n (64 * τ + j) : ℝ) / Real.log 2)
+      m1.toReal - xi d.HEAD_DIM X ≤ (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n (64 * τ + j) : ℝ) / Real.log 2)
 
 /-- A score is at most its magnitude. -/
 theorem abs_score_le {d : Inst} (init : Mem) (bh n j : Nat) :
-    |score d init bh n j| ≤ scoreMag d init bh n j := by
+    |score d (qf d init) (kf d init) bh n j| ≤ scoreMag d (qf d init) (kf d init) bh n j := by
   unfold score scoreMag
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun e _ => ?_)
   rw [abs_mul]
-  exact mul_le_mul (Device.abs_le_liftMag _ _) (Device.abs_le_liftMag _ _) (abs_nonneg _)
-    (Device.liftMag_nonneg _ _)
+  have hb : ∀ x : F16, |x.toReal| ≤ ((Device.liftMag .f16 x.toRat : ℚ) : ℝ) := fun x => by
+    have := (Rat.cast_le (K := ℝ)).mpr (Device.abs_le_liftMag .f16 x.toRat)
+    push_cast at this; simpa [FloatV.toReal] using this
+  exact mul_le_mul (hb _) (hb _) (abs_nonneg _) (by exact_mod_cast Device.liftMag_nonneg _ _)
 
 /-- One trip of one row (masked or not): if the row's state before is initial or satisfies the
 invariants at `τ`, the exponents are as `ExpoOK` says, the lanes that are not attended have a
@@ -65,7 +67,7 @@ negligible weight that rounds to `0` in `float16`, and the rest of the trip is a
 then the new state is finite and satisfies the invariants at `τ + 1`. -/
 theorem trip_core {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
     {bh sm τ : Nat} (hsm : sm < G d) (hτ : 64 * τ + 64 ≤ d.N_CTX) (hτ1 : τ < 1024)
-    (h : HeadOk d init bh) (r : Fin 128) {X : ℝ} (hPar : Par d.HEAD_DIM X)
+    (h : HeadOkAt d init bh) (r : Fin 128) {X : ℝ} (hPar : Par d.HEAD_DIM X)
     {vt : Tensor [64, d.HEAD_DIM] F16}
     (hv : ∀ (kk : Fin 64) (e : Fin d.HEAD_DIM),
       init.read .f16 (d.v.ptr (idx d bh (64 * τ + kk) e : Int)).addr = some (vt.get2 kk e))
@@ -135,7 +137,7 @@ theorem trip_core {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : 
     rw [hR, rowCtx_ok_iff, show τ * 64 + (j : Nat) = 64 * τ + j by ring]
   have hpwj : ∀ j : Fin 64, 64 * τ + (j : Nat) ∈ keys d (sm * 128 + r) →
       R.pw τ (m1.get1 r).toReal j =
-      Real.exp (((sigma d : ℝ) * (score d init bh (sm * 128 + r) (64 * τ + j) : ℝ) / Real.log 2 -
+      Real.exp (((sigma d : ℝ) * (score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ) / Real.log 2 -
         (m1.get1 r).toReal) * Real.log 2) := by
     intro j hj
     have hok : R.ok (τ * 64 + j) = true := (hokiff j).mpr hj
@@ -332,21 +334,19 @@ theorem trip_core {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : 
   -- the lifted magnitudes
   have hvR : ∀ (j : Fin 64) (e : Fin d.HEAD_DIM), R.v (τ * 64 + j) e = ((vt.get2 j e).toRat : ℝ) := by
     intro j e
-    have := val16_eq_toRat (hv j e)
-    show (val16 init d.v (idx d bh (τ * 64 + j) e) : ℝ) = _
+    have := vv_of_read (hv j e)
+    show (vv d init bh (τ * 64 + j) e).toReal = _
     rw [show τ * 64 + (j : Nat) = 64 * τ + j by ring, this]
+    rfl
   have hvf : ∀ (j : Fin 64) (e : Fin d.HEAD_DIM), (vt.get2 j e).isFinite = true := by
     intro j e
-    obtain ⟨x, hx, hxf⟩ := (h.1 (64 * τ + j) e (by have := j.isLt; omega) e.isLt).2.2
-    have := hv j e
-    rw [hx] at this
-    cases this; exact hxf
+    rw [← vv_of_read (hv j e)]
+    exact h.v_fin (n := 64 * τ + j) (by have := j.isLt; omega) e.isLt
   have hvb : ∀ (j : Fin 64) (e : Fin d.HEAD_DIM), |R.v (τ * 64 + j) e| ≤ 2 ^ 15 := by
     intro j e
-    have := h.2.1 (64 * τ + j) e (by have := j.isLt; omega) e.isLt
+    have := h.v_le (n := 64 * τ + j) (by have := j.isLt; omega) e.isLt
     rw [show τ * 64 + (j : Nat) = 64 * τ + j by ring]
-    show |(val16 init d.v (idx d bh (64 * τ + j) e) : ℝ)| ≤ _
-    exact_mod_cast this
+    exact this
   -- the lifted magnitudes of the weights and of the values
   have hlpb : ∀ j : Fin 64, |(p16.get2 r j).toReal| ≤ ((Device.liftMag .f16 (p16.get2 r j).toRat : ℚ) : ℝ) ∧
       ((Device.liftMag .f16 (p16.get2 r j).toRat : ℚ) : ℝ) ≤ |(p16.get2 r j).toReal| + 1 / 2 ^ 14 := by
@@ -460,7 +460,7 @@ theorem trip_core {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : 
     rw [e4] at h1
     simpa [FloatV.toReal] using h1
   -- assembly
-  have hsj : ∀ j : Fin 64, R.s (τ * 64 + j) = (sigma d : ℝ) * (score d init bh (sm * 128 + r) (64 * τ + j) : ℝ) := by
+  have hsj : ∀ j : Fin 64, R.s (τ * 64 + j) = (sigma d : ℝ) * (score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ) := by
     intro j
     rw [hR]; unfold rowCtx; simp only
     rw [show τ * 64 + (j : Nat) = 64 * τ + j by ring]
@@ -469,7 +469,7 @@ theorem trip_core {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : 
     refine trip_m hPar hτ1 hM0 hm0le hm1B (fun j hj => ?_) ?_
     · rw [hsj j]
       have := (hlanes j ((hokiff j).mp hj)).2.2
-      have h2 : (sigma d : ℝ) * (score d init bh (sm * 128 + r) (64 * τ + j) : ℝ) / Real.log 2 ≤ m1r + xi d.HEAD_DIM X := by linarith
+      have h2 : (sigma d : ℝ) * (score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ) / Real.log 2 ≤ m1r + xi d.HEAD_DIM X := by linarith
       have h3 := mul_le_mul_of_nonneg_right h2 hlog0.le
       rwa [div_mul_cancel₀ _ hlog0.ne'] at h3
     · by_cases hτ0 : τ = 0

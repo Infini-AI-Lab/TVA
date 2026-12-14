@@ -16,8 +16,8 @@ noncomputable section
 /-- **The exponents of an unmasked trip**, one row. -/
 theorem expo_plain {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
     {bh sm τ : Nat} (hsm : sm < G d) (hτ : 64 * τ + 64 ≤ d.N_CTX)
-    (h : HeadOk d init bh) (r : Fin 128) {X : ℝ} (hPar : Par d.HEAD_DIM X)
-    (hkeys : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X)
+    (h : HeadOkAt d init bh) (r : Fin 128) {X : ℝ} (hPar : Par d.HEAD_DIM X)
+    (hkeys : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ X)
     (hall : ∀ j : Fin 64, 64 * τ + (j : Nat) ∈ keys d (sm * 128 + r))
     {c : F32} (hc : c.isFinite = true ∧ 0 < c.toReal ∧
       |c.toReal - (sigma d : ℝ) / Real.log 2| ≤ 31 / 10 * u32 * ((sigma d : ℝ) / Real.log 2))
@@ -37,27 +37,19 @@ theorem expo_plain {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
     (hprod : ∀ j : Fin 64, FloatV.NaNEq (FloatV.mul (qk.get2 r j) c) (prod.get2 r j))
     (hy : ∀ j : Fin 64, AddRel fusion (prod.get2 r j) (FloatV.neg (m1.get1 r)) (y.get2 r j)) :
     ExpoOK d init bh (sm * 128 + r) τ X (mt.get1 r) (m1.get1 r) (fun j => y.get2 r j) := by
-  have hσ : 1 / 2 ^ 64 ≤ (sigma d : ℝ) ∧ (sigma d : ℝ) ≤ 2 ^ 64 := by
-    obtain ⟨-, hlo, hhi⟩ := hd.scale
-    refine ⟨?_, ?_⟩
-    · have : ((1 / 2 ^ 64 : ℚ) : ℝ) ≤ (sigma d : ℝ) := by exact_mod_cast hlo
-      simpa using this
-    · have : (sigma d : ℝ) ≤ ((2 ^ 64 : ℚ) : ℝ) := by exact_mod_cast hhi
-      simpa using this
+  have hσ : 1 / 2 ^ 64 ≤ sigma d ∧ sigma d ≤ 2 ^ 64 := ⟨(scale_facts hd).2.1, (scale_facts hd).2.2⟩
   have hlane := fun j : Fin 64 => lane_dot1 hd hP h hτ hsm hq hk hdot r j
-  have hΛ0 : ∀ j : Fin 64, 0 ≤ (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) := fun j => by
-    exact_mod_cast scoreMag_nonneg (d := d) init bh (sm * 128 + r) (64 * τ + j)
-  have hΛ : ∀ j : Fin 64, (sigma d : ℝ) * (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) ≤ X := fun j => by
-    have := hkeys _ (hall j)
-    exact_mod_cast this
-  have hsc : ∀ j : Fin 64, |(score d init bh (sm * 128 + r) (64 * τ + j) : ℝ)| ≤
-      (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) := fun j => by
-    have := abs_score_le (d := d) init bh (sm * 128 + r) (64 * τ + j)
-    exact_mod_cast this
-  obtain ⟨hm1f, hm1B, hmono, hlanes, hwit⟩ := trip_expo (fusion := fusion) (D := d.HEAD_DIM) hd.head_dim
+  have hΛ0 : ∀ j : Fin 64, 0 ≤ scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) := fun j =>
+    scoreMag_nonneg d init bh (sm * 128 + r) (64 * τ + j)
+  have hΛ : ∀ j : Fin 64, sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) ≤ X :=
+    fun j => hkeys _ (hall j)
+  have hsc : ∀ j : Fin 64, |score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j)| ≤
+      scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) := fun j =>
+    abs_score_le (d := d) init bh (sm * 128 + r) (64 * τ + j)
+  obtain ⟨hm1f, hm1B, hmono, hlanes, hwit⟩ := trip_expo (fusion := fusion) (D := d.HEAD_DIM) (head_dim' hd)
     hPar.hX hσ (qkr := fun j => qk.get2 r j) (prodr := fun j => prod.get2 r j) (yr := fun j => y.get2 r j)
-    (sc := fun j => (score d init bh (sm * 128 + r) (64 * τ + j) : ℝ))
-    (Λ := fun j => (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ)) (c := c) (mx := mx.get1 r)
+    (sc := fun j => (score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ))
+    (Λ := fun j => (scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) : ℝ)) (c := c) (mx := mx.get1 r)
     (mc := mc.get1 r) (m0 := mt.get1 r) (m1 := m1.get1 r)
     (fun j => hlane j) hΛ0 hΛ hsc hc.1 hc.2.1 hc.2.2 hmx hmc hm1 hm0 hprod hy
   refine ⟨hm1f, hm1B, hmono, fun j _ => hlanes j, ?_⟩
@@ -85,15 +77,15 @@ theorem safe_plain_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {i
       (fun x m' => m' = init ∧ StateOK d init bh sm (τ + 1) x.2.2.1 x.2.1 x.1 ∧
         x.2.2.2.1.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int) ∧
         x.2.2.2.2.toInt = ((bh * d.N_CTX + 64 * (τ + 1) : Nat) : Int)) init
-      (Translated.Claims.AttnFwd.gen_attn_fwd_L69 (hostDesc d d.k 64) (hostDesc d d.v 64) d.HEAD_DIM 128 64
+      (Translated.Claims.AttnFwd.gen_attn_fwd_L69 (hostDesc d d.k 64) (hostDesc d d.v 64) d.HEAD_DIM
         STAGE offs_m offs_n c q start_n st) := by
   have hbN := row_bound' hd hbh
   have hN32 := hd.n_le
-  have hrl := hd.rows_lt
+  have hrl := rows_lt' hd
   obtain ⟨acc, l_i, m_i, ok, ov⟩ := st
   unfold Translated.Claims.AttnFwd.gen_attn_fwd_L69
   simp only [hS, if_false, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
-  refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using hd.align.2.1) hd.lens.2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
+  refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using (align_facts hd).2.1) (lens_facts hd).2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
   · rw [ho]; positivity
   · rw [ho]; push_cast; omega
   · exact Set.subset_union_right.trans (Set.subset_union_left)
@@ -108,7 +100,7 @@ theorem safe_plain_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {i
   refine safe_math (fn := .exp2) (fun i => hP.mathTotal _ _ _) fun al hal => ?_
   refine safe_sum1 (by norm_num) fun lij hl => ?_
   refine safe_mul fun acc1 ha1 => ?_
-  refine safe_tile_load hd (b := d.v) (by simpa [Buf.ptr] using hd.align.2.2.1) hd.lens.2.2.1 hpre.2.2.1 64 _ ?_ ?_ ?_ fun vt hvt => ?_
+  refine safe_tile_load hd (b := d.v) (by simpa [Buf.ptr] using (align_facts hd).2.2.1) (lens_facts hd).2.2.1 hpre.2.2.1 64 _ ?_ ?_ ?_ fun vt hvt => ?_
   · rw [ho2]; positivity
   · rw [ho2]; push_cast; omega
   · exact Set.subset_union_right
@@ -133,8 +125,8 @@ theorem safe_plain_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {i
       ⟨hp, hs, hal, hl, ha1, hp16, hacc', hl'⟩ hst
     exact expo_plain hd hP hsm hτ h r hX hk (hall r) hc hq hk' hqk (state_m0 hst h r hX hk) (hmx r)
       (hmc (r, ())) (hm1 (r, ())) (fun j => hprod (r, j, ())) (fun j => hy (r, j, ()))
-  · exact (IntV.I32.add_nat ho (IntV.I32.toInt_ofNat (by norm_num)) (by omega)).trans (by push_cast; ring_nf)
-  · exact (IntV.I32.add_nat ho2 (IntV.I32.toInt_ofNat (by norm_num)) (by omega)).trans (by push_cast; ring_nf)
+  · exact (IntV.I32.add_nat ho ofInt64_toInt (by omega)).trans (by push_cast; ring_nf)
+  · exact (IntV.I32.add_nat ho2 ofInt64_toInt (by omega)).trans (by push_cast; ring_nf)
 
 end
 

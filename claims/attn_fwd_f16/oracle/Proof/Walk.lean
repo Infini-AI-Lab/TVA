@@ -154,15 +154,9 @@ theorem scale_fact {d : Inst} (hd : d.ok) {r : Tensor [] F32}
       ((Tensor.scalar (FloatV.ofPat 4609176140017200175).litF32).get i)) (r.get i)) :
     r.item.isFinite = true ∧ 0 < r.item.toReal ∧
       |r.item.toReal - (sigma d : ℝ) / Real.log 2| ≤ 31 / 10 * u32 * ((sigma d : ℝ) / Real.log 2) := by
-  obtain ⟨hfin, hlo, hhi⟩ := hd.scale
+  obtain ⟨hfin, hσlo, hσhi⟩ := scale_facts hd
   have hreg : Format.binary32.Regular := Format.Std.regular Format.binary32_std
   have hσ : (d.sm_scale.toReal) = (sigma d : ℝ) := rfl
-  have hσlo : (1 : ℝ) / 2 ^ 64 ≤ (sigma d : ℝ) := by
-    have : ((1 / 2 ^ 64 : ℚ) : ℝ) ≤ (sigma d : ℝ) := by exact_mod_cast hlo
-    simpa using this
-  have hσhi : (sigma d : ℝ) ≤ 2 ^ 64 := by
-    have : (sigma d : ℝ) ≤ ((2 ^ 64 : ℚ) : ℝ) := by exact_mod_cast hhi
-    simpa using this
   have hnan : d.sm_scale.isNaN = false := (FloatV.isFinite_iff.mp hfin).1
   have e1 : FloatV.hostF32 d.sm_scale = FloatV.cvt d.sm_scale := by
     unfold FloatV.hostF32; simp [hnan]
@@ -316,7 +310,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   generalize ((launch d).ctx i) = c at hc0 hc1 ⊢
   simp only [model, Translated.Claims.AttnFwd.attn_fwd, Translated.Claims.AttnFwd.gen_attn_fwd]
   have hN := hd.n_mul
-  have hrows := hd.rows_lt
+  have hrows := rows_lt' hd
   have hzh := hd.zh_pos
   have hNle := hd.n_le
   have hH32 : (IntV.ofNat d.H : I32).toInt = d.H := IntV.I32.toInt_ofNat (by
@@ -329,7 +323,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   have hpid0 : (tl.program_id c 0).toInt = sm := by
     rw [tl.program_id, hc0]; exact IntV.I32.toInt_ofNat (by have := G_mul hd; omega)
   have hHpos : 0 < d.H := hzh.2
-  refine safe_static_assert (by have := hd.head_dim; simp only [decide_eq_true_eq]; omega) ?_
+  refine safe_static_assert (by have := head_dim' hd; simp only [decide_eq_true_eq]; omega) ?_
   refine safe_idiv1 (x := tl.program_id c 1) (y := IntV.ofNat d.H) (by rw [hpid1]; positivity)
     (by rw [hH32]; exact_mod_cast hHpos) fun off_z hz => ?_
   refine safe_irem1 (x := tl.program_id c 1) (y := IntV.ofNat d.H) (by rw [hpid1]; positivity)
@@ -371,11 +365,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     congr 1
     calc _ = (d.H * (bh / d.H) + bh % d.H) * d.N_CTX := by ring
       _ = bh * d.N_CTX := by rw [hdiv]
-  have h128 : (IntV.ofNat 128 : I32).toInt = 128 := IntV.I32.toInt_ofNat (by norm_num)
-  have hsm128 : (tl.program_id c 0 * IntV.ofNat 128).toInt = ((sm * 128 : Nat) : Int) :=
+  have h128 : (IntV.ofInt 128 : I32).toInt = 128 := IntV.I32.toInt_ofInt (by norm_num)
+  have hsm128 : (tl.program_id c 0 * IntV.ofInt 128).toInt = ((sm * 128 : Nat) : Int) :=
     IntV.I32.mul_nat (x := sm) (y := 128) hpid0 h128 (by have := G_mul hd; omega)
   have hqo : (off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX +
-      tl.program_id c 0 * IntV.ofNat 128).toInt = ((bh * d.N_CTX + sm * 128 : Nat) : Int) :=
+      tl.program_id c 0 * IntV.ofInt 128).toInt = ((bh * d.N_CTX + sm * 128 : Nat) : Int) :=
     IntV.I32.add_nat hoff hsm128 (by
       have := row_bound' hd hbh'
       have := G_mul hd
@@ -385,7 +379,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   refine safe_sub fun m_i hm => ?_
   refine safe_add fun l_i hl => ?_
   refine safe_mul fun cs hcs => ?_
-  refine safe_tile_load hd (b := d.q) (by have := hd.align.1; exact (by simpa [Buf.ptr] using this)) hd.lens.1
+  refine safe_tile_load hd (b := d.q) (by have := (align_facts hd).1; exact (by simpa [Buf.ptr] using this)) (lens_facts hd).1
     hpre.1 128 _ (by rw [hqo]; positivity) (by
       rw [hqo]
       have := G_mul hd
@@ -395,7 +389,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     fun q hq => ?_
   have hin : InCtx d init bh sm q cs.item
       (off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
-      (tl.program_id c 0) (IntV.ofNat d.N_CTX) (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)
+      (tl.program_id c 0) (IntV.ofNat d.N_CTX) (bc (tl.program_id c 0 * IntV.ofInt 128) + tl.arange 0 128 : Tensor [128] I32)
       (tl.arange 0 64) := by
     refine ⟨fun r e => ?_, scale_fact hd hcs, hoff, hpid0, hN32, fun r => ?_, fun j => ?_⟩
     · have := hq r e
@@ -414,14 +408,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   have hN := hd.n_mul
   have hNle := hd.n_le
   have hbN := row_bound' hd hbh'
-  have hrl := hd.rows_lt
+  have hrl := rows_lt' hd
   have hG := G_mul hd
-  have h128 : (IntV.ofNat 128 : I32).toInt = 128 := IntV.I32.toInt_ofNat (by norm_num)
+  have h128 : (IntV.ofInt 128 : I32).toInt = 128 := IntV.I32.toInt_ofInt (by norm_num)
   have hsm128' : sm * 128 + 128 ≤ d.N_CTX := by omega
-  have hmul : (tl.program_id c 0 * IntV.ofNat 128 : I32).toInt = ((sm * 128 : Nat) : Int) := hsm128
-  cases hcaus : d.causal
+  have hmul : (tl.program_id c 0 * IntV.ofInt 128 : I32).toInt = ((sm * 128 : Nat) : Int) := hsm128
+  rcases stage' hd with hcaus | hcaus
   focus -- non-causal: `STAGE = 1`, one loop over all the keys
-    simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq,
+    simp (config := {decide := true}) only [hcaus, ite_false, ite_true, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq,
       Prog.ret_bind]
     have hnum : d.N_CTX / 64 * 64 = d.N_CTX := by omega
     refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 0) (T := d.N_CTX / 64) (t1 := d.N_CTX / 64)
@@ -431,25 +425,25 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     case body =>
       intro t ht sn st _ ho ho2 hs
       obtain ⟨acc', l', m', ok, ov⟩ := st
-      have := safe_plain_trip hd hP hpre hbh' hsm' (offs_m := (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)) (offs_n := tl.arange 0 64) (start_n := sn) (STAGE := 1) (by decide) hin.hq hin.hc (0 + t) (by omega) (by omega) ?_
+      have := safe_plain_trip hd hP hpre hbh' hsm' (offs_m := (bc (tl.program_id c 0 * IntV.ofInt 128) + tl.arange 0 128 : Tensor [128] I32)) (offs_n := tl.arange 0 64) (start_n := sn) (STAGE := 1) (by decide) hin.hq hin.hc (0 + t) (by omega) (by omega) ?_
         (acc', l', m', ok, ov) ho ho2 hs
       · simpa using this
       · intro r j
-        simp only [keys, hcaus, Finset.mem_filter, Finset.mem_range, true_or, and_true]
+        simp only [keys, hcaus, Finset.mem_filter, Finset.mem_range, true_or, and_true, eq_self_iff_true]
         have := j.isLt
         omega
   swap
   focus -- causal: `STAGE = 3`, the keys below the query tile, then the two blocks of the query tile
-    simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq,
+    simp (config := {decide := true}) only [hcaus, ite_false, ite_true, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq,
       Prog.ret_bind]
     refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 0) (T := 2 * sm) (t1 := 2 * sm)
-      (by omega) (by omega) (by omega) (lo := IntV.ofInt 0) (hi := tl.program_id c 0 * IntV.ofNat 128)
+      (by omega) (by omega) (by omega) (lo := IntV.ofInt 0) (hi := tl.program_id c 0 * IntV.ofInt 128)
       (offset_y := off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
       (by simpa using IntV.toInt_ofInt_zero) (by rw [hmul]; push_cast; ring) hoff (hst0 init) ?body1 ?tail1
     case body1 =>
       intro t ht sn st _ ho ho2 hs
       obtain ⟨acc', l', m', ok, ov⟩ := st
-      have := safe_plain_trip hd hP hpre hbh' hsm' (offs_m := (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)) (offs_n := tl.arange 0 64) (start_n := sn) (STAGE := 3) (by decide) hin.hq hin.hc (0 + t) (by omega) (by omega) ?_
+      have := safe_plain_trip hd hP hpre hbh' hsm' (offs_m := (bc (tl.program_id c 0 * IntV.ofInt 128) + tl.arange 0 128 : Tensor [128] I32)) (offs_n := tl.arange 0 64) (start_n := sn) (STAGE := 3) (by decide) hin.hq hin.hc (0 + t) (by omega) (by omega) ?_
         (acc', l', m', ok, ov) ho ho2 hs
       · simpa using this
       · intro r j
@@ -466,15 +460,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     have hfit : (sm + 1) * 128 < 2 ^ 31 := by
       have : (sm + 1) * 128 = sm * 128 + 128 := by ring
       omega
-    have hhi : ((tl.program_id c 0 + IntV.ofInt 1) * IntV.ofNat 128 : I32).toInt = ((64 * (2 * sm + 2) : Nat) : Int) := by
+    have hhi : ((tl.program_id c 0 + IntV.ofInt 1) * IntV.ofInt 128 : I32).toInt = ((64 * (2 * sm + 2) : Nat) : Int) := by
       rw [IntV.I32.mul_nat hsum h128 hfit]; push_cast; ring
-    have hdvd : ((128 : Nat) : Int) ∣ HintVal.val (tl.program_id c 0 * IntV.ofNat 128 : I32) := by
-      show ((128 : Nat) : Int) ∣ (tl.program_id c 0 * IntV.ofNat 128 : I32).toInt
+    have hdvd : ((128 : Nat) : Int) ∣ HintVal.val (tl.program_id c 0 * IntV.ofInt 128 : I32) := by
+      show ((128 : Nat) : Int) ∣ (tl.program_id c 0 * IntV.ofInt 128 : I32).toInt
       rw [hmul]; exact ⟨sm, by push_cast; ring⟩
     refine safe_multiple_of1 (v := 128) hdvd ?_
     refine safe_keyloop (P := P) (init := init) (sm := sm) (t0 := 2 * sm) (T := 2) (t1 := 2 * sm + 2)
       rfl (by omega) (by omega)
-      (lo := tl.program_id c 0 * IntV.ofNat 128) (hi := (tl.program_id c 0 + IntV.ofInt 1) * IntV.ofNat 128)
+      (lo := tl.program_id c 0 * IntV.ofInt 128) (hi := (tl.program_id c 0 + IntV.ofInt 1) * IntV.ofInt 128)
       (offset_y := off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX)
       (by rw [hmul]; push_cast; ring) hhi hoff hs ?body2 ?tail2
     case body2 =>
@@ -500,25 +494,25 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
           simp [keys, hcaus] at hk ⊢
           omega), hs⟩
     generalize hqoe : off_z.item * (IntV.ofNat d.N_CTX * IntV.ofNat d.H) + off_h.item * IntV.ofNat d.N_CTX +
-      tl.program_id c 0 * IntV.ofNat 128 = qo at hqo ⊢
+      tl.program_id c 0 * IntV.ofInt 128 = qo at hqo ⊢
     refine safe_math (fn := .log2) (fun i => hP.mathTotal _ _ _) fun w hw => ?_
     refine safe_add fun mi hmi => ?_
     refine safe_div (fun i => hP.divTotal _ _ _) fun qh hqh => ?_
     have h1 : (tl.program_id c 1 * IntV.ofNat d.N_CTX : I32).toInt = ((bh * d.N_CTX : Nat) : Int) :=
       IntV.I32.mul_nat hpid1 hN32 (by omega)
-    have h2 : ∀ i : Idx [128], ((bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32).get i).toInt
+    have h2 : ∀ i : Idx [128], ((bc (tl.program_id c 0 * IntV.ofInt 128) + tl.arange 0 128 : Tensor [128] I32).get i).toInt
         = ((sm * 128 + i.1.val : Nat) : Int) := by
       rintro ⟨i, ⟨⟩⟩
       exact IntV.I32.toInt_sadd_arange (n := 128) hsm128 (by omega) i
     have hptr : ∀ i : Idx [128],
         (d.M.ptr 0 + tl.program_id c 1 * IntV.ofNat d.N_CTX +
-          (bc (tl.program_id c 0 * IntV.ofNat 128) + tl.arange 0 128 : Tensor [128] I32)).get i =
+          (bc (tl.program_id c 0 * IntV.ofInt 128) + tl.arange 0 128 : Tensor [128] I32)).get i =
         d.M.ptr (((fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) i : Nat) : Int) := by
       intro i
       show ((d.M.ptr 0).offset (tl.program_id c 1 * IntV.ofNat d.N_CTX).toInt).offset _ = _
       rw [h2 i, Buf.ptr_offset, Buf.ptr_offset, h1]
       push_cast; ring_nf
-    have hMlen := hd.lens.2.2.2.2
+    have hMlen := (lens_facts hd).2.2.2.2
     have himgM : Buf.img (fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) (fun _ => true) ⊆ mTile d bh sm := by
       rintro _ ⟨i, _, rfl⟩
       exact ⟨i.1.val, i.1.isLt, rfl⟩
@@ -535,10 +529,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
     have hqo0 : 0 ≤ qo.toInt := by rw [hqo]; positivity
     have hqoN : qo.toInt.toNat = bh * d.N_CTX + sm * 128 := by rw [hqo, Int.toNat_natCast]
     have hvo : d.o.Valid m' := Buf.valid_of_agree hpre.2.2.2.1 fun x hx => hpres x (hpre.2.2.2.1.2.2.2 x hx)
-    have hdisjOM := hd.disj.2.2.2.1
+    have hdisjOM := (disj_facts hd).2.2.2.1
     have himgM' : d.M.elems (Buf.img (fun i : Idx [128] => bh * d.N_CTX + (sm * 128 + i.1.val)) (fun _ => true))
         ⊆ d.M.elems (mTile d bh sm) := d.M.elems_mono himgM
-    refine safe_tile_store hd (b := d.o) (by simpa [Buf.ptr] using hd.align.2.2.2) hd.lens.2.2.2.1 hvo 128 qo hqo0
+    refine safe_tile_store hd (b := d.o) (by simpa [Buf.ptr] using (align_facts hd).2.2.2) (lens_facts hd).2.2.2.1 hvo 128 qo hqo0
       (by rw [hqo]; push_cast; omega) (oTile d bh sm) (fun r e => ?_) ?_ fun m'' hm'' hfr'' => safe_ret ?_
     · rw [hqoN]
       exact ⟨r, r.isLt, e, e.isLt, by unfold idx; ring⟩

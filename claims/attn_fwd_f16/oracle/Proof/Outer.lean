@@ -36,35 +36,10 @@ theorem rows_eq (hd : d.ok) : G d * (d.Z * d.H) * 128 = rows d := by
 
 /-- For valid instances, the launch is valid. -/
 theorem launch_valid (hd : d.ok) : (launch d).Valid := by
-  have hrows := rows_eq hd
-  have hzh := hd.zh_pos
-  have hzh' : 1 ≤ d.Z * d.H := Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero hzh.1.ne' hzh.2.ne')
-  have hGzh : G d ≤ G d * (d.Z * d.H) := Nat.le_mul_of_pos_right _ hzh'
-  have hlt := hd.rows_lt
-  refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl, ?_⟩
-  · show G d < 2 ^ 31
-    omega
-  · show d.Z * d.H < 2 ^ 16
-    exact hd.zh_lt
-  · show (1 : Nat) < 2 ^ 16
-    norm_num
-  · rw [launch_size]
-    omega
-  · intro s hs
-    simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-    have h2 : ∀ k, (k = 1 ∨ k = 64 ∨ k = 128 ∨ k = 256) → ∃ e, k = 2 ^ e := by
-      rintro k (rfl | rfl | rfl | rfl)
-      exacts [⟨0, by norm_num⟩, ⟨6, by norm_num⟩, ⟨7, by norm_num⟩, ⟨8, by norm_num⟩]
-    have hD : d.HEAD_DIM = 1 ∨ d.HEAD_DIM = 64 ∨ d.HEAD_DIM = 128 ∨ d.HEAD_DIM = 256 := by
-      rcases hd.head_dim with h | h | h <;> simp [h]
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals
-      refine ⟨?_, ?_⟩
-      · intro k hk
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-        rcases hk with rfl | rfl | rfl <;> first
-          | exact h2 _ (by simp) | exact h2 _ hD
-      · rcases hd.head_dim with h | h | h <;> simp [h]
+  refine ⟨hd.grid_x, hd.grid_y, hd.grid_z, ?_, rfl, rfl, rfl, hd.blocks⟩
+  rw [launch_size]
+  have := hd.grid_size
+  simpa [G] using this
 
 /-! ## Tiles -/
 
@@ -133,7 +108,7 @@ theorem mTile_sub (hd : d.ok) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G
 /-- Write sets of different programs in the same head are disjoint. -/
 theorem Wset_disjoint_R (hd : d.ok) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d) :
     Disjoint (Wset d bh sm) (Rset d) := by
-  obtain ⟨oq, ok', ov, oM, Mq, Mk, Mv⟩ := hd.disj
+  obtain ⟨oq, ok', ov, oM, Mq, Mk, Mv⟩ := (disj_facts hd)
   have ho := d.o.elems_mono (oTile_sub hd hbh hsm)
   have hm := d.M.elems_mono (mTile_sub hd hbh hsm)
   unfold Wset Rset
@@ -147,7 +122,7 @@ theorem Wset_disjoint_R (hd : d.ok) {bh sm : Nat} (hbh : bh < d.Z * d.H) (hsm : 
 theorem Wset_disjoint (hd : d.ok) {bh sm bh' sm' : Nat} (hbh : bh < d.Z * d.H) (hsm : sm < G d)
     (hbh' : bh' < d.Z * d.H) (hsm' : sm' < G d) (hne : ¬ (bh = bh' ∧ sm = sm')) :
     Disjoint (Wset d bh sm) (Wset d bh' sm') := by
-  have ho := hd.disj.2.2.2.1
+  have ho := (disj_facts hd).2.2.2.1
   have hoo : Disjoint (oTile d bh sm) (oTile d bh' sm') := by
     rw [Set.disjoint_left]
     rintro x ⟨r, hr, e, he, rfl⟩ ⟨r', hr', e', he', h⟩

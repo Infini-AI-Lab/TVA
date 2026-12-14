@@ -191,14 +191,9 @@ theorem sum_real {P : Platform} (hP : Device P) {p : Fin 64 → F32} {s : F32}
   norm_num at he' e2 ⊢
   linarith
 
-/-- The reads of a `float16` tile whose elements are finite give their values (`val16`). -/
-theorem val16_eq_toRat {m : Mem} {b : Buf .f16} {i : Nat} {x : F16}
-    (h : m.read .f16 (b.ptr (i : Int)).addr = some x) : val16 m b i = x.toRat := by
-  unfold val16; rw [h]
-
 /-- **The score `dot`**: lane `(r, j)` of `tl.dot(q, k^T)` against the exact score `q · k`. -/
 theorem lane_dot1 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem} {bh sm τ : Nat}
-    (h : HeadOk d init bh) (hτ : 64 * τ + 64 ≤ d.N_CTX) (hsm : sm < G d)
+    (h : HeadOkAt d init bh) (hτ : 64 * τ + 64 ≤ d.N_CTX) (hsm : sm < G d)
     {q : Tensor [128, d.HEAD_DIM] F16} {kt : Tensor [64, d.HEAD_DIM] F16} {qk : Tensor [128, 64] F32}
     (hq : ∀ (r : Fin 128) (e : Fin d.HEAD_DIM),
       init.read .f16 (d.q.ptr (idx d bh (sm * 128 + r) e : Int)).addr = some (q.get2 r e))
@@ -206,77 +201,88 @@ theorem lane_dot1 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : 
       init.read .f16 (d.k.ptr (idx d bh (64 * τ + kk) e : Int)).addr = some (kt.get2 kk e))
     (hdot : P.dot cfg16 q kt.trans (tl.zeros [128, 64] DType.f32) qk) (r : Fin 128) (j : Fin 64) :
     (qk.get2 r j).isFinite = true ∧
-      |(qk.get2 r j).toReal - (score d init bh (sm * 128 + r) (64 * τ + j) : ℝ)| ≤
-        rD d.HEAD_DIM * (scoreMag d init bh (sm * 128 + r) (64 * τ + j) : ℝ) +
+      |(qk.get2 r j).toReal - score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j)| ≤
+        rD d.HEAD_DIM * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) +
           ((d.HEAD_DIM : ℝ) + 2) / 2 ^ 126 := by
   have hn : sm * 128 + (r : Nat) < d.N_CTX := sm_row_lt hd hsm r.isLt
   have hkN : 64 * τ + (j : Nat) < d.N_CTX := by have := j.isLt; omega
+  have hqe : ∀ e : Fin d.HEAD_DIM, qv d init bh (sm * 128 + r) e = q.get2 r e := fun e => qv_of_read (hq r e)
+  have hke : ∀ e : Fin d.HEAD_DIM, kv d init bh (64 * τ + j) e = kt.get2 j e := fun e => kv_of_read (hk j e)
   have hfq : ∀ e : Fin d.HEAD_DIM, (q.get2 r e).isFinite = true := by
     intro e
-    obtain ⟨x, hx, hxf⟩ := (h.1 (sm * 128 + r) e hn e.isLt).1
-    have := hq r e
-    rw [hx] at this
-    cases this; exact hxf
+    rw [← hqe e]; exact h.q_fin hn e.isLt
   have hfk : ∀ e : Fin d.HEAD_DIM, (kt.get2 j e).isFinite = true := by
     intro e
-    obtain ⟨x, hx, hxf⟩ := (h.1 (64 * τ + j) e hkN e.isLt).2.1
-    have := hk j e
-    rw [hx] at this
-    cases this; exact hxf
-  have hva : ∀ e : Fin d.HEAD_DIM, DType.val? .f16 (q.get2 r e) = some (val16 init d.q (idx d bh (sm * 128 + r) e)) := by
+    rw [← hke e]; exact h.k_fin hkN e.isLt
+  have hva : ∀ e : Fin d.HEAD_DIM, DType.val? .f16 (q.get2 r e) = some ((qv d init bh (sm * 128 + r) e).toRat) := by
     intro e
-    rw [val16_eq_toRat (hq r e)]
+    rw [hqe e]
     exact DType.val?_f16.mpr ⟨hfq e, rfl⟩
   have hvb : ∀ e : Fin d.HEAD_DIM, DType.val? .f16 (kt.trans.get2 e j) =
-      some (val16 init d.k (idx d bh (64 * τ + j) e)) := by
+      some ((kv d init bh (64 * τ + j) e).toRat) := by
     intro e
-    rw [val16_eq_toRat (hk j e)]
+    rw [hke e]
     simpa using DType.val?_f16.mpr ⟨hfk e, rfl⟩
-  have hsum : ∑ e : Fin d.HEAD_DIM, val16 init d.q (idx d bh (sm * 128 + r) e) *
-      val16 init d.k (idx d bh (64 * τ + j) e) = score d init bh (sm * 128 + r) (64 * τ + j) := by
-    unfold score
-    exact Fin.sum_univ_eq_sum_range (fun e => val16 init d.q (idx d bh (sm * 128 + r) e) *
-      val16 init d.k (idx d bh (64 * τ + j) e)) d.HEAD_DIM
-  have hlift : ∑ e : Fin d.HEAD_DIM, Device.liftMag .f16 (val16 init d.q (idx d bh (sm * 128 + r) e)) *
-      Device.liftMag .f16 (val16 init d.k (idx d bh (64 * τ + j) e)) = scoreMag d init bh (sm * 128 + r) (64 * τ + j) := by
-    unfold scoreMag
-    exact Fin.sum_univ_eq_sum_range (fun e => Device.liftMag .f16 (val16 init d.q (idx d bh (sm * 128 + r) e)) *
-      Device.liftMag .f16 (val16 init d.k (idx d bh (64 * τ + j) e))) d.HEAD_DIM
-  have hmag : scoreMag d init bh (sm * 128 + r) (64 * τ + j) ≤ 2 ^ 74 := by
-    have h3 := h.2.2 (sm * 128 + r) (64 * τ + j) hn hkN
-    have hs' : (1 : ℚ) / 2 ^ 64 ≤ sigma d := hd.scale.2.1
-    have hm0 := scoreMag_nonneg (d := d) init bh (sm * 128 + r) (64 * τ + j)
-    have h4 : (1 / 2 ^ 64 : ℚ) * scoreMag d init bh (sm * 128 + r) (64 * τ + j) ≤
-        sigma d * scoreMag d init bh (sm * 128 + r) (64 * τ + j) := mul_le_mul_of_nonneg_right hs' hm0
+  obtain ⟨Sq, hSq⟩ : ∃ Sq : ℚ, Sq = ∑ e ∈ Finset.range d.HEAD_DIM, (qv d init bh (sm * 128 + r) e).toRat *
+      (kv d init bh (64 * τ + j) e).toRat := ⟨_, rfl⟩
+  obtain ⟨Lq, hLq⟩ : ∃ Lq : ℚ, Lq = ∑ e ∈ Finset.range d.HEAD_DIM,
+      Device.liftMag .f16 ((qv d init bh (sm * 128 + r) e).toRat) *
+        Device.liftMag .f16 ((kv d init bh (64 * τ + j) e).toRat) := ⟨_, rfl⟩
+  have hsum : ∑ e : Fin d.HEAD_DIM, (qv d init bh (sm * 128 + r) e).toRat *
+      (kv d init bh (64 * τ + j) e).toRat = Sq := by
+    rw [hSq]
+    exact Fin.sum_univ_eq_sum_range (fun e => (qv d init bh (sm * 128 + r) e).toRat *
+      (kv d init bh (64 * τ + j) e).toRat) d.HEAD_DIM
+  have hlift : ∑ e : Fin d.HEAD_DIM, Device.liftMag .f16 ((qv d init bh (sm * 128 + r) e).toRat) *
+      Device.liftMag .f16 ((kv d init bh (64 * τ + j) e).toRat) = Lq := by
+    rw [hLq]
+    exact Fin.sum_univ_eq_sum_range (fun e => Device.liftMag .f16 ((qv d init bh (sm * 128 + r) e).toRat) *
+      Device.liftMag .f16 ((kv d init bh (64 * τ + j) e).toRat)) d.HEAD_DIM
+  have hscore : score d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) = (Sq : ℝ) := by
+    rw [score_eq, hSq]
+  have hscoreMag : scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) = (Lq : ℝ) := by
+    rw [scoreMag_eq, hLq]
+  have hmag : (Lq : ℝ) ≤ 2 ^ 74 := by
+    have h3 := h.sc_le hn hkN
+    have hs' := (scale_facts hd).2.1
+    have hm0 := scoreMag_nonneg d init bh (sm * 128 + r) (64 * τ + j)
+    have h4 : 1 / 2 ^ 64 * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) ≤
+        sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) (64 * τ + j) :=
+      mul_le_mul_of_nonneg_right hs' hm0
+    rw [hscoreMag] at h3 h4 hm0
     linarith
-  have hroom : |(0 : ℚ)| + ∑ e : Fin d.HEAD_DIM, Device.liftMag .f16 (val16 init d.q (idx d bh (sm * 128 + r) e)) *
-      Device.liftMag .f16 (val16 init d.k (idx d bh (64 * τ + j) e)) +
-      (Device.relDot16 d.HEAD_DIM * (|(0 : ℚ)| + ∑ e : Fin d.HEAD_DIM, Device.liftMag .f16 (val16 init d.q (idx d bh (sm * 128 + r) e)) *
-      Device.liftMag .f16 (val16 init d.k (idx d bh (64 * τ + j) e))) + Device.absDot16 d.HEAD_DIM) ≤
+  have hL0 : 0 ≤ Lq := by
+    have hm0 := scoreMag_nonneg d init bh (sm * 128 + r) (64 * τ + j)
+    rw [hscoreMag] at hm0
+    exact_mod_cast hm0
+  have hmagQ : Lq ≤ 2 ^ 74 := by exact_mod_cast hmag
+  have hroom : |(0 : ℚ)| + ∑ e : Fin d.HEAD_DIM, Device.liftMag .f16 ((qv d init bh (sm * 128 + r) e).toRat) *
+      Device.liftMag .f16 ((kv d init bh (64 * τ + j) e).toRat) +
+      (Device.relDot16 d.HEAD_DIM * (|(0 : ℚ)| + ∑ e : Fin d.HEAD_DIM, Device.liftMag .f16 ((qv d init bh (sm * 128 + r) e).toRat) *
+      Device.liftMag .f16 ((kv d init bh (64 * τ + j) e).toRat)) + Device.absDot16 d.HEAD_DIM) ≤
       (⟨DType.f32, DType.f32, DType.f32, InputPrecision.tf32, 0⟩ : DotCfg).acc.bound := by
     rw [hlift]
     show _ ≤ Format.binary32.maxVal
     rw [Format.binary32_maxVal]
-    have hD := hd.head_dim
+    have hD := head_dim' hd
     have hrel : Device.relDot16 d.HEAD_DIM ≤ 1 := by
       unfold Device.relDot16
       rcases hD with h | h | h <;> rw [h] <;> norm_num
     have habs : Device.absDot16 d.HEAD_DIM ≤ 1 := by
       unfold Device.absDot16
       rcases hD with h | h | h <;> rw [h] <;> norm_num
-    have hm0 := scoreMag_nonneg (d := d) init bh (sm * 128 + r) (64 * τ + j)
     have hrel0 : 0 ≤ Device.relDot16 d.HEAD_DIM := by unfold Device.relDot16; positivity
     simp only [abs_zero, zero_add]
     nlinarith
   obtain ⟨vr, hvr, herr⟩ := hP.dotF16 .tf32 q kt.trans (tl.zeros [128, 64] DType.f32) qk hdot r j
-    (fun e => val16 init d.q (idx d bh (sm * 128 + r) e)) (fun e => val16 init d.k (idx d bh (64 * τ + j) e))
+    (fun e => (qv d init bh (sm * 128 + r) e).toRat) (fun e => (kv d init bh (64 * τ + j) e).toRat)
     0 hva hvb DType.val?_zero_f32 hroom
   obtain ⟨hfin, hvr'⟩ := DType.val?_f32.mp hvr
   refine ⟨hfin, ?_⟩
   rw [hsum, hlift] at herr
   have h1 := (Rat.cast_le (K := ℝ)).mpr herr
   have hx : (qk.get2 r j).toReal = vr := by unfold FloatV.toReal; rw [hvr']
-  rw [hx]
+  rw [hx, hscore, hscoreMag]
   push_cast at h1
   simp only [abs_zero, zero_add] at h1
   have e1 : ((Device.relDot16 d.HEAD_DIM : ℚ) : ℝ) = rD d.HEAD_DIM := by

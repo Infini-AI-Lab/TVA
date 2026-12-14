@@ -14,7 +14,7 @@ open TVA Finset
 
 noncomputable section
 
-variable {d : Inst} {init : Mem} {bh n T : Nat} (h : HeadOk d init bh)
+variable {d : Inst} {init : Mem} {bh n T : Nat} (h : HeadOkAt d init bh)
 
 /-- A key is accepted by the row context exactly when it lies in `keys d n`. -/
 theorem rowCtx_ok_iff (k : Nat) : (rowCtx d init bh n h).ok k = true ↔ k ∈ keys d n := by
@@ -23,11 +23,11 @@ theorem rowCtx_ok_iff (k : Nat) : (rowCtx d init bh n h).ok k = true ↔ k ∈ k
 /-- The row sum over `T` blocks is `exp(−m·ln 2)` times the sum of the weights. -/
 theorem rowCtx_Ls (hT : keys d n ⊆ range (T * 64)) (m : ℝ) :
     (rowCtx d init bh n h).Ls m T =
-      Real.exp (-(m * Real.log 2)) * ∑ j ∈ keys d n, weight d init bh n j := by
+      Real.exp (-(m * Real.log 2)) * ∑ j ∈ keys d n, weight d (qf d init) (kf d init) bh n j := by
   have hb := Softmax.lsum_blocks (fun k => k ∈ keys d n)
-    (fun k => (sigma d : ℝ) * (score d init bh n k : ℝ)) 64 (m * Real.log 2) T
+    (fun k => (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n k : ℝ)) 64 (m * Real.log 2) T
   have e1 : (rowCtx d init bh n h).Ls m T = Softmax.lsum
-      (fun u (j : Fin 64) => (sigma d : ℝ) * (score d init bh n (u * 64 + j) : ℝ))
+      (fun u (j : Fin 64) => (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n (u * 64 + j) : ℝ))
       (fun u => univ.filter (fun j : Fin 64 => (u * 64 + j) ∈ keys d n)) (m * Real.log 2) T := by
     unfold RowCtx.Ls RowCtx.sf RowCtx.blk
     congr 1
@@ -50,13 +50,13 @@ theorem filter_keys (hT : keys d n ⊆ range (T * 64)) :
 theorem rowCtx_As (hT : keys d n ⊆ range (T * 64)) (e : Nat) (m : ℝ) :
     (rowCtx d init bh n h).As e m T =
       Real.exp (-(m * Real.log 2)) *
-        ∑ j ∈ keys d n, weight d init bh n j * (val16 init d.v (idx d bh j e) : ℝ) := by
+        ∑ j ∈ keys d n, weight d (qf d init) (kf d init) bh n j * (vv d init bh j e).toReal := by
   have hb := Softmax.asum_blocks (fun k => k ∈ keys d n)
-    (fun k => (sigma d : ℝ) * (score d init bh n k : ℝ))
-    (fun k => (val16 init d.v (idx d bh k e) : ℝ)) 64 (m * Real.log 2) T
+    (fun k => (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n k : ℝ))
+    (fun k => (vv d init bh k e).toReal) 64 (m * Real.log 2) T
   have e1 : (rowCtx d init bh n h).As e m T = Softmax.asum
-      (fun u (j : Fin 64) => (sigma d : ℝ) * (score d init bh n (u * 64 + j) : ℝ))
-      (fun u (j : Fin 64) => (val16 init d.v (idx d bh (u * 64 + j) e) : ℝ))
+      (fun u (j : Fin 64) => (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n (u * 64 + j) : ℝ))
+      (fun u (j : Fin 64) => (vv d init bh (u * 64 + j) e).toReal)
       (fun u => univ.filter (fun j : Fin 64 => (u * 64 + j) ∈ keys d n)) (m * Real.log 2) T := by
     unfold RowCtx.As RowCtx.sf RowCtx.vf RowCtx.blk
     congr 1
@@ -69,13 +69,13 @@ theorem rowCtx_As (hT : keys d n ⊆ range (T * 64)) (e : Nat) (m : ℝ) :
 theorem rowCtx_Ms (hT : keys d n ⊆ range (T * 64)) (e : Nat) (m : ℝ) :
     (rowCtx d init bh n h).Ms e m T =
       Real.exp (-(m * Real.log 2)) *
-        ∑ j ∈ keys d n, weight d init bh n j * |(val16 init d.v (idx d bh j e) : ℝ)| := by
+        ∑ j ∈ keys d n, weight d (qf d init) (kf d init) bh n j * |(vv d init bh j e).toReal| := by
   have hb := Softmax.asum_blocks (fun k => k ∈ keys d n)
-    (fun k => (sigma d : ℝ) * (score d init bh n k : ℝ))
-    (fun k => |(val16 init d.v (idx d bh k e) : ℝ)|) 64 (m * Real.log 2) T
+    (fun k => (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n k : ℝ))
+    (fun k => |(vv d init bh k e).toReal|) 64 (m * Real.log 2) T
   have e1 : (rowCtx d init bh n h).Ms e m T = Softmax.asum
-      (fun u (j : Fin 64) => (sigma d : ℝ) * (score d init bh n (u * 64 + j) : ℝ))
-      (fun u (j : Fin 64) => |(val16 init d.v (idx d bh (u * 64 + j) e) : ℝ)|)
+      (fun u (j : Fin 64) => (sigma d : ℝ) * (score d (qf d init) (kf d init) bh n (u * 64 + j) : ℝ))
+      (fun u (j : Fin 64) => |(vv d init bh (u * 64 + j) e).toReal|)
       (fun u => univ.filter (fun j : Fin 64 => (u * 64 + j) ∈ keys d n)) (m * Real.log 2) T := by
     unfold RowCtx.Ms RowCtx.sf RowCtx.vf RowCtx.blk
     congr 1
@@ -86,12 +86,12 @@ theorem rowCtx_Ms (hT : keys d n ⊆ range (T * 64)) (e : Nat) (m : ℝ) :
 
 /-- The row context `Vs` sum agrees with the reference sum over the kept keys. -/
 theorem rowCtx_Vs (hT : keys d n ⊆ range (T * 64)) (e : Nat) :
-    (rowCtx d init bh n h).Vs e T = (vAbsSum d init bh n e : ℝ) := by
+    (rowCtx d init bh n h).Vs e T = vAbsSum d (vf d init) bh n e := by
   have hb := Softmax.sum_blocks_fin_filter (fun k => k ∈ keys d n)
-    (fun k => |(val16 init d.v (idx d bh k e) : ℝ)|) 64 T
+    (fun k => |(vv d init bh k e).toReal|) 64 T
   have e1 : (rowCtx d init bh n h).Vs e T = ∑ u ∈ range T,
       ∑ j ∈ univ.filter (fun j : Fin 64 => (u * 64 + j) ∈ keys d n),
-        |(val16 init d.v (idx d bh (u * 64 + j) e) : ℝ)| := by
+        |(vv d init bh (u * 64 + j) e).toReal| := by
     unfold RowCtx.Vs RowCtx.vf RowCtx.blk
     congr 1
   rw [e1, hb, filter_keys hT]
@@ -101,16 +101,16 @@ theorem rowCtx_Vs (hT : keys d n ⊆ range (T * 64)) (e : Nat) :
 
 /-- The log-sum-exp reference is `m + log₂` of the row sum at the reference `m`. -/
 theorem rowCtx_lse (hT : keys d n ⊆ range (T * 64)) (hne : (keys d n).Nonempty) (m : ℝ) :
-    lseRef d init bh n = m + Real.logb 2 ((rowCtx d init bh n h).Ls m T) := by
+    lseRef d (qf d init) (kf d init) bh n = m + Real.logb 2 ((rowCtx d init bh n h).Ls m T) := by
   rw [rowCtx_Ls h hT]
   unfold lseRef
-  have hpos : 0 < ∑ j ∈ keys d n, weight d init bh n j :=
+  have hpos : 0 < ∑ j ∈ keys d n, weight d (qf d init) (kf d init) bh n j :=
     Finset.sum_pos (fun j _ => Real.exp_pos _) hne
   rw [Real.logb_mul (Real.exp_pos _).ne' hpos.ne']
   have h2 : Real.log 2 ≠ 0 := by positivity
   have : Real.logb 2 (Real.exp (-(m * Real.log 2))) = -m := by
     unfold Real.logb; rw [Real.log_exp]; field_simp
-  rw [this]; ring
+  rw [this]; simp only [keys]; ring
 
 end
 

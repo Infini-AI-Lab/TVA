@@ -16,33 +16,16 @@ noncomputable section
 
 variable {d : Inst}
 
-/-- For valid instances, `sigma` is positive. -/
-theorem sigma_pos (hd : d.ok) : 0 < sigma d := by
-  have := hd.scale.2.1
-  unfold sigma
-  have h : (0 : ℚ) < 1 / 2 ^ 64 := by norm_num
-  exact lt_of_lt_of_le h this
-
-/-- Row `n` is among its own attended keys. -/
-theorem keys_self {n : Nat} (hn : n < d.N_CTX) : n ∈ keys d n := by
-  simp [keys, hn]
-
-/-- The score magnitude is nonnegative. -/
-theorem scoreMag_nonneg (init : Mem) (bh n j : Nat) : 0 ≤ scoreMag d init bh n j := by
-  unfold scoreMag
-  exact Finset.sum_nonneg fun e _ =>
-    mul_nonneg (Device.liftMag_nonneg _ _) (Device.liftMag_nonneg _ _)
-
 /-- The bound `X` on the scaled score magnitudes of a row is in range. -/
-theorem par_of_X (hd : d.ok) {init : Mem} {bh n : Nat} (hn : n < d.N_CTX) {X : ℚ}
-    (hX : X ≤ 2 ^ 10) (hk : ∀ j ∈ keys d n, sigma d * scoreMag d init bh n j ≤ X) :
-    Par d.HEAD_DIM (X : ℝ) := by
-  refine ⟨hd.head_dim, ?_, ?_⟩
+theorem par_of_X (hd : d.ok) {init : Mem} {bh n : Nat} (hn : n < d.N_CTX) {X : ℝ}
+    (hX : X ≤ 2 ^ 10) (hk : ∀ j ∈ keys d n, sigma d * scoreMag d (qf d init) (kf d init) bh n j ≤ X) :
+    Par d.HEAD_DIM X := by
+  refine ⟨head_dim' hd, ?_, ?_⟩
   · have h1 := hk n (keys_self hn)
-    have h2 : 0 ≤ sigma d * scoreMag d init bh n n :=
-      mul_nonneg (sigma_pos hd).le (scoreMag_nonneg init bh n n)
-    exact_mod_cast h2.trans h1
-  · exact_mod_cast (hX.trans (by norm_num))
+    have h2 : 0 ≤ sigma d * scoreMag d (qf d init) (kf d init) bh n n :=
+      mul_nonneg (sigma_pos hd).le (scoreMag_nonneg d init bh n n)
+    exact h2.trans h1
+  · exact hX.trans (by norm_num)
 
 /-- `tl.math.log2` on a `float32` in `[1/2, 2^18]`: finite, within `q22·|log₂ x| + 2^-149`. -/
 theorem log2_fact {P : Platform} (hP : Device P) {x w : F32} (hxw : P.math .log2 .binary32 x w)
@@ -100,16 +83,16 @@ theorem div_fact {P : Platform} (hP : Device P) {x y q : F32} (hxy : P.div .bina
   simpa [FloatV.toReal, q22, abs_div, div_eq_mul_inv, mul_comm] using he'
 
 /-- The reference quantities agree with the row-context ones on the covered tile range. -/
-theorem ref_eqs {init : Mem} {bh n T : Nat} (h : HeadOk d init bh) (hT : keys d n ⊆ Finset.range (T * 64))
+theorem ref_eqs {init : Mem} {bh n T : Nat} (h : HeadOkAt d init bh) (hT : keys d n ⊆ Finset.range (T * 64))
     (e : Nat) (m : ℝ) :
-    (rowCtx d init bh n h).As e m T / (rowCtx d init bh n h).Ls m T = attnRef d init bh n e ∧
-    (rowCtx d init bh n h).Ms e m T / (rowCtx d init bh n h).Ls m T = attnAbs d init bh n e := by
+    (rowCtx d init bh n h).As e m T / (rowCtx d init bh n h).Ls m T = attnRef d (qf d init) (kf d init) (vf d init) bh n e ∧
+    (rowCtx d init bh n h).Ms e m T / (rowCtx d init bh n h).Ls m T = attnAbs d (qf d init) (kf d init) (vf d init) bh n e := by
   rw [rowCtx_As h hT, rowCtx_Ms h hT, rowCtx_Ls h hT]
   exact ⟨mul_div_mul_left _ _ (Real.exp_pos _).ne', mul_div_mul_left _ _ (Real.exp_pos _).ne'⟩
 
 /-- `vAbsSum ≤ N · attnMag` (the plain mean of `|v|` is at most `attnMag`). -/
 theorem vAbs_le {init : Mem} {bh n : Nat} (hn : n < d.N_CTX) (e : Nat) :
-    (vAbsSum d init bh n e : ℝ) ≤ d.N_CTX * attnMag d init bh n e := by
+    (vAbsSum d (vf d init) bh n e : ℝ) ≤ d.N_CTX * attnMag d (qf d init) (kf d init) (vf d init) bh n e := by
   have hcard : 0 < ((keys d n).card : ℝ) := by
     exact_mod_cast Finset.card_pos.mpr ⟨n, keys_self hn⟩
   have hcN : ((keys d n).card : ℝ) ≤ d.N_CTX := by
@@ -117,12 +100,12 @@ theorem vAbs_le {init : Mem} {bh n : Nat} (hn : n < d.N_CTX) (e : Nat) :
       calc (keys d n).card ≤ (Finset.range d.N_CTX).card := Finset.card_le_card (Finset.filter_subset _ _)
         _ = d.N_CTX := Finset.card_range _
     exact_mod_cast this
-  have h1 : (vAbsSum d init bh n e : ℝ) / ((keys d n).card : ℝ) ≤ attnMag d init bh n e :=
-    le_max_right _ _
-  have hV0 : 0 ≤ (vAbsSum d init bh n e : ℝ) := by
-    unfold vAbsSum; push_cast
-    exact Finset.sum_nonneg fun j _ => by positivity
-  have hA0 : 0 ≤ attnMag d init bh n e :=
+  have h1 : vAbsSum d (vf d init) bh n e / ((keys d n).card : ℝ) ≤ attnMag d (qf d init) (kf d init) (vf d init) bh n e := by
+    rw [← nkeys_eq]; exact le_max_right _ _
+  have hV0 : 0 ≤ vAbsSum d (vf d init) bh n e := by
+    unfold vAbsSum
+    exact Finset.sum_nonneg fun j _ => abs_nonneg _
+  have hA0 : 0 ≤ attnMag d (qf d init) (kf d init) (vf d init) bh n e :=
     (div_nonneg hV0 hcard.le).trans h1
   rw [div_le_iff₀ hcard] at h1
   nlinarith
@@ -130,11 +113,11 @@ theorem vAbs_le {init : Mem} {bh n : Nat} (hn : n < d.N_CTX) (e : Nat) :
 /-- The state of a row after the last block, as `StateOK` gives it. -/
 theorem state_row {init : Mem} {bh sm T : Nat} {mt lt : Tensor [128] F32}
     {acc : Tensor [128, d.HEAD_DIM] F32} (hst : StateOK d init bh sm T mt lt acc)
-    (h : HeadOk d init bh) (r : Fin 128) (hT : 1 ≤ T) :
+    (h : HeadOkAt d init bh) (r : Fin 128) (hT : 1 ≤ T) :
     (mt.get1 r).isFinite = true ∧ (lt.get1 r).isFinite = true ∧
       (∀ e : Fin d.HEAD_DIM, (acc.get2 r e).isFinite = true) ∧
       ∀ X : ℝ, Par d.HEAD_DIM X →
-        (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X) →
+        (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ X) →
         ∃ mf : ℝ, InvM (rowCtx d init bh (sm * 128 + r) h) X T (mt.get1 r).toReal mf ∧
           InvL (rowCtx d init bh (sm * 128 + r) h) X T (mt.get1 r).toReal mf (lt.get1 r).toReal ∧
           InvA (rowCtx d init bh (sm * 128 + r) h) X T (mt.get1 r).toReal mf
@@ -151,27 +134,22 @@ theorem row_M {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
     {mt lt : Tensor [128] F32} {acc : Tensor [128, d.HEAD_DIM] F32}
     (hst : StateOK d init bh sm T mt lt acc) (r : Fin 128) {w Mh : F32}
     (hw : P.math .log2 .binary32 (lt.get1 r) w)
-    (hM : FloatV.NaNEq (FloatV.add (mt.get1 r) w) Mh) (h : HeadOk d init bh) :
-    Mh.isFinite = true ∧ ∀ X : ℚ, X ≤ 2 ^ 10 →
-      (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X) →
-      |Mh.toReal - lseRef d init bh (sm * 128 + r)| ≤ (epsM d.HEAD_DIM X : ℝ) := by
+    (hM : FloatV.NaNEq (FloatV.add (mt.get1 r) w) Mh) (h : HeadOkAt d init bh) :
+    Mh.isFinite = true ∧ ∀ X : ℝ, X ≤ 2 ^ 10 →
+      (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ X) →
+      |Mh.toReal - lseRef d (qf d init) (kf d init) bh (sm * 128 + r)| ≤ epsM d X := by
   have hn : sm * 128 + (r : Nat) < d.N_CTX := sm_row_lt hd hsm r.isLt
   obtain ⟨hmf, hlf, haf, hX⟩ := state_row hst h r (by omega)
   have hreg : Format.binary32.Regular := Format.Std.regular Format.binary32_std
   -- finiteness, with the largest covered bound
-  have hpar0 : Par d.HEAD_DIM 1024 := ⟨hd.head_dim, by norm_num, by norm_num⟩
-  have hk0 : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ (1024 : ℝ) := by
+  have hpar0 : Par d.HEAD_DIM 1024 := ⟨head_dim' hd, by norm_num, by norm_num⟩
+  have hk0 : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ (1024 : ℝ) := by
     intro j hj
-    have hjN : j < d.N_CTX := by
-      simp only [keys, Finset.mem_filter, Finset.mem_range] at hj; exact hj.1
-    have := h.2.2 (sm * 128 + r) j hn hjN
-    have h2 : ((sigma d * scoreMag d init bh (sm * 128 + r) j : ℚ) : ℝ) ≤ ((2 ^ 10 : ℚ) : ℝ) := by
-      exact_mod_cast this
-    push_cast at h2; linarith
+    exact h.sc_le hn (mem_keys.mp hj).1
   obtain ⟨mf0, hM0, hL0, hA0⟩ := hX 1024 hpar0 hk0
   have hX' := hX
   have hbox0 := Box.of_par hpar0 hT2 hT1
-  have hDpos : 0 < d.HEAD_DIM := by rcases hd.head_dim with h | h | h <;> omega
+  have hDpos : 0 < d.HEAD_DIM := by rcases head_dim' hd with h | h | h <;> omega
   obtain ⟨-, hl12, hl2, -, -⟩ := ratio_facts hpar0 hT2 hT1 hM0 hL0 hA0 (e := 0) hDpos
   obtain ⟨hwf, hwe⟩ := log2_fact hP hw hlf hl12 hl2
   have hlb : |Real.logb 2 (lt.get1 r).toReal| ≤ 18 := by
@@ -215,10 +193,7 @@ theorem row_M {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
     linarith [mul_comm |(mt.get1 r).toReal + w.toReal| u32]
   refine ⟨hMfin, fun X hX hk => ?_⟩
   have hPar := par_of_X hd hn hX hk
-  have hkR : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ (X : ℝ) := by
-    intro j hj
-    have := hk j hj
-    exact_mod_cast this
+  have hkR := hk
   obtain ⟨mfX, hMX, hLX, hAX⟩ := hX' X hPar hkR
   have hboxX := Box.of_par hPar hT2 hT1
   obtain ⟨hrel, hl1', hl2', -, -⟩ := ratio_facts hPar hT2 hT1 hMX hLX hAX (e := 0) hDpos
@@ -227,7 +202,7 @@ theorem row_M {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
   have hmrel := relax_m hboxX
   have hrl := rowCtx_lse h (hTk r) ⟨_, keys_self hn⟩ ((mt.get1 r).toReal) (T := T)
   rw [hrl]
-  have hcast : (epsM d.HEAD_DIM X : ℝ) = epsM' d.HEAD_DIM (X : ℝ) := by
+  have hcast : epsM d X = epsM' d.HEAD_DIM (X : ℝ) := by
     unfold epsM epsM'; push_cast; ring
   rw [hcast]
   linarith
@@ -240,25 +215,20 @@ theorem row_O {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
     {mt lt : Tensor [128] F32} {acc : Tensor [128, d.HEAD_DIM] F32}
     (hst : StateOK d init bh sm T mt lt acc) (r : Fin 128) (e : Fin d.HEAD_DIM) {qh : F32} {o : F16}
     (hq : P.div .binary32 (acc.get2 r e) (lt.get1 r) qh)
-    (ho : FloatV.NaNEq (FloatV.cvtWith .rn qh) o) (h : HeadOk d init bh) :
-    o.isFinite = true ∧ ∀ X : ℚ, X ≤ 2 ^ 10 →
-      (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ X) →
-      |o.toReal - attnRef d init bh (sm * 128 + r) e| ≤
-        (epsO d.HEAD_DIM d.N_CTX X : ℝ) * attnMag d init bh (sm * 128 + r) e + 1 / 2 ^ 24 := by
+    (ho : FloatV.NaNEq (FloatV.cvtWith .rn qh) o) (h : HeadOkAt d init bh) :
+    o.isFinite = true ∧ ∀ X : ℝ, X ≤ 2 ^ 10 →
+      (∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ X) →
+      |o.toReal - attnRef d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e| ≤
+        epsO d X * attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e + 2 ^ (-24 : ℤ) := by
   have hn : sm * 128 + (r : Nat) < d.N_CTX := sm_row_lt hd hsm r.isLt
   obtain ⟨hmf, hlf, haf, hX⟩ := state_row hst h r (by omega)
   have hreg : Format.binary32.Regular := Format.Std.regular Format.binary32_std
   have hreg16 : Format.binary16.Regular := Format.Std.regular Format.binary16_std
-  have hDpos : 0 < d.HEAD_DIM := by rcases hd.head_dim with h | h | h <;> omega
-  have hpar0 : Par d.HEAD_DIM 1024 := ⟨hd.head_dim, by norm_num, by norm_num⟩
-  have hk0 : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ (1024 : ℝ) := by
+  have hDpos : 0 < d.HEAD_DIM := by rcases head_dim' hd with h | h | h <;> omega
+  have hpar0 : Par d.HEAD_DIM 1024 := ⟨head_dim' hd, by norm_num, by norm_num⟩
+  have hk0 : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d (qf d init) (kf d init) bh (sm * 128 + r) j ≤ (1024 : ℝ) := by
     intro j hj
-    have hjN : j < d.N_CTX := by
-      simp only [keys, Finset.mem_filter, Finset.mem_range] at hj; exact hj.1
-    have := h.2.2 (sm * 128 + r) j hn hjN
-    have h2 : ((sigma d * scoreMag d init bh (sm * 128 + r) j : ℚ) : ℝ) ≤ ((2 ^ 10 : ℚ) : ℝ) := by
-      exact_mod_cast this
-    push_cast at h2; linarith
+    exact h.sc_le hn (mem_keys.mp hj).1
   have hX' := hX
   obtain ⟨mf0, hM0, hL0, hA0⟩ := hX 1024 hpar0 hk0
   -- the quotient of the largest covered instance
@@ -281,10 +251,7 @@ theorem row_O {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
     exact this.symm ▸ rfl
   refine ⟨by rw [hoeq]; exact hcf, fun X hX2 hk => ?_⟩
   have hPar := par_of_X hd hn hX2 hk
-  have hkR : ∀ j ∈ keys d (sm * 128 + r), sigma d * scoreMag d init bh (sm * 128 + r) j ≤ (X : ℝ) := by
-    intro j hj
-    have := hk j hj
-    exact_mod_cast this
+  have hkR := hk
   obtain ⟨mfX, hMX, hLX, hAX⟩ := hX' X hPar hkR
   have hboxX := Box.of_par hPar hT2 hT1
   obtain ⟨-, hl1', hl2', hrat, -⟩ := ratio_facts hPar hT2 hT1 hMX hLX hAX (e := e) (by exact e.isLt)
@@ -298,14 +265,14 @@ theorem row_O {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
     have h2 := hboxX.par.wlow_ge
     linarith
   have hAM := (rowCtx d init bh (sm * 128 + r) h).abs_As_le e (mt.get1 r).toReal T
-  have hw0 : |attnRef d init bh (sm * 128 + r) e| ≤ attnAbs d init bh (sm * 128 + r) e := by
+  have hw0 : |attnRef d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e| ≤ attnAbs d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e := by
     rw [← hEq1, ← hEq2, abs_div, abs_of_pos hLs0]
     exact div_le_div_of_nonneg_right hAM hLs0.le
   have hMs0 := (rowCtx d init bh (sm * 128 + r) h).Ms_nonneg e (mt.get1 r).toReal T
-  have hattn : 0 ≤ attnAbs d init bh (sm * 128 + r) e := by rw [← hEq2]; exact div_nonneg hMs0 hLs0.le
-  have hV : 0 ≤ (vAbsSum d init bh (sm * 128 + r) e : ℝ) := by
-    unfold vAbsSum; push_cast
-    exact Finset.sum_nonneg fun j _ => by positivity
+  have hattn : 0 ≤ attnAbs d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e := by rw [← hEq2]; exact div_nonneg hMs0 hLs0.le
+  have hV : 0 ≤ vAbsSum d (vf d init) bh (sm * 128 + r) e := by
+    unfold vAbsSum
+    exact Finset.sum_nonneg fun j _ => abs_nonneg _
   have ho' : |o.toReal - qh.toReal| ≤ u16 * |qh.toReal| + e16 := by
     rw [hoeq]
     have := hce
@@ -315,8 +282,8 @@ theorem row_O {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
     rw [e11, e25] at this
     linarith [mul_comm |qh.toReal| u16]
   have hq' := out_bound hboxX hattn hV hw0 hrat hqe ho'
-  have hmag0 : 0 ≤ attnMag d init bh (sm * 128 + r) e := hattn.trans (le_max_left _ _)
-  have h1 : attnAbs d init bh (sm * 128 + r) e ≤ attnMag d init bh (sm * 128 + r) e := le_max_left _ _
+  have hmag0 : 0 ≤ attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e := hattn.trans (le_max_left _ _)
+  have h1 : attnAbs d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e ≤ attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e := le_max_left _ _
   have h2 := vAbs_le (init := init) (bh := bh) hn e
   have hto : 0 ≤ tolO2 d.HEAD_DIM T X := by
     unfold tolO2; have := hboxX.tolO_nonneg; have : 0 ≤ lastRel := by unfold lastRel u16 q22; norm_num
@@ -328,23 +295,24 @@ theorem row_O {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
   have hN2 : (d.N_CTX : ℝ) ≤ 2 ^ 16 := by exact_mod_cast hd.n_le
   have hro := relax_o hboxX hN1 hN2
   have hrf := relax_f hboxX
-  have hcast : (epsO d.HEAD_DIM d.N_CTX X : ℝ) = epsO' d.HEAD_DIM d.N_CTX (X : ℝ) := by
+  have hcast : epsO d X = epsO' d.HEAD_DIM d.N_CTX (X : ℝ) := by
     unfold epsO epsO'; push_cast; ring
-  rw [hcast]
-  have e1 : tolO2 d.HEAD_DIM T X * attnAbs d init bh (sm * 128 + r) e ≤
-      tolO2 d.HEAD_DIM T X * attnMag d init bh (sm * 128 + r) e :=
+  have e24 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
+  rw [hcast, e24]
+  have e1 : tolO2 d.HEAD_DIM T X * attnAbs d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e ≤
+      tolO2 d.HEAD_DIM T X * attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e :=
     mul_le_mul_of_nonneg_left h1 hto
-  have e2 : tolS2 d.HEAD_DIM T X * (vAbsSum d init bh (sm * 128 + r) e : ℝ) ≤
-      tolS2 d.HEAD_DIM T X * (d.N_CTX * attnMag d init bh (sm * 128 + r) e) :=
+  have e2 : tolS2 d.HEAD_DIM T X * (vAbsSum d (vf d init) bh (sm * 128 + r) e : ℝ) ≤
+      tolS2 d.HEAD_DIM T X * (d.N_CTX * attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e) :=
     mul_le_mul_of_nonneg_left h2 hts
   have e3 := mul_le_mul_of_nonneg_right hro hmag0
   have e4 : (1 : ℝ) / 2 ^ 24 = 1 / 2 ^ 24 := rfl
-  have hfin : |o.toReal - attnRef d init bh (sm * 128 + r) e| ≤
-      tolO2 d.HEAD_DIM T X * attnAbs d init bh (sm * 128 + r) e +
-      tolS2 d.HEAD_DIM T X * (vAbsSum d init bh (sm * 128 + r) e : ℝ) + tolF2 d.HEAD_DIM T X := hq'
-  have e5 : (tolO2 d.HEAD_DIM T X + d.N_CTX * tolS2 d.HEAD_DIM T X) * attnMag d init bh (sm * 128 + r) e =
-      tolO2 d.HEAD_DIM T X * attnMag d init bh (sm * 128 + r) e +
-        tolS2 d.HEAD_DIM T X * (d.N_CTX * attnMag d init bh (sm * 128 + r) e) := by ring
+  have hfin : |o.toReal - attnRef d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e| ≤
+      tolO2 d.HEAD_DIM T X * attnAbs d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e +
+      tolS2 d.HEAD_DIM T X * (vAbsSum d (vf d init) bh (sm * 128 + r) e : ℝ) + tolF2 d.HEAD_DIM T X := hq'
+  have e5 : (tolO2 d.HEAD_DIM T X + d.N_CTX * tolS2 d.HEAD_DIM T X) * attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e =
+      tolO2 d.HEAD_DIM T X * attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e +
+        tolS2 d.HEAD_DIM T X * (d.N_CTX * attnMag d (qf d init) (kf d init) (vf d init) bh (sm * 128 + r) e) := by ring
   linarith
 
 end

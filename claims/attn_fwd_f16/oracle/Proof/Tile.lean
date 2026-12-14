@@ -21,13 +21,15 @@ theorem hostDesc_rank (d : Inst) (b : Buf .f16) (BM : Nat) : (hostDesc d b BM).r
 theorem hostDesc_valid (hd : d.ok) {b : Buf .f16} (hb : b.base % 16 = 0) (BM : Nat)
     (_hlen : rows d * d.HEAD_DIM ≤ b.len) :
     (hostDesc d b BM).Valid := by
-  have hD := hd.head_dim
-  have hrows := hd.rows_lt
+  have hD := head_dim' hd
+  have hrows := rows_lt' hd
   have hn := hd.n_mul.1
   have hzh := hd.zh_pos
   have hrpos : 0 < rows d := by
     unfold rows; exact Nat.mul_pos (Nat.mul_pos hzh.1 hzh.2) hn
   have hDpos : 0 < d.HEAD_DIM := by omega
+  have hrows2 : d.Z * d.H * d.N_CTX < 2 ^ 31 := hrows
+  have hrpos2 : 0 < d.Z * d.H * d.N_CTX := hrpos
   refine ⟨by simp [TensorDesc.rank, hostDesc], by simp [TensorDesc.rank, hostDesc], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [TensorDesc.rank, hostDesc]
   · simp [TensorDesc.rank, hostDesc]
@@ -91,6 +93,7 @@ theorem hostDesc_laneIn (b : Buf .f16) (BM : Nat) (ro : I32) (hro : 0 ≤ ro.toI
   simp only [hostDesc, TensorDesc.rank, List.length_cons, List.length_nil] at hk
   have h0 := i.1.isLt
   have h1 := i.2.1.isLt
+  have hrows2 : ro.toInt + BM ≤ d.Z * d.H * d.N_CTX := hrows
   interval_cases k
   · simp [TensorDesc.coord, hostDesc, coord0, ofInt_zero']
     omega
