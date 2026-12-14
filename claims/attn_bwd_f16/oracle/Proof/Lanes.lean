@@ -367,4 +367,70 @@ theorem where_lane_T {A C : Nat} {ro : Tensor [A] I32} {co : Tensor [C] I32} {r0
   simp only [Nat.cast_le, decide_eq_true_eq]
   rfl
 
+/-! ### The pointer tiles, in the shape the translation builds them -/
+
+/-- `ptrN_lane` for the pointer tile as the translation writes it:
+`bcastCols (base + unsqueeze1 offs * bc s1) C + bcastRows (unsqueeze0 (arange C) * bc s2) R`, with
+`offs = bc c0 + arange R`. -/
+theorem ptrN_lane_g {dt : DType} (B : Buf dt) {base : Ptr dt} {e : Nat} (hb : base = B.ptr (e : Int))
+    {R C r0 s1v s2v : Nat} {c0 s1 s2 : I32} (hc : c0.toInt = r0) (h1 : s1.toInt = s1v)
+    (h2 : s2.toInt = s2v) (hfit0 : r0 + R ≤ 2 ^ 31) (hfit1 : (r0 + R - 1) * s1v < 2 ^ 31)
+    (hC : C ≤ 2 ^ 31) (hfit2 : (C - 1) * s2v < 2 ^ 31) (i : Fin R) (j : Fin C) :
+    ((Tensor.bcastCols (base + ((Tensor.unsqueeze1 ((bc c0 : Tensor [R] I32) + tl.arange 0 R)) *
+        (bc s1 : Tensor [R, 1] I32))) C) +
+      (Tensor.bcastRows ((Tensor.unsqueeze0 (tl.arange 0 C)) * (bc s2 : Tensor [1, C] I32)) R)).get2 i j =
+      B.ptr ((e + (r0 + i) * s1v + (0 + j) * s2v : Nat) : Int) :=
+  ptrN_lane B hb hc h1 h2 hfit0 hfit1 hC hfit2 i j
+
+/-- `ptrT_lane` for the pointer tile as the translation writes it:
+`bcastRows (base + unsqueeze0 offs * bc s1) R + bcastCols (unsqueeze1 (arange R) * bc s2) C`, with
+`offs = bc c0 + arange C`. -/
+theorem ptrT_lane_g {dt : DType} (B : Buf dt) {base : Ptr dt} {e : Nat} (hb : base = B.ptr (e : Int))
+    {R C r0 s1v s2v : Nat} {c0 s1 s2 : I32} (hc : c0.toInt = r0) (h1 : s1.toInt = s1v)
+    (h2 : s2.toInt = s2v) (hfit0 : r0 + C ≤ 2 ^ 31) (hfit1 : (r0 + C - 1) * s1v < 2 ^ 31)
+    (hR : R ≤ 2 ^ 31) (hfit2 : (R - 1) * s2v < 2 ^ 31) (c : Fin R) (i : Fin C) :
+    ((Tensor.bcastRows (base + ((Tensor.unsqueeze0 ((bc c0 : Tensor [C] I32) + tl.arange 0 C)) *
+        (bc s1 : Tensor [1, C] I32))) R) +
+      (Tensor.bcastCols ((Tensor.unsqueeze1 (tl.arange 0 R)) * (bc s2 : Tensor [R, 1] I32)) C)).get2 c i =
+      B.ptr ((e + (0 + c) * s2v + (r0 + i) * s1v : Nat) : Int) :=
+  ptrT_lane B hb hc h1 h2 hfit0 hfit1 hR hfit2 c i
+
+/-- **The initial transposed pointer tile of a loop** (`qT_ptrs`, `kT_ptrs`, `vT_ptrs`): at the
+rows `s0, …, s0 + BM - 1` (`BM ≤ 32`) of head `b`, lane `(c, i)` points at element `(s0 + i, c)`. -/
+theorem ptrsT_init (d : Inst) (hd : d.ok) (B : Buf .f16) {BM : Nat} (hBM : BM ≤ 32)
+    {base : Ptr .f16} {b : Nat} (hB : base = B.ptr ((b * d.N_CTX * d.HEAD_DIM : Nat) : Int))
+    {s1 s2 c0 : I32} {s0 : Nat} (h1 : s1.toInt = d.HEAD_DIM) (h2 : s2.toInt = 1)
+    (hc : c0.toInt = s0) (hs0 : s0 ≤ d.N_CTX) (c : Fin d.HEAD_DIM) (i : Fin BM) :
+    ((Tensor.bcastRows (base + ((Tensor.unsqueeze0 ((bc c0 : Tensor [BM] I32) + tl.arange 0 BM)) *
+        (bc s1 : Tensor [1, BM] I32))) d.HEAD_DIM) +
+      (Tensor.bcastCols ((Tensor.unsqueeze1 (tl.arange 0 d.HEAD_DIM)) *
+        (bc s2 : Tensor [d.HEAD_DIM, 1] I32)) BM)).get2 c i =
+      B.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + i) * d.HEAD_DIM : Nat) : Int) := by
+  have hHD := hd.hd
+  have hN := hd.n_le
+  have hfitA : (s0 + BM - 1) * d.HEAD_DIM < 2 ^ 31 :=
+    lt_of_le_of_lt (Nat.mul_le_mul (show s0 + BM - 1 ≤ 2 ^ 15 by omega) (show d.HEAD_DIM ≤ 256 by omega))
+      (by norm_num)
+  rw [ptrT_lane_g B hB hc h1 h2 (by omega) hfitA (by omega) (by rw [Nat.mul_one]; omega) c i]
+  congr 2; simp
+
+/-- **The initial pointer tile of `dO`** (`do_ptrs`): at the rows `s0, …, s0 + BM - 1` of head `b`,
+lane `(i, c)` points at element `(s0 + i, c)`. -/
+theorem ptrsN_init (d : Inst) (hd : d.ok) (B : Buf .f16) {BM : Nat} (hBM : BM ≤ 32)
+    {base : Ptr .f16} {b : Nat} (hB : base = B.ptr ((b * d.N_CTX * d.HEAD_DIM : Nat) : Int))
+    {s1 s2 c0 : I32} {s0 : Nat} (h1 : s1.toInt = d.HEAD_DIM) (h2 : s2.toInt = 1)
+    (hc : c0.toInt = s0) (hs0 : s0 ≤ d.N_CTX) (i : Fin BM) (c : Fin d.HEAD_DIM) :
+    ((Tensor.bcastCols (base + ((Tensor.unsqueeze1 ((bc c0 : Tensor [BM] I32) + tl.arange 0 BM)) *
+        (bc s1 : Tensor [BM, 1] I32))) d.HEAD_DIM) +
+      (Tensor.bcastRows ((Tensor.unsqueeze0 (tl.arange 0 d.HEAD_DIM)) *
+        (bc s2 : Tensor [1, d.HEAD_DIM] I32)) BM)).get2 i c =
+      B.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + i) * d.HEAD_DIM + c : Nat) : Int) := by
+  have hHD := hd.hd
+  have hN := hd.n_le
+  have hfitA : (s0 + BM - 1) * d.HEAD_DIM < 2 ^ 31 :=
+    lt_of_le_of_lt (Nat.mul_le_mul (show s0 + BM - 1 ≤ 2 ^ 15 by omega) (show d.HEAD_DIM ≤ 256 by omega))
+      (by norm_num)
+  rw [ptrN_lane_g B hB hc h1 h2 (by omega) hfitA (by omega) (by rw [Nat.mul_one]; omega) i c]
+  congr 2; simp
+
 end Claims.AttnBwd

@@ -8,6 +8,8 @@ import Proof.Lanes
 
 namespace Claims.AttnBwd
 
+open Translated.Claims.AttnBwd (gen_attn_bwd_L288 gen_attn_bwd_L288_2)
+
 open TVA
 
 /-- **The `P` and `dS` tiles of one trip are good.** Every lane `(i, kk)` of the `float16` tiles
@@ -88,52 +90,43 @@ theorem dkdv_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
   · exact hppT (i, kk, ())
   · exact hdsT (i, kk, ())
 
-/-- The helper with a continuation is the helper that returns, then the continuation (the program
-is one sequence, so the continuation is inside the helper). -/
-theorem attn_bwd_dkdv_cont (BLOCK_M1 BLOCK_N1 HEAD_DIM : Nat)
-    (dk dv : Tensor [BLOCK_N1, HEAD_DIM] F32) (Q : Ptr .f16) (k v : Tensor [BLOCK_N1, HEAD_DIM] F16)
-    (sm : F32) (DO : Ptr .f16) (M D : Ptr .f32) (stride_tok stride_d H N start_n start_m num_steps : I32)
-    (MASK : Bool) {α : Type} (cont : Tensor [BLOCK_N1, HEAD_DIM] F32 × Tensor [BLOCK_N1, HEAD_DIM] F32 → Prog α) :
-    attn_bwd_dkdv BLOCK_M1 BLOCK_N1 HEAD_DIM dk dv Q k v sm DO M D stride_tok stride_d H N
-      start_n start_m num_steps MASK cont =
-    (attn_bwd_dkdv BLOCK_M1 BLOCK_N1 HEAD_DIM dk dv Q k v sm DO M D stride_tok stride_d H N
-      start_n start_m num_steps MASK Prog.ret).bind cont := by
-  unfold attn_bwd_dkdv
-  simp only [Prog.bind_assoc, Prog.ret_bind, Prog.bind_eq, Prog.pure_eq]
 
-/-- **The loop over query rows** (`_attn_bwd_dkdv`, lines 266–315) is safe and keeps the invariant:
-for the `128` key rows `n0, …, n0 + 127` of head `b`, with accumulators `dk`, `dv` that satisfy
-`DkdvInv` over the query rows `S0` after `t0` steps, the call over the query rows
-`s0, …, s0 + T·BM - 1` (blocks of `BM = 16` or `32`, masked or not) leaves accumulators that satisfy
-`DkdvInv` over `S0 ∪ [s0, s0 + T·BM)` after `t0 + T` steps, and does not touch memory. `m0` is the
-memory (it agrees with `init` on the inputs). -/
-theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Mem}
+/-- **The loop over query rows** (`_attn_bwd_dkdv`, source line 288), with the mask (`CAUSAL`): for the `128` key rows
+`n0, …, n0 + 127` of head `b`, with accumulators `dk`, `dv` that satisfy `DkdvInv` over the query rows
+`S0` after `t0` steps, the generated loop over the query rows `s0, …, s0 + T·16 - 1` (blocks of
+`16`) leaves accumulators that satisfy `DkdvInv` over `S0 ∪ [s0, s0 + T·16)` after `t0 + T`
+steps, and does not touch memory. The loop starts from pointer tiles `qp0`, `dp0` at row `s0` and
+`curr_m0 = s0`. -/
+theorem dkdv_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Mem}
     (hpre : Pre d m0) (hag : ∀ x ∈ inBytes d, m0 x = init x) {b : Nat} (hb : b < G d)
-    (BM : Nat) (hBM : BM = 16 ∨ BM = 32) (MASK : Bool) (hmaskC : MASK = true → d.CAUSAL = true)
-    (n0 s0 T t0 : Nat) (S0 : Finset Nat) (hn0 : n0 + 128 ≤ d.N_CTX) (hT : s0 + T * BM ≤ d.N_CTX)
-    (ht : t0 + T ≤ 1024) (hS0 : ∀ s ∈ S0, s < d.N_CTX ∧ (s < s0 ∨ s0 + T * BM ≤ s))
-    (hAl : MASK = false → d.CAUSAL = false ∨ n0 + 128 ≤ s0)
-    {Qp DOp : Ptr .f16} {Mp Dp : Ptr .f32}
-    (hQ : Qp = d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM : Nat) : Int))
-    (hDO : DOp = d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM : Nat) : Int))
+    (hmaskC : d.CAUSAL = true)
+    (n0 s0 T t0 : Nat) (S0 : Finset Nat) (hn0 : n0 + 128 ≤ d.N_CTX) (hT : s0 + T * 16 ≤ d.N_CTX)
+    (ht : t0 + T ≤ 1024) (hS0 : ∀ s ∈ S0, s < d.N_CTX ∧ (s < s0 ∨ s0 + T * 16 ≤ s))
+    
+    {Mp Dp : Ptr .f32}
     (hM : Mp = d.M.ptr ((b * d.N_CTX : Nat) : Int))
     (hD : Dp = d.D.ptr ((b * d.N_CTX : Nat) : Int))
-    {stride_tok stride_d H N start_n start_m num_steps : I32} {sm : F32}
-    (hs1 : stride_tok.toInt = d.HEAD_DIM) (hs2 : stride_d.toInt = 1)
-    (hsn : start_n.toInt = n0) (hsm : start_m.toInt = s0) (hns : num_steps.toInt = T)
+    {stride_tok step_m num_steps curr_m0 : I32}
+    (hs1 : stride_tok.toInt = d.HEAD_DIM) (hstm : step_m.toInt = ((16 : Nat) : Int))
+    (hns : num_steps.toInt = T) (hcm0 : curr_m0.toInt = s0)
+    {offs_n : Tensor [128] I32} (hon : ∀ i : Fin 128, (offs_n.get1 i).toInt = ((n0 + i : Nat) : Int))
     {dk dv : Tensor [128, d.HEAD_DIM] F32} {k v : Tensor [128, d.HEAD_DIM] F16}
+    {om0 : Tensor [16] I32} {qp0 : Tensor [d.HEAD_DIM, 16] (Ptr .f16)}
+    {dp0 : Tensor [16, d.HEAD_DIM] (Ptr .f16)}
+    (hqp0 : ∀ (c : Fin d.HEAD_DIM) (i : Fin 16), qp0.get2 c i =
+      d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + i) * d.HEAD_DIM : Nat) : Int))
+    (hdp0 : ∀ (i : Fin 16) (c : Fin d.HEAD_DIM), dp0.get2 i c =
+      d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + i) * d.HEAD_DIM + c : Nat) : Int))
     (hk : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
       m0.read .f16 (d.K.ptr (eIdx d b (n0 + i) j)).addr = some (k.get2 i j))
     (hv : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
       m0.read .f16 (d.V.ptr (eIdx d b (n0 + i) j)).addr = some (v.get2 i j))
     (hinv : DkdvInv d init b n0 S0 t0 dk dv) :
     Safe E (inBytes d) ∅
-      (fun r m' => m' = m0 ∧ DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + T * BM)) (t0 + T) r.1 r.2)
-      m0 (attn_bwd_dkdv BM 128 d.HEAD_DIM dk dv Qp k v sm DOp Mp Dp stride_tok stride_d H N
-        start_n start_m num_steps MASK Prog.ret) := by
-  unfold attn_bwd_dkdv
-  simp only []
-  refine safe_static_assert (by rcases hBM with rfl | rfl <;> decide) ?_
+      (fun r m' => m' = m0 ∧
+        DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + T * 16)) (t0 + T) r.1 r.2.1)
+      m0 (tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32)
+        (dk, dv, om0, qp0, dp0, curr_m0) (gen_attn_bwd_L288 stride_tok 32 128 2 d.HEAD_DIM Mp Dp k v offs_n step_m)) := by
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
@@ -143,40 +136,26 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     rw [h0, h1, hns]
     simp only [IntV.maxInt]
     refine ⟨by norm_num, ?_, by norm_num, by norm_num⟩
-    have : T * BM ≤ 2 ^ 14 := by omega
-    have : T ≤ 2 ^ 14 := by rcases hBM with rfl | rfl <;> omega
+    have : T * 16 ≤ 2 ^ 14 := by omega
     omega
   have htrip : tl.tripCount (IntV.ofInt 0 : I32).toInt num_steps.toInt (IntV.ofInt 1 : I32).toInt = T := by
     rw [h0, h1, hns]; simp [tl.tripCount]
+  rw [← Prog.bind_ret (tl.forRange _ _ _ _ _)]
   refine Safe.mono (W := iterW (fun _ => (∅ : Set Int))
     (tl.tripCount (IntV.ofInt 0 : I32).toInt num_steps.toInt (IntV.ofInt 1 : I32).toInt) ∪ ∅)
     ?_ (fun _ _ h => h) (by simp)
   refine safe_forRange hrange
-    (fun t st m' => m' = m0 ∧ st.2.2.2.2.2.toInt = ((s0 + t * BM : Nat) : Int) ∧
-      (∀ (c : Fin d.HEAD_DIM) (i : Fin BM), st.2.2.2.1.get2 c i =
-        d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + t * BM + i) * d.HEAD_DIM : Nat) : Int)) ∧
-      (∀ (i : Fin BM) (c : Fin d.HEAD_DIM), st.2.2.2.2.1.get2 i c =
-        d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + t * BM + i) * d.HEAD_DIM + c : Nat) : Int)) ∧
-      DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + t * BM)) (t0 + t) st.1 st.2.1)
+    (fun t st m' => m' = m0 ∧ st.2.2.2.2.2.toInt = ((s0 + t * 16 : Nat) : Int) ∧
+      (∀ (c : Fin d.HEAD_DIM) (i : Fin 16), st.2.2.2.1.get2 c i =
+        d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + t * 16 + i) * d.HEAD_DIM : Nat) : Int)) ∧
+      (∀ (i : Fin 16) (c : Fin d.HEAD_DIM), st.2.2.2.2.1.get2 i c =
+        d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + t * 16 + i) * d.HEAD_DIM + c : Nat) : Int)) ∧
+      DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + t * 16)) (t0 + t) st.1 st.2.1)
     (fun _ => ∅) (fun _ _ _ _ => Set.disjoint_empty _) (by simp) ?_ ?_ ?_
   · refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-    · show start_m.toInt = _; rw [hsm]; simp
-    · have hfitA : (s0 + BM - 1) * d.HEAD_DIM < 2 ^ 31 :=
-        lt_of_le_of_lt (Nat.mul_le_mul (show s0 + BM - 1 ≤ 2 ^ 15 by omega) hHDle) (by norm_num)
-      have hfitB : (d.HEAD_DIM - 1) * 1 < 2 ^ 31 := by omega
-      intro c i
-      show (Qp + (start_m + tl.arange 0 BM).row d.HEAD_DIM * stride_tok +
-        (tl.arange 0 d.HEAD_DIM).col BM * stride_d).get2 c i = _
-      rw [ptrT_lane d.Q hQ hsm hs1 hs2 (by omega) hfitA (by omega) hfitB c i]
-      congr 2; simp
-    · have hfitA : (s0 + BM - 1) * d.HEAD_DIM < 2 ^ 31 :=
-        lt_of_le_of_lt (Nat.mul_le_mul (show s0 + BM - 1 ≤ 2 ^ 15 by omega) hHDle) (by norm_num)
-      have hfitB : (d.HEAD_DIM - 1) * 1 < 2 ^ 31 := by omega
-      intro i c
-      show (DOp + (start_m + tl.arange 0 BM).col d.HEAD_DIM * stride_tok +
-        (tl.arange 0 d.HEAD_DIM).row BM * stride_d).get2 i c = _
-      rw [ptrN_lane d.DO hDO hsm hs1 hs2 (by omega) hfitA (by omega) hfitB i c]
-      congr 2; ring
+    · show curr_m0.toInt = _; rw [hcm0]; try simp
+    · intro c i; rw [hqp0 c i]; try simp only [Nat.zero_mul, Nat.add_zero]
+    · intro i c; rw [hdp0 i c]; try simp only [Nat.zero_mul, Nat.add_zero]
     · simpa using hinv
   · intro t ht st m1 hI
     obtain ⟨dk1, dv1, om, qp, dp, cm⟩ := st
@@ -184,80 +163,46 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     have hm1' := hm1.symm
     subst hm1'
     simp only [] at hcm hqp hdp hinv1 ⊢
+    unfold gen_attn_bwd_L288
+    simp only []
     have htT : t < T := htrip ▸ ht
     have hHD := hd.hd
-    have hBM0 : 0 < BM := by omega
-    have hrow : ∀ i : Fin BM, s0 + t * BM + i < d.N_CTX := by
+    have hBM0 : 0 < 16 := by omega
+    have hrow : ∀ i : Fin 16, s0 + t * 16 + i < d.N_CTX := by
       intro i
-      have h1 : (t + 1) * BM ≤ T * BM := Nat.mul_le_mul_right _ htT
+      have h1 : (t + 1) * 16 ≤ T * 16 := Nat.mul_le_mul_right _ htT
       have := i.isLt
       nlinarith
     have hN := hd.n_le
-    have hTB : (t + 1) * BM = t * BM + BM := by ring
-    have hTB' : (t + 1) * BM ≤ T * BM := Nat.mul_le_mul_right _ htT
-    have hfit : s0 + t * BM + BM ≤ 2 ^ 31 := by omega
-    refine safe_load_cr d d.Q hd.q_len (Q_sub_in d) hpre.1 hb (r := fun i : Fin BM => s0 + t * BM + i)
+    have hTB : (t + 1) * 16 = t * 16 + 16 := by ring
+    have hTB' : (t + 1) * 16 ≤ T * 16 := Nat.mul_le_mul_right _ htT
+    have hfit : s0 + t * 16 + 16 ≤ 2 ^ 31 := by omega
+    refine safe_load_cr d d.Q hd.q_len (Q_sub_in d) hpre.1 hb (r := fun i : Fin 16 => s0 + t * 16 + i)
       (c := fun c : Fin d.HEAD_DIM => c.val) hrow (fun j => j.isLt) ?_ fun qT hqT => ?_
     · intro j i
       rw [hqp j i]; congr 2; unfold eIdx; ring
     refine safe_load_vec d d.M hd.m_len (M_sub_in d) hpre.2.2.2.2.2.2.2.1 hb
-      (r := fun i : Fin BM => s0 + t * BM + i) hrow ?_ fun mv hmv => ?_
+      (r := fun i : Fin 16 => s0 + t * 16 + i) hrow ?_ fun mv hmv => ?_
     · intro i
-      have hl := IntV.I32.toInt_sadd_arange (n := BM) hcm hfit i
-      show Mp.offset ((cm + tl.arange 0 BM).get1 i).toInt = _
+      have hl := IntV.I32.toInt_sadd_arange (n := 16) hcm hfit i
+      show Mp.offset ((cm + tl.arange 0 16).get1 i).toInt = _
       rw [hl, hM, Buf.ptr_offset]; congr 1
     refine safe_dot (hP.dotTotal _ _ _ _) fun qkT hqkT => ?_
     refine safe_subc fun r1 hr1 => ?_
     refine safe_math (fn := .exp2) (fun _ => hP.mathTotal _ _ _) fun pT hpT => ?_
     refine safe_load_rc d d.DO hd.do_len (DO_sub_in d) hpre.2.2.2.1 hb
-      (r := fun i : Fin BM => s0 + t * BM + i) (c := fun c : Fin d.HEAD_DIM => c.val) hrow
+      (r := fun i : Fin 16 => s0 + t * 16 + i) (c := fun c : Fin d.HEAD_DIM => c.val) hrow
       (fun j => j.isLt) ?_ fun dO hdO => ?_
     · intro i j
       rw [hdp i j]; congr 2; unfold eIdx; ring
-    obtain ⟨pt', hpt'eq, hlane⟩ : ∃ pt' : Tensor [128, BM] F32,
-        (if MASK = true then
-          tl.where (((start_n + tl.arange 0 128).col BM).le ((cm + tl.arange 0 BM).row 128)) pT
-            (tl.full [128, BM] (FloatV.ofPat 0).litF32)
-        else pT) = pt' ∧
-        ∀ (i : Fin 128) (kk : Fin BM), 
-          (Allowed d (n0 + i) (s0 + t * BM + kk) → pt'.get2 i kk = pT.get2 i kk) ∧
-          (¬ Allowed d (n0 + i) (s0 + t * BM + kk) → pt'.get2 i kk = FloatV.ofPat 0) :=
-      by
-        refine ⟨_, rfl, fun i kk => ?_⟩
-        have hnl : ∀ i' : Fin 128, ((start_n + tl.arange 0 128).get1 i').toInt = ((n0 + i' : Nat) : Int) :=
-          fun i' => IntV.I32.toInt_sadd_arange (n := 128) hsn (by omega) i'
-        have hml : ∀ k' : Fin BM, ((cm + tl.arange 0 BM).get1 k').toInt =
-            ((s0 + t * BM + k' : Nat) : Int) := fun k' => IntV.I32.toInt_sadd_arange hcm hfit k'
-        have hkk := kk.isLt
-        have hii := i.isLt
-        cases MASK with
-        | false =>
-          simp only [Bool.false_eq_true, ite_false]
-          refine ⟨fun _ => trivial, fun hna => absurd ?_ hna⟩
-          rcases hAl rfl with h | h
-          · exact Or.inl h
-          · exact Or.inr (by omega)
-        | true =>
-          simp only [ite_true]
-          have hC := hmaskC rfl
-          rw [where_lane_N hnl hml]
-          refine ⟨fun hal => ?_, fun hna => ?_⟩
-          · have h1 : n0 + i ≤ s0 + t * BM + kk := by
-              rcases hal with h | h
-              · rw [hC] at h; cases h
-              · exact h
-            simp [h1]
-          · have h1 : ¬ (n0 + i ≤ s0 + t * BM + kk) := fun h => hna (Or.inr h)
-            simp [h1]
-    rw [hpt'eq]
     refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩
       fun ppT hppT => ?_
     refine safe_dot_add (hP.dotTotal _ _ _ _) fun dvn hdvn => ?_
     refine safe_load_vec d d.D hd.d_len (D_sub_in d) hpre.2.2.2.2.2.2.2.2 hb
-      (r := fun i : Fin BM => s0 + t * BM + i) hrow ?_ fun Di hDi => ?_
+      (r := fun i : Fin 16 => s0 + t * 16 + i) hrow ?_ fun Di hDi => ?_
     · intro i
-      have hl := IntV.I32.toInt_sadd_arange (n := BM) hcm hfit i
-      show Dp.offset ((cm + tl.arange 0 BM).get1 i).toInt = _
+      have hl := IntV.I32.toInt_sadd_arange (n := 16) hcm hfit i
+      show Dp.offset ((cm + tl.arange 0 16).get1 i).toInt = _
       rw [hl, hD, Buf.ptr_offset]; congr 1
     refine safe_dot (hP.dotTotal _ _ _ _) fun dp2 hdp2 => ?_
     refine safe_convert (fun i => ⟨dp2.get i, by simp [ConvRel, ofFloatRel, FloatRel]⟩) fun dpT hdpT => ?_
@@ -266,46 +211,252 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩
       fun dsT hdsT => ?_
     refine safe_dot_add (hP.dotTotal _ _ _ _) fun dkn hdkn => ?_
-    have hBMHD : BM * d.HEAD_DIM ≤ 8192 := by
-      rcases hBM with rfl | rfl <;> omega
-    have hstep : (IntV.ofNat BM * stride_tok : I32).toInt = ((BM * d.HEAD_DIM : Nat) : Int) :=
-      IntV.I32.mul_nat (IntV.I32.toInt_ofNat (by omega)) hs1 (by omega)
+    have hBMHD : 16 * d.HEAD_DIM ≤ 8192 := by omega
+    have hstep : (step_m * stride_tok : I32).toInt = ((16 * d.HEAD_DIM : Nat) : Int) :=
+      IntV.I32.mul_nat hstm hs1 (by omega)
     refine Safe.ret ⟨rfl, ?_, ?_, ?_, ?_⟩
-    · show (cm + IntV.ofNat BM : I32).toInt = _
-      have := IntV.I32.add_nat hcm (IntV.I32.toInt_ofNat (n := BM) (by omega)) (by omega)
+    · show (cm + step_m : I32).toInt = _
+      have := IntV.I32.add_nat hcm hstm (by omega)
       rw [this]; congr 1; rw [hTB]; ring
     · intro c i
-      show ((qp.get2 c i).offset (IntV.ofNat BM * stride_tok : I32).toInt) = _
+      show ((qp.get2 c i).offset (step_m * stride_tok : I32).toInt) = _
       rw [hqp c i, hstep, Buf.ptr_offset]; congr 1; push_cast; ring
     · intro i c
-      show ((dp.get2 i c).offset (IntV.ofNat BM * stride_tok : I32).toInt) = _
+      show ((dp.get2 i c).offset (step_m * stride_tok : I32).toInt) = _
       rw [hdp i c, hstep, Buf.ptr_offset]; congr 1; push_cast; ring
     · intro hv' hH hOk
-      have hgood := dkdv_good hP d hd hag hb hH hOk n0 (s0 + t * BM) hn0 (by omega) hk hv hqT hdO
-        hmv hDi hqkT hr1 hpT hlane hppT hdp2 hdpT hr2 hdsT0 hdsT
+      have hgood := dkdv_good hP d hd hag hb hH hOk (BM := 16) n0 (s0 + t * 16) hn0 (by omega) hk hv hqT hdO
+        hmv hDi hqkT hr1 hpT ?_ hppT hdp2 hdpT hr2 hdsT0 hdsT
+      swap
+      · intro i kk
+        have hnl : ∀ i' : Fin 128, (offs_n.get1 i').toInt = ((n0 + i' : Nat) : Int) := hon
+        have hml : ∀ k' : Fin 16, ((cm + tl.arange 0 16).get1 k').toInt =
+            ((s0 + t * 16 + k' : Nat) : Int) := fun k' => IntV.I32.toInt_sadd_arange hcm hfit k'
+        have e := where_lane_N hnl hml pT i kk
+        refine ⟨fun hal => e.trans ?_, fun hna => e.trans ?_⟩
+        · have h1 : n0 + i ≤ s0 + t * 16 + kk := by
+            rcases hal with h | h
+            · rw [hmaskC] at h; cases h
+            · exact h
+          simp [h1]
+        · have h1 : ¬ (n0 + i ≤ s0 + t * 16 + kk) := fun h => hna (Or.inr h)
+          simp [h1]
       obtain ⟨hdv1, hdk1⟩ := hinv1 hv' hH hOk
-      have hsN : ∀ s, (s ∈ S0 ∪ Finset.Ico s0 (s0 + t * BM) ∨
-          (s0 + t * BM ≤ s ∧ s < s0 + t * BM + BM)) → s < d.N_CTX := by
+      have hsN : ∀ s, (s ∈ S0 ∪ Finset.Ico s0 (s0 + t * 16) ∨
+          (s0 + t * 16 ≤ s ∧ s < s0 + t * 16 + 16)) → s < d.N_CTX := by
         intro s hs
         rcases hs with hs | hs
         · rcases Finset.mem_union.mp hs with hs | hs
           · exact (hS0 s hs).1
           · have := (Finset.mem_Ico.mp hs).2; omega
         · omega
-      have hdisj : ∀ s ∈ S0 ∪ Finset.Ico s0 (s0 + t * BM),
-          s < s0 + t * BM ∨ s0 + t * BM + BM ≤ s := by
+      have hdisj : ∀ s ∈ S0 ∪ Finset.Ico s0 (s0 + t * 16),
+          s < s0 + t * 16 ∨ s0 + t * 16 + 16 ≤ s := by
         intro s hs
         rcases Finset.mem_union.mp hs with hs | hs
         · rcases (hS0 s hs).2 with h | h
           · left; omega
           · right; omega
         · left; exact (Finset.mem_Ico.mp hs).2
-      have hS : ∀ s ∈ S0 ∪ Finset.Ico s0 (s0 + t * BM), s < 2 ^ 14 :=
+      have hS : ∀ s ∈ S0 ∪ Finset.Ico s0 (s0 + t * 16), s < 2 ^ 14 :=
         fun s hs => lt_of_lt_of_le (hsN s (Or.inl hs)) hN
-      have hset : (S0 ∪ Finset.Ico s0 (s0 + t * BM)) ∪ Finset.Ico (s0 + t * BM) (s0 + t * BM + BM) =
-          S0 ∪ Finset.Ico s0 (s0 + (t + 1) * BM) := by
+      have hset : (S0 ∪ Finset.Ico s0 (s0 + t * 16)) ∪
+          Finset.Ico (s0 + t * 16) (s0 + t * 16 + 16) =
+          S0 ∪ Finset.Ico s0 (s0 + (t + 1) * 16) := by
         rw [Finset.union_assoc, Finset.Ico_union_Ico_eq_Ico (by omega) (by omega), hTB]
-        congr 2; ring
+        congr 2 <;> ring
+      have hz : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
+          DType.val? .f32 ((Tensor.full (DType.f32.ofBits 0) : Tensor [128, d.HEAD_DIM] F32).get2 i j)
+            = some 0 := fun _ _ => DType.val?_zero_f32
+      have hrw : t0 + (t + 1) = t0 + t + 1 := by ring
+      constructor
+      · have := AccInv.step (fusion := E.fusion) hP.dotF16 (by omega) (famDV d hv')
+          (fun i : Fin 128 => n0 + i) (fun j : Fin d.HEAD_DIM => j.val) hdisj hS (by omega) hdvn hz
+          hdv1 (fun i k => (hgood i k).1)
+          (fun k j => (do_eq hag hH hb (by omega) j.isLt (hdO k j)))
+          (fun s hs j => hOk.dO s _ (hsN s hs) j.isLt)
+          (fun i s hs => p16L_le hOk (by have := i.isLt; omega) (hsN s hs))
+        rw [hset, ← hrw] at this
+        exact this
+      · have := AccInv.step (fusion := E.fusion) hP.dotF16 (by omega) (famDK d hv')
+          (fun i : Fin 128 => n0 + i) (fun j : Fin d.HEAD_DIM => j.val) hdisj hS (by omega) hdkn hz
+          hdk1 (fun i k => (hgood i k).2)
+          (fun k j => (q_eq hag hH hb (by omega) j.isLt (hqT j k)))
+          (fun s hs j => hOk.q s _ (hsN s hs) j.isLt)
+          (fun i s hs => ds16L_le hOk (by have := i.isLt; omega) (hsN s hs))
+        rw [hset, ← hrw] at this
+        exact this
+  · intro st m1 hI
+    obtain ⟨dk1, dv1, om, qp, dp, cm⟩ := st
+    obtain ⟨hm1, -, -, -, hinv1⟩ := hI
+    refine Safe.ret ⟨hm1, ?_⟩
+    rw [htrip] at hinv1
+    exact hinv1
+
+/-- **The loop over query rows** (`_attn_bwd_dkdv`, source line 288), without a mask: for the `128` key rows
+`n0, …, n0 + 127` of head `b`, with accumulators `dk`, `dv` that satisfy `DkdvInv` over the query rows
+`S0` after `t0` steps, the generated loop over the query rows `s0, …, s0 + T·32 - 1` (blocks of
+`32`) leaves accumulators that satisfy `DkdvInv` over `S0 ∪ [s0, s0 + T·32)` after `t0 + T`
+steps, and does not touch memory. The loop starts from pointer tiles `qp0`, `dp0` at row `s0` and
+`curr_m0 = s0`. -/
+theorem dkdv_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Mem}
+    (hpre : Pre d m0) (hag : ∀ x ∈ inBytes d, m0 x = init x) {b : Nat} (hb : b < G d)
+    
+    (n0 s0 T t0 : Nat) (S0 : Finset Nat) (hn0 : n0 + 128 ≤ d.N_CTX) (hT : s0 + T * 32 ≤ d.N_CTX)
+    (ht : t0 + T ≤ 1024) (hS0 : ∀ s ∈ S0, s < d.N_CTX ∧ (s < s0 ∨ s0 + T * 32 ≤ s))
+    (hAl : d.CAUSAL = false ∨ n0 + 128 ≤ s0)
+    {Mp Dp : Ptr .f32}
+    (hM : Mp = d.M.ptr ((b * d.N_CTX : Nat) : Int))
+    (hD : Dp = d.D.ptr ((b * d.N_CTX : Nat) : Int))
+    {stride_tok step_m num_steps curr_m0 : I32}
+    (hs1 : stride_tok.toInt = d.HEAD_DIM) (hstm : step_m.toInt = ((32 : Nat) : Int))
+    (hns : num_steps.toInt = T) (hcm0 : curr_m0.toInt = s0)
+    
+    {dk dv : Tensor [128, d.HEAD_DIM] F32} {k v : Tensor [128, d.HEAD_DIM] F16}
+    {om0 : Tensor [32] I32} {qp0 : Tensor [d.HEAD_DIM, 32] (Ptr .f16)}
+    {dp0 : Tensor [32, d.HEAD_DIM] (Ptr .f16)}
+    (hqp0 : ∀ (c : Fin d.HEAD_DIM) (i : Fin 32), qp0.get2 c i =
+      d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + i) * d.HEAD_DIM : Nat) : Int))
+    (hdp0 : ∀ (i : Fin 32) (c : Fin d.HEAD_DIM), dp0.get2 i c =
+      d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + i) * d.HEAD_DIM + c : Nat) : Int))
+    (hk : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
+      m0.read .f16 (d.K.ptr (eIdx d b (n0 + i) j)).addr = some (k.get2 i j))
+    (hv : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
+      m0.read .f16 (d.V.ptr (eIdx d b (n0 + i) j)).addr = some (v.get2 i j))
+    (hinv : DkdvInv d init b n0 S0 t0 dk dv) :
+    Safe E (inBytes d) ∅
+      (fun r m' => m' = m0 ∧
+        DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + T * 32)) (t0 + T) r.1 r.2.1)
+      m0 (tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32)
+        (dk, dv, om0, qp0, dp0, curr_m0) (gen_attn_bwd_L288_2 stride_tok 32 128 d.HEAD_DIM Mp Dp k v step_m)) := by
+  have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
+  have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
+  have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
+  have hN := hd.n_le
+  have hrange : tl.RangeOk (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) := by
+    unfold tl.RangeOk
+    rw [h0, h1, hns]
+    simp only [IntV.maxInt]
+    refine ⟨by norm_num, ?_, by norm_num, by norm_num⟩
+    have : T * 32 ≤ 2 ^ 14 := by omega
+    omega
+  have htrip : tl.tripCount (IntV.ofInt 0 : I32).toInt num_steps.toInt (IntV.ofInt 1 : I32).toInt = T := by
+    rw [h0, h1, hns]; simp [tl.tripCount]
+  rw [← Prog.bind_ret (tl.forRange _ _ _ _ _)]
+  refine Safe.mono (W := iterW (fun _ => (∅ : Set Int))
+    (tl.tripCount (IntV.ofInt 0 : I32).toInt num_steps.toInt (IntV.ofInt 1 : I32).toInt) ∪ ∅)
+    ?_ (fun _ _ h => h) (by simp)
+  refine safe_forRange hrange
+    (fun t st m' => m' = m0 ∧ st.2.2.2.2.2.toInt = ((s0 + t * 32 : Nat) : Int) ∧
+      (∀ (c : Fin d.HEAD_DIM) (i : Fin 32), st.2.2.2.1.get2 c i =
+        d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + t * 32 + i) * d.HEAD_DIM : Nat) : Int)) ∧
+      (∀ (i : Fin 32) (c : Fin d.HEAD_DIM), st.2.2.2.2.1.get2 i c =
+        d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + t * 32 + i) * d.HEAD_DIM + c : Nat) : Int)) ∧
+      DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + t * 32)) (t0 + t) st.1 st.2.1)
+    (fun _ => ∅) (fun _ _ _ _ => Set.disjoint_empty _) (by simp) ?_ ?_ ?_
+  · refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+    · show curr_m0.toInt = _; rw [hcm0]; try simp
+    · intro c i; rw [hqp0 c i]; try simp only [Nat.zero_mul, Nat.add_zero]
+    · intro i c; rw [hdp0 i c]; try simp only [Nat.zero_mul, Nat.add_zero]
+    · simpa using hinv
+  · intro t ht st m1 hI
+    obtain ⟨dk1, dv1, om, qp, dp, cm⟩ := st
+    obtain ⟨hm1, hcm, hqp, hdp, hinv1⟩ := hI
+    have hm1' := hm1.symm
+    subst hm1'
+    simp only [] at hcm hqp hdp hinv1 ⊢
+    unfold gen_attn_bwd_L288_2
+    simp only []
+    have htT : t < T := htrip ▸ ht
+    have hHD := hd.hd
+    have hBM0 : 0 < 32 := by omega
+    have hrow : ∀ i : Fin 32, s0 + t * 32 + i < d.N_CTX := by
+      intro i
+      have h1 : (t + 1) * 32 ≤ T * 32 := Nat.mul_le_mul_right _ htT
+      have := i.isLt
+      nlinarith
+    have hN := hd.n_le
+    have hTB : (t + 1) * 32 = t * 32 + 32 := by ring
+    have hTB' : (t + 1) * 32 ≤ T * 32 := Nat.mul_le_mul_right _ htT
+    have hfit : s0 + t * 32 + 32 ≤ 2 ^ 31 := by omega
+    refine safe_load_cr d d.Q hd.q_len (Q_sub_in d) hpre.1 hb (r := fun i : Fin 32 => s0 + t * 32 + i)
+      (c := fun c : Fin d.HEAD_DIM => c.val) hrow (fun j => j.isLt) ?_ fun qT hqT => ?_
+    · intro j i
+      rw [hqp j i]; congr 2; unfold eIdx; ring
+    refine safe_load_vec d d.M hd.m_len (M_sub_in d) hpre.2.2.2.2.2.2.2.1 hb
+      (r := fun i : Fin 32 => s0 + t * 32 + i) hrow ?_ fun mv hmv => ?_
+    · intro i
+      have hl := IntV.I32.toInt_sadd_arange (n := 32) hcm hfit i
+      show Mp.offset ((cm + tl.arange 0 32).get1 i).toInt = _
+      rw [hl, hM, Buf.ptr_offset]; congr 1
+    refine safe_dot (hP.dotTotal _ _ _ _) fun qkT hqkT => ?_
+    refine safe_subc fun r1 hr1 => ?_
+    refine safe_math (fn := .exp2) (fun _ => hP.mathTotal _ _ _) fun pT hpT => ?_
+    refine safe_load_rc d d.DO hd.do_len (DO_sub_in d) hpre.2.2.2.1 hb
+      (r := fun i : Fin 32 => s0 + t * 32 + i) (c := fun c : Fin d.HEAD_DIM => c.val) hrow
+      (fun j => j.isLt) ?_ fun dO hdO => ?_
+    · intro i j
+      rw [hdp i j]; congr 2; unfold eIdx; ring
+    refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩
+      fun ppT hppT => ?_
+    refine safe_dot_add (hP.dotTotal _ _ _ _) fun dvn hdvn => ?_
+    refine safe_load_vec d d.D hd.d_len (D_sub_in d) hpre.2.2.2.2.2.2.2.2 hb
+      (r := fun i : Fin 32 => s0 + t * 32 + i) hrow ?_ fun Di hDi => ?_
+    · intro i
+      have hl := IntV.I32.toInt_sadd_arange (n := 32) hcm hfit i
+      show Dp.offset ((cm + tl.arange 0 32).get1 i).toInt = _
+      rw [hl, hD, Buf.ptr_offset]; congr 1
+    refine safe_dot (hP.dotTotal _ _ _ _) fun dp2 hdp2 => ?_
+    refine safe_convert (fun i => ⟨dp2.get i, by simp [ConvRel, ofFloatRel, FloatRel]⟩) fun dpT hdpT => ?_
+    refine safe_subc fun r2 hr2 => ?_
+    refine safe_mul fun dsT0 hdsT0 => ?_
+    refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩
+      fun dsT hdsT => ?_
+    refine safe_dot_add (hP.dotTotal _ _ _ _) fun dkn hdkn => ?_
+    have hBMHD : 32 * d.HEAD_DIM ≤ 8192 := by omega
+    have hstep : (step_m * stride_tok : I32).toInt = ((32 * d.HEAD_DIM : Nat) : Int) :=
+      IntV.I32.mul_nat hstm hs1 (by omega)
+    refine Safe.ret ⟨rfl, ?_, ?_, ?_, ?_⟩
+    · show (cm + step_m : I32).toInt = _
+      have := IntV.I32.add_nat hcm hstm (by omega)
+      rw [this]; congr 1; rw [hTB]; ring
+    · intro c i
+      show ((qp.get2 c i).offset (step_m * stride_tok : I32).toInt) = _
+      rw [hqp c i, hstep, Buf.ptr_offset]; congr 1; push_cast; ring
+    · intro i c
+      show ((dp.get2 i c).offset (step_m * stride_tok : I32).toInt) = _
+      rw [hdp i c, hstep, Buf.ptr_offset]; congr 1; push_cast; ring
+    · intro hv' hH hOk
+      have hgood := dkdv_good hP d hd hag hb hH hOk (BM := 32) n0 (s0 + t * 32) hn0 (by omega) hk hv hqT hdO
+        hmv hDi hqkT hr1 hpT (pt' := pT) (fun i kk => ⟨fun _ => rfl, fun hna => absurd (by
+          rcases hAl with h | h
+          · exact Or.inl h
+          · exact Or.inr (by have := kk.isLt; have := i.isLt; omega)) hna⟩) hppT hdp2 hdpT hr2 hdsT0 hdsT
+      
+      obtain ⟨hdv1, hdk1⟩ := hinv1 hv' hH hOk
+      have hsN : ∀ s, (s ∈ S0 ∪ Finset.Ico s0 (s0 + t * 32) ∨
+          (s0 + t * 32 ≤ s ∧ s < s0 + t * 32 + 32)) → s < d.N_CTX := by
+        intro s hs
+        rcases hs with hs | hs
+        · rcases Finset.mem_union.mp hs with hs | hs
+          · exact (hS0 s hs).1
+          · have := (Finset.mem_Ico.mp hs).2; omega
+        · omega
+      have hdisj : ∀ s ∈ S0 ∪ Finset.Ico s0 (s0 + t * 32),
+          s < s0 + t * 32 ∨ s0 + t * 32 + 32 ≤ s := by
+        intro s hs
+        rcases Finset.mem_union.mp hs with hs | hs
+        · rcases (hS0 s hs).2 with h | h
+          · left; omega
+          · right; omega
+        · left; exact (Finset.mem_Ico.mp hs).2
+      have hS : ∀ s ∈ S0 ∪ Finset.Ico s0 (s0 + t * 32), s < 2 ^ 14 :=
+        fun s hs => lt_of_lt_of_le (hsN s (Or.inl hs)) hN
+      have hset : (S0 ∪ Finset.Ico s0 (s0 + t * 32)) ∪
+          Finset.Ico (s0 + t * 32) (s0 + t * 32 + 32) =
+          S0 ∪ Finset.Ico s0 (s0 + (t + 1) * 32) := by
+        rw [Finset.union_assoc, Finset.Ico_union_Ico_eq_Ico (by omega) (by omega), hTB]
+        congr 2 <;> ring
       have hz : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
           DType.val? .f32 ((Tensor.full (DType.f32.ofBits 0) : Tensor [128, d.HEAD_DIM] F32).get2 i j)
             = some 0 := fun _ _ => DType.val?_zero_f32
