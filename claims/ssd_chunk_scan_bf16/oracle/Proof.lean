@@ -11,11 +11,12 @@ inputs, so the proof is the independent-programs route (`correct_of_safe`):
    metadata) and a tile's footprints `Wt`, post-condition `Qt`;
 2. `Proof.NumState`, `Proof.NumLoop`, `Proof.NumFinal`: the numeric facts behind `tol`: the scale
    of the entering state, the state term, one weight, the accumulation loop, the epilogue;
-3. `Proof.Core` and `Proof.Phase*`: the kernel's core in three phases (state term, loop,
-   epilogue), each walked line by line (the loop's trip is the generated `gen_<sig>_L397`), and
-   `Proof.CoreSafe` joining them;
+3. `Proof.Phase*`: the kernel's core in three phases (state term, loop, epilogue), each walked line
+   by line. A phase lemma is stated about a segment of the generated body copied verbatim from
+   `Claim.lean` (per variant, generic in the `dstate` block size `BS`); the loop's trip is the
+   generated `gen_<sig>_L397`;
 4. `Proof.Noinit`, `Proof.Init`: the generated bodies of each variant walked from `program_id` (coordinates,
-   pointers, metadata loads, the two runtime `if`s), ending in `core_safe`;
+   pointers, metadata loads, the two runtime `if`s), ending in the three phase lemmas;
 5. `Proof.Index`, `Proof.Footprint`, `Proof.Post`, `Proof.Main`: distinct programs write disjoint
    tiles, each element of `out` is in its owner's tile, the launch is valid.
 -/

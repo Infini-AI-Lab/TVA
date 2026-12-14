@@ -1,4 +1,4 @@
-import Proof.CoreSafe
+import Proof.PhaseC
 
 /-!
 # The program index

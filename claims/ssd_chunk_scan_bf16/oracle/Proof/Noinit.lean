@@ -8,7 +8,7 @@ import Proof.LoadLemmas
 Walk of the generated body `gen_chunk_scan_kernel_noinit_bsd<B>` (the four signatures at once: they differ only
 after the set-up, in the `dstate` block) up to the core, lines 172–340: program coordinates,
 the pointers (all `int64` offsets), `chunk_size_limit`, `seq_idx_prev`, `dA_cs_m`, `seq_idx_m` and
-the scale, then `core_safe`.
+the scale, then the three phase lemmas (`phaseA_noinit`, `phaseB_noinit`, `phaseC_noinit`).
 -/
 
 namespace Claims.SsdChunkScan
@@ -253,11 +253,17 @@ theorem noinit_tile {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d 
     have hhPN : h * PN d < 2 ^ 31 := by
       have h1 : h * PN d ≤ d.H * PN d := Nat.mul_le_mul_right _ hh.le
       omega
-    refine core_safe hb S (w := 64) (widen := widenN) (csw := (IntV.cast (IntV.ofNat d.cs : I32) : I64))
-      (hstep := @fun E S C n hn kk hkk st m hI => bstep_safe_n S C hn hkk hI) (offs_n := (bc (r4.item * (IntV.ofNat BN : I32)) : Tensor [BN] I32) + tl.arange 0 BN)
-      (scale_m := tl.where (Tensor.eq sm (bc v.item)) ex (bc zf32)) (u := false) (r := 0) (by norm_num) (fun h => absurd h (by simp))
-      ?hC ?hS (by simp [hN]) (fun h => absurd h (by simp)) rfl rfl ?hcb ?hx ?hdt ?hdA ?hout rfl
-      ?hph ?hpm ?hpn ?hco hom ?hon ?hwiden ?hcsw ?hlim ?hkm hdAm ?hsc
+    refine phaseA_noinit hb S (u := false) (r := 0) (hui := fun h => absurd h (by simp))
+      (hC := ?hC) (hS := ?hS) (hu := by simp [hN]) (hr := fun h => absurd h (by simp)) (hhd := rfl)
+      (hds := rfl) (hom := hom) (hon := ?honA) (hlim := hlimv) (hsc := ?hsc)
+      (hkont := fun acc₀ hA => ?_)
+    rotate_right
+    refine phaseB_noinit S (hcb := ?hcb) (hx := ?hxB) (hdt := ?hdt) (hdA := ?hdA) (hom := hom)
+      (hon := ?honB) (hco := ?hcoB) (hlim := hlimv) (hkm := ?hkm) (hdAm := hdAm) (hA := hA)
+      (hkont := fun t hB => ?_)
+    rotate_left 7
+    refine phaseC_noinit S (hx := ?hxC) (hout := ?hout) (hD := rfl) (hph := ?hph) (hpm := ?hpm)
+      (hpn := ?hpn) (hco := ?hcoC) (hom := hom) (hon := ?honC) (hlim := hlimv) (hacc := hB)
     case hC =>
       rw [hlc]
       exact (ptr_b d.C hpb hpc hg6 hTcT hcs31 hcT31 hN31 hgN (by omega) hkcsT)
@@ -283,7 +289,7 @@ theorem noinit_tile {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d 
         omega
       rw [ptr_a d.cb hpb hpc hg5 hcbA hGcs hcs2 hgc hkc]
       congr 1; unfold cbIdx; rw [hlc]; push_cast; ring
-    case hx =>
+    case hxB | hxC =>
       have hxT31 : d.T * d.xT < 2 ^ 31 := hd.x_arg
       have hxT : d.xT < 2 ^ 31 := by
         have : d.xT ≤ d.T * d.xT := Nat.le_mul_of_pos_left _ hT1
@@ -322,19 +328,13 @@ theorem noinit_tile {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d 
     case hph => exact hphv
     case hpm => exact hpmv
     case hpn => exact hpnv
-    case hco => rw [hlo]; exact hco0
-    case hon =>
+    case hcoB | hcoC => rw [hlo]; exact hco0
+    case honA | honB | honC =>
       have hbn' : (r4.item * (IntV.ofNat BN : I32)).toInt = ((pn * BN : Nat) : Int) :=
         IntV.mul_nat hpnv (IntV.I32.toInt_ofNat (by norm_num [BN])) (by simp only [BN] at *; omega)
       intro jj
       have := IntV.I32.toInt_sadd_arange (n := BN) hbn' (by simp only [BN] at *; omega) jj
       refine this.trans ?_; unfold colOf; push_cast; ring
-    case hwiden =>
-      intro n x l
-      show ((Tensor.castInt x : Tensor [n] I64).get1 l).toInt = _
-      rw [Tensor.get1_castInt]; exact IntV.toInt_cast _ (by norm_num)
-    case hcsw => exact cast_ofNat hcs31
-    case hlim => exact hlimv
     case hkm =>
       have h1 : (r3.item + IntV.ofInt 1).toInt = ((pm + 1 : Nat) : Int) :=
         IntV.add_nat hpmv (by simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num))

@@ -1,13 +1,13 @@
-import Proof.SetupInitDefs
+import Proof.Decode
 import Proof.PtrLemmas
 import Proof.LoadLemmas
 
 /-!
 # The set-up of the variant with initial states
 
-Walk of the generated body `gen_chunk_scan_kernel_bsd<B>` (the four signatures at once), with `tail1I_safe` and
-`tail2I_safe` for lines 261–344 (`chunk_scan_kernel` lines 172–344): the metadata loads, the
-pointers, the two runtime `if`s, and the scale, then `core_safe`.
+Walk of the generated body `gen_chunk_scan_kernel_bsd<B>` (the four signatures at once): the metadata
+loads, the pointers, the two runtime `if`s (each one a block with a post-condition, then the rest of the
+body), the scale, then the three phases (`phaseA_init`, `phaseB_init`, `phaseC_init`).
 -/
 
 namespace Claims.SsdChunkScan
@@ -19,320 +19,6 @@ theorem toInt_cast_neg1 : (IntV.cast (IntV.ofInt (-1) : I32) : I64).toInt = -1 :
   rw [this]; exact IntV.toInt_ofInt_neg_one (by norm_num)
 
 open TVA
-
-/-- **The scale and the core** (`tail2I`): the decay boundary and the limit decided, the scale of
-the entering state is `exp(dA_cs_m − boundary)`, and `core_safe` finishes. -/
-theorem tail2I_safe {BS : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
-    (hBS : d.BSD = BS)
-    (S : Std d init E k pm pn h) {c_off pid_h pid_m pid_n : I32} {prev_ptr : Ptr .f32}
-    {hdimS dstS : I32} {cb_ptr : Ptr .f32} {x_ptr : Ptr .bf16} {dt_ptr dA_ptr : Ptr .f32}
-    {C_ptr out_ptr : Ptr .bf16} {offs_m : Tensor [BM] I32} {offs_n : Tensor [BN] I32}
-    {dA_cs_m : Tensor [BM] F32} {limit : I32} {boundary : F32} {u : Bool} {r : Nat}
-    (hN : d.hasInit = true)
-    (hui : u = true → d.hasInit = true ∧ r < d.nreq)
-    (hC : C_ptr = d.C.ptr ((lc d k * d.cs * d.cT + grp d h * d.N : Nat) : Int))
-    (hS : prev_ptr = (stBuf d u).ptr (stBase d u (lc d k) r h : Nat))
-    (hu : ∀ ii, RowOk d k pm ii → (d.hasInit && fromInit d (tokOf d k pm ii)) = u)
-    (hr : u = true → ∀ ii, RowOk d k pm ii → reqOf d (tokOf d k pm ii) = r)
-    (hhd : hdimS = IntV.ofNat d.N) (hds : dstS = IntV.ofNat 1)
-    (hcb : cb_ptr = d.cb.ptr (cbIdx d (lc d k) (grp d h) 0 0 : Int))
-    (hx : x_ptr = d.x.ptr (xIdx d (lc d k * d.cs) h 0 : Int))
-    (hdt : dt_ptr = d.dt.ptr (dtIdx d h (lc d k) 0 : Int))
-    (hdA : dA_ptr = d.dA.ptr (dtIdx d h (lc d k) 0 : Int))
-    (hout : out_ptr = d.out.ptr ((lc d k * d.cs * (d.H * d.P) + h * d.P : Nat) : Int))
-    (hph : pid_h.toInt = (h : Int)) (hpm : pid_m.toInt = (pm : Int))
-    (hpn : pid_n.toInt = (pn : Int)) (hco : c_off.toInt = (lo d k : Int))
-    (hom : ∀ ii : Fin BM, (offs_m.get1 ii).toInt = (rowOf d k pm ii : Int))
-    (hon : ∀ jj : Fin BN, (offs_n.get1 jj).toInt = (colOf pn jj : Int))
-    (hlim : limit.toInt = (lend d k : Int))
-    (hdAm : ∀ ii : Fin BM, RowOk d k pm ii → ∃ v : F32,
-      init.read .f32 (d.dA.ptr (dtIdx d h (lc d k) (rowOf d k pm ii) : Int)).addr = some v ∧
-        dA_cs_m.get1 ii = v)
-    (hbd : ((0 < lo d k ∧ ∃ b : F32, init.read .f32
-        (d.dA.ptr (dtIdx d h (lc d k) (lo d k - 1) : Int)).addr = some b ∧ boundary = b) ∨
-      (lo d k = 0 ∧ boundary = zf32))) :
-    Safe E (R d) (Wt d k pm pn h) (fun _ m => Qt d init k pm pn h m) init
-      (tail2I BS d c_off pid_h pid_m pid_n prev_ptr hdimS dstS cb_ptr x_ptr dt_ptr dA_ptr C_ptr out_ptr
-        offs_m offs_n dA_cs_m limit boundary) := by
-  obtain ⟨hd, hpre, dev, hk, hpm', hpn', hh⟩ := S
-  have S : Std d init E k pm pn h := ⟨hd, hpre, dev, hk, hpm', hpn', hh⟩
-  unfold tail2I
-  refine safe_sub (fun xt hxt => ?_)
-  refine safe_math (fun i => dev.expTotal _) (fun ex hex => ?_)
-  have hcs31 : d.cs < 2 ^ 31 := by have := hd.cs_le; omega
-  have hpmB : BM * pm < d.cs := by unfold nmt at hpm'; simp only [BM] at *; have := cs_pos hd; omega
-  refine core_safe hBS S (w := 32) (u := u) (r := r) (by norm_num) hui hC hS hu hr hhd hds hcb hx hdt hdA
-    hout rfl hph hpm hpn hco hom hon (fun x i => rfl) (IntV.I32.toInt_ofNat hcs31) hlim ?hkm hdAm ?hsc
-    (hstep := @fun E S C n hn kk hkk st m hI => bstep_safe_i S C hn hkk hI) (widen := widenI) (csw := (IntV.ofNat d.cs : I32))
-  case hkm =>
-    have h1 : (pid_m + IntV.ofInt 1).toInt = ((pm + 1 : Nat) : Int) :=
-      IntV.add_nat hpm (by simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num))
-        (by simp only [BM] at *; omega)
-    rw [IntV.mul_nat h1 (IntV.I32.toInt_ofNat (n := BM) (by norm_num [BM]))
-      (show (pm + 1) * BM < 2 ^ (32 - 1) by have := hd.cs_le; simp only [BM] at *; omega),
-      Nat.mul_comm]
-  case hsc =>
-    intro hV ii hri
-    have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
-      ⟨by unfold rowOf; omega, hri⟩
-    obtain ⟨hT, hchk, hmod, hlOff⟩ := tok_of_row hd hk hrow
-    replace hlOff := hlOff hN
-    have hT' : tokOf d k pm ii < d.T := hT
-    have hchk' : chk d (tokOf d k pm ii) = lc d k := hchk
-    have hmod' : tokOf d k pm ii % d.cs = rowOf d k pm ii := hmod
-    have hlOff' : lOff d (tokOf d k pm ii) = lo d k := hlOff
-    obtain ⟨a, hra, hav⟩ := hdAm ii hri
-    refine scale_init (P := E.P) dev.expAcc hd hV hN hT' hh (p := 0) hd.P_pos (a := a)
-      (b := boundary) (xt := xt.get1 ii) ?_ ?_ ?_ ?_
-    · rw [hchk', hmod']; exact hra
-    · rw [hlOff', hchk']
-      rcases hbd with ⟨h0, b, hrb, hbb⟩ | ⟨h0, hbb⟩
-      · exact Or.inl ⟨h0, by rw [hbb]; exact hrb⟩
-      · exact Or.inr ⟨h0, hbb⟩
-    · have h1 := hxt (ii, ())
-      have e1 : dA_cs_m.get (ii, ()) = a := hav
-      rw [e1] at h1
-      exact h1
-    · exact hex (ii, ())
-
-/-- **Lines 261–310** (`tail1I`): `offs_n`, `dA_cs_m`, `c_idx_n`, and the second runtime `if`
-(the limit cut at the next logical chunk, the decay boundary), then `tail2I_safe`. -/
-theorem tail1I_safe {BS : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
-    (hBS : d.BSD = BS)
-    (S : Std d init E k pm pn h) {pid_c : I64} {c_idx c_off pid_h pid_m pid_n limit : I32}
-    {prev_ptr : Ptr .f32} {hdimS dstS : I32} {cb_ptr : Ptr .f32} {x_ptr : Ptr .bf16}
-    {dt_ptr dA_ptr : Ptr .f32} {C_ptr out_ptr : Ptr .bf16} {offs_m : Tensor [BM] I32}
-    {u : Bool} {r : Nat} (hN : d.hasInit = true)
-    (hpc : pid_c.toInt = (k : Int)) (hci : c_idx = IntV.ofNat (lc d k))
-    (hco' : c_off = IntV.ofNat (lo d k)) (hlimm : limit.toInt = (lm d k : Int))
-    (hui : u = true → d.hasInit = true ∧ r < d.nreq)
-    (hC : C_ptr = d.C.ptr ((lc d k * d.cs * d.cT + grp d h * d.N : Nat) : Int))
-    (hS : prev_ptr = (stBuf d u).ptr (stBase d u (lc d k) r h : Nat))
-    (hu : ∀ ii, RowOk d k pm ii → (d.hasInit && fromInit d (tokOf d k pm ii)) = u)
-    (hr : u = true → ∀ ii, RowOk d k pm ii → reqOf d (tokOf d k pm ii) = r)
-    (hhd : hdimS = IntV.ofNat d.N) (hds : dstS = IntV.ofNat 1)
-    (hcb : cb_ptr = d.cb.ptr (cbIdx d (lc d k) (grp d h) 0 0 : Int))
-    (hx : x_ptr = d.x.ptr (xIdx d (lc d k * d.cs) h 0 : Int))
-    (hdt : dt_ptr = d.dt.ptr (dtIdx d h (lc d k) 0 : Int))
-    (hdA : dA_ptr = d.dA.ptr (dtIdx d h (lc d k) 0 : Int))
-    (hout : out_ptr = d.out.ptr ((lc d k * d.cs * (d.H * d.P) + h * d.P : Nat) : Int))
-    (hph : pid_h.toInt = (h : Int)) (hpm : pid_m.toInt = (pm : Int))
-    (hpn : pid_n.toInt = (pn : Int))
-    (hom : ∀ ii : Fin BM, (offs_m.get1 ii).toInt = (rowOf d k pm ii : Int)) :
-    Safe E (R d) (Wt d k pm pn h) (fun _ m => Qt d init k pm pn h m) init
-      (tail1I BS d pid_c c_idx c_off pid_h pid_m pid_n limit prev_ptr hdimS dstS cb_ptr x_ptr dt_ptr
-        dA_ptr C_ptr out_ptr offs_m) := by
-  have S' := S
-  obtain ⟨hd, hpre, dev, hk, hpm', hpn', hh⟩ := S
-  obtain ⟨hvcb, hvx, hvdt, hvdA, hvseq, hvC, hvst, hvD, hvin, hvci, hvco, hvout, hmeta, hcb0⟩ := hpre
-  unfold tail1I
-  have hcs31 : d.cs < 2 ^ 31 := by have := hd.cs_le; omega
-  have hcsv : (IntV.ofNat d.cs : I32).toInt = (d.cs : Int) := IntV.I32.toInt_ofNat hcs31
-  have hlc31 := meta_lt hd hk
-  have hlend := lend_le hd hk
-  have hlo := lo_lt hd hk
-  -- the columns
-  have hP256 := P_small hd
-  have hpnB : BN * pn < d.P + 64 := by unfold npn at hpn'; simp only [BN] at *; omega
-  have hbn : (pid_n * (IntV.ofNat BN : I32)).toInt = ((pn * BN : Nat) : Int) :=
-    IntV.mul_nat hpn (IntV.I32.toInt_ofNat (by norm_num [BN])) (by simp only [BN] at *; omega)
-  have hon : ∀ jj : Fin BN, ((pid_n * (IntV.ofNat BN : I32) + tl.arange 0 BN : Tensor [BN] I32).get1 jj).toInt
-      = (colOf pn jj : Int) := fun jj => by
-    have := IntV.I32.toInt_sadd_arange (n := BN) hbn (by simp only [BN] at *; omega) jj
-    rw [this]; unfold colOf; push_cast; ring
-  -- `dA_cs_m`
-  have hrowlt : ∀ l : Fin BM, rowOf d k pm l < 2 ^ 31 := fun l => by
-    have := rowOf_lt hd hk hpm' l.isLt; have := hd.cs_le; omega
-  refine safe_load_vec d.dA (g := fun l : Fin BM => dtIdx d h (lc d k) 0 + rowOf d k pm l)
-    (en := fun l : Fin BM => decide (rowOf d k pm l < d.cs)) ?_ ?_ ?_ hvdA
-    (bytes_sub_R hd.disj.2.2.2.1) (fun dAm hd1 hd2 => ?_)
-  · intro l
-    rw [Tensor.get1_ltS, IntV.lt_eq, hom l, hcsv]
-    simp
-  · intro l hl
-    exact ptr_vec_lane d.dA hdA hom hrowlt l
-  · intro l hl
-    have hl' : rowOf d k pm l < d.cs := by simpa using hl
-    have := dtIdx_lt hd hk hh (u := rowOf d k pm l) hl'
-    have e : dtIdx d h (lc d k) 0 + rowOf d k pm l = dtIdx d h (lc d k) (rowOf d k pm l) := by
-      unfold dtIdx; ring
-    show dtIdx d h (lc d k) 0 + rowOf d k pm l < d.dA.len
-    rw [e]; exact lt_of_lt_of_le this hd.dA_len
-  have hdAm : ∀ ii : Fin BM, RowOk d k pm ii → ∃ v : F32,
-      init.read .f32 (d.dA.ptr (dtIdx d h (lc d k) (rowOf d k pm ii) : Int)).addr = some v ∧
-        dAm.get1 ii = v := by
-    intro ii hri
-    have hl : rowOf d k pm ii < d.cs := by unfold RowOk at hri; omega
-    have e : dtIdx d h (lc d k) 0 + rowOf d k pm ii = dtIdx d h (lc d k) (rowOf d k pm ii) := by
-      unfold dtIdx; ring
-    refine ⟨dAm.get1 ii, ?_, rfl⟩
-    have := hd1 ii (by simpa using hl)
-    rw [← e]; exact this
-  -- `c_idx_n`
-  have hone64 : (IntV.ofInt 1 : I64).toInt = ((1 : Nat) : Int) := by
-    simpa using IntV.toInt_ofInt_one (w := 64) (by norm_num)
-  have hk1 : (pid_c + (IntV.ofInt 1 : I64)).toInt = ((k + 1 : Nat) : Int) :=
-    IntV.add_nat hpc hone64 (by have := hd.nmeta_lt; show k + 1 < 2 ^ (64 - 1); omega)
-  have hnm : (IntV.cast (IntV.ofNat d.nmeta : I32) : I64).toInt = (d.nmeta : Int) :=
-    cast_ofNat (by have := hd.nmeta_lt; omega)
-  have hmk : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-      IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) =
-      decide (k + 1 < d.nmeta) := by
-    rw [IntV.lt_eq, IntV.lt_eq, toInt_cast_neg1, hpc, hk1, hnm]
-    have : (-1 : Int) < (k : Int) := by omega
-    simp [this]
-    omega
-  refine safe_load_scalar d.chunkIdx (idx := k + 1) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-      IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) ?_ ?_ hvci
-    (bytes_sub_R hd.disj.2.2.2.2.2.2.2.2.2.1) (fun v hv1 hv2 => ?_)
-  · intro hmk'
-    exact ptr_zero_add d.chunkIdx hk1
-  · intro hmk'
-    rw [hmk] at hmk'
-    have := hd.idx_len hN
-    have := of_decide_eq_true hmk'
-    omega
-  have hhi : lc d k = hostIdx d k := by simp [lc, hN]
-  have hlo' : lo d k = hostOff d k := by simp [lo, hN]
-  have hcn : v.item = if k + 1 < d.nmeta then (IntV.ofNat (hostIdx d (k + 1)) : I32)
-      else IntV.ofInt (-1) := by
-    by_cases hlt : k + 1 < d.nmeta
-    · rw [ite_eq_left hlt]
-      have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-          IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) = true := by
-        rw [hmk]; simpa using hlt
-      have h1 := hv1 hm
-      have h2 := hmeta.2.1 hN (k + 1) hlt
-      rw [h1] at h2
-      exact Option.some.inj h2
-    · rw [ite_eq_right hlt]
-      have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-          IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) = false := by
-        rw [hmk]; simpa using hlt
-      exact hv2 hm
-  subst hci hco'
-  have hlcv : (IntV.ofNat (lc d k) : I32).toInt = (lc d k : Int) := IntV.I32.toInt_ofNat hlc31.1
-  have hlov : (IntV.ofNat (lo d k) : I32).toInt = (lo d k : Int) := IntV.I32.toInt_ofNat hlc31.2
-  have hceq : IntV.eq (IntV.ofNat (lc d k) : I32) v.item =
-      decide (k + 1 < d.nmeta ∧ hostIdx d (k + 1) = hostIdx d k) := by
-    rw [IntV.eq_eq, hcn, hlcv]
-    by_cases hlt : k + 1 < d.nmeta
-    · have hm := meta_lt hd hlt
-      rw [ite_eq_left hlt, IntV.I32.toInt_ofNat (by simpa [lc, hN] using hm.1)]
-      simp only [hlt, true_and, decide_eq_decide]; rw [hhi]; omega
-    · rw [ite_eq_right hlt, IntV.toInt_ofInt_neg_one (by norm_num)]
-      simp only [hlt, false_and, decide_false, decide_eq_false_iff_not]; omega
-  have hlt0 : IntV.lt (IntV.ofInt 0 : I32) (IntV.ofNat (lo d k)) = decide (0 < lo d k) := by
-    rw [IntV.lt_eq, IntV.toInt_ofInt_zero, hlov]; simp
-  dsimp only
-  by_cases hc : (IntV.eq (IntV.ofNat (lc d k) : I32) v.item || IntV.lt (IntV.ofInt 0 : I32)
-      (IntV.ofNat (lo d k))) = true
-  · rw [ite_eq_left hc, Prog.bind_eq, Prog.bind_eq, Prog.bind_assoc]
-    refine safe_load_scalar d.chunkOffs (idx := k + 1) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-      IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) ?_ ?_ hvco
-      (bytes_sub_R hd.disj.2.2.2.2.2.2.2.2.2.2) (fun v2 hv1' hv2' => ?_)
-    · intro _; exact ptr_zero_add d.chunkOffs hk1
-    · intro hmk'
-      rw [hmk] at hmk'
-      have := hd.offs_len hN
-      have := of_decide_eq_true hmk'
-      omega
-    have hcoffn : v2.item = if k + 1 < d.nmeta then (IntV.ofNat (hostOff d (k + 1)) : I32)
-        else IntV.ofNat d.cs := by
-      by_cases hlt : k + 1 < d.nmeta
-      · rw [ite_eq_left hlt]
-        have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-            IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) =
-            true := by rw [hmk]; simpa using hlt
-        have h2 := hmeta.2.2 hN (k + 1) hlt
-        rw [hv1' hm] at h2
-        exact Option.some.inj h2
-      · rw [ite_eq_right hlt]
-        have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pid_c &&
-            IntV.lt (pid_c + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) =
-            false := by rw [hmk]; simpa using hlt
-        exact hv2' hm
-    -- the decay boundary
-    have hone32 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.toInt_ofInt_one (by norm_num)
-    have hco1 : ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1).toInt = (lo d k : Int) - 1 :=
-      IntV.toInt_sub hlov hone32 (by
-        simp only [IntV.SFits]; have := hlc31.2; constructor <;> omega)
-    have hmkb : (IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
-        IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) = decide (0 < lo d k) := by
-      rw [IntV.lt_eq, IntV.lt_eq, IntV.toInt_ofInt_neg_one (by norm_num), hco1, hlov, hcsv]
-      have := lo_lt hd hk
-      by_cases h0 : 0 < lo d k
-      · simp [h0, this]
-      · have : lo d k = 0 := by omega
-        simp [this]
-    have eite : ∀ (c : Bool) (a b : I32),
-        (if c = true then (Prog.ret a : Prog I32) else Prog.ret b) = Prog.ret (if c = true then a else b) :=
-      fun c a b => by split <;> rfl
-    simp only [Prog.pure_eq, Prog.bind_eq, eite, Prog.ret_bind, Prog.bind_assoc]
-    refine safe_load_scalar d.dA (idx := dtIdx d h (lc d k) (lo d k - 1))
-      (mk := IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
-        IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) ?_ ?_ hvdA
-      (bytes_sub_R hd.disj.2.2.2.1) (fun vb hb1 hb2 => ?_)
-    · intro hm
-      rw [hmkb] at hm
-      have h0 : 0 < lo d k := of_decide_eq_true hm
-      show (dA_ptr + ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) * (IntV.ofNat 1 : I32)) = _
-      show dA_ptr.offset _ = _
-      have h1 : (((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) * (IntV.ofNat 1 : I32)).toInt =
-          ((lo d k - 1 : Nat) : Int) := by
-        have := IntV.mul_nat (a := ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1)) (b := (IntV.ofNat 1 : I32))
-          (x := lo d k - 1) (y := 1) (by rw [hco1]; push_cast [Nat.cast_sub h0]; ring)
-          (IntV.I32.toInt_ofNat (by norm_num)) (show (lo d k - 1) * 1 < 2 ^ (32 - 1) by omega)
-        rw [this]; simp
-      rw [hdA, Buf.ptr_offset, h1]
-      congr 1
-    · intro hm
-      rw [hmkb] at hm
-      have h0 : 0 < lo d k := of_decide_eq_true hm
-      have := dtIdx_lt hd hk hh (u := lo d k - 1) (by have := lo_lt hd hk; omega)
-      exact lt_of_lt_of_le this hd.dA_len
-    have hbd : ((0 < lo d k ∧ ∃ b : F32, init.read .f32
-        (d.dA.ptr (dtIdx d h (lc d k) (lo d k - 1) : Int)).addr = some b ∧ vb.item = b) ∨
-        (lo d k = 0 ∧ vb.item = zf32)) := by
-      by_cases h0 : 0 < lo d k
-      · have hm : (IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
-            IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) = true := by
-          rw [hmkb]; simpa using h0
-        exact Or.inl ⟨h0, vb.item, hb1 hm, rfl⟩
-      · have hm : (IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
-            IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) = false := by
-          rw [hmkb]; simpa using h0
-        exact Or.inr ⟨by omega, hb2 hm⟩
-    refine tail2I_safe hBS S' hN hui hC hS hu hr hhd hds hcb hx hdt hdA hout hph hpm hpn hlov hom hon
-      ?_ hdAm hbd
-    have hlt' := lend_eq_init hd hN hk
-    have e32 : ∀ a b : I32, (tl.iminimum (Tensor.scalar a) (Tensor.scalar b)).item = IntV.min a b :=
-      fun _ _ => rfl
-    by_cases hq : (IntV.ofNat (lc d k) : I32).eq v.item = true
-    · rw [ite_eq_left hq]
-      rw [hceq] at hq
-      have hq' := of_decide_eq_true hq
-      have hoff : v2.item = IntV.ofNat (hostOff d (k + 1)) := by rw [hcoffn, ite_eq_left hq'.1]
-      have hoffv : (IntV.ofNat (hostOff d (k + 1)) : I32).toInt = (hostOff d (k + 1) : Int) :=
-        IntV.I32.toInt_ofNat (by have := (meta_lt hd hq'.1).2; simpa [lo, hN] using this)
-      rw [e32, IntV.toInt_min, hoff, hoffv, hlimm, hlt'.1 hq']
-      push_cast; rfl
-    · rw [ite_eq_right hq]
-      rw [hceq] at hq
-      rw [hlimm, (hlt'.2 (by simpa using hq))]
-  · rw [ite_eq_right hc]
-    have hc' : ¬ ((k + 1 < d.nmeta ∧ hostIdx d (k + 1) = hostIdx d k) ∨ 0 < lo d k) := by
-      intro h'
-      apply hc
-      rw [Bool.or_eq_true, hceq, hlt0]
-      simpa using h'
-    push Not at hc'
-    have hlend : lend d k = lm d k := by
-      unfold lend; rw [ite_eq_right]; intro hh'; exact (hc'.1 hh'.2.1 hh'.2.2) |>.elim
-    have hlo0 : lo d k = 0 := by omega
-    refine tail2I_safe hBS S' hN hui hC hS hu hr hhd hds hcb hx hdt hdA hout hph hpm hpn hlov hom hon
-      ?_ hdAm (Or.inr ⟨hlo0, rfl⟩)
-    rw [hlend]; exact hlimm
 
 set_option maxHeartbeats 16000000 in
 /-- **The variant with initial states**: walk of the generated body up to the core. -/
@@ -610,127 +296,395 @@ theorem init_tile {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d in
       exact IntV.add_nat h1 hcov (show pm * BM + lo d k < 2 ^ (32 - 1) by simp only [BM] at *; omega)
     have hcond1 : IntV.lt (pmv * (IntV.ofNat BM : I32) + co) lim = decide (pm * BM + lo d k < lm d k) := by
       rw [IntV.lt_eq, hmc, hlimv]; simp only [decide_eq_decide]; push_cast; omega
-    have hom : ∀ ii : Fin BM, ((pmv * (IntV.ofNat BM : I32) + co + tl.arange 0 BM : Tensor [BM] I32).get1 ii).toInt
+    have hom : ∀ ii : Fin BM, ((bc (pmv * (IntV.ofNat BM : I32) + co) + tl.arange 0 BM : Tensor [BM] I32).get1 ii).toInt
         = (rowOf d k pm ii : Int) := fun ii => by
       have := IntV.I32.toInt_sadd_arange (n := BM) hmc (by simp only [BM] at *; omega) ii
-      rw [this]; unfold rowOf; push_cast; ring
+      refine this.trans ?_; unfold rowOf; push_cast; ring
     have hd2 := fun (ii : Nat) (hri : RowOk d k pm ii) => (show rowOf d k pm ii < lm d k by
       unfold RowOk at hri; have : lend d k ≤ lm d k := by unfold lend; split_ifs <;> simp
       omega)
+    -- the first runtime `if`: a block that leaves the state buffer's pointer, then the rest of the body
     try dsimp only
-    by_cases hc1 : IntV.lt (pmv * (IntV.ofNat BM : I32) + co) lim = true
-    · rw [ite_eq_left hc1]
-      simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
-      rw [hcond1] at hc1
-      have hlt1 : pm * BM + lo d k < lm d k := of_decide_eq_true hc1
-      have hlmT : lm d k ≤ d.T - lc d k * d.cs := by unfold lm; exact min_le_right _ _
-      have hT0 : lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 < d.T := by omega
-      have hmc1 : ((pmv * (IntV.ofNat BM : I32) + co) * (IntV.ofNat 1 : I32)).toInt =
-          (((pm * BM + lo d k) * 1 : Nat) : Int) :=
-        IntV.mul_nat hmc (IntV.I32.toInt_ofNat (by norm_num))
-          (show (pm * BM + lo d k) * 1 < 2 ^ (32 - 1) by simp only [BM] at *; omega)
-      have hseqm : d.seqIdx.ptr 0 + (pb * (IntV.ofNat d.T : I32).cast +
-          IntV.cast (ci * (IntV.ofNat d.cs : I32) * (IntV.ofNat 1 : I32))) +
-          (pmv * (IntV.ofNat BM : I32) + co) * (IntV.ofNat 1 : I32) =
-          d.seqIdx.ptr ((lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 : Nat) : Int) := by
-        show (_ : Ptr .i32).offset _ = _
-        rw [hsip, Buf.ptr_offset, hmc1]
-        congr 1
-      have hidx : lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 < d.seqIdx.len :=
-        lt_of_lt_of_le hT0 hd.seq_len
-      obtain ⟨vm, hvm⟩ := d.seqIdx.read_some hvseq hidx
-      refine safe_load1 (v0 := vm) ?_ ?_ ?_
-      · rw [hseqm]; exact hvm
-      · rw [hseqm]; exact (d.seqIdx.span_sub hidx).trans (bytes_sub_R hd.disj.2.2.2.2.1)
-      have hvmv : vm = (IntV.ofNat (reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)) : I32) := by
-        have := hmeta.1 _ hT0
-        rw [hvm] at this
-        exact Option.some.inj this
-      have hcov : co.toInt = (lo d k : Int) := by rw [hco']; exact IntV.I32.toInt_ofNat hlo31
-      have hreq31 := reqOf_lt hd (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)
-      have hcoeq : IntV.eq co (IntV.ofInt 0 : I32) = decide (lo d k = 0) := by
-        rw [IntV.eq_eq, hcov, IntV.toInt_ofInt_zero]; simp
-      have hltc : IntV.lt (IntV.ofInt 0 : I32) co = decide (0 < lo d k) := by
-        rw [IntV.lt_eq, hcov, IntV.toInt_ofInt_zero]; simp
-      have hspv : IntV.eq sp vm = decide (prevReq d (lc d k) =
-          reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)) := by
-        rw [IntV.eq_eq, hprev, hvmv, IntV.I32.toInt_ofNat (prevReq_lt hd _),
-          IntV.I32.toInt_ofNat hreq31]; simp
-      have hrw : ∀ ii, RowOk d k pm ii →
-          lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 = lc d k * d.cs + rowOf d k pm 0 := by
-        intro ii hri; unfold rowOf; ring
-      have hreqs : ∀ ii, RowOk d k pm ii →
-          reqOf d (tokOf d k pm ii) = reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) := by
-        intro ii hri
-        have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
-          ⟨by unfold rowOf; omega, hri⟩
-        have hrow0 : lo d k ≤ rowOf d k pm 0 ∧ rowOf d k pm 0 < lend d k :=
-          ⟨by unfold rowOf; omega, by unfold RowOk at hri; unfold rowOf at *; omega⟩
-        rw [hrw ii hri]
-        exact req_same hd hN hk hrow hrow0
-      have hcnd : (IntV.eq co (IntV.ofInt 0 : I32) && !IntV.eq sp vm ||
-          IntV.lt (IntV.ofInt 0 : I32) co) = true ↔
-          (0 < lo d k ∨ prevReq d (lc d k) ≠
+    refine Safe.bind_ro (Safe.mono (Q := (fun (a : Ptr .f32 × I32 × I32) (m : Mem) => m = init ∧ ∃ (u : Bool) (r : Nat),
+        (u = true → d.hasInit = true ∧ r < d.nreq) ∧
+        a.1 = (stBuf d u).ptr (stBase d u (lc d k) r h : Nat) ∧
+        (∀ ii, RowOk d k pm ii → (d.hasInit && fromInit d (tokOf d k pm ii)) = u) ∧
+        (u = true → ∀ ii, RowOk d k pm ii → reqOf d (tokOf d k pm ii) = r) ∧
+        a.2.1 = IntV.ofNat d.N ∧ a.2.2 = IntV.ofNat 1)) ?_ (fun a m hq => ?_) (subset_refl _))
+    · by_cases hc1 : IntV.lt (pmv * (IntV.ofNat BM : I32) + co) lim = true
+      · rw [ite_eq_left hc1]
+        try simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
+        rw [hcond1] at hc1
+        have hlt1 : pm * BM + lo d k < lm d k := of_decide_eq_true hc1
+        have hlmT : lm d k ≤ d.T - lc d k * d.cs := by unfold lm; exact min_le_right _ _
+        have hT0 : lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 < d.T := by omega
+        have hmc1 : ((pmv * (IntV.ofNat BM : I32) + co) * (IntV.ofNat 1 : I32)).toInt =
+            (((pm * BM + lo d k) * 1 : Nat) : Int) :=
+          IntV.mul_nat hmc (IntV.I32.toInt_ofNat (by norm_num))
+            (show (pm * BM + lo d k) * 1 < 2 ^ (32 - 1) by simp only [BM] at *; omega)
+        have hseqm : d.seqIdx.ptr 0 + (pb * (IntV.ofNat d.T : I32).cast +
+            IntV.cast (ci * (IntV.ofNat d.cs : I32) * (IntV.ofNat 1 : I32))) +
+            (pmv * (IntV.ofNat BM : I32) + co) * (IntV.ofNat 1 : I32) =
+            d.seqIdx.ptr ((lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 : Nat) : Int) := by
+          show (_ : Ptr .i32).offset _ = _
+          rw [hsip, Buf.ptr_offset, hmc1]
+          congr 1
+        have hidx : lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 < d.seqIdx.len :=
+          lt_of_lt_of_le hT0 hd.seq_len
+        obtain ⟨vm, hvm⟩ := d.seqIdx.read_some hvseq hidx
+        refine safe_load1 (v0 := vm) ?_ ?_ ?_
+        · rw [hseqm]; exact hvm
+        · rw [hseqm]; exact (d.seqIdx.span_sub hidx).trans (bytes_sub_R hd.disj.2.2.2.2.1)
+        have hvmv : vm = (IntV.ofNat (reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)) : I32) := by
+          have := hmeta.1 _ hT0
+          rw [hvm] at this
+          exact Option.some.inj this
+        have hcov : co.toInt = (lo d k : Int) := by rw [hco']; exact IntV.I32.toInt_ofNat hlo31
+        have hreq31 := reqOf_lt hd (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)
+        have hcoeq : IntV.eq co (IntV.ofInt 0 : I32) = decide (lo d k = 0) := by
+          rw [IntV.eq_eq, hcov, IntV.toInt_ofInt_zero]; simp
+        have hltc : IntV.lt (IntV.ofInt 0 : I32) co = decide (0 < lo d k) := by
+          rw [IntV.lt_eq, hcov, IntV.toInt_ofInt_zero]; simp
+        have hspv : IntV.eq sp vm = decide (prevReq d (lc d k) =
             reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)) := by
-        rw [hcoeq, hspv, hltc]
-        by_cases h0 : 0 < lo d k
-        · simp [h0]
-        · have : lo d k = 0 := by omega
-          simp [this]
-      have hfi : ∀ ii, RowOk d k pm ii → (fromInit d (tokOf d k pm ii) = true ↔
-          (0 < lo d k ∨ prevReq d (lc d k) ≠
-            reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1))) := by
-        intro ii hri
-        have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
-          ⟨by unfold rowOf; omega, hri⟩
-        have := fromInit_init hd hN hk hrow
-        rw [← hreqs ii hri]
-        exact this
-      by_cases hc2 : (IntV.eq co (IntV.ofInt 0 : I32) && !IntV.eq sp vm ||
-          IntV.lt (IntV.ofInt 0 : I32) co) = true
-      · rw [ite_eq_left hc2]
-        simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
-        have hrlt : reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) < d.nreq :=
-          (reqOf_spec hd hT0).1
-        refine tail1I_safe hb S hN hpc hci hco' hlimv (u := true)
-          (r := reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)) (fun _ => ⟨hN, hrlt⟩)
-          ?_ ?_ ?_ ?_ rfl rfl hCBP hXP hDTP hDAP hOP hph hpmv hpnv hom
-        · exact hCP
-        · show d.initst.ptr 0 + vm * (IntV.ofNat (d.H * PN d) : I32) + phv * (IntV.ofNat (PN d) : I32) = _
-          have hvmt : vm.toInt = (reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) : Int) := by
-            rw [hvmv]; exact IntV.I32.toInt_ofNat hreq31
-          have hr1 : reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) * (d.H * PN d) < 2 ^ 31 := by
-            have h1 : reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) ≤ d.nreq - 1 := by omega
-            have h2 := hd.init_i32 hN
-            have := Nat.mul_le_mul_right (d.H * PN d) h1
-            omega
-          exact ptr_i d.initst hvmt hph hHPN hPN31 hr1 hhPN
-        · intro ii hri
-          have := (hfi ii hri).mpr (hcnd.mp hc2)
-          simp [hN, this]
-        · intro _ ii hri; exact hreqs ii hri
-      · rw [ite_eq_right hc2]
-        simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
-        refine tail1I_safe hb S hN hpc hci hco' hlimv (u := false) (r := 0) (fun h' => absurd h' (by simp))
-          ?_ ?_ ?_ (fun h' => absurd h' (by simp)) rfl rfl hCBP hXP hDTP hDAP hOP hph hpmv hpnv hom
-        · exact hCP
+          rw [IntV.eq_eq, hprev, hvmv, IntV.I32.toInt_ofNat (prevReq_lt hd _),
+            IntV.I32.toInt_ofNat hreq31]; simp
+        have hrw : ∀ ii, RowOk d k pm ii →
+            lc d k * d.cs * 1 + (pm * BM + lo d k) * 1 = lc d k * d.cs + rowOf d k pm 0 := by
+          intro ii hri; unfold rowOf; ring
+        have hreqs : ∀ ii, RowOk d k pm ii →
+            reqOf d (tokOf d k pm ii) = reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) := by
+          intro ii hri
+          have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
+            ⟨by unfold rowOf; omega, hri⟩
+          have hrow0 : lo d k ≤ rowOf d k pm 0 ∧ rowOf d k pm 0 < lend d k :=
+            ⟨by unfold rowOf; omega, by unfold RowOk at hri; unfold rowOf at *; omega⟩
+          rw [hrw ii hri]
+          exact req_same hd hN hk hrow hrow0
+        have hcnd : (IntV.eq co (IntV.ofInt 0 : I32) && !IntV.eq sp vm ||
+            IntV.lt (IntV.ofInt 0 : I32) co) = true ↔
+            (0 < lo d k ∨ prevReq d (lc d k) ≠
+              reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1)) := by
+          rw [hcoeq, hspv, hltc]
+          by_cases h0 : 0 < lo d k
+          · simp [h0]
+          · have : lo d k = 0 := by omega
+            simp [this]
+        have hfi : ∀ ii, RowOk d k pm ii → (fromInit d (tokOf d k pm ii) = true ↔
+            (0 < lo d k ∨ prevReq d (lc d k) ≠
+              reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1))) := by
+          intro ii hri
+          have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
+            ⟨by unfold rowOf; omega, hri⟩
+          have := fromInit_init hd hN hk hrow
+          rw [← hreqs ii hri]
+          exact this
+        by_cases hc2 : (IntV.eq co (IntV.ofInt 0 : I32) && !IntV.eq sp vm ||
+            IntV.lt (IntV.ofInt 0 : I32) co) = true
+        · rw [ite_eq_left hc2]
+          try simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
+          have hrlt : reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) < d.nreq :=
+            (reqOf_spec hd hT0).1
+          refine safe_ret ⟨rfl, true, reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1),
+            fun _ => ⟨hN, hrlt⟩, ?_, ?_, ?_, rfl, rfl⟩
+          · show d.initst.ptr 0 + vm * (IntV.ofNat (d.H * PN d) : I32) + phv * (IntV.ofNat (PN d) : I32) = _
+            have hvmt : vm.toInt = (reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) : Int) := by
+              rw [hvmv]; exact IntV.I32.toInt_ofNat hreq31
+            have hr1 : reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) * (d.H * PN d) < 2 ^ 31 := by
+              have h1 : reqOf d (lc d k * d.cs * 1 + (pm * BM + lo d k) * 1) ≤ d.nreq - 1 := by omega
+              have h2 := hd.init_i32 hN
+              have := Nat.mul_le_mul_right (d.H * PN d) h1
+              omega
+            exact ptr_i d.initst hvmt hph hHPN hPN31 hr1 hhPN
+          · intro ii hri
+            have := (hfi ii hri).mpr (hcnd.mp hc2)
+            simp [hN, this]
+          · intro _ ii hri; exact hreqs ii hri
+        · rw [ite_eq_right hc2]
+          try simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
+          refine safe_ret ⟨rfl, false, 0, fun h' => absurd h' (by simp), ?_, ?_,
+            fun h' => absurd h' (by simp), rfl, rfl⟩
+          · simp only [stBuf, stBase, Bool.false_eq_true, ite_false]; exact hSP
+          · intro ii hri
+            have : ¬ fromInit d (tokOf d k pm ii) = true := fun h' => hc2 (hcnd.mpr ((hfi ii hri).mp h'))
+            simp [this]
+      · rw [ite_eq_right hc1]
+        try simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
+        have hnone : ∀ ii, RowOk d k pm ii → False := by
+          intro ii hri
+          apply hc1
+          rw [hcond1]
+          have h1 : lo d k + 64 * pm + ii < lm d k := by
+            have := hd2 ii hri; unfold rowOf at this; simpa [BM] using this
+          exact decide_eq_true (by simp only [BM]; omega)
+        refine safe_ret ⟨rfl, false, 0, fun h' => absurd h' (by simp), ?_,
+          fun ii hri => (hnone ii hri).elim, fun h' => absurd h' (by simp), rfl, rfl⟩
         · simp only [stBuf, stBase, Bool.false_eq_true, ite_false]; exact hSP
-        · intro ii hri
-          have : ¬ fromInit d (tokOf d k pm ii) = true := fun h' => hc2 (hcnd.mpr ((hfi ii hri).mp h'))
-          simp [this]
-    · rw [ite_eq_right hc1]
-      simp only [Prog.pure_eq, Prog.bind_eq, Prog.bind_assoc, Prog.ret_bind]
-      have hnone : ∀ ii, RowOk d k pm ii → False := by
-        intro ii hri
-        apply hc1
-        rw [hcond1]
-        have h1 : lo d k + 64 * pm + ii < lm d k := by
-          have := hd2 ii hri; unfold rowOf at this; simpa [BM] using this
-        exact decide_eq_true (by simp only [BM]; omega)
-      refine tail1I_safe hb S hN hpc hci hco' hlimv (u := false) (r := 0) (fun h' => absurd h' (by simp))
-        ?_ ?_ (fun ii hri => (hnone ii hri).elim) (fun h' => absurd h' (by simp)) rfl rfl hCBP hXP hDTP
-        hDAP hOP hph hpmv hpnv hom
-      · exact hCP
-      · simp only [stBuf, stBase, Bool.false_eq_true, ite_false]; exact hSP
+
+
+    obtain ⟨pp, hdimS, dstS⟩ := a
+    obtain ⟨hmi, u, r, hui, hS, hu, hr, hhd, hds⟩ := hq
+    subst m
+    try dsimp only at hS hhd hds ⊢
+    have hcs31 : d.cs < 2 ^ 31 := by have := hd.cs_le; omega
+    have hcsv : (IntV.ofNat d.cs : I32).toInt = (d.cs : Int) := IntV.I32.toInt_ofNat hcs31
+    have hlc31 := meta_lt hd hk
+    have hlend := lend_le hd hk
+    have hlo := lo_lt hd hk
+    -- the columns
+    have hP256 := P_small hd
+    have hpnB : BN * pn < d.P + 64 := by unfold npn at hpn; simp only [BN] at *; omega
+    have hbn : (pnv * (IntV.ofNat BN : I32)).toInt = ((pn * BN : Nat) : Int) :=
+      IntV.mul_nat hpnv (IntV.I32.toInt_ofNat (by norm_num [BN])) (by simp only [BN] at *; omega)
+    have hon : ∀ jj : Fin BN, ((bc (pnv * (IntV.ofNat BN : I32)) + tl.arange 0 BN : Tensor [BN] I32).get1 jj).toInt
+        = (colOf pn jj : Int) := fun jj => by
+      have := IntV.I32.toInt_sadd_arange (n := BN) hbn (by simp only [BN] at *; omega) jj
+      refine this.trans ?_; unfold colOf; push_cast; ring
+    -- `dA_cs_m`
+    have hrowlt : ∀ l : Fin BM, rowOf d k pm l < 2 ^ 31 := fun l => by
+      have := rowOf_lt hd hk hpm l.isLt; have := hd.cs_le; omega
+    refine safe_load_vec d.dA (g := fun l : Fin BM => dtIdx d h (lc d k) 0 + rowOf d k pm l)
+      (en := fun l : Fin BM => decide (rowOf d k pm l < d.cs)) ?_ ?_ ?_ hvdA
+      (bytes_sub_R hd.disj.2.2.2.1) (fun dAm hd1 hd2 => ?_)
+    · intro l
+      rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+      simp
+    · intro l hl
+      exact ptr_vec_lane d.dA hDAP hom hrowlt l
+    · intro l hl
+      have hl' : rowOf d k pm l < d.cs := by simpa using hl
+      have := dtIdx_lt hd hk hh (u := rowOf d k pm l) hl'
+      have e : dtIdx d h (lc d k) 0 + rowOf d k pm l = dtIdx d h (lc d k) (rowOf d k pm l) := by
+        unfold dtIdx; ring
+      show dtIdx d h (lc d k) 0 + rowOf d k pm l < d.dA.len
+      rw [e]; exact lt_of_lt_of_le this hd.dA_len
+    have hdAm : ∀ ii : Fin BM, RowOk d k pm ii → ∃ v : F32,
+        init.read .f32 (d.dA.ptr (dtIdx d h (lc d k) (rowOf d k pm ii) : Int)).addr = some v ∧
+          dAm.get1 ii = v := by
+      intro ii hri
+      have hl : rowOf d k pm ii < d.cs := by unfold RowOk at hri; omega
+      have e : dtIdx d h (lc d k) 0 + rowOf d k pm ii = dtIdx d h (lc d k) (rowOf d k pm ii) := by
+        unfold dtIdx; ring
+      refine ⟨dAm.get1 ii, ?_, rfl⟩
+      have := hd1 ii (by simpa using hl)
+      rw [← e]; exact this
+    -- `c_idx_n`
+    have hone64 : (IntV.ofInt 1 : I64).toInt = ((1 : Nat) : Int) := by
+      simpa using IntV.toInt_ofInt_one (w := 64) (by norm_num)
+    have hk1 : (pc + (IntV.ofInt 1 : I64)).toInt = ((k + 1 : Nat) : Int) :=
+      IntV.add_nat hpc hone64 (by have := hd.nmeta_lt; show k + 1 < 2 ^ (64 - 1); omega)
+    have hnm : (IntV.cast (IntV.ofNat d.nmeta : I32) : I64).toInt = (d.nmeta : Int) :=
+      cast_ofNat (by have := hd.nmeta_lt; omega)
+    have hmk : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+        IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) =
+        decide (k + 1 < d.nmeta) := by
+      rw [IntV.lt_eq, IntV.lt_eq, toInt_cast_neg1, hpc, hk1, hnm]
+      have : (-1 : Int) < (k : Int) := by omega
+      simp [this]
+      omega
+    refine safe_load_scalar d.chunkIdx (idx := k + 1) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+        IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) ?_ ?_ hvci
+      (bytes_sub_R hd.disj.2.2.2.2.2.2.2.2.2.1) (fun v hv1 hv2 => ?_)
+    · intro hmk'
+      exact ptr_zero_add d.chunkIdx hk1
+    · intro hmk'
+      rw [hmk] at hmk'
+      have := hd.idx_len hN
+      have := of_decide_eq_true hmk'
+      omega
+    have hhi : lc d k = hostIdx d k := by simp [lc, hN]
+    have hlo' : lo d k = hostOff d k := by simp [lo, hN]
+    have hcn : v.item = if k + 1 < d.nmeta then (IntV.ofNat (hostIdx d (k + 1)) : I32)
+        else IntV.ofInt (-1) := by
+      by_cases hlt : k + 1 < d.nmeta
+      · rw [ite_eq_left hlt]
+        have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+            IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) = true := by
+          rw [hmk]; simpa using hlt
+        have h1 := hv1 hm
+        have h2 := hmeta.2.1 hN (k + 1) hlt
+        rw [h1] at h2
+        exact Option.some.inj h2
+      · rw [ite_eq_right hlt]
+        have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+            IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) = false := by
+          rw [hmk]; simpa using hlt
+        exact hv2 hm
+    subst hci hco'
+    have hlcv : (IntV.ofNat (lc d k) : I32).toInt = (lc d k : Int) := IntV.I32.toInt_ofNat hlc31.1
+    have hlov : (IntV.ofNat (lo d k) : I32).toInt = (lo d k : Int) := IntV.I32.toInt_ofNat hlc31.2
+    have hceq : IntV.eq (IntV.ofNat (lc d k) : I32) v.item =
+        decide (k + 1 < d.nmeta ∧ hostIdx d (k + 1) = hostIdx d k) := by
+      rw [IntV.eq_eq, hcn, hlcv]
+      by_cases hlt : k + 1 < d.nmeta
+      · have hm := meta_lt hd hlt
+        rw [ite_eq_left hlt, IntV.I32.toInt_ofNat (by simpa [lc, hN] using hm.1)]
+        simp only [hlt, true_and, decide_eq_decide]; rw [hhi]; omega
+      · rw [ite_eq_right hlt, IntV.toInt_ofInt_neg_one (by norm_num)]
+        simp only [hlt, false_and, decide_false, decide_eq_false_iff_not]; omega
+    have hlt0 : IntV.lt (IntV.ofInt 0 : I32) (IntV.ofNat (lo d k)) = decide (0 < lo d k) := by
+      rw [IntV.lt_eq, IntV.toInt_ofInt_zero, hlov]; simp
+
+    try dsimp only
+    refine Safe.bind_ro (Safe.mono (Q := (fun (a : I32 × F32) (m : Mem) => m = init ∧ a.1.toInt = (lend d k : Int) ∧
+        ((0 < lo d k ∧ ∃ b : F32, init.read .f32
+          (d.dA.ptr (dtIdx d h (lc d k) (lo d k - 1) : Int)).addr = some b ∧ a.2 = b) ∨
+         (lo d k = 0 ∧ a.2 = zf32)))) ?_ (fun a m hq => ?_) (subset_refl _))
+    · try dsimp only
+      by_cases hc : (IntV.eq (IntV.ofNat (lc d k) : I32) v.item || IntV.lt (IntV.ofInt 0 : I32)
+          (IntV.ofNat (lo d k))) = true
+      · rw [ite_eq_left hc]
+        refine safe_load_scalar d.chunkOffs (idx := k + 1) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+          IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) ?_ ?_ hvco
+          (bytes_sub_R hd.disj.2.2.2.2.2.2.2.2.2.2) (fun v2 hv1' hv2' => ?_)
+        · intro _; exact ptr_zero_add d.chunkOffs hk1
+        · intro hmk'
+          rw [hmk] at hmk'
+          have := hd.offs_len hN
+          have := of_decide_eq_true hmk'
+          omega
+        have hcoffn : v2.item = if k + 1 < d.nmeta then (IntV.ofNat (hostOff d (k + 1)) : I32)
+            else IntV.ofNat d.cs := by
+          by_cases hlt : k + 1 < d.nmeta
+          · rw [ite_eq_left hlt]
+            have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+                IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) =
+                true := by rw [hmk]; simpa using hlt
+            have h2 := hmeta.2.2 hN (k + 1) hlt
+            rw [hv1' hm] at h2
+            exact Option.some.inj h2
+          · rw [ite_eq_right hlt]
+            have hm : (IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) pc &&
+                IntV.lt (pc + (IntV.ofInt 1 : I64)) (IntV.cast (IntV.ofNat d.nmeta : I32) : I64)) =
+                false := by rw [hmk]; simpa using hlt
+            exact hv2' hm
+        -- the decay boundary
+        have hone32 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.toInt_ofInt_one (by norm_num)
+        have hco1 : ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1).toInt = (lo d k : Int) - 1 :=
+          IntV.toInt_sub hlov hone32 (by
+            simp only [IntV.SFits]; have := hlc31.2; constructor <;> omega)
+        have hmkb : (IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
+            IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) = decide (0 < lo d k) := by
+          rw [IntV.lt_eq, IntV.lt_eq, IntV.toInt_ofInt_neg_one (by norm_num), hco1, hlov, hcsv]
+          have := lo_lt hd hk
+          by_cases h0 : 0 < lo d k
+          · simp [h0, this]
+          · have : lo d k = 0 := by omega
+            simp [this]
+        have eite : ∀ (c : Bool) (a b : I32),
+            (if c = true then (Prog.ret a : Prog I32) else Prog.ret b) = Prog.ret (if c = true then a else b) :=
+          fun c a b => by split <;> rfl
+        simp only [Prog.pure_eq, Prog.bind_eq, eite, Prog.ret_bind, Prog.bind_assoc]
+        refine safe_load_scalar d.dA (idx := dtIdx d h (lc d k) (lo d k - 1))
+          (mk := IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
+            IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) ?_ ?_ hvdA
+          (bytes_sub_R hd.disj.2.2.2.1) (fun vb hb1 hb2 => ?_)
+        · intro hm
+          rw [hmkb] at hm
+          have h0 : 0 < lo d k := of_decide_eq_true hm
+          show Ptr.offset (_ : Ptr .f32) _ = _
+          have h1 : (((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) * (IntV.ofNat 1 : I32)).toInt =
+              ((lo d k - 1 : Nat) : Int) := by
+            have := IntV.mul_nat (a := ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1)) (b := (IntV.ofNat 1 : I32))
+              (x := lo d k - 1) (y := 1) (by rw [hco1]; push_cast [Nat.cast_sub h0]; ring)
+              (IntV.I32.toInt_ofNat (by norm_num)) (show (lo d k - 1) * 1 < 2 ^ (32 - 1) by omega)
+            rw [this]; simp
+          rw [hDAP, Buf.ptr_offset, h1]
+          congr 1
+        · intro hm
+          rw [hmkb] at hm
+          have h0 : 0 < lo d k := of_decide_eq_true hm
+          have := dtIdx_lt hd hk hh (u := lo d k - 1) (by have := lo_lt hd hk; omega)
+          exact lt_of_lt_of_le this hd.dA_len
+        have hbd : ((0 < lo d k ∧ ∃ b : F32, init.read .f32
+            (d.dA.ptr (dtIdx d h (lc d k) (lo d k - 1) : Int)).addr = some b ∧ vb.item = b) ∨
+            (lo d k = 0 ∧ vb.item = zf32)) := by
+          by_cases h0 : 0 < lo d k
+          · have hm : (IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
+                IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) = true := by
+              rw [hmkb]; simpa using h0
+            exact Or.inl ⟨h0, vb.item, hb1 hm, rfl⟩
+          · have hm : (IntV.lt (IntV.ofInt (-1) : I32) ((IntV.ofNat (lo d k) : I32) - IntV.ofInt 1) &&
+                IntV.lt (IntV.ofNat (lo d k) : I32) (IntV.ofNat d.cs)) = false := by
+              rw [hmkb]; simpa using h0
+            exact Or.inr ⟨by omega, hb2 hm⟩
+        refine safe_ret ⟨rfl, ?_, hbd⟩
+        try dsimp only
+        have hlt' := lend_eq_init hd hN hk
+        have e32 : ∀ a b : I32, (tl.iminimum (Tensor.scalar a) (Tensor.scalar b)).item = IntV.min a b :=
+          fun _ _ => rfl
+        by_cases hq : (IntV.ofNat (lc d k) : I32).eq v.item = true
+        · rw [ite_eq_left hq]
+          rw [hceq] at hq
+          have hq' := of_decide_eq_true hq
+          have hoff : v2.item = IntV.ofNat (hostOff d (k + 1)) := by rw [hcoffn, ite_eq_left hq'.1]
+          have hoffv : (IntV.ofNat (hostOff d (k + 1)) : I32).toInt = (hostOff d (k + 1) : Int) :=
+            IntV.I32.toInt_ofNat (by have := (meta_lt hd hq'.1).2; simpa [lo, hN] using this)
+          rw [e32, IntV.toInt_min, hoff, hoffv, hlimv, hlt'.1 hq']
+          push_cast; rfl
+        · rw [ite_eq_right hq]
+          rw [hceq] at hq
+          rw [hlimv, (hlt'.2 (by simpa using hq))]
+      · rw [ite_eq_right hc]
+        have hc' : ¬ ((k + 1 < d.nmeta ∧ hostIdx d (k + 1) = hostIdx d k) ∨ 0 < lo d k) := by
+          intro h'
+          apply hc
+          rw [Bool.or_eq_true, hceq, hlt0]
+          simpa using h'
+        push Not at hc'
+        have hlend : lend d k = lm d k := by
+          unfold lend; rw [ite_eq_right]; intro hh'; exact (hc'.1 hh'.2.1 hh'.2.2) |>.elim
+        have hlo0 : lo d k = 0 := by omega
+        refine safe_ret ⟨rfl, ?_, Or.inr ⟨hlo0, rfl⟩⟩
+        try dsimp only
+        rw [hlend]; exact hlimv
+    obtain ⟨lim', boundary⟩ := a
+    obtain ⟨hmi, hlimF, hbd⟩ := hq
+    subst m
+    try dsimp only at hlimF hbd ⊢
+    refine safe_sub (fun xt hxt => ?_)
+    refine safe_math (fun i => dev.expTotal _) (fun ex hex => ?_)
+    have hcs31 : d.cs < 2 ^ 31 := by have := hd.cs_le; omega
+    have hpmB : BM * pm < d.cs := by unfold nmt at hpm; simp only [BM] at *; have := cs_pos hd; omega
+    refine phaseA_init hb S (u := u) (r := r) (hui := hui) (hC := hCP) (hS := hS) (hu := hu)
+      (hr := hr) (hhd := hhd) (hds := hds) (hom := hom) (hon := hon) (hlim := hlimF) (hsc := ?hsc)
+      (hkont := fun acc₀ hA => ?_)
+    rotate_right
+    refine phaseB_init S (hcb := hCBP) (hx := hXP) (hdt := hDTP) (hdA := hDAP) (hom := hom)
+      (hon := hon) (hco := hlov) (hlim := hlimF) (hkm := ?hkm) (hdAm := hdAm) (hA := hA)
+      (hkont := fun t hB => ?_)
+    rotate_left 1
+    refine phaseC_init S (hx := hXP) (hout := hOP) (hD := rfl) (hph := hph) (hpm := hpmv)
+      (hpn := hpnv) (hco := hlov) (hom := hom) (hon := hon) (hlim := hlimF) (hacc := hB)
+    case hkm =>
+      have h1 : (pmv + IntV.ofInt 1).toInt = ((pm + 1 : Nat) : Int) :=
+        IntV.add_nat hpmv (by simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num))
+          (by simp only [BM] at *; omega)
+      rw [IntV.mul_nat h1 (IntV.I32.toInt_ofNat (n := BM) (by norm_num [BM]))
+        (show (pm + 1) * BM < 2 ^ (32 - 1) by have := hd.cs_le; simp only [BM] at *; omega),
+        Nat.mul_comm]
+    case hsc =>
+      intro hV ii hri
+      have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
+        ⟨by unfold rowOf; omega, hri⟩
+      obtain ⟨hT, hchk, hmod, hlOff⟩ := tok_of_row hd hk hrow
+      replace hlOff := hlOff hN
+      have hT' : tokOf d k pm ii < d.T := hT
+      have hchk' : chk d (tokOf d k pm ii) = lc d k := hchk
+      have hmod' : tokOf d k pm ii % d.cs = rowOf d k pm ii := hmod
+      have hlOff' : lOff d (tokOf d k pm ii) = lo d k := hlOff
+      obtain ⟨a, hra, hav⟩ := hdAm ii hri
+      refine scale_init (P := E.P) dev.expAcc hd hV hN hT' hh (p := 0) hd.P_pos (a := a)
+        (b := boundary) (xt := xt.get1 ii) ?_ ?_ ?_ ?_
+      · rw [hchk', hmod']; exact hra
+      · rw [hlOff', hchk']
+        rcases hbd with ⟨h0, b, hrb, hbb⟩ | ⟨h0, hbb⟩
+        · exact Or.inl ⟨h0, by rw [hbb]; exact hrb⟩
+        · exact Or.inr ⟨h0, hbb⟩
+      · have h1 := hxt (ii, ())
+        have e1 : dAm.get (ii, ()) = a := hav
+        rw [e1] at h1
+        exact h1
+      · exact hex (ii, ())
 
 end Claims.SsdChunkScan
