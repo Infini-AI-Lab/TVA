@@ -1,0 +1,260 @@
+{
+ "claim": "attn_bwd_f16",
+ "source": "source/06-fused-attention.py",
+ "namespace": "Claims.AttnBwd",
+ "kernels": [
+  {
+   "py": "_attn_bwd",
+   "hand": "_attn_bwd",
+   "binders": "(Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale : F32) (DO : Ptr .f16) (DQ : Ptr .f16) (DK : Ptr .f16) (DV : Ptr .f16) (M : Ptr .f32) (D : Ptr .f32) (stride_z : I32) (stride_h : I32) (stride_tok : I32) (stride_d : I32) (H : I32) (N_CTX : I32) (HEAD_DIM : Nat) (CAUSAL : Bool)",
+   "specs": [
+    {
+     "def": "_attn_bwd_CAUSAL",
+     "params": [
+      [
+       "Q",
+       "Q",
+       "ptr f16"
+      ],
+      [
+       "K",
+       "K",
+       "ptr f16"
+      ],
+      [
+       "V",
+       "V",
+       "ptr f16"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "DO",
+       "DO",
+       "ptr f16"
+      ],
+      [
+       "DQ",
+       "DQ",
+       "ptr f16"
+      ],
+      [
+       "DK",
+       "DK",
+       "ptr f16"
+      ],
+      [
+       "DV",
+       "DV",
+       "ptr f16"
+      ],
+      [
+       "M",
+       "M",
+       "ptr f32"
+      ],
+      [
+       "D",
+       "D",
+       "ptr f32"
+      ],
+      [
+       "stride_z",
+       "stride_z",
+       "i32"
+      ],
+      [
+       "stride_h",
+       "stride_h",
+       "i32"
+      ],
+      [
+       "stride_tok",
+       "stride_tok",
+       "i32"
+      ],
+      [
+       "stride_d",
+       "stride_d",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "i32"
+      ],
+      [
+       "N_CTX",
+       "N_CTX",
+       "i32"
+      ],
+      [
+       "BLOCK_M1",
+       "BLOCK_M1",
+       "= 32"
+      ],
+      [
+       "BLOCK_N1",
+       "BLOCK_N1",
+       "= 128"
+      ],
+      [
+       "BLOCK_M2",
+       "BLOCK_M2",
+       "= 128"
+      ],
+      [
+       "BLOCK_N2",
+       "BLOCK_N2",
+       "= 32"
+      ],
+      [
+       "BLK_SLICE_FACTOR",
+       "BLK_SLICE_FACTOR",
+       "= 2"
+      ],
+      [
+       "HEAD_DIM",
+       "HEAD_DIM",
+       "nat"
+      ],
+      [
+       "CAUSAL",
+       "CAUSAL",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.AttnBwd._attn_bwd Q K V sm_scale DO DQ DK DV M D stride_z stride_h stride_tok stride_d H N_CTX HEAD_DIM true"
+    },
+    {
+     "def": "_attn_bwd_no_CAUSAL",
+     "params": [
+      [
+       "Q",
+       "Q",
+       "ptr f16"
+      ],
+      [
+       "K",
+       "K",
+       "ptr f16"
+      ],
+      [
+       "V",
+       "V",
+       "ptr f16"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "DO",
+       "DO",
+       "ptr f16"
+      ],
+      [
+       "DQ",
+       "DQ",
+       "ptr f16"
+      ],
+      [
+       "DK",
+       "DK",
+       "ptr f16"
+      ],
+      [
+       "DV",
+       "DV",
+       "ptr f16"
+      ],
+      [
+       "M",
+       "M",
+       "ptr f32"
+      ],
+      [
+       "D",
+       "D",
+       "ptr f32"
+      ],
+      [
+       "stride_z",
+       "stride_z",
+       "i32"
+      ],
+      [
+       "stride_h",
+       "stride_h",
+       "i32"
+      ],
+      [
+       "stride_tok",
+       "stride_tok",
+       "i32"
+      ],
+      [
+       "stride_d",
+       "stride_d",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "i32"
+      ],
+      [
+       "N_CTX",
+       "N_CTX",
+       "i32"
+      ],
+      [
+       "BLOCK_M1",
+       "BLOCK_M1",
+       "= 32"
+      ],
+      [
+       "BLOCK_N1",
+       "BLOCK_N1",
+       "= 128"
+      ],
+      [
+       "BLOCK_M2",
+       "BLOCK_M2",
+       "= 128"
+      ],
+      [
+       "BLOCK_N2",
+       "BLOCK_N2",
+       "= 32"
+      ],
+      [
+       "BLK_SLICE_FACTOR",
+       "BLK_SLICE_FACTOR",
+       "= 2"
+      ],
+      [
+       "HEAD_DIM",
+       "HEAD_DIM",
+       "nat"
+      ],
+      [
+       "CAUSAL",
+       "CAUSAL",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.AttnBwd._attn_bwd Q K V sm_scale DO DQ DK DV M D stride_z stride_h stride_tok stride_d H N_CTX HEAD_DIM false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "int_conv": "cast",
+  "same_dtype": "convert"
+ }
+}

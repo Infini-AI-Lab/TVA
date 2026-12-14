@@ -5,12 +5,14 @@ import Proof.Defs
 
 Everything about numbers, none about the program: the `float16` lifted magnitudes, the
 accumulation recursion over `ℝ`, the accuracy of one lane of `tl.dot`, the accuracy of the
-`P` and `dS` of one pair, one accumulation step of `AccInv`, and the conversions to `OutSpec`.
+`P` and `dS` of one pair, one accumulation step of `AccInv`, and the conversions to the claim's clause (`DvQ`, `DkQ`, `DqQ`).
 -/
 
 namespace Claims.AttnBwd
 
 open TVA
+
+variable {d : Inst}
 
 /-! ## Lifted magnitudes -/
 
@@ -39,23 +41,23 @@ theorem abs_mul_le_lm (x y : F16) : |x.toReal * y.toReal| ≤ lm x * lm y := by
   rw [← Rat.cast_mul, ← Rat.cast_abs, ← Rat.cast_mul]
   exact_mod_cast this
 
-/-- `lift16` is nonnegative. -/
-theorem lift16_nonneg (B : ℝ) : 0 ≤ lift16 B := by
-  unfold lift16
+/-- `liftBound d` is nonnegative. -/
+theorem lift16_nonneg (d : Inst) (B : ℝ) : 0 ≤ liftBound d B := by
+  unfold liftBound
   split_ifs
   · exact le_rfl
   · exact le_trans (by positivity) (le_max_right _ _)
 
-/-- A finite `float16` of magnitude at most `B` has lifted magnitude at most `lift16 B`. -/
+/-- A finite `float16` of magnitude at most `B` has lifted magnitude at most `liftBound d B`. -/
 theorem lm_le_of_abs_le {x : F16} {B : ℝ} (h : |x.toReal| ≤ B) :
-    lm x ≤ lift16 B := by
-  unfold lift16
+    lm x ≤ liftBound d B := by
+  unfold liftBound
   by_cases h0 : x.toRat = 0
   · have : lm x = 0 := by
       unfold lm Device.liftMag
       rw [ite_eq_left h0]; simp
     rw [this]
-    exact lift16_nonneg B
+    exact lift16_nonneg d B
   · have h24 := FloatV.two_pow_neg24_le_abs_toRat_f16 h0
     have h24' : (2 : ℝ) ^ (-24 : ℤ) ≤ |x.toReal| := by
       unfold FloatV.toReal
@@ -71,9 +73,9 @@ theorem lm_le_of_abs_le {x : F16} {B : ℝ} (h : |x.toReal| ≤ B) :
     rw [Rat.cast_max, hfl]
     exact max_le_max habs le_rfl
 
-/-- `lift16` of a bound at most `2^16` is at most `2^16`. -/
-theorem lift16_le {B : ℝ} (h : B ≤ 2 ^ 16) : lift16 B ≤ 2 ^ 16 := by
-  unfold lift16
+/-- `liftBound d` of a bound at most `2^16` is at most `2^16`. -/
+theorem lift16_le {B : ℝ} (h : B ≤ 2 ^ 16) : liftBound d B ≤ 2 ^ 16 := by
+  unfold liftBound
   split_ifs
   · positivity
   · exact max_le h (by norm_num)
@@ -85,57 +87,57 @@ theorem rhoA_q : (DotLoop.stepRel Device.relDot16 32 : ℚ) = 34 * 2 ^ (-22 : �
   unfold DotLoop.stepRel Device.relDot16
   rw [Format.binary32_u]; norm_num
 
-/-- `alphaA` in `ℚ`. -/
+/-- `(alphaStep d)` in `ℚ`. -/
 theorem alphaA_q : (DotLoop.stepAbs Device.absDot16 32 : ℚ) =
     34 * 2 ^ (-126 : ℤ) * (1 + 3 * 2 ^ (-24 : ℤ)) + 4 * 2 ^ (-150 : ℤ) := by
   unfold DotLoop.stepAbs Device.absDot16
   rw [Format.binary32_u, Format.binary32_eta]; norm_num
 
 /-- The relative constant of one accumulation step is nonnegative. -/
-theorem rhoA_nonneg : 0 ≤ rhoA := by
-  unfold rhoA; rw [rhoA_q]; norm_num
+theorem rhoA_nonneg (d : Inst) : 0 ≤ (rhoStep d) := by
+  unfold rhoStep; rw [rhoA_q]; norm_num
 
 /-- The relative constant of one accumulation step is below `2^-16`. -/
-theorem rhoA_le : rhoA ≤ 1 / 65536 := by
-  unfold rhoA; rw [rhoA_q]; norm_num
+theorem rhoA_le (d : Inst) : (rhoStep d) ≤ 1 / 65536 := by
+  unfold rhoStep; rw [rhoA_q]; norm_num
 
 /-- The absolute constant of one accumulation step is nonnegative. -/
-theorem alphaA_nonneg : 0 ≤ alphaA := by
-  unfold alphaA; rw [alphaA_q]; norm_num
+theorem alphaA_nonneg (d : Inst) : 0 ≤ (alphaStep d) := by
+  unfold alphaStep; rw [alphaA_q]; norm_num
 
 /-- The absolute constant of one accumulation step is below `2^-100`. -/
-theorem alphaA_le : alphaA ≤ 1 / 2048 := by
-  unfold alphaA; rw [alphaA_q]; norm_num
+theorem alphaA_le (d : Inst) : (alphaStep d) ≤ 1 / 2048 := by
+  unfold alphaStep; rw [alphaA_q]; norm_num
 
 /-- No steps, no error. -/
-theorem accB_zero (B : ℝ) : accB 0 B = 0 := by
-  simp [accB]
+theorem accB_zero (B : ℝ) : accBound d 0 B = 0 := by
+  simp [accBound]
 
-/-- `(1 + rhoA)^t ≥ 1`. -/
-theorem one_le_pow_rho (t : ℕ) : 1 ≤ (1 + rhoA) ^ t :=
-  one_le_pow₀ (by linarith [rhoA_nonneg])
+/-- `(1 + (rhoStep d))^t ≥ 1`. -/
+theorem one_le_pow_rho (t : ℕ) : 1 ≤ (1 + (rhoStep d)) ^ t :=
+  one_le_pow₀ (by linarith [rhoA_nonneg d])
 
 /-- One trip of the recursion over `ℝ` (`DotLoop.accum_step`, with a real magnitude). -/
 theorem accB_step {t : ℕ} {a a' St S Bt A : ℝ} (hSt : |St| ≤ Bt) (hSA : |S| ≤ A)
-    (he : |a - St| ≤ accB t Bt) (hs : |a' - (a + S)| ≤ rhoA * (|a| + A) + alphaA) :
-    |a' - (St + S)| ≤ accB (t + 1) (Bt + A) := by
-  have hρ := rhoA_nonneg
-  have hα := alphaA_nonneg
+    (he : |a - St| ≤ accBound d t Bt) (hs : |a' - (a + S)| ≤ (rhoStep d) * (|a| + A) + (alphaStep d)) :
+    |a' - (St + S)| ≤ accBound d (t + 1) (Bt + A) := by
+  have hρ := rhoA_nonneg d
+  have hα := alphaA_nonneg d
   have hA0 : 0 ≤ A := (abs_nonneg _).trans hSA
-  have hacc : |a| ≤ Bt + accB t Bt := by
+  have hacc : |a| ≤ Bt + accBound d t Bt := by
     have := abs_sub_abs_le_abs_sub a St
     linarith
   have htri : |a' - (St + S)| ≤ |a' - (a + S)| + |a - St| := by
     have e2 : a' - (St + S) = (a' - (a + S)) + (a - St) := by ring
     rw [e2]; exact abs_add_le _ _
-  set P := (1 + rhoA) ^ t with hP
-  have hP1 : 1 ≤ P := one_le_pow_rho t
-  unfold accB at he hacc ⊢
+  set P := (1 + (rhoStep d)) ^ t with hP
+  have hP1 : 1 ≤ P := one_le_pow_rho (d := d) t
+  unfold accBound at he hacc ⊢
   rw [← hP] at he hacc
   rw [pow_succ, ← hP]
   push_cast
   have hBt : 0 ≤ Bt := (abs_nonneg _).trans hSt
-  have hm1 : rhoA * |a| ≤ rhoA * (Bt + ((P - 1) * Bt + t * P * alphaA)) :=
+  have hm1 : (rhoStep d) * |a| ≤ (rhoStep d) * (Bt + ((P - 1) * Bt + t * P * (alphaStep d))) :=
     mul_le_mul_of_nonneg_left hacc hρ
   nlinarith [mul_nonneg (mul_nonneg hρ (by linarith : (0 : ℝ) ≤ P - 1)) hA0,
     mul_nonneg (by linarith : (0 : ℝ) ≤ P - 1) hA0, mul_nonneg hρ hA0, mul_nonneg hρ hα,
@@ -143,33 +145,33 @@ theorem accB_step {t : ℕ} {a a' St S Bt A : ℝ} (hSt : |St| ≤ Bt) (hSA : |S
     mul_nonneg (mul_nonneg (Nat.cast_nonneg t) (by linarith : (0 : ℝ) ≤ P)) hα]
 
 /-- Up to `1024` steps the error bound is below the magnitude plus one. -/
-theorem accB_le {t : ℕ} (ht : t ≤ 1024) {B : ℝ} (hB : 0 ≤ B) : accB t B ≤ B + 1 := by
-  have hρ := rhoA_nonneg
-  have hα := alphaA_nonneg
-  have hρle := rhoA_le
-  have hαle := alphaA_le
+theorem accB_le {t : ℕ} (ht : t ≤ 1024) {B : ℝ} (hB : 0 ≤ B) : accBound d t B ≤ B + 1 := by
+  have hρ := rhoA_nonneg d
+  have hα := alphaA_nonneg d
+  have hρle := rhoA_le d
+  have hαle := alphaA_le d
   have hq : (DotLoop.stepRel Device.relDot16 32 : ℚ) * t ≤ 1 / 2 := by
     have : (t : ℚ) ≤ 1024 := by exact_mod_cast ht
     rw [rhoA_q]; norm_num
     nlinarith
-  have hpow : (1 + rhoA) ^ t ≤ 1 + 2 * t * rhoA := by
+  have hpow : (1 + (rhoStep d)) ^ t ≤ 1 + 2 * t * (rhoStep d) := by
     have := DotLoop.pow_le (x := DotLoop.stepRel Device.relDot16 32) (by rw [rhoA_q]; norm_num) t
       (by rw [mul_comm]; exact hq)
-    unfold rhoA
+    unfold rhoStep
     exact_mod_cast this
-  unfold accB
+  unfold accBound
   have ht' : (t : ℝ) ≤ 1024 := by exact_mod_cast ht
   have ht0 : (0 : ℝ) ≤ t := Nat.cast_nonneg t
-  have h1 : ((1 + rhoA) ^ t - 1) * B ≤ 2 * t * rhoA * B :=
+  have h1 : ((1 + (rhoStep d)) ^ t - 1) * B ≤ 2 * t * (rhoStep d) * B :=
     mul_le_mul_of_nonneg_right (by linarith) hB
   have hρ' := hρle
-  have h2 : 2 * (t : ℝ) * rhoA ≤ 1 / 2 := by
-    have : (t : ℝ) * rhoA ≤ 1024 * (1 / 65536) := mul_le_mul ht' hρ' hρ (by norm_num)
+  have h2 : 2 * (t : ℝ) * (rhoStep d) ≤ 1 / 2 := by
+    have : (t : ℝ) * (rhoStep d) ≤ 1024 * (1 / 65536) := mul_le_mul ht' hρ' hρ (by norm_num)
     linarith
-  have h3 : (1 + rhoA) ^ t ≤ 2 := by linarith
-  have h4 : (t : ℝ) * (1 + rhoA) ^ t * alphaA ≤ 1 := by
+  have h3 : (1 + (rhoStep d)) ^ t ≤ 2 := by linarith
+  have h4 : (t : ℝ) * (1 + (rhoStep d)) ^ t * (alphaStep d) ≤ 1 := by
     have hα' := hαle
-    have h5 : (t : ℝ) * (1 + rhoA) ^ t ≤ 1024 * 2 :=
+    have h5 : (t : ℝ) * (1 + (rhoStep d)) ^ t ≤ 1024 * 2 :=
       mul_le_mul ht' h3 (by positivity) (by norm_num)
     have := mul_le_mul h5 hα' hα (by norm_num)
     linarith
@@ -256,65 +258,65 @@ theorem dot_lane {P : Platform} (hdot : Device.DotF16 P) {M N K : Nat} (hK : K �
 
 /-- `float16`'s unit roundoff is nonnegative. -/
 theorem u16_nonneg : (0 : ℝ) ≤ u16 := by
-  unfold u16; rw [Format.binary16_u_real]; positivity
+  rw [Format.binary16_u_real]; positivity
 
 /-- `float32`'s unit roundoff is nonnegative. -/
 theorem u32_nonneg : (0 : ℝ) ≤ u32 := by
-  unfold u32; rw [Format.binary32_u_real]; positivity
+  rw [Format.binary32_u_real]; positivity
 
 /-- `float16`'s `η` is nonnegative. -/
 theorem eta16_nonneg : (0 : ℝ) ≤ eta16 := by
-  unfold eta16; rw [Format.binary16_eta_real]; positivity
+  rw [Format.binary16_eta_real]; positivity
 
 /-- `float32`'s `η` is nonnegative. -/
 theorem eta32_nonneg : (0 : ℝ) ≤ eta32 := by
-  unfold eta32; rw [Format.binary32_eta_real]; positivity
+  rw [Format.binary32_eta_real]; positivity
 
 /-- `float16`'s unit roundoff is at most `2^-11`. -/
 theorem u16_le : u16 ≤ 1 / 2048 := by
-  unfold u16; rw [Format.binary16_u_real]; norm_num
+  rw [Format.binary16_u_real]; norm_num
 
 /-- `float32`'s unit roundoff is at most `2^-11` (a coarse bound). -/
 theorem u32_le : u32 ≤ 1 / 2048 := by
-  unfold u32; rw [Format.binary32_u_real]; norm_num
+  rw [Format.binary32_u_real]; norm_num
 
 /-- `float16`'s `η` is small. -/
 theorem eta16_le : eta16 ≤ 1 / 2048 := by
-  unfold eta16; rw [Format.binary16_eta_real]; norm_num
+  rw [Format.binary16_eta_real]; norm_num
 
 /-- `float32`'s `η` is small. -/
 theorem eta32_le : eta32 ≤ 1 / 2048 := by
-  unfold eta32; rw [Format.binary32_eta_real]; norm_num
+  rw [Format.binary32_eta_real]; norm_num
 
 /-- The bound on the computed `P` of a pair that fits is at most `2^15 + 1`. -/
-theorem pBr_le {d : Inst} {hv : HeadV} {n m : Nat}
-    (h : xE d hv n m + eX d hv n m ≤ 15) : pBr d hv n m ≤ 2 ^ 15 + 1 := by
-  unfold pBr
-  have h1 : (2 : ℝ) ^ (xE d hv n m + eX d hv n m) ≤ 2 ^ (15 : ℝ) :=
+theorem pBr_le {d : Inst} {hv : HeadV d} {n m : Nat}
+    (h : expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m ≤ 15) : pBound d hv.Q hv.K hv.M hv.b n m ≤ 2 ^ 15 + 1 := by
+  unfold pBound; (try simp only [Real.rpow_eq_pow])
+  have h1 : (2 : ℝ) ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) ≤ 2 ^ (15 : ℝ) :=
     Real.rpow_le_rpow_of_exponent_le (by norm_num) h
   have h2 : (2 : ℝ) ^ (15 : ℝ) = 2 ^ 15 := by norm_num
   rw [h2] at h1
   have h3 : (2 : ℝ) ^ (-22 : ℤ) ≤ 1 / 65536 := by norm_num
   have h4 : (2 : ℝ) ^ (-126 : ℤ) ≤ 1 / 2 := by norm_num
-  have h5 : 0 ≤ (2 : ℝ) ^ (xE d hv n m + eX d hv n m) := by positivity
-  have h6 : (2 : ℝ) ^ (-22 : ℤ) * 2 ^ (xE d hv n m + eX d hv n m) ≤ 1 / 65536 * 2 ^ 15 :=
+  have h5 : 0 ≤ (2 : ℝ) ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) := by positivity
+  have h6 : (2 : ℝ) ^ (-22 : ℤ) * 2 ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) ≤ 1 / 65536 * 2 ^ 15 :=
     mul_le_mul h3 h1 h5 (by norm_num)
-  calc (1 + (2 : ℝ) ^ (-22 : ℤ)) * 2 ^ (xE d hv n m + eX d hv n m) + 2 ^ (-126 : ℤ)
-      = 2 ^ (xE d hv n m + eX d hv n m) + (2 : ℝ) ^ (-22 : ℤ) * 2 ^ (xE d hv n m + eX d hv n m) +
+  calc (1 + (2 : ℝ) ^ (-22 : ℤ)) * 2 ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) + 2 ^ (-126 : ℤ)
+      = 2 ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) + (2 : ℝ) ^ (-22 : ℤ) * 2 ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) +
         2 ^ (-126 : ℤ) := by ring
     _ ≤ 2 ^ 15 + 1 / 65536 * 2 ^ 15 + 1 / 2 := by linarith
     _ ≤ 2 ^ 15 + 1 := by norm_num
 
 /-- The bound on the computed `P` is nonnegative. -/
-theorem pBr_nonneg (d : Inst) (hv : HeadV) (n m : Nat) : 0 ≤ pBr d hv n m := by
-  unfold pBr; positivity
+theorem pBr_nonneg (d : Inst) (hv : HeadV d) (n m : Nat) : 0 ≤ pBound d hv.Q hv.K hv.M hv.b n m := by
+  unfold pBound; simp only [Real.rpow_eq_pow]; positivity
 
 /-- The lifted bound of the `float16` `P` of a covered pair is at most `2^16`. -/
-theorem p16L_le {d : Inst} {hv : HeadV} (hok : hv.Ok d) {n m : Nat}
-    (hn : n < d.N_CTX) (hm : m < d.N_CTX) : p16L d hv n m ≤ 2 ^ 16 := by
-  unfold p16L
-  refine lift16_le ?_
-  unfold p16B
+theorem p16L_le {d : Inst} {hv : HeadV d} (hok : hv.Ok d) {n m : Nat}
+    (hn : n < d.N_CTX) (hm : m < d.N_CTX) : p16Lift d hv.Q hv.K hv.M hv.b n m ≤ 2 ^ 16 := by
+  unfold p16Lift; (try simp only [Real.rpow_eq_pow])
+  refine lift16_le (d := d) ?_
+  unfold p16Bound; (try simp only [Real.rpow_eq_pow])
   split_ifs with hal
   · have h1 := pBr_le (hok.fits n m hn hm hal).1
     have h2 := pBr_nonneg d hv n m
@@ -324,55 +326,55 @@ theorem p16L_le {d : Inst} {hv : HeadV} (hok : hv.Ok d) {n m : Nat}
   · positivity
 
 /-- The relative constant of the `HEAD_DIM`-long dot is nonnegative. -/
-theorem rH_nonneg (d : Inst) : 0 ≤ rH d := by
-  unfold rH; exact_mod_cast (by unfold Device.relDot16; positivity : (0 : ℚ) ≤ Device.relDot16 d.HEAD_DIM)
+theorem rH_nonneg (d : Inst) : 0 ≤ relH d := by
+  unfold relH; exact_mod_cast (by unfold Device.relDot16; positivity : (0 : ℚ) ≤ Device.relDot16 d.HEAD_DIM)
 
 /-- The absolute constant of the `HEAD_DIM`-long dot is nonnegative. -/
-theorem aH_nonneg (d : Inst) : 0 ≤ aH d := by
-  unfold aH; exact_mod_cast (by unfold Device.absDot16; positivity : (0 : ℚ) ≤ Device.absDot16 d.HEAD_DIM)
+theorem aH_nonneg (d : Inst) : 0 ≤ absH d := by
+  unfold absH; exact_mod_cast (by unfold Device.absDot16; positivity : (0 : ℚ) ≤ Device.absDot16 d.HEAD_DIM)
 
-/-- `aVD` is nonnegative. -/
-theorem aVD_nonneg (d : Inst) (hv : HeadV) (n m : Nat) : 0 ≤ aVD d hv n m :=
+/-- `magVD` is nonnegative. -/
+theorem aVD_nonneg (d : Inst) (hv : HeadV d) (n m : Nat) : 0 ≤ magVD d hv.V hv.DO hv.b n m :=
   Finset.sum_nonneg fun _ _ => mul_nonneg (lm_nonneg _) (lm_nonneg _)
 
-/-- `aQK` is nonnegative. -/
-theorem aQK_nonneg (d : Inst) (hv : HeadV) (n m : Nat) : 0 ≤ aQK d hv n m :=
+/-- `magKQ` is nonnegative. -/
+theorem aQK_nonneg (d : Inst) (hv : HeadV d) (n m : Nat) : 0 ≤ magKQ d hv.Q hv.K hv.b n m :=
   Finset.sum_nonneg fun _ _ => mul_nonneg (lm_nonneg _) (lm_nonneg _)
 
 /-- `eSub` is nonnegative. -/
-theorem eSub_nonneg (d : Inst) {s a x : ℝ} (ha : 0 ≤ a) : 0 ≤ eSub d s a x := by
-  unfold eSub
+theorem eSub_nonneg (d : Inst) {s a x : ℝ} (ha : 0 ≤ a) : 0 ≤ subErr d s a x := by
+  unfold subErr
   have := rH_nonneg d
   have := aH_nonneg d
   have := u32_nonneg
   have := eta32_nonneg
   positivity
 
-/-- `yB` is nonnegative. -/
-theorem yB_nonneg (d : Inst) (hv : HeadV) (n m : Nat) : 0 ≤ yB d hv n m := by
-  unfold yB eY
-  have := eSub_nonneg d (s := sVD d hv n m) (x := ((hv.dl m).toReal)) (aVD_nonneg d hv n m)
-  positivity
+/-- `dpBound` is nonnegative. -/
+theorem yB_nonneg (d : Inst) (hv : HeadV d) (n m : Nat) : 0 ≤ dpBound d hv.V hv.DO hv.D hv.b n m := by
+  unfold dpBound dpErr
+  have := eSub_nonneg d (s := dotVD d hv.V hv.DO hv.b n m) (x := ((hv.dl m).toReal)) (aVD_nonneg d hv n m)
+  exact add_nonneg (abs_nonneg _) this
 
 /-- The lifted bound of the `float16` `dS` of a covered pair is at most `2^16`. -/
-theorem ds16L_le {d : Inst} {hv : HeadV} (hok : hv.Ok d) {n m : Nat}
-    (hn : n < d.N_CTX) (hm : m < d.N_CTX) : ds16L d hv n m ≤ 2 ^ 16 := by
-  unfold ds16L
-  refine lift16_le ?_
-  unfold ds16B
+theorem ds16L_le {d : Inst} {hv : HeadV d} (hok : hv.Ok d) {n m : Nat}
+    (hn : n < d.N_CTX) (hm : m < d.N_CTX) : ds16Lift d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m ≤ 2 ^ 16 := by
+  unfold ds16Lift; (try simp only [Real.rpow_eq_pow])
+  refine lift16_le (d := d) ?_
+  unfold ds16Bound; (try simp only [Real.rpow_eq_pow])
   split_ifs with hal
   · have h1 := (hok.fits n m hn hm hal).2
-    have h2 : 0 ≤ pBr d hv n m * yB d hv n m := mul_nonneg (pBr_nonneg d hv n m) (yB_nonneg d hv n m)
-    unfold dsB
+    have h2 : 0 ≤ pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m := mul_nonneg (pBr_nonneg d hv n m) (yB_nonneg d hv n m)
+    unfold dsBound; (try simp only [Real.rpow_eq_pow])
     have h3 := u16_le
     have h4 := eta16_le
     have h5 := u32_le
     have h6 := eta32_le
-    have h7 : (1 + u32) * (pBr d hv n m * yB d hv n m) + eta32 ≤ (1 + 1 / 2048) * 2 ^ 15 + 1 / 2048 :=
+    have h7 : (1 + u32) * (pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m) + eta32 ≤ (1 + 1 / 2048) * 2 ^ 15 + 1 / 2048 :=
       add_le_add (mul_le_mul (by linarith) h1 h2 (by norm_num)) h6
-    have h8 : 0 ≤ (1 + u32) * (pBr d hv n m * yB d hv n m) + eta32 := by
+    have h8 : 0 ≤ (1 + u32) * (pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m) + eta32 := by
       have := u32_nonneg; have := eta32_nonneg; positivity
-    calc (1 + u16) * ((1 + u32) * (pBr d hv n m * yB d hv n m) + eta32) + eta16
+    calc (1 + u16) * ((1 + u32) * (pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m) + eta32) + eta16
         ≤ (1 + 1 / 2048) * ((1 + 1 / 2048) * 2 ^ 15 + 1 / 2048) + 1 / 2048 :=
           add_le_add (mul_le_mul (by linarith) h7 h8 (by norm_num)) h4
       _ ≤ 2 ^ 16 := by norm_num
@@ -380,10 +382,10 @@ theorem ds16L_le {d : Inst} {hv : HeadV} (hok : hv.Ok d) {n m : Nat}
 
 /-! ## One accumulation step -/
 
-/-- The relative constant of one accumulation step over `K ≤ 32` products is at most `rhoA`. -/
-theorem stepRel_le {K : ℕ} (hK : K ≤ 32) :
-    ((DotLoop.stepRel Device.relDot16 K : ℚ) : ℝ) ≤ rhoA := by
-  unfold rhoA
+/-- The relative constant of one accumulation step over `K ≤ 32` products is at most `(rhoStep d)`. -/
+theorem stepRel_le (d : Inst) {K : ℕ} (hK : K ≤ 32) :
+    ((DotLoop.stepRel Device.relDot16 K : ℚ) : ℝ) ≤ (rhoStep d) := by
+  unfold rhoStep
   have : DotLoop.stepRel Device.relDot16 K ≤ DotLoop.stepRel Device.relDot16 32 := by
     unfold DotLoop.stepRel Device.relDot16
     have hu := Format.u_nonneg (f := Format.binary32)
@@ -394,10 +396,10 @@ theorem stepRel_le {K : ℕ} (hK : K ≤ 32) :
     nlinarith
   exact_mod_cast this
 
-/-- The absolute constant of one accumulation step over `K ≤ 32` products is at most `alphaA`. -/
-theorem stepAbs_le {K : ℕ} (hK : K ≤ 32) :
-    ((DotLoop.stepAbs Device.absDot16 K : ℚ) : ℝ) ≤ alphaA := by
-  unfold alphaA
+/-- The absolute constant of one accumulation step over `K ≤ 32` products is at most `(alphaStep d)`. -/
+theorem stepAbs_le (d : Inst) {K : ℕ} (hK : K ≤ 32) :
+    ((DotLoop.stepAbs Device.absDot16 K : ℚ) : ℝ) ≤ (alphaStep d) := by
+  unfold alphaStep
   have : DotLoop.stepAbs Device.absDot16 K ≤ DotLoop.stepAbs Device.absDot16 32 := by
     unfold DotLoop.stepAbs Device.absDot16
     have hu := Format.u_nonneg (f := Format.binary32)
@@ -411,7 +413,7 @@ theorem stepAbs_le {K : ℕ} (hK : K ≤ 32) :
 /-- **One lane of `acc += tl.dot(a, b)`** (either form of `tl.dot_add`), with `K ≤ 32` products: if
 the accumulator lane has value `v` (`|v| ≤ 2^48`), the operands are finite and the sum of the
 products' lifted magnitudes is at most `Anew ≤ 2^40`, the result lane is finite and within
-`rhoA·(|v| + Anew) + alphaA` of `v + Σ a·b`. -/
+`(rhoStep d)·(|v| + Anew) + (alphaStep d)` of `v + Σ a·b`. -/
 theorem lane_update {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N K : Nat}
     (hK : K ≤ 32) {A : Tensor [M, K] F16} {B : Tensor [K, N] F16} {c z r : Tensor [M, N] F32}
     (hr : P.dot dotCfg A B c r ∨
@@ -423,7 +425,7 @@ theorem lane_update {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
     (hAnew : ∑ k : Fin K, lm (A.get2 i k) * lm (B.get2 k j) ≤ Anew) (hAnew2 : Anew ≤ 2 ^ 40) :
     ∃ v' : ℚ, DType.val? .f32 (r.get2 i j) = some v' ∧
       |(v' : ℝ) - ((v : ℝ) + ∑ k : Fin K, (A.get2 i k).toReal * (B.get2 k j).toReal)| ≤
-        rhoA * (|(v : ℝ)| + Anew) + alphaA := by
+        (rhoStep d) * (|(v : ℝ)| + Anew) + (alphaStep d) := by
   have hva : ∀ k : Fin K, DType.val? .f16 (A.get2 i k) = some (A.get2 i k).toRat := fun k =>
     DType.val?_f16.mpr ⟨hAf k, rfl⟩
   have hvb' : ∀ k : Fin K, DType.val? .f16 (B.get2 k j) = some (B.get2 k j).toRat := fun k =>
@@ -472,8 +474,8 @@ theorem lane_update {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
   obtain ⟨hrfin, hrbound⟩ := DotLift.dotAdd_step (fusion := fusion) (hdot .tf32) hrel0 habs0 hr i j hz
     hva hvb' hcfin hroom
   refine ⟨(r.get2 i j).toRat, DType.val?_f32.mpr ⟨hrfin, rfl⟩, ?_⟩
-  have hsr := stepRel_le hK
-  have hsa := stepAbs_le hK
+  have hsr := stepRel_le d hK
+  have hsa := stepAbs_le d hK
   have hb1 := (Rat.cast_le (K := ℝ)).mpr hrbound
   push_cast at hb1
   rw [hcv] at hb1
@@ -490,7 +492,7 @@ theorem lane_update {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
             ((Device.liftMag .f16 (B.get2 k j).toRat : ℚ) : ℝ)) +
         ((DotLoop.stepAbs Device.absDot16 K : ℚ) : ℝ) := by
         simpa [FloatV.toReal] using hb1
-    _ ≤ rhoA * (|(v : ℝ)| + Anew) + alphaA := by
+    _ ≤ (rhoStep d) * (|(v : ℝ)| + Anew) + (alphaStep d) := by
         have h0 : (0 : ℝ) ≤ |(v : ℝ)| := abs_nonneg _
         have h1 : (|(v : ℝ)| + ∑ k : Fin K, ((Device.liftMag .f16 (A.get2 i k).toRat : ℚ) : ℝ) *
             ((Device.liftMag .f16 (B.get2 k j).toRat : ℚ) : ℝ)) ≤ |(v : ℝ)| + Anew := by linarith
@@ -501,14 +503,14 @@ theorem lane_update {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
             Finset.sum_nonneg fun k _ => mul_nonneg (by exact_mod_cast Device.liftMag_nonneg _ _)
               (by exact_mod_cast Device.liftMag_nonneg _ _)
           linarith
-        have h3 := mul_le_mul hsr h1 h2 rhoA_nonneg
+        have h3 := mul_le_mul hsr h1 h2 (rhoA_nonneg d)
         linarith
 
 /-- A zero accumulator satisfies the invariant with no steps. -/
 theorem AccInv.zero {M N : Nat} (fam : Fam) (rows : Fin M → Nat) (cols : Fin N → Nat)
     {z : Tensor [M, N] F32} (hz : ∀ i j, DType.val? .f32 (z.get2 i j) = some 0) :
-    AccInv fam rows cols ∅ 0 z := fun r =>
-  ⟨fun _ => FloatV.ofPat 0, by simp, fun j => ⟨0, hz r j, by simp [accB_zero]⟩⟩
+    AccInv d fam rows cols ∅ 0 z := fun r =>
+  ⟨fun _ => FloatV.ofPat 0, by simp, fun j => ⟨0, hz r j, by simp [accB_zero (d := d)]⟩⟩
 
 /-- A sum over a range of consecutive indices is a sum over `Fin K`. -/
 theorem sum_ico_fin (f : Nat → ℝ) (a K : Nat) :
@@ -527,14 +529,14 @@ theorem AccInv.step {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
     (hr : P.dot dotCfg A B c r ∨
       ∃ d, P.dot dotCfg A B z d ∧ ∀ i, AccAdd fusion .f32 (d.get i) (c.get i) (r.get i))
     (hz : ∀ i j, DType.val? .f32 (z.get2 i j) = some 0)
-    (hc : AccInv fam rows cols S t c)
+    (hc : AccInv d fam rows cols S t c)
     (hA : ∀ (i : Fin M) (k : Fin K), (A.get2 i k).isFinite = true ∧
       |(A.get2 i k).toReal - fam.wt (rows i) (a + k)| ≤ fam.err (rows i) (a + k) ∧
       lm (A.get2 i k) ≤ fam.lb (rows i) (a + k))
     (hB : ∀ (k : Fin K) (j : Fin N), B.get2 k j = fam.u (a + k) (cols j))
     (hu : ∀ s, (s ∈ S ∨ (a ≤ s ∧ s < a + K)) → ∀ j : Fin N, (fam.u s (cols j)).isFinite = true)
     (hlb : ∀ (i : Fin M) s, (s ∈ S ∨ (a ≤ s ∧ s < a + K)) → fam.lb (rows i) s ≤ 2 ^ 16) :
-    AccInv fam rows cols (S ∪ Finset.Ico a (a + K)) (t + 1) r := by
+    AccInv d fam rows cols (S ∪ Finset.Ico a (a + K)) (t + 1) r := by
   intro i
   obtain ⟨cv, hcv, hlane⟩ := hc i
   have hcard : S.card ≤ 2 ^ 14 :=
@@ -614,7 +616,7 @@ theorem AccInv.step {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
       refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun s hs => ?_)
       exact (abs_mul_le_lm _ _).trans (mul_le_mul_of_nonneg_right (hcv s hs).2.2 (lm_nonneg _))
     have hv48 : |(v : ℝ)| ≤ 2 ^ 48 := by
-      have h1 := accB_le (t := t) (by omega) hBt0
+      have h1 := accB_le (d := d) (t := t) (by omega) hBt0
       have h2 : |(v : ℝ)| ≤ |St| + |(v : ℝ) - St| := by
         have := abs_add_le St ((v : ℝ) - St)
         simpa using this
@@ -627,14 +629,14 @@ theorem AccInv.step {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
       refine Finset.sum_le_sum fun k _ => ?_
       rw [hB k j]
       exact mul_le_mul_of_nonneg_right (hA i k).2.2 (lm_nonneg _)
-    obtain ⟨v', hv', hbd'⟩ := lane_update (fusion := fusion) hdot hK hr i j (hz i j) hv hv48'
+    obtain ⟨v', hv', hbd'⟩ := lane_update (d := d) (fusion := fusion) hdot hK hr i j (hz i j) hv hv48'
       (fun k => (hA i k).1) (fun k => by rw [hB k j]; exact hu _ (Or.inr (hmem k)) j)
       hAnewle hAnew1
     refine ⟨v', hv', ?_⟩
     have hSnew : |∑ k : Fin K, (A.get2 i k).toReal * (B.get2 k j).toReal| ≤ Anew := by
       refine (Finset.abs_sum_le_sum_abs _ _).trans (le_trans ?_ hAnewle)
       exact Finset.sum_le_sum fun k _ => abs_mul_le_lm _ _
-    have hstep := accB_step hSt1 hSnew hbd hbd'
+    have hstep := accB_step (d := d) hSt1 hSnew hbd hbd'
     rw [Finset.sum_union hdisjI, Finset.sum_union hdisjI, sum_ico_fin, sum_ico_fin]
     have e1 : ∑ s ∈ S, (cv' s).toReal * (fam.u s (cols j)).toReal = St :=
       Finset.sum_congr rfl fun s hs => by rw [hcv'S s hs]
@@ -644,20 +646,20 @@ theorem AccInv.step {P : Platform} {fusion : Bool} (hdot : Device.DotF16 P) {M N
     rw [e1, e2]
     exact hstep
 
-/-! ## From the accumulator to `OutSpec` -/
+/-! ## From the accumulator to the claim's clause (`DvQ`, `DkQ`, `DqQ`) -/
 
 /-- **The accumulator against the exact sum**: the lane is finite and within
-`Σ err·|u| + accB t (Σ lb·lm u)` of `Σ wt·u`, the sums over `s < N'` (the rows outside `S` carry
+`Σ err·|u| + accBound d t (Σ lb·lm u)` of `Σ wt·u`, the sums over `s < N'` (the rows outside `S` carry
 nothing). -/
 theorem AccInv.final {M N : Nat} {fam : Fam} {rows : Fin M → Nat} {cols : Fin N → Nat}
-    {S : Finset Nat} {t : Nat} {acc : Tensor [M, N] F32} (h : AccInv fam rows cols S t acc)
+    {S : Finset Nat} {t : Nat} {acc : Tensor [M, N] F32} (h : AccInv d fam rows cols S t acc)
     (r : Fin M) (j : Fin N) (N' : Nat) (hS : ∀ s ∈ S, s < N')
     (hz : ∀ s < N', s ∉ S →
       fam.wt (rows r) s = 0 ∧ fam.err (rows r) s = 0 ∧ fam.lb (rows r) s = 0) :
     (acc.get2 r j).isFinite = true ∧
       |(acc.get2 r j).toReal - ∑ s ∈ Finset.range N', fam.wt (rows r) s * (fam.u s (cols j)).toReal| ≤
         ∑ s ∈ Finset.range N', fam.err (rows r) s * |(fam.u s (cols j)).toReal| +
-          accB t (∑ s ∈ Finset.range N', fam.lb (rows r) s * lm (fam.u s (cols j))) := by
+          accBound d t (∑ s ∈ Finset.range N', fam.lb (rows r) s * lm (fam.u s (cols j))) := by
   obtain ⟨cv, hcv, hlane⟩ := h r
   obtain ⟨v, hv, hb⟩ := hlane j
   obtain ⟨hfin, hval⟩ := DType.val?_f32.mp hv

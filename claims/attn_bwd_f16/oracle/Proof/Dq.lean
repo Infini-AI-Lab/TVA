@@ -8,34 +8,34 @@ import Proof.Lanes
 
 namespace Claims.AttnBwd
 
-open Translated.Claims.AttnBwd (gen_attn_bwd_L342 gen_attn_bwd_L342_2)
+open Translated.Claims.AttnBwd (gen__attn_bwd_CAUSAL_L342 gen__attn_bwd_CAUSAL_L342_2)
 
 open TVA
 
-/-- `Σ_c Q[m, c]·K[n, c]` is `sQK`. -/
-theorem sQK_swap (d : Inst) (hv : HeadV) (n m : Nat) :
-    ∑ c ∈ Finset.range d.HEAD_DIM, (hv.q m c).toReal * (hv.k n c).toReal = sQK d hv n m :=
+/-- `Σ_c Q[m, c]·K[n, c]` is `dotKQ`. -/
+theorem sQK_swap (d : Inst) (hv : HeadV d) (n m : Nat) :
+    ∑ c ∈ Finset.range d.HEAD_DIM, (hv.q m c).toReal * (hv.k n c).toReal = dotKQ d hv.Q hv.K hv.b n m :=
   Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
-/-- `Σ_c lm Q[m, c]·lm K[n, c]` is `aQK`. -/
-theorem aQK_swap (d : Inst) (hv : HeadV) (n m : Nat) :
-    ∑ c ∈ Finset.range d.HEAD_DIM, lm (hv.q m c) * lm (hv.k n c) = aQK d hv n m :=
+/-- `Σ_c lm Q[m, c]·lm K[n, c]` is `magKQ`. -/
+theorem aQK_swap (d : Inst) (hv : HeadV d) (n m : Nat) :
+    ∑ c ∈ Finset.range d.HEAD_DIM, lm (hv.q m c) * lm (hv.k n c) = magKQ d hv.Q hv.K hv.b n m :=
   Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
-/-- `Σ_c dO[m, c]·V[n, c]` is `sVD`. -/
-theorem sVD_swap (d : Inst) (hv : HeadV) (n m : Nat) :
-    ∑ c ∈ Finset.range d.HEAD_DIM, (hv.dO m c).toReal * (hv.v n c).toReal = sVD d hv n m :=
+/-- `Σ_c dO[m, c]·V[n, c]` is `dotVD`. -/
+theorem sVD_swap (d : Inst) (hv : HeadV d) (n m : Nat) :
+    ∑ c ∈ Finset.range d.HEAD_DIM, (hv.dO m c).toReal * (hv.v n c).toReal = dotVD d hv.V hv.DO hv.b n m :=
   Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
-/-- `Σ_c lm dO[m, c]·lm V[n, c]` is `aVD`. -/
-theorem aVD_swap (d : Inst) (hv : HeadV) (n m : Nat) :
-    ∑ c ∈ Finset.range d.HEAD_DIM, lm (hv.dO m c) * lm (hv.v n c) = aVD d hv n m :=
+/-- `Σ_c lm dO[m, c]·lm V[n, c]` is `magVD`. -/
+theorem aVD_swap (d : Inst) (hv : HeadV d) (n m : Nat) :
+    ∑ c ∈ Finset.range d.HEAD_DIM, lm (hv.dO m c) * lm (hv.v n c) = magVD d hv.V hv.DO hv.b n m :=
   Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
 /-- **The `dS` tile of one trip is good** (the counterpart of `dkdv_good`): every lane `(i, j)` of
 the `float16` tile `ds` (line 355) is `DSGood` for key row `a + j` and query row `q0 + i`. -/
 theorem dq_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Mem}
-    (hag : ∀ x ∈ inBytes d, m0 x = init x) {b : Nat} (hb : b < G d) {hv : HeadV}
+    (hag : ∀ x ∈ inBytes d, m0 x = init x) {b : Nat} (hb : b < G d) {hv : HeadV d}
     (hH : hv.Holds d init b) (hOk : hv.Ok d) {BN : Nat} (q0 a : Nat) (hq0 : q0 + 128 ≤ d.N_CTX)
     (ha : a + BN ≤ d.N_CTX) {q dO : Tensor [128, d.HEAD_DIM] F16}
     (hq : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
@@ -55,8 +55,8 @@ theorem dq_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     (hr1 : ∀ i : Idx [128, BN], AddRel E.fusion (qk.get i) ((mm.bcastCols BN).get i).neg (r1.get i))
     (hpT : ∀ i : Idx [128, BN], E.P.math .exp2 .binary32 (r1.get i) (pT.get i))
     (hlane : ∀ (i : Fin 128) (j : Fin BN),
-      (Allowed d (a + j) (q0 + i) → pt'.get2 i j = pT.get2 i j) ∧
-        (¬ Allowed d (a + j) (q0 + i) → pt'.get2 i j = FloatV.ofPat 0))
+      (interacts d (a + j) (q0 + i) → pt'.get2 i j = pT.get2 i j) ∧
+        (¬ interacts d (a + j) (q0 + i) → pt'.get2 i j = FloatV.ofPat 0))
     (hdp2 : E.P.dot dotCfg dO vT (tl.zeros [128, BN] .f32) dp2)
     (hdpT : ∀ i : Idx [128, BN], ConvRel E.P .f32 .f32 (dp2.get i) (dpT.get i))
     (hr2 : ∀ i : Idx [128, BN], AddRel E.fusion (dpT.get i) ((Di.col BN).get i).neg (r2.get i))
@@ -88,11 +88,11 @@ theorem dq_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     (q16 := ds.get2 i j) ?_ ?_ ?_ ?_ ?_ ?_ ?_ (FloatV.NaNEq.refl _) ?_).2
   · refine ⟨hf1, ?_⟩
     have e : (qk.get2 i j).toReal = (vr1 : ℝ) := by unfold FloatV.toReal; rw [hv1]
-    rw [e]; simpa [sQK_swap, aQK_swap, rH, aH] using he1
+    rw [e]; simpa [sQK_swap, aQK_swap, relH, absH] using he1
   · refine ⟨by rw [show dpT.get2 i j = dp2.get2 i j from hdpTeq]; exact hf2, ?_⟩
     have e : (dpT.get2 i j).toReal = (vr2 : ℝ) := by
       rw [show dpT.get2 i j = dp2.get2 i j from hdpTeq]; unfold FloatV.toReal; rw [hv2]
-    rw [e]; simpa [sVD_swap, aVD_swap, rH, aH] using he2
+    rw [e]; simpa [sVD_swap, aVD_swap, relH, absH] using he2
   · have e : (mm.bcastCols BN).get (i, j, ()) = hv.lse (q0 + i) := lse_eq hag hH hb hm (hmm i)
     have := hr1 (i, j, ())
     rwa [e] at this
@@ -137,7 +137,7 @@ theorem dq_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0
     Safe E (inBytes d) ∅
       (fun r m' => m' = m0 ∧ DqInv d init b q0 (S0 ∪ Finset.Ico n0 (n0 + T * 16)) (t0 + T) r.1)
       m0 (tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32)
-        (dq, on0, kp0, vp0, curr_n0) (gen_attn_bwd_L342 stride_tok 128 32 2 d.HEAD_DIM q dO mm offm Di step_n)) := by
+        (dq, on0, kp0, vp0, curr_n0) (gen__attn_bwd_CAUSAL_L342 stride_tok d.HEAD_DIM q dO mm offm Di step_n)) := by
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
   have hN := hd.n_le
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
@@ -174,7 +174,7 @@ theorem dq_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0
     have hm1' := hm1.symm
     subst hm1'
     simp only [] at hcn hkp hvp hinv1 ⊢
-    unfold gen_attn_bwd_L342
+    unfold gen__attn_bwd_CAUSAL_L342
     simp only []
     have htT : t < T := htrip ▸ ht
     have hTB : (t + 1) * 16 = t * 16 + 16 := by ring
@@ -227,7 +227,7 @@ theorem dq_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0
         refine ⟨fun hal => e.trans ?_, fun hna => e.trans ?_⟩
         · have h1 : n0 + t * 16 + j ≤ q0 + i := by
             rcases hal with h | h
-            · rw [hmaskC] at h; cases h
+            · exact absurd hmaskC h
             · exact h
           simp [h1]
         · have h1 : ¬ (n0 + t * 16 + j ≤ q0 + i) := fun h => hna (Or.inr h)
@@ -306,7 +306,7 @@ theorem dq_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     Safe E (inBytes d) ∅
       (fun r m' => m' = m0 ∧ DqInv d init b q0 (S0 ∪ Finset.Ico n0 (n0 + T * 32)) (t0 + T) r.1)
       m0 (tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32)
-        (dq, on0, kp0, vp0, curr_n0) (gen_attn_bwd_L342_2 stride_tok 128 32 d.HEAD_DIM q dO mm Di step_n)) := by
+        (dq, on0, kp0, vp0, curr_n0) (gen__attn_bwd_CAUSAL_L342_2 stride_tok d.HEAD_DIM q dO mm Di step_n)) := by
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
   have hN := hd.n_le
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
@@ -343,7 +343,7 @@ theorem dq_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     have hm1' := hm1.symm
     subst hm1'
     simp only [] at hcn hkp hvp hinv1 ⊢
-    unfold gen_attn_bwd_L342_2
+    unfold gen__attn_bwd_CAUSAL_L342_2
     simp only []
     have htT : t < T := htrip ▸ ht
     have hTB : (t + 1) * 32 = t * 32 + 32 := by ring
@@ -389,7 +389,7 @@ theorem dq_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
       have hgood := dq_good hP d hd hag hb hH hOk (BN := 32) q0 (n0 + t * 32) hq0 (by omega) hq hdO hmm hDi
         hkT hvT hqk hr1 hpT (pt' := pT) (fun i j => ⟨fun _ => rfl, fun hna => absurd (by
           rcases hAl with h | h
-          · exact Or.inl h
+          · exact Or.inl (by simp [h])
           · exact Or.inr (by have := j.isLt; have := i.isLt; omega)) hna⟩) hdp2 hdpT hr2 hds0 hds
       
       have hdq1 := hinv1 hv' hH hOk

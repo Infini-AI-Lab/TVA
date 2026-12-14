@@ -8,7 +8,7 @@ import Proof.Lanes
 
 namespace Claims.AttnBwd
 
-open Translated.Claims.AttnBwd (gen_attn_bwd_L288 gen_attn_bwd_L288_2)
+open Translated.Claims.AttnBwd (gen__attn_bwd_CAUSAL_L288 gen__attn_bwd_CAUSAL_L288_2)
 
 open TVA
 
@@ -17,7 +17,7 @@ open TVA
 row `n0 + i` and query row `a + kk`, given what the walk of the trip knows about the platform's
 results at its lines 293–309. -/
 theorem dkdv_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Mem}
-    (hag : ∀ x ∈ inBytes d, m0 x = init x) {b : Nat} (hb : b < G d) {hv : HeadV}
+    (hag : ∀ x ∈ inBytes d, m0 x = init x) {b : Nat} (hb : b < G d) {hv : HeadV d}
     (hH : hv.Holds d init b) (hOk : hv.Ok d) {BM : Nat} (n0 a : Nat) (hn0 : n0 + 128 ≤ d.N_CTX)
     (ha : a + BM ≤ d.N_CTX) {k v : Tensor [128, d.HEAD_DIM] F16}
     (hk : ∀ (i : Fin 128) (j : Fin d.HEAD_DIM),
@@ -38,8 +38,8 @@ theorem dkdv_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     (hr1 : ∀ i : Idx [128, BM], AddRel E.fusion (qkT.get i) ((mv.row 128).get i).neg (r1.get i))
     (hpT : ∀ i : Idx [128, BM], E.P.math .exp2 .binary32 (r1.get i) (pT.get i))
     (hlane : ∀ (i : Fin 128) (kk : Fin BM),
-      (Allowed d (n0 + i) (a + kk) → pt'.get2 i kk = pT.get2 i kk) ∧
-        (¬ Allowed d (n0 + i) (a + kk) → pt'.get2 i kk = FloatV.ofPat 0))
+      (interacts d (n0 + i) (a + kk) → pt'.get2 i kk = pT.get2 i kk) ∧
+        (¬ interacts d (n0 + i) (a + kk) → pt'.get2 i kk = FloatV.ofPat 0))
     (hppT : ∀ i : Idx [128, BM], (FloatV.cvtWith .rn (pt'.get i)).NaNEq (ppT.get i))
     (hdp2 : E.P.dot dotCfg v dO.trans (tl.zeros [128, BM] .f32) dp2)
     (hdpT : ∀ i : Idx [128, BM], ConvRel E.P .f32 .f32 (dp2.get i) (dpT.get i))
@@ -73,11 +73,11 @@ theorem dkdv_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     (ds := dsT0.get2 i kk) (p16 := ppT.get2 i kk) (q16 := dsT.get2 i kk) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · refine ⟨hf1, ?_⟩
     have e : (qkT.get2 i kk).toReal = (vr1 : ℝ) := by unfold FloatV.toReal; rw [hv1]
-    rw [e]; simpa [sQK, aQK, rH, aH] using he1
+    rw [e]; simpa [dotKQ, magKQ, relH, absH, lm, HeadV.q, HeadV.k, HeadV.v, HeadV.dO] using he1
   · refine ⟨by rw [show dpT.get2 i kk = dp2.get2 i kk from hdpTeq]; exact hf2, ?_⟩
     have e : (dpT.get2 i kk).toReal = (vr2 : ℝ) := by
       rw [show dpT.get2 i kk = dp2.get2 i kk from hdpTeq]; unfold FloatV.toReal; rw [hv2]
-    rw [e]; simpa [sVD, aVD, rH, aH] using he2
+    rw [e]; simpa [dotVD, magVD, relH, absH, lm, HeadV.q, HeadV.k, HeadV.v, HeadV.dO] using he2
   · have e : (mv.row 128).get (i, kk, ()) = hv.lse (a + kk) := lse_eq hag hH hb hm (hmv kk)
     have := hr1 (i, kk, ())
     rwa [e] at this
@@ -126,7 +126,7 @@ theorem dkdv_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init 
       (fun r m' => m' = m0 ∧
         DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + T * 16)) (t0 + T) r.1 r.2.1)
       m0 (tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32)
-        (dk, dv, om0, qp0, dp0, curr_m0) (gen_attn_bwd_L288 stride_tok 32 128 2 d.HEAD_DIM Mp Dp k v offs_n step_m)) := by
+        (dk, dv, om0, qp0, dp0, curr_m0) (gen__attn_bwd_CAUSAL_L288 stride_tok d.HEAD_DIM Mp Dp k v offs_n step_m)) := by
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
@@ -163,7 +163,7 @@ theorem dkdv_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init 
     have hm1' := hm1.symm
     subst hm1'
     simp only [] at hcm hqp hdp hinv1 ⊢
-    unfold gen_attn_bwd_L288
+    unfold gen__attn_bwd_CAUSAL_L288
     simp only []
     have htT : t < T := htrip ▸ ht
     have hHD := hd.hd
@@ -236,7 +236,7 @@ theorem dkdv_loop_mask {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init 
         refine ⟨fun hal => e.trans ?_, fun hna => e.trans ?_⟩
         · have h1 : n0 + i ≤ s0 + t * 16 + kk := by
             rcases hal with h | h
-            · rw [hmaskC] at h; cases h
+            · exact absurd hmaskC h
             · exact h
           simp [h1]
         · have h1 : ¬ (n0 + i ≤ s0 + t * 16 + kk) := fun h => hna (Or.inr h)
@@ -328,7 +328,7 @@ theorem dkdv_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
       (fun r m' => m' = m0 ∧
         DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + T * 32)) (t0 + T) r.1 r.2.1)
       m0 (tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32)
-        (dk, dv, om0, qp0, dp0, curr_m0) (gen_attn_bwd_L288_2 stride_tok 32 128 d.HEAD_DIM Mp Dp k v step_m)) := by
+        (dk, dv, om0, qp0, dp0, curr_m0) (gen__attn_bwd_CAUSAL_L288_2 stride_tok d.HEAD_DIM Mp Dp k v step_m)) := by
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
@@ -365,7 +365,7 @@ theorem dkdv_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     have hm1' := hm1.symm
     subst hm1'
     simp only [] at hcm hqp hdp hinv1 ⊢
-    unfold gen_attn_bwd_L288_2
+    unfold gen__attn_bwd_CAUSAL_L288_2
     simp only []
     have htT : t < T := htrip ▸ ht
     have hHD := hd.hd
@@ -430,7 +430,7 @@ theorem dkdv_loop {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
       have hgood := dkdv_good hP d hd hag hb hH hOk (BM := 32) n0 (s0 + t * 32) hn0 (by omega) hk hv hqT hdO
         hmv hDi hqkT hr1 hpT (pt' := pT) (fun i kk => ⟨fun _ => rfl, fun hna => absurd (by
           rcases hAl with h | h
-          · exact Or.inl h
+          · exact Or.inl (by simp [h])
           · exact Or.inr (by have := kk.isLt; have := i.isLt; omega)) hna⟩) hppT hdp2 hdpT hr2 hdsT0 hdsT
       
       obtain ⟨hdv1, hdk1⟩ := hinv1 hv' hH hOk

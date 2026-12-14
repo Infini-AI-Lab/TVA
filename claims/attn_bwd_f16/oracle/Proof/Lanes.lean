@@ -212,50 +212,50 @@ theorem read_agree {dt : DType} {B : Buf dt} {S : Set Nat} {d : Inst} (hsub : B.
 
 section Values
 variable {d : Inst} {init m0 : Mem} (hag : ∀ x ∈ inBytes d, m0 x = init x) {b r c : Nat}
-  {hv : HeadV} (hH : hv.Holds d init b) (hb : b < G d) (hr : r < d.N_CTX) (hc : c < d.HEAD_DIM)
+  {hv : HeadV d} (hH : hv.Holds d init b) (hb : b < G d) (hr : r < d.N_CTX) (hc : c < d.HEAD_DIM)
 include hag hH hb hr hc
 
 /-- A value read from `Q` where the head holds `hv` is the head's `Q`. -/
 theorem q_eq {x : F16} (h : m0.read .f16 (d.Q.ptr ((eIdx d b r c : Nat) : Int)).addr = some x) :
     x = hv.q r c := by
-  rw [read_agree (Q_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH r hr).1 c hc |>.1] at h
+  rw [read_agree (Q_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH.reads r hr).1 c hc |>.1] at h
   exact (Option.some.inj h).symm
 
 /-- A value read from `K` where the head holds `hv` is the head's `K`. -/
 theorem k_eq {x : F16} (h : m0.read .f16 (d.K.ptr ((eIdx d b r c : Nat) : Int)).addr = some x) :
     x = hv.k r c := by
-  rw [read_agree (K_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH r hr).1 c hc |>.2.1] at h
+  rw [read_agree (K_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH.reads r hr).1 c hc |>.2.1] at h
   exact (Option.some.inj h).symm
 
 /-- A value read from `V` where the head holds `hv` is the head's `V`. -/
 theorem v_eq {x : F16} (h : m0.read .f16 (d.V.ptr ((eIdx d b r c : Nat) : Int)).addr = some x) :
     x = hv.v r c := by
-  rw [read_agree (V_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH r hr).1 c hc |>.2.2.1] at h
+  rw [read_agree (V_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH.reads r hr).1 c hc |>.2.2.1] at h
   exact (Option.some.inj h).symm
 
 /-- A value read from `DO` where the head holds `hv` is the head's `dO`. -/
 theorem do_eq {x : F16} (h : m0.read .f16 (d.DO.ptr ((eIdx d b r c : Nat) : Int)).addr = some x) :
     x = hv.dO r c := by
-  rw [read_agree (DO_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH r hr).1 c hc |>.2.2.2] at h
+  rw [read_agree (DO_sub_in d) hag (j := eIdx d b r c) (eIdx_lt d hb hr hc), (hH.reads r hr).1 c hc |>.2.2.2] at h
   exact (Option.some.inj h).symm
 
 end Values
 
 section Rows
 variable {d : Inst} {init m0 : Mem} (hag : ∀ x ∈ inBytes d, m0 x = init x) {b r : Nat}
-  {hv : HeadV} (hH : hv.Holds d init b) (hb : b < G d) (hr : r < d.N_CTX)
+  {hv : HeadV d} (hH : hv.Holds d init b) (hb : b < G d) (hr : r < d.N_CTX)
 include hag hH hb hr
 
 /-- A value read from `M` where the head holds `hv` is the head's `L`. -/
 theorem lse_eq {x : F32} (h : m0.read .f32 (d.M.ptr ((rIdx d b r : Nat) : Int)).addr = some x) :
     x = hv.lse r := by
-  rw [read_agree (M_sub_in d) hag (j := rIdx d b r) (rIdx_lt d hb hr), (hH r hr).2.1] at h
+  rw [read_agree (M_sub_in d) hag (j := rIdx d b r) (rIdx_lt d hb hr), (hH.reads r hr).2.1] at h
   exact (Option.some.inj h).symm
 
 /-- A value read from `delta` where the head holds `hv` is the head's `Δ`. -/
 theorem dl_eq {x : F32} (h : m0.read .f32 (d.D.ptr ((rIdx d b r : Nat) : Int)).addr = some x) :
     x = hv.dl r := by
-  rw [read_agree (D_sub_in d) hag (j := rIdx d b r) (rIdx_lt d hb hr), (hH r hr).2.2] at h
+  rw [read_agree (D_sub_in d) hag (j := rIdx d b r) (rIdx_lt d hb hr), (hH.reads r hr).2.2] at h
   exact (Option.some.inj h).symm
 
 end Rows

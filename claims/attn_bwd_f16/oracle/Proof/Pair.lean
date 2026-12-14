@@ -41,20 +41,20 @@ theorem exp2_sandwich {w A ε δ x pt : ℝ} (hw : 0 < w) (hA : 1 ≤ A) (hε : 
   · nlinarith
 
 /-- The relative constant of the dot over `HEAD_DIM ≤ 256` products is at most `1`. -/
-theorem rH_le {d : Inst} (hd : d.ok) : rH d ≤ 1 := by
+theorem rH_le {d : Inst} (hd : d.ok) : relH d ≤ 1 := by
   have h := hd.hd
   have hK : (d.HEAD_DIM : ℚ) ≤ 256 := by exact_mod_cast (by omega : d.HEAD_DIM ≤ 256)
-  unfold rH Device.relDot16
+  unfold relH Device.relDot16
   have : (2 : ℚ) ^ (-22 : ℤ) = 1 / 4194304 := by norm_num
   rw [this]
   have : (((d.HEAD_DIM : ℚ) + 2) * (1 / 4194304) : ℚ) ≤ 1 := by linarith
   exact_mod_cast this
 
 /-- The absolute constant of the dot over `HEAD_DIM ≤ 256` products is at most `1`. -/
-theorem aH_le {d : Inst} (hd : d.ok) : aH d ≤ 1 := by
+theorem aH_le {d : Inst} (hd : d.ok) : absH d ≤ 1 := by
   have h := hd.hd
   have hK : (d.HEAD_DIM : ℚ) ≤ 256 := by exact_mod_cast (by omega : d.HEAD_DIM ≤ 256)
-  unfold aH Device.absDot16
+  unfold absH Device.absDot16
   have h2 : (2 : ℚ) ^ (-126 : ℤ) ≤ 1 / 4194304 := by norm_num
   have : (((d.HEAD_DIM : ℚ) + 2) * 2 ^ (-126 : ℤ) : ℚ) ≤ 1 :=
     calc ((d.HEAD_DIM : ℚ) + 2) * 2 ^ (-126 : ℤ) ≤ 258 * (1 / 4194304) :=
@@ -65,15 +65,15 @@ theorem aH_le {d : Inst} (hd : d.ok) : aH d ≤ 1 := by
 /-- **A dot result minus a finite `L`** (`tl.subc`): finite, and within `eSub` of `s - L`. -/
 theorem sub_chain {d : Inst} (hd : d.ok) {fusion : Bool} {d1 L r : F32} {s a : ℝ} (ha0 : 0 ≤ a)
     (ha : a ≤ 2 ^ 42) (hsa : |s| ≤ a)
-    (h1 : d1.isFinite = true ∧ |d1.toReal - s| ≤ rH d * a + aH d)
+    (h1 : d1.isFinite = true ∧ |d1.toReal - s| ≤ relH d * a + absH d)
     (hL : L.isFinite = true ∧ |L.toRat| ≤ 2 ^ 126) (hr : AddRel fusion d1 (FloatV.neg L) r) :
-    r.isFinite = true ∧ |r.toReal - (s - L.toReal)| ≤ eSub d s a L.toReal := by
+    r.isFinite = true ∧ |r.toReal - (s - L.toReal)| ≤ subErr d s a L.toReal := by
   have hrH := rH_le hd
   have haH := aH_le hd
   have hrH0 := rH_nonneg d
   have haH0 := aH_nonneg d
-  have hB0 : rH d * a + aH d ≤ 2 ^ 42 + 1 := by
-    have : rH d * a ≤ 1 * 2 ^ 42 := mul_le_mul hrH ha ha0 (by norm_num)
+  have hB0 : relH d * a + absH d ≤ 2 ^ 42 + 1 := by
+    have : relH d * a ≤ 1 * 2 ^ 42 := mul_le_mul hrH ha ha0 (by norm_num)
     linarith
   have hd1 : |d1.toReal| ≤ 2 ^ 44 := by
     have := abs_sub_abs_le_abs_sub d1.toReal s
@@ -102,17 +102,17 @@ theorem sub_chain {d : Inst} (hd : d.ok) {fusion : Bool} {d1 L r : F32} {s a : �
   have hu : ((Format.binary32.u : ℚ) : ℝ) = u32 := rfl
   have he : ((Format.binary32.eta : ℚ) : ℝ) = eta32 := rfl
   rw [hu, he] at herr2
-  have hd1s : |d1.toReal| ≤ |s| + (rH d * a + aH d) := by
+  have hd1s : |d1.toReal| ≤ |s| + (relH d * a + absH d) := by
     have := abs_sub_abs_le_abs_sub d1.toReal s
     linarith [h1.2]
   have hu0 := u32_nonneg
   have heta0 := eta32_nonneg
-  unfold eSub
+  unfold subErr
   have e2 : |r.toReal - (s - L.toReal)| ≤
       |r.toReal - (d1.toReal + -L.toReal)| + |d1.toReal - s| := by
     rw [e1]; exact abs_add_le _ _
   have h3 : 3 * u32 * (|d1.toReal| + |L.toReal|) ≤
-      3 * u32 * (|s| + rH d * a + aH d + |L.toReal|) := by
+      3 * u32 * (|s| + relH d * a + absH d + |L.toReal|) := by
     apply mul_le_mul_of_nonneg_left _ (by positivity)
     linarith
   linarith [h1.2, herr2]
@@ -180,7 +180,7 @@ theorem f16_tiny_zero {p : F16} (hp : |p.toReal| ≤ eta16) : p.toReal = 0 := by
   by_contra h
   have h2 := FloatV.two_eta_le_abs_toReal Format.binary16_regular h
   have : ((Format.binary16.eta : ℚ) : ℝ) = eta16 := rfl
-  have hpos : (0 : ℝ) < eta16 := by unfold eta16; rw [Format.binary16_eta_real]; positivity
+  have hpos : (0 : ℝ) < eta16 := by rw [Format.binary16_eta_real]; positivity
   rw [this] at h2
   linarith
 
@@ -224,12 +224,12 @@ theorem abs_sum_le_sum_lm (K : Nat) (f g : Nat → F16) :
 
 /-- **The computed `P` and `dS` of one pair** (lines 293–309) are `PGood` and `DSGood`. -/
 theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : Inst) (hd : d.ok)
-    (hv : HeadV) (hok : hv.Ok d) {n m : Nat} (hn : n < d.N_CTX) (hm : m < d.N_CTX)
+    (hv : HeadV d) (hok : hv.Ok d) {n m : Nat} (hn : n < d.N_CTX) (hm : m < d.N_CTX)
     {d1 d2 r1 r2 pt pt' ds : F32} {p16 q16 : F16}
-    (h1 : d1.isFinite = true ∧ |d1.toReal - sQK d hv n m| ≤ rH d * aQK d hv n m + aH d)
-    (h2 : d2.isFinite = true ∧ |d2.toReal - sVD d hv n m| ≤ rH d * aVD d hv n m + aH d)
+    (h1 : d1.isFinite = true ∧ |d1.toReal - dotKQ d hv.Q hv.K hv.b n m| ≤ relH d * magKQ d hv.Q hv.K hv.b n m + absH d)
+    (h2 : d2.isFinite = true ∧ |d2.toReal - dotVD d hv.V hv.DO hv.b n m| ≤ relH d * magVD d hv.V hv.DO hv.b n m + absH d)
     (hr1 : AddRel fusion d1 (FloatV.neg (hv.lse m)) r1) (hex : P.math .exp2 .binary32 r1 pt)
-    (hpt : (Allowed d n m → pt' = pt) ∧ (¬ Allowed d n m → pt' = FloatV.ofPat 0))
+    (hpt : (interacts d n m → pt' = pt) ∧ (¬ interacts d n m → pt' = FloatV.ofPat 0))
     (hr2 : AddRel fusion d2 (FloatV.neg (hv.dl m)) r2) (hds : FloatV.NaNEq (FloatV.mul pt' r2) ds)
     (hp : FloatV.NaNEq (FloatV.cvt pt') p16) (hq : FloatV.NaNEq (FloatV.cvt ds) q16) :
     PGood d hv n m p16 ∧ DSGood d hv n m q16 := by
@@ -238,16 +238,16 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
   have hqf : ∀ c < d.HEAD_DIM, (hv.q m c).isFinite = true := fun c hc => hok.q m c hm hc
   have hvf : ∀ c < d.HEAD_DIM, (hv.v n c).isFinite = true := fun c hc => hok.v n c hn hc
   have hdf : ∀ c < d.HEAD_DIM, (hv.dO m c).isFinite = true := fun c hc => hok.dO m c hm hc
-  have haQK : aQK d hv n m ≤ 2 ^ 42 := sum_lm_le hHD (hv.k n) (hv.q m) hkf hqf
-  have haVD : aVD d hv n m ≤ 2 ^ 42 := sum_lm_le hHD (hv.v n) (hv.dO m) hvf hdf
-  have hsQK : |sQK d hv n m| ≤ aQK d hv n m := abs_sum_le_sum_lm _ (hv.k n) (hv.q m)
-  have hsVD : |sVD d hv n m| ≤ aVD d hv n m := abs_sum_le_sum_lm _ (hv.v n) (hv.dO m)
+  have haQK : magKQ d hv.Q hv.K hv.b n m ≤ 2 ^ 42 := sum_lm_le hHD (hv.k n) (hv.q m) hkf hqf
+  have haVD : magVD d hv.V hv.DO hv.b n m ≤ 2 ^ 42 := sum_lm_le hHD (hv.v n) (hv.dO m) hvf hdf
+  have hsQK : |dotKQ d hv.Q hv.K hv.b n m| ≤ magKQ d hv.Q hv.K hv.b n m := abs_sum_le_sum_lm _ (hv.k n) (hv.q m)
+  have hsVD : |dotVD d hv.V hv.DO hv.b n m| ≤ magVD d hv.V hv.DO hv.b n m := abs_sum_le_sum_lm _ (hv.v n) (hv.dO m)
   obtain ⟨hr1f, hr1e⟩ := sub_chain hd (aQK_nonneg d hv n m) haQK hsQK h1 (hok.lse m hm) hr1
   obtain ⟨hr2f, hr2e⟩ := sub_chain hd (aVD_nonneg d hv n m) haVD hsVD h2 (hok.dl m hm) hr2
-  have hr2y : |r2.toReal| ≤ yB d hv n m := by
-    have := abs_sub_abs_le_abs_sub r2.toReal (yE d hv n m)
-    unfold yB eY
-    have e : r2.toReal - yE d hv n m = r2.toReal - (sVD d hv n m - (hv.dl m).toReal) := rfl
+  have hr2y : |r2.toReal| ≤ dpBound d hv.V hv.DO hv.D hv.b n m := by
+    have := abs_sub_abs_le_abs_sub r2.toReal (dpE d hv.V hv.DO hv.D hv.b n m)
+    unfold dpBound dpErr
+    have e : r2.toReal - dpE d hv.V hv.DO hv.D hv.b n m = r2.toReal - (dotVD d hv.V hv.DO hv.b n m - (hv.dl m).toReal) := rfl
     rw [e] at this
     linarith
   have hyB := yB_nonneg d hv n m
@@ -255,34 +255,34 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
   have hu32 := u32_nonneg
   have he16 := eta16_nonneg
   have he32 := eta32_nonneg
-  by_cases hal : Allowed d n m
+  by_cases hal : interacts d n m
   · have hpt1 := hpt.1 hal
     subst hpt1
     obtain ⟨hfit1, hfit2⟩ := hok.fits n m hn hm hal
-    have he0 : 0 ≤ eX d hv n m := eSub_nonneg d (aQK_nonneg d hv n m)
-    have hrx : |r1.toReal - xE d hv n m| ≤ eX d hv n m := hr1e
+    have he0 : 0 ≤ expErr d hv.Q hv.K hv.M hv.b n m := eSub_nonneg d (aQK_nonneg d hv n m)
+    have hrx : |r1.toReal - expE d hv.Q hv.K hv.M hv.b n m| ≤ expErr d hv.Q hv.K hv.M hv.b n m := hr1e
     obtain ⟨hptf, hptm, hptd⟩ := exp2_step hexp he0 hfit1 hr1f hrx hex
-    have hpBr : pBr d hv n m = (1 + 2 ^ (-22 : ℤ)) * 2 ^ (xE d hv n m + eX d hv n m) + 2 ^ (-126 : ℤ) :=
+    have hpBr : pBound d hv.Q hv.K hv.M hv.b n m = (1 + 2 ^ (-22 : ℤ)) * 2 ^ (expE d hv.Q hv.K hv.M hv.b n m + expErr d hv.Q hv.K hv.M hv.b n m) + 2 ^ (-126 : ℤ) :=
       rfl
     rw [← hpBr] at hptm hptd
     have hpBr1 := pBr_le hfit1
     have hpBr0 := pBr_nonneg d hv n m
-    have hw : 0 < (2 : ℝ) ^ xE d hv n m := Real.rpow_pos_of_pos (by norm_num) _
-    have hpE : pE d hv n m = 2 ^ xE d hv n m := by unfold pE; rw [ite_eq_left hal]
+    have hw : 0 < (2 : ℝ) ^ expE d hv.Q hv.K hv.M hv.b n m := Real.rpow_pos_of_pos (by norm_num) _
+    have hpE : pExact d hv.Q hv.K hv.M hv.b n m = 2 ^ expE d hv.Q hv.K hv.M hv.b n m := by unfold pExact; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_left hal]
     -- the `float16` `P`
     obtain ⟨hp16, hp16e⟩ := cvt_good hptf (by linarith) hp
-    have hpt_u : |pt'.toReal| * u16 ≤ pBr d hv n m * u16 := mul_le_mul_of_nonneg_right hptm hu16
-    have hP1 : |p16.toReal - pE d hv n m| ≤ p16Err d hv n m := by
-      rw [hpE]; unfold p16Err; rw [ite_eq_left hal]
-      have := abs_sub_le p16.toReal pt'.toReal (2 ^ xE d hv n m)
+    have hpt_u : |pt'.toReal| * u16 ≤ pBound d hv.Q hv.K hv.M hv.b n m * u16 := mul_le_mul_of_nonneg_right hptm hu16
+    have hP1 : |p16.toReal - pExact d hv.Q hv.K hv.M hv.b n m| ≤ p16Error d hv.Q hv.K hv.M hv.b n m := by
+      rw [hpE]; unfold p16Error; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_left hal]
+      have := abs_sub_le p16.toReal pt'.toReal (2 ^ expE d hv.Q hv.K hv.M hv.b n m)
       linarith
-    have hP2 : |p16.toReal| ≤ p16B d hv n m := by
-      unfold p16B; rw [ite_eq_left hal]
+    have hP2 : |p16.toReal| ≤ p16Bound d hv.Q hv.K hv.M hv.b n m := by
+      unfold p16Bound; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_left hal]
       have h3 := abs_sub_abs_le_abs_sub p16.toReal pt'.toReal
       linarith
     -- the `float32` `dS`
-    have hyE : |r2.toReal - yE d hv n m| ≤ eY d hv n m := hr2e
-    have hprod : |pt'.toReal * r2.toReal| ≤ pBr d hv n m * yB d hv n m := by
+    have hyE : |r2.toReal - dpE d hv.V hv.DO hv.D hv.b n m| ≤ dpErr d hv.V hv.DO hv.D hv.b n m := hr2e
+    have hprod : |pt'.toReal * r2.toReal| ≤ pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m := by
       rw [abs_mul]; exact mul_le_mul hptm hr2y (abs_nonneg _) hpBr0
     have hprod2 : |pt'.toReal * r2.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
       rw [Format.binary32_maxVal]; push_cast
@@ -293,34 +293,34 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
     have hu32' : ((Format.binary32.u : ℚ) : ℝ) = u32 := rfl
     have he32' : ((Format.binary32.eta : ℚ) : ℝ) = eta32 := rfl
     rw [← hdsE, hu32', he32'] at hdse
-    have hprodU : |pt'.toReal * r2.toReal| * u32 ≤ pBr d hv n m * yB d hv n m * u32 :=
+    have hprodU : |pt'.toReal * r2.toReal| * u32 ≤ pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m * u32 :=
       mul_le_mul_of_nonneg_right hprod hu32
-    have hsw : |pt'.toReal - 2 ^ xE d hv n m| ≤ pBr d hv n m - 2 ^ xE d hv n m := hptd
-    have hdecomp : pt'.toReal * r2.toReal - 2 ^ xE d hv n m * yE d hv n m =
-        (pt'.toReal - 2 ^ xE d hv n m) * r2.toReal + 2 ^ xE d hv n m * (r2.toReal - yE d hv n m) := by
+    have hsw : |pt'.toReal - 2 ^ expE d hv.Q hv.K hv.M hv.b n m| ≤ pBound d hv.Q hv.K hv.M hv.b n m - 2 ^ expE d hv.Q hv.K hv.M hv.b n m := hptd
+    have hdecomp : pt'.toReal * r2.toReal - 2 ^ expE d hv.Q hv.K hv.M hv.b n m * dpE d hv.V hv.DO hv.D hv.b n m =
+        (pt'.toReal - 2 ^ expE d hv.Q hv.K hv.M hv.b n m) * r2.toReal + 2 ^ expE d hv.Q hv.K hv.M hv.b n m * (r2.toReal - dpE d hv.V hv.DO hv.D hv.b n m) := by
       ring
-    have hd1 : |(pt'.toReal - 2 ^ xE d hv n m) * r2.toReal| ≤ (pBr d hv n m - 2 ^ xE d hv n m) * yB d hv n m := by
+    have hd1 : |(pt'.toReal - 2 ^ expE d hv.Q hv.K hv.M hv.b n m) * r2.toReal| ≤ (pBound d hv.Q hv.K hv.M hv.b n m - 2 ^ expE d hv.Q hv.K hv.M hv.b n m) * dpBound d hv.V hv.DO hv.D hv.b n m := by
       rw [abs_mul]; exact mul_le_mul hsw hr2y (abs_nonneg _) ((abs_nonneg _).trans hsw)
-    have hd2 : |2 ^ xE d hv n m * (r2.toReal - yE d hv n m)| ≤ 2 ^ xE d hv n m * eY d hv n m := by
+    have hd2 : |2 ^ expE d hv.Q hv.K hv.M hv.b n m * (r2.toReal - dpE d hv.V hv.DO hv.D hv.b n m)| ≤ 2 ^ expE d hv.Q hv.K hv.M hv.b n m * dpErr d hv.V hv.DO hv.D hv.b n m := by
       rw [abs_mul, abs_of_pos hw]; exact mul_le_mul_of_nonneg_left hyE hw.le
-    have hD1 : |ds.toReal - dsE d hv n m| ≤ dsErr d hv n m := by
-      have e : dsE d hv n m = 2 ^ xE d hv n m * yE d hv n m := by unfold dsE; rw [hpE]
+    have hD1 : |ds.toReal - dsExact d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m| ≤ dsError d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m := by
+      have e : dsExact d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m = 2 ^ expE d hv.Q hv.K hv.M hv.b n m * dpE d hv.V hv.DO hv.D hv.b n m := by unfold dsExact; (try simp only [Real.rpow_eq_pow]); rw [hpE]
       rw [e]
-      have h3 := abs_sub_le ds.toReal (pt'.toReal * r2.toReal) (2 ^ xE d hv n m * yE d hv n m)
-      have h4 := abs_add_le ((pt'.toReal - 2 ^ xE d hv n m) * r2.toReal)
-        (2 ^ xE d hv n m * (r2.toReal - yE d hv n m))
+      have h3 := abs_sub_le ds.toReal (pt'.toReal * r2.toReal) (2 ^ expE d hv.Q hv.K hv.M hv.b n m * dpE d hv.V hv.DO hv.D hv.b n m)
+      have h4 := abs_add_le ((pt'.toReal - 2 ^ expE d hv.Q hv.K hv.M hv.b n m) * r2.toReal)
+        (2 ^ expE d hv.Q hv.K hv.M hv.b n m * (r2.toReal - dpE d hv.V hv.DO hv.D hv.b n m))
       rw [← hdecomp] at h4
-      unfold dsErr
+      unfold dsError; (try simp only [Real.rpow_eq_pow])
       linarith
-    have hD2 : |ds.toReal| ≤ dsB d hv n m := by
-      unfold dsB
+    have hD2 : |ds.toReal| ≤ dsBound d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m := by
+      unfold dsBound; (try simp only [Real.rpow_eq_pow])
       have h3 := abs_sub_abs_le_abs_sub ds.toReal (pt'.toReal * r2.toReal)
       linarith
-    have hdsB : dsB d hv n m ≤ 2 ^ 15 + 32 := by
-      unfold dsB
+    have hdsB : dsBound d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m ≤ 2 ^ 15 + 32 := by
+      unfold dsBound; (try simp only [Real.rpow_eq_pow])
       have h5 := u32_le
       have h6 := eta32_le
-      have : (1 + u32) * (pBr d hv n m * yB d hv n m) ≤ (1 + 1 / 2048) * 2 ^ 15 :=
+      have : (1 + u32) * (pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m) ≤ (1 + 1 / 2048) * 2 ^ 15 :=
         mul_le_mul (by linarith) hfit2 (mul_nonneg hpBr0 hyB) (by norm_num)
       have h7 : (1 + 1 / 2048 : ℝ) * 2 ^ 15 + 1 / 2048 ≤ 2 ^ 15 + 32 := by norm_num
       linarith
@@ -328,13 +328,13 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
     obtain ⟨hq16, hq16e⟩ := cvt_good hdsf' (by
       have : (2 : ℝ) ^ 15 + 32 ≤ 65504 := by norm_num
       linarith) hq
-    have hdsu : |ds.toReal| * u16 ≤ dsB d hv n m * u16 := mul_le_mul_of_nonneg_right hD2 hu16
-    refine ⟨⟨hp16, hP1, lm_le_of_abs_le ?_⟩, ⟨hq16, ?_, lm_le_of_abs_le ?_⟩⟩
+    have hdsu : |ds.toReal| * u16 ≤ dsBound d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m * u16 := mul_le_mul_of_nonneg_right hD2 hu16
+    refine ⟨⟨hp16, hP1, lm_le_of_abs_le (d := d) ?_⟩, ⟨hq16, ?_, lm_le_of_abs_le (d := d) ?_⟩⟩
     · exact hP2
-    · unfold ds16Err; rw [ite_eq_left hal]
-      have := abs_sub_le q16.toReal ds.toReal (dsE d hv n m)
+    · unfold ds16Error; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_left hal]
+      have := abs_sub_le q16.toReal ds.toReal (dsExact d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m)
       linarith
-    · unfold ds16B; rw [ite_eq_left hal]
+    · unfold ds16Bound; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_left hal]
       have h3 := abs_sub_abs_le_abs_sub q16.toReal ds.toReal
       linarith
   · have hpt0 := hpt.2 hal
@@ -348,15 +348,15 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
     obtain ⟨hdsf, hds0⟩ := mul_zero_f32 hr2f hds
     obtain ⟨hq16, hq16e⟩ := cvt_good hdsf (by rw [hds0]; norm_num) hq
     have hq0 : q16.toReal = 0 := f16_tiny_zero (by rw [hds0] at hq16e; simpa using hq16e)
-    have hpE : pE d hv n m = 0 := by unfold pE; rw [ite_eq_right hal]
-    have hpL : p16L d hv n m = lift16 0 := by unfold p16L p16B; rw [ite_eq_right hal]
-    have hsL : ds16L d hv n m = lift16 0 := by unfold ds16L ds16B; rw [ite_eq_right hal]
+    have hpE : pExact d hv.Q hv.K hv.M hv.b n m = 0 := by unfold pExact; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]
+    have hpL : p16Lift d hv.Q hv.K hv.M hv.b n m = liftBound d 0 := by unfold p16Lift p16Bound; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]
+    have hsL : ds16Lift d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m = liftBound d 0 := by unfold ds16Lift ds16Bound; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]
     refine ⟨⟨hp16, ?_, ?_⟩, ⟨hq16, ?_, ?_⟩⟩
-    · rw [hpE, hp0]; unfold p16Err; rw [ite_eq_right hal]; simp
-    · rw [hpL]; exact lm_le_of_abs_le (by rw [hp0]; simp)
-    · have : dsE d hv n m = 0 := by unfold dsE; rw [hpE]; simp
-      rw [this, hq0]; unfold ds16Err; rw [ite_eq_right hal]; simp
-    · rw [hsL]; exact lm_le_of_abs_le (by rw [hq0]; simp)
+    · rw [hpE, hp0]; unfold p16Error; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]; simp
+    · rw [hpL]; exact lm_le_of_abs_le (d := d) (by rw [hp0]; simp)
+    · have : dsExact d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m = 0 := by unfold dsExact; (try simp only [Real.rpow_eq_pow]); rw [hpE]; simp
+      rw [this, hq0]; unfold ds16Error; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]; simp
+    · rw [hsL]; exact lm_le_of_abs_le (d := d) (by rw [hq0]; simp)
 
 /-- `LN2`, as the `float32` constant, is finite. -/
 theorem ln2F_finite : ln2F.isFinite = true := by
@@ -369,6 +369,11 @@ theorem ln2F_toRat : ln2F.toRat = 1453635 / 2097152 := by
   decide +kernel
 
 /-- `LN2` is nonnegative. -/
+theorem LN2_eq (d : Inst) : LN2 d = ln2F.toReal := by
+  unfold LN2 FloatV.toReal
+  rw [ln2F_toRat]; norm_num
+
+
 theorem ln2F_nonneg : 0 ≤ ln2F.toReal := by
   unfold FloatV.toReal; rw [ln2F_toRat]; norm_num
 

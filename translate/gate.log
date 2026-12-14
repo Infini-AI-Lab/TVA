@@ -476,3 +476,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 15:39:08 ssd_bmm_chunk_bf16: PASS (109s)
 2026-12-14 15:41:12 layer_norm_fwd_f16: PASS (290s)
 2026-12-14 15:41:35 layer_norm_fwd_f16_v2: PASS (23s)
+2026-12-14 15:48:41 attn_bwd_f16: PASS (115s)

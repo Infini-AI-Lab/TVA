@@ -67,15 +67,15 @@ theorem stage1_al (d : Inst) (n0 : Nat) :
 theorem stage1_t (d : Inst) (n0 : Nat) : (stage1 d n0).2.1 ≤ 8 := by
   unfold stage1; split_ifs <;> simp
 
-/-- **The two stages cover the rows `lo … N_CTX`, in `stepsKV` steps.** -/
+/-- **The two stages cover the rows `lo … N_CTX`, in `kvSteps d` steps.** -/
 theorem stage_final {d : Inst} (hd : d.ok) {n0 : Nat} (hn0m : n0 % 128 = 0)
     (hn0 : n0 + 128 ≤ d.N_CTX) :
     (stage1 d n0).1 ∪ Finset.Ico (stage1 d n0).2.2
         ((stage1 d n0).2.2 + (d.N_CTX - (stage1 d n0).2.2) / 32 * 32) =
       Finset.Ico (lo d n0) d.N_CTX ∧
-    (stage1 d n0).2.1 + (d.N_CTX - (stage1 d n0).2.2) / 32 = stepsKV d n0 := by
+    (stage1 d n0).2.1 + (d.N_CTX - (stage1 d n0).2.2) / 32 = kvSteps d n0 := by
   have hn := hd.n_mod
-  unfold stage1 lo stepsKV
+  unfold stage1 lo kvSteps
   obtain h | h : d.CAUSAL = true ∨ d.CAUSAL = false := by cases d.CAUSAL <;> simp
   · simp only [h, ite_true]
     have e1 : (d.N_CTX - (n0 + 128)) / 32 * 32 = d.N_CTX - (n0 + 128) := by omega
@@ -84,8 +84,7 @@ theorem stage_final {d : Inst} (hd : d.ok) {n0 : Nat} (hn0m : n0 % 128 = 0)
     · rw [e1, Finset.Ico_union_Ico_eq_Ico (by omega) (by omega)]
       have e3 : n0 + 128 + (d.N_CTX - (n0 + 128)) = d.N_CTX := by omega
       rw [e3]
-    · have : (d.N_CTX - 128 * (n0 / 128) - 128) = d.N_CTX - (n0 + 128) := by omega
-      rw [this]
+    · omega
   · simp only [h, Bool.false_eq_true, ite_false]
     have e1 : d.N_CTX / 32 * 32 = d.N_CTX := by omega
     refine ⟨?_, by simp⟩
@@ -153,13 +152,13 @@ theorem stage2_steps {d : Inst} (hd : d.ok) (q0 : Nat) (hq0 : q0 + 128 ≤ d.N_C
   · simp only; omega
   · simp only; omega
 
-/-- **The two stages of `dq` cover the key rows `0 … hi`, in `stepsQ` steps.** -/
+/-- **The two stages of `dq` cover the key rows `0 … hi`, in `qSteps d` steps.** -/
 theorem stage2_final {d : Inst} (hd : d.ok) {q0 : Nat} (hq0m : q0 % 128 = 0) :
     (stage2 d q0).1 ∪ Finset.Ico (stage2 d q0).2.2.1
         ((stage2 d q0).2.2.1 + (stage2 d q0).2.2.2 * 32) = Finset.Ico 0 (hi d q0) ∧
-    (stage2 d q0).2.1 + (stage2 d q0).2.2.2 = stepsQ d q0 := by
+    (stage2 d q0).2.1 + (stage2 d q0).2.2.2 = qSteps d q0 := by
   have hn := hd.n_mod
-  unfold stage2 hi stepsQ
+  unfold stage2 hi qSteps
   obtain h | h : d.CAUSAL = true ∨ d.CAUSAL = false := by cases d.CAUSAL <;> simp
   · simp only [h, ite_true]
     have e1 : q0 / 32 * 32 = q0 := by omega

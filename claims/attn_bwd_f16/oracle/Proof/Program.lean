@@ -3,6 +3,7 @@ import Proof.Dq
 import Proof.Scalars
 import Proof.Stages
 import Proof.Outputs
+import Proof.Bridge
 
 /-!
 # `attn_bwd_f16`: one program
@@ -61,15 +62,16 @@ theorem tile_disjoint {d : Inst} (hd : d.ok) {b n0 : Nat} (hb : b < G d) (hn0 : 
 def Wp (d : Inst) (i : Nat) : Set Int :=
   d.DQ.elems (tileSet d i) ∪ d.DK.elems (tileSet d i) ∪ d.DV.elems (tileSet d i)
 
-/-- What program `i` leaves: `OutSpec` at each element of its rows of the three outputs. -/
+/-- What program `i` leaves: the clauses of `Ensures.dv`, `dk`, `dq` at each element of its rows of the
+three outputs (`ElemOut`). -/
 def Qp (d : Inst) (init : Mem) (i : Nat) (m : Mem) : Prop :=
   ∀ r j, r < 128 → j < d.HEAD_DIM →
-    OutSpec d init m d.DV (head d i) (128 * pidX d i + r) j (fun hv => dVE d hv (128 * pidX d i + r) j)
-        (fun hv => dVTol d hv (128 * pidX d i + r) j) ∧
-      OutSpec d init m d.DK (head d i) (128 * pidX d i + r) j
-        (fun hv => dKE d hv (128 * pidX d i + r) j) (fun hv => dKTol d hv (128 * pidX d i + r) j) ∧
-      OutSpec d init m d.DQ (head d i) (128 * pidX d i + r) j
-        (fun hv => dQE d hv (128 * pidX d i + r) j) (fun hv => dQTol d hv (128 * pidX d i + r) j)
+    ElemOut d init m d.DV (head d i) (128 * pidX d i + r) j
+        (fun hv c => DvQ d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b (128 * pidX d i + r) j c) ∧
+      ElemOut d init m d.DK (head d i) (128 * pidX d i + r) j
+        (fun hv c => DkQ d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b (128 * pidX d i + r) j c) ∧
+      ElemOut d init m d.DQ (head d i) (128 * pidX d i + r) j
+        (fun hv c => DqQ d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b (128 * pidX d i + r) j c)
 
 
 /- The unmasked second loop of `dq` (the generated `gen_attn_bwd_L342_2` / `_3`), then the stores of
@@ -92,7 +94,6 @@ macro "attn_dqU" : tactic => `(tactic| (
       have hl := IntV.I32.toInt_sadd_arange (n := 128) hn0v (by omega) x
       show (d.D.ptr 0 + off).offset ((pid0 * IntV.ofNat 128 + tl.arange 0 128).get1 x).toInt = _
       rw [hl, hDp, Buf.ptr_offset]; congr 1
-    refine safe_static_assert (by decide) ?_
     refine Safe.bind_ro (Safe.mono (dq_loop hP d hd hpre3 hag3 hb (128 * pidX d i) n2 T2 t2 S2 hn0le
       hst2 (by omega) (fun s hs' => ⟨hS2 s hs', Or.inr (hdis2 s hs')⟩) hAl2 hs1
       (IntV.I32.toInt_ofNat (by norm_num)) hn4 hs4
@@ -118,17 +119,20 @@ macro "attn_dqU" : tactic => `(tactic| (
     intro rr j hrr hj
     have hmem : eIdx d (head d i) (128 * pidX d i + rr) j ∈ tileEl d (head d i) (128 * pidX d i) :=
       ⟨rr, j, hrr, hj, rfl⟩
-    refine ⟨⟨dvc.get2 ⟨rr, hrr⟩ ⟨j, hj⟩, ?_, fun hv hH hOk => ?_⟩,
-      ⟨dkc.get2 ⟨rr, hrr⟩ ⟨j, hj⟩, ?_, fun hv hH hOk => ?_⟩,
-      ⟨dqc.get2 ⟨rr, hrr⟩ ⟨j, hj⟩, ?_, fun hv hH hOk => ?_⟩⟩
+    refine ⟨⟨dvc.get2 ⟨rr, hrr⟩ ⟨j, hj⟩, ?_, fun hv hH => ?_⟩,
+      ⟨dkc.get2 ⟨rr, hrr⟩ ⟨j, hj⟩, ?_, fun hv hH => ?_⟩,
+      ⟨dqc.get2 ⟨rr, hrr⟩ ⟨j, hj⟩, ?_, fun hv hH => ?_⟩⟩
     · rw [read_keep hdqdv.symm hfr6 hmem, read_keep hdkdv.symm hfr3 hmem]
       exact hrd2 ⟨rr, hrr⟩ ⟨j, hj⟩
-    · exact dv_spec d (by omega) hinvF hdvc ⟨rr, hrr⟩ ⟨j, hj⟩ hv hH hOk
+    · exact DvQ_of hd.sm_le.1 (by omega) hj
+        (fun hOk => dv_spec d (by omega) hinvF hdvc ⟨rr, hrr⟩ ⟨j, hj⟩ hv hH hOk)
     · rw [read_keep hdqdk.symm hfr6 hmem]
       exact hrd3 ⟨rr, hrr⟩ ⟨j, hj⟩
-    · exact dk_spec d hd hn0le (by omega) hinvF hdkm hdkc ⟨rr, hrr⟩ ⟨j, hj⟩ hv hH hOk
+    · exact DkQ_of hd.sm_le.1 (by omega) hj
+        (fun hOk => dk_spec d hd hn0le (by omega) hinvF hdkm hdkc ⟨rr, hrr⟩ ⟨j, hj⟩ hv hH hOk)
     · exact hrd6 ⟨rr, hrr⟩ ⟨j, hj⟩
-    · exact dq_spec d hd hn0le (by omega) hinvQ hdqm hdqc ⟨rr, hrr⟩ ⟨j, hj⟩ hv hH hOk
+    · exact DqQ_of hd.sm_le.1 (by omega) hj
+        (fun hOk => dq_spec d hd hn0le (by omega) hinvQ hdqm hdqc ⟨rr, hrr⟩ ⟨j, hj⟩ hv hH hOk)
   ))
 
 /- From the second loop of `dk`, `dv` (the generated `gen_attn_bwd_L288_2` / `_3`) on: its stores,
@@ -151,7 +155,6 @@ macro "attn_dkdvU" : tactic => `(tactic| (
   rw [hsub, h32] at hl2
   have hT2 : l2.item.toInt = (((d.N_CTX - s1) / 32 : Nat) : Int) := by
     rw [hl2]; push_cast; rfl
-  refine safe_static_assert (by decide) ?_
   refine Safe.bind_ro (Safe.mono (dkdv_loop hP d hd hpre (fun x _ => rfl) hb (128 * pidX d i) s1
     ((d.N_CTX - s1) / 32) t1 S1 hn0le
     (by have := Nat.div_mul_le_self (d.N_CTX - s1) 32; omega) (by omega)
@@ -218,41 +221,16 @@ macro "attn_dkdvU" : tactic => `(tactic| (
       some (mv.unsqueeze1.get2 x 0) := hmv
   ))
 
-/-- **One program is safe** with the footprints `inBytes d` (reads), `Wp d i` (writes) and the
-post-condition `Qp d init i`: its rows of `dV`, `dK` and `dQ` are as `OutSpec` says. -/
-theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) (i : Fin (launch d).size) :
-    Safe E (inBytes d) (Wp d i) (fun _ m => Qp d init i m) init ((model d).body ((launch d).ctx i)) := by
-  have hsz : (i : Nat) < gx d * 1 * G d := lt_of_lt_of_eq i.isLt (launch_size d)
-  have hgx : 0 < gx d := by
-    rcases Nat.eq_zero_or_pos (gx d) with h | h
-    · rw [h] at hsz; simp at hsz
-    · exact h
-  have hG : 0 < G d := by
-    rcases Nat.eq_zero_or_pos (G d) with h | h
-    · rw [h] at hsz; simp at hsz
-    · exact h
-  have hH : 0 < d.H := by
-    rcases Nat.eq_zero_or_pos d.H with h | h
-    · simp [G, h] at hG
-    · exact h
-  have hb : head d i < G d := head_lt hsz
-  have hpx : pidX d i < gx d := pidX_lt hsz
-  have hgx128 := mul_gx hd
-  have hN := hd.n_le
-  have hHD := hd.hd
-  have hpid2 : (tl.program_id ((launch d).ctx i) 2).toInt = (head d i : Nat) := by
-    rw [tl.program_id, launch_pid2]
-    exact IntV.I32.toInt_ofNat (by have := hd.g_lt; omega)
-  have hpid0 : (tl.program_id ((launch d).ctx i) 0).toInt = (pidX d i : Nat) := by
-    rw [tl.program_id, launch_pid0]
-    exact IntV.I32.toInt_ofNat (by omega)
-  have hHpos : (IntV.ofNat d.H : I32).toInt = d.H := IntV.I32.toInt_ofNat (by
-    have := hd.size_lt.2; have : d.H ≤ d.H * d.N_CTX * d.HEAD_DIM := by
-      calc d.H = d.H * 1 * 1 := by ring
-        _ ≤ d.H * d.N_CTX * d.HEAD_DIM := Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
-    omega)
-  simp only [model, Translated.Claims.AttnBwd.attn_bwd, Translated.Claims.AttnBwd.gen_attn_bwd]
+/-- The kernel's constants are `IntV.ofInt k`; the walk reads them as `IntV.ofNat k`. -/
+theorem ofInt128 : (IntV.ofInt 128 : IntV true 32) = IntV.ofNat 128 := IntV.ofInt_natCast 128
+theorem ofInt32 : (IntV.ofInt 32 : IntV true 32) = IntV.ofNat 32 := IntV.ofInt_natCast 32
+theorem ofInt16 : (IntV.ofInt 16 : IntV true 32) = IntV.ofNat 16 := IntV.ofInt_natCast 16
+theorem ofInt8 : (IntV.ofInt 8 : IntV true 32) = IntV.ofNat 8 := IntV.ofInt_natCast 8
+
+/- The common start of both signatures' bodies (`gen__attn_bwd_CAUSAL`, `gen__attn_bwd_no_CAUSAL`): the head
+offsets (`bhid`, `adj`, `pid`), the pointer offsets, the loads of `k` and `v`. -/
+set_option hygiene false in
+macro "attn_prefix" : tactic => `(tactic| (
   refine safe_irem1 (by rw [hpid2]; positivity) (by rw [hHpos]; exact_mod_cast hH) fun l0 hl0 => ?_
   refine safe_idiv1 (by rw [hpid2]; positivity) (by rw [hHpos]; exact_mod_cast hH) fun l1 hl1 => ?_
   rw [hpid2, hHpos] at hl0 hl1
@@ -290,11 +268,48 @@ theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
   · intro x j
     rw [ptrN_lane_g d.V hVp hn0v hs1 hs2 (by omega) hfit1 (by omega) hfit2 x j]
     congr 2; unfold eIdx; ring
+  ))
+
+/-- **One program is safe** with the footprints `inBytes d` (reads), `Wp d i` (writes) and the
+post-condition `Qp d init i`: its rows of `dV`, `dK` and `dQ` are as the claim's clause (`DvQ`, `DkQ`, `DqQ`) says. -/
+theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
+    (hpre : Pre d init) (i : Fin (launch d).size) :
+    Safe E (inBytes d) (Wp d i) (fun _ m => Qp d init i m) init ((model d).body ((launch d).ctx i)) := by
+  have hsz : (i : Nat) < gx d * 1 * G d := lt_of_lt_of_eq i.isLt (launch_size d)
+  have hgx : 0 < gx d := by
+    rcases Nat.eq_zero_or_pos (gx d) with h | h
+    · rw [h] at hsz; simp at hsz
+    · exact h
+  have hG : 0 < G d := by
+    rcases Nat.eq_zero_or_pos (G d) with h | h
+    · rw [h] at hsz; simp at hsz
+    · exact h
+  have hH : 0 < d.H := by
+    rcases Nat.eq_zero_or_pos d.H with h | h
+    · simp [G, h] at hG
+    · exact h
+  have hb : head d i < G d := head_lt hsz
+  have hpx : pidX d i < gx d := pidX_lt hsz
+  have hgx128 := mul_gx hd
+  have hN := hd.n_le
+  have hHD := hd.hd
+  have hpid2 : (tl.program_id ((launch d).ctx i) 2).toInt = (head d i : Nat) := by
+    rw [tl.program_id, launch_pid2]
+    exact IntV.I32.toInt_ofNat (by have := hd.g_lt; omega)
+  have hpid0 : (tl.program_id ((launch d).ctx i) 0).toInt = (pidX d i : Nat) := by
+    rw [tl.program_id, launch_pid0]
+    exact IntV.I32.toInt_ofNat (by omega)
+  have hHpos : (IntV.ofNat d.H : I32).toInt = d.H := IntV.I32.toInt_ofNat (by
+    have := hd.size_lt.2; have : d.H ≤ d.H * d.N_CTX * d.HEAD_DIM := by
+      calc d.H = d.H * 1 * 1 := by ring
+        _ ≤ d.H * d.N_CTX * d.HEAD_DIM := Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
+    omega)
   by_cases hC : d.CAUSAL = true
-  · simp only [hC, ite_true]
-    have h8 : (IntV.ofNat (128 / (32 / 2)) : I32).toInt = 8 := by simp
-    have h16 : (IntV.ofNat (32 / 2) : I32).toInt = 16 := by simp
-    refine safe_static_assert (by decide) ?_
+  · simp only [model, Translated.Claims.AttnBwd._attn_bwd, hC, Translated.Claims.AttnBwd.gen__attn_bwd_CAUSAL,
+      ofInt128, ofInt32, ofInt16, ofInt8]
+    attn_prefix
+    have h8 : (IntV.ofNat 8 : I32).toInt = 8 := by simp
+    have h16 : (IntV.ofNat 16 : I32).toInt = 16 := by simp
     refine Safe.bind_ro (Safe.mono (dkdv_loop_mask hP d hd hpre (fun x _ => rfl) hb hC
       (128 * pidX d i) (128 * pidX d i) 8 0 ∅ hn0le (by norm_num; omega) (by norm_num) (by simp)
       hMp hDp hs1 (by rw [h16]; rfl) (by rw [h8]; rfl) hn0v
@@ -305,7 +320,7 @@ theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     rintro ⟨dk1, dv1, om1, qp1, dp1, cm1⟩ m1 ⟨hm1, hinv1⟩
     subst m1
     simp only [] at hinv1 ⊢
-    have hs : (pid0 * IntV.ofNat 128 + IntV.ofNat (128 / (32 / 2)) * IntV.ofNat (32 / 2) : I32).toInt =
+    have hs : (pid0 * IntV.ofNat 128 + IntV.ofNat 8 * IntV.ofNat 16 : I32).toInt =
         (((stage1 d (128 * pidX d i)).2.2 : Nat) : Int) := by
       have hm := IntV.I32.mul_nat h8 h16 (by norm_num)
       have := IntV.I32.add_nat hn0v hm (by norm_num; omega)
@@ -317,8 +332,8 @@ theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     -- the masked loop of `dq`
     have hm128 := IntV.I32.mul_nat h8 h16 (by norm_num)
     have hadd128 := IntV.I32.add_nat hn0v (IntV.I32.toInt_ofNat (n := 128) (by norm_num)) (by omega)
-    have hendn : (pid0 * IntV.ofNat 128 + IntV.ofNat 128 - IntV.ofNat (128 / (32 / 2)) *
-        IntV.ofNat (32 / 2) : I32).toInt = ((128 * pidX d i : Nat) : Int) := by
+    have hendn : (pid0 * IntV.ofNat 128 + IntV.ofNat 128 - IntV.ofNat 8 *
+        IntV.ofNat 16 : I32).toInt = ((128 * pidX d i : Nat) : Int) := by
       rw [IntV.I32.sub_nat hadd128 hm128 (by norm_num) (by omega)]
       have : 128 * pidX d i + 128 - 8 * 16 = 128 * pidX d i := by omega
       rw [this]
@@ -329,7 +344,6 @@ theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
       have hl := IntV.I32.toInt_sadd_arange (n := 128) hn0v (by omega) x
       show (d.D.ptr 0 + off).offset ((pid0 * IntV.ofNat 128 + tl.arange 0 128).get1 x).toInt = _
       rw [hl, hDp, Buf.ptr_offset]; congr 1
-    refine safe_static_assert (by decide) ?_
     refine Safe.bind_ro (Safe.mono (dq_loop_mask hP d hd hpre3 hag3 hb hC (128 * pidX d i)
       (128 * pidX d i) 8 0 ∅ hn0le (by norm_num; omega) (by norm_num) (by simp) hs1
       (by rw [h16]; rfl) (by rw [h8]; rfl) hendn
@@ -341,13 +355,13 @@ theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     subst m4
     simp only [] at hinv4 ⊢
     refine safe_idiv1 (x := pid0 * IntV.ofNat 128 + IntV.ofNat 128 -
-      IntV.ofNat (128 / (32 / 2)) * IntV.ofNat (32 / 2)) (y := IntV.ofNat 32)
+      IntV.ofNat 8 * IntV.ofNat 16) (y := IntV.ofNat 32)
       (by rw [hendn]; positivity) (by rw [h128]; norm_num) fun l4 hl4 => ?_
     rw [hendn, h128] at hl4
     have hl4' : l4.item.toInt = ((128 * pidX d i / 32 : Nat) : Int) := by
       rw [hl4]; push_cast; rfl
     have hs4 : (pid0 * IntV.ofNat 128 + IntV.ofNat 128 -
-        IntV.ofNat (128 / (32 / 2)) * IntV.ofNat (32 / 2) - l4.item * IntV.ofNat 32 : I32).toInt =
+        IntV.ofNat 8 * IntV.ofNat 16 - l4.item * IntV.ofNat 32 : I32).toInt =
         (((stage2 d (128 * pidX d i)).2.2.1 : Nat) : Int) := by
       have hq32 : (l4.item * IntV.ofNat 32 : I32).toInt = ((128 * pidX d i / 32 * 32 : Nat) : Int) :=
         IntV.I32.mul_nat hl4' (IntV.I32.toInt_ofNat (by norm_num)) (by omega)
@@ -362,7 +376,10 @@ theorem safe_program {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : 
     clear hinv4
     have hinv4 := hinv4'
     attn_dqU
-  · simp only [hC, Bool.false_eq_true, ite_false]
+  · have hC' : d.CAUSAL = false := by simpa using hC
+    simp only [model, Translated.Claims.AttnBwd._attn_bwd, hC', Translated.Claims.AttnBwd.gen__attn_bwd_no_CAUSAL,
+      ofInt128, ofInt32, ofInt16, ofInt8]
+    attn_prefix
     have hs : (IntV.ofInt 0 : I32).toInt = (((stage1 d (128 * pidX d i)).2.2 : Nat) : Int) := by
       rw [IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩]; simp [stage1, hC]
     have hinv : DkdvInv d init (head d i) (128 * pidX d i) (stage1 d (128 * pidX d i)).1
