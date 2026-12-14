@@ -85,13 +85,16 @@ theorem safe_vload_do {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r
     {t : Nat} (ht : t * d.BV < d.V) {i_v : I32} (hiv : i_v.toInt = (t : Int))
     {m : Mem} (hag : Agree d init r bh m)
     {E : Env} {α : Type} {Wk : Set Int} {Q : α → Mem → Prop}
+    {p : Tensor [d.BT, d.BV] (Ptr .bf16)} {mk : Tensor [d.BT, d.BV] Bool}
+    (hpd : p = (do_ + (o_t * (IntV.ofNat (d.HV * d.V) : I64)).col d.BV + (ovOf d i_v).row d.BT))
+    (hmk : mk = (((o_t.ltS T).col d.BV).and
+            (((ovOf d i_v).ltS (IntV.ofNat d.V : I32)).row d.BT)))
     {cont : Tensor [d.BT, d.BV] BF16 → Prog α}
     (hcont : ∀ v, DoVal d init r bh t v → Safe E (R d r bh) Wk Q m (cont v)) :
     Safe E (R d r bh) Wk Q m
       (tl.convert .f32 .bf16 (tl.full [d.BT, d.BV] zf32) >>= fun z =>
-        tl.load (do_ + (o_t * (IntV.ofNat (d.HV * d.V) : I64)).col d.BV + (ovOf d i_v).row d.BT)
-          (some (((o_t.ltS T).col d.BV).and
-            (((ovOf d i_v).ltS (IntV.ofNat d.V : I32)).row d.BT))) (some z) >>= cont) := by
+        tl.load p (some mk) (some z) >>= cont) := by
+  subst hpd hmk
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   have hV : ValsOk d init := hpre.2.2.2.2.2.2
   refine safe_conv_zero fun z hz => ?_
@@ -202,7 +205,7 @@ theorem safe_vBody {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   have hV : ValsOk d init := hpre.2.2.2.2.2.2
   unfold vBody
-  refine safe_vload_do hd hpre hr hbh S ht hiv hag fun bdo hbdo => ?_
+  refine safe_vload_do hd hpre hr hbh S ht hiv hag rfl rfl fun bdo hbdo => ?_
   refine safe_conv_bf16_self ?_
   refine safe_dot (hP.dotTotal cfgBF16 A bdo _) fun X hX => ?_
   refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun o16 ho16 => ?_

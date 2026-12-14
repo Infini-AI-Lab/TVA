@@ -99,13 +99,16 @@ theorem safe_kload_k {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r 
     (S : Setup d r bh q k do_ dv gb o_t T)
     {t : Nat} (ht : t * d.BK < d.K) {i_k : I32} (hik : i_k.toInt = (t : Int))
     {E : Env} {α : Type} {Wk : Set Int} {Q : α → Mem → Prop}
+    {p : Tensor [d.BT, d.BK] (Ptr .bf16)} {mk : Tensor [d.BT, d.BK] Bool}
+    (hpd : p = (k + (o_t * (IntV.ofNat (d.H * d.K) : I64)).col d.BK + (okOf d i_k).row d.BT))
+    (hmk : mk = (((o_t.ltS T).col d.BK).and
+            (((okOf d i_k).ltS (IntV.ofNat d.K : I32)).row d.BT)))
     {cont : Tensor [d.BT, d.BK] BF16 → Prog α}
     (hcont : ∀ v, KvalK d init r bh t v → Safe E (R d r bh) Wk Q init (cont v)) :
     Safe E (R d r bh) Wk Q init
       (tl.convert .f32 .bf16 (tl.full [d.BT, d.BK] zf32) >>= fun z =>
-        tl.load (k + (o_t * (IntV.ofNat (d.H * d.K) : I64)).col d.BK + (okOf d i_k).row d.BT)
-          (some (((o_t.ltS T).col d.BK).and
-            (((okOf d i_k).ltS (IntV.ofNat d.K : I32)).row d.BT))) (some z) >>= cont) := by
+        tl.load p (some mk) (some z) >>= cont) := by
+  subst hpd hmk
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   have hV : ValsOk d init := hpre.2.2.2.2.2.2
   refine safe_conv_zero fun z hz => ?_
@@ -171,13 +174,16 @@ theorem safe_kload_q {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r 
     (S : Setup d r bh q k do_ dv gb o_t T)
     {t : Nat} (ht : t * d.BK < d.K) {i_k : I32} (hik : i_k.toInt = (t : Int))
     {E : Env} {α : Type} {Wk : Set Int} {Q : α → Mem → Prop}
+    {p : Tensor [d.BK, d.BT] (Ptr .bf16)} {mk : Tensor [d.BK, d.BT] Bool}
+    (hpd : p = (q + (okOf d i_k).col d.BT + (o_t * (IntV.ofNat (d.H * d.K) : I64)).row d.BK))
+    (hmk : mk = ((((okOf d i_k).ltS (IntV.ofNat d.K : I32)).col d.BT).and
+            ((o_t.ltS T).row d.BK)))
     {cont : Tensor [d.BK, d.BT] BF16 → Prog α}
     (hcont : ∀ v, KvalQ d init r bh t v → Safe E (R d r bh) Wk Q init (cont v)) :
     Safe E (R d r bh) Wk Q init
       (tl.convert .f32 .bf16 (tl.full [d.BK, d.BT] zf32) >>= fun z =>
-        tl.load (q + (okOf d i_k).col d.BT + (o_t * (IntV.ofNat (d.H * d.K) : I64)).row d.BK)
-          (some ((((okOf d i_k).ltS (IntV.ofNat d.K : I32)).col d.BT).and
-            ((o_t.ltS T).row d.BK))) (some z) >>= cont) := by
+        tl.load p (some mk) (some z) >>= cont) := by
+  subst hpd hmk
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   have hV : ValsOk d init := hpre.2.2.2.2.2.2
   refine safe_conv_zero fun z hz => ?_

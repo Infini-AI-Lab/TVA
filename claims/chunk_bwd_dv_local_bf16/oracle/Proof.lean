@@ -14,9 +14,12 @@ independent and `correct_of_safe` composes them:
 1. `Geo`, `GeoBound`, `GeoCover`, `GeoDisj`, `Basic`, `Post`: the program's geometry (`nOf`,
    `chkOf`, `pos`, `en`), its footprints `R` and `W` and post-condition `Q`; the launch is valid,
    distinct programs write disjoint elements, every token is some program's lane (`main_post`).
-2. `Prologue`, `Tail`, `Setup`, `SafeTail`: one program is safe. The prologue's scalars
-   (`safe_prologue`), the head's base pointers and the token offsets (`Setup`), then the four
-   pieces of the tail.
+2. `Prologue`, `Tail`, `Setup`, `SafeTail`, `SafeProg`: one program is safe. `SafeProg` walks the
+   generated body of each of the six signatures (`gen_<sig>`), statement by statement: the
+   prologue's scalars (rules of `Prologue`), the head's base pointers and the token offsets
+   (`Setup`, `SafeTail`), then the gate block, the `K` loop, the epilogue and the `V` loop. The
+   loops' bodies are the generated `gen_<sig>_L128` and `_L142` (`kBody`, `vBody` of `Tail` name
+   them). `SafeProg.lean` is written by a script from the shared walk.
 3. `Spec`, `Vals`, `ValsLane`: what each piece leaves (`GOk`, `KFinal`, `AOk`), the exact sums
    (`kqP`, `kqMagP`) and the covered values (`ValsOk`) read at the program's lanes.
 4. `KLoop`, `KStep`, `KDot`, `KTrip`, `LoadLanes`: the gate block and the `K` loop. One trip loads

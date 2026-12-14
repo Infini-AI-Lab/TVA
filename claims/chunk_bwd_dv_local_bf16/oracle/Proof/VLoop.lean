@@ -12,7 +12,7 @@ import Proof.KLoop
 # The `V` loop
 
 Lines 142–149: for each block of `BV` columns, load `do`, multiply by the rounded matrix `A` with
-`tl.dot`, round to `bfloat16` and store into `dv`. `safe_vLoop` shows the loop is safe, writes
+`tl.dot`, round to `bfloat16` and store into `dv`. `safe_vloop` shows the loop is safe, writes
 only the program's elements of `dv`, and leaves `Q`.
 -/
 
@@ -26,14 +26,20 @@ theorem vtrips_lt {d : Inst} (hd : d.ok) : (d.V + d.BV - 1) / d.BV < 2 ^ 31 := b
   have : (d.V + d.BV - 1) / d.BV ≤ d.V + d.BV - 1 := Nat.div_le_self _ _
   omega
 
-/-- **The `V` loop is safe and leaves `Q`.** -/
-theorem safe_vLoop {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+/-- **The `V` loop** (line 142, the generated `gen_<sig>_L142` as the loop body) is safe and leaves
+`Q`. The loop's bounds, the unit state and the body are the generated ones (`hlo` .. `hbody`: by
+`rfl`). -/
+theorem safe_vloop {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
     (hpre : Pre d init) {r bh : Nat} (hr : r < nChunks d) (hbh : bh < nRows d)
     {q k do_ dv : Ptr .bf16} {gb : Ptr .f32} {o_t : Tensor [d.BT] I64} {T : I64}
     (S : Setup d r bh q k do_ dv gb o_t T) {A : Tensor [d.BT, d.BT] BF16}
-    (hA : AOk d init r bh A) :
+    (hA : AOk d init r bh A)
+    {lo hi step : I32} {u : Unit}
+    (hlo : lo = IntV.ofInt 0) (hhi : hi = IntV.ofNat ((d.V + (d.BV - 1)) / d.BV))
+    (hst : step = IntV.ofInt 1) :
     Safe ((launch d).env P) (R d r bh) (W d r bh) (fun _ m => Q d init r bh m) init
-      (vLoop d do_ dv o_t (o_t.ltS T) A) := by
+      (tl.forRange lo hi step u (vBody d do_ dv o_t (o_t.ltS T) A)) := by
+  subst hlo hhi hst
   have hK31 := vtrips_lt hd
   have hlo : (IntV.ofInt 0 : I32).toInt = 0 := by decide
   have hstp : (IntV.ofInt 1 : I32).toInt = 1 := by decide
@@ -56,7 +62,6 @@ theorem safe_vLoop {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
     generalize (d.V + d.BV - 1) / d.BV = N
     omega
   have hBV0 : 0 < d.BV := by have := hd.bv_ge; omega
-  unfold vLoop
   rw [show d.V + (d.BV - 1) = d.V + d.BV - 1 by omega]
   refine safe_last ?_
   refine Safe.mono (safe_forRange (E := (launch d).env P) (R := R d r bh)

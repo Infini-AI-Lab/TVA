@@ -11,94 +11,94 @@ import Proof.KStep
 /-!
 # The gate block and the `K` loop
 
-Lines 119–136. `safe_gLoadK`: the gate block holds `g` at the enabled lanes. `safe_kLoopK`: the
-`K` loop's accumulator is within the bound of `KFinal`.
+Lines 119–136. `safe_gload`: the gate block holds `g` at the enabled lanes. `safe_kloop`: the
+`K` loop's accumulator is within the bound of `KFinal`. Both are rules about the generated
+statements (`Proof.SafeProg` applies them to each signature's body).
 -/
 
 namespace Claims.ChunkBwdDvLocal
 
 open TVA
 
-/-- **The gate block** is safe and gives `GOk`. -/
-theorem safe_gLoadK {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r bh : Nat}
+/-- **The gate block** (line 122, the `tl.load` of `g`) is safe and gives `GOk`. The pointer block
+`p_g`, the mask `m_t` and the `other` value are the generated ones (`hp`, `hm`, `hz`: by `rfl`). -/
+theorem safe_gload {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r bh : Nat}
     (hr : r < nChunks d) (hbh : bh < nRows d)
     {q k do_ dv : Ptr .bf16} {gb : Ptr .f32} {o_t : Tensor [d.BT] I64} {T : I64}
     (S : Setup d r bh q k do_ dv gb o_t T)
     {E : Env} {α : Type} {Wk : Set Int} {Q : α → Mem → Prop}
+    {p_g : Tensor [d.BT] (Ptr .f32)} {m_t : Tensor [d.BT] Bool} {z : Tensor [d.BT] F32}
+    (hp : p_g = gb + o_t * (IntV.ofNat d.HV : I64)) (hm : m_t = o_t.ltS T) (hz : z = bc zf32)
+    (hG : d.useG = true)
     {cont : Tensor [d.BT] F32 → Prog α}
     (hcont : ∀ b_g, GOk d init r bh b_g → Safe E (R d r bh) Wk Q init (cont b_g)) :
-    Safe E (R d r bh) Wk Q init (gLoadK d gb o_t (o_t.ltS T) cont) := by
+    Safe E (R d r bh) Wk Q init (tl.load p_g (some m_t) (some z) >>= cont) := by
+  subst hp hm hz
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   have hV : ValsOk d init := hpre.2.2.2.2.2.2
-  unfold gLoadK
-  by_cases hG : d.useG = true
-  · simp only [hG, ite_true]
-    have hgv : d.g.Valid init := hpre.2.2.2.2.1 hG
-    have hlt := g_tile_lt hd hT hr hbh
-    have hlen : d.B * d.T * d.HV ≤ d.g.len := hd.g_len hG
-    have hglen := buf_len_le hgv
-    simp only [DType.bytes] at hglen
-    have hHV : d.HV < 2 ^ 31 := by
-      have := hd.hvv_lt
-      have h' : d.HV ≤ d.HV * d.V := Nat.le_mul_of_pos_right _ hd.V_pos
-      omega
-    -- the elements of the lanes
-    let ge : Idx [d.BT] → Nat := fun i => gOff d r bh + (chkOf d r bh * d.BT + i.1.val) * d.HV
-    let ee : Idx [d.BT] → Bool := fun i => en d r bh i.1.val
-    have hin : ∀ i, ee i = true → ge i < d.g.len := by
-      intro i hi
-      have hi' : chkOf d r bh * d.BT + i.1.val ≤ lenOf d r bh - 1 := by
-        have := (en_iff r bh i.1.val).mp hi; omega
-      have : (chkOf d r bh * d.BT + i.1.val) * d.HV ≤ (lenOf d r bh - 1) * d.HV :=
+  have hgv : d.g.Valid init := hpre.2.2.2.2.1 hG
+  have hlt := g_tile_lt hd hT hr hbh
+  have hlen : d.B * d.T * d.HV ≤ d.g.len := hd.g_len hG
+  have hglen := buf_len_le hgv
+  simp only [DType.bytes] at hglen
+  have hHV : d.HV < 2 ^ 31 := by
+    have := hd.hvv_lt
+    have h' : d.HV ≤ d.HV * d.V := Nat.le_mul_of_pos_right _ hd.V_pos
+    omega
+  -- the elements of the lanes
+  let ge : Idx [d.BT] → Nat := fun i => gOff d r bh + (chkOf d r bh * d.BT + i.1.val) * d.HV
+  let ee : Idx [d.BT] → Bool := fun i => en d r bh i.1.val
+  have hin : ∀ i, ee i = true → ge i < d.g.len := by
+    intro i hi
+    have hi' : chkOf d r bh * d.BT + i.1.val ≤ lenOf d r bh - 1 := by
+      have := (en_iff r bh i.1.val).mp hi; omega
+    have : (chkOf d r bh * d.BT + i.1.val) * d.HV ≤ (lenOf d r bh - 1) * d.HV :=
+      Nat.mul_le_mul_right _ hi'
+    show gOff d r bh + (chkOf d r bh * d.BT + i.1.val) * d.HV < d.g.len
+    omega
+  have hge : ∀ l : Fin d.BT, ge (l, ()) =
+      gIdx d (pos d r bh l) (hvOf d bh) := by
+    intro l
+    show gOff d r bh + (chkOf d r bh * d.BT + l.val) * d.HV = _
+    unfold gOff gIdx pos baseOf
+    ring
+  have hsub : d.g.elems (Buf.img ge ee) ⊆ d.g.bytes :=
+    Buf.elems_sub_bytes d.g (fun j ⟨i, hi, hj⟩ => hj ▸ hin i hi)
+  refine safe_load_buf d.g (g := ge) (en := ee) ?_ hin hgv ?_ ?_
+  · refine Buf.addrs_of_get d.g (fun i => ?_) (fun i hi => ?_)
+    · exact mt_get S i.1
+    · set l : Fin d.BT := i.1 with hl
+      have hi' : chkOf d r bh * d.BT + l.val ≤ lenOf d r bh - 1 := by
+        have := (en_iff r bh l.val).mp hi; omega
+      have hmul : (chkOf d r bh * d.BT + l.val) * d.HV ≤ (lenOf d r bh - 1) * d.HV :=
         Nat.mul_le_mul_right _ hi'
-      show gOff d r bh + (chkOf d r bh * d.BT + i.1.val) * d.HV < d.g.len
-      omega
-    have hge : ∀ l : Fin d.BT, ge (l, ()) =
-        gIdx d (pos d r bh l) (hvOf d bh) := by
-      intro l
-      show gOff d r bh + (chkOf d r bh * d.BT + l.val) * d.HV = _
-      unfold gOff gIdx pos baseOf
-      ring
-    have hsub : d.g.elems (Buf.img ge ee) ⊆ d.g.bytes :=
-      Buf.elems_sub_bytes d.g (fun j ⟨i, hi, hj⟩ => hj ▸ hin i hi)
-    refine safe_load_buf d.g (g := ge) (en := ee) ?_ hin hgv ?_ ?_
-    · refine Buf.addrs_of_get d.g (fun i => ?_) (fun i hi => ?_)
-      · exact mt_get S i.1
-      · set l : Fin d.BT := i.1 with hl
-        have hi' : chkOf d r bh * d.BT + l.val ≤ lenOf d r bh - 1 := by
-          have := (en_iff r bh l.val).mp hi; omega
-        have hmul : (chkOf d r bh * d.BT + l.val) * d.HV ≤ (lenOf d r bh - 1) * d.HV :=
-          Nat.mul_le_mul_right _ hi'
-        have hlt' : (chkOf d r bh * d.BT + l.val) * d.HV < 2 ^ 63 := by omega
-        have e1 : (o_t.get1 l * (IntV.ofNat d.HV : I64)).toInt =
-            (((chkOf d r bh * d.BT + l.val) * d.HV : Nat) : Int) :=
-          IntV.I64.mul_nat (S.ot l) (IntV.I64.toInt_ofNat (by omega)) hlt'
-        have e2 : ((o_t * (IntV.ofNat d.HV : I64)).get i) = o_t.get1 l * (IntV.ofNat d.HV : I64) := rfl
-        rw [Tensor.get_ptrAdd, e2, e1, S.g_eq, Buf.ptr_offset]
-        congr 1
-    · intro z hz
-      have := hsub hz
-      unfold R
-      simp only [hG, ite_true, Set.mem_union]
-      tauto
-    · intro v hx hxo
-      refine hcont v fun _ l hl => ?_
-      have hread := hx (l, ()) hl
-      rw [hge l] at hread
-      obtain ⟨-, -, hgfin⟩ := vals_tok hd hT hV hr hbh hl
-      obtain ⟨xv, hxv, hxfin⟩ := hgfin hG (hvOf d bh) (hvOf_lt hd bh)
-      unfold rdF at hxv
-      have hvx : v.get (l, ()) = xv := by
-        have := hread.symm.trans hxv
-        exact Option.some.inj this
-      refine ⟨by rw [show v.get1 l = v.get (l, ()) from rfl, hvx]; exact hxfin, ?_⟩
-      unfold valF rdF
-      rw [hxv]
-      show (v.get (l, ())).toRat = xv.toRat
-      rw [hvx]
-  · have hG' : d.useG = false := by simpa using hG
-    simp only [hG', Bool.false_eq_true, ite_false, Prog.pure_eq]
-    exact hcont _ fun h => absurd h hG
+      have hlt' : (chkOf d r bh * d.BT + l.val) * d.HV < 2 ^ 63 := by omega
+      have e1 : (o_t.get1 l * (IntV.ofNat d.HV : I64)).toInt =
+          (((chkOf d r bh * d.BT + l.val) * d.HV : Nat) : Int) :=
+        IntV.I64.mul_nat (S.ot l) (IntV.I64.toInt_ofNat (by omega)) hlt'
+      have e2 : ((o_t * (IntV.ofNat d.HV : I64)).get i) = o_t.get1 l * (IntV.ofNat d.HV : I64) := rfl
+      rw [Tensor.get_ptrAdd, e2, e1, S.g_eq, Buf.ptr_offset]
+      congr 1
+  · intro z hz
+    have := hsub hz
+    unfold R
+    simp only [hG, ite_true, Set.mem_union]
+    tauto
+  · intro v hx hxo
+    refine hcont v fun _ l hl => ?_
+    have hread := hx (l, ()) hl
+    rw [hge l] at hread
+    obtain ⟨-, -, hgfin⟩ := vals_tok hd hT hV hr hbh hl
+    obtain ⟨xv, hxv, hxfin⟩ := hgfin hG (hvOf d bh) (hvOf_lt hd bh)
+    unfold rdF at hxv
+    have hvx : v.get (l, ()) = xv := by
+      have := hread.symm.trans hxv
+      exact Option.some.inj this
+    refine ⟨by rw [show v.get1 l = v.get (l, ()) from rfl, hvx]; exact hxfin, ?_⟩
+    unfold valF rdF
+    rw [hxv]
+    show (v.get (l, ())).toRat = xv.toRat
+    rw [hvx]
 
 /-- A loop whose body writes nothing (`safe_forRange` with empty trip footprints). -/
 theorem safe_forRange_ro {σ α : Type} {sg : Bool} {w : Nat} {lo hi step : IntV sg w} {init' : σ}
@@ -121,16 +121,23 @@ theorem trips_le {d : Inst} (hd : d.ok) : (d.K + d.BK - 1) / d.BK ≤ 16 := by
   rw [Nat.div_le_iff_le_mul_add_pred (by omega)]
   omega
 
-/-- **The `K` loop** is safe and gives `KFinal`. -/
-theorem safe_kLoopK {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+/-- **The `K` loop** (line 127, the generated `gen_<sig>_L128` as the loop body) is safe and gives
+`KFinal`. The loop's bounds, the zero accumulator and the body are the generated ones (`hlo` ..
+`hbody`: by `rfl`). -/
+theorem safe_kloop {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
     (hpre : Pre d init) {r bh : Nat} (hr : r < nChunks d) (hbh : bh < nRows d)
     {q k do_ dv : Ptr .bf16} {gb : Ptr .f32} {o_t : Tensor [d.BT] I64} {T : I64}
     (S : Setup d r bh q k do_ dv gb o_t T)
     {α : Type} {Wk : Set Int} {Q : α → Mem → Prop}
+    {lo hi step : I32} {z0 : Tensor [d.BT, d.BT] F32}
+    (hlo : lo = IntV.ofInt 0) (hhi : hi = IntV.ofNat ((d.K + (d.BK - 1)) / d.BK))
+    (hst : step = IntV.ofInt 1) (hz0 : z0 = tl.zeros [d.BT, d.BT] .f32)
     {cont : Tensor [d.BT, d.BT] F32 → Prog α}
     (hcont : ∀ b_A, KFinal d init r bh b_A →
       Safe ((launch d).env P) (R d r bh) Wk Q init (cont b_A)) :
-    Safe ((launch d).env P) (R d r bh) Wk Q init (kLoopK d q k o_t (o_t.ltS T) cont) := by
+    Safe ((launch d).env P) (R d r bh) Wk Q init
+      (tl.forRange lo hi step z0 (kBody d q k o_t (o_t.ltS T)) >>= cont) := by
+  subst hlo hhi hst hz0
   have hTrips := trips_le hd
   have hK31 : (d.K + d.BK - 1) / d.BK < 2 ^ 31 := by omega
   have hlo : (IntV.ofInt 0 : I32).toInt = 0 := by decide
@@ -154,7 +161,6 @@ theorem safe_kLoopK {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
     generalize (d.K + d.BK - 1) / d.BK = N
     omega
   have hBK1 : 0 < d.BK := by have := hd.bk_ge; omega
-  unfold kLoopK
   rw [show d.K + (d.BK - 1) = d.K + d.BK - 1 by omega]
   refine safe_forRange_ro hrange (fun t st m => m = init ∧ KInv d init r bh t st) ⟨rfl, ?_⟩ ?_ ?_
   · -- the zero accumulator
@@ -178,8 +184,8 @@ theorem safe_kLoopK {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
       rw [IntV.toInt_ofInt (by norm_num) (by constructor <;> omega)]
       ring
     unfold kBody
-    refine safe_kload_k hd hpre hr hbh S htK hik fun bk hbk => ?_
-    refine safe_kload_q hd hpre hr hbh S htK hik fun bq hbq => ?_
+    refine safe_kload_k hd hpre hr hbh S htK hik rfl rfl fun bk hbk => ?_
+    refine safe_kload_q hd hpre hr hbh S htK hik rfl rfl fun bq hbq => ?_
     refine safe_dot (hP.dotTotal cfgBF16 bk bq _) fun X hX => ?_
     refine safe_last ?_
     refine safe_mul_add fun r' hr' => ?_

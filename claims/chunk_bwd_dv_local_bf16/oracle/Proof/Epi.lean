@@ -13,8 +13,9 @@ import Proof.Prologue
 # The epilogue of the matrix `A`
 
 Lines 137–140: the gate `exp2(g[j] - g[p])` (with a gate), the causal mask, the rounding to
-`bfloat16`. `safe_epiK` turns the `K` loop's accumulator (`KFinal`) and the gate block (`GOk`)
-into the rounded matrix (`AOk`).
+`bfloat16`. The entry lemmas (`epi_entry_gate`, `epi_entry_nogate`) turn the `K` loop's accumulator
+(`KFinal`) and the gate block (`GOk`) into one rounded entry; `AOk_of_where` assembles the matrix
+(`AOk`) from them. `Proof.SafeProg` walks the generated statements.
 -/
 
 namespace Claims.ChunkBwdDvLocal
@@ -221,68 +222,34 @@ theorem epi_cvt_zero {x : BF16} (h : FloatV.NaNEq (FloatV.cvtWith .rn (FloatV.of
   rw [FloatV.cvtWith_ofPat_zero Format.binary32_regular] at h
   exact h.eq (FloatV.isNaN_ofPat_zero Format.bfloat16_regular)
 
-/-- **The epilogue is safe and gives `AOk`.** -/
-theorem safe_epiK {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {r bh : Nat} (hr : r < nChunks d) (hbh : bh < nRows d)
-    {o_t : Tensor [d.BT] I64} {m_t : Tensor [d.BT] Bool}
-    (hot : ∀ l : Fin d.BT, (o_t.get1 l).toInt = ((chkOf d r bh * d.BT + l : Nat) : Int))
-    (hmt : ∀ l : Fin d.BT, m_t.get1 l = en d r bh l)
-    {b_g : Tensor [d.BT] F32} {b_A : Tensor [d.BT, d.BT] F32}
-    (hG : GOk d init r bh b_g) (hK : KFinal d init r bh b_A)
-    {α : Type} {R W : Set Int} {Q : α → Mem → Prop} {m : Mem}
-    {cont : Tensor [d.BT, d.BT] BF16 → Prog α}
-    (hcont : ∀ A, AOk d init r bh A → Safe ((launch d).env P) R W Q m (cont A)) :
-    Safe ((launch d).env P) R W Q m (epiK d o_t m_t b_g b_A cont) := by
-  have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
-  have hV : ValsOk d init := hpre.2.2.2.2.2.2
-  have hcvt : ∀ x : F32, (FloatV.cvtWith .rn x : BF16) = FloatV.cvt x := fun _ => rfl
-  unfold epiK
-  by_cases hGu : d.useG = true
-  · simp only [hGu, ite_true]
-    refine safe_sub fun s hs => ?_
-    refine safe_conv_f32_self ?_
-    refine safe_math (fn := MathFn.exp2) (fun i => hP.mathTotal _ _ _) fun w hw => ?_
-    refine safe_mul fun m' hm' => ?_
-    refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun A hA => ?_
-    refine hcont A fun a b => ⟨?_, ?_⟩
-    · rintro ⟨hae, hbe, hab⟩
-      obtain ⟨hAf, hAh⟩ := hK a b hae hbe hab
-      obtain ⟨hgy, hgyv⟩ := hG hGu a hae
-      obtain ⟨hgx, hgxv⟩ := hG hGu b hbe
-      have hmask := (epi_mask hot hmt a b).mpr ⟨hae, hbe, hab⟩
-      have hA' : FloatV.NaNEq (FloatV.cvtWith .rn ((tl.where _ m' (bc zf32)).get2 a b)) (A.get2 a b) :=
-        hA (a, b, ())
-      simp only [where_get2, hmask, ↓reduceIte, hcvt] at hA'
-      exact epi_entry_gate hP hd hV hT hr hbh hbe hab hGu hAf hAh hgx hgxv hgy hgyv (hs (a, b, ()))
-        (hw (a, b, ())) (hm' (a, b, ())) hA'
-    · intro hn
-      have hmask : (((o_t.col d.BT).le (o_t.row d.BT)).and
-          ((m_t.col d.BT).and (m_t.row d.BT))).get2 a b = false := by
-        by_contra hcon
-        exact hn ((epi_mask hot hmt a b).mp (by simpa using hcon))
-      have hA' : FloatV.NaNEq (FloatV.cvtWith .rn ((tl.where _ m' (bc zf32)).get2 a b)) (A.get2 a b) :=
-        hA (a, b, ())
-      simp only [where_get2, hmask, Bool.false_eq_true, ↓reduceIte] at hA'
-      exact epi_cvt_zero (by rw [← zf32_eq]; exact hA')
-  · have hGu' : d.useG = false := by simpa using hGu
-    simp only [hGu', Bool.false_eq_true, ite_false, Prog.pure_eq]
-    refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun A hA => ?_
-    refine hcont A fun a b => ⟨?_, ?_⟩
-    · rintro ⟨hae, hbe, hab⟩
-      obtain ⟨hAf, hAh⟩ := hK a b hae hbe hab
-      have hmask := (epi_mask hot hmt a b).mpr ⟨hae, hbe, hab⟩
-      have hA' : FloatV.NaNEq (FloatV.cvtWith .rn ((tl.where _ b_A (bc zf32)).get2 a b)) (A.get2 a b) :=
-        hA (a, b, ())
-      simp only [where_get2, hmask, ↓reduceIte, hcvt] at hA'
-      exact epi_entry_nogate hd hV hT hr hbh hbe hab hGu' hAf hAh hA'
-    · intro hn
-      have hmask : (((o_t.col d.BT).le (o_t.row d.BT)).and
-          ((m_t.col d.BT).and (m_t.row d.BT))).get2 a b = false := by
-        by_contra hcon
-        exact hn ((epi_mask hot hmt a b).mp (by simpa using hcon))
-      have hA' : FloatV.NaNEq (FloatV.cvtWith .rn ((tl.where _ b_A (bc zf32)).get2 a b)) (A.get2 a b) :=
-        hA (a, b, ())
-      simp only [where_get2, hmask, Bool.false_eq_true, ↓reduceIte] at hA'
-      exact epi_cvt_zero (by rw [← zf32_eq]; exact hA')
+/-- **The rounded matrix is `AOk`.** `A` is the `bfloat16` rounding of `tl.where M x z`, the mask `M`
+is the causal one on the enabled lanes (`hM`), `z` is `+0` (`hz`), and `hent` says `A` holds at an
+enabled pair `a ≤ b` what the entry lemma gives for the value `x` there. -/
+theorem AOk_of_where {d : Inst} {init : Mem} {r bh : Nat} {M : Tensor [d.BT, d.BT] Bool}
+    {x z : Tensor [d.BT, d.BT] F32} {A : Tensor [d.BT, d.BT] BF16}
+    (hA : ∀ a b : Fin d.BT,
+      FloatV.NaNEq (FloatV.cvtWith .rn ((tl.where M x z).get2 a b) : BF16) (A.get2 a b))
+    (hM : ∀ a b : Fin d.BT, M.get2 a b = true ↔
+      (en d r bh a = true ∧ en d r bh b = true ∧ a ≤ b))
+    (hz : z = bc zf32)
+    (hent : ∀ a b : Fin d.BT, en d r bh a = true → en d r bh b = true → a ≤ b →
+      FloatV.NaNEq (FloatV.cvt (x.get2 a b) : BF16) (A.get2 a b) →
+      EntryOk d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (A.get2 a b)) :
+    AOk d init r bh A := by
+  subst hz
+  intro a b
+  refine ⟨?_, ?_⟩
+  · rintro ⟨hae, hbe, hab⟩
+    have hmask := (hM a b).mpr ⟨hae, hbe, hab⟩
+    have hA' := hA a b
+    simp only [where_get2, hmask, ↓reduceIte] at hA'
+    exact hent a b hae hbe hab hA'
+  · intro hn
+    have hmask : M.get2 a b = false := by
+      by_contra hcon
+      exact hn ((hM a b).mp (by simpa using hcon))
+    have hA' := hA a b
+    simp only [where_get2, hmask, Bool.false_eq_true, ↓reduceIte] at hA'
+    exact epi_cvt_zero (by rw [← zf32_eq]; exact hA')
 
 end Claims.ChunkBwdDvLocal
