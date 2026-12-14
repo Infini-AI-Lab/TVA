@@ -21,7 +21,6 @@ open TVA
 /-- `chunk_size² < 2^31` (`out.stride(1) = ngroups · C²` is an `int32`). -/
 theorem C_sq_lt {d : Inst} (hd : d.ok) : d.C * d.C < 2 ^ 31 := by
   have h := hd.oC_lt
-  unfold oC at h
   have := Nat.le_mul_of_pos_left (d.C * d.C) hd.G_pos
   omega
 
@@ -47,14 +46,14 @@ theorem hOf_lt_31 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : hOf d i < 2
 /-- The chunk of a program is below `2^31`. -/
 theorem cOf_lt_31 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : cOf d i < 2 ^ 31 := by
   have := cOf_mul_C_lt hd i
-  have := hd.T_lt
+  have := hd.T_int32
   have := Nat.le_mul_of_pos_right (cOf d i) (show 0 < d.C by have := hd.C_ge; omega)
   omega
 
 /-- The chunk's first token `pid_c · chunk_size` is below `2^31`. -/
 theorem cOf_mul_C_lt_31 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
     cOf d i * d.C < 2 ^ 31 :=
-  lt_trans (cOf_mul_C_lt hd i) hd.T_lt
+  lt_trans (cOf_mul_C_lt hd i) hd.T_int32
 
 /-! ## The scalar offsets -/
 
@@ -96,12 +95,12 @@ theorem ofs_lt {x y z u v : Nat} (hxy : x * y < 2 ^ 31) (hz : z < 2 ^ 31) (hu : 
 /-- `pid_c · chunk_size · stride_a_seqlen + pid_h · stride_a_head` (line 129). -/
 theorem toInt_aOfs1 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
     (aOfs1 d i).toInt = (cOf d i : ℤ) * d.C * d.aS + (hOf d i : ℤ) * d.aH :=
-  toInt_ofs3 (x := cOf d i) (ofs_lt (cOf_mul_C_lt_31 hd i) hd.aS_lt (hOf_lt_31 hd i) hd.aH_lt)
+  toInt_ofs3 (x := cOf d i) (ofs_lt (cOf_mul_C_lt_31 hd i) hd.aS_int32 (hOf_lt_31 hd i) hd.aH_int32)
 
 /-- `pid_c · chunk_size · stride_b_seqlen + pid_h · stride_b_head` (line 134). -/
 theorem toInt_bOfs1 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
     (bOfs1 d i).toInt = (cOf d i : ℤ) * d.C * d.bS + (hOf d i : ℤ) * d.bH :=
-  toInt_ofs3 (x := cOf d i) (ofs_lt (cOf_mul_C_lt_31 hd i) hd.bS_lt (hOf_lt_31 hd i) hd.bH_lt)
+  toInt_ofs3 (x := cOf d i) (ofs_lt (cOf_mul_C_lt_31 hd i) hd.bS_int32 (hOf_lt_31 hd i) hd.bH_int32)
 
 /-- `pid_c · chunk_size · stride_seq_idx_seqlen` (line 138; the stride is `1`). -/
 theorem toInt_sOfs1 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
@@ -115,7 +114,7 @@ theorem toInt_sOfs1 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
 /-- `pid_c · stride_out_chunk + pid_h · stride_out_head` (line 184). -/
 theorem toInt_outOfs1 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
     (outOfs1 d i).toInt = (cOf d i : ℤ) * oC d + (hOf d i : ℤ) * oH d := by
-  have h1 := Nat.mul_lt_mul'' (cOf_lt_31 hd i) hd.oC_lt
+  have h1 := Nat.mul_lt_mul'' (cOf_lt_31 hd i) (oC_lt_31 hd)
   have hoH : oH d < 2 ^ 31 := C_sq_lt hd
   have h2 := Nat.mul_lt_mul'' (hOf_lt_31 hd i) hoH
   unfold outOfs1
@@ -217,9 +216,9 @@ theorem aOfs2_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (mll : Fin 
       (((mOf d i * BM + mll.val) * d.aS + kk.val * d.aK : ℕ) : ℤ) := by
   have h1 := Nat.mul_le_mul_right d.aS (show mOf d i * BM + mll.val ≤ d.C - 1 by omega)
   have h2 := Nat.mul_le_mul_right d.aK (show kk.val ≤ BK - 1 by have := kk.isLt; omega)
-  have h3 := hd.a_fit
-  exact IntV.add_nat (IntV.I32.mul_nat (offsM_toInt hd i mll) (IntV.I32.toInt_ofNat hd.aS_lt)
-    (by omega)) (IntV.I32.mul_nat (offsK_toInt kk) (IntV.I32.toInt_ofNat hd.aK_lt) (by omega))
+  have h3 := (a_fit_nat hd)
+  exact IntV.add_nat (IntV.I32.mul_nat (offsM_toInt hd i mll) (IntV.I32.toInt_ofNat hd.aS_int32)
+    (by omega)) (IntV.I32.mul_nat (offsK_toInt kk) (IntV.I32.toInt_ofNat hd.aK_int32) (by omega))
     (by omega)
 
 /-- Lane `(kk, nn)` of the `int32` offset of `b_ptrs` (line 144), on a column below `chunk_size`. -/
@@ -229,9 +228,9 @@ theorem bOfs2_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (kk : Fin B
       (((kk.val * d.bK) + (nOf d i * BN + nn.val) * d.bS : ℕ) : ℤ) := by
   have h1 := Nat.mul_le_mul_right d.bS (show nOf d i * BN + nn.val ≤ d.C - 1 by omega)
   have h2 := Nat.mul_le_mul_right d.bK (show kk.val ≤ BK - 1 by have := kk.isLt; omega)
-  have h3 := hd.b_fit
-  exact IntV.add_nat (IntV.I32.mul_nat (offsK_toInt kk) (IntV.I32.toInt_ofNat hd.bK_lt)
-    (by omega)) (IntV.I32.mul_nat (offsN_toInt hd i nn) (IntV.I32.toInt_ofNat hd.bS_lt)
+  have h3 := (b_fit_nat hd)
+  exact IntV.add_nat (IntV.I32.mul_nat (offsK_toInt kk) (IntV.I32.toInt_ofNat hd.bK_int32)
+    (by omega)) (IntV.I32.mul_nat (offsN_toInt hd i nn) (IntV.I32.toInt_ofNat hd.bS_int32)
     (by omega)) (by omega)
 
 /-- Lane `(mll, nn)` of the `int32` offset of `out_ptrs` (line 185), on a tile element inside the
@@ -274,8 +273,8 @@ theorem bPtrs_get {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (kk : Fin BK)
 
 /-- Lane `mll` of the `seq_idx` pointers of the rows (line 171) points to `seq_idx[row]`. -/
 theorem seqPtrsM_get {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (mll : Fin BM) :
-    (seqPtrsM d i).get (mll, ()) = d.seqIdx.ptr (rowA d i mll.val : ℤ) :=
-  ptr_lane d.seqIdx _ _ (by
+    (seqPtrsM d i).get (mll, ()) = d.seq_idx.ptr (rowA d i mll.val : ℤ) :=
+  ptr_lane d.seq_idx _ _ (by
     have := IntV.I32.mul_nat (offsM_toInt hd i mll) (IntV.I32.toInt_ofNat (by norm_num : 1 < 2 ^ 31))
       (by have := mOf_offs_lt hd i mll; omega)
     rw [toInt_sOfs1 hd i, show ((offsM d i * (IntV.ofNat 1 : I32)).get (mll, ())).toInt = _ from
@@ -284,8 +283,8 @@ theorem seqPtrsM_get {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (mll : Fin
 
 /-- Lane `nn` of the `seq_idx` pointers of the columns (line 176) points to `seq_idx[column]`. -/
 theorem seqPtrsN_get {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (nn : Fin BN) :
-    (seqPtrsN d i).get (nn, ()) = d.seqIdx.ptr (colB d i nn.val : ℤ) :=
-  ptr_lane d.seqIdx _ _ (by
+    (seqPtrsN d i).get (nn, ()) = d.seq_idx.ptr (colB d i nn.val : ℤ) :=
+  ptr_lane d.seq_idx _ _ (by
     have := IntV.I32.mul_nat (offsN_toInt hd i nn) (IntV.I32.toInt_ofNat (by norm_num : 1 < 2 ^ 31))
       (by have := nOf_offs_lt hd i nn; omega)
     rw [toInt_sOfs1 hd i, show ((offsN d i * (IntV.ofNat 1 : I32)).get (nn, ())).toInt = _ from

@@ -1,6 +1,6 @@
 import Proof.Defs
 import TVA.Proof
-import Proof.Base
+import Proof.Facts
 
 /-!
 # Numeric facts for the `ssd_bmm_chunk_bf16` proof

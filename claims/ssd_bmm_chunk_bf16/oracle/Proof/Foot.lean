@@ -48,7 +48,7 @@ theorem oIdx_lt_oB {d : Inst} {c g m n : Nat}
     omega
   rw [oIdx_eq]
   have heq : oB d = d.C * (d.C * (nch d * d.G)) := by
-    unfold oB
+    unfold oB oC
     ring
   rw [heq]
   exact step3
@@ -166,25 +166,21 @@ theorem tile_disjoint {d : Inst} (hd : d.ok) {i j : Fin (launch d).size} (hij : 
     omega
   exact hij (quad_inj hc hgg hmOf hnOf)
 
-/-- A program's writes are within `out`. -/
+/-- A program's writes are elements of the tensor `out`. -/
 theorem W_sub_out {d : Inst} (hd : d.ok) (init : Mem) (i : Fin (launch d).size) :
-    W d init i ⊆ d.out.bytes := by
-  intro x hx
-  exact Buf.elems_sub_bytes d.out
-    (fun j hj => lt_of_lt_of_le (tileElems_lt_oB (cOf_lt i) (hOf_lt hd i) j hj) hd.out_len)
-    hx
+    W d init i ⊆ d.out.elems (outElems d) :=
+  d.out.elems_mono (tileElems_sub_outElems (cOf_lt i) (hOf_lt hd i))
 
 /-! ## The footprints -/
 
 /-- No program writes what another program reads or writes. -/
 theorem w_disjoint {d : Inst} (hd : d.ok) {init : Mem} {i j : Fin (launch d).size} (hij : i ≠ j) :
     Disjoint (W d init i) (R d init j ∪ W d init j) := by
-  have hWi : W d init i ⊆ d.out.bytes := W_sub_out hd init i
-  have hR : Disjoint d.out.bytes (R d init j) := by
-    have h1 : Disjoint d.out.bytes (d.a.bytes ∪ d.b.bytes) :=
-      Disjoint.union_right hd.out_a hd.out_b
-    have h2 : Disjoint d.out.bytes ((d.a.bytes ∪ d.b.bytes) ∪ d.seqIdx.bytes) :=
-      Disjoint.union_right h1 hd.out_s
+  have hWi := W_sub_out hd init i
+  have hR : Disjoint (d.out.elems (outElems d)) (R d init j) := by
+    have h1 : Disjoint (d.out.elems (outElems d)) (d.a.elems (aElems d) ∪ d.b.elems (bElems d)) :=
+      Disjoint.union_right hd.out_a_disj hd.out_b_disj
+    have h2 := Disjoint.union_right h1 hd.out_seq_idx_disj
     simpa [R] using h2
   have h3 : Disjoint (W d init i) (R d init j) := hR.mono_left hWi
   have h4 : Disjoint (W d init i) (W d init j) :=
@@ -194,16 +190,12 @@ theorem w_disjoint {d : Inst} (hd : d.ok) {init : Mem} {i j : Fin (launch d).siz
 /-- A program's reads are disjoint from its own writes. -/
 theorem rw_disjoint {d : Inst} (hd : d.ok) {init : Mem} {i : Fin (launch d).size} :
     Disjoint (R d init i) (W d init i) := by
-  have hWi : W d init i ⊆ d.out.bytes := W_sub_out hd init i
-  have h : Disjoint (R d init i) d.out.bytes := by
-    have h1 : Disjoint (d.a.bytes ∪ d.b.bytes) d.out.bytes :=
-      Disjoint.union_left hd.out_a.symm hd.out_b.symm
-    have h2 : Disjoint ((d.a.bytes ∪ d.b.bytes) ∪ d.seqIdx.bytes) d.out.bytes :=
-      Disjoint.union_left h1 hd.out_s.symm
+  have hWi := W_sub_out hd init i
+  have h : Disjoint (R d init i) (d.out.elems (outElems d)) := by
+    have h1 : Disjoint (d.a.elems (aElems d) ∪ d.b.elems (bElems d)) (d.out.elems (outElems d)) :=
+      Disjoint.union_left hd.out_a_disj.symm hd.out_b_disj.symm
+    have h2 := Disjoint.union_left h1 hd.out_seq_idx_disj.symm
     simpa [R] using h2
   exact h.mono_right hWi
 
 end Claims.SsdBmm
-
-
-

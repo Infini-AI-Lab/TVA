@@ -32,7 +32,6 @@ theorem body_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hi31
   have hC31 : d.C < 2 ^ 31 := by
     have h := hd.oC_lt
-    unfold oC at h
     have hG : 0 < d.G := hd.G_pos
     have hCge : 2 ≤ d.C := hd.C_ge
     have hcc : d.C ≤ d.C * d.C := Nat.le_mul_of_pos_right d.C (by omega)
@@ -40,12 +39,11 @@ theorem body_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     omega
   have hCBN : d.C + BN < 2 ^ 31 := by
     have h := hd.oC_lt
-    unfold oC at h
     have hle : d.C * d.C ≤ d.G * (d.C * d.C) := Nat.le_mul_of_pos_left _ hGpos
     have h2 : d.C * 2 ≤ d.C * d.C := Nat.mul_le_mul_left d.C hCge
     have hBN : BN = 128 := rfl
     omega
-  rw [body_eq d ((launch d).ctx i)]
+  rw [body_eq hd ((launch d).ctx i)]
   simp only [tl.program_id, launch_pid0, launch_pid1, launch_pid2]
   -- peel 1: convert .i32 .i64 (program_id c 2)
   refine safe_conv_i32_i64_scalar (n := (IntV.ofNat ((i : Nat) / gx d) : I32)) ?_
@@ -153,20 +151,18 @@ theorem body_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
           have h5 : (2 : ℤ) ^ (32 - 1) = (2 : ℤ) ^ 31 := by norm_num
           rw [h5]; exact h4
         · -- peel 8: offAB aB (the four `wide`s of `a_ptr`'s offset)
-          refine safe_offAB_zero d.aB d.C d.aS d.aH hC31 hd.aS_lt hd.aH_lt _ _ ?_
+          refine safe_offAB_zero d.aB d.C d.aS d.aH hC31 hd.aS_int32 hd.aH_int32 _ _ ?_
           -- peel 9: offAB bB (the four `wide`s of `b_ptr`'s offset)
-          refine safe_offAB_zero d.bB d.C d.bS d.bH hC31 hd.bS_lt hd.bH_lt _ _ ?_
+          refine safe_offAB_zero d.bB d.C d.bS d.bH hC31 hd.bS_int32 hd.bH_int32 _ _ ?_
           -- peel 10: wide d.C (`seq_idx_ptr`)
           refine safe_wide_nat (n := d.C) hC31 ?_
-          -- peel 11: wide 1
-          refine safe_wide_nat (n := 1) (by norm_num) ?_
           -- peel 12: wide (0 * T)
           simp only [IntV.ofNat_zero_mul]
           refine safe_wide_nat (n := 0) (by norm_num) ?_
           -- peel 13: wide d.C
           refine safe_wide_nat (n := d.C) hC31 ?_
           -- peel 14: wide d.T
-          refine safe_wide_nat (n := d.T) hd.T_lt ?_
+          refine safe_wide_nat (n := d.T) hd.T_int32 ?_
           -- peel 15: wide d.C
           refine safe_wide_nat (n := d.C) hC31 ?_
           -- peel 16: trip count idiv

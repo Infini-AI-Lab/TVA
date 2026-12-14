@@ -37,28 +37,17 @@ fewer launches, or says more or less about them. A false claim must stay false: 
 Survey (2026-12-14): 22 claims expressible as the language stands, 47 need extensions, 6 hard (pointer tables,
 host-computed metadata, a hidden-state existential, a spectral norm).
 
-## Status (2026-12-14, later)
+## Status (2026-12-14, evening)
 
-- Tool: batch 1 done; batch 2 running (plus: bool constexprs select signatures, no blanket `double` finiteness,
-  shapes with `if`/`let`, instance-proof fixes, evaluator cost). Gate waits for the tool to settle, then every
-  migrated claim is regenerated, its proof re-checked, gated, committed.
-- Converted (own checks OK; to regenerate + gate): vec_add_f32 (gated), attn_bwd_pre_f16, combine_draft_tokens_i32,
-  compute_position_i64, compute_position_i64_v2, ep_src2dst_i32, gdn_gating_bf16, gdn_gating_bf16_v2,
-  prepare_pos_seq_lens_i32, prepare_pos_seq_lens_i32_v2, softmax_f32, swiglu_fwd_bf16, token_bitmask_f32,
-  topk_log_softmax_f32.
-- Spec ready, proof port running (dedicated agents): chunk_cumsum_f32, chunk_global_cumsum_f32,
-  chunk_bwd_dv_local_bf16.
-- Spec drafted, proof not started (dedicated agent after the tool settles): ssd_bmm_chunk_bf16 (needs bool
-  constexpr signatures), prefill_attn_varlen_bf16, fused_moe_bf16, mean_pooling_fwd_bf16.
-- Not started: chunk_fwd_o_bf16, recompute_wu_bf16, rotary_varlen_bf16.
-- Running groups: 3 (matmul_f16, persistent_matmul_f16, streamk_matmul_f16, moe_sum_reduce_bf16), 6, 7, 8, 9, 12.
-- Waiting for batch 2: attn_bwd_f16, attn_fwd_f16, block_scaled_matmul_mxfp8, extend_attn_bf16, kv_cache_write_bf16,
-  kv_cache_write_bf16_v2, logprob_ranks_i64, matmul_e5m2, moe_router_bf16, seeded_dropout_f32, seeded_dropout_f32_v2,
-  tma_persistent_matmul_f16, route_histogram_i32, scaled_mm_int8.
-- Hard (design pending): chunk_delta_h_bf16, write_req_to_token_pool_i32, lora_shrink_bf16, slot_mappings_i64,
-  ssd_chunk_scan_bf16, ssd_chunk_state_bf16, ssd_state_passing_f32.
-- Meaning notes: spec/migration/<k>.json (one per converted claim). Narrowings so far: `double`
-  finiteness (being removed from the language), attn_bwd_pre `Z, H < 2^31` (degenerate only).
+- Tool: batches 1–3 committed (latest e2f1f50: family, host, specnorm, reserved-name hygiene, GPU-test ratio
+  masking). Batch 4 running: claim_satisfiable witness, const-set params (BSD), pointee chosen by a param (lora),
+  float-valued function existentials (chunk_delta_h).
+- Committed and gated: 57 of 75 claims (commits b18b152 … de50b2f).
+- Ports running: attn_bwd (rework: no old per-element defs), attn_fwd, extend_attn, recompute_wu, chunk_fwd_o,
+  block_scaled, layer_norm_fwd_f16 (+ _v2) fixes, ssd_bmm_chunk (gating), layer_norm_gated + rotary_varlen,
+  write_req + slot_mappings, ssd_state_passing + ssd_chunk_state.
+- Waiting for batch 4: ssd_chunk_scan_bf16 (BSD set), lora_shrink_bf16 (pointee by param), chunk_delta_h_bf16
+  (f32 function existential).
 
 ## Follow-ups (meaning to restore once the tool allows)
 

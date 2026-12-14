@@ -100,22 +100,22 @@ theorem IntV.ofInt_zero_mul {w : Nat} (x : IntV true w) :
 /-- `offAB` of `pid_b = 0`: the four sign extensions are peeled (in the order of the model), the
 batch term is `0`. -/
 theorem safe_offAB_zero {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}
-    (s C S H : Nat) (hC : C < 2 ^ 31) (hS : S < 2 ^ 31) (hH : H < 2 ^ 31) (pid_c pid_h : I64)
+    (s : ℤ) (C S H : Nat) (hC : C < 2 ^ 31) (hS : S < 2 ^ 31) (hH : H < 2 ^ 31) (pid_c pid_h : I64)
     {k : I64 → Prog α}
     (hk : Safe E R W Q m (k ((IntV.ofInt 0 : I64) + pid_c * IntV.ofInt (C : ℤ) * IntV.ofInt (S : ℤ)
       + pid_h * IntV.ofInt (H : ℤ)))) :
     Safe E R W Q m (offAB (IntV.ofNat 0 : I32) pid_c pid_h (intArg s) (IntV.ofNat C)
       (IntV.ofNat S) (IntV.ofNat H) >>= k) := by
   unfold intArg
-  by_cases h : s < 2 ^ 31
-  · simp only [h, ite_true, offAB, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
+  by_cases h : -(2 ^ 31 : ℤ) ≤ s ∧ s < 2 ^ 31
+  · simp only [h.1, h.2, and_self, ↓reduceIte, offAB, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
     refine safe_wide_nat (n := C) hC ?_
     refine safe_wide_nat (n := S) hS ?_
     rw [IntV.ofNat_zero_mul]
     refine safe_wide_nat (n := 0) (by norm_num) ?_
     refine safe_wide_nat (n := H) hH ?_
     simpa using hk
-  · simp only [h, ite_false, offAB, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
+  · simp only [h, ↓reduceIte, offAB, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
     refine safe_wide_nat (n := 0) (by norm_num) ?_
     refine safe_wide_nat (n := C) hC ?_
     refine safe_wide_nat (n := S) hS ?_
@@ -125,21 +125,21 @@ theorem safe_offAB_zero {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem �
 
 /-- `offOut` of `pid_b = 0`. -/
 theorem safe_offOut_zero {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}
-    (s C H : Nat) (hC : C < 2 ^ 31) (hH : H < 2 ^ 31) (pid_c pid_h : I64)
+    (s : ℤ) (C H : Nat) (hC : C < 2 ^ 31) (hH : H < 2 ^ 31) (pid_c pid_h : I64)
     {k : I64 → Prog α}
     (hk : Safe E R W Q m (k ((IntV.ofInt 0 : I64) + pid_c * IntV.ofInt (C : ℤ)
       + pid_h * IntV.ofInt (H : ℤ)))) :
     Safe E R W Q m (offOut (IntV.ofNat 0 : I32) pid_c pid_h (intArg s) (IntV.ofNat C)
       (IntV.ofNat H) >>= k) := by
   unfold intArg
-  by_cases h : s < 2 ^ 31
-  · simp only [h, ite_true, offOut, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
+  by_cases h : -(2 ^ 31 : ℤ) ≤ s ∧ s < 2 ^ 31
+  · simp only [h.1, h.2, and_self, ↓reduceIte, offOut, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
     refine safe_wide_nat (n := C) hC ?_
     rw [IntV.ofNat_zero_mul]
     refine safe_wide_nat (n := 0) (by norm_num) ?_
     refine safe_wide_nat (n := H) hH ?_
     simpa using hk
-  · simp only [h, ite_false, offOut, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
+  · simp only [h, ↓reduceIte, offOut, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
     refine safe_wide_nat (n := 0) (by norm_num) ?_
     refine safe_wide_nat (n := C) hC ?_
     refine safe_wide_nat (n := H) hH ?_
@@ -148,7 +148,7 @@ theorem safe_offOut_zero {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem �
 
 /-- `d.G < 2^31`, from `gz d < 2^16`. -/
 theorem G_lt_31 {d : Inst} (hd : d.ok) : d.G < 2 ^ 31 := by
-  have h := hd.gz_lt
+  have h : gz d < 2 ^ 16 := hd.grid_z
   unfold gz at h
   have h1 : 0 < nch d := nch_pos hd
   have h2 : d.G ≤ nch d * d.G := by
@@ -160,7 +160,7 @@ theorem G_lt_31 {d : Inst} (hd : d.ok) : d.G < 2 ^ 31 := by
 theorem prog_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : (i : Nat) < 2 ^ 31 := by
   have h1 : (i : Nat) < gx d * 1 * gz d := i.isLt
   have h2 : gx d * 1 * gz d = gx d * gz d := by rw [Nat.mul_one]
-  have h3 := hd.grid_lt
+  have h3 : gx d * 1 * gz d < 2 ^ 31 := hd.grid_size
   omega
 
 /-! ## Zero-pattern facts -/

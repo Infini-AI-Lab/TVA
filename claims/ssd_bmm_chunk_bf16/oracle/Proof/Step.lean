@@ -103,11 +103,11 @@ private theorem aStep_toInt {d : Inst} (hd : d.ok) :
   have hBKval : (IntV.ofNat BK : I32).toInt = (BK : ℤ) := by
     have h := IntV.I32.toInt_ofNat (n := BK) (by norm_num [BK])
     simpa using h
-  have haKval : (IntV.ofNat d.aK : I32).toInt = (d.aK : ℤ) := IntV.I32.toInt_ofNat hd.aK_lt
+  have haKval : (IntV.ofNat d.aK : I32).toInt = (d.aK : ℤ) := IntV.I32.toInt_ofNat hd.aK_int32
   have hfits : IntV.SFits 32 ((BK : ℤ) * (d.aK : ℤ)) := by
     rw [← Nat.cast_mul]
     refine IntV.sfits_of_nonneg (Int.natCast_nonneg _) ?_
-    have h2 : ((BK * d.aK : Nat) : ℤ) < (2 : ℤ) ^ 31 := by exact_mod_cast hd.aK_step
+    have h2 : ((BK * d.aK : Nat) : ℤ) < (2 : ℤ) ^ 31 := by exact_mod_cast (aK_step_BK hd)
     have h4 : (2 : ℤ) ^ (32 - 1) = (2 : ℤ) ^ 31 := by norm_num
     rw [h4]; exact h2
   rw [IntV.toInt_mul hBKval haKval hfits]
@@ -120,11 +120,11 @@ private theorem bStep_toInt {d : Inst} (hd : d.ok) :
   have hBKval : (IntV.ofNat BK : I32).toInt = (BK : ℤ) := by
     have h := IntV.I32.toInt_ofNat (n := BK) (by norm_num [BK])
     simpa using h
-  have hbKval : (IntV.ofNat d.bK : I32).toInt = (d.bK : ℤ) := IntV.I32.toInt_ofNat hd.bK_lt
+  have hbKval : (IntV.ofNat d.bK : I32).toInt = (d.bK : ℤ) := IntV.I32.toInt_ofNat hd.bK_int32
   have hfits : IntV.SFits 32 ((BK : ℤ) * (d.bK : ℤ)) := by
     rw [← Nat.cast_mul]
     refine IntV.sfits_of_nonneg (Int.natCast_nonneg _) ?_
-    have h2 : ((BK * d.bK : Nat) : ℤ) < (2 : ℤ) ^ 31 := by exact_mod_cast hd.bK_step
+    have h2 : ((BK * d.bK : Nat) : ℤ) < (2 : ℤ) ^ 31 := by exact_mod_cast (bK_step_BK hd)
     have h4 : (2 : ℤ) ^ (32 - 1) = (2 : ℤ) ^ 31 := by norm_num
     rw [h4]; exact h2
   rw [IntV.toInt_mul hBKval hbKval hfits]

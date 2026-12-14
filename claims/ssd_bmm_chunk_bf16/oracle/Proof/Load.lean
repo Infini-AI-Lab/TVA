@@ -129,32 +129,30 @@ theorem bLoad_addrs {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (t : Nat)
 /-- Every enabled lane of the `a` load is inside `a`'s storage. -/
 theorem aLoad_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (t : Nat) (idx : Idx [BM, BK])
     (h : enA d i t idx.1.val idx.2.1.val = true) : gA d i t idx < d.a.len :=
-  hd.a_len _ _ _ (rowA_lt_of_chunk hd i (enA_row h)) (hOf_lt hd i) (enA_k h)
+  hd.a_fits _ _ _ (rowA_lt_of_chunk hd i (enA_row h)) (hOf_lt hd i) (enA_k h)
 
 /-- Every enabled lane of the `b` load is inside `b`'s storage. -/
 theorem bLoad_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (t : Nat) (idx : Idx [BK, BN])
     (h : enB d i t idx.1.val idx.2.1.val = true) : gB d i t idx < d.b.len :=
-  hd.b_len _ _ _ (colB_lt_of_chunk hd i (enB_col h)) (hOf_lt hd i) (enB_k h)
+  hd.b_fits _ _ _ (colB_lt_of_chunk hd i (enB_col h)) (hOf_lt hd i) (enB_k h)
 
 /-! ## The loads read only from the read footprint -/
 
 /-- The bytes the `a` load reads are in the program's read footprint. -/
 theorem aLoad_R {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (t : Nat) {init : Mem} :
     d.a.elems (Buf.img (gA d i t) (fun idx => enA d i t idx.1.val idx.2.1.val)) ⊆ R d init i := by
-  refine le_trans (Buf.elems_sub_bytes d.a ?_) ?_
-  · rintro j ⟨idx, hen, rfl⟩
-    exact aLoad_lt hd i t idx hen
-  · intro x hx
-    exact Or.inl (Or.inl hx)
+  intro x hx
+  refine Or.inl (Or.inl (Buf.elems_mono d.a ?_ hx))
+  rintro j ⟨idx, hen, rfl⟩
+  exact ⟨_, _, _, rowA_lt_of_chunk hd i (enA_row hen), hOf_lt hd i, enA_k hen, rfl⟩
 
 /-- The bytes the `b` load reads are in the program's read footprint. -/
 theorem bLoad_R {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (t : Nat) {init : Mem} :
     d.b.elems (Buf.img (gB d i t) (fun idx => enB d i t idx.1.val idx.2.1.val)) ⊆ R d init i := by
-  refine le_trans (Buf.elems_sub_bytes d.b ?_) ?_
-  · rintro j ⟨idx, hen, rfl⟩
-    exact bLoad_lt hd i t idx hen
-  · intro x hx
-    exact Or.inl (Or.inr hx)
+  intro x hx
+  refine Or.inl (Or.inr (Buf.elems_mono d.b ?_ hx))
+  rintro j ⟨idx, hen, rfl⟩
+  exact ⟨_, _, _, colB_lt_of_chunk hd i (enB_col hen), hOf_lt hd i, enB_k hen, rfl⟩
 
 end Claims.SsdBmm
 

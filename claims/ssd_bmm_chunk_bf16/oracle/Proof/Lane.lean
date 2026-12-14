@@ -83,11 +83,11 @@ def sOfs1 (d : Inst) (i : Fin (launch d).size) : I64 :=
 
 /-- The `seq_idx` pointers of the tile's rows (line 171). -/
 def seqPtrsM (d : Inst) (i : Fin (launch d).size) : Tensor [BM] (Ptr .i32) :=
-  d.seqIdx.ptr 0 + sOfs1 d i + offsM d i * (IntV.ofNat 1 : I32)
+  d.seq_idx.ptr 0 + sOfs1 d i + offsM d i * (IntV.ofNat 1 : I32)
 
 /-- The `seq_idx` pointers of the tile's columns (line 176). -/
 def seqPtrsN (d : Inst) (i : Fin (launch d).size) : Tensor [BN] (Ptr .i32) :=
-  d.seqIdx.ptr 0 + sOfs1 d i + offsN d i * (IntV.ofNat 1 : I32)
+  d.seq_idx.ptr 0 + sOfs1 d i + offsN d i * (IntV.ofNat 1 : I32)
 
 /-- The `int64` part of `out_ptrs`' offset. -/
 def outOfs1 (d : Inst) (i : Fin (launch d).size) : I64 :=

@@ -40,8 +40,9 @@ theorem intv_eq_false_iff {w : Nat} (a b : IntV true w) :
 theorem oH_lt_31 {d : Inst} (hd : d.ok) : oH d < 2 ^ 31 := by
   have h1 : oH d ≤ oC d := by
     unfold oH oC
+    rw [Nat.mul_assoc]
     exact Nat.le_mul_of_pos_left _ hd.G_pos
-  exact lt_of_le_of_lt h1 hd.oC_lt
+  exact lt_of_le_of_lt h1 (oC_lt_31 hd)
 
 /-- Lane `(m, n)` of `tl.where c x y` picks `x` or `y` by the lane of `c`. -/
 theorem where_get_lane {BM BN : Nat} (c : Tensor [BM, BN] Bool) (x y : Tensor [BM, BN] F32)
@@ -83,7 +84,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                   (IntV.ofNat BM : I32) + tl.arange 0 BM)
         let seq_idx_m ←
           tl.load
-            ((d.seqIdx.ptr 0 : Ptr .i32) +
+            ((d.seq_idx.ptr 0 : Ptr .i32) +
                 ((IntV.ofInt (0 : ℤ) : I64) +
                     (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item *
                       IntV.ofInt (d.C : ℤ) * IntV.ofInt (1 : ℤ)) +
@@ -102,7 +103,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                   (IntV.ofNat BN : I32) + tl.arange 0 BN)
         let seq_idx_n ←
           tl.load
-            ((d.seqIdx.ptr 0 : Ptr .i32) +
+            ((d.seq_idx.ptr 0 : Ptr .i32) +
                 ((IntV.ofInt (0 : ℤ) : I64) +
                     (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item *
                       IntV.ofInt (d.C : ℤ) * IntV.ofInt (1 : ℤ)) +
@@ -117,7 +118,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
             (some (tl.full [BN] (IntV.ofInt (-2 : ℤ) : I32)))
         let l4 ← offOut (IntV.ofNat 0 : I32)
           (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item
-          (IntV.ofInt (↑(hOf d i) : ℤ)) (intArg (oB d)) (IntV.ofNat (oC d)) (IntV.ofNat (oH d))
+          (IntV.ofInt (↑(hOf d i) : ℤ)) (intArg d.oB) (IntV.ofNat (oC d)) (IntV.ofNat (oH d))
         tl.store
             ((d.out.ptr 0 + l4) +
               ((IntV.ofNat d.C : I32) *
@@ -145,7 +146,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
   have hoH31 : oH d < 2 ^ 31 := oH_lt_31 hd
   -- the three `wide`s of the scalar arithmetic
   refine safe_wide_nat d.C hC31 ?_
-  refine safe_wide_nat d.T hd.T_lt ?_
+  refine safe_wide_nat d.T hd.T_int32 ?_
   refine safe_wide_nat d.C hC31 ?_
   -- the `seq_idx` load of the `m` rows
   refine safe_convert (d := .i32) (d' := .i64) (x := offsM d i) ?_ ?_
@@ -154,21 +155,20 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
   · intro c1 hc1
     have hc1' : c1 = conv64 (offsM d i) := Tensor.ext (funext fun j => (ConvRel.iff_cast_i32_i64.mp (hc1 j)).trans (IntV.cast_eq_ofInt _))
     rw [hc1']
-    refine safe_load_buf d.seqIdx (ptrs := seqPtrsM d i) (mask := some (maskSeqM d i))
+    refine safe_load_buf d.seq_idx (ptrs := seqPtrsM d i) (mask := some (maskSeqM d i))
       (g := fun idx => rowA d i idx.1.val) (en := fun idx => enM d i idx.1.val) ?_ ?_
       hpre.2.2.1 ?_ ?_
-    · refine Buf.addrs_of_get d.seqIdx (mask := maskSeqM d i) ?_ ?_
+    · refine Buf.addrs_of_get d.seq_idx (mask := maskSeqM d i) ?_ ?_
       · intro idx
         exact maskSeqM_get hd i idx.1
       · intro idx hen
         exact seqPtrsM_get hd i idx.1
     · intro idx hen
-      exact lt_of_lt_of_le (rowA_lt_of_chunk hd i (enM_row hen)) hd.seq_len
-    · refine le_trans (Buf.elems_sub_bytes d.seqIdx ?_) ?_
-      · rintro j ⟨idx, hen, rfl⟩
-        exact lt_of_lt_of_le (rowA_lt_of_chunk hd i (enM_row hen)) hd.seq_len
-      · intro x hx
-        exact Or.inr hx
+      exact hd.seq_idx_fits _ (rowA_lt_of_chunk hd i (enM_row hen))
+    · intro x hx
+      refine Or.inr (Buf.elems_mono d.seq_idx ?_ hx)
+      rintro j ⟨idx, hen, rfl⟩
+      exact ⟨_, rowA_lt_of_chunk hd i (enM_row hen), rfl⟩
     · intro vm hreadM hotherM
       -- the `seq_idx` load of the `n` columns
       refine safe_convert (d := .i32) (d' := .i64) (x := offsN d i) ?_ ?_
@@ -177,24 +177,23 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
       · intro c2 hc2
         have hc2' : c2 = conv64 (offsN d i) := Tensor.ext (funext fun j => (ConvRel.iff_cast_i32_i64.mp (hc2 j)).trans (IntV.cast_eq_ofInt _))
         rw [hc2']
-        refine safe_load_buf d.seqIdx (ptrs := seqPtrsN d i) (mask := some (maskSeqN d i))
+        refine safe_load_buf d.seq_idx (ptrs := seqPtrsN d i) (mask := some (maskSeqN d i))
           (g := fun idx => colB d i idx.1.val) (en := fun idx => enN d i idx.1.val) ?_ ?_
           hpre.2.2.1 ?_ ?_
-        · refine Buf.addrs_of_get d.seqIdx (mask := maskSeqN d i) ?_ ?_
+        · refine Buf.addrs_of_get d.seq_idx (mask := maskSeqN d i) ?_ ?_
           · intro idx
             exact maskSeqN_get hd i idx.1
           · intro idx hen
             exact seqPtrsN_get hd i idx.1
         · intro idx hen
-          exact lt_of_lt_of_le (colB_lt_of_chunk hd i (enN_col hen)) hd.seq_len
-        · refine le_trans (Buf.elems_sub_bytes d.seqIdx ?_) ?_
-          · rintro j ⟨idx, hen, rfl⟩
-            exact lt_of_lt_of_le (colB_lt_of_chunk hd i (enN_col hen)) hd.seq_len
-          · intro x hx
-            exact Or.inr hx
+          exact hd.seq_idx_fits _ (colB_lt_of_chunk hd i (enN_col hen))
+        · intro x hx
+          refine Or.inr (Buf.elems_mono d.seq_idx ?_ hx)
+          rintro j ⟨idx, hen, rfl⟩
+          exact ⟨_, colB_lt_of_chunk hd i (enN_col hen), rfl⟩
         · intro vn hreadN hotherN
           -- the three `wide`s of the output offsets (`offOut`)
-          refine safe_offOut_zero (oB d) (oC d) (oH d) hd.oC_lt hoH31 _ _ ?_
+          refine safe_offOut_zero d.oB (oC d) (oH d) (oC_lt_31 hd) hoH31 _ _ ?_
           -- the store of the tile
           refine safe_last ?_
           refine safe_store_buf d.out (ptrs := outPtrs d i) (mask := some (maskStore d i))
@@ -208,8 +207,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
             · rintro ⟨mll, nn, u⟩ hen
               exact outPtrs_get hd i mll nn (enS_row hen) (enS_col hen)
           · rintro ⟨mll, nn, u⟩ hen
-            exact lt_of_lt_of_le
-              (oIdx_lt_oB (cOf_lt i) (hOf_lt hd i) (enS_row hen) (enS_col hen)) hd.out_len
+            exact hd.out_fits _ _ _ _ (cOf_lt i) (hOf_lt hd i) (enS_row hen) (enS_col hen)
           · rintro ⟨m1, n1, u1⟩ ⟨m2, n2, u2⟩ h1 h2 heq
             obtain ⟨-, -, hmeq, hneq⟩ :=
               oIdx_inj hd (hOf_lt hd i) (hOf_lt hd i) (enS_row h1) (enS_col h1)
@@ -254,7 +252,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
             have hstr := hread (⟨m, hm⟩, ⟨n, hn⟩, ()) hidx
             have hvmOf : enM d i m = true →
                 (vm.get (⟨m, hm⟩, ())).toInt =
-                  val32 init d.seqIdx (cOf d i * d.C + (mOf d i * BM + m)) := by
+                  val32 init d.seq_idx (cOf d i * d.C + (mOf d i * BM + m)) := by
               intro hMe
               have hr := hreadM (⟨m, hm⟩, ()) hMe
               rw [hrowM]
@@ -262,7 +260,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
               rw [hr]
             have hvnOf : enN d i n = true →
                 (vn.get (⟨n, hn⟩, ())).toInt =
-                  val32 init d.seqIdx (cOf d i * d.C + (nOf d i * BN + n)) := by
+                  val32 init d.seq_idx (cOf d i * d.C + (nOf d i * BN + n)) := by
               intro hNe
               have hr := hreadN (⟨n, hn⟩, ()) hNe
               rw [hcolN]
@@ -292,7 +290,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
               exact IntV.toInt_ofInt (w := 32) (by norm_num) (by norm_num [IntV.SFits])
             have hnonnegM : enM d i m = true → 0 ≤ (vm.get (⟨m, hm⟩, ())).toInt := by
               intro hMe
-              obtain ⟨w, hw, hw0⟩ := hpre.2.2.2.2 (rowA d i (⟨m, hm⟩ : Fin BM).val)
+              obtain ⟨w, hw, hw0⟩ := seq_nonneg_of_pre hpre (rowA d i (⟨m, hm⟩ : Fin BM).val)
                 (rowA_lt_of_chunk hd i (enM_row hMe))
               have hrm := hreadM (⟨m, hm⟩, ()) hMe
               rw [hrm] at hw
@@ -301,19 +299,16 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
               exact hw0
             have hnonnegN : enN d i n = true → 0 ≤ (vn.get (⟨n, hn⟩, ())).toInt := by
               intro hNe
-              obtain ⟨w, hw, hw0⟩ := hpre.2.2.2.2 (colB d i (⟨n, hn⟩ : Fin BN).val)
+              obtain ⟨w, hw, hw0⟩ := seq_nonneg_of_pre hpre (colB d i (⟨n, hn⟩ : Fin BN).val)
                 (colB_lt_of_chunk hd i (enN_col hNe))
               have hrn := hreadN (⟨n, hn⟩, ()) hNe
               rw [hrn] at hw
               injection hw with hw'
               rw [hw']
               exact hw0
-            refine ⟨_, hstr, ?_⟩
-            split_ifs with hsame
+            refine ⟨_, hstr, fun hsame => ?_, fun hsame => ?_⟩
             · have hs' := hsame
-              unfold sameReq at hs'
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hs'
-              obtain ⟨⟨hMT, hNT⟩, hvalEq⟩ := hs'
+              obtain ⟨hMT, hNT, hvalEq⟩ := hs'
               have hMe : enM d i m = true := by
                 unfold enM chunkNat
                 simp only [decide_eq_true_eq]
@@ -365,15 +360,13 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                     have hNT : cOf d i * d.C + (nOf d i * BN + n) < d.T := by
                       rw [hcolN]
                       exact colB_lt_of_chunk hd i (enN_col hNe)
-                    have hvalEq : val32 init d.seqIdx (cOf d i * d.C + (mOf d i * BM + m)) =
-                        val32 init d.seqIdx (cOf d i * d.C + (nOf d i * BN + n)) := by
+                    have hvalEq : val32 init d.seq_idx (cOf d i * d.C + (mOf d i * BM + m)) =
+                        val32 init d.seq_idx (cOf d i * d.C + (nOf d i * BN + n)) := by
                       rw [← hvmOf hMe, ← hvnOf hNe]
                       exact hEq
-                    have hsr : sameReq d init (cOf d i) (mOf d i * BM + m)
-                        (nOf d i * BN + n) = true := by
-                      unfold sameReq
-                      simp only [Bool.and_eq_true, decide_eq_true_eq]
-                      exact ⟨⟨hMT, hNT⟩, hvalEq⟩
+                    have hsr : Agree d init (cOf d i) (mOf d i * BM + m)
+                        (nOf d i * BN + n) := by
+                      exact ⟨hMT, hNT, hvalEq⟩
                     exact hsame hsr
                   · have h1 := hnonnegM hMe
                     have h2 := hotherN' hNe

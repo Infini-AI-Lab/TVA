@@ -19,14 +19,15 @@ open TVA
 /-! ## The program's ids -/
 
 
+set_option maxHeartbeats 4000000 in
 /-- Program `c`'s body, with the instance's arguments substituted. -/
 theorem body_eq_gen (d : Inst) (c : Ctx) (sa sb so : IntArg) :
-    (Translated.Claims.SsdBmm.bmm_chunk_fwd_kernel (d.a.ptr 0) (d.b.ptr 0) (d.out.ptr 0) (d.seqIdx.ptr 0)
+    (@Translated.Claims.SsdBmm.bmm_chunk_fwd_kernel .bf16 (d.a.ptr 0) (d.b.ptr 0) (d.out.ptr 0) (d.seq_idx.ptr 0)
       (IntV.ofNat d.T) (IntV.ofNat d.C) (IntV.ofNat d.K) (IntV.ofNat d.G)
       sa (IntV.ofNat d.aS) (IntV.ofNat d.aH) (IntV.ofNat d.aK)
       sb (IntV.ofNat d.bS) (IntV.ofNat d.bH) (IntV.ofNat d.bK)
       so (IntV.ofNat (oC d)) (IntV.ofNat (oH d)) (IntV.ofNat d.C) (IntV.ofNat 1)
-      (IntV.ofNat d.T) (IntV.ofNat 1) BM BN BK).body c =
+      (IntV.ofNat d.T) false true).body c =
       (do
         let pid_b := tl.program_id c 1
         let pid_ch : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 2))).item
@@ -44,9 +45,8 @@ theorem body_eq_gen (d : Inst) (c : Ctx) (sa sb so : IntArg) :
         let b_ptr := d.b.ptr 0 + (← offAB pid_b pid_c pid_h sb (IntV.ofNat d.C)
           (IntV.ofNat d.bS) (IntV.ofNat d.bH))
         let sc ← wide (IntV.ofNat d.C)
-        let sq ← wide (IntV.ofNat 1)
         let sb ← wide (pid_b * (IntV.ofNat d.T))
-        let seq_idx_ptr := d.seqIdx.ptr 0 + (sb + pid_c * sc * sq)
+        let seq_idx_ptr := d.seq_idx.ptr 0 + (sb + pid_c * sc * (IntV.ofInt 1 : I64))
         let offs_m : Tensor [BM] I32 :=
           pid_m * (IntV.ofNat BM : I32) + tl.arange 0 BM
         let offs_n : Tensor [BN] I32 :=
@@ -118,7 +118,7 @@ theorem body_eq_gen (d : Inst) (c : Ctx) (sa sb so : IntArg) :
   cases sa <;> cases sb <;> cases so <;> rfl
 
 /-- Program `c`'s body, with the instance's arguments substituted: `body_eq_gen` at the instance's batch strides. -/
-theorem body_eq (d : Inst) (c : Ctx) :
+theorem body_eq {d : Inst} (hd : d.ok) (c : Ctx) :
     (model d).body c =
       (do
         let pid_b := tl.program_id c 1
@@ -137,9 +137,8 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let b_ptr := d.b.ptr 0 + (← offAB pid_b pid_c pid_h (intArg d.bB) (IntV.ofNat d.C)
           (IntV.ofNat d.bS) (IntV.ofNat d.bH))
         let sc ← wide (IntV.ofNat d.C)
-        let sq ← wide (IntV.ofNat 1)
         let sb ← wide (pid_b * (IntV.ofNat d.T))
-        let seq_idx_ptr := d.seqIdx.ptr 0 + (sb + pid_c * sc * sq)
+        let seq_idx_ptr := d.seq_idx.ptr 0 + (sb + pid_c * sc * (IntV.ofInt 1 : I64))
         let offs_m : Tensor [BM] I32 :=
           pid_m * (IntV.ofNat BM : I32) + tl.arange 0 BM
         let offs_n : Tensor [BN] I32 :=
@@ -202,12 +201,16 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let acc := tl.where ((seq_idx_m.col BN).eq (seq_idx_n.row BM)) acc
           (tl.full [BM, BN] zf32)
         let out := acc
-        let out_ptr := d.out.ptr 0 + (← offOut pid_b pid_c pid_h (intArg (oB d))
+        let out_ptr := d.out.ptr 0 + (← offOut pid_b pid_c pid_h (intArg d.oB)
           (IntV.ofNat (oC d)) (IntV.ofNat (oH d)))
         let out_ptrs : Tensor [BM, BN] (Ptr .f32) :=
           out_ptr + ((IntV.ofNat d.C : I32) * offs_m.col BN + offs_n.row BM * (IntV.ofNat 1 : I32))
         tl.store out_ptrs out
-          (some ((offs_m.col BN).ltS (IntV.ofNat d.C) |>.and ((offs_n.row BM).ltS (IntV.ofNat d.C))))) := body_eq_gen d c _ _ _
+          (some ((offs_m.col BN).ltS (IntV.ofNat d.C) |>.and ((offs_n.row BM).ltS (IntV.ofNat d.C))))) := by
+  have hic : d.IS_CAUSAL = false := by simpa using hd.not_causal
+  unfold model
+  rw [hic, hd.has_seq, hd.dot_dtype_dtype]
+  exact body_eq_gen d c _ _ _
 
 /-! ## The launch -/
 
@@ -220,7 +223,7 @@ theorem launch_size' (d : Inst) : (launch d).size = gx d * gz d := by
 
 /-- Axis 0 of program `i`'s id is `i % gx`. -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i % gx d := by
-  simp [Launch.ctx, launch]
+  simp [Launch.ctx, launch, gx, BM, BN]
 
 /-- Axis 1 of program `i`'s id is `0` (the grid's `y` is `1`). -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 1 = 0 := by
@@ -229,7 +232,7 @@ theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pi
 /-- Axis 2 of program `i`'s id is `i / gx`. -/
 theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
     ((launch d).ctx i).pid 2 = i / gx d := by
-  simp [Launch.ctx, launch]
+  simp [Launch.ctx, launch, gx, BM, BN]
 
 /-- There is at least one chunk. -/
 theorem nch_pos {d : Inst} (hd : d.ok) : 0 < nch d := by
@@ -246,64 +249,14 @@ theorem gz_pos {d : Inst} (hd : d.ok) : 0 < gz d := by
 
 /-- The grid's `x` is below `2^31`. -/
 theorem gx_lt {d : Inst} (hd : d.ok) : gx d < 2 ^ 31 := by
-  have hle : gx d ≤ gx d * gz d := Nat.le_mul_of_pos_right _ (gz_pos hd)
-  have h := hd.grid_lt
-  omega
-
-/-- Every block shape of the launch is accepted by Triton (powers of two, at most `2^20` elements). -/
-theorem tritonOk_blocks :
-    ∀ s ∈ ([[BM], [BN], [BK], [BM, BK], [BK, BN], [BM, BN]] : List Shape), Shape.TritonOk s := by
-  have h1 : Shape.TritonOk [BM] := by
-    refine ⟨?_, by simp [BM]⟩
-    intro j hj
-    simp only [List.mem_singleton] at hj
-    subst hj; exact ⟨6, by simp [BM]⟩
-  have h2 : Shape.TritonOk [BN] := by
-    refine ⟨?_, by simp [BN]⟩
-    intro j hj
-    simp only [List.mem_singleton] at hj
-    subst hj; exact ⟨7, by simp [BN]⟩
-  have h3 : Shape.TritonOk [BK] := by
-    refine ⟨?_, by simp [BK]⟩
-    intro j hj
-    simp only [List.mem_singleton] at hj
-    subst hj; exact ⟨5, by simp [BK]⟩
-  have h4 : Shape.TritonOk [BM, BK] := by
-    refine ⟨?_, by simp [BM, BK]⟩
-    intro j hj
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
-    rcases hj with rfl | rfl
-    · exact ⟨6, by simp [BM]⟩
-    · exact ⟨5, by simp [BK]⟩
-  have h5 : Shape.TritonOk [BK, BN] := by
-    refine ⟨?_, by simp [BK, BN]⟩
-    intro j hj
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
-    rcases hj with rfl | rfl
-    · exact ⟨5, by simp [BK]⟩
-    · exact ⟨7, by simp [BN]⟩
-  have h6 : Shape.TritonOk [BM, BN] := by
-    refine ⟨?_, by simp [BM, BN]⟩
-    intro j hj
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hj
-    rcases hj with rfl | rfl
-    · exact ⟨6, by simp [BM]⟩
-    · exact ⟨7, by simp [BN]⟩
-  intro s hs
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
-  exacts [h1, h2, h3, h4, h5, h6]
+  have h := hd.grid_x
+  simpa [gx, BM, BN] using h
 
 /-- **The launch is valid**: the grid, the program count and the block shapes are within Triton's and CUDA's limits. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  have hgz := gz_pos hd
-  have hgx := gx_lt hd
-  refine ⟨by simpa [launch] using hgx, by simp [launch], by simpa [launch] using hd.gz_lt, ?_,
-    rfl, rfl, rfl, ?_⟩
-  · rw [launch_size']
-    exact hd.grid_lt
-  · intro s hs
-    exact tritonOk_blocks s (by simpa [launch] using hs)
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  ⟨by simpa [launch] using hd.grid_x, by simp [launch],
+    by simpa [launch] using hd.grid_z, by simpa [Launch.size, launch] using hd.grid_size,
+    rfl, rfl, rfl, hd.blocks⟩
 
 /-! ## The programs' footprints -/
 
@@ -322,9 +275,10 @@ def mOf (d : Inst) (i : Fin (launch d).size) : Nat := (i % gx d) / numPidN d
 /-- `pid_n`: the column block of the program's tile. -/
 def nOf (d : Inst) (i : Fin (launch d).size) : Nat := (i % gx d) % numPidN d
 
-/-- The read footprint of every program: the whole of `a`, `b` and `seq_idx`. -/
+/-- The read footprint of every program: the elements of `a`, `b` and `seq_idx` that make up the
+tensors. -/
 def R (d : Inst) (_init : Mem) (_i : Fin (launch d).size) : Set Int :=
-  (d.a.bytes ∪ d.b.bytes) ∪ d.seqIdx.bytes
+  (d.a.elems (aElems d) ∪ d.b.elems (bElems d)) ∪ d.seq_idx.elems (seq_idxElems d)
 
 /-- The elements of `out` that program `(c, g, pm, pn)` stores: its enabled lanes. -/
 def tileElems (d : Inst) (c g pm pn : Nat) : Set Nat :=
@@ -335,10 +289,10 @@ def tileElems (d : Inst) (c g pm pn : Nat) : Set Nat :=
 def W (d : Inst) (_init : Mem) (i : Fin (launch d).size) : Set Int :=
   d.out.elems (tileElems d (cOf d i) (hOf d i) (mOf d i) (nOf d i))
 
-/-- What a program leaves in its own memory: `OutElem` for each of its enabled lanes. -/
+/-- What a program leaves in its own memory: `LaneOut` for each of its enabled lanes. -/
 def Q (d : Inst) (init : Mem) (i : Fin (launch d).size) (mem : Mem) : Prop :=
   ∀ m n, m < BM → n < BN → mOf d i * BM + m < d.C → nOf d i * BN + n < d.C →
-    OutElem d init mem (cOf d i) (hOf d i) (mOf d i * BM + m) (nOf d i * BN + n)
+    LaneOut d init mem (cOf d i) (hOf d i) (mOf d i * BM + m) (nOf d i * BN + n)
 
 
 end Claims.SsdBmm

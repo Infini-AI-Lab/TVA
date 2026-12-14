@@ -1,0 +1,43 @@
+{
+ "claim": "ssd_bmm_chunk_bf16",
+ "status": "DONE (spec, generated Claim.lean, re-ported proof: check_oracles OK)",
+ "differences": [
+  {
+   "what": "Disjointness of `out` from `a`, `b`, `seq_idx`: old `Disjoint out.bytes a.bytes` (whole buffers); generated `Disjoint (out.elems (outElems d)) (a.elems (aElems d))` (the bytes of the tensors' own elements). `a` and `b` may still overlap each other.",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Storage extent: old `a_len`/`b_len` (per element), `seq_len : T <= seqIdx.len`, `out_len : oB <= out.len`; generated `a_fits`/`b_fits`/`seq_idx_fits`/`out_fits`, each per element of the view (the exact element set, and the largest `out` index is oB - 1, so the same extents).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Frame: old `z not in out.elems {j | j < oB}`; generated `z not in out.elems (outElems d)`, outElems the image of outIdx over the tensor, which is exactly [0, oB) for the contiguous `out`.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`IS_CAUSAL`, `HAS_SEQ_IDX` and `dot_dtype` are Inst fields (bool/bool/dtype params) pinned by `require` (`not_causal`, `has_seq`, and the auto `dot_dtype_dtype = bf16`); the old model fixed them as constants. The translator makes one signature per bool value and per batch-stride width, and the model selects among them by the values of these fields.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Batch strides `aB`, `bB`, `oB` are Python-int (`pyint`) fields (type Int) with `0 <= aB < 2^63`, `0 <= bB < 2^63`, and `oB = cdiv(T,C) * (G * C^2)` stated as a `require` (old: `oB d` derived, `aB, bB < 2^63` over Nat); the int32/int64 choice is by value as before. The generated `aB_pyint` etc. (>= -2^63) are implied.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The launch's constant `1` arguments (`stride_outn`, `stride_seq_idx_seqlen`) are literals: the model has no `stride_seq_idx_seqlen` parameter (Triton specializes the argument equal to 1); the old model passed `IntV.ofNat 1` for it. Same program.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: old `forall c g m n, OutElem` with the reads of `a`, `b` quantified inside (`forall va vb, reads -> finite -> dotMag <= 2^120 -> ...`) and `sameReq` computed from `val32` (0 for an absent byte); generated: existential value functions `a b seq_idx out` with the reads of every element of the views (`a`, `b`, `seq_idx` valid in `Pre`, so every read exists) and `Ensures.out` stated on them. `Pre` has `exists seq_idx, reads /\\ seq_nonneg` (old: for every t < T an entry read with 0 <= value).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Numerics in R instead of Q (`toReal`, `dsum`, `dmag`, `tolv`: `cdiv(K,32)/2^16 * dmag + 1/2^112`); the `finite(a[..]) and finite(b[..])` guard, `dmag <= 2^120`; the conclusion conjoins the finiteness of the output with the generated `dsum_ok`/`tolv_ok` (the finiteness side conditions of the rows), implied by the hypothesis. The else branch is `NaNEq out (ofRat 0)` (old `NaNEq (ofPat 0) v`; `ofRat 0 = ofPat 0`), i.e. exactly +0.0 up to NaN-equality as before.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Conditions as generated: `T/G/K/C/aS/aH/aK/bS/bH/bK < 2^31` (auto int32), `grid_x < 2^31`, `grid_y < 2^16` (trivial), `grid_z` (old `gz_lt`), `grid_size` (old `grid_lt`), `a_fit`/`b_fit` over Int with `(C - 1) * stride` (old Nat; same as `C >= 2`), `oC_lt : G * (C * C) < 2^31` (old `oC d`), `translated` (inside `Inst.ok`; the translation's `_ok` is `True` here).",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Language gap (named setup only, the claim is unchanged): the old claim had a setup `setup_longest_g8_c256` (T = 2,096,896 tokens; the SGLang chunk-prefill-off maximum, README 'prefills up to 2,096,896 tokens'). It is not an `instance` of the spec: storages are placed at k * 2^34 bytes in the Lean instance and `a` alone is 2,096,896 * 10240 * 2 = 43 GB. The claim covers that launch (it satisfies every `require`); `setup_long_g8_c256` (262,144 tokens, int64 batch strides) stays as the largest named instance. Earlier gap, now closed: bool constexprs select signatures, `let` in shapes (`cdiv(T, C)` is still written inline in the spec). Proof: ported to the generated claim in the same walk (Base body_eq fixed for the literal stride 1; Facts reads off the generated fits; footprints R/W over the views' element sets; the per-lane facts are `Agree`/`KeptLane`/`LaneOut`, and `post_of_Q` proves the generated Post directly from `lane_of_Q`)."
+}

@@ -29,9 +29,9 @@ theorem chunkLimit_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
   have hC31 : d.C < 2 ^ 31 := C_lt_31 hd
   have hc31 : c < 2 ^ 31 := by
     have h1 : c ≤ c * d.C := Nat.le_mul_of_pos_right c (by have := hd.C_ge; omega)
-    have := hd.T_lt
+    have := hd.T_int32
     omega
-  have hcC31 : c * d.C < 2 ^ 31 := lt_trans hcC hd.T_lt
+  have hcC31 : c * d.C < 2 ^ 31 := lt_trans hcC hd.T_int32
   have hcc : (c : ℤ) * (d.C : ℤ) = ((c * d.C : ℕ) : ℤ) := by push_cast; ring
   have hprod : ((IntV.ofInt (c : ℤ) : I64) * (IntV.ofInt (d.C : ℤ) : I64))
       = IntV.ofInt ((c : ℤ) * (d.C : ℤ)) :=
@@ -51,7 +51,7 @@ theorem chunkLimit_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
   have hsubv : (((IntV.ofInt (d.T : ℤ) : I64) - IntV.ofInt (c : ℤ) * (IntV.ofInt (d.C : ℤ) : I64))).toInt
       = ((d.T - c * d.C : ℕ) : ℤ) := by
     rw [hprod, hsub]
-    rw [IntV.toInt_ofInt (by norm_num) (by rw [hTz]; exact sfits64_of_lt31 (lt_of_le_of_lt (Nat.sub_le _ _) hd.T_lt))]
+    rw [IntV.toInt_ofInt (by norm_num) (by rw [hTz]; exact sfits64_of_lt31 (lt_of_le_of_lt (Nat.sub_le _ _) hd.T_int32))]
     exact hTz
   have hchunk : chunkNat d i = min d.C (d.T - c * d.C) := by
     unfold chunkNat cOf

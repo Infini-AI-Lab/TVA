@@ -11,8 +11,9 @@ proof is the independent-programs route, `correct_of_safe`:
 
 1. `Base`: the launch is valid; the program's chunk, group and tile (`cOf`, `hOf`, `mOf`, `nOf`);
    its footprints `R` (the inputs) and `W` (its tile of `out`) and its post-condition `Q`.
-2. `Post`, `Foot`: the tiles of distinct programs are disjoint and none reads `out`; the
-   programs' results, assembled, give `Post` (`post_of_Q`).
+2. `Facts`, `Post`, `Foot`: the generated conditions read as the walk needs them; the tiles of
+   distinct programs are disjoint and none reads `out`; the programs' results, assembled, give
+   `Post` (`post_of_Q`).
 3. `Numeric`, `Inv`: the tolerance `tol` absorbs the dot loop's error bound; the loop invariant
    `inv` says that after `t` turns the accumulator is within `DotLoop.bound` of the exact dot
    product of the first `t · 32` terms, and the pointer tiles sit `t` slabs on.
@@ -35,6 +36,6 @@ theorem main : claim.Holds := by
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   exact correct_of_safe (R d init) (W d init) (Q d init) (launch_valid hd)
     (fun i => body_safe hd hpre hP i) (fun i j hij => w_disjoint hd hij)
-    (fun i => rw_disjoint hd) (fun fin hloc hfr => post_of_Q hd hloc hfr)
+    (fun i => rw_disjoint hd) (fun fin hloc hfr => post_of_Q hd hpre hloc hfr)
 
 end Claims.SsdBmm
