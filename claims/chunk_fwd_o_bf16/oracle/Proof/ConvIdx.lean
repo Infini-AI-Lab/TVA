@@ -16,7 +16,7 @@ variable {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Me
 
 /-- `x.to(tl.int32)` of an `int32` or `int64` table entry of value `n` that fits. -/
 theorem safe_conv_idx32 {D : DType} (hD : D = .i32 ∨ D = .i64) {x : D.Val} {n : Int}
-    (hx : entryInt D x = n) (_hfit : IntV.SFits 32 n) {k : Tensor [] I32 → Prog α}
+    (hx : idxDInt x = n) (_hfit : IntV.SFits 32 n) {k : Tensor [] I32 → Prog α}
     (hk : Safe E R W Q m (k (Tensor.scalar (IntV.ofInt n)))) :
     Safe E R W Q m (tl.convert D .i32 (Tensor.scalar x) >>= k) := by
   rcases hD with rfl | rfl
@@ -33,7 +33,7 @@ theorem safe_conv_idx32 {D : DType} (hD : D = .i32 ∨ D = .i64) {x : D.Val} {n 
 
 /-- `x.to(tl.int64)` of an `int32` or `int64` table entry of value `n`. -/
 theorem safe_conv_idx64 {D : DType} (hD : D = .i32 ∨ D = .i64) {x : D.Val} {n : Int}
-    (hx : entryInt D x = n) {k : Tensor [] I64 → Prog α}
+    (hx : idxDInt x = n) {k : Tensor [] I64 → Prog α}
     (hk : Safe E R W Q m (k (Tensor.scalar (IntV.ofInt n)))) :
     Safe E R W Q m (tl.convert D .i64 (Tensor.scalar x) >>= k) := by
   rcases hD with rfl | rfl

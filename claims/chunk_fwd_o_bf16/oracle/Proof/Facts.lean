@@ -22,7 +22,7 @@ theorem HV_lt16 {d : Inst} (hd : d.ok) : d.HV < 2 ^ 16 := by
 
 /-- For a valid instance, `H ≤ HV`. -/
 theorem H_le_HV {d : Inst} (hd : d.ok) : d.H ≤ d.HV :=
-  Nat.le_of_dvd hd.HV_pos hd.hv_dvd
+  Nat.le_of_dvd hd.HV_pos hd.hv_dvd'
 
 /-- For a valid instance, `H < 2^16`. -/
 theorem H_lt16 {d : Inst} (hd : d.ok) : d.H < 2 ^ 16 :=
@@ -38,7 +38,7 @@ theorem BT_le {d : Inst} (hd : d.ok) : d.B * d.T ≤ 2 ^ 35 := by
 /-- `qh j < H` for a value head `j < HV`. -/
 theorem qh_lt {d : Inst} (hd : d.ok) {j : Nat} (hj : j < d.HV) : qh d j < d.H := by
   unfold qh
-  obtain ⟨c, hc⟩ := hd.hv_dvd
+  obtain ⟨c, hc⟩ := hd.hv_dvd'
   have hH := hd.H_pos
   have hc0 : 0 < c := by
     rcases Nat.eq_zero_or_pos c with h | h
@@ -57,29 +57,19 @@ theorem Pre.k_valid {d : Inst} {init : Mem} (h : Pre d init) : d.k.Valid init :=
 theorem Pre.v_valid {d : Inst} {init : Mem} (h : Pre d init) : d.v.Valid init := h.2.2.1
 /-- The precondition gives validity of the `h` buffer. -/
 theorem Pre.h_valid {d : Inst} {init : Mem} (h : Pre d init) : d.h.Valid init := h.2.2.2.1
-/-- The precondition gives validity of the `o` buffer. -/
-theorem Pre.o_valid {d : Inst} {init : Mem} (h : Pre d init) : d.o.Valid init := h.2.2.2.2.1
-/-- The precondition says the `q` buffer holds the values `qv`. -/
-theorem Pre.q_holds {d : Inst} {init : Mem} (h : Pre d init) : d.q.Holds init d.qv :=
-  h.2.2.2.2.2.1
-/-- The precondition says the `k` buffer holds the values `kv`. -/
-theorem Pre.k_holds {d : Inst} {init : Mem} (h : Pre d init) : d.k.Holds init d.kv :=
-  h.2.2.2.2.2.2.1
-/-- The precondition says the `v` buffer holds the values `vv`. -/
-theorem Pre.v_holds {d : Inst} {init : Mem} (h : Pre d init) : d.v.Holds init d.vv :=
-  h.2.2.2.2.2.2.2.1
-/-- The precondition says the `h` buffer holds the values `hv`. -/
-theorem Pre.h_holds {d : Inst} {init : Mem} (h : Pre d init) : d.h.Holds init d.hv :=
-  h.2.2.2.2.2.2.2.2.1
-/-- When `useG` is set, the precondition gives validity of `g` and that it holds `gv`. -/
+/-- When `useG` is set, the precondition gives validity of `g`. -/
 theorem Pre.g_valid {d : Inst} {init : Mem} (h : Pre d init) (hg : d.useG = true) :
-    d.g.Valid init ∧ d.g.Holds init d.gv := h.2.2.2.2.2.2.2.2.2.1 hg
-/-- When `useGamma` is set, the precondition gives validity of `gg` and that it holds `ggv`. -/
+    d.g.Valid init := h.2.2.2.2.1 hg
+/-- When `useGamma` is set, the precondition gives validity of `gg`. -/
 theorem Pre.gg_valid {d : Inst} {init : Mem} (h : Pre d init) (hg : d.useGamma = true) :
-    d.gg.Valid init ∧ d.gg.Holds init d.ggv := h.2.2.2.2.2.2.2.2.2.2.1 hg
-/-- For variable-length instances, the precondition gives validity and contents of the `cu` and `ci` tables, and `TablesOk`. -/
-theorem Pre.tables {d : Inst} {init : Mem} (h : Pre d init) (hv : d.varlen = true) :
-    d.cu.Valid init ∧ d.ci.Valid init ∧ d.cu.Holds init d.cuVal ∧ d.ci.Holds init d.ciVal ∧
-      TablesOk d := h.2.2.2.2.2.2.2.2.2.2.2 hv
+    d.gg.Valid init := h.2.2.2.2.2.1 hg
+/-- The precondition gives validity of the `o` buffer. -/
+theorem Pre.o_valid {d : Inst} {init : Mem} (h : Pre d init) : d.o.Valid init := h.2.2.2.2.2.2.1
+/-- On a variable-length launch, the precondition gives validity of `cu`. -/
+theorem Pre.cu_valid {d : Inst} {init : Mem} (h : Pre d init) (hv : d.varlen = true) :
+    d.cu.Valid init := h.2.2.2.2.2.2.2.1 hv
+/-- On a variable-length launch, the precondition gives validity of `ci`. -/
+theorem Pre.ci_valid {d : Inst} {init : Mem} (h : Pre d init) (hv : d.varlen = true) :
+    d.ci.Valid init := h.2.2.2.2.2.2.2.2.1 hv
 
 end Claims.ChunkFwdO

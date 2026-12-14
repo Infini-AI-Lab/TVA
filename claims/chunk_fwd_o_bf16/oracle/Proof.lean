@@ -1,5 +1,6 @@
 import Proof.Consts
 import TVA.Proof
+import Proof.SafeProg
 import Proof.Post
 
 /-!
@@ -9,17 +10,20 @@ Program `(pid0, pid1)` of the grid computes one `64 × BV` tile of one chunk's o
 only that tile of `o`; programs read only the inputs. So the proof is the independent-programs
 route (`correct_of_safe`):
 
-1. `Body`, `Prelude`: the kernel's body is cut after its scalar lines (108–121) and after the
-   pointer offsets (123–127); `Prelude` walks the scalars (program ids, the fixed-length
-   `NT`, or the table loads of a variable-length batch) into the program's `Geo`.
-2. `Loop`, `Dots`, `Lanes`, `Trip`, `LoopSafe`: the loop over `K` keeps, for the lanes the claim's
-   `InRange` covers, `b_o` and `b_A` within `DotLoop.bound` of the partial dots.
-3. `Gate`: the gates (`g`, `g_gamma`, or none) multiply them by `exp2`, with the error
-   `cO`, `cA` (+ `gamErr`) of `Num*`.
-4. `Epi`, `EpiLane`: the mask, the scores' rounding to `bfloat16`, the dot with `v`, the scale, the
-   sum and the store: each stored element is finite and within `tol` of `ref` (`ep_final`).
-5. `Foot`, `Post`: distinct programs write distinct elements of `o`, no program writes what
-   another reads, and the programs' results give `Post`.
+1. `Consts`, `Defs`, `Facts`: the values the launch reads (`Vv`: the initial memory and the
+   tables `Pre` names; `V.q`, `V.h`, … the tensors' values in the generated claim's layout), the
+   rational values of the dots' invariants, the generated quantities (`InRange`, `ref`, `tol`)
+   at them, the footprints `Rs` (the elements of every input tensor) and `Wg` (the program's tile
+   of `o`) and the post-condition `Qg`, and size facts from the generated `Inst.ok`.
+2. `GeoOf`, `Foot`: the program's scalars (`geoOf`), the launch is valid, distinct programs write
+   distinct elements of `o`, and none writes what any program reads.
+3. `SafeProg` (written by a script, `gen_safeprog.py`): one program is safe. It walks the
+   generated body of each of the 18 signatures statement by statement, with the helpers of `Peel`,
+   `Walk`, `Prologue`, `ConvIdx` (the scalars, the table entries, the pointers and offsets), the
+   loop over `K` (`Trip`, `LoopSafe`: the generated `gen_<sig>_L135`, one trip at a time, with
+   `Loop`, `Dots`, `DotStep`, `Sums`, `Lanes`, `Load`), the gates (`Gate`, `GateDefs`, `GammaIdx`,
+   `Num*`, `FloatLane`) and the epilogue (`Epi`, `EpiLane`, `NumEp`).
+4. `Post`: the programs' results give the generated `Post` directly.
 -/
 
 namespace Claims.ChunkFwdO
@@ -30,14 +34,17 @@ open TVA
 theorem main : claim.Holds := by
   intro P hP d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
-  have ht : d.varlen = true → TablesOk d := fun h => (hpre.tables h).2.2.2.2
-  refine correct_of_safe (fun _ => Rs d) (fun i => Wg d (geoOf d i))
-    (fun i m => Qg d (geoOf d i) (geoOf d i).itg m) (launch_valid hd) (fun i => ?_)
-    (fun i j hij => w_disjoint hd ht (lt_size i) (lt_size j) (fun h => hij (Fin.ext h)))
-    (fun i => rw_disjoint hd ht (lt_size i)) ?_
-  · exact safe_body hP hd hpre (lt_size i)
+  have hpre0 := hpre
+  obtain ⟨-, -, -, -, -, -, -, -, -, cu, ci, rcu, rci, hA⟩ := hpre
+  let V : Vv d := ⟨init, cu, ci, hA, rcu, rci⟩
+  refine correct_of_safe (fun _ => Rs d) (fun i => Wg d (geoOf V i))
+    (fun i m => Qg V (geoOf V i) (geoOf V i).itg m) (launch_valid hd) (fun i => ?_)
+    (fun i j hij => w_disjoint hd V (lt_size i) (lt_size j) (fun h => hij (Fin.ext h)))
+    (fun i => rw_disjoint hd V (lt_size i)) ?_
+  · exact safe_program hP hd (lt_size i) V hpre0
   · intro fin hloc hfr
-    refine post_of_Q hd ht (init := init) (fin := fin) (fun i hi => ?_) (fun x hx => hfr x fun i => hx i (lt_size i))
+    refine post_of_Q hd V hpre0 (fin := fin) (fun i hi => ?_)
+      (fun x hx => hfr x fun i => hx i (lt_size i))
     obtain ⟨m, hm, hag⟩ := hloc ⟨i, by show i < grid0 d * (d.B * d.HV) * 1; omega⟩
     exact ⟨m, hm, hag⟩
 

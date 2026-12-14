@@ -17,28 +17,28 @@ open TVA
 namespace Claims.ChunkFwdO
 
 /-- After `n` trips `b_o` follows the inter-chunk dot, on the lanes whose inputs are finite. -/
-def OInv (d : Inst) (g : Geo) (r n : Nat) (bo : Tensor [BT, d.bk] F32) : Prop :=
+def OInv {d : Inst} (V : Vv d) (g : Geo) (r n : Nat) (bo : Tensor [BT, d.bk] F32) : Prop :=
   ∀ (i : Fin BT) (c : Fin d.bk), g.rowOk i → g.colOk d c →
-    OkO d r (g.lo + i) g.ih (g.iv * d.bk + c) →
+    OkO V r (g.lo + i) g.ih (g.iv * d.bk + c) →
     (bo.get2 i c).isFinite = true ∧
-      |(bo.get2 i c).toRat - SQ d r (g.lo + i) g.ih (g.iv * d.bk + c) (n * d.bk)| ≤
-        DotLoop.bound (rhoK d) (alphaK d) n (MQ d r (g.lo + i) g.ih (g.iv * d.bk + c) (n * d.bk))
+      |(bo.get2 i c).toRat - SQ V r (g.lo + i) g.ih (g.iv * d.bk + c) (n * d.bk)| ≤
+        DotLoop.bound (rhoK d) (alphaK d) n (MQ V r (g.lo + i) g.ih (g.iv * d.bk + c) (n * d.bk))
 
 /-- After `n` trips `b_A` follows the scores `q[t]·k[s]`, `s ≤ t`, on the lanes whose inputs are
 finite. -/
-def AInv (d : Inst) (g : Geo) (n : Nat) (bA : Tensor [BT, BT] F32) : Prop :=
-  ∀ (i i' : Fin BT), g.rowOk i → i' ≤ i → OkA d (g.lo + i) (g.lo + i') g.ih →
+def AInv {d : Inst} (V : Vv d) (g : Geo) (n : Nat) (bA : Tensor [BT, BT] F32) : Prop :=
+  ∀ (i i' : Fin BT), g.rowOk i → i' ≤ i → OkA V (g.lo + i) (g.lo + i') g.ih →
     (bA.get2 i i').isFinite = true ∧
-      |(bA.get2 i i').toRat - SA d (g.lo + i) (g.lo + i') g.ih (n * d.bk)| ≤
-        DotLoop.bound (rhoK d) (alphaK d) n (MA d (g.lo + i) (g.lo + i') g.ih (n * d.bk))
+      |(bA.get2 i i').toRat - SA V (g.lo + i) (g.lo + i') g.ih (n * d.bk)| ≤
+        DotLoop.bound (rhoK d) (alphaK d) n (MA V (g.lo + i) (g.lo + i') g.ih (n * d.bk))
 
 /-- Every entry of a `float32` zeros tile is the `+0` pattern. -/
 theorem zeros_get2 {M N : Nat} (i : Fin M) (j : Fin N) :
     (tl.zeros [M, N] .f32).get2 i j = (FloatV.ofPat 0 : F32) := rfl
 
 /-- The invariant holds before the first trip (the accumulators are `+0`). -/
-theorem inv_zero (d : Inst) (g : Geo) (r : Nat) :
-    OInv d g r 0 (tl.zeros [BT, d.bk] .f32) ∧ AInv d g 0 (tl.zeros [BT, BT] .f32) := by
+theorem inv_zero {d : Inst} (V : Vv d) (g : Geo) (r : Nat) :
+    OInv V g r 0 (tl.zeros [BT, d.bk] .f32) ∧ AInv V g 0 (tl.zeros [BT, BT] .f32) := by
   constructor
   · intro i c _ _ _
     rw [zeros_get2, f32_zero_toRat]
@@ -51,21 +51,19 @@ theorem inv_zero (d : Inst) (g : Geo) (r : Nat) :
 
 /-- Lane `(i, j)` of the `b_q` tile of trip `t`: `q` of token row `i` at `x = t·BK + j`, or `+0`
 (row past the sequence, or `x ≥ K`). -/
-def qTile (d : Inst) (g : Geo) (t i j : Nat) : BF16 :=
-  if g.rowOk i ∧ t * d.bk + j < d.K then
-    d.qv (((g.lo + i) * d.H + qh d g.ih) * d.K + (t * d.bk + j))
+noncomputable def qTile {d : Inst} (V : Vv d) (g : Geo) (t i j : Nat) : BF16 :=
+  if g.rowOk i ∧ t * d.bk + j < d.K then V.q (g.lo + i) (qh d g.ih) (t * d.bk + j)
   else FloatV.ofPat 0
 
 /-- Lane `(j, i')` of the `b_k` tile of trip `t`: `k` of token row `i'` at `x = t·BK + j`, or `+0`. -/
-def kTile (d : Inst) (g : Geo) (t j i' : Nat) : BF16 :=
-  if g.rowOk i' ∧ t * d.bk + j < d.K then
-    d.kv (((g.lo + i') * d.H + qh d g.ih) * d.K + (t * d.bk + j))
+noncomputable def kTile {d : Inst} (V : Vv d) (g : Geo) (t j i' : Nat) : BF16 :=
+  if g.rowOk i' ∧ t * d.bk + j < d.K then V.k (g.lo + i') (qh d g.ih) (t * d.bk + j)
   else FloatV.ofPat 0
 
 /-- Lane `(k, c)` of the state tile of trip `t` (in the `[BK, BV]` orientation of the dot): the
 state element `S_r[ih, t·BK + k, iv·BV + c]`, or `+0`. -/
-def hTile (d : Inst) (g : Geo) (r t k c : Nat) : BF16 :=
-  if t * d.bk + k < d.K ∧ g.colOk d c then d.hv (hIdx d r g.ih (t * d.bk + k) (g.iv * d.bk + c))
+noncomputable def hTile {d : Inst} (V : Vv d) (g : Geo) (r t k c : Nat) : BF16 :=
+  if t * d.bk + k < d.K ∧ g.colOk d c then V.hh r g.ih (t * d.bk + k) (g.iv * d.bk + c)
   else FloatV.ofPat 0
 
 /-- The `bfloat16` `+0` pattern has value `some 0`. -/
@@ -73,10 +71,10 @@ theorem val?_zero_bf16 : DType.val? .bf16 (FloatV.ofPat 0 : BF16) = some 0 :=
   val?_bf16.mpr ⟨bf16_zero_isFinite, bf16_zero_toRat⟩
 
 /-- For a valid row, a `q` tile entry has the value of `qPad` at the matching position. -/
-theorem val?_qTile (d : Inst) (g : Geo) (t i k : Nat) (hrow : g.rowOk i)
-    (hq : ∀ x, x < d.K → (d.qv (((g.lo + i) * d.H + qh d g.ih) * d.K + x)).isFinite = true) :
-    DType.val? .bf16 (qTile d g t i k) = some (qPad d (g.lo + i) g.ih (t * d.bk + k)) := by
-  unfold qTile qPad
+theorem val?_qTile {d : Inst} (V : Vv d) (g : Geo) (t i k : Nat) (hrow : g.rowOk i)
+    (hq : ∀ x, x < d.K → (V.q (g.lo + i) (qh d g.ih) x).isFinite = true) :
+    DType.val? .bf16 (qTile V g t i k) = some (qPad V (g.lo + i) g.ih (t * d.bk + k)) := by
+  unfold qTile qPad qAt
   by_cases hx : t * d.bk + k < d.K
   · simp only [hrow, hx, and_self, ite_true]
     exact val?_bf16.mpr ⟨hq _ hx, rfl⟩
@@ -84,10 +82,10 @@ theorem val?_qTile (d : Inst) (g : Geo) (t i k : Nat) (hrow : g.rowOk i)
     exact val?_zero_bf16
 
 /-- For a valid row, a `k` tile entry has the value of `kPad` at the matching position. -/
-theorem val?_kTile (d : Inst) (g : Geo) (t j i' : Nat) (hrow : g.rowOk i')
-    (hk : ∀ x, x < d.K → (d.kv (((g.lo + i') * d.H + qh d g.ih) * d.K + x)).isFinite = true) :
-    DType.val? .bf16 (kTile d g t j i') = some (kPad d (g.lo + i') g.ih (t * d.bk + j)) := by
-  unfold kTile kPad
+theorem val?_kTile {d : Inst} (V : Vv d) (g : Geo) (t j i' : Nat) (hrow : g.rowOk i')
+    (hk : ∀ x, x < d.K → (V.k (g.lo + i') (qh d g.ih) x).isFinite = true) :
+    DType.val? .bf16 (kTile V g t j i') = some (kPad V (g.lo + i') g.ih (t * d.bk + j)) := by
+  unfold kTile kPad kAt
   by_cases hx : t * d.bk + j < d.K
   · simp only [hrow, hx, and_self, ite_true]
     exact val?_bf16.mpr ⟨hk _ hx, rfl⟩
@@ -95,10 +93,10 @@ theorem val?_kTile (d : Inst) (g : Geo) (t j i' : Nat) (hrow : g.rowOk i')
     exact val?_zero_bf16
 
 /-- For a valid column, an `h` tile entry has the value of `hPad` at the matching position. -/
-theorem val?_hTile (d : Inst) (g : Geo) (r t k c : Nat) (hcol : g.colOk d c)
-    (hh : ∀ x, x < d.K → (d.hv (hIdx d r g.ih x (g.iv * d.bk + c))).isFinite = true) :
-    DType.val? .bf16 (hTile d g r t k c) = some (hPad d r g.ih (g.iv * d.bk + c) (t * d.bk + k)) := by
-  unfold hTile hPad
+theorem val?_hTile {d : Inst} (V : Vv d) (g : Geo) (r t k c : Nat) (hcol : g.colOk d c)
+    (hh : ∀ x, x < d.K → (V.hh r g.ih x (g.iv * d.bk + c)).isFinite = true) :
+    DType.val? .bf16 (hTile V g r t k c) = some (hPad V r g.ih (g.iv * d.bk + c) (t * d.bk + k)) := by
+  unfold hTile hPad hAt
   by_cases hx : t * d.bk + k < d.K
   · simp only [hcol, hx, and_self, ite_true]
     exact val?_bf16.mpr ⟨hh _ hx, rfl⟩
@@ -133,7 +131,7 @@ theorem nK_le {d : Inst} (hd : d.ok) : nK d ≤ 256 := by
   have : (d.K + (d.bk - 1)) / d.bk ≤ (256 + (d.bk - 1)) / d.bk :=
     Nat.div_le_div_right (by omega)
   have h3 : (256 + (d.bk - 1)) / d.bk ≤ 256 := by
-    rcases hd.bk_ok with h | h | h <;> rw [h] <;> norm_num
+    rcases hd.bk3 with h | h | h <;> rw [h] <;> norm_num
   omega
 
 /-- For a trip index `t < nK d`, `t * relDot16 bk ≤ 1/2`. -/

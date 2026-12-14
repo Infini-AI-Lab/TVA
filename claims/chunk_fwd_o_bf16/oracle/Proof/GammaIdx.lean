@@ -76,32 +76,30 @@ theorem itof32_exact {z : ℤ} (hz : |z| < 2 ^ 24) {r : F32} (h : tl.ItofRel .bi
 
 variable {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
 
-/-- **The index vector** `tl.convert(tl.arange(0, BT) + 1, float32)`: lane `i` is finite with value
-`i + 1`. -/
+/-- **The index vector** `tl.itof(tl.arange(0, BT) + 1)` (the `float32` conversion): lane `i` is finite
+with value `i + 1`. -/
 theorem safe_gamma_idx {k : Tensor [BT] F32 → Prog α}
     (hk : ∀ nf : Tensor [BT] F32, (∀ i : Fin BT, (nf.get1 i).isFinite = true ∧
       (nf.get1 i).toRat = ((i : Nat) + 1 : ℚ)) → Safe E R W Q m (k nf)) :
-    Safe E R W Q m (tl.convert .i32 .f32 ((tl.arange 0 BT : Tensor [BT] I32) + (IntV.ofNat 1 : I32))
-      >>= k) := by
-  have hval : ∀ i : Fin BT, (((tl.arange 0 BT : Tensor [BT] I32) + (IntV.ofNat 1 : I32)).get1 i).toInt =
-      (((i : Nat) + 1 : Nat) : Int) := by
+    Safe E R W Q m (tl.itof ((tl.arange 0 BT : Tensor [BT] I32) +
+      (bc (IntV.ofInt 1 : I32) : Tensor [BT] I32)) >>= k) := by
+  have hval : ∀ i : Fin BT, (((tl.arange 0 BT : Tensor [BT] I32) +
+      (bc (IntV.ofInt 1 : I32) : Tensor [BT] I32)).get1 i).toInt = (((i : Nat) + 1 : Nat) : Int) := by
     intro i
-    rw [Tensor.get1_adds]
-    exact IntV.add_nat (IntV.I32.toInt_tl_arange (by norm_num [BT]) i)
-      (IntV.I32.toInt_ofNat (n := 1) (by norm_num)) (by have := i.isLt; simp [BT] at *; omega)
-  refine safe_convert (fun i => ⟨FloatV.ofRat (((i.1.val + 1 : Nat) : Int) : ℚ), ?_⟩) fun r hr =>
-    hk r fun i => ?_
-  · show tl.ItofRel .binary32 _ _
-    rw [show (((tl.arange 0 BT : Tensor [BT] I32) + (IntV.ofNat 1 : I32)).get i).toInt = _ from
-      hval i.1]
-    exact Or.inl rfl
-  · have h := hr (i, ())
-    change tl.ItofRel .binary32 _ _ at h
-    rw [show (((tl.arange 0 BT : Tensor [BT] I32) + (IntV.ofNat 1 : I32)).get (i, ())).toInt = _ from
-      hval i] at h
-    obtain ⟨hf, hv⟩ := itof32_exact (by have := i.isLt; simp only [BT] at this; rw [abs_of_nonneg (by positivity)]; push_cast; omega) h
-    refine ⟨hf, ?_⟩
-    rw [show r.get1 i = r.get (i, ()) from rfl, hv]
-    push_cast; ring
+    show ((tl.arange 0 BT : Tensor [BT] I32).get1 i + (IntV.ofInt 1 : I32)).toInt = _
+    have h1 : (IntV.ofInt 1 : I32).toInt = ((1 : Nat) : Int) := by decide
+    exact IntV.add_nat (IntV.I32.toInt_tl_arange (by norm_num [BT]) i) h1
+      (by have := i.isLt; simp [BT] at *; omega)
+  refine safe_itof (Or.inr (Or.inr (Or.inl rfl))) fun r hr => hk r fun i => ?_
+  have h := hr (i, ())
+  have h2 : (((tl.arange 0 BT : Tensor [BT] I32) + (bc (IntV.ofInt 1 : I32) : Tensor [BT] I32)).get
+      (i, ())).toInt = (((i : Nat) + 1 : Nat) : Int) := hval i
+  rw [h2] at h
+  obtain ⟨hf, hv⟩ := itof32_exact (by
+    have := i.isLt; simp only [BT] at this
+    rw [abs_of_nonneg (by positivity)]; push_cast; omega) h
+  refine ⟨hf, ?_⟩
+  rw [show r.get1 i = r.get (i, ()) from rfl, hv]
+  push_cast; ring
 
 end Claims.ChunkFwdO

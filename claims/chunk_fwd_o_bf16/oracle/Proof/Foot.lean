@@ -1,7 +1,7 @@
 import Proof.Consts
 import TVA.Proof
 import Proof.GeoOf
-import Proof.Prelude
+import Proof.Defs
 
 /-!
 # The launch and the programs' footprints
@@ -27,22 +27,8 @@ theorem lt_size {d : Inst} (i : Fin (launch d).size) : (i : Nat) < grid0 d * (d.
 /-- The launch is valid: the grid is within CUDA's limits and every block shape is a power of two. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   have hsz : (launch d).size = grid0 d * (d.B * d.HV) := by rw [launch_size_eq, Nat.mul_one]
-  refine ⟨by simpa [launch] using hd.grid0_lt, by simpa [launch] using hd.grid1_lt,
-    by simp [launch], ?_, rfl, rfl, rfl, ?_⟩
-  · rw [hsz]; exact hd.size_lt
-  · have hbk : d.bk = 32 ∨ d.bk = 64 ∨ d.bk = 128 := hd.bk_ok
-    have hp2 : ∀ k, (k = 1 ∨ k = 32 ∨ k = 64 ∨ k = 128) → ∃ e, k = 2 ^ e := by
-      rintro k (rfl | rfl | rfl | rfl)
-      exacts [⟨0, by norm_num⟩, ⟨5, by norm_num⟩, ⟨6, by norm_num⟩, ⟨7, by norm_num⟩]
-    intro s hs
-    simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-    have hBT : BT = 64 := rfl
-    refine ⟨fun k hk => hp2 k ?_, ?_⟩
-    · rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hk <;>
-        rcases hbk with h | h | h <;> rcases hk with rfl | rfl <;> simp [h, hBT]
-    · rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        rcases hbk with h | h | h <;> simp [h, hBT]
+  exact ⟨by simpa [launch] using hd.grid_x, by simpa [launch] using hd.grid_y,
+    by simp [launch], by rw [hsz]; exact hd.size_lt, rfl, rfl, rfl, hd.blocks⟩
 
 /-! ## Programs and chunks -/
 
@@ -52,13 +38,13 @@ def progOf (d : Inst) (r j v : Nat) : Nat :=
   else ((r % NTpad d) * nVB d + v) + grid0 d * ((r / NTpad d) * d.HV + j)
 
 /-- The program of a chunk row, head and block is in the grid, with those program ids. -/
-theorem progOf_lt {d : Inst} (hd : d.ok) {r j v : Nat} (hr : r < nRows d) (hj : j < d.HV)
+theorem progOf_lt {d : Inst} (hd : d.ok) {r j v : Nat} (hr : r < nrows d) (hj : j < d.HV)
     (hv : v < nVB d) : progOf d r j v < grid0 d * (d.B * d.HV) ∧
       pid0 d (progOf d r j v) = (if d.varlen then r * nVB d + v else (r % NTpad d) * nVB d + v) ∧
       pid1 d (progOf d r j v) = (if d.varlen then j else (r / NTpad d) * d.HV + j) := by
   by_cases hvl : d.varlen = true
   · have hB := hd.varlen_B hvl
-    have hr' : r < d.NT := by simpa [nRows, hvl] using hr
+    have hr' : r < d.NT := by simpa [nrows, hvl] using hr
     have hp0 : r * nVB d + v < grid0 d := by
       rw [grid0_eq]; simp only [nCh, hvl, ↓reduceIte]
       calc r * nVB d + v < r * nVB d + nVB d := by omega
@@ -77,7 +63,7 @@ theorem progOf_lt {d : Inst} (hd : d.ok) {r j v : Nat} (hr : r < nRows d) (hj : 
     · simp only [pid0, progOf, hvl, ↓reduceIte]; exact e0
     · simp only [pid1, progOf, hvl, ↓reduceIte]; rw [e1]; exact Nat.mod_eq_of_lt hp1
   · have hvf : d.varlen = false := by simpa using hvl
-    have hr' : r < d.B * NTpad d := by simpa [nRows, hvf] using hr
+    have hr' : r < d.B * NTpad d := by simpa [nrows, hvf, NTpad] using hr
     have hY : 0 < NTpad d := by
       rcases Nat.eq_zero_or_pos (NTpad d) with h | h
       · rw [h] at hr'; simp at hr'
@@ -108,9 +94,9 @@ theorem progOf_lt {d : Inst} (hd : d.ok) {r j v : Nat} (hr : r < nRows d) (hj : 
     · simp only [pid1, progOf, hvf, Bool.false_eq_true, ↓reduceIte]; rw [e1]; exact Nat.mod_eq_of_lt hp1
 
 /-- `geoOf` inverts `progOf`. -/
-theorem geoOf_progOf {d : Inst} (hd : d.ok) {r j v : Nat} (hr : r < nRows d) (hj : j < d.HV)
-    (hv : v < nVB d) : (geoOf d (progOf d r j v)).iv = v ∧ (geoOf d (progOf d r j v)).ih = j ∧
-      (geoOf d (progOf d r j v)).itg = r := by
+theorem geoOf_progOf {d : Inst} (hd : d.ok) (V : Vv d) {r j v : Nat} (hr : r < nrows d) (hj : j < d.HV)
+    (hv : v < nVB d) : (geoOf V (progOf d r j v)).iv = v ∧ (geoOf V (progOf d r j v)).ih = j ∧
+      (geoOf V (progOf d r j v)).itg = r := by
   obtain ⟨-, h0, h1⟩ := progOf_lt hd hr hj hv
   have hX := nVB_pos hd
   by_cases hvl : d.varlen = true
@@ -122,7 +108,7 @@ theorem geoOf_progOf {d : Inst} (hd : d.ok) {r j v : Nat} (hr : r < nRows d) (hj
     · rw [Nat.add_comm, Nat.add_mul_div_right _ _ hX, Nat.div_eq_of_lt hv]; simp
   · have hvf : d.varlen = false := by simpa using hvl
     simp only [hvf, Bool.false_eq_true, ↓reduceIte] at h0 h1
-    have hr' : r < d.B * NTpad d := by simpa [nRows, hvf] using hr
+    have hr' : r < d.B * NTpad d := by simpa [nrows, hvf, NTpad] using hr
     have hY : 0 < NTpad d := by
       rcases Nat.eq_zero_or_pos (NTpad d) with h | h
       · rw [h] at hr'; simp at hr'
@@ -155,8 +141,8 @@ theorem pid_decomp {d : Inst} (_hd : d.ok) {i : Nat} (hi : i < grid0 d * (d.B * 
   omega
 
 /-- A program is the program of its chunk row, value head and value block. -/
-theorem progOf_geoOf {d : Inst} (hd : d.ok) {i : Nat} (hi : i < grid0 d * (d.B * d.HV)) :
-    progOf d (geoOf d i).itg (geoOf d i).ih (geoOf d i).iv = i := by
+theorem progOf_geoOf {d : Inst} (hd : d.ok) (V : Vv d) {i : Nat} (hi : i < grid0 d * (d.B * d.HV)) :
+    progOf d (geoOf V i).itg (geoOf V i).ih (geoOf V i).iv = i := by
   obtain ⟨hdec, hp1⟩ := pid_decomp hd hi
   have hX := nVB_pos hd
   by_cases hvl : d.varlen = true
@@ -179,41 +165,41 @@ theorem progOf_geoOf {d : Inst} (hd : d.ok) {i : Nat} (hi : i < grid0 d * (d.B *
     omega
 
 /-- Two programs with the same chunk row, head and value block are the same program. -/
-theorem geoOf_inj {d : Inst} (hd : d.ok) {i j : Nat} (hi : i < grid0 d * (d.B * d.HV))
-    (hj : j < grid0 d * (d.B * d.HV)) (h1 : (geoOf d i).iv = (geoOf d j).iv)
-    (h2 : (geoOf d i).ih = (geoOf d j).ih) (h3 : (geoOf d i).itg = (geoOf d j).itg) : i = j := by
-  rw [← progOf_geoOf hd hi, ← progOf_geoOf hd hj, h1, h2, h3]
+theorem geoOf_inj {d : Inst} (hd : d.ok) (V : Vv d) {i j : Nat} (hi : i < grid0 d * (d.B * d.HV))
+    (hj : j < grid0 d * (d.B * d.HV)) (h1 : (geoOf V i).iv = (geoOf V j).iv)
+    (h2 : (geoOf V i).ih = (geoOf V j).ih) (h3 : (geoOf V i).itg = (geoOf V j).itg) : i = j := by
+  rw [← progOf_geoOf hd V hi, ← progOf_geoOf hd V hj, h1, h2, h3]
 
 /-- Two different chunks of the batch have no token in common. -/
-theorem chunk_disjoint {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk d) {r r' t : Nat}
-    (hr : r < nRows d) (hr' : r' < nRows d) (hne : r ≠ r')
-    (h1 : rowLo d r ≤ t ∧ t < rowHi d r) (h2 : rowLo d r' ≤ t ∧ t < rowHi d r') : False := by
+theorem chunk_disjoint {d : Inst} (hd : d.ok) (V : Vv d) {r r' t : Nat}
+    (hr : r < nrows d) (hr' : r' < nrows d) (hne : r ≠ r')
+    (h1 : V.rowLo r ≤ t ∧ t < V.rowHi r) (h2 : V.rowLo r' ≤ t ∧ t < V.rowHi r') : False := by
   by_cases hvl : d.varlen = true
-  · have htab := ht hvl
-    have hNT : r < d.NT := by simpa [nRows, hvl] using hr
-    have hNT' : r' < d.NT := by simpa [nRows, hvl] using hr'
-    obtain ⟨hs0, hsN, hk0, hkl⟩ := htab.2.2.2.1 r hNT
-    obtain ⟨hs0', hsN', hk0', hkl'⟩ := htab.2.2.2.1 r' hNT'
-    have hu := htab.2.2.2.2.1 r r' hNT hNT' hne
-    simp only [rowLo, rowHi, hvl, ↓reduceIte, BT] at h1 h2
-    have hmono : ∀ {a b : Nat}, a ≤ b → b ≤ d.N → cuAt d a ≤ cuAt d b :=
-      fun h1 h2 => cu_mono d htab h1 h2
+  · have hNT : r < d.NT := by simpa [nrows, hvl] using hr
+    have hNT' : r' < d.NT := by simpa [nrows, hvl] using hr'
+    obtain ⟨hs0, hsN, hk0, hkl⟩ := V.tab_rows hvl hNT
+    obtain ⟨hs0', hsN', hk0', hkl'⟩ := V.tab_rows hvl hNT'
+    have hu := V.tab_uniq hvl hNT hNT' hne
+    simp only [Vv.rowLo, Vv.rowHi, rowLo, rowHi, hvl, ↓reduceIte, BT] at h1 h2
+    have hmono : ∀ {a b : Nat}, a ≤ b → b ≤ d.N → V.cuAt a ≤ V.cuAt b :=
+      fun h1 h2 => cu_mono V hvl h1 h2
     have hN := hd.N_lt hvl
-    have hcu0 := htab.1
-    have hn0 : 0 ≤ cuAt d (seqAt d r).toNat := (hcu0.trans (hmono (Nat.zero_le _) (by omega)))
-    have hn0' : 0 ≤ cuAt d (seqAt d r').toNat := (hcu0.trans (hmono (Nat.zero_le _) (by omega)))
-    rcases lt_trichotomy (seqAt d r).toNat (seqAt d r').toNat with h | h | h
-    · have := hmono (show (seqAt d r).toNat + 1 ≤ (seqAt d r').toNat by omega) (by omega)
+    have hcu0 := V.tab0 hvl
+    have hn0 : 0 ≤ V.cuAt (V.seqAt r).toNat := (hcu0.trans (hmono (Nat.zero_le _) (by omega)))
+    have hn0' : 0 ≤ V.cuAt (V.seqAt r').toNat := (hcu0.trans (hmono (Nat.zero_le _) (by omega)))
+    simp only [Vv.cuAt, Vv.seqAt, Vv.chkAt] at *
+    rcases lt_trichotomy (seqAt d V.ci r).toNat (seqAt d V.ci r').toNat with h | h | h
+    · have := hmono (show (seqAt d V.ci r).toNat + 1 ≤ (seqAt d V.ci r').toNat by omega) (by omega)
       omega
-    · have hseq : seqAt d r = seqAt d r' := by omega
+    · have hseq : seqAt d V.ci r = seqAt d V.ci r' := by omega
       rw [h] at h1
-      have hk : chkAt d r = chkAt d r' := by omega
-      exact hu (by rw [hseq, hk])
-    · have := hmono (show (seqAt d r').toNat + 1 ≤ (seqAt d r).toNat by omega) (by omega)
+      have hk : chkAt d V.ci r = chkAt d V.ci r' := by omega
+      exact hu ⟨hseq, hk⟩
+    · have := hmono (show (seqAt d V.ci r').toNat + 1 ≤ (seqAt d V.ci r).toNat by omega) (by omega)
       omega
   · have hvf : d.varlen = false := by simpa using hvl
-    have hr1 : r < d.B * NTpad d := by simpa [nRows, hvf] using hr
-    have hr2 : r' < d.B * NTpad d := by simpa [nRows, hvf] using hr'
+    have hr1 : r < d.B * NTpad d := by simpa [nrows, hvf, NTpad] using hr
+    have hr2 : r' < d.B * NTpad d := by simpa [nrows, hvf, NTpad] using hr'
     have hY : 0 < NTpad d := by
       rcases Nat.eq_zero_or_pos (NTpad d) with h | h
       · rw [h] at hr1; simp at hr1
@@ -248,9 +234,12 @@ theorem chunk_disjoint {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk
 
 /-! ## The tiles -/
 
+theorem oIdx_eq' (d : Inst) (t j e : Nat) : oIdx d t j e = (t * d.HV + j) * d.V + e := by
+  unfold oIdx; ring
+
 theorem oIdx_lt {d : Inst} {n t j e : Nat} (ht : t < n) (hj : j < d.HV) (he : e < d.V) :
     oIdx d t j e < n * d.HV * d.V := by
-  unfold oIdx
+  rw [oIdx_eq']
   have h1 : (t + 1) * d.HV ≤ n * d.HV := Nat.mul_le_mul_right _ ht
   have h2 : ((t + 1) * d.HV) * d.V ≤ n * d.HV * d.V := Nat.mul_le_mul_right _ h1
   have e1 : (t + 1) * d.HV * d.V = (t * d.HV) * d.V + d.HV * d.V := by ring
@@ -263,7 +252,7 @@ theorem oIdx_lt {d : Inst} {n t j e : Nat} (ht : t < n) (hj : j < d.HV) (he : e 
 theorem oIdx_inj {d : Inst} {t t' j j' e e' : Nat} (hj : j < d.HV) (hj' : j' < d.HV)
     (he : e < d.V) (he' : e' < d.V) (h : oIdx d t j e = oIdx d t' j' e') :
     t = t' ∧ j = j' ∧ e = e' := by
-  unfold oIdx at h
+  rw [oIdx_eq', oIdx_eq'] at h
   have hV : 0 < d.V := by omega
   have hH : 0 < d.HV := by omega
   have d1 : ((t * d.HV + j) * d.V + e) / d.V = t * d.HV + j := by
@@ -289,40 +278,42 @@ theorem oIdx_inj {d : Inst} {t t' j j' e e' : Nat} (hj : j < d.HV) (hj' : j' < d
   exact ⟨d2.symm.trans d2', m2.symm.trans m2', e_eq⟩
 
 /-- Tokens of a program's tile are tokens of its chunk. -/
-theorem tile_tok {d : Inst} {g : Geo} {r : Nat} (hg : Geo.Ok d g r) {k : Nat} (hk : k < BT)
-    (hrow : g.rowOk k) : rowLo d r ≤ g.lo + k ∧ g.lo + k < rowHi d r := by
+theorem tile_tok {d : Inst} {V : Vv d} {g : Geo} {r : Nat} (hg : Geo.Ok V g r) {k : Nat} (hk : k < BT)
+    (hrow : g.rowOk k) : V.rowLo r ≤ g.lo + k ∧ g.lo + k < V.rowHi r := by
   rw [hg.lo_eq, hg.hi_eq]
   unfold Geo.rowOk at hrow; unfold Geo.lo
   simp only [BT] at *
   omega
 
 /-- A tile's elements are written elements of the claim. -/
-theorem tileS_written {d : Inst} {g : Geo} {r : Nat} (hg : Geo.Ok d g r) :
-    tileS d g ⊆ written d := by
+theorem tileS_written {d : Inst} {V : Vv d} {g : Geo} {r : Nat} (hg : Geo.Ok V g r) :
+    tileS d g ⊆ oWrites d V.cu V.ci := by
   rintro x ⟨k, c, hk, hc, hrow, hcol, rfl⟩
-  exact ⟨r, g.lo + k, g.ih, g.iv * d.bk + c, hg.r_lt, (tile_tok hg hk hrow).1,
-    (tile_tok hg hk hrow).2, hg.ih_lt, hcol, rfl⟩
+  have ht := tile_tok hg hk hrow
+  refine ⟨r, k, g.ih, g.iv * d.bk + c, hg.r_lt, hk, hg.ih_lt, hcol, ?_, ?_⟩
+  · show V.rowLo r + k < V.rowHi r
+    rw [hg.lo_eq]; exact ht.2
+  · show oIdx d (g.lo + k) g.ih (g.iv * d.bk + c) = oIdx d (V.rowLo r + k) g.ih (g.iv * d.bk + c)
+    rw [hg.lo_eq]
 
-/-- A tile lies inside `o`. -/
-theorem tileS_lt {d : Inst} {g : Geo} {r : Nat} (hd : d.ok) (hg : Geo.Ok d g r) {x : Nat}
-    (hx : x ∈ tileS d g) : x < d.o.len := by
-  obtain ⟨k, c, hk, hc, hrow, hcol, rfl⟩ := hx
+/-- A tile consists of elements of the tensor `o`. -/
+theorem tileS_sub_oElems {d : Inst} {V : Vv d} {g : Geo} {r : Nat} (hg : Geo.Ok V g r) :
+    tileS d g ⊆ oElems d := by
+  rintro x ⟨k, c, hk, hc, hrow, hcol, rfl⟩
   have h1 : g.lo + k < d.B * d.T := by
     have := hg.end_le; unfold Geo.rowOk at hrow; unfold Geo.lo; simp only [BT] at *; omega
-  have := oIdx_lt (d := d) h1 hg.ih_lt hcol
-  have h2 := hd.o_len
-  exact lt_of_lt_of_le this h2
+  exact ⟨g.lo + k, g.ih, g.iv * d.bk + c, h1, hg.ih_lt, hcol, rfl⟩
 
 /-- Different programs have disjoint tiles. -/
-theorem tileS_disjoint {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk d) {i j : Nat}
+theorem tileS_disjoint {d : Inst} (hd : d.ok) (V : Vv d) {i j : Nat}
     (hi : i < grid0 d * (d.B * d.HV)) (hj : j < grid0 d * (d.B * d.HV)) (hne : i ≠ j) :
-    Disjoint (tileS d (geoOf d i)) (tileS d (geoOf d j)) := by
+    Disjoint (tileS d (geoOf V i)) (tileS d (geoOf V j)) := by
   rw [Set.disjoint_left]
   rintro x ⟨k, c, hk, hc, hrow, hcol, rfl⟩ ⟨k', c', hk', hc', hrow', hcol', h⟩
-  have hgi := geoOf_ok hd ht hi
-  have hgj := geoOf_ok hd ht hj
-  set gi := geoOf d i
-  set gj := geoOf d j
+  have hgi := geoOf_ok hd V hi
+  have hgj := geoOf_ok hd V hj
+  set gi := geoOf V i
+  set gj := geoOf V j
   obtain ⟨htt, hjj, hee⟩ := oIdx_inj hgi.ih_lt hgj.ih_lt hcol hcol' h
   have hb := bk_pos hd
   have hv : gi.iv = gj.iv := by
@@ -333,40 +324,48 @@ theorem tileS_disjoint {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk
       rw [Nat.add_comm, Nat.add_mul_div_right _ _ hb, Nat.div_eq_of_lt hc']; simp
     rw [← e1, ← e2, this]
   by_cases hr : gi.itg = gj.itg
-  · exact hne (geoOf_inj hd hi hj hv hjj hr)
-  · exact chunk_disjoint hd ht hgi.r_lt hgj.r_lt hr (tile_tok hgi hk hrow) (by rw [htt]; exact tile_tok hgj hk' hrow')
+  · exact hne (geoOf_inj hd V hi hj hv hjj hr)
+  · exact chunk_disjoint hd V hgi.r_lt hgj.r_lt hr (tile_tok hgi hk hrow) (by rw [htt]; exact tile_tok hgj hk' hrow')
 
 /-! ## Footprints -/
 
-theorem o_disjoint_Rs {d : Inst} (hd : d.ok) : Disjoint d.o.bytes (Rs d) := by
+theorem o_disjoint_Rs {d : Inst} (hd : d.ok) : Disjoint (d.o.elems (oElems d)) (Rs d) := by
   rw [Set.disjoint_left]
   intro x hx hR
   rcases hR with h | h | h | h | ⟨hG, h⟩ | ⟨hG, h⟩ | ⟨hv, h | h⟩
-  · exact Set.disjoint_left.mp hd.o_q hx h
-  · exact Set.disjoint_left.mp hd.o_k hx h
-  · exact Set.disjoint_left.mp hd.o_v hx h
-  · exact Set.disjoint_left.mp hd.o_h hx h
-  · exact Set.disjoint_left.mp (hd.o_g hG) hx h
-  · exact Set.disjoint_left.mp (hd.o_gg hG) hx h
-  · exact Set.disjoint_left.mp (hd.o_cu hv) hx h
-  · exact Set.disjoint_left.mp (hd.o_ci hv) hx h
+  · exact Set.disjoint_left.mp hd.o_q_disj hx h
+  · exact Set.disjoint_left.mp hd.o_k_disj hx h
+  · exact Set.disjoint_left.mp hd.o_v_disj hx h
+  · exact Set.disjoint_left.mp hd.o_h_disj hx h
+  · exact Set.disjoint_left.mp (hd.o_g_disj hG) hx h
+  · exact Set.disjoint_left.mp (hd.o_gg_disj hG) hx h
+  · exact Set.disjoint_left.mp (hd.o_cu_disj hv) hx h
+  · exact Set.disjoint_left.mp (hd.o_ci_disj hv) hx h
 
-/-- A program writes inside `o`. -/
-theorem Wg_sub_o {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk d) {i : Nat}
-    (hi : i < grid0 d * (d.B * d.HV)) : Wg d (geoOf d i) ⊆ d.o.bytes :=
-  d.o.elems_sub_bytes fun _ hx => tileS_lt hd (geoOf_ok hd ht hi) hx
+/-- A program writes inside the elements of `o`. -/
+theorem Wg_sub_o {d : Inst} (hd : d.ok) (V : Vv d) {i : Nat}
+    (hi : i < grid0 d * (d.B * d.HV)) : Wg d (geoOf V i) ⊆ d.o.elems (oElems d) :=
+  d.o.elems_mono (tileS_sub_oElems (geoOf_ok hd V hi))
 
 /-- No program writes what another reads or writes. -/
-theorem w_disjoint {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk d) {i j : Nat}
+theorem w_disjoint {d : Inst} (hd : d.ok) (V : Vv d) {i j : Nat}
     (hi : i < grid0 d * (d.B * d.HV)) (hj : j < grid0 d * (d.B * d.HV)) (hne : i ≠ j) :
-    Disjoint (Wg d (geoOf d i)) (Rs d ∪ Wg d (geoOf d j)) := by
+    Disjoint (Wg d (geoOf V i)) (Rs d ∪ Wg d (geoOf V j)) := by
   rw [Set.disjoint_union_right]
-  exact ⟨(o_disjoint_Rs hd).mono_left (Wg_sub_o hd ht hi),
-    d.o.elems_disjoint (tileS_disjoint hd ht hi hj hne)⟩
+  exact ⟨(o_disjoint_Rs hd).mono_left (Wg_sub_o hd V hi),
+    d.o.elems_disjoint (tileS_disjoint hd V hi hj hne)⟩
 
 /-- No program reads what it writes. -/
-theorem rw_disjoint {d : Inst} (hd : d.ok) (ht : d.varlen = true → TablesOk d) {i : Nat}
-    (hi : i < grid0 d * (d.B * d.HV)) : Disjoint (Rs d) (Wg d (geoOf d i)) :=
-  ((o_disjoint_Rs hd).mono_left (Wg_sub_o hd ht hi)).symm
+theorem rw_disjoint {d : Inst} (hd : d.ok) (V : Vv d) {i : Nat}
+    (hi : i < grid0 d * (d.B * d.HV)) : Disjoint (Rs d) (Wg d (geoOf V i)) :=
+  ((o_disjoint_Rs hd).mono_left (Wg_sub_o hd V hi)).symm
+
+/-- Axis 0 of the grid. -/
+theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = pid0 d i := by
+  simp [Launch.ctx, launch, pid0, grid0]
+
+/-- Axis 1 of the grid. -/
+theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = pid1 d i := by
+  simp [Launch.ctx, launch, pid1, grid0]
 
 end Claims.ChunkFwdO

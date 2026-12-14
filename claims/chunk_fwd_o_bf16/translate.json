@@ -1,0 +1,2801 @@
+{
+ "claim": "chunk_fwd_o_bf16",
+ "source": "source/chunk_o.py",
+ "namespace": "Claims.ChunkFwdO",
+ "kernels": [
+  {
+   "py": "chunk_fwd_kernel_o",
+   "hand": "chunk_fwd_kernel_o",
+   "binders": "{dt_idxD : DType} (q : Ptr .bf16) (k : Ptr .bf16) (v : Ptr .bf16) (h : Ptr .bf16) (g : Option (Ptr .f32)) (g_gamma : Option (Ptr .f32)) (o : Ptr .bf16) (cu_seqlens : Option (Ptr dt_idxD)) (chunk_indices : Option (Ptr dt_idxD)) (scale : F32) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (BK : Nat) (BV : Nat) (USE_G : Bool) (USE_G_GAMMA : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool)",
+   "specs": [
+    {
+     "def": "chunk_fwd_kernel_o_some_some_i32_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h (some g) (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true true true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_some_i32_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h (some g) (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true true false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_some_i64_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h (some g) (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true true true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_some_i64_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h (some g) (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true true false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_some_none_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h (some g) (some g_gamma) o none none scale T H HV K V BK BV true true true false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_some_none_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h (some g) (some g_gamma) o none none scale T H HV K V BK BV true true false false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_none_i32_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h (some g) none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true false true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_none_i32_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h (some g) none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true false false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_none_i64_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h (some g) none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true false true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_none_i64_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h (some g) none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV true false false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_none_none_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h (some g) none o none none scale T H HV K V BK BV true false true false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_some_none_none_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h (some g) none o none none scale T H HV K V BK BV true false false false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_some_i32_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h none (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false true true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_some_i32_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h none (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false true false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_some_i64_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h none (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false true true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_some_i64_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h none (some g_gamma) o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false true false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_some_none_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h none (some g_gamma) o none none scale T H HV K V BK BV false true true false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_some_none_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h none (some g_gamma) o none none scale T H HV K V BK BV false true false false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_none_i32_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h none none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false false true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_none_i32_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i32) q k v h none none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false false false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_none_i64_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h none none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false false true true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_none_i64_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o (dt_idxD := .i64) q k v h none none o (some cu_seqlens) (some chunk_indices) scale T H HV K V BK BV false false false true"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_none_none_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h none none o none none scale T H HV K V BK BV false false true false"
+    },
+    {
+     "def": "chunk_fwd_kernel_o_none_none_none_no_svf",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= False"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkFwdO.chunk_fwd_kernel_o q k v h none none o none none scale T H HV K V BK BV false false false false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ }
+}
