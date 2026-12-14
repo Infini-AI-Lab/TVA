@@ -1,0 +1,210 @@
+{
+ "claim": "witness",
+ "source": "source/noop2.py",
+ "namespace": "Spec.Witness",
+ "kernels": [
+  {
+   "py": "noop2_kernel",
+   "hand": "noop2_kernel",
+   "binders": "{dt_kd : DType} (x_ptr : Ptr dt_kd) (y_ptr : Ptr .f32) (n : I32) (scale : F32) (x_desc : TensorDesc dt_kd) (FLAG : Bool) (do_ : Ptr .i64)",
+   "specs": [
+    {
+     "def": "noop2_kernel_bf16_flag",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "x_desc",
+       "x_desc",
+       "desc bf16 [4, 8]"
+      ],
+      [
+       "FLAG",
+       "FLAG",
+       "= True"
+      ],
+      [
+       "BETA",
+       "BETA",
+       "= 2.0"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr i64"
+      ]
+     ],
+     "hand_call": "Spec.Witness.noop2_kernel (dt_kd := .bf16) x_ptr y_ptr n scale x_desc true do",
+     "ttir": {
+      "BETA": 2
+     }
+    },
+    {
+     "def": "noop2_kernel_bf16_no_flag",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "x_desc",
+       "x_desc",
+       "desc bf16 [4, 8]"
+      ],
+      [
+       "FLAG",
+       "FLAG",
+       "= False"
+      ],
+      [
+       "BETA",
+       "BETA",
+       "= 2.0"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr i64"
+      ]
+     ],
+     "hand_call": "Spec.Witness.noop2_kernel (dt_kd := .bf16) x_ptr y_ptr n scale x_desc false do",
+     "ttir": {
+      "BETA": 2
+     }
+    },
+    {
+     "def": "noop2_kernel_f16_flag",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f16"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "x_desc",
+       "x_desc",
+       "desc f16 [4, 8]"
+      ],
+      [
+       "FLAG",
+       "FLAG",
+       "= True"
+      ],
+      [
+       "BETA",
+       "BETA",
+       "= 2.0"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr i64"
+      ]
+     ],
+     "hand_call": "Spec.Witness.noop2_kernel (dt_kd := .f16) x_ptr y_ptr n scale x_desc true do",
+     "ttir": {
+      "BETA": 1
+     }
+    },
+    {
+     "def": "noop2_kernel_f16_no_flag",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f16"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "x_desc",
+       "x_desc",
+       "desc f16 [4, 8]"
+      ],
+      [
+       "FLAG",
+       "FLAG",
+       "= False"
+      ],
+      [
+       "BETA",
+       "BETA",
+       "= 2.0"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr i64"
+      ]
+     ],
+     "hand_call": "Spec.Witness.noop2_kernel (dt_kd := .f16) x_ptr y_ptr n scale x_desc false do",
+     "ttir": {
+      "BETA": 1
+     }
+    }
+   ]
+  }
+ ]
+}

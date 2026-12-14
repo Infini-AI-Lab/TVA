@@ -53,6 +53,23 @@ FLOAT_OPS = {"fadd": ("FloatV.add", 2), "fsub": ("FloatV.sub", 2), "fmul": ("Flo
              "fdiv": ("FloatV.div", 2), "ffma": ("FloatV.fma", 3), "fneg": ("FloatV.neg", 1)}
 
 
+def fn_parts(dtype: str):
+    """`fn:real`, `fn2:f32` (a function binder's dtype) -> (arity, result type as an expression type)."""
+    head, ty = dtype.split(":", 1)
+    return int(head[2:] or 1), {"real": REAL, "int": INT, "nat": NAT}.get(ty) or ("val", ty)
+
+
+def fn_arg_parts(at: str):
+    """`nat->real`, `nat->nat->f32` (a def argument's type) -> (arity, result type)."""
+    parts = at.split("->")
+    return len(parts) - 1, {"real": REAL, "int": INT, "nat": NAT}.get(parts[-1]) or ("val", parts[-1])
+
+
+def fn_lean(arity: int, ty) -> str:
+    """`ℕ → ℕ → F32`: the Lean type of a function from `arity` naturals."""
+    return "ℕ → " * arity + (LEAN_TY[ty] if ty in LEAN_TY else VAL_TY[ty[1]])
+
+
 def is_val(t) -> bool:
     return isinstance(t, tuple) and t[0] == "val"
 
@@ -299,7 +316,7 @@ class Elab:
     def infer_call(self, e: Call, sc: Scope):
         f = e.fn
         if f in sc.vars and isinstance(sc.vars[f], tuple) and sc.vars[f][0] == "fn":
-            self.nargs(e, 1)
+            self.nargs(e, sc.vars[f][2] if len(sc.vars[f]) > 2 else 1)
             return sc.vars[f][1]
         if f in self.hosts:
             self.nargs(e, 1)
@@ -475,7 +492,7 @@ class Elab:
                 raise SpecError(f"bound variable {b.var!r} hides a parameter, tensor or def", b.line)
             inner.vars[b.var] = NAT if b.bound is not None else (
                 REAL if b.dtype == "real" else INT if b.dtype == "int" else
-                ("fn", {"real": REAL, "int": INT, "nat": NAT}[b.dtype[3:]]) if b.dtype.startswith("fn:") else
+                ("fn", fn_parts(b.dtype)[1], fn_parts(b.dtype)[0]) if b.dtype.startswith("fn") else
                 ("val", b.dtype))
         return inner
 
@@ -676,7 +693,7 @@ class Elab:
     def emit_call(self, e: Call, t, want, sc: Scope) -> str:
         f = e.fn
         if f in sc.vars and isinstance(sc.vars[f], tuple) and sc.vars[f][0] == "fn":
-            return self.coerce(f"{f} {paren(self.emit(e.args[0], NAT, sc))}", sc.vars[f][1], want, e.line)
+            return self.coerce(f"{f} " + " ".join(paren(self.emit(x, NAT, sc)) for x in e.args), sc.vars[f][1], want, e.line)
         if f in self.hosts:
             return self.coerce(f"{sc.params_via}.{f} {paren(self.emit(e.args[0], NAT, sc))}", t, want, e.line)
         if f == "specnorm":
@@ -828,7 +845,7 @@ class Elab:
                 sck = self.bind(e.binders[:k], sc) if k else sc      # a bound may use the binders before it
                 if b.bound is None:
                     ty = ("ℝ" if b.dtype == "real" else "ℤ" if b.dtype == "int" else
-                          "ℕ → " + {"real": "ℝ", "int": "ℤ", "nat": "ℕ"}[b.dtype[3:]] if b.dtype.startswith("fn:")
+                          fn_lean(*fn_parts(b.dtype)) if b.dtype.startswith("fn")
                           else VAL_TY[b.dtype])
                     body = f"{'∀' if e.kind == 'forall' else '∃'} {b.var} : {ty}, {body}"
                     continue
@@ -1349,11 +1366,12 @@ class Emitter:
         if item.type not in (NAT, INT, REAL, PROP):
             raise SpecError("a def returns nat, int, real or prop", item.line)
         for a, at in item.args:
-            if at not in (NAT, INT, REAL, "nat->real", "nat->int", "nat->nat"):
+            if at not in (NAT, INT, REAL) and not (at.startswith("nat->") and (
+                    at.split("->")[-1] in ("real", "int", "nat") or at.split("->")[-1] in FLOAT_DTYPES)):
                 raise SpecError("a def's arguments are nat, int, real or a function `nat -> real`", item.line)
         if any(isinstance(x, Call) and x.fn == item.name for x in nodes(item.body)):
             return self.emit_rec_def(item)
-        sc = Scope({a: (at if "->" not in at else ("fn", {"real": REAL, "int": INT, "nat": NAT}[at[5:]]))
+        sc = Scope({a: (at if "->" not in at else ("fn", fn_arg_parts(at)[1], fn_arg_parts(at)[0]))
                     for a, at in item.args}, tensors=True)
         tens = decl_order(tensors_used(item.body, el, []), el)
         # emit the body, collecting the finiteness it needs
@@ -1362,7 +1380,7 @@ class Emitter:
         g = el.guards.pop()
         el.defs[item.name] = DefInfo(item.name, item.type, item.args, tens, bool(g), False)
         binders = ["(d : Inst)"] + [f"({n} : {self.val_fn_type(n)})" for n in tens] + \
-                  [f"({a} : {LEAN_TY.get(at) or {'real': 'ℕ → ℝ', 'int': 'ℕ → ℤ', 'nat': 'ℕ → ℕ'}[at[5:]]})"
+                  [f"({a} : {LEAN_TY.get(at) or fn_lean(*fn_arg_parts(at))})"
                    for a, at in item.args]
         nc = "noncomputable " if item.type == REAL or self.classical_if(item.body) else ""
         self.w(doc(item.doc or f"`{item.name}`."))
@@ -1487,6 +1505,10 @@ class Emitter:
                 hi = w + 1 if p.type == "upyint" else w
                 fields.append((f"{n}_{p.type}", f"-(2 ^ {w} : ℤ) ≤ d.{n} ∧ d.{n} < 2 ^ {hi}",
                                f"`{n}` is {what}: in `[-2^{w}, 2^{hi})` (auto)."))
+                kinds[fields[-1][0]] = ("arith",)
+            elif p.type == "const" and p.choices:
+                fields.append((f"{n}_const", " ∨ ".join(f"d.{n} = {c}" for c in p.choices),
+                               f"`{n}` is one of {', '.join(p.choices)} (auto)."))
                 kinds[fields[-1][0]] = ("arith",)
             elif p.type == "dtype":
                 fields.append((f"{n}_dtype", " ∨ ".join(f"d.{n} = DType.{c}" for c in p.choices),
@@ -1668,7 +1690,8 @@ class Emitter:
         args = []
         for a in arglist:
             if isinstance(a, If) and isinstance(a.then, Name) and a.then.id in el.tensors and \
-                    isinstance(a.other, Name) and a.other.id in el.params:
+                    (isinstance(a.other, Name) and (a.other.id in el.params or a.other.id in el.tensors) or
+                     isinstance(a.other, Read) and isinstance(el.tensors.get(a.other.tensor), Family)):
                 # `if c then <tensor> else <int param>`: a pointer or a scalar, as one sum-typed argument
                 c = f"d.{a.cond.id}" if isinstance(a.cond, Name) and a.cond.id in el.params else el.emit_prop(a.cond, sc)
                 args.append(f"(if {c} then Sum.inl (d.{a.then.id}.ptr 0) else Sum.inr {self._args_of([a.other])[0]})")
@@ -1727,11 +1750,9 @@ class Emitter:
         t = el.tensors.get(a.args[0].id)
         if t is None:
             raise SpecError(f"tdesc: unknown tensor {a.args[0].id!r}", a.line)
-        if t.dtype not in DTYPES:
-            raise SpecError("tdesc of a tensor whose dtype is a parameter: not supported", a.line)
         lst = lambda xs: "[" + ", ".join(el.emit(x, NAT, sc) for x in xs) + "]"
         return (f"(⟨d.{t.name}.ptr 0, {lst(t.shape)}, {lst(self.strides(t))}, {lst(a.args[1].args)}, "
-                f".{a.args[2].id}⟩ : TensorDesc .{t.dtype})")
+                f".{a.args[2].id}⟩ : TensorDesc {('.' + t.dtype) if t.dtype in DTYPES else 'd.' + t.dtype})")
 
     def launch_def(self):
         s, el, sc = self.spec, self.el, Scope()
@@ -1948,7 +1969,15 @@ class Emitter:
                 self.w(f"  {name} := {self.ok_proof(iname, self.ok_kinds[name])}")
             self.w("")
         first = f"inst_{s.instances[0].name}"
-        if any(c.kind == "assume" for c in s.clauses):
+        assumes = [c for c in s.clauses if c.kind == "assume"]
+        if s.witness is not None:
+            if not assumes:
+                raise SpecError("`witness`: the spec has no `assume`, so `claim_satisfiable` is generated without it", s.witness[1])
+            if s.witness[0] not in {i.name for i in s.instances}:
+                raise SpecError(f"`witness {s.witness[0]}`: no such instance", s.witness[1])
+            self.witness_zero(f"inst_{s.witness[0]}", assumes)
+            return
+        if assumes:
             self.w("-- The spec has `assume` clauses: `claim_satisfiable` needs initial values that\n"
                    "-- meet them, which `tva-spec` does not construct.\n")
             return
@@ -1964,6 +1993,86 @@ class Emitter:
                + (f"  all_goals first | exact {valid} | exact fun _ => {valid}\n" if any(t.when for t in s.tensors)
                   else f"  all_goals exact {valid}\n"))
         del parts
+
+    def witness_zero(self, inst: str, assumes):
+        """`witness <instance>`: `claim_satisfiable` of a spec with `assume`, at the all-zero memory (`testMem`): every
+        input element is `DType.ofBits dt 0`, and the `assume` clauses must hold of those values (a Lean error otherwise)."""
+        s, el = self.spec, self.el
+        if any(isinstance(t, Family) for t in s.tensors):
+            raise SpecError("`witness`: the all-zero memory cannot hold a family's pointer table", s.witness[1])
+        names: list[str] = []
+        for c in assumes:
+            tensors_used(c.body, el, names)
+        self.w(doc("Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`."))
+        self.w("theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by\n"
+               "  intro n\n  induction n with\n  | zero => intro a; rfl\n  | succ n ih =>\n    intro a\n"
+               "    show (match testMem a, testMem.readBytes (a + 1) n with\n      | some b, some bs => some (b :: bs)\n"
+               "      | _, _ => none) = _\n    rw [ih (a + 1)]\n    rfl\n")
+        self.w("theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :\n"
+               "    testMem.read d a = some (DType.ofBits d 0) := by\n"
+               "  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]\n"
+               "  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by\n    intro n\n    induction n with\n"
+               "    | zero => rfl\n    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num\n  rw [hlv]\n")
+        # the value of a zero float element: the instance's float dtypes (a dtype param: the instance's value)
+        from .evalnp import instance_params
+        ins = next(i for i in s.instances if f"inst_{i.name}" == inst)
+        penv = instance_params(s, ins)
+        zdts = []
+        for n in names:
+            t = el.tensors[n[:-5] if n.endswith("_init") and n[:-5] in el.tensors else n]
+            dt = t.dtype if t.dtype in DTYPES else penv.get(t.dtype)
+            if dt in FLOAT_DTYPES and dt not in zdts:
+                zdts.append(dt)
+        for dt in zdts:
+            self.w(doc(f"`+0` of `{dt}` is finite and has the real value `0`."))
+            self.w(f"theorem wz_isFinite_{dt} : (FloatV.ofPat 0 : {VAL_TY[dt]}).isFinite = true := by decide\n"
+                   f"theorem wz_toReal_{dt} : (FloatV.ofPat 0 : {VAL_TY[dt]}).toReal = 0 := by\n"
+                   f"  have h : (FloatV.ofPat 0 : {VAL_TY[dt]}).toRat = 0 := by decide +kernel\n"
+                   f"  simp [FloatV.toReal, h]\n")
+        for p in s.params:       # a finite host double (`finite(eps)` in an `assume`): its pattern is a finite float64
+            if p.type == "double":
+                import numpy as _np
+                if _np.isfinite(float(penv[p.name])):
+                    self.w(f"theorem {inst}_{p.name}_isFinite : (({lean_value(p, penv[p.name])} : F64)).isFinite = true := by decide +kernel\n")
+        zl = [f"{inst}_{p.name}_isFinite" for p in s.params if p.type == "double" and
+              __import__("numpy").isfinite(float(penv[p.name]))] + [f"wz_isFinite_{dt}" for dt in zdts] + [f"wz_toReal_{dt}" for dt in zdts] + \
+             [f"{inst}_{p.name}_toReal" for p in s.params if p.type == "double"]
+        for name, kind in DYN.items():       # the helper defs of a tensor whose dtype is a param
+            zl += [f"{name}Int"] if kind == "int" else [f"{name}Real", f"{name}Fin"]
+            zl += [f"{name}Bits"] if "bits" in used_calls(s) else []
+        dyn = bool(DYN)
+        valid = ("⟨by dsimp only [{i}]; norm_num [{i}, DType.bytes], by dsimp only [{i}]; norm_num [{i}, DType.bytes],\n"
+                 "      by dsimp only [{i}]; norm_num [{i}, DType.bytes], fun _ _ => by simp [testMem]⟩" if dyn else
+                 "⟨by norm_num [{i}], by norm_num [{i}, DType.bytes], by norm_num [{i}, DType.bytes],\n"
+                 "      fun _ _ => by simp [testMem]⟩").format(i=inst)
+        self.w(doc("**Not vacuous**: the claim covers a launch, at the all-zero memory " + f"(`witness {s.witness[0]}`)."))
+        lines = [f"theorem claim_satisfiable : claim.Satisfiable := by"]
+        for t in s.tensors:
+            lines.append(f"  have hv_{t.name} : {inst}.{t.name}.Valid testMem := {valid}")
+        refs = [f"(fun _ => hv_{t.name})" if t.when else f"hv_{t.name}" for t in s.tensors]
+        vals = []
+        for n in names:
+            base = n[:-5] if n.endswith("_init") and n[:-5] in el.tensors else n
+            t = el.tensors[base]
+            vals.append("(fun " + " ".join(["_"] * len(t.shape)) + (" " if t.shape else "") +
+                        f"=> DType.ofBits ({self.dt_ref(t).replace('d.', inst + '.')}) 0)")
+        reads = []
+        for n in names:
+            base = n[:-5] if n.endswith("_init") and n[:-5] in el.tensors else n
+            t = el.tensors[base]
+            iv = self.ivars(t)
+            hs = [f"h{k}" for k in range(len(self.bounds(t, iv)))]
+            hw = ["hw"] if t.when else []
+            args = " ".join(hw + iv + hs)
+            fits = f"hok.{t.name}_fits {args}"
+            reads.append(f"(fun {args} => testMem_read (Buf.aligned _ hv_{t.name} ({fits})))".replace("(fun  =>", "(fun =>"))
+        ac = ", ".join(["?_"] * len(assumes))
+        lines.append(f"  have hok := {inst}_ok")
+        lines.append(f"  refine ⟨{inst}, testMem, hok, {', '.join(refs + vals + reads)}, ⟨{ac}⟩⟩")
+        sl = ", ".join([inst, "DType.ofBits"] + zl)
+        lines.append(f"  all_goals first | decide +kernel | (intros; (try dsimp only [{inst}]); simp_all [{sl}]; done) | "
+                     f"(intros; (try dsimp only [{inst}]); simp_all [{sl}]; norm_num; done) | (intros; (try dsimp only [{inst}]); norm_num [{sl}]; done)")
+        self.w("\n".join(lines) + "\n")
 
     def family_instance(self, t: Family, env: dict, slot0: int) -> str:
         """An instance's family: member `g` at its own address (`slot0 + g` times `2^34`), holding exactly its tensor."""

@@ -14,9 +14,12 @@ DEVICE_FUNS = {
     "eta": ("Format.{fmt}.eta", 1, "fmt", "q"),
     "e8m0Dom": ("Device.e8m0Dom", 1, "nat", "prop"),
     "scaledDomBF16": ("Device.scaledDomBF16", 1, "real", "prop"),
+    "relChunk16": ("Device.relChunk16", 1, "nat", "q"),
+    "absChunk16": ("Device.absChunk16", 1, "nat", "q"),
 }
 DEVICE_CONSTS = {n: f"Device.{n}" for n in ("rhoChunk8", "sigmaChunk8", "alphaChunk8", "kappaChunk8",
-                                              "rhoLossChunk8")}
+                                              "rhoLossChunk8", "rhoChunk16", "sigmaChunk16", "alphaChunk16",
+                                              "kappaChunk16", "rhoLossChunk16")}
 FMT_ELEMS = {"e2m1": "e2m1", "e4m3": "e4m3", "e5m2": "e5m2", "f16": "binary16", "bf16": "bfloat16",
              "f32": "binary32", "f64": "binary64", "f8e5": "e5m2", "f8e4nv": "e4m3"}
 

@@ -469,6 +469,72 @@ theorem inst_small_ok : inst_small.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- proved covered; the GPU test skips it: each storage at its own address, holding exactly its tensor. -/
+def inst_small_nt : Inst where
+  n := 4
+  eps := FloatV.ofPat 0x3EB0C6F7A0B5ED8D
+  T := (-5)
+  S := 1
+  W := 2
+  od := DType.f16
+  hasBias := false
+  plen := fun i => (([2, 0, 1] : List Nat).getD i 0)
+  x := ⟨1 * 2 ^ 34, 4⟩
+  y := ⟨2 * 2 ^ 34, 4⟩
+  tab := ⟨3 * 2 ^ 34, 3⟩
+  bias := ⟨4 * 2 ^ 34, 4⟩
+  fam := fun g => ⟨(6 + g) * 2 ^ 34, ([2, 0, 1] : List Nat).getD g 0⟩
+
+/-- The value of the double `eps` of `inst_small_nt`, exactly. -/
+theorem inst_small_nt_eps_toReal : ((FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64).toReal : ℝ) = (4722366482869645 : ℝ) / 4722366482869645213696 := by
+  have h : (FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64).toRat = (4722366482869645 : ℚ) / 4722366482869645213696 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The value of the `float32` Triton passes for the double `eps` of `inst_small_nt`, exactly (`FloatV.hostF32`, round to nearest even). -/
+theorem inst_small_nt_eps_f32_toReal : ((FloatV.hostF32 (FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64)).toReal : ℝ) = (8796093 : ℝ) / 8796093022208 := by
+  have h : (FloatV.hostF32 (FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64)).toRat = (8796093 : ℚ) / 8796093022208 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem inst_small_nt_eps_f32_fin : (FloatV.hostF32 (FloatV.ofPat 0x3EB0C6F7A0B5ED8D : F64)).isFinite = true := by decide +kernel
+
+/-- `inst_small_nt` is covered. -/
+theorem inst_small_nt_ok : inst_small_nt.ok where
+  n_int32 := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
+  T_upyint := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
+  S_sint32 := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
+  W_sint64 := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
+  od_dtype := by decide
+  eps_range := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide +kernel
+  eps_f32 := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide +kernel
+  eps_def := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide +kernel
+  bias_nz := by first | (norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]; done) | (simp [inst_small_nt]; done) | decide +kernel
+  fam_align := by first | decide +kernel | (norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin] <;> decide)
+  translated := by norm_num [inst_small_nt, Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_small_nt] <;> norm_num [Translated.Spec.Instances.noop3_kernel_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i32_none_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_i64_none_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_bf16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_f16_ok, Translated.Spec.Instances.gen_noop3_kernel_u64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  y_fits := by intros; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  fam_fits := by intro g i1; intros; simp only [famIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  fam_table := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
+  y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  y_tab_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  y_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  y_fam_disj := fun g h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_small_nt, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [yIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [famIdx, inst_small_nt, Bool.false_eq_true, ↓reduceIte, Int.reduceToNat, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases g) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+  grid_x := by norm_num [inst_small_nt, epsfin, inst_small_nt_eps_toReal, inst_small_nt_eps_f32_toReal, inst_small_nt_eps_f32_fin]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 -- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
 -- meet them, which `tva-spec` does not construct.
 

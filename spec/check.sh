@@ -61,6 +61,13 @@ if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tes
 else
   echo "FAIL instances: instance proofs"; echo "$out" | head -20; fail=1
 fi
+# a `tdesc` of a dtype-param tensor, `translate ttir` per signature, and `witness` (claim_satisfiable of a spec with assume)
+(cd "$HERE" && $PY -m tvaspec lean tests/witness/spec.tvs -o tests/witness/Claim.lean)
+if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tests/witness/Claim.lean" 2>&1) && [ -z "$out" ]; then
+  echo "ok   witness: tdesc of a dtype-param tensor, claim_satisfiable by witness (tests/witness)"
+else
+  echo "FAIL witness: tests/witness"; echo "$out" | head -20; fail=1
+fi
 if (cd "$HERE" && $PY -I tests/test_eval.py > "$TMP/eval.txt"); then
   echo "ok   constructs: $(tail -1 "$TMP/eval.txt")"
 else

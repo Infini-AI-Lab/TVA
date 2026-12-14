@@ -580,8 +580,9 @@ class Evaluator:
             d = self.defs[f]
             vals = [self.as_number(self.num(ae, env)) for ae in e.args]
             if all(isinstance(v, V) and np.ndim(v.a) == 0 and np.ndim(v.ok) == 0 for v in vals) and \
-                    not isinstance(self.real_var, str) and not self.is_rec(d):
+                    not isinstance(self.real_var, str):
                 # a def of scalars reads only its arguments and the tensors: evaluated once per argument tuple, at depth 0
+                # (a recursive def too: its calls with the same arguments, `tol(i, j, t - 1)` twice, share one evaluation)
                 key = (f,) + tuple((float(v.a) if v.t == "real" else int(v.a), v.t if not isinstance(v.t, tuple) else v.t[1],
                                     bool(v.ok)) for v in vals)
                 cache = self.__dict__.setdefault("_defcache", {})
@@ -641,8 +642,11 @@ class Evaluator:
         return V(np.array(out, dtype=np.float64).reshape(shp), "real", np.array(oks).reshape(shp))
 
     def is_rec(self, d) -> bool:
-        from .ext import nodes
-        return any(isinstance(x, Call) and x.fn == d.name for x in nodes(d.body))
+        cache = self.__dict__.setdefault("_isrec", {})
+        if d.name not in cache:
+            from .ext import nodes
+            cache[d.name] = any(isinstance(x, Call) and x.fn == d.name for x in nodes(d.body))
+        return cache[d.name]
 
     def call_rec(self, d, vals):
         """A recursive def applied to arrays: evaluated once per distinct argument tuple (a def reads only its
@@ -811,7 +815,7 @@ class Evaluator:
                         c = max(1, self.CHUNK_ELEMS // max(self.peak, 1))
                     pos = stop
                 return out
-        if b.bound is None and b.dtype.startswith("fn:"):
+        if b.bound is None and b.dtype.startswith("fn"):
             raise Unsupported("a function-valued quantifier (`exists C : nat -> real`)")
         if b.bound is None:
             if self.real_var is not None:
@@ -1213,9 +1217,13 @@ DEVICE_EVAL = {
     "relDot16": lambda K: (K + 2) * 2.0 ** -22, "absDot16": lambda K: (K + 2) * 2.0 ** -126,
     "stepRel": lambda K: (K + 2) * 2.0 ** -22 + 3 * 2.0 ** -24 * (1 + (K + 2) * 2.0 ** -22),
     "stepAbs": lambda K: (K + 2) * 2.0 ** -126 * (1 + 3 * 2.0 ** -24) + 4 * 2.0 ** -150,
+    "relChunk16": lambda K: (1 + 2.0 ** -13) ** ((K + 63) // 64) - 1,
+    "absChunk16": lambda K: ((K + 63) // 64) * (1 + 2.0 ** -13) ** ((K + 63) // 64) * 2.0 ** -143,
 }
 DEVICE_CONST_EVAL = {"rhoChunk8": 2.0 ** -7, "sigmaChunk8": 2.0 ** -12, "alphaChunk8": 2.0 ** -126, "kappaChunk8": 2.0,
-                     "rhoLossChunk8": 2.0 ** -12}
+                     "rhoLossChunk8": 2.0 ** -12,
+                     "rhoChunk16": 2.0 ** -13, "sigmaChunk16": 2.0 ** -20, "alphaChunk16": 2.0 ** -143, "kappaChunk16": 2.0,
+                     "rhoLossChunk16": 2.0 ** -22}
 
 
 def rpow(x, y):

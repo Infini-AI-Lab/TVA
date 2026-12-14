@@ -460,6 +460,89 @@ checks += [
         sp8.clauses[0].body, {}))) and bool(np.all(Evaluator(sp8, {"n": 4}, {"dv": np.zeros(4)}, {"dv": [1]}).prop(sp8.clauses[0].body, {})))),
     ("a name used by `gen` (`np`, `rng`, `shape`) is not a param", "reserved" in (mini_err('param np : nat\ngen dv := "np"\n') or "")),
 ]
+
+# a constexpr from a finite set: one signature per value
+src9 = src2.replace("param n : int32", "param n : int32\nparam BSD : const {16, 32}").replace("flag, 2.0, do)", "flag, BSD, do)").replace("instance t { n = 8,", "instance t { BSD = 16, n = 8,")
+sp9 = parse(src9)
+tr9 = Translated(sp9, os.path.join(HERE, "constructs"))
+text9 = emit(sp9, "", "spec.tvs", tr9)
+s9 = tr9.cfg["kernels"][0]["specs"]
+checks += [
+    ("a const from a finite set: one signature per value, the value fixed in each",
+     len(s9) == 8 and {p_[2] for sp_ in s9 for p_ in sp_["params"] if p_[0] == "BETA"} == {"= 16", "= 32"}),
+    ("the dispatcher takes the Nat and matches its literals; the value is a generated condition",
+     "(BETA : Nat)" in tr9.cfg["kernels"][0]["binders"] and "| 16" in text9 or " 16," in text9 and "BSD_const : d.BSD = 16 ∨ d.BSD = 32" in text9),
+]
+
+# a pointer of one of two tensors (different pointee types): a sum of pointers
+src10 = src2.replace("flag, 2.0, do)", "flag, 2.0, if flag then x else do)")
+sp10 = parse(src10)
+tr10 = Translated(sp10, os.path.join(HERE, "constructs"))
+text10 = emit(sp10, "", "spec.tvs", tr10)
+checks += [
+    ("two tensors of different pointee types are a Sum of pointers",
+     "(do_ : Sum (Ptr .f32) (Ptr dt_cd))" in tr10.cfg["kernels"][0]["binders"]
+     and "if d.flag then Sum.inl (d.x.ptr 0) else Sum.inr (d.do_.ptr 0)" in text10 and len(tr10.cfg["kernels"][0]["specs"]) == 4),
+]
+
+# a function-valued existential into a float format: `Y(a, b)` is a float element (finiteness guards as for a tensor's)
+_t11 = emit(parse(mini + "def ysum(Y : nat->nat->f32, k : nat) : real := sum(a < k: Y(a, 0))\n"
+                  "ensure fx : exists Y : nat -> nat -> f32: forall a < n, b < 2: finite(Y(a, b)) and ysum(Y, 2) <= 3\n"), "")
+checks += [
+    ("exists Y : nat -> nat -> f32 is a function into F32", "∃ Y : ℕ → ℕ → F32, ∀ a, a < d.n → ∀ b, b < 2 →" in _t11),
+    ("Y(a, b) is a float element: its use as a number carries a finiteness guard (`ysum_ok`)",
+     "def ysum (d : Inst) (Y : ℕ → ℕ → F32) (k : Nat) : ℝ :=" in _t11 and "(∀ a, a < k → ((Y a 0).isFinite = true))" in _t11),
+]
+# `instance ... notest`: still proved covered in Lean, skipped by the GPU test
+src12 = src2.replace("instance t {", "instance big { n = 8, flag = true, kd = bf16, cd = bf16 } notest \"too slow to evaluate\"\ninstance t {")
+sp12 = parse(src12)
+text12 = emit(sp12, "", "spec.tvs", Translated(sp12, os.path.join(HERE, "constructs")))
+import io, contextlib
+from tvaspec import gpu as _gpu
+_ran = []
+_old = (_gpu.load_kernel, _gpu.run_one)
+_gpu.load_kernel, _gpu.run_one = (lambda *a: None), (lambda spec, k, ins, rng, torch: _ran.append(ins.name) or True)
+_buf = io.StringIO()
+with contextlib.redirect_stdout(_buf):
+    _gpu.run_tests(sp12, "", None, 0, 1)
+    _ran_all = list(_ran); _ran.clear()
+    _gpu.run_tests(sp12, "", ["big"], 0, 1)
+_gpu.load_kernel, _gpu.run_one = _old
+checks += [
+    ("`notest` is parsed and keeps the instance's Lean coverage proof",
+     [i.notest for i in sp12.instances] == [True, False] and "theorem inst_big_ok" in text12),
+    ("the GPU test skips a `notest` instance with a note, unless `--instance` names it",
+     _ran_all == ["t"] and _ran == ["big"] and "skipped (`notest`" in _buf.getvalue()),
+]
+
+# a recursive def with two self-calls is evaluated once per argument tuple (`fib` of 60 would take 2^60 steps without it)
+sp13 = parse(mini + "def fib(k : nat) : int := if k < 2 then k else fib(k - 1) + fib(k - 2)\n"
+             "ensure f60 : forall k < n: fib(60) == 1548008755920 and fib(10) == 55\n")
+_ev13 = Evaluator(sp13, {"n": 2}, {"dv": np.zeros(2)}, {"dv": [1]})
+checks += [
+    ("a recursive def is memoised per argument tuple (fib(60) evaluates)", bool(np.all(_ev13.prop(sp13.clauses[0].body, {})))),
+]
+
+# `tdesc` of a tensor whose dtype is a param; `translate ttir K = if ... then ... else ...` per signature; `witness`
+src14 = open(os.path.join(HERE, "witness", "spec.tvs")).read()
+sp14 = parse(src14)
+tr14 = Translated(sp14, os.path.join(HERE, "witness"))
+text14 = emit(sp14, "", "spec.tvs", tr14)
+specs14 = tr14.cfg["kernels"][0]["specs"]
+checks += [
+    ("tdesc of a tensor of a dtype param: one signature per dtype, the descriptor `TensorDesc dt`",
+     "(x_desc : TensorDesc dt_kd)" in tr14.cfg["kernels"][0]["binders"] and len(specs14) == 4
+     and {p_[2] for sp_ in specs14 for p_ in sp_["params"] if p_[0] == "x_desc"} == {"desc bf16 [4, 8]", "desc f16 [4, 8]"}
+     and "⟨d.x.ptr 0, [d.n, 8], [8, 1], [4, 8], .zero⟩ : TensorDesc d.kd)" in text14),
+    ("translate ttir K = if kd == bf16 then 2 else 1 is evaluated at each signature",
+     all(sp_["ttir"] == {"BETA": 2 if "_bf16" in sp_["def"] else 1} for sp_ in specs14)),
+    ("witness: claim_satisfiable at the all-zero memory, with the reading lemma proved in the claim",
+     "theorem testMem_read" in text14 and "theorem claim_satisfiable" in text14 and "witness t" in text14 and "sorry" not in text14),
+    ("a spec with assume and no witness says why claim_satisfiable is missing",
+     "does not construct" in emit(parse(src14.replace("witness t\n", "")), "", "spec.tvs",
+                                   Translated(parse(src14.replace("witness t\n", "")), os.path.join(HERE, "witness")))),
+]
+
 bad = [name for name, ok in checks if not ok]
 for name, ok in checks:
     print(("ok   " if ok else "FAIL ") + name)

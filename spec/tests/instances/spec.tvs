@@ -34,3 +34,4 @@ ensure t : forall i < n: y[i] == x[i * 0 + i]  "a place holder"
 
 instance big { n = 4, eps = 0.5, T = 9223372036854775813, S = 1, W = 2, od = bf16, hasBias = true, plen = [0, 3, 130] }
 instance small { n = 4, eps = 0.000001, T = -5, S = 1, W = 2, od = f16, hasBias = false, plen = [2, 0, 1] }
+instance small_nt { n = 4, eps = 0.000001, T = -5, S = 1, W = 2, od = f16, hasBias = false, plen = [2, 0, 1] } notest "proved covered; the GPU test skips it"

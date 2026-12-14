@@ -2536,6 +2536,10 @@ class Translator:
         h = next((ln for ln, prop in self.proof_params if " ".join(prop.split(".prod")[0].split()) == target), None)
         if h is None:
             h = "(by simp only [List.prod_cons, List.prod_nil]; ring)"
+            if "Tensor.permute" in x.e:
+                # the size of a permuted tensor is `(List.map (Shape.dim s) perm).prod`: a literal shape needs `simp [Shape.dim]`
+                # (only the proof term differs; Lean checks the size equality either way)
+                h = "(by first | (simp only [List.prod_cons, List.prod_nil]; ring1) | (simp [Shape.dim]; done) | decide)"
         return RT(f"Tensor.reshape {par(x.e)} {shape_lean(shape)} {h}", x.dt, shape, x.prod)
 
     def tl_permute(self, n, env, first):

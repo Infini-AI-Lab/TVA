@@ -1,0 +1,25 @@
+spec witness
+  "A `tdesc` of a tensor whose dtype is a parameter, a per-signature `translate ttir`, and `witness`: `claim_satisfiable` of a spec
+   with `assume`, proved at the all-zero memory."
+title "witness"
+namespace Spec.Witness
+source "source/noop2.py" kernel "noop2_kernel"
+
+param n : int32
+param flag : bool
+param kd : dtype {bf16, f16}
+
+tensor x : kd[n, 8] in
+tensor y : f32[n] out
+tensor z : i64[n] in
+
+launch noop2_kernel(x, y, n, 1.0, tdesc(x, block=[4, 8]), flag, 2.0, z) grid (1) blocks [[4]]
+translate ttir BETA = if kd == bf16 then 2 else 1
+
+assume x_fin : forall i < n, j < 8: finite(x[i, j]) and |x[i, j]| <= 1
+assume z_small : forall i < n: z[i] < 2^40
+assume n_pos : n > 0
+ensure t : forall i < n: y[i] == y[i] or not (y[i] == y[i])  "a place holder"
+
+instance t { n = 4, flag = true, kd = bf16 }
+witness t

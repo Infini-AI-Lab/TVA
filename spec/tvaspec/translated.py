@@ -221,8 +221,16 @@ class Translated:
             if isinstance(a, Call) and a.fn == "tdesc":
                 t = tensors[a.args[0].id]
                 self.model_pos.append(i)
-                binders.append(f"({lean_name(py)} : TensorDesc .{t.dtype})")
-                alts.append([choice(py, f"desc {t.dtype} [{', '.join(block_text(x) for x in a.args[1].args)}]", py)])
+                blk = ', '.join(block_text(x) for x in a.args[1].args)
+                if t.dtype in DTYPES:
+                    binders.append(f"({lean_name(py)} : TensorDesc .{t.dtype})")
+                    alts.append([choice(py, f"desc {t.dtype} [{blk}]", py)])
+                else:       # a tensor of a `dtype` param: one signature per listed dtype, as for a pointer
+                    p = params[t.dtype]
+                    if p.name not in implicit:
+                        implicit.append(p.name)
+                    binders.append(f"({lean_name(py)} : TensorDesc dt_{p.name})")
+                    alts.append([choice(py, f"desc {c} [{blk}]", py, c, {p.name: c}) for c in p.choices])
                 continue
             if isinstance(a, Num):  # a literal: a fixed constexpr, not an argument of the model
                 if a.is_float:       # a Python float constexpr
@@ -244,17 +252,26 @@ class Translated:
                 bt, ch = ptr_choices(tensors[a.id], py)
                 binders.append(f"({lean_name(py)} : {bt})")
                 alts.append(ch)
-            elif isinstance(a, If) and isinstance(a.then, Name) and a.then.id in tensors and \
-                    isinstance(a.other, Name) and a.other.id in params and params[a.other.id].type in ("int32", "sint32", "int64", "sint64"):
-                # `if c then <tensor> else <int param>`: one signature per value of `c` (and per dtype of the tensor), the
-                # argument a `Sum (Ptr dt) I32`; a constexpr that follows `c` (the same selector) agrees by `sel`
+            elif isinstance(a, If) and isinstance(a.then, Name) and a.then.id in tensors and (
+                    isinstance(a.other, Name) and a.other.id in params and params[a.other.id].type in ("int32", "sint32", "int64", "sint64")
+                    or isinstance(a.other, Name) and a.other.id in tensors
+                    or isinstance(a.other, Read) and isinstance(tensors.get(a.other.tensor), Family)):
+                # `if c then <tensor> else <int param | tensor | f[e]>`: one signature per value of `c` (and per dtype of a tensor
+                # of a dtype param), the argument a `Sum`; a constexpr that follows `c` (the same selector) agrees by `sel`
                 bt, ch = ptr_choices(tensors[a.then.id], py)
                 fl, tv, fv = selkey(a.cond)
-                w = "i32" if params[a.other.id].type in ("int32", "sint32") else "i64"
-                binders.append(f"({lean_name(py)} : Sum ({bt}) {w.upper()})")
+                if isinstance(a.other, Name) and a.other.id in params:
+                    w = "i32" if params[a.other.id].type in ("int32", "sint32") else "i64"
+                    bt2, ch2 = w.upper(), [choice(py, w, f"(.inr {py})", "int", {fl: fv})]
+                else:
+                    o = tensors[a.other.id if isinstance(a.other, Name) else a.other.tensor]
+                    bt2, ch2 = ptr_choices(o, py)
+                    ch2 = [choice(py, c["param"][2], f"(.inr {py})", "alt" + ("_" + c["label"] if c["label"] else ""),
+                                  {**c["sel"], fl: fv}) for c in ch2]
+                binders.append(f"({lean_name(py)} : Sum ({bt}) ({bt2}))" if bt2 not in ("I32", "I64") else
+                               f"({lean_name(py)} : Sum ({bt}) {bt2})")
                 alts.append([choice(py, c["param"][2], f"(.inl {py})", "ptr" + ("_" + c["label"] if c["label"] else ""),
-                                    {**c["sel"], fl: tv}) for c in ch] +
-                            [choice(py, w, f"(.inr {py})", "int", {fl: fv})])
+                                    {**c["sel"], fl: tv}) for c in ch] + ch2)
             elif isinstance(a, Read) and isinstance(tensors.get(a.tensor), Family) and len(a.index) == 1:
                 # `f[e]`: a pointer to member `e`'s storage (a family's member, as the kernel's argument)
                 bt, ch = ptr_choices(tensors[a.tensor], py)
@@ -277,6 +294,10 @@ class Translated:
                     # (named by the flag, unless the flag only decides an optional pointer: that choice names it)
                     alts.append([choice(py, "= True", "true", None if a.id in flags else a.id, {a.id: "true"}),
                                  choice(py, "= False", "false", None if a.id in flags else f"no_{a.id}", {a.id: "false"})])
+                    continue
+                if t == "const" and params[a.id].choices:      # a constexpr from a finite set: one signature per value
+                    binders.append(f"({lean_name(py)} : Nat)")
+                    alts.append([choice(py, f"= {v}", v, v, {a.id: v}) for v in params[a.id].choices])
                     continue
                 sp = PARAM_SPEC.get(t, t)
                 from check import lean_type
@@ -380,12 +401,45 @@ class Translated:
                             [sel.get(k, "true") for k in extra_bools])
             specs.append({"def": self.kernel + suffix, "params": [list(c["param"]) for c in combo],
                           "hand_call": f"{spec.namespace}.{self.kernel} {call}",
-                          **({"ttir": dict(spec.translate_ttir)} if spec.translate_ttir else {})})
+                          **({"ttir": {k: self.ttir_value(k, v, sel) for k, v in spec.translate_ttir.items()}}
+                             if spec.translate_ttir else {})})
         binders = [f"{{dt_{p} : DType}}" for p in implicit] + binders
         self.cfg = {"claim": spec.name, "source": spec.source, "namespace": spec.namespace,
                     "kernels": [{"py": self.py, "hand": self.kernel, "binders": " ".join(binders), "specs": specs}]}
         if spec.translate_style:
             self.cfg["style"] = check_style(spec.translate_style)
+
+    def ttir_value(self, key, v, sel) -> int:
+        """`translate ttir K = v` at one signature: `v` an integer, or an expression of the signature's selectors (a `dtype`
+        param is the dtype the signature fixes, a `bool` param `true` / `false`): `if bdt == u8 then 2 else 1`."""
+        if isinstance(v, int):
+            return v
+        params = {p.name: p for p in self.spec.params}
+
+        def ev(e):
+            if isinstance(e, Num) and e.value.denominator == 1:
+                return int(e.value)
+            if isinstance(e, Name):
+                if e.id in DTYPES:
+                    return e.id
+                if e.id in params and params[e.id].type in ("dtype", "bool"):
+                    if e.id not in sel:
+                        raise SpecError(f"`translate ttir {key}`: {e.id!r} is not fixed by this signature", e.line)
+                    return sel[e.id] == "true" if params[e.id].type == "bool" else sel[e.id]
+                if e.id in ("true", "false"):
+                    return e.id == "true"
+            if isinstance(e, Un) and e.op == "not":
+                return not ev(e.a)
+            if isinstance(e, Bin) and e.op in ("==", "!=", "and", "or"):
+                a, b = ev(e.a), ev(e.b)
+                return {"==": lambda: a == b, "!=": lambda: a != b, "and": lambda: a and b, "or": lambda: a or b}[e.op]()
+            if isinstance(e, If):
+                return ev(e.then) if ev(e.cond) else ev(e.other)
+            raise SpecError(f"`translate ttir {key}`: an integer, or `if`/`==`/`and`/`or` of dtype and bool params", getattr(e, "line", None))
+        r = ev(v)
+        if isinstance(r, bool) or not isinstance(r, int):
+            raise SpecError(f"`translate ttir {key}`: the value is not an integer", getattr(v, "line", None))
+        return r
 
     def section(self) -> str:
         """The translation section (outside the claim's namespace)."""

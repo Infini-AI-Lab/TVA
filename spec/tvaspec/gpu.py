@@ -91,6 +91,10 @@ def run_tests(spec: Spec, here: str, only, seed: int, trials: int) -> int:
     import torch
     kernel = load_kernel(spec, here)
     insts = [i for i in spec.instances if not only or i.name in only]
+    for i in insts:
+        if i.notest and not only:      # `notest`: the Lean coverage proof stays, the GPU test skips it (unless named by --instance)
+            print(f"== instance {i.name}: skipped (`notest`: covered in Lean, not run on the GPU; --instance {i.name} runs it)")
+    insts = [i for i in insts if only or not i.notest]
     if not insts:
         print("no instance to test (add `instance <name> { ... }` to the spec)")
         return 1
@@ -406,11 +410,15 @@ class Store:
         self.t = t
         self.raw = raw
         self.size = t.numel()
+        self.host = None
 
     def __getitem__(self, pos):
         import torch
-        p = torch.as_tensor(np.ascontiguousarray(pos, dtype=np.int64), device=self.t.device)
-        g = self.t[p.reshape(-1)]
+        if self.host is None and self.t.numel() * self.t.element_size() <= 2 ** 30:
+            self.host = self.t.detach().cpu()      # one copy: reading element by element from a busy GPU costs a sync each
+        src = self.host if self.host is not None else self.t
+        p = torch.as_tensor(np.ascontiguousarray(pos, dtype=np.int64), device=src.device)
+        g = src[p.reshape(-1)]
         out = to_bits_np(g) if self.raw else to_np(g)
         return out.reshape(np.shape(pos))
 

@@ -312,6 +312,7 @@ class Instance:
     values: dict[str, Expr]
     doc: str
     line: int
+    notest: bool = False      # `instance big {...} notest`: proved covered in Lean, skipped by the GPU test
 
 
 @dataclass
@@ -332,6 +333,7 @@ class Spec:
     writes: list[Writes] = field(default_factory=list)
     instances: list[Instance] = field(default_factory=list)
     gens: dict[str, str] = field(default_factory=dict)
+    witness: tuple | None = None        # `witness <instance>`: (instance name, line) for `claim_satisfiable` of a spec with `assume`
     omits: list[Omit] = field(default_factory=list)
     translate_ttir: dict = field(default_factory=dict)     # `translate ttir K = 32`: values of symbolic constexprs for `ttir_check.py`
     translate_style: dict = field(default_factory=dict)    # `translate style k = "v"`: the translator's options
@@ -487,12 +489,15 @@ class Parser:
                     self.i += 1
                     out.append(Binder(v, self.arith(), line, lo=lo))
             elif quant and self.at(":") and self.toks[self.i + 1].text == "nat" and self.toks[self.i + 2].text == "->":
-                self.i += 2
-                self.expect("->")
+                self.i += 1
+                k = 0
+                while self.tok.text == "nat" and self.toks[self.i + 1].text == "->":
+                    self.i += 2
+                    k += 1
                 ty = self.label()
-                if ty not in ("real", "int", "nat"):
-                    self.fail("a function binder is `x : nat -> real` (or `int`, `nat`)")
-                out.append(Binder(v, None, line, "fn:" + ty))
+                if ty not in ("real", "int", "nat") and ty not in FLOAT_DTYPES:
+                    self.fail("a function binder is `x : nat -> real` (or `int`, `nat`, a float dtype: `Y : nat -> nat -> f32`)")
+                out.append(Binder(v, None, line, ("fn:" if k == 1 else f"fn{k}:") + ty))
             else:
                 self.expect("<")
                 out.append(Binder(v, self.arith(), line))
@@ -764,6 +769,17 @@ def parse(src: str) -> Spec:
                 p.expect("}")
                 if not choices:
                     raise SpecError("`dtype {...}` lists the dtypes the parameter may be", line)
+            if ty == "const" and p.at("{"):          # `param BSD : const {16, 32, 64, 128}`: a constexpr from a finite set
+                p.expect("{")
+                while not p.at("}"):
+                    t_ = p.tok
+                    if t_.kind != "num" or not t_.text.isdigit():
+                        raise SpecError("`const {...}` lists natural numbers", line)
+                    p.i += 1
+                    choices.append(t_.text)
+                    if not p.eat(","):
+                        break
+                p.expect("}")
             pwhen = p.formula() if p.eat("when") else None
             doc = p.doc()
             spec.params += [Param(n, ty, doc, line, list(choices), pwhen) for n in names]
@@ -845,6 +861,8 @@ def parse(src: str) -> Spec:
                 p.i += 1
                 if at == "nat" and p.eat("->"):
                     at = "nat->" + p.label()
+                    while at.split("->")[-1] == "nat" and p.eat("->"):       # `nat -> nat -> f32`
+                        at += "->" + p.label()
                 args.append((a, at))
                 if not p.eat(","):
                     break
@@ -932,7 +950,10 @@ def parse(src: str) -> Spec:
                 if not p.eat(","):
                     break
             p.expect("}")
-            spec.instances.append(Instance(name, vals, p.doc(), line))
+            notest = p.tok.kind == "name" and p.tok.text == "notest"
+            if notest:
+                p.i += 1
+            spec.instances.append(Instance(name, vals, p.doc(), line, notest))
         elif kw == "only":
             p.expect("(")
             names = [p.ident()]
@@ -955,6 +976,11 @@ def parse(src: str) -> Spec:
             p.expect("}")
             spec.only.append((tuple(names), rows, line))
             p.doc()
+        elif kw == "witness":
+            if spec.witness is not None:
+                raise SpecError("one `witness` per spec", line)
+            spec.witness = (p.ident(), line)
+            p.doc()
         elif kw == "omit":
             spec.omits.append(Omit(p.label(), "", line))
             spec.omits[-1].doc = p.doc()
@@ -964,9 +990,9 @@ def parse(src: str) -> Spec:
                 key = p.ident()
                 p.expect("=")
                 v = p.arith()
-                if not isinstance(v, Num) or v.value.denominator != 1:
+                if isinstance(v, Num) and v.value.denominator != 1:
                     raise SpecError("`translate ttir NAME = 32, ...`: integer values", line)
-                spec.translate_ttir[key] = int(v.value)
+                spec.translate_ttir[key] = int(v.value) if isinstance(v, Num) else v    # or `if bdt == u8 then 2 else 1`
                 if not p.eat(","):
                     break
             p.doc()
