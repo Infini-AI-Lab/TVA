@@ -8,7 +8,7 @@ converted to `bfloat16`. This file collects what the proof needs of them: their 
 and the conversions and products with zero.
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -85,4 +85,4 @@ theorem convRel_zf32 {P : Platform} {r : BF16} (h : ConvRel P .f32 .bf16 zf32 r)
   · rw [Format.F8] at hf
     rcases hf with h' | h' <;> exact absurd h' (by decide)
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

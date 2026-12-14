@@ -1,0 +1,162 @@
+  have hlend := lend_le hd hk
+  have hcsp := cs_pos hd
+  have hcs14 := hd.cs_le
+  have hlo' := lo_lt hd hk
+  have hP256 := P_small hd
+  have hw : 32 ≤ 64 := by norm_num
+  have hpow : 2 ^ 31 ≤ 2 ^ (64 - 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hpmB : BM * pm < d.chunk := by
+    unfold nmt at hpm; simp only [BM] at *; omega
+  have hpnB : BN * pn < d.headdim + 64 := by
+    unfold npn at hpn; simp only [BN] at *; omega
+  have hone : (IntV.ofNat 1 : I32).toInt = ((1 : Nat) : Int) := IntV.I32.toInt_ofNat (by norm_num)
+  have hoo := hom
+  have hnn := hon
+  -- `D[h]`
+  have hhD : h < d.D.len := lt_of_lt_of_le hh (D_len hd)
+  have hDp : d.D.ptr 0 + (tl.program_id ((launch d).ctx i) 2) * (IntV.ofInt 1 : I32) = d.D.ptr (h : Int) := by
+    have : ((tl.program_id ((launch d).ctx i) 2) * (IntV.ofInt 1 : I32)).toInt = ((h * 1 : Nat) : Int) :=
+      IntV.mul_nat hphv (by decide) (show h * 1 < 2 ^ (32 - 1) by have := hd.grid_z; omega)
+    show (d.D.ptr 0).offset _ = _
+    rw [Buf.ptr_offset, this]; congr 1; push_cast; ring
+  obtain ⟨D0, hD0⟩ := d.D.read_some hvD hhD
+  refine safe_load1 (p := d.D.ptr 0 + (tl.program_id ((launch d).ctx i) 2) * (IntV.ofInt 1 : I32)) (v0 := D0)
+    (by rw [hDp]; exact hD0)
+    (by rw [hDp]; exact ((d.D.span_sub_elems (S := DElems d) (j := h) ⟨h, hh, rfl⟩).trans
+      (elems_R (b := d.D) (S := DElems d) (E := DElems d) (subset_refl _) hd.out_D_disj))) ?_
+  refine safe_cvt ⟨by simp [Format.Std], by simp [Format.Std], Or.inl rfl⟩ (fun Dc hDc => ?_)
+  -- the residual `x` tile
+  refine safe_convert (fun _ => exists_conv_f32_bf16 _ _) (fun z hz => ?_)
+  have hz0 : ∀ i j, z.get2 i j = FloatV.ofPat 0 := fun i j =>
+    convRel_zf32 (by have := hz (i, j, ()); simp only [tl.full] at this; exact this)
+  have hxTv : (IntV.ofNat d.xT : I32).toInt = (d.xT : Int) := by
+    refine IntV.I32.toInt_ofNat ?_
+    have := hd.x_off; have : d.xT ≤ (2 * d.chunk + 64) * d.xT := Nat.le_mul_of_pos_left _ (by omega)
+    omega
+  have hPv : (IntV.ofNat d.headdim : I32).toInt = (d.headdim : Int) := IntV.I32.toInt_ofNat (by omega)
+  have hxfit : (lend d k - 1) * d.xT + (d.headdim - 1) * 1 < 2 ^ (32 - 1) := by
+    rcases Nat.eq_zero_or_pos (lend d k) with h0 | h0
+    · rw [h0]; simp only [Nat.zero_sub, Nat.zero_mul]; omega
+    have h1 : lend d k * d.xT ≤ (2 * d.chunk + 64) * d.xT := Nat.mul_le_mul_right _ (by omega)
+    have e : (lend d k - 1) * d.xT + d.xT = lend d k * d.xT := by
+      rw [← Nat.succ_mul]; congr 1; omega
+    have := hd.x_off; have := hd.xT_ge
+    have h3 : d.headdim ≤ d.nheads * d.headdim := Nat.le_mul_of_pos_left _ hd.nheads_pos
+    have := hd.headdim_pos
+    omega
+  have hxlen : lend d k = 0 ∨ d.headdim = 0 ∨
+      xIdx d (lc d k * d.chunk) h 0 + (lend d k - 1) * d.xT + (d.headdim - 1) * 1 < d.x.len := by
+    rcases Nat.eq_zero_or_pos (lend d k) with h0 | h0
+    · exact Or.inl h0
+    · exact Or.inr (Or.inr (x_tile_len hd hk hh h0))
+  refine safe_load_tileAt d.x (e := xIdx d (lc d k * d.chunk) h 0) (s0 := d.xT) (s1 := 1)
+    (ρ := fun i : Fin BM => rowOf d k pm i) (κ := fun j : Fin BN => colOf pn j)
+    (M := lend d k) (N := d.headdim) ?_ ?_ ?_ hvx ?_ fun xr0 hx1 hx2 => ?_
+  · refine Tile2.ptr_lane_on (d := .bf16) d.x ?_ (rows := offs_m) (cols := offs_n)
+      (a0 := (IntV.ofNat d.xT : I32)) (a1 := (IntV.ofNat 1 : I32))
+      (ρ := fun i : Fin BM => rowOf d k pm i) (κ := fun j : Fin BN => colOf pn j)
+      (M := lend d k) (N := d.headdim) hom hon hxTv hone hxfit
+    have hxT31 : d.seqlen * d.xT < 2 ^ 31 := hd.x_arg
+    have hxT : d.xT < 2 ^ 31 := by
+      have : d.xT ≤ d.seqlen * d.xT := Nat.le_mul_of_pos_left _ (T_pos hd)
+      omega
+    have hhP : h * d.headdim < 2 ^ 31 := by
+      have := hd.xT_ge; have : h * d.headdim ≤ d.nheads * d.headdim := Nat.mul_le_mul_right _ hh.le
+      have := hd.x_off
+      have : d.xT ≤ (2 * d.chunk + 64) * d.xT := Nat.le_mul_of_pos_left _ (by omega)
+      omega
+    have hkx : k * d.chunk * d.xT < 2 ^ 31 := by
+      have : k * d.chunk * d.xT ≤ d.seqlen * d.xT := Nat.mul_le_mul_right _ hkcs.le
+      omega
+    rw [ptr_b d.x hpb hpc hphv hxT31 hcs31 hxT (P_lt31 hd) hhP (by omega) hkx]
+    congr 1; unfold xIdx; rw [hlc]; push_cast; ring
+  · exact maskAt_gen (fun ii => (widenN_toInt offs_m ii).trans (hom ii)) hon hlimv hPv
+  · exact hxlen
+  · exact tile_x_R hd hlend.2 hh le_rfl _ _
+  refine safe_cvt ⟨by simp [Format.Std], by simp [Format.Std], Or.inl rfl⟩ (fun xr hxr => ?_)
+  refine safe_mul (fun xDm hxDm => ?_)
+  refine safe_addc (fun accF hma => ?_)
+  refine safe_cvt ⟨by simp [Format.Std], by simp [Format.Std], Or.inl rfl⟩ (fun out16 ho => ?_)
+  refine safe_last ?_
+  have hHP31 : d.nheads * d.headdim < 2 ^ 31 := by
+    have := hd.out_off
+    have : d.nheads * d.headdim ≤ (2 * d.chunk + 64) * (d.nheads * d.headdim) := Nat.le_mul_of_pos_left _ (by omega)
+    omega
+  have hHPv : (IntV.ofNat (d.nheads * d.headdim) : I32).toInt = ((d.nheads * d.headdim : Nat) : Int) :=
+    IntV.I32.toInt_ofNat hHP31
+  have hPHP : d.headdim ≤ d.nheads * d.headdim := Nat.le_mul_of_pos_left _ hd.nheads_pos
+  have hofit0 : (lend d k - 1) * (d.nheads * d.headdim) + (d.headdim - 1) * 1 < 2 ^ (32 - 1) := by
+    rcases Nat.eq_zero_or_pos (lend d k) with h0 | h0
+    · rw [h0]; simp only [Nat.zero_sub, Nat.zero_mul]; omega
+    have h1 : lend d k * (d.nheads * d.headdim) ≤ (2 * d.chunk + 64) * (d.nheads * d.headdim) :=
+      Nat.mul_le_mul_right _ (by omega)
+    have e : (lend d k - 1) * (d.nheads * d.headdim) + d.nheads * d.headdim = lend d k * (d.nheads * d.headdim) := by
+      rw [← Nat.succ_mul]; congr 1; omega
+    have := hd.out_off; have := hd.headdim_pos
+    omega
+  have hofit1 : (lend d k - 1) * (d.nheads * d.headdim) < 2 ^ (32 - 1) := by omega
+  have hofit2 : (d.headdim - 1) * 1 < 2 ^ (32 - 1) := by omega
+  have houtlen : lend d k = 0 ∨ d.headdim = 0 ∨ lc d k * d.chunk * (d.nheads * d.headdim) + h * d.headdim +
+      (lend d k - 1) * (d.nheads * d.headdim) + (d.headdim - 1) * 1 < d.out.len := by
+    rcases Nat.eq_zero_or_pos (lend d k) with h0 | h0
+    · exact Or.inl h0
+    refine Or.inr (Or.inr ?_)
+    have e1 : (lc d k * d.chunk + (lend d k - 1)) * (d.nheads * d.headdim) ≤ (d.seqlen - 1) * (d.nheads * d.headdim) := 
+      Nat.mul_le_mul_right _ (by omega)
+    have e1' : (lc d k * d.chunk + (lend d k - 1)) * (d.nheads * d.headdim) =
+        lc d k * d.chunk * (d.nheads * d.headdim) + (lend d k - 1) * (d.nheads * d.headdim) := Nat.add_mul _ _ _
+    have e2 : (h + 1) * d.headdim ≤ d.nheads * d.headdim := Nat.mul_le_mul_right _ hh
+    have e2' : (h + 1) * d.headdim = h * d.headdim + d.headdim := by rw [Nat.add_mul, Nat.one_mul]
+    have e3 : (d.seqlen - 1) * (d.nheads * d.headdim) + d.nheads * d.headdim = d.seqlen * (d.nheads * d.headdim) := by
+      rw [← Nat.succ_mul]; congr 1; have := T_pos hd; omega
+    have := (out_len hd); have := hd.headdim_pos
+    omega
+  refine safe_store_tileAt d.out (e := lc d k * d.chunk * (d.nheads * d.headdim) + h * d.headdim) (s0 := d.nheads * d.headdim)
+    (s1 := 1) (ρ := fun i : Fin BM => rowOf d k pm i) (κ := fun j : Fin BN => colOf pn j)
+    (M := lend d k) (N := d.headdim) ?_ ?_ ?_ ?_ ?_ ?_ hvout (subset_refl _) fun m' hread hframe hpres => ?_
+  · refine Tile2.ptr_lane_sum_of_on (d := .bf16) d.out ?_
+      (ρ := fun i : Fin BM => rowOf d k pm i) (κ := fun j : Fin BN => colOf pn j)
+      (M := lend d k) (N := d.headdim) (s0 := d.nheads * d.headdim) (s1 := 1)
+      (fun i j hi => Tile2.mulCol_toInt_on hoo hHPv hofit1 i j hi)
+      (fun i j hj => Tile2.rowMul_toInt_on hnn hone hofit2 i j hj) hofit0
+    have hout31 : d.seqlen * (d.nheads * d.headdim) < 2 ^ 31 := hd.out_arg
+    have hHP : d.nheads * d.headdim < 2 ^ 31 := by
+      have : d.nheads * d.headdim ≤ d.seqlen * (d.nheads * d.headdim) := Nat.le_mul_of_pos_left _ (T_pos hd)
+      omega
+    have hhP : h * d.headdim < 2 ^ 31 := by
+      have : h * d.headdim ≤ d.nheads * d.headdim := Nat.mul_le_mul_right _ hh.le
+      omega
+    have hko : k * d.chunk * (d.nheads * d.headdim) < 2 ^ 31 := by
+      have : k * d.chunk * (d.nheads * d.headdim) ≤ d.seqlen * (d.nheads * d.headdim) :=
+        Nat.mul_le_mul_right _ hkcs.le
+      omega
+    rw [ptr_b d.out hpb hpc hphv hout31 hcs31 hHP (P_lt31 hd) hhP (by omega) hko]
+    congr 1; rw [hlc]
+  · exact maskAt_gen (fun ii => (widenN_toInt offs_m ii).trans (hom ii)) hnn hlimv hPv
+  · exact houtlen
+  · exact Tile2.inj_rowMajor (by norm_num) (by omega)
+  · intro i i' _ _ h'; exact Fin.ext (by unfold rowOf at h'; omega)
+  · intro j j' _ _ h'; exact Fin.ext (by unfold colOf at h'; omega)
+  refine safe_ret ?_
+  intro ii jj hii hjj hri hcj
+  have hrow : lo d k ≤ rowOf d k pm ii ∧ rowOf d k pm ii < lend d k :=
+    ⟨by unfold rowOf; omega, hri⟩
+  have ht' : tokOf d k pm ii < d.seqlen := (tok_of_row hd hk hrow).1
+  have hidx : lc d k * d.chunk * (d.nheads * d.headdim) + h * d.headdim + rowOf d k pm ii * (d.nheads * d.headdim) +
+      colOf pn jj * 1 = outIdx d (tokOf d k pm ii) h (colOf pn jj) := by
+    unfold outIdx tokOf; ring
+  refine ⟨out16.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩, ?_, fun hV => ?_⟩
+  · unfold rdB
+    rw [← hidx]
+    exact hread ⟨ii, hii⟩ ⟨jj, hjj⟩ hri hcj
+  · have hx0 : init.read .bf16 (d.x.ptr (xIdx d (tokOf d k pm ii) h (colOf pn jj) : Int)).addr =
+        some (xr0.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) := by
+      have e : xIdx d (lc d k * d.chunk) h 0 + rowOf d k pm ii * d.xT + colOf pn jj * 1 =
+          xIdx d (tokOf d k pm ii) h (colOf pn jj) := by unfold xIdx tokOf; ring
+      rw [← e]; exact hx1 ⟨ii, hii⟩ ⟨jj, hjj⟩ hri hcj
+    refine final_fact hd hV ht' hh hcj (acc := t.1.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) (D := Dc.item)
+      (xr := xr.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) (r := accF.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩)
+      (hB hV ⟨ii, hii⟩ ⟨jj, hjj⟩ hri hcj) hD0 (hDc ()) hx0 (hxr (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))
+      (m := xDm.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) (hxDm (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))
+      (hma (⟨ii, hii⟩, ⟨jj, hjj⟩, ())) (ho (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))
+

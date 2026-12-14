@@ -8,7 +8,7 @@ with the limit is in the variant's width, the comparison of a column with `dstat
 in `int32`).
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -54,4 +54,4 @@ theorem maskAt_and_off {w w' BM BN M N : Nat} {ρ : Fin BM → Nat} {κ : Fin BN
   rw [IntV.lt_eq, IntV.lt_eq, hr i, hc j, hmv, hnv]
   congr 1 <;> simp only [decide_eq_decide] <;> omega
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

@@ -7,7 +7,7 @@ The `int64` offsets the kernel adds to each base pointer (lines 186–216) are s
 nonnegative values that fit: this file evaluates them.
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -115,6 +115,24 @@ theorem ptr_c {δ : DType} (b : Buf δ) {pb ci : I64} {A B₁ B₂ kv : Nat}
   refine ptr_zero_add b h3 |>.trans ?_
   congr 1; simp
 
+/-- The `seq_idx` pointer with the literal `int64` stride `1`: `b.ptr 0 + (pid_b·A + c·B·1)`. -/
+theorem ptr_c1 {δ : DType} (b : Buf δ) {pb ci : I64} {A B kv : Nat}
+    (hpb : pb.toInt = 0) (hci : ci.toInt = (kv : Int)) (hA : A < 2 ^ 31) (hB : B < 2 ^ 31)
+    (hkB : kv * B < 2 ^ 31) :
+    b.ptr 0 + (pb * (IntV.cast (IntV.ofNat A : I32) : I64) +
+      ci * (IntV.cast (IntV.ofNat B : I32) : I64) * (IntV.ofNat 1 : I64)) =
+      b.ptr ((kv * B * 1 : Nat) : Int) := by
+  have h1 : (pb * (IntV.cast (IntV.ofNat A : I32) : I64)).toInt = ((0 * A : Nat) : Int) :=
+    mul64 (x := 0) (y := A) (by simpa using hpb) (cast_ofNat hA) (by omega)
+  have h2a := mul64 hci (cast_ofNat hB) (show kv * B < 2 ^ 62 by omega)
+  have h2 := mul64 h2a (I64_ofNat (show 1 < 2 ^ 63 by norm_num)) (show kv * B * 1 < 2 ^ 62 by omega)
+  have h3 : (pb * (IntV.cast (IntV.ofNat A : I32) : I64) +
+      ci * (IntV.cast (IntV.ofNat B : I32) : I64) * (IntV.ofNat 1 : I64)).toInt =
+      ((0 * A + kv * B * 1 : Nat) : Int) :=
+    IntV.add_nat h1 h2 (show 0 * A + kv * B * 1 < 2 ^ (64 - 1) by omega)
+  refine ptr_zero_add b h3 |>.trans ?_
+  congr 1; simp
+
 /-- With an `int32` chunk index (initial states): `b.ptr 0 + (pid_b·A + widen(c·B) + widen(g·C))`. -/
 theorem ptr_a' {δ : DType} (b : Buf δ) {pb : I64} {ci g : I32} {A B C kv gv : Nat}
     (hpb : pb.toInt = 0) (hci : ci.toInt = (kv : Int)) (hg : g.toInt = (gv : Int))
@@ -204,4 +222,4 @@ theorem ptr_i {δ : DType} (b : Buf δ) {x g : I32} {B C xv gv : Nat}
   rw [Buf.ptr_offset, Buf.ptr_offset, h2, h3]
   congr 1; push_cast; ring
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

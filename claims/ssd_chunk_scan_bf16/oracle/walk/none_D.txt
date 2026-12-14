@@ -1,0 +1,97 @@
+  case C => exact ⟨by norm_num, hom, hon, hok, widenN_toInt, hcsw, hlimv, hdAm⟩
+  case hhi =>
+    have h1 : (r3.item + IntV.ofInt 1).toInt = ((pm + 1 : Nat) : Int) :=
+      IntV.add_nat hpmv (by simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num))
+        (by simp only [BM] at *; omega)
+    have h2 := IntV.mul_nat h1 (IntV.I32.toInt_ofNat (n := BM) (by norm_num [BM]))
+      (show (pm + 1) * BM < 2 ^ (32 - 1) by simp only [BM] at *; omega)
+    have hkm : (IntV.cast ((r3.item + IntV.ofInt 1) * (IntV.ofNat BM : I32)) : I64).toInt =
+        ((BM * (pm + 1) : Nat) : Int) := by
+      rw [cast_val h2]; push_cast; ring
+    have e : ∀ a b : I64, (tl.iminimum (Tensor.scalar a) (Tensor.scalar b)).item = IntV.min a b :=
+      fun _ _ => rfl
+    rw [e, IntV.toInt_min, hkm, hlimv]; push_cast; rfl
+  case hst0 =>
+    have hcsv' : (IntV.ofNat d.chunk : I32).toInt = (d.chunk : Int) := hcsv
+    have hxTv : (IntV.ofNat d.xT : I32).toInt = (d.xT : Int) := by
+      refine IntV.I32.toInt_ofNat ?_
+      have := hd.x_off; have : d.xT ≤ (2 * d.chunk + 64) * d.xT := Nat.le_mul_of_pos_left _ (by omega)
+      omega
+    have hok' : ∀ l : Fin BK, ((tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32).get1 l).toInt =
+        ((lo d k + BK * 0 + l : Nat) : Int) := fun l => by simpa using hok l
+    have hlt1 : ∀ l : Fin BK, (lo d k + l) * 1 < 2 ^ (32 - 1) := by
+      intro l; have := l.isLt; have := hlo; simp only [BK] at *; omega
+    have hm : ∀ l : Fin BK, (((tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32) *
+        (bc (IntV.ofInt 1 : I32) : Tensor [BK] I32)).get (l, ())).toInt = (((lo d k + l) * 1 : Nat) : Int) := fun l => by
+      have := Tensor.get1_muls (tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32) (IntV.ofInt 1 : I32) l
+      rw [show ((tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32) *
+          (bc (IntV.ofInt 1 : I32) : Tensor [BK] I32)).get (l, ()) =
+        ((tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32).get1 l) * (IntV.ofInt 1 : I32) from rfl]
+      exact IntV.mul_nat (hok l) hone' (hlt1 l)
+    have hkc : k * d.chunk < 2 ^ 31 := by omega
+    refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
+    · intro ii l hrow
+      refine Tile2.ptr_lane_on (d := .f32) d.cb ?_ (rows := offs_m)
+        (cols := (tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32))
+        (a0 := (IntV.ofNat d.chunk : I32)) (a1 := (IntV.ofNat 1 : I32))
+        (ρ := fun i : Fin BM => rowOf d k pm i) (κ := fun l : Fin BK => lo d k + BK * 0 + l)
+        (M := d.chunk) (N := lo d k + BK) hom hok' hcsv' hone
+        (by have : (d.chunk - 1) * d.chunk ≤ 2 ^ 14 * 2 ^ 14 := Nat.mul_le_mul (by omega) hcs14
+            simp only [BK] at *; omega) ii l hrow (by simp only [BK]; omega)
+      have hcbA : d.nc * (d.ngroups * (d.chunk * d.chunk)) < 2 ^ 31 := hd.cb_i32
+      have hGcs : d.ngroups * (d.chunk * d.chunk) < 2 ^ 31 := by
+        have : d.ngroups * (d.chunk * d.chunk) ≤ d.nc * (d.ngroups * (d.chunk * d.chunk)) := Nat.le_mul_of_pos_left _ hnc1
+        omega
+      have hcs2 : d.chunk * d.chunk < 2 ^ 31 := by
+        have : d.chunk * d.chunk ≤ d.ngroups * (d.chunk * d.chunk) := Nat.le_mul_of_pos_left _ hd.groups_pos
+        omega
+      have hgc : grp d h * (d.chunk * d.chunk) < 2 ^ 31 := by
+        have : grp d h * (d.chunk * d.chunk) ≤ d.ngroups * (d.chunk * d.chunk) :=
+          Nat.mul_le_mul_right _ (grp_lt hd hh).le
+        omega
+      have hkc' : k * (d.ngroups * (d.chunk * d.chunk)) < 2 ^ 31 := by
+        have : k * (d.ngroups * (d.chunk * d.chunk)) ≤ d.nc * (d.ngroups * (d.chunk * d.chunk)) :=
+          Nat.mul_le_mul_right _ (by have := lc_lt hd hk; rw [hlc] at this; omega)
+        omega
+      rw [ptr_a d.cb hpb hpc hg5 hcbA hGcs hcs2 hgc hkc']
+      congr 1; unfold cbIdx; rw [hlc]; push_cast; ring
+    · intro l jj hj
+      refine Tile2.ptr_lane_on (d := .bf16) d.x ?_
+        (rows := (tl.arange 0 BK + (bc (IntV.ofInt 0 : I32) : Tensor [BK] I32) : Tensor [BK] I32)) (cols := offs_n)
+        (a0 := (IntV.ofNat d.xT : I32)) (a1 := (IntV.ofNat 1 : I32))
+        (ρ := fun l : Fin BK => lo d k + BK * 0 + l) (κ := fun jj : Fin BN => colOf pn jj)
+        (M := lo d k + BK) (N := d.headdim) hok' hon hxTv hone ?_ l jj (by simp only [BK]; omega) hj
+      · have hxT31 : d.seqlen * d.xT < 2 ^ 31 := hd.x_arg
+        have hxT : d.xT < 2 ^ 31 := by
+          have : d.xT ≤ d.seqlen * d.xT := Nat.le_mul_of_pos_left _ hT1
+          omega
+        have hhP : h * d.headdim < 2 ^ 31 := by
+          have := hd.xT_ge; have : h * d.headdim ≤ d.nheads * d.headdim := Nat.mul_le_mul_right _ hh.le
+          have := hd.x_off
+          have : d.xT ≤ (2 * d.chunk + 64) * d.xT := Nat.le_mul_of_pos_left _ (by omega)
+          omega
+        have hkx : k * d.chunk * d.xT < 2 ^ 31 := by
+          have : k * d.chunk * d.xT ≤ d.seqlen * d.xT := Nat.mul_le_mul_right _ hkcs'
+          omega
+        rw [ptr_b d.x hpb hpc hphv hxT31 hcs31 hxT (P_lt31 hd) hhP (by omega) hkx]
+        congr 1; unfold xIdx; rw [hlc]; push_cast; ring
+      · have h1 : (lo d k + BK) * d.xT ≤ (2 * d.chunk + 64) * d.xT :=
+          Nat.mul_le_mul_right _ (by simp only [BK]; omega)
+        have e : (lo d k + BK - 1) * d.xT + d.xT = (lo d k + BK) * d.xT := by
+          rw [← Nat.succ_mul]; congr 1
+        have := hd.x_off
+        have h3 : d.headdim ≤ d.nheads * d.headdim := Nat.le_mul_of_pos_left _ hd.nheads_pos
+        have := hd.xT_ge
+        have := hd.headdim_pos
+        omega
+    · intro l
+      show Ptr.offset _ _ = _
+      rw [ptr_a d.dt hpb hpc hphv hHnc hcs31 hnccs hh_nc hkc, Buf.ptr_offset, hm l]
+      congr 1; unfold dtIdx; rw [hlc]; push_cast; ring
+    · intro l
+      show Ptr.offset _ _ = _
+      rw [ptr_a d.dA hpb hpc hphv hHnc hcs31 hnccs hh_nc hkc, Buf.ptr_offset, hm l]
+      congr 1; unfold dtIdx; rw [hlc]; push_cast; ring
+    · intro hV ii jj hri hcj
+      obtain ⟨hfin, h1, h2⟩ := hA hV ii jj hri hcj
+      exact loop_init (lTok_tile hd hk hri) hfin h1 h2

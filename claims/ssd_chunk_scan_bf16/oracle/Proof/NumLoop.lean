@@ -8,7 +8,7 @@ One weight of the causal sum (lines 398–414) and the accumulation loop (line 4
 `LoopInv`, its start, one trip and its end.
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -525,24 +525,24 @@ def TokW (m₀ : Mem) (d : Inst) (t h s : Nat) (w : BF16) : Prop :=
     (s ∉ toks d t → w.toRat = 0)
 
 /-- Token `t` lies in a chunk below `nc`. -/
-private theorem NL_chk_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) : chk d t < nc d := by
+private theorem NL_chk_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.seqlen) : chk d t < d.nc := by
   have hcs := cs_pos hd
-  unfold chk nc
+  unfold chk; rw [hd.nc_eq]
   rw [Nat.div_lt_iff_lt_mul hcs]
-  have h1 := Nat.div_add_mod (d.T + d.cs - 1) d.cs
-  have h2 := Nat.mod_lt (d.T + d.cs - 1) hcs
+  have h1 := Nat.div_add_mod (d.seqlen + d.chunk - 1) d.chunk
+  have h2 := Nat.mod_lt (d.seqlen + d.chunk - 1) hcs
   rw [Nat.mul_comm] at h1
-  generalize (d.T + d.cs - 1) / d.cs * d.cs = q at *
+  generalize (d.seqlen + d.chunk - 1) / d.chunk * d.chunk = q at *
   omega
 
 /-- A token `s ≤ t` sits at an offset below `cs` in `t`'s chunk. -/
 private theorem NL_idx_lt {d : Inst} (hd : d.ok) {t s : Nat} (hst : s ≤ t) :
-    s - chk d t * d.cs < d.cs := by
+    s - chk d t * d.chunk < d.chunk := by
   have hcs := cs_pos hd
-  have h : t % d.cs + t / d.cs * d.cs = t := by rw [Nat.mul_comm]; exact Nat.mod_add_div t d.cs
+  have h : t % d.chunk + t / d.chunk * d.chunk = t := by rw [Nat.mul_comm]; exact Nat.mod_add_div t d.chunk
   have h2 := Nat.mod_lt t hcs
   unfold chk
-  generalize t / d.cs * d.cs = q at *
+  generalize t / d.chunk * d.chunk = q at *
   omega
 
 /-- **The weight chain.** Token `s` is in the same physical chunk as `t`, `chk*cs ≤ s`, and
@@ -550,17 +550,17 @@ private theorem NL_idx_lt {d : Inst} (hd : d.ok) {t s : Nat} (hst : s ≤ t) :
 and `dt_k` (`dtk`) are loaded or `+0` (masked), and the chain
 `cb·exp(dAm − dAk)·dt`, `where(s ≤ t, ·, 0)`, `.to(bfloat16)` gives `w`. -/
 theorem weight_chain {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : Inst} (hd : d.ok)
-    (hV : Vals m₀ d) (hcb0 : CbZero d m₀) {t h p s : Nat} (ht : t < d.T) (hh : h < d.H)
-    (hp : p < d.P) (hs1 : chk d t * d.cs ≤ s)
+    (hV : Vals m₀ d) (hcb0 : CbZero d m₀) {t h p s : Nat} (ht : t < d.seqlen) (hh : h < d.nheads)
+    (hp : p < d.headdim) (hs1 : chk d t * d.chunk ≤ s)
     {cbL dAm dAk dtk xt ex q1 q2 q3 : F32} {w16 : BF16}
     (hkt : s ≤ t → s ∈ kToks d t)
     (hcbL : s ≤ t →
-      m₀.read .f32 (d.cb.ptr (cbIdx d (chk d t) (grp d h) (t % d.cs) (s - chk d t * d.cs) : Int)).addr = some cbL)
-    (hdAm : m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (t % d.cs) : Int)).addr = some dAm)
+      m₀.read .f32 (d.cb.ptr (cbIdx d (chk d t) (grp d h) (t % d.chunk) (s - chk d t * d.chunk) : Int)).addr = some cbL)
+    (hdAm : m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (t % d.chunk) : Int)).addr = some dAm)
     (hdAk : s ≤ t →
-      m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (s - chk d t * d.cs) : Int)).addr = some dAk)
+      m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (s - chk d t * d.chunk) : Int)).addr = some dAk)
     (hdtk : s ≤ t →
-      m₀.read .f32 (d.dt.ptr (dtIdx d h (chk d t) (s - chk d t * d.cs) : Int)).addr = some dtk)
+      m₀.read .f32 (d.dt.ptr (dtIdx d h (chk d t) (s - chk d t * d.chunk) : Int)).addr = some dtk)
     (hsub : FloatV.NaNEq (FloatV.sub dAm dAk) xt) (hex : P.math .exp .binary32 xt ex)
     (hq1 : FloatV.NaNEq (FloatV.mul cbL ex) q1) (hq2 : FloatV.NaNEq (FloatV.mul q1 dtk) q2)
     (hq3 : q3 = if s ≤ t then q2 else zf32) (hw : FloatV.NaNEq (FloatV.cvtWith .rn q3) w16) :
@@ -570,11 +570,11 @@ theorem weight_chain {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : I
     have hidx := NL_idx_lt hd (t := t) (s := s) hst
     have hcs := cs_pos hd
     have hc := NL_chk_lt hd ht
-    have hmod : t % d.cs < d.cs := Nat.mod_lt _ hcs
+    have hmod : t % d.chunk < d.chunk := Nat.mod_lt _ hcs
     obtain ⟨-, -, -, -, -, hdtV, hdAV, hcbV, hlast⟩ := hV
-    obtain ⟨vm, hvm, hvmf, hvm0⟩ := hdAV h (chk d t) (t % d.cs) hh hc hmod
-    obtain ⟨vk, hvk, hvkf, hvk0⟩ := hdAV h (chk d t) (s - chk d t * d.cs) hh hc hidx
-    obtain ⟨vd, hvd, hvdf⟩ := hdtV h (chk d t) (s - chk d t * d.cs) hh hc hidx
+    obtain ⟨vm, hvm, hvmf, hvm0⟩ := hdAV h (chk d t) (t % d.chunk) hh hc hmod
+    obtain ⟨vk, hvk, hvkf, hvk0⟩ := hdAV h (chk d t) (s - chk d t * d.chunk) hh hc hidx
+    obtain ⟨vd, hvd, hvdf⟩ := hdtV h (chk d t) (s - chk d t * d.chunk) hh hc hidx
     have hAm : dAm = vm := Option.some.inj (hdAm.symm.trans hvm)
     have hAk : dAk = vk := Option.some.inj ((hdAk hst).symm.trans hvk)
     have hDt : dtk = vd := Option.some.inj ((hdtk hst).symm.trans hvd)
@@ -589,7 +589,7 @@ theorem weight_chain {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : I
     rw [hq3'] at hw
     obtain ⟨hD64, hcbe, hwm⟩ := (hlast t h p ht hh hp).2.1 s hk
     have hE := NL_exp_step hexp hDeq hvmf hvkf hvm0 hvk0 (hDeq ▸ hD64) hsub hex
-    have hcbT : ∀ v : F32, m₀.read .f32 (d.cb.ptr (cbIdx d (chk d t) (grp d h) (t % d.cs) (s - chk d t * d.cs) : Int)).addr = some v →
+    have hcbT : ∀ v : F32, m₀.read .f32 (d.cb.ptr (cbIdx d (chk d t) (grp d h) (t % d.chunk) (s - chk d t * d.chunk) : Int)).addr = some v →
         cbTS m₀ d t h s = (v.toRat : ℝ) := by
       intro v hv; rw [cbTS, cbv, valF, hv]
     by_cases hs : s ∈ toks d t
@@ -649,7 +649,7 @@ theorem weight_chain {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : I
 /-- The tokens of `toks t` whose rows are below `o + 32·n`: those the first `n` trips of the loop
 (rows `o + 32·j + l`) have seen, in the physical chunk `c`. -/
 def sPart (d : Inst) (c o n t : Nat) : Finset Nat :=
-  (toks d t).filter (fun s => s < c * d.cs + o + BK * n)
+  (toks d t).filter (fun s => s < c * d.chunk + o + BK * n)
 
 /-- One `acc += tl.dot` trip's relative and absolute error constants. -/
 noncomputable def rhoS : ℚ := DotLoop.stepRel Device.relDot16 BK
@@ -687,7 +687,7 @@ def LoopInv (m₀ : Mem) (d : Inst) (c o t h p n : Nat) (acc : F32) : Prop :=
     |T| ≤ aSig m₀ d t h p + mWp m₀ d c o t h p n
 
 /-- Before the first trip nothing is seen. -/
-private theorem NL_sPart_zero {d : Inst} {c o t : Nat} (hl : c * d.cs + o ≤ lTok d t) :
+private theorem NL_sPart_zero {d : Inst} {c o t : Nat} (hl : c * d.chunk + o ≤ lTok d t) :
     sPart d c o 0 t = ∅ := by
   unfold sPart
   rw [Finset.filter_eq_empty_iff]
@@ -696,7 +696,7 @@ private theorem NL_sPart_zero {d : Inst} {c o t : Nat} (hl : c * d.cs + o ≤ lT
   omega
 
 /-- **Before the loop**: the state term gives the invariant at `n = 0`. -/
-theorem loop_init {m₀ : Mem} {d : Inst} {c o t h p : Nat} (hl : c * d.cs + o ≤ lTok d t)
+theorem loop_init {m₀ : Mem} {d : Inst} {c o t h p : Nat} (hl : c * d.chunk + o ≤ lTok d t)
     {acc : F32} (hfin : acc.isFinite = true)
     (h1 : |(acc.toRat : ℝ) - Real.exp (dSt m₀ d t h) * sig m₀ d t h p| ≤ errSig m₀ d t h p)
     (h2 : |(acc.toRat : ℝ)| ≤ aSig m₀ d t h p) : LoopInv m₀ d c o t h p 0 acc := by
@@ -842,7 +842,7 @@ private theorem NL_accum_step {ρ α : ℝ} (hρ : 0 ≤ ρ) (hα : 0 ≤ α) {t
 /-- A sum over `sPart` is a sum over the rows below `c·cs + o + 32·n`, zero off `toks`. -/
 private theorem NL_sum_sPart (d : Inst) (c o n t : Nat) (g : Nat → ℝ) :
     ∑ s ∈ sPart d c o n t, g s =
-      ∑ s ∈ Finset.range (c * d.cs + o + BK * n), if s ∈ toks d t then g s else 0 := by
+      ∑ s ∈ Finset.range (c * d.chunk + o + BK * n), if s ∈ toks d t then g s else 0 := by
   unfold sPart
   rw [Finset.sum_ite_mem]
   congr 1
@@ -853,13 +853,13 @@ private theorem NL_sum_sPart (d : Inst) (c o n t : Nat) (g : Nat → ℝ) :
 /-- The tokens seen after trip `n` are those after trip `n − 1` and the trip's lanes in `toks`. -/
 private theorem NL_sum_sPart_succ (d : Inst) (c o n t : Nat) (g : Nat → ℝ) :
     ∑ s ∈ sPart d c o (n + 1) t, g s = ∑ s ∈ sPart d c o n t, g s +
-      ∑ l ∈ Finset.range BK, if c * d.cs + o + BK * n + l ∈ toks d t
-        then g (c * d.cs + o + BK * n + l) else 0 := by
-  rw [NL_sum_sPart, NL_sum_sPart, show c * d.cs + o + BK * (n + 1) = (c * d.cs + o + BK * n) + BK by
+      ∑ l ∈ Finset.range BK, if c * d.chunk + o + BK * n + l ∈ toks d t
+        then g (c * d.chunk + o + BK * n + l) else 0 := by
+  rw [NL_sum_sPart, NL_sum_sPart, show c * d.chunk + o + BK * (n + 1) = (c * d.chunk + o + BK * n) + BK by
     ring, Finset.sum_range_add]
 
 /-- Once the trips cover the token's row, every token of `toks` has been seen. -/
-private theorem NL_sPart_full {d : Inst} {c o nt t : Nat} (hcov : t < c * d.cs + o + BK * nt) :
+private theorem NL_sPart_full {d : Inst} {c o nt t : Nat} (hcov : t < c * d.chunk + o + BK * nt) :
     sPart d c o nt t = toks d t := by
   unfold sPart
   rw [Finset.filter_true_of_mem]
@@ -950,8 +950,8 @@ private theorem NL_lane (m₀ : Mem) (d : Inst) (t h p s : Nat) {w x : BF16}
 the lanes' terms. -/
 private theorem NL_sum_succ (d : Inst) (c o n t : Nat) (g : Nat → ℝ) :
     ∑ s ∈ sPart d c o (n + 1) t, g s = ∑ s ∈ sPart d c o n t, g s +
-      ∑ l : Fin BK, NL_ind d t (c * d.cs + o + BK * n) g l := by
-  rw [NL_sum_sPart_succ, Fin.sum_univ_eq_sum_range (fun l => NL_ind d t (c * d.cs + o + BK * n) g l) BK]
+      ∑ l : Fin BK, NL_ind d t (c * d.chunk + o + BK * n) g l := by
+  rw [NL_sum_sPart_succ, Fin.sum_univ_eq_sum_range (fun l => NL_ind d t (c * d.chunk + o + BK * n) g l) BK]
   rfl
 
 /-- Auxiliary fact: NL ind mono. -/
@@ -990,18 +990,18 @@ covers rows `o + 32·n + l`, `l < 32`, of the physical chunk `c`; `a` holds its 
 (lane `(ii, l)`: `TokW` of token `c·cs + o + 32·n + l`), `x` its `x` rows (read below the limit
 `L`, else `+0`), and `cc → r` is `acc += tl.dot(a, x)`. -/
 theorem loop_step {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Inst} (hd : d.ok)
-    (hV : Vals m₀ d) {c o L t h p n : Nat} (ht : t < d.T) (hh : h < d.H) (hp : p < d.P)
-    (_hct : chk d t = c) (_hl : c * d.cs + o ≤ lTok d t) (hL : t < c * d.cs + L)
-    (_hLc : L ≤ d.cs) (hcL : c * d.cs + L ≤ d.T) (hn : n < nIt d)
+    (hV : Vals m₀ d) {c o L t h p n : Nat} (ht : t < d.seqlen) (hh : h < d.nheads) (hp : p < d.headdim)
+    (_hct : chk d t = c) (_hl : c * d.chunk + o ≤ lTok d t) (hL : t < c * d.chunk + L)
+    (_hLc : L ≤ d.chunk) (hcL : c * d.chunk + L ≤ d.seqlen) (hn : n < nIt d)
     {a : Tensor [BM, BK] BF16} {x : Tensor [BK, BN] BF16} {cc z r : Tensor [BM, BN] F32}
     {ii : Fin BM} {jj : Fin BN}
     (hr : P.dot cfgBF16 a x cc r ∨ ∃ dd, P.dot cfgBF16 a x z dd ∧
       ∀ ix, AccAdd true .f32 (dd.get ix) (cc.get ix) (r.get ix))
     (hz : DType.val? .f32 (z.get2 ii jj) = some 0)
-    (hw : ∀ l : Fin BK, TokW m₀ d t h (c * d.cs + o + BK * n + l) (a.get2 ii l))
+    (hw : ∀ l : Fin BK, TokW m₀ d t h (c * d.chunk + o + BK * n + l) (a.get2 ii l))
     (hx : ∀ l : Fin BK,
       (o + BK * n + l < L →
-        m₀.read .bf16 (d.x.ptr (xIdx d (c * d.cs + (o + BK * n + l)) h p : Int)).addr =
+        m₀.read .bf16 (d.x.ptr (xIdx d (c * d.chunk + (o + BK * n + l)) h p : Int)).addr =
           some (x.get2 l jj)) ∧
       (¬ o + BK * n + l < L → x.get2 l jj = FloatV.ofPat 0))
     (hinv : LoopInv m₀ d c o t h p n (cc.get2 ii jj)) :
@@ -1017,31 +1017,31 @@ theorem loop_step {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Ins
   -- the `x` lanes
   have hxl : ∀ l : Fin BK, (x.get2 l jj).isFinite = true ∧
       (o + BK * n + l < L →
-        ((x.get2 l jj).toRat : ℝ) = xv m₀ d (c * d.cs + o + BK * n + l) h p) ∧
+        ((x.get2 l jj).toRat : ℝ) = xv m₀ d (c * d.chunk + o + BK * n + l) h p) ∧
       (¬ o + BK * n + l < L → (x.get2 l jj).toRat = 0) := by
     intro l
     by_cases hlt : o + BK * n + l < L
     · have hread := (hx l).1 hlt
-      have hTlt : c * d.cs + (o + BK * n + l) < d.T := by omega
+      have hTlt : c * d.chunk + (o + BK * n + l) < d.seqlen := by omega
       obtain ⟨v, hv, hvf⟩ := hxV _ h p hTlt hh hp
-      have hv' : m₀.read .bf16 (d.x.ptr (xIdx d (c * d.cs + (o + BK * n + l)) h p : Int)).addr =
+      have hv' : m₀.read .bf16 (d.x.ptr (xIdx d (c * d.chunk + (o + BK * n + l)) h p : Int)).addr =
           some v := hv
       have hvx : x.get2 l jj = v := Option.some.inj (hread.symm.trans hv')
-      have e : c * d.cs + (o + BK * n + (l : Nat)) = c * d.cs + o + BK * n + (l : Nat) := by ring
+      have e : c * d.chunk + (o + BK * n + (l : Nat)) = c * d.chunk + o + BK * n + (l : Nat) := by ring
       refine ⟨by rw [hvx]; exact hvf, fun _ => ?_, fun h' => absurd hlt h'⟩
       rw [e] at hv
       rw [hvx]
       simp [xv, valB, hv]
     · rw [(hx l).2 hlt]
       exact ⟨FloatV.isFinite_zero_bf16, fun h' => absurd h' hlt, fun _ => FloatV.toRat_ofPat_zero⟩
-  have hxs : ∀ l : Fin BK, c * d.cs + o + BK * n + l ∈ toks d t →
-      ((x.get2 l jj).toRat : ℝ) = xv m₀ d (c * d.cs + o + BK * n + l) h p := by
+  have hxs : ∀ l : Fin BK, c * d.chunk + o + BK * n + l ∈ toks d t →
+      ((x.get2 l jj).toRat : ℝ) = xv m₀ d (c * d.chunk + o + BK * n + l) h p := by
     intro l hs
     have := (Finset.mem_Ico.mp hs).2
     exact (hxl l).2.1 (by omega)
-  have hlane := fun l : Fin BK => NL_lane m₀ d t h p (c * d.cs + o + BK * n + l) (hw l) (hxs l)
+  have hlane := fun l : Fin BK => NL_lane m₀ d t h p (c * d.chunk + o + BK * n + l) (hw l) (hxs l)
   -- the trip's sums
-  set base := c * d.cs + o + BK * n with hbase
+  set base := c * d.chunk + o + BK * n with hbase
   set S : ℝ := ∑ l : Fin BK, ((a.get2 ii l).toRat : ℝ) * (x.get2 l jj).toRat with hS
   set A4 : ℝ := ∑ l : Fin BK, NL_ind d t base
     (fun s => (wHat m₀ d t h s + mB) * (|xv m₀ d s h p| + mB)) l with hA4
@@ -1156,8 +1156,8 @@ theorem loop_step {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Ins
 output of the loop: `acc` is within `errSig + errW + errDot` of the exact `exp(dSt)·Σ C·S +
 Σ_{s ∈ toks} wTS·x`, and of magnitude at most `aAcc`. -/
 theorem loop_final {m₀ : Mem} {d : Inst} (hd : d.ok) (_hV : Vals m₀ d) {c o t h p nt : Nat}
-    (_ht : t < d.T) (_hh : h < d.H) (_hp : p < d.P) (_hl : c * d.cs + o ≤ lTok d t)
-    (hnt : nt ≤ nIt d) (hcov : t < c * d.cs + o + BK * nt) {acc : F32}
+    (_ht : t < d.seqlen) (_hh : h < d.nheads) (_hp : p < d.headdim) (_hl : c * d.chunk + o ≤ lTok d t)
+    (hnt : nt ≤ nIt d) (hcov : t < c * d.chunk + o + BK * nt) {acc : F32}
     (hinv : LoopInv m₀ d c o t h p nt acc) :
     acc.isFinite = true ∧
       |(acc.toRat : ℝ) - (Real.exp (dSt m₀ d t h) * sig m₀ d t h p +
@@ -1207,4 +1207,4 @@ theorem loop_final {m₀ : Mem} {d : Inst} (hd : d.ok) (_hV : Vals m₀ d) {c o 
     have := abs_sub_abs_le_abs_sub (acc.toRat : ℝ) T
     linarith
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

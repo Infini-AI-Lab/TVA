@@ -1,0 +1,58 @@
+{
+ "claim": "ssd_chunk_scan_bf16",
+ "differences": [
+  {
+   "what": "Disjointness of out from each input: whole-buffer byte ranges (old Inst.ok.disj) became per-element (out.elems(outElems) disjoint from each input's elems). Disjointness from initst/chunk_indices/chunk_offsets is required only when hasInit.",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Pre: Valid of initst, chunk_indices, chunk_offsets required only when hasInit (old: always, as empty buffers without initial states); likewise their disjointness and fits.",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Buffer lengths: old x_len/C_len/... exact-extent inequalities became per-element `*_fits` (idx < len for every element of the view). For x, C these are the same extents ((T-1)*xT + H*P, (T-1)*cT + G*N); cb, dt, dA, states, D, out, initst, metadata likewise.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Inst fields renamed (H->nheads, P->headdim, N->dstate, G->ngroups, cs->chunk, T->seqlen, seqIdx->seq_idx, chunkIdx->chunk_indices, chunkOffs->chunk_offsets, nc is a field with nc_eq instead of a def, ratio/hostN/reqOf... defs take d). bsd_pow2 stays; the generated BSD_const says BSD in {16,32,64,128} (implied by bsd_pow2/ge/le).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Auto int32 conditions (headdim, dstate, chunk, seqlen, xT, cT < 2^31): implied by the old x_arg/c_arg/out_arg/T_ctx/cs_le with seqlen >= 1.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "New generated condition `translated` (Triton's range assumptions for the specialised signature) and grid_x/grid_y/grid_z/grid_size (old nmeta_lt, H_lt, grid_lt): same bounds. `translated` is not stated in the old claim; it is implied by the other Inst.ok conditions: all eight signature range assumptions are `True` and the dispatcher accepts every launch with `BSD_const` (proved as `translated_of_BSD`, oracle/Proof/Translated.lean), so it excludes no launch.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "H_pos (0 < nheads) kept as `require nheads_pos`.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Metadata assumption MetaOk: seq_idx/chunk_indices/chunk_offsets are read as I32 values and `.toInt` is equated to reqOf/hostIdx/hostOff (old: read = some (IntV.ofNat ...)). hostIdx is an integer (old truncated Nat subtraction), reqOf/hostN are Finset sums (old List.filter.length): the host's int64 arrays, same values wherever the old subtraction did not truncate.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "CbZero became the `assume cb_zero`: same premises, finite and zero (the extra premise s < seqlen follows from s <= t < seqlen).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: old per-element `rdB fin out = some v /\\ (Vals -> finite /\\ |v - yRef| <= tol)` is now `exists value functions with reads, Ensures`, plus the generated guards yRef_ok and tol_ok (finiteness of the operands the reference reads), which follow from vals. \u211a casts (toRat) became toReal; frame clause over outElems (= the first seqlen*nheads*headdim elements) as before.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Vals/yRef/tol/errE... transcribed one to one as spec defs (reqOf-based lTok/lOff/fromInit/gated/SvL/kLo=kToks), over value functions. Finiteness guards (`_ok`) are generated for the uses.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Instances: the 26 named setups setup_1..setup_26 stated as `instance` (setup_10, 21, 23-26 `notest`: 8192-token launches too big for the numpy evaluator; still proved covered). The old mk/mk_ok family theorem and claim_satisfiable are gone (claim_satisfiable is not generated for specs with an assume).",
+   "effect": "says less"
+  },
+  {
+   "what": "The model is now the translator's output at the real signature: unit strides and the block sizes 64/64/32 are Triton-specialised constants, one translator signature per (hasInit, BSD) = 8 bodies; old model had separate chunk_scan_kernel / _noinit with BM, BN, BK arguments. TTIR check: same 8.",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Spec from scratchpad/dsl3/ssd_scan_c (symbolic BSD as `param BSD : const {16,32,64,128}`), with nheads_pos added and the 26 old setups as instances. Current tool: lean build of the trial 19 s, ttir_check same 8; generated claims/ssd_chunk_scan_bf16/Claim.lean (26 instances) builds, 73 s, no errors. Oracle proof re-ported (2026-12-14): walks of the 8 generated signatures (oracle/gen_safeprog.py + walk/), proof-local value-level arithmetic over the initial memory bridged to the generated yRef/tol/vals (oracle/Proof/Bridge.lean)."
+}

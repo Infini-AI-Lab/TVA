@@ -7,7 +7,7 @@ The `D·x` term, the store's rounding and the relaxation of the derivation's bou
 (README, Tolerances steps 5, 6 and 8).
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -295,7 +295,7 @@ theorem numfinal_fine_le_tol {d : Inst} (hd : d.ok) (m₀ : Mem) (t h p : Nat) :
     have := hd.cs_le
     unfold nIt BK
     norm_num at this ⊢
-    exact_mod_cast (by omega : (d.cs + 32 - 1) / 32 ≤ 512)
+    exact_mod_cast (by omega : (d.chunk + 32 - 1) / 32 ≤ 512)
   have hB : (d.BSD : ℝ) ≤ 128 := by exact_mod_cast hd.bsd_le
   have hB0 : (0 : ℝ) ≤ d.BSD := Nat.cast_nonneg _
   have hrel : relD d.BSD ≤ 130 * 2 ^ (-22 : ℤ) := by
@@ -486,7 +486,7 @@ theorem numfinal_store {r : F32} {out : BF16} (hr : r.isFinite = true)
 `float32` exactly, `r = acc + x·D` is a `tl.addc` of the rounded product, and `out` is
 its `bfloat16` rounding. Then `out` is finite and within `tol` of `yRef`. -/
 theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p : Nat}
-    (ht : t < d.T) (hh : h < d.H) (hp : p < d.P) {acc D xr r : F32} {D0 xr0 out : BF16}
+    (ht : t < d.seqlen) (hh : h < d.nheads) (hp : p < d.headdim) {acc D xr r : F32} {D0 xr0 out : BF16}
     (hacc : acc.isFinite = true ∧
       |(acc.toRat : ℝ) - (Real.exp (dSt m₀ d t h) * sig m₀ d t h p +
         ∑ s ∈ toks d t, wTS m₀ d t h s * xv m₀ d s h p)| ≤
@@ -577,4 +577,4 @@ theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p
     linarith
   exact hfine.trans (numfinal_fine_le_tol hd m₀ t h p)
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

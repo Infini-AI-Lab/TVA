@@ -1,4 +1,4 @@
-import Proof.PhaseC
+import Proof.Walk
 
 /-!
 # The program index
@@ -6,13 +6,13 @@ import Proof.PhaseC
 `program_id` of program `i` and the decoding of `i` into `(k, pm, pn, h)`.
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
 /-- `cdiv(headdim, 64)` is positive. -/
 theorem npn_pos {d : Inst} (hd : d.ok) : 0 < npn d := by
-  have := hd.P_pos; unfold npn; simp only [BN]; omega
+  have := hd.headdim_pos; unfold npn; simp only [BN]; omega
 
 /-- `cdiv(chunk_size, 64)` is positive. -/
 theorem nmt_pos {d : Inst} (hd : d.ok) : 0 < nmt d := by
@@ -35,8 +35,8 @@ theorem pid2_eq (d : Inst) (i : Nat) :
     tl.program_id ((launch d).ctx i) 2 = IntV.ofNat (hOf d i) := rfl
 
 /-- The decoding of a program index is inside the grid. -/
-theorem decode_lt {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gx d * d.nmeta * d.H) :
-    kOf d i < d.nmeta ∧ hOf d i < d.H ∧ pmOf d i < nmt d ∧ pnOf d i < npn d ∧ i % gx d < gx d := by
+theorem decode_lt {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gx d * d.nmeta * d.nheads) :
+    kOf d i < d.nmeta ∧ hOf d i < d.nheads ∧ pmOf d i < nmt d ∧ pnOf d i < npn d ∧ i % gx d < gx d := by
   have hg := gx_pos hd
   have hnp := npn_pos hd
   have hm : 0 < d.nmeta := by
@@ -47,9 +47,9 @@ theorem decode_lt {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gx d * d.nmeta * d.
   refine ⟨Nat.mod_lt _ hm, ?_, ?_, Nat.mod_lt _ hnp, ha⟩
   · unfold hOf
     rw [Nat.div_lt_iff_lt_mul (Nat.mul_pos hg hm)]
-    linarith [Nat.mul_comm d.H (gx d * d.nmeta)]
+    linarith [Nat.mul_comm d.nheads (gx d * d.nmeta)]
   · unfold pmOf
     rw [Nat.div_lt_iff_lt_mul hnp]
     exact lt_of_lt_of_eq ha (gx_eq d)
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

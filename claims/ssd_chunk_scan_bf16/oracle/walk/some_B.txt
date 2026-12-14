@@ -1,0 +1,12 @@
+  -- phase B: the loop over the chunk's tokens (line 397)
+  have hone' : (IntV.ofInt 1 : I32).toInt = ((1 : Nat) : Int) := by decide
+  have hcsw : (IntV.ofNat d.chunk : I32).toInt = (d.chunk : Int) := hcsv
+  have hok : ∀ l : Fin BK, ((tl.arange 0 BK + (bc (IntV.ofNat (lo d k) : I32) : Tensor [BK] I32) : Tensor [BK] I32).get1 l).toInt =
+      ((lo d k + l : Nat) : Int) := fun l => by
+    have h1 := IntV.I32.toInt_tl_arange (n := BK) (by norm_num [BK]) l
+    have h2 := l.isLt
+    show ((tl.arange 0 BK).get1 l + (IntV.ofNat (lo d k) : I32)).toInt = _
+    rw [show lo d k + (l : Nat) = (l : Nat) + lo d k by ring]
+    exact IntV.add_nat h1 hlov (by have := lo_lt hd hk; have := hd.cs_le; simp only [BK] at *; omega)
+  refine loop_some S ?C ?hhi ?hst0 (hkont := fun t hB => ?_)
+  rotate_right

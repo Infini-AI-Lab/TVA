@@ -1,5 +1,4 @@
-import Claim
-import TVA.Proof
+import Proof.Vals
 
 /-!
 # Definitions shared by the proof
@@ -11,7 +10,7 @@ a program's footprints `R`, `W` and post-condition `Q`, and the error terms of t
 `errPre`, `fine`).
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -27,23 +26,16 @@ def cfgBF16 : DotCfg :=
   { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
 
 /-- The block size along `dstate` of a covered launch is `16`, `32`, `64` or `128`. -/
-theorem bsd_cases {d : Inst} (h : d.ok) : d.BSD = 16 ∨ d.BSD = 32 ∨ d.BSD = 64 ∨ d.BSD = 128 := by
-  obtain ⟨a, ha⟩ := h.bsd_pow2
-  have h1 := h.bsd_ge
-  have h2 := h.bsd_le
-  have h3 : a ≤ 7 := by
-    by_contra hc
-    have : 2 ^ 8 ≤ 2 ^ a := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  interval_cases a <;> simp_all
+theorem bsd_cases {d : Inst} (h : d.ok) : d.BSD = 16 ∨ d.BSD = 32 ∨ d.BSD = 64 ∨ d.BSD = 128 :=
+  h.BSD_const
 
 /-! ## The program index -/
 
 /-- `num_pid_n = cdiv(headdim, 64)`, line 183. -/
-def npn (d : Inst) : Nat := (d.P + BN - 1) / BN
+def npn (d : Inst) : Nat := (d.headdim + BN - 1) / BN
 
 /-- `cdiv(chunk_size, 64)`, the number of `64`-row tiles of a chunk. -/
-def nmt (d : Inst) : Nat := (d.cs + BM - 1) / BM
+def nmt (d : Inst) : Nat := (d.chunk + BM - 1) / BM
 
 /-- The grid's `x` is the number of row tiles times the number of column tiles. -/
 theorem gx_eq (d : Inst) : gx d = nmt d * npn d := rfl
@@ -68,7 +60,7 @@ def lo (d : Inst) (k : Nat) : Nat := if d.hasInit then hostOff d k else 0
 
 /-- The rows of physical chunk `lc k` that exist: `min(chunk_size, seqlen - c_idx·chunk_size)`
 (line 220). -/
-def lm (d : Inst) (k : Nat) : Nat := min d.cs (d.T - lc d k * d.cs)
+def lm (d : Inst) (k : Nat) : Nat := min d.chunk (d.seqlen - lc d k * d.chunk)
 
 /-- Its end row (`chunk_size_limit`, lines 220, 287–297): `lm`, cut at the next logical chunk's
 first row when that one lies in the same physical chunk. -/
@@ -78,7 +70,7 @@ def lend (d : Inst) (k : Nat) : Nat :=
 
 /-- The request of the token before physical chunk `c` (`seq_idx_prev`, lines 227–229): `0` in
 chunk `0`. -/
-def prevReq (d : Inst) (c : Nat) : Nat := if 1 ≤ c then reqOf d (c * d.cs - 1) else 0
+def prevReq (d : Inst) (c : Nat) : Nat := if 1 ≤ c then reqOf d (c * d.chunk - 1) else 0
 
 /-- The buffer the kernel reads the entering state from: the initial states when the logical chunk
 starts its request (`u`), else the chunk states. -/
@@ -87,30 +79,30 @@ def stBuf (d : Inst) (u : Bool) : Buf .f32 := if u then d.initst else d.states
 /-- The element of that buffer holding state `(h, 0, 0)` of request `r` (initial states) or of
 physical chunk `c` (chunk states). -/
 def stBase (d : Inst) (u : Bool) (c r h : Nat) : Nat :=
-  if u then r * (d.H * PN d) + h * PN d else c * (d.H * PN d) + h * PN d
+  if u then r * (d.nheads * PN d) + h * PN d else c * (d.nheads * PN d) + h * PN d
 
 /-! ## A program's tile -/
 
 /-- Row `ii` of the tile of program `(k, pm)`, as a row of the physical chunk. -/
 def rowOf (d : Inst) (k pm ii : Nat) : Nat := lo d k + BM * pm + ii
 /-- The token of row `ii` of the tile of program `(k, pm)`. -/
-def tokOf (d : Inst) (k pm ii : Nat) : Nat := lc d k * d.cs + rowOf d k pm ii
+def tokOf (d : Inst) (k pm ii : Nat) : Nat := lc d k * d.chunk + rowOf d k pm ii
 /-- Row `ii` is inside the logical chunk (the store's mask, line 487). -/
 def RowOk (d : Inst) (k pm ii : Nat) : Prop := rowOf d k pm ii < lend d k
 /-- The channel of column `jj` of the tile of program `pn`. -/
 def colOf (pn jj : Nat) : Nat := BN * pn + jj
 /-- Column `jj` is inside `headdim`. -/
-def ColOk (d : Inst) (pn jj : Nat) : Prop := colOf pn jj < d.P
+def ColOk (d : Inst) (pn jj : Nat) : Prop := colOf pn jj < d.headdim
 
 /-! ## Footprints and post-condition -/
 
-/-- Every program may read every byte but `out`'s. -/
-def R (d : Inst) : Set Int := d.out.bytesᶜ
+/-- Every program may read every byte but those of the elements of `out` the launch covers. -/
+def R (d : Inst) : Set Int := (d.out.elems (outElems d))ᶜ
 
 /-- The bytes of the tile `(k, pm, pn)` of `out`, head `h`. -/
 def Wt (d : Inst) (k pm pn h : Nat) : Set Int :=
-  d.out.tileAt (lc d k * d.cs * (d.H * d.P) + h * d.P) (d.H * d.P) 1
-    (fun ii : Fin BM => rowOf d k pm ii) (fun jj : Fin BN => colOf pn jj) (lend d k) d.P
+  d.out.tileAt (lc d k * d.chunk * (d.nheads * d.headdim) + h * d.headdim) (d.nheads * d.headdim) 1
+    (fun ii : Fin BM => rowOf d k pm ii) (fun jj : Fin BN => colOf pn jj) (lend d k) d.headdim
 
 /-- **What a tile leaves**: each element of it holds a `bfloat16` value, which, when the inputs'
 values are covered, is finite and within `tol` of `yRef`. -/
@@ -157,4 +149,4 @@ noncomputable def errPre (m₀ : Mem) (d : Inst) (t h p : Nat) : ℝ :=
 noncomputable def fine (m₀ : Mem) (d : Inst) (t h p : Nat) : ℝ :=
   (1 + uB) * errPre m₀ d t h p + uB * |yRef m₀ d t h p| + 2 ^ (-134 : ℤ)
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

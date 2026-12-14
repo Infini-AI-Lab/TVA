@@ -7,7 +7,7 @@ import Proof.Zero
 The scale of the entering state (lines 337–344) and the state term `acc₀` (lines 355–361): statements the walk uses, each with its proof.
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -355,26 +355,26 @@ private lemma dErrSt_nonneg (m₀ : Mem) (d : Inst) (t h : Nat) : 0 ≤ dErrSt m
   split_ifs <;> positivity
 
 /-- `lOff` is a row of the physical chunk. -/
-private lemma lOff_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) : lOff d t < d.cs := by
+private lemma lOff_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.seqlen) : lOff d t < d.chunk := by
   have h1 := lTok_le hd ht
-  have h2 : t / d.cs * d.cs + t % d.cs = t := by rw [Nat.mul_comm]; exact Nat.div_add_mod t d.cs
-  have h3 : t % d.cs < d.cs := Nat.mod_lt _ (cs_pos hd)
+  have h2 : t / d.chunk * d.chunk + t % d.chunk = t := by rw [Nat.mul_comm]; exact Nat.div_add_mod t d.chunk
+  have h3 : t % d.chunk < d.chunk := Nat.mod_lt _ (cs_pos hd)
   unfold lOff chk
   omega
 
 /-- A token lies in a physical chunk of the launch. -/
-private lemma chk_lt_nc {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) : chk d t < nc d := by
+private lemma chk_lt_nc {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.seqlen) : chk d t < d.nc := by
   have hcs := cs_pos hd
-  unfold chk nc
+  unfold chk; rw [hd.nc_eq]
   rw [Nat.div_lt_iff_lt_mul hcs]
-  have h1 := Nat.div_add_mod (d.T + d.cs - 1) d.cs
-  have h2 : (d.T + d.cs - 1) % d.cs < d.cs := Nat.mod_lt _ hcs
+  have h1 := Nat.div_add_mod (d.seqlen + d.chunk - 1) d.chunk
+  have h2 : (d.seqlen + d.chunk - 1) % d.chunk < d.chunk := Nat.mod_lt _ hcs
   rw [Nat.mul_comm] at h1
   omega
 
 /-- A `dA_cumsum` read of the launch is finite and nonpositive; `dAv` is its value. -/
-private lemma dA_read {m₀ : Mem} {d : Inst} (hV : Vals m₀ d) {h c i : Nat} (hh : h < d.H)
-    (hc : c < nc d) (hi : i < d.cs) {a : F32}
+private lemma dA_read {m₀ : Mem} {d : Inst} (hV : Vals m₀ d) {h c i : Nat} (hh : h < d.nheads)
+    (hc : c < d.nc) (hi : i < d.chunk) {a : F32}
     (ha : m₀.read .f32 (d.dA.ptr (dtIdx d h c i : Int)).addr = some a) :
     a.isFinite = true ∧ a.toRat ≤ 0 ∧ dAv m₀ d h c i = (a.toRat : ℝ) := by
   obtain ⟨v, hv, hf, hn⟩ := hV.2.2.2.2.2.2.1 h c i hh hc hi
@@ -411,7 +411,7 @@ the request's initial state when the logical chunk starts it (with initial state
 chunk's entering state. -/
 def stSrc (d : Inst) (t h p n : Nat) : Ptr .f32 :=
   (stBuf d (d.hasInit && fromInit d t)).ptr
-    ((stBase d (d.hasInit && fromInit d t) (chk d t) (reqOf d t) h + p * d.N + n : Nat) : Int)
+    ((stBase d (d.hasInit && fromInit d t) (chk d t) (reqOf d t) h + p * d.dstate + n : Nat) : Int)
 
 /-- **The computed scale of the entering state** (lines 337–344) is a finite `float32` close to
 `exp(dSt)`: within `eSt`, of magnitude at most `hSt`; and exactly `0` on a `gated` row. -/
@@ -424,9 +424,9 @@ def ScaleOK (m₀ : Mem) (d : Inst) (t h : Nat) (e : F32) : Prop :=
 `dA_cumsum` at the token's row, `b` the boundary: `dA_cumsum` one row before the logical chunk's
 first row, or `+0` when that row is `0`. -/
 theorem scale_init {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : Inst} (hd : d.ok)
-    (hV : Vals m₀ d) (hHas : d.hasInit = true) {t h p : Nat} (ht : t < d.T) (hh : h < d.H)
-    (hp : p < d.P) {a b xt e : F32}
-    (ha : m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (t % d.cs) : Int)).addr = some a)
+    (hV : Vals m₀ d) (hHas : d.hasInit = true) {t h p : Nat} (ht : t < d.seqlen) (hh : h < d.nheads)
+    (hp : p < d.headdim) {a b xt e : F32}
+    (ha : m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (t % d.chunk) : Int)).addr = some a)
     (hb : (0 < lOff d t ∧
         m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (lOff d t - 1) : Int)).addr = some b) ∨
       (lOff d t = 0 ∧ b = zf32))
@@ -479,9 +479,9 @@ theorem scale_init {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : Ins
 /-- **Scale, without initial states** (lines 337–340): `e = where(fromInit-free, exp(dA_cs_m), 0)`;
 `e0` is the platform's `exp` of the loaded `dA_cumsum` entry. -/
 theorem scale_noinit {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : Inst} (hd : d.ok)
-    (hV : Vals m₀ d) (hHas : d.hasInit = false) {t h p : Nat} (ht : t < d.T) (hh : h < d.H)
-    (hp : p < d.P) {a e0 e : F32}
-    (ha : m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (t % d.cs) : Int)).addr = some a)
+    (hV : Vals m₀ d) (hHas : d.hasInit = false) {t h p : Nat} (ht : t < d.seqlen) (hh : h < d.nheads)
+    (hp : p < d.headdim) {a e0 e : F32}
+    (ha : m₀.read .f32 (d.dA.ptr (dtIdx d h (chk d t) (t % d.chunk) : Int)).addr = some a)
     (hex : P.math .exp .binary32 a e0) (he : e = if fromInit d t = true then zf32 else e0) :
     ScaleOK m₀ d t h e := by
   have hc := chk_lt_nc hd ht
@@ -520,7 +520,7 @@ private lemma sum_pad {M : Type*} [AddCommMonoid M] {N K : Nat} (hNK : N ≤ K) 
 
 /-- A `C` element the kernel loaded is finite and is `Cv`. -/
 private lemma C_lane {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h n : Nat}
-    (ht : t < d.T) (hh : h < d.H) (hn : n < d.N) {x : BF16}
+    (ht : t < d.seqlen) (hh : h < d.nheads) (hn : n < d.dstate) {x : BF16}
     (hx : m₀.read .bf16 (d.C.ptr (cIdx d t (grp d h) n : Int)).addr = some x) :
     x.isFinite = true ∧ (x.toRat : ℝ) = Cv m₀ d t (grp d h) n := by
   obtain ⟨v, hv, hf⟩ := hV.1 t (grp d h) n ht (grp_lt hd hh) hn
@@ -533,7 +533,7 @@ private lemma C_lane {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h
 
 /-- A state element the kernel read out is finite, at most `2^120`, and is `SvL`. -/
 private lemma S_lane {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p n : Nat}
-    (ht : t < d.T) (hh : h < d.H) (hp : p < d.P) (hn : n < d.N) {s : F32}
+    (ht : t < d.seqlen) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate) {s : F32}
     (hs : m₀.read .f32 (stSrc d t h p n).addr = some s) :
     s.isFinite = true ∧ |s.toRat| ≤ 2 ^ 120 ∧ (s.toRat : ℝ) = SvL m₀ d t h p n := by
   by_cases hu : d.hasInit = true ∧ fromInit d t = true
@@ -600,37 +600,37 @@ private lemma absD_nonneg (K : Nat) : 0 ≤ absD K := by
 /-- **The dot of line 361.** Its result is finite (with the room `lSigL`), and on a row that is
 not `gated` it is within `eSig` of `sig`. -/
 private theorem state_dot {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Inst}
-    (hd : d.ok) (hV : Vals m₀ d) {t h p : Nat} (ht : t < d.T) (hh : h < d.H) (hp : p < d.P)
+    (hd : d.ok) (hV : Vals m₀ d) {t h p : Nat} (ht : t < d.seqlen) (hh : h < d.nheads) (hp : p < d.headdim)
     {a : Tensor [BM, d.BSD] BF16} {b : Tensor [d.BSD, BN] BF16} {r : Tensor [BM, BN] F32}
     {ii : Fin BM} {jj : Fin BN}
     (hr : P.dot cfgBF16 a b (tl.zeros [BM, BN] .f32) r)
     (hA : ∀ n : Fin d.BSD,
-      (n.val < d.N → m₀.read .bf16 (d.C.ptr (cIdx d t (grp d h) n : Int)).addr = some (a.get2 ii n)) ∧
-      (¬ n.val < d.N → a.get2 ii n = FloatV.ofPat 0))
+      (n.val < d.dstate → m₀.read .bf16 (d.C.ptr (cIdx d t (grp d h) n : Int)).addr = some (a.get2 ii n)) ∧
+      (¬ n.val < d.dstate → a.get2 ii n = FloatV.ofPat 0))
     (hB : ∀ n : Fin d.BSD, ∃ s : F32, FloatV.NaNEq (FloatV.cvtWith .rn s) (b.get2 n jj) ∧
-      ((n.val < d.N → m₀.read .f32 (stSrc d t h p n).addr = some s) ∧
-       (¬ n.val < d.N → s = zf32))) :
+      ((n.val < d.dstate → m₀.read .f32 (stSrc d t h p n).addr = some s) ∧
+       (¬ n.val < d.dstate → s = zf32))) :
     (r.get2 ii jj).isFinite = true ∧
       (gated d t = false →
         |((r.get2 ii jj).toRat : ℝ) - sig m₀ d t h p| ≤ eSig m₀ d t h p) := by
-  have hNB : d.N ≤ d.BSD := hd.N_le
+  have hNB : d.dstate ≤ d.BSD := hd.N_le
   choose s hs1 hs2 hs3 using hB
   -- the `C` lanes
   have hCfin : ∀ n : Fin d.BSD, (a.get2 ii n).isFinite = true := fun n => by
-    by_cases hn : n.val < d.N
+    by_cases hn : n.val < d.dstate
     · exact (C_lane hd hV ht hh hn ((hA n).1 hn)).1
     · rw [(hA n).2 hn]; exact BF16_zero_finite
   have hCval : ∀ n : Fin d.BSD, ((a.get2 ii n).toRat : ℝ) =
-      if n.val < d.N then Cv m₀ d t (grp d h) n else 0 := fun n => by
-    by_cases hn : n.val < d.N
+      if n.val < d.dstate then Cv m₀ d t (grp d h) n else 0 := fun n => by
+    by_cases hn : n.val < d.dstate
     · simp only [hn, ↓reduceIte]; exact (C_lane hd hV ht hh hn ((hA n).1 hn)).2
     · simp only [hn, ↓reduceIte]; rw [(hA n).2 hn]; simp
   -- the state lanes
   have hbf : ∀ n : Fin d.BSD, (b.get2 n jj).isFinite = true ∧
-      (n.val < d.N → |((b.get2 n jj).toRat : ℝ) - SvL m₀ d t h p n| ≤
+      (n.val < d.dstate → |((b.get2 n jj).toRat : ℝ) - SvL m₀ d t h p n| ≤
         uB * |SvL m₀ d t h p n| + etaB) ∧
-      (¬ n.val < d.N → (b.get2 n jj).toRat = 0) := fun n => by
-    by_cases hn : n.val < d.N
+      (¬ n.val < d.dstate → (b.get2 n jj).toRat = 0) := fun n => by
+    by_cases hn : n.val < d.dstate
     · obtain ⟨hsf, hs120, hsv⟩ := S_lane hd hV ht hh hp hn (hs2 n hn)
       obtain ⟨hf, he⟩ := bf_lane hsf hs120 (hs1 n)
       refine ⟨hf, fun _ => ?_, fun h' => absurd hn h'⟩
@@ -654,13 +654,13 @@ private theorem state_dot {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} 
   have hvc : DType.val? .f32 ((tl.zeros [BM, BN] .f32).get2 ii jj) = some 0 :=
     DType.val?_zero_f32
   -- the lifted magnitude
-  have hCr : ∀ n : Fin d.BSD, (va n : ℝ) = if n.val < d.N then Cv m₀ d t (grp d h) n else 0 :=
+  have hCr : ∀ n : Fin d.BSD, (va n : ℝ) = if n.val < d.dstate then Cv m₀ d t (grp d h) n else 0 :=
     hCval
   have hlift : ∀ n : Fin d.BSD, ((Device.liftMag .bf16 (va n) : ℚ) : ℝ) *
       ((Device.liftMag .bf16 (vb n) : ℚ) : ℝ) ≤
-      if n.val < d.N then (|Cv m₀ d t (grp d h) n| + mB) *
+      if n.val < d.dstate then (|Cv m₀ d t (grp d h) n| + mB) *
         ((1 + uB) * |SvL m₀ d t h p n| + etaB + mB) else 0 := fun n => by
-    by_cases hn : n.val < d.N
+    by_cases hn : n.val < d.dstate
     · simp only [hn, ↓reduceIte]
       have hCn : (va n : ℝ) = Cv m₀ d t (grp d h) n := by rw [hCr n]; simp only [hn, ↓reduceIte]
       have h1 := Device.liftMag_le .bf16 (va n)
@@ -698,7 +698,7 @@ private theorem state_dot {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} 
   have hL : ((∑ n, Device.liftMag .bf16 (va n) * Device.liftMag .bf16 (vb n) : ℚ) : ℝ) ≤
       lSigL m₀ d t h p := by
     push_cast
-    calc _ ≤ ∑ n : Fin d.BSD, (if n.val < d.N then (|Cv m₀ d t (grp d h) n| + mB) *
+    calc _ ≤ ∑ n : Fin d.BSD, (if n.val < d.dstate then (|Cv m₀ d t (grp d h) n| + mB) *
             ((1 + uB) * |SvL m₀ d t h p n| + etaB + mB) else 0) :=
           Finset.sum_le_sum fun n _ => hlift n
       _ = _ := sum_pad hNB (fun n => (|Cv m₀ d t (grp d h) n| + mB) *
@@ -746,19 +746,19 @@ private theorem state_dot {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} 
     push_cast at h'
     simpa [relD, absD] using h'
   have hpad1 : ∑ n : Fin d.BSD, (va n : ℝ) * (vb n : ℝ) =
-      ∑ n : Fin d.BSD, (if n.val < d.N then Cv m₀ d t (grp d h) n * (vb n : ℝ) else 0) :=
+      ∑ n : Fin d.BSD, (if n.val < d.dstate then Cv m₀ d t (grp d h) n * (vb n : ℝ) else 0) :=
     Finset.sum_congr rfl fun n _ => by rw [hCr n]; split_ifs <;> simp
   have hpad2 : sig m₀ d t h p = ∑ n : Fin d.BSD,
-      (if n.val < d.N then Cv m₀ d t (grp d h) n * Sv m₀ d t h p n else 0) :=
+      (if n.val < d.dstate then Cv m₀ d t (grp d h) n * Sv m₀ d t h p n else 0) :=
     (sum_pad hNB (fun n => Cv m₀ d t (grp d h) n * Sv m₀ d t h p n)).symm
   have herr : |∑ n, (va n : ℝ) * (vb n : ℝ) - sig m₀ d t h p| ≤
       uB * mSig m₀ d t h p + etaB * cSum m₀ d t h := by
     rw [hpad1, hpad2, ← Finset.sum_sub_distrib]
     refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-    refine (Finset.sum_le_sum (g := fun n : Fin d.BSD => if n.val < d.N then
+    refine (Finset.sum_le_sum (g := fun n : Fin d.BSD => if n.val < d.dstate then
       uB * (|Cv m₀ d t (grp d h) n| * |Sv m₀ d t h p n|) + etaB * |Cv m₀ d t (grp d h) n|
       else 0) fun n _ => ?_).trans ?_
-    · by_cases hn : n.val < d.N
+    · by_cases hn : n.val < d.dstate
       · simp only [hn, ↓reduceIte]
         have hv := (hbf n).2.1 hn
         rw [hSvL] at hv
@@ -807,21 +807,22 @@ private lemma mul_zero_toRat {x y : F32} (hx : x.isFinite = true) (hy : y.isFini
 of magnitude at most `aSig`. `a` is the `[BM, BSD]` tile of `C`, `b` the `bfloat16` tile of the
 state, `r` the dot's result and `acc0` its product with the scale `e`. -/
 theorem accA_fact {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Inst} (hd : d.ok)
-    (hV : Vals m₀ d) {t h p : Nat} (ht : t < d.T) (hh : h < d.H) (hp : p < d.P)
-    {a : Tensor [BM, d.BSD] BF16} {b : Tensor [d.BSD, BN] BF16} {r acc0 : Tensor [BM, BN] F32}
+    (hV : Vals m₀ d) {t h p : Nat} (ht : t < d.seqlen) (hh : h < d.nheads) (hp : p < d.headdim)
+    {BS : Nat} (hbs : d.BSD = BS) {a : Tensor [BM, BS] BF16} {b : Tensor [BS, BN] BF16} {r acc0 : Tensor [BM, BN] F32}
     {ii : Fin BM} {jj : Fin BN} {e : F32} (he : ScaleOK m₀ d t h e)
     (hr : P.dot cfgBF16 a b (tl.zeros [BM, BN] .f32) r)
-    (hA : ∀ n : Fin d.BSD,
-      (n.val < d.N → m₀.read .bf16 (d.C.ptr (cIdx d t (grp d h) n : Int)).addr = some (a.get2 ii n)) ∧
-      (¬ n.val < d.N → a.get2 ii n = FloatV.ofPat 0))
-    (hB : ∀ n : Fin d.BSD, ∃ s : F32, FloatV.NaNEq (FloatV.cvtWith .rn s) (b.get2 n jj) ∧
-      ((n.val < d.N → m₀.read .f32 (stSrc d t h p n).addr = some s) ∧
-       (¬ n.val < d.N → s = zf32)))
+    (hA : ∀ n : Fin BS,
+      (n.val < d.dstate → m₀.read .bf16 (d.C.ptr (cIdx d t (grp d h) n : Int)).addr = some (a.get2 ii n)) ∧
+      (¬ n.val < d.dstate → a.get2 ii n = FloatV.ofPat 0))
+    (hB : ∀ n : Fin BS, ∃ s : F32, FloatV.NaNEq (FloatV.cvtWith .rn s) (b.get2 n jj) ∧
+      ((n.val < d.dstate → m₀.read .f32 (stSrc d t h p n).addr = some s) ∧
+       (¬ n.val < d.dstate → s = zf32)))
     (hm : FloatV.NaNEq (FloatV.mul (r.get2 ii jj) e) (acc0.get2 ii jj)) :
     (acc0.get2 ii jj).isFinite = true ∧
       |((acc0.get2 ii jj).toRat : ℝ) - Real.exp (dSt m₀ d t h) * sig m₀ d t h p| ≤
         errSig m₀ d t h p ∧
       |((acc0.get2 ii jj).toRat : ℝ)| ≤ aSig m₀ d t h p := by
+  subst hbs
   obtain ⟨hrf, hrerr⟩ := state_dot hdot hd hV ht hh hp hr hA hB
   obtain ⟨hef, hegat, hene⟩ := he
   obtain ⟨-, -, -, hHM, -⟩ := hV.2.2.2.2.2.2.2.2 t h p ht hh hp
@@ -931,4 +932,4 @@ theorem accA_fact {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Ins
       unfold aSig etaF uF at *
       nlinarith [h1, h5, hmr, hre]
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

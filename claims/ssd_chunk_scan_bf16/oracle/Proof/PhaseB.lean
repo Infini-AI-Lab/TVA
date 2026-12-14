@@ -1,4 +1,4 @@
-import Proof.PhaseA
+import Proof.Walk
 
 /-!
 # Phase B: the loop over the chunk's tokens
@@ -8,7 +8,7 @@ Walk of `phaseB`: the invariant `BInv` of the loop of line 397 (pointers of the 
 It leaves `BPost`.
 -/
 
-namespace Claims.SsdChunkScan
+namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
@@ -30,11 +30,11 @@ def BPost (d : Inst) (init : Mem) (k pm pn h : Nat) (acc : Tensor [BM, BN] F32) 
 columns `lo + 32·n + l` of the chunk's rows; every valid accumulator lane satisfies `LoopInv`. -/
 def BInv (d : Inst) (init : Mem) (k pm pn h n : Nat) (st : LoopSt) (m : Mem) : Prop :=
   m = init ∧
-  (∀ (ii : Fin BM) (l : Fin BK), rowOf d k pm ii < d.cs →
-    st.2.1.get2 ii l = d.cb.ptr ((cbIdx d (lc d k) (grp d h) 0 0 + rowOf d k pm ii * d.cs +
+  (∀ (ii : Fin BM) (l : Fin BK), rowOf d k pm ii < d.chunk →
+    st.2.1.get2 ii l = d.cb.ptr ((cbIdx d (lc d k) (grp d h) 0 0 + rowOf d k pm ii * d.chunk +
       (lo d k + BK * n + l) * 1 : Nat) : Int)) ∧
-  (∀ (l : Fin BK) (jj : Fin BN), colOf pn jj < d.P →
-    st.2.2.1.get2 l jj = d.x.ptr ((xIdx d (lc d k * d.cs) h 0 + (lo d k + BK * n + l) * d.xT +
+  (∀ (l : Fin BK) (jj : Fin BN), colOf pn jj < d.headdim →
+    st.2.2.1.get2 l jj = d.x.ptr ((xIdx d (lc d k * d.chunk) h 0 + (lo d k + BK * n + l) * d.xT +
       colOf pn jj * 1 : Nat) : Int)) ∧
   (∀ l : Fin BK, st.2.2.2.1.get1 l =
     d.dt.ptr ((dtIdx d h (lc d k) 0 + (lo d k + BK * n + l) : Nat) : Int)) ∧
@@ -43,4 +43,4 @@ def BInv (d : Inst) (init : Mem) (k pm pn h n : Nat) (st : LoopSt) (m : Mem) : P
   (Vals init d → ∀ ii jj : Fin _, RowOk d k pm ii → ColOk d pn jj →
     LoopInv init d (lc d k) (lo d k) (tokOf d k pm ii) h (colOf pn jj) n (st.1.get2 ii jj))
 
-end Claims.SsdChunkScan
+end Claims.SsdChunkScan.Pf

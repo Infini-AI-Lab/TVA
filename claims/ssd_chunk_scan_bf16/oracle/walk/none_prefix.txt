@@ -1,0 +1,223 @@
+  have hk31 : k < 2 ^ 31 := by have := hd.nmeta_lt; omega
+  have hh31 : h < 2 ^ 31 := by have := hd.grid_z; omega
+  have hcs := cs_pos hd
+  have hcs14 := hd.cs_le
+  have hcs31 : d.chunk < 2 ^ 31 := by have := hd.cs_le; omega
+  have hnpn := npn_pos hd
+  have hlc : lc d (k) = k := lc_noinit hN _
+  have hlo : lo d (k) = 0 := lo_noinit hN _
+  -- `pid_c = pid_bc // 1`
+  have hpbc : (IntV.cast (tl.program_id ((launch d).ctx i) 1) : I64).toInt = (k : Int) := by
+    rw [pid1]; exact cast_val (IntV.I32.toInt_ofNat hk31)
+  have hone64 : (IntV.ofNat 1 : I64).toInt = 1 := by simp
+  refine safe_idiv1 (by rw [hpbc]; positivity) (by rw [hone64]; norm_num) (fun r1 h1 => ?_)
+  have hpc : r1.item.toInt = (k : Int) := by rw [h1, hpbc, hone64]; simp
+  -- `num_pid_n = (hdim + 63) // 64`
+  have hP31 := P_small hd
+  have hnum : (IntV.ofNat d.headdim + (IntV.ofNat (BN - 1) : I32)).toInt = ((d.headdim + (BN - 1) : Nat) : Int) :=
+    IntV.add_nat (IntV.I32.toInt_ofNat (by omega)) (IntV.I32.toInt_ofNat (by norm_num [BN]))
+      (by simp only [BN]; omega)
+  have hcsv : (IntV.ofNat d.chunk : I32).toInt = (d.chunk : Int) := IntV.I32.toInt_ofNat hcs31
+  have hbn : (IntV.ofNat BN : I32).toInt = (BN : Int) := IntV.I32.toInt_ofNat (by norm_num [BN])
+  refine safe_idiv1 (by rw [hnum]; positivity) (by rw [hbn]; norm_num [BN]) (fun r2 h2 => ?_)
+  have hnp : r2.item.toInt = (npn d : Int) := by
+    rw [h2, hnum, hbn]; unfold npn; simp only [BN]; omega
+  -- `pid_m`, `pid_n`
+  have hp0 : (tl.program_id ((launch d).ctx i) 0).toInt = ((i % gx d : Nat) : Int) := by
+    rw [pid0_eq]; exact IntV.I32.toInt_ofNat (by have := hd.grid_lt; have := Nat.mod_le i (gx d); omega)
+  refine safe_idiv1 (by rw [hp0]; positivity) (by rw [hnp]; exact_mod_cast hnpn) (fun r3 h3 => ?_)
+  have hpmv : r3.item.toInt = (pm : Int) := by rw [h3, hp0, hnp, ← hpmd]; unfold pmOf; exact (Int.natCast_ediv _ _).symm
+  refine safe_irem1 (by rw [hp0]; positivity) (by rw [hnp]; exact_mod_cast hnpn) (fun r4 h4 => ?_)
+  have hpnv : r4.item.toInt = (pn : Int) := by rw [h4, hp0, hnp, ← hpnd]; unfold pnOf; exact (Int.natCast_emod _ _).symm
+  -- the group of the head, twice
+  have hph : (tl.program_id ((launch d).ctx i) 2).toInt = (h : Int) := by
+    rw [pid2]; exact IntV.I32.toInt_ofNat hh31
+  have hrat : ratio d < 2 ^ 31 := by
+    have := hd.grid_z; unfold ratio; have := Nat.div_le_self d.nheads d.ngroups; omega
+  have hratv : (IntV.ofNat (ratio d) : I32).toInt = (ratio d : Int) := IntV.I32.toInt_ofNat hrat
+  have hratp := ratio_pos hd
+  refine safe_idiv1 (by rw [hph]; positivity) (by rw [hratv]; exact_mod_cast hratp) (fun r5 h5 => ?_)
+  have hg5 : r5.item.toInt = (grp d (h) : Int) := by
+    rw [h5, hph, hratv]; exact (Int.natCast_ediv _ _).symm
+  refine safe_idiv1 (by rw [hph]; positivity) (by rw [hratv]; exact_mod_cast hratp) (fun r6 h6 => ?_)
+  have hg6 : r6.item.toInt = (grp d (h) : Int) := by
+    rw [h6, hph, hratv]; exact (Int.natCast_ediv _ _).symm
+  -- `pid_b = pid_bc - pid_c · 1 = 0`
+  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := I64_ofNat (by norm_num)
+  have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofNat 1 : I64)).toInt
+      = 0 := by
+    have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
+    have := IntV.toInt_sub hpbc h (by simp only [IntV.SFits]; push_cast; constructor <;> omega)
+    rw [this]; push_cast; ring
+  -- `seq_idx_prev`
+  have hT31 : d.seqlen < 2 ^ 31 := by have := hd.T_ctx; omega
+  have hkcs : k * d.chunk < d.seqlen := noinit_start_lt hd hN hk
+  have hsip : d.seq_idx.ptr 0 + ((IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * IntV.ofNat 1) *
+      (IntV.ofNat d.seqlen : I32).cast + r1.item * (IntV.ofNat d.chunk : I32).cast *
+        (IntV.ofNat 1 : I64)) = d.seq_idx.ptr ((k * d.chunk * 1 : Nat) : Int) :=
+    ptr_c1 d.seq_idx hpb hpc hT31 hcs31 (by omega)
+  have hneg : (-(IntV.ofInt 1 : I32)).toInt = -1 := by decide
+  refine safe_load_scalar d.seq_idx (idx := k * d.chunk - 1) ?_ ?_ hvseq
+    (fun _ => elem_R (E := seq_idxElems d) ⟨k * d.chunk - 1, by omega, rfl⟩ hd.out_seq_idx_disj)
+    (fun v hv1 hv2 => ?_)
+  · intro hmk
+    rw [IntV.le_eq, cast_val (IntV.toInt_ofInt_one (w := 32) (by norm_num)), hpc, decide_eq_true_eq] at hmk
+    have hk1 : 1 ≤ k * d.chunk := by
+      have : 1 ≤ k := by exact_mod_cast hmk
+      exact Nat.mul_pos this hcs
+    show (_ : Ptr .i32).offset _ = _
+    rw [hsip, Buf.ptr_offset, hneg]
+    congr 1
+    push_cast [Nat.cast_sub hk1]; ring
+  · intro hmk
+    have := (seq_len hd)
+    omega
+  have hprev : v.item = (IntV.ofNat (prevReq d (k)) : I32) := by
+    by_cases hle : IntV.le (IntV.cast (IntV.ofInt 1 : I32) : I64) r1.item = true
+    · have h1 := hv1 hle
+      have hle' := hle
+      rw [IntV.le_eq, cast_val (IntV.toInt_ofInt_one (w := 32) (by norm_num)), hpc, decide_eq_true_eq] at hle'
+      have hk1 : 1 ≤ k := by exact_mod_cast hle'
+      have hk2 : 1 ≤ k * d.chunk := Nat.mul_pos hk1 hcs
+      have := hmeta.1 (k * d.chunk - 1) (by omega)
+      rw [h1] at this
+      rw [Option.some.inj this]
+      unfold prevReq; rw [ite_eq_left hk1]
+    · have h2 := hv2 (by simpa using hle)
+      have hk0 : k = 0 := by
+        rw [IntV.le_eq, cast_val (IntV.toInt_ofInt_one (w := 32) (by norm_num)), hpc] at hle
+        simp at hle; omega
+      rw [h2]; unfold prevReq; rw [hk0]; rfl
+  -- the rows of the tile
+  have hco0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.toInt_ofInt_zero
+  have hpmB : BM * pm < d.chunk := by unfold nmt at hpm; simp only [BM] at *; omega
+  have hbm : (r3.item * (IntV.ofNat BM : I32) + IntV.ofInt 0).toInt = ((pm * BM + 0 : Nat) : Int) := by
+    have h1 : (r3.item * (IntV.ofNat BM : I32)).toInt = ((pm * BM : Nat) : Int) :=
+      IntV.mul_nat hpmv (IntV.I32.toInt_ofNat (by norm_num [BM])) (by simp only [BM] at *; omega)
+    exact IntV.add_nat h1 (by simpa using hco0) (by simp only [BM] at *; omega)
+  have hom : ∀ ii : Fin BM, ((bc (r3.item * (IntV.ofNat BM : I32) + IntV.ofInt 0) +
+      tl.arange 0 BM : Tensor [BM] I32).get1 ii).toInt = (rowOf d k pm ii : Int) := fun ii => by
+    have := IntV.I32.toInt_sadd_arange (n := BM) hbm (by simp only [BM] at *; omega) ii
+    refine this.trans ?_; unfold rowOf; rw [hlo]; push_cast; ring
+  -- the pointers and the `dA_cumsum` of the tile's rows
+  have hHnc : d.nheads * (d.nc * d.chunk) < 2 ^ 31 := hd.dt_i32
+  have hnccs : d.nc * d.chunk < 2 ^ 31 := by
+    have : d.nc * d.chunk ≤ d.nheads * (d.nc * d.chunk) := Nat.le_mul_of_pos_left _ hd.nheads_pos
+    omega
+  have hphv : (tl.program_id ((launch d).ctx i) 2).toInt = (h : Int) := by
+    rw [pid2]; exact IntV.I32.toInt_ofNat hh31
+  have hh_nc : h * (d.nc * d.chunk) < 2 ^ 31 := by
+    have : h * (d.nc * d.chunk) ≤ d.nheads * (d.nc * d.chunk) := Nat.mul_le_mul_right _ hh.le
+    omega
+  have hdAp : d.dA.ptr 0 + ((IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * IntV.ofNat 1) *
+      (IntV.ofNat (d.nheads * (d.nc * d.chunk)) : I32).cast + r1.item * (IntV.ofNat d.chunk : I32).cast +
+        IntV.cast (tl.program_id ((launch d).ctx i) 2 * (IntV.ofNat (d.nc * d.chunk) : I32))) =
+      d.dA.ptr (dtIdx d h k 0 : Int) := by
+    have := ptr_a d.dA hpb hpc hphv hHnc hcs31 hnccs hh_nc (by have := noinit_start_lt hd hN hk; omega)
+    rw [this]; congr 1; unfold dtIdx; push_cast; ring
+  have hrowlt : ∀ l : Fin BM, rowOf d k pm l < 2 ^ 31 := fun l => by
+    have := rowOf_lt hd hk hpm l.isLt; have := hd.cs_le; omega
+  refine safe_load_vec d.dA (g := fun l : Fin BM => dtIdx d h k 0 + rowOf d k pm l)
+    (en := fun l : Fin BM => decide (rowOf d k pm l < d.chunk)) ?_ ?_ ?_ hvdA
+    (fun l hl => elem_R (E := dAElems d) ⟨h, k, rowOf d k pm l, hh,
+      by have := lc_lt hd hk; rwa [hlc] at this, by simpa using hl,
+      by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
+  · intro l
+    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    simp
+  · intro l hl
+    exact ptr_vec_lane d.dA hdAp hom hrowlt l
+  · intro l hl
+    have hl' : rowOf d k pm l < d.chunk := by simpa using hl
+    have := dtIdx_lt hd hk hh (u := rowOf d k pm l) hl'
+    rw [hlc] at this
+    have e : dtIdx d h k 0 + rowOf d k pm l = dtIdx d h k (rowOf d k pm l) := by unfold dtIdx; ring
+    show dtIdx d h k 0 + rowOf d k pm l < d.dA.len
+    rw [e]; exact lt_of_lt_of_le this (dA_len hd)
+  have hdAm : ∀ ii : Fin BM, RowOk d k pm ii → ∃ v : F32,
+      init.read .f32 (d.dA.ptr (dtIdx d h (lc d k) (rowOf d k pm ii) : Int)).addr = some v ∧
+        dAm.get1 ii = v := by
+    intro ii hri
+    have hl : rowOf d k pm ii < d.chunk := by have := lend_le hd hk; unfold RowOk at hri; omega
+    have e : dtIdx d h k 0 + rowOf d k pm ii = dtIdx d h k (rowOf d k pm ii) := by unfold dtIdx; ring
+    refine ⟨dAm.get1 ii, ?_, rfl⟩
+    have := hd1 ii (by simpa using hl)
+    rw [hlc, ← e]; exact this
+  -- `chunk_size_limit` and `seq_idx_m`
+  have hlimv : ((tl.iminimum (Tensor.scalar (IntV.ofNat d.chunk : I32).cast)
+      (Tensor.scalar ((IntV.ofNat d.seqlen : I32).cast - r1.item * (IntV.ofNat d.chunk : I32).cast))).item
+      ).toInt = (lend d k : Int) := by
+    have h1 : (r1.item * (IntV.ofNat d.chunk : I32).cast).toInt = ((k * d.chunk : Nat) : Int) :=
+      mul64 hpc (cast_ofNat hcs31) (by have := hd.T_ctx; omega)
+    have h2 : ((IntV.ofNat d.seqlen : I32).cast - r1.item * (IntV.ofNat d.chunk : I32).cast).toInt =
+        ((d.seqlen - k * d.chunk : Nat) : Int) :=
+      IntV.sub_nat (cast_ofNat hT31) h1 (by omega) (by omega)
+    have e : ∀ a b : I64, (tl.iminimum (Tensor.scalar a) (Tensor.scalar b)).item = IntV.min a b :=
+      fun _ _ => rfl
+    rw [e, IntV.toInt_min, cast_ofNat hcs31, h2, lend_noinit hN]
+    push_cast; rfl
+  refine safe_load_vec d.seq_idx (g := fun l : Fin BM => k * d.chunk * 1 + rowOf d k pm l)
+    (en := fun l : Fin BM => decide (rowOf d k pm l < lend d k)) ?_ ?_ ?_ hvseq
+    (fun l hl => elem_R (E := seq_idxElems d) ⟨k * d.chunk * 1 + rowOf d k pm l, by
+      have hl' : rowOf d k pm l < lend d k := by simpa using hl
+      have := lend_le hd hk
+      rw [hlc] at this
+      omega, rfl⟩ hd.out_seq_idx_disj) (fun sm hs1 hs2 => ?_)
+  · intro l
+    rw [get1_lt_bc, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
+    simp
+  · intro l hl
+    exact ptr_vec_lane d.seq_idx hsip hom hrowlt l
+  · intro l hl
+    have hl' : rowOf d k pm l < lend d k := by simpa using hl
+    have := lend_le hd hk
+    rw [hlc] at this
+    have := (seq_len hd)
+    show k * d.chunk * 1 + rowOf d k pm l < d.seq_idx.len
+    omega
+  have hsm : ∀ ii : Fin BM, RowOk d k pm ii →
+      sm.get1 ii = (IntV.ofNat (reqOf d (tokOf d k pm ii)) : I32) := by
+    intro ii hri
+    have h1 := hs1 ii (decide_eq_true hri)
+    have := lend_le hd hk
+    rw [hlc] at this
+    have hT := (tok_of_row hd hk ⟨by unfold rowOf; omega, hri⟩).1
+    have h2 := hmeta.1 (tokOf d k pm ii) hT
+    have e : k * d.chunk * 1 + rowOf d k pm ii = tokOf d k pm ii := by unfold tokOf; rw [hlc]; ring
+    rw [e] at h1
+    rw [h1] at h2
+    exact Option.some.inj h2
+  refine safe_math (fun i => dev.expTotal _) (fun ex hex => ?_)
+  -- sizes used by the pointer evaluations
+  have hpnB : BN * pn < d.headdim + 64 := by unfold npn at hpn; simp only [BN] at *; omega
+  have hnc1 := nc_pos hd
+  have hTcT : d.seqlen * d.cT < 2 ^ 31 := hd.c_arg
+  have hT1 := T_pos hd
+  have hcT31 : d.cT < 2 ^ 31 := by
+    have : d.cT ≤ d.seqlen * d.cT := Nat.le_mul_of_pos_left _ hT1
+    omega
+  have hgN : grp d h * d.dstate < 2 ^ 31 := by
+    have h1 : (grp d h) * d.dstate ≤ d.ngroups * d.dstate := Nat.mul_le_mul_right _ (grp_lt hd hh).le
+    have := hd.cT_ge; omega
+  have hN31 : d.dstate < 2 ^ 31 := by have := hd.N_le; have := hd.bsd_le; omega
+  have hkcs' : k * d.chunk ≤ d.seqlen := hkcs.le
+  have hkcsT : k * d.chunk * d.cT < 2 ^ 31 := by
+    have : k * d.chunk * d.cT ≤ d.seqlen * d.cT := Nat.mul_le_mul_right _ hkcs'
+    omega
+  have hPN31 : PN d < 2 ^ 31 := by
+    unfold PN
+    have h1 : d.headdim * d.dstate ≤ d.nc * (d.nheads * (d.headdim * d.dstate)) := by
+      calc d.headdim * d.dstate = 1 * (d.headdim * d.dstate) := (Nat.one_mul _).symm
+        _ ≤ (d.nc * d.nheads) * (d.headdim * d.dstate) := Nat.mul_le_mul_right _ (Nat.mul_pos hnc1 hd.nheads_pos)
+        _ = _ := by ring
+    have := (st_i32_PN hd); unfold PN at this; omega
+  have hHPN : d.nheads * PN d < 2 ^ 31 := by
+    have : d.nheads * PN d ≤ d.nc * (d.nheads * PN d) := Nat.le_mul_of_pos_left _ hnc1
+    have := (st_i32_PN hd); omega
+  have hkHPN : k * (d.nheads * PN d) < 2 ^ 31 := by
+    have h1 : k * (d.nheads * PN d) ≤ d.nc * (d.nheads * PN d) := Nat.mul_le_mul_right _ (by
+      have := lc_lt hd hk; rw [hlc] at this; omega)
+    have := (st_i32_PN hd); omega
+  have hhPN : h * PN d < 2 ^ 31 := by
+    have h1 : h * PN d ≤ d.nheads * PN d := Nat.mul_le_mul_right _ hh.le
+    omega
