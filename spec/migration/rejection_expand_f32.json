@@ -1,0 +1,46 @@
+{
+ "claim": "rejection_expand_f32",
+ "differences": [
+  {
+   "what": "on float32 (dt = f32) the spec requires -2^24 < replace_from, replace_to < 2^24 (`rf_exact`, `rt_exact`); the old claim covered every int32 value, with expandVal using the float32 nearest to it (FloatV.ofRat). The language cannot say 'the float32 nearest to a runtime integer' (`lit` takes a number literal); below 2^24 the conversion is exact. int32 launches keep the full int32 range",
+   "effect": "covers fewer launches"
+  },
+  {
+   "what": "replaced float32 output: old = bit-for-bit the float32 nearest replace_to; new = finite, real value == replace_to, and bits == 0 when replace_to == 0 (so +0 is pinned). For |rt| < 2^24 the value fixes the bits except for zero, which the bits clause fixes: same statement on the covered range",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the replacement test: old `FloatV.eq v (ofRat rf)` (ordered compare), new `finite(x) and real(x) == rf` (`repl`): equal for |rf| < 2^24 (a NaN or infinity equals nothing, -0 equals +0)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "dtype: old `dt` field with `hdt : f32 or i32`, new dtype param `dt {f32, i32}` (generated `dt_dtype`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output length: old Pre had `cu[B-1] <= out.len`; new has a parameter N (the output's length) with `out_fits` (storage holds N elements) and `total : cu[B-1] <= N`; N may be smaller than the storage",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "frame: old = every byte outside the output's first cu[B-1] elements unchanged; new = every byte outside the elements request r writes (`writes out[start_r + p] for p < 128 if p < count_r`) unchanged; under Pre's counts the two sets of elements are equal",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post also states that every output element j < N reads as a value in the final memory (old only at written positions)",
+   "effect": "says more"
+  },
+  {
+   "what": "disjointness: old whole-buffer `Disjoint out.bytes cu.bytes` and `out.bytes inp.bytes`; new generated `out_cu_disj`, `out_inp_disj` over the elements of the views (out elements < N, cu and inp elements < B)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "B <= len old `hcu`, `hinp` are the generated per-element `cu_fits`, `inp_fits`; `grid_x`, `blocks` generated (implied by B <= 8192, block [128]); `rf_sint32`, `rt_sint32` are the old `hrf`, `hrt`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "counts: old `nOf` in [0,128] and the total are `assume counts`, `assume total` (value-level, via the cu values read from memory)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Model unchanged (same style if_value = do). GPU test of the spec passes on all 25 instances. Proof re-ported (value-function form; the per-element fact `Rel1` is the proof's own invariant of one program)."
+}

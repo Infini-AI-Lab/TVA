@@ -61,32 +61,42 @@ def bad : Inst where
   B := 1
   sx := 1
   sy := 1
+  sx_arg := 1
+  sy_arg := 1
+  T := 1
   x := ⟨2 ^ 44, 1⟩
   y := ⟨2 ^ 45, 1⟩
   z := ⟨2 ^ 46, 0⟩
 
 theorem bad_ok : bad.ok where
+  sx_arg_pyint := by norm_num [bad]
+  sy_arg_pyint := by norm_num [bad]
+  T_pyint := by norm_num [bad]
   d_pos := by decide
   d_lt := by decide
-  b_pow2 := ⟨0, rfl⟩
-  b_le := by decide
-  grid_lt := by decide
-  sx_lt := by decide
-  sy_lt := by decide
-  x_len := fun r hr => by simp only [bad] at hr ⊢; omega
-  y_len := fun r hr => by simp only [bad] at hr ⊢; omega
-  z_x := by
+  t_eq := by decide
+  sx_eq := by decide
+  sy_eq := by decide
+  translated := by
+    simp [bad, Translated.Claims.SwigluFwdV2.swiglu_fwd_kernel_ok, Translated.Claims.SwigluFwdV2.gen_swiglu_fwd_kernel_i32_i32_i32_ok]
+  x_fits := fun r c hr hc => by simp only [bad, xIdx] at *; omega
+  y_fits := fun r c hr hc => by simp only [bad, yIdx] at *; omega
+  z_x_disj := by
     rw [Set.disjoint_left]
-    rintro w ⟨j, hj, hw⟩ ⟨k, ⟨r, c, hr, hc, rfl⟩, hw'⟩
-    simp only [outSet, bad, Set.mem_ofPred_eq] at hj hr hc
-    simp only [Buf.ptr, Mem.span, bad, Set.mem_ofPred_eq, DType.bytes] at hw hw'
+    rintro w ⟨j, ⟨r0, c0, hr0, hc0, rfl⟩, hw⟩ ⟨k, ⟨r, c, hr, hc, rfl⟩, hw'⟩
+    simp only [Buf.ptr, Mem.span, bad, Set.mem_ofPred_eq, DType.bytes, zIdx, xIdx] at *
     omega
-  z_y := by
+  z_y_disj := by
     rw [Set.disjoint_left]
-    rintro w ⟨j, hj, hw⟩ ⟨k, ⟨r, c, hr, hc, rfl⟩, hw'⟩
-    simp only [outSet, bad, Set.mem_ofPred_eq] at hj hr hc
-    simp only [Buf.ptr, Mem.span, bad, Set.mem_ofPred_eq, DType.bytes] at hw hw'
+    rintro w ⟨j, ⟨r0, c0, hr0, hc0, rfl⟩, hw⟩ ⟨k, ⟨r, c, hr, hc, rfl⟩, hw'⟩
+    simp only [Buf.ptr, Mem.span, bad, Set.mem_ofPred_eq, DType.bytes, zIdx, yIdx] at *
     omega
+  grid_x := by decide
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    exact ⟨by intro k hk; simp at hk; exact ⟨0, by simp [hk, bad]⟩, by simp [bad]⟩
 
 /-- The initial memory: every byte is present (and `0`) but the two at `2^46`, where `z[0]` would
 be. -/
@@ -98,20 +108,25 @@ theorem mem_read_y : mem.read .bf16 (2 ^ 45) = some (FloatV.ofPat 0 : BF16) := b
 theorem bad_pre : Pre bad mem := by
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
   rotate_left 12
-  · intro r hr c hc
-    have hr0 : r = 0 := by simp [bad] at hr; omega
-    have hc0 : c = 0 := by simp [bad] at hc; omega
-    subst hr0; subst hc0
-    have hx : (bad.x.ptr (0 * bad.sx + 0)).addr = 2 ^ 44 := by decide
-    have hy : (bad.y.ptr (0 * bad.sy + 0)).addr = 2 ^ 45 := by decide
-    refine ⟨FloatV.ofPat 0, FloatV.ofPat 0, hx ▸ mem_read_x, hy ▸ mem_read_y, by decide,
-      by decide, ?_⟩
+  · have hx : ∀ i0 i1, i0 < bad.N → i1 < bad.D → (bad.x.ptr (xIdx bad i0 i1)).addr = 2 ^ 44 := by
+      intro i0 i1 h0 h1
+      have : i0 = 0 := by simp [bad] at h0; omega
+      have : i1 = 0 := by simp [bad] at h1; omega
+      subst_vars; decide
+    have hy : ∀ i0 i1, i0 < bad.N → i1 < bad.D → (bad.y.ptr (yIdx bad i0 i1)).addr = 2 ^ 45 := by
+      intro i0 i1 h0 h1
+      have : i0 = 0 := by simp [bad] at h0; omega
+      have : i1 = 0 := by simp [bad] at h1; omega
+      subst_vars; decide
+    refine ⟨fun _ _ => FloatV.ofPat 0, fun _ _ => FloatV.ofPat 0,
+      fun i0 i1 h0 h1 => by rw [hx i0 i1 h0 h1]; exact mem_read_x,
+      fun i0 i1 h0 h1 => by rw [hy i0 i1 h0 h1]; exact mem_read_y, ?_⟩
+    refine ⟨fun r hr c hc => ⟨⟨by beta_reduce; decide, by beta_reduce; decide⟩, ⟨⟨by beta_reduce; decide, by beta_reduce; decide⟩, ?_⟩⟩⟩
     have hz : (FloatV.ofPat 0 : BF16).toReal = 0 := by
       show ((Format.bfloat16.toRat 0 : ℚ) : ℝ) = 0
       have : Format.bfloat16.toRat 0 = 0 := by decide +kernel
       rw [this]; simp
-    rw [hz]
-    simp only [zRef, zero_mul, zero_div, abs_zero]
+    simp only [zref, hz, zero_mul, zero_div, abs_zero]
     positivity
   all_goals first
     | (intro w hw

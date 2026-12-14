@@ -1,5 +1,6 @@
 import Proof.Defs
 import Proof.Lanes
+import Proof.Ptr
 
 /-!
 # Footprints and the final memory
@@ -46,14 +47,15 @@ theorem div_lt_nColBlocks {d : Inst} (hd : d.ok) {col : Nat} (hc : col < d.hidde
 theorem disjoint_write_read {d : Inst} (hd : d.ok) {init : Mem}
     (i j : Fin (launch d).size) :
     Disjoint (W d (prow d i) (pcol d i)) (R d init (prow d j)) := by
-  have hbytes : Disjoint d.output.bytes (d.input_.bytes ∪ d.weight.bytes) :=
-    Disjoint.union_right hd.out_input hd.out_weight
+  have hbytes : Disjoint (d.output.elems (outputElems d))
+      (d.input_.elems (input_Elems d) ∪ d.weight.elems (weightElems d)) :=
+    Disjoint.union_right hd.output_input__disj hd.output_weight_disj
   refine Disjoint.mono ?_ ?_ hbytes
-  · exact Buf.elems_sub_bytes d.output (fun k hk => outTile_lt hd (prow_lt i) hk)
-  · show d.input_.elems {prow d j} ∪ d.weight.bytes ⊆
-      d.input_.bytes ∪ d.weight.bytes
+  · exact Buf.elems_mono d.output (outTile_subset_outElems (prow_lt i))
+  · show d.input_.elems {prow d j} ∪ d.weight.elems (weightElems d) ⊆
+      d.input_.elems (input_Elems d) ∪ d.weight.elems (weightElems d)
     exact Set.union_subset
-      ((input_elems_sub_bytes hd (prow_lt j)).trans Set.subset_union_left)
+      ((input_elems_sub (prow_lt j)).trans Set.subset_union_left)
       Set.subset_union_right
 
 /-- A program's write footprint is disjoint from its own read footprint. -/
@@ -76,13 +78,17 @@ theorem disjoint_foot {d : Inst} (hd : d.ok) {init : Mem}
   exact Disjoint.union_right (disjoint_write_read hd i j) hWW
 
 /-- The independent programs' results give `Post`. -/
-theorem post_of_local {d : Inst} (hd : d.ok) (fin init : Mem)
+theorem post_of_local {d : Inst} (hd : d.ok) (fin init : Mem) (hpre : Pre d init)
     (hloc : ∀ i : Fin (launch d).size, ∃ m, Q d init (prow d i) (pcol d i) m ∧
       ∀ x ∈ R d init (prow d i) ∪ W d (prow d i) (pcol d i), fin x = m x)
     (hfr : ∀ x, (∀ i : Fin (launch d).size, x ∉ W d (prow d i) (pcol d i)) → fin x = init x) :
     Post d init fin := by
-  constructor
-  · intro r col hr hc
+  obtain ⟨hin, hw, hout, input_, hinr, ha⟩ := hpre
+  -- every output element of the grid is read back as a value
+  have hQ : ∀ r col, r < d.n_tokens → col < d.hidden_dim → ∃ v, tokAt d init r = some v ∧
+      ∃ c : BF16, fin.read .bf16 (d.output.ptr (outputIdx d r col)).addr = some c ∧
+        outVal d init v col c := by
+    intro r col hr hc
     have hB : 0 < d.BLOCK_H := block_pos hd
     have hq : col / d.BLOCK_H < nColBlocks d := div_lt_nColBlocks hd hc
     obtain ⟨l, hl⟩ := tile_lane (tile_div hB hc)
@@ -117,10 +123,75 @@ theorem post_of_local {d : Inst} (hd : d.ok) (fin init : Mem)
     refine ⟨v, ?_, c, ?_, ?_⟩
     · rw [← hpi]
       exact htok
-    · rw [hidx]
+    · show fin.read .bf16 (d.output.ptr ((r * d.hidden_dim + col : Nat) : Int)).addr = some c
+      rw [hidx]
       exact hcongr.trans hread
     · rw [← hcolp]
       exact hout
+  -- the values
+  let pickW : Nat → Nat → BF16 := fun i0 i1 =>
+    (init.read .bf16 (d.weight.ptr (weightIdx d i0 i1)).addr).getD (FloatV.ofPat 0)
+  let pickO : Nat → Nat → BF16 := fun i0 i1 =>
+    (fin.read .bf16 (d.output.ptr (outputIdx d i0 i1)).addr).getD (FloatV.ofPat 0)
+  refine ⟨input_, pickW, pickO, hinr, ?_, ?_, ?_, ?_⟩
+  · intro i0 i1 h0 h1
+    obtain ⟨c, hc⟩ := d.weight.read_some hw (hd.weight_fits i0 i1 h0 h1)
+    simp only [pickW, hc, Option.getD_some]
+  · intro i0 i1 h0 h1
+    obtain ⟨v, -, c, hc, -⟩ := hQ i0 i1 h0 h1
+    simp only [pickO, hc, Option.getD_some]
+  · refine ⟨fun r hr col hc => ?_⟩
+    obtain ⟨v, htok, c, hc1, hov⟩ := hQ r col hr hc
+    have hv : v = idx_tInt (input_ r) := by
+      have h1 : tokAt d init r = some (idx_tInt (input_ r)) := by
+        have e := hinr r hr
+        simp only [input_Idx] at e
+        simp only [tokAt, e, Option.map_some]
+      rw [htok] at h1
+      exact Option.some.inj h1
+    subst hv
+    have hpo : pickO r col = c := by
+      simp only [pickO, hc1, Option.getD_some]
+    rw [hpo]
+    simp only [in_org, in_added]
+    by_cases ho : d.org_vocab_start_index ≤ idx_tInt (input_ r) ∧ idx_tInt (input_ r) < d.org_vocab_end_index
+    · have hs0 : 0 ≤ idx_tInt (input_ r) - d.org_vocab_start_index := by omega
+      simp only [eq_true ho, ↓reduceIte]
+      unfold outVal at hov
+      rw [if_pos ho] at hov
+      have hTok : TokRows d (idx_tInt (input_ r)) := ha.ids r hr
+      have hrow := hTok.1 ho
+      obtain ⟨hn0, i0, i1, hi0, hi1, he⟩ := row_mem (d := d) hs0 hrow hc
+      have hw' : init.read .bf16 (d.weight.ptr (weightIdx d (Int.toNat (idx_tInt (input_ r) - d.org_vocab_start_index)) col)).addr = some c := by
+        have : ((weightIdx d (Int.toNat (idx_tInt (input_ r) - d.org_vocab_start_index)) col : Nat) : Int) =
+            (idx_tInt (input_ r) - d.org_vocab_start_index) * (d.weight_stride0 : Int) + (col : Int) := by
+          simp only [weightIdx]
+          push_cast
+          rw [Int.toNat_of_nonneg hs0]
+        rw [this]
+        exact hov
+      simp only [pickW, hw', Option.getD_some]
+    · simp only [eq_false ho, ↓reduceIte]
+      by_cases ha' : d.added_vocab_start_index ≤ idx_tInt (input_ r) ∧ idx_tInt (input_ r) < d.added_vocab_end_index
+      · simp only [eq_true ha', ↓reduceIte]
+        unfold outVal at hov
+        rw [if_neg ho, if_pos ha'] at hov
+        have hTok : TokRows d (idx_tInt (input_ r)) := ha.ids r hr
+        have hrow := hTok.2 ha'
+        have hw' : init.read .bf16 (d.weight.ptr (weightIdx d (Int.toNat (idx_tInt (input_ r) - added_offset d)) col)).addr = some c := by
+          have : ((weightIdx d (Int.toNat (idx_tInt (input_ r) - added_offset d)) col : Nat) : Int) =
+              (idx_tInt (input_ r) - added_offset d) * (d.weight_stride0 : Int) + (col : Int) := by
+            simp only [weightIdx]
+            push_cast
+            rw [Int.toNat_of_nonneg hrow.1]
+          rw [this]
+          exact hov
+        simp only [pickW, hw', Option.getD_some]
+      · simp only [eq_false ha', ↓reduceIte]
+        unfold outVal at hov
+        rw [if_neg ho, if_neg ha'] at hov
+        rw [hov]
+        simp
   · intro z hz
     exact hfr z (fun i hzW =>
       hz (Buf.elems_mono d.output (outTile_subset_outElems (prow_lt i)) hzW))

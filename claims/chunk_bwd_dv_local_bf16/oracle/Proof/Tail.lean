@@ -20,23 +20,15 @@ open TVA
 /-- One trip of the `K` loop (generated, line 128): the generated `gen_<sig>_L128` applied to the
 instance's constants. -/
 abbrev kBody (d : Inst) (q k : Ptr .bf16) (o_t : Tensor [d.BT] I64) (m_t : Tensor [d.BT] Bool) :=
-  Translated.Claims.ChunkBwdDvLocal.gen_chunk_bwd_kernel_dv_local_g_i32_L128
+  Translated.Claims.ChunkBwdDvLocal.gen_chunk_bwd_kernel_dv_local_some_i32_L128
     (FloatV.hostF32 d.scale) d.H d.K d.BT d.BK q k o_t m_t
 
 /-- One trip of the `V` loop (generated, line 142): the generated `gen_<sig>_L142` applied to the
 instance's constants. -/
 abbrev vBody (d : Inst) (do_ dv : Ptr .bf16) (o_t : Tensor [d.BT] I64) (m_t : Tensor [d.BT] Bool)
     (b_A : Tensor [d.BT, d.BT] BF16) :=
-  Translated.Claims.ChunkBwdDvLocal.gen_chunk_bwd_kernel_dv_local_g_i32_L142
+  Translated.Claims.ChunkBwdDvLocal.gen_chunk_bwd_kernel_dv_local_some_i32_L142
     d.HV d.V d.BT d.BV do_ dv o_t m_t b_A
-
-/-- The table dtype of a covered instance is `int32` or `int64`, and `int32` on a fixed-length launch. -/
-theorem idx_of {d : Inst} (hd : d.ok) :
-    (d.varlen = false → d.idxD = .i32) ∧ (d.idxD = .i32 ∨ d.idxD = .i64) := by
-  refine ⟨hd.idx_fixed, ?_⟩
-  cases hv : d.varlen
-  · exact Or.inl (hd.idx_fixed hv)
-  · exact hd.idx_ok hv
 
 /-- `x.to(tl.float32)` of a `float32` tensor, written `tl.convert .f32 .f32`: no change. -/
 theorem safe_conv_f32_self {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}

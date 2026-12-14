@@ -1,0 +1,89 @@
+{
+ "claim": "rejection_expand_f32",
+ "source": "source/rejection_expand.py",
+ "namespace": "Claims.RejectionExpand",
+ "kernels": [
+  {
+   "py": "expand_kernel",
+   "hand": "expand_kernel",
+   "binders": "{dt_dt : DType} (output_ptr : Ptr dt_dt) (input_ptr : Ptr dt_dt) (cu_num_tokens_ptr : Ptr .i32) (replace_from : I32) (replace_to : I32)",
+   "specs": [
+    {
+     "def": "expand_kernel_f32",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr f32"
+      ],
+      [
+       "cu_num_tokens_ptr",
+       "cu_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "replace_from",
+       "replace_from",
+       "i32"
+      ],
+      [
+       "replace_to",
+       "replace_to",
+       "i32"
+      ],
+      [
+       "MAX_NUM_TOKENS",
+       "MAX_NUM_TOKENS",
+       "= 128"
+      ]
+     ],
+     "hand_call": "Claims.RejectionExpand.expand_kernel (dt_dt := .f32) output_ptr input_ptr cu_num_tokens_ptr replace_from replace_to"
+    },
+    {
+     "def": "expand_kernel_i32",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr i32"
+      ],
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr i32"
+      ],
+      [
+       "cu_num_tokens_ptr",
+       "cu_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "replace_from",
+       "replace_from",
+       "i32"
+      ],
+      [
+       "replace_to",
+       "replace_to",
+       "i32"
+      ],
+      [
+       "MAX_NUM_TOKENS",
+       "MAX_NUM_TOKENS",
+       "= 128"
+      ]
+     ],
+     "hand_call": "Claims.RejectionExpand.expand_kernel (dt_dt := .i32) output_ptr input_ptr cu_num_tokens_ptr replace_from replace_to"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "if_value": "do"
+ }
+}

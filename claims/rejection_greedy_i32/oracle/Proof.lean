@@ -1,4 +1,4 @@
-import Proof.Run
+import Proof.Post
 
 /-!
 # The proof of `rejection_greedy_i32`
@@ -40,15 +40,16 @@ theorem main : claim.Holds := by
     exact (Wf_disjoint_Rf hd hiB).symm
   · -- what the programs leave is `Post`
     intro fin hloc hfr
-    refine ⟨fun r hr j hj => ?_, fun z hz => ?_⟩
+    refine post_of_rows hd hpre (fun r hr => ?_) (fun z hz => ?_)
     · have hi : r < (launch d).size := by rw [launch_size]; exact hr
       obtain ⟨m, hQ, hagree⟩ := hloc ⟨r, hi⟩
+      intro j hj
       have hread : fin.read .i32 (d.out.ptr (oidx d r j)).addr =
           m.read .i32 (d.out.ptr (oidx d r j)).addr :=
         Mem.read_congr fun x hx => hagree x (Or.inr (Wt_sub_Wf hj hx))
       rw [hread]
       exact hQ j hj
-    · refine hfr z fun i hzi => hz (d.out.elems_mono (fun j hj => rowSet_sub ?_ hj) hzi)
+    · refine hfr z fun i hzi => hz (Wf_sub_outElems ?_ hzi)
       exact lt_of_lt_of_eq i.isLt (launch_size d)
 
 end Claims.RejectionGreedy

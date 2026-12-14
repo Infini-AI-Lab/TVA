@@ -18,7 +18,7 @@ namespace Claims.CountExpertTokensV2
 
 open TVA
 
-/-- The counterexample: `HAS_EXPERT_MAP`, one `int32` entry `1`, a one-entry map. -/
+/-- The counterexample: `HAS_EXPERT_MAP`, one `int32` entry, a one-entry map. -/
 def bad : Inst where
   dtype := .i32
   hasMap := true
@@ -27,23 +27,35 @@ def bad : Inst where
   numel := 1
   B := 1
   ids := ⟨2 ^ 32, 1⟩
-  idsVal := fun _ => (IntV.ofInt 1 : I32)
   emap := ⟨2 ^ 33, 1⟩
-  mapVal := fun _ => (0 : I32)
   out := ⟨2 ^ 34, 1⟩
+
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
 
 /-- It is covered. -/
 theorem bad_ok : bad.ok where
-  dtype_ok := Or.inl rfl
-  b_pow2 := ⟨0, rfl⟩
-  b_le := by norm_num [bad]
+  dtype_dtype := by decide
+  numLocal_int32 := by norm_num [bad]
+  numel_int32 := by norm_num [bad]
   numel_b := by norm_num [bad]
-  ids_len := le_refl _
-  emap_len := fun _ => le_refl _
-  out_len := le_refl _
-  numLocal_lt := by norm_num [bad]
-  out_ids := bytes_disj _ _ (Or.inr (by simp only [bad, DType.bytes]; norm_num))
-  out_emap := fun _ => bytes_disj _ _ (Or.inr (by simp only [bad, DType.bytes]; norm_num))
+  translated := by norm_num [bad, Translated.Claims.CountExpertTokensV2.count_kernel_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i32_some_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i32_none_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i64_some_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [bad] <;> norm_num [Translated.Claims.CountExpertTokensV2.count_kernel_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i32_some_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i32_none_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i64_some_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i64_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  ids_fits := by intros; simp only [idsIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  emap_fits := by intros; simp only [emapIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  out_fits := by intros; simp only [outIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  out_ids_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [idsIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  out_emap_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [emapIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [bad]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    exact tritonOk_of (by decide) (by decide)
 
 /-- The initial memory: exactly the three buffers' bytes; `topk_ids[0] = 1`, every other byte `0`. -/
 def mem : Mem := fun a =>
@@ -76,19 +88,15 @@ theorem bad_ub (P : Platform) :
   case h4 =>
     exact Step.loadUB ⟨((0 : Fin 1), ()), 2 ^ 33 + 4, by decide, by decide⟩
 
-/-- The memory is covered: the buffers are valid and hold the instance's entries. -/
+/-- The memory is covered: the buffers are valid. -/
 theorem bad_pre : Pre bad mem := by
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ?_, fun _ => ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩⟩
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, fun _ => ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩⟩
   all_goals first
     | (intro z hz
        simp only [Buf.bytes, bad, DType.bytes, Set.mem_ofPred_eq] at hz
        simp only [mem]
        norm_num at hz ⊢
        split_ifs <;> (try simp) <;> omega)
-    | (intro j hj
-       have hj0 : j = 0 := by simp only [bad] at hj; omega
-       subst hj0
-       decide)
     | (simp only [bad, DType.bytes]; norm_num)
 
 /-- **The claim is false.** -/

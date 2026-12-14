@@ -49,10 +49,10 @@ theorem validT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toInt = v
     (validT d c).item =
       decide (d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index ∨
         d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index) := by
-  have hos := ofInt_toInt64 hd.org_start.1 hd.org_start.2
-  have hoe := ofInt_toInt64 hd.org_end.1 hd.org_end.2
-  have has := ofInt_toInt64 hd.add_start.1 hd.add_start.2
-  have hae := ofInt_toInt64 hd.add_end.1 hd.add_end.2
+  have hos := ofInt_toInt64 (org_start_r hd).1 (org_start_r hd).2
+  have hoe := ofInt_toInt64 (org_end_r hd).1 (org_end_r hd).2
+  have has := ofInt_toInt64 (add_start_r hd).1 (add_start_r hd).2
+  have hae := ofInt_toInt64 (add_end_r hd).1 (add_end_r hd).2
   have hsc : ∀ a : Bool, (Tensor.scalar a).item = a := fun _ => rfl
   simp only [validT, orgT, addT, hsc, IntV.le_eq, IntV.lt_eq, hc,
     hos, hoe, has, hae]
@@ -61,7 +61,7 @@ theorem validT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toInt = v
 
 /-- A conversion of an `int32` or `int64` value to `int64` keeps its signed value. -/
 theorem convRel_i64_toInt {P : Platform} {dt : DType} (hdt : dt = .i32 ∨ dt = .i64)
-    {x : dt.Val} {r : I64} (h : ConvRel P dt .i64 x r) : r.toInt = ivOf x := by
+    {x : dt.Val} {r : I64} (h : ConvRel P dt .i64 x r) : r.toInt = idx_tInt x := by
   rcases hdt with rfl | rfl
   · simp only [ConvRel, ofIntRel] at h
     subst h
@@ -74,8 +74,8 @@ theorem convRel_i64_toInt {P : Platform} {dt : DType} (hdt : dt = .i32 ∨ dt = 
 
 private theorem orgT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toInt = v) :
     (orgT d c).item = decide (d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index) := by
-  have hos := ofInt_toInt64 hd.org_start.1 hd.org_start.2
-  have hoe := ofInt_toInt64 hd.org_end.1 hd.org_end.2
+  have hos := ofInt_toInt64 (org_start_r hd).1 (org_start_r hd).2
+  have hoe := ofInt_toInt64 (org_end_r hd).1 (org_end_r hd).2
   have hsc : ∀ a : Bool, (Tensor.scalar a).item = a := fun _ => rfl
   simp only [orgT, hsc, IntV.le_eq, IntV.lt_eq, hc, hos, hoe]
   rw [Bool.eq_iff_iff]
@@ -86,7 +86,7 @@ private theorem localIdT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c
       (if d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index then
         c - (IntV.ofInt d.org_vocab_start_index : I64)
       else if d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index then
-        c - (IntV.ofInt (addedOffset d) : I64)
+        c - (IntV.ofInt (added_offset d) : I64)
       else (IntV.ofInt 0 : I64)) := by
   have hsc : ∀ a : I64, (Tensor.scalar a).item = a := fun _ => rfl
   simp only [localIdT, hsc, validT_item hd hc, orgT_item hd hc]
@@ -102,16 +102,16 @@ private theorem strideI {d : Inst} (hd : d.ok) :
 
 /-- The kernel's `local_id * weight_stride0`, read as an integer: the weight row of the id. -/
 theorem localId_mul_toInt {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toInt = v)
-    (hTok : TokOk d v) :
+    (hTok : TokRows d v) :
     ((localIdT d c).item * (IntV.ofNat d.weight_stride0 : I64)).toInt
       = laneSel d v * (d.weight_stride0 : Int) := by
-  have hos := ofInt_toInt64 hd.org_start.1 hd.org_start.2
-  have hao : (IntV.ofInt (addedOffset d) : I64).toInt = addedOffset d :=
-    ofInt_toInt64' hd.offset.1 hd.offset.2
+  have hos := ofInt_toInt64 (org_start_r hd).1 (org_start_r hd).2
+  have hao : (IntV.ofInt (added_offset d) : I64).toInt = added_offset d :=
+    ofInt_toInt64' (offset_r hd).1 (offset_r hd).2
   have hz : (IntV.ofInt 0 : I64).toInt = (0 : Int) :=
     ofInt_toInt64 (by norm_num) (by norm_num)
   have hstr := strideI hd
-  have hhid : (0 : Int) < (d.hidden_dim : Int) := by exact_mod_cast hd.hidden_pos
+  have hhid : (0 : Int) < (d.hidden_dim : Int) := by exact_mod_cast hidden_pos hd
   have hhid0 : (0 : Int) ≤ (d.hidden_dim : Int) := le_of_lt hhid
   by_cases hs : d.weight_stride0 = 0
   · have hs0 : (d.weight_stride0 : Int) = 0 := by rw [hs]; rfl
@@ -127,17 +127,18 @@ theorem localId_mul_toInt {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toI
       exact_mod_cast this
     have hstr0 : (0 : Int) ≤ (d.weight_stride0 : Int) := by linarith
     by_cases hP : (d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index)
-    · have hb := hTok.1 hP
-      have hnn : (0 : Int) ≤ v - d.org_vocab_start_index := by linarith [hP.1]
+    · have hnn : (0 : Int) ≤ v - d.org_vocab_start_index := by linarith [hP.1]
+      have hb : (v - d.org_vocab_start_index) * (d.weight_stride0 : Int) + (d.hidden_dim : Int) < 2 ^ 63 :=
+        lt63_of_row hd hnn (hTok.1 hP)
       have hle1 : v - d.org_vocab_start_index ≤
           (v - d.org_vocab_start_index) * (d.weight_stride0 : Int) := by
         nlinarith [hnn, hstr1]
-      have hub : v - d.org_vocab_start_index < 2 ^ 63 := by nlinarith [hle1, hb.2, hhid0]
+      have hub : v - d.org_vocab_start_index < 2 ^ 63 := by nlinarith [hle1, hb, hhid0]
       have hsub : IntV.SFits 64 (v - d.org_vocab_start_index) := sfits64_of_bounds hnn hub
       have hpn : (0 : Int) ≤ (v - d.org_vocab_start_index) * (d.weight_stride0 : Int) :=
         Int.mul_nonneg hnn hstr0
       have hpu : (v - d.org_vocab_start_index) * (d.weight_stride0 : Int) < 2 ^ 63 := by
-        linarith [hb.2, hhid0]
+        linarith [hb, hhid0]
       have hpm : IntV.SFits 64 ((v - d.org_vocab_start_index) * (d.weight_stride0 : Int)) :=
         sfits64_of_bounds hpn hpu
       have hloc := localIdT_item hd hc
@@ -153,27 +154,28 @@ theorem localId_mul_toInt {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toI
         exact hpm
       rw [IntV.toInt_mul rfl rfl hmul, hsubi, hstr, laneSel_of_org hP]
     · by_cases hQ : (d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index)
-      · have hb := hTok.2 hQ
-        have hnn : (0 : Int) ≤ v - addedOffset d := hb.1
-        have hle1 : v - addedOffset d ≤
-            (v - addedOffset d) * (d.weight_stride0 : Int) := by
+      · have hnn : (0 : Int) ≤ v - added_offset d := (hTok.2 hQ).1
+        have hb : (v - added_offset d) * (d.weight_stride0 : Int) + (d.hidden_dim : Int) < 2 ^ 63 :=
+          lt63_of_row hd hnn (hTok.2 hQ).2
+        have hle1 : v - added_offset d ≤
+            (v - added_offset d) * (d.weight_stride0 : Int) := by
           nlinarith [hnn, hstr1]
-        have hub : v - addedOffset d < 2 ^ 63 := by nlinarith [hle1, hb.2.2, hhid0]
-        have hsub : IntV.SFits 64 (v - addedOffset d) := sfits64_of_bounds hnn hub
-        have hpn : (0 : Int) ≤ (v - addedOffset d) * (d.weight_stride0 : Int) :=
+        have hub : v - added_offset d < 2 ^ 63 := by nlinarith [hle1, hb, hhid0]
+        have hsub : IntV.SFits 64 (v - added_offset d) := sfits64_of_bounds hnn hub
+        have hpn : (0 : Int) ≤ (v - added_offset d) * (d.weight_stride0 : Int) :=
           Int.mul_nonneg hnn hstr0
-        have hpu : (v - addedOffset d) * (d.weight_stride0 : Int) < 2 ^ 63 := by
-          linarith [hb.2.2, hhid0]
-        have hpm : IntV.SFits 64 ((v - addedOffset d) * (d.weight_stride0 : Int)) :=
+        have hpu : (v - added_offset d) * (d.weight_stride0 : Int) < 2 ^ 63 := by
+          linarith [hb, hhid0]
+        have hpm : IntV.SFits 64 ((v - added_offset d) * (d.weight_stride0 : Int)) :=
           sfits64_of_bounds hpn hpu
         have hloc := localIdT_item hd hc
         rw [ite_eq_right hP, ite_eq_left hQ] at hloc
         rw [hloc]
-        have hsubi : (c - (IntV.ofInt (addedOffset d) : I64)).toInt =
-            v - addedOffset d := by
+        have hsubi : (c - (IntV.ofInt (added_offset d) : I64)).toInt =
+            v - added_offset d := by
           rw [IntV.toInt_sub hc hao hsub]
         have hmul : IntV.SFits 64
-            ((c - (IntV.ofInt (addedOffset d) : I64)).toInt *
+            ((c - (IntV.ofInt (added_offset d) : I64)).toInt *
               (IntV.ofNat d.weight_stride0 : I64).toInt) := by
           rw [hsubi, hstr]
           exact hpm

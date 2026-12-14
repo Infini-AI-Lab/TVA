@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Vals
 
 /-!
 # Definitions for `merge_attn_states_bf16`
@@ -96,15 +97,7 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   refine ⟨hd.T_lt, ?_, hg2, ?_, rfl, rfl, rfl, ?_⟩
   · simpa [launch] using hd.H_lt
   · rw [launch_size]; exact hd.grid_lt
-  · intro s hs
-    simp only [launch, List.mem_singleton] at hs
-    subst hs
-    refine ⟨?_, ?_⟩
-    · intro k hk
-      simp only [List.mem_singleton] at hk
-      subst hk
-      exact hd.padded_pow2
-    · simpa using hd.padded_le
+  · exact hd.blocks
 
 /-! ## Footprints -/
 
@@ -141,7 +134,7 @@ def Wf (d : Inst) (t h : Nat) : Set Int := Rout d t h ∪ RlseOut d t h
 
 /-- What program `(t, h)` leaves in memory: a merged row for `t < ptwc`, a copied row after. -/
 def Qm (d : Inst) (init : Mem) (t h : Nat) (m : Mem) : Prop :=
-  if t < d.ptwc then MergeOk d init m t h else CopyOk d init m t h
+  if t < d.ptwc then MergeRes d init m t h else CopyRes d init m t h
 
 /-! ## The per-program footprints -/
 

@@ -1,0 +1,105 @@
+{
+ "claim": "matmul_e5m2",
+ "source": "source/03-matrix-multiplication.py",
+ "namespace": "Claims.MatmulE5m2",
+ "kernels": [
+  {
+   "py": "matmul_kernel",
+   "hand": "matmul_kernel",
+   "binders": "(a_ptr : Ptr .f8e5) (b_ptr : Ptr .f8e5) (c_ptr : Ptr .f16) (M : I32) (N : I32) (K : I32) (stride_am : I32) (stride_ak : I32) (stride_bk : I32) (stride_bn : I32) (stride_cm : I32) (stride_cn : I32)",
+   "specs": [
+    {
+     "def": "matmul_kernel",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr f8e5"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr f8e5"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f16"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "i32"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "= 256"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "= 64"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "= 8"
+      ],
+      [
+       "ACTIVATION",
+       "ACTIVATION",
+       "= ''"
+      ]
+     ],
+     "hand_call": "Claims.MatmulE5m2.matmul_kernel a_ptr b_ptr c_ptr M N K stride_am stride_ak stride_bk stride_bn stride_cm stride_cn"
+    }
+   ]
+  }
+ ]
+}

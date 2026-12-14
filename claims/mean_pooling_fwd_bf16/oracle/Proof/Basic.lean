@@ -14,6 +14,81 @@ namespace Claims.MeanPoolingFwd
 
 open TVA
 
+/-! ## The generated conditions under the names the proof uses -/
+
+/-- The last element of a `[a, b, c]` row-major tensor. -/
+theorem last3 {a b c : Nat} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
+    (a - 1) * (b * c) + (b - 1) * c + (c - 1) + 1 = a * b * c := by
+  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]
+  ring
+
+/-- The last element of a `[a, b, c, e]` row-major tensor. -/
+theorem last4 {a b c e : Nat} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) (he : 0 < e) :
+    (a - 1) * (b * c * e) + (b - 1) * (c * e) + (c - 1) * e + (e - 1) + 1 = a * b * c * e := by
+  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
+  obtain ⟨e', rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]
+  ring
+
+namespace Inst.ok
+
+variable {d : Inst}
+
+theorem bt_pow2 (hd : d.ok) : ∃ e, d.BT = 2 ^ e :=
+  (hd.blocks [d.BT] (by simp [blockShapes])).1 d.BT (by simp)
+
+theorem bd_pow2 (hd : d.ok) : ∃ e, d.BD = 2 ^ e :=
+  (hd.blocks [d.BD] (by simp [blockShapes])).1 d.BD (by simp)
+
+theorem block_le (hd : d.ok) : d.BT * d.BD ≤ 2 ^ 20 := by
+  have := (hd.blocks [d.BT, d.BD] (by simp [blockShapes])).2
+  simpa using this
+
+theorem idx_ok (hd : d.ok) : d.idxD = .i32 ∨ d.idxD = .i64 := hd.idxD_dtype
+
+theorem T_lt (hd : d.ok) : d.T < 2 ^ 31 := hd.T_int32
+
+theorem x_len (hd : d.ok) : d.B * d.T * d.H * d.D ≤ d.x.len := by
+  rcases Nat.eq_zero_or_pos d.T with h0 | h0
+  · simp [h0]
+  have := hd.x_fits (d.B - 1) (d.T - 1) (d.H - 1) (d.D - 1) (by have := hd.B_pos; omega)
+    (by omega) (by have := hd.H_pos; omega) (by have := hd.D_pos; omega)
+  have e := last4 hd.B_pos h0 hd.H_pos hd.D_pos
+  unfold xIdx at this
+  omega
+
+theorem o_len (hd : d.ok) : nrows d * d.H * d.D ≤ d.o.len := by
+  rcases Nat.eq_zero_or_pos (nrows d) with h0 | h0
+  · simp [h0]
+  have := hd.o_fits (nrows d - 1) (d.H - 1) (d.D - 1) (by unfold nrows at h0 ⊢; omega)
+    (by have := hd.H_pos; omega) (by have := hd.D_pos; omega)
+  have e := last3 h0 hd.H_pos hd.D_pos
+  unfold oIdx at this
+  omega
+
+theorem grid_lt (hd : d.ok) : (d.D + d.BD - 1) / d.BD * nt d * (d.B * d.H) < 2 ^ 31 := by
+  have := hd.grid_size
+  simpa using this
+
+theorem cu_len (hd : d.ok) (hv : d.varlen = true) : d.N + 1 ≤ d.cu.len := by
+  have := hd.cu_fits hv d.N (by omega)
+  unfold cuIdx at this
+  omega
+
+theorem ci_len (hd : d.ok) (hv : d.varlen = true) : 2 * d.NT ≤ d.ci.len := by
+  rcases Nat.eq_zero_or_pos d.NT with h0 | h0
+  · omega
+  have := hd.ci_fits hv (d.NT - 1) 1 (by omega) (by omega)
+  unfold ciIdx at this
+  omega
+
+end Inst.ok
+
 set_option linter.unusedVariables false in
 /-- Lines 108–117 of `mean_pooling_fwd_kernel`, the part both branches of the flag's `if` share:
 the offsets, the mask, the pointers, the masked load, the mean and the store. The scalars are the
@@ -72,9 +147,9 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
       (do
         let pid := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 0))).item
         let i_d := (← tl.irem (Tensor.scalar pid) (Tensor.scalar
-          (IntV.ofInt (tl.py.floordiv ((d.D : ℤ) + ((d.BD : ℤ) - 1)) (d.BD : ℤ)) : I64))).item
+          (IntV.ofNat ((d.D + (d.BD - 1)) / d.BD) : I64))).item
         let i_t := (← tl.idiv (Tensor.scalar pid) (Tensor.scalar
-          (IntV.ofInt (tl.py.floordiv ((d.D : ℤ) + ((d.BD : ℤ) - 1)) (d.BD : ℤ)) : I64))).item
+          (IntV.ofNat ((d.D + (d.BD - 1)) / d.BD) : I64))).item
         let i_bh := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 1))).item
         let i_b := (← tl.idiv (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
         let i_h := (← tl.irem (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
@@ -88,11 +163,11 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
             let eos := (← tl.convert d.idxD .i64
               (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofNat 1 : I32))))).item
             let T : I64 := eos - bos
-            let NT := (← tl.idiv (Tensor.scalar (T + (IntV.ofInt ((d.BT : ℤ) - 1) : I64)))
+            let NT := (← tl.idiv (Tensor.scalar (T + (IntV.ofNat (d.BT - 1) : I64)))
               (Tensor.scalar (IntV.ofNat d.BT : I64))).item
             tailK (d.x.ptr 0) (d.o.ptr 0) d.H d.D d.BT d.BD i_d i_t i_h i_tg bos fun k => k T
           else do
-            let NT := (← tl.idiv (Tensor.scalar (IntV.ofNat d.T + (IntV.ofInt ((d.BT : ℤ) - 1) : I32)))
+            let NT := (← tl.idiv (Tensor.scalar (IntV.ofNat d.T + (IntV.ofNat (d.BT - 1) : I32)))
               (Tensor.scalar (IntV.ofNat d.BT : I32))).item
             let i_tg := i_b * (← tl.convert .i32 .i64 (Tensor.scalar NT)).item + i_t
             let bos := i_b * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
@@ -100,11 +175,8 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
               + (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
             tailK (d.x.ptr 0) (d.o.ptr 0) d.H d.D d.BT d.BD i_d i_t i_h i_tg bos fun k => do
               k (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item) := by
-  have h : d.idxD = .i32 ∨ d.idxD = .i64 := by
-    cases hv : d.varlen
-    · exact hd.fixed_idx hv
-    · exact hd.idx_ok hv
-  obtain ⟨varlen, B, T, H, D, BT, BD, x, xv, o, idxD, N, cu, cuVal, NT, ci, ciVal⟩ := d
+  have h : d.idxD = .i32 ∨ d.idxD = .i64 := hd.idxD_dtype
+  obtain ⟨varlen, B, T, H, D, BT, BD, idxD, N, NT, x, o, cu, ci⟩ := d
   simp only at h
   cases varlen <;> rcases h with rfl | rfl <;> rfl
 
@@ -113,17 +185,19 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
 /-- The feature blocks, `cdiv(D, BD)`. -/
 def nD (d : Inst) : Nat := (d.D + d.BD - 1) / d.BD
 
-/-- The grid rows, `NT`: `len(chunk_indices)` or `cdiv(T, BT)`. -/
+/-- The chunks of a fixed-length row: `triton.cdiv(T, BT)`. -/
+abbrev ntFix (d : Inst) : Nat := (d.T + d.BT - 1) / d.BT
+
+/-- The grid rows, `NT`: `len(chunk_indices)` or `cdiv(T, BT)` (the claim's `nt`). -/
 def ntG (d : Inst) : Nat := if d.varlen then d.NT else ntFix d
+
+theorem ntG_eq (d : Inst) : ntG d = nt d := rfl
 
 /-- Axis 0 of the grid. -/
 def gx (d : Inst) : Nat := nD d * ntG d
 
 /-- Axis 1 of the grid. -/
 def gy (d : Inst) : Nat := d.B * d.H
-
-/-- `gridX` is `nD · ntG`. -/
-theorem gridX_eq (d : Inst) : gridX d = gx d := rfl
 
 /-- Program `i`'s coordinate on axis 0. -/
 def p0 (d : Inst) (i : Nat) : Nat := i % gx d
@@ -145,15 +219,15 @@ def hOf (d : Inst) (i : Nat) : Nat := p1 d i % d.H
 
 /-- The launch has `gx · gy` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = gx d * gy d := by
-  simp [Launch.size, launch, gx, gy, gridX_eq]
+  simp [Launch.size, launch, gx, gy, nD, ntG_eq]
 
 /-- Program `i` has `program_id(0) = p0 i`. -/
 theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = p0 d i := by
-  simp [Launch.ctx, launch, p0, gridX_eq]
+  simp [Launch.ctx, launch, p0, gx, nD, ntG_eq]
 
 /-- Program `i` has `program_id(1) = p1 i`. -/
 theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = p1 d i := by
-  simp [Launch.ctx, launch, p1, gx, gy, gridX_eq]
+  simp [Launch.ctx, launch, p1, gx, gy, nD, ntG_eq]
 
 /-- `BT` is positive. -/
 theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by
@@ -283,31 +357,13 @@ theorem tritonOk_cons {a : Nat} {s : Shape} (ha : ∃ e, a = 2 ^ e) (hs : Shape.
 
 /-- **The launch is valid** on every covered instance. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  have hBT : d.BT ≤ 2 ^ 20 := (bt_le hd).trans (by norm_num)
-  have hBD : d.BD ≤ 2 ^ 20 := hd.bd_le.trans (by norm_num)
-  have hgy : 0 < gy d := Nat.mul_pos hd.B_pos hd.H_pos
   refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl, ?_⟩
-  · show gridX d < 2 ^ 31
-    have h := hd.grid_lt
-    have : gridX d ≤ gridX d * (d.B * d.H) := Nat.le_mul_of_pos_right _ hgy
-    omega
-  · show d.B * d.H < 2 ^ 16
-    exact hd.BH_lt
+  · exact hd.grid_x
+  · exact hd.grid_y
   · show (1 : Nat) < 2 ^ 16
     norm_num
   · rw [launch_size]
     exact hd.grid_lt
-  · intro s hs
-    simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl
-    · exact tritonOk_cons (s := []) hd.bt_pow2 tritonOk_nil (by simpa using hBT)
-    · exact tritonOk_cons (s := []) hd.bd_pow2 tritonOk_nil (by simpa using hBD)
-    · exact tritonOk_cons (s := [1]) hd.bt_pow2 tritonOk_one (by simpa using hBT)
-    · exact tritonOk_cons (s := [d.BD]) ⟨0, rfl⟩
-        (tritonOk_cons (s := []) hd.bd_pow2 tritonOk_nil (by simpa using hBD))
-        (by simpa using hBD)
-    · exact tritonOk_cons (s := [d.BD]) hd.bt_pow2
-        (tritonOk_cons (s := []) hd.bd_pow2 tritonOk_nil (by simpa using hBD))
-        (by simpa using hd.block_le)
+  · exact hd.blocks
 
 end Claims.MeanPoolingFwd

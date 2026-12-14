@@ -1,5 +1,6 @@
 import TVA.Proof
 import Claim
+import Proof.Rat
 
 /-!
 # Crude bounds: the accumulator stays far below `2^128`
@@ -23,7 +24,7 @@ private theorem liftMag_le_of {d : DType} {q c : ℚ}
   · exact (abs_nonneg q).trans hq
   · exact max_le hq hc
 
-/-- `DotLoop.bound` is monotone in the number of steps. -/
+/-- `DotLoop.bound` is monotone in the number of stepsQ. -/
 private theorem bound_mono {ρ α : ℚ} (hρ : 0 ≤ ρ) (hα : 0 ≤ α) {L : ℚ} (hL : 0 ≤ L) :
     ∀ {t T : Nat}, t ≤ T → DotLoop.bound ρ α t L ≤ DotLoop.bound ρ α T L := by
   have step : ∀ s, DotLoop.bound ρ α s L ≤ DotLoop.bound ρ α (s + 1) L := by
@@ -114,11 +115,11 @@ theorem room {K : Nat} (hK : K ≤ 2 ^ 11) {vc : ℚ} (hvc : |vc| ≤ 2 ^ 44)
 /-- The partial sums and their error stay below `2^44`. -/
 theorem acc_bound {K : Nat} (hK : K ≤ 2 ^ 11) {va vb : Nat → F8E5}
     (ha : ∀ k, k < K → |(va k).toRat| ≤ 57344) (hb : ∀ k, k < K → |(vb k).toRat| ≤ 57344) :
-    ∀ n ≤ 2 * steps K,
+    ∀ n ≤ 2 * stepsQ K,
       |partSum (prodV va vb K) n| + errAt (prodV va vb K) (liftV va vb K) n ≤ 2 ^ 44 := by
   intro n hn
-  have hT : 2 * steps K ≤ 64 := by unfold steps; omega
-  have hsteps : steps K ≤ 32 := by unfold steps; omega
+  have hT : 2 * stepsQ K ≤ 64 := by unfold stepsQ; omega
+  have hsteps : stepsQ K ≤ 32 := by unfold stepsQ; omega
   have hterm : ∀ e, |prodV va vb K e| ≤ (2 ^ 32 : ℚ) := by
     intro e
     unfold prodV
@@ -164,9 +165,9 @@ theorem acc_bound {K : Nat} (hK : K ≤ 2 ^ 11) {va vb : Nat → F8E5}
       mul_le_mul_of_nonneg_right hq h32
     have h5 : (2048 : ℚ) * 2 ^ 32 = 2 ^ 43 := by norm_num
     linarith
-  have hq : ∀ j, chunkMax (liftV va vb K) j ≤ (2 ^ 43 : ℚ) := by
+  have hq : ∀ j, cMaxQ (liftV va vb K) j ≤ (2 ^ 43 : ℚ) := by
     intro j
-    apply chunkMax_le
+    apply cMaxQ_le
     intro k
     have h := hlift (32 * j + k)
     have h2 : (2 ^ 32 : ℚ) ≤ 2 ^ 43 := by norm_num
@@ -175,7 +176,7 @@ theorem acc_bound {K : Nat} (hK : K ≤ 2 ^ 11) {va vb : Nat → F8E5}
   have hSn : ∀ j ≤ n, |partSum (prodV va vb K) j| ≤ (2 ^ 43 : ℚ) := by
     intro j hj
     exact hS j (by omega)
-  have hqn : ∀ j < n, chunkMax (liftV va vb K) j ≤ (2 ^ 43 : ℚ) := fun j _ => hq j
+  have hqn : ∀ j < n, cMaxQ (liftV va vb K) j ≤ (2 ^ 43 : ℚ) := fun j _ => hq j
   have hρ : (0:ℚ) ≤ Device.rhoChunk8 + Device.sigmaChunk8 := by
     unfold Device.rhoChunk8 Device.sigmaChunk8; positivity
   have hα : (0:ℚ) ≤ Device.alphaChunk8 := by
@@ -184,10 +185,10 @@ theorem acc_bound {K : Nat} (hK : K ≤ 2 ^ 11) {va vb : Nat → F8E5}
   have e2 : DotLoop.bound (Device.rhoChunk8 + Device.sigmaChunk8) Device.alphaChunk8 n
         (2 ^ 43) ≤
       DotLoop.bound (Device.rhoChunk8 + Device.sigmaChunk8) Device.alphaChunk8
-        (2 * steps K) (2 ^ 43) :=
+        (2 * stepsQ K) (2 ^ 43) :=
     bound_mono hρ hα hL0 hn
   have e3 : DotLoop.bound (Device.rhoChunk8 + Device.sigmaChunk8) Device.alphaChunk8
-        (2 * steps K) (2 ^ 43) ≤ 7 / 10 * (2 ^ 43) + 1 / 10 ^ 35 :=
+        (2 * stepsQ K) (2 ^ 43) ≤ 7 / 10 * (2 ^ 43) + 1 / 10 ^ 35 :=
     tolA_le (K := K) hK (L := (2 ^ 43 : ℚ)) hL0
   have e4 : |partSum (prodV va vb K) n| ≤ (2 ^ 43 : ℚ) := hSn n le_rfl
   have herr : errAt (prodV va vb K) (liftV va vb K) n ≤ 7 / 10 * (2 ^ 43) + 1 / 10 ^ 35 :=

@@ -1,0 +1,30 @@
+{
+ "claim": "seeded_dropout_f32_v2",
+ "differences": [
+  {
+   "what": "seed: the old claim covers -2^63 <= seed < 2^64 (the model had an unsigned 64-bit signature for seeds >= 2^63); `pyint` stops at 2^63 (generated `seed_pyint`), so seeds in [2^63, 2^64) are no longer covered. The language has no unsigned Python-int host parameter.",
+   "effect": "covers fewer launches"
+  },
+  {
+   "what": "p in [0,1]: the old Inst.ok had p_fin/p_ge/p_le on the float32 the kernel receives. `require` with `f32(p)` builds but tva-spec cannot prove the instances' `ok` (decide +kernel stuck on hostF32 for the real comparison; a `p : f32` param cannot take a literal in `instance`; an `assume` with no tensor values generates broken Lean `\u2203 ,`). So the range moved into the premise of both ensures (0 <= f32(p) <= 1 ->): launches with any p are covered (no fault, frame), but the keep/drop and tolerance guarantees are claimed only for p in [0,1], where they are the old ones. For p outside, nothing is said about the output values (the old claim did not cover those launches at all). A fix in the tool (instance proof for `f32(p)` in a `require`) lets this go back to a `require` with the old meaning exactly.",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "same p change, read the other way: the claim no longer *requires* p in [0,1] of a covered launch; a reader who wants the old statement must add the premise",
+   "effect": "says less"
+  },
+  {
+   "what": "x_len/output_len (n <= len) -> x_fits/output_fits (per element; identical for these contiguous views); output_x over {j<n} -> over the tensors' elements (same set)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "dRef = IEEE float32 1 - p32 is stated by `exists P in f32: f32(p) == P` and `fsub(lit(f32,1), P)`; the keep decision `flt(p32, uRef)` by `f32(p) < rand(seed, j)` on reals with finiteness guards (same for finite p and u, which hold in [0,1]); +0 by NaNEq to `lit(f32,0)`; \u211a -> \u211d; uRef -> generated `randF32` (same Philox)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Mutation kept: `omit blocks` drops the power-of-two (and 2^20 elements) condition; `require block_le : BLOCK_SIZE <= 2^20` restores the old block_le, so the claim is the old mutant (pow2 removed, <= 2^20 kept); BLOCK_SIZE = 3 still refutes it",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU test passes both instances (`dropped` tested, `kept` NOT TESTED: existential over a float32). Refutation: the block shape [3] is not Triton-valid."
+}

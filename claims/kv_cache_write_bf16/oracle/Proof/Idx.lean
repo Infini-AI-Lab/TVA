@@ -14,10 +14,10 @@ namespace Claims.KvCacheWrite
 open TVA
 
 /-- The element of `key` that lane `l` of program `p` reads. -/
-def giK (d : Inst) (p : Nat) (l : Idx [d.TILE_SIZE]) : Nat := keyIdx d (tk d p) (pos d p l)
+def giK (d : Inst) (p : Nat) (l : Idx [d.TILE_SIZE]) : Nat := kIdx d (tk d p) (pos d p l)
 
 /-- The element of `value` that lane `l` of program `p` reads. -/
-def giV (d : Inst) (p : Nat) (l : Idx [d.TILE_SIZE]) : Nat := valueIdx d (tk d p) (pos d p l)
+def giV (d : Inst) (p : Nat) (l : Idx [d.TILE_SIZE]) : Nat := vIdx d (tk d p) (pos d p l)
 
 /-! ## The source elements -/
 

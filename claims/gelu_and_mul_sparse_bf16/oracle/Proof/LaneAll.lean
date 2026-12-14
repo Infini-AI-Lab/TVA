@@ -15,7 +15,7 @@ set_option maxHeartbeats 1600000
 
 /-- **One lane**: for a gate `g`, an `up` value `u` and the kernel's cutoff `ck` within
 `7/8·cT − 2^-131` of `cR`, the stored element is finite, within the claim's tolerance of
-`geluRef (max (g − cR) 0) · u`, and a zero when `g ≤ cR − cT`. -/
+`geluF (max (g − cR) 0) · u`, and a zero when `g ≤ cR − cT`. -/
 theorem lane_ok {P : Platform} (hP : Device P) {fusion : Bool} {cR cT : ℝ}
     {g u ck s12 sg0 p1 p2 z inn x2 nx ex den sg tw th h ot act av pr : F32}
     {sg16 actb y : BF16}
@@ -44,15 +44,15 @@ theorem lane_ok {P : Platform} (hP : Device P) {fusion : Bool} {cR cT : ℝ}
     (h16 : FloatV.NaNEq (FloatV.cvtWith .rn actb) av)
     (h17 : FloatV.NaNEq (FloatV.mul av u) pr) (h18 : FloatV.NaNEq (FloatV.cvtWith .rn pr) y) :
     y.isFinite = true ∧
-      |y.toReal - geluRef (max (g.toReal - cR) 0) * u.toReal| ≤
-        2 ^ (-5 : ℤ) * |geluRef (max (g.toReal - cR) 0) * u.toReal| + 2 * |u.toReal| * cT +
+      |y.toReal - geluF (max (g.toReal - cR) 0) * u.toReal| ≤
+        2 ^ (-5 : ℤ) * |geluF (max (g.toReal - cR) 0) * u.toReal| + 2 * |u.toReal| * cT +
           2 ^ (-132 : ℤ) ∧
       (g.toReal ≤ cR - cT → y.toReal = 0) := by
   obtain ⟨hsf, hs0, hs1, hse, hsz⟩ := lane_s hg hck hgb hckb g1 g2 g3
   obtain ⟨hactf, hacte, hact0⟩ := lane_gelu hP hsf hs0 hs1 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12
     h13 h14
-  have hG0 := geluRef_nonneg hs0
-  have hG1 : geluRef (sgSel sg0).toReal ≤ 2 ^ 41 := (geluRef_le hs0).trans hs1
+  have hG0 := geluF_nonneg hs0
+  have hG1 : geluF (sgSel sg0).toReal ≤ 2 ^ 41 := (geluF_le hs0).trans hs1
   obtain ⟨hyf, hye, hy0⟩ := lane_out hactf hG0 hG1 hacte hu hub h15 h16 h17 h18
   refine ⟨hyf, lane_comb hcT hc hs0 hse hye, fun hle => ?_⟩
   have hneg : g.toReal - ck.toReal ≤ -2 ^ (-131 : ℤ) := by

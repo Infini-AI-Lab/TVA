@@ -4,101 +4,236 @@ import TVA.Proof
 /-!
 # `kv_cache_write_bf16`: the model of one program
 
-The kernel's body, the grid, the per-program token/tile/lane arithmetic, and the footprints.
+Helper definitions of the proof (the grid's tile count, the cache's slot count, the flat indices the
+kernel computes, the slot read from memory), the facts about the instance that follow from the generated
+`Inst.ok` and `Pre`, the grid, the per-program token/tile/lane arithmetic, and the footprints.
 -/
 
 namespace Claims.KvCacheWrite
 
 open TVA
 
-/-- The kernel body, unfolded into its explicit sequence of tile operations. -/
-theorem body_eq (d : Inst) (c : Ctx) :
-    (model d).body c = (do
-      let token_idx := tl.program_id c 0
-      let slot_idx := (← tl.convert .i64 .i64
-        (Tensor.scalar (← tl.load1 ((d.slot_mapping.ptr 0) + token_idx)))).item
-      let zero := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))).item
-      if IntV.lt slot_idx zero then
-        return ()
-      else do
-        let block_idx :=
-          (← tl.idiv (Tensor.scalar slot_idx) (Tensor.scalar (IntV.ofNat d.block_size : I64))).item
-        let block_offset :=
-          (← tl.irem (Tensor.scalar slot_idx) (Tensor.scalar (IntV.ofNat d.block_size : I64))).item
-        let tile_i := tl.program_id c 1
-        let tile_offs := tl.arange 0 d.TILE_SIZE
-        let tile_pos : Tensor [d.TILE_SIZE] I32 :=
-          tile_i * (IntV.ofNat d.TILE_SIZE : I32) + tile_offs
-        let src_key_idx : I64 :=
-          (← tl.convert .i32 .i64 (Tensor.scalar token_idx)).item * IntV.ofNat d.key_stride
-        let src_value_idx : I64 :=
-          (← tl.convert .i32 .i64 (Tensor.scalar token_idx)).item * IntV.ofNat d.value_stride
-        let cur_head ← tl.idiv tile_pos (tl.full [d.TILE_SIZE] (IntV.ofNat d.head_size : I32))
-        let cur_dim ← tl.irem tile_pos (tl.full [d.TILE_SIZE] (IntV.ofNat d.head_size : I32))
-        let head64 ← tl.convert .i32 .i64 cur_head
-        let dim64 ← tl.convert .i32 .i64 cur_dim
-        let tgt_idx_k : Tensor [d.TILE_SIZE] I64 :=
-          block_idx * (IntV.ofNat d.block_stride : I64) +
-            block_offset * (IntV.ofNat d.page_stride : I64) +
-            head64 * (IntV.ofNat d.head_stride : I64) + dim64
-        let tgt_idx_v : Tensor [d.TILE_SIZE] I64 := tgt_idx_k
-        let mask : Tensor [d.TILE_SIZE] Bool :=
-          tile_pos.ltS (IntV.ofNat (d.num_heads * d.head_size) : I32)
-        (match d.mode, d.key.ptr 0, d.value.ptr 0, d.key_cache.ptr 0, d.value_cache.ptr 0 with
-        | .bf16, key_ptr, value_ptr, key_cache_ptr, value_cache_ptr => do
-          let key_load ← tl.load (key_ptr + src_key_idx + tile_pos) (some mask)
-          let key_tile := key_load
-          let value_load ← tl.load (value_ptr + src_value_idx + tile_pos) (some mask)
-          let value_tile := value_load
-          tl.store (key_cache_ptr + tgt_idx_k) key_tile (some mask)
-          tl.store (value_cache_ptr + tgt_idx_v) value_tile (some mask)
-          return ()
-        | .fp8, key_ptr, value_ptr, key_cache_ptr, value_cache_ptr => do
-          let key_load ← tl.load (key_ptr + src_key_idx + tile_pos) (some mask)
-          let key_scale ← tl.load1 (d.k_scale.ptr 0)
-          let key_tile ← tl.div (← tl.cvt (g := .binary32) key_load) (bc key_scale)
-          let value_load ← tl.load (value_ptr + src_value_idx + tile_pos) (some mask)
-          let value_scale ← tl.load1 (d.v_scale.ptr 0)
-          let value_tile ← tl.div (← tl.cvt (g := .binary32) value_load) (bc value_scale)
-          tl.store (key_cache_ptr + tgt_idx_k) (← tl.cvt8 (g := .e4m3) key_tile .rn) (some mask)
-          tl.store (value_cache_ptr + tgt_idx_v) (← tl.cvt8 (g := .e4m3) value_tile .rn) (some mask)
-          return ()
-        | .fp8in, key_ptr, value_ptr, key_cache_ptr, value_cache_ptr => do
-          let key_load ← tl.load (key_ptr + src_key_idx + tile_pos) (some mask)
-          let key_tile := key_load
-          let value_load ← tl.load (value_ptr + src_value_idx + tile_pos) (some mask)
-          let value_tile := value_load
-          tl.store (key_cache_ptr + tgt_idx_k) key_tile (some mask)
-          tl.store (value_cache_ptr + tgt_idx_v) value_tile (some mask)
-          return ())) := by
-  obtain ⟨m, nt, nh, hs, bs, nb, ts, kst, vst, bst, pst, hsd, key, value, kc, vc, sm, ksc, vsc⟩ := d
-  cases m <;> rfl
+/-! ## Helper definitions -/
+
+/-- `nh * hs`: the values of one token's key (and value) row. -/
+def numVals (d : Inst) : Nat := d.num_heads * d.head_size
+
+/-- `NB * bs`: the cache's slots. -/
+def numSlots (d : Inst) : Nat := d.num_blocks * d.block_size
+
+/-- The grid's `y`: `cdiv(nh * hs, TILE)`. -/
+def numTiles (d : Inst) : Nat := (numVals d + d.TILE_SIZE - 1) / d.TILE_SIZE
+
+/-- Position `p` of token `t`'s row of `key`: the storage element `t * key_stride + p`. -/
+def kIdx (d : Inst) (t p : Nat) : Nat := t * d.key_stride + p
+
+/-- Position `p` of token `t`'s row of `value`. -/
+def vIdx (d : Inst) (t p : Nat) : Nat := t * d.value_stride + p
+
+/-- Element `(b, r, h, e)` of either cache. -/
+def kvIdx (d : Inst) (b r h e : Nat) : Nat :=
+  b * d.block_stride + r * d.page_stride + h * d.head_stride + e
+
+/-- The `int64` value of `slot[t]` in memory `m` (`0` when absent). -/
+def slotAt (d : Inst) (m : Mem) (t : Nat) : Int :=
+  match m.read .i64 (d.slot_mapping.ptr (t : Int)).addr with
+  | some v => v.toInt
+  | none => 0
+
+/-- The cache element that receives component `e` of head `h` of token `t`. -/
+def dstIdx (d : Inst) (m : Mem) (t h e : Nat) : Nat :=
+  kvIdx d ((slotAt d m t).toNat / d.block_size) ((slotAt d m t).toNat % d.block_size) h e
+
+/-- The cache elements a launch from `m` writes: those of every non-padding token's row. -/
+def dstSet (d : Inst) (m : Mem) : Set Nat :=
+  {k | ∃ (t h e : Nat), t < d.num_tokens ∧ 0 ≤ slotAt d m t ∧ h < d.num_heads ∧ e < d.head_size ∧
+    k = dstIdx d m t h e}
+
+/-! ## Facts from the generated conditions -/
+
+/-- A storage that holds every element `i < n` (a `*_fits` with the identity index) has at least `n`
+elements. -/
+theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
+    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Nat.zero_le _
+  · have := h (n - 1) (by omega); rw [hid] at this; omega
+
+theorem Inst.ok.blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.TILE_SIZE = 2 ^ e) ∧ d.TILE_SIZE ≤ 2 ^ 20 := by
+  have hb := hd.blocks [d.TILE_SIZE] (by simp [blockShapes])
+  simpa [Shape.TritonOk] using hb
+
+theorem Inst.ok.tile_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.TILE_SIZE = 2 ^ e := hd.blocks_facts.1
+
+theorem Inst.ok.tile_le {d : Inst} (hd : d.ok) : d.TILE_SIZE ≤ 2 ^ 20 := hd.blocks_facts.2
+
+theorem Inst.ok.tokens_lt {d : Inst} (hd : d.ok) : d.num_tokens < 2 ^ 31 := hd.grid_x
+
+theorem Inst.ok.tokens_ctx {d : Inst} (hd : d.ok) : d.num_tokens ≤ 2 ^ 22 := hd.ctx
+
+theorem Inst.ok.tiles_lt {d : Inst} (hd : d.ok) : numTiles d < 2 ^ 16 := hd.grid_y
+
+theorem Inst.ok.programs_lt {d : Inst} (hd : d.ok) : d.num_tokens * numTiles d < 2 ^ 31 := by
+  have h := hd.grid_size
+  simpa [numTiles, numVals] using h
+
+/-- The translation's range assumptions at the instance (the dispatcher's row for its dtypes). -/
+theorem translated_facts {d : Inst} (hd : d.ok) :
+    d.block_size < 2 ^ 63 ∧ d.head_size < 2 ^ 31 ∧ d.num_heads * d.head_size < 2 ^ 31 := by
+  have h := hd.translated
+  have hdt := hd.dtypes
+  clear * - h hdt
+  obtain ⟨T, NB, nh, hs, bs, TILE, a1, a2, a3, a4, a5, kd, cd, k, v, kc, vc, sm, ks, vs⟩ := d
+  dsimp only at *
+  rcases hdt with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    simp only [Translated.Claims.KvCacheWrite.reshape_and_cache_kernel_flash_ok,
+      Translated.Claims.KvCacheWrite.gen_reshape_and_cache_kernel_flash_bf16_bf16_ok,
+      Translated.Claims.KvCacheWrite.gen_reshape_and_cache_kernel_flash_bf16_f8e4nv_ok,
+      Translated.Claims.KvCacheWrite.gen_reshape_and_cache_kernel_flash_f8e4nv_f8e4nv_ok] at h <;>
+    omega
+
+theorem Inst.ok.vals_lt {d : Inst} (hd : d.ok) : numVals d < 2 ^ 31 := (translated_facts hd).2.2
+
+theorem Inst.ok.hs_lt {d : Inst} (hd : d.ok) : d.head_size < 2 ^ 31 := (translated_facts hd).2.1
+
+theorem Inst.ok.block_size_lt {d : Inst} (hd : d.ok) : d.block_size < 2 ^ 63 := (translated_facts hd).1
+
+theorem Inst.ok.slot_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.slot_mapping.len :=
+  len_of_fits (slot_mappingIdx d) (fun _ => rfl) hd.slot_mapping_fits
+
+/-- `key` holds every element the kernel reads. -/
+theorem Inst.ok.key_len {d : Inst} (hd : d.ok) (t p : Nat) (ht : t < d.num_tokens) (hp : p < numVals d) :
+    kIdx d t p < d.key.len := by
+  have hhs : 0 < d.head_size := Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) hp)
+  have h := hd.key_fits t (p / d.head_size) (p % d.head_size) ht
+    (by rwa [Nat.div_lt_iff_lt_mul hhs]) (Nat.mod_lt _ hhs)
+  have e : keyIdx d t (p / d.head_size) (p % d.head_size) = kIdx d t p := by
+    simp only [keyIdx, kIdx]
+    have := Nat.div_add_mod p d.head_size
+    nlinarith
+  rwa [e] at h
+
+theorem Inst.ok.value_len {d : Inst} (hd : d.ok) (t p : Nat) (ht : t < d.num_tokens) (hp : p < numVals d) :
+    vIdx d t p < d.value.len := by
+  have hhs : 0 < d.head_size := Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) hp)
+  have h := hd.value_fits t (p / d.head_size) (p % d.head_size) ht
+    (by rwa [Nat.div_lt_iff_lt_mul hhs]) (Nat.mod_lt _ hhs)
+  have e : valueIdx d t (p / d.head_size) (p % d.head_size) = vIdx d t p := by
+    simp only [valueIdx, vIdx]
+    have := Nat.div_add_mod p d.head_size
+    nlinarith
+  rwa [e] at h
+
+/-- Both caches hold every element of the view. -/
+theorem Inst.ok.kv_len {d : Inst} (hd : d.ok) (b r h e : Nat) (hb : b < d.num_blocks) (hr : r < d.block_size)
+    (hh : h < d.num_heads) (he : e < d.head_size) :
+    kvIdx d b r h e < d.key_cache.len ∧ kvIdx d b r h e < d.value_cache.len :=
+  ⟨hd.key_cache_fits b r h e hb hr hh he, hd.value_cache_fits b r h e hb hr hh he⟩
+
+/-- The cache view is non-overlapping. -/
+theorem Inst.ok.kv_inj {d : Inst} (hd : d.ok) (b r h e b' r' h' e' : Nat) (hb : b < d.num_blocks)
+    (hr : r < d.block_size) (hh : h < d.num_heads) (he : e < d.head_size) (hb' : b' < d.num_blocks) (hr' : r' < d.block_size)
+    (hh' : h' < d.num_heads) (he' : e' < d.head_size) (h0 : kvIdx d b r h e = kvIdx d b' r' h' e') :
+    b = b' ∧ r = r' ∧ h = h' ∧ e = e' :=
+  hd.key_cache_inj b r h e b' r' h' e' hb hr hh he hb' hr' hh' he' h0
+
+/-- The `int64` offset of an enabled lane of `key` does not wrap. -/
+theorem Inst.ok.key_idx_lt {d : Inst} (hd : d.ok) (t p : Nat) (ht : t < d.num_tokens) (hp : p < numVals d) :
+    kIdx d t p < 2 ^ 63 := by
+  have h := hd.key_off
+  have h1 : t + 1 ≤ d.num_tokens := ht
+  have h2 : t * d.key_stride ≤ (d.num_tokens - 1) * d.key_stride := Nat.mul_le_mul_right _ (by omega)
+  simp only [kIdx, numVals] at *
+  zify at h hp h2 ⊢
+  have hT : ((d.num_tokens - 1 : Nat) : ℤ) = (d.num_tokens : ℤ) - 1 := by omega
+  rw [hT] at h2
+  push_cast at h hp h2 ⊢
+  omega
+
+theorem Inst.ok.value_idx_lt {d : Inst} (hd : d.ok) (t p : Nat) (ht : t < d.num_tokens) (hp : p < numVals d) :
+    vIdx d t p < 2 ^ 63 := by
+  have h := hd.value_off
+  have h1 : t + 1 ≤ d.num_tokens := ht
+  have h2 : t * d.value_stride ≤ (d.num_tokens - 1) * d.value_stride := Nat.mul_le_mul_right _ (by omega)
+  simp only [vIdx, numVals] at *
+  zify at h hp h2 ⊢
+  have hT : ((d.num_tokens - 1 : Nat) : ℤ) = (d.num_tokens : ℤ) - 1 := by omega
+  rw [hT] at h2
+  push_cast at h hp h2 ⊢
+  omega
+
+/-- The `int64` offset of a cache element does not wrap. -/
+theorem Inst.ok.kv_idx_lt {d : Inst} (hd : d.ok) (b r h e : Nat) (hb : b < d.num_blocks) (hr : r < d.block_size)
+    (hh : h < d.num_heads) (he : e < d.head_size) : kvIdx d b r h e < 2 ^ 63 := by
+  have h0 := hd.cache_off
+  have h1 : b * d.block_stride ≤ (d.num_blocks - 1) * d.block_stride := Nat.mul_le_mul_right _ (by omega)
+  have h2 : r * d.page_stride ≤ (d.block_size - 1) * d.page_stride := Nat.mul_le_mul_right _ (by omega)
+  have h3 : h * d.head_stride ≤ (d.num_heads - 1) * d.head_stride := Nat.mul_le_mul_right _ (by omega)
+  simp only [kvIdx]
+  zify at h0 h1 h2 h3 he ⊢
+  have e1 : ((d.num_blocks - 1 : Nat) : ℤ) = (d.num_blocks : ℤ) - 1 := by omega
+  have e2 : ((d.block_size - 1 : Nat) : ℤ) = (d.block_size : ℤ) - 1 := by omega
+  have e3 : ((d.num_heads - 1 : Nat) : ℤ) = (d.num_heads : ℤ) - 1 := by omega
+  rw [e1] at h1
+  rw [e2] at h2
+  rw [e3] at h3
+  push_cast at h0 h1 h2 h3 he ⊢
+  omega
+
+theorem Inst.ok.strides_lt {d : Inst} (hd : d.ok) :
+    d.key_stride < 2 ^ 63 ∧ d.value_stride < 2 ^ 63 ∧ d.block_stride < 2 ^ 63 ∧
+      d.page_stride < 2 ^ 63 ∧ d.head_stride < 2 ^ 63 :=
+  ⟨hd.key_stride_int64, hd.value_stride_int64, hd.block_stride_int64, hd.page_stride_int64,
+    hd.head_stride_int64⟩
+
+/-! ## Facts from `Pre` -/
+
+/-- The slots as the initial memory holds them. -/
+theorem pre_slotAt {d : Inst} {init : Mem} (hpre : Pre d init) :
+    ∃ slot : Nat → I64, (∀ t, t < d.num_tokens → slotAt d init t = (slot t).toInt) ∧
+      (∀ t, t < d.num_tokens → init.read .i64 (d.slot_mapping.ptr (slot_mappingIdx d t)).addr = some (slot t)) ∧
+      Assumes d slot := by
+  obtain ⟨-, -, -, -, -, -, -, slot, hr, ha⟩ := hpre
+  refine ⟨slot, fun t ht => ?_, hr, ha⟩
+  have := hr t ht
+  simp only [slot_mappingIdx] at this
+  simp only [slotAt, this]
+
+theorem pre_slots {d : Inst} {init : Mem} (hpre : Pre d init) :
+    ∀ t, t < d.num_tokens → slotAt d init t < (numSlots d : Int) := by
+  obtain ⟨slot, hs, -, ha⟩ := pre_slotAt hpre
+  intro t ht
+  rw [hs t ht]
+  exact ha.slots t ht
+
+theorem pre_inj {d : Inst} {init : Mem} (hpre : Pre d init) :
+    ∀ t t', t < d.num_tokens → t' < d.num_tokens → 0 ≤ slotAt d init t →
+      slotAt d init t = slotAt d init t' → t = t' := by
+  obtain ⟨slot, hs, -, ha⟩ := pre_slotAt hpre
+  intro t t' ht ht' h0 h
+  rw [hs t ht, hs t' ht'] at h
+  rw [hs t ht] at h0
+  refine ha.distinct t ht t' ht' ⟨h0, ?_⟩
+  exact IntV.ext_toInt h
 
 /-- The launch has num_tokens times numTiles programs. -/
 theorem launch_size (d : Inst) : (launch d).size = d.num_tokens * numTiles d := by
-  simp [launch, Launch.size]
+  simp [launch, Launch.size, numTiles, numVals]
 
 /-- Program id 0 of program i is its index modulo num_tokens (the token). -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
     ((launch d).ctx i).pid 0 = (i : Nat) % d.num_tokens := by
-  simp [Launch.ctx, launch]
+  simp [Launch.ctx, launch, numTiles, numVals]
 
 /-- Program id 1 of program i is its index divided by num_tokens, modulo numTiles (the tile). -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
     ((launch d).ctx i).pid 1 = (i : Nat) / d.num_tokens % numTiles d := by
-  simp [Launch.ctx, launch]
+  simp [Launch.ctx, launch, numTiles, numVals]
 
 /-- An instance satisfying the claim's conditions yields a valid launch. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine ⟨hd.tokens_lt, hd.tiles_lt, by simp [launch], ?_, rfl, rfl, rfl, ?_⟩
-  · rw [launch_size]; exact hd.programs_lt
-  · intro s hs
-    simp only [launch, List.mem_singleton] at hs
-    subst hs
-    refine ⟨fun k hk => ?_, ?_⟩
-    · simp only [List.mem_singleton] at hk
-      subst hk; exact hd.tile_pow2
-    · simpa using hd.tile_le
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  ⟨hd.tokens_lt, hd.tiles_lt, by simp [launch], by rw [launch_size]; exact hd.programs_lt,
+    rfl, rfl, rfl, hd.blocks⟩
 
 /-- The token of program `p`. -/
 def tk (d : Inst) (p : Nat) : Nat := p % d.num_tokens
@@ -117,27 +252,50 @@ def en (d : Inst) (init : Mem) (p : Nat) (l : Idx [d.TILE_SIZE]) : Bool :=
 def gi (d : Inst) (init : Mem) (p : Nat) (l : Idx [d.TILE_SIZE]) : Nat :=
   dstIdx d init (tk d p) (pos d p l / d.head_size) (pos d p l % d.head_size)
 
-/-- The read footprint of program `p`. -/
+/-- The `float32` value of a one-element scale tensor in memory `m` (`+0` when absent). -/
+def scaleAt (m : Mem) (b : Buf .f32) : F32 :=
+  match m.read .f32 (b.ptr 0).addr with
+  | some v => v
+  | none => FloatV.ofPat 0
+
+/-- A scale read from a buffer's first element is its `scaleAt`. -/
+theorem scaleAt_read {m : Mem} {b : Buf .f32} {v : F32}
+    (h : m.read .f32 (b.ptr 0).addr = some v) : scaleAt m b = v := by
+  simp only [scaleAt, h]
+
+/-- The read footprint of the programs: the elements of `key`, `value` and `slot` they read and, with
+a quantized cache, of the scales. -/
 def R (d : Inst) : Set Int :=
-  d.key.bytes ∪ d.value.bytes ∪ d.slot_mapping.bytes ∪
-    (match d.mode with
-     | .fp8 => d.k_scale.bytes ∪ d.v_scale.bytes
-     | _ => (∅ : Set Int))
+  d.key.elems (keyElems d) ∪ d.value.elems (valueElems d) ∪ d.slot_mapping.elems (slot_mappingElems d) ∪
+    {x | d.kd ≠ d.cd ∧ x ∈ d.k_scale.elems (k_scaleElems d) ∪ d.v_scale.elems (v_scaleElems d)}
 
 /-- The write footprint of program `p`: its key and value cache elements. -/
 def W (d : Inst) (init : Mem) (p : Nat) : Set Int :=
   d.key_cache.elems (Buf.img (gi d init p) (en d init p)) ∪
     d.value_cache.elems (Buf.img (gi d init p) (en d init p))
 
-/-- What program `p` leaves in its own memory `m`. -/
+/-- What one lane's cache element holds of its input element `x`, when the scale is `s`: the same
+bits when the dtypes agree; otherwise (bf16 inputs, an fp8 cache), under the finiteness conditions, the
+saturating fp8 conversion of a finite `float32` within the division's bound of `x / s`. -/
+def LaneRel (d : Inst) (s : F32) (x : d.kd.Val) (v : d.cd.Val) : Prop :=
+  (d.kd = d.cd → cdBits v = kdBits x) ∧
+  (d.kd ≠ d.cd → kdFin x = true → s.isFinite = true → s.toReal ≠ 0 →
+    |kdReal x / s.toReal| ≤ ((2 ^ 126 : ℕ) : ℝ) →
+    ∃ r : F32, r.isFinite = true ∧
+      |r.toReal - kdReal x / s.toReal| ≤
+        ((2 : ℝ) ^ (-22 : ℤ)) * |kdReal x / s.toReal| + (2 : ℝ) ^ (-148 : ℤ) ∧
+      v = cdCvtSat d.cd r)
+
+/-- What program `p` leaves in its own memory `m`: every enabled lane's cache elements hold what
+`LaneRel` says of the elements it read. -/
 def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
   ∀ l : Idx [d.TILE_SIZE], en d init p l = true →
-    (∃ x v, init.read d.mode.kd (d.key.ptr (keyIdx d (tk d p) (pos d p l))).addr = some x ∧
-      m.read d.mode.cd (d.key_cache.ptr (gi d init p l)).addr = some v ∧
-      Stored d.mode (scaleAt init d.k_scale) x v) ∧
-    (∃ x v, init.read d.mode.kd (d.value.ptr (valueIdx d (tk d p) (pos d p l))).addr = some x ∧
-      m.read d.mode.cd (d.value_cache.ptr (gi d init p l)).addr = some v ∧
-      Stored d.mode (scaleAt init d.v_scale) x v)
+    (∃ x v, init.read d.kd (d.key.ptr (kIdx d (tk d p) (pos d p l))).addr = some x ∧
+      m.read d.cd (d.key_cache.ptr (gi d init p l)).addr = some v ∧
+      LaneRel d (scaleAt init d.k_scale) x v) ∧
+    (∃ x v, init.read d.kd (d.value.ptr (vIdx d (tk d p) (pos d p l))).addr = some x ∧
+      m.read d.cd (d.value_cache.ptr (gi d init p l)).addr = some v ∧
+      LaneRel d (scaleAt init d.v_scale) x v)
 
 /-- The tile size is positive. -/
 theorem tile_pos' {d : Inst} (hd : d.ok) : 0 < d.TILE_SIZE := by

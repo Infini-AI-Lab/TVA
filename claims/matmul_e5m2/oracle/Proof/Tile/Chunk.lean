@@ -29,7 +29,7 @@ theorem dot_step {P : Platform} {prec : InputPrecision} {K : Nat}
     {a : Tensor [128, 64] F8E5} {b : Tensor [64, 256] F8E5}
     {acc r : Tensor [128, 256] F32}
     (hd : P.dot ⟨.f8e5, .f8e5, .f32, prec, 2 ^ 30⟩ a b acc r)
-    (x : Fin 128) (y : Fin 256) {t : Nat} (ht : t < steps K)
+    (x : Fin 128) (y : Fin 256) {t : Nat} (ht : t < stepsQ K)
     (hva : ∀ k : Fin 64, DType.val? .f8e5 (a.get2 x k) = some ((va (64 * t + k.val)).toRat))
     (hvb : ∀ k : Fin 64, DType.val? .f8e5 (b.get2 k y) = some ((vb (64 * t + k.val)).toRat))
     {S : Nat → ℚ} (hS0 : S 0 = 0)

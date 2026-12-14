@@ -8,7 +8,7 @@ import Proof.NumEntry
 
 The partial sums of the exact `Σ_c k·q` and of its magnitude over the first `n` components
 (`kqP`, `kqMagP`; `kq`, `kqMag` of the claim are the full sums), their elementary properties, and
-the consequences of `ValsOk` the proof uses.
+the consequences of `Assumes` the proof uses.
 -/
 
 namespace Claims.ChunkBwdDvLocal
@@ -16,46 +16,47 @@ namespace Claims.ChunkBwdDvLocal
 open TVA
 
 /-- `Σ_{c < n} k[p, h, c]·q[j, h, c]` for value head `hv`, exact. -/
-noncomputable def kqP (d : Inst) (m : Mem) (p j hv n : Nat) : ℝ :=
-  ∑ c ∈ Finset.range n, ((valB m d.k (qkIdx d p (hk d hv) c) : ℚ) : ℝ) *
-    ((valB m d.q (qkIdx d j (hk d hv) c) : ℚ) : ℝ)
+noncomputable def kqP (d : Inst) (V : Vv d) (p j hv n : Nat) : ℝ :=
+  ∑ c ∈ Finset.range n, ((V.k p (hk d hv) c).toReal) * ((V.q j (hk d hv) c).toReal)
 
 /-- Its magnitude `Σ_{c < n} liftMag k · liftMag q`. -/
-noncomputable def kqMagP (d : Inst) (m : Mem) (p j hv n : Nat) : ℝ :=
+noncomputable def kqMagP (d : Inst) (V : Vv d) (p j hv n : Nat) : ℝ :=
   ∑ c ∈ Finset.range n,
-    ((Device.liftMag .bf16 (valB m d.k (qkIdx d p (hk d hv) c)) *
-      Device.liftMag .bf16 (valB m d.q (qkIdx d j (hk d hv) c)) : ℚ) : ℝ)
+    ((Device.liftMag .bf16 (V.k p (hk d hv) c).toRat : ℚ) : ℝ) *
+      ((Device.liftMag .bf16 (V.q j (hk d hv) c).toRat : ℚ) : ℝ)
 
 /-- The claim's `kq` is the partial sum over all `K` components. -/
-theorem kq_eq (d : Inst) (m : Mem) (p j hv : Nat) : kq d m p j hv = kqP d m p j hv d.K := rfl
+theorem kq_eq (d : Inst) (V : Vv d) (p j hv : Nat) : kq d V.q V.k p j hv = kqP d V p j hv d.K := rfl
 
-/-- The claim's `kqMag` is the partial magnitude over all `K` components. -/
-theorem kqMag_eq (d : Inst) (m : Mem) (p j hv : Nat) :
-    kqMag d m p j hv = kqMagP d m p j hv d.K := rfl
+/-- The claim's `kqmag` is the partial magnitude over all `K` components. -/
+theorem kqMag_eq (d : Inst) (V : Vv d) (p j hv : Nat) :
+    kqmag d V.q V.k p j hv = kqMagP d V p j hv d.K := rfl
+
+/-- One term of a partial magnitude is nonnegative. -/
+theorem kqMag_term_nonneg (a b : BF16) :
+    0 ≤ ((Device.liftMag .bf16 a.toRat : ℚ) : ℝ) * ((Device.liftMag .bf16 b.toRat : ℚ) : ℝ) :=
+  mul_nonneg (by exact_mod_cast Device.liftMag_nonneg .bf16 _)
+    (by exact_mod_cast Device.liftMag_nonneg .bf16 _)
 
 /-- A partial magnitude is nonnegative. -/
-theorem kqMagP_nonneg (d : Inst) (m : Mem) (p j hv n : Nat) : 0 ≤ kqMagP d m p j hv n :=
-  Finset.sum_nonneg fun c _ => by
-    have := mul_nonneg (Device.liftMag_nonneg .bf16 (valB m d.k (qkIdx d p (hk d hv) c)))
-      (Device.liftMag_nonneg .bf16 (valB m d.q (qkIdx d j (hk d hv) c)))
-    exact_mod_cast this
+theorem kqMagP_nonneg (d : Inst) (V : Vv d) (p j hv n : Nat) : 0 ≤ kqMagP d V p j hv n :=
+  Finset.sum_nonneg fun c _ => kqMag_term_nonneg _ _
 
 /-- A partial magnitude grows with the number of components. -/
-theorem kqMagP_mono (d : Inst) (m : Mem) (p j hv : Nat) {n n' : Nat} (h : n ≤ n') :
-    kqMagP d m p j hv n ≤ kqMagP d m p j hv n' := by
+theorem kqMagP_mono (d : Inst) (V : Vv d) (p j hv : Nat) {n n' : Nat} (h : n ≤ n') :
+    kqMagP d V p j hv n ≤ kqMagP d V p j hv n' := by
   unfold kqMagP
   refine Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_subset_range.mpr h) ?_
   intro c _ _
-  have := mul_nonneg (Device.liftMag_nonneg .bf16 (valB m d.k (qkIdx d p (hk d hv) c)))
-    (Device.liftMag_nonneg .bf16 (valB m d.q (qkIdx d j (hk d hv) c)))
-  exact_mod_cast this
+  exact kqMag_term_nonneg _ _
 
 /-- A partial sum is at most its partial magnitude. -/
-theorem abs_kqP_le (d : Inst) (m : Mem) (p j hv n : Nat) :
-    |kqP d m p j hv n| ≤ kqMagP d m p j hv n := by
+theorem abs_kqP_le (d : Inst) (V : Vv d) (p j hv n : Nat) :
+    |kqP d V p j hv n| ≤ kqMagP d V p j hv n := by
   unfold kqP kqMagP
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun c _ => ?_)
-  rw [← Rat.cast_mul, ← Rat.cast_abs]
+  show |(((V.k p (hk d hv) c).toRat : ℚ) : ℝ) * (((V.q j (hk d hv) c).toRat : ℚ) : ℝ)| ≤ _
+  rw [← Rat.cast_mul, ← Rat.cast_abs, ← Rat.cast_mul]
   exact_mod_cast Device.abs_mul_le_liftMag .bf16 .bf16 _ _
 
 /-- A partial sum over `min ((t+1)·BK) K` indices is the partial sum over `min (t·BK) K` plus the

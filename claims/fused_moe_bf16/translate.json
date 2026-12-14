@@ -1,0 +1,958 @@
+{
+ "claim": "fused_moe_bf16",
+ "source": "source/fused_moe.py",
+ "namespace": "Claims.FusedMoe",
+ "kernels": [
+  {
+   "py": "fused_moe_kernel",
+   "hand": "fused_moe_kernel",
+   "binders": "{dt_ctype : DType} (a_ptr : Ptr .bf16) (b_ptr : Ptr .bf16) (c_ptr : Ptr .bf16) (topk_weights_ptr : Option (Ptr .f32)) (sorted_token_ids_ptr : Option (Ptr .i32)) (expert_ids_ptr : Ptr .i32) (num_tokens_post_padded_ptr : Ptr .i32) (N : I32) (K : I32) (EM : I32) (num_valid_tokens : I32) (stride_am : I32) (stride_be : I32) (stride_bn : I32) (stride_cm : I32) (naive_block_assignment : Bool) (BLOCK_SIZE_M : Nat) (BLOCK_SIZE_N : Nat) (BLOCK_SIZE_K : Nat) (GROUP_SIZE_M : Nat) (MUL_ROUTED_WEIGHT : Bool) (top_k : Nat)",
+   "specs": [
+    {
+     "def": "fused_moe_kernel_some_some",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr bf16"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_bias_ptr",
+       "b_bias_ptr",
+       "none"
+      ],
+      [
+       "a_scale_ptr",
+       "a_scale_ptr",
+       "none"
+      ],
+      [
+       "b_scale_ptr",
+       "b_scale_ptr",
+       "none"
+      ],
+      [
+       "topk_weights_ptr",
+       "topk_weights_ptr",
+       "ptr f32"
+      ],
+      [
+       "sorted_token_ids_ptr",
+       "sorted_token_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "expert_ids_ptr",
+       "expert_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_post_padded_ptr",
+       "num_tokens_post_padded_ptr",
+       "ptr i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "EM",
+       "EM",
+       "i32"
+      ],
+      [
+       "num_valid_tokens",
+       "num_valid_tokens",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "= 1"
+      ],
+      [
+       "stride_be",
+       "stride_be",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "= 1"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "= 1"
+      ],
+      [
+       "stride_asm",
+       "stride_asm",
+       "= 0"
+      ],
+      [
+       "stride_ask",
+       "stride_ask",
+       "= 0"
+      ],
+      [
+       "stride_bse",
+       "stride_bse",
+       "= 0"
+      ],
+      [
+       "stride_bsk",
+       "stride_bsk",
+       "= 0"
+      ],
+      [
+       "stride_bsn",
+       "stride_bsn",
+       "= 0"
+      ],
+      [
+       "stride_bbe",
+       "stride_bbe",
+       "= 0"
+      ],
+      [
+       "stride_bbn",
+       "stride_bbn",
+       "= 0"
+      ],
+      [
+       "group_n",
+       "group_n",
+       "= 0"
+      ],
+      [
+       "group_k",
+       "group_k",
+       "= 0"
+      ],
+      [
+       "naive_block_assignment",
+       "naive_block_assignment",
+       "= False"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "= 1"
+      ],
+      [
+       "MUL_ROUTED_WEIGHT",
+       "MUL_ROUTED_WEIGHT",
+       "= True"
+      ],
+      [
+       "top_k",
+       "top_k",
+       "nat"
+      ],
+      [
+       "compute_type",
+       "compute_type",
+       "dtype bf16"
+      ],
+      [
+       "use_fp8_w8a8",
+       "use_fp8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a8",
+       "use_int8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a16",
+       "use_int8_w8a16",
+       "= False"
+      ],
+      [
+       "per_channel_quant",
+       "per_channel_quant",
+       "= False"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ],
+      [
+       "SWAP_AB",
+       "SWAP_AB",
+       "= False"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.FusedMoe.fused_moe_kernel (dt_ctype := .bf16) a_ptr b_ptr c_ptr (some topk_weights_ptr) (some sorted_token_ids_ptr) expert_ids_ptr num_tokens_post_padded_ptr N K EM num_valid_tokens stride_am stride_be stride_bn stride_cm false BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K GROUP_SIZE_M true top_k"
+    },
+    {
+     "def": "fused_moe_kernel_some_none",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr bf16"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_bias_ptr",
+       "b_bias_ptr",
+       "none"
+      ],
+      [
+       "a_scale_ptr",
+       "a_scale_ptr",
+       "none"
+      ],
+      [
+       "b_scale_ptr",
+       "b_scale_ptr",
+       "none"
+      ],
+      [
+       "topk_weights_ptr",
+       "topk_weights_ptr",
+       "ptr f32"
+      ],
+      [
+       "sorted_token_ids_ptr",
+       "sorted_token_ids_ptr",
+       "none"
+      ],
+      [
+       "expert_ids_ptr",
+       "expert_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_post_padded_ptr",
+       "num_tokens_post_padded_ptr",
+       "ptr i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "EM",
+       "EM",
+       "i32"
+      ],
+      [
+       "num_valid_tokens",
+       "num_valid_tokens",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "= 1"
+      ],
+      [
+       "stride_be",
+       "stride_be",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "= 1"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "= 1"
+      ],
+      [
+       "stride_asm",
+       "stride_asm",
+       "= 0"
+      ],
+      [
+       "stride_ask",
+       "stride_ask",
+       "= 0"
+      ],
+      [
+       "stride_bse",
+       "stride_bse",
+       "= 0"
+      ],
+      [
+       "stride_bsk",
+       "stride_bsk",
+       "= 0"
+      ],
+      [
+       "stride_bsn",
+       "stride_bsn",
+       "= 0"
+      ],
+      [
+       "stride_bbe",
+       "stride_bbe",
+       "= 0"
+      ],
+      [
+       "stride_bbn",
+       "stride_bbn",
+       "= 0"
+      ],
+      [
+       "group_n",
+       "group_n",
+       "= 0"
+      ],
+      [
+       "group_k",
+       "group_k",
+       "= 0"
+      ],
+      [
+       "naive_block_assignment",
+       "naive_block_assignment",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "= 1"
+      ],
+      [
+       "MUL_ROUTED_WEIGHT",
+       "MUL_ROUTED_WEIGHT",
+       "= True"
+      ],
+      [
+       "top_k",
+       "top_k",
+       "nat"
+      ],
+      [
+       "compute_type",
+       "compute_type",
+       "dtype bf16"
+      ],
+      [
+       "use_fp8_w8a8",
+       "use_fp8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a8",
+       "use_int8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a16",
+       "use_int8_w8a16",
+       "= False"
+      ],
+      [
+       "per_channel_quant",
+       "per_channel_quant",
+       "= False"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ],
+      [
+       "SWAP_AB",
+       "SWAP_AB",
+       "= False"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.FusedMoe.fused_moe_kernel (dt_ctype := .bf16) a_ptr b_ptr c_ptr (some topk_weights_ptr) none expert_ids_ptr num_tokens_post_padded_ptr N K EM num_valid_tokens stride_am stride_be stride_bn stride_cm true BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K GROUP_SIZE_M true top_k"
+    },
+    {
+     "def": "fused_moe_kernel_none_some",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr bf16"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_bias_ptr",
+       "b_bias_ptr",
+       "none"
+      ],
+      [
+       "a_scale_ptr",
+       "a_scale_ptr",
+       "none"
+      ],
+      [
+       "b_scale_ptr",
+       "b_scale_ptr",
+       "none"
+      ],
+      [
+       "topk_weights_ptr",
+       "topk_weights_ptr",
+       "none"
+      ],
+      [
+       "sorted_token_ids_ptr",
+       "sorted_token_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "expert_ids_ptr",
+       "expert_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_post_padded_ptr",
+       "num_tokens_post_padded_ptr",
+       "ptr i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "EM",
+       "EM",
+       "i32"
+      ],
+      [
+       "num_valid_tokens",
+       "num_valid_tokens",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "= 1"
+      ],
+      [
+       "stride_be",
+       "stride_be",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "= 1"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "= 1"
+      ],
+      [
+       "stride_asm",
+       "stride_asm",
+       "= 0"
+      ],
+      [
+       "stride_ask",
+       "stride_ask",
+       "= 0"
+      ],
+      [
+       "stride_bse",
+       "stride_bse",
+       "= 0"
+      ],
+      [
+       "stride_bsk",
+       "stride_bsk",
+       "= 0"
+      ],
+      [
+       "stride_bsn",
+       "stride_bsn",
+       "= 0"
+      ],
+      [
+       "stride_bbe",
+       "stride_bbe",
+       "= 0"
+      ],
+      [
+       "stride_bbn",
+       "stride_bbn",
+       "= 0"
+      ],
+      [
+       "group_n",
+       "group_n",
+       "= 0"
+      ],
+      [
+       "group_k",
+       "group_k",
+       "= 0"
+      ],
+      [
+       "naive_block_assignment",
+       "naive_block_assignment",
+       "= False"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "= 1"
+      ],
+      [
+       "MUL_ROUTED_WEIGHT",
+       "MUL_ROUTED_WEIGHT",
+       "= False"
+      ],
+      [
+       "top_k",
+       "top_k",
+       "nat"
+      ],
+      [
+       "compute_type",
+       "compute_type",
+       "dtype bf16"
+      ],
+      [
+       "use_fp8_w8a8",
+       "use_fp8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a8",
+       "use_int8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a16",
+       "use_int8_w8a16",
+       "= False"
+      ],
+      [
+       "per_channel_quant",
+       "per_channel_quant",
+       "= False"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ],
+      [
+       "SWAP_AB",
+       "SWAP_AB",
+       "= False"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.FusedMoe.fused_moe_kernel (dt_ctype := .bf16) a_ptr b_ptr c_ptr none (some sorted_token_ids_ptr) expert_ids_ptr num_tokens_post_padded_ptr N K EM num_valid_tokens stride_am stride_be stride_bn stride_cm false BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K GROUP_SIZE_M false top_k"
+    },
+    {
+     "def": "fused_moe_kernel_none_none",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr bf16"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_bias_ptr",
+       "b_bias_ptr",
+       "none"
+      ],
+      [
+       "a_scale_ptr",
+       "a_scale_ptr",
+       "none"
+      ],
+      [
+       "b_scale_ptr",
+       "b_scale_ptr",
+       "none"
+      ],
+      [
+       "topk_weights_ptr",
+       "topk_weights_ptr",
+       "none"
+      ],
+      [
+       "sorted_token_ids_ptr",
+       "sorted_token_ids_ptr",
+       "none"
+      ],
+      [
+       "expert_ids_ptr",
+       "expert_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_post_padded_ptr",
+       "num_tokens_post_padded_ptr",
+       "ptr i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "EM",
+       "EM",
+       "i32"
+      ],
+      [
+       "num_valid_tokens",
+       "num_valid_tokens",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "= 1"
+      ],
+      [
+       "stride_be",
+       "stride_be",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "= 1"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "= 1"
+      ],
+      [
+       "stride_asm",
+       "stride_asm",
+       "= 0"
+      ],
+      [
+       "stride_ask",
+       "stride_ask",
+       "= 0"
+      ],
+      [
+       "stride_bse",
+       "stride_bse",
+       "= 0"
+      ],
+      [
+       "stride_bsk",
+       "stride_bsk",
+       "= 0"
+      ],
+      [
+       "stride_bsn",
+       "stride_bsn",
+       "= 0"
+      ],
+      [
+       "stride_bbe",
+       "stride_bbe",
+       "= 0"
+      ],
+      [
+       "stride_bbn",
+       "stride_bbn",
+       "= 0"
+      ],
+      [
+       "group_n",
+       "group_n",
+       "= 0"
+      ],
+      [
+       "group_k",
+       "group_k",
+       "= 0"
+      ],
+      [
+       "naive_block_assignment",
+       "naive_block_assignment",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "= 1"
+      ],
+      [
+       "MUL_ROUTED_WEIGHT",
+       "MUL_ROUTED_WEIGHT",
+       "= False"
+      ],
+      [
+       "top_k",
+       "top_k",
+       "nat"
+      ],
+      [
+       "compute_type",
+       "compute_type",
+       "dtype bf16"
+      ],
+      [
+       "use_fp8_w8a8",
+       "use_fp8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a8",
+       "use_int8_w8a8",
+       "= False"
+      ],
+      [
+       "use_int8_w8a16",
+       "use_int8_w8a16",
+       "= False"
+      ],
+      [
+       "per_channel_quant",
+       "per_channel_quant",
+       "= False"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ],
+      [
+       "SWAP_AB",
+       "SWAP_AB",
+       "= False"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.FusedMoe.fused_moe_kernel (dt_ctype := .bf16) a_ptr b_ptr c_ptr none none expert_ids_ptr num_tokens_post_padded_ptr N K EM num_valid_tokens stride_am stride_be stride_bn stride_cm true BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K GROUP_SIZE_M false top_k"
+    }
+   ]
+  }
+ ]
+}

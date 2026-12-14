@@ -16,18 +16,35 @@ namespace Claims.ChunkBwdDvLocal
 
 open TVA
 
+/-- One `float32` rounding, `2^-24` (the generated `u d`, without the instance). -/
+noncomputable def uF : ℝ := 1 / 2 ^ 24
+
+theorem u_eq (d : Inst) : u d = uF := by
+  unfold u uF; norm_num
+
 /-- The claim's gate error as a function of the exact difference `dg`. -/
 noncomputable def wErrR (dg : ℝ) : ℝ :=
-  (2 : ℝ) ^ dg * ((2 : ℝ) ^ (u * |dg| + 1 / 2 ^ 149) * (1 + 1 / 2 ^ 22) - 1) + 1 / 2 ^ 126
+  (2 : ℝ) ^ dg * ((2 : ℝ) ^ (uF * |dg| + 1 / 2 ^ 149) * (1 + 1 / 2 ^ 22) - 1) + 1 / 2 ^ 126
+
+/-- With a gate, the generated `werr` is `wErrR` of the exact difference. -/
+theorem werr_of_useG {d : Inst} (V : Vv d) (hG : d.useG = true) (p j hv : Nat) :
+    werr d V.g p j hv = wErrR (dg d V.g p j hv) := by
+  simp only [werr, hG, ite_true, wErrR, u_eq]
+  norm_num [Real.rpow_eq_pow, uF]
+
+/-- Without a gate, the generated `werr` is `0`. -/
+theorem werr_of_not_useG {d : Inst} (V : Vv d) (hG : ¬ d.useG = true) (p j hv : Nat) :
+    werr d V.g p j hv = 0 := by
+  simp [werr, hG]
 
 /-- The gate error is positive: at least its absolute part `2^-126`. -/
 theorem wErrR_ge (dg : ℝ) : 1 / 2 ^ 126 ≤ wErrR dg := by
   unfold wErrR
-  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (u * |dg| + 1 / 2 ^ 149) := by
+  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (uF * |dg| + 1 / 2 ^ 149) := by
     apply Real.one_le_rpow (by norm_num)
-    unfold u; positivity
+    unfold uF; positivity
   have h2 : (0 : ℝ) < (2 : ℝ) ^ dg := Real.rpow_pos_of_pos (by norm_num) dg
-  have h3 : (1 : ℝ) ≤ (2 : ℝ) ^ (u * |dg| + 1 / 2 ^ 149) * (1 + 1 / 2 ^ 22) := by nlinarith
+  have h3 : (1 : ℝ) ≤ (2 : ℝ) ^ (uF * |dg| + 1 / 2 ^ 149) * (1 + 1 / 2 ^ 22) := by nlinarith
   nlinarith
 
 /-- **An overflowing difference is `-∞`.** If the difference of two finite `float32` values is not
@@ -212,12 +229,12 @@ theorem gate_exp2 {P : Platform} (hP : Device P) {x y : F32} (hx : x.isFinite = 
     have hdg : (q : ℝ) = (x.toRat : ℝ) - y.toRat := by rw [hq]; push_cast; ring
     rw [← hdg] at hup ⊢
     -- the bound in the reals
-    have hbdR : |((FloatV.sub x y).toRat : ℝ) - (q : ℝ)| ≤ u * |(q : ℝ)| + 1 / 2 ^ 149 := by
+    have hbdR : |((FloatV.sub x y).toRat : ℝ) - (q : ℝ)| ≤ uF * |(q : ℝ)| + 1 / 2 ^ 149 := by
       have h := (by exact_mod_cast hbd :
         |((FloatV.sub x y).toRat : ℝ) - (q : ℝ)| ≤ |(q : ℝ)| * ((Format.binary32.u : ℚ) : ℝ) +
           ((Format.binary32.eta : ℚ) : ℝ))
       rw [Format.binary32_u_real, Format.binary32_eta_real] at h
-      unfold u
+      unfold uF
       have e1 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
       have e2 : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 / 2 ^ 149 := by norm_num
       rw [e1] at h
@@ -225,15 +242,15 @@ theorem gate_exp2 {P : Platform} (hP : Device P) {x y : F32} (hx : x.isFinite = 
     set S : ℝ := ((FloatV.sub x y).toRat : ℝ) with hS
     have hSle : S ≤ 65 := by
       have h1 := (abs_le.mp hbdR).2
-      have hu : u = 1 / 2 ^ 24 := rfl
+      have hu : uF = 1 / 2 ^ 24 := rfl
       rcases le_total 0 (q : ℝ) with h0 | h0
       · rw [abs_of_nonneg h0] at h1
-        have : u * (q : ℝ) ≤ 1 / 4 := by rw [hu]; nlinarith
+        have : uF * (q : ℝ) ≤ 1 / 4 := by rw [hu]; nlinarith
         have : (1 : ℝ) / 2 ^ 149 ≤ 1 / 2 := by norm_num
         linarith
       · rw [abs_of_nonpos h0] at h1
-        have : (0 : ℝ) ≤ u * (-(q : ℝ)) := by rw [hu]; nlinarith
-        have : u * (-(q : ℝ)) ≤ -(q : ℝ) := by rw [hu]; nlinarith
+        have : (0 : ℝ) ≤ uF * (-(q : ℝ)) := by rw [hu]; nlinarith
+        have : uF * (-(q : ℝ)) ≤ -(q : ℝ) := by rw [hu]; nlinarith
         have : (1 : ℝ) / 2 ^ 149 ≤ 1 / 2 := by norm_num
         nlinarith
     obtain ⟨ref, href, hacc⟩ := hP.exp2F32
@@ -257,8 +274,8 @@ theorem gate_exp2 {P : Platform} (hP : Device P) {x y : F32} (hx : x.isFinite = 
     obtain ⟨hwfin, hwerr⟩ := hacc (FloatV.sub x y) w hw hfin (Set.mem_univ _) (by simp [MathFn.natDom])
       hroom
     refine ⟨hwfin, ?_⟩
-    have hgap := rpow_two_gap (a := (q : ℝ)) (b := S) (e := u * |(q : ℝ)| + 1 / 2 ^ 149) hbdR
-    have hSup : (2 : ℝ) ^ S ≤ (2 : ℝ) ^ (q : ℝ) * (2 : ℝ) ^ (u * |(q : ℝ)| + 1 / 2 ^ 149) := by
+    have hgap := rpow_two_gap (a := (q : ℝ)) (b := S) (e := uF * |(q : ℝ)| + 1 / 2 ^ 149) hbdR
+    have hSup : (2 : ℝ) ^ S ≤ (2 : ℝ) ^ (q : ℝ) * (2 : ℝ) ^ (uF * |(q : ℝ)| + 1 / 2 ^ 149) := by
       rw [← Real.rpow_add (by norm_num)]
       apply Real.rpow_le_rpow_of_exponent_le (by norm_num)
       have := (abs_le.mp hbdR).2
@@ -313,8 +330,8 @@ theorem wErrR_le {dg : ℝ} (h : dg ≤ 64) :
     wErrR dg ≤ (2 : ℝ) ^ dg * (1 / 2 ^ 16) + (1 + 1 / 2 ^ 16) / 2 ^ 126 := by
   unfold wErrR
   have h2 : (0 : ℝ) < (2 : ℝ) ^ dg := Real.rpow_pos_of_pos (by norm_num) dg
-  have hu : u = 1 / 2 ^ 24 := rfl
-  set e : ℝ := u * |dg| + 1 / 2 ^ 149 with he
+  have hu : uF = 1 / 2 ^ 24 := rfl
+  set e : ℝ := uF * |dg| + 1 / 2 ^ 149 with he
   have he0 : 0 ≤ e := by rw [he, hu]; positivity
   have h126 : (1 : ℝ) / 2 ^ 126 ≤ (1 + 1 / 2 ^ 16) / 2 ^ 126 := by
     rw [div_le_div_iff_of_pos_right (by positivity)]; linarith

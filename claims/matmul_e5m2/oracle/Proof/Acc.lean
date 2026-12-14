@@ -1,5 +1,6 @@
 import TVA.Proof
 import Claim
+import Proof.Rat
 
 /-!
 # The accuracy bookkeeping
@@ -25,12 +26,12 @@ theorem psum_chunk (p : Nat → ℚ) (j : Nat) :
 theorem errM_eq_errAt (p q : Nat → ℚ) (n : Nat) :
     Dot8Chunk.errM Device.rhoChunk8 Device.sigmaChunk8 Device.alphaChunk8 Device.kappaChunk8 Device.rhoLossChunk8 0
         (fun j => ∑ k : Fin 32, p (32 * j + k))
-        (fun j => ∑ k : Fin 32, |p (32 * j + k)|) (fun j => chunkMax q j) n =
+        (fun j => ∑ k : Fin 32, |p (32 * j + k)|) (fun j => cMaxQ q j) n =
       errAt p q n := by
   induction n with
   | zero => rfl
   | succ n ih =>
-    simp only [Dot8Chunk.errM, errAt_succ, ih, psum_chunk, chunkAbs]
+    simp only [Dot8Chunk.errM, errAt_succ, ih, psum_chunk, cAbsQ]
 
 /-- Once the chunks cover `K`, the claim's partial sum is the dot product. -/
 theorem partSum_dotSum {K n : Nat} (va vb : Nat → F8E5) (hn : K ≤ 32 * n) :

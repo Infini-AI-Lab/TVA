@@ -1,6 +1,7 @@
 import Claim
 import TVA.Proof
 import TVA
+import Proof.Vals
 
 /-!
 # The numerical content of the merge branch
@@ -25,7 +26,7 @@ structure LseMid (p s M u v pe se o : F32) : Prop where
   /-- `M` is finite (the two values are not both `−∞`). -/
   hMfin : M.isFinite = true
   /-- `M` is the reference maximum of the two corrected values. -/
-  hM : M.toReal = refMax p s
+  hM : M.toReal = refMaxM p s
   /-- The first exponential is finite. -/
   hpefin : pe.isFinite = true
   /-- The first exponential is at most one, up to the rounding. -/
@@ -35,9 +36,9 @@ structure LseMid (p s M u v pe se o : F32) : Prop where
   /-- The second exponential is at most one, up to the rounding. -/
   hse1 : se.toReal ≤ 1 + 2 ^ (-16 : ℤ)
   /-- The first exponential is the reference weight. -/
-  hpe : |pe.toReal - side p (refMax p s)| ≤ 2 ^ (-20 : ℤ) + 2 ^ (-21 : ℤ)
+  hpe : |pe.toReal - side p (refMaxM p s)| ≤ 2 ^ (-20 : ℤ) + 2 ^ (-21 : ℤ)
   /-- The second exponential is the reference weight. -/
-  hse : |se.toReal - side s (refMax p s)| ≤ 2 ^ (-20 : ℤ) + 2 ^ (-21 : ℤ)
+  hse : |se.toReal - side s (refMaxM p s)| ≤ 2 ^ (-20 : ℤ) + 2 ^ (-21 : ℤ)
   /-- The sum of the weights is positive. -/
   ho0 : 1 - 2 ^ (-18 : ℤ) ≤ o.toReal
   /-- The sum of the weights is at most two, up to the rounding. -/
@@ -45,6 +46,6 @@ structure LseMid (p s M u v pe se o : F32) : Prop where
   /-- The sum of the weights is finite. -/
   hofin : o.isFinite = true
   /-- The sum of the weights is the reference sum. -/
-  hpo : |o.toReal - refSum p s| ≤ 2 ^ (-18 : ℤ)
+  hpo : |o.toReal - refSumM p s| ≤ 2 ^ (-18 : ℤ)
 
 end Claims.MergeAttnStates

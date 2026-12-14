@@ -5,7 +5,7 @@ import Proof.Basic
 /-!
 # The accuracy of one trip of the `K`-loop, and of the whole loop
 
-The loop adds `2·steps K` chunks of `32` products.  `DotChunkLoss` gives each chunk of one trip
+The loop adds `2·stepsQ K` chunks of `32` products.  `DotChunkLoss` gives each chunk of one trip
 (`K = 64`, `chunks8 64 = 2`) a law on the partial values in the chunk's terms; `trip` converts it
 to the claim's `prodV`/`liftV` chunks and extends the partial-value sequence `S`.  `final` runs
 `Dot8Chunk.chain_errM` over all the chunks, and `acc_le` is the room the next trip needs.
@@ -20,7 +20,7 @@ open scoped BigOperators
 least `|S j|` and the chunk's lifted products, one step is within
 `min (ρ·Mj) (κ·A j + ρ'·Mj) + σ·|S j + c j| + α` of the exact sum `S j + c j`. -/
 def stepOK (p q : Nat → ℚ) (S : Nat → ℚ) (j : Nat) : Prop :=
-  ∀ Mj : ℚ, |S j| ≤ Mj → chunkMax q j ≤ Mj →
+  ∀ Mj : ℚ, |S j| ≤ Mj → cMaxQ q j ≤ Mj →
     |S (j + 1) - (S j + ∑ k : Fin 32, p (32 * j + k))| ≤
       min (Device.rhoChunk8 * Mj)
           (Device.kappaChunk8 * (∑ k : Fin 32, |p (32 * j + k)|) +
@@ -34,10 +34,10 @@ def Steps (p q : Nat → ℚ) (S : Nat → ℚ) (n : Nat) : Prop := ∀ j < n, s
 def segR (v : Nat → F8E5) (t : Nat) (k : Fin 64) : ℚ := (v (64 * t + k.val)).toRat
 
 /-- The index `64·t + 32·j + r` of a trip's segment lies below `K`. -/
-theorem lt_of_seg {K : Nat} (hK64 : 64 ∣ K) {t : Nat} (ht : t < steps K)
+theorem lt_of_seg {K : Nat} (hK64 : 64 ∣ K) {t : Nat} (ht : t < stepsQ K)
     {j r : Nat} (hj : j < 2) (hr : r < 32) : 64 * t + 32 * j + r < K := by
   obtain ⟨m, rfl⟩ := hK64
-  have hstep : steps (64 * m) = m := by
+  have hstep : stepsQ (64 * m) = m := by
     rw [steps_eq (dvd_mul_right 64 m)]
     omega
   rw [hstep] at ht
@@ -45,7 +45,7 @@ theorem lt_of_seg {K : Nat} (hK64 : 64 ∣ K) {t : Nat} (ht : t < steps K)
 
 /-- The claim's product at the index of chunk `2·t + j` is the segment's product. -/
 private theorem seg_val {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : Nat}
-    (ht : t < steps K) (hj : j < 2) {r : Nat} (hr : r < 32) :
+    (ht : t < stepsQ K) (hj : j < 2) {r : Nat} (hr : r < 32) :
     prodV va vb K (32 * (2 * t + j) + r) =
       segR va t ⟨32 * j + r, by omega⟩ * segR vb t ⟨32 * j + r, by omega⟩ := by
   have hlt : 32 * (2 * t + j) + r < K := by
@@ -90,7 +90,7 @@ private theorem sum_chunk8_64 {j : Nat} (hj : j < 2) (f : Fin 64 → ℚ) :
 
 /-- The library's chunk sums of a trip's segment are the claim's `prodV` chunks. -/
 theorem chunkSum8_seg {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : Nat}
-    (ht : t < steps K) (hj : j < 2) :
+    (ht : t < stepsQ K) (hj : j < 2) :
     Device.chunkSum8 (segR va t) (segR vb t) j =
       ∑ r : Fin 32, prodV va vb K (32 * (2 * t + j) + r) := by
   unfold Device.chunkSum8
@@ -100,7 +100,7 @@ theorem chunkSum8_seg {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : 
 
 /-- The library's chunk absolute sums of a trip's segment are the claim's chunks. -/
 theorem chunkAbs8_seg {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : Nat}
-    (ht : t < steps K) (hj : j < 2) :
+    (ht : t < stepsQ K) (hj : j < 2) :
     Device.chunkAbs8 (segR va t) (segR vb t) j =
       ∑ r : Fin 32, |prodV va vb K (32 * (2 * t + j) + r)| := by
   unfold Device.chunkAbs8
@@ -111,7 +111,7 @@ theorem chunkAbs8_seg {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : 
 /-- A trip's lifted products are the claim's `liftV` values: the chunk `r` of the claim's chunk
 `2·t + j` is the element `32·j + r` of the trip's segment. -/
 theorem liftV_seg {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : Nat}
-    (ht : t < steps K) (hj : j < 2) (r : Fin 32) :
+    (ht : t < stepsQ K) (hj : j < 2) (r : Fin 32) :
     liftV va vb K (32 * (2 * t + j) + r) =
       Device.liftMag .f8e5 ((va (64 * t + 32 * j + r.val)).toRat) *
         Device.liftMag .f8e5 ((vb (64 * t + 32 * j + r.val)).toRat) := by
@@ -128,7 +128,7 @@ theorem liftV_seg {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {t j : Nat}
 accumulator value `s 2`, then `S` extends to the partial values `S'` obeying the chunk laws up to
 chunk `2·(t+1)`. -/
 theorem trip {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → F8E5}
-    {t : Nat} (ht : t < steps K) {S : Nat → ℚ}
+    {t : Nat} (ht : t < stepsQ K) {S : Nat → ℚ}
     (hS : Steps (prodV va vb K) (liftV va vb K) S (2 * t))
     {s : Nat → ℚ} (hs0 : s 0 = S (2 * t))
     (hs : ∀ j' < 2, ∀ Mj : ℚ, |s j'| ≤ Mj →
@@ -204,8 +204,8 @@ theorem trip {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → F8
           simp only [segR, hidx]
         calc Device.liftMag .f8e5 (segR va t k) * Device.liftMag .f8e5 (segR vb t k)
             = liftV va vb K (32 * (2 * t + j') + r) := hkey
-          _ ≤ chunkMax (liftV va vb K) (2 * t + j') :=
-              le_chunkMax (liftV va vb K) (2 * t + j') r
+          _ ≤ cMaxQ (liftV va vb K) (2 * t + j') :=
+              le_cMaxQ (liftV va vb K) (2 * t + j') r
           _ ≤ Mj := hqMj
       have hstep := hs j' hj' Mj hsj hchunk
       rw [chunkSum8_seg hK64 ht hj', chunkAbs8_seg hK64 ht hj'] at hstep
@@ -214,7 +214,7 @@ theorem trip {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → F8
 /-- **The room for the next trip**: the partial value stays below `2^44`. -/
 theorem acc_le {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → F8E5}
     (ha : ∀ k, k < K → |(va k).toRat| ≤ 57344) (hb : ∀ k, k < K → |(vb k).toRat| ≤ 57344)
-    {t : Nat} (ht : t ≤ steps K) {S : Nat → ℚ} (h0 : S 0 = 0)
+    {t : Nat} (ht : t ≤ stepsQ K) {S : Nat → ℚ} (h0 : S 0 = 0)
     (hS : Steps (prodV va vb K) (liftV va vb K) S (2 * t)) :
     |S (2 * t)| ≤ 2 ^ 44 := by
   have _ := hK64
@@ -222,7 +222,7 @@ theorem acc_le {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → 
   have hσ : (0:ℚ) ≤ Device.sigmaChunk8 := by unfold Device.sigmaChunk8; positivity
   have hρ' : (0:ℚ) ≤ Device.rhoLossChunk8 := by unfold Device.rhoLossChunk8; positivity
   have hstep : ∀ j < 2 * t, ∀ Mj : ℚ, |S j| ≤ Mj →
-      chunkMax (liftV va vb K) j ≤ Mj →
+      cMaxQ (liftV va vb K) j ≤ Mj →
       |S (j + 1) - (S j + ∑ k : Fin 32, prodV va vb K (32 * j + k))| ≤
         min (Device.rhoChunk8 * Mj)
             (Device.kappaChunk8 * (∑ k : Fin 32, |prodV va vb K (32 * j + k)|) +
@@ -234,7 +234,7 @@ theorem acc_le {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → 
   have hchain := Dot8Chunk.chain_errM hρ hσ hρ'
     (s := S) (c := fun j => ∑ k : Fin 32, prodV va vb K (32 * j + k))
     (a := fun j => ∑ k : Fin 32, |prodV va vb K (32 * j + k)|)
-    (m := fun j => chunkMax (liftV va vb K) j) hstep (2 * t) le_rfl
+    (m := fun j => cMaxQ (liftV va vb K) j) hstep (2 * t) le_rfl
   rw [h0, psum_chunk, errM_eq_errAt] at hchain
   have hb2 := acc_bound hK ha hb (2 * t) (by omega)
   have h1 : |S (2 * t)| ≤ |S (2 * t) - partSum (prodV va vb K) (2 * t)| +
@@ -247,15 +247,15 @@ theorem acc_le {K : Nat} (hK : K ≤ 2 ^ 11) (hK64 : 64 ∣ K) {va vb : Nat → 
     exact h
   linarith
 
-/-- **The whole loop**: the final accumulator value is within `tol` of the exact dot product. -/
+/-- **The whole loop**: the final accumulator value is within `tolQ` of the exact dot product. -/
 theorem final {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {S : Nat → ℚ} (h0 : S 0 = 0)
-    (hS : Steps (prodV va vb K) (liftV va vb K) S (2 * steps K)) :
-    |S (2 * steps K) - dotSum va vb K| ≤ tol va vb K := by
+    (hS : Steps (prodV va vb K) (liftV va vb K) S (2 * stepsQ K)) :
+    |S (2 * stepsQ K) - dotSum va vb K| ≤ tolQ va vb K := by
   have hρ : (0:ℚ) ≤ Device.rhoChunk8 := by unfold Device.rhoChunk8; positivity
   have hσ : (0:ℚ) ≤ Device.sigmaChunk8 := by unfold Device.sigmaChunk8; positivity
   have hρ' : (0:ℚ) ≤ Device.rhoLossChunk8 := by unfold Device.rhoLossChunk8; positivity
-  have hstep : ∀ j < 2 * steps K, ∀ Mj : ℚ, |S j| ≤ Mj →
-      chunkMax (liftV va vb K) j ≤ Mj →
+  have hstep : ∀ j < 2 * stepsQ K, ∀ Mj : ℚ, |S j| ≤ Mj →
+      cMaxQ (liftV va vb K) j ≤ Mj →
       |S (j + 1) - (S j + ∑ k : Fin 32, prodV va vb K (32 * j + k))| ≤
         min (Device.rhoChunk8 * Mj)
             (Device.kappaChunk8 * (∑ k : Fin 32, |prodV va vb K (32 * j + k)|) +
@@ -267,16 +267,16 @@ theorem final {K : Nat} (hK64 : 64 ∣ K) {va vb : Nat → F8E5} {S : Nat → �
   have hchain := Dot8Chunk.chain_errM hρ hσ hρ'
     (s := S) (c := fun j => ∑ k : Fin 32, prodV va vb K (32 * j + k))
     (a := fun j => ∑ k : Fin 32, |prodV va vb K (32 * j + k)|)
-    (m := fun j => chunkMax (liftV va vb K) j) hstep (2 * steps K) le_rfl
+    (m := fun j => cMaxQ (liftV va vb K) j) hstep (2 * stepsQ K) le_rfl
   rw [h0, psum_chunk, errM_eq_errAt] at hchain
-  have hKle : K ≤ 32 * (2 * steps K) := by
+  have hKle : K ≤ 32 * (2 * stepsQ K) := by
     have hdiv := Nat.div_add_mod (K + 63) 64
     have hmod : (K + 63) % 64 < 64 := Nat.mod_lt _ (by norm_num)
     have h1 : K ≤ 64 * ((K + 63) / 64) := by omega
-    have h2 : 32 * (2 * steps K) = 64 * ((K + 63) / 64) := by unfold steps; ring
+    have h2 : 32 * (2 * stepsQ K) = 64 * ((K + 63) / 64) := by unfold stepsQ; ring
     omega
   rw [partSum_dotSum va vb hKle] at hchain
-  unfold tol
+  unfold tolQ
   exact hchain
 
 end Claims.MatmulE5m2

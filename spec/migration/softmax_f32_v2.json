@@ -1,0 +1,34 @@
+{
+ "claim": "softmax_f32_v2",
+ "differences": [
+  {
+   "what": "mutation kept: the generated `x_fits` is omitted (`omit x_fits`), as the old `x_len` was removed from Inst.ok; `y_fits` stays (old `y_len`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "y storage: old `y_len` (`outIdx < y.len` for every element) is the generated per-element `y_fits`; old `out_rows` (one row, or rows at least n_cols apart) is the generated `y_inj` (distinct elements are distinct storage elements)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output/input disjointness: old `y_x` (y's elements share no byte with x's) is the generated `y_x_disj` over the elements of the views",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "block shape: old `block_pow2`/`block_le`/`cols_le...` replaced by the generated `blocks` (TritonOk: power of two per dimension, at most 2^20 elements) plus the spec's `block_le`, `cols_le`; int32 argument conditions (`n_rows_int32`, `n_cols_int32`, strides) and `grid_x` are generated; the old strides < 2^31 and grid < 2^31 conditions are the same facts",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "new generated condition `translated` (1 <= BLOCK_SIZE) from the translator",
+   "effect": "covers fewer launches"
+  },
+  {
+   "what": "Post: the row's values are read through value functions over the whole tensor (reads for every x element, every y element), the tolerances are real numbers (2^-17 etc.) instead of rationals cast to reals, finiteness guards `softmax_ok`/`gap_ok` appear (implied by `row_ok`), and the frame is stated over `yElems` instead of `outSet`; the content (one factor per row, |c - sc*sigma| <= elemTol*(gap+4)*sigma + floorTol, finite outputs) is the old one",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post for a row that is not row_ok: old said every output element of the row holds a float32 value; the generated Post reads every y element (as values) and says nothing more for such rows (same)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "False claim: `refute` (a 1 x 128 launch with an x of one element) re-ported to the generated Inst.ok. Same facts as the meaning note of the true claim softmax_f32 (the generated parts are identical). GPU test of the spec: see report."
+}

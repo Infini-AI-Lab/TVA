@@ -45,18 +45,23 @@ theorem dstSet_kv {d : Inst} {init : Mem}
     simpa only [numSlots] using hmem
   · exact Nat.mod_lt _ hbs
 
+/-- Every element of `dstSet` is an element of the key cache's view, and of the value cache's. -/
+theorem dstSet_sub_elems {d : Inst} {init : Mem}
+    (hsl : ∀ t, t < d.num_tokens → slotAt d init t < (numSlots d : Int)) :
+    dstSet d init ⊆ key_cacheElems d ∧ dstSet d init ⊆ value_cacheElems d := by
+  refine ⟨fun j hj => ?_, fun j hj => ?_⟩ <;>
+  · obtain ⟨b, r, h, e, hb, hr, hh, he, rfl⟩ := dstSet_kv hsl hj
+    exact ⟨b, r, h, e, hb, hr, hh, he, rfl⟩
+
 /-- The key cache's elements and the value cache's elements of two parts of `dstSet` share no
 byte. -/
 theorem kc_elems_disjoint_vc {d : Inst} (hd : d.ok) {init : Mem}
     (hsl : ∀ t, t < d.num_tokens → slotAt d init t < (numSlots d : Int))
     {S T : Set Nat} (hS : S ⊆ dstSet d init) (hT : T ⊆ dstSet d init) :
-    Disjoint (d.key_cache.elems S) (d.value_cache.elems T) := by
-  rw [Set.disjoint_left]
-  rintro x ⟨a, ha, hx⟩ ⟨b, hb, hy⟩
-  obtain ⟨ba, ra, haa, ea, hba, hra, hha, hea, rfl⟩ := dstSet_kv hsl (hS ha)
-  obtain ⟨bb, rb, hbb, eb, hba', hrb, hhb, heb, rfl⟩ := dstSet_kv hsl (hT hb)
-  exact Set.disjoint_left.mp
-    (hd.disj_caches ba ra haa ea bb rb hbb eb hba hra hha hea hba' hrb hhb heb) hx hy
+    Disjoint (d.key_cache.elems S) (d.value_cache.elems T) :=
+  hd.key_cache_value_cache_disj.mono
+    (Buf.elems_mono d.key_cache (hS.trans (dstSet_sub_elems hsl).1))
+    (Buf.elems_mono d.value_cache (hT.trans (dstSet_sub_elems hsl).2))
 
 /-! ## The written elements of different programs -/
 
@@ -84,8 +89,8 @@ theorem W_disjoint {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
   have hq : (j : Nat) < d.num_tokens * numTiles d := by
     simpa [launch_size] using j.isLt
   have hsl : ∀ t, t < d.num_tokens → slotAt d init t < (numSlots d : Int) :=
-    hpre.2.2.2.2.2.1
-  have hinj := hpre.2.2.2.2.2.2.1
+    pre_slots hpre
+  have hinj := pre_inj hpre
   have hslp : slotAt d init (tk d (i : Nat)) < (numSlots d : Int) := slot_lt hsl hp
   have hslq : slotAt d init (tk d (j : Nat)) < (numSlots d : Int) := slot_lt hsl hq
   have hpq : (i : Nat) ≠ (j : Nat) := fun h => hij (Fin.ext h)
@@ -109,45 +114,39 @@ theorem W_disjoint {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
 
 /-! ## `R_disjoint_W` -/
 
-/-- The write footprint is inside the two caches' bytes. -/
+/-- The write footprint is inside the two caches' views. -/
 theorem W_sub_caches {d : Inst} (hd : d.ok) {init : Mem}
     (hsl : ∀ t, t < d.num_tokens → slotAt d init t < (numSlots d : Int))
     {p : Nat} (hp : p < d.num_tokens * numTiles d) :
-    W d init p ⊆ d.key_cache.bytes ∪ d.value_cache.bytes := by
+    W d init p ⊆ d.key_cache.elems (key_cacheElems d) ∪ d.value_cache.elems (value_cacheElems d) := by
+  have himg := img_subset_dstSet hd (init := init) hp
   intro x hx
   simp only [W, Set.mem_union] at hx
   rcases hx with hx | hx
-  · left
-    refine Buf.elems_sub_bytes d.key_cache (S := Buf.img (gi d init p) (en d init p)) ?_ hx
-    intro k hk
-    obtain ⟨l, hl, rfl⟩ := hk
-    exact gi_lt_kc hd hp (slot_lt hsl hp) hl
-  · right
-    refine Buf.elems_sub_bytes d.value_cache (S := Buf.img (gi d init p) (en d init p)) ?_ hx
-    intro k hk
-    obtain ⟨l, hl, rfl⟩ := hk
-    exact gi_lt_vc hd hp (slot_lt hsl hp) hl
+  · exact Or.inl (Buf.elems_mono d.key_cache (himg.trans (dstSet_sub_elems hsl).1) hx)
+  · exact Or.inr (Buf.elems_mono d.value_cache (himg.trans (dstSet_sub_elems hsl).2) hx)
 
-/-- The read footprint's parts share no byte with the two caches' bytes. -/
+/-- The read footprint shares no byte with the two caches' views. -/
 theorem R_disjoint_caches {d : Inst} (hd : d.ok) :
-    Disjoint (R d) (d.key_cache.bytes ∪ d.value_cache.bytes) := by
-  have hK : Disjoint d.key.bytes (d.key_cache.bytes ∪ d.value_cache.bytes) :=
-    Set.disjoint_union_right.mpr ⟨hd.disj_kc_key.symm, hd.disj_vc_key.symm⟩
-  have hV : Disjoint d.value.bytes (d.key_cache.bytes ∪ d.value_cache.bytes) :=
-    Set.disjoint_union_right.mpr ⟨hd.disj_kc_value.symm, hd.disj_vc_value.symm⟩
-  have hS : Disjoint d.slot_mapping.bytes (d.key_cache.bytes ∪ d.value_cache.bytes) :=
-    Set.disjoint_union_right.mpr ⟨hd.disj_kc_slot.symm, hd.disj_vc_slot.symm⟩
-  have hD : Disjoint (match d.mode with
-      | .fp8 => d.k_scale.bytes ∪ d.v_scale.bytes
-      | _ => (∅ : Set Int))
-      (d.key_cache.bytes ∪ d.value_cache.bytes) := by
-    split
-    · rename_i hm
-      obtain ⟨-, -, h1, h2, h3, h4⟩ := hd.scales hm
-      exact Set.disjoint_union_left.mpr
-        ⟨Set.disjoint_union_right.mpr ⟨h1.symm, h3.symm⟩,
-         Set.disjoint_union_right.mpr ⟨h2.symm, h4.symm⟩⟩
-    · simp
+    Disjoint (R d) (d.key_cache.elems (key_cacheElems d) ∪ d.value_cache.elems (value_cacheElems d)) := by
+  have hK : Disjoint (d.key.elems (keyElems d))
+      (d.key_cache.elems (key_cacheElems d) ∪ d.value_cache.elems (value_cacheElems d)) :=
+    Set.disjoint_union_right.mpr ⟨hd.key_cache_key_disj.symm, hd.value_cache_key_disj.symm⟩
+  have hV : Disjoint (d.value.elems (valueElems d))
+      (d.key_cache.elems (key_cacheElems d) ∪ d.value_cache.elems (value_cacheElems d)) :=
+    Set.disjoint_union_right.mpr ⟨hd.key_cache_value_disj.symm, hd.value_cache_value_disj.symm⟩
+  have hS : Disjoint (d.slot_mapping.elems (slot_mappingElems d))
+      (d.key_cache.elems (key_cacheElems d) ∪ d.value_cache.elems (value_cacheElems d)) :=
+    Set.disjoint_union_right.mpr ⟨hd.key_cache_slot_mapping_disj.symm, hd.value_cache_slot_mapping_disj.symm⟩
+  have hD : Disjoint {x | d.kd ≠ d.cd ∧ x ∈ d.k_scale.elems (k_scaleElems d) ∪ d.v_scale.elems (v_scaleElems d)}
+      (d.key_cache.elems (key_cacheElems d) ∪ d.value_cache.elems (value_cacheElems d)) := by
+    rw [Set.disjoint_left]
+    rintro x ⟨hne, hx⟩ hx'
+    rcases hx with hx | hx <;> rcases hx' with hx' | hx'
+    · exact Set.disjoint_left.mp (hd.key_cache_k_scale_disj hne) hx' hx
+    · exact Set.disjoint_left.mp (hd.value_cache_k_scale_disj hne) hx' hx
+    · exact Set.disjoint_left.mp (hd.key_cache_v_scale_disj hne) hx' hx
+    · exact Set.disjoint_left.mp (hd.value_cache_v_scale_disj hne) hx' hx
   simp only [R]
   exact Set.disjoint_union_left.mpr
     ⟨Set.disjoint_union_left.mpr ⟨Set.disjoint_union_left.mpr ⟨hK, hV⟩, hS⟩, hD⟩
@@ -158,7 +157,7 @@ theorem R_disjoint_W {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
   have hp : (i : Nat) < d.num_tokens * numTiles d := by
     simpa [launch_size] using i.isLt
   have hsl : ∀ t, t < d.num_tokens → slotAt d init t < (numSlots d : Int) :=
-    hpre.2.2.2.2.2.1
+    pre_slots hpre
   exact (R_disjoint_caches hd).mono_right (W_sub_caches hd hsl hp)
 
 end Claims.KvCacheWrite

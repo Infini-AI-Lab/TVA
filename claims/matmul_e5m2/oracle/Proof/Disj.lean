@@ -11,7 +11,7 @@ namespace Claims.MatmulE5m2
 open TVA
 
 /-- The indices of a program's block are matrix indices. -/
-theorem cBlk_subset_cIdx (d : Inst) (p : Nat) : cBlk d p ⊆ cIdx d := by
+theorem cBlk_subset_cIdx (d : Inst) (p : Nat) : cBlk d p ⊆ cElems d := by
   rintro e ⟨x, y, hx, hy, hxm, hyn, rfl⟩
   exact ⟨ocm d p x, ocn d p y, hxm, hyn, rfl⟩
 

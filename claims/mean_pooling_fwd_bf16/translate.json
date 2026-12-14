@@ -1,0 +1,241 @@
+{
+ "claim": "mean_pooling_fwd_bf16",
+ "source": "source/pooling.py",
+ "namespace": "Claims.MeanPoolingFwd",
+ "kernels": [
+  {
+   "py": "mean_pooling_fwd_kernel",
+   "hand": "mean_pooling_fwd_kernel",
+   "binders": "{dt_idxD : DType} (x : Ptr .bf16) (o : Ptr .bf16) (cu_seqlens : Ptr dt_idxD) (chunk_indices : Ptr dt_idxD) (T : I32) (H : Nat) (D : Nat) (BT : Nat) (BD : Nat) (IS_VARLEN : Bool)",
+   "specs": [
+    {
+     "def": "mean_pooling_fwd_kernel_i32_varlen",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.MeanPoolingFwd.mean_pooling_fwd_kernel (dt_idxD := .i32) x o cu_seqlens chunk_indices T H D BT BD true"
+    },
+    {
+     "def": "mean_pooling_fwd_kernel_i32_no_varlen",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.MeanPoolingFwd.mean_pooling_fwd_kernel (dt_idxD := .i32) x o cu_seqlens chunk_indices T H D BT BD false"
+    },
+    {
+     "def": "mean_pooling_fwd_kernel_i64_varlen",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.MeanPoolingFwd.mean_pooling_fwd_kernel (dt_idxD := .i64) x o cu_seqlens chunk_indices T H D BT BD true"
+    },
+    {
+     "def": "mean_pooling_fwd_kernel_i64_no_varlen",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "o",
+       "o",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.MeanPoolingFwd.mean_pooling_fwd_kernel (dt_idxD := .i64) x o cu_seqlens chunk_indices T H D BT BD false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ }
+}

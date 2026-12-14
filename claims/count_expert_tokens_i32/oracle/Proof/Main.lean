@@ -73,12 +73,12 @@ theorem safe_loop_k {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E :
     {e : Nat} {curr : I32} (hc : curr.toInt = (e : Int)) {hi : I32}
     (hhi : hi.toInt = (numTrips d : Int))
     (acc : Tensor [d.B] I32) (ptrs : Tensor [d.B] (Ptr d.dtype))
-    (hacc0 : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d e 0 l.val : Int))
+    (hacc0 : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d init e 0 l.val : Int))
     (hptr0 : ∀ l : Fin d.B, ptrs.get1 l = d.ids.ptr (tripG d 0 (l, ()) : Int))
     {Q : Unit → Mem → Prop}
     {k : Tensor [d.B] I32 × Tensor [d.B] (Ptr d.dtype) → Prog Unit}
     (hk : ∀ st m, m = init →
-      (∀ l : Fin d.B, (st.1.get1 l).toInt = (cnt d e (numTrips d) l.val : Int)) →
+      (∀ l : Fin d.B, (st.1.get1 l).toInt = (cnt d init e (numTrips d) l.val : Int)) →
       Safe E (Rin d) (Wout d e) Q m (k st)) :
     Safe E (Rin d) (Wout d e) Q init
       (tl.forRange (0 : I32) hi (1 : I32) (acc, ptrs)
@@ -92,7 +92,7 @@ theorem safe_loop_k {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E :
       (body := loopBody d.dtype d.hasMap d.B (d.emap.ptr 0) (IntV.ofNat d.numel) curr)
       (k := k) (hrange := rangeOk_hi hd hhi)
       (I := fun t st m => m = init ∧
-        (∀ l : Fin d.B, (st.1.get1 l).toInt = (cnt d e t l.val : Int)) ∧
+        (∀ l : Fin d.B, (st.1.get1 l).toInt = (cnt d init e t l.val : Int)) ∧
         (∀ l : Fin d.B, st.2.get1 l = d.ids.ptr (tripG d t (l, ()) : Int)))
       (Wt := fun _ => ∅) (Wk := Wout d e)
       (hWt := by simp) (hWk := by rw [iterW_empty]; exact Set.empty_disjoint (Wout d e))
@@ -121,7 +121,7 @@ theorem safe_loop_k {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E :
 theorem safe_final {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     {e : Nat} (he : e < d.numLocal) {curr : I32} (hc : curr.toInt = (e : Int))
     (acc : Tensor [d.B] I32)
-    (hacc : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d e (numTrips d) l.val : Int)) :
+    (hacc : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d init e (numTrips d) l.val : Int)) :
     Safe E (Rin d) (Wout d e) (fun _ m => Qout d init e m) init
       (if curr.lt (IntV.ofNat d.numLocal) then
         tl.store1 (d.out.ptr 0 + curr) (Tensor.foldAll (· + ·) (0 : I32) acc)
@@ -129,14 +129,14 @@ theorem safe_final {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
   have hguard : curr.lt (IntV.ofNat d.numLocal) = true := by
     rw [IntV.lt_eq, decide_eq_true_iff, hc]
     have h : (IntV.ofNat d.numLocal : I32).toInt = (d.numLocal : Int) :=
-      IntV.I32.toInt_ofNat hd.numLocal_lt
+      IntV.I32.toInt_ofNat hd.numLocal_int32
     rw [h]
     exact_mod_cast he
   have hp : (d.out.ptr 0 + curr) = d.out.ptr (e : Int) := out_ptr_eq curr hc
   rw [ite_eq_left hguard, hp]
   refine safe_last ?_
   have hok : init.Writable .i32 (d.out.ptr (e : Int)).addr :=
-    Buf.writable d.out hpre.2.1 (lt_of_lt_of_le he hd.out_len)
+    Buf.writable d.out hpre.2.2.1 (lt_of_lt_of_le he (out_len hd))
   have hW : Mem.span .i32 (d.out.ptr (e : Int)).addr ⊆ Wout d e :=
     Buf.span_sub_elems d.out (by simp)
   refine safe_store1 (W := Wout d e) hok hW ?_
@@ -177,11 +177,11 @@ disjoint, and the output shares no byte with the ids or the map. -/
 
 /-- A program's write footprint lies in the output's local elements. -/
 theorem Wout_sub_elems {d : Inst} {i : Nat} (hi : i < d.numLocal) :
-    Wout d i ⊆ d.out.elems {k | k < d.numLocal} := by
-  rintro x ⟨k, hk, hx⟩
-  rw [Set.mem_singleton_iff] at hk
-  refine ⟨i, hi, ?_⟩
-  rwa [hk] at hx
+    Wout d i ⊆ d.out.elems (outElems d) :=
+  d.out.elems_mono (fun k hk => by
+    rw [Set.mem_singleton_iff] at hk
+    subst hk
+    exact ⟨k, hi, rfl⟩)
 
 /-- Distinct programs write distinct elements. -/
 theorem disjoint_Wout_Wout {d : Inst} {i j : Nat} (hij : i ≠ j) :
@@ -197,25 +197,15 @@ theorem disjoint_Wout_Wout {d : Inst} {i j : Nat} (hij : i ≠ j) :
 /-- No program writes what any program reads. -/
 theorem disjoint_Wout_Rin {d : Inst} (hd : d.ok) {i : Nat} (hi : i < d.numLocal) :
     Disjoint (Wout d i) (Rin d) := by
-  have hiB : i < d.out.len := lt_of_lt_of_le hi hd.out_len
   rw [Set.disjoint_left]
   intro x hxW hxR
-  have hxB : x ∈ d.out.bytes :=
-    Buf.elems_sub_bytes d.out
-      (by
-        intro k hk
-        rw [Set.mem_singleton_iff] at hk
-        subst hk
-        exact hiB) hxW
+  have hxo := Wout_sub_elems hi hxW
   simp only [Rin] at hxR
   rcases hxR with hxids | hxmap
-  · exact Set.disjoint_left.mp hd.out_ids hxB
-      (Buf.elems_sub_bytes d.ids (by intro k hk; exact lt_of_lt_of_le hk hd.ids_len) hxids)
+  · exact Set.disjoint_left.mp hd.out_ids_disj hxo hxids
   · by_cases hm : d.hasMap = true
     · rw [ite_eq_left hm] at hxmap
-      exact Set.disjoint_left.mp (hd.out_emap hm) hxB
-        (Buf.elems_sub_bytes d.emap
-          (by intro k hk; exact lt_of_lt_of_le hk (hd.emap_len hm)) hxmap)
+      exact Set.disjoint_left.mp (hd.out_emap_disj hm) hxo hxmap
     · rw [ite_eq_right hm] at hxmap
       exact hxmap
 
@@ -244,7 +234,7 @@ theorem main : claim.Holds := by
     (fun i m => Qout d init i.val m) (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
   · have hi : (i : Nat) < d.numLocal := idx_lt_numLocal i
     have hc : (IntV.ofNat (i : Nat) : I32).toInt = ((i : Nat) : Int) :=
-      IntV.I32.toInt_ofNat (lt_of_lt_of_le hi (le_of_lt hd.numLocal_lt))
+      IntV.I32.toInt_ofNat (lt_of_lt_of_le hi (le_of_lt hd.numLocal_int32))
     show Safe _ _ _ _ _ ((model d).body ((launch d).ctx i))
     rw [model_body hd]
     rw [pid_eq d i hi]
@@ -255,13 +245,32 @@ theorem main : claim.Holds := by
   · intro i
     exact (disjoint_Wout_Rin hd (idx_lt_numLocal i)).symm
   · intro fin hloc hfr
-    refine ⟨?_, ?_⟩
+    let outV : Nat → I32 := fun i => (fin.read .i32 (d.out.ptr (outIdx d i)).addr).getD 0
+    refine ⟨ivI d init, mvI d init, outV, fun i hi => pre_ids_read hd hpre hi,
+      fun hm i hi => pre_map_read hd hpre hm hi, ?_, ?_, ?_⟩
     · intro e he
       obtain ⟨m, ⟨c, hc, hread, -⟩, hframe⟩ := hloc ⟨e, (launch_size d).symm ▸ he⟩
-      refine ⟨c, ?_, hc⟩
-      rw [Mem.read_congr (m₂ := m)
-        (fun x hx => hframe x (Or.inr (Buf.span_sub_elems d.out (S := {e}) (j := e) (by simp) hx)))]
-      exact hread
+      have h1 : fin.read .i32 (d.out.ptr (e : Int)).addr = some c := by
+        rw [Mem.read_congr (m₂ := m)
+          (fun x hx => hframe x (Or.inr (Buf.span_sub_elems d.out (S := {e}) (j := e) (by simp) hx)))]
+        exact hread
+      have h2 : fin.read .i32 (d.out.ptr ((outIdx d e : Nat) : Int)).addr = some c := h1
+      simp only [outV, h2, Option.getD_some]
+    · refine ⟨fun e he => ?_⟩
+      obtain ⟨m, ⟨c, hc, hread, -⟩, hframe⟩ := hloc ⟨e, (launch_size d).symm ▸ he⟩
+      have h1 : fin.read .i32 (d.out.ptr (e : Int)).addr = some c := by
+        rw [Mem.read_congr (m₂ := m)
+          (fun x hx => hframe x (Or.inr (Buf.span_sub_elems d.out (S := {e}) (j := e) (by simp) hx)))]
+        exact hread
+      have h2 : fin.read .i32 (d.out.ptr ((outIdx d e : Nat) : Int)).addr = some c := h1
+      have h3 : outV e = c := by simp only [outV, h2, Option.getD_some]
+      have hcard : ((countOf d init e : Nat) : ℤ) = ∑ j ∈ Finset.range d.numel,
+          (if routed d (ivI d init) (mvI d init) j = (e : ℤ) then (1 : ℤ) else (0 : ℤ)) := by
+        classical
+        rw [Finset.sum_boole]
+        unfold countOf routedI
+        congr
+      rw [h3, hc, hcard]
     · intro z hz
       refine hfr z ?_
       intro i hzi

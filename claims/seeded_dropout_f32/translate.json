@@ -1,0 +1,86 @@
+{
+ "claim": "seeded_dropout_f32",
+ "source": "source/04-low-memory-dropout.py",
+ "namespace": "Claims.SeededDropout",
+ "kernels": [
+  {
+   "py": "_seeded_dropout",
+   "hand": "_seeded_dropout",
+   "binders": "(x_ptr : Ptr .f32) (output_ptr : Ptr .f32) (n_elements : I32) (p : F32) (seed : Sum I32 I64) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "_seeded_dropout_i32",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "n_elements",
+       "n_elements",
+       "i32"
+      ],
+      [
+       "p",
+       "p",
+       "f32"
+      ],
+      [
+       "seed",
+       "seed",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SeededDropout._seeded_dropout x_ptr output_ptr n_elements p (.inl seed) BLOCK_SIZE"
+    },
+    {
+     "def": "_seeded_dropout_i64",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "n_elements",
+       "n_elements",
+       "i32"
+      ],
+      [
+       "p",
+       "p",
+       "f32"
+      ],
+      [
+       "seed",
+       "seed",
+       "i64"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SeededDropout._seeded_dropout x_ptr output_ptr n_elements p (.inr seed) BLOCK_SIZE"
+    }
+   ]
+  }
+ ]
+}

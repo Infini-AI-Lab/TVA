@@ -7,6 +7,7 @@ import Proof.Copy
 import Proof.NumMid
 import Proof.NumOut
 import Proof.NumRow
+import Proof.Link
 
 /-!
 # The merge branch
@@ -114,7 +115,7 @@ theorem merge_poIdx_lt (d : Inst) (hd : d.ok) (i : Fin (launch d).size)
     poIdx d (pidT d i) (pidH d i) j < d.prefix_output.len := by
   have hpos : 0 < d.head_size := by omega
   have hlen := hd.prefix_output_len (by omega : 0 < d.ptwc) (H_pos i) hpos
-  have e1 : pidT d i * d.pots ≤ (d.ptwc - 1) * d.pots :=
+  have e1 : pidT d i * (d.H * d.phs) ≤ (d.ptwc - 1) * (d.H * d.phs) :=
     Nat.mul_le_mul_right _ (by omega)
   have e2 : pidH d i * d.phs ≤ (d.H - 1) * d.phs :=
     Nat.mul_le_mul_right _ (by have := pidH_lt d i; omega)
@@ -191,7 +192,7 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
     {p_lse s_lse M u v pe se o : F32}
     (hM : FloatV.MaxRel true (corr p_lse) (corr s_lse) M)
     (hpnan : p_lse.isNaN = false) (hsnan : s_lse.isNaN = false)
-    (hm : ¬ bothEmpty p_lse s_lse → LseMid (corr p_lse) (corr s_lse) M u v pe se o)
+    (hm : ¬ bothEmptyM p_lse s_lse → LseMid (corr p_lse) (corr s_lse) M u v pe se o)
     (hdt : Device.DivTotal E.P .binary32) (hdiv : Device.DivFull E.P)
     (hfus : E.fusion = true)
     {R W : Set Int}
@@ -199,10 +200,11 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
       d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)) ⊆ R)
     (hW : d.output.elems (row d (oIdx d (pidT d i) (pidH d i) 0)) ⊆ W)
     (hvp : d.prefix_output.Valid m) (hvs : d.suffix_output.Valid m) (hvo : d.output.Valid m)
-    (hagree : ∀ x ∈ d.prefix_output.bytes ∪ d.suffix_output.bytes, m x = init x)
+    (hagree : ∀ x ∈ d.prefix_output.elems (row d (poIdx d (pidT d i) (pidH d i) 0)) ∪
+      d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)), m x = init x)
     (hreadP : rdF init d.prefix_lse (plIdx d (pidT d i) (pidH d i)) = some p_lse)
     (hreadS : rdF init d.suffix_lse (slIdx d (pidT d i) (pidH d i)) = some s_lse)
-    (hval : ¬ bothEmpty p_lse s_lse → ∀ j, j < d.head_size → ∃ pv sv : BF16,
+    (hval : ¬ bothEmptyM p_lse s_lse → ∀ j, j < d.head_size → ∃ pv sv : BF16,
       rdB init d.prefix_output (poIdx d (pidT d i) (pidH d i) j) = some pv ∧
       rdB init d.suffix_output (soIdx d (pidT d i) (pidH d i) j) = some sv ∧
       pv.isFinite = true ∧ sv.isFinite = true)
@@ -210,11 +212,11 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
       (∀ m'' : Mem, (∀ x, x ∉ d.output.elems (row d (oIdx d (pidT d i) (pidH d i) 0)) →
         m'' x = m x) →
         rdF m'' d.output_lse (olIdx d (pidT d i) (pidH d i)) = some cl) ∧
-      (bothEmpty p_lse s_lse → cl = negInfC) ∧
-      (¬ bothEmpty p_lse s_lse → cl.isFinite = true ∧
-        |cl.toReal - refLse (corr p_lse) (corr s_lse)| ≤
-          (lseTol : ℝ) * (1 + |refLse (corr p_lse) (corr s_lse)|))) :
-    Safe E R W (fun _ m' => MergeOk d init m' (pidT d i) (pidH d i)) m
+      (bothEmptyM p_lse s_lse → cl = negInfC) ∧
+      (¬ bothEmptyM p_lse s_lse → cl.isFinite = true ∧
+        |cl.toReal - refLseM (corr p_lse) (corr s_lse)| ≤
+          (lseTolQ : ℝ) * (1 + |refLseM (corr p_lse) (corr s_lse)|))) :
+    Safe E R W (fun _ m' => MergeRes d init m' (pidT d i) (pidH d i)) m
       (merge_rowProg d ((launch d).ctx i) pe se o M) := by
   have hin1 : ∀ j : Idx [d.padded], rowEn d j = true →
       rowG d (poIdx d (pidT d i) (pidH d i) 0) j < d.prefix_output.len := by
@@ -273,7 +275,7 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
       ⊆ W := by
     rw [img_rowG d hd]
     exact hW
-  show Safe E R W (fun _ m' => MergeOk d init m' (pidT d i) (pidH d i)) m
+  show Safe E R W (fun _ m' => MergeRes d init m' (pidT d i) (pidH d i)) m
     (tl.store (d.output.ptr 0 + tl.program_id ((launch d).ctx i) 0
         * tl.num_programs ((launch d).ctx i) 1 * IntV.ofNat d.ohs
       + tl.program_id ((launch d).ctx i) 1 * IntV.ofNat d.ohs
@@ -323,8 +325,9 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
       rw [hgp] at hldp
       have hspanP : Mem.span .bf16
           (d.prefix_output.ptr (poIdx d (pidT d i) (pidH d i) j : Int)).addr ⊆
-          d.prefix_output.bytes ∪ d.suffix_output.bytes :=
-        fun x hx => Or.inl (d.prefix_output.span_sub (merge_poIdx_lt d hd i hpt hj) hx)
+          d.prefix_output.elems (row d (poIdx d (pidT d i) (pidH d i) 0)) ∪
+            d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)) :=
+        fun x hx => Or.inl (d.prefix_output.span_sub_elems (poIdx_mem_row d _ _ j hj) hx)
       have hagP : m.read .bf16
             (d.prefix_output.ptr (poIdx d (pidT d i) (pidH d i) j : Int)).addr
           = init.read .bf16
@@ -342,8 +345,9 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
       rw [hgs] at hlds
       have hspanS : Mem.span .bf16
           (d.suffix_output.ptr (soIdx d (pidT d i) (pidH d i) j : Int)).addr ⊆
-          d.prefix_output.bytes ∪ d.suffix_output.bytes :=
-        fun x hx => Or.inr (d.suffix_output.span_sub (copy_soIdx_lt d hd i hj) hx)
+          d.prefix_output.elems (row d (poIdx d (pidT d i) (pidH d i) 0)) ∪
+            d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)) :=
+        fun x hx => Or.inr (d.suffix_output.span_sub_elems (soIdx_mem_row d _ _ j hj) hx)
       have hagS : m.read .bf16
             (d.suffix_output.ptr (soIdx d (pidT d i) (pidH d i) j : Int)).addr
           = init.read .bf16
@@ -393,7 +397,7 @@ theorem safe_merge {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
     (hpre : Pre d init) (i : Fin (launch d).size)
     (hpt : pidT d i < d.ptwc) :
     Safe ((launch d).env P) (Rf d (pidT d i) (pidH d i)) (Wf d (pidT d i) (pidH d i))
-      (fun _ m => MergeOk d init m (pidT d i) (pidH d i)) init
+      (fun _ m => MergeRes d init m (pidT d i) (pidH d i)) init
       (mergeProg d ((launch d).ctx i) (olOf d)) := by
   obtain ⟨hvout, hvoutlse, hvpo, hvpl, hvso, hvsl, hvals⟩ := hpre
   simp only [mergeProg]
@@ -405,18 +409,22 @@ theorem safe_merge {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
   refine safe_load1_buf d.suffix_lse (copy_slIdx_lt d hd i) hvsl
     (Rf_suffix_lse d (pidT d i) (pidH d i)) ?_
   intro s_lse hreadS
-  obtain ⟨p0, s0, hp0, hs0, hnanP, hnanS, hfin⟩ :=
-    hvals (pidT d i) (pidH d i) hpt (pidH_lt d i)
-  have hp_eq : p_lse = p0 :=
+  obtain ⟨pl, sl, po, so, hpl, hsl, hpo, hso, hass⟩ := hvals
+  obtain ⟨⟨hnanP, hnanS⟩, hfin⟩ := hass.lse_ok (pidT d i) hpt (pidH d i) (pidH_lt d i)
+  have hp0 : rdF init d.prefix_lse (plIdx d (pidT d i) (pidH d i)) = some (pl (pidH d i) (pidT d i)) :=
+    hpl _ _ (pidH_lt d i) hpt
+  have hs0 : rdF init d.suffix_lse (slIdx d (pidT d i) (pidH d i)) = some (sl (pidH d i) (pidT d i)) :=
+    hsl _ _ (pidH_lt d i) (pidT_lt d i)
+  have hp_eq : p_lse = pl (pidH d i) (pidT d i) :=
     Option.some.inj (hreadP.symm.trans hp0)
-  have hs_eq : s_lse = s0 :=
+  have hs_eq : s_lse = sl (pidH d i) (pidT d i) :=
     Option.some.inj (hreadS.symm.trans hs0)
   have hnanP' : p_lse.isNaN = false := by
     rw [hp_eq]
-    exact hnanP
+    simpa using hnanP
   have hnanS' : s_lse.isNaN = false := by
     rw [hs_eq]
-    exact hnanS
+    simpa using hnanS
   have hcorrP : (if ((bc p_lse).feq (bc posInfC)).item then negInfC else p_lse)
       = corr p_lse := by
     rw [merge_feq_item p_lse posInfC, ← ite_corr hnanP']
@@ -438,14 +446,18 @@ theorem safe_merge {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
   intro sse hse
   refine safe_add ?_
   intro ose ho
-  have hval1 : ¬ bothEmpty p_lse s_lse → ∀ j, j < d.head_size → ∃ pv sv : BF16,
+  have hval1 : ¬ bothEmptyM p_lse s_lse → ∀ j, j < d.head_size → ∃ pv sv : BF16,
       rdB init d.prefix_output (poIdx d (pidT d i) (pidH d i) j) = some pv ∧
       rdB init d.suffix_output (soIdx d (pidT d i) (pidH d i) j) = some sv ∧
       pv.isFinite = true ∧ sv.isFinite = true := by
-    intro hne
-    exact hfin (by rwa [hp_eq, hs_eq] at hne)
+    intro hne j hj
+    have hne' : ¬ bothEmpty d pl sl (pidT d i) (pidH d i) := by
+      rw [bothEmpty_iff]; rwa [hp_eq, hs_eq] at hne
+    obtain ⟨hf1, hf2⟩ := hfin hne' j hj
+    exact ⟨po (pidT d i) (pidH d i) j, so (pidT d i) (pidH d i) j,
+      hpo _ _ _ hpt (pidH_lt d i) hj, hso _ _ _ (pidT_lt d i) (pidH_lt d i) hj, hf1, hf2⟩
   have hM' : FloatV.MaxRel true (corr p_lse) (corr s_lse) (Tensor.item ml) := hmax ()
-  have hLM : ¬ bothEmpty p_lse s_lse →
+  have hLM : ¬ bothEmptyM p_lse s_lse →
       LseMid (corr p_lse) (corr s_lse) (Tensor.item ml) (Tensor.item ub) (Tensor.item vb)
         (Tensor.item pse) (Tensor.item sse) (Tensor.item ose) := by
     intro hne
@@ -476,60 +488,32 @@ theorem safe_merge {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
           (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr → m1 x = init x := by
         intro x hx
         exact hfr x hx
-      have hvp' : d.prefix_output.Valid m1 := by
-        refine Buf.valid_of_agree hvpo ?_
-        intro x hx
-        have hx' : x ∉ Mem.span .f32
-            (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr := by
-          intro hspan
-          exact Set.disjoint_left.mp (hd.output_lse_in_disj hOL)
-            (d.output_lse.span_sub holL hspan) (Or.inl (Or.inl (Or.inl hx)))
-        rw [hframe x hx']
-        exact hvpo.2.2.2 x hx
-      have hvs' : d.suffix_output.Valid m1 := by
-        refine Buf.valid_of_agree hvso ?_
-        intro x hx
-        have hx' : x ∉ Mem.span .f32
-            (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr := by
-          intro hspan
-          exact Set.disjoint_left.mp (hd.output_lse_in_disj hOL)
-            (d.output_lse.span_sub holL hspan) (Or.inl (Or.inl (Or.inr hx)))
-        rw [hframe x hx']
-        exact hvso.2.2.2 x hx
-      have hvo' : d.output.Valid m1 := by
-        refine Buf.valid_of_agree hvout ?_
-        intro x hx
-        have hx' : x ∉ Mem.span .f32
-            (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr := by
-          intro hspan
-          exact Set.disjoint_left.mp (hd.output_lse_disj hOL) hx
-            (d.output_lse.span_sub holL hspan)
-        rw [hframe x hx']
-        exact hvout.2.2.2 x hx
-      have hagree1 : ∀ x ∈ d.prefix_output.bytes ∪ d.suffix_output.bytes, m1 x = init x := by
+      have hT := pidT_lt d i
+      have hH := pidH_lt d i
+      have hvp' : d.prefix_output.Valid m1 := valid_after_store1 hvpo hres hframe
+      have hvs' : d.suffix_output.Valid m1 := valid_after_store1 hvso hres hframe
+      have hvo' : d.output.Valid m1 := valid_after_store1 hvout hres hframe
+      have hagree1 : ∀ x ∈ d.prefix_output.elems (row d (poIdx d (pidT d i) (pidH d i) 0)) ∪
+          d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)), m1 x = init x := by
         intro x hx
         refine hframe x (fun hmem => ?_)
         rcases hx with hx | hx
-        · exact Set.disjoint_left.mp (hd.output_lse_in_disj hOL)
-            (d.output_lse.span_sub holL hmem) (Or.inl (Or.inl (Or.inl hx)))
-        · exact Set.disjoint_left.mp (hd.output_lse_in_disj hOL)
-            (d.output_lse.span_sub holL hmem) (Or.inl (Or.inl (Or.inr hx)))
+        · exact Set.disjoint_left.mp (disj_ol_p hd hOL hT hH hpt hH) hmem hx
+        · exact Set.disjoint_left.mp (disj_ol_s hd hOL hT hH hT hH) hmem hx
       have hWs : d.output.elems (row d (oIdx d (pidT d i) (pidH d i) 0)) ⊆
           Wf d (pidT d i) (pidH d i) \ Mem.span .f32 (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i))).addr := by
         intro x hx
         refine ⟨Wf_output_row d (pidT d i) (pidH d i) hx, ?_⟩
         intro hspan
-        exact Set.disjoint_left.mp (hd.output_lse_disj hOL)
-          (d.output.elems_sub_bytes (fun j hj => copy_oIdx_row_lt hd i hj) hx)
-          (d.output_lse.span_sub holL hspan)
+        exact Set.disjoint_left.mp (disj_ol_o hd hOL hT hH hT hH) hspan hx
       have hlse1 : d.outLse → ∃ cl : F32,
           (∀ m'' : Mem, (∀ x, x ∉ d.output.elems (row d (oIdx d (pidT d i) (pidH d i) 0)) →
             m'' x = m1 x) →
             rdF m'' d.output_lse (olIdx d (pidT d i) (pidH d i)) = some cl) ∧
-          (bothEmpty p_lse s_lse → cl = negInfC) ∧
-          (¬ bothEmpty p_lse s_lse → cl.isFinite = true ∧
-            |cl.toReal - refLse (corr p_lse) (corr s_lse)| ≤
-              (lseTol : ℝ) * (1 + |refLse (corr p_lse) (corr s_lse)|)) := by
+          (bothEmptyM p_lse s_lse → cl = negInfC) ∧
+          (¬ bothEmptyM p_lse s_lse → cl.isFinite = true ∧
+            |cl.toReal - refLseM (corr p_lse) (corr s_lse)| ≤
+              (lseTolQ : ℝ) * (1 + |refLseM (corr p_lse) (corr s_lse)|)) := by
         intro _
         refine ⟨(if FloatV.eq (Tensor.item ml) negInfC then negInfC else Tensor.item cl0t),
           ?_, ?_, ?_⟩
@@ -539,9 +523,7 @@ theorem safe_merge {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
               = m1.read .f32
                 (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr :=
             Mem.read_congr (fun x hx => hfr x (fun hmem =>
-              Set.disjoint_left.mp (hd.output_lse_disj hOL)
-                (d.output.elems_sub_bytes (fun j hj => copy_oIdx_row_lt hd i hj) hmem)
-                (d.output_lse.span_sub holL hx)))
+              Set.disjoint_left.mp (disj_ol_o hd hOL hT hH hT hH) hx hmem))
           show m''.read .f32 (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr
             = some (if FloatV.eq (Tensor.item ml) negInfC then negInfC
                 else Tensor.item cl0t)

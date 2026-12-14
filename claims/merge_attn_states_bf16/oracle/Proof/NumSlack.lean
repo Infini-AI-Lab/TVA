@@ -1,11 +1,12 @@
 import Claim
 import TVA.Proof
 import TVA
+import Proof.Vals
 
 /-!
 # A rounding above `maxVal`, by a hair
 
-The merged lse is `log (refSum) + refMax`, computed as `l + M`. Both addends are finite and
+The merged lse is `log (refSumM) + refMaxM`, computed as `l + M`. Both addends are finite and
 `|l| ≤ 1`, so the exact sum is at most `maxVal + 1` in magnitude, yet it can exceed `maxVal`
 (only when `M` is exactly `±maxVal`). Rounding to nearest still gives a finite value there: the
 sum stays in the top binade, below `(2^(m+1) − 1/2)` units, and rounds to at most `maxMag`.

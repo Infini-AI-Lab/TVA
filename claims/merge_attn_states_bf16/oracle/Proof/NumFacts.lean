@@ -6,7 +6,7 @@ import TVA
 /-!
 # Facts about the constants, `corr`, and the reference values
 
-The kernel's constants are `float32` bit patterns; the claim's `refMax`/`side`/`refSum` are real
+The kernel's constants are `float32` bit patterns; the claim's `refMaxM`/`side`/`refSumM` are real
 functions with a special case at `−∞`. This file relates them to the library's `FloatV` facts.
 -/
 
@@ -333,23 +333,23 @@ theorem side_of_ne {x : F32} (h : x ≠ negInfC) (m : ℝ) : side x m = Real.exp
   simp [side, h]
 
 /-- The reference maximum with an empty first side is the second. -/
-theorem refMax_negInf_left (s : F32) : refMax negInfC s = s.toReal := by
-  simp [refMax]
+theorem refMax_negInf_left (s : F32) : refMaxM negInfC s = s.toReal := by
+  simp [refMaxM]
 
 /-- The reference maximum with an empty second side is the first. -/
-theorem refMax_negInf_right {p : F32} (h : p ≠ negInfC) : refMax p negInfC = p.toReal := by
-  simp [refMax, h]
+theorem refMax_negInf_right {p : F32} (h : p ≠ negInfC) : refMaxM p negInfC = p.toReal := by
+  simp [refMaxM, h]
 
 /-- With no side empty, the reference maximum is the real maximum. -/
 theorem refMax_eq_max {p s : F32} (hp : p ≠ negInfC) (hs : s ≠ negInfC) :
-    refMax p s = max p.toReal s.toReal := by
-  simp [refMax, hp, hs]
+    refMaxM p s = max p.toReal s.toReal := by
+  simp [refMaxM, hp, hs]
 
 /-- **The maximum of the two corrected values, as a real.** -/
 theorem maxRel_toReal_refMax {x y M : F32} (hM : FloatV.MaxRel true x y M) (hx : x.isNaN = false)
     (hy : y.isNaN = false) (_hxf : x.isFinite = true ∨ x = negInfC)
     (_hyf : y.isFinite = true ∨ y = negInfC) (_hne : ¬ (x = negInfC ∧ y = negInfC)) :
-    M.toReal = refMax x y := by
+    M.toReal = refMaxM x y := by
   rcases hM with hM | ⟨hzx, hzy, hMxy⟩
   · simp only [ite_true] at hM
     have hmem : FloatV.max x y = x ∨ FloatV.max x y = y := FloatV.max_mem hx hy

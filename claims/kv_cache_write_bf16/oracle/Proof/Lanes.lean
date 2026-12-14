@@ -64,14 +64,14 @@ theorem get_arange' (start : Int) (n : Nat) (l : Idx [n]) :
 
 /-- The tile positions of program `p` (`tile_i * TILE_SIZE + tile_offs`). -/
 abbrev tpos (d : Inst) (p : Nat) : Tensor [d.TILE_SIZE] I32 :=
-  IntV.ofNat (ti d p) * (IntV.ofNat d.TILE_SIZE : I32) + tl.arange 0 d.TILE_SIZE
+  (bc (IntV.ofNat (ti d p) * (IntV.ofNat d.TILE_SIZE : I32)) : Tensor [d.TILE_SIZE] I32) + tl.arange 0 d.TILE_SIZE
 
 /-- The position tensor at a lane is tile index times tile size plus the lane number, in 32-bit arithmetic. -/
 theorem tpos_get (d : Inst) (p : Nat) (l : Idx [d.TILE_SIZE]) :
     (tpos d p).get l =
       IntV.ofNat (ti d p) * (IntV.ofNat d.TILE_SIZE : I32) + IntV.ofInt (l.1.val : Int) := by
   simp only [tpos, tl.arange]
-  rw [Tensor.get_sadd]
+  rw [Tensor.get_add, Tensor.get_full]
   rw [get_arange']
   simp
 
@@ -117,12 +117,12 @@ theorem tpos_toInt {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_tokens * num
 
 /-- The mask `tile_pos < num_heads * head_size`. -/
 abbrev maskT (d : Inst) (p : Nat) : Tensor [d.TILE_SIZE] Bool :=
-  (tpos d p).ltS (IntV.ofNat (numVals d) : I32)
+  Tensor.lt (tpos d p) (bc (IntV.ofNat (numVals d) : I32) : Tensor [d.TILE_SIZE] I32)
 
 /-- The mask at a lane holds exactly when the lane's position is below the number of values. -/
 theorem maskT_get {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_tokens * numTiles d)
     (l : Idx [d.TILE_SIZE]) : (maskT d p).get l = decide (pos d p l < numVals d) := by
-  rw [maskT, Tensor.get_ltS, IntV.lt_eq, tpos_toInt hd hp, I32_toInt_ofNat hd.vals_lt]
+  rw [maskT, Tensor.get_lt, Tensor.get_full, IntV.lt_eq, tpos_toInt hd hp, I32_toInt_ofNat hd.vals_lt]
   simp
 
 /-- For a nonnegative slot, a lane's enabled flag equals the kernel's mask at that lane. -/

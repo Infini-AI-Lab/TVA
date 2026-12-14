@@ -50,18 +50,18 @@ theorem trip_mul_lt {s : Int} (h0 : 0 ≤ s) (hs : s + 511 < 2 ^ 31) {t : Nat}
 trip count and runs the loop, leaving `Q`. -/
 theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     (b : Nat) (hb : b < d.bs) (p : I64) (x e off : I32) (he : x = e)
-    (hp : p.toInt = rpi d init b) (hx : x.toInt = sidx d init b)
-    (hoff : off.toInt = ind d init b) :
+    (hp : p.toInt = rpiI d init b) (hx : x.toInt = sidxI d init b)
+    (hoff : off.toInt = indI d init b) :
     Safe E (R d init b) (W d init b) (fun _ m' => Q d init b m') init
       (tailProg d b p x e off) := by
   subst he
-  have hb31 : b < 2 ^ 31 := by have := hd.grid_lt; omega
-  have hlen : b < d.seq_lens.len := by have := hd.llen; omega
-  obtain ⟨v0, hv0⟩ := Buf.read_some d.seq_lens hpre.2.2.1 hlen
+  have hb31 : b < 2 ^ 31 := by have := hd.grid_x; omega
+  have hlen : b < d.seq_lens.len := by have := llen hd; omega
+  obtain ⟨v0, hv0⟩ := Buf.read_some d.seq_lens (pre_sl hpre) hlen
   have hv0' : init.read d.dL (d.seq_lens.ptr 0 + (IntV.ofNat b : I32)).addr = some v0 := by
     rw [ptr_zero_add d.seq_lens b hb31]
     exact hv0
-  obtain ⟨hs0, hs1, hi0, hi1, hw⟩ := hpre.2.2.2.2.2.2.1 b hb
+  obtain ⟨hs0, hs1, hi0, hi1, hw⟩ := req_ok hd hpre hb
   simp only [tailProg]
   refine safe_load1 (v0 := v0) hv0' ?_ ?_
   · intro z hz
@@ -71,16 +71,16 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     exact Or.inl (Or.inl (Or.inr (hsub hz)))
   refine safe_convert (d := d.dL) (d' := .i32) (x := Tensor.scalar v0) ?_ ?_
   · intro u
-    simpa only [Tensor.scalar] using exists_convRel_i32 hd.dL_ok E.P v0
+    simpa only [Tensor.scalar] using exists_convRel_i32 hd.dL_dtype E.P v0
   · intro r hr
-    have hslen : slen d init b = ivOf v0 := by simp only [slen, valOf, hv0]
+    have hslen : slenI d init b = ivOf v0 := by simp only [slenI, slen, pickL, hv0, Option.getD_some, dLInt_eq]
     have hfit : IntV.SFits 32 (ivOf v0) := by
       rw [← hslen]
       exact IntV.I32.sfits (by linarith) (by linarith)
-    have hs32 : r.item.toInt = slen d init b := by
+    have hs32 : r.item.toInt = slenI d init b := by
       have h := hr ()
       have hv : r.item.toInt = ivOf v0 := by
-        simpa only [Tensor.scalar, Tensor.item] using convRel_i32_ivOf hd.dL_ok h hfit
+        simpa only [Tensor.scalar, Tensor.item] using convRel_i32_ivOf hd.dL_dtype h hfit
       rw [hv, hslen]
     have h511 : (IntV.ofInt 511 : I32).toInt = 511 :=
       IntV.toInt_ofInt (w := 32) (by norm_num) (IntV.I32.sfits (by norm_num) (by norm_num))
@@ -90,14 +90,14 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       IntV.toInt_ofInt (w := 32) (by norm_num) (IntV.I32.sfits (by norm_num) (by norm_num))
     have hst1 : (IntV.ofInt 1 : I32).toInt = 1 :=
       IntV.toInt_ofInt (w := 32) (by norm_num) (IntV.I32.sfits (by norm_num) (by norm_num))
-    have hsub : ((x + r.item) - x).toInt = slen d init b := by
+    have hsub : ((x + r.item) - x).toInt = slenI d init b := by
       have h1 : r.item.toInt < (2 : Int) ^ (32 - 1) := by
         rw [hs32]
         have e : ((2 : Int) ^ (32 - 1 : Nat)) = 2 ^ 31 := by norm_num
         rw [e]
         linarith
       rw [sub_add_self_toInt (w := 32) (by norm_num) (by rw [hs32]; exact hs0) h1, hs32]
-    have hnum : (x + r.item - x + (IntV.ofInt 511 : I32)).toInt = slen d init b + 511 := by
+    have hnum : (x + r.item - x + (IntV.ofInt 511 : I32)).toInt = slenI d init b + 511 := by
       have hf : IntV.SFits 32 (((x + r.item) - x).toInt + (IntV.ofInt 511 : I32).toInt) := by
         rw [hsub, h511]
         exact IntV.I32.sfits (by linarith) (by linarith)
@@ -111,21 +111,21 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     refine safe_idiv1 (x := x + r.item - x + (IntV.ofInt 511 : I32))
       (y := (IntV.ofInt 512 : I32)) hn0 hy0 ?_
     intro n hn
-    have hnval : n.item.toInt = (slen d init b + 511) / 512 := by
+    have hnval : n.item.toInt = (slenI d init b + 511) / 512 := by
       rw [hn, hnum, h512]
-    have hq0 : 0 ≤ (slen d init b + 511) / 512 := Int.ediv_nonneg (by linarith) (by norm_num)
-    have hqid : (slen d init b + 511) / 512 * 512 + (slen d init b + 511) % 512
-        = slen d init b + 511 := Int.ediv_mul_add_emod _ _
-    have hqmod0 : 0 ≤ (slen d init b + 511) % 512 := Int.emod_nonneg _ (by norm_num)
-    have hqmodlt : (slen d init b + 511) % 512 < 512 := Int.emod_lt_of_pos _ (by norm_num)
-    have hqle : (slen d init b + 511) / 512 * 512 ≤ slen d init b + 511 := by linarith
-    have hq31 : (slen d init b + 511) / 512 ≤ 2 ^ 31 - 1 := by
-      have h1 : (slen d init b + 511) / 512 ≤ (slen d init b + 511) / 512 * 512 := by linarith
+    have hq0 : 0 ≤ (slenI d init b + 511) / 512 := Int.ediv_nonneg (by linarith) (by norm_num)
+    have hqid : (slenI d init b + 511) / 512 * 512 + (slenI d init b + 511) % 512
+        = slenI d init b + 511 := Int.ediv_mul_add_emod _ _
+    have hqmod0 : 0 ≤ (slenI d init b + 511) % 512 := Int.emod_nonneg _ (by norm_num)
+    have hqmodlt : (slenI d init b + 511) % 512 < 512 := Int.emod_lt_of_pos _ (by norm_num)
+    have hqle : (slenI d init b + 511) / 512 * 512 ≤ slenI d init b + 511 := by linarith
+    have hq31 : (slenI d init b + 511) / 512 ≤ 2 ^ 31 - 1 := by
+      have h1 : (slenI d init b + 511) / 512 ≤ (slenI d init b + 511) / 512 * 512 := by linarith
       linarith
     have hir : IntV.maxInt true 32 = 2 ^ 31 - 1 := by
       norm_num [IntV.maxInt]
     have hN : tl.tripCount (IntV.ofInt 0 : I32).toInt n.item.toInt (IntV.ofInt 1 : I32).toInt
-        = ((slen d init b + 511) / 512).toNat := by
+        = ((slenI d init b + 511) / 512).toNat := by
       simp only [tl.tripCount, hlo1, hst1, hnval]
       norm_num
     have hrange : tl.RangeOk (IntV.ofInt 0 : I32) n.item (IntV.ofInt 1 : I32) := by
@@ -139,7 +139,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       · rw [hst1, hir]
         norm_num
     let I : Nat → Unit → Mem → Prop := fun t _ m =>
-      Qpart d init b t m ∧ (∀ z ∈ d.req_to_token.bytes, m z = init z) ∧
+      Qpart d init b t m ∧ (∀ z ∈ d.req_to_token.elems (req_to_tokenElems d), m z = init z) ∧
         d.kv_indices.Valid m ∧ d.req_to_token.Valid m
     let Wt : Nat → Set Int := fun t => d.kv_indices.elems (tripElems d init b t)
     rw [← Prog.bind_ret (tl.forRange (IntV.ofInt 0 : I32) n.item (IntV.ofInt 1 : I32) ()
@@ -155,20 +155,20 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         exact Buf.elems_disjoint d.kv_indices (tripElems_disjoint htu)
       · exact Set.disjoint_empty _
       · dsimp only [I]
-        refine ⟨?_, (fun _ _ => rfl), hpre.2.2.2.2.1, hpre.1⟩
+        refine ⟨?_, (fun _ _ => rfl), (pre_ko hpre), (pre_rt hpre)⟩
         intro j hj hj0
         simp only [Nat.cast_zero, Int.zero_mul] at hj0
         have hj0' : (0 : Int) ≤ (j : Int) := by exact_mod_cast Nat.zero_le j
         omega
       · intro t ht st m₁ hI
         rw [hN] at ht
-        have htN : (t : Int) < (((slen d init b + 511) / 512).toNat : Int) := by
+        have htN : (t : Int) < (((slenI d init b + 511) / 512).toNat : Int) := by
           exact_mod_cast ht
-        have htq : (t : Int) < (slen d init b + 511) / 512 := by
+        have htq : (t : Int) < (slenI d init b + 511) / 512 := by
           have h2 := htN
           rwa [Int.toNat_of_nonneg hq0] at h2
         have ht1 : (t : Int) * 512 < 2 ^ 31 :=
-          trip_mul_lt (s := slen d init b) (by linarith) hs1 htN
+          trip_mul_lt (s := slenI d init b) (by linarith) hs1 htN
         have ht0 : (0 : Int) ≤ (t : Int) := by exact_mod_cast Nat.zero_le t
         have htsmall : (0 : Int) + (t : Int) * 1 < 2 ^ 31 := by nlinarith
         have hi' : ((IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) *
@@ -189,8 +189,8 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         obtain ⟨hQ, -, -, -⟩ := hI
         refine safe_ret ?_
         intro j hj
-        have hjq : (j : Int) < (((slen d init b + 511) / 512).toNat : Int) * 512 :=
-          lt_trip_mul (s := slen d init b) (by linarith) hj
+        have hjq : (j : Int) < (((slenI d init b + 511) / 512).toNat : Int) * 512 :=
+          lt_trip_mul (s := slenI d init b) (by linarith) hj
         exact hQ j hj hjq
     · intro z hz
       rcases hz with hz | hz

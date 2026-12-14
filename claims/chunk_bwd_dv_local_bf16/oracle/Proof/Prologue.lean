@@ -33,15 +33,16 @@ theorem addr_ptr_add2 {d : DType} (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg
 /-- A scalar load of an `int32`/`int64` table entry, converted to `int64`, is safe; the rest sees
 the entry's value. -/
 theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
-    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} (hH : b.Holds init v) {n : Nat} (hn : n < b.len)
+    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} {n : Nat}
+    (hH : init.read dt (b.ptr (n : Int)).addr = some (v n))
     {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
     {p : Ptr dt} (hp : p.addr = (b.ptr n).addr) (hR : Mem.span dt p.addr ⊆ R)
     {rest : Tensor [] I64 → Prog α}
-    (hrest : ∀ a : Tensor [] I64, a.item.toInt = entryInt dt (v n) → Safe E R W Q init (rest a)) :
+    (hrest : ∀ a : Tensor [] I64, a.item.toInt = idx_tInt (v n) → Safe E R W Q init (rest a)) :
     Safe E R W Q init (tl.load1 p >>= fun x => tl.convert dt .i64 (Tensor.scalar x) >>= rest) := by
   rcases hh with h | h
   · subst h
-    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH n hn
+    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH
     refine safe_load1 (v0 := v n) hv0 hR ?_
     refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
     · intro j
@@ -56,7 +57,7 @@ theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
         omega
       · rfl
   · subst h
-    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH n hn
+    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH
     refine safe_load1 (v0 := v n) hv0 hR ?_
     refine safe_convert (d := .i64) (d' := .i64) ?_ ?_
     · intro j
@@ -73,16 +74,17 @@ theorem load_conv_i64 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
 
 /-- The same converted to `int32`, when the entry fits in `int32`. -/
 theorem load_conv_i32 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
-    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} (hH : b.Holds init v) {n : Nat} (hn : n < b.len)
+    {init : Mem} {b : Buf dt} {v : Nat → dt.Val} {n : Nat}
+    (hH : init.read dt (b.ptr (n : Int)).addr = some (v n))
     {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
     {p : Ptr dt} (hp : p.addr = (b.ptr n).addr) (hR : Mem.span dt p.addr ⊆ R)
-    (hz : IntV.SFits 32 (entryInt dt (v n)))
+    (hz : IntV.SFits 32 (idx_tInt (v n)))
     {rest : Tensor [] I32 → Prog α}
-    (hrest : ∀ a : Tensor [] I32, a.item.toInt = entryInt dt (v n) → Safe E R W Q init (rest a)) :
+    (hrest : ∀ a : Tensor [] I32, a.item.toInt = idx_tInt (v n) → Safe E R W Q init (rest a)) :
     Safe E R W Q init (tl.load1 p >>= fun x => tl.convert dt .i32 (Tensor.scalar x) >>= rest) := by
   rcases hh with h | h
   · subst h
-    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH n hn
+    have hv0 : init.read .i32 p.addr = some (v n) := by rw [hp]; exact hH
     refine safe_load1 (v0 := v n) hv0 hR ?_
     refine safe_convert (d := .i32) (d' := .i32) ?_ ?_
     · intro j
@@ -95,7 +97,7 @@ theorem load_conv_i32 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
       · exact hz
       · rfl
   · subst h
-    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH n hn
+    have hv0 : init.read .i64 p.addr = some (v n) := by rw [hp]; exact hH
     refine safe_load1 (v0 := v n) hv0 hR ?_
     refine safe_convert (d := .i64) (d' := .i32) ?_ ?_
     · intro j
@@ -110,52 +112,53 @@ theorem load_conv_i32 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
 
 /-! ## The table entries are in the read footprint -/
 
-/-- An entry of `chunk_indices` is in the read footprint (variable length). -/
-theorem span_ci_sub_R {d : Inst} (hv : d.varlen = true) {r bh n : Nat} (hn : n < d.ci.len) :
-    Mem.span d.idxD (d.ci.ptr n).addr ⊆ R d r bh := by
+/-- An entry of `chunk_indices` (row `i0`, entry `i1`) is in the read footprint (variable length). -/
+theorem span_ci_sub_R {d : Inst} (hv : d.varlen = true) {r bh i0 i1 : Nat} (h0 : i0 < d.NT)
+    (h1 : i1 < 2) :
+    Mem.span d.idx_t (d.chunk_indices.ptr (chunk_indicesIdx d i0 i1 : Int)).addr ⊆ R d r bh := by
   intro x hx
-  have := Buf.span_sub d.ci hn hx
   unfold R
   simp only [hv, ite_true, Set.mem_union]
-  tauto
+  exact Or.inr (Or.inr ⟨_, ⟨i0, i1, h0, h1, rfl⟩, hx⟩)
 
-/-- An entry of `cu_seqlens` is in the read footprint (variable length). -/
-theorem span_cu_sub_R {d : Inst} (hv : d.varlen = true) {r bh n : Nat} (hn : n < d.cu.len) :
-    Mem.span d.idxD (d.cu.ptr n).addr ⊆ R d r bh := by
+/-- An entry of `cu_seqlens` (entry `i0 < N + 1`) is in the read footprint (variable length). -/
+theorem span_cu_sub_R {d : Inst} (hv : d.varlen = true) {r bh i0 : Nat} (h0 : i0 < d.N + 1) :
+    Mem.span d.idx_t (d.cu_seqlens.ptr (cu_seqlensIdx d i0 : Int)).addr ⊆ R d r bh := by
   intro x hx
-  have := Buf.span_sub d.cu hn hx
   unfold R
   simp only [hv, ite_true, Set.mem_union]
-  tauto
+  exact Or.inr (Or.inl ⟨_, ⟨i0, h0, rfl⟩, hx⟩)
 
 /-- On a variable-length launch, program `(r, bh)`'s first token is `cu_seqlens[n]`. -/
-theorem baseOf_true' {d : Inst} (h : d.varlen = true) (r bh : Nat) :
-    baseOf d r bh = (cuAt d (nOf d r bh)).toNat := by
+theorem baseOf_true' {d : Inst} {V : Vv d} (h : d.varlen = true) (r bh : Nat) :
+    baseOf d V r bh = (cu d V.cu (nOf d V r bh)).toNat := by
   simp [baseOf, lo_true h]
 
 /-- The `chunk_indices` entry at a pointer advanced by `k` is in the read footprint. -/
 theorem span_ci_add {d : Inst} (hv : d.varlen = true) {r bh : Nat} {sg : Bool} {w : Nat}
-    {k : IntV sg w} {i : Nat} (hk : k.toInt = (i : Int)) (hi : i < d.ci.len) :
-    Mem.span d.idxD (d.ci.ptr 0 + k).addr ⊆ R d r bh := by
-  rw [addr_ptr_add d.ci hk]; exact span_ci_sub_R hv hi
+    {k : IntV sg w} {i0 i1 : Nat} (hk : k.toInt = (chunk_indicesIdx d i0 i1 : Int)) (h0 : i0 < d.NT)
+    (h1 : i1 < 2) :
+    Mem.span d.idx_t (d.chunk_indices.ptr 0 + k).addr ⊆ R d r bh := by
+  rw [addr_ptr_add d.chunk_indices hk]; exact span_ci_sub_R hv h0 h1
 
 /-- The `chunk_indices` entry at a pointer advanced by `k` and `k'` is in the read footprint. -/
 theorem span_ci_add2 {d : Inst} (hv : d.varlen = true) {r bh : Nat} {sg sg' : Bool} {w w' : Nat}
-    {k : IntV sg w} {k' : IntV sg' w'} {i : Nat} (hk : k.toInt + k'.toInt = (i : Int))
-    (hi : i < d.ci.len) : Mem.span d.idxD ((d.ci.ptr 0 + k) + k').addr ⊆ R d r bh := by
-  rw [addr_ptr_add2 d.ci hk]; exact span_ci_sub_R hv hi
+    {k : IntV sg w} {k' : IntV sg' w'} {i0 i1 : Nat}
+    (hk : k.toInt + k'.toInt = (chunk_indicesIdx d i0 i1 : Int)) (h0 : i0 < d.NT) (h1 : i1 < 2) :
+    Mem.span d.idx_t ((d.chunk_indices.ptr 0 + k) + k').addr ⊆ R d r bh := by
+  rw [addr_ptr_add2 d.chunk_indices hk]; exact span_ci_sub_R hv h0 h1
 
 /-- The `cu_seqlens` entry at a pointer advanced by `k` is in the read footprint. -/
 theorem span_cu_add {d : Inst} (hv : d.varlen = true) {r bh : Nat} {sg : Bool} {w : Nat}
-    {k : IntV sg w} {i : Nat} (hk : k.toInt = (i : Int)) (hi : i < d.cu.len) :
-    Mem.span d.idxD (d.cu.ptr 0 + k).addr ⊆ R d r bh := by
-  rw [addr_ptr_add d.cu hk]; exact span_cu_sub_R hv hi
+    {k : IntV sg w} {i : Nat} (hk : k.toInt = (cu_seqlensIdx d i : Int)) (hi : i < d.N + 1) :
+    Mem.span d.idx_t (d.cu_seqlens.ptr 0 + k).addr ⊆ R d r bh := by
+  rw [addr_ptr_add d.cu_seqlens hk]; exact span_cu_sub_R hv hi
 
 /-- The `cu_seqlens` entry at a pointer advanced by `k` and `k'` is in the read footprint. -/
 theorem span_cu_add2 {d : Inst} (hv : d.varlen = true) {r bh : Nat} {sg sg' : Bool} {w w' : Nat}
-    {k : IntV sg w} {k' : IntV sg' w'} {i : Nat} (hk : k.toInt + k'.toInt = (i : Int))
-    (hi : i < d.cu.len) : Mem.span d.idxD ((d.cu.ptr 0 + k) + k').addr ⊆ R d r bh := by
-  rw [addr_ptr_add2 d.cu hk]; exact span_cu_sub_R hv hi
+    {k : IntV sg w} {k' : IntV sg' w'} {i : Nat} (hk : k.toInt + k'.toInt = (cu_seqlensIdx d i : Int))
+    (hi : i < d.N + 1) : Mem.span d.idx_t ((d.cu_seqlens.ptr 0 + k) + k').addr ⊆ R d r bh := by
+  rw [addr_ptr_add2 d.cu_seqlens hk]; exact span_cu_sub_R hv hi
 
 /-! ## The prologue -/
 
@@ -176,10 +179,5 @@ theorem safe_conv_nat {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → 
       simp only [IntV.SFits] at hs ⊢
       omega
     · exact IntV.I32.toInt_ofNat hn
-
-/-- Tables of a variable-length launch from the precondition. -/
-theorem tables_of_pre {d : Inst} {init : Mem} (hpre : Pre d init) :
-    d.varlen = true → TablesOk d :=
-  fun hv => (hpre.2.2.2.2.2.1 hv).2.2.2.2
 
 end Claims.ChunkBwdDvLocal

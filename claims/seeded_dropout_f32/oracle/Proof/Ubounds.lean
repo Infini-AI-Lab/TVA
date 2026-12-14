@@ -5,7 +5,7 @@ import Proof.Bounds
 
 The rounding of a non-negative integer below `2^31` is non-negative and at most `2^31`, and the
 product of that rounding with `Philox.scale32 = 2^-31 · (1 - 2^-24)` rounds to a `float32` below
-`1`. This is what makes `keep d j = true` imply that the kernel's `p` is below `1`.
+`1`. This is what makes `FloatV.lt (p32 d) (randF32 seed j) = true` imply that the kernel's `p` is below `1`.
 -/
 
 namespace Claims.SeededDropout
@@ -125,8 +125,8 @@ theorem ofRat_toRat_le_two_pow_31 {z : Nat} (hz : z < 2 ^ 31) :
       _ = (2 : ℚ) ^ 31 := hKQ
 
 /-- **The random number is below `1`.** -/
-theorem uRef_toRat_lt_one (seed : Int) (j : Nat) : (uRef seed j).toRat < 1 := by
-  unfold uRef
+theorem randF32_toRat_lt_one (seed : Int) (j : Nat) : (randF32 seed j).toRat < 1 := by
+  rw [randF32_eq]
   set A : F32 := FloatV.ofRat (rint seed j : ℚ) with hAdef
   set S : F32 := Philox.scale32 with hSdef
   have hA0 : 0 ≤ A.toRat := by rw [hAdef]; exact ofRat_toRat_nonneg

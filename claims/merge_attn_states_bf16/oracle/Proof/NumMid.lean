@@ -488,37 +488,37 @@ theorem side_nonneg_aux (x : F32) (m : ℝ) : 0 ≤ side x m := by
 
 /-- The reference sum is at least one. -/
 theorem one_le_refSum_aux {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) :
-    1 ≤ refSum p s := by
-  have hpn : 0 ≤ side p (refMax p s) := side_nonneg_aux p _
-  have hsn : 0 ≤ side s (refMax p s) := side_nonneg_aux s _
+    1 ≤ refSumM p s := by
+  have hpn : 0 ≤ side p (refMaxM p s) := side_nonneg_aux p _
+  have hsn : 0 ≤ side s (refMaxM p s) := side_nonneg_aux s _
   rcases eq_or_ne p negInfC with hp | hp
   · have hs : s ≠ negInfC := fun h => hne ⟨hp, h⟩
-    have hm : refMax p s = s.toReal := by rw [hp]; exact refMax_negInf_left s
-    have hside : side s (refMax p s) = 1 := by
+    have hm : refMaxM p s = s.toReal := by rw [hp]; exact refMax_negInf_left s
+    have hside : side s (refMaxM p s) = 1 := by
       rw [side_of_ne hs, hm]; simp
-    have hzero : side p (refMax p s) = 0 := by rw [hp]; exact side_negInf _
-    unfold refSum
+    have hzero : side p (refMaxM p s) = 0 := by rw [hp]; exact side_negInf _
+    unfold refSumM
     rw [hzero, hside]
     norm_num
   · rcases eq_or_ne s negInfC with hs | hs
-    · have hm : refMax p s = p.toReal := by
-        simp [refMax, hp, hs]
-      have hside : side p (refMax p s) = 1 := by
+    · have hm : refMaxM p s = p.toReal := by
+        simp [refMaxM, hp, hs]
+      have hside : side p (refMaxM p s) = 1 := by
         rw [side_of_ne hp, hm]; simp
-      have hzero : side s (refMax p s) = 0 := by rw [hs]; exact side_negInf _
-      unfold refSum
+      have hzero : side s (refMaxM p s) = 0 := by rw [hs]; exact side_negInf _
+      unfold refSumM
       rw [hzero, hside]
       norm_num
-    · have hm : refMax p s = max p.toReal s.toReal := refMax_eq_max hp hs
+    · have hm : refMaxM p s = max p.toReal s.toReal := refMax_eq_max hp hs
       rcases le_total p.toReal s.toReal with h | h
-      · have hside : side s (refMax p s) = 1 := by
+      · have hside : side s (refMaxM p s) = 1 := by
           rw [side_of_ne hs, hm, max_eq_right h]; simp
-        unfold refSum
+        unfold refSumM
         rw [hside]
         linarith
-      · have hside : side p (refMax p s) = 1 := by
+      · have hside : side p (refMaxM p s) = 1 := by
           rw [side_of_ne hp, hm, max_eq_left h]; simp
-        unfold refSum
+        unfold refSumM
         rw [hside]
         linarith
 
@@ -575,7 +575,7 @@ theorem merge_lse_mid {P : Platform} (hE : Device.ExpF32 P)
             rcases hsf with hf | hf
             · exact hf
             · exact absurd hf hse
-  have hMval : M.toReal = refMax p s :=
+  have hMval : M.toReal = refMaxM p s :=
     maxRel_toReal_refMax hM hp hs hpf hsf hne
   have hinf_le : ∀ {x : F32}, x.isNaN = false → (negInfC : F32).toReal ≤ x.toReal := by
     intro x hx
@@ -583,7 +583,7 @@ theorem merge_lse_mid {P : Platform} (hE : Device.ExpF32 P)
       (by decide) hx
     have h3 : ((FloatV.negInf.toRat : ℚ) : ℝ) ≤ ((x.toRat : ℚ) : ℝ) := Rat.cast_le.mpr h2.1
     simpa [FloatV.toReal, negInfC_eq_negInf] using h3
-  have hple : p.toReal ≤ refMax p s := by
+  have hple : p.toReal ≤ refMaxM p s := by
     rcases eq_or_ne p negInfC with hpe | hpe
     · rw [hpe, refMax_negInf_left]
       exact hinf_le hs
@@ -591,7 +591,7 @@ theorem merge_lse_mid {P : Platform} (hE : Device.ExpF32 P)
       · rw [hse, refMax_negInf_right hpe]
       · rw [refMax_eq_max hpe hse]
         exact le_max_left _ _
-  have hsle : s.toReal ≤ refMax p s := by
+  have hsle : s.toReal ≤ refMaxM p s := by
     rcases eq_or_ne p negInfC with hpe | hpe
     · rw [hpe, refMax_negInf_left]
     · rcases eq_or_ne s negInfC with hse | hse
@@ -607,12 +607,12 @@ theorem merge_lse_mid {P : Platform} (hE : Device.ExpF32 P)
     rw [abs_le]
     have hE20 : (2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-21 : ℤ) ≤ 1 + (2 : ℝ) ^ (-18 : ℤ) := by
       norm_num
-    exact ⟨by linarith [side_nonneg_aux p (refMax p s), (abs_le.mp hpe).1, hE20], hpe18⟩
+    exact ⟨by linarith [side_nonneg_aux p (refMaxM p s), (abs_le.mp hpe).1, hE20], hpe18⟩
   have hsen : |se.toReal| ≤ 1 + (2 : ℝ) ^ (-18 : ℤ) := by
     rw [abs_le]
     have hE20 : (2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-21 : ℤ) ≤ 1 + (2 : ℝ) ^ (-18 : ℤ) := by
       norm_num
-    exact ⟨by linarith [side_nonneg_aux s (refMax p s), (abs_le.mp hse).1, hE20], hse18⟩
+    exact ⟨by linarith [side_nonneg_aux s (refMaxM p s), (abs_le.mp hse).1, hE20], hse18⟩
   have hsum3R : |pe.toReal + se.toReal| ≤ 3 := by
     have h1 := abs_add_le pe.toReal se.toReal
     have h2 : (1 + (2 : ℝ) ^ (-18 : ℤ)) + (1 + (2 : ℝ) ^ (-18 : ℤ)) ≤ 3 := by norm_num
@@ -654,22 +654,22 @@ theorem merge_lse_mid {P : Platform} (hE : Device.ExpF32 P)
     have h3 : 3 * (2 : ℝ) ^ (-24 : ℤ) ≤ (2 : ℝ) ^ (-22 : ℤ) := by norm_num
     rw [hoeq]
     linarith
-  have hside_abs : |(pe.toReal + se.toReal) - refSum p s| ≤
+  have hside_abs : |(pe.toReal + se.toReal) - refSumM p s| ≤
       (2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-21 : ℤ) +
         ((2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-21 : ℤ)) := by
-    have he : (pe.toReal + se.toReal) - refSum p s =
-        (pe.toReal - side p (refMax p s)) + (se.toReal - side s (refMax p s)) := by
-      unfold refSum
+    have he : (pe.toReal + se.toReal) - refSumM p s =
+        (pe.toReal - side p (refMaxM p s)) + (se.toReal - side s (refMaxM p s)) := by
+      unfold refSumM
       ring
-    have htri := abs_add_le (pe.toReal - side p (refMax p s))
-      (se.toReal - side s (refMax p s))
+    have htri := abs_add_le (pe.toReal - side p (refMaxM p s))
+      (se.toReal - side s (refMaxM p s))
     rw [he]
     linarith [htri, hpe, hse]
-  have hpo : |o.toReal - refSum p s| ≤ (2 : ℝ) ^ (-18 : ℤ) := by
-    have he : o.toReal - refSum p s = (o.toReal - (pe.toReal + se.toReal)) +
-        ((pe.toReal + se.toReal) - refSum p s) := by ring
+  have hpo : |o.toReal - refSumM p s| ≤ (2 : ℝ) ^ (-18 : ℤ) := by
+    have he : o.toReal - refSumM p s = (o.toReal - (pe.toReal + se.toReal)) +
+        ((pe.toReal + se.toReal) - refSumM p s) := by ring
     have htri := abs_add_le (o.toReal - (pe.toReal + se.toReal))
-      ((pe.toReal + se.toReal) - refSum p s)
+      ((pe.toReal + se.toReal) - refSumM p s)
     have hnum : ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-150 : ℤ)) +
         ((2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-21 : ℤ) +
           ((2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-21 : ℤ))) ≤ (2 : ℝ) ^ (-18 : ℤ) := by norm_num

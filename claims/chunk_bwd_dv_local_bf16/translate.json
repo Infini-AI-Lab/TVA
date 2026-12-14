@@ -1,0 +1,713 @@
+{
+ "claim": "chunk_bwd_dv_local_bf16",
+ "source": "source/chunk_o.py",
+ "namespace": "Claims.ChunkBwdDvLocal",
+ "kernels": [
+  {
+   "py": "chunk_bwd_kernel_dv_local",
+   "hand": "chunk_bwd_kernel_dv_local",
+   "binders": "{dt_idx_t : DType} (q : Ptr .bf16) (k : Ptr .bf16) (g : Option (Ptr .f32)) (do_ : Ptr .bf16) (dv : Ptr .bf16) (cu_seqlens : Option (Ptr dt_idx_t)) (chunk_indices : Option (Ptr dt_idx_t)) (scale : F32) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (BT : Nat) (BK : Nat) (BV : Nat) (USE_G : Bool) (IS_VARLEN : Bool)",
+   "specs": [
+    {
+     "def": "chunk_bwd_kernel_dv_local_some_i32",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "A",
+       "A",
+       "none"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr bf16"
+      ],
+      [
+       "dv",
+       "dv",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= 0"
+      ],
+      [
+       "USE_A",
+       "USE_A",
+       "= 0"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkBwdDvLocal.chunk_bwd_kernel_dv_local (dt_idx_t := .i32) q k (some g) do dv (some cu_seqlens) (some chunk_indices) scale T H HV K V BT BK BV true true"
+    },
+    {
+     "def": "chunk_bwd_kernel_dv_local_some_i64",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "A",
+       "A",
+       "none"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr bf16"
+      ],
+      [
+       "dv",
+       "dv",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= 0"
+      ],
+      [
+       "USE_A",
+       "USE_A",
+       "= 0"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkBwdDvLocal.chunk_bwd_kernel_dv_local (dt_idx_t := .i64) q k (some g) do dv (some cu_seqlens) (some chunk_indices) scale T H HV K V BT BK BV true true"
+    },
+    {
+     "def": "chunk_bwd_kernel_dv_local_some_none",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "A",
+       "A",
+       "none"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr bf16"
+      ],
+      [
+       "dv",
+       "dv",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= 0"
+      ],
+      [
+       "USE_A",
+       "USE_A",
+       "= 0"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkBwdDvLocal.chunk_bwd_kernel_dv_local q k (some g) do dv none none scale T H HV K V BT BK BV true false"
+    },
+    {
+     "def": "chunk_bwd_kernel_dv_local_none_i32",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "A",
+       "A",
+       "none"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr bf16"
+      ],
+      [
+       "dv",
+       "dv",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= 0"
+      ],
+      [
+       "USE_A",
+       "USE_A",
+       "= 0"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkBwdDvLocal.chunk_bwd_kernel_dv_local (dt_idx_t := .i32) q k none do dv (some cu_seqlens) (some chunk_indices) scale T H HV K V BT BK BV false true"
+    },
+    {
+     "def": "chunk_bwd_kernel_dv_local_none_i64",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "A",
+       "A",
+       "none"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr bf16"
+      ],
+      [
+       "dv",
+       "dv",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= 0"
+      ],
+      [
+       "USE_A",
+       "USE_A",
+       "= 0"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkBwdDvLocal.chunk_bwd_kernel_dv_local (dt_idx_t := .i64) q k none do dv (some cu_seqlens) (some chunk_indices) scale T H HV K V BT BK BV false true"
+    },
+    {
+     "def": "chunk_bwd_kernel_dv_local_none_none",
+     "params": [
+      [
+       "q",
+       "q",
+       "ptr bf16"
+      ],
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "g_gamma",
+       "g_gamma",
+       "none"
+      ],
+      [
+       "A",
+       "A",
+       "none"
+      ],
+      [
+       "do",
+       "do_",
+       "ptr bf16"
+      ],
+      [
+       "dv",
+       "dv",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_G_GAMMA",
+       "USE_G_GAMMA",
+       "= 0"
+      ],
+      [
+       "USE_A",
+       "USE_A",
+       "= 0"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkBwdDvLocal.chunk_bwd_kernel_dv_local q k none do dv none none scale T H HV K V BT BK BV false false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ }
+}

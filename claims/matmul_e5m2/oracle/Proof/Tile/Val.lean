@@ -112,7 +112,7 @@ theorem M_pos {d : Inst} {p : Nat} (hp : p < grid d) : 0 < d.M := by
   omega
 
 /-- `N` is positive. -/
-theorem N_pos {d : Inst} (hd : d.ok) : 0 < d.N := hd.N_dim.1
+theorem N_pos {d : Inst} (hd : d.ok) : 0 < d.N := hd.N_dim.1.1
 
 /-- The number of row tiles is below `2^31`. -/
 theorem tM_lt {d : Inst} (hd : d.ok) : tM d < 2 ^ 31 := by
@@ -128,7 +128,7 @@ theorem tN_lt {d : Inst} (hd : d.ok) : tN d < 2 ^ 31 := by
 
 /-- The group size `8·tN` fits. -/
 theorem npig_lt {d : Inst} (hd : d.ok) : npig d < 2 ^ 31 := by
-  have h := hd.N_dim.2.2
+  have h := hd.N_dim.2
   unfold npig tN
   omega
 
@@ -193,7 +193,7 @@ theorem aOff_lim {d : Inst} (hd : d.ok) {p : Nat} (hp : p < grid d) {x e : Nat}
   have h2 : om d p x * d.stride_am ≤ (d.M - 1) * d.stride_am :=
     Nat.mul_le_mul_right _ (by omega)
   have h3 : e * d.stride_ak ≤ 64 * d.stride_ak := Nat.mul_le_mul_right _ (by omega)
-  have h4 := hd.a_fit
+  have h4 := hd.a_fit' (by omega)
   unfold aOff
   omega
 
@@ -204,7 +204,7 @@ theorem bOff_lim {d : Inst} (hd : d.ok) {p : Nat} {y e : Nat}
   have h2 : on d p y * d.stride_bn ≤ (d.N - 1) * d.stride_bn :=
     Nat.mul_le_mul_right _ (by omega)
   have h3 : e * d.stride_bk ≤ 64 * d.stride_bk := Nat.mul_le_mul_right _ (by omega)
-  have h4 := hd.b_fit
+  have h4 := hd.b_fit' (by omega)
   unfold bOff
   omega
 
@@ -242,14 +242,14 @@ theorem cOff_inj {d : Inst} (hd : d.ok) {p x y x' y' : Nat} (hx : ocm d p x < d.
 
 /-- `num_pid_m`. -/
 theorem numPidM_val (d : Inst) (hd : d.ok) :
-    (IntV.ofInt (((IntV.ofNat d.M : I32) + (IntV.ofNat 127 : I32)).toInt /
-      (IntV.ofNat 128 : I32).toInt) : I32) = IntV.ofInt (tM d) := by
+    (IntV.ofInt (((IntV.ofNat d.M : I32) + (IntV.ofInt 127 : I32)).toInt /
+      (IntV.ofInt 128 : I32).toInt) : I32) = IntV.ofInt (tM d) := by
   have hM_lt : d.M < 2 ^ 31 := by have := hd.M_le; omega
   have hMv : (IntV.ofNat d.M : I32).toInt = (d.M : ℤ) := toInt_ofNat' hM_lt
-  have h127 : (IntV.ofNat 127 : I32).toInt = (127 : ℤ) := toInt_ofNat' (by norm_num)
-  have hsum : ((IntV.ofNat d.M : I32) + (IntV.ofNat 127 : I32)).toInt = (d.M : ℤ) + 127 :=
+  have h127 : (IntV.ofInt 127 : I32).toInt = (127 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
+  have hsum : ((IntV.ofNat d.M : I32) + (IntV.ofInt 127 : I32)).toInt = (d.M : ℤ) + 127 :=
     add_toInt hMv h127 (by positivity) (by have := hd.M_le; omega)
-  have h128 : (IntV.ofNat 128 : I32).toInt = (128 : ℤ) := toInt_ofNat' (by norm_num)
+  have h128 : (IntV.ofInt 128 : I32).toInt = (128 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have hdiv : ((d.M : ℤ) + 127) / 128 = ((tM d : ℕ) : ℤ) := by
     have h1 : ((d.M : ℤ) + 127) = ((d.M + 127 : ℕ) : ℤ) := by push_cast; ring
     rw [h1, show (128 : ℤ) = ((128 : ℕ) : ℤ) from by norm_num, ← Int.natCast_ediv]
@@ -257,14 +257,14 @@ theorem numPidM_val (d : Inst) (hd : d.ok) :
 
 /-- `num_pid_n`. -/
 theorem numPidN_val (d : Inst) (hd : d.ok) :
-    (IntV.ofInt (((IntV.ofNat d.N : I32) + (IntV.ofNat 255 : I32)).toInt /
-      (IntV.ofNat 256 : I32).toInt) : I32) = IntV.ofInt (tN d) := by
+    (IntV.ofInt (((IntV.ofNat d.N : I32) + (IntV.ofInt 255 : I32)).toInt /
+      (IntV.ofInt 256 : I32).toInt) : I32) = IntV.ofInt (tN d) := by
   have hN_lt : d.N < 2 ^ 31 := by have := hd.N_le; omega
   have hNv : (IntV.ofNat d.N : I32).toInt = (d.N : ℤ) := toInt_ofNat' hN_lt
-  have h255 : (IntV.ofNat 255 : I32).toInt = (255 : ℤ) := toInt_ofNat' (by norm_num)
-  have hsum : ((IntV.ofNat d.N : I32) + (IntV.ofNat 255 : I32)).toInt = (d.N : ℤ) + 255 :=
+  have h255 : (IntV.ofInt 255 : I32).toInt = (255 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
+  have hsum : ((IntV.ofNat d.N : I32) + (IntV.ofInt 255 : I32)).toInt = (d.N : ℤ) + 255 :=
     add_toInt hNv h255 (by positivity) (by have := hd.N_le; omega)
-  have h256 : (IntV.ofNat 256 : I32).toInt = (256 : ℤ) := toInt_ofNat' (by norm_num)
+  have h256 : (IntV.ofInt 256 : I32).toInt = (256 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have hdiv : ((d.N : ℤ) + 255) / 256 = ((tN d : ℕ) : ℤ) := by
     have h1 : ((d.N : ℤ) + 255) = ((d.N + 255 : ℕ) : ℤ) := by push_cast; ring
     rw [h1, show (256 : ℤ) = ((256 : ℕ) : ℤ) from by norm_num, ← Int.natCast_ediv]
@@ -272,8 +272,8 @@ theorem numPidN_val (d : Inst) (hd : d.ok) :
 
 /-- The group width `8·tN`. -/
 theorem npig_val (d : Inst) (hd : d.ok) :
-    ((IntV.ofNat 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) := by
-  have h8 : (IntV.ofNat 8 : I32).toInt = (8 : ℤ) := toInt_ofNat' (by norm_num)
+    ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) := by
+  have h8 : (IntV.ofInt 8 : I32).toInt = (8 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have htN : (IntV.ofInt (tN d) : I32).toInt = (tN d : ℤ) :=
     toInt_ofInt' (by positivity) (natCast_lt' (tN_lt hd))
   have hlt : (8 : ℤ) * (tN d : ℤ) < 2 ^ 31 := by
@@ -286,10 +286,10 @@ theorem npig_val (d : Inst) (hd : d.ok) :
 /-- `group_id`. -/
 theorem groupId_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
     (IntV.ofInt ((IntV.ofNat p : I32).toInt /
-      ((IntV.ofNat 8 : I32) * IntV.ofInt (tN d)).toInt) : I32) = IntV.ofInt (grp d p) := by
+      ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt) : I32) = IntV.ofInt (grp d p) := by
   have hpv : (IntV.ofNat p : I32).toInt = (p : ℤ) :=
     toInt_ofNat' (lt_trans hp (grid_lt hd))
-  have hdv : ((IntV.ofNat 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) :=
+  have hdv : ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) :=
     npig_val d hd
   have hdiv : (p : ℤ) / (8 * (tN d : ℤ)) = ((grp d p : ℕ) : ℤ) := by
     have hnp : (8 * (tN d : ℤ)) = ((npig d : ℕ) : ℤ) := by
@@ -301,28 +301,28 @@ theorem groupId_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
 
 /-- `first_pid_m`. -/
 theorem first_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
-    (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32) : I32) = IntV.ofInt (first d p) := by
+    (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32) : I32) = IntV.ofInt (first d p) := by
   have hgN : grp d p < 2 ^ 31 := lt_trans (grp_lt hp) (tM_lt hd)
   have hgv : (IntV.ofInt (grp d p) : I32).toInt = (grp d p : ℤ) :=
     toInt_ofInt' (by positivity) (natCast_lt' hgN)
-  have h8 : (IntV.ofNat 8 : I32).toInt = (8 : ℤ) := toInt_ofNat' (by norm_num)
+  have h8 : (IntV.ofInt 8 : I32).toInt = (8 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have hfirst : (first d p : ℤ) = (grp d p : ℤ) * 8 := by
     unfold first
     push_cast
     ring
-  have hprod : (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32) : I32).toInt = (first d p : ℤ) := by
+  have hprod : (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32) : I32).toInt = (first d p : ℤ) := by
     rw [mul_toInt hgv h8 (by positivity)
       (by rw [← hfirst]; exact natCast_lt' (lt_trans (first_lt hp) (tM_lt hd)))]
     exact hfirst.symm
-  rw [← IntV.ofInt_toInt (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32)), hprod]
+  rw [← IntV.ofInt_toInt (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32)), hprod]
 
 /-- `num_pid_m - first_pid_m`. -/
 theorem numPidM_sub_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
-    ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32)).toInt
+    ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32)).toInt
       = (tM d : ℤ) - (first d p : ℤ) := by
   have hA : (IntV.ofInt (tM d) : I32).toInt = (tM d : ℤ) :=
     toInt_ofInt' (by positivity) (natCast_lt' (tM_lt hd))
-  have hB : (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32) : I32).toInt = (first d p : ℤ) := by
+  have hB : (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32) : I32).toInt = (first d p : ℤ) := by
     rw [first_val d hd hp]
     exact toInt_ofInt' (by positivity) (natCast_lt' (lt_trans (first_lt hp) (tM_lt hd)))
   have h0 : 0 ≤ (tM d : ℤ) - (first d p : ℤ) := by
@@ -341,13 +341,13 @@ theorem numPidM_sub_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
 
 /-- `group_size_m`. -/
 theorem gsm_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
-    (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32))
-      (IntV.ofNat 8 : I32)) = IntV.ofInt (gsz d p) := by
-  have hA : ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32)).toInt
+    (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32))
+      (IntV.ofInt 8 : I32)) = IntV.ofInt (gsz d p) := by
+  have hA : ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32)).toInt
       = (tM d : ℤ) - (first d p : ℤ) := numPidM_sub_val d hd hp
-  have hB : (IntV.ofNat 8 : I32).toInt = (8 : ℤ) := toInt_ofNat' (by norm_num)
-  have hmin : (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32))
-      (IntV.ofNat 8 : I32)).toInt
+  have hB : (IntV.ofInt 8 : I32).toInt = (8 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
+  have hmin : (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32))
+      (IntV.ofInt 8 : I32)).toInt
       = Min.min ((tM d : ℤ) - (first d p : ℤ)) 8 := by
     rw [IntV.toInt_min, hA, hB]
   have hgsz : Min.min ((tM d : ℤ) - (first d p : ℤ)) (8 : ℤ) = (gsz d p : ℤ) := by
@@ -357,15 +357,15 @@ theorem gsm_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
     push_cast [Nat.cast_sub hle]
     ring
   rw [← IntV.ofInt_toInt (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) *
-    (IntV.ofNat 8 : I32)) (IntV.ofNat 8 : I32)), hmin, hgsz]
+    (IntV.ofInt 8 : I32)) (IntV.ofInt 8 : I32)), hmin, hgsz]
 
 /-- `pid % num_pid_in_group`. -/
 theorem pidRmd_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
     (IntV.ofInt ((IntV.ofNat p : I32).toInt %
-      ((IntV.ofNat 8 : I32) * IntV.ofInt (tN d)).toInt) : I32) = IntV.ofInt (rmd d p) := by
+      ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt) : I32) = IntV.ofInt (rmd d p) := by
   have hpv : (IntV.ofNat p : I32).toInt = (p : ℤ) :=
     toInt_ofNat' (lt_trans hp (grid_lt hd))
-  have hdv : ((IntV.ofNat 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) :=
+  have hdv : ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) :=
     npig_val d hd
   have hmod : (p : ℤ) % (8 * (tN d : ℤ)) = ((rmd d p : ℕ) : ℤ) := by
     have hnp : (8 * (tN d : ℤ)) = ((npig d : ℕ) : ℤ) := by
@@ -389,10 +389,10 @@ theorem rmdMod_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
 
 /-- `pid_m`. -/
 theorem pidm_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
-    (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32) +
+    (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32) +
       IntV.ofInt ((IntV.ofInt (rmd d p) : I32).toInt % (IntV.ofInt (gsz d p) : I32).toInt) : I32)
       = IntV.ofInt (pidm d p) := by
-  have hA : (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32) : I32).toInt = (first d p : ℤ) := by
+  have hA : (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32) : I32).toInt = (first d p : ℤ) := by
     rw [first_val d hd hp]
     exact toInt_ofInt' (by positivity) (natCast_lt' (lt_trans (first_lt hp) (tM_lt hd)))
   have hrv : (IntV.ofInt (rmd d p) : I32).toInt = (rmd d p : ℤ) :=
@@ -417,7 +417,7 @@ theorem pidm_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
   have hlt2 : (first d p : ℤ) + ((rmd d p % gsz d p : ℕ) : ℤ) < 2 ^ 31 := by
     rw [hmn]
     exact natCast_lt' (lt_trans (pidm_lt hp) (tM_lt hd))
-  rw [← IntV.ofInt_toInt (IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32) +
+  rw [← IntV.ofInt_toInt (IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32) +
     IntV.ofInt ((IntV.ofInt (rmd d p) : I32).toInt % (IntV.ofInt (gsz d p) : I32).toInt))]
   rw [add_toInt hA hB h0 hlt2, hmn]
 

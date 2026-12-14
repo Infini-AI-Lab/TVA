@@ -18,29 +18,33 @@ open TVA
 def bad : Inst where
   n := 1
   BLOCK_SIZE := 3
-  p := half
+  p := FloatV.ofPat 0x3FE0000000000000
   seed := 123
   x := ⟨2 ^ 34, 1⟩
   output := ⟨2 * 2 ^ 34, 1⟩
 
 theorem bad_ok : bad.ok where
+  n_int32 := by norm_num [bad]
+  seed_pyint := by norm_num [bad]
   block_le := by norm_num [bad]
-  block_pos := by norm_num [bad]
-  n_lt := by norm_num [bad]
-  p_fin := half_facts.1
-  p_ge := half_facts.2.1
-  p_le := half_facts.2.2
-  seed_ge := by norm_num [bad]
-  seed_lt := by norm_num [bad]
-  x_len := le_refl _
-  output_len := le_refl _
-  output_x := elems_disjoint_of_lt (le_refl _) (le_refl _) (Or.inr (by
-    simp only [bad]; omega))
+  translated := by
+    norm_num [bad, Translated.Claims.SeededDropoutV2._seeded_dropout_ok,
+      Translated.Claims.SeededDropoutV2.gen__seeded_dropout_i32_ok,
+      Translated.Claims.SeededDropoutV2.gen__seeded_dropout_i64_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_fits := by intros; simp only [outputIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  output_x_disj := Buf.elems_disjoint_of _ _
+    (by
+      rw [Set.disjoint_left]; intro z hz hz'
+      simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true,
+        ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [outputIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [xIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [bad]
 
 theorem bad_pre : Pre bad testMem :=
   ⟨⟨by norm_num [bad], by norm_num [bad, DType.bytes], by norm_num [bad, DType.bytes],
-      fun _ _ => by simp [testMem]⟩,
-    ⟨by norm_num [bad], by norm_num [bad, DType.bytes], by norm_num [bad, DType.bytes],
+      fun _ _ => by simp [testMem]⟩, ⟨by norm_num [bad], by norm_num [bad, DType.bytes], by norm_num [bad, DType.bytes],
       fun _ _ => by simp [testMem]⟩⟩
 
 /-- `3` is not a power of two. -/
@@ -55,7 +59,7 @@ theorem three_ne_pow (e : Nat) : 3 ≠ 2 ^ e := by
 /-- The launch is not valid: its block shape `[3]` is not one Triton accepts. -/
 theorem bad_invalid : ¬ (launch bad).Valid := by
   intro hv
-  obtain ⟨e, he⟩ := (hv.2.2.2.2.2.2.2 [3] (by simp [launch, bad, Launch.grid1])).1 3 (by simp)
+  obtain ⟨e, he⟩ := (hv.2.2.2.2.2.2.2 [3] (by simp [launch, blockShapes, bad, Launch.grid1])).1 3 (by simp)
   exact three_ne_pow e he
 
 /-- **The claim is false.** -/

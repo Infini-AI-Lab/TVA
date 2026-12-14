@@ -3,12 +3,13 @@ import TVA.Proof
 import Proof.Defs
 import Proof.Prog
 import Proof.Addr
+import Proof.Foot
 
 /-!
 # The copy branch
 
 For a token the context does not cover (`ptwc ≤ t`), program `(t, h)` copies the suffix row (and
-the suffix lse) to `output` (and `output_lse`). Nothing is merged, so the postcondition `CopyOk`
+the suffix lse) to `output` (and `output_lse`). Nothing is merged, so the postcondition `CopyRes`
 asks only that the values written are the values read.
 -/
 
@@ -53,9 +54,9 @@ theorem copy_soIdx_lt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) {j : Nat}
     (hj : j < d.head_size) : soIdx d (pidT d i) (pidH d i) j < d.suffix_output.len := by
   have hpos : 0 < d.head_size := by omega
   have hlen := hd.suffix_output_len (T_pos i) (H_pos i) hpos
-  have e1 : pidT d i * d.sots ≤ (d.T - 1) * d.sots :=
+  have e1 : pidT d i * (d.H * d.phs) ≤ (d.T - 1) * (d.H * d.phs) :=
     Nat.mul_le_mul_right _ (by have := pidT_lt d i; omega)
-  have e2 : pidH d i * d.shs ≤ (d.H - 1) * d.shs :=
+  have e2 : pidH d i * d.phs ≤ (d.H - 1) * d.phs :=
     Nat.mul_le_mul_right _ (by have := pidH_lt d i; omega)
   simp only [soIdx]
   omega
@@ -65,7 +66,7 @@ theorem copy_oIdx_lt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) {j : Nat}
     (hj : j < d.head_size) : oIdx d (pidT d i) (pidH d i) j < d.output.len := by
   have hpos : 0 < d.head_size := by omega
   have hlen := hd.output_len (T_pos i) (H_pos i) hpos
-  have e1 : pidT d i * d.ots ≤ (d.T - 1) * d.ots :=
+  have e1 : pidT d i * (d.H * d.ohs) ≤ (d.T - 1) * (d.H * d.ohs) :=
     Nat.mul_le_mul_right _ (by have := pidT_lt d i; omega)
   have e2 : pidH d i * d.ohs ≤ (d.H - 1) * d.ohs :=
     Nat.mul_le_mul_right _ (by have := pidH_lt d i; omega)
@@ -80,7 +81,7 @@ theorem copy_oIdx_row_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {j : N
   simp only [oIdx] at h1 h2
   have hpos : 0 < d.head_size := by omega
   have hlen := hd.output_len (T_pos i) (H_pos i) hpos
-  have e1 : pidT d i * d.ots ≤ (d.T - 1) * d.ots :=
+  have e1 : pidT d i * (d.H * d.ohs) ≤ (d.T - 1) * (d.H * d.ohs) :=
     Nat.mul_le_mul_right _ (by have := pidT_lt d i; omega)
   have e2 : pidH d i * d.ohs ≤ (d.H - 1) * d.ohs :=
     Nat.mul_le_mul_right _ (by have := pidH_lt d i; omega)
@@ -151,7 +152,7 @@ theorem copy_safe_row_copy {d : Inst} (hd : d.ok) {E : Env} {m : Mem} (i : Fin (
       (∀ j : Idx [d.padded], rowEn d j = true →
         m'.read .bf16 (d.output.ptr (rowG d (oIdx d (pidT d i) (pidH d i) 0) j : Int)).addr
           = some (s.get j)) →
-      (∀ x, x ∉ d.output.bytes → m' x = m x) →
+      (∀ x, x ∉ d.output.elems (row d (oIdx d (pidT d i) (pidH d i) 0)) → m' x = m x) →
       Q () m') :
     Safe E R W Q m (copy_rowProg d ((launch d).ctx i)) := by
   have hA := suffix_row_addrs d hd i
@@ -188,9 +189,7 @@ theorem copy_safe_row_copy {d : Inst} (hd : d.ok) {E : Env} {m : Mem} (i : Fin (
   intro m' hst hfra _
   refine safe_ret (hk s m' hld hst ?_)
   intro x hx
-  exact hfra x (fun hmem => by
-    rw [img_rowG d hd] at hmem
-    exact hx (d.output.elems_sub_bytes (fun j hj => copy_oIdx_row_lt hd i hj) hmem))
+  exact hfra x (by rwa [← img_rowG d hd] at hx)
 
 /-! ## The branch -/
 
@@ -198,7 +197,7 @@ theorem copy_safe_row_copy {d : Inst} (hd : d.ok) {E : Env} {m : Mem} (i : Fin (
 theorem safe_copy {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     (i : Fin (launch d).size) (_hpt : ¬ pidT d i < d.ptwc) :
     Safe E (Rf d (pidT d i) (pidH d i)) (Wf d (pidT d i) (pidH d i))
-      (fun _ m => CopyOk d init m (pidT d i) (pidH d i)) init
+      (fun _ m => CopyRes d init m (pidT d i) (pidH d i)) init
       (copyProg d ((launch d).ctx i) (olOf d)) := by
   obtain ⟨hvout, hvoutlse, _hvpo, _hvpl, hvso, hvsl, _hvals⟩ := hpre
   have hsl := copy_slIdx_lt d hd i
@@ -246,34 +245,16 @@ theorem safe_copy {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
           (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr → m' x = init x := by
         intro x hx
         exact hfr x hx
-      have hvs' : d.suffix_output.Valid m' := by
-        refine Buf.valid_of_agree hvso ?_
-        intro x hx
-        have hx' : x ∉ Mem.span .f32
-            (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr := by
-          intro hspan
-          exact Set.disjoint_left.mp (hd.output_lse_in_disj hOL)
-            (d.output_lse.span_sub holL hspan) (Or.inl (Or.inl (Or.inr hx)))
-        rw [hframe x hx']
-        exact hvso.2.2.2 x hx
-      have hvo' : d.output.Valid m' := by
-        refine Buf.valid_of_agree hvout ?_
-        intro x hx
-        have hx' : x ∉ Mem.span .f32
-            (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr := by
-          intro hspan
-          exact Set.disjoint_left.mp (hd.output_lse_disj hOL) hx
-            (d.output_lse.span_sub holL hspan)
-        rw [hframe x hx']
-        exact hvout.2.2.2 x hx
+      have hT := pidT_lt d i
+      have hH := pidH_lt d i
+      have hvs' : d.suffix_output.Valid m' := valid_after_store1 hvso hres hframe
+      have hvo' : d.output.Valid m' := valid_after_store1 hvout hres hframe
       have hWs : d.output.elems (row d (oIdx d (pidT d i) (pidH d i) 0)) ⊆
           Wf d (pidT d i) (pidH d i) \ Mem.span .f32 (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i))).addr := by
         intro x hx
         refine ⟨hWrow hx, ?_⟩
         intro hspan
-        exact Set.disjoint_left.mp (hd.output_lse_disj hOL)
-          (d.output.elems_sub_bytes (fun j hj => copy_oIdx_row_lt hd i hj) hx)
-          (d.output_lse.span_sub holL hspan)
+        exact Set.disjoint_left.mp (disj_ol_o hd hOL hT hH hT hH) hspan hx
       refine copy_safe_row_copy hd i hvs' hvo' hRrow hWs ?_
       intro s_out m'' hld hst hfr
       refine ⟨?_, ?_⟩
@@ -287,8 +268,7 @@ theorem safe_copy {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         rw [show m''.read .f32 (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr
               = m'.read .f32 (d.output_lse.ptr (olIdx d (pidT d i) (pidH d i) : Int)).addr from
             Mem.read_congr (fun x hx => hfr x (fun hmem =>
-              Set.disjoint_left.mp (hd.output_lse_disj hOL) hmem
-                (d.output_lse.span_sub holL hx)))]
+              Set.disjoint_left.mp (disj_ol_o hd hOL hT hH hT hH) hx hmem))]
         exact hone
       · intro j hj
         have hjpad : j < d.padded := lt_of_lt_of_le hj hd.head_le
@@ -302,14 +282,13 @@ theorem safe_copy {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
           rw [hg] at hldj
           have hspan : Mem.span .bf16
               (d.suffix_output.ptr (soIdx d (pidT d i) (pidH d i) j : Int)).addr ⊆
-              d.suffix_output.bytes :=
-            d.suffix_output.span_sub (copy_soIdx_lt d hd i hj)
-          have hframesub : ∀ x ∈ d.suffix_output.bytes, m' x = init x := by
+              d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)) :=
+            d.suffix_output.span_sub_elems (soIdx_mem_row d _ _ j hj)
+          have hframesub : ∀ x ∈ d.suffix_output.elems (row d (soIdx d (pidT d i) (pidH d i) 0)),
+              m' x = init x := by
             intro x hx
-            exact hframe x (by
-              intro hsp
-              exact Set.disjoint_left.mp (hd.output_lse_in_disj hOL)
-                (d.output_lse.span_sub holL hsp) (Or.inl (Or.inl (Or.inr hx))))
+            exact hframe x (fun hsp =>
+              Set.disjoint_left.mp (disj_ol_s hd hOL hT hH hT hH) hsp hx)
           rw [← copy_rdB_agree hframesub hspan]
           exact hldj
         · have hen : rowEn d ((⟨j, hjpad⟩ : Fin d.padded), ()) = true := by

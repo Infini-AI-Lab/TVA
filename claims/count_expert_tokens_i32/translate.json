@@ -1,0 +1,183 @@
+{
+ "claim": "count_expert_tokens_i32",
+ "source": "source/count_expert_tokens.py",
+ "namespace": "Claims.CountExpertTokens",
+ "kernels": [
+  {
+   "py": "_count_expert_num_tokens",
+   "hand": "count_kernel",
+   "binders": "{dt_dtype : DType} (topk_ids_ptr : Ptr dt_dtype) (expert_num_tokens_ptr : Ptr .i32) (num_experts : I32) (topk_numel : I32) (expert_map : Option (Ptr .i32)) (HAS_EXPERT_MAP : Bool) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "count_kernel_i32_some",
+     "params": [
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "ptr i32"
+      ],
+      [
+       "HAS_EXPERT_MAP",
+       "HAS_EXPERT_MAP",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokens.count_kernel (dt_dtype := .i32) topk_ids_ptr expert_num_tokens_ptr num_experts topk_numel (some expert_map) true BLOCK_SIZE"
+    },
+    {
+     "def": "count_kernel_i32_none",
+     "params": [
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "none"
+      ],
+      [
+       "HAS_EXPERT_MAP",
+       "HAS_EXPERT_MAP",
+       "= False"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokens.count_kernel (dt_dtype := .i32) topk_ids_ptr expert_num_tokens_ptr num_experts topk_numel none false BLOCK_SIZE"
+    },
+    {
+     "def": "count_kernel_i64_some",
+     "params": [
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "ptr i32"
+      ],
+      [
+       "HAS_EXPERT_MAP",
+       "HAS_EXPERT_MAP",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokens.count_kernel (dt_dtype := .i64) topk_ids_ptr expert_num_tokens_ptr num_experts topk_numel (some expert_map) true BLOCK_SIZE"
+    },
+    {
+     "def": "count_kernel_i64_none",
+     "params": [
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "none"
+      ],
+      [
+       "HAS_EXPERT_MAP",
+       "HAS_EXPERT_MAP",
+       "= False"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokens.count_kernel (dt_dtype := .i64) topk_ids_ptr expert_num_tokens_ptr num_experts topk_numel none false BLOCK_SIZE"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "loop_order": "assign",
+  "int_conv": "cast",
+  "other_conv": "fold"
+ }
+}

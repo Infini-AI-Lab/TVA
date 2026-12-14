@@ -1,0 +1,249 @@
+{
+ "claim": "merge_attn_states_bf16",
+ "source": "source/merge_attn_states.py",
+ "namespace": "Claims.MergeAttnStates",
+ "kernels": [
+  {
+   "py": "merge_attn_states_kernel",
+   "hand": "merge_attn_states_kernel",
+   "binders": "(output : Ptr .bf16) (output_lse : Option (Ptr .f32)) (prefix_output : Ptr .bf16) (prefix_lse : Ptr .f32) (suffix_output : Ptr .bf16) (suffix_lse : Ptr .f32) (prefix_head_stride : I32) (output_head_stride : I32) (prefix_lse_head_stride : I32) (prefix_lse_token_stride : I32) (suffix_lse_head_stride : I32) (suffix_lse_token_stride : I32) (output_lse_head_stride : I32) (output_lse_token_stride : I32) (prefill_tokens_with_context : I32) (HEAD_SIZE : Nat) (PADDED_HEAD_SIZE : Nat) (OUTPUT_LSE : Bool)",
+   "specs": [
+    {
+     "def": "merge_attn_states_kernel_some",
+     "params": [
+      [
+       "output",
+       "output",
+       "ptr bf16"
+      ],
+      [
+       "output_lse",
+       "output_lse",
+       "ptr f32"
+      ],
+      [
+       "prefix_output",
+       "prefix_output",
+       "ptr bf16"
+      ],
+      [
+       "prefix_lse",
+       "prefix_lse",
+       "ptr f32"
+      ],
+      [
+       "suffix_output",
+       "suffix_output",
+       "ptr bf16"
+      ],
+      [
+       "suffix_lse",
+       "suffix_lse",
+       "ptr f32"
+      ],
+      [
+       "prefix_head_stride",
+       "prefix_head_stride",
+       "i32"
+      ],
+      [
+       "output_head_stride",
+       "output_head_stride",
+       "i32"
+      ],
+      [
+       "prefix_lse_head_stride",
+       "prefix_lse_head_stride",
+       "i32"
+      ],
+      [
+       "prefix_lse_token_stride",
+       "prefix_lse_token_stride",
+       "i32"
+      ],
+      [
+       "suffix_lse_head_stride",
+       "suffix_lse_head_stride",
+       "i32"
+      ],
+      [
+       "suffix_lse_token_stride",
+       "suffix_lse_token_stride",
+       "i32"
+      ],
+      [
+       "output_lse_head_stride",
+       "output_lse_head_stride",
+       "i32"
+      ],
+      [
+       "output_lse_token_stride",
+       "output_lse_token_stride",
+       "i32"
+      ],
+      [
+       "output_scale",
+       "output_scale",
+       "none"
+      ],
+      [
+       "prefill_tokens_with_context",
+       "prefill_tokens_with_context",
+       "i32"
+      ],
+      [
+       "HEAD_SIZE",
+       "HEAD_SIZE",
+       "nat"
+      ],
+      [
+       "PADDED_HEAD_SIZE",
+       "PADDED_HEAD_SIZE",
+       "nat"
+      ],
+      [
+       "OUTPUT_LSE",
+       "OUTPUT_LSE",
+       "= True"
+      ],
+      [
+       "USE_FP8",
+       "USE_FP8",
+       "= False"
+      ],
+      [
+       "FP8_MIN",
+       "FP8_MIN",
+       "= 0"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 448"
+      ]
+     ],
+     "hand_call": "Claims.MergeAttnStates.merge_attn_states_kernel output (some output_lse) prefix_output prefix_lse suffix_output suffix_lse prefix_head_stride output_head_stride prefix_lse_head_stride prefix_lse_token_stride suffix_lse_head_stride suffix_lse_token_stride output_lse_head_stride output_lse_token_stride prefill_tokens_with_context HEAD_SIZE PADDED_HEAD_SIZE true"
+    },
+    {
+     "def": "merge_attn_states_kernel_none",
+     "params": [
+      [
+       "output",
+       "output",
+       "ptr bf16"
+      ],
+      [
+       "output_lse",
+       "output_lse",
+       "none"
+      ],
+      [
+       "prefix_output",
+       "prefix_output",
+       "ptr bf16"
+      ],
+      [
+       "prefix_lse",
+       "prefix_lse",
+       "ptr f32"
+      ],
+      [
+       "suffix_output",
+       "suffix_output",
+       "ptr bf16"
+      ],
+      [
+       "suffix_lse",
+       "suffix_lse",
+       "ptr f32"
+      ],
+      [
+       "prefix_head_stride",
+       "prefix_head_stride",
+       "i32"
+      ],
+      [
+       "output_head_stride",
+       "output_head_stride",
+       "i32"
+      ],
+      [
+       "prefix_lse_head_stride",
+       "prefix_lse_head_stride",
+       "i32"
+      ],
+      [
+       "prefix_lse_token_stride",
+       "prefix_lse_token_stride",
+       "i32"
+      ],
+      [
+       "suffix_lse_head_stride",
+       "suffix_lse_head_stride",
+       "i32"
+      ],
+      [
+       "suffix_lse_token_stride",
+       "suffix_lse_token_stride",
+       "i32"
+      ],
+      [
+       "output_lse_head_stride",
+       "output_lse_head_stride",
+       "i32"
+      ],
+      [
+       "output_lse_token_stride",
+       "output_lse_token_stride",
+       "i32"
+      ],
+      [
+       "output_scale",
+       "output_scale",
+       "none"
+      ],
+      [
+       "prefill_tokens_with_context",
+       "prefill_tokens_with_context",
+       "i32"
+      ],
+      [
+       "HEAD_SIZE",
+       "HEAD_SIZE",
+       "nat"
+      ],
+      [
+       "PADDED_HEAD_SIZE",
+       "PADDED_HEAD_SIZE",
+       "nat"
+      ],
+      [
+       "OUTPUT_LSE",
+       "OUTPUT_LSE",
+       "= False"
+      ],
+      [
+       "USE_FP8",
+       "USE_FP8",
+       "= False"
+      ],
+      [
+       "FP8_MIN",
+       "FP8_MIN",
+       "= 0"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 448"
+      ]
+     ],
+     "hand_call": "Claims.MergeAttnStates.merge_attn_states_kernel output none prefix_output prefix_lse suffix_output suffix_lse prefix_head_stride output_head_stride prefix_lse_head_stride prefix_lse_token_stride suffix_lse_head_stride suffix_lse_token_stride output_lse_head_stride output_lse_token_stride prefill_tokens_with_context HEAD_SIZE PADDED_HEAD_SIZE false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}

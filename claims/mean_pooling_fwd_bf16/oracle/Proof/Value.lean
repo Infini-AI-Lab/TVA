@@ -2,6 +2,7 @@ import Claim
 import TVA.Proof
 import Proof.Basic
 import Proof.Geo
+import Proof.Vals
 import Proof.Num
 
 /-!
@@ -102,33 +103,36 @@ theorem zero_isFinite : (FloatV.ofPat 0 : F32).isFinite = true := by
 widened (`r < L`) and `+0` (`r ≥ L`), up to NaN payload; `s` is their sum along a tree covering
 `BT` leaves of depth at most `log₂ BT`; `L32` is the exact `float32` `L`; `q` a platform quotient
 of `s` by `L32`; `c` the `bfloat16` rounding of `q`. When the element is in range, `c` is finite
-and within `tol` of the mean. -/
-theorem lane_value {d : Inst} (hd : d.ok) (hT : d.varlen = true → TablesOk d) {i : Nat}
-    (hi : i < gx d * gy d) {P : Platform} (hP : Device P) (j : Nat)
+and within `tol` of the mean: `LaneOut`. -/
+theorem lane_value {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat → Nat → d.idxD.Val}
+    (hA : Assumes d cu ci) {i : Nat}
+    (hi : i < gx d * gy d) {P : Platform} (hP : Device P) (x : Nat → Nat → Nat → Nat → BF16) (j : Nat)
     {y : Nat → F32}
-    (hy1 : ∀ r, r < Lof d i →
-      FloatV.NaNEq (FloatV.cvt (xAt d (start d (outRow d i) + r) (hOf d i) j)) (y r))
-    (hy0 : ∀ r, Lof d i ≤ r → r < d.BT → FloatV.NaNEq (FloatV.ofPat 0) (y r))
+    (hy1 : ∀ r, r < Lof d cu ci i →
+      FloatV.NaNEq (FloatV.cvt (x ((start d cu ci (outRow d i) + r) / d.T)
+        ((start d cu ci (outRow d i) + r) % d.T) (hOf d i) j)) (y r))
+    (hy0 : ∀ r, Lof d cu ci i ≤ r → r < d.BT → FloatV.NaNEq (FloatV.ofPat 0) (y r))
     {t : Tree} (hcov : t.Covers d.BT) (hdep : t.depth ≤ Nat.log 2 d.BT) {s : F32}
     (hs : t.Eval (AddRel false) y s)
-    {L32 : F32} (hL32f : L32.isFinite = true) (hL32 : L32.toRat = (Lof d i : ℚ))
+    {L32 : F32} (hL32f : L32.isFinite = true) (hL32 : L32.toRat = (Lof d cu ci i : ℚ))
     {q : F32} (hq : P.div .binary32 s L32 q)
-    {c : BF16} (hc : FloatV.NaNEq (FloatV.cvtWith .rn q) c)
-    (hin : InRange d (outRow d i) (hOf d i) j) :
-    c.isFinite = true ∧
-      |c.toRat - mean d (outRow d i) (hOf d i) j| ≤
-        tol d.BT (mean d (outRow d i) (hOf d i) j) (absMean d (outRow d i) (hOf d i) j) := by
-  obtain ⟨hL1, hLB⟩ := Lof_bounds hd hT hi
-  obtain ⟨hlen, hstop⟩ := len_eq hd hT hi
+    {c : BF16} (hc : FloatV.NaNEq (FloatV.cvtWith .rn q) c) :
+    LaneOut d x cu ci (outRow d i) (hOf d i) j c := by
+  intro hin
+  obtain ⟨hL1, hLB⟩ := Lof_bounds hd hA hi
+  obtain ⟨hlen, hstop⟩ := len_eq hd hA hi
   set g := outRow d i with hg
-  set st := start d g with hst
-  set L := Lof d i with hLdef
-  obtain ⟨hfinx, hAle⟩ := hin
+  set st := start d cu ci g with hst
+  set L := Lof d cu ci i with hLdef
+  obtain ⟨hfinx, -, hAle'⟩ := hin
+  have hAle : absSumQ d x cu ci g (hOf d i) j ≤ 2 ^ 125 := by
+    rw [abssum_eq] at hAle'
+    exact_mod_cast hAle'
   -- the leaves
-  have hxfin : ∀ r, r < L → (xAt d (st + r) (hOf d i) j).isFinite = true := fun r hr =>
-    hfinx _ (by rw [Finset.mem_Ico, hstop]; omega)
+  have hxfin : ∀ r, r < L → (x ((st + r) / d.T) ((st + r) % d.T) (hOf d i) j).isFinite = true :=
+    fun r hr => hfinx _ (by omega) (by rw [hstop]; omega)
   have hyv : ∀ r, r < d.BT → (y r).isFinite = true ∧
-      (y r).toRat = if r < L then (xAt d (st + r) (hOf d i) j).toRat else 0 := by
+      (y r).toRat = if r < L then (x ((st + r) / d.T) ((st + r) % d.T) (hOf d i) j).toRat else 0 := by
     intro r hr
     by_cases hrL : r < L
     · obtain ⟨h1, h2, -⟩ := FloatV.cvt_bf16_f32_exact (hxfin r hrL)
@@ -136,24 +140,25 @@ theorem lane_value {d : Inst} (hd : d.ok) (hT : d.varlen = true → TablesOk d) 
       exact ⟨h3, by rw [ite_eq_left hrL, h4, h2]⟩
     · obtain ⟨h3, h4, -⟩ := (hy0 r (by omega) hr).exact_of_isFinite zero_isFinite
       exact ⟨h3, by rw [ite_eq_right hrL, h4, zero_toRat]⟩
-  have hSum : ((List.range d.BT).map fun r => (y r).toRat).sum = refSum d g (hOf d i) j := by
+  have hSum : ((List.range d.BT).map fun r => (y r).toRat).sum = refSumQ d x cu ci g (hOf d i) j := by
     rw [list_sum_range]
     rw [Finset.sum_congr rfl (fun r hr => (hyv r (Finset.mem_range.mp hr)).2)]
     rw [sum_range_trunc _ hLB (fun r h1 h2 => by rw [ite_eq_right (by omega)])]
-    unfold refSum
+    unfold refSumQ
     rw [hstop, Finset.sum_Ico_eq_sum_range]
     rw [show st + L - st = L by omega]
     exact Finset.sum_congr rfl fun r hr => by rw [ite_eq_left (Finset.mem_range.mp hr)]
-  have hAbs : ((List.range d.BT).map fun r => |(y r).toRat|).sum = absSum d g (hOf d i) j := by
+  have hAbs : ((List.range d.BT).map fun r => |(y r).toRat|).sum = absSumQ d x cu ci g (hOf d i) j := by
     rw [list_sum_range]
     rw [Finset.sum_congr rfl (fun r hr => by rw [(hyv r (Finset.mem_range.mp hr)).2])]
     rw [sum_range_trunc _ hLB (fun r h1 h2 => by rw [ite_eq_right (by omega), abs_zero])]
-    unfold absSum
+    unfold absSumQ
     rw [hstop, Finset.sum_Ico_eq_sum_range]
     rw [show st + L - st = L by omega]
     exact Finset.sum_congr rfl fun r hr => by rw [ite_eq_left (Finset.mem_range.mp hr)]
-  have hA0 : 0 ≤ absSum d g (hOf d i) j := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have hSA : |refSum d g (hOf d i) j| ≤ absSum d g (hOf d i) j := Finset.abs_sum_le_sum_abs _ _
+  have hA0 : 0 ≤ absSumQ d x cu ci g (hOf d i) j := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have hSA : |refSumQ d x cu ci g (hOf d i) j| ≤ absSumQ d x cu ci g (hOf d i) j :=
+    Finset.abs_sum_le_sum_abs _ _
   obtain ⟨he16a, he16⟩ := bt_log hd
   have hN : d.BT - 1 < 2 ^ 16 := by have := bt_le hd; omega
   -- the sum
@@ -172,11 +177,17 @@ theorem lane_value {d : Inst} (hd : d.ok) (hT : d.varlen = true → TablesOk d) 
   rw [FloatV.cvtWith_rn] at hc
   obtain ⟨hcf, hcv, -⟩ := hc.exact_of_isFinite hcf0
   rw [Format.bfloat16_u, Format.bfloat16_eta] at hcerr0
-  refine ⟨hcf, ?_⟩
-  rw [hcv]
   have key := mean_err he16 hN hLq hSA hserr hqerr hcerr0
-  unfold tol mean absMean
-  rw [hlen]
-  exact key
+  have hq' : |c.toRat - meanQ d x cu ci g (hOf d i) j| ≤
+      tolQ d.BT (meanQ d x cu ci g (hOf d i) j) (absMeanQ d x cu ci g (hOf d i) j) := by
+    rw [hcv]
+    unfold tolQ meanQ absMeanQ
+    rw [hlen]
+    exact key
+  refine ⟨hcf, hcf, mean_ok_of hfinx, tol_ok_of hfinx, ?_⟩
+  rw [mean_eq, tol_eq]
+  have hr : c.toReal = (c.toRat : ℝ) := rfl
+  rw [hr]
+  exact_mod_cast hq'
 
 end Claims.MeanPoolingFwd

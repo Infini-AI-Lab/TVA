@@ -1,6 +1,7 @@
 import Claim
 import TVA.Proof
 import TVA
+import Proof.Vals
 
 /-!
 # Numerical tools

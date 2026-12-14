@@ -1,0 +1,14 @@
+{
+ "claim": "count_expert_tokens_i32_v2",
+ "differences": [
+  {
+   "what": "The mutation is kept: the assume `topk_ids[j] < numGlobal` under hasMap is left out, so an id past the map reads out of bounds",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Other differences as count_expert_tokens_i32 (per-element disjointness, value functions)",
+   "effect": "covers more launches"
+  }
+ ],
+ "notes": "False claim; refutation counterexample: one int32 id 1, one-entry map, BLOCK_SIZE 1 (as old)."
+}

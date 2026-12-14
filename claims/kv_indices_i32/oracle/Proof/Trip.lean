@@ -75,19 +75,19 @@ theorem sub_add_self_toInt {w : Nat} {x s : IntV true w} (hw : 0 < w)
     linarith
 
 /-- The row offset `req_pool_indices[b] * max_context_len` fits `int64`. -/
-theorem tab_fits {d : Inst} (_hd : d.ok) {init : Mem} (hpre : Pre d init) {b : Nat}
-    (hb : b < d.bs) (hslen : 0 < slen d init b) :
-    IntV.SFits 64 (rpi d init b * (d.max_context_len : Int)) := by
-  obtain ⟨hs0, hs1, hi0, hi1, hw⟩ := hpre.2.2.2.2.2.2.1 b hb
-  obtain ⟨hcl, hci⟩ := hpre.2.2.2.2.2.2.2.1 b hb
-  obtain ⟨hb0, hb1, hb2, hb3⟩ := hpre.1
+theorem tab_fits {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b : Nat}
+    (hb : b < d.bs) (hslen : 0 < slenI d init b) :
+    IntV.SFits 64 (rpiI d init b * (d.max_context_len : Int)) := by
+  obtain ⟨hs0, hs1, hi0, hi1, hw⟩ := req_ok hd hpre hb
+  obtain ⟨hcl, hci⟩ := ctx_ok hd hpre hb
+  obtain ⟨hb0, hb1, hb2, hb3⟩ := (pre_rt hpre)
   have hb4 : (DType.bytes .i32 : Int) = 4 := by simp [DType.bytes]
   rw [hb4] at hb1
   have hlen : (d.req_to_token.len : Int) ≤ 2 ^ 62 := by linarith
-  have h0s : ((0 : Nat) : Int) < slen d init b := by exact_mod_cast hslen
-  have hupper : rpi d init b * (d.max_context_len : Int) < 2 ^ 62 := by
+  have h0s : ((0 : Nat) : Int) < slenI d init b := by exact_mod_cast hslen
+  have hupper : rpiI d init b * (d.max_context_len : Int) < 2 ^ 62 := by
     linarith [(hw 0 h0s).2]
-  have hlower : -(2 ^ 63 : Int) ≤ rpi d init b * (d.max_context_len : Int) := by
+  have hlower : -(2 ^ 63 : Int) ≤ rpiI d init b * (d.max_context_len : Int) := by
     linarith [(hw 0 h0s).1]
   have e : ((2 : Int) ^ (64 - 1 : Nat)) = 2 ^ 63 := by norm_num
   simp only [IntV.SFits, e]
@@ -97,8 +97,8 @@ theorem tab_fits {d : Inst} (_hd : d.ok) {init : Mem} (hpre : Pre d init) {b : N
 
 /-- The elements of `req_to_token` that trip `t` of program `b` reads. -/
 def tabTripElems (d : Inst) (init : Mem) (b t : Nat) : Set Nat :=
-  {j | ∃ l : Nat, l < 512 ∧ (t : Int) * 512 + (l : Int) < slen d init b ∧
-    (j : Int) = rpi d init b * (d.max_context_len : Int) + sidx d init b +
+  {j | ∃ l : Nat, l < 512 ∧ (t : Int) * 512 + (l : Int) < slenI d init b ∧
+    (j : Int) = rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
       ((t : Int) * 512 + (l : Int))}
 
 /-- The table elements of one trip lie in the request's window. -/
@@ -117,12 +117,12 @@ theorem tripElems_sub (d : Inst) (init : Mem) (b t : Nat) :
 
 /-! ## One trip -/
 
-/-- The generated loop body of line 127 (`gen_kv_indices_p32_l32_s32_L127`; its text is the same at
+/-- The generated loop body of line 127 (`gen_create_flashinfer_kv_indices_triton_i32_i32_i32_L127`; its text is the same at
 every signature) at the instance's table and output pointers and row stride: `p` is
 `req_pool_index`, `off` is `kv_indices_offset`, `x` is `kv_start`, `e` is `kv_end`, `i` the
 block index. -/
 abbrev tripBody (d : Inst) (p : I64) (off x e : I32) (i : I32) : Unit → Prog Unit :=
-  Translated.Claims.KvIndices.gen_kv_indices_p32_l32_s32_L127 (d.req_to_token.ptr 0)
+  Translated.Claims.KvIndices.gen_create_flashinfer_kv_indices_triton_i32_i32_i32_L127 (d.req_to_token.ptr 0)
     (d.kv_indices.ptr 0) (IntV.ofNat d.max_context_len) p off x e i
 
 /-- **One trip is safe.** It reads the request's table entry of each of the 512 positions
@@ -130,18 +130,18 @@ abbrev tripBody (d : Inst) (p : I64) (off x e : I32) (i : I32) : Unit → Prog U
 `Qpart` by one trip. -/
 theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     (b : Nat) (hb : b < d.bs) (p : I64) (x e i : I32) (off : I32)
-    (hp : p.toInt = rpi d init b) (hx : x.toInt = sidx d init b)
-    (hs : (e - x).toInt = slen d init b) (hoff : off.toInt = ind d init b)
+    (hp : p.toInt = rpiI d init b) (hx : x.toInt = sidxI d init b)
+    (hs : (e - x).toInt = slenI d init b) (hoff : off.toInt = indI d init b)
     (t : Nat) (hi : i.toInt = (t : Int)) (ht : (t : Int) * 512 < 2 ^ 31) (m : Mem)
     (hQ : Qpart d init b t m)
-    (hT : ∀ z ∈ d.req_to_token.bytes, m z = init z)
+    (hT : ∀ z ∈ d.req_to_token.elems (req_to_tokenElems d), m z = init z)
     (hVi : d.kv_indices.Valid m) (hVt : d.req_to_token.Valid m) :
     Safe E (R d init b) (d.kv_indices.elems (tripElems d init b t))
       (fun _ m' => Qpart d init b (t + 1) m' ∧
-        (∀ z ∈ d.req_to_token.bytes, m' z = init z) ∧
+        (∀ z ∈ d.req_to_token.elems (req_to_tokenElems d), m' z = init z) ∧
         d.kv_indices.Valid m' ∧ d.req_to_token.Valid m')
       m (tripBody d p off x e i ()) := by
-  unfold tripBody Translated.Claims.KvIndices.gen_kv_indices_p32_l32_s32_L127
+  unfold tripBody Translated.Claims.KvIndices.gen_create_flashinfer_kv_indices_triton_i32_i32_i32_L127
   refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 512) ?_ ?_
   · intro u
     exact exists_convRel_i64 (Or.inr rfl) E.P _
@@ -184,7 +184,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       · intro u
         exact exists_convRel_i64 (Or.inr rfl) E.P _
       · intro lim64 hlim64
-        have hlim : lim64.item.toInt = slen d init b := by
+        have hlim : lim64.item.toInt = slenI d init b := by
           have h := hlim64 ()
           have hv : lim64.item.toInt = (e - x).toInt := by
             simpa only [Tensor.scalar, Tensor.item] using ConvRel.toInt_i32_i64 h
@@ -198,27 +198,27 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             have h := hrsp64 ()
             have hv : rsp64.item.toInt = ((IntV.ofNat d.max_context_len : I32)).toInt := by
               simpa only [Tensor.scalar, Tensor.item] using ConvRel.toInt_i32_i64 h
-            rw [hv, IntV.I32.toInt_ofNat hd.mcl]
+            rw [hv, IntV.I32.toInt_ofNat hd.max_context_len_int32]
           -- the lanes of the load: the table element of each of the 512 positions of trip `t`
           let gL : Idx [512] → Nat := fun i =>
-            (rpi d init b * (d.max_context_len : Int) + sidx d init b +
+            (rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
               ((t : Int) * 512 + ((i.1 : Nat) : Int))).toNat
           let enL : Idx [512] → Bool := fun i =>
-            decide ((t : Int) * 512 + ((i.1 : Nat) : Int) < slen d init b)
+            decide ((t : Int) * 512 + ((i.1 : Nat) : Int) < slenI d init b)
           have henL : ∀ i : Idx [512], enL i =
-              decide ((t : Int) * 512 + ((i.1 : Nat) : Int) < slen d init b) := fun _ => rfl
+              decide ((t : Int) * 512 + ((i.1 : Nat) : Int) < slenI d init b) := fun _ => rfl
           have hgL : ∀ i : Idx [512], gL i =
-              (rpi d init b * (d.max_context_len : Int) + sidx d init b +
+              (rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
                 ((t : Int) * 512 + ((i.1 : Nat) : Int))).toNat := fun _ => rfl
           have henLt : ∀ i : Idx [512], enL i = true →
-              (t : Int) * 512 + ((i.1 : Nat) : Int) < slen d init b := by
+              (t : Int) * 512 + ((i.1 : Nat) : Int) < slenI d init b := by
             intro i he
             rw [henL i] at he
             exact of_decide_eq_true he
           have hreq : ∀ i : Idx [512], enL i = true →
-              0 ≤ rpi d init b * (d.max_context_len : Int) + sidx d init b +
+              0 ≤ rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
                   ((t : Int) * 512 + ((i.1 : Nat) : Int)) ∧
-              rpi d init b * (d.max_context_len : Int) + sidx d init b +
+              rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
                   ((t : Int) * 512 + ((i.1 : Nat) : Int)) < (d.req_to_token.len : Int) := by
             intro i he
             have hltc := henLt i he
@@ -226,12 +226,12 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
                 (t : Int) * 512 + ((i.1 : Nat) : Int) := by
               push_cast
               ring
-            obtain ⟨-, -, -, -, hw⟩ := hpre.2.2.2.2.2.2.1 b hb
+            obtain ⟨-, -, -, -, hw⟩ := req_ok hd hpre hb
             obtain ⟨h1, h2⟩ := hw (t * 512 + i.1.val) (by rw [hcast]; exact hltc)
             rw [hcast] at h1 h2
             exact ⟨h1, h2⟩
           have hvalL : ∀ i : Idx [512], enL i = true →
-              (gL i : Int) = rpi d init b * (d.max_context_len : Int) + sidx d init b +
+              (gL i : Int) = rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
                 ((t : Int) * 512 + ((i.1 : Nat) : Int)) := by
             intro i he
             rw [hgL i]
@@ -263,8 +263,8 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             simp only [Tensor.get_ptrAdd, Ptr.add_int, Buf.ptr_offset,
               zero_add]
             have hmul : (p * rsp64.item).toInt =
-                rpi d init b * (d.max_context_len : Int) := by
-              have hsl : 0 < slen d init b := by
+                rpiI d init b * (d.max_context_len : Int) := by
+              have hsl : 0 < slenI d init b := by
                 have hltc := henLt i he
                 have hl0 : (0 : Int) ≤ ((i.1 : Nat) : Int) := by
                   exact_mod_cast Nat.zero_le (i.1 : Nat)
@@ -279,6 +279,20 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             have h := (hreq i he).2
             rw [← hvalL i he] at h
             exact_mod_cast h
+          have hmemL : ∀ i : Idx [512], enL i = true → gL i ∈ req_to_tokenElems d := by
+            intro i he
+            have hltc := henLt i he
+            have hcast : ((t * 512 + i.1.val : Nat) : Int) =
+                (t : Int) * 512 + ((i.1 : Nat) : Int) := by
+              push_cast
+              ring
+            obtain ⟨-, hw⟩ := req_tab hd hpre hb
+            obtain ⟨h1, h2⟩ := hw (t * 512 + i.1.val) (by rw [hcast]; exact hltc)
+            rw [hcast] at h1 h2
+            refine ⟨gL i, ?_, rfl⟩
+            have hv := hvalL i he
+            have : (gL i : Int) < (d.table_len : Int) := by rw [hv]; exact h2
+            exact_mod_cast this
           have himgL : Buf.img gL enL = tabTripElems d init b t := by
             ext j
             constructor
@@ -289,7 +303,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
               have hen : enL ((⟨l, hl⟩, ()) : Idx [512]) = true := decide_eq_true hltc
               have hgl : (gL (⟨l, hl⟩, ()) : Int) = (j : Int) := by
                 rw [hvalL (⟨l, hl⟩, ()) hen]
-                show rpi d init b * (d.max_context_len : Int) + sidx d init b +
+                show rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
                     ((t : Int) * 512 + (l : Int)) = (j : Int)
                 exact hj.symm
               exact ⟨(⟨l, hl⟩, ()), hen, by exact_mod_cast hgl⟩
@@ -303,29 +317,29 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
           intro data hread hother
           -- the lanes of the store: the 512 elements of `kv_indices` that trip `t` writes
           let gS : Idx [512] → Nat := fun i =>
-            (ind d init b + (t : Int) * 512 + ((i.1 : Nat) : Int)).toNat
+            (indI d init b + (t : Int) * 512 + ((i.1 : Nat) : Int)).toNat
           have hgS : ∀ i : Idx [512], gS i =
-              (ind d init b + (t : Int) * 512 + ((i.1 : Nat) : Int)).toNat := fun _ => rfl
+              (indI d init b + (t : Int) * 512 + ((i.1 : Nat) : Int)).toNat := fun _ => rfl
           have hnonnegS : ∀ i : Idx [512], enL i = true →
-              0 ≤ ind d init b + (t : Int) * 512 + ((i.1 : Nat) : Int) := by
+              0 ≤ indI d init b + (t : Int) * 512 + ((i.1 : Nat) : Int) := by
             intro i _
-            have h0 : (0 : Int) ≤ ind d init b :=
-              (hpre.2.2.2.2.2.2.2.2.2 b (Nat.le_of_lt hb)).1
+            have h0 : (0 : Int) ≤ indI d init b :=
+              (ind_rng hd hpre (b := b) (Nat.le_of_lt hb)).1
             have h1 : (0 : Int) ≤ ((i.1 : Nat) : Int) := by
               exact_mod_cast Nat.zero_le (i.1 : Nat)
             linarith
           have hvalS : ∀ i : Idx [512], enL i = true →
-              (gS i : Int) = ind d init b + (t : Int) * 512 + ((i.1 : Nat) : Int) := by
+              (gS i : Int) = indI d init b + (t : Int) * 512 + ((i.1 : Nat) : Int) := by
             intro i he
             rw [hgS i]
             exact Int.toNat_of_nonneg (hnonnegS i he)
           have hinS : ∀ i : Idx [512], enL i = true → gS i < d.kv_indices.len := by
             intro i he
-            have hstep : ind d init b + slen d init b = ind d init (b + 1) := by
-              have h := hpre.2.2.2.2.2.2.2.2.1 b hb
+            have hstep : indI d init b + slenI d init b = indI d init (b + 1) := by
+              have h := ind_step hd hpre hb
               linarith
-            have hrange : ind d init (b + 1) ≤ (d.kv_indices.len : Int) :=
-              (hpre.2.2.2.2.2.2.2.2.2 (b + 1) (Nat.succ_le_of_lt hb)).2
+            have hrange : indI d init (b + 1) ≤ (d.kv_indices.len : Int) :=
+              (ind_rng hd hpre (b := b + 1) (Nat.succ_le_of_lt hb)).2
             have hltc := henLt i he
             have h : (gS i : Int) < (d.kv_indices.len : Int) := by
               rw [hvalS i he]
@@ -341,9 +355,9 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             ring_nf
           have hinj : ∀ i j : Idx [512], enL i = true → enL j = true → gS i = gS j → i = j := by
             intro i j hei hej hg
-            have h1 : (gS i : Int) = ind d init b + (t : Int) * 512 + ((i.1 : Nat) : Int) :=
+            have h1 : (gS i : Int) = indI d init b + (t : Int) * 512 + ((i.1 : Nat) : Int) :=
               hvalS i hei
-            have h2 : (gS j : Int) = ind d init b + (t : Int) * 512 + ((j.1 : Nat) : Int) :=
+            have h2 : (gS j : Int) = indI d init b + (t : Int) * 512 + ((j.1 : Nat) : Int) :=
               hvalS j hej
             have h3 : ((i.1 : Nat) : Int) = ((j.1 : Nat) : Int) := by
               have h4 : (gS i : Int) = (gS j : Int) := by rw [hg]
@@ -361,16 +375,25 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
               have hen : enL ((⟨l, hl⟩, ()) : Idx [512]) = true := decide_eq_true hltc
               have hgl : (gS (⟨l, hl⟩, ()) : Int) = (j : Int) := by
                 rw [hvalS (⟨l, hl⟩, ()) hen]
-                show ind d init b + (t : Int) * 512 + (l : Int) = (j : Int)
+                show indI d init b + (t : Int) * 512 + (l : Int) = (j : Int)
                 exact hj.symm
               exact ⟨(⟨l, hl⟩, ()), hen, by exact_mod_cast hgl⟩
+          have houtTot : ∀ j ∈ tripElems d init b t, j ∈ kv_indicesElems d := by
+            rintro j ⟨l, hl, hltc, hj⟩
+            have hstep : indI d init b + slenI d init b = indI d init (b + 1) := by
+              have h := ind_step hd hpre hb
+              linarith
+            have hrange : indI d init (b + 1) ≤ (d.kv_total : Int) :=
+              (ind_tot hd hpre (b := b + 1) (Nat.succ_le_of_lt hb)).2
+            have h : (j : Int) < (d.kv_total : Int) := by linarith
+            exact ⟨j, by exact_mod_cast h, rfl⟩
           have houtLen : ∀ j ∈ tripElems d init b t, j < d.kv_indices.len := by
             rintro j ⟨l, hl, hltc, hj⟩
-            have hstep : ind d init b + slen d init b = ind d init (b + 1) := by
-              have h := hpre.2.2.2.2.2.2.2.2.1 b hb
+            have hstep : indI d init b + slenI d init b = indI d init (b + 1) := by
+              have h := ind_step hd hpre hb
               linarith
-            have hrange : ind d init (b + 1) ≤ (d.kv_indices.len : Int) :=
-              (hpre.2.2.2.2.2.2.2.2.2 (b + 1) (Nat.succ_le_of_lt hb)).2
+            have hrange : indI d init (b + 1) ≤ (d.kv_indices.len : Int) :=
+              (ind_rng hd hpre (b := b + 1) (Nat.succ_le_of_lt hb)).2
             have h : (j : Int) < (d.kv_indices.len : Int) := by linarith
             exact_mod_cast h
           have hgoal : tl.store (d.kv_indices.ptr 0 + off + (a64 + i64.item)) data
@@ -380,7 +403,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             simp only [tl.store, Prog.bind_eq, Prog.bind]
           change Safe E (R d init b) (d.kv_indices.elems (tripElems d init b t))
             (fun _ m' => Qpart d init b (t + 1) m' ∧
-              (∀ z ∈ d.req_to_token.bytes, m' z = init z) ∧
+              (∀ z ∈ d.req_to_token.elems (req_to_tokenElems d), m' z = init z) ∧
               d.kv_indices.Valid m' ∧ d.req_to_token.Valid m')
             m (tl.store (d.kv_indices.ptr 0 + off + (a64 + i64.item)) data
               (some ((a64 + i64.item).ltS lim64.item)))
@@ -397,22 +420,22 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
               push_cast at hsl
               by_cases hjt : (j : Int) < (t : Int) * 512
               · have hnotin : ∀ x ∈ Mem.span .i32
-                    (d.kv_indices.ptr (ind d init b + (j : Int))).addr,
+                    (d.kv_indices.ptr (indI d init b + (j : Int))).addr,
                     x ∉ d.kv_indices.elems (tripElems d init b t) := by
                   intro x hx hx'
                   obtain ⟨j', ⟨l, hl, hltrip, hj'⟩, hx''⟩ := hx'
-                  have hne : ind d init b + (j : Int) ≠ (j' : Int) := by
+                  have hne : indI d init b + (j : Int) ≠ (j' : Int) := by
                     rw [hj']
                     intro h
                     have hl0 : (0 : Int) ≤ (l : Int) := by exact_mod_cast Nat.zero_le l
                     linarith
                   exact Set.disjoint_left.mp
-                    (d.kv_indices.span_disjoint (i := ind d init b + (j : Int))
+                    (d.kv_indices.span_disjoint (i := indI d init b + (j : Int))
                       (j := (j' : Int)) hne) hx hx''
                 have heq : m'.read .i32
-                      (d.kv_indices.ptr (ind d init b + (j : Int))).addr
+                      (d.kv_indices.ptr (indI d init b + (j : Int))).addr
                     = m.read .i32
-                      (d.kv_indices.ptr (ind d init b + (j : Int))).addr :=
+                      (d.kv_indices.ptr (indI d init b + (j : Int))).addr :=
                   Mem.read_congr fun x hx => hframeS x (hnotin x hx)
                 rw [heq]
                 exact hQ j hj hjt
@@ -438,17 +461,17 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
                   ring
                 have hlane' : ((((⟨l, hl512⟩, ()) : Idx [512]).1 : Nat) : Int) = (l : Int) := rfl
                 have hen : enL ((⟨l, hl512⟩, ()) : Idx [512]) = true :=
-                  decide_eq_true (show (t : Int) * 512 + (l : Int) < slen d init b from by
+                  decide_eq_true (show (t : Int) * 512 + (l : Int) < slenI d init b from by
                     rw [hjeq]; exact hj)
-                have hgS_i : (gS (⟨l, hl512⟩, ()) : Int) = ind d init b + (j : Int) := by
+                have hgS_i : (gS (⟨l, hl512⟩, ()) : Int) = indI d init b + (j : Int) := by
                   rw [hvalS (⟨l, hl512⟩, ()) hen]
                   linarith [hjeq, hlane']
                 have hgL_i : (gL (⟨l, hl512⟩, ()) : Int) =
-                    rpi d init b * (d.max_context_len : Int) + sidx d init b + (j : Int) := by
+                    rpiI d init b * (d.max_context_len : Int) + sidxI d init b + (j : Int) := by
                   rw [hvalL (⟨l, hl512⟩, ()) hen]
                   linarith [hjeq, hlane']
                 have hmread : m'.read .i32
-                      (d.kv_indices.ptr (ind d init b + (j : Int))).addr
+                      (d.kv_indices.ptr (indI d init b + (j : Int))).addr
                     = some (data.get (⟨l, hl512⟩, ())) := by
                   rw [← hgS_i]
                   exact hreadS (⟨l, hl512⟩, ()) hen
@@ -457,10 +480,10 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
                     = init.read .i32
                       (d.req_to_token.ptr (gL (⟨l, hl512⟩, ()) : Int)).addr :=
                   Mem.read_congr fun x hx =>
-                    hT x (Buf.span_sub d.req_to_token (hinL (⟨l, hl512⟩, ()) hen) hx)
+                    hT x (Buf.span_sub_elems d.req_to_token (S := req_to_tokenElems d) (hmemL (⟨l, hl512⟩, ()) hen) hx)
                 have hinitread : init.read .i32
                       (d.req_to_token.ptr
-                        (rpi d init b * (d.max_context_len : Int) + sidx d init b +
+                        (rpiI d init b * (d.max_context_len : Int) + sidxI d init b +
                           (j : Int))).addr
                     = some (data.get (⟨l, hl512⟩, ())) := by
                   rw [← hgL_i, ← hminit]
@@ -469,9 +492,9 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             · intro z hz
               have hnot : z ∉ d.kv_indices.elems (tripElems d init b t) := by
                 intro hz'
-                have hzbytes : z ∈ d.kv_indices.bytes :=
-                  Buf.elems_sub_bytes d.kv_indices houtLen hz'
-                exact Set.disjoint_left.mp hd.disj.1 hzbytes hz
+                have hzbytes : z ∈ d.kv_indices.elems (kv_indicesElems d) :=
+                  d.kv_indices.elems_mono (fun j hj => houtTot j hj) hz'
+                exact Set.disjoint_left.mp hd.kv_indices_req_to_token_disj hzbytes hz
               rw [hframeS z hnot]
               exact hT z hz
             · exact Buf.valid_of_agree hVi (fun x hx => hpres x (hVi.2.2.2 x hx))
@@ -482,7 +505,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
 /-- The rest of the generated program once `p` (`req_pool_index`), `x` (`kv_start`), `e`
 (`kv_end` before the length is added) and `off` (`kv_indices_offset`) are known: load the length,
 compute the trip count, and run the loop (the generated text from line 120 on, with the block
-index loop `gen_kv_indices_p32_l32_s32_L127`). -/
+index loop `gen_create_flashinfer_kv_indices_triton_i32_i32_i32_L127`). -/
 def tailProg (d : Inst) (b : Nat) (p : I64) (x e : I32) (off : I32) : Prog Unit := do
   let _t6 ← tl.load1 (d.seq_lens.ptr 0 + (IntV.ofNat b : I32))
   let _t7 ← tl.convert d.dL .i32 (Tensor.scalar _t6)

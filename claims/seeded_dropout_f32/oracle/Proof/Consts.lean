@@ -1,11 +1,11 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
 # Facts about the constants and the random numbers of `seeded_dropout`
 
 The `float32` constants of the claim (`one32`, `Philox.scale32`), the grid of `float32`
-values next to `1`, the divisor `dRef`, and the integer bound on `rint`.
+values next to `1`, the divisor `divisor`, and the integer bound on `rint`.
 -/
 
 namespace Claims.SeededDropout
@@ -78,6 +78,6 @@ theorem rint_lt (seed : Int) (j : Nat) : rint seed j < 2 ^ 31 := by
 /-! ## The divisor `1 - p` -/
 
 /-- The divisor is the IEEE difference `1 - p`. -/
-theorem dRef_eq (d : Inst) : dRef d = FloatV.sub one32 (p32 d) := rfl
+theorem divisor_eq (d : Inst) : divisor d = FloatV.sub one32 (p32 d) := rfl
 
 end Claims.SeededDropout

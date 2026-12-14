@@ -26,7 +26,7 @@ theorem side_nonneg' (x : F32) (m : ℝ) : 0 ≤ side x m := by
   · exact Real.exp_nonneg _
 
 /-- The first weight is at most one. -/
-theorem side_le_one_left' (p s : F32) : side p (refMax p s) ≤ 1 := by
+theorem side_le_one_left' (p s : F32) : side p (refMaxM p s) ≤ 1 := by
   by_cases hp : p = negInfC
   · rw [hp, side_negInf]; norm_num
   · rw [side_of_ne hp]
@@ -36,7 +36,7 @@ theorem side_le_one_left' (p s : F32) : side p (refMax p s) ≤ 1 := by
       linarith [le_max_left p.toReal s.toReal]
 
 /-- The second weight is at most one. -/
-theorem side_le_one_right' (p s : F32) : side s (refMax p s) ≤ 1 := by
+theorem side_le_one_right' (p s : F32) : side s (refMaxM p s) ≤ 1 := by
   by_cases hs : s = negInfC
   · rw [hs, side_negInf]; norm_num
   · rw [side_of_ne hs]
@@ -47,7 +47,7 @@ theorem side_le_one_right' (p s : F32) : side s (refMax p s) ≤ 1 := by
 
 /-- The two weights sum to at least one. -/
 theorem one_le_side_sum' {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) :
-    1 ≤ side p (refMax p s) + side s (refMax p s) := by
+    1 ≤ side p (refMaxM p s) + side s (refMaxM p s) := by
   by_cases hp : p = negInfC
   · have hs : s ≠ negInfC := fun h => hne ⟨hp, h⟩
     rw [hp, side_negInf, refMax_negInf_left, side_of_ne hs]
@@ -68,11 +68,11 @@ theorem one_le_side_sum' {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) :
 
 /-- The reference output is a convex combination of the two values. -/
 theorem abs_refOut_le_max' {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) (a b : ℝ) :
-    |refOut p s a b| ≤ max |a| |b| := by
-  set SP := side p (refMax p s) with hSP
-  set SS := side s (refMax p s) with hSS
-  set W := refSum p s with hW
-  have hWsum : W = SP + SS := by rw [hW, refSum, ← hSP, ← hSS]
+    |refOutM p s a b| ≤ max |a| |b| := by
+  set SP := side p (refMaxM p s) with hSP
+  set SS := side s (refMaxM p s) with hSS
+  set W := refSumM p s with hW
+  have hWsum : W = SP + SS := by rw [hW, refSumM, ← hSP, ← hSS]
   have hWge : 1 ≤ W := by
     have h := one_le_side_sum' (p := p) (s := s) hne
     rw [← hSP, ← hSS, ← hWsum] at h; exact h
@@ -83,8 +83,8 @@ theorem abs_refOut_le_max' {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) 
   have h3 : SP / W + SS / W = 1 := by
     rw [← add_div, ← hWsum]
     exact div_self hWne
-  have e : refOut p s a b = (SP / W) * a + (SS / W) * b := by
-    rw [refOut, ← hSP, ← hSS, ← hW]
+  have e : refOutM p s a b = (SP / W) * a + (SS / W) * b := by
+    rw [refOutM, ← hSP, ← hSS, ← hW]
     field_simp
   rw [e]
   exact abs_le_max_of_weights h1 h2 h3
@@ -461,9 +461,9 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
     (ha : AddRel true prodp prods out32)
     (hw : FloatV.NaNEq (FloatV.cvtWith .rn out32) w) :
     w.isFinite = true ∧
-      |w.toReal - refOut p s pv.toReal sv.toReal| ≤
-        (bf16Round : ℝ) * |refOut p s pv.toReal sv.toReal| +
-          (outTol : ℝ) * max |pv.toReal| |sv.toReal| + (absTol : ℝ) := by
+      |w.toReal - refOutM p s pv.toReal sv.toReal| ≤
+        (bf16RoundQ : ℝ) * |refOutM p s pv.toReal sv.toReal| +
+          (outTolQ : ℝ) * max |pv.toReal| |sv.toReal| + (absTolQ : ℝ) := by
   obtain ⟨hp32eq, hp32fin, hp32rat⟩ := cvt_bf16_f32 hpv hc1
   obtain ⟨hs32eq, hs32fin, hs32rat⟩ := cvt_bf16_f32 hsv hc2
   have hp32R : p32.toReal = pv.toReal := by
@@ -472,14 +472,14 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
   have hs32R : s32.toReal = sv.toReal := by
     show (s32.toRat : ℝ) = (sv.toRat : ℝ)
     rw [hs32rat]
-  set SP := side p (refMax p s) with hSPdef
-  set SS := side s (refMax p s) with hSSdef
-  set W := refSum p s with hWdef
+  set SP := side p (refMaxM p s) with hSPdef
+  set SS := side s (refMaxM p s) with hSSdef
+  set W := refSumM p s with hWdef
   have hSP0 : 0 ≤ SP := side_nonneg' p _
   have hSS0 : 0 ≤ SS := side_nonneg' s _
   have hSP1 : SP ≤ 1 := side_le_one_left' p s
   have hSS1 : SS ≤ 1 := side_le_one_right' p s
-  have hWsum : W = SP + SS := by rw [hWdef, refSum, ← hSPdef, ← hSSdef]
+  have hWsum : W = SP + SS := by rw [hWdef, refSumM, ← hSPdef, ← hSSdef]
   have hW1 : 1 ≤ W := by
     have h := one_le_side_sum' (p := p) (s := s) hne
     rw [← hSPdef, ← hSSdef] at h
@@ -528,11 +528,11 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
   obtain ⟨hprodsfin, hprodserr, hprodsle⟩ :=
     prod_bound (p32 := s32) (ps := ss) (v := sv.toReal) (MX := MX)
       hs32R hMX0 hs32le hssabs hs32fin hssfin hs32maxq hm2
-  have hrefOut : refOut p s pv.toReal sv.toReal =
+  have hrefOut : refOutM p s pv.toReal sv.toReal =
       pv.toReal * (SP / W) + sv.toReal * (SS / W) := by
-    rw [refOut, ← hSPdef, ← hSSdef, ← hWdef]
+    rw [refOutM, ← hSPdef, ← hSSdef, ← hWdef]
     field_simp
-  have hro' : |refOut p s pv.toReal sv.toReal| ≤ MX := by
+  have hro' : |refOutM p s pv.toReal sv.toReal| ≤ MX := by
     rw [hMXdef]
     exact abs_refOut_le_max' hne _ _
   have hb1 : |pv.toReal * ps.toReal - pv.toReal * (SP / W)| ≤
@@ -547,7 +547,7 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
         sv.toReal * (ss.toReal - SS / W) := by ring
     rw [e, abs_mul]
     exact mul_le_mul hsvMX hsserr (abs_nonneg _) hMX0
-  have hsumErr : |(prodp.toReal + prods.toReal) - refOut p s pv.toReal sv.toReal| ≤
+  have hsumErr : |(prodp.toReal + prods.toReal) - refOutM p s pv.toReal sv.toReal| ≤
       2 ^ (-14 : ℤ) * MX + 2 ^ (-148 : ℤ) := by
     rw [hrefOut]
     have e : (prodp.toReal + prods.toReal) - (pv.toReal * (SP / W) + sv.toReal * (SS / W)) =
@@ -587,25 +587,25 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
   have hsumAbs : |prodp.toReal + prods.toReal| ≤
       (1 + 2 ^ (-14 : ℤ)) * MX + 2 ^ (-148 : ℤ) := by
     have e : prodp.toReal + prods.toReal =
-        ((prodp.toReal + prods.toReal) - refOut p s pv.toReal sv.toReal) +
-          refOut p s pv.toReal sv.toReal := by ring
+        ((prodp.toReal + prods.toReal) - refOutM p s pv.toReal sv.toReal) +
+          refOutM p s pv.toReal sv.toReal := by ring
     calc |prodp.toReal + prods.toReal| =
-          |((prodp.toReal + prods.toReal) - refOut p s pv.toReal sv.toReal) +
-            refOut p s pv.toReal sv.toReal| := congrArg (fun z : ℝ => |z|) e
-      _ ≤ |(prodp.toReal + prods.toReal) - refOut p s pv.toReal sv.toReal| +
-            |refOut p s pv.toReal sv.toReal| := abs_add_le _ _
+          |((prodp.toReal + prods.toReal) - refOutM p s pv.toReal sv.toReal) +
+            refOutM p s pv.toReal sv.toReal| := congrArg (fun z : ℝ => |z|) e
+      _ ≤ |(prodp.toReal + prods.toReal) - refOutM p s pv.toReal sv.toReal| +
+            |refOutM p s pv.toReal sv.toReal| := abs_add_le _ _
       _ ≤ (2 ^ (-14 : ℤ) * MX + 2 ^ (-148 : ℤ)) + MX := add_le_add hsumErr hro'
       _ = (1 + 2 ^ (-14 : ℤ)) * MX + 2 ^ (-148 : ℤ) := by ring
   obtain ⟨houtfin, houterr⟩ :=
     add_bound hMX0 hMXle hprodpfin hprodsfin hprodple hprodsle hsumAbs ha
-  have hDout : |out32.toReal - refOut p s pv.toReal sv.toReal| ≤
+  have hDout : |out32.toReal - refOutM p s pv.toReal sv.toReal| ≤
       (2 ^ (-14 : ℤ) + 2 ^ (-21 : ℤ)) * MX + 2 ^ (-146 : ℤ) := by
-    have e : out32.toReal - refOut p s pv.toReal sv.toReal =
+    have e : out32.toReal - refOutM p s pv.toReal sv.toReal =
         (out32.toReal - (prodp.toReal + prods.toReal)) +
-          ((prodp.toReal + prods.toReal) - refOut p s pv.toReal sv.toReal) := by ring
+          ((prodp.toReal + prods.toReal) - refOutM p s pv.toReal sv.toReal) := by ring
     rw [e]
     have h4 := abs_add_le (out32.toReal - (prodp.toReal + prods.toReal))
-      ((prodp.toReal + prods.toReal) - refOut p s pv.toReal sv.toReal)
+      ((prodp.toReal + prods.toReal) - refOutM p s pv.toReal sv.toReal)
     have hconst : (2 : ℝ) ^ (-147 : ℤ) + 2 ^ (-148 : ℤ) ≤ (2 : ℝ) ^ (-146 : ℤ) := by norm_num
     have hcomb : (2 ^ (-21 : ℤ) * MX + 2 ^ (-147 : ℤ)) +
           (2 ^ (-14 : ℤ) * MX + 2 ^ (-148 : ℤ))
@@ -614,13 +614,13 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
     linarith [h4, houterr, hsumErr, hcomb, hconst]
   have houtAbs : |out32.toReal| ≤ (1 + 2 ^ (-13 : ℤ)) * MX + 2 ^ (-146 : ℤ) := by
     have e : out32.toReal =
-        (out32.toReal - refOut p s pv.toReal sv.toReal) +
-          refOut p s pv.toReal sv.toReal := by ring
+        (out32.toReal - refOutM p s pv.toReal sv.toReal) +
+          refOutM p s pv.toReal sv.toReal := by ring
     calc |out32.toReal| =
-          |(out32.toReal - refOut p s pv.toReal sv.toReal) +
-            refOut p s pv.toReal sv.toReal| := congrArg (fun z : ℝ => |z|) e
-      _ ≤ |out32.toReal - refOut p s pv.toReal sv.toReal| +
-            |refOut p s pv.toReal sv.toReal| := abs_add_le _ _
+          |(out32.toReal - refOutM p s pv.toReal sv.toReal) +
+            refOutM p s pv.toReal sv.toReal| := congrArg (fun z : ℝ => |z|) e
+      _ ≤ |out32.toReal - refOutM p s pv.toReal sv.toReal| +
+            |refOutM p s pv.toReal sv.toReal| := abs_add_le _ _
       _ ≤ ((2 ^ (-14 : ℤ) + 2 ^ (-21 : ℤ)) * MX + 2 ^ (-146 : ℤ)) + MX :=
           add_le_add hDout hro'
       _ ≤ (1 + 2 ^ (-13 : ℤ)) * MX + 2 ^ (-146 : ℤ) := by
@@ -661,16 +661,16 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
   refine ⟨?_, ?_⟩
   · rw [hweq]
     exact hcvtfin
-  · have hbf : (bf16Round : ℝ) = 2 ^ (-8 : ℤ) := by norm_num [bf16Round]
-    have hout : (outTol : ℝ) = 2 ^ (-13 : ℤ) := by norm_num [outTol]
-    have habs : (absTol : ℝ) = 2 ^ (-133 : ℤ) := by norm_num [absTol]
+  · have hbf : (bf16RoundQ : ℝ) = 2 ^ (-8 : ℤ) := by norm_num [bf16RoundQ]
+    have hout : (outTolQ : ℝ) = 2 ^ (-13 : ℤ) := by norm_num [outTolQ]
+    have habs : (absTolQ : ℝ) = 2 ^ (-133 : ℤ) := by norm_num [absTolQ]
     have hd0 : (0 : ℝ) ≤ (2 ^ (-14 : ℤ) + 2 ^ (-21 : ℤ)) * MX + 2 ^ (-146 : ℤ) := by
       have hc : (0 : ℝ) ≤ 2 ^ (-14 : ℤ) + 2 ^ (-21 : ℤ) := by positivity
       have h1 : 0 ≤ (2 ^ (-14 : ℤ) + 2 ^ (-21 : ℤ)) * MX := mul_nonneg hc hMX0
       have h2 : (0 : ℝ) ≤ 2 ^ (-146 : ℤ) := by positivity
       linarith
     have hmain := merge_row_final (c := w.toReal) (o := out32.toReal)
-      (r := refOut p s pv.toReal sv.toReal) (MX := MX)
+      (r := refOutM p s pv.toReal sv.toReal) (MX := MX)
       (u := 2 ^ (-8 : ℤ)) (eta := 2 ^ (-134 : ℤ))
       (d := (2 ^ (-14 : ℤ) + 2 ^ (-21 : ℤ)) * MX + 2 ^ (-146 : ℤ))
       (by norm_num) (by norm_num) (by norm_num) hd0 hMX0 hro' hcvterrR hDout

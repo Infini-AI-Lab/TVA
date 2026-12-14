@@ -17,13 +17,13 @@ namespace Claims.ChunkBwdDvLocal
 open TVA
 
 /-- **The invariant after `t` trips.** -/
-def KInv (d : Inst) (init : Mem) (r bh t : Nat) (B : Tensor [d.BT, d.BT] F32) : Prop :=
-  ∀ a b : Fin d.BT, en d r bh a = true → en d r bh b = true → a ≤ b →
+def KInv (d : Inst) (V : Vv d) (r bh t : Nat) (B : Tensor [d.BT, d.BT] F32) : Prop :=
+  ∀ a b : Fin d.BT, en d V r bh a = true → en d V r bh b = true → a ≤ b →
     (B.get2 a b).isFinite = true ∧
-      |(B.get2 a b).toReal - sig d * kqP d init (pos d r bh a) (pos d r bh b) (hvOf d bh)
+      |(B.get2 a b).toReal - sig d * kqP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh)
           (min (t * d.BK) d.K)| ≤
         sig d * ((((d.BK : ℝ) + 2) / 2 ^ 22 + 5 / 2 ^ 24 + 4 / 2 ^ 24 * (t : ℝ)) *
-          kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) +
+          kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) +
           (t : ℝ) / 2 ^ 114)
 
 /-- The slab sum is at most the slab's lifted magnitude. -/
@@ -34,25 +34,23 @@ theorem slab_abs_le {n : Nat} (x y : Fin n → ℚ) :
 
 /-- **One trip keeps the invariant.** The dot of the loaded slab `X` (every result the platform
 allows) and the fused multiply-add into the accumulator `B` give `r'`. -/
-theorem kinv_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+theorem kinv_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) (V : Vv d) {init : Mem}
     (hpre : Pre d init) {r bh : Nat} (hr : r < nChunks d) (hbh : bh < nRows d) {t : Nat}
     (htK : t * d.BK < d.K) (ht15 : t ≤ 15)
     {bk : Tensor [d.BT, d.BK] BF16} {bq : Tensor [d.BK, d.BT] BF16}
-    (hKv : KvalK d init r bh t bk) (hQv : KvalQ d init r bh t bq)
+    (hKv : KvalK d V r bh t bk) (hQv : KvalQ d V r bh t bq)
     {X : Tensor [d.BT, d.BT] F32} (hX : P.dot cfgBF16 bk bq (tl.zeros [d.BT, d.BT] .f32) X)
-    {B r' : Tensor [d.BT, d.BT] F32} (hB : KInv d init r bh t B) {fusion : Bool}
+    {B r' : Tensor [d.BT, d.BT] F32} (hB : KInv d V r bh t B) {fusion : Bool}
     (hr' : ∀ a b : Fin d.BT,
       FloatV.NaNEq (FloatV.add (FloatV.mul (X.get2 a b) (FloatV.hostF32 d.scale)) (B.get2 a b))
         (r'.get2 a b) ∨
       (fusion = true ∧ FloatV.NaNEq (FloatV.fma (X.get2 a b) (FloatV.hostF32 d.scale) (B.get2 a b))
         (r'.get2 a b))) :
-    KInv d init r bh (t + 1) r' := by
-  have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
-  have hV : ValsOk d init := hpre.2.2.2.2.2.2
+    KInv d V r bh (t + 1) r' := by
   intro a b hae hbe hab
   obtain ⟨hBf, hBe⟩ := hB a b hae hbe hab
-  obtain ⟨hs1, hs2⟩ := sig_bounds hd
-  have hMg := sig_kqMag_le hd hT hV hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)
+  obtain ⟨hs1, hs2⟩ := hd.sig_bounds
+  have hMg := sig_kqMag_le hd V hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)
   -- the slab sums
   obtain ⟨hsum, hmag⟩ := kslab_sums htK hKv hQv hae hbe
   -- the slab magnitude and its room
@@ -62,16 +60,16 @@ theorem kinv_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
   have hLnn : 0 ≤ Lq := Finset.sum_nonneg fun kk _ =>
     mul_nonneg (Device.liftMag_nonneg _ _) (Device.liftMag_nonneg _ _)
   have hn' : min ((t + 1) * d.BK) d.K ≤ d.K := min_le_right _ _
-  have hMagK : kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) ≤
-      kqMag d init (pos d r bh a) (pos d r bh b) (hvOf d bh) := by
+  have hMagK : kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) ≤
+      kqmag d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh) := by
     rw [kqMag_eq]; exact kqMagP_mono _ _ _ _ _ hn'
-  have hMg2 : kqMag d init (pos d r bh a) (pos d r bh b) (hvOf d bh) ≤ 2 ^ 100 :=
-    (vals_pair hd hT hV hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)).2.1
-  have hMp0 := kqMagP_nonneg d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K)
-  have hLR : (Lq : ℝ) = kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) -
-      kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) := hmag
-  have hSR : (Sq : ℝ) = kqP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) -
-      kqP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) := hsum
+  have hMg2 : kqmag d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh) ≤ 2 ^ 100 :=
+    (vals_pair hd V hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)).2.1
+  have hMp0 := kqMagP_nonneg d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K)
+  have hLR : (Lq : ℝ) = kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) -
+      kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) := hmag
+  have hSR : (Sq : ℝ) = kqP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) -
+      kqP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) := hsum
   have hL100 : Lq ≤ 2 ^ 100 := by
     have : (Lq : ℝ) ≤ 2 ^ 100 := by rw [hLR]; linarith
     exact_mod_cast this
@@ -101,7 +99,7 @@ theorem kinv_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
     linarith
   obtain ⟨hXf, hXe⟩ := dot_lane hP hX a b (fun kk => (hKv a hae kk).1) (fun kk => (hQv b hbe kk).1) hroomQ
   -- the scale
-  obtain ⟨hsc, h1, h2⟩ := hd.scale
+  obtain ⟨hsc, h1, h2⟩ := hd.scale_rat
   obtain ⟨hsf, hsg⟩ := scale_f32 hsc h1 h2
   have hsig : sig d = (d.scale.toRat : ℝ) := rfl
   -- the dot error in the reals
@@ -120,13 +118,13 @@ theorem kinv_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
   have hSabs : |(Sq : ℝ)| ≤ (Lq : ℝ) := by
     have := slab_abs_le (fun kk : Fin d.BK => (bk.get2 a kk).toRat) (fun kk => (bq.get2 kk b).toRat)
     exact_mod_cast this
-  have hSp := abs_kqP_le d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K)
-  have hMM : sig d * (kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) +
+  have hSp := abs_kqP_le d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K)
+  have hMM : sig d * (kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) +
       (Lq : ℝ)) ≤ 2 ^ 100 := by
-    have h3 : kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) +
-        (Lq : ℝ) ≤ kqMag d init (pos d r bh a) (pos d r bh b) (hvOf d bh) := by
+    have h3 : kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) +
+        (Lq : ℝ) ≤ kqmag d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh) := by
       rw [hLR]; linarith
-    have h4 := (sig_kqMag_le hd hT hV hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh))
+    have h4 := (sig_kqMag_le hd V hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh))
     have hσ0 : 0 ≤ sig d := (hs1.trans' (by positivity))
     nlinarith [mul_le_mul_of_nonneg_left h3 hσ0]
   obtain ⟨hrf, hre⟩ := kstep (fusion := fusion) (hr' a b) hXf hsf hBf hs1 hs2 hsg
@@ -137,11 +135,11 @@ theorem kinv_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
       rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith)
     hXeR hBe
   refine ⟨hrf, ?_⟩
-  have e1 : kqP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) =
-      kqP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) + (Sq : ℝ) := by
+  have e1 : kqP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) =
+      kqP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) + (Sq : ℝ) := by
     rw [hSR]; ring
-  have e2 : kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) =
-      kqMagP d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (min (t * d.BK) d.K) + (Lq : ℝ) := by
+  have e2 : kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min ((t + 1) * d.BK) d.K) =
+      kqMagP d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (min (t * d.BK) d.K) + (Lq : ℝ) := by
     rw [hLR]; ring
   rw [e1, e2]
   push_cast

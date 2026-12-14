@@ -41,19 +41,22 @@ and `main_post` turns the programs' results into `Post`. -/
 theorem main : claim.Holds := by
   intro P hP d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
-  have hT := tables_of_pre hpre
+  have hpre0 := hpre
+  obtain ⟨-, -, -, -, hdv, -, -, cu, ci, q, k, dO, g, rcu, rci, rq, rk, rdO, rg, hA⟩ := hpre
+  let V : Vv d := ⟨cu, ci, q, k, dO, g, hA⟩
+  have hrd : Rd d init V := ⟨rcu, rci, rq, rk, rdO, rg⟩
   have hs : ∀ i : Fin (launch d).size, (i : Nat) % nChunks d < nChunks d ∧
       (i : Nat) / nChunks d % nRows d < nRows d := fun i => by
     have h : (i : Nat) < nChunks d * nRows d := lt_of_lt_of_eq i.isLt (launch_size d)
     exact ⟨Nat.mod_lt _ (Nat.pos_of_ne_zero fun h0 => by simp [h0] at h),
       Nat.mod_lt _ (Nat.pos_of_ne_zero fun h0 => by simp [h0] at h)⟩
   refine correct_of_safe (fun i => R d (i % nChunks d) (i / nChunks d % nRows d))
-    (fun i => W d (i % nChunks d) (i / nChunks d % nRows d))
-    (fun i m => Q d init (i % nChunks d) (i / nChunks d % nRows d) m) (launch_valid hd)
+    (fun i => W d V (i % nChunks d) (i / nChunks d % nRows d))
+    (fun i m => Q d V (i % nChunks d) (i / nChunks d % nRows d) m) (launch_valid hd)
     (fun i => ?_) ?_ ?_ ?_
-  · exact safe_program hP hd hpre (hs i).1 (hs i).2 (launch_pid0 d i) (launch_pid1 d i)
+  · exact safe_program hP hd V hpre0 hrd (hs i).1 (hs i).2 (launch_pid0 d i) (launch_pid1 d i)
   · intro i j hij
-    refine W_disjoint_all hd hT (hs i).1 (hs i).2 (hs j).1 (hs j).2 ?_
+    refine W_disjoint_all hd V (hs i).1 (hs i).2 (hs j).1 (hs j).2 ?_
     by_contra hcon
     push Not at hcon
     apply hij
@@ -68,8 +71,8 @@ theorem main : claim.Holds := by
       exact Nat.mod_eq_of_lt ((Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero fun h0 => by simp [h0] at h)).2 (by rw [Nat.mul_comm]; exact h))
     rw [← hi, ← hj, hcon.1, ← hdi, ← hdj, hcon.2]
   · intro i
-    exact (W_disjoint_R hd hT (hs i).1 (hs i).2).symm
+    exact (W_disjoint_R hd V (hs i).1 (hs i).2).symm
   · intro fin hloc hfr
-    exact main_post hd hT hloc hfr
+    exact main_post hd V hrd hdv hloc hfr
 
 end Claims.ChunkBwdDvLocal

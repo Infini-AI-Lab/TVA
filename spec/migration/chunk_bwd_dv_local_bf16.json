@@ -1,0 +1,66 @@
+{
+ "claim": "chunk_bwd_dv_local_bf16",
+ "differences": [
+  {
+   "what": "`scale : double` is a Python float: the generated `scale_finite` (the double is finite) is part of `Inst.ok`, also when `hasScale` is false (the old claim covered any F64 there, and any non-finite scale, where it said only that the output holds a value)",
+   "effect": "covers fewer launches"
+  },
+  {
+   "what": "output/input disjointness is per element of the views (`o_s_disj`, `o_cu_seqlens_disj`, ...) instead of the old whole-buffer `Disjoint o.bytes s.bytes`",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "storage must hold exactly the view (`*_fits`, per element) instead of `len >= B*T*H`; here the same condition for contiguous views",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the unread table dtype `idx_t` is any listed dtype on a fixed-length launch (old: pinned to i32 by `fixed_idx`); the translation's fixed signature does not read it",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "old `N_lt` (N < 2^31) is dropped: implied by `N_le` (N <= 8192)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "\u211d (exact reals, `Real.rpow`, `Finset.Ico`) instead of \u211a for the reference and tolerance; `depth` an int; scale as the double's exact value `d.scale.toReal`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`USE_GRAPH` is passed as the literal `0` (the language has no boolean literal in `launch`); the translation treats it as a fixed constexpr, as the old `= False`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "no `claim_satisfiable` theorem is generated (the spec has an `assume`); old claim had one",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the model's signatures are chosen by the `varlen` flag and the optional pointers (new translator option in translated.py: a bool param that decides `if c then some(t) else none` is a fixed `= True/= False` per signature); the scale is always a float32 argument (old: no scale argument in the no-scale signatures, HAS_SCALE fixed)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`scale` range `2^-32 <= scale <= 2^32` is a `require` on the double (as before) plus the generated `scale_finite`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old `canon_ok` (every size within `Inst.ok` with tensors of at most 2^38 elements) and `setup_var3`'s real tables (`setup_var3_tables`) are not expressible: instances are concrete sizes, tables come from `gen` [re-checked 2026-12-14: both are coverage evidence about the old claim, not part of its contract; Inst.ok is unchanged in strength. The GPU test checks the `tables` assume on generated var3 tables; a parametric coverage theorem or literal tables in `instance` is not expressible]",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`B` a `nat` param (not a kernel argument); `do` is named `dO` (Lean keyword)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`g`, `cu_seqlens`, `chunk_indices` are `when` tensors; `g_gamma`, `A`, `USE_G_GAMMA`, `USE_A` are `none`/`0` launch literals (as in the old corpus)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "reference/tolerance defs read elements as numbers: each comparison also requires the elements it uses finite (the old `valB` read 0 for an absent element; the assumes make them finite anyway)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the first draft's `writes dv[..., e] ... e < V` captured the generator's set variable `e` (the generated dvWrites became `e = dvIdx .. e`: a vacuous frame); the spec now names the bound column `c2`",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Lean build 155 s, no errors; GPU PASS on setup_t63_g/nog, setup_bt16_g, setup_var1_g/nog (tightest bound 0.54-0.78 of tolerance); larger instances not run (evaluator too slow). generated; ttir_check same (6); Lean build and GPU test see report. 46 instances (23 setups x with/without gate). Proof NOT re-ported. Artifacts saved in scratchpad/sp10/new_chunk_bwd_dv_local_bf16/ (repo restored to the old claim: proof not re-ported). Proof re-ported 2026-12-14 (check_oracles OK)."
+}

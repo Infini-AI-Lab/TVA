@@ -34,7 +34,7 @@ theorem loadBody_true (dd : DType) (B : Nat) (em : Ptr .i32) (numel curr x : I32
 
 /-- With a map the read footprint is the ids and the map. -/
 theorem Rin_map {d : Inst} (h : d.hasMap = true) :
-    Rin d = d.ids.elems {j | j < d.numel} ∪ d.emap.elems {j | j < d.numGlobal} := by
+    Rin d = d.ids.elems (idsElems d) ∪ d.emap.elems (emapElems d) := by
   simp [Rin, h]
 
 /-! ## One more position at a lane -/
@@ -42,29 +42,29 @@ theorem Rin_map {d : Inst} (h : d.hasMap = true) :
 /-- One trip adds the lane's indicator to its count. -/
 theorem count_step {d : Inst} (hd : d.ok) {e t : Nat} {l : Fin d.B} {acc : Tensor [d.B] I32}
     {eq : Tensor [d.B] Bool} (ht : t < numTrips d)
-    (hacc : (acc.get1 l).toInt = (cnt d e t l.val : Int))
+    (hacc : (acc.get1 l).toInt = (cnt d init e t l.val : Int))
     (heq : (eq.get1 l = true) ↔
-      (t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int))) :
+      (t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int))) :
     ((acc + tl.where eq (Tensor.full (1 : I32)) (Tensor.full (0 : I32))).get1 l).toInt
-      = (cnt d e (t + 1) l.val : Int) := by
-  have hb : cnt d e t l.val
-      + (if t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int) then 1 else 0)
+      = (cnt d init e (t + 1) l.val : Int) := by
+  have hb : cnt d init e t l.val
+      + (if t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int) then 1 else 0)
       < 2 ^ 31 := by
-    rw [← cnt_succ d e t l.val]
-    have h1 : cnt d e (t + 1) l.val ≤ d.numel :=
-      cnt_le_numel hd e (Nat.succ_le_of_lt ht) l.val
+    rw [← cnt_succ d init e t l.val]
+    have h1 : cnt d init e (t + 1) l.val ≤ d.numel :=
+      cnt_le_numel hd init e (Nat.succ_le_of_lt ht) l.val
     have h2 := numel_lt hd
     omega
   have hy : (if eq.get1 l = true then (1 : I32) else (0 : I32)).toInt
-      = ((if t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int)
+      = ((if t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int)
           then 1 else 0 : Nat) : Int) := by
     by_cases h : eq.get1 l = true
     · rw [ite_eq_left h, toInt_one_i32]
-      have hc : t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int) := heq.mp h
+      have hc : t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int) := heq.mp h
       rw [ite_eq_left hc]
       norm_num
     · rw [ite_eq_right h, toInt_zero_i32]
-      have hc : ¬(t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int)) :=
+      have hc : ¬(t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int)) :=
         fun hc => h (heq.mpr hc)
       rw [ite_eq_right hc]
       norm_num
@@ -102,7 +102,7 @@ theorem initPtrs {d : Inst} (hd : d.ok) (l : Fin d.B) :
 
 /-- The initial accumulator counts nothing. -/
 theorem acc_zero {d : Inst} (e : Nat) (l : Fin d.B) :
-    ((tl.zeros [d.B] .i32).get1 l).toInt = (cnt d e 0 l.val : Int) := by
+    ((tl.zeros [d.B] .i32).get1 l).toInt = (cnt d init e 0 l.val : Int) := by
   rw [cnt_zero, tl.zeros, get1_full]
   exact IntV.I32.toInt_ofNat (by norm_num)
 
@@ -116,8 +116,8 @@ theorem lane_eq_plain {d : Inst} (hd : d.ok) (hmap : d.hasMap = false) {init : M
     (ho : ∀ i, tripEn d t i = false → v.get i = m1 d.dtype)
     (curr : I32) (hc : curr.toInt = (e : Int)) (l : Fin d.B) :
     ((eqCurr d.dtype v curr).get1 l = true) ↔
-      (t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int)) := by
-  rw [eqCurr_true hd.dtype_ok v curr (e : Int) hc l]
+      (t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int)) := by
+  rw [eqCurr_true hd.dtype_dtype v curr (e : Int) hc l]
   rw [show v.get1 l = v.get (l, ()) from rfl]
   rw [ids_entry hd hpre v hv ho (l, ())]
   by_cases hen : tripEn d t (l, ()) = true
@@ -151,7 +151,7 @@ theorem lane_eq_map {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : Mem}
     (ho' : ∀ i, gatherEn d v i = false → v'.get i = m1 .i32)
     (curr : I32) (hc : curr.toInt = (e : Int)) (l : Fin d.B) :
     ((v'.eq (bc curr)).get1 l = true) ↔
-      (t * d.B + l.val < d.numel ∧ routed d (t * d.B + l.val) = (e : Int)) := by
+      (t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int)) := by
   rw [Tensor.get1_eq, show (bc curr).get1 l = curr from rfl, IntV.eq_eq, decide_eq_true_iff]
   rw [get1_get v' l]
   rw [emap_entry hd hpre v hv ho v' hv' ho' hmap (l, ()) , hc]
@@ -187,8 +187,8 @@ theorem gather_bound {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : Mem
   obtain ⟨l, u⟩ := i
   cases u
   have hentry := ids_entry hd hpre v hv ho (l, ())
-  have hge : 0 ≤ entryInt d.dtype (v.get (l, ())) := by
-    have h := (geZero_true hd.dtype_ok v l).mp hi
+  have hge : 0 ≤ dtypeInt (v.get (l, ())) := by
+    have h := (geZero_true hd.dtype_dtype v l).mp hi
     exact h
   have hen : tripEn d t (l, ()) = true := by
     by_cases h : tripEn d t (l, ()) = true
@@ -198,14 +198,14 @@ theorem gather_bound {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : Mem
       rw [hentry, ite_eq_right h] at hge
       omega
   have hlt : tripG d t (l, ()) < d.numel := (tripEn_iff (l, ())).mp hen
-  have hbnd : entryInt d.dtype (d.idsVal (tripG d t (l, ()))) < d.numGlobal :=
-    (hpre.2.2.2 hmap).2.2 _ hlt
-  have heq2 : entryInt d.dtype (v.get (l, ()))
-      = entryInt d.dtype (d.idsVal (tripG d t (l, ()))) := by
+  have hbnd : dtypeInt (ivI d init (tripG d t (l, ()))) < d.numGlobal :=
+    pre_ids_lt hd hpre hmap hlt
+  have heq2 : dtypeInt (v.get (l, ()))
+      = dtypeInt (ivI d init (tripG d t (l, ()))) := by
     rw [hentry, ite_eq_left hen]
-  have hge2 : 0 ≤ entryInt d.dtype (d.idsVal (tripG d t (l, ()))) := by
+  have hge2 : 0 ≤ dtypeInt (ivI d init (tripG d t (l, ()))) := by
     rw [← heq2]; exact hge
-  rw [show gatherG d v (l, ()) = (entryInt d.dtype (v.get (l, ()))).toNat from rfl, heq2,
+  rw [show gatherG d v (l, ()) = (dtypeInt (v.get (l, ()))).toNat from rfl, heq2,
     Int.toNat_lt hge2]
   exact hbnd
 
@@ -215,10 +215,10 @@ theorem gather_bound {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : Mem
 theorem safe_trip_false {d : Inst} (hd : d.ok) (hmap : d.hasMap = false) {init : Mem}
     (hpre : Pre d init) (E : Env) {e t : Nat} (ht : t < numTrips d) (curr : I32)
     (hc : curr.toInt = (e : Int)) (acc : Tensor [d.B] I32) (ptrs : Tensor [d.B] (Ptr d.dtype))
-    (hacc : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d e t l.val : Int))
+    (hacc : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d init e t l.val : Int))
     (hptr : ∀ l : Fin d.B, ptrs.get1 l = d.ids.ptr (tripG d t (l, ()) : Int)) :
     Safe E (Rin d) ∅ (fun st' m₂ => m₂ = init ∧
-      (∀ l : Fin d.B, (st'.1.get1 l).toInt = (cnt d e (t + 1) l.val : Int)) ∧
+      (∀ l : Fin d.B, (st'.1.get1 l).toInt = (cnt d init e (t + 1) l.val : Int)) ∧
       (∀ l : Fin d.B, st'.2.get1 l = d.ids.ptr (tripG d (t + 1) (l, ()) : Int)))
       init
       (loadBody d.dtype false d.B (d.emap.ptr 0) (IntV.ofNat d.numel) curr
@@ -237,11 +237,11 @@ theorem safe_trip_false {d : Inst} (hd : d.ok) (hmap : d.hasMap = false) {init :
       cases u
       exact hptr l
   · intro i hi
-    exact lt_of_lt_of_le ((tripEn_iff i).mp hi) hd.ids_len
+    exact lt_of_lt_of_le ((tripEn_iff i).mp hi) (ids_len hd)
   · exact hpre.1
   · intro x hx'
     obtain ⟨j, ⟨i, hi, rfl⟩, hxb⟩ := hx'
-    exact Or.inl ⟨tripG d t i, (tripEn_iff i).mp hi, hxb⟩
+    exact Or.inl ⟨tripG d t i, ⟨tripG d t i, (tripEn_iff i).mp hi, rfl⟩, hxb⟩
   · intro v hv ho
     have ho₂ : ∀ i, tripEn d t i = false → v.get i = m1 d.dtype := fun i hi =>
       ho i hi (Tensor.full (m1 d.dtype)) rfl
@@ -261,10 +261,10 @@ theorem safe_trip_false {d : Inst} (hd : d.ok) (hmap : d.hasMap = false) {init :
 theorem safe_trip_true {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : Mem}
     (hpre : Pre d init) (E : Env) {e t : Nat} (ht : t < numTrips d) (curr : I32)
     (hc : curr.toInt = (e : Int)) (acc : Tensor [d.B] I32) (ptrs : Tensor [d.B] (Ptr d.dtype))
-    (hacc : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d e t l.val : Int))
+    (hacc : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d init e t l.val : Int))
     (hptr : ∀ l : Fin d.B, ptrs.get1 l = d.ids.ptr (tripG d t (l, ()) : Int)) :
     Safe E (Rin d) ∅ (fun st' m₂ => m₂ = init ∧
-      (∀ l : Fin d.B, (st'.1.get1 l).toInt = (cnt d e (t + 1) l.val : Int)) ∧
+      (∀ l : Fin d.B, (st'.1.get1 l).toInt = (cnt d init e (t + 1) l.val : Int)) ∧
       (∀ l : Fin d.B, st'.2.get1 l = d.ids.ptr (tripG d (t + 1) (l, ()) : Int)))
       init
       (loadBody d.dtype true d.B (d.emap.ptr 0) (IntV.ofNat d.numel) curr
@@ -283,23 +283,23 @@ theorem safe_trip_true {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : M
       cases u
       exact hptr l
   · intro i hi
-    exact lt_of_lt_of_le ((tripEn_iff i).mp hi) hd.ids_len
+    exact lt_of_lt_of_le ((tripEn_iff i).mp hi) (ids_len hd)
   · exact hpre.1
   · intro x hx'
     obtain ⟨j, ⟨i, hi, rfl⟩, hxb⟩ := hx'
-    exact Or.inl ⟨tripG d t i, (tripEn_iff i).mp hi, hxb⟩
+    exact Or.inl ⟨tripG d t i, ⟨tripG d t i, (tripEn_iff i).mp hi, rfl⟩, hxb⟩
   · intro v hv ho
     have ho₂ : ∀ i, tripEn d t i = false → v.get i = m1 d.dtype := fun i hi =>
       ho i hi (Tensor.full (m1 d.dtype)) rfl
     have hpv : ∀ i, gatherEn d v i = true → gatherG d v i < d.emap.len := by
       intro i hi
-      exact lt_of_lt_of_le (gather_bound hd hmap hpre hv ho₂ i hi) (hd.emap_len hmap)
+      exact lt_of_lt_of_le (gather_bound hd hmap hpre hv ho₂ i hi) (emap_len hd hmap)
     have hRv : d.emap.elems (Buf.img (gatherG d v) (gatherEn d v)) ⊆ Rin d := by
       rw [Rin_map hmap]
       intro x hx'
       obtain ⟨j, ⟨i, hi, rfl⟩, hxb⟩ := hx'
-      exact Or.inr ⟨gatherG d v i, gather_bound hd hmap hpre hv ho₂ i hi, hxb⟩
-    refine safe_load_buf (g := gatherG d v) (en := gatherEn d v) d.emap ?_ hpv (hpre.2.2.2 hmap).1 hRv ?_
+      exact Or.inr ⟨gatherG d v i, ⟨gatherG d v i, gather_bound hd hmap hpre hv ho₂ i hi, rfl⟩, hxb⟩
+    refine safe_load_buf (g := gatherG d v) (en := gatherEn d v) d.emap ?_ hpv (hpre.2.1 hmap) hRv ?_
     · refine Buf.addrs_of_get _ ?_ ?_
       · intro i
         rfl
@@ -308,11 +308,11 @@ theorem safe_trip_true {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : M
         cases u
         show (mapPtrs d.dtype (d.emap.ptr 0) v).get1 l
           = d.emap.ptr (gatherG d v (l, ()) : Int)
-        rw [mapPtrs_get hd.dtype_ok]
+        rw [mapPtrs_get hd.dtype_dtype]
         rw [Buf.ptr_offset]
-        have hge : 0 ≤ entryInt d.dtype (v.get1 l) := (geZero_true hd.dtype_ok v l).mp hi
+        have hge : 0 ≤ dtypeInt (v.get1 l) := (geZero_true hd.dtype_dtype v l).mp hi
         rw [Int.zero_add]
-        rw [show gatherG d v (l, ()) = (entryInt d.dtype (v.get1 l)).toNat from rfl,
+        rw [show gatherG d v (l, ()) = (dtypeInt (v.get1 l)).toNat from rfl,
           Int.toNat_of_nonneg hge]
     · intro v' hv' ho'
       have ho'₂ : ∀ i, gatherEn d v i = false → v'.get i = m1 .i32 := fun i hi =>

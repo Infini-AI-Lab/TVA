@@ -12,8 +12,8 @@ disjoint cache elements and no program reads what any writes, so `correct_of_saf
 
 1. `Proof.Basic`, `Proof.Lanes`, `Proof.Idx`, `Proof.Tgt`: the model's body, each lane's
    position, source element and cache element, and the `int32`/`int64` offsets not wrapping;
-2. `Proof.BodyBf16`, `Proof.BodyFp8`, `Proof.BodyFp8in`: one program is `Safe` in each mode
-   (`safe_body`, in `Proof.Safe`, dispatches on the mode);
+2. `Proof.BodyBf16`, `Proof.BodyFp8`, `Proof.BodyFp8in`: one program is `Safe` for each dtype pair
+   (`safe_body`, in `Proof.Safe`, dispatches on `dtypes`);
 3. `Proof.Disj`: the footprints: `R_disjoint_W` and `W_disjoint` (distinct slots and distinct
    lanes address distinct cache elements);
 4. `Proof.Post`: the programs' results give `Post`;
@@ -37,6 +37,6 @@ theorem main : claim.Holds := by
   · intro i
     exact R_disjoint_W hd hpre i
   · intro fin hQ hframe
-    exact post_of hd hQ hframe
+    exact post_of hd hpre hQ hframe
 
 end Claims.KvCacheWrite

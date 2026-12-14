@@ -13,91 +13,124 @@ namespace Claims.RejectionGreedy
 
 open TVA
 
-/-! ## The parts of `Pre` -/
+/-! ## Memory helpers -/
 
-/-- `Pre` unpacked into its twelve conjuncts. -/
-theorem Pre.parts {d : Inst} {init : Mem} (h : Pre d init) :
-    d.out.Valid init ∧ d.cu.Valid init ∧ d.draft.Valid init ∧ d.target.Valid init ∧
-      d.bonus.Valid init ∧ (∀ g, d.greedy = some g → g.Valid init) ∧
-      0 ≤ rd32 d.cu init 0 ∧
-      (∀ r, r + 1 < d.B →
-        rd32 d.cu init ((r : Nat) : Int) ≤ rd32 d.cu init ((r + 1 : Nat) : Int)) ∧
-      rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ d.draft.len ∧
-      rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ d.target.len ∧
-      (∀ r, r < d.B → nOf d init r ≤ d.S) ∧
-      rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ 2 ^ 22 := h
+/-- `rd32` of an element that memory reads as `v` is `v.toInt`. -/
+theorem rd32_eq {b : Buf .i32} {m : Mem} {i : Int} {v : I32}
+    (h : m.read .i32 (b.ptr i).addr = some v) : rd32 b m i = v.toInt := by
+  rw [Buf.ptr_addr] at h
+  simp [rd32, h]
+
+/-- `rdt64` of an element that memory reads as `v` is `v.toInt` truncated to `int32`. -/
+theorem rdt64_eq {b : Buf .i64} {m : Mem} {i : Int} {v : IntV true 64}
+    (h : m.read .i64 (b.ptr i).addr = some v) : rdt64 b m i = Int.bmod v.toInt (2 ^ 32) := by
+  rw [Buf.ptr_addr] at h
+  simp [rdt64, h]
+
+/-- `greedyAt` of a mask element that memory reads as `v` is `v`. -/
+theorem greedyAt_eq {d : Inst} (hm : d.use_mask = true) {m : Mem} {r : Nat}
+    {v : Bool} (h : m.read .i1 (d.greedy.ptr (r : Int)).addr = some v) : greedyAt d m r = v := by
+  rw [Buf.ptr_addr] at h
+  simp [greedyAt, hm, h]
+
+/-! ## What the proof uses of `Pre` -/
+
+/-- The `cu` values `cu` read from memory are what `rd32` reads. -/
+theorem rd32_cu {d : Inst} {init : Mem} {cu : Nat → I32}
+    (hcu : ∀ i, i < d.B → init.read .i32 (d.cu.ptr (cuIdx d i)).addr = some (cu i)) {i : Nat}
+    (hi : i < d.B) : rd32 d.cu init (i : Int) = (cu i).toInt :=
+  rd32_eq (i := (i : Int)) (hcu i hi)
+
+/-- The start `st` of the spec, at the `cu` values read from memory, is `startOf`. -/
+theorem st_eq {d : Inst} {init : Mem} {cu : Nat → I32}
+    (hcu : ∀ i, i < d.B → init.read .i32 (d.cu.ptr (cuIdx d i)).addr = some (cu i)) {r : Nat}
+    (hr : r < d.B) : st d cu r = startOf d init r := by
+  unfold st startOf
+  by_cases h : r = 0
+  · simp [h]
+  · simp only [h, ite_false]
+    have h1 : Int.toNat ((r : ℤ) - 1) = r - 1 := by omega
+    rw [h1, rd32_cu hcu (by omega : r - 1 < d.B)]
+
+/-- `nd` of the spec is `nOf`. -/
+theorem nd_eq {d : Inst} {init : Mem} {cu : Nat → I32}
+    (hcu : ∀ i, i < d.B → init.read .i32 (d.cu.ptr (cuIdx d i)).addr = some (cu i)) {r : Nat}
+    (hr : r < d.B) : nd d cu r = nOf d init r := by
+  unfold nd nOf
+  rw [st_eq hcu hr, rd32_cu hcu hr]
 
 /-- The output buffer is valid in the initial memory. -/
-theorem Pre.out_valid {d : Inst} {init : Mem} (h : Pre d init) : d.out.Valid init :=
-  h.parts.1
-
-/-- `cu_num_draft_tokens` is valid in the initial memory. -/
-theorem Pre.cu_valid {d : Inst} {init : Mem} (h : Pre d init) : d.cu.Valid init :=
-  h.parts.2.1
-
-/-- `draft_token_ids` is valid in the initial memory. -/
-theorem Pre.draft_valid {d : Inst} {init : Mem} (h : Pre d init) : d.draft.Valid init :=
-  h.parts.2.2.1
-
-/-- `target_argmax` is valid in the initial memory. -/
-theorem Pre.target_valid {d : Inst} {init : Mem} (h : Pre d init) : d.target.Valid init :=
-  h.parts.2.2.2.1
-
-/-- `bonus_token_ids` is valid in the initial memory. -/
-theorem Pre.bonus_valid {d : Inst} {init : Mem} (h : Pre d init) : d.bonus.Valid init :=
-  h.parts.2.2.2.2.1
-
-/-- The `is_greedy` mask, when given, is valid in the initial memory. -/
-theorem Pre.greedy_valid {d : Inst} {init : Mem} (h : Pre d init) {g : Buf .i1}
-    (hg : d.greedy = some g) : g.Valid init :=
-  h.parts.2.2.2.2.2.1 g hg
+theorem pre_out_valid {d : Inst} {init : Mem} (h : Pre d init) : d.out.Valid init := h.1
+/-- `cu` is valid in the initial memory. -/
+theorem pre_cu_valid {d : Inst} {init : Mem} (h : Pre d init) : d.cu.Valid init := h.2.1
+/-- `draft` is valid in the initial memory. -/
+theorem pre_draft_valid {d : Inst} {init : Mem} (h : Pre d init) : d.draft.Valid init := h.2.2.1
+/-- `target` is valid in the initial memory. -/
+theorem pre_target_valid {d : Inst} {init : Mem} (h : Pre d init) : d.target.Valid init := h.2.2.2.1
+/-- `bonus` is valid in the initial memory. -/
+theorem pre_bonus_valid {d : Inst} {init : Mem} (h : Pre d init) : d.bonus.Valid init := h.2.2.2.2.1
+/-- The mask is valid in the initial memory when used. -/
+theorem pre_greedy_valid {d : Inst} {init : Mem} (h : Pre d init) :
+    d.use_mask = true → d.greedy.Valid init := h.2.2.2.2.2.1
 
 /-- The first running sum is nonnegative. -/
-theorem Pre.cu0 {d : Inst} {init : Mem} (h : Pre d init) : 0 ≤ rd32 d.cu init 0 :=
-  h.parts.2.2.2.2.2.2.1
+theorem pre_cu0 {d : Inst} (hd : d.ok) {init : Mem} (h : Pre d init) : 0 ≤ rd32 d.cu init 0 := by
+  obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
+  have := (ha.cu_sorted 0 hd.batch_pos).1.2
+  simp only [st] at this
+  simp at this
+  rw [show (0 : Int) = ((0 : Nat) : Int) from rfl, rd32_cu hcu hd.batch_pos]
+  omega
 
 /-- The running sums do not decrease from `r` to `r + 1`. -/
-theorem Pre.cu_step {d : Inst} {init : Mem} (h : Pre d init) {r : Nat} (hr : r + 1 < d.B) :
-    rd32 d.cu init ((r : Nat) : Int) ≤ rd32 d.cu init ((r + 1 : Nat) : Int) :=
-  h.parts.2.2.2.2.2.2.2.1 r hr
+theorem pre_cu_step {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r + 1 < d.B) :
+    rd32 d.cu init ((r : Nat) : Int) ≤ rd32 d.cu init ((r + 1 : Nat) : Int) := by
+  obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
+  have h1 := (ha.cu_sorted (r + 1) hr).1.2
+  have h2 : st d cu (r + 1) = (cu r).toInt := by
+    simp only [st]
+    simp
+  rw [rd32_cu hcu (by omega : r < d.B), rd32_cu hcu hr]
+  omega
 
-/-- The last running sum is within the draft buffer. -/
-theorem Pre.cu_draft {d : Inst} {init : Mem} (h : Pre d init) :
-    rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ d.draft.len :=
-  h.parts.2.2.2.2.2.2.2.2.1
-
-/-- The last running sum is within the target buffer. -/
-theorem Pre.cu_target {d : Inst} {init : Mem} (h : Pre d init) :
-    rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ d.target.len :=
-  h.parts.2.2.2.2.2.2.2.2.2.1
+/-- Every running sum is at most the number of drafts. -/
+theorem pre_cu_nt {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r < d.B) :
+    rd32 d.cu init ((r : Nat) : Int) ≤ (d.num_tokens : Int) := by
+  obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
+  rw [rd32_cu hcu hr]
+  exact (ha.cu_sorted r hr).2
 
 /-- Every request has at most `S` drafts. -/
-theorem Pre.nOf_le {d : Inst} {init : Mem} (h : Pre d init) {r : Nat} (hr : r < d.B) :
-    nOf d init r ≤ d.S :=
-  h.parts.2.2.2.2.2.2.2.2.2.2.1 r hr
+theorem pre_nOf_le {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r < d.B) :
+    nOf d init r ≤ d.S := by
+  obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
+  rw [← nd_eq hcu hr]
+  exact ha.cu_le r hr
 
 /-- The last running sum is at most `2^22`. -/
-theorem Pre.cu_22 {d : Inst} {init : Mem} (h : Pre d init) :
-    rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ 2 ^ 22 :=
-  h.parts.2.2.2.2.2.2.2.2.2.2.2
+theorem pre_cu_22 {d : Inst} (hd : d.ok) {init : Mem} (h : Pre d init) :
+    rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ 2 ^ 22 := by
+  obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
+  have hB := hd.batch_pos
+  have hh : d.B - 1 < d.B := by omega
+  rw [rd32_cu hcu hh]
+  have := ha.cu_total
+  have h1 : Int.toNat ((d.B : ℤ) - 1) = d.B - 1 := by omega
+  rw [h1] at this
+  exact_mod_cast this
 
 /-! ## Numbers from `Inst.ok` -/
 
 /-- `max_spec_len` is an `int32`. -/
-theorem S_lt {d : Inst} (hd : d.ok) : d.S < 2 ^ 31 := by
-  have h1 : d.S + 1 ≤ d.B * (d.S + 1) := by
-    calc d.S + 1 = 1 * (d.S + 1) := (Nat.one_mul _).symm
-      _ ≤ d.B * (d.S + 1) := Nat.mul_le_mul_right _ hd.hB
-  have h2 := hd.hmul
-  omega
+theorem S_lt {d : Inst} (hd : d.ok) : d.S < 2 ^ 31 := hd.S_int32
 
 /-- There is at least one request. -/
-theorem B_pos {d : Inst} (hd : d.ok) : 0 < d.B := hd.hB
+theorem B_pos {d : Inst} (hd : d.ok) : 0 < d.B := hd.batch_pos
 
 /-! ## `cu` is nonnegative and nondecreasing -/
 
 /-- The running sums are nondecreasing: `cu[a] ≤ cu[a + k]` for requests in the batch. -/
-theorem cu_mono {d : Inst} {init : Mem} (hpre : Pre d init) :
+theorem cu_mono {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
     ∀ (i j : Nat), i ≤ j → j < d.B →
       rd32 d.cu init (i : Int) ≤ rd32 d.cu init (j : Int) := by
   intro i j
@@ -114,37 +147,32 @@ theorem cu_mono {d : Inst} {init : Mem} (hpre : Pre d init) :
       exact le_rfl
     · have hik : i ≤ k := by omega
       have hkB : k < d.B := by omega
-      exact le_trans (ih hik hkB) (hpre.cu_step (r := k) (by omega))
+      exact le_trans (ih hik hkB) (pre_cu_step hpre k (by omega))
 
 /-- Every running sum is nonnegative. -/
-theorem cu_nonneg {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
+theorem cu_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
     0 ≤ rd32 d.cu init (r : Int) :=
-  le_trans hpre.cu0 (cu_mono hpre 0 r (Nat.zero_le _) hr)
+  le_trans (pre_cu0 hd hpre) (cu_mono hd hpre 0 r (Nat.zero_le _) hr)
 
 /-- Every running sum is at most the last one. -/
-theorem cu_le_last {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
+theorem cu_le_last {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
     rd32 d.cu init (r : Int) ≤ rd32 d.cu init ((d.B - 1 : Nat) : Int) :=
-  cu_mono hpre r (d.B - 1) (by omega) (by omega)
+  cu_mono hd hpre r (d.B - 1) (by omega) (by omega)
 
-/-- Every running sum is within the draft buffer. -/
-theorem cu_le_draft {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    rd32 d.cu init (r : Int) ≤ (d.draft.len : Int) :=
-  le_trans (cu_le_last hpre hr) hpre.cu_draft
-
-/-- Every running sum is within the target buffer. -/
-theorem cu_le_target {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    rd32 d.cu init (r : Int) ≤ (d.target.len : Int) :=
-  le_trans (cu_le_last hpre hr) hpre.cu_target
+/-- Every running sum is within the drafts. -/
+theorem cu_le_nt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
+    rd32 d.cu init (r : Int) ≤ (d.num_tokens : Int) :=
+  pre_cu_nt hpre r hr
 
 /-- Every running sum is at most `2^22`. -/
-theorem cu_le_22 {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
+theorem cu_le_22 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
     rd32 d.cu init (r : Int) ≤ 2 ^ 22 :=
-  le_trans (cu_le_last hpre hr) hpre.cu_22
+  le_trans (cu_le_last hd hpre hr) (pre_cu_22 hd hpre)
 
 /-! ## `startOf` and `nOf` -/
 
 /-- A request starts at a nonnegative position. -/
-theorem startOf_nonneg {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
+theorem startOf_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
     0 ≤ startOf d init r := by
   rcases Nat.eq_zero_or_pos r with h | h
   · subst h
@@ -152,19 +180,19 @@ theorem startOf_nonneg {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr
   · have hrw : startOf d init r = rd32 d.cu init ((r - 1 : Nat) : Int) := by
       simp [startOf, Nat.pos_iff_ne_zero.mp h]
     rw [hrw]
-    exact le_trans hpre.cu0 (cu_mono hpre 0 (r - 1) (Nat.zero_le _) (by omega))
+    exact le_trans (pre_cu0 hd hpre) (cu_mono hd hpre 0 (r - 1) (Nat.zero_le _) (by omega))
 
 /-- A request has a nonnegative number of drafts. -/
-theorem nOf_nonneg {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
+theorem nOf_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
     0 ≤ nOf d init r := by
   rcases Nat.eq_zero_or_pos r with h | h
   · subst h
     have h0 : startOf d init 0 = 0 := by simp [startOf]
     simp only [nOf, h0]
-    simpa using hpre.cu0
+    simpa using pre_cu0 hd hpre
   · have hrw : startOf d init r = rd32 d.cu init ((r - 1 : Nat) : Int) := by
       simp [startOf, Nat.pos_iff_ne_zero.mp h]
-    have := cu_mono hpre (r - 1) r (by omega) hr
+    have := cu_mono hd hpre (r - 1) r (by omega) hr
     simp only [nOf, hrw]
     omega
 
@@ -175,26 +203,16 @@ theorem startOf_add_nOf {d : Inst} (init : Mem) (r : Nat) :
   ring
 
 /-- A request's start is at most its start plus its draft count. -/
-theorem startOf_le_startOf_add {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat}
+theorem startOf_le_startOf_add {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat}
     (hr : r < d.B) : startOf d init r ≤ rd32 d.cu init (r : Int) := by
   have h := startOf_add_nOf (d := d) init r
-  have := nOf_nonneg hpre hr
+  have := nOf_nonneg hd hpre hr
   omega
-
-/-- A request's start is at most the draft buffer's length. -/
-theorem startOf_lt_draft {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    startOf d init r ≤ (d.draft.len : Int) :=
-  le_trans (startOf_le_startOf_add hpre hr) (cu_le_draft hpre hr)
-
-/-- A request's start is at most the target buffer's length. -/
-theorem startOf_lt_target {d : Inst} {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    startOf d init r ≤ (d.target.len : Int) :=
-  le_trans (startOf_le_startOf_add hpre hr) (cu_le_target hpre hr)
 
 /-- A request's draft count fits in `int32`. -/
 theorem nOf_lt_2p31 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat}
     (hr : r < d.B) : nOf d init r < 2 ^ 31 := by
-  have h1 := hpre.nOf_le hr
+  have h1 := pre_nOf_le hpre r hr
   have h2 := S_lt hd
   omega
 
@@ -271,7 +289,7 @@ theorem rowOff_toInt {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
     (rowOff d r).toInt = ((r * (d.S + 1) : Nat) : Int) := by
   rcases Nat.lt_or_ge (d.S + 1) (2 ^ 31) with hS | hS
   · have hrB : r + 1 ≤ d.B := by omega
-    have hmul := hd.hmul
+    have hmul := hd.out_off
     have hrS : r * (d.S + 1) < 2 ^ 31 := by
       have h3 : r * (d.S + 1) + (d.S + 1) = (r + 1) * (d.S + 1) := by ring
       have h4 : (r + 1) * (d.S + 1) ≤ d.B * (d.S + 1) := Nat.mul_le_mul_right _ hrB
@@ -299,8 +317,8 @@ theorem rowOff_toInt {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
     push_cast
     ring
   · have hB1 : d.B = 1 := by
-      have h1 : d.B * (d.S + 1) ≤ 1 * (d.S + 1) := le_trans hd.hmul (by omega)
-      exact le_antisymm (Nat.le_of_mul_le_mul_right h1 (Nat.succ_pos d.S)) hd.hB
+      have h1 : d.B * (d.S + 1) ≤ 1 * (d.S + 1) := le_trans hd.out_off (by omega)
+      exact le_antisymm (Nat.le_of_mul_le_mul_right h1 (Nat.succ_pos d.S)) hd.batch_pos
     have hr0 : r = 0 := by omega
     subst hr0
     have hz : (IntV.ofNat 0 : I32).toInt = 0 := IntV.I32.toInt_ofNat (by norm_num)
@@ -345,25 +363,5 @@ theorem storeRes_scalar {m m' : Mem} {d' : DType} {p : Ptr d'} {v : d'.Val}
     simpa [Tensor.scalar] using hh
   · intro x hx
     exact h2 x (by rw [accBytes_scalar]; exact hx)
-
-/-! ## Memory helpers -/
-
-/-- `rd32` of an element that memory reads as `v` is `v.toInt`. -/
-theorem rd32_eq {b : Buf .i32} {m : Mem} {i : Int} {v : I32}
-    (h : m.read .i32 (b.ptr i).addr = some v) : rd32 b m i = v.toInt := by
-  rw [Buf.ptr_addr] at h
-  simp [rd32, h]
-
-/-- `rdt64` of an element that memory reads as `v` is `v.toInt` truncated to `int32`. -/
-theorem rdt64_eq {b : Buf .i64} {m : Mem} {i : Int} {v : IntV true 64}
-    (h : m.read .i64 (b.ptr i).addr = some v) : rdt64 b m i = Int.bmod v.toInt (2 ^ 32) := by
-  rw [Buf.ptr_addr] at h
-  simp [rdt64, h]
-
-/-- `greedyAt` of a mask element that memory reads as `v` is `v`. -/
-theorem greedyAt_eq {d : Inst} {g : Buf .i1} (hg : d.greedy = some g) {m : Mem} {r : Nat}
-    {v : Bool} (h : m.read .i1 (g.ptr (r : Int)).addr = some v) : greedyAt d m r = v := by
-  rw [Buf.ptr_addr] at h
-  simp [greedyAt, hg, h]
 
 end Claims.RejectionGreedy

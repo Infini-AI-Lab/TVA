@@ -1,10 +1,10 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
 # The Philox key and counter of `seeded_dropout`
 
-The claim's reference random number `uRef seed j` is built from the host's `seed` and the index
+The claim's reference random number ``randF32 seed j` is built from the host's `seed` and the index
 `j`; the kernel's `tl.rand seed offsets` builds it from the argument `seed` (an `int32`, `int64`
 or `uint64` holding the same integer modulo `2^w`) and the lane's `int32` offset. This module
 shows that the two agree: the seed's value modulo `2^64` gives the two key words `key0`, `key1`,

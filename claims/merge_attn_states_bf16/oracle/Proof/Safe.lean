@@ -26,14 +26,14 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   dsimp only
   by_cases h : pidT d i < d.ptwc
   · have hq : (fun (_ : Unit) m => Qm d init (pidT d i) (pidH d i) m)
-        = (fun (_ : Unit) m => MergeOk d init m (pidT d i) (pidH d i)) := by
+        = (fun (_ : Unit) m => MergeRes d init m (pidT d i) (pidH d i)) := by
       funext _ m
       simp only [Qm, ite_eq_left h]
     rw [hq, prefix_mask_eq d hd i]
     simp only [decide_eq_true h, Bool.not_true, Bool.false_eq_true, ite_false]
     exact safe_merge hP hd hpre i h
   · have hq : (fun (_ : Unit) m => Qm d init (pidT d i) (pidH d i) m)
-        = (fun (_ : Unit) m => CopyOk d init m (pidT d i) (pidH d i)) := by
+        = (fun (_ : Unit) m => CopyRes d init m (pidT d i) (pidH d i)) := by
       funext _ m
       simp only [Qm, ite_eq_right h]
     rw [hq, prefix_mask_eq d hd i]

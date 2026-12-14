@@ -29,27 +29,34 @@ def bad : Inst where
   y := ⟨2 ^ 35, 128⟩
 
 theorem bad_ok : bad.ok where
-  block_pow2 := ⟨7, rfl⟩
+  n_rows_int32 := by norm_num [bad]
+  n_cols_int32 := by norm_num [bad]
+  input_row_stride_int32 := by norm_num [bad]
+  output_row_stride_int32 := by norm_num [bad]
   block_le := by norm_num [bad]
   cols_le := le_refl _
   cols_dim := by norm_num [bad]
   grid_pos := fun _ => by norm_num [bad]
-  grid_lt := by norm_num [bad]
   rows_grid := by norm_num [bad]
-  in_stride_lt := by norm_num [bad]
-  out_stride_lt := by norm_num [bad]
   in_off := by norm_num [bad]
   out_off := by norm_num [bad]
-  y_len := fun r j hr hj => by simp only [bad, outIdx] at *; omega
-  out_rows := Or.inl le_rfl
-  y_x := by
+  translated := by norm_num [bad, Translated.Claims.SoftmaxV2.softmax_kernel_ok, Translated.Claims.SoftmaxV2.gen_softmax_kernel_ok]
+  y_fits := fun r j hr hj => by simp only [bad, yIdx] at *; omega
+  y_inj := fun i0 i1 j0 j1 h0 h1 h2 h3 h => by simp only [bad, yIdx] at *; omega
+  y_x_disj := by
     rw [Set.disjoint_left]
     intro z hz hz'
     simp only [Buf.elems, Buf.ptr, Mem.span, Set.mem_ofPred_eq, DType.bytes] at hz hz'
     obtain ⟨k, ⟨r, j, hr, hj, rfl⟩, hz⟩ := hz
     obtain ⟨k', ⟨r', j', hr', hj', rfl⟩, hz'⟩ := hz'
-    simp only [bad, inIdx, outIdx] at *
+    simp only [bad, xIdx, yIdx] at *
     omega
+  grid_x := by norm_num [bad]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    exact ⟨by intro k hk; simp at hk; exact ⟨7, by simp [hk, bad]⟩, by simp [bad]⟩
 
 /-- The initial memory: exactly the bytes of the two buffers are present (all `0`). -/
 def mem : Mem := fun a =>

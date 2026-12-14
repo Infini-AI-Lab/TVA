@@ -1,0 +1,48 @@
+{
+ "claim": "gelu_and_mul_sparse_bf16",
+ "source": "source/activation.py",
+ "namespace": "Claims.GeluAndMulSparse",
+ "kernels": [
+  {
+   "py": "_gelu_and_mul_sparse_kernel",
+   "hand": "_gelu_and_mul_sparse_kernel",
+   "binders": "(x_ptr : Ptr .bf16) (output_ptr : Ptr .bf16) (d : Nat) (std_multiplier : F32) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "_gelu_and_mul_sparse_kernel",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr bf16"
+      ],
+      [
+       "d",
+       "d",
+       "nat"
+      ],
+      [
+       "std_multiplier",
+       "std_multiplier",
+       "f32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.GeluAndMulSparse._gelu_and_mul_sparse_kernel x_ptr output_ptr d std_multiplier BLOCK_SIZE"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}

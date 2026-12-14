@@ -1,4 +1,4 @@
-import Proof.Basic
+import Proof.Disj1
 
 /-!
 # `kv_indices_i32`: Output windows of distinct programs are disjoint from the others' footprints.
@@ -12,79 +12,60 @@ open TVA
 theorem W_disj_aux {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     {i j : Fin (launch d).size} (hij : i ≠ j) :
     Disjoint (W d init (i : Nat)) (R d init (j : Nat) ∪ W d init (j : Nat)) := by
-  rcases hpre with ⟨hrt, hrp, hsl, hki, hko, hst, hreq, hctx, hsum, hind⟩
   have hi : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
   have hj : (j : Nat) < d.bs := lt_of_lt_of_eq j.isLt (launch_size d)
   have hne : (i : Nat) ≠ (j : Nat) := fun h => hij (Fin.ext h)
-  have hstep : ∀ b, b < d.bs → ind d init b ≤ ind d init (b + 1) := by
+  have hstep : ∀ b, b < d.bs → indI d init b ≤ indI d init (b + 1) := by
     intro b hb
-    have h1 := hsum b hb
-    have h2 := (hreq b hb).1
+    have h1 := ind_step hd hpre hb
+    have h2 := (req_ok hd hpre hb).1
     omega
-  have hmono : ∀ a b, a ≤ b → b ≤ d.bs → ind d init a ≤ ind d init b := by
+  have hmono : ∀ a b, a ≤ b → b ≤ d.bs → indI d init a ≤ indI d init b := by
     intro a b hab hb
-    refine Nat.le_induction (m := a) (P := fun n _ => n ≤ d.bs → ind d init a ≤ ind d init n)
+    refine Nat.le_induction (m := a) (P := fun n _ => n ≤ d.bs → indI d init a ≤ indI d init n)
       ?_ ?_ b hab hb
     · intro _
       exact le_refl _
     · intro n hn ih hbn
-      have h1 : ind d init a ≤ ind d init n := ih (by omega)
-      have h2 : ind d init n ≤ ind d init (n + 1) := hstep n (by omega)
+      have h1 : indI d init a ≤ indI d init n := ih (by omega)
+      have h2 : indI d init n ≤ indI d init (n + 1) := hstep n (by omega)
       omega
   have hout : Disjoint (outElems d init (i : Nat)) (outElems d init (j : Nat)) := by
     rw [Set.disjoint_left]
     rintro k ⟨p, hp, hkp⟩ ⟨q, hq, hkq⟩
     rcases lt_or_gt_of_ne hne with hlt | hgt
     · have hm := hmono ((i : Nat) + 1) (j : Nat) (by omega) (by omega)
-      have hs := hsum (i : Nat) hi
-      have hsl := (hreq (i : Nat) hi).1
+      have hs := ind_step hd hpre hi
+      have hsl := (req_ok hd hpre hi).1
       omega
     · have hm := hmono ((j : Nat) + 1) (i : Nat) (by omega) (by omega)
-      have hs := hsum (j : Nat) hj
-      have hsl := (hreq (j : Nat) hj).1
+      have hs := ind_step hd hpre hj
+      have hsl := (req_ok hd hpre hj).1
       omega
-  have hsub : ∀ k ∈ outElems d init (i : Nat), k < d.kv_indices.len := by
-    rintro k ⟨p, hp, hk⟩
-    have hs := hsum (i : Nat) hi
-    have hb := (hind ((i : Nat) + 1) (by omega)).2
-    have hsl := (hreq (i : Nat) hi).1
-    have hk' : (k : Int) < (d.kv_indices.len : Int) := by omega
-    exact_mod_cast hk'
+  have hsub := outElems_sub hd hpre hi
+  have hm := mem_bs hj
   have hA : Disjoint (d.kv_indices.elems (outElems d init (i : Nat)))
       (d.req_pool_indices.elems {(j : Nat)}) :=
-    Buf.elems_disjoint_of d.kv_indices d.req_pool_indices hd.disj.2.1 hsub (fun k hk => by
-      rw [Set.mem_singleton_iff] at hk
-      subst hk
-      exact lt_of_lt_of_le hj hd.rplen)
+    elems_disjoint_view d.kv_indices d.req_pool_indices hd.kv_indices_req_pool_indices_disj hsub
+      (fun k hk => by rw [Set.mem_singleton_iff] at hk; subst hk; exact hm.1)
   have hB : Disjoint (d.kv_indices.elems (outElems d init (i : Nat)))
       (d.kv_indptr.elems {(j : Nat)}) :=
-    Buf.elems_disjoint_of d.kv_indices d.kv_indptr hd.disj.2.2.2.1 hsub (fun k hk => by
-      rw [Set.mem_singleton_iff] at hk
-      subst hk
-      have hpl := hd.plen
-      omega)
+    elems_disjoint_view d.kv_indices d.kv_indptr hd.kv_indices_kv_indptr_disj hsub
+      (fun k hk => by rw [Set.mem_singleton_iff] at hk; subst hk; exact hm.2.2.2)
   have hC : Disjoint (d.kv_indices.elems (outElems d init (i : Nat)))
       (d.seq_lens.elems {(j : Nat)}) :=
-    Buf.elems_disjoint_of d.kv_indices d.seq_lens hd.disj.2.2.1 hsub (fun k hk => by
-      rw [Set.mem_singleton_iff] at hk
-      subst hk
-      exact lt_of_lt_of_le hj hd.llen)
+    elems_disjoint_view d.kv_indices d.seq_lens hd.kv_indices_seq_lens_disj hsub
+      (fun k hk => by rw [Set.mem_singleton_iff] at hk; subst hk; exact hm.2.1)
   have hD : Disjoint (d.kv_indices.elems (outElems d init (i : Nat)))
       (if d.hasStart = true then d.kv_start_idx.elems {(j : Nat)} else ∅) := by
     split_ifs with hs
-    · exact Buf.elems_disjoint_of d.kv_indices d.kv_start_idx (hd.disj.2.2.2.2 hs) hsub (by
-        intro k hk
-        rw [Set.mem_singleton_iff] at hk
-        subst hk
-        exact lt_of_lt_of_le hj (hd.stlen hs))
+    · exact elems_disjoint_view d.kv_indices d.kv_start_idx (hd.kv_indices_kv_start_idx_disj hs) hsub
+        (fun k hk => by rw [Set.mem_singleton_iff] at hk; subst hk; exact hm.2.2.1)
     · exact disjoint_bot_right
   have hE : Disjoint (d.kv_indices.elems (outElems d init (i : Nat)))
       (d.req_to_token.elems (tabElems d init (j : Nat))) :=
-    Buf.elems_disjoint_of d.kv_indices d.req_to_token hd.disj.1 hsub (by
-      rintro k ⟨p, hp, hkp⟩
-      have h := ((hreq (j : Nat) hj).2.2.2.2 p hp).2
-      have hk' : (k : Int) < (d.req_to_token.len : Int) := by omega
-      exact_mod_cast hk')
+    elems_disjoint_view d.kv_indices d.req_to_token hd.kv_indices_req_to_token_disj hsub
+      (tabElems_sub hd hpre hj)
   have hW : Disjoint (d.kv_indices.elems (outElems d init (i : Nat)))
       (d.kv_indices.elems (outElems d init (j : Nat))) :=
     Buf.elems_disjoint d.kv_indices hout

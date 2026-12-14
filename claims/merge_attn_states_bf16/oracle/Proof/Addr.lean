@@ -101,8 +101,8 @@ theorem pidT_H (d : Inst) (hd : d.ok) (i : Fin (launch d).size) : pidT d i * d.H
 /-- The token's offset `t · H · phs` does not wrap in `int32`. -/
 theorem pidT_H_phs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidT d i * d.H * d.phs < 2 ^ 31 := by
-  have h1 := hd.in_i32.1
-  have h2 := hd.in_i32.2
+  have h1 := hd.in_i32'.1
+  have h2 := hd.in_i32'.2
   have hp : pidT d i < d.T := pidT_lt d i
   have hT := T_pos i
   have hH := H_pos i
@@ -115,8 +115,8 @@ theorem pidT_H_phs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The head's offset `h · phs` does not wrap in `int32`. -/
 theorem pidH_phs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidH d i * d.phs < 2 ^ 31 := by
-  have h1 := hd.in_i32.1
-  have h2 := hd.in_i32.2
+  have h1 := hd.in_i32'.1
+  have h2 := hd.in_i32'.2
   have hp : pidH d i < d.H := pidH_lt d i
   have hH := H_pos i
   have hle : pidH d i * d.phs ≤ (d.H - 1) * d.phs := Nat.mul_le_mul_right _ (by omega)
@@ -125,8 +125,8 @@ theorem pidH_phs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The token's offset `t · H · ohs` does not wrap in `int32`. -/
 theorem pidT_H_ohs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidT d i * d.H * d.ohs < 2 ^ 31 := by
-  have h1 := hd.out_i32.1
-  have h2 := hd.out_i32.2
+  have h1 := hd.out_i32'.1
+  have h2 := hd.out_i32'.2
   have hp : pidT d i < d.T := pidT_lt d i
   have hT := T_pos i
   have hH := H_pos i
@@ -139,8 +139,8 @@ theorem pidT_H_ohs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The head's offset `h · ohs` does not wrap in `int32`. -/
 theorem pidH_ohs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidH d i * d.ohs < 2 ^ 31 := by
-  have h1 := hd.out_i32.1
-  have h2 := hd.out_i32.2
+  have h1 := hd.out_i32'.1
+  have h2 := hd.out_i32'.2
   have hp : pidH d i < d.H := pidH_lt d i
   have hH := H_pos i
   have hle : pidH d i * d.ohs ≤ (d.H - 1) * d.ohs := Nat.mul_le_mul_right _ (by omega)
@@ -149,10 +149,10 @@ theorem pidH_ohs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The head's offset in `suffix_lse` does not wrap in `int32`. -/
 theorem pidH_slhs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidH d i * d.slhs < 2 ^ 31 := by
-  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32.2.1
-  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32.2.2.1
-  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32.2.2.2.1
-  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32.2.2.2.2
+  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32'.2.1
+  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32'.2.2.1
+  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32'.2.2.2.1
+  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32'.2.2.2.2
   have hp : pidH d i < d.H := pidH_lt d i
   have hH := H_pos i
   have hle : pidH d i * d.slhs ≤ (d.H - 1) * d.slhs := Nat.mul_le_mul_right _ (by omega)
@@ -161,10 +161,10 @@ theorem pidH_slhs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The token's offset in `suffix_lse` does not wrap in `int32`. -/
 theorem pidT_slts (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidT d i * d.slts < 2 ^ 31 := by
-  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32.2.1
-  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32.2.2.1
-  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32.2.2.2.1
-  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32.2.2.2.2
+  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32'.2.1
+  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32'.2.2.1
+  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32'.2.2.2.1
+  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32'.2.2.2.2
   have hp : pidT d i < d.T := pidT_lt d i
   have hT := T_pos i
   have hle : pidT d i * d.slts ≤ (d.T - 1) * d.slts := Nat.mul_le_mul_right _ (by omega)
@@ -173,10 +173,10 @@ theorem pidT_slts (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The head's offset in `output_lse` does not wrap in `int32`. -/
 theorem pidH_olhs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidH d i * d.olhs < 2 ^ 31 := by
-  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32.2.1
-  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32.2.2.1
-  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32.2.2.2.1
-  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32.2.2.2.2
+  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32'.2.1
+  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32'.2.2.1
+  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32'.2.2.2.1
+  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32'.2.2.2.2
   have hp : pidH d i < d.H := pidH_lt d i
   have hH := H_pos i
   have hle : pidH d i * d.olhs ≤ (d.H - 1) * d.olhs := Nat.mul_le_mul_right _ (by omega)
@@ -185,10 +185,10 @@ theorem pidH_olhs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The token's offset in `output_lse` does not wrap in `int32`. -/
 theorem pidT_olts (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     pidT d i * d.olts < 2 ^ 31 := by
-  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32.2.1
-  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32.2.2.1
-  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32.2.2.2.1
-  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32.2.2.2.2
+  have h1 : (d.H - 1) * d.slhs < 2 ^ 31 := hd.lse_i32'.2.1
+  have h2 : (d.T - 1) * d.slts < 2 ^ 31 := hd.lse_i32'.2.2.1
+  have h3 : (d.H - 1) * d.olhs < 2 ^ 31 := hd.lse_i32'.2.2.2.1
+  have h4 : (d.T - 1) * d.olts < 2 ^ 31 := hd.lse_i32'.2.2.2.2
   have hp : pidT d i < d.T := pidT_lt d i
   have hT := T_pos i
   have hle : pidT d i * d.olts ≤ (d.T - 1) * d.olts := Nat.mul_le_mul_right _ (by omega)
@@ -197,7 +197,7 @@ theorem pidT_olts (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 /-- The head's offset in `prefix_lse` does not wrap in `int32` (merged tokens). -/
 theorem pidH_plhs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (hpt : pidT d i < d.ptwc) :
     pidH d i * d.plhs < 2 ^ 31 := by
-  have h0 := hd.lse_i32.1
+  have h0 := hd.lse_i32'.1
   have hptwc : 0 < d.ptwc := lt_of_le_of_lt (Nat.zero_le _) hpt
   have hp := h0 hptwc
   have hpH : pidH d i < d.H := pidH_lt d i
@@ -208,7 +208,7 @@ theorem pidH_plhs (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (hpt : pidT d
 /-- The token's offset in `prefix_lse` does not wrap in `int32` (merged tokens). -/
 theorem pidT_plts (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (hpt : pidT d i < d.ptwc) :
     pidT d i * d.plts < 2 ^ 31 := by
-  have h0 := hd.lse_i32.1
+  have h0 := hd.lse_i32'.1
   have hptwc : 0 < d.ptwc := lt_of_le_of_lt (Nat.zero_le _) hpt
   have hp := h0 hptwc
   have hle : pidT d i * d.plts ≤ (d.ptwc - 1) * d.plts := Nat.mul_le_mul_right _ (by omega)
@@ -307,7 +307,7 @@ theorem suffix_row_get1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fi
       = d.suffix_output.ptr (soIdx d (pidT d i) (pidH d i) l.val) :=
   row_get1_gen d hd i l d.suffix_output d.phs hd.strides_lt.1
     (pidT_H_phs d hd i) (pidH_phs d hd i) _
-    (by simp only [soIdx, hd.sots_eq, hd.shs_eq, Nat.mul_assoc])
+    (by simp only [soIdx, Nat.mul_assoc])
 
 /-- Lane `l` of the kernel's `prefix_output` row pointers is the buffer's element `poIdx l`. -/
 theorem prefix_row_get1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fin d.padded) :
@@ -318,7 +318,7 @@ theorem prefix_row_get1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fi
       = d.prefix_output.ptr (poIdx d (pidT d i) (pidH d i) l.val) :=
   row_get1_gen d hd i l d.prefix_output d.phs hd.strides_lt.1
     (pidT_H_phs d hd i) (pidH_phs d hd i) _
-    (by simp only [poIdx, hd.pots_eq, Nat.mul_assoc])
+    (by simp only [poIdx, Nat.mul_assoc])
 
 /-- Lane `l` of the kernel's `output` row pointers is the buffer's element `oIdx l`. -/
 theorem output_row_get1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fin d.padded) :
@@ -329,7 +329,7 @@ theorem output_row_get1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fi
       = d.output.ptr (oIdx d (pidT d i) (pidH d i) l.val) :=
   row_get1_gen d hd i l d.output d.ohs hd.strides_lt.2.1
     (pidT_H_ohs d hd i) (pidH_ohs d hd i) _
-    (by simp only [oIdx, hd.ots_eq, Nat.mul_assoc])
+    (by simp only [oIdx, Nat.mul_assoc])
 
 /-! ## The row pointers, as full indices -/
 

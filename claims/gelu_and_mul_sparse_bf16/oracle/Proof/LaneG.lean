@@ -7,7 +7,7 @@ import Proof.Gelu
 From the lane's sparse gate `s ∈ [0, 2^41]`: the products and `tl.mul_add` of line 87, the product
 by `0.7978845608028654` and by `2.0`, `tl.sigmoid` (`-x`, `tl.exp`, `1 + …`, `1 / …`),
 `2.0 * … - 1.0`, `1.0 + tanh` and `0.5 * s * …`: the lane's `activated` (before its `bfloat16`
-rounding) is finite and within `2^-15·geluRef s + 2^-145` of `geluRef s`, and a zero when `s` is.
+rounding) is finite and within `2^-15·geluF s + 2^-145` of `geluF s`, and a zero when `s` is.
 -/
 
 namespace Claims.GeluAndMulSparse

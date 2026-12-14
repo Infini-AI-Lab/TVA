@@ -9,13 +9,14 @@ import Proof.Tile.Body
 # The proof of `matmul_e5m2`
 
 Program `p` of the grid computes the `128 × 256` tile `(pid_m p, pid_n p)` of `c`. It reads the
-matrices `a` and `b` (`R`), writes its tile of `c` (`W`), and leaves `OutSpec` in it (`Q`).
+matrices `a` and `b` (`R`), writes its tile of `c` (`W`), and leaves the claim's `LaneOut` in each element of it (`Q`).
 
 1. `tile_safe` (`Proof/Tile/Body.lean`): one program, walked line by line with the rules of
    `TVA.Proof.Rules`. The grouped program-id arithmetic (`Proof/Pid.lean`) gives the tile; the loop
    over `K` carries an invariant on the partial values of each accumulator lane, one trip at a time
    from the device's `float8e5` chunked dot fact (`Proof/Tile/Acc1.lean`, `Proof/Tile/Chunk.lean`);
-   the final `float32 → float16` rounding gives `OutSpec` (`Proof/Tile/Acc2.lean`).
+   the final `float32 → float16` rounding gives `LaneOut` (`Proof/Tile/Acc2.lean`; `Proof/Bridge.lean`
+   identifies the claim's real-valued tolerance with the rational one of the invariants).
 2. `W_disjoint`, `W_R_disjoint`, `R_W_disjoint_of_ok` (`Proof/Disj.lean`): distinct programs own
    distinct tiles of `c`, and `c` shares no byte with `a` or `b`.
 3. `post_of_tiles` (`Proof/Post.lean`): the tiles cover the matrix `c`, so the programs' results
@@ -43,7 +44,7 @@ theorem main : claim.Holds := by
   · intro i
     exact R_W_disjoint_of_ok d init (i : Nat) hd
   · intro fin hloc hfr
-    refine post_of_tiles (d := d) (fun p hp => hloc ⟨p, ?_⟩) (fun z hz => hfr z (fun i hzi => ?_))
+    refine post_of_tiles (d := d) hd hpre (fun p hp => hloc ⟨p, ?_⟩) (fun z hz => hfr z (fun i hzi => ?_))
     · exact Nat.lt_of_lt_of_eq hp (launch_size d).symm
     · exact hz (Buf.elems_mono d.c (cBlk_subset_cIdx d (i : Nat)) hzi)
 

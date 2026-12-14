@@ -110,25 +110,24 @@ theorem safe_afterStart {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
     (hst : start_idx.toInt = startOf d init r) :
     Safe E (Rf d) (iterW (Wt d r) (nOf d init r).toNat ∪ Wt d r (nOf d init r).toNat)
       (fun _ m => Qf d init r m) init (afterStart d r start_idx) := by
-  have hn0 : 0 ≤ nOf d init r := nOf_nonneg hpre hr
+  have hn0 : 0 ≤ nOf d init r := nOf_nonneg hd hpre hr
   have hnt : ((nOf d init r).toNat : Int) = nOf d init r := Int.toNat_of_nonneg hn0
   have hnS : (nOf d init r).toNat ≤ d.S := by
-    have := hpre.nOf_le hr
+    have := pre_nOf_le hpre r hr
     omega
-  have hr31 : r < 2 ^ 31 := lt_trans hr hd.hgrid
+  have hr31 : r < 2 ^ 31 := lt_trans hr hd.grid_x
   have hi0 : (0 : Int) ≤ ((r : Nat) : Int) := Int.natCast_nonneg _
-  have hcu_len : ((r : Nat) : Int) < (d.cu.len : Int) := by
-    exact_mod_cast lt_of_lt_of_le hr hd.hcu
-  obtain ⟨v, hvread⟩ := buf_read_some_int d.cu hpre.cu_valid (i := ((r : Nat) : Int)) hi0 hcu_len
+  have hcu_len : ((r : Nat) : Int) < (d.cu.len : Int) := cu_len hd hr
+  obtain ⟨v, hvread⟩ := buf_read_some_int d.cu (pre_cu_valid hpre) (i := ((r : Nat) : Int)) hi0 hcu_len
   rw [afterStart_eq, buf_ptr_add d.cu hr31]
   refine safe_load1 (d := .i32) hvread ?_ ?_
   · intro x hx
-    exact cu_sub_Rf d (buf_span_sub_int d.cu hi0 hcu_len hx)
+    exact cu_sub_Rf d (buf_span_sub_elems d.cu hi0 (by simpa using cu_mem hr) hx)
   have hnum : (v - start_idx).toInt = nOf d init r := by
     have hvs : IntV.SFits 32 (v.toInt - start_idx.toInt) := by
       have h1 : v.toInt = rd32 d.cu init ((r : Nat) : Int) := (rd32_eq hvread).symm
-      have h3 := cu_le_22 hpre hr
-      have h4 := startOf_nonneg hpre hr
+      have h3 := cu_le_22 hd hpre hr
+      have h4 := startOf_nonneg hd hpre hr
       have h5 := startOf_add_nOf (d := d) init r
       simp only [IntV.SFits, h1, hst]
       omega
@@ -186,28 +185,21 @@ theorem safe_afterStart {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
       show Safe E (Rf d) (Wt d r (nOf d init r).toNat) (fun _ m => Qf d init r m) m₁
         (bonusStep d r (v - start_idx))
       rw [bonusStep_eq]
-      have hb_len : ((r : Nat) : Int) < (d.bonus.len : Int) := by
-        exact_mod_cast lt_of_lt_of_le hr hd.hbonus
-      obtain ⟨vb, hvb_init⟩ := buf_read_some_int d.bonus hpre.bonus_valid
+      have hb_len : ((r : Nat) : Int) < (d.bonus.len : Int) := bonus_len hd hr
+      obtain ⟨vb, hvb_init⟩ := buf_read_some_int d.bonus (pre_bonus_valid hpre)
         (i := ((r : Nat) : Int)) hi0 hb_len
       have hvb : m₁.read .i32 (d.bonus.ptr ((r : Nat) : Int)).addr = some vb := by
-        rw [read_frame (r := r) hI.2.2.1 (Wf_disjoint_bonus hd hr) hi0 hb_len]
+        rw [read_frame (r := r) hI.2.2.1 (Wf_disjoint_bonus hd hr) hi0 (by simpa using bonus_mem hr)]
         exact hvb_init
       rw [buf_ptr_add d.bonus hr31]
       refine safe_load1 (d := .i32) hvb ?_ ?_
       · intro x hx
-        exact bonus_sub_Rf d (buf_span_sub_int d.bonus hi0 hb_len hx)
+        exact bonus_sub_Rf d (buf_span_sub_elems d.bonus hi0 (by simpa using bonus_mem hr) hx)
       have hS1 : (nOf d init r).toNat < d.S + 1 := by omega
-      have hoidx : oidx d r (nOf d init r).toNat < d.out.len := by
-        have h1 : oidx d r (nOf d init r).toNat < (r + 1) * (d.S + 1) := by
-          have he : (r + 1) * (d.S + 1) = r * (d.S + 1) + (d.S + 1) := Nat.succ_mul _ _
-          rw [he, oidx]
-          exact Nat.add_lt_add_left hS1 _
-        exact Nat.lt_of_lt_of_le h1
-          (le_trans (Nat.mul_le_mul_right _ (by omega : r + 1 ≤ d.B)) hd.hout_len)
+      have hoidx : oidx d r (nOf d init r).toNat < d.out.len := out_lt_len hd hr hS1
       have hw : m₁.Writable .i32 (d.out.ptr (oidx d r (nOf d init r).toNat)).addr := by
         refine ⟨?_, ?_⟩
-        · exact buf_aligned_int d.out hpre.out_valid (Int.natCast_nonneg _) (by exact_mod_cast hoidx)
+        · exact buf_aligned_int d.out (pre_out_valid hpre) (Int.natCast_nonneg _) (by exact_mod_cast hoidx)
         · intro k hkk
           exact hI.2.2.2 _ (Wt_sub_Wf hS1 (Mem.mem_span hkk))
       rw [out_ptr_eq (r := r) (t := (nOf d init r).toNat) (rowOff_toInt hd hr)
@@ -257,23 +249,24 @@ theorem Wf_disjoint_Rf {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
     Disjoint (Wf d r) (Rf d) := by
   refine Set.disjoint_left.mpr ?_
   intro x hx hxr
-  have hxo : x ∈ d.out.bytes := Wf_sub_out_bytes hd hr hx
+  have hxo : x ∈ d.out.elems (outElems d) := Wf_sub_outElems hr hx
   unfold Rf at hxr
   rcases hxr with ((((h1 | h2) | h3) | h4) | h5)
-  · exact Set.disjoint_left.mp hd.hout_cu hxo h1
-  · exact Set.disjoint_left.mp hd.hout_draft hxo h2
-  · exact Set.disjoint_left.mp hd.hout_target hxo h3
-  · exact Set.disjoint_left.mp hd.hout_bonus hxo h4
-  · cases hgr : d.greedy with
-    | none => simp [hgr] at h5
-    | some g => exact Set.disjoint_left.mp (hd.hout_greedy g hgr) hxo (by simpa [hgr] using h5)
+  · exact Set.disjoint_left.mp hd.out_cu_disj hxo h1
+  · exact Set.disjoint_left.mp hd.out_draft_disj hxo h2
+  · exact Set.disjoint_left.mp hd.out_target_disj hxo h3
+  · exact Set.disjoint_left.mp hd.out_bonus_disj hxo h4
+  · by_cases hm : d.use_mask = true
+    · simp only [hm, if_true] at h5
+      exact Set.disjoint_left.mp (hd.out_greedy_disj hm) hxo h5
+    · simp [hm] at h5
 
 /-- The body of a greedy request, from the `start_idx` branch on, is safe. -/
 theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat}
     (hr : r < d.B) (hg : greedyAt d init r = true) (E : Env) :
     Safe E (Rf d) (iterW (Wt d r) (nOf d init r).toNat ∪ Wt d r (nOf d init r).toNat)
       (fun _ m => Qf d init r m) init (rest d r) := by
-  have hr31 : r < 2 ^ 31 := lt_trans hr hd.hgrid
+  have hr31 : r < 2 ^ 31 := lt_trans hr hd.grid_x
   unfold rest
   dsimp only
   split
@@ -304,10 +297,8 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       · exact h
     have hrne : r ≠ 0 := Nat.pos_iff_ne_zero.mp hr0
     have hi0 : (0 : Int) ≤ ((r - 1 : Nat) : Int) := Int.natCast_nonneg _
-    have hcu_len : ((r - 1 : Nat) : Int) < (d.cu.len : Int) := by
-      have h1 : r - 1 < d.B := by omega
-      exact_mod_cast lt_of_lt_of_le h1 hd.hcu
-    obtain ⟨v, hvread⟩ := buf_read_some_int d.cu hpre.cu_valid (i := ((r - 1 : Nat) : Int)) hi0 hcu_len
+    have hcu_len : ((r - 1 : Nat) : Int) < (d.cu.len : Int) := cu_len hd (by omega : r - 1 < d.B)
+    obtain ⟨v, hvread⟩ := buf_read_some_int d.cu (pre_cu_valid hpre) (i := ((r - 1 : Nat) : Int)) hi0 hcu_len
     have hs : startOf d init r = rd32 d.cu init ((r - 1 : Nat) : Int) := by
       simp [startOf, hrne]
     have hstart : v.toInt = startOf d init r := by
@@ -320,18 +311,18 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
     rw [cu_ptr_sub hr0 hr31]
     refine safe_load1 (d := .i32) hvread ?_ ?_
     · intro x hx
-      exact cu_sub_Rf d (buf_span_sub_int d.cu hi0 hcu_len hx)
+      exact cu_sub_Rf d (buf_span_sub_elems d.cu hi0 (by simpa using cu_mem (by omega : r - 1 < d.B)) hx)
     exact safe_afterStart hd hpre hr hg E hstart
 
 
 
 /-- Without a mask, the program is `rest`. -/
-theorem prog_none_eq (d : Inst) (r : Nat) (h : d.greedy = none) : prog d r = rest d r := by
+theorem prog_none_eq (d : Inst) (r : Nat) (h : d.use_mask = false) : prog d r = rest d r := by
   simp [prog, h]
 
 /-- With a mask, the program loads the flag, then runs `rest` when it is set. -/
-theorem prog_some_eq (d : Inst) (r : Nat) (g : Buf .i1) (h : d.greedy = some g) :
-    prog d r = (do let is_greedy ← tl.load1 (d := .i1) (g.ptr 0 + (IntV.ofNat r : I32))
+theorem prog_some_eq (d : Inst) (r : Nat) (h : d.use_mask = true) :
+    prog d r = (do let is_greedy ← tl.load1 (d := .i1) (d.greedy.ptr 0 + (IntV.ofNat r : I32))
                    if !is_greedy then return () else rest d r) := by
   simp [prog, h]
 
@@ -339,10 +330,10 @@ theorem prog_some_eq (d : Inst) (r : Nat) (g : Buf .i1) (h : d.greedy = some g) 
 theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env) {r : Nat}
     (hr : r < d.B) :
     Safe E (Rf d) (Wf d r) (fun _ m => Qf d init r m) init (prog d r) := by
-  have hr31 : r < 2 ^ 31 := lt_trans hr hd.hgrid
-  have hn0 : 0 ≤ nOf d init r := nOf_nonneg hpre hr
+  have hr31 : r < 2 ^ 31 := lt_trans hr hd.grid_x
+  have hn0 : 0 ≤ nOf d init r := nOf_nonneg hd hpre hr
   have hnS : (nOf d init r).toNat < d.S + 1 := by
-    have h1 := hpre.nOf_le hr
+    have h1 := pre_nOf_le hpre r hr
     have h2 : (nOf d init r).toNat ≤ d.S := by omega
     omega
   have hwid : iterW (Wt d r) (nOf d init r).toNat ∪ Wt d r (nOf d init r).toNat ⊆ Wf d r := by
@@ -350,21 +341,23 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     rcases hx with ⟨t, ht, hxt⟩ | hxt
     · exact Wt_sub_Wf (by omega) hxt
     · exact Wt_sub_Wf hnS hxt
-  cases hgr : d.greedy with
-  | none =>
+  cases hgr : d.use_mask with
+  | false =>
     have hg : greedyAt d init r = true := by simp [greedyAt, hgr]
     rw [prog_none_eq d r hgr]
     exact Safe.mono (safe_rest hd hpre hr hg E) (fun _ _ h => h) hwid
-  | some g =>
-    have hglen : r < g.len := lt_of_lt_of_le hr (hd.hgreedy g hgr)
-    have hgl : ((r : Nat) : Int) < (g.len : Int) := by exact_mod_cast hglen
+  | true =>
+    have hgl : ((r : Nat) : Int) < (d.greedy.len : Int) := by
+      have := hd.greedy_fits hgr r hr
+      simp only [greedyIdx] at this
+      omega
     have hi0 : (0 : Int) ≤ ((r : Nat) : Int) := Int.natCast_nonneg _
-    obtain ⟨v, hvread⟩ := buf_read_some_int g (hpre.greedy_valid hgr) (i := ((r : Nat) : Int)) hi0 hgl
-    rw [prog_some_eq d r g hgr]
-    rw [buf_ptr_add g hr31]
+    obtain ⟨v, hvread⟩ := buf_read_some_int d.greedy (pre_greedy_valid hpre hgr) (i := ((r : Nat) : Int)) hi0 hgl
+    rw [prog_some_eq d r hgr]
+    rw [buf_ptr_add d.greedy hr31]
     refine safe_load1 (d := .i1) hvread ?_ ?_
     · intro x hx
-      exact greedy_sub_Rf hgr (buf_span_sub_int g hi0 hgl hx)
+      exact greedy_sub_Rf hgr (buf_span_sub_elems d.greedy hi0 (by simpa using greedy_mem hr) hx)
     cases v with
     | false =>
       have hgf : greedyAt d init r = false := by

@@ -5,7 +5,7 @@ import Proof.LaneG2
 
 `lane_out`: `activated.to(bfloat16).to(float32)`, the product with `up` and the store's `bfloat16`
 rounding are within `(2^-7 + 2^-12)·|G·u| + 2^-133·|u| + 2^-133` of `G·u`. `lane_comb` moves the
-bound from the kernel's sparse gate to the exact one with the `2`-Lipschitz `geluRef`, and
+bound from the kernel's sparse gate to the exact one with the `2`-Lipschitz `geluF`, and
 `lane_ok` chains the lane's operations from the gate and the cutoff to the stored element.
 -/
 
@@ -114,16 +114,16 @@ theorem lane_out {act av pr u : F32} {actb y : BF16} {G : ℝ}
     obtain ⟨-, hpr0⟩ := mul_zero_left avf hav0 hu h3
     exact (cvt16_zero prf hpr0 h4).2
 
-/-- **From the kernel's sparse gate to the exact one**: `geluRef` is `2`-Lipschitz on `[0, ∞)` and
-at least half its argument, so the lane's bound against `geluRef s · u` becomes the claim's `yTol`
-against `geluRef (max (g − cRef) 0) · u`. -/
+/-- **From the kernel's sparse gate to the exact one**: `geluF` is `2`-Lipschitz on `[0, ∞)` and
+at least half its argument, so the lane's bound against `geluF s · u` becomes the claim's `yTol`
+against `geluF (max (g − cRef) 0) · u`. -/
 theorem lane_comb {g c cR cT s y u : ℝ} (hcT : 2 ^ (-130 : ℤ) ≤ cT)
     (hc : |c - cR| ≤ 7 / 8 * cT - 2 ^ (-131 : ℤ)) (hs0 : 0 ≤ s)
     (hs : |s - max (g - c) 0| ≤ (2 ^ (-8 : ℤ) + 2 ^ (-20 : ℤ)) * max (g - c) 0 + 2 ^ (-131 : ℤ))
-    (hy : |y - geluRef s * u| ≤
-      (2 ^ (-7 : ℤ) + 2 ^ (-12 : ℤ)) * |geluRef s * u| + 2 ^ (-133 : ℤ) * |u| + 2 ^ (-133 : ℤ)) :
-    |y - geluRef (max (g - cR) 0) * u| ≤
-      2 ^ (-5 : ℤ) * |geluRef (max (g - cR) 0) * u| + 2 * |u| * cT + 2 ^ (-132 : ℤ) := by
+    (hy : |y - geluF s * u| ≤
+      (2 ^ (-7 : ℤ) + 2 ^ (-12 : ℤ)) * |geluF s * u| + 2 ^ (-133 : ℤ) * |u| + 2 ^ (-133 : ℤ)) :
+    |y - geluF (max (g - cR) 0) * u| ≤
+      2 ^ (-5 : ℤ) * |geluF (max (g - cR) 0) * u| + 2 * |u| * cT + 2 ^ (-132 : ℤ) := by
   obtain ⟨sR, hsR⟩ : ∃ x, x = max (g - cR) 0 := ⟨_, rfl⟩
   obtain ⟨m, hm⟩ : ∃ x, x = max (g - c) 0 := ⟨_, rfl⟩
   obtain ⟨e, he⟩ : ∃ x, x = |c - cR| := ⟨_, rfl⟩
@@ -152,11 +152,11 @@ theorem lane_comb {g c cR cT s y u : ℝ} (hcT : 2 ^ (-130 : ℤ) ≤ cT)
   obtain ⟨P, hP⟩ : ∃ x, x = (2 : ℝ) ^ (-131 : ℤ) := ⟨_, rfl⟩
   rw [← hP] at hs hy hcT hc ⊢
   have hP0 : 0 ≤ P := by rw [hP]; positivity
-  obtain ⟨Gs, hGs⟩ : ∃ x, x = geluRef s := ⟨_, rfl⟩
-  obtain ⟨Gr, hGr⟩ : ∃ x, x = geluRef sR := ⟨_, rfl⟩
-  have hGr0 : 0 ≤ Gr := by rw [hGr]; exact geluRef_nonneg hsR0
-  have hsRG : sR ≤ 2 * Gr := by have := geluRef_ge hsR0; rw [hGr]; linarith
-  have hlip : |Gs - Gr| ≤ 2 * |s - sR| := by rw [hGs, hGr]; exact geluRef_lip hs0 hsR0
+  obtain ⟨Gs, hGs⟩ : ∃ x, x = geluF s := ⟨_, rfl⟩
+  obtain ⟨Gr, hGr⟩ : ∃ x, x = geluF sR := ⟨_, rfl⟩
+  have hGr0 : 0 ≤ Gr := by rw [hGr]; exact geluF_nonneg hsR0
+  have hsRG : sR ≤ 2 * Gr := by have := geluF_ge hsR0; rw [hGr]; linarith
+  have hlip : |Gs - Gr| ≤ 2 * |s - sR| := by rw [hGs, hGr]; exact geluF_lip hs0 hsR0
   rw [← hGs] at hy
   rw [← hGr]
   have hss : |s - sR| ≤ (1 / 256 + 1 / 1048576) * (sR + e) + P + e := by

@@ -1,6 +1,8 @@
 import Claim
 import TVA.Proof
 import Proof.Defs
+import Proof.Foot
+import Proof.Link
 import Proof.Prog
 import Proof.Safe
 import Proof.Disj
@@ -14,6 +16,10 @@ lse scalars and the two `bfloat16` rows of its `(t, h)`, writes its row of `outp
 merged lse is passed, its element of `output_lse`), and leaves either the merged or the copied
 values there. The proof:
 
+0. `Proof.Vals`: the value-reading helpers, the per-program results `MergeRes`/`CopyRes`, and the generated
+   conditions in the shapes the walk uses; `Proof.Link`: the claim's references (`refMax`, `refLse`, `bothEmpty`,
+   ...) as the walk's values; `Proof.Foot`: the footprints inside the claim's per-element sets, and a store
+   keeps every buffer valid;
 1. `Proof.Defs`, `Proof.Prog`: the grid, the footprints `Rf`/`Wf`, the two branches of the kernel as
    programs (`mergeProg`, `copyProg`);
 2. `Proof.Addr`: the kernel's `int32` pointer arithmetic gives the buffers' elements (no wrap);

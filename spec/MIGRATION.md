@@ -68,6 +68,10 @@ host-computed metadata, a hidden-state existential, a spectral norm).
 - rejection_expand_f32: float32 replace values limited to |rf|, |rt| < 2^24 (needs int→f32 rounding of a param).
 - num_kv_splits_i32: GPU test crashes (evaluator, cdiv with an existential).
 - scaled_mm_int8: restore the 6 bias instances (scratchpad sp_smm/spec_with_bias_instances.tvs) once base(t) instance proofs are fixed.
-- kv_indices_i32: same base(t) instance-proof bug.
 - fused_moe_bf16: proof keeps tripBody/tailOf (generated text restated, linked by body_eq rfl) — cleanup pass; ensure out NOT TESTED on GPU.
 - mean_pooling_fwd_bf16: proof keeps a restated body_eq (Basic.lean) — cleanup pass. matmul_e5m2: GPU test only on small shapes (evaluator ~0.2 s/element).
+- rotary_varlen_bf16: waiting for launch arg `if c then <tensor> else <int>` (spec draft in scratchpad sp_rot/full_draft_with_gens.tvs).
+- layer_norm_gated_fwd_bf16: waiting for a string-valued constexpr selector (ACTIVATION).
+- chunk_fwd_o_bf16: spec ready (scratchpad sp_cfo/blocked_work); proof needs a script-generated 24-signature walk (as chunk_bwd_dv_local). Dropped instances setup_qwen3next_1m(_bk128) until instances allow >= 2^34-byte storages.
+- claim_satisfiable: not generated for specs with an assume (says less than the old claims) — tool item.
+- GPU test: PASS printed with a bound at 110x tolerance (chunk_fwd_o setup_det_varlen) — tool owner investigating.

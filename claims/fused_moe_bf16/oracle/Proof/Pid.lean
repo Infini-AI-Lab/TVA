@@ -1,5 +1,6 @@
 import TVA.Proof
 import Claim
+import Proof.Reads
 
 /-!
 # The launch and the grouped tile map
@@ -187,32 +188,6 @@ def grp (d : Inst) (p : Nat) : Nat := p / (d.GM * npn d)
 /-- `group_size_m` of program `p`. -/
 def gsize (d : Inst) (p : Nat) : Nat := Grp.gs d.GM (npm d) (npn d) p
 
-/-- The tile sizes and group size the hosts pick, as small numerals. -/
-theorem cfg_facts {d : Inst} (hd : d.ok) :
-    (d.BM = 16 ∨ d.BM = 32 ∨ d.BM = 64 ∨ d.BM = 128) ∧
-    (d.BN = 32 ∨ d.BN = 64 ∨ d.BN = 128 ∨ d.BN = 256) ∧
-    (d.BK = 64 ∨ d.BK = 128 ∨ d.BK = 256) ∧ 0 < d.GM := by
-  have h : ∀ x ∈ cfgs, (x.1 = 16 ∨ x.1 = 32 ∨ x.1 = 64 ∨ x.1 = 128) ∧
-      (x.2.1 = 32 ∨ x.2.1 = 64 ∨ x.2.1 = 128 ∨ x.2.1 = 256) ∧
-      (x.2.2.1 = 64 ∨ x.2.2.1 = 128 ∨ x.2.2.1 = 256) ∧ 0 < x.2.2.2 := by decide
-  exact h _ hd.cfg
-
-/-- `GROUP_SIZE_M` is at most `64`. -/
-theorem gm_le {d : Inst} (hd : d.ok) : d.GM ≤ 64 := by
-  have h : ∀ x ∈ cfgs, x.2.2.2 ≤ 64 := by decide
-  exact h _ hd.cfg
-
-/-- The block sizes the hosts pick are powers of two. -/
-theorem pow2_of_cfg {k : Nat} (h : k = 1 ∨ k = 16 ∨ k = 32 ∨ k = 64 ∨ k = 128 ∨ k = 256) :
-    ∃ e, k = 2 ^ e := by
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨0, by norm_num⟩
-  · exact ⟨4, by norm_num⟩
-  · exact ⟨5, by norm_num⟩
-  · exact ⟨6, by norm_num⟩
-  · exact ⟨7, by norm_num⟩
-  · exact ⟨8, by norm_num⟩
-
 /-- The launch has `grid d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = grid d := by
   have h : (launch d).size = (d.EM + d.BM - 1) / d.BM * ((d.N + d.BN - 1) / d.BN) :=
@@ -228,23 +203,8 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid
   exact Nat.mod_eq_of_lt hi
 
 /-- The launch is valid: fewer than `2^31` programs, every block shape a power of two. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  obtain ⟨hm, hn, hk, _⟩ := cfg_facts hd
-  refine Launch.valid_grid1 hd.grid_lt ?_
-  intro s hs
-  have hdims : ∀ x ∈ s, x = d.BM ∨ x = d.BN ∨ x = d.BK := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-  have hp2 : ∀ x ∈ s, ∃ e, x = 2 ^ e := by
-    intro x hx
-    apply pow2_of_cfg
-    rcases hdims x hx with rfl | rfl | rfl <;> omega
-  refine ⟨hp2, ?_⟩
-  have hle : d.BM ≤ 256 ∧ d.BN ≤ 256 ∧ d.BK ≤ 256 := by omega
-  obtain ⟨h1, h2, h3⟩ := hle
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [List.prod_cons, List.prod_nil, mul_one] <;> nlinarith
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-! ## The pid opening -/
 
@@ -296,7 +256,7 @@ theorem npn_val {d : Inst} {r : Tensor [] I32}
   cdiv_val hb (by have := (cfg_facts hd).2.1; omega) (by have := hd.N_le; omega) h
 
 /-- The grid has fewer than `2^31` programs. -/
-theorem grid_lt' {d : Inst} (hd : d.ok) : grid d < 2 ^ 31 := hd.grid_lt
+theorem grid_lt' {d : Inst} (hd : d.ok) : grid d < 2 ^ 31 := hd.grid_x
 
 /-- A program of the grid has a positive column tile count. -/
 theorem npn_pos {d : Inst} {p : Nat} (hp : p < grid d) : 0 < npn d := by

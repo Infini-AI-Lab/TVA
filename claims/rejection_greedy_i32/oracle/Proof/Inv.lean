@@ -15,13 +15,60 @@ open TVA
 
 /-! ## Buffers at integer indices -/
 
-/-- Element `i` (an `Int` index in range) of a buffer lies in its bytes. -/
-theorem buf_span_sub_int {d' : DType} (b : Buf d') {i : Int} (h0 : 0 ≤ i)
-    (hi : i < (b.len : Int)) : Mem.span d' (b.ptr i).addr ⊆ b.bytes := by
+/-- Element `i` (an `Int` index) of a view of a buffer lies in the view's bytes. -/
+theorem buf_span_sub_elems {d' : DType} (b : Buf d') {S : Set Nat} {i : Int} (h0 : 0 ≤ i)
+    (hS : i.toNat ∈ S) : Mem.span d' (b.ptr i).addr ⊆ b.elems S := by
   have hc : (i.toNat : Int) = i := Int.toNat_of_nonneg h0
-  have hi' : i.toNat < b.len := by omega
-  have h := b.span_sub (j := i.toNat) hi'
+  have h := b.span_sub_elems hS
   rwa [hc] at h
+
+/-- Draft position `i < num_tokens` is in the draft view. -/
+theorem draft_mem {d : Inst} {i : Int} (h0 : 0 ≤ i) (hi : i < d.num_tokens) :
+    i.toNat ∈ draftElems d := ⟨i.toNat, by omega, rfl⟩
+
+/-- Target position `i < num_tokens` is in the target view. -/
+theorem target_mem {d : Inst} {i : Int} (h0 : 0 ≤ i) (hi : i < d.num_tokens) :
+    i.toNat ∈ targetElems d := ⟨i.toNat, by omega, rfl⟩
+
+/-- Draft position `i < num_tokens` is inside the storage. -/
+theorem draft_len {d : Inst} (hd : d.ok) {i : Int} (h0 : 0 ≤ i) (hi : i < d.num_tokens) :
+    i < (d.draft.len : Int) := by
+  have := hd.draft_fits i.toNat (by omega)
+  simp only [draftIdx] at this
+  omega
+
+/-- Target position `i < num_tokens` is inside the storage. -/
+theorem target_len {d : Inst} (hd : d.ok) {i : Int} (h0 : 0 ≤ i) (hi : i < d.num_tokens) :
+    i < (d.target.len : Int) := by
+  have := hd.target_fits i.toNat (by omega)
+  simp only [targetIdx] at this
+  omega
+
+/-- Request `r < B` is in the `cu` view. -/
+theorem cu_mem {d : Inst} {r : Nat} (hr : r < d.B) : r ∈ cuElems d := ⟨r, hr, rfl⟩
+
+/-- `cu[r]` is inside the storage. -/
+theorem cu_len {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) : ((r : Nat) : Int) < (d.cu.len : Int) := by
+  have := hd.cu_fits r hr
+  simp only [cuIdx] at this
+  omega
+
+/-- Request `r < B` is in the `bonus` view. -/
+theorem bonus_mem {d : Inst} {r : Nat} (hr : r < d.B) : r ∈ bonusElems d := ⟨r, 0, hr, by norm_num, rfl⟩
+
+/-- `bonus[r]` is inside the storage. -/
+theorem bonus_len {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
+    ((r : Nat) : Int) < (d.bonus.len : Int) := by
+  have := hd.bonus_fits r 0 hr (by norm_num)
+  simp only [bonusIdx] at this
+  omega
+
+/-- Request `r < B` is in the mask's view. -/
+theorem greedy_mem {d : Inst} {r : Nat} (hr : r < d.B) : r ∈ greedyElems d := ⟨r, hr, rfl⟩
+
+/-- Column `j` of row `r` of the output is inside the storage. -/
+theorem out_lt_len {d : Inst} (hd : d.ok) {r j : Nat} (hr : r < d.B) (hj : j < d.S + 1) :
+    oidx d r j < d.out.len := hd.out_fits r j hr hj
 
 /-- Element `i` (an `Int` index in range) of a valid buffer can be read. -/
 theorem buf_read_some_int {d' : DType} (b : Buf d') {m : Mem} (hv : b.Valid m) {i : Int}
@@ -45,64 +92,77 @@ theorem ofInt_toInt {w : Nat} (z : Int) : (IntV.ofInt z : IntV true w).toInt = I
 
 /-! ## Footprints -/
 
+/-- A row of the batch lies in the output's elements. -/
+theorem Wf_sub_outElems {d : Inst} {r : Nat} (hr : r < d.B) : Wf d r ⊆ d.out.elems (outElems d) :=
+  d.out.elems_mono fun j hj => by
+    obtain ⟨h1, h2⟩ := hj
+    have e2 : (r + 1) * (d.S + 1) = r * (d.S + 1) + (d.S + 1) := by ring
+    exact ⟨r, j - r * (d.S + 1), hr, by omega, by simp only [outIdx]; omega⟩
+
 /-- A row of the batch lies in the output's bytes. -/
 theorem Wf_sub_out_bytes {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
     Wf d r ⊆ d.out.bytes :=
-  d.out.elems_sub_bytes fun _ hj => lt_of_lt_of_le (rowSet_sub hr hj) hd.hout_len
+  d.out.elems_sub_bytes fun j hj => by
+    simp only [rowSet, Set.mem_setOf_eq] at hj
+    have e2 : (r + 1) * (d.S + 1) = r * (d.S + 1) + (d.S + 1) := by ring
+    have h := hd.out_fits r (j - r * (d.S + 1)) hr (by omega)
+    simp only [outIdx] at h
+    have e : r * (d.S + 1) + (j - r * (d.S + 1)) = j := by omega
+    omega
 
-/-- `cu`'s bytes are in the read footprint. -/
-theorem cu_sub_Rf (d : Inst) : d.cu.bytes ⊆ Rf d := by
+/-- `cu`'s view is in the read footprint. -/
+theorem cu_sub_Rf (d : Inst) : d.cu.elems (cuElems d) ⊆ Rf d := by
   intro x hx; simp only [Rf, Set.mem_union]; tauto
 
-/-- `draft`'s bytes are in the read footprint. -/
-theorem draft_sub_Rf (d : Inst) : d.draft.bytes ⊆ Rf d := by
+/-- `draft`'s view is in the read footprint. -/
+theorem draft_sub_Rf (d : Inst) : d.draft.elems (draftElems d) ⊆ Rf d := by
   intro x hx; simp only [Rf, Set.mem_union]; tauto
 
-/-- `target`'s bytes are in the read footprint. -/
-theorem target_sub_Rf (d : Inst) : d.target.bytes ⊆ Rf d := by
+/-- `target`'s view is in the read footprint. -/
+theorem target_sub_Rf (d : Inst) : d.target.elems (targetElems d) ⊆ Rf d := by
   intro x hx; simp only [Rf, Set.mem_union]; tauto
 
-/-- `bonus`'s bytes are in the read footprint. -/
-theorem bonus_sub_Rf (d : Inst) : d.bonus.bytes ⊆ Rf d := by
+/-- `bonus`'s view is in the read footprint. -/
+theorem bonus_sub_Rf (d : Inst) : d.bonus.elems (bonusElems d) ⊆ Rf d := by
   intro x hx; simp only [Rf, Set.mem_union]; tauto
 
-/-- The mask's bytes are in the read footprint. -/
-theorem greedy_sub_Rf {d : Inst} {g : Buf .i1} (hg : d.greedy = some g) : g.bytes ⊆ Rf d := by
-  intro x hx; simp only [Rf, hg, Set.mem_union]; tauto
+/-- The mask's view is in the read footprint. -/
+theorem greedy_sub_Rf {d : Inst} (hm : d.use_mask = true) : d.greedy.elems (greedyElems d) ⊆ Rf d := by
+  intro x hx; simp only [Rf, hm, if_true, Set.mem_union]; tauto
 
-/-- A row shares no byte with `cu`. -/
+/-- A row shares no byte with `cu`'s view. -/
 theorem Wf_disjoint_cu {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
-    Disjoint (Wf d r) d.cu.bytes :=
-  Disjoint.mono (Wf_sub_out_bytes hd hr) (le_refl _) hd.hout_cu
+    Disjoint (Wf d r) (d.cu.elems (cuElems d)) :=
+  Disjoint.mono (Wf_sub_outElems hr) (le_refl _) hd.out_cu_disj
 
-/-- A row shares no byte with `draft`. -/
+/-- A row shares no byte with `draft`'s view. -/
 theorem Wf_disjoint_draft {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
-    Disjoint (Wf d r) d.draft.bytes :=
-  Disjoint.mono (Wf_sub_out_bytes hd hr) (le_refl _) hd.hout_draft
+    Disjoint (Wf d r) (d.draft.elems (draftElems d)) :=
+  Disjoint.mono (Wf_sub_outElems hr) (le_refl _) hd.out_draft_disj
 
-/-- A row shares no byte with `target`. -/
+/-- A row shares no byte with `target`'s view. -/
 theorem Wf_disjoint_target {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
-    Disjoint (Wf d r) d.target.bytes :=
-  Disjoint.mono (Wf_sub_out_bytes hd hr) (le_refl _) hd.hout_target
+    Disjoint (Wf d r) (d.target.elems (targetElems d)) :=
+  Disjoint.mono (Wf_sub_outElems hr) (le_refl _) hd.out_target_disj
 
-/-- A row shares no byte with `bonus`. -/
+/-- A row shares no byte with `bonus`'s view. -/
 theorem Wf_disjoint_bonus {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
-    Disjoint (Wf d r) d.bonus.bytes :=
-  Disjoint.mono (Wf_sub_out_bytes hd hr) (le_refl _) hd.hout_bonus
+    Disjoint (Wf d r) (d.bonus.elems (bonusElems d)) :=
+  Disjoint.mono (Wf_sub_outElems hr) (le_refl _) hd.out_bonus_disj
 
-/-- A row shares no byte with the mask. -/
-theorem Wf_disjoint_greedy {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) {g : Buf .i1}
-    (hg : d.greedy = some g) : Disjoint (Wf d r) g.bytes :=
-  Disjoint.mono (Wf_sub_out_bytes hd hr) (le_refl _) (hd.hout_greedy g hg)
+/-- A row shares no byte with the mask's view. -/
+theorem Wf_disjoint_greedy {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B)
+    (hm : d.use_mask = true) : Disjoint (Wf d r) (d.greedy.elems (greedyElems d)) :=
+  Disjoint.mono (Wf_sub_outElems hr) (le_refl _) (hd.out_greedy_disj hm)
 
 /-- Reading a buffer whose bytes avoid the rows written so far gives the initial value. -/
 theorem read_frame {d : Inst} {init m : Mem} {r : Nat}
     (hfr : ∀ x, x ∉ Wf d r → m x = init x)
-    {d' : DType} {b : Buf d'} (hb : Disjoint (Wf d r) b.bytes) {i : Int}
-    (h0 : 0 ≤ i) (hi : i < (b.len : Int)) :
+    {d' : DType} {b : Buf d'} {S : Set Nat} (hb : Disjoint (Wf d r) (b.elems S)) {i : Int}
+    (h0 : 0 ≤ i) (hi : i.toNat ∈ S) :
     m.read d' (b.ptr i).addr = init.read d' (b.ptr i).addr :=
   Mem.read_congr fun x hx =>
-    hfr x fun hxw => Set.disjoint_left.mp hb hxw (buf_span_sub_int b h0 hi hx)
+    hfr x fun hxw => Set.disjoint_left.mp hb hxw (buf_span_sub_elems b h0 hi hx)
 
 /-! ## The invariant -/
 
@@ -154,7 +214,7 @@ theorem Invs_init {d : Inst} {init : Mem} {r : Nat} (hpre : Pre d init) (hd : d.
     rw [EV_none h]
   · intro x _; rfl
   · intro x hx
-    exact hpre.out_valid.2.2.2 x (Wf_sub_out_bytes hd hr hx)
+    exact (pre_out_valid hpre).2.2.2 x (Wf_sub_out_bytes hd hr hx)
 
 /-- The reduction of the trip when `rejected` is already `true`. -/
 theorem tripBody_true (d : Inst) (r : Nat) (s p : I32) :
@@ -184,7 +244,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
     {rej : Bool} {m : Mem} (hI : Invs d init r t rej m) :
     Safe E (Rf d) (Wt d r t) (fun rej' m' => Invs d init r (t + 1) rej' m') m
       (tripBody d r start_idx pos rej) := by
-  have hn0 : 0 ≤ nOf d init r := nOf_nonneg hpre hr
+  have hn0 : 0 ≤ nOf d init r := nOf_nonneg hd hpre hr
   have hnI : (n : Int) = nOf d init r := by
     rw [hn]; exact Int.toNat_of_nonneg hn0
   have htnI : (t : Int) < nOf d init r := by
@@ -193,11 +253,11 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
   have ht31 : (t : Int) < 2 ^ 31 := lt_trans htnI (nOf_lt_2p31 hd hpre hr)
   have hkl : matchLen d init r ≤ nOf d init r := matchLen_le_nOf d init r hn0
   have hk0 : (0 : Int) ≤ matchLen d init r := matchLen_nonneg d init r
-  have hst0 : (0 : Int) ≤ startOf d init r := startOf_nonneg hpre hr
+  have hst0 : (0 : Int) ≤ startOf d init r := startOf_nonneg hd hpre hr
   have ht0 : (0 : Int) ≤ (t : Int) := Int.natCast_nonneg t
   have hstt0 : (0 : Int) ≤ startOf d init r + (t : Int) := by omega
   have hS1 : t < d.S + 1 := by
-    have := hpre.nOf_le hr
+    have := pre_nOf_le hpre r hr
     omega
   have hfr : ∀ x, x ∉ Wf d r → m x = init x := hI.2.2.1
   cases rej with
@@ -224,32 +284,24 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       have h' := hI.1.mpr h
       simp at h'
     have hkle : (t : Int) ≤ matchLen d init r := not_lt.mp hk
-    have hlenD : startOf d init r + (t : Int) < (d.draft.len : Int) := by
+    have hltN : startOf d init r + (t : Int) < (d.num_tokens : Int) := by
       have h1 := startOf_add_nOf (d := d) init r
-      have h2 := cu_le_draft hpre hr
+      have h2 := cu_le_nt hd hpre hr
       omega
-    have hlenT : startOf d init r + (t : Int) < (d.target.len : Int) := by
-      have h1 := startOf_add_nOf (d := d) init r
-      have h2 := cu_le_target hpre hr
-      omega
-    obtain ⟨v0, hv0i⟩ := buf_read_some_int d.draft hpre.draft_valid hstt0 hlenD
-    obtain ⟨v1, hv1i⟩ := buf_read_some_int d.target hpre.target_valid hstt0 hlenT
+    have hlenD : startOf d init r + (t : Int) < (d.draft.len : Int) := draft_len hd hstt0 hltN
+    have hlenT : startOf d init r + (t : Int) < (d.target.len : Int) := target_len hd hstt0 hltN
+    obtain ⟨v0, hv0i⟩ := buf_read_some_int d.draft (pre_draft_valid hpre) hstt0 hlenD
+    obtain ⟨v1, hv1i⟩ := buf_read_some_int d.target (pre_target_valid hpre) hstt0 hlenT
     have hv0 : m.read .i32 (d.draft.ptr (startOf d init r + (t : Int))).addr = some v0 := by
-      rw [read_frame (r := r) hfr (Wf_disjoint_draft hd hr) hstt0 hlenD]
+      rw [read_frame (r := r) hfr (Wf_disjoint_draft hd hr) hstt0 (draft_mem hstt0 hltN)]
       exact hv0i
     have hv1 : m.read .i64 (d.target.ptr (startOf d init r + (t : Int))).addr = some v1 := by
-      rw [read_frame (r := r) hfr (Wf_disjoint_target hd hr) hstt0 hlenT]
+      rw [read_frame (r := r) hfr (Wf_disjoint_target hd hr) hstt0 (target_mem hstt0 hltN)]
       exact hv1i
-    have hoidx : oidx d r t < d.out.len := by
-      have h1 : oidx d r t < (r + 1) * (d.S + 1) := by
-        have he : (r + 1) * (d.S + 1) = r * (d.S + 1) + (d.S + 1) := Nat.succ_mul _ _
-        rw [he, oidx]
-        exact Nat.add_lt_add_left hS1 _
-      exact Nat.lt_of_lt_of_le h1
-        (le_trans (Nat.mul_le_mul_right _ (by omega : r + 1 ≤ d.B)) hd.hout_len)
+    have hoidx : oidx d r t < d.out.len := out_lt_len hd hr hS1
     have hw : m.Writable .i32 (d.out.ptr (oidx d r t)).addr := by
       refine ⟨?_, ?_⟩
-      · exact buf_aligned_int d.out hpre.out_valid (Int.natCast_nonneg _) (by exact_mod_cast hoidx)
+      · exact buf_aligned_int d.out (pre_out_valid hpre) (Int.natCast_nonneg _) (by exact_mod_cast hoidx)
       · intro k hkk
         exact hI.2.2.2 _ (Wt_sub_Wf hS1 (Mem.mem_span hkk))
     rw [tripBody_false,
@@ -258,11 +310,11 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       out_ptr_eq (r := r) (t := t) (rowOff_toInt hd hr) hpos]
     refine safe_load1 (d := .i32) hv0 ?_ ?_
     · intro x hx
-      exact draft_sub_Rf d (buf_span_sub_int d.draft hstt0 hlenD hx)
+      exact draft_sub_Rf d (buf_span_sub_elems d.draft hstt0 (draft_mem hstt0 hltN) hx)
     dsimp only
     refine safe_load1 (d := .i64) hv1 ?_ ?_
     · intro x hx
-      exact target_sub_Rf d (buf_span_sub_int d.target hstt0 hlenT hx)
+      exact target_sub_Rf d (buf_span_sub_elems d.target hstt0 (target_mem hstt0 hltN) hx)
     refine safe_convert (d := .i64) (d' := .i32) (x := Tensor.scalar v1) ?_ ?_
     · intro i
       exact ⟨IntV.ofInt v1.toInt, rfl⟩

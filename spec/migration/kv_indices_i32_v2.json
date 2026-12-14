@@ -1,0 +1,14 @@
+{
+ "claim": "kv_indices_i32_v2",
+ "differences": [
+  {
+   "what": "The mutation is kept: the assume that request b's window lies in the table's view is left out of req_ok (the length/start range conjuncts stay)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Other differences as kv_indices_i32",
+   "effect": "covers more launches"
+  }
+ ],
+ "notes": "False claim; counterexample: one request, row 1 of a one-row table, int32 indices, no kv_start_idx (as old)."
+}

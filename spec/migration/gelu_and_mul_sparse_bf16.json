@@ -1,0 +1,46 @@
+{
+ "claim": "gelu_and_mul_sparse_bf16",
+ "differences": [
+  {
+   "what": "the generated `translated` condition in Inst.ok (the translation's range assumptions), plus generated `grid_x`/`blocks`/`<p>_int32` conditions, replace the old proved `translation_ok` lemma and the grid/block validity the proof derived",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "per-element `*_fits` conditions (a storage holds every element of the tensor's view) replace the old whole-buffer `len ≥ count` conditions; with every extent >= 1 (all are required positive) they are equivalent",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "disjointness is per written tensor against every other tensor (generated), over the tensors' element sets; the old claim had the same pairs, stated as outputs-vs-inputs unions plus output pairs",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "eps range and finiteness are stated over ℝ (`d.eps.toReal`) instead of ℚ (`toRat`), same values",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post is `∃ values, reads ∧ Ensures ∧ frame`; Ensures fields carry the finiteness facts of the generated `*_ok` definitions (implied by the assumes) in front of each comparison",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`m` finiteness is part of the `m_le` field (`isFinite ∧ |m| <= 64`) instead of a separate field",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`x` is the tensor `[T, 2*d]` (gate = columns < d, up = columns d..2d-1); `gv`/`uv` read it so; the old `gidx/uidx` index the same elements",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the zero clause `out == 0` is `toReal = 0` of a finite element (+0 or -0) as before; its premise now also includes the generated finiteness conjuncts (gv_ok, cutRef_ok, cutTol_ok), true on covered launches",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`RowOk` (an assumption) includes absMean_ok/stdRef_ok next to the inequality",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`geluRef` takes the instance (`geluRef d v`) and writes the source's constants as exact rationals (3989422804014327/5000000000000000, 8943/200000 = the decimals 0.7978845608028654, 0.044715)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "translate style other_conv = \"fold\" (old corpus style) keeps the generated code in the form the old walk used. Proof re-ported: numerics unchanged except the proof-local real function `geluF` (the old name `geluRef` is now the spec's), Geom/Walk/Defs/Proof.lean changed; the last step builds Post directly."
+}

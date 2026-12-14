@@ -1,0 +1,30 @@
+{
+ "claim": "swiglu_fwd_bf16_v2",
+ "differences": [
+  {
+   "what": "mutation kept: the generated `z_fits` is omitted (`omit z_fits`), as the old `z_len` was removed from Inst.ok; `x_fits`/`y_fits` stay (old `x_len`/`y_len`, per element instead of per row)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output/input disjointness: old `z_x`, `z_y` over `outSet`/`inSet` are the generated `z_x_disj`, `z_y_disj` over the views' elements",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "integer arguments: the old `sx_lt`/`sy_lt` (integer arguments below 2^63) and the host's argument encoding (`argOf`) are the generated `sx_arg`/`sy_arg`/`T` pyint parameters with `sx_arg == sx`, `sy_arg == sy`, `T == N*D` as spec conditions and `*_pyint` ranges; the arguments are no longer functions of N, D, sx, sy only (they must equal them)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "block: old `b_pow2`/`b_le` is the generated `blocks`; `grid_lt` is `grid_x`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "new generated condition `translated`: the translation's range assumptions at the launch (per signature)",
+   "effect": "covers fewer launches"
+  },
+  {
+   "what": "Pre/Post: values are value functions over the tensors with reads that pin them; `zRef` is the spec def `zref` (exp, real division); `ztol` the spec def; the zero case `a <= -89 -> |z| <= 0` and the within-tolerance case are `Ensures.out`",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "False claim: `refute` (N=D=B=1, a z of no element) re-ported to the generated Inst.ok; the proof's walk is unchanged because `translate style other_conv = \"fold\"` keeps the old corpus form."
+}

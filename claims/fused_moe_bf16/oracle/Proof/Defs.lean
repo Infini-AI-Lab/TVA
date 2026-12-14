@@ -23,21 +23,25 @@ abbrev St (d : Inst) :=
 def tripBody (d : Inst) (token_mask : Tensor [d.BM] Bool) (k : I32) (st : St d) : Prog (St d) :=
   (fun k (a_ptrs, b_ptrs, accumulator) => do
     let offs_k : Tensor [d.BK] I32 := tl.arange 0 d.BK
-    let a ← tl.load a_ptrs
-      (some ((token_mask.col d.BK).and
-        ((offs_k.row d.BM).ltS (IntV.ofNat d.K - k * (IntV.ofNat d.BK : I32)))))
-      (some (← tl.convert .f32 .bf16 (tl.full [d.BM, d.BK] (FloatV.litF32 (FloatV.ofPat 0)))))
-    let b ← tl.load b_ptrs
-      (some ((offs_k.col d.BN).ltS (IntV.ofNat d.K - k * (IntV.ofNat d.BK : I32))))
-      (some (← tl.convert .f32 .bf16 (tl.full [d.BK, d.BN] (FloatV.litF32 (FloatV.ofPat 0)))))
-    let accumulator ← tl.dot_add
+    let _t35 : Tensor [d.BM, d.BK] BF16 ← tl.convert .f32 .bf16
+      (tl.full [d.BM, d.BK] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+    let a : Tensor [d.BM, d.BK] BF16 ← tl.load a_ptrs
+      (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 token_mask) d.BK)
+        (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_k)
+          (bc (IntV.ofNat d.K - k * (IntV.ofNat d.BK : I32)) : Tensor [1, d.BK] I32)) d.BM))) (some _t35)
+    let _t37 : Tensor [d.BK, d.BN] BF16 ← tl.convert .f32 .bf16
+      (tl.full [d.BK, d.BN] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+    let b : Tensor [d.BK, d.BN] BF16 ← tl.load b_ptrs
+      (some (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_k)
+        (bc (IntV.ofNat d.K - k * (IntV.ofNat d.BK : I32)) : Tensor [d.BK, 1] I32)) d.BN)) (some _t37)
+    let accumulator : Tensor [d.BM, d.BN] F32 ← tl.dot_add
       { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
       a b accumulator
-    let a_ptrs := a_ptrs +
-      (bc ((IntV.ofNat d.BK : I32) * IntV.ofNat 1) : Tensor [d.BM, d.BK] I32)
-    let b_ptrs := b_ptrs +
-      (bc ((IntV.ofNat d.BK : I32) * IntV.ofNat 1) : Tensor [d.BK, d.BN] I32)
-    return (a_ptrs, b_ptrs, accumulator)) k st
+    let a_ptrs : Tensor [d.BM, d.BK] (Ptr .bf16) := a_ptrs +
+      (bc (IntV.ofNat (d.BK * 1) : I32) : Tensor [d.BM, d.BK] I32)
+    let b_ptrs : Tensor [d.BK, d.BN] (Ptr .bf16) := b_ptrs +
+      (bc (IntV.ofNat (d.BK * 1) : I32) : Tensor [d.BK, d.BN] I32)
+    pure (a_ptrs, b_ptrs, accumulator)) k st
 
 /-- The store of a `BM × BN` tile of `bfloat16` to the rows `offs_token` of `C` (lines 417-420,
 and `write_zeros_to_output`'s lines 103-106). -/
@@ -45,7 +49,7 @@ def storeC (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : 
     (c : Tensor [d.BM, d.BN] BF16) : Prog Unit := do
   let offs_cn : Tensor [d.BN] I32 := pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN
   let c_ptrs : Tensor [d.BM, d.BN] (Ptr .bf16) :=
-    Tensor.bcastCols (d.c.ptr 0 + bc (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (stride_cm d) : I32))).item *
+    Tensor.bcastCols (d.C.ptr 0 + bc (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (d.N) : I32))).item *
         Tensor.unsqueeze1 offs_token) d.BN +
       Tensor.bcastRows (bc (IntV.ofNat 1 : I32) * Tensor.unsqueeze0 offs_cn) d.BM
   let c_mask := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 token_mask) d.BN)
@@ -58,9 +62,9 @@ def tailOf (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : 
   if d.rw then
     do
       let moe_weight : Tensor [d.BM] F32 ←
-        tl.load (d.w.ptr 0 + offs_token) (some token_mask)
+        tl.load (d.W.ptr 0 + offs_token) (some token_mask)
           (some (← tl.convert .i32 .f32 (tl.full [d.BM] (IntV.ofInt 0))))
-      let accumulator ← tl.mul accumulator (moe_weight.col d.BN)
+      let accumulator ← tl.mul accumulator (Tensor.bcastCols (Tensor.unsqueeze1 moe_weight) d.BN)
       let c : Tensor [d.BM, d.BN] BF16 ← tl.cvt accumulator
       storeC d pn offs_token token_mask c
   else
@@ -80,12 +84,12 @@ def rest3 (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : T
   let sam64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.K : I32))).item
   let a_col : Tensor [1, d.BK] I64 ← tl.convert .i32 .i64 (Tensor.unsqueeze0 offs_k * bc (IntV.ofNat 1 : I32))
   let a_ptrs : Tensor [d.BM, d.BK] (Ptr .bf16) :=
-    d.a.ptr 0 + (Tensor.bcastCols (a_row * bc sam64) d.BK + Tensor.bcastRows a_col d.BM)
+    d.A.ptr 0 + (Tensor.bcastCols (a_row * bc sam64) d.BK + Tensor.bcastRows a_col d.BM)
   let sbe64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_be : I32))).item
   let sbn64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_bn : I32))).item
   let b_row : Tensor [d.BK, 1] I64 ← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_k * bc (IntV.ofNat 1 : I32))
   let b_ptrs : Tensor [d.BK, d.BN] (Ptr .bf16) :=
-    d.b.ptr 0 + off_experts * sbe64 +
+    d.B.ptr 0 + off_experts * sbe64 +
       (Tensor.bcastCols b_row d.BN + Tensor.bcastRows (Tensor.unsqueeze0 offs_bn * bc sbn64) d.BK)
   let accumulator := tl.zeros [d.BM, d.BN] .f32
   let (_a_ptrs, _b_ptrs, accumulator) ← tl.forRange (IntV.ofInt 0 : I32)
@@ -99,8 +103,8 @@ def rest3 (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : T
 def restTok (d : Inst) (pm pn : I32) (tok : Tensor [d.BM] I32) : Prog Unit := do
   let offs_token : Tensor [d.BM] I64 ← tl.convert .i32 .i64 tok
   let token_mask : Tensor [d.BM] Bool :=
-    offs_token.ltS (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (nv d) : I32))).item
-  let e32 : I32 ← tl.load1 (d.eid.ptr 0 + pm)
+    offs_token.ltS (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (d.nv) : I32))).item
+  let e32 : I32 ← tl.load1 (d.EID.ptr 0 + pm)
   let off_experts : I64 := (← tl.convert .i32 .i64 (Tensor.scalar e32)).item
   let minus_one : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt (-1 : Int) : I32))
   if IntV.eq off_experts minus_one.item then
@@ -114,17 +118,17 @@ def rest2 (d : Inst) (pm pn : I32) (offs : Tensor [d.BM] I64) : Prog Unit := do
   let offs_token : Tensor [d.BM] I32 ← if !d.naive then do
       let offs_token_id : Tensor [d.BM] I64 :=
         (← tl.convert .i32 .i64 (Tensor.scalar (pm * (IntV.ofNat d.BM : I32)))).item + offs
-      tl.load (d.s.ptr 0 + offs_token_id)
+      tl.load (d.S.ptr 0 + offs_token_id)
     else
       do
         let zero : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))
-        pure (tl.where (offs.eq (bc zero.item)) (bc pm) (bc (IntV.ofNat (nv d) : I32)))
+        pure (tl.where (offs.eq (bc zero.item)) (bc pm) (bc (IntV.ofNat (d.nv) : I32)))
   restTok d pm pn offs_token
 
 /-- Lines 214-217: the block offsets, `num_tokens_post_padded`, and the early return. -/
 def rest1 (d : Inst) (pm pn : I32) : Prog Unit := do
   let offs : Tensor [d.BM] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BM)
-  let num_tokens_post_padded : I32 ← tl.load1 (d.ntpb.ptr 0)
+  let num_tokens_post_padded : I32 ← tl.load1 (d.NTP.ptr 0)
   if IntV.le num_tokens_post_padded (pm * (IntV.ofNat d.BM : I32)) then
     return ()
   else rest2 d pm pn offs
@@ -133,10 +137,13 @@ set_option maxHeartbeats 4000000 in
 /-- The model's body is the opening `pidPrefix` followed by `rest1` (each of the two translated
 signatures, `naive_block_assignment` false and true, is this program, for either value of
 `MUL_ROUTED_WEIGHT`). -/
-theorem body_eq {d : Inst} (_hd : d.ok) (ctx : Ctx) :
+theorem body_eq {d : Inst} (hd : d.ok) (ctx : Ctx) :
     (model d).body ctx = pidPrefix d ctx (rest1 d) := by
-  unfold model Translated.Claims.FusedMoe.fused_moe_kernel
+  unfold model
+  rw [hd.ctype_dtype]
+  unfold Translated.Claims.FusedMoe.fused_moe_kernel
   unfold rest1 rest2 restTok rest3 tailOf
-  cases hn : d.naive <;> cases hr : d.rw <;> rfl
+  cases hn : d.naive <;> cases hr : d.rw <;>
+    simp only [Bool.false_eq_true, ite_true, ite_false, not_true_eq_false, not_false_eq_true] <;> rfl
 
 end Claims.FusedMoe

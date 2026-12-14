@@ -50,53 +50,57 @@ theorem epi_mul_err {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true
   unfold FloatV.toReal
   linarith
 
+/-- The generated `amag` is `aM` of the reals. -/
+theorem amag_eq (d : Inst) (V : Vv d) (p j hv : Nat) :
+    amag d V.q V.k V.g p j hv = aM (sig d) (kqmag d V.q V.k p j hv) (wt d V.g p j hv) := by
+  unfold amag aM; push_cast; ring
+
 set_option maxHeartbeats 1600000 in
 /-- **One entry of the matrix, with a gate**: the accumulator `Ahat`, the exp2 of the `float32`
 difference of the gate values, their product and its rounding to `bfloat16` give `EntryOk`. -/
-theorem epi_entry_gate {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hV : ValsOk d init) (hT : d.varlen = true → TablesOk d) {r bh : Nat} (hr : r < nChunks d)
-    (hbh : bh < nRows d) {a b : Fin d.BT} (hbe : en d r bh b = true) (hab : a ≤ b)
+theorem epi_entry_gate {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) (V : Vv d) {r bh : Nat} (hr : r < nChunks d)
+    (hbh : bh < nRows d) {a b : Fin d.BT} (hbe : en d V r bh b = true) (hab : a ≤ b)
     (hG : d.useG = true) {Ahat gx gy s w Pm : F32} {x : BF16}
     (hAf : Ahat.isFinite = true)
-    (hAh : |Ahat.toReal - sig d * kq d init (pos d r bh a) (pos d r bh b) (hvOf d bh)| ≤
-      sig d * (theta0 * kqMag d init (pos d r bh a) (pos d r bh b) (hvOf d bh) + 1 / 2 ^ 110))
+    (hAh : |Ahat.toReal - sig d * kq d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh)| ≤
+      sig d * (theta0 * kqmag d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh) + 1 / 2 ^ 110))
     (hgx : gx.isFinite = true)
-    (hgxv : gx.toRat = valF init d.g (gIdx d (pos d r bh b) (hvOf d bh)))
+    (hgxv : gx.toRat = (V.g (pos d V r bh b) (hvOf d bh)).toRat)
     (hgy : gy.isFinite = true)
-    (hgyv : gy.toRat = valF init d.g (gIdx d (pos d r bh a) (hvOf d bh)))
+    (hgyv : gy.toRat = (V.g (pos d V r bh a) (hvOf d bh)).toRat)
     (hs : FloatV.NaNEq (FloatV.sub gx gy) s) (hw : P.math .exp2 .binary32 s w)
     (hm : FloatV.NaNEq (FloatV.mul Ahat w) Pm) (hc : FloatV.NaNEq (FloatV.cvt Pm : BF16) x) :
-    EntryOk d init (pos d r bh a) (pos d r bh b) (hvOf d bh) x := by
-  set p := pos d r bh a with hp
-  set j := pos d r bh b with hj
+    EntryOk d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) x := by
+  set p := pos d V r bh a with hp
+  set j := pos d V r bh b with hj
   set hv := hvOf d bh with hhv
-  obtain ⟨hup, hMg, hroom⟩ := vals_pair hd hT hV hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)
+  obtain ⟨hup, hMg, hroom⟩ := vals_pair hd V hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)
   have hup := hup hG
-  obtain ⟨hσ1, hσ2⟩ := sig_bounds hd
+  obtain ⟨hσ1, hσ2⟩ := hd.sig_bounds
   have hσ0 : 0 < sig d := lt_of_lt_of_le (by positivity) hσ1
-  obtain ⟨hMg0, hS⟩ := kq_le_kqMag d init p j hv
+  obtain ⟨hMg0, hS⟩ := kq_le_kqMag d V p j hv
   -- the gate
-  have hdg : dg d init p j hv = (gx.toRat : ℝ) - gy.toRat := by
-    unfold dg; rw [hgxv, hgyv]
+  have hdg : dg d V.g p j hv = (gx.toRat : ℝ) - gy.toRat := by
+    unfold dg FloatV.toReal; rw [hgxv, hgyv]
   have hup' : (gx.toRat : ℝ) - gy.toRat ≤ 64 := by rw [← hdg]; exact hup
   obtain ⟨hwfin, hwerr⟩ := gate_exp2 hP hgx hgy hup' hs hw
   rw [← hdg] at hwerr
-  have hwt : wt d init p j hv = (2 : ℝ) ^ dg d init p j hv := by simp [wt, hG]
-  have hwE : wErr d init p j hv = wErrR (dg d init p j hv) := by simp [wErr, wErrR, hG]
-  have hW0 : 0 < wt d init p j hv := by rw [hwt]; exact Real.rpow_pos_of_pos (by norm_num) _
-  have hW64 : wt d init p j hv ≤ 2 ^ 64 := by
+  have hwt : wt d V.g p j hv = (2 : ℝ) ^ dg d V.g p j hv := by simp [wt, hG]
+  have hwE : werr d V.g p j hv = wErrR (dg d V.g p j hv) := werr_of_useG V hG p j hv
+  have hW0 : 0 < wt d V.g p j hv := by rw [hwt]; exact Real.rpow_pos_of_pos (by norm_num) _
+  have hW64 : wt d V.g p j hv ≤ 2 ^ 64 := by
     rw [hwt]
-    calc (2 : ℝ) ^ dg d init p j hv ≤ (2 : ℝ) ^ (64 : ℝ) :=
+    calc (2 : ℝ) ^ dg d V.g p j hv ≤ (2 : ℝ) ^ (64 : ℝ) :=
           Real.rpow_le_rpow_of_exponent_le (by norm_num) hup
       _ = 2 ^ 64 := by norm_num
-  have hEw0 : 0 ≤ wErr d init p j hv := by
+  have hEw0 : 0 ≤ werr d V.g p j hv := by
     rw [hwE]; exact le_trans (by positivity) (wErrR_ge _)
-  have hEw : wErr d init p j hv ≤ wt d init p j hv * (1 / 2 ^ 16) + gam := by
+  have hEw : werr d V.g p j hv ≤ wt d V.g p j hv * (1 / 2 ^ 16) + gam := by
     rw [hwE, hwt]; unfold gam; exact wErrR_le hup
-  have hwv : |w.toReal - wt d init p j hv| ≤ wErr d init p j hv := by
+  have hwv : |w.toReal - wt d V.g p j hv| ≤ werr d V.g p j hv := by
     rw [hwE, hwt]; exact hwerr
-  have hroom' : sig d * kqMag d init p j hv * (1 + wt d init p j hv + wErr d init p j hv) ≤ 2 ^ 100 := by
-    have := hroom; unfold wUp at this; linarith
+  have hroom' : sig d * kqmag d V.q V.k p j hv * (1 + wt d V.g p j hv + werr d V.g p j hv) ≤ 2 ^ 100 := by
+    have := hroom; unfold wup at this; linarith
   have hprod := prod_room hσ2 hσ0 hMg0 hW0 hW64 hEw0 hEw hAh hS hwv hroom'
   -- the product and its rounding
   obtain ⟨hmfin, hmerr⟩ := epi_mul_err hAf hwfin hprod
@@ -118,12 +122,12 @@ theorem epi_entry_gate {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
   obtain ⟨hE1, hPdev⟩ := entry_err hσ1 hσ2 hMg0 hS hW0 hEw0 hEw hAh hwv hmerr hxerr
   obtain ⟨-, hmag⟩ := entry_mag hσ0 hMg0 hS hW0 hPdev hxerr
   refine ⟨hxfin0, ?_, ?_⟩
-  · have : Aex d init p j hv = sig d * kq d init p j hv * wt d init p j hv := rfl
-    have h2 : aMag d init p j hv = aM (sig d) (kqMag d init p j hv) (wt d init p j hv) := rfl
+  · have : aex d V.q V.k V.g p j hv = sig d * kq d V.q V.k p j hv * wt d V.g p j hv := rfl
+    have h2 : amag d V.q V.k V.g p j hv = aM (sig d) (kqmag d V.q V.k p j hv) (wt d V.g p j hv) := amag_eq d V p j hv
     rw [this, h2]
     exact hE1
   · have h1 := Device.liftMag_le .bf16 (FloatV.cvt (FloatV.mul Ahat w) : BF16).toRat
-    have h2 : aMag d init p j hv = aM (sig d) (kqMag d init p j hv) (wt d init p j hv) := rfl
+    have h2 : amag d V.q V.k V.g p j hv = aM (sig d) (kqmag d V.q V.k p j hv) (wt d V.g p j hv) := amag_eq d V p j hv
     have h3 : ((Device.liftMag .bf16 (FloatV.cvt (FloatV.mul Ahat w) : BF16).toRat : ℚ) : ℝ) ≤
         |(FloatV.cvt (FloatV.mul Ahat w) : BF16).toReal| + 1 / 2 ^ 126 := by
       have := (Rat.cast_le (K := ℝ)).mpr h1
@@ -139,28 +143,27 @@ theorem epi_entry_gate {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
 
 set_option maxHeartbeats 1600000 in
 /-- **One entry of the matrix, without a gate**: the accumulator's rounding to `bfloat16`. -/
-theorem epi_entry_nogate {d : Inst} (hd : d.ok) {init : Mem}
-    (hV : ValsOk d init) (hT : d.varlen = true → TablesOk d) {r bh : Nat} (hr : r < nChunks d)
-    (hbh : bh < nRows d) {a b : Fin d.BT} (hbe : en d r bh b = true) (hab : a ≤ b)
+theorem epi_entry_nogate {d : Inst} (hd : d.ok) (V : Vv d) {r bh : Nat} (hr : r < nChunks d)
+    (hbh : bh < nRows d) {a b : Fin d.BT} (hbe : en d V r bh b = true) (hab : a ≤ b)
     (hG : d.useG = false) {Ahat : F32} {x : BF16}
     (hAf : Ahat.isFinite = true)
-    (hAh : |Ahat.toReal - sig d * kq d init (pos d r bh a) (pos d r bh b) (hvOf d bh)| ≤
-      sig d * (theta0 * kqMag d init (pos d r bh a) (pos d r bh b) (hvOf d bh) + 1 / 2 ^ 110))
+    (hAh : |Ahat.toReal - sig d * kq d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh)| ≤
+      sig d * (theta0 * kqmag d V.q V.k (pos d V r bh a) (pos d V r bh b) (hvOf d bh) + 1 / 2 ^ 110))
     (hc : FloatV.NaNEq (FloatV.cvt Ahat : BF16) x) :
-    EntryOk d init (pos d r bh a) (pos d r bh b) (hvOf d bh) x := by
-  set p := pos d r bh a with hp
-  set j := pos d r bh b with hj
+    EntryOk d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) x := by
+  set p := pos d V r bh a with hp
+  set j := pos d V r bh b with hj
   set hv := hvOf d bh with hhv
-  obtain ⟨-, hMg, hroom⟩ := vals_pair hd hT hV hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)
-  obtain ⟨hσ1, hσ2⟩ := sig_bounds hd
+  obtain ⟨-, hMg, hroom⟩ := vals_pair hd V hr hbh a.isLt b.isLt hab hbe (hvOf_lt hd bh)
+  obtain ⟨hσ1, hσ2⟩ := hd.sig_bounds
   have hσ0 : 0 < sig d := lt_of_lt_of_le (by positivity) hσ1
-  obtain ⟨hMg0, hS⟩ := kq_le_kqMag d init p j hv
-  have hwt : wt d init p j hv = 1 := by simp [wt, hG]
-  have hwE : wErr d init p j hv = 0 := by simp [wErr, hG]
+  obtain ⟨hMg0, hS⟩ := kq_le_kqMag d V p j hv
+  have hwt : wt d V.g p j hv = 1 := by simp [wt, hG]
+  have hwE : werr d V.g p j hv = 0 := werr_of_not_useG V (by simp [hG]) p j hv
   have hEw : (0 : ℝ) ≤ 1 * (1 / 2 ^ 16) + gam := by unfold gam; positivity
   have hwv : |(1 : ℝ) - 1| ≤ 0 := by norm_num
-  have hroom' : sig d * kqMag d init p j hv * (1 + 1 + 0) ≤ 2 ^ 100 := by
-    have := hroom; unfold wUp at this; rw [hwt, hwE] at this; linarith
+  have hroom' : sig d * kqmag d V.q V.k p j hv * (1 + 1 + 0) ≤ 2 ^ 100 := by
+    have := hroom; unfold wup at this; rw [hwt, hwE] at this; linarith
   have hprod := prod_room (W := 1) (Ew := 0) (wv := 1) hσ2 hσ0 hMg0 (by norm_num) (by norm_num)
     le_rfl hEw hAh hS (by simp) hroom'
   have hAmax : |Ahat.toReal| ≤ 2 ^ 103 := by
@@ -177,12 +180,12 @@ theorem epi_entry_nogate {d : Inst} (hd : d.ok) {init : Mem}
     (by simp) hP hxerr
   obtain ⟨-, hmag⟩ := entry_mag hσ0 hMg0 hS (by norm_num : (0 : ℝ) < 1) hPdev hxerr
   refine ⟨hxfin0, ?_, ?_⟩
-  · have e1 : Aex d init p j hv = sig d * kq d init p j hv * wt d init p j hv := rfl
-    have e2 : aMag d init p j hv = aM (sig d) (kqMag d init p j hv) (wt d init p j hv) := rfl
+  · have e1 : aex d V.q V.k V.g p j hv = sig d * kq d V.q V.k p j hv * wt d V.g p j hv := rfl
+    have e2 : amag d V.q V.k V.g p j hv = aM (sig d) (kqmag d V.q V.k p j hv) (wt d V.g p j hv) := amag_eq d V p j hv
     rw [e1, e2, hwt]
     exact hE1
   · have h1 := Device.liftMag_le .bf16 (FloatV.cvt Ahat : BF16).toRat
-    have e2 : aMag d init p j hv = aM (sig d) (kqMag d init p j hv) (wt d init p j hv) := rfl
+    have e2 : amag d V.q V.k V.g p j hv = aM (sig d) (kqmag d V.q V.k p j hv) (wt d V.g p j hv) := amag_eq d V p j hv
     have h3 : ((Device.liftMag .bf16 (FloatV.cvt Ahat : BF16).toRat : ℚ) : ℝ) ≤
         |(FloatV.cvt Ahat : BF16).toReal| + 1 / 2 ^ 126 := by
       have := (Rat.cast_le (K := ℝ)).mpr h1
@@ -197,11 +200,11 @@ theorem epi_entry_nogate {d : Inst} (hd : d.ok) {init : Mem}
     linarith
 
 /-- **The mask `m_A`**: lane `(a, b)` is set exactly when both lanes are enabled and `a ≤ b`. -/
-theorem epi_mask {d : Inst} {r bh : Nat} {o_t : Tensor [d.BT] I64} {m_t : Tensor [d.BT] Bool}
-    (hot : ∀ l : Fin d.BT, (o_t.get1 l).toInt = ((chkOf d r bh * d.BT + l : Nat) : Int))
-    (hmt : ∀ l : Fin d.BT, m_t.get1 l = en d r bh l) (a b : Fin d.BT) :
+theorem epi_mask {d : Inst} {V : Vv d} {r bh : Nat} {o_t : Tensor [d.BT] I64} {m_t : Tensor [d.BT] Bool}
+    (hot : ∀ l : Fin d.BT, (o_t.get1 l).toInt = ((chkOf d V r bh * d.BT + l : Nat) : Int))
+    (hmt : ∀ l : Fin d.BT, m_t.get1 l = en d V r bh l) (a b : Fin d.BT) :
     ((((o_t.col d.BT).le (o_t.row d.BT)).and ((m_t.col d.BT).and (m_t.row d.BT))).get2 a b = true) ↔
-      (en d r bh a = true ∧ en d r bh b = true ∧ a ≤ b) := by
+      (en d V r bh a = true ∧ en d V r bh b = true ∧ a ≤ b) := by
   show (IntV.le (o_t.get1 a) (o_t.get1 b) && (m_t.get1 a && m_t.get1 b)) = true ↔ _
   rw [IntV.le_eq, hot a, hot b, hmt a, hmt b]
   simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.cast_le]
@@ -225,17 +228,17 @@ theorem epi_cvt_zero {x : BF16} (h : FloatV.NaNEq (FloatV.cvtWith .rn (FloatV.of
 /-- **The rounded matrix is `AOk`.** `A` is the `bfloat16` rounding of `tl.where M x z`, the mask `M`
 is the causal one on the enabled lanes (`hM`), `z` is `+0` (`hz`), and `hent` says `A` holds at an
 enabled pair `a ≤ b` what the entry lemma gives for the value `x` there. -/
-theorem AOk_of_where {d : Inst} {init : Mem} {r bh : Nat} {M : Tensor [d.BT, d.BT] Bool}
+theorem AOk_of_where {d : Inst} {V : Vv d} {r bh : Nat} {M : Tensor [d.BT, d.BT] Bool}
     {x z : Tensor [d.BT, d.BT] F32} {A : Tensor [d.BT, d.BT] BF16}
     (hA : ∀ a b : Fin d.BT,
       FloatV.NaNEq (FloatV.cvtWith .rn ((tl.where M x z).get2 a b) : BF16) (A.get2 a b))
     (hM : ∀ a b : Fin d.BT, M.get2 a b = true ↔
-      (en d r bh a = true ∧ en d r bh b = true ∧ a ≤ b))
+      (en d V r bh a = true ∧ en d V r bh b = true ∧ a ≤ b))
     (hz : z = bc zf32)
-    (hent : ∀ a b : Fin d.BT, en d r bh a = true → en d r bh b = true → a ≤ b →
+    (hent : ∀ a b : Fin d.BT, en d V r bh a = true → en d V r bh b = true → a ≤ b →
       FloatV.NaNEq (FloatV.cvt (x.get2 a b) : BF16) (A.get2 a b) →
-      EntryOk d init (pos d r bh a) (pos d r bh b) (hvOf d bh) (A.get2 a b)) :
-    AOk d init r bh A := by
+      EntryOk d V (pos d V r bh a) (pos d V r bh b) (hvOf d bh) (A.get2 a b)) :
+    AOk d V r bh A := by
   subst hz
   intro a b
   refine ⟨?_, ?_⟩

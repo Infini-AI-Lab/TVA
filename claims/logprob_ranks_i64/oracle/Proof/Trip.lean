@@ -6,7 +6,7 @@ import Proof.Defs
 Trip `t` (induction variable `i = t * BLOCK`) converts `other`, loads the lanes
 `t * BLOCK + l` of the row (masked by `< V`, the others `-inf`), compares them with the token's
 logit, converts the comparison to `int32` and adds its sum to `n`. It reads only the row and
-writes nothing; it advances the invariant `n = cnt d r t`.
+writes nothing; it advances the invariant `n = cnt vs r t`.
 -/
 
 namespace Claims.LogprobRanks
@@ -33,12 +33,12 @@ theorem other_exists {P : Platform} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16
 theorem safe_otherOf {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
     {m : Mem} {n : Nat} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨ dt = .f16)
     {k : Tensor [n] dt.Val → Prog α}
-    (hk : ∀ other : Tensor [n] dt.Val, (∀ j, other.get j = negInf dt) →
+    (hk : ∀ other : Tensor [n] dt.Val, (∀ j, other.get j = dtInf dt true) →
       Safe E R W Q m (k other)) :
     Safe E R W Q m (otherOf dt >>= k) := by
   rcases hdt with rfl | rfl | rfl
   · have := hk negInfLit (fun j => by
-      simp [negInfLit, negInf, litF32_negInf, bc])
+      simp [negInfLit, dtInf, litF32_negInf, bc])
     exact this
   · exact safe_convert (fun _ => other_exists (Or.inr (Or.inl rfl)) _) fun other h =>
       hk other fun j => other_eq (Or.inr (Or.inl rfl)) (h j)
@@ -60,16 +60,17 @@ theorem block_lane {d : Inst} (hd : d.ok) {t : Nat} (ht : t < numTrips d) {i : I
 
 /-- **One trip** is safe, reads inside row `r`, writes nothing, and adds the trip's lanes to the
 count. -/
-theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
+theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hvl : d.logits.Valid init) (vs : Vals d)
+    (hL : d.logits.Holds init vs.L) (E : Env)
     {r : Nat} (hr : r < d.B) {t : Nat} (ht : t < numTrips d) {i : I32}
     (hi : i.toInt = ((t * d.BLOCK : Nat) : Int)) {n : I32}
-    (hn : n.toInt = (cnt d r t : Int)) :
-    Safe E (Rp d r) ∅ (fun n' m => m = init ∧ n'.toInt = (cnt d r (t + 1) : Int)) init
-      (tripBody d (d.logits.ptr ((r * d.stride : Nat) : Int)) (xOf d r) i n) := by
+    (hn : n.toInt = (cnt vs r t : Int)) :
+    Safe E (Rp d r) ∅ (fun n' m => m = init ∧ n'.toInt = (cnt vs r (t + 1) : Int)) init
+      (tripBody d (d.logits.ptr ((r * d.stride : Nat) : Int)) (xOf vs r) i n) := by
   unfold tripBody
   have hV : (IntV.ofNat d.V : I32).toInt = (d.V : Int) :=
     IntV.I32.toInt_ofNat (by have := hd.V_blk; have := blk_pos hd; omega)
-  refine safe_otherOf hd.dt_ok fun other hoth => ?_
+  refine safe_otherOf hd.dt_dtype fun other hoth => ?_
   -- the lanes: position `t * B + l`, element `r * stride + t * B + l`
   let g : Idx [d.BLOCK] → Nat := fun j => r * d.stride + (t * d.BLOCK + j.1)
   let en : Idx [d.BLOCK] → Bool := fun j => decide (t * d.BLOCK + j.1 < d.V)
@@ -90,24 +91,24 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   have hin : ∀ j, en j = true → g j < d.logits.len := by
     intro j hj
     have hj' : t * d.BLOCK + j.1 < d.V := of_decide_eq_true hj
-    have := hd.logits_len r hr
-    simp only [g]
+    have := hd.logits_fits r (t * d.BLOCK + j.1) hr hj'
+    simp only [g, logitsIdx] at this ⊢
     omega
   have hR : d.logits.elems (Buf.img g en) ⊆ Rp d r := by
     intro z hz
     obtain ⟨k, ⟨j, hj, rfl⟩, hzk⟩ := hz
     exact Or.inr ⟨g j, ⟨t * d.BLOCK + j.1, of_decide_eq_true hj, rfl⟩, hzk⟩
   refine safe_load_buf (g := g) (en := en) d.logits (Buf.addrs_of_get d.logits hmask hptr) hin
-    hpre.1 hR fun v hv hvo => ?_
+    hvl hR fun v hv hvo => ?_
   -- each lane of `v`: the row's entry in range, `-inf` past it
   have hlane : ∀ l : Fin d.BLOCK, v.get1 l =
-      if t * d.BLOCK + l < d.V then logitAt d r (t * d.BLOCK + l) else negInf d.dt := by
+      if t * d.BLOCK + l < d.V then logitAt vs r (t * d.BLOCK + l) else dtInf d.dt true := by
     intro l
     by_cases hl : t * d.BLOCK + l < d.V
     · rw [ite_eq_left hl]
       have hen : en (l, ()) = true := decide_eq_true hl
       have h1 := hv (l, ()) hen
-      have h2 := hpre.2.2.2.1 (g (l, ())) (hin (l, ()) hen)
+      have h2 := hL (g (l, ())) (hin (l, ()) hen)
       rw [h2] at h1
       exact (Option.some.inj h1).symm
     · rw [ite_eq_right hl]
@@ -115,26 +116,26 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       rw [get1_get, hvo (l, ()) hen other rfl]
       exact hoth _
   refine safe_convert (fun _ => i1_exists _) fun c hc => ?_
-  have hcl : ∀ l : Fin d.BLOCK, (c.get1 l).toInt = (hit d r (t * d.BLOCK + l) : Int) := by
+  have hcl : ∀ l : Fin d.BLOCK, (c.get1 l).toInt = (hit vs r (t * d.BLOCK + l) : Int) := by
     intro l
     show (c.get (l, ())).toInt = _
     rw [ConvRel.toInt_i1_i32 (hc (l, ()))]
-    show (if (geX d.dt v (xOf d r)).get1 l = true then (1 : Int) else 0) = _
+    show (if (geX d.dt v (xOf vs r)).get1 l = true then (1 : Int) else 0) = _
     rw [geX_get1, hlane l]
     simp only [hit]
     by_cases hl : t * d.BLOCK + l < d.V
     · simp only [hl, ite_true]; split <;> simp
     · simp only [hl, ite_false]; split <;> simp
-  have hs : ∑ l ∈ Finset.range d.BLOCK, hit d r (t * d.BLOCK + l) ≤ d.BLOCK := by
-    calc ∑ l ∈ Finset.range d.BLOCK, hit d r (t * d.BLOCK + l)
-        ≤ ∑ _l ∈ Finset.range d.BLOCK, 1 := Finset.sum_le_sum fun l _ => hit_le d r _
+  have hs : ∑ l ∈ Finset.range d.BLOCK, hit vs r (t * d.BLOCK + l) ≤ d.BLOCK := by
+    calc ∑ l ∈ Finset.range d.BLOCK, hit vs r (t * d.BLOCK + l)
+        ≤ ∑ _l ∈ Finset.range d.BLOCK, 1 := Finset.sum_le_sum fun l _ => hit_le vs r _
       _ = d.BLOCK := by simp
-  have hsum := foldAll_toInt c (fun l => hit d r (t * d.BLOCK + l)) hcl
-    (lt_of_le_of_lt hs (by have := hd.blk_le; omega))
+  have hsum := foldAll_toInt c (fun l => hit vs r (t * d.BLOCK + l)) hcl
+    (lt_of_le_of_lt hs (by have := (blocks_facts hd).2; omega))
   refine safe_ret ⟨rfl, ?_⟩
-  have hb : cnt d r t + ∑ l ∈ Finset.range d.BLOCK, hit d r (t * d.BLOCK + l) < 2 ^ 31 := by
+  have hb : cnt vs r t + ∑ l ∈ Finset.range d.BLOCK, hit vs r (t * d.BLOCK + l) < 2 ^ 31 := by
     rw [← cnt_succ]
-    have h1 := cnt_le d r (t + 1)
+    have h1 := cnt_le vs r (t + 1)
     have h2 : (t + 1) * d.BLOCK ≤ numTrips d * d.BLOCK := Nat.mul_le_mul_right _ ht
     have h3 := trips_mul_lt hd
     omega

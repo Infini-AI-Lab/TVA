@@ -1,0 +1,26 @@
+{
+ "claim": "count_expert_tokens_i32",
+ "differences": [
+  {
+   "what": "Disjointness of the output with topk_ids and expert_map is per element of the views, not whole buffers",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "expert_map is a tensor `when hasMap` with numGlobal elements; the id bound `topk_ids[j] < numGlobal` is an assume under hasMap (as old)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The old Inst carried the id and map values (idsVal, mapVal); the generated Inst has storage only and the values enter through Pre/Post (reads of the initial memory)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: out[e] == sum over j<numel of (if routed(j) == e then 1 else 0), an integer equality (old: c.toInt = card of the filter)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "BLOCK_SIZE: power of two <= 2^20 from the generated `blocks`; numLocal and numel < 2^31 generated; numel + B <= 2^31 a require (as old)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Style loop_order=assign, int_conv=cast, other_conv=fold from the old corpus. 68 instances = the old setup_* launches (same names)."
+}

@@ -5,7 +5,7 @@ import Proof.Defs
 
 The kernel stores `Tensor.foldAll (· + ·) (0 : I32) acc`, a wrapping `int32` sum of the lanes.
 This file proves that its `toInt` is the `Nat` sum of the lanes' counts, and that the lanes'
-counts of expert `e` add up to `countOf d e`.
+counts of expert `e` add up to `countOf d init e`.
 -/
 
 namespace Claims.CountExpertTokens
@@ -36,13 +36,13 @@ theorem foldl_add_toInt (l : List I32) (a : I32) (ha : 0 ≤ a.toInt)
     rw [ih (a + x) (by rw [hax]; omega) ht (by rw [hax]; omega), hax]
     omega
 
-/-- The lanes' counts of expert `e` over all positions add up to `countOf d e`. -/
-theorem sum_cnt (d : Inst) (hd : d.ok) (e : Nat) :
-    (∑ l ∈ Finset.range d.B, cnt d e (numTrips d) l) = countOf d e := by
+/-- The lanes' counts of expert `e` over all positions add up to `countOf d init e`. -/
+theorem sum_cnt (d : Inst) (init : Mem) (hd : d.ok) (e : Nat) :
+    (∑ l ∈ Finset.range d.B, cnt d init e (numTrips d) l) = countOf d init e := by
   have hB := B_pos hd
-  have hcard : (∑ l ∈ Finset.range d.B, cnt d e (numTrips d) l)
+  have hcard : (∑ l ∈ Finset.range d.B, cnt d init e (numTrips d) l)
       = ((Finset.range d.B).sigma (fun l => (Finset.range (numTrips d)).filter
-          (fun x => x * d.B + l < d.numel ∧ routed d (x * d.B + l) = (e : Int)))).card := by
+          (fun x => x * d.B + l < d.numel ∧ routedI d init (x * d.B + l) = (e : Int)))).card := by
     rw [Finset.card_sigma]
     rfl
   rw [hcard]
@@ -67,7 +67,7 @@ theorem sum_cnt (d : Inst) (hd : d.ok) (e : Nat) :
         rw [Nat.mul_comm]
         exact lt_of_lt_of_le hqmem (numel_le_numTrips_mul hd)
       · show q / d.B * d.B + q % d.B < d.numel ∧
-          routed d (q / d.B * d.B + q % d.B) = (e : Int)
+          routedI d init (q / d.B * d.B + q % d.B) = (e : Int)
         rw [Nat.div_add_mod' q d.B]
         exact ⟨hqmem, hr⟩
   · intro p hp
@@ -84,10 +84,10 @@ theorem sum_cnt (d : Inst) (hd : d.ok) (e : Nat) :
     exact Nat.div_add_mod' q d.B
 
 /-- The `int32` sum of the accumulator is the count of expert `e`. -/
-theorem foldAll_toInt {d : Inst} (hd : d.ok) {e : Nat} {acc : Tensor [d.B] I32}
-    (hacc : ∀ l : Fin d.B, (acc.get (l, ())).toInt = (cnt d e (numTrips d) l : Int)) :
-    (Tensor.foldAll (· + ·) (0 : I32) acc).toInt = (countOf d e : Int) := by
-  have hacc' : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d e (numTrips d) l : Int) :=
+theorem foldAll_toInt {d : Inst} {init : Mem} (hd : d.ok) {e : Nat} {acc : Tensor [d.B] I32}
+    (hacc : ∀ l : Fin d.B, (acc.get (l, ())).toInt = (cnt d init e (numTrips d) l : Int)) :
+    (Tensor.foldAll (· + ·) (0 : I32) acc).toInt = (countOf d init e : Int) := by
+  have hacc' : ∀ l : Fin d.B, (acc.get1 l).toInt = (cnt d init e (numTrips d) l : Int) :=
     fun l => hacc l
   have hmap : (Idx.all [d.B]).map acc.get = (List.finRange d.B).map acc.get1 := by
     let g : Fin d.B → Idx [d.B] := fun i => (i, ())
@@ -112,16 +112,16 @@ theorem foldAll_toInt {d : Inst} (hd : d.ok) {e : Nat} {acc : Tensor [d.B] I32}
     congrArg (fun l => l.foldl (· + ·) (0 : I32)) hmap
   have h0 : (0 : I32).toInt = 0 := by decide
   have hsum_eq : (((List.finRange d.B).map acc.get1).map IntV.toInt).sum
-      = (countOf d e : Int) := by
+      = (countOf d init e : Int) := by
     rw [List.map_map]
     simp only [Function.comp_def]
     rw [List.map_congr_left (fun i _ => hacc' i)]
     rw [show ((List.finRange d.B).map
-          (fun i : Fin d.B => (cnt d e (numTrips d) (i : Nat) : Int))).sum
-        = ∑ l ∈ Finset.range d.B, (cnt d e (numTrips d) l : Int) from by
+          (fun i : Fin d.B => (cnt d init e (numTrips d) (i : Nat) : Int))).sum
+        = ∑ l ∈ Finset.range d.B, (cnt d init e (numTrips d) l : Int) from by
       rw [Finset.sum_range]
       rw [← List.sum_toFinset _ (List.nodup_finRange d.B), List.toFinset_finRange]]
-    rw [← Nat.cast_sum, sum_cnt d hd e]
+    rw [← Nat.cast_sum, sum_cnt d init hd e]
   have hpos : ∀ x ∈ (List.finRange d.B).map acc.get1, 0 ≤ x.toInt := by
     intro x hx
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
@@ -130,7 +130,7 @@ theorem foldAll_toInt {d : Inst} (hd : d.ok) {e : Nat} {acc : Tensor [d.B] I32}
   have hbound : (0 : I32).toInt
       + (((List.finRange d.B).map acc.get1).map IntV.toInt).sum < 2 ^ 31 := by
     rw [h0, hsum_eq]
-    have h1 : countOf d e ≤ d.numel := by
+    have h1 : countOf d init e ≤ d.numel := by
       rw [countOf]
       exact (Finset.card_filter_le _ _).trans (le_of_eq (Finset.card_range d.numel))
     have h2 := numel_lt hd

@@ -47,7 +47,7 @@ theorem trip_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < steps d.BK d.K) : t *
 theorem trip_safe {P : Platform} {d : Inst} (hd : d.ok) (hP : Device P) {init : Mem}
     (hpre : Pre d init) {pmN pnN e : Nat} (he : e < d.E)
     (hact : pmN * d.BM + d.BM ≤ ntpOf d init) {tm : Tensor [d.BM] Bool}
-    (hm : ∀ l : Fin d.BM, tm.get1 l = decide (entryOf d init (pmN * d.BM + l) < (nv d : Int)))
+    (hm : ∀ l : Fin d.BM, tm.get1 l = decide (entryOf d init (pmN * d.BM + l) < (d.nv : Int)))
     {t : Nat} (ht : t < steps d.BK d.K) {k : I32} (hk : k.toInt = (t : Int)) {st : St d} {m1 : Mem}
     (hI : InInv d init pmN pnN e t st m1) :
     Safe ((launch d).env P) (Rfp d) (∅ : Set Int) (fun st' m2 => InInv d init pmN pnN e (t + 1) st' m2)
@@ -74,7 +74,7 @@ theorem trip_safe {P : Platform} {d : Inst} (hd : d.ok) (hP : Device P) {init : 
     omega
   have hAmask : ∀ (l : Fin d.BM) (kk : Fin d.BK),
       ((tm.col d.BK).and (((tl.arange 0 d.BK).row d.BM).ltS (IntV.ofNat d.K - k * IntV.ofNat d.BK))).get2 l kk
-        = (decide (entryOf d m1 (pmN * d.BM + l) < (nv d : Int)) && decide ((kk : Nat) < d.K - t * d.BK)) := by
+        = (decide (entryOf d m1 (pmN * d.BM + l) < (d.nv : Int)) && decide ((kk : Nat) < d.K - t * d.BK)) := by
     intro l kk
     show (tm.get1 l && IntV.lt ((tl.arange 0 d.BK).get1 kk) (IntV.ofNat d.K - k * IntV.ofNat d.BK)) = _
     rw [hm l, IntV.lt_eq, IntV.I32.toInt_tl_arange (n := d.BK) (by omega) kk, hrem]
@@ -89,69 +89,65 @@ theorem trip_safe {P : Platform} {d : Inst} (hd : d.ok) (hP : Device P) {init : 
     exact decide_eq_decide.mpr (by omega)
   refine safe_convert (conv_zero (P := P)).1 fun za hza => ?_
   have hza0 := conv_zero.2 za hza
-  have hrowlt : ∀ l : Fin d.BM, entryOf d m1 (pmN * d.BM + l) < (nv d : Int) →
+  have hrowlt : ∀ l : Fin d.BM, entryOf d m1 (pmN * d.BM + l) < (d.nv : Int) →
       arow d m1 pmN l < d.M := by
     intro l hl
-    have h0 := hpre.s1 (pmN * d.BM + l) (by have := l.isLt; omega)
-    have h2 : (entryOf d m1 (pmN * d.BM + l)).toNat < nv d := by omega
+    have h0 := pre_s1 hpre (pos := pmN * d.BM + l) (by have := l.isLt; omega)
+    have h2 : (entryOf d m1 (pmN * d.BM + l)).toNat < d.nv := by omega
     unfold arow
     apply Nat.div_lt_of_lt_mul
-    rw [Nat.mul_comm d.top_k d.M]
+    rw [Nat.mul_comm d.top_k d.M, ← hd.nv_def]
     exact h2
-  refine safe_load_buf d.a
+  refine safe_load_buf d.A
     (g := fun idx : Idx [d.BM, d.BK] => arow d m1 pmN idx.1 * d.K + (t * d.BK + (idx.2.1 : Nat)))
-    (en := fun idx : Idx [d.BM, d.BK] => decide (entryOf d m1 (pmN * d.BM + idx.1) < (nv d : Int)) &&
+    (en := fun idx : Idx [d.BM, d.BK] => decide (entryOf d m1 (pmN * d.BM + idx.1) < (d.nv : Int)) &&
       decide ((idx.2.1 : Nat) < d.K - t * d.BK))
-    (Buf.addrs_of_get d.a (fun ⟨l, kk, ⟨⟩⟩ => hAmask l kk) (fun ⟨l, kk, ⟨⟩⟩ _ => hpA l kk)) ?_
-    hpre.va ?_ fun av hav hav' => ?_
+    (Buf.addrs_of_get d.A (fun ⟨l, kk, ⟨⟩⟩ => hAmask l kk) (fun ⟨l, kk, ⟨⟩⟩ _ => hpA l kk)) ?_
+    (pre_va hpre) ?_ fun av hav hav' => ?_
   · rintro ⟨l, kk, ⟨⟩⟩ hen
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
-    exact hd.a_len (arow d m1 pmN l) (t * d.BK + kk) (hrowlt l hen.1) (by have := hen.2; omega)
+    exact hd.A_fits (arow d m1 pmN l) (t * d.BK + kk) (hrowlt l hen.1) (by have := hen.2; omega)
   · intro x hx
-    refine Rfp_a d (d.a.elems_sub_bytes ?_ hx)
+    refine Rfp_a d (d.A.elems_mono ?_ hx)
     rintro j ⟨⟨l, kk, ⟨⟩⟩, hen, rfl⟩
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
-    exact hd.a_len (arow d m1 pmN l) (t * d.BK + kk) (hrowlt l hen.1) (by have := hen.2; omega)
+    exact ⟨arow d m1 pmN l, t * d.BK + kk, hrowlt l hen.1, by have := hen.2; omega, rfl⟩
   refine safe_convert (conv_zero (P := P)).1 fun zb hzb => ?_
   have hzb0 := conv_zero.2 zb hzb
   have hcolb : ∀ j : Fin d.BN, bcol d pnN j < d.N := fun j =>
     Nat.mod_lt _ hd.N_pos
-  refine safe_load_buf d.b
+  refine safe_load_buf d.B
     (g := fun idx : Idx [d.BK, d.BN] => e * d.stride_be + bcol d pnN idx.2.1 * d.stride_bn + (t * d.BK + (idx.1 : Nat)))
     (en := fun idx : Idx [d.BK, d.BN] => decide ((idx.1 : Nat) < d.K - t * d.BK))
-    (Buf.addrs_of_get d.b (fun ⟨kk, j, ⟨⟩⟩ => hBmask kk j) (fun ⟨kk, j, ⟨⟩⟩ _ => hpB kk j)) ?_
-    hpre.vb ?_ fun bv hbv hbv' => ?_
+    (Buf.addrs_of_get d.B (fun ⟨kk, j, ⟨⟩⟩ => hBmask kk j) (fun ⟨kk, j, ⟨⟩⟩ _ => hpB kk j)) ?_
+    (pre_vb hpre) ?_ fun bv hbv hbv' => ?_
   · rintro ⟨kk, j, ⟨⟩⟩ hen
     simp only [decide_eq_true_eq] at hen
-    exact hd.b_len e (bcol d pnN j) (t * d.BK + kk) he (hcolb j) (by omega) 
+    exact hd.B_fits e (bcol d pnN j) (t * d.BK + kk) he (hcolb j) (by omega)
   · intro x hx
-    refine Rfp_b d (d.b.elems_sub_bytes ?_ hx)
+    refine Rfp_b d (d.B.elems_mono ?_ hx)
     rintro j ⟨⟨kk, jj, ⟨⟩⟩, hen, rfl⟩
     simp only [decide_eq_true_eq] at hen
-    exact hd.b_len e (bcol d pnN jj) (t * d.BK + kk) he (hcolb jj) (by omega)
+    exact ⟨e, bcol d pnN jj, t * d.BK + kk, he, hcolb jj, by omega, rfl⟩
   refine safe_dot_add (hex := hP.dotTotal { a := DType.bf16, b := DType.bf16, acc := DType.f32 } av bv C) fun r hr => safe_ret ?_
   refine ⟨rfl, ?_, ?_, ?_⟩
   · intro l kk
-    show (A.get2 l kk).offset ((IntV.ofNat d.BK * IntV.ofNat 1 : I32)).toInt = _
-    rw [hpA l kk, Buf.ptr_offset, IntV.toInt_mul rfl rfl (by
-      rw [i32_ofNat (by omega), i32_ofNat (by norm_num)]; exact sfits_mul_nat (by omega)),
-      i32_ofNat (by omega), i32_ofNat (by norm_num)]
+    show (A.get2 l kk).offset (IntV.ofNat (d.BK * 1) : I32).toInt = _
+    rw [hpA l kk, Buf.ptr_offset, i32_ofNat (by omega)]
     congr 1
     push_cast; ring
   · intro kk j
-    show (B.get2 kk j).offset ((IntV.ofNat d.BK * IntV.ofNat 1 : I32)).toInt = _
-    rw [hpB kk j, Buf.ptr_offset, IntV.toInt_mul rfl rfl (by
-      rw [i32_ofNat (by omega), i32_ofNat (by norm_num)]; exact sfits_mul_nat (by omega)),
-      i32_ofNat (by omega), i32_ofNat (by norm_num)]
+    show (B.get2 kk j).offset (IntV.ofNat (d.BK * 1) : I32).toInt = _
+    rw [hpB kk j, Buf.ptr_offset, i32_ofNat (by omega)]
     congr 1
     push_cast; ring
   · intro l j hv va vb ha hb hmag
     obtain ⟨v0, hv0, hprev⟩ := hacc l j hv va vb ha hb hmag
-    refine trip_step hP.dotBF16Chunk (a := av) (b := bv) (z := Tensor.full (DType.f32.ofBits 0))
+    refine Q.trip_step hP.dotBF16Chunk (a := av) (b := bv) (z := Tensor.full (DType.f32.ofBits 0))
       (c := C) (r := r) hBKcases hd.K_le15 ht l j va vb hmag ?_ ?_ DType.val?_zero_f32 hr hv0 hprev
     · intro kk
       by_cases hk' : t * d.BK + (kk : Nat) < d.K
-      · have hen : (decide (entryOf d m1 (pmN * d.BM + l) < (nv d : Int)) &&
+      · have hen : (decide (entryOf d m1 (pmN * d.BM + l) < (d.nv : Int)) &&
             decide ((kk : Nat) < d.K - t * d.BK)) = true := by
           simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨hv, by omega⟩
         have h1 := hav (l, kk, ()) hen
@@ -161,7 +157,7 @@ theorem trip_safe {P : Platform} {d : Inst} (hd : d.ok) (hP : Device P) {init : 
           exact Option.some.inj this
         rw [ite_eq_left hk', h3]
         exact DType.val?_bf16.mpr ⟨(ha _ hk').2, rfl⟩
-      · have hen : (decide (entryOf d m1 (pmN * d.BM + l) < (nv d : Int)) &&
+      · have hen : (decide (entryOf d m1 (pmN * d.BM + l) < (d.nv : Int)) &&
             decide ((kk : Nat) < d.K - t * d.BK)) = false := by
           simp only [Bool.and_eq_false_imp, decide_eq_true_eq, decide_eq_false_iff_not]; intro _; omega
         have h1 := hav' (l, kk, ()) hen za rfl

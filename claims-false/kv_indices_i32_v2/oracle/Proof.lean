@@ -29,6 +29,9 @@ def bad : Inst where
   dL := .i32
   hasStart := false
   dS := .i32
+  table_len := 1
+  kv_total := 1
+  maxLen := 1
   req_to_token := ⟨2 ^ 32, 1⟩
   req_pool_indices := ⟨2 ^ 33, 1⟩
   seq_lens := ⟨2 ^ 34, 1⟩
@@ -36,24 +39,49 @@ def bad : Inst where
   kv_start_idx := ⟨2 ^ 36, 0⟩
   kv_indices := ⟨2 ^ 37, 1⟩
 
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unreachableTactic false
+
 /-- It is covered. -/
 theorem bad_ok : bad.ok where
-  dP_ok := Or.inr rfl
-  dL_ok := Or.inr rfl
-  dS_ok := Or.inr rfl
-  dS_none := fun _ => rfl
-  grid_lt := by norm_num [bad]
-  mcl := by norm_num [bad]
-  mcl_le := by norm_num [bad]
+  max_context_len_int32 := by norm_num [bad]
+  dP_dtype := by decide
+  dL_dtype := by decide
+  dS_dtype := by decide
   bs_le := by norm_num [bad]
-  plen := le_refl _
-  rplen := le_refl _
-  llen := le_refl _
-  stlen := fun h => by simp [bad] at h
-  start_nz := fun h => by simp [bad] at h
-  disj := by
-    refine ⟨?_, ?_, ?_, ?_, fun h => by simp [bad] at h⟩ <;>
-      exact (bytes_disjoint_of_le (by simp only [bad, DType.bytes]; norm_num)).symm
+  mcl_le := by norm_num [bad]
+  maxLen_le := by norm_num [bad]
+  ds_none := by norm_num [bad]
+  start_nz := by norm_num [bad]
+  translated := by norm_num [bad, Translated.Claims.KvIndicesV2.create_flashinfer_kv_indices_triton_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i64_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i64_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i64_none_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i32_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i32_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i32_none_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i64_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i64_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i64_none_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i32_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i32_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i32_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [bad] <;> norm_num [Translated.Claims.KvIndicesV2.create_flashinfer_kv_indices_triton_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i64_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i64_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i64_none_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i32_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i32_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i64_i32_none_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i64_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i64_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i64_none_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i32_i64_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i32_i32_ok, Translated.Claims.KvIndicesV2.gen_create_flashinfer_kv_indices_triton_i32_i32_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  req_to_token_fits := by intros; simp only [req_to_tokenIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  req_pool_indices_fits := by intros; simp only [req_pool_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  seq_lens_fits := by intros; simp only [seq_lensIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  kv_indptr_fits := by intros; simp only [kv_indptrIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  kv_start_idx_fits := by intros; simp only [kv_start_idxIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  kv_indices_fits := by intros; simp only [kv_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  kv_indices_req_to_token_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [req_to_tokenIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  kv_indices_req_pool_indices_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [req_pool_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  kv_indices_seq_lens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [seq_lensIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  kv_indices_kv_indptr_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_indptrIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  kv_indices_kv_start_idx_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_indicesIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [kv_start_idxIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [bad]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    all_goals exact tritonOk_of (by decide) (by decide)
 
 /-- The initial memory: exactly the buffers' bytes; `req_pool_indices[0] = 1`, `seq_lens[0] = 1`,
 `kv_indptr = [0, 1]`, every other byte `0`. -/
@@ -108,7 +136,9 @@ theorem bad_ub (P : Platform) :
 /-- The memory is covered. -/
 theorem bad_pre : Pre bad mem := by
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩,
-    ⟨?_, ?_, ?_, ?_⟩, fun h => by simp [bad] at h, ?_, ?_, ?_, ?_⟩
+    fun h => by simp [bad] at h, ⟨?_, ?_, ?_, ?_⟩,
+    fun _ => (1 : I32), fun _ => (0 : I32),
+    fun i => if i = 0 then (0 : I32) else (1 : I32), ?_, fun h => by simp [bad] at h, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first
     | (intro z hz
        simp only [Buf.bytes, bad, DType.bytes, Set.mem_ofPred_eq] at hz
@@ -118,10 +148,10 @@ theorem bad_pre : Pre bad mem := by
     | (intro b hb
        have hb0 : b = 0 := by simp only [bad] at hb; omega
        subst hb0
-       first | decide | (unfold ReqOk; decide) | (unfold CtxOk; decide))
+       first | decide | (simp [slen, rpi, sidx, ind, bad, dLInt, dPInt, dSInt]; done))
     | (intro b hb
        have hb0 : b = 0 ∨ b = 1 := by simp only [bad] at hb; omega
-       rcases hb0 with rfl | rfl <;> decide)
+       rcases hb0 with rfl | rfl <;> first | decide | (simp [slen, rpi, sidx, ind, bad, dLInt, dPInt, dSInt]; done))
     | (simp only [bad, DType.bytes]; norm_num)
 
 /-- **The claim is false.** -/

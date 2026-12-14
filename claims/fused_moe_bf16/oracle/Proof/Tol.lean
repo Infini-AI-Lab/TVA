@@ -1,4 +1,4 @@
-import Claim
+import Proof.Qdefs
 import TVA.Proof
 
 /-!
@@ -20,7 +20,7 @@ The accumulator of a lane after `t` trips of `acc += tl.dot(a, b)` (line 373) is
 -/
 
 
-namespace Claims.FusedMoe
+namespace Claims.FusedMoe.Q
 
 open TVA
 
@@ -970,4 +970,4 @@ theorem trip_step {P : Platform} (hdot : Device.DotBF16Chunk P) {fusion : Bool}
         rw [this]; exact hrerr)
     exact hres
 
-end Claims.FusedMoe
+end Claims.FusedMoe.Q

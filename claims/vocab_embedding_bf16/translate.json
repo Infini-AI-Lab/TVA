@@ -1,0 +1,139 @@
+{
+ "claim": "vocab_embedding_bf16",
+ "source": "source/vocab_parallel_embedding.py",
+ "namespace": "Claims.VocabEmbedding",
+ "kernels": [
+  {
+   "py": "_vocab_parallel_embedding_kernel",
+   "hand": "vocab_parallel_embedding_kernel",
+   "binders": "{dt_idx_t : DType} (input_ptr : Ptr dt_idx_t) (weight_ptr : Ptr .bf16) (out_ptr : Ptr .bf16) (hidden_dim : Nat) (weight_stride0 : Nat) (org_vocab_start_index : Int) (org_vocab_end_index : Int) (num_org_vocab_padding : Int) (added_vocab_start_index : Int) (added_vocab_end_index : Int) (BLOCK_H : Nat)",
+   "specs": [
+    {
+     "def": "vocab_parallel_embedding_kernel_i64",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr i64"
+      ],
+      [
+       "weight_ptr",
+       "weight_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "nat"
+      ],
+      [
+       "weight_stride0",
+       "weight_stride0",
+       "nat"
+      ],
+      [
+       "org_vocab_start_index",
+       "org_vocab_start_index",
+       "int"
+      ],
+      [
+       "org_vocab_end_index",
+       "org_vocab_end_index",
+       "int"
+      ],
+      [
+       "num_org_vocab_padding",
+       "num_org_vocab_padding",
+       "int"
+      ],
+      [
+       "added_vocab_start_index",
+       "added_vocab_start_index",
+       "int"
+      ],
+      [
+       "added_vocab_end_index",
+       "added_vocab_end_index",
+       "int"
+      ],
+      [
+       "BLOCK_H",
+       "BLOCK_H",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.VocabEmbedding.vocab_parallel_embedding_kernel (dt_idx_t := .i64) input_ptr weight_ptr out_ptr hidden_dim weight_stride0 org_vocab_start_index org_vocab_end_index num_org_vocab_padding added_vocab_start_index added_vocab_end_index BLOCK_H"
+    },
+    {
+     "def": "vocab_parallel_embedding_kernel_i32",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr i32"
+      ],
+      [
+       "weight_ptr",
+       "weight_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "nat"
+      ],
+      [
+       "weight_stride0",
+       "weight_stride0",
+       "nat"
+      ],
+      [
+       "org_vocab_start_index",
+       "org_vocab_start_index",
+       "int"
+      ],
+      [
+       "org_vocab_end_index",
+       "org_vocab_end_index",
+       "int"
+      ],
+      [
+       "num_org_vocab_padding",
+       "num_org_vocab_padding",
+       "int"
+      ],
+      [
+       "added_vocab_start_index",
+       "added_vocab_start_index",
+       "int"
+      ],
+      [
+       "added_vocab_end_index",
+       "added_vocab_end_index",
+       "int"
+      ],
+      [
+       "BLOCK_H",
+       "BLOCK_H",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.VocabEmbedding.vocab_parallel_embedding_kernel (dt_idx_t := .i32) input_ptr weight_ptr out_ptr hidden_dim weight_stride0 org_vocab_start_index org_vocab_end_index num_org_vocab_padding added_vocab_start_index added_vocab_end_index BLOCK_H"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ }
+}

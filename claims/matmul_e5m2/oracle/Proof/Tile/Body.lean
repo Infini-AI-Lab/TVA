@@ -75,26 +75,26 @@ theorem zeros_val (x : Fin 128) (y : Fin 256) :
     DType.val? .f32 ((tl.zeros [128, 256] .f32).get2 x y) = some 0 := by
   rw [zeros_get_f32]; exact zero_f32_val?
 
-/-- `steps` as an `int32` value. -/
+/-- `stepsQ` as an `int32` value. -/
 theorem stepsVal (d : Inst) (hd : d.ok) :
-    (IntV.ofInt (((IntV.ofNat d.K : I32) + (IntV.ofNat 63 : I32)).toInt /
-      (IntV.ofNat 64 : I32).toInt) : I32) = IntV.ofInt (steps d.K) := by
-  have hK_lt : d.K < 2 ^ 31 := by have := hd.K_dim.2.2; omega
+    (IntV.ofInt (((IntV.ofNat d.K : I32) + (IntV.ofInt 63 : I32)).toInt /
+      (IntV.ofInt 64 : I32).toInt) : I32) = IntV.ofInt (stepsQ d.K) := by
+  have hK_lt : d.K < 2 ^ 31 := by have := hd.K_dim.2; omega
   have hKv : (IntV.ofNat d.K : I32).toInt = (d.K : ℤ) := toInt_ofNat' hK_lt
-  have h63 : (IntV.ofNat 63 : I32).toInt = (63 : ℤ) := toInt_ofNat' (by norm_num)
-  have hsum : ((IntV.ofNat d.K : I32) + (IntV.ofNat 63 : I32)).toInt = (d.K : ℤ) + 63 :=
-    add_toInt hKv h63 (by positivity) (by have := hd.K_dim.2.2; omega)
-  have h64 : (IntV.ofNat 64 : I32).toInt = (64 : ℤ) := toInt_ofNat' (by norm_num)
-  have hdiv : ((d.K : ℤ) + 63) / 64 = ((steps d.K : ℕ) : ℤ) := by
+  have h63 : (IntV.ofInt 63 : I32).toInt = (63 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
+  have hsum : ((IntV.ofNat d.K : I32) + (IntV.ofInt 63 : I32)).toInt = (d.K : ℤ) + 63 :=
+    add_toInt hKv h63 (by positivity) (by have := hd.K_dim.2; omega)
+  have h64 : (IntV.ofInt 64 : I32).toInt = (64 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
+  have hdiv : ((d.K : ℤ) + 63) / 64 = ((stepsQ d.K : ℕ) : ℤ) := by
     have h1 : ((d.K : ℤ) + 63) = ((d.K + 63 : ℕ) : ℤ) := by push_cast; ring
     rw [h1, show (64 : ℤ) = ((64 : ℕ) : ℤ) from by norm_num, ← Int.natCast_ediv]
     rfl
   rw [hsum, h64, hdiv]
 
 /-- The number of trips fits in `int32` and is positive. -/
-theorem steps_lt (d : Inst) (hd : d.ok) : steps d.K < 2 ^ 31 := by
-  have h1 : steps d.K ≤ d.K + 63 := by
-    unfold steps
+theorem steps_lt (d : Inst) (hd : d.ok) : stepsQ d.K < 2 ^ 31 := by
+  have h1 : stepsQ d.K ≤ d.K + 63 := by
+    unfold stepsQ
     exact Nat.div_le_self _ _
   have h2 : d.K + 63 < 2 ^ 31 := by
     have := hd.K_le
@@ -103,11 +103,11 @@ theorem steps_lt (d : Inst) (hd : d.ok) : steps d.K < 2 ^ 31 := by
 
 /-- The bounds of the `K`-loop satisfy `tl.RangeOk`. -/
 theorem rangeOk_steps (d : Inst) (hd : d.ok) :
-    tl.RangeOk (IntV.ofInt 0 : I32) (IntV.ofInt (steps d.K) : I32) (IntV.ofInt 1 : I32) := by
+    tl.RangeOk (IntV.ofInt 0 : I32) (IntV.ofInt (stepsQ d.K) : I32) (IntV.ofInt 1 : I32) := by
   have hmax : IntV.maxInt true 32 = 2 ^ 31 - 1 := by
     norm_num [IntV.maxInt]
   have h0 : (IntV.ofInt (0 : ℤ) : I32).toInt = 0 := toInt_ofInt' (by norm_num) (by norm_num)
-  have h1 : (IntV.ofInt ((steps d.K : ℕ) : ℤ) : I32).toInt = ((steps d.K : ℕ) : ℤ) :=
+  have h1 : (IntV.ofInt ((stepsQ d.K : ℕ) : ℤ) : I32).toInt = ((stepsQ d.K : ℕ) : ℤ) :=
     toInt_ofInt' (by positivity) (by have := steps_lt d hd; omega)
   have h2 : (IntV.ofInt (1 : ℤ) : I32).toInt = 1 := toInt_ofInt' (by norm_num) (by norm_num)
   unfold tl.RangeOk
@@ -115,12 +115,12 @@ theorem rangeOk_steps (d : Inst) (hd : d.ok) :
   have := steps_lt d hd
   omega
 
-/-- The loop's trip count is `steps d.K`. -/
+/-- The loop's trip count is `stepsQ d.K`. -/
 theorem tripCount_steps (d : Inst) (hd : d.ok) :
-    tl.tripCount (IntV.ofInt 0 : I32).toInt (IntV.ofInt (steps d.K) : I32).toInt
-      (IntV.ofInt 1 : I32).toInt = steps d.K := by
+    tl.tripCount (IntV.ofInt 0 : I32).toInt (IntV.ofInt (stepsQ d.K) : I32).toInt
+      (IntV.ofInt 1 : I32).toInt = stepsQ d.K := by
   have h0 : (IntV.ofInt (0 : ℤ) : I32).toInt = 0 := toInt_ofInt' (by norm_num) (by norm_num)
-  have h1 : (IntV.ofInt ((steps d.K : ℕ) : ℤ) : I32).toInt = ((steps d.K : ℕ) : ℤ) :=
+  have h1 : (IntV.ofInt ((stepsQ d.K : ℕ) : ℤ) : I32).toInt = ((stepsQ d.K : ℕ) : ℤ) :=
     toInt_ofInt' (by positivity) (by have := steps_lt d hd; omega)
   have h2 : (IntV.ofInt (1 : ℤ) : I32).toInt = 1 := toInt_ofInt' (by norm_num) (by norm_num)
   unfold tl.tripCount
@@ -129,7 +129,7 @@ theorem tripCount_steps (d : Inst) (hd : d.ok) :
 
 /-- The reduction length is a multiple of `64`. -/
 theorem K64 (d : Inst) (hd : d.ok) : 64 ∣ d.K := by
-  have h128 : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.2.1
+  have h128 : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1.2
   exact (by norm_num : 64 ∣ 128).trans h128
 
 /-! ## The loop invariant -/
@@ -155,8 +155,8 @@ def Inv (d : Inst) (init : Mem) (p t : Nat)
 
 /-- The value of `group_size_m` is positive. -/
 theorem gsz_toInt_pos (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
-    0 < (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofNat 8 : I32))
-      (IntV.ofNat 8 : I32)).toInt := by
+    0 < (IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d p) * (IntV.ofInt 8 : I32))
+      (IntV.ofInt 8 : I32)).toInt := by
   rw [gsm_val d hd hp, toInt_ofInt'
     (by positivity)
     (natCast_lt' (lt_of_le_of_lt (gsz_le_eight d p) (by norm_num)))]
@@ -224,7 +224,7 @@ theorem N_toInt_pos (d : Inst) (hd : d.ok) (i : Idx [256]) :
   exact stride_toInt_pos (N_pos hd) (N_lt hd)
 
 /-- The `64` columns of trip `t` are below `K`. -/
-theorem seg_lt (d : Inst) (hd : d.ok) {t : Nat} (ht : t < steps d.K) (e : Nat) (he : e < 64) :
+theorem seg_lt (d : Inst) (hd : d.ok) {t : Nat} (ht : t < stepsQ d.K) (e : Nat) (he : e < 64) :
     64 * t + e < d.K := by
   rw [steps_eq (K64 d hd)] at ht
   have h2 : (t + 1) * 64 ≤ d.K := (Nat.le_div_iff_mul_le (by norm_num)).mp ht
@@ -232,7 +232,7 @@ theorem seg_lt (d : Inst) (hd : d.ok) {t : Nat} (ht : t < steps d.K) (e : Nat) (
 
 /-- The `a` panel of one trip is part of `a`. -/
 theorem aImg_sub_seg {d : Inst} (hd : d.ok) {p t : Nat} (hp : p < grid d) (init : Mem)
-    (ht : t < steps d.K) :
+    (ht : t < stepsQ d.K) :
     d.a.elems (Buf.img (fun i : Idx [128, 64] => aOff d p i.1 (64 * t + i.2.1))
       (fun _ => true)) ⊆ R d init p := by
   refine (Buf.elems_mono d.a ?_).trans (Set.subset_union_left)
@@ -241,7 +241,7 @@ theorem aImg_sub_seg {d : Inst} (hd : d.ok) {p t : Nat} (hp : p < grid d) (init 
 
 /-- The `b` panel of one trip is part of `b`. -/
 theorem bImg_sub_seg {d : Inst} (hd : d.ok) {p t : Nat} (init : Mem)
-    (ht : t < steps d.K) :
+    (ht : t < stepsQ d.K) :
     d.b.elems (Buf.img (fun i : Idx [64, 256] => bOff d p i.2.1 (64 * t + i.1))
       (fun _ => true)) ⊆ R d init p := by
   refine (Buf.elems_mono d.b ?_).trans (Set.subset_union_right)
@@ -268,26 +268,26 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
     Translated.Claims.MatmulE5m2.gen_matmul_kernel, tl.program_id]
   rw [launch_pid]
   simp only [Nat.reduceSub]
-  refine safe_idiv1' (x := IntV.ofNat d.M + IntV.ofNat 127) (y := IntV.ofNat 128) ?_ ?_ ?_
+  refine safe_idiv1' (x := IntV.ofNat d.M + IntV.ofInt 127) (y := IntV.ofInt 128) ?_ ?_ ?_
   ·
-    rw [add_toInt (toInt_ofNat' (by have := hd.M_le; omega)) (toInt_ofNat' (by norm_num)) (by positivity) (by have := hd.M_le; omega)]
+    rw [add_toInt (toInt_ofNat' (by have := hd.M_le; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.M_le; omega)]
     omega
   ·
-    rw [toInt_ofNat' (by norm_num)]
+    rw [toInt_ofInt' (by norm_num) (by norm_num)]
     norm_num
   ·
     rw [numPidM_val d hd]
-    refine safe_idiv1' (x := IntV.ofNat d.N + IntV.ofNat 255) (y := IntV.ofNat 256) ?_ ?_ ?_
+    refine safe_idiv1' (x := IntV.ofNat d.N + IntV.ofInt 255) (y := IntV.ofInt 256) ?_ ?_ ?_
     ·
-      rw [add_toInt (toInt_ofNat' (by have := hd.N_le; omega)) (toInt_ofNat' (by norm_num)) (by positivity) (by have := hd.N_le; omega)]
+      rw [add_toInt (toInt_ofNat' (by have := hd.N_le; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.N_le; omega)]
       omega
     ·
-      rw [toInt_ofNat' (by norm_num)]
+      rw [toInt_ofInt' (by norm_num) (by norm_num)]
       norm_num
     ·
       simp only [Tensor.item_scalar]
       rw [numPidN_val d hd]
-      refine safe_idiv1' (x := IntV.ofNat i.val) (y := IntV.ofNat 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
+      refine safe_idiv1' (x := IntV.ofNat i.val) (y := IntV.ofInt 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
       ·
         rw [toInt_ofNat' (lt_trans hp (grid_lt hd))]
         omega
@@ -298,7 +298,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
       ·
         simp only [Tensor.item_scalar]
         rw [groupId_val d hd hp]
-        refine safe_irem1' (x := IntV.ofNat i.val) (y := IntV.ofNat 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
+        refine safe_irem1' (x := IntV.ofNat i.val) (y := IntV.ofInt 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
         ·
           rw [toInt_ofNat' (lt_trans hp (grid_lt hd))]
           omega
@@ -310,7 +310,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
           simp only [Tensor.item_scalar]
           rw [pidRmd_val d hd hp]
           rw [imin_item]
-          refine safe_irem1' (x := IntV.ofInt (rmd d i.val)) (y := IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d i.val) * (IntV.ofNat 8 : I32)) (IntV.ofNat 8 : I32)) ?_ ?_ ?_
+          refine safe_irem1' (x := IntV.ofInt (rmd d i.val)) (y := IntV.min ((IntV.ofInt (tM d) : I32) - IntV.ofInt (grp d i.val) * (IntV.ofInt 8 : I32)) (IntV.ofInt 8 : I32)) ?_ ?_ ?_
           ·
             exact rmd_toInt_nonneg d hd hp
           ·
@@ -318,7 +318,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
           ·
             simp only [Tensor.item_scalar]
             rw [gsm_val d hd hp, pidm_val d hd hp]
-            refine safe_irem1' (x := IntV.ofNat i.val) (y := IntV.ofNat 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
+            refine safe_irem1' (x := IntV.ofNat i.val) (y := IntV.ofInt 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
             ·
               rw [toInt_ofNat' (lt_trans hp (grid_lt hd))]
               omega
@@ -363,14 +363,14 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
                 · intro j
                   exact ⟨offsBN_ok d hd hp j, N_toInt_pos d hd j⟩
                 -- the number of trips
-                refine safe_idiv1' (x := IntV.ofNat d.K + IntV.ofNat 63) (y := IntV.ofNat 64) ?_ ?_ ?_
-                · rw [add_toInt (toInt_ofNat' (by have := hd.K_dim.2.2; omega)) (toInt_ofNat' (by norm_num)) (by positivity) (by have := hd.K_dim.2.2; omega)]
+                refine safe_idiv1' (x := IntV.ofNat d.K + IntV.ofInt 63) (y := IntV.ofInt 64) ?_ ?_ ?_
+                · rw [add_toInt (toInt_ofNat' (by have := hd.K_dim.2; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.K_dim.2; omega)]
                   omega
-                · rw [toInt_ofNat' (by norm_num)]
+                · rw [toInt_ofInt' (by norm_num) (by norm_num)]
                   norm_num
                 · simp only [Tensor.item_scalar]
                   rw [stepsVal d hd]
-                  refine (safe_forRange (lo := (IntV.ofInt 0 : I32)) (hi := (IntV.ofInt (steps d.K) : I32))
+                  refine (safe_forRange (lo := (IntV.ofInt 0 : I32)) (hi := (IntV.ofInt (stepsQ d.K) : I32))
                     (step := (IntV.ofInt 1 : I32)) (I := Inv d init i.val) (Wt := fun _ => ∅)
                     (Wk := W d init i.val) (hrange := rangeOk_steps d hd) ?_ ?_ ?_ ?_ ?_).mono
                     (fun _ _ h => h) ?_
@@ -484,10 +484,9 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
                       · intro m' hread _ _
                         refine Safe.ret ?_
                         intro x y hx hy hxM hyN
-                        refine outSpec_of_acc_cond (d := d) (init := init) (fin := m')
-                          (p := i.val) (x := x) (y := y)
-                          (acc := st.2.2.get (⟨x, hx⟩, ⟨y, hy⟩, ()))
-                          (c := c.get (⟨x, hx⟩, ⟨y, hy⟩, ())) hd hxM hyN ?_ ?_ ?_
+                        refine ⟨c.get (⟨x, hx⟩, ⟨y, hy⟩, ()), ?_,
+                          laneOut_of_acc_cond (d := d) (init := init) (p := i.val) (x := x) (y := y)
+                            (acc := st.2.2.get (⟨x, hx⟩, ⟨y, hy⟩, ())) hd hxM hyN ?_ ?_⟩
                         · exact hread (⟨x, hx⟩, ⟨y, hy⟩, ())
                             ((cMask_get d hd hp _).mpr ⟨hxM, hyN⟩)
                         · simpa only [FloatV.cvtWith_rn] using hne (⟨x, hx⟩, ⟨y, hy⟩, ())

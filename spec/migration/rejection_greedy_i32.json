@@ -1,0 +1,26 @@
+{
+ "claim": "rejection_greedy_i32",
+ "differences": [
+  {
+   "what": "Disjointness of the output with each input is per element of the views (out[B,S+1] vs cu[B], draft[num_tokens], target[num_tokens], bonus[B], greedy[B]) instead of whole-buffer bytes",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Input lengths: draft/target storage must hold num_tokens elements and the prefix sums are bounded by num_tokens (a free parameter, not an argument), instead of cu[B-1] <= len; num_tokens can be chosen = len, so the covered launches are the same",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Mask is a tensor `when use_mask` plus the bool use_mask (old: Option (Buf .i1)); its fits/disjointness hold under use_mask",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Generated auto conditions S_int32, translated (True), grid_x, blocks (old: hgrid, hmul-derived S<2^31)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post is stated through value functions (Ensures) and the frame over out's B*(S+1) view elements (old: expect/matchLen over reads, same frame set)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "B <= 8192 and cu[B-1] <= 2^22 kept as a require/assume exactly as the old claim. Translator style if_value=do taken from the old corpus. Inst field names B,S,out,cu,draft,target,bonus,greedy as old; the Option mask became (use_mask, greedy)."
+}

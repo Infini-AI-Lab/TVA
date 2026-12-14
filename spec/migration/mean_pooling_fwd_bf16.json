@@ -1,0 +1,46 @@
+{
+ "claim": "mean_pooling_fwd_bf16",
+ "differences": [
+  {
+   "what": "the real mean, magnitude mean and tolerance are over the reals (`refsum`, `abssum`, `mean`, `absmean`, `tol`) instead of \u211a; `Nat.log 2 BT` is `flog2(BT)`; same values",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`o` is disjoint from `x`, `cu_seqlens` and `chunk_indices` element-wise (generated `o_x_disj`, `o_cu_disj`, `o_ci_disj`: the elements of the output view share no byte with the elements of the other views) instead of whole buffers (`Disjoint d.o.bytes d.x.bytes`, ...)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "the storages hold exactly their views (generated `x_fits`, `o_fits`, `cu_fits`, `ci_fits`: every element of the view is inside the storage), as before `B*T*H*D \u2264 x.len`, `nRows*H*D \u2264 o.len`, `N+1 \u2264 cu.len`, `2*NT \u2264 ci.len`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`Pre` no longer says the whole storages hold given content functions (`x.Holds init xv`, `cu.Holds`, `ci.Holds`): it says the tables are valid and that there exist table values `cu`, `ci` (read from the initial memory at the view elements) with `Assumes` (the old `TablesOk`); `Post` asserts the reads of `x`, `cu`, `ci` (view elements) and of `o` and states the guarantee about those value functions",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old `TablesOk` (right-nested conjunction over `cuAt`, `seqAt`, `chkAt`) is the generated `Assumes.tables` (left-nested, `idxDInt`); the same facts",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "BT and BD powers of two and `BT*BD <= 2^20` are the generated `blocks` condition (each of the five block shapes is a power of two in each dimension with at most 2^20 elements, which includes the old three conditions and the shapes [BT], [BD], [BT,1], [1,BD]); `bd_ge`, `bd_le` remain as requires",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old `idx_ok` (varlen: idxD is i32 or i64) and `fixed_idx` (fixed: same) are one generated `idxD_dtype`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`grid_lt` (gridX * (B*H) < 2^31) is the generated `grid_size`, with the axis limits `grid_x` (< 2^31, implied) and `grid_y` (= `BH_lt`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`InRange` = generated `inrange` (the row's elements finite and `abssum <= 2^125`), with the generated finiteness guards `mean_ok`, `tol_ok` in the conclusion, which follow from the premise",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the kernel is translated at four signatures (idxD i32/i64 times varlen/no_varlen, the flag a constexpr) with literals `IntV.ofNat (BT - 1)` and `IntV.ofNat ((D + (BD - 1)) / BD)` where the old model had `IntV.ofInt` forms; the translation's range assumptions are the generated `translated` condition",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Instances: the 30 old setups, GPU test 30/30 and ttir same 4. In the proof, `Proof/Vals.lean` holds the value readers (`px`) and the rational working quantities (`refSumQ`, `absSumQ`, `meanQ`, `absMeanQ`, `tolQ`) with the lemmas identifying them with the claim's real ones; `LaneOut` is the per-element `out` clause of the generated `Ensures`."
+}

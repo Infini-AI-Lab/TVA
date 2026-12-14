@@ -3,7 +3,7 @@ import Proof.Defs
 /-!
 # The GELU on the reals
 
-`geluRef x = x · sig (Xof x)` (`1 + tanh z = 2·sig (2z)`); on `[0, ∞)` it lies between `x/2` and `x`
+`geluF x = x · sig (Xof x)` (`1 + tanh z = 2·sig (2z)`); on `[0, ∞)` it lies between `x/2` and `x`
 and is `2`-Lipschitz (its derivative is `sig X + x·X'·sig X·(1 − sig X) ≤ 1 + 3·X·sig X·(1 − sig X)
 ≤ 2`, as `3X ≤ e^X + 2`). `sig_chain` bounds the kernel's `1 / (1 + exp(−x2))` against `sig X` when
 `x2` is close to `X` and `exp` is within `Device.ExpF32`'s bound.
@@ -34,9 +34,9 @@ theorem sig_ge_half {z : ℝ} (hz : 0 ≤ z) : 1 / 2 ≤ sig z := by
 theorem Xof_nonneg {x : ℝ} (hx : 0 ≤ x) : 0 ≤ Xof x := by
   unfold Xof kR aR; positivity
 
-/-- `geluRef x = x · sig (Xof x)`: `1 + tanh z = 2 / (1 + e^(-2z))`. -/
-theorem geluRef_eq (x : ℝ) : geluRef x = x * sig (Xof x) := by
-  unfold geluRef sig Xof
+/-- `geluF x = x · sig (Xof x)`: `1 + tanh z = 2 / (1 + e^(-2z))`. -/
+theorem geluF_eq (x : ℝ) : geluF x = x * sig (Xof x) := by
+  unfold geluF sig Xof
   set z := kR * (x + aR * x ^ 3) with hz
   have hk : (0.7978845608028654 : ℝ) * (x + 0.044715 * x ^ 3) = z := by rw [hz]; unfold kR aR; rfl
   rw [hk, Real.tanh_eq]
@@ -50,20 +50,20 @@ theorem geluRef_eq (x : ℝ) : geluRef x = x * sig (Xof x) := by
   field_simp
   linear_combination (2 * x * Real.exp (-z)) * e1
 
-/-- `geluRef 0 = 0`. -/
-theorem geluRef_zero : geluRef 0 = 0 := by rw [geluRef_eq]; ring
+/-- `geluF 0 = 0`. -/
+theorem geluF_zero : geluF 0 = 0 := by rw [geluF_eq]; ring
 
-/-- `geluRef` is nonnegative on `[0, ∞)`. -/
-theorem geluRef_nonneg {x : ℝ} (hx : 0 ≤ x) : 0 ≤ geluRef x := by
-  rw [geluRef_eq]; exact mul_nonneg hx (sig_pos _).le
+/-- `geluF` is nonnegative on `[0, ∞)`. -/
+theorem geluF_nonneg {x : ℝ} (hx : 0 ≤ x) : 0 ≤ geluF x := by
+  rw [geluF_eq]; exact mul_nonneg hx (sig_pos _).le
 
-/-- `x / 2 ≤ geluRef x` on `[0, ∞)`. -/
-theorem geluRef_ge {x : ℝ} (hx : 0 ≤ x) : x / 2 ≤ geluRef x := by
-  rw [geluRef_eq]; have := sig_ge_half (Xof_nonneg hx); nlinarith
+/-- `x / 2 ≤ geluF x` on `[0, ∞)`. -/
+theorem geluF_ge {x : ℝ} (hx : 0 ≤ x) : x / 2 ≤ geluF x := by
+  rw [geluF_eq]; have := sig_ge_half (Xof_nonneg hx); nlinarith
 
-/-- `geluRef x ≤ x` on `[0, ∞)`. -/
-theorem geluRef_le {x : ℝ} (hx : 0 ≤ x) : geluRef x ≤ x := by
-  rw [geluRef_eq]; have := sig_le_one (Xof x); nlinarith
+/-- `geluF x ≤ x` on `[0, ∞)`. -/
+theorem geluF_le {x : ℝ} (hx : 0 ≤ x) : geluF x ≤ x := by
+  rw [geluF_eq]; have := sig_le_one (Xof x); nlinarith
 
 /-- The derivative of the logistic function: `e^(-z) / (1 + e^(-z))²`. -/
 theorem hasDerivAt_sig (z : ℝ) :
@@ -151,7 +151,7 @@ theorem gelu_deriv_bounds {x : ℝ} (hx : 0 ≤ x) :
         _ ≤ 1 := h3
     linarith
 
-/-- `geluRef` is monotone on `[0, ∞)`, and so is `x ↦ 2x − geluRef x`. -/
+/-- `geluF` is monotone on `[0, ∞)`, and so is `x ↦ 2x − geluF x`. -/
 theorem gelu_mono :
     MonotoneOn (fun y => y * sig (Xof y)) (Set.Ici 0) ∧
       MonotoneOn (fun y => 2 * y - y * sig (Xof y)) (Set.Ici 0) := by
@@ -173,10 +173,10 @@ theorem gelu_mono :
     simp only [mul_one]
     linarith
 
-/-- `geluRef` is `2`-Lipschitz on `[0, ∞)`. -/
-theorem geluRef_lip {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) :
-    |geluRef x - geluRef y| ≤ 2 * |x - y| := by
-  rw [geluRef_eq, geluRef_eq]
+/-- `geluF` is `2`-Lipschitz on `[0, ∞)`. -/
+theorem geluF_lip {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) :
+    |geluF x - geluF y| ≤ 2 * |x - y| := by
+  rw [geluF_eq, geluF_eq]
   obtain ⟨h1, h2⟩ := gelu_mono
   have key : ∀ a b : ℝ, 0 ≤ a → a ≤ b →
       |a * sig (Xof a) - b * sig (Xof b)| ≤ 2 * |a - b| := by

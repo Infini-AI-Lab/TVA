@@ -27,37 +27,37 @@ theorem side_nonneg (x : F32) (m : ℝ) : 0 ≤ side x m := by
 
 /-- With a nonempty side, the reference sum is at least `1`. -/
 theorem one_le_refSum {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) :
-    1 ≤ refSum p s := by
-  have hpn : 0 ≤ side p (refMax p s) := side_nonneg p _
-  have hsn : 0 ≤ side s (refMax p s) := side_nonneg s _
+    1 ≤ refSumM p s := by
+  have hpn : 0 ≤ side p (refMaxM p s) := side_nonneg p _
+  have hsn : 0 ≤ side s (refMaxM p s) := side_nonneg s _
   rcases eq_or_ne p negInfC with hp | hp
   · have hs : s ≠ negInfC := fun h => hne ⟨hp, h⟩
-    have hm : refMax p s = s.toReal := by rw [hp]; exact refMax_negInf_left s
-    have hside : side s (refMax p s) = 1 := by
+    have hm : refMaxM p s = s.toReal := by rw [hp]; exact refMax_negInf_left s
+    have hside : side s (refMaxM p s) = 1 := by
       rw [side_of_ne hs, hm]; simp
-    have hzero : side p (refMax p s) = 0 := by rw [hp]; exact side_negInf _
-    unfold refSum
+    have hzero : side p (refMaxM p s) = 0 := by rw [hp]; exact side_negInf _
+    unfold refSumM
     rw [hzero, hside]
     norm_num
   · rcases eq_or_ne s negInfC with hs | hs
-    · have hm : refMax p s = p.toReal := by
-        simp [refMax, hp, hs]
-      have hside : side p (refMax p s) = 1 := by
+    · have hm : refMaxM p s = p.toReal := by
+        simp [refMaxM, hp, hs]
+      have hside : side p (refMaxM p s) = 1 := by
         rw [side_of_ne hp, hm]; simp
-      have hzero : side s (refMax p s) = 0 := by rw [hs]; exact side_negInf _
-      unfold refSum
+      have hzero : side s (refMaxM p s) = 0 := by rw [hs]; exact side_negInf _
+      unfold refSumM
       rw [hzero, hside]
       norm_num
-    · have hm : refMax p s = max p.toReal s.toReal := refMax_eq_max hp hs
+    · have hm : refMaxM p s = max p.toReal s.toReal := refMax_eq_max hp hs
       rcases le_total p.toReal s.toReal with h | h
-      · have hside : side s (refMax p s) = 1 := by
+      · have hside : side s (refMaxM p s) = 1 := by
           rw [side_of_ne hs, hm, max_eq_right h]; simp
-        unfold refSum
+        unfold refSumM
         rw [hside]
         linarith
-      · have hside : side p (refMax p s) = 1 := by
+      · have hside : side p (refMaxM p s) = 1 := by
           rw [side_of_ne hp, hm, max_eq_left h]; simp
-        unfold refSum
+        unfold refSumM
         rw [hside]
         linarith
 
@@ -106,7 +106,7 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
     (hc : FloatV.NaNEq (FloatV.add l M) cl0)
     (hcl : cl = if FloatV.eq M negInfC then negInfC else cl0) :
     cl.isFinite = true ∧
-      |cl.toReal - refLse p s| ≤ (lseTol : ℝ) * (1 + |refLse p s|) := by
+      |cl.toReal - refLseM p s| ≤ (lseTolQ : ℝ) * (1 + |refLseM p s|) := by
   have hMne : M ≠ negInfC := by
     intro h
     have hfin := hm.hMfin
@@ -120,8 +120,8 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
     rw [hcl, heq_false]
     simp
   rw [hcl_eq]
-  have hTol : (lseTol : ℝ) = (2 : ℝ) ^ (-16 : ℤ) := by
-    norm_num [lseTol]
+  have hTol : (lseTolQ : ℝ) = (2 : ℝ) ^ (-16 : ℤ) := by
+    norm_num [lseTolQ]
   have u_val : (Format.binary32.u : ℝ) = (2 : ℝ) ^ (-24 : ℤ) := by
     rw [Format.binary32_u]
     norm_num
@@ -136,7 +136,7 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
     rw [Format.binary32_maxVal]
     norm_num
   -- the reference sum is positive
-  have hSpos : 0 < refSum p s := by
+  have hSpos : 0 < refSumM p s := by
     have h := one_le_refSum hne
     linarith
   have ho_pos : (0 : ℝ) < o.toReal := by
@@ -224,20 +224,20 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
       simpa [FloatV.toReal] using hl_abs
     exact Rat.cast_le.mp hcast
   -- the exact sum against the reference lse
-  have hchain : |(l.toReal + M.toReal) - refLse p s| ≤
+  have hchain : |(l.toReal + M.toReal) - refLseM p s| ≤
       (2 : ℝ) ^ (-21 : ℤ) + (2 : ℝ) ^ (-17 : ℤ) := by
-    have hS : |Real.log (refSum p s) - Real.log o.toReal| ≤ (2 : ℝ) ^ (-17 : ℤ) :=
+    have hS : |Real.log (refSumM p s) - Real.log o.toReal| ≤ (2 : ℝ) ^ (-17 : ℤ) :=
       log_close hSpos hm.ho0 ((abs_sub_comm _ _).trans_le hm.hpo)
-    have hs2 : |Real.log o.toReal - Real.log (refSum p s)| ≤ (2 : ℝ) ^ (-17 : ℤ) :=
+    have hs2 : |Real.log o.toReal - Real.log (refSumM p s)| ≤ (2 : ℝ) ^ (-17 : ℤ) :=
       (abs_sub_comm _ _).trans_le hS
-    have he : (l.toReal + M.toReal) - refLse p s =
-        (l.toReal - Real.log o.toReal) + (Real.log o.toReal - Real.log (refSum p s)) := by
-      unfold refLse
+    have he : (l.toReal + M.toReal) - refLseM p s =
+        (l.toReal - Real.log o.toReal) + (Real.log o.toReal - Real.log (refSumM p s)) := by
+      unfold refLseM
       rw [← hm.hM]
       ring
     rw [he]
-    calc |(l.toReal - Real.log o.toReal) + (Real.log o.toReal - Real.log (refSum p s))|
-        ≤ |l.toReal - Real.log o.toReal| + |Real.log o.toReal - Real.log (refSum p s)| :=
+    calc |(l.toReal - Real.log o.toReal) + (Real.log o.toReal - Real.log (refSumM p s))|
+        ≤ |l.toReal - Real.log o.toReal| + |Real.log o.toReal - Real.log (refSumM p s)| :=
           abs_add_le _ _
       _ ≤ (2 : ℝ) ^ (-21 : ℤ) + (2 : ℝ) ^ (-17 : ℤ) := add_le_add hlerr2 hs2
   by_cases hq0 : l.toRat + M.toRat = 0
@@ -275,7 +275,7 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
         _ = |cl0.toReal| * (2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-150 : ℤ) := by ring
     refine ⟨hfin0, ?_⟩
     have hmain := merge_lse_final (x := cl0.toReal) (y := l.toReal + M.toReal)
-      (c := refLse p s) (u := (2 : ℝ) ^ (-24 : ℤ)) (eta := (2 : ℝ) ^ (-150 : ℤ))
+      (c := refLseM p s) (u := (2 : ℝ) ^ (-24 : ℤ)) (eta := (2 : ℝ) ^ (-150 : ℤ))
       (d := (2 : ℝ) ^ (-21 : ℤ) + (2 : ℝ) ^ (-17 : ℤ)) (T := (2 : ℝ) ^ (-16 : ℤ))
       (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
       h1 hchain
@@ -298,7 +298,7 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
       simpa [FloatV.toReal] using hcast
     refine ⟨hfin0, ?_⟩
     have hmain := merge_lse_final (x := cl0.toReal) (y := l.toReal + M.toReal)
-      (c := refLse p s) (u := (2 : ℝ) ^ (-24 : ℤ)) (eta := (2 : ℝ) ^ (-150 : ℤ))
+      (c := refLseM p s) (u := (2 : ℝ) ^ (-24 : ℤ)) (eta := (2 : ℝ) ^ (-150 : ℤ))
       (d := (2 : ℝ) ^ (-21 : ℤ) + (2 : ℝ) ^ (-17 : ℤ)) (T := (2 : ℝ) ^ (-16 : ℤ))
       (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
       h1 hchain

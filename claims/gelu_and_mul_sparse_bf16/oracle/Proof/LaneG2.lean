@@ -132,7 +132,7 @@ theorem act_core {S X sg tw th ot h act : ℝ} (hS0 : 0 ≤ S) (hS1 : S ≤ 2 ^ 
   generalize (2 : ℝ) ^ (-145 : ℤ) = Q at *
   nlinarith
 
-/-- **One lane's GELU** (lines 86–90): finite, within `2^-15·geluRef s + 2^-145` of `geluRef s`,
+/-- **One lane's GELU** (lines 86–90): finite, within `2^-15·geluF s + 2^-145` of `geluF s`,
 and a zero when `s` is. -/
 theorem lane_gelu {P : Platform} (hP : Device P) {fusion : Bool}
     {s p1 p2 z inn x2 nx ex den sg tw th h ot act : F32}
@@ -153,7 +153,7 @@ theorem lane_gelu {P : Platform} (hP : Device P) {fusion : Bool}
     (h13 : FloatV.NaNEq (FloatV.add (c32 0x3FF0000000000000) th) ot)
     (h14 : FloatV.NaNEq (FloatV.mul h ot) act) :
     act.isFinite = true ∧
-      |act.toReal - geluRef s.toReal| ≤ 2 ^ (-15 : ℤ) * geluRef s.toReal + 2 ^ (-145 : ℤ) ∧
+      |act.toReal - geluF s.toReal| ≤ 2 ^ (-15 : ℤ) * geluF s.toReal + 2 ^ (-145 : ℤ) ∧
       (s.toRat = 0 → act.toRat = 0) := by
   have hu : u32 = 1 / 16777216 := by unfold u32; norm_num
   have he : eta32 ≤ 1 / 10 ^ 45 := by unfold eta32; norm_num
@@ -310,7 +310,7 @@ theorem lane_gelu {P : Platform} (hP : Device P) {fusion : Bool}
   obtain ⟨actf, acte⟩ := mul_lane hf otf r14 h14
   obtain ⟨hcore, -⟩ := act_core hs0 hs1 hX0 hsg twe the ote he12 acte
   refine ⟨actf, ?_, fun h0 => ?_⟩
-  · rw [geluRef_eq]; exact hcore
+  · rw [geluF_eq]; exact hcore
   · obtain ⟨hf', hh0⟩ := mul_zero_right hhf hs h0 h12
     exact (mul_zero_left hf' hh0 otf h14).2
 

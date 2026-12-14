@@ -14,6 +14,17 @@ namespace Claims.GeluAndMulSparse
 
 open TVA
 
+/-- Element `j` of row `t`'s `gate` in `x`. -/
+def gidx (d : Inst) (t j : Nat) : Nat := t * (2 * d.d) + j
+/-- Element `j` of row `t`'s `up` in `x`. -/
+def uidx (d : Inst) (t j : Nat) : Nat := t * (2 * d.d) + d.d + j
+/-- Element `j` of row `t` of `output`. -/
+def oidx (d : Inst) (t j : Nat) : Nat := t * d.d + j
+
+/-- The `up` element is element `d + j` of row `t` of the tensor `x`. -/
+theorem uidx_eq (d : Inst) (t j : Nat) : uidx d t j = xIdx d t (d.d + j) := by
+  unfold uidx xIdx; omega
+
 /-! ## The grid -/
 
 /-- The launch has one program per row. -/
@@ -26,21 +37,12 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid
 
 /-- `BLOCK_SIZE < 2^16`. -/
 theorem b_lt16 {d : Inst} (hd : d.ok) : d.B < 2 ^ 16 := by
-  have h1 := hd.b_lt; have h2 := hd.d_le; omega
+  have h1 := hd.b_lt; have h2 := hd.d_range.2; omega
 
 /-- The launch is valid: fewer than `2^31` programs and the block `[BLOCK_SIZE]` a power of two
 within `2^20` elements. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 hd.t_lt (fun s hs => ?_)
-  simp only [List.mem_singleton] at hs
-  subst hs
-  obtain ⟨e, he⟩ := hd.b_pow2
-  refine ⟨fun k hk => ⟨e, ?_⟩, ?_⟩
-  · simp only [List.mem_singleton] at hk
-    rw [hk, he]
-  · have := b_lt16 hd
-    simp only [List.prod_cons, List.prod_nil, Nat.mul_one]
-    omega
+  exact Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-! ## Lanes and index maps -/
 
@@ -77,7 +79,7 @@ theorem row_toInt {d : Inst} (hd : d.ok) {P : Platform} (i : Fin (launch d).size
     (hr : ∀ j, ConvRel P .i32 .i64 ((Tensor.scalar (tl.program_id ((launch d).ctx i) 0)).get j)
       (r.get j)) :
     r.item.toInt = (i.val : Int) := by
-  have hi : i.val < 2 ^ 31 := lt_of_lt_of_le (lt_of_lt_of_eq i.isLt (launch_size d)) hd.t_lt.le
+  have hi : i.val < 2 ^ 31 := lt_of_lt_of_le (lt_of_lt_of_eq i.isLt (launch_size d)) hd.grid_x.le
   have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
     simp only [tl.program_id, launch_pid]
     exact IntV.I32.toInt_ofNat hi
@@ -95,7 +97,7 @@ theorem arange_get {d : Inst} (hd : d.ok) (i : Idx [d.B]) :
 theorem mask_get {d : Inst} (hd : d.ok) (i : Idx [d.B]) :
     ((tl.arange 0 d.B).ltS (IntV.ofNat d.d : I32)).get i = en d i := by
   rw [Tensor.get_ltS, IntV.lt_eq, arange_get hd i,
-    IntV.I32.toInt_ofNat (lt_of_le_of_lt hd.d_le (by norm_num))]
+    IntV.I32.toInt_ofNat (lt_of_le_of_lt hd.d_range.2 (by norm_num))]
   simp only [en, Nat.cast_lt]
 
 /-- `row * 2 * d` and `row * d` in `int64` have their exact values. -/
@@ -103,8 +105,8 @@ theorem rowStart_toInt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) {row : I6
     (hrow : row.toInt = t) :
     (row * IntV.ofNat 2 * IntV.ofNat d.d).toInt = ((t * (2 * d.d) : Nat) : Int) ∧
       (row * (IntV.ofNat d.d : I64)).toInt = ((t * d.d : Nat) : Int) := by
-  have ht31 := hd.t_lt
-  have hdl := hd.d_le
+  have ht31 := hd.grid_x
+  have hdl := hd.d_range.2
   have h1 : t * (2 * d.d) < 2 ^ 63 := by
     have : t * (2 * d.d) ≤ 2 ^ 31 * 65536 := Nat.mul_le_mul (by omega) (by omega)
     omega
@@ -144,7 +146,7 @@ theorem addrs_up {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) {row : I64}
   refine Buf.addrs_of_get d.x (fun p => mask_get hd p) (fun p _ => ?_)
   rw [Tensor.get_ptrAdd, Ptr.add_int, Ptr.add_int, Buf.ptr_offset, Buf.ptr_offset,
     Buf.ptr_offset, (rowStart_toInt hd ht hrow).1, arange_get hd p,
-    IntV.I32.toInt_ofNat (lt_of_le_of_lt hd.d_le (by norm_num))]
+    IntV.I32.toInt_ofNat (lt_of_le_of_lt hd.d_range.2 (by norm_num))]
   simp only [gU, uidx]
   congr 1; push_cast; ring
 
@@ -175,22 +177,24 @@ theorem rowO_end {d : Inst} {t : Nat} (ht : t < d.T) : t * d.d + d.d ≤ d.T * d
 theorem gG_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) :
     ∀ i, en d i = true → gG d t i < d.x.len := by
   intro i hi
-  have := lt_of_en hi; have := rowX_end (d := d) ht; have := hd.x_len
-  simp only [gG, gidx]; omega
+  have := lt_of_en hi
+  exact hd.x_fits t _ ht (by omega)
 
 /-- The `up` element of an enabled lane is an element of `x`. -/
 theorem gU_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) :
     ∀ i, en d i = true → gU d t i < d.x.len := by
   intro i hi
-  have := lt_of_en hi; have := rowX_end (d := d) ht; have := hd.x_len
-  simp only [gU, uidx]; omega
+  have := lt_of_en hi
+  have h := hd.x_fits t (d.d + i.1.val) ht (by omega)
+  simp only [gU, uidx_eq]
+  exact h
 
 /-- The `output` element of an enabled lane is an element of `output`. -/
 theorem gO_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) :
     ∀ i, en d i = true → gO d t i < d.out.len := by
   intro i hi
-  have := lt_of_en hi; have := rowO_end (d := d) ht; have := hd.out_len
-  simp only [gO, oidx]; omega
+  have := lt_of_en hi
+  exact hd.out_fits t _ ht this
 
 /-- Distinct enabled lanes write distinct elements. -/
 theorem gO_inj {d : Inst} (t : Nat) :
@@ -240,16 +244,14 @@ theorem imgO_eq (d : Inst) (t : Nat) (hd : d.ok) : Buf.img (gO d t) (en d) = row
     · simp only [gO, oidx, lane]; omega
 
 /-- Row `t` of `x` lies in the elements the launch reads. -/
-theorem rowX_sub {d : Inst} {t : Nat} (ht : t < d.T) : rowX d t ⊆ inSet d := by
-  rintro k ⟨_, h2⟩
-  have := rowX_end (d := d) ht
-  simp only [inSet, Set.mem_ofPred_eq]; omega
+theorem rowX_sub {d : Inst} {t : Nat} (ht : t < d.T) : rowX d t ⊆ xElems d := by
+  rintro k ⟨h1, h2⟩
+  exact ⟨t, k - t * (2 * d.d), ht, by omega, by simp only [xIdx]; omega⟩
 
 /-- Row `t` of `output` lies in the elements the launch writes. -/
-theorem rowO_sub {d : Inst} {t : Nat} (ht : t < d.T) : rowO d t ⊆ outSet d := by
-  rintro k ⟨_, h2⟩
-  have := rowO_end (d := d) ht
-  simp only [outSet, Set.mem_ofPred_eq]; omega
+theorem rowO_sub {d : Inst} {t : Nat} (ht : t < d.T) : rowO d t ⊆ outElems d := by
+  rintro k ⟨h1, h2⟩
+  exact ⟨t, k - t * d.d, ht, by omega, by simp only [outIdx]; omega⟩
 
 /-- Distinct rows of `output` are disjoint. -/
 theorem rowO_disjoint {d : Inst} {s t : Nat} (h : s ≠ t) : Disjoint (rowO d s) (rowO d t) := by
@@ -272,15 +274,15 @@ theorem hdisj {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) (hij : i ≠ j)
     Disjoint (W d i) (R d j ∪ W d j) := by
   have hij' : i.val ≠ j.val := fun h => hij (Fin.ext h)
   refine Disjoint.union_right ?_ (Buf.elems_disjoint _ (rowO_disjoint hij'))
-  exact hd.out_x.mono (Buf.elems_mono _ (rowO_sub (fin_lt i))) (Buf.elems_mono _ (rowX_sub (fin_lt j)))
+  exact hd.out_x_disj.mono (Buf.elems_mono _ (rowO_sub (fin_lt i))) (Buf.elems_mono _ (rowX_sub (fin_lt j)))
 
 /-- A program does not read what it writes. -/
 theorem hRW {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : Disjoint (R d i) (W d i) :=
-  hd.out_x.symm.mono (Buf.elems_mono _ (rowX_sub (fin_lt i)))
+  hd.out_x_disj.symm.mono (Buf.elems_mono _ (rowX_sub (fin_lt i)))
     (Buf.elems_mono _ (rowO_sub (fin_lt i)))
 
 /-- A byte outside the written elements of `output` is in no program's write footprint. -/
-theorem not_mem_W {d : Inst} {z : Int} (hz : z ∉ d.out.elems (outSet d)) (i : Fin (launch d).size) :
+theorem not_mem_W {d : Inst} {z : Int} (hz : z ∉ d.out.elems (outElems d)) (i : Fin (launch d).size) :
     z ∉ W d i := fun h => hz (Buf.elems_mono _ (rowO_sub (fin_lt i)) h)
 
 /-- The bytes of `output[t, j]` lie in program `t`'s write footprint. -/

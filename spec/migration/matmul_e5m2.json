@@ -1,0 +1,42 @@
+{
+ "claim": "matmul_e5m2",
+ "differences": [
+  {
+   "what": "the tolerance, error recurrence and sums are over the reals (generated `err`, `step`, `part`, `chunkMax` as a sup over Fin 32, `chunkAbs`) instead of \u211a; same values, the device constants are the same \u211a numbers cast to \u211d (`device.rhoChunk8`, ..., `device.u(f16)`, `device.eta(f16)`, `maxval(f16)`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the recurrence is written as `step` (one chunk) and `err` (`err(t+1) = step(t, err(t))`, the index `t` passed as `nat(t - 1)`), the old one as `errAt` by pattern matching",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`OutSpec`'s `\u2203 c, fin.read = some c \u2227 \u2200 va vb, reads = va/vb \u2227 finite \u2192 ...` becomes the generated Post: `\u2203 a b c` with the reads of `a`, `b` (every element of the view) and of `c` asserted, and `Ensures.out` stated about those value functions; the conclusion also carries the generated finiteness guards (`S_ok`, `tol_ok`), which follow from the premise `forall k < K: finite(a[i,k]) and finite(b[k,j])`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`NaNEq (cvt v) c` is generated as `NaNEq c (cvt v)` (symmetric)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`a_fit`, `b_fit`, `cm_fit`, `cn_fit` use integer subtraction (`(M - 1) * stride`, an `int`) where the old claim used `Nat` subtraction (truncating at 0); they differ only at `M = 0` (or `N = 0`, excluded by `N_dim`): the old `(M-1)` is `0`, the generated one is `-stride_am`, so `a_fit` at `M = 0` no longer requires `64 * stride_ak < 2^31`",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "the storage conditions are the generated per-tensor ones: `a_fits`/`b_fits`/`c_fits` (every element of the view is inside the storage; same as the old `a_len`, `b_len`, `c_len`), `c_inj` (same), `c_a_disj`, `c_b_disj` (element sets of `c` and of `a`/`b`: same as the old `c_a`, `c_b`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`strides_pos` (`0 <` each stride) and `*_int32` (`<2^31`, generated from `param ... : int32`) replace the old `am`..`cn` pairs; `M_int32`, `N_int32`, `K_int32` are new generated conditions, implied by `M_le`, `N_le`, `K_le`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "generated conditions `translated` (the translation's range assumptions: `True` at this signature, all constants), `blocks` (the block shapes are powers of two within 2^20: true of the constant shapes) and `grid_x` (the old `grid_lt`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`Pre` is only the validity of the three storages (as before); no change",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "The kernel's model is the translator's output at one signature with the block sizes and `GROUP_SIZE_M` as constants (the old model took them as `Nat` arguments, passed 128, 256, 64, 8): same program, `IntV.ofInt` literals in place of `IntV.ofNat`. The proof's rational bookkeeping (`oracle/Proof/Rat.lean`: `errAt`, `prodV`, `liftV`, `partSum`, `tolQ`, `dotSum` and their lemmas, moved out of the old claim) is the proof's own working arithmetic in \u211a (the type of the device fact); `Proof/Bridge.lean` identifies the claim's real-valued `S`, `tol` with it; the claim's own statement exists only in the generated Claim.lean. Instances `setup_test_512` and `setup_bench_256..2048` (step 128) are the old setups, with `b` strides (1, K) as in SETUP.md. GPU: the spec test is very slow on the 512..2048 instances (the evaluator is quadratic in K per element); see the report."
+}

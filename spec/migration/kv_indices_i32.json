@@ -1,0 +1,30 @@
+{
+ "claim": "kv_indices_i32",
+ "differences": [
+  {
+   "what": "Params table_len, kv_total, maxLen (not arguments) bound the flat table view, the output view and the request lengths; old used the storages' lengths and constants. Each can be chosen to reproduce an old launch (table_len/kv_total = storage lengths or the referenced extent; maxLen = 2^22), so the covered launches are the same",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Request windows must lie in the table's view (index < table_len) instead of the table storage",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Disjointness of kv_indices with each input is per element of the views (kv_indices view = kv_total elements) instead of whole-buffer",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Output role inout with a `writes` clause over p < maxLen if p < seq_lens[b] (old kvOut with no p bound)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Ensures states the copy over j < toNat(slen) with value functions (old: reads of init and fin)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "A request's length and start <= 2^22: slen <= maxLen with maxLen <= 2^22, sidx <= 2^22 (old CtxOk)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "bs <= 8192, mcl <= 2^22, ds_none (dS = i32 without kv_start_idx), start_nz (base(kv_start_idx) != 0 with it) are requires as old. 12 signatures (dtype params dP,dL,dS and hasStart) as old. Translator style same_dtype=convert from the old corpus. Gen hints for the GPU test: lengths bounded by min(mcl/2, kv_total/bs, maxLen)."
+}

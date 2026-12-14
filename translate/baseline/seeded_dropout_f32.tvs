@@ -1,0 +1,27 @@
+spec seeded_dropout_f32
+  "Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged."
+title "Seeded dropout, Triton tutorial 04 (`_seeded_dropout`, float32)"
+namespace Claims.SeededDropout
+source "source/04-low-memory-dropout.py" lines "110-131" kernel "_seeded_dropout"
+
+param n : int32            "`n_elements` (the host passes `x.numel()`)"
+param BLOCK_SIZE : const   "`BLOCK_SIZE` (the host passes `1024`)"
+param p : double           "`p`, the Python `float` (the file passes `0.5`)"
+param seed : pyint         "`seed`, the Python `int` (the file passes `123` and `512`)"
+
+tensor x : f32[n] in       "`x_ptr`: a contiguous `float32` tensor"
+tensor output : f32[n] out "`output_ptr`: a contiguous `float32` tensor"
+
+launch _seeded_dropout(x, output, n, p, seed, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
+
+ensure dropped : 0 <= f32(p) and f32(p) <= 1 -> forall j < n: not (f32(p) < rand(seed, j)) -> output[j] == lit(f32, 0)
+  "for `p` (as the kernel's `float32`) in `[0, 1]`: an element whose random number is not above `p` is `+0`"
+ensure kept : 0 <= f32(p) and f32(p) <= 1 -> exists P in f32: f32(p) == P and
+    (forall j < n: f32(p) < rand(seed, j) -> finite(x[j]) -> |x[j] / fsub(lit(f32, 1), P)| <= 2^126 ->
+      finite(output[j]) and |output[j] - x[j] / fsub(lit(f32, 1), P)| <= 2^-22 * |x[j] / fsub(lit(f32, 1), P)| + 2^-148)
+  "for `p` (as the kernel's `float32`) in `[0, 1]`: a kept element is within the `float32` division tolerance of `x[j] / dRef`, `dRef` the IEEE `1 - p`"
+
+instance setup_seed123 { n = 10, BLOCK_SIZE = 1024, p = 0.5, seed = 123 } "the file's launches of lines 145-146"
+instance setup_seed512 { n = 10, BLOCK_SIZE = 1024, p = 0.5, seed = 512 } "the file's launch of line 147"

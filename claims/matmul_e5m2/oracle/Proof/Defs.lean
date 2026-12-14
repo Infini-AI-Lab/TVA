@@ -26,15 +26,40 @@ def cBlk (d : Inst) (p : Nat) : Set Nat :=
 
 /-- Everything program `p` reads: the whole `a` and `b` matrices. -/
 def R (d : Inst) (_init : Mem) (_p : Nat) : Set Int :=
-  d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)
+  d.a.elems (aElems d) ∪ d.b.elems (bElems d)
 
 /-- Everything program `p` writes: its block of `c`. -/
 def W (d : Inst) (_init : Mem) (p : Nat) : Set Int := d.c.elems (cBlk d p)
 
-/-- Program `p`'s post-state: every in-matrix element of its block holds a
-correct result. -/
+/-- Element `(i, k)` of `a`, as the initial memory holds it (`default` where it holds nothing:
+`Pre` makes every element of the matrix present). -/
+def pa (d : Inst) (init : Mem) (i k : Nat) : F8E5 :=
+  (init.read .f8e5 (d.a.ptr (aIdx d i k)).addr).getD default
+
+/-- Element `(k, j)` of `b`, as the initial memory holds it. -/
+def pb (d : Inst) (init : Mem) (k j : Nat) : F8E5 :=
+  (init.read .f8e5 (d.b.ptr (bIdx d k j)).addr).getD default
+
+/-- What one lane of the launch leaves in element `(i, j)` of `c`, in the claim's own terms: the
+value `c` is the `float16` rounding of an accumulation within `tol` of the exact product of the row
+and column the initial memory holds, and finite and close when there is room. It is the
+`out` clause of `Ensures` at one element, for the values `a` and `b` (`pa`, `pb`). -/
+def LaneOut (d : Inst) (a : Nat → Nat → F8E5) (b : Nat → Nat → F8E5) (i j : Nat) (c : F16) : Prop :=
+  (∀ k, k < d.K → ((a i k).isFinite = true) ∧ ((b k j).isFinite = true)) →
+    (∃ v : F32, (((v.isFinite = true) ∧ (v.isFinite = true ∧ S_ok d a b i j ∧ tol_ok d a b i j ∧
+      |v.toReal - (S d a b i j)| ≤ tol d a b i j)) ∧ (FloatV.NaNEq c (v.cvt : F16))) ∧
+      ((S_ok d a b i j ∧ tol_ok d a b i j ∧ (|S d a b i j|) + (tol d a b i j) ≤
+          ((Format.binary16.maxVal : ℚ) : ℝ)) →
+        (((c).isFinite = true) ∧ ((c).isFinite = true ∧ S_ok d a b i j ∧ tol_ok d a b i j ∧
+          |((c).toReal) - (S d a b i j)| ≤ ((tol d a b i j) +
+            (((|S d a b i j|) + (tol d a b i j)) * ((Format.binary16.u : ℚ) : ℝ))) +
+            ((Format.binary16.eta : ℚ) : ℝ)))))
+
+/-- Program `p`'s post-state: every in-matrix element of its block holds a stored `float16` value
+that meets `LaneOut`. -/
 def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
   ∀ x y, x < 128 → y < 256 → ocm d p x < d.M → ocn d p y < d.N →
-    OutSpec d init m (ocm d p x) (ocn d p y)
+    ∃ c : F16, m.read .f16 (d.c.ptr (cIdx d (ocm d p x) (ocn d p y))).addr = some c ∧
+      LaneOut d (pa d init) (pb d init) (ocm d p x) (ocn d p y) c
 
 end Claims.MatmulE5m2

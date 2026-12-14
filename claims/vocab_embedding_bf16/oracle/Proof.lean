@@ -35,7 +35,7 @@ def bodyScript (d : Inst) (p q : Nat) : Prog Unit := do
   let cols := Block.offs q d.BLOCK_H
   let col_mask := Block.mask q d.BLOCK_H d.hidden_dim
   let t0 ← tl.load1 (d.input_.ptr 0 + row)
-  let token := (← tl.convert d.dI .i64 (Tensor.scalar t0)).item
+  let token := (← tl.convert d.idx_t .i64 (Tensor.scalar t0)).item
   let os := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.org_vocab_start_index : I32))).item
   let oe := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.org_vocab_end_index : I32))).item
   let org_mask : Bool := (IntV.le os token) && (IntV.lt token oe)
@@ -43,7 +43,7 @@ def bodyScript (d : Inst) (p q : Nat) : Prog Unit := do
   let ae := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.added_vocab_end_index : I32))).item
   let add_mask : Bool := (IntV.le as_ token) && (IntV.lt token ae)
   let valid : Bool := org_mask || add_mask
-  let ao := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt (addedOffset d) : I32))).item
+  let ao := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt (added_offset d) : I32))).item
   let lid : I64 := if org_mask then token - (IntV.ofInt d.org_vocab_start_index : I64) else token - ao
   let lid : I64 := if valid then lid else (IntV.ofInt 0 : I64)
   let other ← tl.convert .f32 .bf16 (tl.full [d.BLOCK_H] (FloatV.litF32 (FloatV.ofPat 0)))
@@ -56,7 +56,7 @@ set_option maxHeartbeats 1000000 in
 /-- The model's body is the script above (by definition). -/
 theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
     (model d).body c = bodyScript d (c.pid 0) (c.pid 1) := by
-  have h := hd.dI_ok
+  have h := hd.idx_t_dtype
   cases d
   simp only at h
   rcases h with rfl | rfl <;> rfl
@@ -101,16 +101,16 @@ of `input_`. -/
 theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     {p q : Nat} (hp : p < d.n_tokens) (hq : q < nColBlocks d) :
     Safe E (R d init p) (W d p q) (fun _ m => Q d init p q m) init (bodyScript d p q) := by
-  obtain ⟨hin, hw, hout, htoks⟩ := hpre
+  obtain ⟨hin, hw, hout, input_, hinr, ha⟩ := hpre
   have hB : 0 < d.BLOCK_H := block_pos hd
   have hn : d.hidden_dim < 2 ^ 31 := by
     have := hd.hidden_lt
     omega
-  have hp31 : p < 2 ^ 31 := lt_of_lt_of_le hp (le_of_lt hd.tokens_lt)
+  have hp31 : p < 2 ^ 31 := lt_trans hp hd.grid_x
   have hfit : Fits q d.BLOCK_H := fits_of_grid hd.hidden_lt hq
-  have hlen : p < d.input_.len := lt_of_lt_of_le hp hd.input_len
-  have hdI : d.dI = .i32 ∨ d.dI = .i64 := by
-    rcases hd.dI_ok with h | h
+  have hlen : p < d.input_.len := hd.input__fits p hp
+  have hdI : d.idx_t = .i32 ∨ d.idx_t = .i64 := by
+    rcases hd.idx_t_dtype with h | h
     · exact Or.inr h
     · exact Or.inl h
   dsimp only [bodyScript]
@@ -124,45 +124,49 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       (IntV.I32.toInt_ofNat hp31)
   -- line 78: `t0 = tl.load(input_ptr + row)`
   rw [input_ptr_lane hrow]
-  refine safe_load1_buf (d := d.dI) d.input_ hlen hin ?_ ?_
+  refine safe_load1_buf (d := d.idx_t) d.input_ hlen hin ?_ ?_
   · exact (Buf.span_sub_elems d.input_ (Set.mem_singleton p)).trans Set.subset_union_left
   intro t0 ht0
-  have htok0 : tokAt d init p = some (ivOf t0) := by
+  have htok0 : tokAt d init p = some (idx_tInt t0) := by
     simp only [tokAt, ht0, Option.map_some]
-  have hTok : TokOk d (ivOf t0) := htoks p hp (ivOf t0) htok0
+  have hTok : TokRows d (idx_tInt t0) := by
+    have e : input_ p = t0 := Option.some.inj ((hinr p hp).symm.trans ht0)
+    have := (ha.ids p hp)
+    rw [e] at this
+    exact this
   -- line 78: `.to(tl.int64)`
   refine safe_convert ?_ ?_
   · intro i
     exact convRel_i64_exists (P := E.P) hdI ((Tensor.scalar t0).get i)
   intro token htok
-  have htokInt : token.item.toInt = ivOf t0 :=
+  have htokInt : token.item.toInt = idx_tInt t0 :=
     convRel_i64_toInt (P := E.P) hdI (htok ())
   -- lines 79-89: the five `int32` constants, converted to `int64`
   refine safe_convert ?_ ?_
   · intro i
     exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.org_vocab_start_index : I32)).get i)
   intro os hos
-  have eos : os.item = (IntV.ofInt d.org_vocab_start_index : I64) := conv_const hd.int32_consts.1.1 hd.int32_consts.1.2 (hos ())
+  have eos : os.item = (IntV.ofInt d.org_vocab_start_index : I64) := conv_const (translated_ranges hd).1.1 (translated_ranges hd).1.2 (hos ())
   refine safe_convert ?_ ?_
   · intro i
     exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.org_vocab_end_index : I32)).get i)
   intro oe hoe
-  have eoe : oe.item = (IntV.ofInt d.org_vocab_end_index : I64) := conv_const hd.int32_consts.2.1.1 hd.int32_consts.2.1.2 (hoe ())
+  have eoe : oe.item = (IntV.ofInt d.org_vocab_end_index : I64) := conv_const (translated_ranges hd).2.1.1 (translated_ranges hd).2.1.2 (hoe ())
   refine safe_convert ?_ ?_
   · intro i
     exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.added_vocab_start_index : I32)).get i)
   intro as_ has_
-  have eas : as_.item = (IntV.ofInt d.added_vocab_start_index : I64) := conv_const hd.int32_consts.2.2.2.1.1 hd.int32_consts.2.2.2.1.2 (has_ ())
+  have eas : as_.item = (IntV.ofInt d.added_vocab_start_index : I64) := conv_const (translated_ranges hd).2.2.1.1 (translated_ranges hd).2.2.1.2 (has_ ())
   refine safe_convert ?_ ?_
   · intro i
     exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.added_vocab_end_index : I32)).get i)
   intro ae hae
-  have eae : ae.item = (IntV.ofInt d.added_vocab_end_index : I64) := conv_const hd.int32_consts.2.2.2.2.1.1 hd.int32_consts.2.2.2.2.1.2 (hae ())
+  have eae : ae.item = (IntV.ofInt d.added_vocab_end_index : I64) := conv_const (translated_ranges hd).2.2.2.1.1 (translated_ranges hd).2.2.2.1.2 (hae ())
   refine safe_convert ?_ ?_
   · intro i
-    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt (addedOffset d) : I32)).get i)
+    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt (added_offset d) : I32)).get i)
   intro ao hao
-  have eao : ao.item = (IntV.ofInt (addedOffset d) : I64) := conv_const hd.int32_consts.2.2.2.2.2.1 hd.int32_consts.2.2.2.2.2.2 (hao ())
+  have eao : ao.item = (IntV.ofInt (added_offset d) : I64) := conv_const (translated_ranges hd).2.2.2.2.1 (translated_ranges hd).2.2.2.2.2 (hao ())
   simp only [eos, eoe, eas, eae, eao]
   -- line 94: `other = 0.0`
   refine safe_convert ?_ ?_
@@ -179,7 +183,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       Block.offs q d.BLOCK_H)
     (mask := some (Tensor.and (Block.mask q d.BLOCK_H d.hidden_dim) (bc (validT d token.item).item)))
     (other := some other)
-    (g := fun i => (wOff d (ivOf t0) (q * d.BLOCK_H + i.1)).toNat)
+    (g := fun i => (wOff d (idx_tInt t0) (q * d.BLOCK_H + i.1)).toNat)
     (en := fun i => (Block.mask q d.BLOCK_H d.hidden_dim).get i && (validT d token.item).item)
     ?_ ?_ hw ?_ ?_
   · -- the lanes address the weight elements
@@ -190,7 +194,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have hcol := mask_get_lt hfit hn hsplit.1
     have htile : Tile q d.BLOCK_H d.hidden_dim (q * d.BLOCK_H + i.1) :=
       ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.1.2 _, hcol⟩
-    have hnn : 0 ≤ wOff d (ivOf t0) (q * d.BLOCK_H + i.1) :=
+    have hnn : 0 ≤ wOff d (idx_tInt t0) (q * d.BLOCK_H + i.1) :=
       (weight_lane_lt hd htokInt hTok hsplit.2 i.1 htile).1
     have h1 := weight_ptr_lane hd htokInt hTok hfit i.1
     rw [Int.toNat_of_nonneg hnn]
@@ -204,7 +208,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.1.2 _, hcol⟩
     exact (weight_lane_lt hd htokInt hTok hsplit.2 i.1 htile).2
   · -- the read footprint is the weight
-    refine (Buf.elems_sub_bytes d.weight (fun j hj => ?_)).trans Set.subset_union_right
+    refine (Buf.elems_mono d.weight (fun j hj => ?_)).trans Set.subset_union_right
     simp only [Buf.img, Set.mem_ofPred_eq] at hj
     obtain ⟨i, hi, rfl⟩ := hj
     have hsplit := hi
@@ -212,7 +216,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have hcol := mask_get_lt hfit hn hsplit.1
     have htile : Tile q d.BLOCK_H d.hidden_dim (q * d.BLOCK_H + i.1) :=
       ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.1.2 _, hcol⟩
-    exact (weight_lane_lt hd htokInt hTok hsplit.2 i.1 htile).2
+    exact (weight_lane_mem hd htokInt hTok hsplit.2 i.1 htile).2
   intro vals hload hdis
   -- line 99: `tl.store(out_ptr + row * hidden_dim + cols, vals, mask=col_mask)`
   refine safe_last (safe_store_buf (d := .bf16) (s := [d.BLOCK_H - 0]) (b := d.output)
@@ -251,17 +255,17 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     exact decide_eq_true hcol'
   have htile : Tile q d.BLOCK_H d.hidden_dim (q * d.BLOCK_H + l.val) :=
     ⟨Nat.le_add_right _ _, Nat.add_lt_add_left l.2 _, hcol'⟩
-  refine ⟨ivOf t0, htok0, vals.get (l, ()), hstore (l, ()) hen, ?_⟩
+  refine ⟨idx_tInt t0, htok0, vals.get (l, ()), hstore (l, ()) hen, ?_⟩
   by_cases hv : (validT d token.item).item = true
   · have henl : ((Block.mask q d.BLOCK_H d.hidden_dim).get (l, ()) &&
         (validT d token.item).item) = true := by
       rw [hen, hv, Bool.and_self]
-    have hnn : 0 ≤ wOff d (ivOf t0) (q * d.BLOCK_H + l.val) :=
+    have hnn : 0 ≤ wOff d (idx_tInt t0) (q * d.BLOCK_H + l.val) :=
       (weight_lane_lt hd htokInt hTok hv l htile).1
     have hread := hload (l, ()) henl
     rw [Int.toNat_of_nonneg hnn] at hread
-    have hdisj : (d.org_vocab_start_index ≤ ivOf t0 ∧ ivOf t0 < d.org_vocab_end_index) ∨
-        (d.added_vocab_start_index ≤ ivOf t0 ∧ ivOf t0 < d.added_vocab_end_index) :=
+    have hdisj : (d.org_vocab_start_index ≤ idx_tInt t0 ∧ idx_tInt t0 < d.org_vocab_end_index) ∨
+        (d.added_vocab_start_index ≤ idx_tInt t0 ∧ idx_tInt t0 < d.added_vocab_end_index) :=
       of_decide_eq_true (by rw [← validT_item hd htokInt]; exact hv)
     exact (outVal_at hdisj).2 hread
   · have hvf : (validT d token.item).item = false := by
@@ -274,8 +278,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       rfl
     have hc0 : vals.get (l, ()) = (FloatV.ofPat 0 : BF16) :=
       (hdis (l, ()) hfalse other rfl).trans (hother0 l)
-    have hnot : ¬ ((d.org_vocab_start_index ≤ ivOf t0 ∧ ivOf t0 < d.org_vocab_end_index) ∨
-        (d.added_vocab_start_index ≤ ivOf t0 ∧ ivOf t0 < d.added_vocab_end_index)) := by
+    have hnot : ¬ ((d.org_vocab_start_index ≤ idx_tInt t0 ∧ idx_tInt t0 < d.org_vocab_end_index) ∨
+        (d.added_vocab_start_index ≤ idx_tInt t0 ∧ idx_tInt t0 < d.added_vocab_end_index)) := by
       intro h
       have hd1 : (validT d token.item).item = true := by
         rw [validT_item hd htokInt]
@@ -296,7 +300,7 @@ theorem main : claim.Holds := by
   refine correct_of_safe (fun i => R d init (prow d i)) (fun i => W d (prow d i) (pcol d i))
     (fun i m => Q d init (prow d i) (pcol d i) m) (launch_valid hd) (fun i => ?_)
     (fun i j hij => disjoint_foot hd i j hij) (fun i => disjoint_read_write hd i)
-    (fun fin hloc hfr => post_of_local hd fin init hloc hfr)
+    (fun fin hloc hfr => post_of_local hd fin init hpre hloc hfr)
   refine Eq.mpr (congrArg (Safe _ _ _ _ _) ((body_eq d hd ((launch d).ctx i)).trans
     (congrArg₂ (bodyScript d) (launch_pid0 d i) (launch_pid1 d i)))) ?_
   exact safe_program hd hpre _ (prow_lt i) (pcol_lt i)

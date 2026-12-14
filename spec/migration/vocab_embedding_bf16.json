@@ -1,0 +1,26 @@
+{
+ "claim": "vocab_embedding_bf16",
+ "differences": [
+  {
+   "what": "A param weight_rows (not an argument) bounds the local rows: ids of a range name rows < weight_rows and the weight view [weight_rows, hidden] fits the storage; old: each id's whole window lies in the storage. weight_rows can be chosen as the largest referenced row + 1, so the covered launches are the same",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Disjointness of output with input_ and weight is per element of the views, not whole buffers",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "The padding constexpr is no longer required to fit int32 (only added_offset, which the kernel uses, is, through `translated`)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Token dtype is the dtype param idx_t {i64,i32} (old field dI, generated idx_tInt for ivOf)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post by value functions (Ensures.lookup with lit(bf16,0) = FloatV.ofRat 0) instead of reads+outVal",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "All the old range conditions (hidden_dim multiple of 128 and <= 2^17, n_tokens <= 2^22, BLOCK_H <= 1024, int64 ranges of the vocabulary values, stride < 2^63, int32 hidden bound) are requires. Translator style same_dtype=convert from the old corpus."
+}

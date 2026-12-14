@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
@@ -62,14 +62,12 @@ def rest (d : Inst) (r : Nat) : Prog Unit := do
 /-- Program `r` of the launch: the model's body at `req_idx = r`. -/
 def prog (d : Inst) (r : Nat) : Prog Unit := do
   let is_greedy : Bool ←
-    match d.greedy.map (·.ptr 0) with
-    | none => pure true
-    | some p => tl.load1 (d := .i1) (p + (IntV.ofNat r : I32))
+    if d.use_mask then tl.load1 (d := .i1) (d.greedy.ptr 0 + (IntV.ofNat r : I32)) else pure true
   if !is_greedy then return () else rest d r
 
 /-- The model's body at program `i` of the launch is `prog d i`. -/
 theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = prog d (c.pid 0) := by
-  cases hg : d.greedy <;> (simp only [model, prog, hg, Option.map_none, Option.map_some]; rfl)
+  cases hm : d.use_mask <;> (simp only [model, prog, hm]; rfl)
 
 /-- The grid has `B` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = d.B := by
@@ -84,9 +82,8 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 
 /-- The launch is valid. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 hd.hgrid fun s hs => ?_
-  simp only [List.not_mem_nil] at hs
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-! ## Rows and footprints -/
 
@@ -99,10 +96,10 @@ def Wf (d : Inst) (r : Nat) : Set Int := d.out.elems (rowSet d r)
 /-- The bytes of column `t` of row `r`: what one trip of the loop writes. -/
 def Wt (d : Inst) (r t : Nat) : Set Int := Mem.span .i32 (d.out.ptr (oidx d r t)).addr
 
-/-- Everything a program may read. -/
+/-- Everything a program may read: the elements of the input tensors. -/
 def Rf (d : Inst) : Set Int :=
-  d.cu.bytes ∪ d.draft.bytes ∪ d.target.bytes ∪ d.bonus.bytes ∪
-    (match d.greedy with | some g => g.bytes | none => ∅)
+  d.cu.elems (cuElems d) ∪ d.draft.elems (draftElems d) ∪ d.target.elems (targetElems d) ∪
+    d.bonus.elems (bonusElems d) ∪ (if d.use_mask then d.greedy.elems (greedyElems d) else ∅)
 
 /-- What program `r` leaves in the memory it touched: `expect`'s row. -/
 def Qf (d : Inst) (init : Mem) (r : Nat) (m : Mem) : Prop :=

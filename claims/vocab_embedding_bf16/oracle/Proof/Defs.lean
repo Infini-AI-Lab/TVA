@@ -15,6 +15,88 @@ open TVA
 
 open Block
 
+/-! ## What the proof says about a program
+
+`tokAt`, `outVal` and `Q` are the program's own invariant (the value it leaves); `TokRows` is
+the generated assumption about the id the program reads. -/
+
+/-- The grid's `y`: `cdiv(hidden_dim, BLOCK_H)`. -/
+def nColBlocks (d : Inst) : Nat := (d.hidden_dim + d.BLOCK_H - 1) / d.BLOCK_H
+
+/-- The id at element `r` of `input_` in memory `m`, if present. -/
+def tokAt (d : Inst) (m : Mem) (r : Nat) : Option Int :=
+  (m.read d.idx_t (d.input_.ptr (r : Int)).addr).map idx_tInt
+
+/-- What element `col` of the output's row for the id `v` holds: the weight's element at column
+`col` of the local row (original range first), as memory holds it at the launch; `+0` otherwise. -/
+def outVal (d : Inst) (init : Mem) (v : Int) (col : Nat) (c : BF16) : Prop :=
+  if d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index then
+    init.read .bf16
+        (d.weight.ptr ((v - d.org_vocab_start_index) * (d.weight_stride0 : Int) + (col : Int))).addr =
+      some c
+  else if d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index then
+    init.read .bf16
+        (d.weight.ptr ((v - added_offset d) * (d.weight_stride0 : Int) + (col : Int))).addr =
+      some c
+  else c = (FloatV.ofPat 0 : BF16)
+
+/-- The generated assumption on one id: an id of a range names a local row of the weight. -/
+def TokRows (d : Inst) (v : Int) : Prop :=
+  (in_org d v → v - d.org_vocab_start_index < (d.weight_rows : ℤ)) ∧
+  (in_added d v → 0 ≤ v - added_offset d ∧ v - added_offset d < (d.weight_rows : ℤ))
+
+/-- A local row of the weight (from `0`, below `weight_rows`) keeps its offsets below `2^63`. -/
+theorem lt63_of_row {d : Inst} (hd : d.ok) {s : Int} (hs0 : 0 ≤ s) (hs : s < (d.weight_rows : Int)) :
+    s * (d.weight_stride0 : Int) + (d.hidden_dim : Int) < 2 ^ 63 := by
+  have h := hd.rows_lt
+  have hst : (0 : Int) ≤ (d.weight_stride0 : Int) := by positivity
+  have h1 : s ≤ (d.weight_rows : Int) - 1 := by omega
+  have h2 : s * (d.weight_stride0 : Int) ≤ ((d.weight_rows : Int) - 1) * (d.weight_stride0 : Int) :=
+    Int.mul_le_mul_of_nonneg_right h1 hst
+  have h3 : ((2 ^ 63 : ℕ) : ℤ) = (2 : Int) ^ 63 := by norm_num
+  rw [h3] at h
+  linarith
+
+/-- The vocabulary values are in `[0, 2^63)`. -/
+theorem org_start_r {d : Inst} (hd : d.ok) : 0 ≤ d.org_vocab_start_index ∧ d.org_vocab_start_index < 2 ^ 63 := by
+  have h := hd.vocab_range.1.1.1.1; simpa using h
+theorem org_end_r {d : Inst} (hd : d.ok) : 0 ≤ d.org_vocab_end_index ∧ d.org_vocab_end_index < 2 ^ 63 := by
+  have h := hd.vocab_range.1.1.1.2; simpa using h
+theorem add_start_r {d : Inst} (hd : d.ok) : 0 ≤ d.added_vocab_start_index ∧ d.added_vocab_start_index < 2 ^ 63 := by
+  have h := hd.vocab_range.1.2; simpa using h
+theorem add_end_r {d : Inst} (hd : d.ok) : 0 ≤ d.added_vocab_end_index ∧ d.added_vocab_end_index < 2 ^ 63 := by
+  have h := hd.vocab_range.2; simpa using h
+theorem offset_r {d : Inst} (hd : d.ok) : -(2 ^ 63 : Int) ≤ added_offset d ∧ added_offset d < 2 ^ 63 := by
+  have h := hd.offset_range; simpa using h
+
+/-- `hidden_dim` is positive. -/
+theorem hidden_pos {d : Inst} (hd : d.ok) : 0 < d.hidden_dim := hd.hidden_dim_ok.1.1
+/-- `hidden_dim ≤ 2^17`. -/
+theorem hidden_le {d : Inst} (hd : d.ok) : d.hidden_dim ≤ 2 ^ 17 := hd.hidden_dim_ok.2
+
+/-- The five `int32` constants (from the translation's range assumptions). -/
+theorem translated_ranges {d : Inst} (hd : d.ok) :
+    (-(2 ^ 31 : Int) ≤ d.org_vocab_start_index ∧ d.org_vocab_start_index < 2 ^ 31) ∧
+    (-(2 ^ 31 : Int) ≤ d.org_vocab_end_index ∧ d.org_vocab_end_index < 2 ^ 31) ∧
+    (-(2 ^ 31 : Int) ≤ d.added_vocab_start_index ∧ d.added_vocab_start_index < 2 ^ 31) ∧
+    (-(2 ^ 31 : Int) ≤ d.added_vocab_end_index ∧ d.added_vocab_end_index < 2 ^ 31) ∧
+    (-(2 ^ 31 : Int) ≤ added_offset d ∧ added_offset d < 2 ^ 31) := by
+  have h := hd.translated
+  have hdt := hd.idx_t_dtype
+  clear hd
+  obtain ⟨dt, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩ := d
+  simp only at h hdt
+  rcases hdt with rfl | rfl <;>
+  · simp only [Translated.Claims.VocabEmbedding.vocab_parallel_embedding_kernel_ok,
+      Translated.Claims.VocabEmbedding.gen_vocab_parallel_embedding_kernel_i64_ok,
+      Translated.Claims.VocabEmbedding.gen_vocab_parallel_embedding_kernel_i32_ok] at h
+    exact ⟨h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
+
+/-- The block shape is a power of two. -/
+theorem block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BLOCK_H = 2 ^ e := by
+  have := hd.blocks [d.BLOCK_H] (by simp [blockShapes])
+  exact this.1 d.BLOCK_H (by simp)
+
 /-! ## The grid -/
 
 /-- The row of program number `i`. -/
@@ -25,7 +107,7 @@ def pcol (d : Inst) (i : Nat) : Nat := i / d.n_tokens % nColBlocks d
 
 /-- The grid has `n_tokens * cdiv(hidden_dim, BLOCK_H)` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = d.n_tokens * nColBlocks d := by
-  simp [Launch.size, launch]
+  simp [Launch.size, launch, nColBlocks]
 
 /-- `program_id(0)` of program number `i` is its row. -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
@@ -35,32 +117,19 @@ theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
 /-- `program_id(1)` of program number `i` is its column block. -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
     ((launch d).ctx i).pid 1 = pcol d i := by
-  simp only [Launch.ctx, launch, pcol, Matrix.cons_val_one, Matrix.cons_val_zero]
+  simp only [Launch.ctx, launch, pcol, nColBlocks, Matrix.cons_val_one, Matrix.cons_val_zero]
 
 /-- `BLOCK_H` is positive. -/
 theorem block_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK_H := by
-  obtain ⟨e, he, hB⟩ := hd.block
+  obtain ⟨e, hB⟩ := block_pow2 hd
   rw [hB]; exact Nat.two_pow_pos e
 
 /-- The launch is valid: the grid is within CUDA's limits and the block shape is a power of two. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine ⟨hd.tokens_lt, hd.cols_lt, ?_, ?_, rfl, rfl, rfl, ?_⟩
+  refine ⟨hd.grid_x, hd.grid_y, ?_, ?_, rfl, rfl, rfl, hd.blocks⟩
   · show (1 : Nat) < 2 ^ 16
     norm_num
-  · rw [launch_size]; simpa using hd.grid_lt
-  · intro s hs
-    simp only [launch, List.mem_singleton] at hs
-    subst hs
-    refine ⟨fun k hk => ?_, ?_⟩
-    · simp only [List.mem_singleton] at hk
-      subst hk
-      obtain ⟨e, -, hB⟩ := hd.block
-      exact ⟨e, hB⟩
-    · obtain ⟨e, he, hB⟩ := hd.block
-      rw [hB]
-      calc 2 ^ e * 1 ≤ 2 ^ 10 * 1 := by
-            exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num) he)
-        _ ≤ 2 ^ 20 := by norm_num
+  · rw [launch_size]; simpa [nColBlocks] using hd.grid_size
 
 /-- Program number `i` is its row and its column block. -/
 theorem prow_pcol {d : Inst} (i : Fin (launch d).size) :
@@ -112,7 +181,7 @@ def outTile (d : Inst) (p q : Nat) : Set Nat :=
 
 /-- The read footprint of program `(p, q)`: its token and the weight. -/
 def R (d : Inst) (_init : Mem) (p : Nat) : Set Int :=
-  d.input_.elems {p} ∪ d.weight.bytes
+  d.input_.elems {p} ∪ d.weight.elems (weightElems d)
 
 /-- The write footprint of program `(p, q)`: its tile of the output. -/
 def W (d : Inst) (p q : Nat) : Set Int := d.output.elems (outTile d p q)
@@ -129,20 +198,15 @@ def Q (d : Inst) (init : Mem) (p q : Nat) (m : Mem) : Prop :=
 
 /-- The elements of the tile of row `p` are output elements. -/
 theorem outTile_subset_outElems {d : Inst} {p q : Nat} (hp : p < d.n_tokens) :
-    outTile d p q ⊆ outElems d := by
+    outTile d p q ⊆ outputElems d := by
   rintro j ⟨col, ht, rfl⟩
-  show p * d.hidden_dim + col < d.n_tokens * d.hidden_dim
-  have h1 : p * d.hidden_dim + col < p * d.hidden_dim + d.hidden_dim :=
-    Nat.add_lt_add_left ht.2.2 _
-  have h2 : p * d.hidden_dim + d.hidden_dim = (p + 1) * d.hidden_dim := by ring
-  have h3 : (p + 1) * d.hidden_dim ≤ d.n_tokens * d.hidden_dim :=
-    Nat.mul_le_mul_right _ (Nat.succ_le_of_lt hp)
-  omega
+  exact ⟨p, col, hp, ht.2.2, rfl⟩
 
 /-- The elements of the tile of row `p` are elements of the output buffer. -/
 theorem outTile_lt {d : Inst} (hd : d.ok) {p q : Nat} (hp : p < d.n_tokens) {j : Nat}
-    (hj : j ∈ outTile d p q) : j < d.output.len :=
-  lt_of_lt_of_le (outTile_subset_outElems hp hj) hd.out_len
+    (hj : j ∈ outTile d p q) : j < d.output.len := by
+  obtain ⟨i0, i1, h0, h1, rfl⟩ := outTile_subset_outElems hp hj
+  exact hd.output_fits i0 i1 h0 h1
 
 /-- Every element of a tile is a lane of its block. -/
 theorem tile_lane {p B n j : Nat} (h : Tile p B n j) : ∃ l : Fin (B - 0), j = p * B + l := by
@@ -166,12 +230,12 @@ theorem img_outTile (d : Inst) (p q : Nat) :
     exact ⟨(l, ()), by simpa [← hl] using h3, by simp [← hl]⟩
 
 /-- The token element of row `p` is an element of `input_`. -/
-theorem input_elems_sub_bytes {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.n_tokens) :
-    d.input_.elems {p} ⊆ d.input_.bytes := by
-  refine Buf.elems_sub_bytes _ (fun j hj => ?_)
-  simp only [Set.mem_singleton_iff] at hj
-  subst hj
-  exact lt_of_lt_of_le hp hd.input_len
+theorem input_elems_sub {d : Inst} {p : Nat} (hp : p < d.n_tokens) :
+    d.input_.elems {p} ⊆ d.input_.elems (input_Elems d) :=
+  Buf.elems_mono _ (fun j hj => by
+    simp only [Set.mem_singleton_iff] at hj
+    subst hj
+    exact ⟨j, hp, rfl⟩)
 
 /-- Output tiles of distinct (row, column block) pairs are disjoint. -/
 theorem tile_disjoint_out {d : Inst} {p p' q q' : Nat} (h : p ≠ p' ∨ q ≠ q') :
@@ -208,7 +272,7 @@ theorem tile_disjoint_out {d : Inst} {p p' q q' : Nat} (h : p ≠ p' ∨ q ≠ q
 else `0` (the kernel's `tl.where` chain). -/
 def laneSel (d : Inst) (v : Int) : Int :=
   if d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index then v - d.org_vocab_start_index
-  else if d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index then v - addedOffset d
+  else if d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index then v - added_offset d
   else 0
 
 /-- The weight element read for the id `v` at column `col`. -/
@@ -226,7 +290,7 @@ theorem laneSel_of_org {d : Inst} {v : Int}
 theorem laneSel_of_add {d : Inst} {v : Int}
     (h : d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index)
     (h' : ¬ (d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index)) :
-    laneSel d v = v - addedOffset d := by
+    laneSel d v = v - added_offset d := by
   simp only [laneSel]
   rw [ite_eq_right h', ite_eq_left h]
 
@@ -271,7 +335,7 @@ def localIdT (d : Inst) (c : I64) : Tensor [] I64 :=
   Tensor.scalar
     (if (validT d c).item then
       (if (orgT d c).item then c - (IntV.ofInt d.org_vocab_start_index : I64)
-       else c - (IntV.ofInt (addedOffset d) : I64))
+       else c - (IntV.ofInt (added_offset d) : I64))
      else (IntV.ofInt 0 : I64))
 
 end Claims.VocabEmbedding

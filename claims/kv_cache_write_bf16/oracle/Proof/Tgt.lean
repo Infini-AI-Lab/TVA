@@ -76,10 +76,8 @@ theorem key_idx_toInt {d : Inst} (hd : d.ok) {p : Nat}
   have hk : (IntV.ofNat d.key_stride : I64).toInt = (d.key_stride : Int) :=
     I64_toInt_ofNat hd.strides_lt.1
   have hb : tk d p * d.key_stride < 2 ^ 63 := by
-    have h := (hd.key_len (tk d p) 0 (tk_lt hp) (numVals_pos hd hp)).le
-    have h2 := hd.lens_lt.1
-    simp only [keyIdx, Nat.add_zero] at h
-    omega
+    have h := hd.key_idx_lt (tk d p) 0 (tk_lt hp) (numVals_pos hd hp)
+    simpa only [kIdx, Nat.add_zero] using h
   rw [toInt_mul64 (by rw [hst]; positivity) (by rw [hk]; positivity) (by
     rw [hst, hk]; exact_mod_cast hb), hst, hk]
   push_cast
@@ -92,10 +90,8 @@ theorem value_idx_toInt {d : Inst} (hd : d.ok) {p : Nat}
   have hk : (IntV.ofNat d.value_stride : I64).toInt = (d.value_stride : Int) :=
     I64_toInt_ofNat hd.strides_lt.2.1
   have hb : tk d p * d.value_stride < 2 ^ 63 := by
-    have h := (hd.value_len (tk d p) 0 (tk_lt hp) (numVals_pos hd hp)).le
-    have h2 := hd.lens_lt.2.1
-    simp only [valueIdx, Nat.add_zero] at h
-    omega
+    have h := hd.value_idx_lt (tk d p) 0 (tk_lt hp) (numVals_pos hd hp)
+    simpa only [vIdx, Nat.add_zero] using h
   rw [toInt_mul64 (by rw [hst]; positivity) (by rw [hk]; positivity) (by
     rw [hst, hk]; exact_mod_cast hb), hst, hk]
   push_cast
@@ -108,7 +104,7 @@ theorem key_offsum {d : Inst} (hd : d.ok) {p : Nat}
     (tok * (IntV.ofNat d.key_stride : I64)).toInt + ((tpos d p).get l).toInt =
       (giK d p l : Int) := by
   rw [key_idx_toInt hd hp hst, tpos_toInt hd hp l]
-  simp only [giK, keyIdx]
+  simp only [giK, kIdx]
   push_cast
   ring
 
@@ -119,7 +115,7 @@ theorem value_offsum {d : Inst} (hd : d.ok) {p : Nat}
     (tok * (IntV.ofNat d.value_stride : I64)).toInt + ((tpos d p).get l).toInt =
       (giV d p l : Int) := by
   rw [value_idx_toInt hd hp hst, tpos_toInt hd hp l]
-  simp only [giV, valueIdx]
+  simp only [giV, vIdx]
   push_cast
   ring
 
@@ -128,8 +124,9 @@ theorem value_offsum {d : Inst} (hd : d.ok) {p : Nat}
 /-- The tensor the model computes the destination element's offset in. -/
 abbrev tgt (d : Inst) (blk off : I64) (head64 dim64 : Tensor [d.TILE_SIZE] I64) :
     Tensor [d.TILE_SIZE] I64 :=
-  blk * (IntV.ofNat d.block_stride : I64) + off * (IntV.ofNat d.page_stride : I64)
-    + head64 * (IntV.ofNat d.head_stride : I64) + dim64
+  (bc (blk * (IntV.ofNat d.block_stride : I64) + off * (IntV.ofNat d.page_stride : I64)) :
+      Tensor [d.TILE_SIZE] I64) + (head64 * (bc (IntV.ofNat d.head_stride : I64) : Tensor [d.TILE_SIZE] I64)) +
+    dim64
 
 /-- The destination offset of an enabled lane is its cache element. -/
 theorem tgt_get_toInt {d : Inst} (hd : d.ok) {init : Mem} {p : Nat}
@@ -152,10 +149,9 @@ theorem tgt_get_toInt {d : Inst} (hd : d.ok) {init : Mem} {p : Nat}
   have hkv : ((slotAt d init (tk d p)).toNat / d.block_size * d.block_stride +
       (slotAt d init (tk d p)).toNat % d.block_size * d.page_stride +
       pos d p l / d.head_size * d.head_stride + pos d p l % d.head_size) < 2 ^ 63 := by
-    have h := gi_lt_kc hd hp hsl hen
-    have h2 := hd.lens_lt.2.2.1
-    simp only [gi, dstIdx, kvIdx] at h ⊢
-    exact Nat.lt_trans h h2
+    have h := hd.kv_idx_lt _ _ _ _ (slot_div_lt hsl hen) (slot_mod_lt hsl hen)
+      (pos_div_lt hd hp hen) (pos_mod_lt' hd hp l)
+    simpa only [kvIdx] using h
   have hle1 : (slotAt d init (tk d p)).toNat / d.block_size * d.block_stride ≤
       (slotAt d init (tk d p)).toNat / d.block_size * d.block_stride +
       (slotAt d init (tk d p)).toNat % d.block_size * d.page_stride +
@@ -198,7 +194,7 @@ theorem tgt_get_toInt {d : Inst} (hd : d.ok) {init : Mem} {p : Nat}
       rw [hP1, hP2, hP3, hP4]
       push_cast
       exact_mod_cast hkv)
-  simp only [tgt, Tensor.get_add, Tensor.get_sadd, Tensor.get_muls]
+  simp only [tgt, Tensor.get_add, Tensor.get_full, Tensor.get_mul]
   rw [hsum, hP1, hP2, hP3, hP4]
   simp only [gi, dstIdx, kvIdx]
   push_cast

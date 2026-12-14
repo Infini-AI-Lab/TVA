@@ -4,11 +4,13 @@ import TVA.Proof
 /-!
 # Definitions and arithmetic shared by the proof of `logprob_ranks_i64`
 
-`hit d r q` is whether position `q` of row `r`'s padded walk counts: a vocabulary entry
-(`q < V`) counts when the token's logit is at most it, a padding lane (`q ≥ V`, holding `-inf`)
-when the token's logit is at most `-inf`. `cnt d r t` is the count after `t` trips (the positions
-`q < t * BLOCK`); after the last trip it is `rank d r` (`cnt_final`). `Rp`/`Wp` are a program's
-read and write footprints; `Qp` is what a program leaves in memory.
+The initial entries are read from the initial memory: `Vals d` holds the entries of `logits` and
+of `sampled_token_ids` that a launch reads. `hit v r q` is whether position `q` of row `r`'s
+padded walk counts: a vocabulary entry (`q < V`) counts when the token's logit is at most it, a
+padding lane (`q ≥ V`, holding `-inf`) when the token's logit is at most `-inf`. `cnt v r t` is
+the count after `t` trips (the positions `q < t * BLOCK`); after the last trip it is the sum the
+claim's `Ensures.rank` states (`cnt_final`). `Rp`/`Wp` are a program's read and write footprints;
+`Qp` is what a program leaves in memory.
 -/
 
 namespace Claims.LogprobRanks
@@ -45,36 +47,86 @@ def otherOf {n : Nat} : (dt : DType) → Prog (Tensor [n] dt.Val)
   | dt => tl.convert .f32 dt negInfLit
 
 
-/-! ## Counting -/
+/-! ## The entries and the counts -/
+
+/-- The entries a launch reads: those of `logits` (flat) and of `sampled_token_ids`. -/
+structure Vals (d : Inst) where
+  /-- The entries of `logits` (flat). -/
+  L : Nat → d.dt.Val
+  /-- The entries of `sampled_token_ids`. -/
+  T : Nat → I64
+
+/-- The entry of memory `m` at element `j` of a buffer (any value if it is not there). -/
+def pickV (d : DType) (m : Mem) (b : Buf d) (j : Nat) : d.Val :=
+  (m.read d (b.ptr j).addr).getD (d.ofBits 0)
+
+/-- A valid buffer holds the entries `pickV` reads. -/
+theorem holds_pickV {d : DType} {m : Mem} {b : Buf d} (hv : b.Valid m) : b.Holds m (pickV d m b) := by
+  intro j hj
+  obtain ⟨v, hv'⟩ := Buf.read_some b hv hj
+  simp only [pickV, hv', Option.getD_some]
+
+/-- Row `r`'s sampled token id, as a vocabulary index. -/
+def tokOf {d : Inst} (v : Vals d) (r : Nat) : Nat := (v.T r).toInt.toNat
+
+/-- Entry `j` of row `r` of the initial logits. -/
+def logitAt {d : Inst} (v : Vals d) (r j : Nat) : d.dt.Val := v.L (r * d.stride + j)
+
+/-- The logit `x` of row `r`'s sampled token. -/
+def xOf {d : Inst} (v : Vals d) (r : Nat) : d.dt.Val := logitAt v r (tokOf v r)
+
+/-- The number of trips of the loop, `⌈vocab_size / BLOCK_SIZE⌉`. -/
+def numTrips (d : Inst) : Nat := (d.V + d.BLOCK - 1) / d.BLOCK
+
+/-- The lanes of the last block past `vocab_size`, which hold `-inf`. -/
+def padLanes (d : Inst) : Nat := numTrips d * d.BLOCK - d.V
 
 /-- Whether position `q` of row `r`'s walk counts (`1`) or not (`0`). -/
-def hit (d : Inst) (r q : Nat) : Nat :=
-  if (if q < d.V then geB d.dt (xOf d r) (logitAt d r q) else geB d.dt (xOf d r) (negInf d.dt))
+def hit {d : Inst} (v : Vals d) (r q : Nat) : Nat :=
+  if (if q < d.V then dtLe (xOf v r) (logitAt v r q) else dtLe (xOf v r) (dtInf d.dt true))
     = true then 1 else 0
 
 /-- The count after `t` trips: the positions `q < t * BLOCK` that count. -/
-def cnt (d : Inst) (r t : Nat) : Nat := ∑ q ∈ Finset.range (t * d.BLOCK), hit d r q
+def cnt {d : Inst} (v : Vals d) (r t : Nat) : Nat := ∑ q ∈ Finset.range (t * d.BLOCK), hit v r q
 
-theorem hit_le (d : Inst) (r q : Nat) : hit d r q ≤ 1 := by
+theorem hit_le {d : Inst} (v : Vals d) (r q : Nat) : hit v r q ≤ 1 := by
   unfold hit; split_ifs <;> omega
 
 /-- Trip `t` adds the positions `t * BLOCK + l`, `l < BLOCK`. -/
-theorem cnt_succ (d : Inst) (r t : Nat) :
-    cnt d r (t + 1) = cnt d r t + ∑ l ∈ Finset.range d.BLOCK, hit d r (t * d.BLOCK + l) := by
+theorem cnt_succ {d : Inst} (v : Vals d) (r t : Nat) :
+    cnt v r (t + 1) = cnt v r t + ∑ l ∈ Finset.range d.BLOCK, hit v r (t * d.BLOCK + l) := by
   rw [cnt, cnt, Nat.add_mul, one_mul, Finset.sum_range_add]
 
-theorem cnt_zero (d : Inst) (r : Nat) : cnt d r 0 = 0 := by simp [cnt]
+theorem cnt_zero {d : Inst} (v : Vals d) (r : Nat) : cnt v r 0 = 0 := by simp [cnt]
 
 /-- A count is at most the positions walked. -/
-theorem cnt_le (d : Inst) (r t : Nat) : cnt d r t ≤ t * d.BLOCK := by
-  calc cnt d r t ≤ ∑ _q ∈ Finset.range (t * d.BLOCK), 1 :=
-        Finset.sum_le_sum fun q _ => hit_le d r q
+theorem cnt_le {d : Inst} (v : Vals d) (r t : Nat) : cnt v r t ≤ t * d.BLOCK := by
+  calc cnt v r t ≤ ∑ _q ∈ Finset.range (t * d.BLOCK), 1 :=
+        Finset.sum_le_sum fun q _ => hit_le v r q
     _ = t * d.BLOCK := by simp
 
 /-! ## Bounds from `Inst.ok` -/
 
+/-- `BLOCK_SIZE` is a power of two, at most `2^20` (the generated `blocks` at the shape `[BLOCK]`). -/
+theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK = 2 ^ e) ∧ d.BLOCK ≤ 2 ^ 20 := by
+  have hb := hd.blocks [d.BLOCK] (by simp [blockShapes])
+  simpa [Shape.TritonOk] using hb
+
+/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n` elements. -/
+theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
+    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Nat.zero_le _
+  · have := h (n - 1) (by omega); rw [hid] at this; omega
+
+theorem tok_len {d : Inst} (hd : d.ok) : d.B ≤ d.tok.len :=
+  len_of_fits (tokIdx d) (fun _ => rfl) hd.tok_fits
+
+theorem out_len {d : Inst} (hd : d.ok) : d.B ≤ d.out.len :=
+  len_of_fits (outIdx d) (fun _ => rfl) hd.out_fits
+
 theorem blk_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK := by
-  obtain ⟨k, hk⟩ := hd.blk_pow2
+  obtain ⟨k, hk⟩ := (blocks_facts hd).1
   rw [hk]
   exact Nat.two_pow_pos k
 
@@ -102,27 +154,83 @@ theorem trips_mul_lt {d : Inst} (hd : d.ok) : numTrips d * d.BLOCK < 2 ^ 31 := b
   have hB := blk_pos hd
   omega
 
-/-- After the last trip the count is the rank. -/
-theorem cnt_final {d : Inst} (hd : d.ok) (r : Nat) : cnt d r (numTrips d) = rank d r := by
+/-- `x ≤ -inf` is `x = -inf` (an ordered comparison: false for a NaN). -/
+theorem le_negInf_iff {f : Format} (hf : f.Regular) (hs : f.specials = .ieee) (x : FloatV f) :
+    FloatV.le x FloatV.negInf = true ↔ x = FloatV.negInf := by
+  by_cases hx : x.isNaN = false
+  · constructor
+    · intro h
+      have h1 := (FloatV.le_iff hx (FloatV.negInf_isNaN hs)).mp h
+      obtain ⟨h2, h3⟩ := FloatV.negInf_toRat_le hf hs hx
+      exact h3 (le_antisymm h2 h1)
+    · rintro rfl
+      exact FloatV.le_refl' (FloatV.negInf_isNaN hs)
+  · have hx' : x.isNaN = true := by simpa using hx
+    have hne : x ≠ FloatV.negInf := by
+      rintro rfl; rw [FloatV.negInf_isNaN hs] at hx'; exact absurd hx' (by decide)
+    have : FloatV.le x FloatV.negInf = false := by
+      unfold FloatV.le Format.cmp
+      simp [FloatV.isNaN] at hx' ⊢
+      simp [hx']
+    simp [this, hne]
+
+/-- For the covered dtypes, `dtLe x (-inf) = true` is `x`'s bit pattern being `-inf`'s: the pattern the claim
+tests. -/
+theorem dtLe_negInf_iff {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨ dt = .f16) (x : dt.Val) :
+    dtLe x (dtInf dt true) = true ↔
+      dtBits x = (if dt = DType.f32 then 4286578688 else if dt = DType.bf16 then 65408 else 64512) := by
+  rcases hdt with rfl | rfl | rfl
+  · have hp : (FloatV.negInf : F32).pat = 4286578688 := by decide
+    show FloatV.le (x : F32) FloatV.negInf = true ↔ x.bits.toNat = _
+    rw [le_negInf_iff Format.binary32_regular rfl]
+    simp only [if_true]
+    constructor
+    · rintro rfl; exact hp
+    · intro h; exact FloatV.ext_pat (by rw [hp]; exact h)
+  · have hp : (FloatV.negInf : BF16).pat = 65408 := by decide
+    show FloatV.le (x : BF16) FloatV.negInf = true ↔ x.bits.toNat = _
+    rw [le_negInf_iff Format.bfloat16_regular rfl]
+    simp only [reduceCtorEq, if_false, if_true]
+    constructor
+    · rintro rfl; exact hp
+    · intro h; exact FloatV.ext_pat (by rw [hp]; exact h)
+  · have hp : (FloatV.negInf : F16).pat = 64512 := by decide
+    show FloatV.le (x : F16) FloatV.negInf = true ↔ x.bits.toNat = _
+    rw [le_negInf_iff Format.binary16_regular rfl]
+    simp only [reduceCtorEq, if_false]
+    constructor
+    · rintro rfl; exact hp
+    · intro h; exact FloatV.ext_pat (by rw [hp]; exact h)
+
+/-- After the last trip the count is the sum the claim states (the entries at least the token's
+logit, plus the padding lanes when the token's logit is `-inf`). -/
+theorem cnt_final {d : Inst} (hd : d.ok) {v : Vals d} (r : Nat) :
+    (cnt v r (numTrips d) : ℤ) =
+      (∑ j ∈ (Finset.range d.V).filter
+          (fun j => dtLe (v.L (r * d.stride + tokOf v r)) (v.L (r * d.stride + j)) = true), (1 : ℤ)) +
+        (if dtLe (v.L (r * d.stride + tokOf v r)) (dtInf d.dt true) = true then
+          ((padLanes d : ℕ) : ℤ) else 0) := by
   have hV := V_le_trips hd
   have hsplit : numTrips d * d.BLOCK = d.V + padLanes d := by
     simp only [padLanes]; omega
-  rw [cnt, hsplit, Finset.sum_range_add]
-  have h1 : ∑ q ∈ Finset.range d.V, hit d r q = countGe d r := by
-    rw [countGe, Finset.card_filter]
+  have h1 : ∑ q ∈ Finset.range d.V, hit v r q = ((Finset.range d.V).filter
+      (fun j => dtLe (v.L (r * d.stride + tokOf v r)) (v.L (r * d.stride + j)) = true)).card := by
+    rw [Finset.card_filter]
     refine Finset.sum_congr rfl fun q hq => ?_
     rw [Finset.mem_range] at hq
-    simp only [hit, ite_eq_left hq]
-  have h2 : ∑ k ∈ Finset.range (padLanes d), hit d r (d.V + k) =
-      if geB d.dt (xOf d r) (negInf d.dt) = true then padLanes d else 0 := by
-    have : ∀ k ∈ Finset.range (padLanes d), hit d r (d.V + k) =
-        if geB d.dt (xOf d r) (negInf d.dt) = true then 1 else 0 := by
+    simp only [hit, xOf, logitAt, ite_eq_left hq]
+  have h2 : ∑ k ∈ Finset.range (padLanes d), hit v r (d.V + k) =
+      if dtLe (v.L (r * d.stride + tokOf v r)) (dtInf d.dt true) = true then padLanes d else 0 := by
+    have : ∀ k ∈ Finset.range (padLanes d), hit v r (d.V + k) =
+        if dtLe (v.L (r * d.stride + tokOf v r)) (dtInf d.dt true) = true then 1 else 0 := by
       intro k _
       have : ¬ (d.V + k < d.V) := by omega
-      simp only [hit, ite_eq_right this]
+      simp only [hit, xOf, logitAt, ite_eq_right this]
     rw [Finset.sum_congr rfl this, Finset.sum_const, Finset.card_range, smul_eq_mul]
     split <;> simp
-  rw [h1, h2, rank]
+  rw [cnt, hsplit, Finset.sum_range_add, h1, h2]
+  simp only [Finset.sum_const, nsmul_eq_mul, mul_one]
+  split <;> simp
 
 /-! ## Footprints and the post-condition of one program -/
 
@@ -135,10 +243,10 @@ def Rp (d : Inst) (r : Nat) : Set Int := d.tok.elems {r} ∪ d.logits.elems (row
 /-- The bytes program `r` may write: element `r` of the output. -/
 def Wp (d : Inst) (r : Nat) : Set Int := d.out.elems {r}
 
-/-- What program `r` leaves in memory: element `r` of the output holds the rank, and nothing
-outside it changed. -/
-def Qp (d : Inst) (init : Mem) (r : Nat) (m : Mem) : Prop :=
-  ∃ v : I64, v.toInt = (rank d r : Int) ∧ m.read .i64 (d.out.ptr r).addr = some v ∧
+/-- What program `r` leaves in memory: element `r` of the output holds the count of the whole walk,
+and nothing outside it changed. -/
+def Qp {d : Inst} (v : Vals d) (init : Mem) (r : Nat) (m : Mem) : Prop :=
+  ∃ w : I64, w.toInt = (cnt v r (numTrips d) : Int) ∧ m.read .i64 (d.out.ptr r).addr = some w ∧
     (∀ x, x ∉ Mem.span .i64 (d.out.ptr r).addr → m x = init x)
 
 /-! ## Small value lemmas -/
@@ -159,9 +267,9 @@ theorem get1_get {n : Nat} {α : Type} (x : Tensor [n] α) (i : Fin n) :
 theorem get1_ptrAdd {n : Nat} {d : DType} (p : Ptr d) (o : Tensor [n] I32) (i : Fin n) :
     (p + o).get1 i = p.offset (o.get1 i).toInt := rfl
 
-/-- A lane of the comparison `logits >= x` is `geB` of the token's logit and the lane. -/
+/-- A lane of the comparison `logits >= x` is `dtLe` of the token's logit and the lane. -/
 theorem geX_get1 {n : Nat} (dt : DType) (v : Tensor [n] dt.Val) (x : dt.Val) (l : Fin n) :
-    (geX dt v x).get1 l = geB dt x (v.get1 l) := by
+    (geX dt v x).get1 l = dtLe x (v.get1 l) := by
   cases dt <;> rfl
 
 /-- Two floats with the same pattern are equal. -/
@@ -185,7 +293,7 @@ theorem eq_of_nanEq {f : Format} {x r : FloatV f} (h : FloatV.NaNEq x r) (hx : x
 /-- `x.to(dt)` of the `float32` `-inf`, for the three covered dtypes, is `-inf` of `dt`. -/
 theorem other_eq {P : Platform} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨ dt = .f16)
     {r : dt.Val} (h : ConvRel P .f32 dt (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)) r) :
-    r = negInf dt := by
+    r = dtInf dt true := by
   rcases hdt with rfl | rfl | rfl
   · have h' : r.pat = (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000) : F32).pat := by
       simpa [ConvRel, ofFloatRel, FloatRel] using h
