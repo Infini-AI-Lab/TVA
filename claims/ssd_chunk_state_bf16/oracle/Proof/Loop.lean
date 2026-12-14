@@ -42,7 +42,7 @@ theorem xClause {d : Inst} (_hd : d.ok) {init : Mem}
     (hold : ∀ (s : Nat) (a : Fin BM), s < t * BK →
       ((chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim →
-          (xh s a : ℝ) = xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+          (xh s a : ℝ) = xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
             (pmOf d i * BM + (a : Nat))) ∧
         (¬(chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim) → xh s a = 0)))
@@ -57,7 +57,7 @@ theorem xClause {d : Inst} (_hd : d.ok) {init : Mem}
     ∀ (s : Nat) (a : Fin BM), s < (t + 1) * BK →
       ((chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim →
-          (xh' s a : ℝ) = xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+          (xh' s a : ℝ) = xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
             (pmOf d i * BM + (a : Nat))) ∧
         (¬(chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim) → xh' s a = 0)) := by
@@ -87,10 +87,12 @@ theorem xClause {d : Inst} (_hd : d.ok) {init : Mem}
       obtain ⟨v, hvread, hvxt⟩ := hread a j hb
       have hnewj : xh' (t * BK + (j : Nat)) a = v.toRat := by
         rw [hnew a j, hvxt]
-      have hxV : xV init d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
+      have hxV : xVI init d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
           (pmOf d i * BM + (a : Nat)) = ((v.toRat : ℚ) : ℝ) := by
-        unfold xV valB
-        rw [hvread]
+        have e : vX init d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
+            (pmOf d i * BM + (a : Nat)) = v := rdB_of_read hvread
+        simp only [xVI, xV, e]
+        rfl
       -- the token is a token of the chunk: `j < Nch - t*BK` and `Nch`'s definition
       have hcond : chunkOf d i * d.chunk + (t * BK + (j : Nat)) ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim := by
@@ -183,7 +185,7 @@ def Inv (d : Inst) (init : Mem) (i : Fin (launch d).size) (t : Nat)
           (headOf d i) (pmOf d i * BM + (a : Nat)))).addr) ∧
     (∀ (j : Fin BK) (n : Fin BN),
       (st.2.1.get2 j n).addr =
-        (d.b.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
+        (d.B.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
           (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr) ∧
     (∀ j : Fin BK,
       (st.2.2.1.get1 j).addr =
@@ -193,28 +195,28 @@ def Inv (d : Inst) (init : Mem) (i : Fin (launch d).size) (t : Nat)
         (d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)))).addr) ∧
     (∀ j : Fin BK,
       (st.2.2.2.2.1.get1 j).addr =
-        (d.seqIdx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr) ∧
+        (d.seq_idx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr) ∧
     -- what the `x` operand holds, for the tokens processed so far
     (∀ (s : Nat) (a : Fin BM), s < t * BK →
       ((chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim →
-        (xh s a : ℝ) = xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+        (xh s a : ℝ) = xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
           (pmOf d i * BM + (a : Nat))) ∧
        (¬(chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim) → xh s a = 0))) ∧
     -- what the `b` operand holds, for the tokens processed so far
-    (Vals init d → ∀ (s : Nat) (n : Fin BN), s < t * BK →
+    (VV init d → ∀ (s : Nat) (n : Fin BN), s < t * BK →
       (((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
-        |(bh s n : ℝ) - bV init d (chunkOf d i * d.chunk + s) (headOf d i)
+        |(bh s n : ℝ) - bVI init d (chunkOf d i * d.chunk + s) (headOf d i)
             (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → bh s n = 0))) ∧
     -- the accumulator is finite, and within `DotLoop.bound` of the exact partial sums
-    (Vals init d →
+    (VV init d →
       (∀ (a : Fin BM) (n : Fin BN), (st.2.2.2.2.2.get2 a n).isFinite = true) ∧
       (∀ (a : Fin BM) (n : Fin BN),
         |(((st.2.2.2.2.2.get2 a n).toRat : ℚ) : ℝ) -
@@ -224,29 +226,29 @@ def Inv (d : Inst) (init : Mem) (i : Fin (launch d).size) (t : Nat)
 /-- **The magnitude bound on the accumulated operands.**  The absolute-value sums of the first
 `t` iterations are bounded by the claim's `dotMag` (which is `≤ 2^120` by `Vals`). -/
 theorem aSum_le_dotMag {d : Inst} {init : Mem} {i : Fin (launch d).size} (_hd : d.ok)
-    {t : Nat} (_ht : t ≤ steps d (chunkOf d i))
+    {t : Nat} (_ht : t ≤ stepsN d (chunkOf d i))
     (xh : Nat → Fin BM → ℚ) (bh : Nat → Fin BN → ℚ)
     (hx : ∀ (s : Nat) (a : Fin BM), s < t * BK →
       ((chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim →
-        (xh s a : ℝ) = xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+        (xh s a : ℝ) = xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
           (pmOf d i * BM + (a : Nat))) ∧
        (¬(chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim) → xh s a = 0)))
     (hb : ∀ (s : Nat) (n : Fin BN), s < t * BK →
       (((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
-        |(bh s n : ℝ) - bV init d (chunkOf d i * d.chunk + s) (headOf d i)
+        |(bh s n : ℝ) - bVI init d (chunkOf d i * d.chunk + s) (headOf d i)
             (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → bh s n = 0)))
-    (_hV : Vals init d) :
+    (_hV : VV init d) :
     ∀ (a : Fin BM) (n : Fin BN),
       ((∑ t' ∈ Finset.range t, Af xh bh a n t' : ℚ) : ℝ) ≤
-        dotMag init d (chunkOf d i) (headOf d i)
+        dotMagI init d (chunkOf d i) (headOf d i)
           (pmOf d i * BM + (a : Nat)) (pnOf d i * BN + (n : Nat)) := by
   intro a n
   -- the sums over the iterations' steps and over the token positions agree
@@ -291,8 +293,8 @@ theorem aSum_le_dotMag {d : Inst} {init : Mem} {i : Fin (launch d).size} (_hd : 
   have hstep : ∀ s ∈ Finset.range (t * BK),
       ((Device.liftMag .bf16 (xh s a) : ℚ) : ℝ) *
           ((Device.liftMag .bf16 (bh s n) : ℚ) : ℝ) ≤
-        if P s then magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) else 0 := by
+        if P s then magB ((vX init d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) else 0 := by
     intro s hs
     have hst : s < t * BK := Finset.mem_range.mp hs
     obtain ⟨hxA, hxB⟩ := hx s a hst
@@ -301,42 +303,42 @@ theorem aSum_le_dotMag {d : Inst} {init : Mem} {i : Fin (launch d).size} (_hd : 
     · obtain ⟨htok, hnlt, hplt⟩ := hcase
       have hle : chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) :=
         (Finset.mem_Icc.mp (Finset.mem_filter.mp htok).1).2
-      have hxh : (xh s a : ℝ) = xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+      have hxh : (xh s a : ℝ) = xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
           (pmOf d i * BM + (a : Nat)) := hxA ⟨hle, hplt⟩
-      have hbh : |(bh s n : ℝ) - bV init d (chunkOf d i * d.chunk + s) (headOf d i)
+      have hbh : |(bh s n : ℝ) - bVI init d (chunkOf d i * d.chunk + s) (headOf d i)
           (pnOf d i * BN + (n : Nat)) *
-          wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+          wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat)) := hbA ⟨htok, hnlt⟩
-      have hxh' : xh s a = valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i)
-          (pmOf d i * BM + (a : Nat))) := by
-        have e : ((xh s a : ℚ) : ℝ) = ((valB init d.x (xIdx d (chunkOf d i * d.chunk + s)
-            (headOf d i) (pmOf d i * BM + (a : Nat))) : ℚ) : ℝ) := by
+      have hxh' : xh s a = (vX init d (chunkOf d i * d.chunk + s) (headOf d i)
+          (pmOf d i * BM + (a : Nat))).toRat := by
+        have e : ((xh s a : ℚ) : ℝ) = (((vX init d (chunkOf d i * d.chunk + s)
+            (headOf d i) (pmOf d i * BM + (a : Nat))).toRat : ℚ) : ℝ) := by
           rw [hxh]; rfl
         exact_mod_cast e
       have hxle : ((Device.liftMag .bf16 (xh s a) : ℚ) : ℝ) ≤
-          magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s)
-            (headOf d i) (pmOf d i * BM + (a : Nat)))) := by
+          magB ((vX init d (chunkOf d i * d.chunk + s)
+            (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) := by
         rw [hxh']
         unfold magB
         exact le_rfl
       have hbhle : ((Device.liftMag .bf16 (bh s n) : ℚ) : ℝ) ≤
-          max (bHat init d (chunkOf d i) (headOf d i)
+          max (bHatI init d (chunkOf d i) (headOf d i)
           (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) := by
-        have htri : |(bh s n : ℝ)| ≤ |(bh s n : ℝ) - bV init d (chunkOf d i * d.chunk + s)
+        have htri : |(bh s n : ℝ)| ≤ |(bh s n : ℝ) - bVI init d (chunkOf d i * d.chunk + s)
             (headOf d i) (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)| +
-            |bV init d (chunkOf d i * d.chunk + s) (headOf d i) (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)| := by
-          have h := abs_add_le ((bh s n : ℝ) - bV init d (chunkOf d i * d.chunk + s)
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)| +
+            |bVI init d (chunkOf d i * d.chunk + s) (headOf d i) (pnOf d i * BN + (n : Nat)) *
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)| := by
+          have h := abs_add_le ((bh s n : ℝ) - bVI init d (chunkOf d i * d.chunk + s)
             (headOf d i) (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s))
-            (bV init d (chunkOf d i * d.chunk + s) (headOf d i) (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s))
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s))
+            (bVI init d (chunkOf d i * d.chunk + s) (headOf d i) (pnOf d i * BN + (n : Nat)) *
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s))
           simpa using h
-        have h1 : |(bh s n : ℝ)| ≤ bHat init d (chunkOf d i) (headOf d i)
+        have h1 : |(bh s n : ℝ)| ≤ bHatI init d (chunkOf d i) (headOf d i)
             (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat)) := by
-          unfold bHat
+          simp only [bHatI, bHat]
           linarith
         have hlm : Device.liftMag .bf16 (bh s n) ≤ max |bh s n| (2 ^ (-126 : ℤ)) := by
           unfold Device.liftMag
@@ -344,7 +346,7 @@ theorem aSum_le_dotMag {d : Inst} {init : Mem} {i : Fin (launch d).size} (_hd : 
           · exact le_trans (by norm_num) (le_max_right _ _)
           · rfl
         have hcast : ((max |bh s n| (2 ^ (-126 : ℤ)) : ℚ) : ℝ) ≤
-            max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
               (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) := by
           have hEq : ((2 ^ (-126 : ℤ) : ℚ) : ℝ) = (2 ^ (-126 : ℤ) : ℝ) := by push_cast; rfl
           rw [Rat.cast_max, Rat.cast_abs, hEq]
@@ -374,29 +376,29 @@ theorem aSum_le_dotMag {d : Inst} {init : Mem} {i : Fin (launch d).size} (_hd : 
   have h1 : ∑ s ∈ Finset.range (t * BK),
         ((Device.liftMag .bf16 (xh s a) : ℚ) : ℝ) *
           ((Device.liftMag .bf16 (bh s n) : ℚ) : ℝ)
-      ≤ ∑ s ∈ Finset.range (t * BK), (if P s then magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) else 0) :=
+      ≤ ∑ s ∈ Finset.range (t * BK), (if P s then magB ((vX init d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) else 0) :=
     Finset.sum_le_sum hstep
-  have h2 : ∑ s ∈ Finset.range (t * BK), (if P s then magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) else 0)
-      = ∑ s ∈ (Finset.range (t * BK)).filter P, magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) :=
-    (Finset.sum_filter P (fun s => magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)))).symm
-  have h3 : ∑ s ∈ (Finset.range (t * BK)).filter P, magB (valB init d.x (xIdx d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ))
+  have h2 : ∑ s ∈ Finset.range (t * BK), (if P s then magB ((vX init d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) else 0)
+      = ∑ s ∈ (Finset.range (t * BK)).filter P, magB ((vX init d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) :=
+    (Finset.sum_filter P (fun s => magB ((vX init d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)))).symm
+  have h3 : ∑ s ∈ (Finset.range (t * BK)).filter P, magB ((vX init d (chunkOf d i * d.chunk + s) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ))
       = ∑ u ∈ ((Finset.range (t * BK)).filter P).image (fun s => chunkOf d i * d.chunk + s),
-          magB (valB init d.x (xIdx d (u) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) := by
+          magB ((vX init d (u) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) := by
     rw [Finset.sum_image]
     intro x _ y _ hxy
     have hxy' : chunkOf d i * d.chunk + x = chunkOf d i * d.chunk + y := hxy
     omega
   have h4 : ∑ u ∈ ((Finset.range (t * BK)).filter P).image
-        (fun s => chunkOf d i * d.chunk + s), magB (valB init d.x (xIdx d (u) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ))
-      ≤ ∑ u ∈ toks d (chunkOf d i), magB (valB init d.x (xIdx d (u) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) := by
+        (fun s => chunkOf d i * d.chunk + s), magB ((vX init d (u) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ))
+      ≤ ∑ u ∈ toks d (chunkOf d i), magB ((vX init d (u) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) := by
     apply Finset.sum_le_sum_of_subset_of_nonneg
     · intro u hu
       obtain ⟨s, hs, rfl⟩ := Finset.mem_image.mp hu
@@ -409,10 +411,10 @@ theorem aSum_le_dotMag {d : Inst} {init : Mem} {i : Fin (launch d).size} (_hd : 
   have hchain : ∑ s ∈ Finset.range (t * BK),
         ((Device.liftMag .bf16 (xh s a) : ℚ) : ℝ) *
           ((Device.liftMag .bf16 (bh s n) : ℚ) : ℝ)
-      ≤ ∑ u ∈ toks d (chunkOf d i), magB (valB init d.x (xIdx d (u) (headOf d i) (pmOf d i * BM + (a : Nat)))) *
-              max (bHat init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) :=
+      ≤ ∑ u ∈ toks d (chunkOf d i), magB ((vX init d (u) (headOf d i) (pmOf d i * BM + (a : Nat))).toRat) *
+              max (bHatI init d (chunkOf d i) (headOf d i) (u) (pnOf d i * BN + (n : Nat))) (2 ^ (-126 : ℤ)) :=
     le_trans h1 (le_trans (le_of_eq h2) (le_trans (le_of_eq h3) h4))
-  unfold dotMag
+  simp only [dotMagI, dotMag_eq]
   exact hchain
 
 
@@ -639,15 +641,15 @@ theorem ptrStepB {d : Inst} {i : Fin (launch d).size} {t : Nat} {st : LoopSt d}
     {off : Tensor [BK, BN] I32} (hoff : ∀ j : Fin BK, ∀ n : Fin BN, (off.get2 j n).toInt = ((BK * d.sBs : Nat) : Int))
     (hP : ∀ (j : Fin BK) (n : Fin BN),
       (st.2.1.get2 j n).addr =
-        (d.b.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
+        (d.B.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
           (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr) :
     ∀ (j : Fin BK) (n : Fin BN),
       ((st.2.1 + off).get2 j n).addr =
-        (d.b.ptr (bIdx d (chunkOf d i * d.chunk + ((t + 1) * BK + (j : Nat)))
+        (d.B.ptr (bIdx d (chunkOf d i * d.chunk + ((t + 1) * BK + (j : Nat)))
           (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr := by
   intro j n
   have h1 : (st.2.1.get (j, n, ())).addr =
-      (d.b.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
+      (d.B.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
         (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr := hP j n
   have h2 : (off.get (j, n, ())).toInt = ((BK * d.sBs : Nat) : Int) := hoff j n
   have hidx : bIdx d (chunkOf d i * d.chunk + ((t + 1) * BK + (j : Nat)))
@@ -657,7 +659,7 @@ theorem ptrStepB {d : Inst} {i : Fin (launch d).size} {t : Nat} {st : LoopSt d}
     unfold bIdx
     ring
   rw [Tensor.get2, addr_add_off st.2.1 off (j, n, ()) (BK * d.sBs) h2, h1]
-  exact ptr_addr_shift d.b _ _ (BK * d.sBs) hidx
+  exact ptr_addr_shift d.B _ _ (BK * d.sBs) hidx
 
 /-- One step of the loop moves the `dt` pointers on by `64` entries. -/
 theorem ptrStepDt {d : Inst} {i : Fin (launch d).size} {t : Nat} {st : LoopSt d}
@@ -704,54 +706,54 @@ theorem ptrStepSeq {d : Inst} {i : Fin (launch d).size} {t : Nat} {st : LoopSt d
     {off : Tensor [BK] I32} (hoff : ∀ j : Fin BK, (off.get1 j).toInt = (BK : Int))
     (hP : ∀ j : Fin BK,
       (st.2.2.2.2.1.get1 j).addr =
-        (d.seqIdx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr) :
+        (d.seq_idx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr) :
     ∀ j : Fin BK,
       ((st.2.2.2.2.1 + off).get1 j).addr =
-        (d.seqIdx.ptr (chunkOf d i * d.chunk + ((t + 1) * BK + (j : Nat)))).addr := by
+        (d.seq_idx.ptr (chunkOf d i * d.chunk + ((t + 1) * BK + (j : Nat)))).addr := by
   intro j
   have h1 : (st.2.2.2.2.1.get (j, ())).addr =
-      (d.seqIdx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr := hP j
+      (d.seq_idx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr := hP j
   have h2 : (off.get (j, ())).toInt = (BK : Int) := hoff j
   have hidx : chunkOf d i * d.chunk + ((t + 1) * BK + (j : Nat))
       = chunkOf d i * d.chunk + (t * BK + (j : Nat)) + BK := by
     ring
   rw [Tensor.get1, addr_add_off st.2.2.2.2.1 off (j, ()) BK h2, h1]
-  exact ptr_addr_shift d.seqIdx _ _ BK hidx
+  exact ptr_addr_shift d.seq_idx _ _ BK hidx
 
 /-- The `x` pointer increment `BLOCK_SIZE_K · stride_x_seqlen` has its exact value. -/
 theorem offX_val {d : Inst} (hd : d.ok) (a : Idx [BM, BK]) :
-    (((bc ((IntV.ofNat BK : I32) * (IntV.ofNat d.sXs : I32)) : Tensor [BM, BK] I32)).get a).toInt
+    (((bc ((IntV.ofInt 64 : I32) * (IntV.ofNat d.sXs : I32)) : Tensor [BM, BK] I32)).get a).toInt
       = ((BK * d.sXs : Nat) : Int) := by
   have hb : BK * d.sXs < 2 ^ 31 := by
     have h := hd.xtile_lt
     simp only [BK] at h ⊢
     omega
-  have hm := IntV.I32.mul_nat (a := (IntV.ofNat BK : I32)) (b := (IntV.ofNat d.sXs : I32))
+  have hm := IntV.I32.mul_nat (a := (IntV.ofInt 64 : I32)) (b := (IntV.ofNat d.sXs : I32))
     (x := BK) (y := d.sXs)
     (IntV.I32.toInt_ofNat (by norm_num [BK])) (IntV.I32.toInt_ofNat hd.sX_lt.1) hb
   simpa using hm
 
 /-- The `B` pointer increment `BLOCK_SIZE_K · stride_b_seqlen` has its exact value. -/
 theorem offB_val {d : Inst} (hd : d.ok) (a : Idx [BK, BN]) :
-    (((bc ((IntV.ofNat BK : I32) * (IntV.ofNat d.sBs : I32)) : Tensor [BK, BN] I32)).get a).toInt
+    (((bc ((IntV.ofInt 64 : I32) * (IntV.ofNat d.sBs : I32)) : Tensor [BK, BN] I32)).get a).toInt
       = ((BK * d.sBs : Nat) : Int) := by
   have hb : BK * d.sBs < 2 ^ 31 := by
     have h := hd.btile_lt
     simp only [BK] at h ⊢
     omega
-  have hm := IntV.I32.mul_nat (a := (IntV.ofNat BK : I32)) (b := (IntV.ofNat d.sBs : I32))
+  have hm := IntV.I32.mul_nat (a := (IntV.ofInt 64 : I32)) (b := (IntV.ofNat d.sBs : I32))
     (x := BK) (y := d.sBs)
     (IntV.I32.toInt_ofNat (by norm_num [BK])) (IntV.I32.toInt_ofNat hd.sB_lt.1) hb
   simpa using hm
 
 /-- The `dt` and `dA_cumsum` pointer increment has its exact value. -/
 theorem offChunk_val {d : Inst} (_hd : d.ok) (a : Idx [BK]) :
-    (((bc ((IntV.ofNat BK : I32) * (IntV.ofNat 1 : I32)) : Tensor [BK] I32)).get a).toInt
+    (((bc ((IntV.ofInt 64 : I32) * (IntV.ofInt 1 : I32)) : Tensor [BK] I32)).get a).toInt
       = ((BK : Nat) : Int) := by
   have hb : BK * 1 < 2 ^ 31 := by
     simp only [BK]
     norm_num
-  have hm := IntV.I32.mul_nat (a := (IntV.ofNat BK : I32)) (b := (IntV.ofNat 1 : I32))
+  have hm := IntV.I32.mul_nat (a := (IntV.ofInt 64 : I32)) (b := (IntV.ofInt 1 : I32))
     (x := BK) (y := 1)
     (IntV.I32.toInt_ofNat (by norm_num [BK])) (IntV.I32.toInt_ofNat (by norm_num)) hb
   simpa [Nat.mul_one] using hm
@@ -812,7 +814,7 @@ private theorem get1_scalarAdd' {n : Nat} {dd : DType} {sg : Bool} {w : Nat}
     (p + offs).get1 j = p.offset (offs.get1 j).toInt := rfl
 
 private theorem qOf_lt_gx' {d : Inst} (i : Fin (launch d).size) : qOf d i < gx d := by
-  have hpos : 0 < gx d * nc d * d.nheads := by
+  have hpos : 0 < gx d * d.nc * d.nheads := by
     rw [← launch_size]
     exact Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt
   have h : 0 < gx d := by
@@ -933,9 +935,9 @@ private theorem k_lane_lt_b {d : Inst} (hd : d.ok) (j : Fin BK) : (j : Nat) * d.
 
 /-! The `[BK]` offsets `tl.arange 0 BK * 1` of `dt`, `dA_cumsum` and `seq_idx`. -/
 private theorem k_off_toInt (j : Fin BK) :
-    ((tl.arange 0 BK * (IntV.ofNat 1 : I32)).get1 j).toInt = ((j : Nat) * 1 : Nat) := by
+    ((tl.arange 0 BK * (IntV.ofInt 1 : I32)).get1 j).toInt = ((j : Nat) * 1 : Nat) := by
   simp only [tl.arange, get1_muls', Tensor.get1_arange]
-  have h1 : (IntV.ofNat 1 : I32).toInt = (1 : Int) := IntV.I32.toInt_ofNat (by norm_num)
+  have h1 : (IntV.ofInt 1 : I32).toInt = (1 : Int) := IntV.I32.toInt_ofNat (by norm_num)
   have hj0 : (j : Nat) < 2 ^ 31 := by
     have hj : (j : Nat) < BK := j.isLt
     simp only [BK] at hj ⊢
@@ -947,12 +949,12 @@ private theorem k_off_toInt (j : Fin BK) :
 /-! x: `offs_m * stride_x_hdim + offs_k * stride_x_seqlen` -/
 private theorem x_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r : I32}
     (hr : r.toInt = (pmOf d i : Int)) (a : Fin BM) (j : Fin BK) :
-    ((((r * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BK) * (IntV.ofNat d.sXp : I32) +
+    (((((bc (r * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BK) * (IntV.ofNat d.sXp : I32) +
        ((tl.arange 0 BK).row BM) * (IntV.ofNat d.sXs : I32)).get2 a j).toInt
       = (((pmOf d i * BM + (a : Nat)) * d.sXp + (j : Nat) * d.sXs : Nat) : Int) := by
   simp only [tl.arange, get2_add', get2_muls', get2_col',
     get1_sadd', Tensor.get1_arange]
-  have hBM : (IntV.ofNat BM : I32).toInt = (BM : Int) := IntV.I32.toInt_ofNat (by norm_num [BM])
+  have hBM : (IntV.ofInt 64 : I32).toInt = (BM : Int) := IntV.I32.toInt_ofNat (by norm_num [BM])
   have hsXp : (IntV.ofNat d.sXp : I32).toInt = (d.sXp : Int) := IntV.I32.toInt_ofNat hd.sX_lt.2.2
   have hsXs : (IntV.ofNat d.sXs : I32).toInt = (d.sXs : Int) := IntV.I32.toInt_ofNat hd.sX_lt.1
   have hrow : pmOf d i * BM + (a : Nat) < 2 ^ 31 := x_row_lt hd i a
@@ -971,12 +973,12 @@ private theorem x_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r 
     omega
   have hofj : (IntV.ofInt (0 + ((j : Nat) : Int)) : I32).toInt = ((j : Nat) : Int) :=
     i32_ofInt_add0 (j : Nat) hj0
-  have hmul : (r * (IntV.ofNat BM : I32)).toInt = ((pmOf d i * BM : Nat) : Int) :=
+  have hmul : (r * (IntV.ofInt 64 : I32)).toInt = ((pmOf d i * BM : Nat) : Int) :=
     IntV.I32.mul_nat hr hBM hrow2
-  have hA : (r * (IntV.ofNat BM : I32) + IntV.ofInt (0 + ((a : Nat) : Int))).toInt
+  have hA : (r * (IntV.ofInt 64 : I32) + IntV.ofInt (0 + ((a : Nat) : Int))).toInt
       = ((pmOf d i * BM + (a : Nat) : Nat) : Int) :=
     IntV.I32.add_nat hmul hof hrow
-  have hM : ((r * (IntV.ofNat BM : I32) + IntV.ofInt (0 + ((a : Nat) : Int))) *
+  have hM : ((r * (IntV.ofInt 64 : I32) + IntV.ofInt (0 + ((a : Nat) : Int))) *
       (IntV.ofNat d.sXp : I32)).toInt
       = (((pmOf d i * BM + (a : Nat)) * d.sXp : Nat) : Int) :=
     IntV.I32.mul_nat hA hsXp (x_lane_lt hd i a)
@@ -998,12 +1000,12 @@ private theorem x_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r 
 /-! b: `offs_n * stride_b_hdim + offs_k * stride_b_seqlen` -/
 private theorem b_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r : I32}
     (hr : r.toInt = (pnOf d i : Int)) (n : Fin BN) (j : Fin BK) :
-    ((((r * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BK) * (IntV.ofNat d.sBn : I32) +
+    (((((bc (r * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BK) * (IntV.ofNat d.sBn : I32) +
        ((tl.arange 0 BK).col BN) * (IntV.ofNat d.sBs : I32)).get2 j n).toInt
       = (((pnOf d i * BN + (n : Nat)) * d.sBn + (j : Nat) * d.sBs : Nat) : Int) := by
   simp only [tl.arange, get2_add', get2_muls', get2_row',
     get1_sadd', Tensor.get1_arange]
-  have hBN : (IntV.ofNat BN : I32).toInt = (BN : Int) := IntV.I32.toInt_ofNat (by norm_num [BN])
+  have hBN : (IntV.ofInt 128 : I32).toInt = (BN : Int) := IntV.I32.toInt_ofNat (by norm_num [BN])
   have hsBn : (IntV.ofNat d.sBn : I32).toInt = (d.sBn : Int) := IntV.I32.toInt_ofNat hd.sB_lt.2.2
   have hsBs : (IntV.ofNat d.sBs : I32).toInt = (d.sBs : Int) := IntV.I32.toInt_ofNat hd.sB_lt.1
   have hrow : pnOf d i * BN + (n : Nat) < 2 ^ 31 := b_row_lt hd i n
@@ -1022,12 +1024,12 @@ private theorem b_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r 
     omega
   have hofj : (IntV.ofInt (0 + ((j : Nat) : Int)) : I32).toInt = ((j : Nat) : Int) :=
     i32_ofInt_add0 (j : Nat) hj0
-  have hmul : (r * (IntV.ofNat BN : I32)).toInt = ((pnOf d i * BN : Nat) : Int) :=
+  have hmul : (r * (IntV.ofInt 128 : I32)).toInt = ((pnOf d i * BN : Nat) : Int) :=
     IntV.I32.mul_nat hr hBN hrow2
-  have hA : (r * (IntV.ofNat BN : I32) + IntV.ofInt (0 + ((n : Nat) : Int))).toInt
+  have hA : (r * (IntV.ofInt 128 : I32) + IntV.ofInt (0 + ((n : Nat) : Int))).toInt
       = ((pnOf d i * BN + (n : Nat) : Nat) : Int) :=
     IntV.I32.add_nat hmul hof hrow
-  have hM : ((r * (IntV.ofNat BN : I32) + IntV.ofInt (0 + ((n : Nat) : Int))) *
+  have hM : ((r * (IntV.ofInt 128 : I32) + IntV.ofInt (0 + ((n : Nat) : Int))) *
       (IntV.ofNat d.sBn : I32)).toInt
       = (((pnOf d i * BN + (n : Nat)) * d.sBn : Nat) : Int) :=
     IntV.I32.mul_nat hA hsBn (b_lane_lt hd i n)
@@ -1079,7 +1081,7 @@ private theorem idx_seq (d : Inst) (i : Fin (launch d).size) (j : Fin BK) :
 private theorem x_clause0 {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     {P : Ptr DType.bf16} (hP : P = d.x.ptr (xIdx d (chunkOf d i * d.chunk) (headOf d i) 0))
     {r : I32} (hr : r.toInt = (pmOf d i : Int)) (a : Fin BM) (j : Fin BK) :
-    ((P + ((r * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BK * (IntV.ofNat d.sXp : I32) +
+    ((P + (((bc (r * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BK * (IntV.ofNat d.sXp : I32) +
        (tl.arange 0 BK).row BM * (IntV.ofNat d.sXs : I32))).get2 a j).addr
       = (d.x.ptr (xIdx d (chunkOf d i * d.chunk + (0 * BK + (j : Nat))) (headOf d i)
           (pmOf d i * BM + (a : Nat)))).addr := by
@@ -1090,21 +1092,21 @@ private theorem x_clause0 {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
   rw [x_off_toInt hd i hr a j, ← Nat.cast_add, idx_x d i a j]
 
 private theorem b_clause0 {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
-    {P : Ptr DType.bf16} (hP : P = d.b.ptr (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0))
+    {P : Ptr DType.bf16} (hP : P = d.B.ptr (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0))
     {r : I32} (hr : r.toInt = (pnOf d i : Int)) (j : Fin BK) (n : Fin BN) :
-    ((P + ((r * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BK * (IntV.ofNat d.sBn : I32) +
+    ((P + (((bc (r * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BK * (IntV.ofNat d.sBn : I32) +
        (tl.arange 0 BK).col BN * (IntV.ofNat d.sBs : I32))).get2 j n).addr
-      = (d.b.ptr (bIdx d (chunkOf d i * d.chunk + (0 * BK + (j : Nat))) (grp d (headOf d i))
+      = (d.B.ptr (bIdx d (chunkOf d i * d.chunk + (0 * BK + (j : Nat))) (grp d (headOf d i))
           (pnOf d i * BN + (n : Nat)))).addr := by
   rw [get2_scalarAdd', hP]
-  refine ptr_off_eq d.b (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0)
+  refine ptr_off_eq d.B (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0)
     (bIdx d (chunkOf d i * d.chunk + (0 * BK + (j : Nat))) (grp d (headOf d i))
       (pnOf d i * BN + (n : Nat))) _ ?_
   rw [b_off_toInt hd i hr n j, ← Nat.cast_add, idx_b d i n j]
 
 private theorem dt_clause0 {d : Inst} (_hd : d.ok) (i : Fin (launch d).size)
     {P : Ptr DType.f32} (hP : P = d.dt.ptr (dIdx d (headOf d i) (chunkOf d i) 0)) (j : Fin BK) :
-    ((P + tl.arange 0 BK * (IntV.ofNat 1 : I32)).get1 j).addr
+    ((P + tl.arange 0 BK * (IntV.ofInt 1 : I32)).get1 j).addr
       = (d.dt.ptr (dIdx d (headOf d i) (chunkOf d i) (0 * BK + (j : Nat)))).addr := by
   rw [get1_scalarAdd', hP]
   refine ptr_off_eq d.dt (dIdx d (headOf d i) (chunkOf d i) 0)
@@ -1113,7 +1115,7 @@ private theorem dt_clause0 {d : Inst} (_hd : d.ok) (i : Fin (launch d).size)
 
 private theorem dA_clause0 {d : Inst} (_hd : d.ok) (i : Fin (launch d).size)
     {P : Ptr DType.f32} (hP : P = d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) 0)) (j : Fin BK) :
-    ((P + tl.arange 0 BK * (IntV.ofNat 1 : I32)).get1 j).addr
+    ((P + tl.arange 0 BK * (IntV.ofInt 1 : I32)).get1 j).addr
       = (d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) (0 * BK + (j : Nat)))).addr := by
   rw [get1_scalarAdd', hP]
   refine ptr_off_eq d.dA (dIdx d (headOf d i) (chunkOf d i) 0)
@@ -1121,11 +1123,11 @@ private theorem dA_clause0 {d : Inst} (_hd : d.ok) (i : Fin (launch d).size)
   rw [k_off_toInt j, ← Nat.cast_add, idx_dt d i j]
 
 private theorem seq_clause0 {d : Inst} (_hd : d.ok) (i : Fin (launch d).size)
-    {P : Ptr DType.i32} (hP : P = d.seqIdx.ptr (chunkOf d i * d.chunk)) (j : Fin BK) :
-    ((P + tl.arange 0 BK * (IntV.ofNat 1 : I32)).get1 j).addr
-      = (d.seqIdx.ptr (chunkOf d i * d.chunk + (0 * BK + (j : Nat)))).addr := by
+    {P : Ptr DType.i32} (hP : P = d.seq_idx.ptr (chunkOf d i * d.chunk)) (j : Fin BK) :
+    ((P + tl.arange 0 BK * (IntV.ofInt 1 : I32)).get1 j).addr
+      = (d.seq_idx.ptr (chunkOf d i * d.chunk + (0 * BK + (j : Nat)))).addr := by
   rw [get1_scalarAdd', hP]
-  refine ptr_off_eq d.seqIdx (chunkOf d i * d.chunk)
+  refine ptr_off_eq d.seq_idx (chunkOf d i * d.chunk)
     (chunkOf d i * d.chunk + (0 * BK + (j : Nat))) _ ?_
   rw [k_off_toInt j]
   push_cast
@@ -1136,8 +1138,8 @@ private theorem seq_base' {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     {pb ps pc c1 o : I64} (hb : pb.toInt = 0) (_hps : ps.toInt = (d.seqlen : Int))
     (hc : pc.toInt = (chunkOf d i : Int)) (hc1 : c1.toInt = (d.chunk : Int))
     (ho : o.toInt = 1) :
-    (d.seqIdx.ptr 0 + (pb * ps + pc * c1 * o))
-      = d.seqIdx.ptr (chunkOf d i * d.chunk) := by
+    (d.seq_idx.ptr 0 + (pb * ps + pc * c1 * o))
+      = d.seq_idx.ptr (chunkOf d i * d.chunk) := by
   have hck : chunkOf d i * d.chunk < 2 ^ 31 := PtrAux.chunkOf_mul_lt hd i
   have t1 : (pb * ps).toInt = 0 := PtrAux.toInt_mul_zero_left hb
   have t2 : (pc * c1).toInt = ((chunkOf d i * d.chunk : Nat) : Int) :=
@@ -1169,7 +1171,7 @@ private theorem zeros_bound (xh : Nat → Fin BM → ℚ) (bh : Nat → Fin BN �
 
 /-- **The invariant holds before the first iteration.** -/
 theorem h0_init {d : Inst} {init : Mem} {i : Fin (launch d).size} (hd : d.ok)
-    {r1 r2 r3 c1 c2 c3 c4 c5 s1 s2 s3 s4 s5 s6 s7 o1 : Tensor [] I64}
+    {r1 r3 c1 c2 c3 c4 c5 s1 s2 s3 s4 s5 s6 s7 : Tensor [] I64} {r2 o1 : I64}
     {r5 r6 : Tensor [] I32}
     (H3 : r3.item.toInt = (chunkOf d i : Int))
     (H5 : r5.item.toInt = (pmOf d i : Int))
@@ -1186,62 +1188,62 @@ theorem h0_init {d : Inst} {init : Mem} {i : Fin (launch d).size} (hd : d.ok)
     (HS5 : s5.item.toInt = (headOf d i * sDh d : Int))
     (HS6 : s6.item.toInt = (headOf d i * sDh d : Int))
     (HS7 : s7.item.toInt = (d.seqlen : Int))
-    (HO1 : o1.item.toInt = 1)
-    (hpb : (r1.item - r3.item * r2.item).toInt = 0) :
+    (HO1 : o1.toInt = 1)
+    (hpb : (r1.item - r3.item * r2).toInt = 0) :
     Inv d init i 0
-      (d.x.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat d.sXb : I64) +
+      (d.x.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat d.sXb : I64) +
               r3.item * c2.item * s3.item + s4.item) +
-          ((r5.item * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BK * (IntV.ofNat d.sXp : I32) +
+          (((bc (r5.item * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BK * (IntV.ofNat d.sXp : I32) +
             (tl.arange 0 BK).row BM * (IntV.ofNat d.sXs : I32)),
-        d.b.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat d.sBb : I64) +
+        d.B.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat d.sBb : I64) +
               r3.item * c1.item * s1.item + s2.item) +
-          ((r6.item * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BK * (IntV.ofNat d.sBn : I32) +
+          (((bc (r6.item * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BK * (IntV.ofNat d.sBn : I32) +
             (tl.arange 0 BK).col BN * (IntV.ofNat d.sBs : I32)),
-        d.dt.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat (sDb d) : I64) +
+        d.dt.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat (sDb d) : I64) +
               r3.item * c3.item + s5.item) +
-          tl.arange 0 BK * (IntV.ofNat 1 : I32),
-        d.dA.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat (sDb d) : I64) +
+          tl.arange 0 BK * (IntV.ofInt 1 : I32),
+        d.dA.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat (sDb d) : I64) +
               r3.item * c4.item + s6.item) +
-          tl.arange 0 BK * (IntV.ofNat 1 : I32),
-        d.seqIdx.ptr 0 + ((r1.item - r3.item * r2.item) * s7.item + r3.item * c5.item * o1.item) +
-          tl.arange 0 BK * (IntV.ofNat 1 : I32),
+          tl.arange 0 BK * (IntV.ofInt 1 : I32),
+        d.seq_idx.ptr 0 + ((r1.item - r3.item * r2) * s7.item + r3.item * c5.item * o1) +
+          tl.arange 0 BK * (IntV.ofInt 1 : I32),
         tl.zeros [BM, BN] DType.f32)
       init := by
   refine ⟨rfl, ?_⟩
   refine ⟨fun _ _ => 0, fun _ _ => 0, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- the `x` tile
     intro a j
-    have hxb : d.x.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat d.sXb : I64) +
+    have hxb : d.x.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat d.sXb : I64) +
         r3.item * c2.item * s3.item + s4.item)
         = d.x.ptr (xIdx d (chunkOf d i * d.chunk) (headOf d i) 0) :=
       x_base hd i hpb H3 HC2 HS3 (by rw [HS4]; push_cast; ring)
     exact x_clause0 hd i hxb H5 a j
   · -- the `b` tile
     intro j n
-    have hbb : d.b.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat d.sBb : I64) +
+    have hbb : d.B.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat d.sBb : I64) +
         r3.item * c1.item * s1.item + s2.item)
-        = d.b.ptr (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0) :=
+        = d.B.ptr (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0) :=
       b_base hd i hpb H3 HC1 HS1 (by rw [HS2])
     exact b_clause0 hd i hbb H6 j n
   · -- `dt`
     intro j
-    have hdt : d.dt.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat (sDb d) : I64) +
+    have hdt : d.dt.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat (sDb d) : I64) +
         r3.item * c3.item + s5.item)
         = d.dt.ptr (dIdx d (headOf d i) (chunkOf d i) 0) :=
       dt_base hd i hpb H3 HC3 (by rw [HS5]; push_cast; ring)
     exact dt_clause0 hd i hdt j
   · -- `dA_cumsum`
     intro j
-    have hdA : d.dA.ptr 0 + ((r1.item - r3.item * r2.item) * (IntV.ofNat (sDb d) : I64) +
+    have hdA : d.dA.ptr 0 + ((r1.item - r3.item * r2) * (IntV.ofNat (sDb d) : I64) +
         r3.item * c4.item + s6.item)
         = d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) 0) :=
       dA_base hd i hpb H3 HC4 (by rw [HS6]; push_cast; ring)
     exact dA_clause0 hd i hdA j
   · -- `seq_idx`
     intro j
-    have hsq : d.seqIdx.ptr 0 + ((r1.item - r3.item * r2.item) * s7.item +
-        r3.item * c5.item * o1.item)
-        = d.seqIdx.ptr (chunkOf d i * d.chunk) :=
+    have hsq : d.seq_idx.ptr 0 + ((r1.item - r3.item * r2) * s7.item +
+        r3.item * c5.item * o1)
+        = d.seq_idx.ptr (chunkOf d i * d.chunk) :=
       seq_base' hd i hpb HS7 H3 HC5 HO1
     exact seq_clause0 hd i hsq j
   · -- the `x` operand, vacuous at `t = 0`

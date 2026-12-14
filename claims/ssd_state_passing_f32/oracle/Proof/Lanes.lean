@@ -1,6 +1,7 @@
 import Claim
 import TVA.Proof
 import Proof.Meta
+import Proof.Defs
 
 /-!
 # Lanes and footprints
@@ -13,9 +14,6 @@ and slots disjoint.
 namespace Claims.SsdStatePassing
 
 open TVA
-
-/-- `BLOCK_SIZE` is `1024`. -/
-theorem BL_eq : BL = 1024 := rfl
 
 /-- `Nat` division: `a·K + r` with `r < K` determines `a` and `r`. -/
 theorem div_unique {a a' r r' K : Nat} (h : a * K + r = a' * K + r') (hr : r < K) (hr' : r' < K) :
@@ -67,9 +65,13 @@ def slotW (d : Inst) (h pm c : Nat) : Set Int :=
 /-- What program `(pm, h)` writes: all its slots. -/
 def Wp (d : Inst) (h pm : Nat) : Set Int := iterW (fun c => slotW d h pm c) (d.nchunks + 1)
 
-/-- What every program may read: the bytes of the five input buffers. -/
+/-- What every program may read: the elements of the input tensors (`initial_states` and
+`chunk_offsets` only when they are passed). -/
 def Rin (d : Inst) : Set Int :=
-  d.states.bytes ∪ d.dA.bytes ∪ d.initst.bytes ∪ d.seqIdx.bytes ∪ d.chunkOffs.bytes
+  d.states.elems (statesElems d) ∪ d.dA.elems (dAElems d) ∪
+    {x | d.hasInit = true ∧ x ∈ d.initst.elems (initstElems d)} ∪
+    d.seq_idx.elems (seq_idxElems d) ∪
+    {x | d.hasInit = true ∧ x ∈ d.chunk_offsets.elems (chunk_offsetsElems d)}
 
 /-- A slot below `nchunks` is the elements of `out`. -/
 theorem slotW_out {d : Inst} {h pm c : Nat} (hc : c < d.nchunks) :
@@ -96,6 +98,17 @@ theorem finIdx_lt {d : Inst} {h m : Nat} (hh : h < d.nheads) (hm : m < d.dim) :
   rw [Nat.succ_mul] at h1
   omega
 
+/-- The elements of a slot of `out` lie in the tensor `out`. -/
+theorem outIdxs_sub {d : Inst} {h pm c : Nat} (hc : c < d.nchunks) (hh : h < d.nheads) :
+    outIdxs d h pm c ⊆ outElems d := by
+  rintro j ⟨m, ⟨-, -, hm⟩, rfl⟩
+  exact mem_outElems hc hh hm
+
+/-- The elements of the last slot lie in the tensor `final_states`. -/
+theorem finIdxs_sub {d : Inst} {h pm : Nat} (hh : h < d.nheads) : finIdxs d h pm ⊆ finalstElems d := by
+  rintro j ⟨m, ⟨-, -, hm⟩, rfl⟩
+  exact mem_finalstElems hh hm
+
 /-- The elements of a slot of `out` lie inside `out`. -/
 theorem outIdxs_lt {d : Inst} (hd : d.ok) {h pm c : Nat} (hc : c < d.nchunks) (hh : h < d.nheads) :
     ∀ j ∈ outIdxs d h pm c, j < d.out.len := by
@@ -108,6 +121,16 @@ theorem finIdxs_lt {d : Inst} (hd : d.ok) {h pm : Nat} (hh : h < d.nheads) :
   rintro j ⟨m, ⟨-, -, hm⟩, rfl⟩
   exact lt_of_lt_of_le (finIdx_lt hh hm) hd.fin_len
 
+/-- A slot below `nchunks` lies in the tensor `out`'s bytes. -/
+theorem slotW_sub_out {d : Inst} {h pm c : Nat} (hc : c < d.nchunks) (hh : h < d.nheads) :
+    slotW d h pm c ⊆ d.out.elems (outElems d) := by
+  rw [slotW_out hc]; exact d.out.elems_mono (outIdxs_sub hc hh)
+
+/-- The last slot lies in the tensor `final_states`'s bytes. -/
+theorem slotW_sub_fin {d : Inst} {h pm : Nat} (hh : h < d.nheads) :
+    slotW d h pm d.nchunks ⊆ d.finalst.elems (finalstElems d) := by
+  rw [slotW_fin]; exact d.finalst.elems_mono (finIdxs_sub hh)
+
 /-- Distinct slots of one program are disjoint. -/
 theorem slotW_disjoint {d : Inst} (hd : d.ok) {h pm c c' : Nat} (hh : h < d.nheads)
     (hc : c ≤ d.nchunks) (hc' : c' ≤ d.nchunks) (hne : c ≠ c') :
@@ -117,11 +140,10 @@ theorem slotW_disjoint {d : Inst} (hd : d.ok) {h pm c c' : Nat} (hh : h < d.nhea
     refine d.out.elems_disjoint (Set.disjoint_left.mpr ?_)
     rintro j ⟨m, ⟨-, -, hm⟩, rfl⟩ ⟨m', ⟨-, -, hm'⟩, e⟩
     exact hne (stIdx_inj hh hh hm hm' e).1
-  · rw [slotW_out h1, show c' = d.nchunks by omega, slotW_fin]
-    exact d.out.elems_disjoint_of d.finalst hd.disj.2.2.2.2.2.1 (outIdxs_lt hd h1 hh) (finIdxs_lt hd hh)
-  · rw [slotW_out h2, show c = d.nchunks by omega, slotW_fin]
-    exact (d.out.elems_disjoint_of d.finalst hd.disj.2.2.2.2.2.1 (outIdxs_lt hd h2 hh)
-      (finIdxs_lt hd hh)).symm
+  · rw [show c' = d.nchunks by omega]
+    exact hd.out_finalst_disj.mono (slotW_sub_out h1 hh) (slotW_sub_fin hh)
+  · rw [show c = d.nchunks by omega]
+    exact (hd.out_finalst_disj.mono (slotW_sub_out h2 hh) (slotW_sub_fin hh)).symm
   · exact absurd (by omega) hne
 
 /-- A state element belongs to the lanes of one program only. -/
@@ -142,34 +164,45 @@ theorem slotW_prog_disjoint {d : Inst} (hd : d.ok) {h h' pm pm' c c' : Nat} (hh 
     rintro j ⟨m, ⟨a1, a2, hm⟩, rfl⟩ ⟨m', ⟨b1, b2, hm'⟩, e⟩
     obtain ⟨-, rfl, rfl⟩ := stIdx_inj hh hh' hm hm' e
     exact hne (by rw [lanes_unique (d := d) ⟨a1, a2, hm⟩ ⟨b1, b2, hm⟩])
-  · rw [slotW_out h1, show c' = d.nchunks by omega, slotW_fin]
-    exact d.out.elems_disjoint_of d.finalst hd.disj.2.2.2.2.2.1 (outIdxs_lt hd h1 hh) (finIdxs_lt hd hh')
-  · rw [slotW_out h2, show c = d.nchunks by omega, slotW_fin]
-    exact (d.out.elems_disjoint_of d.finalst hd.disj.2.2.2.2.2.1 (outIdxs_lt hd h2 hh')
-      (finIdxs_lt hd hh)).symm
+  · rw [show c' = d.nchunks by omega]
+    exact hd.out_finalst_disj.mono (slotW_sub_out h1 hh) (slotW_sub_fin hh')
+  · rw [show c = d.nchunks by omega]
+    exact (hd.out_finalst_disj.mono (slotW_sub_out h2 hh') (slotW_sub_fin hh)).symm
   · rw [show c = d.nchunks by omega, show c' = d.nchunks by omega, slotW_fin, slotW_fin]
     refine d.finalst.elems_disjoint (Set.disjoint_left.mpr ?_)
     rintro j ⟨m, ⟨a1, a2, hm⟩, rfl⟩ ⟨m', ⟨b1, b2, hm'⟩, e⟩
     obtain ⟨rfl, rfl⟩ := finIdx_inj hm hm' e
     exact hne (by rw [lanes_unique (d := d) ⟨a1, a2, hm⟩ ⟨b1, b2, hm⟩])
 
-/-- A slot lies in the outputs' bytes. -/
-theorem slotW_sub {d : Inst} (hd : d.ok) {h pm c : Nat} (hh : h < d.nheads) (hc : c ≤ d.nchunks) :
-    slotW d h pm c ⊆ d.out.bytes ∨ slotW d h pm c ⊆ d.finalst.bytes := by
-  by_cases h1 : c < d.nchunks
-  · rw [slotW_out h1]; exact Or.inl (d.out.elems_sub_bytes (outIdxs_lt hd h1 hh))
-  · rw [show c = d.nchunks by omega, slotW_fin]
-    exact Or.inr (d.finalst.elems_sub_bytes (finIdxs_lt hd hh))
-
 /-- No slot overlaps an input. -/
 theorem slotW_disjoint_Rin {d : Inst} (hd : d.ok) {h pm c : Nat} (hh : h < d.nheads)
     (hc : c ≤ d.nchunks) : Disjoint (slotW d h pm c) (Rin d) := by
-  obtain ⟨o1, o2, o3, o4, o5, -, f1, f2, f3, f4, f5⟩ := hd.disj
   unfold Rin
-  rcases slotW_sub hd hh hc with hs | hs
-  · exact ((((o1.mono_left hs).union_right (o2.mono_left hs)).union_right (o3.mono_left hs)).union_right
-      (o4.mono_left hs)).union_right (o5.mono_left hs)
-  · exact ((((f1.mono_left hs).union_right (f2.mono_left hs)).union_right (f3.mono_left hs)).union_right
-      (f4.mono_left hs)).union_right (f5.mono_left hs)
+  by_cases h1 : c < d.nchunks
+  · have hs := slotW_sub_out (pm := pm) h1 hh
+    refine Disjoint.union_right (Disjoint.union_right (Disjoint.union_right
+      (Disjoint.union_right ?_ ?_) ?_) ?_) ?_
+    · exact hd.out_states_disj.mono_left hs
+    · exact hd.out_dA_disj.mono_left hs
+    · rw [Set.disjoint_left]
+      rintro x hx ⟨hi, hx'⟩
+      exact Set.disjoint_left.mp (hd.out_initst_disj hi) (hs hx) hx'
+    · exact hd.out_seq_idx_disj.mono_left hs
+    · rw [Set.disjoint_left]
+      rintro x hx ⟨hi, hx'⟩
+      exact Set.disjoint_left.mp (hd.out_chunk_offsets_disj hi) (hs hx) hx'
+  · rw [show c = d.nchunks by omega]
+    have hs := slotW_sub_fin (pm := pm) hh
+    refine Disjoint.union_right (Disjoint.union_right (Disjoint.union_right
+      (Disjoint.union_right ?_ ?_) ?_) ?_) ?_
+    · exact hd.finalst_states_disj.mono_left hs
+    · exact hd.finalst_dA_disj.mono_left hs
+    · rw [Set.disjoint_left]
+      rintro x hx ⟨hi, hx'⟩
+      exact Set.disjoint_left.mp (hd.finalst_initst_disj hi) (hs hx) hx'
+    · exact hd.finalst_seq_idx_disj.mono_left hs
+    · rw [Set.disjoint_left]
+      rintro x hx ⟨hi, hx'⟩
+      exact Set.disjoint_left.mp (hd.finalst_chunk_offsets_disj hi) (hs hx) hx'
 
 end Claims.SsdStatePassing

@@ -43,23 +43,25 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
     {bh bh' : Nat → Fin BN → ℚ}
     (hNch : Nch = endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk)
     (hseq : endTok d (chunkOf d i) < d.seqlen)
-    (hmeta : MetaOk d m₁)
-    (hV : Vals m₁ d)
+    (seqf : Nat → I32)
+    (hseqr : ∀ t, t < d.seqlen → m₁.read .i32 (d.seq_idx.ptr (t : Int)).addr = some (seqf t))
+    (hseqv : ∀ t, t < d.seqlen → (seqf t).toInt = (reqOf d t : Int))
+    (hV : VV m₁ d)
     (hchunk : 0 < d.chunk)
     (hhh : headOf d i < d.nheads)
     (hgl : grp d (headOf d i) < d.ngroups)
     (hv0 : m₁.read .f32
       (d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) (d.chunk - 1))).addr = some v0)
-    (hv1 : m₁.read .i32 (d.seqIdx.ptr (endTok d (chunkOf d i))).addr = some v1)
+    (hv1 : m₁.read .i32 (d.seq_idx.ptr (endTok d (chunkOf d i))).addr = some v1)
     (hP2' : ∀ (j : Fin BK) (n : Fin BN), (st.2.1.get2 j n).addr =
-      (d.b.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
+      (d.B.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
         (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr)
     (hP3 : ∀ j : Fin BK, (st.2.2.1.get1 j).addr =
       (d.dt.ptr (dIdx d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)))).addr)
     (hP4 : ∀ j : Fin BK, (st.2.2.2.1.get1 j).addr =
       (d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)))).addr)
     (hP5 : ∀ j : Fin BK, (st.2.2.2.2.1.get1 j).addr =
-      (d.seqIdx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr)
+      (d.seq_idx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr)
     (hchunkK : ∀ j : Fin BK, (j : Nat) < Nch - t * BK → t * BK + (j : Nat) < d.chunk)
     (hmaskB : ∀ (j : Fin BK) (n : Fin BN), mb.get2 j n =
       (decide ((j : Nat) < Nch - t * BK) && decide (pnOf d i * BN + (n : Nat) < d.dstate)))
@@ -84,10 +86,10 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
     (hbcl : ∀ (s : Nat) (n : Fin BN), s < t * BK →
       (((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
-        |(bh s n : ℝ) - bV m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
+        |(bh s n : ℝ) - bVI m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
             (pnOf d i * BN + (n : Nat)) *
-            wRef m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            wRefI m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → bh s n = 0)))
@@ -96,26 +98,29 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
     (∀ (s : Nat) (n : Fin BN), s < (t + 1) * BK →
       (((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
-        |(bh' s n : ℝ) - bV m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
+        |(bh' s n : ℝ) - bVI m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
             (pnOf d i * BN + (n : Nat)) *
-            wRef m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            wRefI m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → bh' s n = 0))) ∧
     (∀ (j : Fin BK) (n : Fin BN), (bt.get2 j n).isFinite = true) := by
-  have hc : chunkOf d i < nc d := chunkOf_lt hd (i : Nat)
+  have hc : chunkOf d i < d.nc := chunkOf_lt hd (i : Nat)
   have hch1 : d.chunk - 1 < d.chunk := by omega
   -- the `dA_cumsum` entry at the chunk's end is non-positive
-  obtain ⟨v0', hv0r, hv0f', hv0n'⟩ := (hV.2.2.1 (headOf d i) (chunkOf d i) (d.chunk - 1) hhh hc hch1).2
-  have hv0eq : v0 = v0' := by
-    rw [hv0r] at hv0
-    exact (Option.some.inj hv0).symm
-  have hv0f : v0.isFinite = true := by rw [hv0eq]; exact hv0f'
-  have hv0n : v0.toRat ≤ 0 := by rw [hv0eq]; exact hv0n'
+  have hv0q : vDA m₁ d (headOf d i) (chunkOf d i) (d.chunk - 1) = v0 := rdF_of_read hv0
+  have hv0f : v0.isFinite = true := by
+    have := (vals_dA hV hhh hc hch1).1
+    rwa [hv0q] at this
+  have hv0n : v0.toRat ≤ 0 := by
+    have := (vals_dA hV hhh hc hch1).2
+    rw [hv0q] at this
+    unfold FloatV.toReal at this
+    exact_mod_cast this
   -- the request at the chunk's end
-  have hv1v : v1 = (IntV.ofNat (eReq d (chunkOf d i)) : I32) := by
-    have h1 := hmeta (endTok d (chunkOf d i)) hseq
+  have hv1v : v1 = seqf (endTok d (chunkOf d i)) := by
+    have h1 := hseqr (endTok d (chunkOf d i)) hseq
     rw [hv1] at h1
     exact Option.some.inj h1
   -- the `tl.where` lane value
@@ -175,7 +180,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
     exact ⟨by rw [he, hcv0], by rw [he]; exact hcvf⟩
   -- the pointer facts of the hypotheses, with `get1`/`get2` unfolded
   have hP2g : ∀ (j : Fin BK) (n : Fin BN), (st.2.1.get (j, n, ())).addr =
-      (d.b.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
+      (d.B.ptr (bIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
         (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr := fun j n => hP2' j n
   have hP3g : ∀ j : Fin BK, (st.2.2.1.get (j, ())).addr =
       (d.dt.ptr (dIdx d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)))).addr :=
@@ -184,17 +189,17 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
       (d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)))).addr :=
     fun j => hP4 j
   have hP5g : ∀ j : Fin BK, (st.2.2.2.2.1.get (j, ())).addr =
-      (d.seqIdx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr :=
+      (d.seq_idx.ptr (chunkOf d i * d.chunk + (t * BK + (j : Nat)))).addr :=
     fun j => hP5 j
   have hmain : ∀ (j : Fin BK) (n : Fin BN),
       (((chunkOf d i * d.chunk + (t * BK + (j : Nat))) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
         |((bt.get2 j n).toRat : ℝ) -
-            bV m₁ d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
+            bVI m₁ d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
               (pnOf d i * BN + (n : Nat)) *
-            wRef m₁ d (chunkOf d i) (headOf d i)
+            wRefI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat)))|
-          ≤ errB m₁ d (chunkOf d i) (headOf d i)
+          ≤ errBI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + (t * BK + (j : Nat))) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → (bt.get2 j n).toRat = 0)) ∧
@@ -215,24 +220,25 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
         exact decide_eq_true hjN
       have hle := htokle j hjN
       have hlt := hseqlen j hjN
-      have hsqv : sq.get1 j =
-          (IntV.ofNat (reqOf d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))) : I32) := by
+      have hsqv : sq.get1 j = seqf (chunkOf d i * d.chunk + (t * BK + (j : Nat))) := by
         have h := load_read (m := m₁) hsq (i := (j, ())) hmo
         rw [hP5g j] at h
-        have h2 := hmeta _ hlt
-        push_cast at h2
+        have h2 := hseqr _ hlt
+        push_cast at h h2
         rw [h] at h2
         exact Option.some.inj h2
       have hwcond : (sq.eq (bc v1)).get (j, ()) = decide (sq.get1 j = v1) := hcond j
-      have hb0read : m₁.read .bf16 (d.b.ptr ↑(bIdx d
+      have hb0read : m₁.read .bf16 (d.B.ptr ↑(bIdx d
             (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
             (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)))).addr = some (b0f.get2 j n) := by
         have h := load_read (m := m₁) hb0 (i := (j, n, ())) hmb
         rw [hP2g j n] at h
         exact h
       have hb0f : (b0f.get2 j n).isFinite = true := by
-        obtain ⟨v, hv, hf⟩ := hV.2.1 _ (grp d (headOf d i)) (pnOf d i * BN + (n : Nat)) hlt hgl hp
-        exact (Option.some.inj (hv.symm.trans hb0read)) ▸ hf
+        have e : vB m₁ d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (grp d (headOf d i))
+            (pnOf d i * BN + (n : Nat)) = b0f.get2 j n := rdB_of_read hb0read
+        have := vals_B hV hlt hgl hp
+        rwa [e] at this
       -- the reads of this token's `dA_cumsum` and `dt`
       have hdkr : m₁.read .f32 (d.dA.ptr ↑(dIdx d (headOf d i) (chunkOf d i)
           (t * BK + (j : Nat)))).addr = some (dAk.get1 j) := by
@@ -245,13 +251,19 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
         rw [hP3g j] at h
         exact h
       have hdkK : t * BK + (j : Nat) < d.chunk := hchunkK j hjN
-      obtain ⟨dk', hdkr', hdkf', hdkn'⟩ := (hV.2.2.1 (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) hhh hc hdkK).2
-      have hdkeq : dk' = dAk.get1 j := Option.some.inj (hdkr'.symm.trans hdkr)
-      have hdkf : (dAk.get1 j).isFinite = true := by rw [← hdkeq]; exact hdkf'
-      have hdkn : (dAk.get1 j).toRat ≤ 0 := by rw [← hdkeq]; exact hdkn'
-      obtain ⟨dt', hdtr', hdtf'⟩ := (hV.2.2.1 (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) hhh hc hdkK).1
-      have hdteq : dt' = dtk.get1 j := Option.some.inj (hdtr'.symm.trans hdtr)
-      have hdtf : (dtk.get1 j).isFinite = true := by rw [← hdteq]; exact hdtf'
+      have hdkq : vDA m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dAk.get1 j := rdF_of_read hdkr
+      have hdkf : (dAk.get1 j).isFinite = true := by
+        have := (vals_dA hV hhh hc hdkK).1
+        rwa [hdkq] at this
+      have hdkn : (dAk.get1 j).toRat ≤ 0 := by
+        have := (vals_dA hV hhh hc hdkK).2
+        rw [hdkq] at this
+        unfold FloatV.toReal at this
+        exact_mod_cast this
+      have hdtq : vDt m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dtk.get1 j := rdF_of_read hdtr
+      have hdtf : (dtk.get1 j).isFinite = true := by
+        have := vals_dt hV hhh hc hdkK
+        rwa [hdtq] at this
       -- the `hb_chain` arguments that carry the `t - c · chunk` index
       have hdkind : chunkOf d i * d.chunk + (t * BK + (j : Nat)) - chunkOf d i * d.chunk
           = t * BK + (j : Nat) := by omega
@@ -268,27 +280,22 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
           exact of_decide_eq_true h'
         have hreq : reqOf d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
             = eReq d (chunkOf d i) := by
-          have hof : (IntV.ofNat (reqOf d (chunkOf d i * d.chunk + (t * BK + (j : Nat))))
-              : I32) = IntV.ofNat (eReq d (chunkOf d i)) := by
-            rw [← hsqv, ← hv1v]
-            exact hsqeq
-          have h2 := congrArg (fun v : I32 => v.bits.toNat) hof
-          simp only [IntV.ofNat, BitVec.toNat_ofNat] at h2
-          have her : eReq d (chunkOf d i) = reqOf d (endTok d (chunkOf d i)) := rfl
-          rw [her, Nat.mod_eq_of_lt (reqOf_lt hd _),
-            Nat.mod_eq_of_lt (reqOf_lt hd (endTok d (chunkOf d i)))] at h2
-          exact h2
+          have h3 : seqf (chunkOf d i * d.chunk + (t * BK + (j : Nat))) = seqf (endTok d (chunkOf d i)) := by
+            rw [← hsqv, hsqeq, hv1v]
+          have h4 := congrArg IntV.toInt h3
+          rw [hseqv _ hlt, hseqv _ hseq] at h4
+          exact_mod_cast h4
         have htok : (chunkOf d i * d.chunk + (t * BK + (j : Nat))) ∈ toks d (chunkOf d i) :=
-          Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by omega, hle⟩, hreq⟩
-        obtain ⟨hD64, hr1', hr2'⟩ := hV.2.2.2.1 (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + (t * BK + (j : Nat))) hc hhh htok
-        have hr1 : eHat m₁ d (chunkOf d i) (headOf d i)
+          mem_toks.mpr ⟨by omega, by omega, hreq⟩
+        obtain ⟨hD64, hr1', hr2'⟩ := vals_tok hV hc hhh htok
+        have hr1 : eHatI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat))) *
-            |dtV m₁ d (chunkOf d i) (headOf d i)
+            |dtVI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat)))| ≤ (2 : ℝ) ^ (126 : ℤ) := by
           simpa [zpow_natCast] using hr1'
-        have hr2 : |bV m₁ d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
+        have hr2 : |bVI m₁ d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
               (pnOf d i * BN + (n : Nat))| *
-            sHat m₁ d (chunkOf d i) (headOf d i)
+            sHatI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat))) ≤ (2 : ℝ) ^ (126 : ℤ) := by
           simpa [zpow_natCast] using hr2' _ hp
         have hb2' : FloatV.NaNEq (FloatV.mul (b32f.get2 j n) (w.get1 j)) (b2f.get2 j n) := by
@@ -320,7 +327,10 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
             pnOf d i * BN + (n : Nat) < d.dstate) := by
           rintro ⟨htok, -⟩
           apply hne
-          rw [hsqv, hv1v, (Finset.mem_filter.mp htok).2]
+          rw [hsqv, hv1v]
+          refine IntV.ext_toInt ?_
+          rw [hseqv _ hlt, hseqv _ hseq]
+          exact_mod_cast (mem_toks.mp htok).2.2
         have hb32fin : (b32f.get2 j n).isFinite = true := by
           show (b32f.get (j, n, ())).isFinite = true
           have hN := hb32 (j, n, ())
@@ -381,38 +391,35 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
             rw [hzoi0 (j, ())] at h
             exact h
           rw [hsqm, hv1v] at hsqeq
-          exact i32_ofNat_ne_negOne (reqOf_lt_2_31 hd (endTok d (chunkOf d i))) hsqeq.symm
+          have h4 := congrArg IntV.toInt hsqeq
+          rw [IntV.toInt_ofInt_neg_one (w := 32) (by norm_num), hseqv _ hseq] at h4
+          omega
         have hmo : mo.get (j, ()) = true := by
           rw [hmaskAo j]
           exact decide_eq_true hjN
         have hle := htokle j hjN
         have hlt := hseqlen j hjN
-        have hsqv : sq.get1 j =
-            (IntV.ofNat (reqOf d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))) : I32) := by
+        have hsqv : sq.get1 j = seqf (chunkOf d i * d.chunk + (t * BK + (j : Nat))) := by
           have h := load_read (m := m₁) hsq (i := (j, ())) hmo
           rw [hP5g j] at h
-          have h2 := hmeta _ hlt
-          push_cast at h2
+          have h2 := hseqr _ hlt
+          push_cast at h h2
           rw [h] at h2
           exact Option.some.inj h2
         have hwcond : (sq.eq (bc v1)).get (j, ()) = decide (sq.get1 j = v1) := hcond j
         have hreq : reqOf d (chunkOf d i * d.chunk + (t * BK + (j : Nat)))
             = eReq d (chunkOf d i) := by
-          have hof : (IntV.ofNat (reqOf d (chunkOf d i * d.chunk + (t * BK + (j : Nat))))
-              : I32) = IntV.ofNat (reqOf d (endTok d (chunkOf d i))) := by
+          have h3 : seqf (chunkOf d i * d.chunk + (t * BK + (j : Nat))) = seqf (endTok d (chunkOf d i)) := by
             rw [← hsqv, hsqeq, hv1v]
-            rfl
-          have h2 := congrArg (fun v : I32 => v.bits.toNat) hof
-          simp only [IntV.ofNat, BitVec.toNat_ofNat] at h2
-          rw [Nat.mod_eq_of_lt (reqOf_lt hd _),
-            Nat.mod_eq_of_lt (reqOf_lt hd (endTok d (chunkOf d i)))] at h2
-          exact h2
+          have h4 := congrArg IntV.toInt h3
+          rw [hseqv _ hlt, hseqv _ hseq] at h4
+          exact_mod_cast h4
         have htok : (chunkOf d i * d.chunk + (t * BK + (j : Nat))) ∈ toks d (chunkOf d i) :=
-          Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by omega, hle⟩, hreq⟩
-        obtain ⟨hD64, hr1', -⟩ := hV.2.2.2.1 (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + (t * BK + (j : Nat))) hc hhh htok
-        have hr1 : eHat m₁ d (chunkOf d i) (headOf d i)
+          mem_toks.mpr ⟨by omega, by omega, hreq⟩
+        obtain ⟨hD64, hr1', -⟩ := vals_tok hV hc hhh htok
+        have hr1 : eHatI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat))) *
-            |dtV m₁ d (chunkOf d i) (headOf d i)
+            |dtVI m₁ d (chunkOf d i) (headOf d i)
               (chunkOf d i * d.chunk + (t * BK + (j : Nat)))| ≤ (2 : ℝ) ^ (126 : ℤ) := by
           simpa [zpow_natCast] using hr1'
         have hdkr : m₁.read .f32 (d.dA.ptr ↑(dIdx d (headOf d i) (chunkOf d i)
@@ -426,13 +433,19 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
           rw [hP3g j] at h
           exact h
         have hdkK : t * BK + (j : Nat) < d.chunk := hchunkK j hjN
-        obtain ⟨dk', hdkr', hdkf', hdkn'⟩ := (hV.2.2.1 (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) hhh hc hdkK).2
-        have hdkeq : dk' = dAk.get1 j := Option.some.inj (hdkr'.symm.trans hdkr)
-        have hdkf : (dAk.get1 j).isFinite = true := by rw [← hdkeq]; exact hdkf'
-        have hdkn : (dAk.get1 j).toRat ≤ 0 := by rw [← hdkeq]; exact hdkn'
-        obtain ⟨dt', hdtr', hdtf'⟩ := (hV.2.2.1 (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) hhh hc hdkK).1
-        have hdteq : dt' = dtk.get1 j := Option.some.inj (hdtr'.symm.trans hdtr)
-        have hdtf : (dtk.get1 j).isFinite = true := by rw [← hdteq]; exact hdtf'
+        have hdkq : vDA m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dAk.get1 j := rdF_of_read hdkr
+        have hdkf : (dAk.get1 j).isFinite = true := by
+          have := (vals_dA hV hhh hc hdkK).1
+          rwa [hdkq] at this
+        have hdkn : (dAk.get1 j).toRat ≤ 0 := by
+          have := (vals_dA hV hhh hc hdkK).2
+          rw [hdkq] at this
+          unfold FloatV.toReal at this
+          exact_mod_cast this
+        have hdtq : vDt m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dtk.get1 j := rdF_of_read hdtr
+        have hdtf : (dtk.get1 j).isFinite = true := by
+          have := vals_dt hV hhh hc hdkK
+          rwa [hdtq] at this
         have hdkind : chunkOf d i * d.chunk + (t * BK + (j : Nat)) - chunkOf d i * d.chunk
             = t * BK + (j : Nat) := by omega
         have hdksub : m₁.read .f32 (d.dA.ptr ↑(dIdx d (headOf d i) (chunkOf d i)
@@ -563,7 +576,7 @@ theorem accClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
     {xh xh' : Nat → Fin BM → ℚ} {bh bh' : Nat → Fin BN → ℚ}
     {xt : Tensor [BM, BK] DType.bf16.Val} {bt : Tensor [BK, BN] DType.bf16.Val}
     {acc r : Tensor [BM, BN] DType.f32.Val}
-    (hV : Vals m₁ d)
+    (hV : VV m₁ d)
     (hdotacc : Device.DotBF16 E.P)
     (hxagree : ∀ (s : Nat) (a : Fin BM), s < t * BK → xh' s a = xh s a)
     (hbagree : ∀ (s : Nat) (n : Fin BN), s < t * BK → bh' s n = bh s n)
@@ -582,21 +595,21 @@ theorem accClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
     (hxcl' : ∀ (s : Nat) (a : Fin BM), s < (t + 1) * BK →
       ((chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim →
-        (xh' s a : ℝ) = xV m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
+        (xh' s a : ℝ) = xVI m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
           (pmOf d i * BM + (a : Nat))) ∧
        (¬(chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim) → xh' s a = 0)))
     (hbcl' : ∀ (s : Nat) (n : Fin BN), s < (t + 1) * BK →
       (((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
-        |(bh' s n : ℝ) - bV m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
+        |(bh' s n : ℝ) - bVI m₁ d (chunkOf d i * d.chunk + s) (headOf d i)
             (pnOf d i * BN + (n : Nat)) *
-            wRef m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            wRefI m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI m₁ d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → bh' s n = 0)))
-    (ht1 : t + 1 ≤ steps d (chunkOf d i)) :
+    (ht1 : t + 1 ≤ stepsN d (chunkOf d i)) :
     (∀ (a : Fin BM) (n : Fin BN), (r.get2 a n).isFinite = true) ∧
     (∀ (a : Fin BM) (n : Fin BN),
       |(((r.get2 a n).toRat : ℚ) : ℝ) -
@@ -656,8 +669,10 @@ theorem accClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
         · -- both indices are inside the tile: the claim's `dotMag ≤ 2^120`
           have hb := aSum_le_dotMag (d := d) (init := m₁) (i := i) hd (t := t + 1) ht1
             xh' bh' hxcl' hbcl' hV a n
-          have hdm := hV.2.2.2.2 (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
-            (pnOf d i * BN + (n : Nat)) (chunkOf_lt hd (i : Nat)) (headOf_lt hd i.isLt) hp hn
+          have hdm : dotMagI m₁ d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
+              (pnOf d i * BN + (n : Nat)) ≤ (2 : ℝ) ^ (120 : ℤ) := by
+            have := vals_dot hV (chunkOf_lt hd (i : Nat)) (headOf_lt hd i.isLt) hp hn
+            simpa [zpow_natCast] using this
           have hR : ((∑ t' ∈ Finset.range (t + 1), Af xh' bh' a n t' : ℚ) : ℝ) ≤
               ((2 : ℚ) ^ (120 : ℤ) : ℝ) := by
             have h2 : ((2 : ℚ) ^ (120 : ℤ) : ℝ) = (2 : ℝ) ^ (120 : ℤ) := by

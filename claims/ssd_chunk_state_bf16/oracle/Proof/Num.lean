@@ -10,13 +10,34 @@ The numeric core: the per-token error of the scaled `B` (`hb_chain`) and the fin
 
 namespace Claims.SsdChunkState
 
-open TVA
+
+open TVA Classical
+
+/-- The chunk's first token is at or before its end. -/
+theorem chunk_le_end {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
+    c * d.chunk ≤ endTok d c + 1 := by
+  have hlt := c_chunk_lt hd hc
+  have hch := chunk_pos hd
+  unfold endTok
+  have h1 : c * d.chunk + 1 ≤ (c + 1) * d.chunk := by
+    have : (c + 1) * d.chunk = c * d.chunk + d.chunk := by ring
+    omega
+  have h3 : c * d.chunk + 1 ≤ min ((c + 1) * d.chunk) d.seqlen := le_min h1 hlt
+  omega
+
+/-- The claim's tolerance with the loop's step count as a natural number. -/
+theorem tol_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc)
+    {x B : Nat → Nat → Nat → BF16} {dt dA : Nat → Nat → Nat → F32} {h p n : Nat} :
+    tol d x B dt dA c h p n = (2 : ℝ) ^ (-8 : ℤ) * (1 + (stepsN d c : ℝ) * (2 : ℝ) ^ (-6 : ℤ)) *
+      dotMag d x B dt dA c h p n + (2 : ℝ) ^ (-100 : ℤ) * inMag d x B dt c h p n := by
+  simp only [tol, steps_eq d c (chunk_le_end hd hc), Int.cast_natCast]
+
 
 set_option maxHeartbeats 4000000
 
 set_option maxHeartbeats 4000000
 
-open TVA
+open TVA Classical
 
 /-- The relative error of one `tl.dot` step of `64` products. -/
 noncomputable def rho : ℚ := DotLoop.stepRel Device.relDot16 BK
@@ -279,7 +300,7 @@ private noncomputable def CfB0 : ℝ := (1 + b8) * et + c134
 private noncomputable def Cabs : ℝ := CfA + CfBv + CfB0
 
 private lemma errB_eq (m₀ : Mem) (d : Inst) (c h t n : Nat) :
-    errB m₀ d c h t n = errBF (dRef m₀ d c h t) (dtV m₀ d c h t) (bV m₀ d t h n) := rfl
+    errBI m₀ d c h t n = errBF (dRefI m₀ d c h t) (dtVI m₀ d c h t) (bVI m₀ d t h n) := rfl
 
 private lemma errE_leF {D : ℝ} (hD : D ≤ 64) : errEF D ≤ cE * Real.exp D + cAbsE := by
   have h := errE_le hD
@@ -410,14 +431,12 @@ private lemma nbChunkPos {d : Inst} (hd : d.ok) : 0 < d.chunk := by
   rw [hk]
   exact Nat.pow_pos (by norm_num : (0:ℕ) < 2)
 
-private lemma nbCmulLt {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
+private lemma nbCmulLt {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
     c * d.chunk < d.seqlen := by
   have hch : 0 < d.chunk := nbChunkPos hd
-  have h := (Nat.lt_div_iff_mul_lt hch).mp (by simpa [nc] using hc)
-  have he : (d.seqlen + d.chunk - 1) - (d.chunk - 1) = d.seqlen := by omega
-  omega
+  exact c_chunk_lt hd hc
 
-private lemma nbEndTokGe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
+private lemma nbEndTokGe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
     c * d.chunk ≤ endTok d c := by
   have hch : 0 < d.chunk := nbChunkPos hd
   have hcm : c * d.chunk < d.seqlen := nbCmulLt hd hc
@@ -427,17 +446,16 @@ private lemma nbEndTokGe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
     omega
   have h2 : c * d.chunk + 1 ≤ d.seqlen := hcm
   have h3 : c * d.chunk + 1 ≤ min ((c + 1) * d.chunk) d.seqlen := le_min h1 h2
-  exact Nat.le_pred_of_lt (lt_of_lt_of_le (Nat.lt_succ_self _) h3)
+  omega
 
-private lemma nbEndTokMem {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
+private lemma nbEndTokMem {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
     endTok d c ∈ toks d c := by
   have hge := nbEndTokGe hd hc
   unfold toks
-  rw [Finset.mem_filter, Finset.mem_Icc]
-  refine ⟨⟨hge, ?_⟩, rfl⟩
-  exact le_rfl
+  rw [Finset.mem_filter, Finset.mem_Ico]
+  exact ⟨⟨hge, Nat.lt_succ_self _⟩, rfl⟩
 
-private lemma nbEndTokLe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
+private lemma nbEndTokLe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
     endTok d c + 1 ≤ (c + 1) * d.chunk := by
   have hch : 0 < d.chunk := nbChunkPos hd
   have hcm : c * d.chunk < d.seqlen := nbCmulLt hd hc
@@ -448,21 +466,17 @@ private lemma nbEndTokLe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
   have h3 : c * d.chunk + 1 ≤ min ((c + 1) * d.chunk) d.seqlen :=
     le_min h1 hcm
   have hmin : min ((c + 1) * d.chunk) d.seqlen ≤ (c + 1) * d.chunk := min_le_left _ _
-  have hpos : 0 < min ((c + 1) * d.chunk) d.seqlen := by omega
-  have hEq : min ((c + 1) * d.chunk) d.seqlen - 1 + 1 = min ((c + 1) * d.chunk) d.seqlen := by
-    omega
-  rw [hEq]
-  exact hmin
+  omega
 
-private lemma nbStepsGe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
-    1 ≤ steps d c := by
+private lemma nbStepsGe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
+    1 ≤ stepsN d c := by
   have hge := nbEndTokGe hd hc
-  unfold steps BK
+  unfold stepsN BK
   rw [Nat.one_le_div_iff (by norm_num : 0 < 64)]
   omega
 
-private lemma nbStepsLe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
-    steps d c ≤ 1024 := by
+private lemma nbStepsLe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
+    stepsN d c ≤ 1024 := by
   have hch : 0 < d.chunk := nbChunkPos hd
   have hL : endTok d c + 1 - c * d.chunk ≤ d.chunk := by
     have h1 : endTok d c + 1 ≤ (c + 1) * d.chunk := nbEndTokLe hd hc
@@ -473,7 +487,7 @@ private lemma nbStepsLe {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
       omega
     omega
   have hcle : d.chunk ≤ 2 ^ 16 := hd.chunk_le
-  unfold steps BK
+  unfold stepsN BK
   have h2 : (endTok d c + 1 - c * d.chunk + 64 - 1) / 64 ≤ (2 ^ 16 + 64 - 1) / 64 :=
     Nat.div_le_div_right (by omega)
   have h3 : (2 ^ 16 + 64 - 1) / 64 = 1024 := by decide
@@ -485,9 +499,9 @@ private lemma nbMagB_nonneg (q : ℚ) : 0 ≤ magB q := by
   unfold magB
   exact_mod_cast Device.liftMag_nonneg .bf16 q
 
-private lemma nbErrE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errE m₀ d c h t := by
-  unfold errE expRel dErr
-  set D := dRef m₀ d c h t with hD
+private lemma nbErrE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errEI m₀ d c h t := by
+  simp only [errEI, errE, expRelI, expRel, dErrI, dErr]
+  set D := dRefI m₀ d c h t with hD
   have hrel : 0 ≤ (2:ℝ) ^ (-22:ℤ) + (2:ℝ) ^ (-23:ℤ) * (|D| + (|D| * (2:ℝ) ^ (-24:ℤ) + (2:ℝ) ^ (-150:ℤ))) := by
     positivity
   have hexp : Real.exp D ≤ Real.exp (D + (|D| * (2:ℝ) ^ (-24:ℤ) + (2:ℝ) ^ (-150:ℤ))) := by
@@ -502,82 +516,82 @@ private lemma nbErrE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errE m
   have h140 : (0:ℝ) ≤ (2:ℝ) ^ (-140:ℤ) := by positivity
   linarith
 
-private lemma nbErrS_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errS m₀ d c h t := by
-  have hE : 0 ≤ errE m₀ d c h t := nbErrE_nonneg
-  have hdt : 0 ≤ |dtV m₀ d c h t| := abs_nonneg _
-  have hH : 0 ≤ eHat m₀ d c h t := by
-    have := Real.exp_pos (dRef m₀ d c h t)
-    unfold eHat
+private lemma nbErrS_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errSI m₀ d c h t := by
+  have hE : 0 ≤ errEI m₀ d c h t := nbErrE_nonneg
+  have hdt : 0 ≤ |dtVI m₀ d c h t| := abs_nonneg _
+  have hH : 0 ≤ eHatI m₀ d c h t := by
+    have := Real.exp_pos (dRefI m₀ d c h t)
+    simp only [eHatI, eHat]
     linarith
-  have h1 : 0 ≤ |dtV m₀ d c h t| * errE m₀ d c h t := mul_nonneg hdt hE
-  have h2 : 0 ≤ (2:ℝ) ^ (-24:ℤ) * (eHat m₀ d c h t * |dtV m₀ d c h t|) :=
+  have h1 : 0 ≤ |dtVI m₀ d c h t| * errEI m₀ d c h t := mul_nonneg hdt hE
+  have h2 : 0 ≤ (2:ℝ) ^ (-24:ℤ) * (eHatI m₀ d c h t * |dtVI m₀ d c h t|) :=
     mul_nonneg (by positivity) (mul_nonneg hH hdt)
   have h3 : (0:ℝ) ≤ (2:ℝ) ^ (-150:ℤ) := by positivity
-  unfold errS
+  simp only [errSI, errS]
   linarith
 
-private lemma nbSHat_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ sHat m₀ d c h t := by
-  have h1 : 0 ≤ errS m₀ d c h t := nbErrS_nonneg
-  have h2 : 0 ≤ |wRef m₀ d c h t| := abs_nonneg _
-  unfold sHat
+private lemma nbSHat_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ sHatI m₀ d c h t := by
+  have h1 : 0 ≤ errSI m₀ d c h t := nbErrS_nonneg
+  have h2 : 0 ≤ |wRefI m₀ d c h t| := abs_nonneg _
+  simp only [sHatI, sHat]
   linarith
 
-private lemma nbErrP_nonneg {m₀ : Mem} {d : Inst} {c h t n : Nat} : 0 ≤ errP m₀ d c h t n := by
-  have hE : 0 ≤ errS m₀ d c h t := nbErrS_nonneg
-  have hH : 0 ≤ sHat m₀ d c h t := nbSHat_nonneg
-  have hb : 0 ≤ |bV m₀ d t h n| := abs_nonneg _
-  have h1 : 0 ≤ |bV m₀ d t h n| * errS m₀ d c h t := mul_nonneg hb hE
-  have h2 : 0 ≤ (2:ℝ) ^ (-24:ℤ) * (|bV m₀ d t h n| * sHat m₀ d c h t) :=
+private lemma nbErrP_nonneg {m₀ : Mem} {d : Inst} {c h t n : Nat} : 0 ≤ errPI m₀ d c h t n := by
+  have hE : 0 ≤ errSI m₀ d c h t := nbErrS_nonneg
+  have hH : 0 ≤ sHatI m₀ d c h t := nbSHat_nonneg
+  have hb : 0 ≤ |bVI m₀ d t h n| := abs_nonneg _
+  have h1 : 0 ≤ |bVI m₀ d t h n| * errSI m₀ d c h t := mul_nonneg hb hE
+  have h2 : 0 ≤ (2:ℝ) ^ (-24:ℤ) * (|bVI m₀ d t h n| * sHatI m₀ d c h t) :=
     mul_nonneg (by positivity) (mul_nonneg hb hH)
   have h3 : (0:ℝ) ≤ (2:ℝ) ^ (-150:ℤ) := by positivity
-  unfold errP
+  simp only [errPI, errP]
   linarith
 
-private lemma nbPHat_nonneg {m₀ : Mem} {d : Inst} {c h t n : Nat} : 0 ≤ pHat m₀ d c h t n := by
-  have h1 : 0 ≤ errP m₀ d c h t n := nbErrP_nonneg
-  have h2 : 0 ≤ |bV m₀ d t h n * wRef m₀ d c h t| := abs_nonneg _
-  unfold pHat
+private lemma nbPHat_nonneg {m₀ : Mem} {d : Inst} {c h t n : Nat} : 0 ≤ pHatI m₀ d c h t n := by
+  have h1 : 0 ≤ errPI m₀ d c h t n := nbErrP_nonneg
+  have h2 : 0 ≤ |bVI m₀ d t h n * wRefI m₀ d c h t| := abs_nonneg _
+  simp only [pHatI, pHat]
   linarith
 
-private lemma nbErrB_nonneg {m₀ : Mem} {d : Inst} {c h t n : Nat} : 0 ≤ errB m₀ d c h t n := by
-  have h1 : 0 ≤ errP m₀ d c h t n := nbErrP_nonneg
-  have h2 : 0 ≤ pHat m₀ d c h t n := nbPHat_nonneg
+private lemma nbErrB_nonneg {m₀ : Mem} {d : Inst} {c h t n : Nat} : 0 ≤ errBI m₀ d c h t n := by
+  have h1 : 0 ≤ errPI m₀ d c h t n := nbErrP_nonneg
+  have h2 : 0 ≤ pHatI m₀ d c h t n := nbPHat_nonneg
   have h3 : (0:ℝ) ≤ (2:ℝ) ^ (-134:ℤ) := by positivity
-  unfold errB
-  have h4 : 0 ≤ (2:ℝ) ^ (-8:ℤ) * pHat m₀ d c h t n := mul_nonneg (by positivity) h2
+  simp only [errBI, errB]
+  have h4 : 0 ≤ (2:ℝ) ^ (-8:ℤ) * pHatI m₀ d c h t n := mul_nonneg (by positivity) h2
   linarith
 
 private lemma nbInMag_ge_one {m₀ : Mem} {d : Inst} (hd : d.ok) {c h p n : Nat}
-    (hc : c < nc d) : 1 ≤ inMag m₀ d c h p n := by
+    (hc : c < d.nc) : 1 ≤ inMagI m₀ d c h p n := by
   have hmem : endTok d c ∈ toks d c := nbEndTokMem hd hc
   have hterm : ∀ t ∈ toks d c,
-      0 ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|) := by
+      0 ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|) := by
     intro t _
     positivity
   have hsingle := Finset.single_le_sum hterm hmem
-  have h1 : (1:ℝ) ≤ (1 + |xV m₀ d (endTok d c) h p|)
-      * (1 + |bV m₀ d (endTok d c) h n|) * (1 + |dtV m₀ d c h (endTok d c)|) := by
-    have ha := abs_nonneg (xV m₀ d (endTok d c) h p)
-    have hb := abs_nonneg (bV m₀ d (endTok d c) h n)
-    have hcc := abs_nonneg (dtV m₀ d c h (endTok d c))
-    have hab : 0 ≤ |xV m₀ d (endTok d c) h p| * |bV m₀ d (endTok d c) h n| := mul_nonneg ha hb
-    have hbc : 0 ≤ |bV m₀ d (endTok d c) h n| * |dtV m₀ d c h (endTok d c)| := mul_nonneg hb hcc
-    have hac : 0 ≤ |xV m₀ d (endTok d c) h p| * |dtV m₀ d c h (endTok d c)| := mul_nonneg ha hcc
-    have habc : 0 ≤ |xV m₀ d (endTok d c) h p| * |bV m₀ d (endTok d c) h n|
-        * |dtV m₀ d c h (endTok d c)| := mul_nonneg hab hcc
+  have h1 : (1:ℝ) ≤ (1 + |xVI m₀ d (endTok d c) h p|)
+      * (1 + |bVI m₀ d (endTok d c) h n|) * (1 + |dtVI m₀ d c h (endTok d c)|) := by
+    have ha := abs_nonneg (xVI m₀ d (endTok d c) h p)
+    have hb := abs_nonneg (bVI m₀ d (endTok d c) h n)
+    have hcc := abs_nonneg (dtVI m₀ d c h (endTok d c))
+    have hab : 0 ≤ |xVI m₀ d (endTok d c) h p| * |bVI m₀ d (endTok d c) h n| := mul_nonneg ha hb
+    have hbc : 0 ≤ |bVI m₀ d (endTok d c) h n| * |dtVI m₀ d c h (endTok d c)| := mul_nonneg hb hcc
+    have hac : 0 ≤ |xVI m₀ d (endTok d c) h p| * |dtVI m₀ d c h (endTok d c)| := mul_nonneg ha hcc
+    have habc : 0 ≤ |xVI m₀ d (endTok d c) h p| * |bVI m₀ d (endTok d c) h n|
+        * |dtVI m₀ d c h (endTok d c)| := mul_nonneg hab hcc
     nlinarith [hab, hbc, hac, habc]
-  unfold inMag
+  simp only [inMagI, inMag_eq]
   linarith
 
 private lemma nbX_le_term {m₀ : Mem} {d : Inst} {c h p n t : Nat} :
-    |xV m₀ d t h p| ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|) := by
-  have ha := abs_nonneg (xV m₀ d t h p)
-  have hb := abs_nonneg (bV m₀ d t h n)
-  have hcc := abs_nonneg (dtV m₀ d c h t)
-  have hb1 : (1:ℝ) ≤ 1 + |bV m₀ d t h n| := by linarith
-  have hc1 : (1:ℝ) ≤ 1 + |dtV m₀ d c h t| := by linarith
-  have hmul : (1 + |xV m₀ d t h p|) * 1 * 1
-      ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|) := by
+    |xVI m₀ d t h p| ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|) := by
+  have ha := abs_nonneg (xVI m₀ d t h p)
+  have hb := abs_nonneg (bVI m₀ d t h n)
+  have hcc := abs_nonneg (dtVI m₀ d c h t)
+  have hb1 : (1:ℝ) ≤ 1 + |bVI m₀ d t h n| := by linarith
+  have hc1 : (1:ℝ) ≤ 1 + |dtVI m₀ d c h t| := by linarith
+  have hmul : (1 + |xVI m₀ d t h p|) * 1 * 1
+      ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|) := by
     apply mul_le_mul
     · exact mul_le_mul (le_refl _) hb1 (by norm_num) (by positivity)
     · exact hc1
@@ -586,25 +600,25 @@ private lemma nbX_le_term {m₀ : Mem} {d : Inst} {c h p n t : Nat} :
   nlinarith [hmul]
 
 private lemma nbXB_le_term {m₀ : Mem} {d : Inst} {c h p n t : Nat} :
-    |xV m₀ d t h p| * |bV m₀ d t h n|
-      ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|) := by
-  have ha := abs_nonneg (xV m₀ d t h p)
-  have hb := abs_nonneg (bV m₀ d t h n)
-  have hcc := abs_nonneg (dtV m₀ d c h t)
-  have hc1 : (1:ℝ) ≤ 1 + |dtV m₀ d c h t| := by linarith
-  have h2 : |xV m₀ d t h p| * |bV m₀ d t h n|
-      ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) := by nlinarith
-  have hmul : (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * 1
-      ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|) := by
+    |xVI m₀ d t h p| * |bVI m₀ d t h n|
+      ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|) := by
+  have ha := abs_nonneg (xVI m₀ d t h p)
+  have hb := abs_nonneg (bVI m₀ d t h n)
+  have hcc := abs_nonneg (dtVI m₀ d c h t)
+  have hc1 : (1:ℝ) ≤ 1 + |dtVI m₀ d c h t| := by linarith
+  have h2 : |xVI m₀ d t h p| * |bVI m₀ d t h n|
+      ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) := by nlinarith
+  have hmul : (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * 1
+      ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|) := by
     apply mul_le_mul (le_refl _) hc1 (by norm_num) (by positivity)
   nlinarith [h2, hmul]
 
 private lemma nbXBD_le_term {m₀ : Mem} {d : Inst} {c h p n t : Nat} :
-    |xV m₀ d t h p| * |bV m₀ d t h n| * |dtV m₀ d c h t|
-      ≤ (1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|) := by
-  have ha := abs_nonneg (xV m₀ d t h p)
-  have hb := abs_nonneg (bV m₀ d t h n)
-  have hcc := abs_nonneg (dtV m₀ d c h t)
+    |xVI m₀ d t h p| * |bVI m₀ d t h n| * |dtVI m₀ d c h t|
+      ≤ (1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|) := by
+  have ha := abs_nonneg (xVI m₀ d t h p)
+  have hb := abs_nonneg (bVI m₀ d t h n)
+  have hcc := abs_nonneg (dtVI m₀ d c h t)
   nlinarith
 
 private lemma nbKrel_nonneg : 0 ≤ Krel := by
@@ -624,70 +638,70 @@ private lemma nbCfB0_nonneg : 0 ≤ CfB0 := by
   positivity
 
 private lemma nbPerToken {m₀ : Mem} {d : Inst} (_hd : d.ok) {c h p n : Nat}
-    (hc : c < nc d) (hh : h < d.nheads) (_hp : p < d.headdim) (_hn : n < d.dstate)
-    (hV : Vals m₀ d) {bh : Nat → ℚ} {t : Nat} (ht : t ∈ toks d c)
-    (_hbt : |(bh t : ℝ) - bV m₀ d t h n * wRef m₀ d c h t| ≤ errB m₀ d c h t n) :
-    |xV m₀ d t h p| * errB m₀ d c h t n ≤
-      Krel * (magB (valB m₀ d.x (xIdx d t h p)) * max (bHat m₀ d c h t n) (2 ^ (-126 : ℤ)))
-        + Cabs * ((1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|)) := by
-  have hD : dRef m₀ d c h t ≤ 64 := (hV.2.2.2.1 c h t hc hh ht).1
-  have hchain : errB m₀ d c h t n ≤
-      Krel * |bV m₀ d t h n * wRef m₀ d c h t| + CfA * (|bV m₀ d t h n| * |dtV m₀ d c h t|)
-        + CfBv * |bV m₀ d t h n| + CfB0 := by
+    (hc : c < d.nc) (hh : h < d.nheads) (_hp : p < d.headdim) (_hn : n < d.dstate)
+    (hV : VV m₀ d) {bh : Nat → ℚ} {t : Nat} (ht : t ∈ toks d c)
+    (_hbt : |(bh t : ℝ) - bVI m₀ d t h n * wRefI m₀ d c h t| ≤ errBI m₀ d c h t n) :
+    |xVI m₀ d t h p| * errBI m₀ d c h t n ≤
+      Krel * (magB ((vX m₀ d t h p).toRat) * max (bHatI m₀ d c h t n) (2 ^ (-126 : ℤ)))
+        + Cabs * ((1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|)) := by
+  have hD : dRefI m₀ d c h t ≤ 64 := (vals_tok hV hc hh ht).1
+  have hchain : errBI m₀ d c h t n ≤
+      Krel * |bVI m₀ d t h n * wRefI m₀ d c h t| + CfA * (|bVI m₀ d t h n| * |dtVI m₀ d c h t|)
+        + CfBv * |bVI m₀ d t h n| + CfB0 := by
     rw [errB_eq]
-    have hch := errB_chain (D := dRef m₀ d c h t) (dv := dtV m₀ d c h t) (bv := bV m₀ d t h n) hD
-    have hW : |bV m₀ d t h n| * |Real.exp (dRef m₀ d c h t) * dtV m₀ d c h t|
-        = |bV m₀ d t h n * wRef m₀ d c h t| := by
-      unfold wRef
+    have hch := errB_chain (D := dRefI m₀ d c h t) (dv := dtVI m₀ d c h t) (bv := bVI m₀ d t h n) hD
+    have hW : |bVI m₀ d t h n| * |Real.exp (dRefI m₀ d c h t) * dtVI m₀ d c h t|
+        = |bVI m₀ d t h n * wRefI m₀ d c h t| := by
+      simp only [wRefI, wRef]
       simp only [abs_mul]
     rw [hW] at hch
     exact hch
-  have hX0 : (0:ℝ) ≤ |xV m₀ d t h p| := abs_nonneg _
-  have herrB0 : (0:ℝ) ≤ errB m₀ d c h t n := nbErrB_nonneg
+  have hX0 : (0:ℝ) ≤ |xVI m₀ d t h p| := abs_nonneg _
+  have herrB0 : (0:ℝ) ≤ errBI m₀ d c h t n := nbErrB_nonneg
   have hK0 : (0:ℝ) ≤ Krel := nbKrel_nonneg
   have hA0 : (0:ℝ) ≤ CfA := nbCfA_nonneg
   have hBv0 : (0:ℝ) ≤ CfBv := nbCfBv_nonneg
   have hB00 : (0:ℝ) ≤ CfB0 := nbCfB0_nonneg
-  have hQ0 : (0:ℝ) ≤ magB (valB m₀ d.x (xIdx d t h p)) := nbMagB_nonneg _
-  have hW0 : (0:ℝ) ≤ |bV m₀ d t h n * wRef m₀ d c h t| := abs_nonneg _
-  have hBH0 : (0:ℝ) ≤ bHat m₀ d c h t n := by
-    unfold bHat
+  have hQ0 : (0:ℝ) ≤ magB ((vX m₀ d t h p).toRat) := nbMagB_nonneg _
+  have hW0 : (0:ℝ) ≤ |bVI m₀ d t h n * wRefI m₀ d c h t| := abs_nonneg _
+  have hBH0 : (0:ℝ) ≤ bHatI m₀ d c h t n := by
+    simp only [bHatI, bHat]
     linarith
-  have hM0 : (0:ℝ) ≤ max (bHat m₀ d c h t n) (2 ^ (-126 : ℤ)) :=
+  have hM0 : (0:ℝ) ≤ max (bHatI m₀ d c h t n) (2 ^ (-126 : ℤ)) :=
     le_trans hBH0 (le_max_left _ _)
-  have hXQ : |xV m₀ d t h p| ≤ magB (valB m₀ d.x (xIdx d t h p)) := by
-    have hlift := Device.abs_le_liftMag .bf16 (valB m₀ d.x (xIdx d t h p))
-    have h' : ((|valB m₀ d.x (xIdx d t h p)| : ℚ) : ℝ) ≤ magB (valB m₀ d.x (xIdx d t h p)) := by
+  have hXQ : |xVI m₀ d t h p| ≤ magB ((vX m₀ d t h p).toRat) := by
+    have hlift := Device.abs_le_liftMag .bf16 ((vX m₀ d t h p).toRat)
+    have h' : ((|(vX m₀ d t h p).toRat| : ℚ) : ℝ) ≤ magB ((vX m₀ d t h p).toRat) := by
       unfold magB
       exact_mod_cast hlift
-    have e : |xV m₀ d t h p| = ((|valB m₀ d.x (xIdx d t h p)| : ℚ) : ℝ) := by
-      unfold xV
+    have e : |xVI m₀ d t h p| = ((|(vX m₀ d t h p).toRat| : ℚ) : ℝ) := by
+      simp only [xVI, xV, FloatV.toReal]
       rw [← Rat.cast_abs]
     rwa [e]
-  have hWM : |bV m₀ d t h n * wRef m₀ d c h t| ≤ max (bHat m₀ d c h t n) (2 ^ (-126 : ℤ)) := by
-    have h1 : |bV m₀ d t h n * wRef m₀ d c h t| ≤ bHat m₀ d c h t n := by
-      unfold bHat
+  have hWM : |bVI m₀ d t h n * wRefI m₀ d c h t| ≤ max (bHatI m₀ d c h t n) (2 ^ (-126 : ℤ)) := by
+    have h1 : |bVI m₀ d t h n * wRefI m₀ d c h t| ≤ bHatI m₀ d c h t n := by
+      simp only [bHatI, bHat]
       linarith
     exact le_trans h1 (le_max_left _ _)
-  have hprod : |xV m₀ d t h p| * |bV m₀ d t h n * wRef m₀ d c h t|
-      ≤ magB (valB m₀ d.x (xIdx d t h p)) * max (bHat m₀ d c h t n) (2 ^ (-126 : ℤ)) :=
+  have hprod : |xVI m₀ d t h p| * |bVI m₀ d t h n * wRefI m₀ d c h t|
+      ≤ magB ((vX m₀ d t h p).toRat) * max (bHatI m₀ d c h t n) (2 ^ (-126 : ℤ)) :=
     mul_le_mul hXQ hWM hW0 hQ0
-  have e1 : |xV m₀ d t h p| * (Krel * |bV m₀ d t h n * wRef m₀ d c h t|)
-      ≤ Krel * (magB (valB m₀ d.x (xIdx d t h p)) * max (bHat m₀ d c h t n) (2 ^ (-126 : ℤ))) := by
+  have e1 : |xVI m₀ d t h p| * (Krel * |bVI m₀ d t h n * wRefI m₀ d c h t|)
+      ≤ Krel * (magB ((vX m₀ d t h p).toRat) * max (bHatI m₀ d c h t n) (2 ^ (-126 : ℤ))) := by
     have h := mul_le_mul_of_nonneg_left hprod hK0
     nlinarith [h]
-  have e2 : |xV m₀ d t h p| * (CfA * (|bV m₀ d t h n| * |dtV m₀ d c h t|))
-      ≤ CfA * ((1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|)) := by
+  have e2 : |xVI m₀ d t h p| * (CfA * (|bVI m₀ d t h n| * |dtVI m₀ d c h t|))
+      ≤ CfA * ((1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|)) := by
     have h := nbXBD_le_term (m₀ := m₀) (d := d) (c := c) (h := h) (p := p) (n := n) (t := t)
     have h2 := mul_le_mul_of_nonneg_left h hA0
     nlinarith [h2]
-  have e3 : |xV m₀ d t h p| * (CfBv * |bV m₀ d t h n|)
-      ≤ CfBv * ((1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|)) := by
+  have e3 : |xVI m₀ d t h p| * (CfBv * |bVI m₀ d t h n|)
+      ≤ CfBv * ((1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|)) := by
     have h := nbXB_le_term (m₀ := m₀) (d := d) (c := c) (h := h) (p := p) (n := n) (t := t)
     have h2 := mul_le_mul_of_nonneg_left h hBv0
     nlinarith [h2]
-  have e4 : |xV m₀ d t h p| * CfB0
-      ≤ CfB0 * ((1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|)) := by
+  have e4 : |xVI m₀ d t h p| * CfB0
+      ≤ CfB0 * ((1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|)) := by
     have h := nbX_le_term (m₀ := m₀) (d := d) (c := c) (h := h) (p := p) (n := n) (t := t)
     have h2 := mul_le_mul_of_nonneg_left h hB00
     nlinarith [h2]
@@ -696,14 +710,14 @@ private lemma nbPerToken {m₀ : Mem} {d : Inst} (_hd : d.ok) {c h p n : Nat}
   nlinarith [hmul, e1, e2, e3, e4]
 
 private lemma nbSumBound {m₀ : Mem} {d : Inst} (hd : d.ok) {c h p n : Nat}
-    (hc : c < nc d) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate)
-    (hV : Vals m₀ d) {bh : Nat → ℚ}
-    (hb : ∀ t ∈ toks d c, |(bh t : ℝ) - bV m₀ d t h n * wRef m₀ d c h t| ≤ errB m₀ d c h t n) :
-    |(∑ t ∈ toks d c, xV m₀ d t h p * (bh t : ℝ)) - sRef m₀ d c h p n|
-      ≤ Krel * dotMag m₀ d c h p n + Cabs * inMag m₀ d c h p n := by
-  have hsub : (∑ t ∈ toks d c, xV m₀ d t h p * (bh t : ℝ)) - sRef m₀ d c h p n
-      = ∑ t ∈ toks d c, xV m₀ d t h p * ((bh t : ℝ) - bV m₀ d t h n * wRef m₀ d c h t) := by
-    unfold sRef
+    (hc : c < d.nc) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate)
+    (hV : VV m₀ d) {bh : Nat → ℚ}
+    (hb : ∀ t ∈ toks d c, |(bh t : ℝ) - bVI m₀ d t h n * wRefI m₀ d c h t| ≤ errBI m₀ d c h t n) :
+    |(∑ t ∈ toks d c, xVI m₀ d t h p * (bh t : ℝ)) - sRefI m₀ d c h p n|
+      ≤ Krel * dotMagI m₀ d c h p n + Cabs * inMagI m₀ d c h p n := by
+  have hsub : (∑ t ∈ toks d c, xVI m₀ d t h p * (bh t : ℝ)) - sRefI m₀ d c h p n
+      = ∑ t ∈ toks d c, xVI m₀ d t h p * ((bh t : ℝ) - bVI m₀ d t h n * wRefI m₀ d c h t) := by
+    simp only [sRefI, sRef_eq]
     rw [← Finset.sum_sub_distrib]
     apply Finset.sum_congr rfl
     intro t _
@@ -711,16 +725,16 @@ private lemma nbSumBound {m₀ : Mem} {d : Inst} (hd : d.ok) {c h p n : Nat}
   rw [hsub]
   refine le_trans (Finset.abs_sum_le_sum_abs _ _) ?_
   have hstep : ∀ t ∈ toks d c,
-      |xV m₀ d t h p * ((bh t : ℝ) - bV m₀ d t h n * wRef m₀ d c h t)|
-      ≤ Krel * (magB (valB m₀ d.x (xIdx d t h p)) * max (bHat m₀ d c h t n) (2 ^ (-126 : ℤ)))
-        + Cabs * ((1 + |xV m₀ d t h p|) * (1 + |bV m₀ d t h n|) * (1 + |dtV m₀ d c h t|)) := by
+      |xVI m₀ d t h p * ((bh t : ℝ) - bVI m₀ d t h n * wRefI m₀ d c h t)|
+      ≤ Krel * (magB ((vX m₀ d t h p).toRat) * max (bHatI m₀ d c h t n) (2 ^ (-126 : ℤ)))
+        + Cabs * ((1 + |xVI m₀ d t h p|) * (1 + |bVI m₀ d t h n|) * (1 + |dtVI m₀ d c h t|)) := by
     intro t ht
     rw [abs_mul]
     refine le_trans (mul_le_mul_of_nonneg_left (hb t ht) (abs_nonneg _)) ?_
     exact nbPerToken hd hc hh hp hn hV ht (hb t ht)
   refine le_trans (Finset.sum_le_sum hstep) ?_
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-  unfold dotMag inMag
+  simp only [dotMagI, dotMag_eq, inMagI, inMag]
   rfl
 
 private lemma nbBoundCast (T : ℕ) (B : ℚ) :
@@ -800,87 +814,87 @@ private lemma nbTolBound {T : ℕ} {dot inM bnd : ℝ}
   linarith [hbnd, hcoefdot, hIm]
 
 private lemma nbDotMag_nonneg {m₀ : Mem} {d : Inst} {c h p n : Nat} :
-    0 ≤ dotMag m₀ d c h p n := by
-  unfold dotMag
+    0 ≤ dotMagI m₀ d c h p n := by
+  simp only [dotMagI, dotMag_eq]
   apply Finset.sum_nonneg
   intro t _
   apply mul_nonneg (nbMagB_nonneg _)
   exact le_trans (by positivity) (le_max_right _ _)
 
 /-- **The tolerance.** From the per-token error of the scaled `B`, the sums of the loop and the accumulator's bound after all steps, the accumulator is within `tol` of `sRef`. -/
-theorem value_bound {d : Inst} (hd : d.ok) {m₀ : Mem} (hV : Vals m₀ d) {c h p n : Nat}
-    (hc : c < nc d) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate)
+theorem value_bound {d : Inst} (hd : d.ok) {m₀ : Mem} (hV : VV m₀ d) {c h p n : Nat}
+    (hc : c < d.nc) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate)
     {aT : ℝ} (bh : Nat → ℚ) (S A : ℕ → ℚ)
-    (hS : ((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ)
-      = ∑ t ∈ toks d c, xV m₀ d t h p * (bh t : ℝ))
-    (hA : ((∑ t ∈ Finset.range (steps d c), A t : ℚ) : ℝ) ≤ dotMag m₀ d c h p n)
-    (hb : ∀ t ∈ toks d c, |(bh t : ℝ) - bV m₀ d t h n * wRef m₀ d c h t| ≤ errB m₀ d c h t n)
-    (hacc : |aT - ((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ)|
-      ≤ ((DotLoop.bound rho alp (steps d c) (∑ t ∈ Finset.range (steps d c), A t) : ℚ) : ℝ)) :
-    |aT - sRef m₀ d c h p n| ≤ tol m₀ d c h p n := by
-  have hTge : 1 ≤ steps d c := nbStepsGe hd hc
-  have hTle : steps d c ≤ 1024 := nbStepsLe hd hc
+    (hS : ((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ)
+      = ∑ t ∈ toks d c, xVI m₀ d t h p * (bh t : ℝ))
+    (hA : ((∑ t ∈ Finset.range (stepsN d c), A t : ℚ) : ℝ) ≤ dotMagI m₀ d c h p n)
+    (hb : ∀ t ∈ toks d c, |(bh t : ℝ) - bVI m₀ d t h n * wRefI m₀ d c h t| ≤ errBI m₀ d c h t n)
+    (hacc : |aT - ((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ)|
+      ≤ ((DotLoop.bound rho alp (stepsN d c) (∑ t ∈ Finset.range (stepsN d c), A t) : ℚ) : ℝ)) :
+    |aT - sRefI m₀ d c h p n| ≤ tolI m₀ d c h p n := by
+  have hTge : 1 ≤ stepsN d c := nbStepsGe hd hc
+  have hTle : stepsN d c ≤ 1024 := nbStepsLe hd hc
   have hρ0 : (0:ℝ) ≤ (rho:ℝ) := by exact_mod_cast rho_nonneg
   have hα0 : (0:ℝ) ≤ (alp:ℝ) := by exact_mod_cast alp_nonneg
-  have hpow : (1 + (rho:ℝ)) ^ (steps d c) ≤ 1 + 2 * ((steps d c : ℕ) : ℝ) * (rho:ℝ) :=
+  have hpow : (1 + (rho:ℝ)) ^ (stepsN d c) ≤ 1 + 2 * ((stepsN d c : ℕ) : ℝ) * (rho:ℝ) :=
     nbPowLe hTle
   have hρleR : (rho:ℝ) ≤ (2:ℝ) ^ (-15:ℤ) := by
     have h := rho_le
     have hc : ((2:ℚ)^(-15:ℤ) : ℝ) = (2:ℝ)^(-15:ℤ) := by push_cast; norm_num
     calc (rho:ℝ) ≤ (((2:ℚ)^(-15:ℤ)) : ℝ) := by exact_mod_cast h
       _ = (2:ℝ)^(-15:ℤ) := hc
-  have hTρ : ((steps d c : ℕ) : ℝ) * (rho:ℝ) ≤ 1 / 2 := by
-    have h1 : ((steps d c : ℕ) : ℝ) ≤ 1024 := by exact_mod_cast hTle
-    have h3 : ((steps d c : ℕ) : ℝ) * (rho:ℝ) ≤ 1024 * (2:ℝ) ^ (-15:ℤ) :=
+  have hTρ : ((stepsN d c : ℕ) : ℝ) * (rho:ℝ) ≤ 1 / 2 := by
+    have h1 : ((stepsN d c : ℕ) : ℝ) ≤ 1024 := by exact_mod_cast hTle
+    have h3 : ((stepsN d c : ℕ) : ℝ) * (rho:ℝ) ≤ 1024 * (2:ℝ) ^ (-15:ℤ) :=
       mul_le_mul h1 hρleR hρ0 (by norm_num)
     have h4 : (1024:ℝ) * (2:ℝ) ^ (-15:ℤ) ≤ 1 / 2 := by norm_num
     exact le_trans h3 h4
-  have hpow2 : (1 + (rho:ℝ)) ^ (steps d c) ≤ 2 := by nlinarith [hpow, hTρ]
-  have hcast : ((DotLoop.bound rho alp (steps d c) (∑ t ∈ Finset.range (steps d c), A t) : ℚ) : ℝ)
-      = ((1 + (rho:ℝ)) ^ (steps d c) - 1) * (((∑ t ∈ Finset.range (steps d c), A t) : ℚ) : ℝ)
-        + ((steps d c : ℕ) : ℝ) * (1 + (rho:ℝ)) ^ (steps d c) * (alp:ℝ) :=
-    nbBoundCast (steps d c) (∑ t ∈ Finset.range (steps d c), A t)
-  have hfac : 0 ≤ (1 + (rho:ℝ)) ^ (steps d c) - 1 := by
-    have h1 : (1:ℝ) ≤ (1 + (rho:ℝ)) ^ (steps d c) := by
+  have hpow2 : (1 + (rho:ℝ)) ^ (stepsN d c) ≤ 2 := by nlinarith [hpow, hTρ]
+  have hcast : ((DotLoop.bound rho alp (stepsN d c) (∑ t ∈ Finset.range (stepsN d c), A t) : ℚ) : ℝ)
+      = ((1 + (rho:ℝ)) ^ (stepsN d c) - 1) * (((∑ t ∈ Finset.range (stepsN d c), A t) : ℚ) : ℝ)
+        + ((stepsN d c : ℕ) : ℝ) * (1 + (rho:ℝ)) ^ (stepsN d c) * (alp:ℝ) :=
+    nbBoundCast (stepsN d c) (∑ t ∈ Finset.range (stepsN d c), A t)
+  have hfac : 0 ≤ (1 + (rho:ℝ)) ^ (stepsN d c) - 1 := by
+    have h1 : (1:ℝ) ≤ (1 + (rho:ℝ)) ^ (stepsN d c) := by
       apply one_le_pow₀
       linarith
     linarith
-  have hdot0 : 0 ≤ dotMag m₀ d c h p n := nbDotMag_nonneg
-  have hb1 : ((1 + (rho:ℝ)) ^ (steps d c) - 1) * (((∑ t ∈ Finset.range (steps d c), A t) : ℚ) : ℝ)
-      ≤ ((1 + (rho:ℝ)) ^ (steps d c) - 1) * dotMag m₀ d c h p n :=
+  have hdot0 : 0 ≤ dotMagI m₀ d c h p n := nbDotMag_nonneg
+  have hb1 : ((1 + (rho:ℝ)) ^ (stepsN d c) - 1) * (((∑ t ∈ Finset.range (stepsN d c), A t) : ℚ) : ℝ)
+      ≤ ((1 + (rho:ℝ)) ^ (stepsN d c) - 1) * dotMagI m₀ d c h p n :=
     mul_le_mul_of_nonneg_left hA hfac
-  have hb2 : ((1 + (rho:ℝ)) ^ (steps d c) - 1) * dotMag m₀ d c h p n
-      ≤ 2 * ((steps d c : ℕ) : ℝ) * (rho:ℝ) * dotMag m₀ d c h p n := by
-    have h1 : (1 + (rho:ℝ)) ^ (steps d c) - 1 ≤ 2 * ((steps d c : ℕ) : ℝ) * (rho:ℝ) := by
+  have hb2 : ((1 + (rho:ℝ)) ^ (stepsN d c) - 1) * dotMagI m₀ d c h p n
+      ≤ 2 * ((stepsN d c : ℕ) : ℝ) * (rho:ℝ) * dotMagI m₀ d c h p n := by
+    have h1 : (1 + (rho:ℝ)) ^ (stepsN d c) - 1 ≤ 2 * ((stepsN d c : ℕ) : ℝ) * (rho:ℝ) := by
       linarith [hpow]
     exact mul_le_mul_of_nonneg_right h1 hdot0
-  have hb3 : ((steps d c : ℕ) : ℝ) * (1 + (rho:ℝ)) ^ (steps d c) * (alp:ℝ)
-      ≤ 2 * ((steps d c : ℕ) : ℝ) * (alp:ℝ) := by
-    have hT0 : (0:ℝ) ≤ ((steps d c : ℕ) : ℝ) := by positivity
-    have h1 : ((steps d c : ℕ) : ℝ) * (1 + (rho:ℝ)) ^ (steps d c) ≤ ((steps d c : ℕ) : ℝ) * 2 :=
+  have hb3 : ((stepsN d c : ℕ) : ℝ) * (1 + (rho:ℝ)) ^ (stepsN d c) * (alp:ℝ)
+      ≤ 2 * ((stepsN d c : ℕ) : ℝ) * (alp:ℝ) := by
+    have hT0 : (0:ℝ) ≤ ((stepsN d c : ℕ) : ℝ) := by positivity
+    have h1 : ((stepsN d c : ℕ) : ℝ) * (1 + (rho:ℝ)) ^ (stepsN d c) ≤ ((stepsN d c : ℕ) : ℝ) * 2 :=
       mul_le_mul_of_nonneg_left hpow2 hT0
     nlinarith [h1, hα0]
-  have hbnd : ((DotLoop.bound rho alp (steps d c) (∑ t ∈ Finset.range (steps d c), A t) : ℚ) : ℝ)
-      ≤ 2 * ((steps d c : ℕ) : ℝ) * (rho:ℝ) * dotMag m₀ d c h p n
-        + 2 * ((steps d c : ℕ) : ℝ) * (alp:ℝ) := by
+  have hbnd : ((DotLoop.bound rho alp (stepsN d c) (∑ t ∈ Finset.range (stepsN d c), A t) : ℚ) : ℝ)
+      ≤ 2 * ((stepsN d c : ℕ) : ℝ) * (rho:ℝ) * dotMagI m₀ d c h p n
+        + 2 * ((stepsN d c : ℕ) : ℝ) * (alp:ℝ) := by
     rw [hcast]
     linarith [hb1, hb2, hb3]
-  have htol := nbTolBound (T := steps d c) (dot := dotMag m₀ d c h p n)
-    (inM := inMag m₀ d c h p n)
-    (bnd := ((DotLoop.bound rho alp (steps d c) (∑ t ∈ Finset.range (steps d c), A t) : ℚ) : ℝ))
+  have htol := nbTolBound (T := stepsN d c) (dot := dotMagI m₀ d c h p n)
+    (inM := inMagI m₀ d c h p n)
+    (bnd := ((DotLoop.bound rho alp (stepsN d c) (∑ t ∈ Finset.range (stepsN d c), A t) : ℚ) : ℝ))
     (by exact_mod_cast hTge) (by exact_mod_cast hTle) hdot0 (nbInMag_ge_one hd hc) hbnd
   have hsum := nbSumBound hd hc hh hp hn hV hb
-  have hsplit : aT - sRef m₀ d c h p n
-      = (aT - ((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ))
-        + (((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ) - sRef m₀ d c h p n) := by ring
-  have h2 : |((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ) - sRef m₀ d c h p n|
-      ≤ Krel * dotMag m₀ d c h p n + Cabs * inMag m₀ d c h p n := by
+  have hsplit : aT - sRefI m₀ d c h p n
+      = (aT - ((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ))
+        + (((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ) - sRefI m₀ d c h p n) := by ring
+  have h2 : |((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ) - sRefI m₀ d c h p n|
+      ≤ Krel * dotMagI m₀ d c h p n + Cabs * inMagI m₀ d c h p n := by
     rw [hS]
     exact hsum
-  have htri := abs_add_le (aT - ((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ))
-    (((∑ t ∈ Finset.range (steps d c), S t : ℚ) : ℝ) - sRef m₀ d c h p n)
+  have htri := abs_add_le (aT - ((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ))
+    (((∑ t ∈ Finset.range (stepsN d c), S t : ℚ) : ℝ) - sRefI m₀ d c h p n)
   rw [hsplit]
-  unfold tol
+  simp only [tolI, tol_eq hd hc]
   linarith [htri, hacc, h2, htol]
 
 /-! ## Bound120 -/
@@ -893,7 +907,7 @@ iterations of magnitude at most `2^120`, `DotLoop.bound rho alp t B` stays below
 accumulator within that bound of a partial sum of magnitude `B` is below `2^121`.
 -/
 
-open TVA
+open TVA Classical
 
 set_option maxHeartbeats 800000
 
@@ -978,7 +992,7 @@ vocabulary, so that the loop-body proof only has to supply the `FloatV.NaNEq` / 
 relations that the `Safe` rules hand it.
 -/
 
-open TVA
+open TVA Classical
 
 set_option maxHeartbeats 800000
 
@@ -1088,9 +1102,9 @@ private lemma exp65_le_pow104 : Real.exp 65 ≤ (2:ℝ)^104 := by
 
 /-! ### Nonnegativity of the claim's error bounds -/
 
-private lemma errE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errE m₀ d c h t := by
-  unfold errE expRel dErr
-  set D := dRef m₀ d c h t with hD
+private lemma errE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errEI m₀ d c h t := by
+  simp only [errEI, errE, expRelI, expRel, dErrI, dErr]
+  set D := dRefI m₀ d c h t with hD
   have hrel : 0 ≤ (2:ℝ) ^ (-22:ℤ) + (2:ℝ) ^ (-23:ℤ) *
       (|D| + (|D| * (2:ℝ) ^ (-24:ℤ) + (2:ℝ) ^ (-150:ℤ))) := by positivity
   have hexp : Real.exp D ≤
@@ -1107,27 +1121,27 @@ private lemma errE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errE m�
   have h140 : (0:ℝ) ≤ (2:ℝ) ^ (-140:ℤ) := by positivity
   linarith
 
-private lemma eHat_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ eHat m₀ d c h t := by
-  have h1 := Real.exp_pos (dRef m₀ d c h t)
+private lemma eHat_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ eHatI m₀ d c h t := by
+  have h1 := Real.exp_pos (dRefI m₀ d c h t)
   have h2 := errE_nonneg (m₀ := m₀) (d := d) (c := c) (h := h) (t := t)
-  unfold eHat
+  simp only [eHatI, eHat]
   linarith
 
-private lemma errS_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errS m₀ d c h t := by
-  have hE : 0 ≤ errE m₀ d c h t := errE_nonneg
-  have hdt : 0 ≤ |dtV m₀ d c h t| := abs_nonneg _
-  have hH : 0 ≤ eHat m₀ d c h t := eHat_nonneg
-  have h1 : 0 ≤ |dtV m₀ d c h t| * errE m₀ d c h t := mul_nonneg hdt hE
-  have h2 : 0 ≤ (2:ℝ) ^ (-24:ℤ) * (eHat m₀ d c h t * |dtV m₀ d c h t|) :=
+private lemma errS_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errSI m₀ d c h t := by
+  have hE : 0 ≤ errEI m₀ d c h t := errE_nonneg
+  have hdt : 0 ≤ |dtVI m₀ d c h t| := abs_nonneg _
+  have hH : 0 ≤ eHatI m₀ d c h t := eHat_nonneg
+  have h1 : 0 ≤ |dtVI m₀ d c h t| * errEI m₀ d c h t := mul_nonneg hdt hE
+  have h2 : 0 ≤ (2:ℝ) ^ (-24:ℤ) * (eHatI m₀ d c h t * |dtVI m₀ d c h t|) :=
     mul_nonneg (by positivity) (mul_nonneg hH hdt)
   have h3 : (0:ℝ) ≤ (2:ℝ) ^ (-150:ℤ) := by positivity
-  unfold errS
+  simp only [errSI, errS]
   linarith
 
 private lemma wRef_abs_le_sHat {m₀ : Mem} {d : Inst} {c h t : Nat} :
-    |wRef m₀ d c h t| ≤ sHat m₀ d c h t := by
-  have h1 : 0 ≤ errS m₀ d c h t := errS_nonneg
-  unfold sHat
+    |wRefI m₀ d c h t| ≤ sHatI m₀ d c h t := by
+  have h1 : 0 ≤ errSI m₀ d c h t := errS_nonneg
+  simp only [sHatI, sHat]
   linarith
 
 /-! ### Two exponential estimates -/
@@ -1397,15 +1411,15 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     (hv0 : m₀.read .f32 (d.dA.ptr ↑(dIdx d h c (d.chunk - 1))).addr = some v0)
     (hdk : m₀.read .f32 (d.dA.ptr ↑(dIdx d h c (t - c * d.chunk))).addr = some dk)
     (hdt : m₀.read .f32 (d.dt.ptr ↑(dIdx d h c (t - c * d.chunk))).addr = some dtv)
-    (hb0 : m₀.read .bf16 (d.b.ptr ↑(bIdx d t (grp d h) n)).addr = some b0)
+    (hb0 : m₀.read .bf16 (d.B.ptr ↑(bIdx d t (grp d h) n)).addr = some b0)
     (hv0f : v0.isFinite = true) (hdkf : dk.isFinite = true)
     (hdtf : dtv.isFinite = true) (hb0f : b0.isFinite = true)
     -- both `dA` entries are non-positive (this is what `Vals` gives); together with the
     -- finiteness of the two reads it makes `|dRef| ≤ maxVal`, so the subtraction cannot overflow
     (hv0n : v0.toRat ≤ 0) (hdkn : dk.toRat ≤ 0)
-    (hD64 : dRef m₀ d c h t ≤ 64)
-    (hr1 : eHat m₀ d c h t * |dtV m₀ d c h t| ≤ (2 : ℝ) ^ (126 : ℤ))
-    (hr2 : |bV m₀ d t h n| * sHat m₀ d c h t ≤ (2 : ℝ) ^ (126 : ℤ))
+    (hD64 : dRefI m₀ d c h t ≤ 64)
+    (hr1 : eHatI m₀ d c h t * |dtVI m₀ d c h t| ≤ (2 : ℝ) ^ (126 : ℤ))
+    (hr2 : |bVI m₀ d t h n| * sHatI m₀ d c h t ≤ (2 : ℝ) ^ (126 : ℤ))
     (hexpacc : Device.ExpF32 E.P)
     {dsub dexp w b1 b2 : FloatV .binary32} {r : FloatV .bfloat16}
     (hsub : FloatV.NaNEq (FloatV.sub v0 dk) dsub)
@@ -1415,25 +1429,31 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     (hb2 : FloatV.NaNEq (FloatV.mul b1 w) b2)
     (hr : FloatV.NaNEq (FloatV.cvtWith .rn b2) r) :
     dsub.isFinite = true ∧ dexp.isFinite = true ∧
-      |dexp.toReal - Real.exp (dRef m₀ d c h t)| ≤ errE m₀ d c h t ∧
-      |dexp.toReal| ≤ eHat m₀ d c h t ∧
+      |dexp.toReal - Real.exp (dRefI m₀ d c h t)| ≤ errEI m₀ d c h t ∧
+      |dexp.toReal| ≤ eHatI m₀ d c h t ∧
       w.isFinite = true ∧
-      |w.toReal - wRef m₀ d c h t| ≤ errS m₀ d c h t ∧
-      |w.toReal| ≤ sHat m₀ d c h t ∧
-      b1.isFinite = true ∧ b1.toReal = bV m₀ d t h n ∧
+      |w.toReal - wRefI m₀ d c h t| ≤ errSI m₀ d c h t ∧
+      |w.toReal| ≤ sHatI m₀ d c h t ∧
+      b1.isFinite = true ∧ b1.toReal = bVI m₀ d t h n ∧
       b2.isFinite = true ∧
-      |b2.toReal - bV m₀ d t h n * wRef m₀ d c h t| ≤ errP m₀ d c h t n ∧
-      |b2.toReal| ≤ pHat m₀ d c h t n ∧
+      |b2.toReal - bVI m₀ d t h n * wRefI m₀ d c h t| ≤ errPI m₀ d c h t n ∧
+      |b2.toReal| ≤ pHatI m₀ d c h t n ∧
       r.isFinite = true ∧
-      |r.toReal - bV m₀ d t h n * wRef m₀ d c h t| ≤ errB m₀ d c h t n ∧
-      |r.toReal| ≤ bHat m₀ d c h t n := by
+      |r.toReal - bVI m₀ d t h n * wRefI m₀ d c h t| ≤ errBI m₀ d c h t n ∧
+      |r.toReal| ≤ bHatI m₀ d c h t n := by
   -- readings of the four operands
-  have hD : dRef m₀ d c h t = (v0.toRat : ℝ) - (dk.toRat : ℝ) := by
-    simp only [dRef, valF, hv0, hdk]
-  have hDt : dtV m₀ d c h t = (dtv.toRat : ℝ) := by
-    simp only [dtV, valF, hdt]
-  have hBv : bV m₀ d t h n = (b0.toRat : ℝ) := by
-    simp only [bV, valB, hb0]
+  have e1 : vDA m₀ d h c (d.chunk - 1) = v0 := rdF_of_read hv0
+  have e2 : vDA m₀ d h c (t - c * d.chunk) = dk := rdF_of_read hdk
+  have e3 : vDt m₀ d h c (t - c * d.chunk) = dtv := rdF_of_read hdt
+  have e5 : vB m₀ d t (h / ratio d) n = b0 := rdB_of_read hb0
+  have e6 : Int.toNat ((d.chunk : ℤ) - 1) = d.chunk - 1 := by omega
+  have e7 : Int.toNat ((t : ℤ) - ((c * d.chunk : ℕ) : ℤ)) = t - c * d.chunk := by omega
+  have hD : dRefI m₀ d c h t = (v0.toRat : ℝ) - (dk.toRat : ℝ) := by
+    simp only [dRefI, dRef, e6, e7, e1, e2]; rfl
+  have hDt : dtVI m₀ d c h t = (dtv.toRat : ℝ) := by
+    simp only [dtVI, dtV, e7, e3]; rfl
+  have hBv : bVI m₀ d t h n = (b0.toRat : ℝ) := by
+    simp only [bVI, bV, e5]; rfl
   -- magnitudes of the reads
   have hv0m : |v0.toRat| ≤ Format.binary32.maxVal :=
     FloatV.abs_toRat_le_maxVal Format.binary32_regular hv0f
@@ -1448,7 +1468,7 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     constructor
     · linarith
     · linarith
-  have hDm : |dRef m₀ d c h t| ≤ (Format.binary32.maxVal : ℝ) := by
+  have hDm : |dRefI m₀ d c h t| ≤ (Format.binary32.maxVal : ℝ) := by
     rw [hD]
     have h1 : ((|v0.toRat - dk.toRat| : ℚ) : ℝ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
       exact_mod_cast hDm_rat
@@ -1461,57 +1481,59 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     (FloatV.isFinite_iff.mp hsuberr.1).1
   have hdsubeq : dsub = FloatV.sub v0 dk := FloatV.NaNEq.eq hsub hsubnan
   have hdsfin : dsub.isFinite = true := by rw [hdsubeq]; exact hsuberr.1
-  have hdErr0 : 0 ≤ dErr m₀ d c h t := by unfold dErr; positivity
-  have hdsubD : |dsub.toReal - dRef m₀ d c h t| ≤ dErr m₀ d c h t := by
-    have h := sub32_real hsuberr.2
-    simp only [FloatV.toReal] at h ⊢
-    simp only [dErr]
-    rw [hdsubeq, hD]
-    exact h
+  have hdErr0 : 0 ≤ dErrI m₀ d c h t := by simp only [dErrI, dErr]; positivity
+  have hdsubD : |dsub.toReal - dRefI m₀ d c h t| ≤ dErrI m₀ d c h t := by
+    have hs32 := sub32_real hsuberr.2
+    simp only [FloatV.toReal] at hs32 ⊢
+    simp only [dErrI, dErr]
+    have hD' : dRef d (vDA m₀ d) c h t = (v0.toRat : ℝ) - (dk.toRat : ℝ) := hD
+    rw [hdsubeq]
+    simp only [hD', hD]
+    exact hs32
   -- the exponential
-  obtain ⟨ref, href, hprop⟩ := hexpacc (|dRef m₀ d c h t| + dErr m₀ d c h t) (by positivity)
+  obtain ⟨ref, href, hprop⟩ := hexpacc (|dRefI m₀ d c h t| + dErrI m₀ d c h t) (by positivity)
   have href' : ref = Real.exp := by
     have h1 : MathFn.ref .exp = some Real.exp := rfl
     rw [h1] at href
     cases href
     rfl
   rw [href'] at hprop
-  have hmem : dsub.toReal ∈ Set.Icc (-(|dRef m₀ d c h t| + dErr m₀ d c h t))
-      (|dRef m₀ d c h t| + dErr m₀ d c h t) := by
+  have hmem : dsub.toReal ∈ Set.Icc (-(|dRefI m₀ d c h t| + dErrI m₀ d c h t))
+      (|dRefI m₀ d c h t| + dErrI m₀ d c h t) := by
     rw [Set.mem_Icc]
     constructor
     · have h2 := (abs_le.mp hdsubD).1
-      have h3 : -|dRef m₀ d c h t| ≤ dRef m₀ d c h t := neg_abs_le _
+      have h3 : -|dRefI m₀ d c h t| ≤ dRefI m₀ d c h t := neg_abs_le _
       linarith
     · have h2 := (abs_le.mp hdsubD).2
-      have h3 : dRef m₀ d c h t ≤ |dRef m₀ d c h t| := le_abs_self _
+      have h3 : dRefI m₀ d c h t ≤ |dRefI m₀ d c h t| := le_abs_self _
       linarith
   have hroom : (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) *
-      (|dRef m₀ d c h t| + dErr m₀ d c h t))) * |Real.exp dsub.toReal|
+      (|dRefI m₀ d c h t| + dErrI m₀ d c h t))) * |Real.exp dsub.toReal|
       + (2:ℝ)^(-140:ℤ) ≤ (Format.binary32.maxVal : ℝ) :=
     exp_room hD64 hDm hdsubD
   have hdexp_res := hprop dsub dexp hexp' hdsfin hmem (by simp [MathFn.natDom]) hroom
   have hdexpfin : dexp.isFinite = true := hdexp_res.1
-  have hdexp_err : |dexp.toReal - Real.exp (dRef m₀ d c h t)| ≤ errE m₀ d c h t := by
-    have h := exp_combined (D := dRef m₀ d c h t) (e := dErr m₀ d c h t)
+  have hdexp_err : |dexp.toReal - Real.exp (dRefI m₀ d c h t)| ≤ errEI m₀ d c h t := by
+    have h := exp_combined (D := dRefI m₀ d c h t) (e := dErrI m₀ d c h t)
       (t := dsub.toReal) hdErr0 hdsubD hdexp_res.2
     simpa only [errE, expRel] using h
-  have hdexp_abs : |dexp.toReal| ≤ eHat m₀ d c h t := by
-    have h1 : |dexp.toReal| ≤ |Real.exp (dRef m₀ d c h t)| +
-        |dexp.toReal - Real.exp (dRef m₀ d c h t)| := by
-      have hadd := abs_add_le (Real.exp (dRef m₀ d c h t))
-        (dexp.toReal - Real.exp (dRef m₀ d c h t))
-      rw [show Real.exp (dRef m₀ d c h t) + (dexp.toReal - Real.exp (dRef m₀ d c h t))
+  have hdexp_abs : |dexp.toReal| ≤ eHatI m₀ d c h t := by
+    have h1 : |dexp.toReal| ≤ |Real.exp (dRefI m₀ d c h t)| +
+        |dexp.toReal - Real.exp (dRefI m₀ d c h t)| := by
+      have hadd := abs_add_le (Real.exp (dRefI m₀ d c h t))
+        (dexp.toReal - Real.exp (dRefI m₀ d c h t))
+      rw [show Real.exp (dRefI m₀ d c h t) + (dexp.toReal - Real.exp (dRefI m₀ d c h t))
         = dexp.toReal by ring] at hadd
       exact hadd
     rw [abs_of_pos (Real.exp_pos _)] at h1
-    unfold eHat
+    simp only [eHatI, eHat]
     linarith
   -- the multiplication by `dt`
   have hroom_w_real : |(dexp.toRat : ℝ) * (dtv.toRat : ℝ)| ≤ (2:ℝ)^(126:ℤ) := by
-    calc |(dexp.toRat : ℝ) * (dtv.toRat : ℝ)| = |dexp.toReal| * |dtV m₀ d c h t| := by
+    calc |(dexp.toRat : ℝ) * (dtv.toRat : ℝ)| = |dexp.toReal| * |dtVI m₀ d c h t| := by
           rw [abs_mul, ← hDt]; rfl
-      _ ≤ eHat m₀ d c h t * |dtV m₀ d c h t| :=
+      _ ≤ eHatI m₀ d c h t * |dtVI m₀ d c h t| :=
           mul_le_mul_of_nonneg_right hdexp_abs (abs_nonneg _)
       _ ≤ (2:ℝ)^(126:ℤ) := hr1
   have hroom_w : |dexp.toRat * dtv.toRat| ≤ Format.binary32.maxVal :=
@@ -1521,15 +1543,15 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     (FloatV.isFinite_iff.mp hmulerr.1).1
   have hweq : w = FloatV.mul dexp dtv := FloatV.NaNEq.eq hw hwnan
   have hwfin : w.isFinite = true := by rw [hweq]; exact hmulerr.1
-  have hw_err : |w.toReal - dexp.toReal * dtV m₀ d c h t| ≤
-      |dexp.toReal * dtV m₀ d c h t| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) := by
+  have hw_err : |w.toReal - dexp.toReal * dtVI m₀ d c h t| ≤
+      |dexp.toReal * dtVI m₀ d c h t| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) := by
     have h := mul32_real hmulerr.2
     simp only [FloatV.toReal] at h ⊢
     rw [hweq, hDt]
     exact h
-  have hwS := w_chain (D := dRef m₀ d c h t) (errE := errE m₀ d c h t)
-    (eHat := eHat m₀ d c h t) (errS := errS m₀ d c h t) (sHat := sHat m₀ d c h t)
-    (dt := dtV m₀ d c h t) hw_err hdexp_abs hdexp_err (by rfl) (by rfl) (by rfl)
+  have hwS := w_chain (D := dRefI m₀ d c h t) (errE := errEI m₀ d c h t)
+    (eHat := eHatI m₀ d c h t) (errS := errSI m₀ d c h t) (sHat := sHatI m₀ d c h t)
+    (dt := dtVI m₀ d c h t) hw_err hdexp_abs hdexp_err (by rfl) (by rfl) (by rfl)
   -- the widening of `b0`
   have hb1w := FloatV.toRat_cvt_of_wider (g := .binary32) Format.bfloat16_regular
     Format.binary32_regular Format.wider_bfloat16_binary32 RoundMode.rn hb0f
@@ -1538,15 +1560,15 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
   have hb1eq : b1 = (FloatV.cvtWith .rn b0 : FloatV .binary32) :=
     FloatV.NaNEq.eq hb1 hb1nan
   have hb1fin : b1.isFinite = true := by rw [hb1eq]; exact hb1w.1
-  have hb1val : b1.toReal = bV m₀ d t h n := by
+  have hb1val : b1.toReal = bVI m₀ d t h n := by
     simp only [FloatV.toReal]
     rw [hb1eq, hb1w.2, hBv]
   -- the multiplication by `b`
   have hroom_b2_real : |(b1.toRat : ℝ) * (w.toRat : ℝ)| ≤ (2:ℝ)^(126:ℤ) := by
     calc |(b1.toRat : ℝ) * (w.toRat : ℝ)| = |b1.toReal| * |w.toReal| := by
           rw [abs_mul]; rfl
-      _ = |bV m₀ d t h n| * |w.toReal| := by rw [hb1val]
-      _ ≤ |bV m₀ d t h n| * sHat m₀ d c h t :=
+      _ = |bVI m₀ d t h n| * |w.toReal| := by rw [hb1val]
+      _ ≤ |bVI m₀ d t h n| * sHatI m₀ d c h t :=
           mul_le_mul_of_nonneg_left hwS.2 (abs_nonneg _)
       _ ≤ (2:ℝ)^(126:ℤ) := hr2
   have hroom_b2 : |b1.toRat * w.toRat| ≤ Format.binary32.maxVal :=
@@ -1563,12 +1585,12 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     rw [hb2eq]
     exact h
   rw [hb1val] at hb2_err
-  have hb2S := b2_chain (bv := bV m₀ d t h n) (wRef := wRef m₀ d c h t)
-    (errS := errS m₀ d c h t) (sHat := sHat m₀ d c h t)
-    (errP := errP m₀ d c h t n) (pHat := pHat m₀ d c h t n)
+  have hb2S := b2_chain (bv := bVI m₀ d t h n) (wRef := wRefI m₀ d c h t)
+    (errS := errSI m₀ d c h t) (sHat := sHatI m₀ d c h t)
+    (errP := errPI m₀ d c h t n) (pHat := pHatI m₀ d c h t n)
     hb2_err hwS.1 hwS.2 (by rfl) (by rfl) (by rfl)
   -- the narrowing to bfloat16
-  have hp_le : pHat m₀ d c h t n ≤ 3 * (2:ℝ)^(126:ℤ) :=
+  have hp_le : pHatI m₀ d c h t n ≤ 3 * (2:ℝ)^(126:ℤ) :=
     pHat_le hr2 (wRef_abs_le_sHat) (by rfl) (by rfl) (by rfl)
   have hroom_r_real : |(b2.toRat : ℝ)| ≤ (Format.bfloat16.maxVal : ℝ) := by
     have h1 := le_trans hb2S.2 hp_le
@@ -1589,9 +1611,9 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     simp only [FloatV.toReal] at h ⊢
     rw [hreq]
     exact h
-  have hrS := r_chain (tgt := bV m₀ d t h n * wRef m₀ d c h t)
-    (errP := errP m₀ d c h t n) (pHat := pHat m₀ d c h t n)
-    (errB := errB m₀ d c h t n) (bHat := bHat m₀ d c h t n)
+  have hrS := r_chain (tgt := bVI m₀ d t h n * wRefI m₀ d c h t)
+    (errP := errPI m₀ d c h t n) (pHat := pHatI m₀ d c h t n)
+    (errB := errBI m₀ d c h t n) (bHat := bHatI m₀ d c h t n)
     hr_err hb2S.1 hb2S.2 (by rfl) (by rfl)
   exact ⟨hdsfin, hdexpfin, hdexp_err, hdexp_abs, hwfin, hwS.1, hwS.2,
     hb1fin, hb1val, hb2fin, hb2S.1, hb2S.2, hrfin, hrS.1, hrS.2⟩
@@ -1605,20 +1627,25 @@ theorem wFinite {E : Env} {d : Inst} {m₀ : Mem} {c h t : Nat}
     (hdt : m₀.read .f32 (d.dt.ptr ↑(dIdx d h c (t - c * d.chunk))).addr = some dtv)
     (hv0f : v0.isFinite = true) (hdkf : dk.isFinite = true) (hdtf : dtv.isFinite = true)
     (hv0n : v0.toRat ≤ 0) (hdkn : dk.toRat ≤ 0)
-    (hD64 : dRef m₀ d c h t ≤ 64)
-    (hr1 : eHat m₀ d c h t * |dtV m₀ d c h t| ≤ (2 : ℝ) ^ (126 : ℤ))
+    (hD64 : dRefI m₀ d c h t ≤ 64)
+    (hr1 : eHatI m₀ d c h t * |dtVI m₀ d c h t| ≤ (2 : ℝ) ^ (126 : ℤ))
     (hexpacc : Device.ExpF32 E.P)
     {dsub dexp w : FloatV .binary32}
     (hsub : FloatV.NaNEq (FloatV.sub v0 dk) dsub)
     (hexp' : E.P.math .exp .binary32 dsub dexp)
     (hw : FloatV.NaNEq (FloatV.mul dexp dtv) w) :
-    dexp.isFinite = true ∧ |dexp.toReal| ≤ eHat m₀ d c h t ∧ w.isFinite = true ∧
-      |w.toReal| ≤ sHat m₀ d c h t := by
+    dexp.isFinite = true ∧ |dexp.toReal| ≤ eHatI m₀ d c h t ∧ w.isFinite = true ∧
+      |w.toReal| ≤ sHatI m₀ d c h t := by
   -- readings of the two `dA` entries and of `dt`
-  have hD : dRef m₀ d c h t = (v0.toRat : ℝ) - (dk.toRat : ℝ) := by
-    simp only [dRef, valF, hv0, hdk]
-  have hDt : dtV m₀ d c h t = (dtv.toRat : ℝ) := by
-    simp only [dtV, valF, hdt]
+  have e1 : vDA m₀ d h c (d.chunk - 1) = v0 := rdF_of_read hv0
+  have e2 : vDA m₀ d h c (t - c * d.chunk) = dk := rdF_of_read hdk
+  have e3 : vDt m₀ d h c (t - c * d.chunk) = dtv := rdF_of_read hdt
+  have e6 : Int.toNat ((d.chunk : ℤ) - 1) = d.chunk - 1 := by omega
+  have e7 : Int.toNat ((t : ℤ) - ((c * d.chunk : ℕ) : ℤ)) = t - c * d.chunk := by omega
+  have hD : dRefI m₀ d c h t = (v0.toRat : ℝ) - (dk.toRat : ℝ) := by
+    simp only [dRefI, dRef, e6, e7, e1, e2]; rfl
+  have hDt : dtVI m₀ d c h t = (dtv.toRat : ℝ) := by
+    simp only [dtVI, dtV, e7, e3]; rfl
   -- magnitudes of the reads
   have hv0m : |v0.toRat| ≤ Format.binary32.maxVal :=
     FloatV.abs_toRat_le_maxVal Format.binary32_regular hv0f
@@ -1633,7 +1660,7 @@ theorem wFinite {E : Env} {d : Inst} {m₀ : Mem} {c h t : Nat}
     constructor
     · linarith
     · linarith
-  have hDm : |dRef m₀ d c h t| ≤ (Format.binary32.maxVal : ℝ) := by
+  have hDm : |dRefI m₀ d c h t| ≤ (Format.binary32.maxVal : ℝ) := by
     rw [hD]
     have h1 : ((|v0.toRat - dk.toRat| : ℚ) : ℝ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
       exact_mod_cast hDm_rat
@@ -1646,57 +1673,59 @@ theorem wFinite {E : Env} {d : Inst} {m₀ : Mem} {c h t : Nat}
     (FloatV.isFinite_iff.mp hsuberr.1).1
   have hdsubeq : dsub = FloatV.sub v0 dk := FloatV.NaNEq.eq hsub hsubnan
   have hdsfin : dsub.isFinite = true := by rw [hdsubeq]; exact hsuberr.1
-  have hdErr0 : 0 ≤ dErr m₀ d c h t := by unfold dErr; positivity
-  have hdsubD : |dsub.toReal - dRef m₀ d c h t| ≤ dErr m₀ d c h t := by
-    have h := sub32_real hsuberr.2
-    simp only [FloatV.toReal] at h ⊢
-    simp only [dErr]
-    rw [hdsubeq, hD]
-    exact h
+  have hdErr0 : 0 ≤ dErrI m₀ d c h t := by simp only [dErrI, dErr]; positivity
+  have hdsubD : |dsub.toReal - dRefI m₀ d c h t| ≤ dErrI m₀ d c h t := by
+    have hs32 := sub32_real hsuberr.2
+    simp only [FloatV.toReal] at hs32 ⊢
+    simp only [dErrI, dErr]
+    have hD' : dRef d (vDA m₀ d) c h t = (v0.toRat : ℝ) - (dk.toRat : ℝ) := hD
+    rw [hdsubeq]
+    simp only [hD', hD]
+    exact hs32
   -- the exponential
-  obtain ⟨ref, href, hprop⟩ := hexpacc (|dRef m₀ d c h t| + dErr m₀ d c h t) (by positivity)
+  obtain ⟨ref, href, hprop⟩ := hexpacc (|dRefI m₀ d c h t| + dErrI m₀ d c h t) (by positivity)
   have href' : ref = Real.exp := by
     have h1 : MathFn.ref .exp = some Real.exp := rfl
     rw [h1] at href
     cases href
     rfl
   rw [href'] at hprop
-  have hmem : dsub.toReal ∈ Set.Icc (-(|dRef m₀ d c h t| + dErr m₀ d c h t))
-      (|dRef m₀ d c h t| + dErr m₀ d c h t) := by
+  have hmem : dsub.toReal ∈ Set.Icc (-(|dRefI m₀ d c h t| + dErrI m₀ d c h t))
+      (|dRefI m₀ d c h t| + dErrI m₀ d c h t) := by
     rw [Set.mem_Icc]
     constructor
     · have h2 := (abs_le.mp hdsubD).1
-      have h3 : -|dRef m₀ d c h t| ≤ dRef m₀ d c h t := neg_abs_le _
+      have h3 : -|dRefI m₀ d c h t| ≤ dRefI m₀ d c h t := neg_abs_le _
       linarith
     · have h2 := (abs_le.mp hdsubD).2
-      have h3 : dRef m₀ d c h t ≤ |dRef m₀ d c h t| := le_abs_self _
+      have h3 : dRefI m₀ d c h t ≤ |dRefI m₀ d c h t| := le_abs_self _
       linarith
   have hroom : (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) *
-      (|dRef m₀ d c h t| + dErr m₀ d c h t))) * |Real.exp dsub.toReal|
+      (|dRefI m₀ d c h t| + dErrI m₀ d c h t))) * |Real.exp dsub.toReal|
       + (2:ℝ)^(-140:ℤ) ≤ (Format.binary32.maxVal : ℝ) :=
     exp_room hD64 hDm hdsubD
   have hdexp_res := hprop dsub dexp hexp' hdsfin hmem (by simp [MathFn.natDom]) hroom
   have hdexpfin : dexp.isFinite = true := hdexp_res.1
-  have hdexp_err : |dexp.toReal - Real.exp (dRef m₀ d c h t)| ≤ errE m₀ d c h t := by
-    have h := exp_combined (D := dRef m₀ d c h t) (e := dErr m₀ d c h t)
+  have hdexp_err : |dexp.toReal - Real.exp (dRefI m₀ d c h t)| ≤ errEI m₀ d c h t := by
+    have h := exp_combined (D := dRefI m₀ d c h t) (e := dErrI m₀ d c h t)
       (t := dsub.toReal) hdErr0 hdsubD hdexp_res.2
     simpa only [errE, expRel] using h
-  have hdexp_abs : |dexp.toReal| ≤ eHat m₀ d c h t := by
-    have h1 : |dexp.toReal| ≤ |Real.exp (dRef m₀ d c h t)| +
-        |dexp.toReal - Real.exp (dRef m₀ d c h t)| := by
-      have hadd := abs_add_le (Real.exp (dRef m₀ d c h t))
-        (dexp.toReal - Real.exp (dRef m₀ d c h t))
-      rw [show Real.exp (dRef m₀ d c h t) + (dexp.toReal - Real.exp (dRef m₀ d c h t))
+  have hdexp_abs : |dexp.toReal| ≤ eHatI m₀ d c h t := by
+    have h1 : |dexp.toReal| ≤ |Real.exp (dRefI m₀ d c h t)| +
+        |dexp.toReal - Real.exp (dRefI m₀ d c h t)| := by
+      have hadd := abs_add_le (Real.exp (dRefI m₀ d c h t))
+        (dexp.toReal - Real.exp (dRefI m₀ d c h t))
+      rw [show Real.exp (dRefI m₀ d c h t) + (dexp.toReal - Real.exp (dRefI m₀ d c h t))
         = dexp.toReal by ring] at hadd
       exact hadd
     rw [abs_of_pos (Real.exp_pos _)] at h1
-    unfold eHat
+    simp only [eHatI, eHat]
     linarith
   -- the multiplication by `dt`
   have hroom_w_real : |(dexp.toRat : ℝ) * (dtv.toRat : ℝ)| ≤ (2:ℝ)^(126:ℤ) := by
-    calc |(dexp.toRat : ℝ) * (dtv.toRat : ℝ)| = |dexp.toReal| * |dtV m₀ d c h t| := by
+    calc |(dexp.toRat : ℝ) * (dtv.toRat : ℝ)| = |dexp.toReal| * |dtVI m₀ d c h t| := by
           rw [abs_mul, ← hDt]; rfl
-      _ ≤ eHat m₀ d c h t * |dtV m₀ d c h t| :=
+      _ ≤ eHatI m₀ d c h t * |dtVI m₀ d c h t| :=
           mul_le_mul_of_nonneg_right hdexp_abs (abs_nonneg _)
       _ ≤ (2:ℝ)^(126:ℤ) := hr1
   have hroom_w : |dexp.toRat * dtv.toRat| ≤ Format.binary32.maxVal :=
@@ -1706,15 +1735,15 @@ theorem wFinite {E : Env} {d : Inst} {m₀ : Mem} {c h t : Nat}
     (FloatV.isFinite_iff.mp hmulerr.1).1
   have hweq : w = FloatV.mul dexp dtv := FloatV.NaNEq.eq hw hwnan
   have hwfin : w.isFinite = true := by rw [hweq]; exact hmulerr.1
-  have hw_err : |w.toReal - dexp.toReal * dtV m₀ d c h t| ≤
-      |dexp.toReal * dtV m₀ d c h t| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) := by
+  have hw_err : |w.toReal - dexp.toReal * dtVI m₀ d c h t| ≤
+      |dexp.toReal * dtVI m₀ d c h t| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) := by
     have h := mul32_real hmulerr.2
     simp only [FloatV.toReal] at h ⊢
     rw [hweq, hDt]
     exact h
-  have hwS := w_chain (D := dRef m₀ d c h t) (errE := errE m₀ d c h t)
-    (eHat := eHat m₀ d c h t) (errS := errS m₀ d c h t) (sHat := sHat m₀ d c h t)
-    (dt := dtV m₀ d c h t) hw_err hdexp_abs hdexp_err (by rfl) (by rfl) (by rfl)
+  have hwS := w_chain (D := dRefI m₀ d c h t) (errE := errEI m₀ d c h t)
+    (eHat := eHatI m₀ d c h t) (errS := errSI m₀ d c h t) (sHat := sHatI m₀ d c h t)
+    (dt := dtVI m₀ d c h t) hw_err hdexp_abs hdexp_err (by rfl) (by rfl) (by rfl)
   exact ⟨hdexpfin, hdexp_abs, hwfin, hwS.2⟩
 
 end Claims.SsdChunkState

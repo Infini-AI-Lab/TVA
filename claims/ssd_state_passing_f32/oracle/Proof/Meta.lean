@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Defs
 namespace Claims.SsdStatePassing
 open TVA
 
@@ -86,8 +87,31 @@ theorem nchunks_pos (hd : d.ok) : 0 < d.nchunks := by
   rw [hd.nchunks_eq]
   apply Nat.div_pos <;> omega
 
+/-- A sum over `Ico 1 (n + 1)` is a sum over `range n`. -/
+theorem sum_Ico_one (f : Nat → Nat) (n : Nat) :
+    ∑ r ∈ Finset.Ico 1 (n + 1), f r = ∑ r ∈ Finset.range n, f (r + 1) := by
+  rw [Finset.sum_Ico_eq_sum_range]
+  simp only [Nat.add_sub_cancel]
+  exact Finset.sum_congr rfl fun r _ => by rw [Nat.add_comm]
+
+/-- The list length of a filter over `1..n` is a sum. -/
+theorem length_filter_range' (p : Nat → Bool) (n : Nat) :
+    ((List.range' 1 n).filter p).length = ∑ r ∈ Finset.range n, if p (r + 1) then 1 else 0 := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [List.range'_concat, List.filter_append, List.length_append, ih, Finset.sum_range_succ]
+    simp only [one_mul, Nat.add_comm 1 n]
+    cases hp : p (n + 1) <;> simp [hp]
+
 /-- `reqOf` is the count of `cnt`. -/
-theorem reqOf_eq (t : Nat) : reqOf d t = cnt d.qsl (d.nreq - 1) t := rfl
+theorem reqOf_eq (t : Nat) : reqOf d t = cnt d.qsl (d.nreq - 1) t := by
+  unfold reqOf cnt
+  rw [length_filter_range', Finset.sum_filter]
+  rcases hn : d.nreq with _ | n
+  · simp
+  · rw [Nat.add_sub_cancel, sum_Ico_one (fun r => if d.qsl r ≤ t then 1 else 0)]
+    simp only [decide_eq_true_eq]
 
 /-- **The request of token `t`**: `qsl e ≤ t < qsl (e + 1)`. -/
 theorem reqOf_spec (hd : d.ok) {t : Nat} (ht : t < d.seqlen) :
@@ -143,42 +167,22 @@ theorem pc_const {a b v : Nat} (hab : a ≤ b) (h : ∀ r, a < r → r ≤ b →
     rw [pc_succ, ih (fun r h1 h2 => h r h1 (by omega)), h (b + 1) (by omega) le_rfl]
     rw [show b + 1 - a = (b - a) + 1 by omega]; ring
 
-/-- The list length of a filter over `1..n` is a sum. -/
-theorem length_filter_range' (p : Nat → Bool) (n : Nat) :
-    ((List.range' 1 n).filter p).length = ∑ r ∈ Finset.range n, if p (r + 1) then 1 else 0 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range'_concat, List.filter_append, List.length_append, ih, Finset.sum_range_succ]
-    simp only [one_mul, Nat.add_comm 1 n]
-    cases hp : p (n + 1) <;> simp [hp]
-
 /-- The host's `N` is the number of physical chunks plus the insertions. -/
 theorem hostN_eq (hd : d.ok) : hostN d = d.nchunks + pc d (d.nreq - 1) := by
-  unfold hostN pc nal laterReqs
-  rw [length_filter_range', ← hd.nchunks_eq]
+  unfold hostN pc nal
+  rw [← hd.nchunks_eq, Finset.sum_filter]
+  have := hd.nreq_pos
+  obtain ⟨n, hn⟩ : ∃ n, d.nreq = n + 1 := ⟨d.nreq - 1, by omega⟩
+  rw [hn, Nat.add_sub_cancel, sum_Ico_one (fun r => if d.qsl r % d.chunk ≠ 0 then 1 else 0)]
   congr 1
   refine Finset.sum_congr rfl fun r _ => ?_
-  simp only [decide_eq_true_eq, Nat.pos_iff_ne_zero]
+  simp only [Nat.pos_iff_ne_zero]
 
-/-- The host's loop after the requests `1..n`. -/
-def fs (d : Inst) (n : Nat) : Nat × (Nat → Nat) :=
-  (List.range' 1 n).foldl (offStep d) (0, fun _ => 0)
-
-/-- The host's loop after `n + 1` requests is one more step. -/
-theorem fs_succ (n : Nat) : fs d (n + 1) = offStep d (fs d n) (n + 1) := by
-  unfold fs
-  rw [List.range'_concat, List.foldl_append]
-  simp [Nat.add_comm 1 n]
-
-/-- `chunk_offsets` is the table after all later requests. -/
-theorem hostOff_eq : hostOff d = (fs d (d.nreq - 1)).2 := rfl
-
-/-- The host's insertion counter after `n` requests is `pc`. -/
-theorem fs_fst (n : Nat) : (fs d n).1 = pc d n := by
+/-- The claim's loop counter is `pc`. -/
+theorem pcount_eq (n : Nat) : pcount d n = pc d n := by
   induction n with
-  | zero => simp [fs, pc_zero]
-  | succ n ih => rw [fs_succ, pc_succ]; simp [offStep, ih, nal]
+  | zero => simp [pcount, pc_zero]
+  | succ n ih => rw [pcount, pc_succ, ih]; simp [nal]
 
 /-- The slot of request `r` in `chunk_offsets`: its chunk plus the insertions up to it. -/
 def idx (d : Inst) (r : Nat) : Nat := d.qsl r / d.chunk + pc d r
@@ -208,33 +212,34 @@ theorem idx_lt (hd : d.ok) {r r' : Nat} (h : r < r') (hr' : r' ≤ d.nreq) : idx
   | base => exact idx_succ_lt hd hr'
   | succ r' hr ih => exact (ih (by omega)).trans (idx_succ_lt hd hr')
 
-/-- **The host's table**: after the requests `1..n`, the slot of request `r ≤ n` holds `qsl r % chunk`. -/
-theorem fs_snd (hd : d.ok) : ∀ n, n + 1 ≤ d.nreq → ∀ r, 1 ≤ r → r ≤ n →
-    (fs d n).2 (idx d r) = d.qsl r % d.chunk := by
+/-- The slot the loop writes on request `r` (`_s = s // chunk_size + p`) is `idx`. -/
+theorem sBeg_eq (r : Nat) : sBeg d r = idx d r := by
+  unfold sBeg idx; rw [pcount_eq]
+
+/-- **The host's table**: after the loop's first `n` trips, the slot of request `r ≤ n` holds
+`qsl r % chunk`. -/
+theorem offStep_idx (hd : d.ok) : ∀ n, n + 1 ≤ d.nreq → ∀ r, 1 ≤ r → r ≤ n →
+    offStep d (idx d r) n = d.qsl r % d.chunk := by
   intro n
   induction n with
   | zero => intro _ r h1 h2; omega
   | succ n ih =>
     intro hn r h1 h2
-    rw [fs_succ]
+    rw [offStep]
     by_cases hr : r = n + 1
     · subst hr
-      simp [offStep, fs_fst, idx, pc_succ, nal]
+      rw [sBeg_eq, ite_eq_left rfl]
     · have hne : idx d r ≠ idx d (n + 1) := (idx_lt hd (show r < n + 1 by omega) (by omega)).ne
-      have := ih (by omega) r h1 (by omega)
-      have hI : idx d (n + 1) = d.qsl (n + 1) / d.chunk +
-          (pc d n + if d.qsl (n + 1) % d.chunk > 0 then 1 else 0) := by
-        simp [idx, pc_succ, nal]
-      simp only [offStep, fs_fst, Function.update_apply]
-      rw [ite_eq_right (fun h => hne (h.trans hI.symm))]
-      exact this
+      rw [sBeg_eq, ite_eq_right (fun h => hne h.symm)]
+      exact ih (by omega) r h1 (by omega)
 
 /-- The host's table holds, at the slot of request `r`, its start modulo `chunk_size`. -/
 theorem hostOff_idx (hd : d.ok) {r : Nat} (h1 : 1 ≤ r) (h2 : r < d.nreq) :
     hostOff d (idx d r) = d.qsl r % d.chunk := by
-  rw [hostOff_eq]
-  exact fs_snd hd (d.nreq - 1) (by have := hd.nreq_pos; omega) r h1 (by omega)
-
+  have := hd.nreq_pos
+  unfold hostOff
+  rw [show Int.toNat ((d.nreq : ℤ) - 1) = d.nreq - 1 by omega]
+  exact offStep_idx hd (d.nreq - 1) (by omega) r h1 (by omega)
 
 /-! ### The chunks -/
 
@@ -275,7 +280,6 @@ theorem endTok_pred (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (h0 : c ≠ 0) :
   have e : c - 1 + 1 = c := by omega
   rw [e]
   have : 0 < c * d.chunk := Nat.mul_pos (by omega) (chunk_pos hd)
-  rw [Nat.min_eq_left (by omega)]
   omega
 
 /-- Request `0` runs at token `0`. -/
@@ -360,7 +364,7 @@ theorem pc_chunk (hd : d.ok) {c : Nat} (hc : c < d.nchunks) :
 
 /-- A chunk where a new request ends: the request starts in the chunk, at a known offset. -/
 theorem reset_facts (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (hne : prevReq d c ≠ eReq d c) :
-    isReset d c = true ∧ 1 ≤ eReq d c ∧ d.qsl (eReq d c) / d.chunk = c ∧
+    isReset d c ∧ 1 ≤ eReq d c ∧ d.qsl (eReq d c) / d.chunk = c ∧
       offR d c = d.qsl (eReq d c) % d.chunk ∧ c * d.chunk ≤ d.qsl (eReq d c) := by
   have hch := chunk_pos hd
   obtain ⟨he1, he2, -⟩ := eReq_spec hd hc
@@ -386,7 +390,7 @@ theorem reset_facts (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (hne : prevReq d 
     rw [hdiv, Nat.mul_comm] at this
     omega
   refine ⟨?_, ?_, hdiv, ?_, hge⟩
-  · unfold isReset; simpa using hge
+  · exact hge
   · by_contra h
     have : eReq d c = 0 := by omega
     have : prevReq d c ≤ eReq d c := le_trans (prevReq_le_sReq hd hc) (sReq_le_eReq hd hc)
@@ -396,7 +400,7 @@ theorem reset_facts (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (hne : prevReq d 
 /-- A chunk where the request does not change does not reset, except the first chunk of a batch
 whose first request ends there (which starts at token `0`: no offset). -/
 theorem no_sub_of_eq (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (heq : prevReq d c = eReq d c) :
-    hasSub d c = false := by
+    ¬ hasSub d c := by
   unfold hasSub
   by_cases h0 : c = 0
   · subst h0
@@ -414,7 +418,7 @@ theorem no_sub_of_eq (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (heq : prevReq d
 
 /-- A chunk where the request does not change is a reset only for the first chunk of the batch. -/
 theorem eq_reset_zero (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (heq : prevReq d c = eReq d c)
-    (hr : isReset d c = true) : c = 0 := by
+    (hr : isReset d c) : c = 0 := by
   by_contra h0
   have hp : prevReq d c = eReq d (c - 1) := by simp [prevReq, h0]
   rw [hp] at heq
@@ -423,7 +427,6 @@ theorem eq_reset_zero (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (heq : prevReq 
   have hend' := endTok_pred hd hc h0
   have : ¬ (c * d.chunk ≤ d.qsl (eReq d c)) := by rw [← heq]; omega
   unfold isReset at hr
-  simp at hr
   exact this hr
 
 /-- The logical chunk of a reset chunk: the host's slot of the request ending there holds its offset,
@@ -447,10 +450,10 @@ theorem offR_lt (hd : d.ok) {c : Nat} (hc : c < d.nchunks) (hne : prevReq d c �
   rw [hoff]; exact Nat.mod_lt _ (chunk_pos hd)
 
 /-- Without a reset the carried state is the reference's: `xRef` and `tolIn` are `sRef` and `tol`. -/
-theorem xRef_of_eq (hd : d.ok) {m₀ : Mem} {h m c : Nat} (hc : c < d.nchunks)
+theorem xRef_of_eq (hd : d.ok) {S D I : Nat → Nat → Nat → F32} {h m c : Nat} (hc : c < d.nchunks)
     (heq : prevReq d c = eReq d c) :
-    xRef m₀ d h m c = sRef m₀ d h m c ∧ tolIn m₀ d h m c = tol m₀ d h m c := by
-  by_cases hr : isReset d c = true
+    xRef d S D I h m c = sRef d S D I h m c ∧ tolIn d S D I h m c = tol d S D I h m c := by
+  by_cases hr : isReset d c
   · have h0 := eq_reset_zero hd hc heq hr
     subst h0
     have he : eReq d 0 = 0 := by unfold prevReq at heq; simpa using heq.symm

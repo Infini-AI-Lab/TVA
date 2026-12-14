@@ -11,7 +11,7 @@ The loop `tl.forRange(0, nchunks)` over the trips: by `safe_forRange` with the i
 -/
 namespace Claims.SsdStatePassing
 
-open TVA
+open TVA Classical
 
 /-- The chunk loop `range(0, nchunks)` is within `tl.RangeOk`. -/
 theorem rangeOk {d : Inst} (hd : d.ok) :
@@ -49,28 +49,28 @@ theorem safe_loop_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
     {offs_m : Tensor [BL - 0] I32} {seq_idx_ptr : Ptr .i32} {chunk_offsets_ptr : Ptr .i32}
     {initstates_ptr final_ptrs : Tensor [BL - 0] (Ptr .f32)}
     (hoff : ∀ k : Fin BL, (offs_m.get1 k).toInt = ((pm * BL + k : Nat) : Int))
-    (hseq : seq_idx_ptr = d.seqIdx.ptr 0) (hco : chunk_offsets_ptr = d.chunkOffs.ptr 0)
+    (hseq : seq_idx_ptr = d.seq_idx.ptr 0) (hco : chunk_offsets_ptr = d.chunk_offsets.ptr 0)
     (hip : ∀ k : Fin BL, initstates_ptr.get1 k = d.initst.ptr (inIdx d 0 h (pm * BL + k) : Int))
     (hfp : ∀ k : Fin BL, final_ptrs.get1 k = d.finalst.ptr (finIdx d h (pm * BL + k) : Int))
     {st0 : StI BL} {m : Mem} (h0 : InvI d init pm h 0 st0 m) :
     Safe ((launch d).env P) (Rin d) (iterW (fun t => slotW d h pm (t + 1)) d.nchunks)
       (fun _ m' => Done d init pm h d.nchunks m') m
       (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.nchunks : I32) (IntV.ofInt 1 : I32) st0
-        (tripI (IntV.ofNat d.nmeta) (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen)
-          (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d))
-          (IntV.ofNat 1) (IntV.ofNat (sSc d)) (IntV.ofNat 1) BL offs_m seq_idx_ptr chunk_offsets_ptr
-          initstates_ptr final_ptrs) >>= fun _ => pure ()) := by
+        (Translated.Claims.SsdStatePassing.gen__state_passing_fwd_kernel_some_L162 chunk_offsets_ptr
+          (IntV.ofNat d.nmeta) (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen)
+          (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat d.chunk)
+          (IntV.ofNat (sSc d)) seq_idx_ptr offs_m final_ptrs initstates_ptr) >>= fun _ => pure ()) := by
   have hcount := tripCount_eq hd
   have hsafe := safe_forRange (E := (launch d).env P) (R := Rin d) (m := m)
     (Q := fun (_ : Unit) m' => Done d init pm h d.nchunks m')
-    (body := tripI (IntV.ofNat d.nmeta) (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen)
-          (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d))
-          (IntV.ofNat 1) (IntV.ofNat (sSc d)) (IntV.ofNat 1) BL offs_m seq_idx_ptr chunk_offsets_ptr
-          initstates_ptr final_ptrs)
+    (body := Translated.Claims.SsdStatePassing.gen__state_passing_fwd_kernel_some_L162 chunk_offsets_ptr
+      (IntV.ofNat d.nmeta) (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen)
+      (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat d.chunk)
+      (IntV.ofNat (sSc d)) seq_idx_ptr offs_m final_ptrs initstates_ptr)
     (k := fun _ => pure ()) (rangeOk hd) (fun t st m' => InvI d init pm h t st m')
     (fun t => slotW d h pm (t + 1)) (Wk := ∅) ?_ (Set.disjoint_empty _) h0 ?_ ?_
-  · rw [hcount] at hsafe
-    simpa using hsafe
+  · rw [hcount, Set.union_empty] at hsafe
+    exact hsafe
   · intro t u htu hu
     rw [hcount] at hu
     exact slotW_disjoint hd hh (by omega) (by omega) (by omega)
@@ -88,25 +88,26 @@ theorem safe_loop_N {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
     {offs_m : Tensor [BL - 0] I32} {seq_idx_ptr : Ptr .i32}
     {final_ptrs : Tensor [BL - 0] (Ptr .f32)}
     (hoff : ∀ k : Fin BL, (offs_m.get1 k).toInt = ((pm * BL + k : Nat) : Int))
-    (hseq : seq_idx_ptr = d.seqIdx.ptr 0)
+    (hseq : seq_idx_ptr = d.seq_idx.ptr 0)
     (hfp : ∀ k : Fin BL, final_ptrs.get1 k = d.finalst.ptr (finIdx d h (pm * BL + k) : Int))
     {st0 : StN BL} {m : Mem} (h0 : InvN d init pm h 0 st0 m) :
     Safe ((launch d).env P) (Rin d) (iterW (fun t => slotW d h pm (t + 1)) d.nchunks)
       (fun _ m' => Done d init pm h d.nchunks m') m
       (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.nchunks : I32) (IntV.ofInt 1 : I32) st0
-        (tripN (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen) (IntV.ofNat d.chunk)
-          (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d)) (IntV.ofNat 1) BL offs_m
-          seq_idx_ptr final_ptrs) >>= fun _ => pure ()) := by
+        (Translated.Claims.SsdStatePassing.gen__state_passing_fwd_kernel_none_L162
+          (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen) (IntV.ofNat d.chunk)
+          (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat d.chunk) seq_idx_ptr offs_m
+          final_ptrs) >>= fun _ => pure ()) := by
   have hcount := tripCount_eq hd
   have hsafe := safe_forRange (E := (launch d).env P) (R := Rin d) (m := m)
     (Q := fun (_ : Unit) m' => Done d init pm h d.nchunks m')
-    (body := tripN (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen) (IntV.ofNat d.chunk)
-          (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d)) (IntV.ofNat 1) BL offs_m
-          seq_idx_ptr final_ptrs)
+    (body := Translated.Claims.SsdStatePassing.gen__state_passing_fwd_kernel_none_L162
+      (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen) (IntV.ofNat d.chunk)
+      (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat d.chunk) seq_idx_ptr offs_m final_ptrs)
     (k := fun _ => pure ()) (rangeOk hd) (fun t st m' => InvN d init pm h t st m')
     (fun t => slotW d h pm (t + 1)) (Wk := ∅) ?_ (Set.disjoint_empty _) h0 ?_ ?_
-  · rw [hcount] at hsafe
-    simpa using hsafe
+  · rw [hcount, Set.union_empty] at hsafe
+    exact hsafe
   · intro t u htu hu
     rw [hcount] at hu
     exact slotW_disjoint hd hh (by omega) (by omega) (by omega)

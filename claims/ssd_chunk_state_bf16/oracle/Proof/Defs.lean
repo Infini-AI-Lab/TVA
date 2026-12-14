@@ -1,5 +1,6 @@
 import Claim
 import TVA.Proof
+import Proof.Names
 
 /-!
 # Defs
@@ -29,7 +30,7 @@ open TVA
 /-! ## The launch -/
 
 /-- The number of programs of the launch: `gx · nchunks · nheads`. -/
-theorem launch_size (d : Inst) : (launch d).size = gx d * nc d * d.nheads := rfl
+theorem launch_size (d : Inst) : (launch d).size = gx d * d.nc * d.nheads := rfl
 
 /-- `program_id(0)` of program `i`: its tile (`i mod gx`). -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
@@ -37,11 +38,11 @@ theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
 
 /-- `program_id(1)` of program `i`: its chunk. -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 1 = (i : Nat) / gx d % nc d := rfl
+    ((launch d).ctx i).pid 1 = (i : Nat) / gx d % d.nc := rfl
 
 /-- `program_id(2)` of program `i`: its head. -/
 theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 2 = (i : Nat) / (gx d * nc d) := rfl
+    ((launch d).ctx i).pid 2 = (i : Nat) / (gx d * d.nc) := rfl
 
 /-- The chunk size is positive. -/
 theorem chunk_pos {d : Inst} (hd : d.ok) : 0 < d.chunk := by
@@ -50,25 +51,19 @@ theorem chunk_pos {d : Inst} (hd : d.ok) : 0 < d.chunk := by
   exact Nat.two_pow_pos k
 
 /-- There is at least one chunk. -/
-theorem nc_pos {d : Inst} (hd : d.ok) : 0 < nc d := by
-  have hc := chunk_pos hd
-  have hs := hd.seqlen_pos
-  unfold nc
-  apply Nat.div_pos
-  · omega
-  · omega
+theorem nc_pos {d : Inst} (hd : d.ok) : 0 < d.nc := hd.nc_pos
 
 /-- The tile count `gx` is below `2^31`. -/
 theorem gx_lt {d : Inst} (hd : d.ok) : gx d < 2 ^ 31 := by
   have h1 := hd.grid_lt
   have hnc := nc_pos hd
   have hn := hd.heads_pos
-  have hmul : 0 < nc d * d.nheads := Nat.mul_pos hnc hn
-  have hle : gx d ≤ gx d * nc d * d.nheads := by
-    have h2 : 1 ≤ nc d * d.nheads := hmul
+  have hmul : 0 < d.nc * d.nheads := Nat.mul_pos hnc hn
+  have hle : gx d ≤ gx d * d.nc * d.nheads := by
+    have h2 : 1 ≤ d.nc * d.nheads := hmul
     calc gx d = gx d * 1 := (Nat.mul_one _).symm
-      _ ≤ gx d * (nc d * d.nheads) := Nat.mul_le_mul_left _ h2
-      _ = gx d * nc d * d.nheads := by ring
+      _ ≤ gx d * (d.nc * d.nheads) := Nat.mul_le_mul_left _ h2
+      _ = gx d * d.nc * d.nheads := by ring
   omega
 
 /-- The launch is valid: the grid is within CUDA's limits and the block shapes are Triton-ok. -/
@@ -77,54 +72,15 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   have hz := hd.grid_z
   have hg := hd.grid_lt
   have hx := gx_lt hd
-  refine ⟨hx, hy, hz, hg, rfl, rfl, rfl, ?_⟩
-  intro s hs
-  simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
-  · refine ⟨?_, by norm_num [List.prod, BM]⟩
-    intro k hk
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨6, by norm_num [BM]⟩
-    cases hk
-  · refine ⟨?_, by norm_num [List.prod, BN]⟩
-    intro k hk
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨7, by norm_num [BN]⟩
-    cases hk
-  · refine ⟨?_, by norm_num [List.prod, BK]⟩
-    intro k hk
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨6, by norm_num [BK]⟩
-    cases hk
-  · refine ⟨?_, by norm_num [List.prod, BM, BK]⟩
-    intro k hk
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨6, by norm_num [BM]⟩
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨6, by norm_num [BK]⟩
-    cases hk
-  · refine ⟨?_, by norm_num [List.prod, BK, BN]⟩
-    intro k hk
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨6, by norm_num [BK]⟩
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨7, by norm_num [BN]⟩
-    cases hk
-  · refine ⟨?_, by norm_num [List.prod, BM, BN]⟩
-    intro k hk
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨6, by norm_num [BM]⟩
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ⟨7, by norm_num [BN]⟩
-    cases hk
+  exact ⟨hx, hy, hz, hg, rfl, rfl, rfl, hd.blocks⟩
 
 /-! ## The tile of a program -/
 
 /-- The chunk `pid_c` of program `i`. -/
-def chunkOf (d : Inst) (i : Nat) : Nat := i / gx d % nc d
+def chunkOf (d : Inst) (i : Nat) : Nat := i / gx d % d.nc
 
 /-- The head `pid_h` of program `i`. -/
-def headOf (d : Inst) (i : Nat) : Nat := i / (gx d * nc d)
+def headOf (d : Inst) (i : Nat) : Nat := i / (gx d * d.nc)
 
 /-- `pid_m · num_pid_n + pid_n`, the part of the index that selects the tile. -/
 def qOf (d : Inst) (i : Nat) : Nat := i % gx d
@@ -152,27 +108,31 @@ def stSet (d : Inst) (i : Nat) : Set Nat :=
 
 /-- The program that owns the element `(c, h, p, n)`. -/
 def progOf (d : Inst) (c h p n : Nat) : Nat :=
-  (p / BM * npmOf d + n / BN) + gx d * (c + nc d * h)
+  (p / BM * npmOf d + n / BN) + gx d * (c + d.nc * h)
 
 /-- The model's `tl.dot` configuration (line 204). -/
 def dotCfg : DotCfg := { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
 
 /-! ## Footprints -/
 
-/-- The read footprint: every byte outside `states`. The programs only load from the five input
-buffers, which `disj` separates from `states`, so this holds them all. -/
-def R (d : Inst) (_ : Mem) (_ : Fin (launch d).size) : Set Int := {x | x ∉ d.states.bytes}
+/-- The read footprint: every byte outside the elements of `states`. The programs only load from
+the five input tensors, which the claim's per-element disjointness separates from `states`, so
+this holds them all. -/
+def R (d : Inst) (_ : Mem) (_ : Fin (launch d).size) : Set Int := {x | x ∉ d.states.elems (statesElems d)}
 
 /-- The write footprint: the tile of `states` the program holds. -/
 def W (d : Inst) (_ : Mem) (i : Fin (launch d).size) : Set Int := d.states.elems (stSet d i)
 
-/-- What program `i` leaves in its own memory: its tile of `states` holds the chunk state. -/
+/-- What program `i` leaves in its own memory: its tile of `states` holds the chunk state, within
+the tolerance when the inputs' values are covered. -/
 noncomputable def Q (d : Inst) (init : Mem) (i : Fin (launch d).size) (m : Mem) : Prop :=
   ∀ p n : Nat, p ∈ pSet d i → n ∈ nSet d i → ∃ v : F32,
     m.read .f32 (d.states.ptr (stIdx d (chunkOf d i) (headOf d i) p n)).addr = some v ∧
-      (Vals init d → v.isFinite = true ∧
-        |v.toReal - sRef init d (chunkOf d i) (headOf d i) p n| ≤
-          tol init d (chunkOf d i) (headOf d i) p n)
+      (VV init d → v.isFinite = true ∧
+        sRef_ok d (vX init d) (vB init d) (vDt init d) (vDA init d) (chunkOf d i) (headOf d i) p n ∧
+        tol_ok d (vX init d) (vB init d) (vDt init d) (vDA init d) (chunkOf d i) (headOf d i) p n ∧
+        |v.toReal - sRefI init d (chunkOf d i) (headOf d i) p n| ≤
+          tolI init d (chunkOf d i) (headOf d i) p n)
 
 
 /-! ## Idx -/
@@ -200,7 +160,7 @@ theorem sSh_eq (d : Inst) : sSh d = d.headdim * d.dstate := rfl
 theorem sSc_eq (d : Inst) : sSc d = d.nheads * (d.headdim * d.dstate) := rfl
 
 /-- The size of `states`: `nchunks · nheads · headdim · dstate`. -/
-theorem sSb_eq (d : Inst) : sSb d = nc d * sSc d := rfl
+theorem sSb_eq (d : Inst) : sSb d = d.nc * sSc d := rfl
 
 /-- One chunk's states are not empty. -/
 theorem sSc_pos {d : Inst} (hd : d.ok) : 0 < sSc d := by
@@ -254,7 +214,7 @@ theorem inner_lt {d : Inst} {h p n : Nat}
 
 /-- The `states` index of an element of a tile is below `sSb`. -/
 theorem stIdx_lt {d : Inst} {c h p n : Nat}
-    (hc : c < nc d) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate) :
+    (hc : c < d.nc) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate) :
     stIdx d c h p n < sSb d := by
   have hin := inner_lt hh hp hn
   have e : stIdx d c h p n = c * sSc d + (h * sSh d + (p * d.dstate + n)) := by
@@ -264,13 +224,13 @@ theorem stIdx_lt {d : Inst} {c h p n : Nat}
   have h2 : c * sSc d + (h * sSh d + (p * d.dstate + n)) < (c + 1) * sSc d := by
     have ee : (c + 1) * sSc d = c * sSc d + sSc d := by ring
     omega
-  have h3 : (c + 1) * sSc d ≤ nc d * sSc d := Nat.mul_le_mul_right _ (by omega)
-  have h4 : nc d * sSc d = sSb d := (sSb_eq d).symm
+  have h3 : (c + 1) * sSc d ≤ d.nc * sSc d := Nat.mul_le_mul_right _ (by omega)
+  have h4 : d.nc * sSc d = sSb d := (sSb_eq d).symm
   omega
 
 /-- The four components of a `states` index are determined by it. -/
 theorem stIdx_inj {d : Inst} (_hd : d.ok) {c c' h h' p p' n n' : Nat}
-    (_hc : c < nc d) (hc' : c' < nc d) (hh : h < d.nheads) (hh' : h' < d.nheads)
+    (_hc : c < d.nc) (hc' : c' < d.nc) (hh : h < d.nheads) (hh' : h' < d.nheads)
     (hp : p < d.headdim) (hp' : p' < d.headdim) (hn : n < d.dstate) (hn' : n' < d.dstate)
     (he : stIdx d c h p n = stIdx d c' h' p' n') :
     c = c' ∧ h = h' ∧ p = p' ∧ n = n' := by
@@ -322,28 +282,28 @@ theorem stIdx_inj {d : Inst} (_hd : d.ok) {c c' h h' p p' n n' : Nat}
 /-! ## Decoding a program index -/
 
 /-- Every program's chunk is below `nchunks`. -/
-theorem chunkOf_lt {d : Inst} (hd : d.ok) (i : Nat) : chunkOf d i < nc d := by
+theorem chunkOf_lt {d : Inst} (hd : d.ok) (i : Nat) : chunkOf d i < d.nc := by
   unfold chunkOf
   exact Nat.mod_lt _ (nc_pos hd)
 
 /-- Every program's head is below `nheads`. -/
 theorem headOf_lt {d : Inst} (hd : d.ok) {i : Nat} (hi : i < (launch d).size) :
     headOf d i < d.nheads := by
-  have hpos : 0 < gx d * nc d := Nat.mul_pos (gx_pos hd) (nc_pos hd)
+  have hpos : 0 < gx d * d.nc := Nat.mul_pos (gx_pos hd) (nc_pos hd)
   rw [launch_size] at hi
   unfold headOf
   rw [Nat.div_lt_iff_lt_mul hpos]
-  calc i < gx d * nc d * d.nheads := hi
-    _ = d.nheads * (gx d * nc d) := by ring
+  calc i < gx d * d.nc * d.nheads := hi
+    _ = d.nheads * (gx d * d.nc) := by ring
 
 /-- Program `i` is rebuilt from its tile, chunk and head. -/
 theorem i_eq_parts (d : Inst) (i : Nat) :
-    i = qOf d i + gx d * (chunkOf d i + nc d * headOf d i) := by
-  have hdiv : (i / gx d) / nc d = headOf d i := by
+    i = qOf d i + gx d * (chunkOf d i + d.nc * headOf d i) := by
+  have hdiv : (i / gx d) / d.nc = headOf d i := by
     unfold headOf
     exact Nat.div_div_eq_div_mul _ _ _
-  have h2 : i / gx d = chunkOf d i + nc d * headOf d i := by
-    have h := Nat.mod_add_div (i / gx d) (nc d)
+  have h2 : i / gx d = chunkOf d i + d.nc * headOf d i := by
+    have h := Nat.mod_add_div (i / gx d) (d.nc)
     rw [hdiv] at h
     unfold chunkOf
     exact h.symm
@@ -449,7 +409,7 @@ theorem pnOf_progOf {d : Inst} (hd : d.ok) {c h p n : Nat}
 
 /-- The program that owns `(c, h, p, n)` has chunk `c`. -/
 theorem chunkOf_progOf {d : Inst} (hd : d.ok) {c h p n : Nat}
-    (hp : p < d.headdim) (hn : n < d.dstate) (hc : c < nc d) :
+    (hp : p < d.headdim) (hn : n < d.dstate) (hc : c < d.nc) :
     chunkOf d (progOf d c h p n) = c := by
   have hN : n / BN < npmOf d := by
     unfold npmOf
@@ -460,7 +420,7 @@ theorem chunkOf_progOf {d : Inst} (hd : d.ok) {c h p n : Nat}
     unfold qOf at hq
     rw [← hq]
     exact Nat.mod_lt _ (gx_pos hd)
-  have hgi : progOf d c h p n / gx d = c + nc d * h := by
+  have hgi : progOf d c h p n / gx d = c + d.nc * h := by
     unfold progOf
     rw [Nat.add_mul_div_left _ _ (gx_pos hd)]
     rw [Nat.div_eq_of_lt hlt]
@@ -470,23 +430,23 @@ theorem chunkOf_progOf {d : Inst} (hd : d.ok) {c h p n : Nat}
 
 /-- The program that owns `(c, h, p, n)` has head `h`. -/
 theorem headOf_progOf {d : Inst} (hd : d.ok) {c h p n : Nat}
-    (hp : p < d.headdim) (hn : n < d.dstate) (hc : c < nc d) :
+    (hp : p < d.headdim) (hn : n < d.dstate) (hc : c < d.nc) :
     headOf d (progOf d c h p n) = h := by
   have hlt : p / BM * npmOf d + n / BN < gx d := by
     have hq := qOf_progOf hd (c := c) (h := h) hp hn
     unfold qOf at hq
     rw [← hq]
     exact Nat.mod_lt _ (gx_pos hd)
-  have hpos : 0 < gx d * nc d := Nat.mul_pos (gx_pos hd) (nc_pos hd)
+  have hpos : 0 < gx d * d.nc := Nat.mul_pos (gx_pos hd) (nc_pos hd)
   have he : progOf d c h p n
-      = (p / BM * npmOf d + n / BN + gx d * c) + (gx d * nc d) * h := by
+      = (p / BM * npmOf d + n / BN + gx d * c) + (gx d * d.nc) * h := by
     unfold progOf
     ring
   unfold headOf
   rw [he, Nat.add_mul_div_left _ _ hpos, Nat.div_eq_of_lt (by
     have h1 : p / BM * npmOf d + n / BN + gx d * c < gx d + gx d * c := by omega
     have h2 : gx d + gx d * c = gx d * (c + 1) := by ring
-    have h3 : gx d * (c + 1) ≤ gx d * nc d := Nat.mul_le_mul_left _ (by omega)
+    have h3 : gx d * (c + 1) ≤ gx d * d.nc := Nat.mul_le_mul_left _ (by omega)
     omega)]
   omega
 
@@ -520,25 +480,25 @@ theorem mem_nSet_progOf {d : Inst} (hd : d.ok) {c h p n : Nat}
 
 /-- `progOf` is a program index. -/
 theorem progOf_lt {d : Inst} (hd : d.ok) {c h p n : Nat}
-    (hc : c < nc d) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate) :
+    (hc : c < d.nc) (hh : h < d.nheads) (hp : p < d.headdim) (hn : n < d.dstate) :
     progOf d c h p n < (launch d).size := by
   have hlt : p / BM * npmOf d + n / BN < gx d := by
     have hq := qOf_progOf hd (c := c) (h := h) hp hn
     unfold qOf at hq
     rw [← hq]
     exact Nat.mod_lt _ (gx_pos hd)
-  have ha : c + nc d * h < nc d * d.nheads := by
-    calc c + nc d * h < nc d + nc d * h := by omega
-      _ = nc d * (h + 1) := by ring
-      _ ≤ nc d * d.nheads := Nat.mul_le_mul_left _ (by omega)
+  have ha : c + d.nc * h < d.nc * d.nheads := by
+    calc c + d.nc * h < d.nc + d.nc * h := by omega
+      _ = d.nc * (h + 1) := by ring
+      _ ≤ d.nc * d.nheads := Nat.mul_le_mul_left _ (by omega)
   rw [launch_size]
   unfold progOf
-  have h1 : p / BM * npmOf d + n / BN + gx d * (c + nc d * h)
-      < gx d + gx d * (c + nc d * h) := by omega
-  have h2 : gx d + gx d * (c + nc d * h) = gx d * (c + nc d * h + 1) := by ring
-  have h3 : gx d * (c + nc d * h + 1) ≤ gx d * (nc d * d.nheads) :=
+  have h1 : p / BM * npmOf d + n / BN + gx d * (c + d.nc * h)
+      < gx d + gx d * (c + d.nc * h) := by omega
+  have h2 : gx d + gx d * (c + d.nc * h) = gx d * (c + d.nc * h + 1) := by ring
+  have h3 : gx d * (c + d.nc * h + 1) ≤ gx d * (d.nc * d.nheads) :=
     Nat.mul_le_mul_left _ (by omega)
-  have h4 : gx d * (nc d * d.nheads) = gx d * nc d * d.nheads := by ring
+  have h4 : gx d * (d.nc * d.nheads) = gx d * d.nc * d.nheads := by ring
   omega
 
 /-! ## Different programs own disjoint tiles -/
@@ -595,7 +555,7 @@ theorem xIdx_lt {d : Inst} (hd : d.ok) {t h p : Nat}
 /-- A `B` index inside the tensor. -/
 theorem bIdx_lt {d : Inst} (hd : d.ok) {t g n : Nat}
     (ht : t < d.seqlen) (hg : g < d.ngroups) (hn : n < d.dstate) :
-    bIdx d t g n < d.b.len := by
+    bIdx d t g n < d.B.len := by
   have h1 : t * d.sBs ≤ (d.seqlen - 1) * d.sBs := Nat.mul_le_mul_right _ (by omega)
   have h2 : g * d.sBg ≤ (d.ngroups - 1) * d.sBg := Nat.mul_le_mul_right _ (by omega)
   have h3 : n * d.sBn ≤ (d.dstate - 1) * d.sBn := Nat.mul_le_mul_right _ (by omega)
@@ -606,39 +566,39 @@ theorem bIdx_lt {d : Inst} (hd : d.ok) {t g n : Nat}
 
 /-- A `dt`/`dA_cumsum` index inside the per-batch block. -/
 theorem dIdx_lt {d : Inst} {h c i : Nat}
-    (hh : h < d.nheads) (hc : c < nc d) (hi : i < d.chunk) :
+    (hh : h < d.nheads) (hc : c < d.nc) (hi : i < d.chunk) :
     dIdx d h c i < sDb d := by
   have hck : 0 < d.chunk := by omega
-  have hnc : 0 < nc d := by omega
-  have hK : 0 < nc d * d.chunk := Nat.mul_pos hnc hck
-  have h1 : c * d.chunk + d.chunk ≤ nc d * d.chunk := by
+  have hnc : 0 < d.nc := by omega
+  have hK : 0 < d.nc * d.chunk := Nat.mul_pos hnc hck
+  have h1 : c * d.chunk + d.chunk ≤ d.nc * d.chunk := by
     have e : (c + 1) * d.chunk = c * d.chunk + d.chunk := by ring
-    simpa [e] using Nat.mul_le_mul_right d.chunk (by omega : c + 1 ≤ nc d)
-  have h2 : h * (nc d * d.chunk) + nc d * d.chunk ≤ d.nheads * (nc d * d.chunk) := by
-    have e : (h + 1) * (nc d * d.chunk) = h * (nc d * d.chunk) + nc d * d.chunk := by ring
-    simpa [e] using Nat.mul_le_mul_right (nc d * d.chunk) (by omega : h + 1 ≤ d.nheads)
+    simpa [e] using Nat.mul_le_mul_right d.chunk (by omega : c + 1 ≤ d.nc)
+  have h2 : h * (d.nc * d.chunk) + d.nc * d.chunk ≤ d.nheads * (d.nc * d.chunk) := by
+    have e : (h + 1) * (d.nc * d.chunk) = h * (d.nc * d.chunk) + d.nc * d.chunk := by ring
+    simpa [e] using Nat.mul_le_mul_right (d.nc * d.chunk) (by omega : h + 1 ≤ d.nheads)
   unfold dIdx sDb
   omega
 
 /-- A `seq_idx` index inside the tensor. -/
 theorem seqIdx_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.seqlen) :
-    t < d.seqIdx.len := by
+    t < d.seq_idx.len := by
   exact lt_of_lt_of_le ht hd.seq_len
 
 /-- The chunk starts before the sequence ends. -/
-theorem c_chunk_lt {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
+theorem c_chunk_lt {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
     c * d.chunk < d.seqlen := by
   have hck := chunk_pos hd
-  have h2 : nc d * d.chunk ≤ d.seqlen + d.chunk - 1 := by
-    unfold nc
+  have h2 : d.nc * d.chunk ≤ d.seqlen + d.chunk - 1 := by
+    rw [hd.nc_eq]
     exact Nat.div_mul_le_self _ _
-  have h3 : c * d.chunk + d.chunk ≤ nc d * d.chunk := by
+  have h3 : c * d.chunk + d.chunk ≤ d.nc * d.chunk := by
     have e : (c + 1) * d.chunk = c * d.chunk + d.chunk := by ring
-    simpa [e] using Nat.mul_le_mul_right d.chunk (by omega : c + 1 ≤ nc d)
+    simpa [e] using Nat.mul_le_mul_right d.chunk (by omega : c + 1 ≤ d.nc)
   omega
 
 /-- The chunk's token count: `min chunk (seqlen - c·chunk)`. -/
-theorem chunk_size_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
+theorem chunk_size_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
     endTok d c + 1 - c * d.chunk = min d.chunk (d.seqlen - c * d.chunk) := by
   have hck := chunk_pos hd
   have hlt := c_chunk_lt hd hc
@@ -647,8 +607,8 @@ theorem chunk_size_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
     calc 1 = 1 * 1 := by norm_num
       _ ≤ (c + 1) * d.chunk := Nat.mul_le_mul (by omega) h2
   have hm1 : 1 ≤ min ((c + 1) * d.chunk) d.seqlen := le_min h1 hd.seqlen_pos
-  unfold endTok
-  rw [Nat.sub_add_cancel hm1]
+  have hE : endTok d c + 1 = min ((c + 1) * d.chunk) d.seqlen := by unfold endTok; omega
+  rw [hE]
   rw [min_sub ((c + 1) * d.chunk) d.seqlen (c * d.chunk)
     (Nat.mul_le_mul_right d.chunk (Nat.le_succ c)) (le_of_lt hlt)]
   have e : (c + 1) * d.chunk - c * d.chunk = d.chunk := by
@@ -657,8 +617,8 @@ theorem chunk_size_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
   rw [e]
 
 /-- The loop's trip count. -/
-theorem tripCount_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
-    tl.tripCount 0 (endTok d c + 1 - c * d.chunk : Int) (BK : Int) = steps d c := by
+theorem tripCount_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) :
+    tl.tripCount 0 (endTok d c + 1 - c * d.chunk : Int) (BK : Int) = stepsN d c := by
   have hlt := c_chunk_lt hd hc
   have hcs := chunk_size_eq hd hc
   have hck := chunk_pos hd
@@ -676,12 +636,12 @@ theorem tripCount_eq {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) :
       omega
     rw [Nat.cast_sub h2, Nat.cast_add, Nat.cast_one, h1]
     ring
-  unfold tl.tripCount steps
+  unfold tl.tripCount stepsN
   rw [hnum]
   rfl
 
 /-- The loop runs at most `1024` times. -/
-theorem steps_le {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) : steps d c ≤ 1024 := by
+theorem steps_le {d : Inst} (hd : d.ok) {c : Nat} (hc : c < d.nc) : stepsN d c ≤ 1024 := by
   have hcs := chunk_size_eq hd hc
   have hchunk : d.chunk ≤ 2 ^ 16 := hd.chunk_le
   have h2 : (2 : Nat) ^ 16 = 65536 := by norm_num
@@ -689,7 +649,7 @@ theorem steps_le {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) : steps d c �
     rw [hcs]
     have h := Nat.min_le_left d.chunk (d.seqlen - c * d.chunk)
     omega
-  unfold steps
+  unfold stepsN
   have hN : endTok d c + 1 - c * d.chunk + BK - 1 ≤ 65599 := by
     simp only [BK]
     omega
@@ -700,7 +660,7 @@ theorem steps_le {d : Inst} (hd : d.ok) {c : Nat} (hc : c < nc d) : steps d c �
   omega
 
 /-- A token of the loop's `t`-th step is a token of the chunk. -/
-theorem tok_lt {d : Inst} (hd : d.ok) {c t k : Nat} (hc : c < nc d)
+theorem tok_lt {d : Inst} (hd : d.ok) {c t k : Nat} (hc : c < d.nc)
     (h : t * BK + k < endTok d c + 1 - c * d.chunk) :
     c * d.chunk + t * BK + k < d.seqlen := by
   have hcs := chunk_size_eq hd hc
@@ -726,14 +686,18 @@ set_option maxHeartbeats 800000
 
 open TVA
 
-/-- A program writes only bytes of `states`. -/
+/-- A program's tile of `states` lies in the tensor `states`. -/
+theorem stSet_sub_elems {d : Inst} (hd : d.ok) {i : Nat} (hi : i < (launch d).size) :
+    stSet d i ⊆ statesElems d := by
+  intro j hj
+  obtain ⟨p, hp, n, hn, rfl⟩ := hj
+  exact ⟨chunkOf d i, headOf d i, p, n, chunkOf_lt hd i, headOf_lt hd hi, hp.2.2, hn.2.2,
+    (statesIdx_eq _ _ _ _ _).symm⟩
+
+/-- A program writes only elements of the tensor `states`. -/
 theorem W_sub {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (init : Mem) :
-    W d init i ⊆ d.states.bytes := by
-  intro x hx
-  refine Buf.elems_sub_bytes d.states (S := stSet d i) (fun k hk => ?_) hx
-  have h1 : k < sSb d := stSet_sub hd i.isLt hk
-  have h2 := hd.states_len
-  omega
+    W d init i ⊆ d.states.elems (statesElems d) :=
+  d.states.elems_mono (stSet_sub_elems hd i.isLt)
 
 /-! ## Each input buffer lies in the read footprint -/
 
@@ -960,12 +924,18 @@ theorem cvt_bf16_f32_finite {x : BF16} (hx : x.isFinite = true) :
   rw [FloatV.isFinite_ofPat hlt]
   exact hf
 
+/-- The request index is at most `nreq - 1`. -/
+theorem reqOf_le {d : Inst} (t : Nat) : reqOf d t ≤ d.nreq - 1 := by
+  unfold reqOf
+  rw [← Finset.card_eq_sum_ones]
+  calc ((Finset.Ico 1 d.nreq).filter (fun r => d.qsl r ≤ t)).card ≤ (Finset.Ico 1 d.nreq).card :=
+        Finset.card_filter_le _ _
+    _ = d.nreq - 1 := by simp
+
 /-- The request index is below `2 ^ 32`. -/
 theorem reqOf_lt {d : Inst} (hd : d.ok) (t : Nat) : reqOf d t < 2 ^ 32 := by
-  have h1 := List.length_filter_le (fun r => decide (d.qsl r ≤ t)) (laterReqs d)
-  rw [show (laterReqs d).length = d.nreq - 1 from by simp [laterReqs]] at h1
+  have h1 := reqOf_le (d := d) t
   have h3 := hd.nreq_le
-  unfold reqOf
   omega
 
 
@@ -993,10 +963,8 @@ theorem DType.val?_bf16 {x : BF16} {v : ℚ} :
 
 /-- The request index is below `2 ^ 31`. -/
 theorem reqOf_lt_2_31 {d : Inst} (hd : d.ok) (t : Nat) : reqOf d t < 2 ^ 31 := by
-  have h1 := List.length_filter_le (fun r => decide (d.qsl r ≤ t)) (laterReqs d)
-  rw [show (laterReqs d).length = d.nreq - 1 from by simp [laterReqs]] at h1
+  have h1 := reqOf_le (d := d) t
   have h3 := hd.nreq_le
-  unfold reqOf
   omega
 
 /-- A finite `float32` of value `0` converts to a finite `bfloat16`. -/
@@ -1061,10 +1029,11 @@ theorem load_mask_false {d' : DType} {s : Shape} {ptrs : Tensor s (Ptr d')} {mas
 
 /-- The bytes a masked load touches in an input buffer are in the read footprint. -/
 theorem accBytes_R_of_masked {d : Inst} {init : Mem} (i : Fin (launch d).size) {d' : DType}
-    {b : Buf d'} (hdisj : Disjoint d.states.bytes b.bytes) {s : Shape}
+    {b : Buf d'} {S : Set Nat} (hdisj : Disjoint (d.states.elems (statesElems d)) (b.elems S))
+    {s : Shape}
     {ptrs : Tensor s (Ptr d')} {mask : Tensor s Bool} {g : Idx s → Nat}
     (haddr : ∀ ix, (ptrs.get ix).addr = (b.ptr (g ix : Int)).addr)
-    (hlen : ∀ ix, mask.get ix = true → g ix < b.len) :
+    (hmem : ∀ ix, mask.get ix = true → g ix ∈ S) :
     accBytes d' (tl.addrs ptrs (some mask)) ⊆ R d init i := by
   intro x hx
   simp only [accBytes, Set.mem_ofPred_eq] at hx
@@ -1074,9 +1043,9 @@ theorem accBytes_R_of_masked {d : Inst} {init : Mem} (i : Fin (launch d).size) {
   by_cases hm : mask.get j = true
   · rw [ite_eq_left hm] at ha
     obtain rfl : (ptrs.get j).addr = a := by simpa using ha
-    have hle : Mem.span d' (ptrs.get j).addr ⊆ b.bytes := by
+    have hle : Mem.span d' (ptrs.get j).addr ⊆ b.elems S := by
       rw [haddr j]
-      exact b.span_sub (hlen j hm)
+      exact b.span_sub_elems (hmem j hm)
     intro hxs
     exact (Set.disjoint_left.mp hdisj hxs) (hle hxspan)
   · rw [ite_eq_right hm] at ha
@@ -1112,10 +1081,11 @@ theorem read_some_of_lane {d' : DType} {b : Buf d'} {m : Mem} (hv : b.Valid m) {
 
 /-- The bytes an unmasked load touches in an input buffer are in the read footprint. -/
 theorem accBytes_R_of_lane {d : Inst} {init : Mem} (i : Fin (launch d).size) {d' : DType}
-    {b : Buf d'} (hdisj : Disjoint d.states.bytes b.bytes) {s : Shape}
+    {b : Buf d'} {S : Set Nat} (hdisj : Disjoint (d.states.elems (statesElems d)) (b.elems S))
+    {s : Shape}
     {ptrs : Tensor s (Ptr d')} {mask : Tensor s Bool} {g : Idx s → Nat}
     (haddr : ∀ ix, (ptrs.get ix).addr = (b.ptr (g ix : Int)).addr)
-    (hlen : ∀ ix, g ix < b.len) :
+    (hmem : ∀ ix, g ix ∈ S) :
     accBytes d' (tl.addrs ptrs (some mask)) ⊆ R d init i := by
   intro x hx
   simp only [accBytes, Set.mem_ofPred_eq] at hx
@@ -1124,9 +1094,9 @@ theorem accBytes_R_of_lane {d : Inst} {init : Mem} (i : Fin (launch d).size) {d'
   simp only [R, Set.mem_ofPred_eq]
   split at ha
   · obtain rfl : (ptrs.get j).addr = a := by simpa using ha
-    have hle : Mem.span d' (ptrs.get j).addr ⊆ b.bytes := by
+    have hle : Mem.span d' (ptrs.get j).addr ⊆ b.elems S := by
       rw [haddr j]
-      exact b.span_sub (hlen j)
+      exact b.span_sub_elems (hmem j)
     intro hxs
     exact (Set.disjoint_left.mp hdisj hxs) (hle hxspan)
   · exact absurd ha (by simp)

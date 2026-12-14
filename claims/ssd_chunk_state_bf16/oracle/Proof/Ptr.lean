@@ -17,7 +17,7 @@ set_option maxHeartbeats 4000000
 /-!
 # `ssd_chunk_state_bf16`: the prelude's pointer arithmetic
 
-Each buffer pointer is `d.b.ptr 0 + (…)` with `int64` components the prelude converted from
+Each buffer pointer is `d.B.ptr 0 + (…)` with `int64` components the prelude converted from
 `int32`; with the `toInt` values of those components (as recorded by the `Safe` walk), the sum is
 the buffer's pointer to the element the tile starts at.
 -/
@@ -61,25 +61,10 @@ theorem lt_63_of_lt_31 {a : Nat} (h : a < 2 ^ 31) : a < 2 ^ 63 := lt_trans h (by
 /-- The group offset `(head // ratio)·stride_b_head` does not wrap. -/
 theorem grp_mul_lt_aux {d : Inst} (hd : d.ok) {h : Nat} (hh : h < d.nheads) :
     grp d h * d.sBg < 2 ^ 31 := by
-  obtain ⟨k, hk⟩ := hd.groups_dvd
-  have hk1 : 0 < k := by
-    have hk0 : k ≠ 0 := by
-      rintro rfl
-      have h0 : d.nheads = 0 := by simpa using hk
-      exact (Nat.pos_iff_ne_zero.mp hd.heads_pos) h0
-    exact Nat.pos_of_ne_zero hk0
-  have hgl : grp d h < d.ngroups := by
-    have hrk : ratio d = k := by
-      unfold ratio
-      rw [hk, Nat.mul_comm d.ngroups k]
-      exact Nat.mul_div_left k hd.groups_pos
-    unfold grp
-    rw [hrk, Nat.div_lt_iff_lt_mul hk1]
-    rw [hk] at hh
-    exact hh
+  have hgl : grp d h < d.ngroups := grp_lt hd hh
   have h1 : grp d h * d.sBg ≤ (d.ngroups - 1) * d.sBg :=
     Nat.mul_le_mul_right _ (Nat.le_pred_of_lt hgl)
-  exact lt_of_le_of_lt h1 hd.bhead_lt
+  exact lt_of_le_of_lt h1 hd.bhead_lt'
 
 /-- `chunkOf · chunk_size < 2^31`. -/
 theorem chunkOf_mul_lt {d : Inst} (hd : d.ok) (i : Nat) :
@@ -93,13 +78,13 @@ theorem headOf_lt_16 {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
 
 end PtrAux
 
-/-- `b_ptr`: `d.b.ptr (bIdx d (pid_c·chunk) (pid_h // ratio) 0)`. -/
+/-- `b_ptr`: `d.B.ptr (bIdx d (pid_c·chunk) (pid_h // ratio) 0)`. -/
 theorem b_base {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     {pb pc c1 s1 s2 : I64} (hb : pb.toInt = 0) (hc : pc.toInt = (chunkOf d i : Int))
     (hc1 : c1.toInt = (d.chunk : Int)) (hs1 : s1.toInt = (d.sBs : Int))
     (hs2 : s2.toInt = (grp d (headOf d i) * d.sBg : Int)) :
-    (d.b.ptr 0 + (pb * (IntV.ofNat d.sBb : I64) + pc * c1 * s1 + s2))
-      = d.b.ptr (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0) := by
+    (d.B.ptr 0 + (pb * (IntV.ofNat d.sBb : I64) + pc * c1 * s1 + s2))
+      = d.B.ptr (bIdx d (chunkOf d i * d.chunk) (grp d (headOf d i)) 0) := by
   have hh : headOf d i < d.nheads := headOf_lt hd i.isLt
   have hgrp : grp d (headOf d i) * d.sBg < 2 ^ 31 := PtrAux.grp_mul_lt_aux hd hh
   have hsBs : d.sBs < 2 ^ 31 := hd.sB_lt.1
@@ -162,7 +147,7 @@ theorem dt_base {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     (hc1 : c1.toInt = (d.chunk : Int)) (hs2 : s2.toInt = (headOf d i * sDh d : Nat)) :
     (d.dt.ptr 0 + (pb * (IntV.ofNat (sDb d) : I64) + pc * c1 + s2))
       = d.dt.ptr (dIdx d (headOf d i) (chunkOf d i) 0) := by
-  have hsDh : sDh d = nc d * d.chunk := rfl
+  have hsDh : sDh d = d.nc * d.chunk := rfl
   have hck : chunkOf d i * d.chunk < 2 ^ 31 := PtrAux.chunkOf_mul_lt hd i
   have hs2b : headOf d i * sDh d < 2 ^ 47 := by
     rw [hsDh]
@@ -189,7 +174,7 @@ theorem dA_base {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     (hc1 : c1.toInt = (d.chunk : Int)) (hs2 : s2.toInt = (headOf d i * sDh d : Nat)) :
     (d.dA.ptr 0 + (pb * (IntV.ofNat (sDb d) : I64) + pc * c1 + s2))
       = d.dA.ptr (dIdx d (headOf d i) (chunkOf d i) 0) := by
-  have hsDh : sDh d = nc d * d.chunk := rfl
+  have hsDh : sDh d = d.nc * d.chunk := rfl
   have hck : chunkOf d i * d.chunk < 2 ^ 31 := PtrAux.chunkOf_mul_lt hd i
   have hs2b : headOf d i * sDh d < 2 ^ 47 := by
     rw [hsDh]
@@ -216,13 +201,13 @@ theorem st_base {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     (hs1 : s1.toInt = (sSc d : Int)) (hs2 : s2.toInt = (headOf d i * sSh d : Nat)) :
     (d.states.ptr 0 + (pb * (IntV.ofNat (sSb d) : I64) + pc * s1 + s2))
       = d.states.ptr (stIdx d (chunkOf d i) (headOf d i) 0 0) := by
-  have hnc : chunkOf d i < nc d := chunkOf_lt hd i
+  have hnc : chunkOf d i < d.nc := chunkOf_lt hd i
   have hh : headOf d i < d.nheads := headOf_lt hd i.isLt
-  have hSb : sSb d < 2 ^ 63 := hd.batch_lt.2.2.1
+  have hSb : sSb d < 2 ^ 63 := hd.batch_lt'.2.2.1
   have hck : chunkOf d i * sSc d < 2 ^ 63 := by
-    have h1 : chunkOf d i * sSc d < nc d * sSc d :=
+    have h1 : chunkOf d i * sSc d < d.nc * sSc d :=
       Nat.mul_lt_mul_of_pos_right hnc (sSc_pos hd)
-    have h2 : nc d * sSc d = sSb d := (sSb_eq d).symm
+    have h2 : d.nc * sSc d = sSb d := (sSb_eq d).symm
     rw [h2] at h1
     exact lt_trans h1 hSb
   have hbIdx : (stIdx d (chunkOf d i) (headOf d i) 0 0 : Nat)
@@ -377,10 +362,10 @@ theorem decide_cast_lt {X Y : Nat} : decide ((X : Int) < (Y : Int)) = decide (X 
 
 /-- The value of the row-offset vector at a lane. -/
 theorem colVal (hd : d.ok) {i : Nat} {r5 : I32} (h5 : r5.toInt = (pmOf d i : Int)) (a : Fin BM) :
-    (((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).get (a, ())).toInt)
+    ((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).get (a, ())).toInt)
       = ((pmOf d i * BM + (a : Nat) : Nat) : Int) := by
   have hP : pmOf d i * BM + (a : Nat) < 2 ^ 31 := pmOf_mul_add_lt hd i a a.isLt
-  have h1 : (r5 * (IntV.ofNat BM : I32)).toInt = ((pmOf d i * BM : Nat) : Int) := by
+  have h1 : (r5 * (IntV.ofInt 64 : I32)).toInt = ((pmOf d i * BM : Nat) : Int) := by
     refine IntV.I32.mul_nat h5 (IntV.I32.toInt_ofNat ?_) ?_
     · simp only [BM]; norm_num
     · omega
@@ -391,17 +376,17 @@ theorem colVal (hd : d.ok) {i : Nat} {r5 : I32} (h5 : r5.toInt = (pmOf d i : Int
       have ha : (a : Nat) < 64 := by simpa [BM] using a.isLt
       exact ⟨by norm_num, by norm_num; omega⟩)]
     ring
-  have hsplit : ((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).get (a, ()))
-      = r5 * (IntV.ofNat BM : I32) + (tl.arange 0 BM).get (a, ()) := rfl
+  have hsplit : (((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).get (a, ()))
+      = r5 * (IntV.ofInt 64 : I32) + (tl.arange 0 BM).get (a, ()) := rfl
   rw [hsplit]
   exact IntV.I32.add_nat h1 h2 (by omega)
 
 /-- The value of the column-offset vector at a lane. -/
 theorem rowVal (hd : d.ok) {i : Nat} {r6 : I32} (h6 : r6.toInt = (pnOf d i : Int)) (n : Fin BN) :
-    (((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).get (n, ())).toInt)
+    ((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).get (n, ())).toInt)
       = ((pnOf d i * BN + (n : Nat) : Nat) : Int) := by
   have hP : pnOf d i * BN + (n : Nat) < 2 ^ 31 := pnOf_mul_add_lt hd i n n.isLt
-  have h1 : (r6 * (IntV.ofNat BN : I32)).toInt = ((pnOf d i * BN : Nat) : Int) := by
+  have h1 : (r6 * (IntV.ofInt 128 : I32)).toInt = ((pnOf d i * BN : Nat) : Int) := by
     refine IntV.I32.mul_nat h6 (IntV.I32.toInt_ofNat ?_) ?_
     · simp only [BN]; norm_num
     · omega
@@ -412,8 +397,8 @@ theorem rowVal (hd : d.ok) {i : Nat} {r6 : I32} (h6 : r6.toInt = (pnOf d i : Int
       have hn : (n : Nat) < 128 := by simpa [BN] using n.isLt
       exact ⟨by norm_num, by norm_num; omega⟩)]
     ring
-  have hsplit : ((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).get (n, ()))
-      = r6 * (IntV.ofNat BN : I32) + (tl.arange 0 BN).get (n, ()) := rfl
+  have hsplit : (((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).get (n, ()))
+      = r6 * (IntV.ofInt 128 : I32) + (tl.arange 0 BN).get (n, ()) := rfl
   rw [hsplit]
   exact IntV.I32.add_nat h1 h2 (by omega)
 
@@ -423,11 +408,11 @@ theorem offsVal (hd : d.ok) {i : Nat} {r5 r6 : I32}
     (a : Fin BM) (n : Fin BN)
     (hp : pmOf d i * BM + (a : Nat) < d.headdim)
     (hn : pnOf d i * BN + (n : Nat) < d.dstate) :
-    ((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
-       (r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM * (IntV.ofNat 1 : I32)).get2 a n).toInt)
+    (((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
+       ((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM * (IntV.ofInt 1 : I32)).get2 a n).toInt)
       = (((pmOf d i * BM + (a : Nat)) * d.dstate + (pnOf d i * BN + (n : Nat)) : Nat) : Int) := by
   have hD : d.dstate < 2 ^ 31 := by have := (stTileBounds hd).2; omega
-  have hX : ((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN) *
+  have hX : (((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN) *
       (IntV.ofNat d.dstate : I32)).get2 a n).toInt
       = (((pmOf d i * BM + (a : Nat)) * d.dstate : Nat) : Int) := by
     refine IntV.I32.mul_nat ?_ (IntV.I32.toInt_ofNat hD) ?_
@@ -436,24 +421,24 @@ theorem offsVal (hd : d.ok) {i : Nat} {r5 r6 : I32}
         have := hd.sttile_lt
         have := Nat.mul_le_mul_right d.dstate (show d.headdim ≤ d.headdim + 63 by omega)
         omega)
-  have hY : ((((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM) *
-      (IntV.ofNat 1 : I32)).get2 a n).toInt
+  have hY : (((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM) *
+      (IntV.ofInt 1 : I32)).get2 a n).toInt
       = ((pnOf d i * BN + (n : Nat) : Nat) : Int) := by
-    show ((((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM).get2 a n) *
-        (IntV.ofNat 1 : I32)).toInt = ((pnOf d i * BN + (n : Nat) : Nat) : Int)
+    show (((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM).get2 a n) *
+        (IntV.ofInt 1 : I32)).toInt = ((pnOf d i * BN + (n : Nat) : Nat) : Int)
     have hraw := IntV.I32.mul_nat
-      (a := (((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM).get2 a n))
-      (b := (IntV.ofNat 1 : I32))
+      (a := ((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM).get2 a n))
+      (b := (IntV.ofInt 1 : I32))
       (x := (pnOf d i * BN + (n : Nat))) (y := 1)
       (by simpa only [Tensor.get2, Tensor.get_row] using rowVal hd h6 n)
       (IntV.I32.toInt_ofNat (by norm_num)) (by omega)
     simpa only [Nat.mul_one] using hraw
-  have hsplit : ((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
-       (r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM * (IntV.ofNat 1 : I32)).get2 a n))
-      = ((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN) *
+  have hsplit : (((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
+       ((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM * (IntV.ofInt 1 : I32)).get2 a n))
+      = (((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN) *
           (IntV.ofNat d.dstate : I32)).get2 a n)
-        + ((((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM) *
-          (IntV.ofNat 1 : I32)).get2 a n) := rfl
+        + (((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM) *
+          (IntV.ofInt 1 : I32)).get2 a n) := rfl
   rw [hsplit]
   exact IntV.I32.add_nat hX hY (by have := offs_add_lt hd hp hn; omega)
 
@@ -461,17 +446,17 @@ theorem offsVal (hd : d.ok) {i : Nat} {r5 r6 : I32}
 theorem maskVal (hd : d.ok) {i : Nat} {r5 r6 : I32}
     (h5 : r5.toInt = (pmOf d i : Int)) (h6 : r6.toInt = (pnOf d i : Int))
     (a : Fin BM) (n : Fin BN) :
-    (((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN).ltS
+    ((((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN).ltS
         ((IntV.ofNat d.headdim : I32))).and
-      (((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM).ltS
+      ((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM).ltS
         ((IntV.ofNat d.dstate : I32)))).get2 a n)
     = (decide (pmOf d i * BM + (a : Nat) < d.headdim) &&
        decide (pnOf d i * BN + (n : Nat) < d.dstate)) := by
   have hH : d.headdim < 2 ^ 31 := by have := (stTileBounds hd).1; omega
   have hD : d.dstate < 2 ^ 31 := by have := (stTileBounds hd).2; omega
-  show (IntV.lt ((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).get (a, ()))
+  show (IntV.lt (((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).get (a, ()))
           (IntV.ofNat d.headdim : I32) &&
-        IntV.lt ((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).get (n, ()))
+        IntV.lt (((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).get (n, ()))
           (IntV.ofNat d.dstate : I32))
       = (decide (pmOf d i * BM + (a : Nat) < d.headdim) &&
          decide (pnOf d i * BN + (n : Nat) < d.dstate))
@@ -485,8 +470,8 @@ theorem ptrEq {d : Inst} {i : Fin (launch d).size} {s1 s2 pb pc : I64} {r5 r6 : 
     (h5 : r5.toInt = (pmOf d i : Int)) (h6 : r6.toInt = (pnOf d i : Int))
     (idx : Idx [BM, BN]) (hen : stEn d i idx = true) :
     ((d.states.ptr 0 + (pb * (IntV.ofNat (sSb d) : I64) + pc * s1 + s2) +
-        ((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
-          (r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM * (IntV.ofNat 1 : I32))).get idx)
+        (((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
+          ((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM * (IntV.ofInt 1 : I32))).get idx)
       = d.states.ptr (stG d i idx : Int) := by
   rcases idx with ⟨a, n, u⟩
   cases u
@@ -500,8 +485,8 @@ theorem ptrEq {d : Inst} {i : Fin (launch d).size} {s1 s2 pb pc : I64} {r5 r6 : 
     st_base hd i hpb hc hs1 hs2
   rw [hbase]
   show ((d.states.ptr (stIdx d (chunkOf d i) (headOf d i) 0 0)).offset
-      (((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
-        (r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM * (IntV.ofNat 1 : I32)).get2 a n).toInt)
+      ((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
+        ((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM * (IntV.ofInt 1 : I32)).get2 a n).toInt)
       = d.states.ptr (stG d i (a, n, ()) : Int)
   rw [Buf.ptr_offset, stG_apply]
   have hK := offsVal hd h5 h6 a n hp hn
@@ -525,26 +510,26 @@ theorem store_states {E : Env} {d : Inst} {init : Mem} {i : Fin (launch d).size}
     (hpb : pb.toInt = 0) (hc : pc.toInt = (chunkOf d i : Int))
     (h5 : r5.toInt = (pmOf d i : Int)) (h6 : r6.toInt = (pnOf d i : Int))
     (acc : Tensor [BM, BN] (DType.f32.Val))
-    (hfin : Vals init d → ∀ (a : Fin BM) (n : Fin BN),
+    (hfin : VV init d → ∀ (a : Fin BM) (n : Fin BN),
       pmOf d i * BM + (a : Nat) < d.headdim → pnOf d i * BN + (n : Nat) < d.dstate →
       (acc.get2 a n).isFinite = true)
-    (hval : Vals init d → ∀ (a : Fin BM) (n : Fin BN),
+    (hval : VV init d → ∀ (a : Fin BM) (n : Fin BN),
       pmOf d i * BM + (a : Nat) < d.headdim → pnOf d i * BN + (n : Nat) < d.dstate →
       |(acc.get2 a n).toReal -
-          sRef init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
+          sRefI init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
             (pnOf d i * BN + (n : Nat))| ≤
-        tol init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
+        tolI init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
           (pnOf d i * BN + (n : Nat))) :
     Safe E (R d init i) (W d init i) (fun _ m => Q d init i m) init
       (tl.store
         (d.states.ptr 0 +
             (pb * (IntV.ofNat (sSb d) : I64) + pc * s1 + s2) +
-          ((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
-            (r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM * (IntV.ofNat 1 : I32)))
+          (((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN * (IntV.ofNat d.dstate : I32) +
+            ((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM * (IntV.ofInt 1 : I32)))
         acc
         (some
-          ((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN).ltS ((IntV.ofNat d.headdim : I32))).and
-            (((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM).ltS ((IntV.ofNat d.dstate : I32)))))) := by
+          (((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN).ltS ((IntV.ofNat d.headdim : I32))).and
+            ((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM).ltS ((IntV.ofNat d.dstate : I32)))))) := by
   refine safe_last ?_
   refine safe_store_buf (b := d.states) (g := StoreAux.stG d i) (en := StoreAux.stEn d i)
     (k := pure) ?_ ?_ ?_ hvs ?_ ?_
@@ -630,7 +615,8 @@ theorem store_states {E : Env} {d : Inst} {init : Mem} {i : Fin (launch d).size}
     · intro hV
       have hb1 : pmOf d i * BM + (a : Nat) < d.headdim := by rw [hpa]; exact hp3
       have hb2 : pnOf d i * BN + (nn : Nat) < d.dstate := by rw [hnab]; exact hn3
-      refine ⟨hfin hV a nn hb1 hb2, ?_⟩
+      obtain ⟨hok1, hok2⟩ := ok_of_vals hd hV (chunkOf_lt hd i) (headOf_lt hd i.isLt) hp3 hn3
+      refine ⟨hfin hV a nn hb1 hb2, hok1, hok2, ?_⟩
       have hv := hval hV a nn hb1 hb2
       rwa [hpa, hnab] at hv
 
@@ -654,12 +640,12 @@ theorem xMaskEq {d : Inst} (hd : d.ok) {i : Nat} {r5 : I32} (h5 : r5.toInt = (pm
     (hNK : (HI - K0).toInt = ((Nch - t * BK : Nat) : Int))
     (hOff : ∀ j : Fin BK, (offs.get (j, ())).toInt = ((j : Nat) : Int))
     (a : Fin BM) (j : Fin BK) :
-    ((((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BK).ltS (IntV.ofNat d.headdim)).and
+    (((((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BK).ltS (IntV.ofNat d.headdim)).and
         ((offs.ltS (HI - K0)).row BM)).get2 a j
       = (decide (pmOf d i * BM + (a : Nat) < d.headdim) &&
           decide ((j : Nat) < Nch - t * BK)) := by
   have hH : d.headdim < 2 ^ 31 := by have := (StoreAux.stTileBounds hd).1; omega
-  show (IntV.lt ((r5 * (IntV.ofNat BM : I32) + tl.arange 0 BM).get (a, ()))
+  show (IntV.lt (((bc (r5 * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).get (a, ()))
           (IntV.ofNat d.headdim : I32) &&
         IntV.lt ((offs).get (j, ())) (HI - K0))
       = (decide (pmOf d i * BM + (a : Nat) < d.headdim) &&
@@ -674,13 +660,13 @@ theorem bMaskEq {d : Inst} (hd : d.ok) {i : Nat} {r6 : I32} (h6 : r6.toInt = (pn
     (hOff : ∀ j : Fin BK, (offs.get (j, ())).toInt = ((j : Nat) : Int))
     (j : Fin BK) (n : Fin BN) :
     (((offs.ltS (HI - K0)).col BN).and
-        (((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BK).ltS
+        ((((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BK).ltS
           (IntV.ofNat d.dstate))).get2 j n
       = (decide ((j : Nat) < Nch - t * BK) &&
           decide (pnOf d i * BN + (n : Nat) < d.dstate)) := by
   have hD : d.dstate < 2 ^ 31 := by have := (StoreAux.stTileBounds hd).2; omega
   show (IntV.lt ((offs).get (j, ())) (HI - K0) &&
-        IntV.lt ((r6 * (IntV.ofNat BN : I32) + tl.arange 0 BN).get (n, ()))
+        IntV.lt (((bc (r6 * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).get (n, ()))
           (IntV.ofNat d.dstate : I32))
       = (decide ((j : Nat) < Nch - t * BK) &&
           decide (pnOf d i * BN + (n : Nat) < d.dstate))

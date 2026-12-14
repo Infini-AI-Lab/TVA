@@ -9,14 +9,16 @@ Program `(pm, h)` of the grid `(cdiv(dim, 1024), 1, nheads)` carries the state o
 `pm·1024 + i` of head `h` across the chunks, in slots: slot `c` is the state entering chunk `c`,
 stored in `out`'s chunk `c`, and slot `nchunks` the final state. The proof:
 
-1. `Proof.Meta`: the host's metadata (`seq_idx`, `chunk_offsets`) from `query_start_loc`: the
-   request ending each chunk, the logical chunk index the kernel computes, and the offset it reads;
+1. `Proof.Meta`: the host's metadata (`seq_idx`, `chunk_offsets`, as the claim's recursive
+   definitions give them) from `query_start_loc`: the request ending each chunk, the logical chunk
+   index the kernel computes, and the offset it reads;
 2. `Proof.Num`: the numerics of one chunk, from the device fact for `tl.exp` and the IEEE
    operations, against the claim's tolerance `tol`;
 3. `Proof.Lanes`, `Proof.Inv`: the lanes and slots a program owns, their footprints, and the
    invariant of the loop (`InvI` / `InvN`);
-4. `Proof.Tail`, `Proof.TripI`, `Proof.TripN`: one trip walked line by line with the rules of
-   `TVA.Proof.Rules`, with and without initial states, restoring the invariant;
+4. `Proof.Tail`, `Proof.TripI`, `Proof.TripN`: one trip of the translation's loop body walked line
+   by line with the rules of `TVA.Proof.Rules`, with and without initial states, restoring the
+   invariant;
 5. `Proof.Loop`, `Proof.Walk`: the loop by `safe_forRange`, and the loads and stores before it:
    each program is `Safe`, reads only inputs, writes only its slots, and ends with every slot done;
 6. `Proof.Grid`, `Proof.Post`, and `main`: distinct programs write disjoint slots, and the slots
@@ -24,7 +26,7 @@ stored in `out`'s chunk `c`, and slot `nchunks` the final state. The proof:
 -/
 namespace Claims.SsdStatePassing
 
-open TVA
+open TVA Classical
 
 /-- **The claim.** Each program is safe on its own slots (`safe_program_I` / `safe_program_N`);
 distinct programs write disjoint bytes, none writes an input, and the slots give `Post`. -/
@@ -53,7 +55,7 @@ theorem main : claim.Holds := by
   · exact Disjoint.union_right (Wp_disjoint_Rin hd (grid_h_lt i)).symm.symm
       (Wp_disjoint hd (grid_h_lt i) (grid_h_lt j) (hne i j hij))
   · exact (Wp_disjoint_Rin hd (grid_h_lt i)).symm
-  · refine post_of_done hd (fun i => ?_) fun x hx => hfr x (fun i => hx i)
+  · refine post_of_done hd hpre (fun i => ?_) fun x hx => hfr x (fun i => hx i)
     obtain ⟨mem, hq, hag⟩ := hloc i
     exact ⟨mem, hq, hag⟩
 

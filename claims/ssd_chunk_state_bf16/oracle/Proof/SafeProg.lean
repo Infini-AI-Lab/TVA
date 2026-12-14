@@ -115,11 +115,18 @@ set_option maxHeartbeats 800000
 open TVA
 
 /-- The programs' results give `Post`: each element is read back from the program that owns it, and every byte outside `states` is unchanged. -/
-theorem post_of_locals {d : Inst} (hd : d.ok) {init : Mem} (_hpre : Pre d init) {fin : Mem}
+theorem post_of_locals {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin : Mem}
     (hloc : ∀ i, ∃ m, Q d init i m ∧ ∀ x ∈ R d init i ∪ W d init i, fin x = m x)
     (hfr : ∀ x, (∀ i, x ∉ W d init i) → fin x = init x) : Post d init fin := by
-  constructor
-  · intro c h p n hc hh hp hn
+  obtain ⟨hvx, hvb, hvdt, hvdA, hvq, hvs, seqf, hseqr, hass⟩ := hpre
+  -- every element of `states` is read back from the program that owns it
+  have outRead : ∀ c h p n, c < d.nc → h < d.nheads → p < d.headdim → n < d.dstate → ∃ v,
+      fin.read .f32 (d.states.ptr (stIdx d c h p n : Int)).addr = some v ∧
+        (VV init d → v.isFinite = true ∧
+          sRef_ok d (vX init d) (vB init d) (vDt init d) (vDA init d) c h p n ∧
+          tol_ok d (vX init d) (vB init d) (vDt init d) (vDA init d) c h p n ∧
+          |v.toReal - sRefI init d c h p n| ≤ tolI init d c h p n) := by
+    intro c h p n hc hh hp hn
     have hi : progOf d c h p n < (launch d).size := progOf_lt hd hc hh hp hn
     set i : Fin (launch d).size := ⟨progOf d c h p n, hi⟩ with hi_def
     obtain ⟨m, hQ, hframe⟩ := hloc i
@@ -142,10 +149,39 @@ theorem post_of_locals {d : Inst} (hd : d.ok) {init : Mem} (_hpre : Pre d init) 
         fin x = m x := fun x hx => hframe x (Or.inr (hspan hx))
     rw [Mem.read_congr (d := .f32) hfin]
     exact hvread
+  refine ⟨vX init d, vB init d, vDt init d, vDA init d,
+    fun c h p n => rdF fin d.states (stIdx d c h p n), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i0 i1 i2 h0 h1 h2
+    obtain ⟨v, hv⟩ := d.x.read_some hvx (hd.x_fits i0 i1 i2 h0 h1 h2)
+    show init.read .bf16 _ = some (rdB init d.x (xIdx d i0 i1 i2))
+    rw [hv, rdB_of_read hv]
+  · intro i0 i1 i2 h0 h1 h2
+    obtain ⟨v, hv⟩ := d.B.read_some hvb (hd.B_fits i0 i1 i2 h0 h1 h2)
+    show init.read .bf16 _ = some (rdB init d.B (BIdx d i0 i1 i2))
+    rw [hv, rdB_of_read hv]
+  · intro i0 i1 i2 h0 h1 h2
+    obtain ⟨v, hv⟩ := d.dt.read_some hvdt (hd.dt_fits i0 i1 i2 h0 h1 h2)
+    show init.read .f32 _ = some (rdF init d.dt (dtIdx d i0 i1 i2))
+    rw [hv, rdF_of_read hv]
+  · intro i0 i1 i2 h0 h1 h2
+    obtain ⟨v, hv⟩ := d.dA.read_some hvdA (hd.dA_fits i0 i1 i2 h0 h1 h2)
+    show init.read .f32 _ = some (rdF init d.dA (dAIdx d i0 i1 i2))
+    rw [hv, rdF_of_read hv]
+  · intro c h p n hc hh hp hn
+    obtain ⟨v, hv, -⟩ := outRead c h p n hc hh hp hn
+    show fin.read .f32 _ = some (rdF fin d.states (stIdx d c h p n))
+    rw [statesIdx_eq]
+    rw [hv, rdF_of_read hv]
+  · refine ⟨fun c hc h hh p hp n hn hV => ?_⟩
+    obtain ⟨v, hv, hq⟩ := outRead c h p n hc hh hp hn
+    obtain ⟨a1, a2, a3, a4⟩ := hq hV
+    show ((rdF fin d.states (stIdx d c h p n)).isFinite = true) ∧ _
+    rw [rdF_of_read hv]
+    exact ⟨a1, a1, a2, a3, a4⟩
   · intro z hz
     apply hfr
     intro i hzi
-    exact hz (Buf.elems_mono d.states (stSet_sub hd i.isLt) hzi)
+    exact hz (Buf.elems_mono d.states (stSet_sub_elems hd i.isLt) hzi)
 
 
 /-! ## Tail -/
@@ -181,22 +217,22 @@ private theorem flatSum (xh : Nat → Fin BM → ℚ) (bh : Nat → Fin BN → �
 /-- **The accumulator's value bound.**  For an enabled lane of the tile, the accumulator's
 element is within `tol` of the chunk state. -/
 theorem acc_bound {d : Inst} {init : Mem} {i : Fin (launch d).size} (hd : d.ok)
-    (hV : Vals init d)
+    (hV : VV init d)
     (xh : Nat → Fin BM → ℚ) (bh : Nat → Fin BN → ℚ)
-    (hx : ∀ (s : Nat) (a : Fin BM), s < steps d (chunkOf d i) * BK →
+    (hx : ∀ (s : Nat) (a : Fin BM), s < stepsN d (chunkOf d i) * BK →
       ((chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim →
-        (xh s a : ℝ) = xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+        (xh s a : ℝ) = xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
           (pmOf d i * BM + (a : Nat))) ∧
        (¬(chunkOf d i * d.chunk + s ≤ endTok d (chunkOf d i) ∧
           pmOf d i * BM + (a : Nat) < d.headdim) → xh s a = 0)))
-    (hb : ∀ (s : Nat) (n : Fin BN), s < steps d (chunkOf d i) * BK →
+    (hb : ∀ (s : Nat) (n : Fin BN), s < stepsN d (chunkOf d i) * BK →
       (((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate →
-        |(bh s n : ℝ) - bV init d (chunkOf d i * d.chunk + s) (headOf d i)
+        |(bh s n : ℝ) - bVI init d (chunkOf d i * d.chunk + s) (headOf d i)
             (pnOf d i * BN + (n : Nat)) *
-            wRef init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
-          ≤ errB init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
+            wRefI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)|
+          ≤ errBI init d (chunkOf d i) (headOf d i) (chunkOf d i * d.chunk + s)
             (pnOf d i * BN + (n : Nat))) ∧
        (¬((chunkOf d i * d.chunk + s) ∈ toks d (chunkOf d i) ∧
           pnOf d i * BN + (n : Nat) < d.dstate) → bh s n = 0)))
@@ -205,27 +241,27 @@ theorem acc_bound {d : Inst} {init : Mem} {i : Fin (launch d).size} (hd : d.ok)
     (hn : pnOf d i * BN + (n : Nat) < d.dstate)
     {acc : DType.f32.Val}
     (hacc : |((acc.toRat : ℚ) : ℝ) -
-        ((∑ t' ∈ Finset.range (steps d (chunkOf d i)), Sf xh bh a n t' : ℚ) : ℝ)| ≤
-      ((DotLoop.bound rho alp (steps d (chunkOf d i))
-        (∑ t' ∈ Finset.range (steps d (chunkOf d i)), Af xh bh a n t') : ℚ) : ℝ)) :
+        ((∑ t' ∈ Finset.range (stepsN d (chunkOf d i)), Sf xh bh a n t' : ℚ) : ℝ)| ≤
+      ((DotLoop.bound rho alp (stepsN d (chunkOf d i))
+        (∑ t' ∈ Finset.range (stepsN d (chunkOf d i)), Af xh bh a n t') : ℚ) : ℝ)) :
     |acc.toReal -
-        sRef init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
+        sRefI init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
           (pnOf d i * BN + (n : Nat))| ≤
-      tol init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
+      tolI init d (chunkOf d i) (headOf d i) (pmOf d i * BM + (a : Nat))
         (pnOf d i * BN + (n : Nat)) := by
-  have hc : chunkOf d i < nc d := chunkOf_lt hd i
+  have hc : chunkOf d i < d.nc := chunkOf_lt hd i
   have hh : headOf d i < d.nheads := headOf_lt hd i.isLt
   have hBK : 0 < BK := by simp only [BK]; norm_num
   -- the loop's range covers the chunk's tokens
-  have hSBK : endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk ≤ steps d (chunkOf d i) * BK := by
-    unfold steps
+  have hSBK : endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk ≤ stepsN d (chunkOf d i) * BK := by
+    unfold stepsN
     have hdm := Nat.div_add_mod (endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk + BK - 1) BK
     have hmod := Nat.mod_lt (endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk + BK - 1) hBK
     simp only [BK] at hdm hmod ⊢
     omega
   -- cast the rational sums to real sums
-  have hcast : ((∑ t' ∈ Finset.range (steps d (chunkOf d i)), Sf xh bh a n t' : ℚ) : ℝ)
-      = ∑ t' ∈ Finset.range (steps d (chunkOf d i)), ∑ j : Fin BK,
+  have hcast : ((∑ t' ∈ Finset.range (stepsN d (chunkOf d i)), Sf xh bh a n t' : ℚ) : ℝ)
+      = ∑ t' ∈ Finset.range (stepsN d (chunkOf d i)), ∑ j : Fin BK,
           (xh (t' * BK + (j : Nat)) a : ℝ) * (bh (t' * BK + (j : Nat)) n : ℝ) := by
     rw [Rat.cast_sum]
     apply Finset.sum_congr rfl
@@ -240,23 +276,23 @@ theorem acc_bound {d : Inst} {init : Mem} {i : Fin (launch d).size} (hd : d.ok)
     intro t ht
     exact Finset.mem_Icc.mp (Finset.mem_filter.mp ht).1
   have htoks_lt : ∀ t ∈ toks d (chunkOf d i),
-      t - chunkOf d i * d.chunk < steps d (chunkOf d i) * BK := by
+      t - chunkOf d i * d.chunk < stepsN d (chunkOf d i) * BK := by
     intro t ht
     obtain ⟨h1, h2⟩ := hmemIcc t ht
     omega
   -- the sum over the loop's positions is the sum over the chunk's tokens
   have hsum2 :
-      (∑ s ∈ Finset.range (steps d (chunkOf d i) * BK), (xh s a : ℝ) * (bh s n : ℝ))
-      = ∑ t ∈ toks d (chunkOf d i), xV init d t (headOf d i) (pmOf d i * BM + (a : Nat)) *
+      (∑ s ∈ Finset.range (stepsN d (chunkOf d i) * BK), (xh s a : ℝ) * (bh s n : ℝ))
+      = ∑ t ∈ toks d (chunkOf d i), xVI init d t (headOf d i) (pmOf d i * BM + (a : Nat)) *
           (bh (t - chunkOf d i * d.chunk) n : ℝ) := by
-    have hterm : ∀ s ∈ Finset.range (steps d (chunkOf d i) * BK),
+    have hterm : ∀ s ∈ Finset.range (stepsN d (chunkOf d i) * BK),
         (xh s a : ℝ) * (bh s n : ℝ)
         = if chunkOf d i * d.chunk + s ∈ toks d (chunkOf d i)
-            then xV init d (chunkOf d i * d.chunk + s) (headOf d i)
+            then xVI init d (chunkOf d i * d.chunk + s) (headOf d i)
                 (pmOf d i * BM + (a : Nat)) * (bh s n : ℝ)
             else 0 := by
       intro s hs
-      have hslt : s < steps d (chunkOf d i) * BK := Finset.mem_range.mp hs
+      have hslt : s < stepsN d (chunkOf d i) * BK := Finset.mem_range.mp hs
       have hx' := hx s a hslt
       have hb' := hb s n hslt
       by_cases hmem : chunkOf d i * d.chunk + s ∈ toks d (chunkOf d i)
@@ -290,11 +326,11 @@ theorem acc_bound {d : Inst} {init : Mem} {i : Fin (launch d).size} (hd : d.ok)
     (S := Sf xh bh a n) (A := Af xh bh a n)
     hc hh hp hn
     (by rw [hcast, flatSum xh bh a n]; exact hsum2)
-    (aSum_le_dotMag hd (le_refl (steps d (chunkOf d i))) xh bh hx hb hV a n)
+    (aSum_le_dotMag hd (le_refl (stepsN d (chunkOf d i))) xh bh hx hb hV a n)
     (by
       intro t ht
       obtain ⟨h1, h2⟩ := hmemIcc t ht
-      have hslt : t - chunkOf d i * d.chunk < steps d (chunkOf d i) * BK := htoks_lt t ht
+      have hslt : t - chunkOf d i * d.chunk < stepsN d (chunkOf d i) * BK := htoks_lt t ht
       have hb' := hb (t - chunkOf d i * d.chunk) n hslt
       have hmem : chunkOf d i * d.chunk + (t - chunkOf d i * d.chunk) ∈ toks d (chunkOf d i) := by
         rw [Nat.add_sub_cancel' h1]
@@ -323,43 +359,43 @@ set_option maxHeartbeats 800000
 final store is safe and leaves the claim's `Q`. -/
 theorem safe_tail {E : Env} {d : Inst} {init : Mem} {i : Fin (launch d).size}
     (hd : d.ok) (hvs : d.states.Valid init)
-    {hi : I64} {r1 r2 r3 : Tensor [] I64} {r5 r6 : Tensor [] I32}
+    {hi : I64} {r1 r3 : Tensor [] I64} {r2 : I64} {r5 r6 : Tensor [] I32}
     (hlim : hi.toInt = ((endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk : Nat) : Int))
     (hz0 : (IntV.ofInt 0 : I64).toInt = 0)
-    (hbk : (IntV.ofNat BK : I64).toInt = 64)
+    (hbk : (IntV.ofInt 64 : I64).toInt = 64)
     (H3 : r3.item.toInt = (chunkOf d i : Int))
     (H5 : r5.item.toInt = (pmOf d i : Int))
     (H6 : r6.item.toInt = (pnOf d i : Int))
-    (hpb : (r1.item - r3.item * r2.item).toInt = 0)
+    (hpb : (r1.item - r3.item * r2).toInt = 0)
     {st : LoopSt d} {m₁ : Mem}
     (hinv : Inv d init i
-      (tl.tripCount (IntV.ofInt 0 : I64).toInt hi.toInt (IntV.ofNat BK : I64).toInt) st m₁) :
+      (tl.tripCount (IntV.ofInt 0 : I64).toInt hi.toInt (IntV.ofInt 64 : I64).toInt) st m₁) :
     Safe E (R d init i) (W d init i) (fun _ m => Q d init i m) m₁
       (tl.convert DType.i32 DType.i64 (Tensor.scalar (IntV.ofNat (sSc d))) >>= fun l1 =>
         tl.convert DType.i32 DType.i64
             (Tensor.scalar (tl.program_id ((launch d).ctx i) 2 * IntV.ofNat (sSh d))) >>= fun l2 =>
           tl.store
             (d.states.ptr 0 +
-                ((r1.item - r3.item * r2.item) * (IntV.ofNat (sSb d) : I64) +
+                ((r1.item - r3.item * r2) * (IntV.ofNat (sSb d) : I64) +
                     r3.item * l1.item + l2.item) +
-              ((r5.item * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN *
+              (((bc (r5.item * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN *
                   (IntV.ofNat d.dstate : I32) +
-                (r6.item * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM *
-                  (IntV.ofNat 1 : I32)))
+                ((bc (r6.item * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM *
+                  (IntV.ofInt 1 : I32)))
             st.2.2.2.2.2
             (some
-              ((((r5.item * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BN).ltS
+              (((((bc (r5.item * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BN).ltS
                     (IntV.ofNat d.headdim : I32)).and
-                (((r6.item * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BM).ltS
+                ((((bc (r6.item * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BM).ltS
                   (IntV.ofNat d.dstate : I32))))) := by
-  have hc : chunkOf d i < nc d := chunkOf_lt hd i
+  have hc : chunkOf d i < d.nc := chunkOf_lt hd i
   have hhh : headOf d i < d.nheads := headOf_lt hd i.isLt
   have hh31 : headOf d i < 2 ^ 31 := by
     have := hd.grid_z
     omega
   -- the loop's trip count is the number of `BK`-tiles of the chunk
-  have htrip : tl.tripCount (IntV.ofInt 0 : I64).toInt hi.toInt (IntV.ofNat BK : I64).toInt
-      = steps d (chunkOf d i) := by
+  have htrip : tl.tripCount (IntV.ofInt 0 : I64).toInt hi.toInt (IntV.ofInt 64 : I64).toInt
+      = stepsN d (chunkOf d i) := by
     rw [hz0, hlim, hbk, show (64 : Int) = (BK : Int) by norm_num [BK]]
     have hge : chunkOf d i * d.chunk ≤ endTok d (chunkOf d i) + 1 := by
       have hlt := c_chunk_lt hd hc
@@ -384,14 +420,14 @@ theorem safe_tail {E : Env} {d : Inst} {init : Mem} {i : Fin (launch d).size}
     (Q := fun _ m => Q d init i m) (m := init) (z := (IntV.ofNat (sSc d) : I32)) ?_
   intro l1 hl1
   have HS1 : l1.item.toInt = (sSc d : Int) := by
-    rw [hl1, IntV.I32.toInt_ofNat hd.st_lt]
+    rw [hl1, IntV.I32.toInt_ofNat hd.sSc_lt]
   refine safe_conv64 (E := E) (R := R d init i) (W := W d init i)
     (Q := fun _ m => Q d init i m) (m := init)
     (z := (tl.program_id ((launch d).ctx i) 2 * IntV.ofNat (sSh d) : I32)) ?_
   intro l2 hl2
   have hSSh31 : sSh d < 2 ^ 31 := by
     have hp := hd.heads_pos
-    have hs := hd.st_lt
+    have hs := hd.sSc_lt
     unfold sSc at hs
     unfold sSh
     have h1 : d.headdim * d.dstate ≤ d.nheads * (d.headdim * d.dstate) := by
@@ -399,7 +435,7 @@ theorem safe_tail {E : Env} {d : Inst} {init : Mem} {i : Fin (launch d).size}
         _ ≤ d.nheads * (d.headdim * d.dstate) := Nat.mul_le_mul_right _ hp
     omega
   have hHS2lt : headOf d i * sSh d < 2 ^ 31 := by
-    have hs := hd.st_lt
+    have hs := hd.sSc_lt
     unfold sSc at hs
     unfold sSh
     have h1 : headOf d i * (d.headdim * d.dstate)

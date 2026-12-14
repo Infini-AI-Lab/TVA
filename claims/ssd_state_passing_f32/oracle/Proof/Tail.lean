@@ -1,7 +1,10 @@
 import Claim
 import TVA.Proof
 import Proof.Inv
-import Proof.Trip
+import Proof.Reads
+import Proof.IntFacts
+import Proof.Vals
+import Proof.Num
 
 /-!
 # The end of a trip
@@ -12,7 +15,7 @@ store into the next slot. It proves the stored values within the claim's toleran
 -/
 namespace Claims.SsdStatePassing
 
-open TVA
+open TVA Classical
 
 /-- The lanes of a block mask: lane `k` of `offs < n` is enabled when `pm·1024 + k < n`. -/
 theorem mask_lane' {offs_m : Tensor [BL - 0] I32} {pm n : Nat} (hn : n < 2 ^ 31)
@@ -20,6 +23,12 @@ theorem mask_lane' {offs_m : Tensor [BL - 0] I32} {pm n : Nat} (hn : n < 2 ^ 31)
     (offs_m.ltS (IntV.ofNat n : I32)).get1 k = decide (pm * BL + k < n) := by
   rw [Tensor.get1_ltS, IntV.lt_eq, hoff k, IntV.I32.toInt_ofNat hn]
   simp only [Nat.cast_lt]
+
+/-- The lanes of a block mask, as `tl.lt` with the broadcast bound. -/
+theorem mask_lane'' {offs_m : Tensor [BL - 0] I32} {pm n : Nat} (hn : n < 2 ^ 31)
+    (hoff : ∀ k : Fin BL, (offs_m.get1 k).toInt = ((pm * BL + k : Nat) : Int)) (k : Fin BL) :
+    (Tensor.lt offs_m (bc (IntV.ofNat n : I32) : Tensor [BL - 0] I32)).get1 k = decide (pm * BL + k < n) :=
+  mask_lane' hn hoff k
 
 /-- The lanes of an access to buffer elements: lane `k` addresses element `g k` when enabled. -/
 theorem addrs_lane {dt : DType} (b : Buf dt) {pm n : Nat} {ptrs : Tensor [BL - 0] (Ptr dt)}
@@ -69,99 +78,39 @@ theorem safe_store_lanes {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem �
     refine hk m' (fun k hk => ?_) hf hpres
     exact hr (k, ()) (decide_eq_true hk)
 
-/-- What a trip leaves after its store into slot `t + 1`: the lanes' new values are within the
-tolerance, they are in the slot, and nothing else changed. -/
-def TailPost (d : Inst) (init : Mem) (pm h t : Nat) (m₁ : Mem) (r : Tensor [BL] F32) (m' : Mem) :
-    Prop :=
-  (∀ k : Fin BL, pm * BL + k < d.dim → OutO init d h (pm * BL + k) (t + 1) (r.get1 k)) ∧
+/-- What a trip leaves after its store into slot `t + 1`: the lanes hold the new state, nothing
+outside the slot changed, and no byte vanished. -/
+def Stored (d : Inst) (pm h t : Nat) (m₁ : Mem) (r : Tensor [BL] F32) (m' : Mem) : Prop :=
   (∀ k : Fin BL, pm * BL + k < d.dim →
     slotRead d h (t + 1) (pm * BL + k) m' = some (r.get1 k)) ∧
   (∀ x, x ∉ slotW d h pm (t + 1) → m' x = m₁ x) ∧ (∀ x, m₁ x ≠ none → m' x ≠ none)
 
-
-/-- **The end of a trip**: `tl.exp`, the scale, `tl.mul_add` and the store of the new state into
-slot `t + 1` (`out` chunk `t + 1`, or `final_states` after the last chunk). With `sm` the scale
-is `tl.exp(dA_cs)`, else `0`. The premises say what the state, the new contribution and the decay
-are; the rest is the post-condition `TailPost` (for `g` of the result). -/
-theorem safe_tail {α : Type} {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
-    {pm h t : Nat} (hh : h < d.nheads) (ht : t < d.nchunks)
-    {m₁ : Mem} (hvo : d.out.Valid m₁) (hvf : d.finalst.Valid m₁)
-    {offs_m : Tensor [BL - 0] I32} {out_ptrs final_ptrs : Tensor [BL - 0] (Ptr .f32)} {c : I32} (hc : c.toInt = t)
-    (hoff : ∀ k : Fin BL, (offs_m.get1 k).toInt = ((pm * BL + k : Nat) : Int))
-    (hop : ∀ k : Fin BL, out_ptrs.get1 k =
-      d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int))
-    (hfp : ∀ k : Fin BL, final_ptrs.get1 k =
-      d.finalst.ptr (finIdx d h (pm * BL + k) : Int))
-    (sm : Bool) (dA_cs : F32) (states new_states : Tensor [BL] F32)
-    (hS : ∀ k : Fin BL, pm * BL + k < d.dim → Vals init d → (states.get1 k).isFinite = true ∧
-      (sm = true → |(states.get1 k).toReal - xRef init d h (pm * BL + k) t| ≤
-        tolIn init d h (pm * BL + k) t))
-    (hZ : sm = false → ∀ k : Fin BL, pm * BL + k < d.dim →
-      xRef init d h (pm * BL + k) t = 0 ∧ tolIn init d h (pm * BL + k) t = 0)
-    (hN : ∀ k : Fin BL, pm * BL + k < d.dim → Vals init d →
-      (new_states.get1 k).isFinite = true ∧
-        (new_states.get1 k).toReal = newV init d t h (pm * BL + k))
-    (hA : sm = true → Vals init d → dA_cs.isFinite = true ∧
-      |dA_cs.toReal - dRef init d h t| ≤ dErr init d h t)
-    (g : Tensor [BL] F32 → α) :
-    Safe ((launch d).env P) (Rin d) (slotW d h pm (t + 1))
-      (fun x m' => ∃ r, x = g r ∧ TailPost d init pm h t m₁ r m') m₁
-      (tl.exp (Tensor.scalar dA_cs) >>= fun e =>
-        tl.mul_add (bc (if sm then e.item else FloatV.litF32 (FloatV.ofPat 0) : F32)) states new_states >>= fun r =>
-        (if IntV.lt c (IntV.ofNat d.nchunks - IntV.ofInt 1) = true then
-          tl.store out_ptrs r (some (offs_m.ltS (IntV.ofNat d.dim)))
-        else tl.store final_ptrs r (some (offs_m.ltS (IntV.ofNat d.dim)))) >>= fun _ => pure (g r)) := by
-  have hch := chunk_pos hd
-  have hn31 : d.nchunks < 2 ^ 31 := by
-    have h1 := hd.tok_lt
-    have : d.nchunks ≤ d.nchunks * d.chunk := Nat.le_mul_of_pos_right _ hch
-    omega
-  have hdim31 : d.dim < 2 ^ 31 := by have := hd.dim_lt; omega
-  have hnn : (IntV.ofNat d.nchunks : I32).toInt = d.nchunks := IntV.I32.toInt_ofNat hn31
-  have h1v : (IntV.ofInt 1 : I32).toInt = ((1 : Nat) : Int) := by
-    simpa using IntV.toInt_ofInt_one (w := 32) (by norm_num)
-  have hn1 : (IntV.ofNat d.nchunks - IntV.ofInt 1 : I32).toInt = ((d.nchunks - 1 : Nat) : Int) :=
-    IntV.I32.sub_nat hnn h1v (by have := nchunks_pos hd; omega) hn31
-  have hcond : (IntV.lt c (IntV.ofNat d.nchunks - IntV.ofInt 1) = true) ↔ t + 1 < d.nchunks := by
-    rw [IntV.lt_eq, decide_eq_true_eq, hc, hn1]
-    omega
-  have hmask := mask_lane' (offs_m := offs_m) (pm := pm) hdim31 hoff
+/-- **The store into slot `t + 1`**: the statement `if c < nchunks - 1: tl.store(out_ptrs, ...)
+else: tl.store(final_ptrs, ...)`, the slot being `out`'s chunk `t + 1` or `final_states`
+(`cond` says which). -/
+theorem safe_slot_store {α : Type} {d : Inst} (hd : d.ok) {P : Platform} {pm h t : Nat}
+    (hh : h < d.nheads) (ht : t < d.nchunks) {m₁ : Mem}
+    (hvo : d.out.Valid m₁) (hvf : d.finalst.Valid m₁) {mask : Tensor [BL - 0] Bool}
+    {out_ptrs final_ptrs : Tensor [BL - 0] (Ptr .f32)} {cond : Bool}
+    (hcond : cond = true ↔ t + 1 < d.nchunks)
+    (hmask : ∀ k : Fin BL, mask.get1 k = decide (pm * BL + k < d.dim))
+    (hop : ∀ k : Fin BL, out_ptrs.get1 k = d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int))
+    (hfp : ∀ k : Fin BL, final_ptrs.get1 k = d.finalst.ptr (finIdx d h (pm * BL + k) : Int))
+    {r : Tensor [BL] F32} {Q : α → Mem → Prop} {k : Unit → Prog α}
+    (hk : ∀ (m' : Mem) (W' : Set Int), Stored d pm h t m₁ r m' →
+      Safe ((launch d).env P) (Rin d) W' Q m' (k ())) :
+    Safe ((launch d).env P) (Rin d) (slotW d h pm (t + 1)) Q m₁
+      ((if cond = true then tl.store out_ptrs r (some mask) else tl.store final_ptrs r (some mask)) >>= k) := by
   have hlane_mem : ∀ k : Fin BL, pm * BL + k < d.dim → pm * BL + k ∈ lanes d pm := by
     intro k hk; exact ⟨by omega, by have := k.isLt; omega, hk⟩
   have hsub : ∀ idxf : Nat → Nat, ∀ S : Set Nat, (∀ m ∈ lanes d pm, idxf m ∈ S) →
       laneSet idxf pm d.dim ⊆ S := by
     rintro idxf S hS j ⟨k, hk, rfl⟩
     exact hS _ (hlane_mem k hk)
-  refine safe_math (fn := .exp) (fun _ => hP.mathTotal _ _ _) fun e he => ?_
-  refine safe_mul_add fun r hr => ?_
-  -- the values of the new state
-  have hlane : ∀ k : Fin BL, pm * BL + k < d.dim → OutO init d h (pm * BL + k) (t + 1) (r.get1 k) := by
-    intro k hk hV
-    obtain ⟨hsf, hse⟩ := hS k hk hV
-    obtain ⟨hnf, hnn'⟩ := hN k hk hV
-    have hmul := hr (k, ())
-    have hm : pm * BL + k < d.dim := hk
-    cases sm with
-    | true =>
-      obtain ⟨hdf, hde⟩ := hA rfl hV
-      have he' : P.math .exp .binary32 dA_cs (e.get ()) := he ()
-      have hscale : (if true then e.item else FloatV.litF32 (FloatV.ofPat 0) : F32) = e.get () := rfl
-      rw [hscale] at hmul
-      obtain ⟨hef, hprod, hmag⟩ := prod_exp hP.expF32 hV hh hm ht hdf hde he' (hse rfl)
-      exact chunk_final hV hh hm ht hef hsf hnf hnn' hprod hmag hmul
-    | false =>
-      obtain ⟨hx0, ht0⟩ := hZ rfl k hk
-      have hscale : (if false then e.item else FloatV.litF32 (FloatV.ofPat 0) : F32) = FloatV.ofPat 0 := rfl
-      rw [hscale] at hmul
-      have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by simp
-      have hzf : (FloatV.ofPat 0 : F32).isFinite = true := FloatV.isFinite_ofPat_zero Format.binary32_regular
-      refine chunk_final hV hh hm ht hzf hsf hnf hnn' ?_ ?_ hmul
-      · rw [hz, hx0, ht0]; simp
-      · rw [hz, hx0, ht0]; simp
   by_cases hlt : t + 1 < d.nchunks
   · rw [ite_eq_left (hcond.mpr hlt)]
     refine safe_store_lanes d.out (fun m => stIdx d (t + 1) h m) (n := d.dim) ?_ ?_ hmask hop hvo ?_
-      (fun m' hread hframe hpres => safe_ret ?_)
+      (fun m' hread hframe hpres => hk m' _ ?_)
     · intro k k' hk hk' e
       have := (stIdx_inj hh hh hk hk' e).2.2
       exact Fin.ext (by omega)
@@ -173,14 +122,14 @@ theorem safe_tail {α : Type} {d : Inst} (hd : d.ok) {P : Platform} (hP : Device
           slotW d h pm (t + 1) := by
         rw [slotW_out hlt]
         exact d.out.elems_mono (hsub _ _ fun m hm => ⟨m, hm, rfl⟩)
-      refine ⟨r, rfl, hlane, fun k hk => ?_, fun x hx => hframe x (fun hxs => hx (hW hxs)), hpres⟩
+      refine ⟨fun k hk => ?_, fun x hx => hframe x (fun hxs => hx (hW hxs)), hpres⟩
       unfold slotRead
       rw [ite_eq_left hlt]
       exact hread k hk
   · have hlt' : t + 1 = d.nchunks := by omega
     rw [ite_eq_right (fun h' => hlt (hcond.mp h'))]
     refine safe_store_lanes d.finalst (fun m => finIdx d h m) (n := d.dim) ?_ ?_ hmask hfp hvf ?_
-      (fun m' hread hframe hpres => safe_ret ?_)
+      (fun m' hread hframe hpres => hk m' _ ?_)
     · intro k k' hk hk' e
       have := (finIdx_inj hk hk' e).2
       exact Fin.ext (by omega)
@@ -192,9 +141,58 @@ theorem safe_tail {α : Type} {d : Inst} (hd : d.ok) {P : Platform} (hP : Device
           slotW d h pm (t + 1) := by
         rw [hlt', slotW_fin]
         exact d.finalst.elems_mono (hsub _ _ fun m hm => ⟨m, hm, rfl⟩)
-      refine ⟨r, rfl, hlane, fun k hk => ?_, fun x hx => hframe x (fun hxs => hx (hW hxs)), hpres⟩
+      refine ⟨fun k hk => ?_, fun x hx => hframe x (fun hxs => hx (hW hxs)), hpres⟩
       unfold slotRead
       rw [ite_eq_right hlt]
       exact hread k hk
+
+/-- **The new state's lanes are within the tolerance**: `scale · state + new_states` with `scale`
+the decay's `exp` (or `0` where `sm` is false). The premises say what the state, the new
+contribution and the decay are. -/
+theorem slot_values {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init : Mem}
+    {pm h t : Nat} (hh : h < d.nheads) (ht : t < d.nchunks)
+    (sm : Bool) (dA_cs ev : F32) (he : P.math .exp .binary32 dA_cs ev)
+    (states new_states r : Tensor [BL] F32)
+    (hS : ∀ k : Fin BL, pm * BL + k < d.dim → VV init d → (states.get1 k).isFinite = true ∧
+      (sm = true → |(states.get1 k).toReal - xRef d (vS init d) (vD init d) (vI init d) h (pm * BL + k) t| ≤
+        tolIn d (vS init d) (vD init d) (vI init d) h (pm * BL + k) t))
+    (hZ : sm = false → ∀ k : Fin BL, pm * BL + k < d.dim →
+      xRef d (vS init d) (vD init d) (vI init d) h (pm * BL + k) t = 0 ∧
+        tolIn d (vS init d) (vD init d) (vI init d) h (pm * BL + k) t = 0)
+    (hN : ∀ k : Fin BL, pm * BL + k < d.dim → VV init d →
+      (new_states.get1 k).isFinite = true ∧
+        (new_states.get1 k).toReal = newV d (vS init d) t h (pm * BL + k))
+    (hA : sm = true → VV init d → dA_cs.isFinite = true ∧
+      |dA_cs.toReal - dRef d (vD init d) h t| ≤ dErr d (vD init d) h t)
+    (hmul : ∀ i : Idx [BL],
+      FloatV.NaNEq (FloatV.add (FloatV.mul (if sm then ev else FloatV.litF32 (FloatV.ofPat 0))
+        (states.get i)) (new_states.get i)) (r.get i) ∨
+      ((launch d).env P).fusion = true ∧ FloatV.NaNEq (FloatV.fma
+        (if sm then ev else FloatV.litF32 (FloatV.ofPat 0)) (states.get i) (new_states.get i)) (r.get i)) :
+    ∀ k : Fin BL, pm * BL + k < d.dim → SlotOk init d h (pm * BL + k) (t + 1) (r.get1 k) := by
+  have hn0 := hd.nreq_pos
+  intro k hk hV
+  have hm : pm * BL + k < d.dim := hk
+  obtain ⟨hsf, hse⟩ := hS k hk hV
+  obtain ⟨hnf, hnn'⟩ := hN k hk hV
+  have hmul' := hmul (k, ())
+  obtain ⟨hok1, hok2⟩ := ok_of_vals hV hh hm hn0 (show t + 1 ≤ d.nchunks by omega)
+  refine ⟨?_, hok1, hok2, ?_⟩ <;>
+  · cases sm with
+    | true =>
+      obtain ⟨hdf, hde⟩ := hA rfl hV
+      simp only [ite_true] at hmul'
+      obtain ⟨hef, hprod, hmag⟩ := prod_exp hP.expF32 hV hh hm ht hdf hde he (hse rfl)
+      have := chunk_final hV hh hm ht hef hsf hnf hnn' hprod hmag hmul'
+      first | exact this.1 | exact this.2
+    | false =>
+      obtain ⟨hx0, ht0⟩ := hZ rfl k hk
+      simp only [Bool.false_eq_true, ite_false] at hmul'
+      have hz : (FloatV.litF32 (FloatV.ofPat 0) : F32).toReal = 0 := by simp
+      have hzf : (FloatV.litF32 (FloatV.ofPat 0) : F32).isFinite = true := by
+        simpa using FloatV.isFinite_ofPat_zero Format.binary32_regular
+      have := chunk_final hV hh hm ht hzf hsf hnf hnn' (by rw [hz, hx0, ht0]; simp)
+        (by rw [hz, hx0, ht0]; simp) hmul'
+      first | exact this.1 | exact this.2
 
 end Claims.SsdStatePassing

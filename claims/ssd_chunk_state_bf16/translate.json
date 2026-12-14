@@ -1,0 +1,215 @@
+{
+ "claim": "ssd_chunk_state_bf16",
+ "source": "source/ssd_chunk_state.py",
+ "namespace": "Claims.SsdChunkState",
+ "kernels": [
+  {
+   "py": "_chunk_state_fwd_kernel",
+   "hand": "_chunk_state_fwd_kernel",
+   "binders": "(x_ptr : Ptr .bf16) (b_ptr : Ptr .bf16) (states_ptr : Ptr .f32) (dt_ptr : Ptr .f32) (dA_cumsum_ptr : Ptr .f32) (seq_idx_ptr : Ptr .i32) (hdim : I32) (dstate : I32) (chunk_size : I32) (seqlen : I32) (nheads_ngroups_ratio : I32) (stride_x_batch : I64) (stride_x_seqlen : I32) (stride_x_head : I32) (stride_x_hdim : I32) (stride_b_batch : I64) (stride_b_seqlen : I32) (stride_b_head : I32) (stride_b_dstate : I32) (stride_states_batch : I64) (stride_states_chunk : I32) (stride_states_head : I32) (stride_states_hdim : I32) (stride_dt_batch : I64) (stride_dt_chunk : I32) (stride_dt_head : I32) (stride_dA_cs_batch : I64) (stride_dA_cs_chunk : I32) (stride_dA_cs_head : I32) (stride_seq_idx_batch : I32)",
+   "specs": [
+    {
+     "def": "_chunk_state_fwd_kernel",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr bf16"
+      ],
+      [
+       "states_ptr",
+       "states_ptr",
+       "ptr f32"
+      ],
+      [
+       "dt_ptr",
+       "dt_ptr",
+       "ptr f32"
+      ],
+      [
+       "dA_cumsum_ptr",
+       "dA_cumsum_ptr",
+       "ptr f32"
+      ],
+      [
+       "seq_idx_ptr",
+       "seq_idx_ptr",
+       "ptr i32"
+      ],
+      [
+       "hdim",
+       "hdim",
+       "i32"
+      ],
+      [
+       "dstate",
+       "dstate",
+       "i32"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "batch",
+       "batch",
+       "= 1"
+      ],
+      [
+       "seqlen",
+       "seqlen",
+       "i32"
+      ],
+      [
+       "nheads_ngroups_ratio",
+       "nheads_ngroups_ratio",
+       "i32"
+      ],
+      [
+       "stride_x_batch",
+       "stride_x_batch",
+       "i64"
+      ],
+      [
+       "stride_x_seqlen",
+       "stride_x_seqlen",
+       "i32"
+      ],
+      [
+       "stride_x_head",
+       "stride_x_head",
+       "i32"
+      ],
+      [
+       "stride_x_hdim",
+       "stride_x_hdim",
+       "i32"
+      ],
+      [
+       "stride_b_batch",
+       "stride_b_batch",
+       "i64"
+      ],
+      [
+       "stride_b_seqlen",
+       "stride_b_seqlen",
+       "i32"
+      ],
+      [
+       "stride_b_head",
+       "stride_b_head",
+       "i32"
+      ],
+      [
+       "stride_b_dstate",
+       "stride_b_dstate",
+       "i32"
+      ],
+      [
+       "stride_states_batch",
+       "stride_states_batch",
+       "i64"
+      ],
+      [
+       "stride_states_chunk",
+       "stride_states_chunk",
+       "i32"
+      ],
+      [
+       "stride_states_head",
+       "stride_states_head",
+       "i32"
+      ],
+      [
+       "stride_states_hdim",
+       "stride_states_hdim",
+       "i32"
+      ],
+      [
+       "stride_states_dstate",
+       "stride_states_dstate",
+       "= 1"
+      ],
+      [
+       "stride_dt_batch",
+       "stride_dt_batch",
+       "i64"
+      ],
+      [
+       "stride_dt_chunk",
+       "stride_dt_chunk",
+       "i32"
+      ],
+      [
+       "stride_dt_head",
+       "stride_dt_head",
+       "i32"
+      ],
+      [
+       "stride_dt_csize",
+       "stride_dt_csize",
+       "= 1"
+      ],
+      [
+       "stride_dA_cs_batch",
+       "stride_dA_cs_batch",
+       "i64"
+      ],
+      [
+       "stride_dA_cs_chunk",
+       "stride_dA_cs_chunk",
+       "i32"
+      ],
+      [
+       "stride_dA_cs_head",
+       "stride_dA_cs_head",
+       "i32"
+      ],
+      [
+       "stride_dA_cs_csize",
+       "stride_dA_cs_csize",
+       "= 1"
+      ],
+      [
+       "stride_seq_idx_batch",
+       "stride_seq_idx_batch",
+       "i32"
+      ],
+      [
+       "stride_seq_idx_seqlen",
+       "stride_seq_idx_seqlen",
+       "= 1"
+      ],
+      [
+       "HAS_SEQ_IDX",
+       "HAS_SEQ_IDX",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "= 64"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "= 128"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "= 64"
+      ]
+     ],
+     "hand_call": "Claims.SsdChunkState._chunk_state_fwd_kernel x_ptr b_ptr states_ptr dt_ptr dA_cumsum_ptr seq_idx_ptr hdim dstate chunk_size seqlen nheads_ngroups_ratio stride_x_batch stride_x_seqlen stride_x_head stride_x_hdim stride_b_batch stride_b_seqlen stride_b_head stride_b_dstate stride_states_batch stride_states_chunk stride_states_head stride_states_hdim stride_dt_batch stride_dt_chunk stride_dt_head stride_dA_cs_batch stride_dA_cs_chunk stride_dA_cs_head stride_seq_idx_batch"
+    }
+   ]
+  }
+ ]
+}
