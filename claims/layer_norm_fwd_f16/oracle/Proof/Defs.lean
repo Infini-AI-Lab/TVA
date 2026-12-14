@@ -17,7 +17,7 @@ def rowEls (d : Inst) (t : Nat) : Set Nat := {k | ∃ j, j < d.N ∧ k = idx d t
 
 /-- The bytes program `t` reads. -/
 def R (d : Inst) (t : Nat) : Set ℤ :=
-  d.x.elems (rowEls d t) ∪ d.w.elems (vecSet d) ∪ d.b.elems (vecSet d)
+  d.x.elems (rowEls d t) ∪ d.w.elems (wElems d) ∪ d.b.elems (bElems d)
 
 /-- The bytes program `t` writes. -/
 def W (d : Inst) (t : Nat) : Set ℤ :=

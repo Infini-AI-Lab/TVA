@@ -32,7 +32,7 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
     Safe E (R d t) W Q m
       ((tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.N) (IntV.ofNat d.BLOCK)
           (tl.zeros [d.BLOCK] DType.f32)
-          (Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L75 (IntV.ofNat d.N) d.BLOCK (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)) mq.item)).bind
+          (Translated.Claims.LayerNormFwdF16.gen__layer_norm_fwd_fused_L75 (IntV.ofNat d.N) d.BLOCK (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)) mq.item)).bind
         fun _var => (tl.sum _var).bind fun s2 =>
           (tl.itof (Tensor.scalar (IntV.ofNat d.N : I32))).bind fun nf2 => (tl.div (Tensor.scalar s2) nf2).bind fun v2 =>
             (tl.addc (Tensor.scalar v2.item) (Tensor.scalar (FloatV.hostF32 d.eps))).bind fun s3 =>
@@ -42,7 +42,7 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
   have hB := hd.block_le
   have hB' : d.BLOCK ≤ 2 ^ 15 := by omega
   rw [forRange_one (by omega) hd.n_le_block (by omega)]
-  dsimp only [Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L75, cols_gen, lt_gen]
+  dsimp only [Translated.Claims.LayerNormFwdF16.gen__layer_norm_fwd_fused_L75, cols_gen, lt_gen]
   simp only [Prog.bind_eq, Prog.bind_assoc]
   refine safe_loadX hd hpre ht hc hm fun a ha => ?_
   refine safe_subc fun dd hdd => ?_
@@ -226,7 +226,7 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
   have heps_le : r.eps ≤ 2 ^ 126 := by
     have := r.eps_le; rwa [show ((2 : ℝ) ^ (126 : ℤ)) = 2 ^ 126 by norm_num] at this
   have hepsR : r.eps = (d.eps).toReal := rfl
-  obtain ⟨hefin, heerr⟩ := hostF32_err (c := d.eps) hd.eps_fin (by
+  obtain ⟨hefin, heerr⟩ := hostF32_err (c := d.eps) hd.eps_range.1.1 (by
     rw [← hepsR, abs_of_pos hepos]; exact heps_le)
   rw [← hepsR, abs_of_pos hepos] at heerr
   have heb : |(FloatV.hostF32 d.eps).toReal| ≤ 2 ^ 126 + 2 ^ 110 := by

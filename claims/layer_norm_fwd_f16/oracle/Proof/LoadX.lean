@@ -16,29 +16,25 @@ variable {d : Inst}
 
 /-- An element of `x`, `weight` or `bias` below the launch's extent read in a memory that still
 holds the inputs gives the initial memory's element. -/
-theorem MemOk.read_x {init m : Mem} (hm : MemOk d init m) {k : Nat} (hk : k < d.M * d.N) :
-    m.read .f16 (d.x.ptr k).addr = init.read .f16 (d.x.ptr k).addr :=
-  Mem.read_congr fun _ hz => hm.1 _ (Or.inl (Or.inl ⟨k, hk, hz⟩))
+theorem MemOk.read_x {init m : Mem} (hm : MemOk d init m) {t j : Nat} (ht : t < d.M) (hj : j < d.N) :
+    m.read .f16 (d.x.ptr (idx d t j)).addr = init.read .f16 (d.x.ptr (idx d t j)).addr :=
+  Mem.read_congr fun _ hz => hm.1 _ (Or.inl (Or.inl ⟨idx d t j, ⟨t, j, ht, hj, rfl⟩, hz⟩))
 
 /-- Reading an element of `weight` in a memory that still holds the inputs. -/
 theorem MemOk.read_w {init m : Mem} (hm : MemOk d init m) {k : Nat} (hk : k < d.N) :
     m.read .f16 (d.w.ptr k).addr = init.read .f16 (d.w.ptr k).addr :=
-  Mem.read_congr fun _ hz => hm.1 _ (Or.inl (Or.inr ⟨k, hk, hz⟩))
+  Mem.read_congr fun _ hz => hm.1 _ (Or.inl (Or.inr ⟨k, ⟨k, hk, rfl⟩, hz⟩))
 
 /-- Reading an element of `bias` in a memory that still holds the inputs. -/
 theorem MemOk.read_b {init m : Mem} (hm : MemOk d init m) {k : Nat} (hk : k < d.N) :
     m.read .f16 (d.b.ptr k).addr = init.read .f16 (d.b.ptr k).addr :=
-  Mem.read_congr fun _ hz => hm.1 _ (Or.inr ⟨k, hk, hz⟩)
+  Mem.read_congr fun _ hz => hm.1 _ (Or.inr ⟨k, ⟨k, hk, rfl⟩, hz⟩)
 
 /-- A buffer valid in `init` is valid in a memory that still holds the inputs. -/
 theorem MemOk.valid {init m : Mem} (hm : MemOk d init m) {dy : DType} {B : Buf dy}
     (hB : B.Valid init) : B.Valid m :=
   Buf.valid_of_agree hB fun z hz => hm.2 z (hB.2.2.2 z hz)
 
-/-- `rval` of an element that `init` holds. -/
-theorem rval_of_read {init : Mem} {B : Buf .f16} {k : Nat} {v : F16}
-    (h : init.read .f16 (B.ptr (k : Int)).addr = some v) : rval init B k = v := by
-  unfold rval; rw [h]
 
 /-- **`other=0.`, the load of `X + cols`, and the conversion to `float32`** (lines 70, 77, 91):
 lane `i` is the row's `x[t, i]` as a `float32`, exactly, for `i < N`, and `0` beyond. -/
@@ -60,16 +56,16 @@ theorem safe_loadX (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : 
     (en := fun i : Idx [d.BLOCK - 0] => decide (i.1.val < d.N))
     (Buf.addrs_of_get d.x (fun i => cols_mask hB31 hN31 i) fun i _ => row_ptr hd ht hc d.x i)
     (fun i hi => ?_) (hm.valid hpre.1) ?_ fun l hl hl' => ?_
-  · exact lt_of_lt_of_le (idx_lt ht (by simpa using hi)) hd.x_len
+  · exact hd.x_fits t _ ht (by simpa using hi)
   · rintro _ ⟨_, ⟨i, hi, rfl⟩, hz⟩
     exact Or.inl (Or.inl ⟨_, ⟨i.1.val, by simpa using hi, rfl⟩, hz⟩)
   refine safe_cvt ⟨Format.binary16_std, Format.binary32_std, Or.inl rfl⟩ fun a ha => hk a fun i => ?_
   by_cases hi : (i.1 : Nat) < d.N
   · have hen : decide ((i.1 : Nat) < d.N) = true := by simpa using hi
     have hread := hl i hen
-    rw [hm.read_x (idx_lt ht hi)] at hread
-    have hl_eq : l.get i = xv d init t i.1 := (rval_of_read hread).symm
-    have hfin : (xv d init t i.1).isFinite = true := hpre.2.2.2.2.2.2.1 t ht _ hi
+    rw [hm.read_x ht hi] at hread
+    have hl_eq : l.get i = xf hpre t i.1 := Option.some.inj (hread.symm.trans (xf_read hpre ht hi))
+    have hfin : (xf hpre t i.1).isFinite = true := (assumes hpre).x_fin t ht _ hi
     obtain ⟨hf1, -, hf3⟩ := FloatV.cvt_f16_f32_exact hfin
     have ha' := ha i
     rw [FloatV.cvtWith_rn, hl_eq] at ha'

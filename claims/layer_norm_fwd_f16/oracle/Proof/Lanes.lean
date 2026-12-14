@@ -12,6 +12,33 @@ namespace Claims.LayerNormFwdF16
 
 open TVA
 
+/-- Element `(t, j)` of a contiguous `[M, N]` tensor (`xIdx`, `yIdx`). -/
+def idx (d : Inst) (t j : Nat) : Nat := t * d.N + j
+
+/-- The bytes the launch reads: the elements of `x`, `weight` and `bias` the tensors consist of. -/
+def inBytes (d : Inst) : Set ℤ :=
+  d.x.elems (xElems d) ∪ d.w.elems (wElems d) ∪ d.b.elems (bElems d)
+
+/-- The bytes the launch writes: the elements of `y`, `mean` and `rstd`. -/
+def outBytes (d : Inst) : Set ℤ :=
+  d.y.elems (yElems d) ∪ d.mean.elems (meanElems d) ∪ d.rstd.elems (rstdElems d)
+
+/-- `(M − 1)·N < 2^31` in `ℕ` (the generated condition is over `ℤ`). -/
+theorem Inst.ok.rows_lt_nat {d : Inst} (hd : d.ok) : (d.M - 1) * d.N < 2 ^ 31 := by
+  have hM : 1 ≤ d.M := hd.m_pos
+  have h := hd.rows_lt
+  zify [hM]
+  push_cast at h ⊢
+  linarith
+
+/-- The outputs' elements share no byte with the inputs' (the generated pairwise conditions). -/
+theorem Inst.ok.out_in {d : Inst} (hd : d.ok) : Disjoint (outBytes d) (inBytes d) := by
+  unfold outBytes inBytes
+  refine Disjoint.union_left (Disjoint.union_left ?_ ?_) ?_ <;>
+    refine Disjoint.union_right (Disjoint.union_right ?_ ?_) ?_
+  exacts [hd.y_x_disj, hd.y_w_disj, hd.y_b_disj, hd.mean_x_disj, hd.mean_w_disj, hd.mean_b_disj,
+    hd.rstd_x_disj, hd.rstd_w_disj, hd.rstd_b_disj]
+
 /-- `other=0.` of the loads of `X`: the Python `float` `0.0` becomes a `float32` tensor, then the
 pointer's dtype `float16` (the translation's `tl.convert .f32 .f16 (tl.full ..)`). -/
 def other16 (BLOCK_SIZE : Nat) : Prog (Tensor [BLOCK_SIZE] F16) :=
@@ -106,7 +133,7 @@ theorem cols_mask {B N : Nat} (hB : B ≤ 2 ^ 31) (hN : N < 2 ^ 31) (i : Idx [B 
 /-- Program `t`'s row start `row * stride` is `t * N`, without wrapping. -/
 theorem Inst.ok.row_start {d : Inst} (hd : d.ok) {c : Ctx} {t : Nat} (ht : t < d.M) (hc : c.pid 0 = t) :
     (tl.program_id c 0 * (IntV.ofNat d.N : I32)).toInt = ((t * d.N : Nat) : Int) := by
-  have h1 := hd.rows_lt
+  have h1 := hd.rows_lt_nat
   have h2 : t * d.N ≤ (d.M - 1) * d.N := Nat.mul_le_mul_right _ (by omega)
   have hpid : (tl.program_id c 0).toInt = (t : Int) := by
     rw [tl.program_id, hc]

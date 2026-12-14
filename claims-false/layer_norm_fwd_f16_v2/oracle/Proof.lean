@@ -5,79 +5,148 @@ import TVA.Proof
 # `theorem refute : ¬ claim.Holds`
 
 The conditions bound `M` and `N` (each an `int32` argument, `M ≤ 2^22`, `N ≤ 32768`) but not the
-product `row * stride` of lines 63–64, an `int32` product in the kernel. Counterexample:
-`N = BLOCK_SIZE = 1024`, `M = 2^21 + 1`, `x` at `2^20`. Program `2^21` computes
-`2^21 · 1024 = 2^31` in `int32`, which wraps to `-2^31`, and advances `X` by it. Its first memory
+product `row * stride` of lines 63-64, an `int32` product in the kernel. Counterexample:
+`N = BLOCK = 1024`, `M = 2^21 + 1`, `x` at `2^20`. Program `2^21` computes
+`2^21 * 1024 = 2^31` in `int32`, which wraps to `-2^31`, and advances `X` by it. Its first memory
 access is the masked load of line 70 in the first (and only) iteration of line 68's loop: lane 0
-(enabled, `0 < N`) reads `x`'s element `-2^31`, at the negative address `2^20 - 2^32`: undefined
-behaviour. Before it the program takes two silent steps, the `env` and the `pick` of the
-conversion of `other=0.` to `float16`. The loop is peeled once (`forRange_peel`), and the step
-lemmas are stated on `bind`s, so that the kernel matches each step syntactically.
+(enabled, `0 < N`) reads `x`'s element `-2^31`, at a negative address: undefined behaviour. Before
+it the program takes two silent steps, the `env` and the `pick` of the conversion of `other=0.` to
+`float16`. The loop is peeled once (`forRange_peel`), and the step lemmas are stated on `bind`s, so
+that the kernel matches each step syntactically.
 -/
 
 namespace Claims.LayerNormFwdF16V2
 
 open TVA
 
-/-- The counterexample: `2^21 + 1` rows of `1024` columns, `x` at `2^20`. -/
+/-- The counterexample: `2^21 + 1` rows of `1024` columns, each storage at its own address. -/
 def bad : Inst where
   M := 2 ^ 21 + 1
   N := 1024
   BLOCK := 1024
-  eps := eps1e5
+  eps := FloatV.ofPat 0x3EE4F8B588E368F1
   x := ⟨2 ^ 20, (2 ^ 21 + 1) * 1024⟩
-  w := ⟨2 ^ 36, 1024⟩
-  b := ⟨2 ^ 36 + 2 ^ 12, 1024⟩
-  y := ⟨2 ^ 37, (2 ^ 21 + 1) * 1024⟩
-  mean := ⟨2 ^ 38, 2 ^ 21 + 1⟩
-  rstd := ⟨2 ^ 39, 2 ^ 21 + 1⟩
+  w := ⟨2 * 2 ^ 34, 1024⟩
+  b := ⟨3 * 2 ^ 34, 1024⟩
+  y := ⟨4 * 2 ^ 34, (2 ^ 21 + 1) * 1024⟩
+  mean := ⟨5 * 2 ^ 34, 2 ^ 21 + 1⟩
+  rstd := ⟨6 * 2 ^ 34, 2 ^ 21 + 1⟩
 
-theorem bad_ok : bad.ok := by
-  refine ⟨by norm_num [bad], by norm_num [bad], ⟨10, rfl⟩, by norm_num [bad], by norm_num [bad],
-    by norm_num [bad], by norm_num [bad], by norm_num [bad], eps1e5_facts.1, eps1e5_facts.2.1,
-    eps1e5_facts.2.2, by norm_num [bad], by norm_num [bad], by norm_num [bad], by norm_num [bad],
-    by norm_num [bad], by norm_num [bad], ?_, ?_, ?_, ?_⟩
-  all_goals
-    try simp only [outBytes, inBytes, Set.disjoint_union_left, Set.disjoint_union_right]
-    try and_intros
-  all_goals
-    apply elems_disj
-    · simp only [bad, DType.bytes]; norm_num
-    all_goals
-      intro j hj
-      simp only [matSet, rowSet, vecSet, Set.mem_ofPred_eq] at hj
-      simp only [bad] at hj ⊢
-      omega
+/-- The value of the double `eps` of `bad`, exactly. -/
+theorem bad_eps_toReal : ((FloatV.ofPat 0x3EE4F8B588E368F1 : F64).toReal : ℝ) = (5902958103587057 : ℝ) / 590295810358705651712 := by
+  have h : (FloatV.ofPat 0x3EE4F8B588E368F1 : F64).toRat = (5902958103587057 : ℚ) / 590295810358705651712 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
 
-theorem bad_pre : Pre bad zeroMem := by
+
+theorem bad_eps_fin : bad.eps.isFinite = true := by decide
+
+/-- `bad` is covered: no condition rules the product `row * stride` out. -/
+theorem bad_ok : bad.ok where
+  N_int32 := by norm_num [bad, depth, gam, bad_eps_toReal]
+  n_ge := by norm_num [bad, depth, gam, bad_eps_toReal]
+  n_le := by norm_num [bad, depth, gam, bad_eps_toReal]
+  block_pow2 := by norm_num [bad, depth, gam, bad_eps_toReal] <;> exact pow2_of_lt (by decide)
+  n_le_block := by norm_num [bad, depth, gam, bad_eps_toReal]
+  block_lt := by norm_num [bad, depth, gam, bad_eps_toReal]
+  m_pos := by norm_num [bad, depth, gam, bad_eps_toReal]
+  n_dim := by norm_num [bad, depth, gam, bad_eps_toReal]
+  m_ctx := by norm_num [bad, depth, gam, bad_eps_toReal]
+  eps_range := by norm_num [bad, depth, gam, bad_eps_toReal] <;> decide +kernel
+  translated := by norm_num [bad, Translated.Claims.LayerNormFwdF16V2._layer_norm_fwd_fused_ok, Translated.Claims.LayerNormFwdF16V2.gen__layer_norm_fwd_fused_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  w_fits := by intros; simp only [wIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_fits := by intros; simp only [yIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  mean_fits := by intros; simp only [meanIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  rstd_fits := by intros; simp only [rstdIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  y_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  y_w_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [wIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  y_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [bIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  y_mean_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [meanIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  y_rstd_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [yIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [rstdIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  mean_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [meanIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  mean_w_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [meanIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [wIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  mean_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [meanIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [bIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  mean_rstd_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [meanIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [rstdIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  rstd_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [rstdIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  rstd_w_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [rstdIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [wIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  rstd_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [rstdIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [bIdx, bad, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [bad, depth, gam, bad_eps_toReal]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- Every aligned `float16` read of `testMem` gives `+0`. -/
+theorem testMem_read {p : Buf .f16} {i : Nat} (h1 : 0 ≤ (p.ptr (i : Int)).addr)
+    (h2 : (p.ptr (i : Int)).addr + 2 ≤ 2 ^ 64) (h3 : (p.ptr (i : Int)).addr % 2 = 0) :
+    testMem.read .f16 (p.ptr (i : Int)).addr = some (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0])) := by
+  have hb : testMem.readBytes (p.ptr (i : Int)).addr 2 = some [0, 0] := by
+    simp [Mem.readBytes, testMem]
+  have ha : Mem.Aligned .f16 (p.ptr (i : Int)).addr := ⟨h1, h2, h3⟩
+  unfold Mem.read
+  rw [show DType.f16.bytes = 2 from rfl]
+  simp only [ha, ite_true, hb, Option.map_some]
+
+theorem zero16_facts : (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).isFinite = true ∧
+    (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).toReal = 0 := by
+  refine ⟨by decide +kernel, ?_⟩
+  have h : (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).toRat = 0 := by
+    decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem bad_pre : Pre bad testMem := by
   have hv : ∀ {dt : DType} (b : Buf dt), 0 ≤ b.base → b.base + b.len * dt.bytes ≤ 2 ^ 64 →
-      b.base % dt.bytes = 0 → b.Valid zeroMem :=
-    fun b h1 h2 h3 => ⟨h1, h2, h3, fun _ _ => by simp [zeroMem]⟩
-  have hw : ∀ j, j < 1024 → (wv bad zeroMem j).toReal = 0 ∧
-      (bv bad zeroMem j).toReal = 0 := fun j hj => by
-    refine ⟨?_, ?_⟩ <;> simp only [wv, bv] <;> rw [zeroMem_rval] <;> try exact zero16_facts.2
-    all_goals simp only [Buf.ptr, bad, DType.bytes]; push_cast; omega
+      b.base % dt.bytes = 0 → b.Valid testMem :=
+    fun b h1 h2 h3 => ⟨h1, h2, h3, fun _ _ => by simp [testMem]⟩
   refine ⟨hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes]),
     hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes]),
     hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes]),
     hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes]),
     hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes]),
     hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes]),
-    fun t ht j hj => ?_, fun j hj => ?_, fun t ht j hj => ?_⟩
-  · change t < 2 ^ 21 + 1 at ht
-    change j < 1024 at hj
-    unfold xv
-    rw [zeroMem_rval]
-    · exact zero16_facts.1
-    all_goals simp only [Buf.ptr, bad, idx, DType.bytes]; push_cast; omega
-  · change j < 1024 at hj
-    refine ⟨?_, ?_⟩ <;> simp only [wv, bv] <;> rw [zeroMem_rval] <;> try exact zero16_facts.1
-    all_goals simp only [Buf.ptr, bad, DType.bytes]; push_cast; omega
-  · change j < 1024 at hj
-    obtain ⟨h1, h2⟩ := hw j hj
-    rw [h1, h2]
-    norm_num
-
+    fun _ _ => DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]), fun _ => DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]),
+    fun _ => DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]), ?_, ?_, ?_, ?_⟩
+  · intro i0 i1 h0 h1
+    change i0 < 2 ^ 21 + 1 at h0
+    change i1 < 1024 at h1
+    apply testMem_read <;> simp only [Buf.ptr, xIdx, bad, DType.bytes] <;> push_cast <;> omega
+  · intro i0 h0
+    change i0 < 1024 at h0
+    apply testMem_read <;> simp only [Buf.ptr, wIdx, bad, DType.bytes] <;> push_cast <;> omega
+  · intro i0 h0
+    change i0 < 1024 at h0
+    apply testMem_read <;> simp only [Buf.ptr, bIdx, bad, DType.bytes] <;> push_cast <;> omega
+  · obtain ⟨hf, hr⟩ := zero16_facts
+    refine ⟨fun _ _ _ _ => hf, fun _ _ => ⟨hf, hf⟩, fun t ht => ?_⟩
+    intro j hj
+    simp [YRoom, wv_ok, bv_ok, zRef_ok, zTol_ok, xR_ok, meanRef_ok, varRef_ok, rstdRef_ok, absMean_ok,
+      meanTol_ok, cond_ok, mTerm_ok, rstdTol_ok, gam_ok, bad_eps_fin, hf, hr, wv, bv]
 
 theorem reach_snoc {E : Env} {N : Nat} {c₀ : Config N} {tr : List (Fin N × Event)} {m : Mem}
     {ps : Fin N → Prog Unit} {i : Fin N} {p p' : Prog Unit} {e : Event}
@@ -136,17 +205,17 @@ theorem forRange_peel {sg : Bool} {w : Nat} (lo hi step : IntV sg w) (n : Nat)
   rw [if_pos hok, ht, forN_succ']
 
 theorem bad_ub (P : Platform) :
-    Outcomes ((launch bad).env P) (model bad) (launch bad) zeroMem .ub := by
+    Outcomes ((launch bad).env P) (model bad) (launch bad) testMem .ub := by
   have hpeel := forRange_peel (IntV.ofInt 0 : I32) (IntV.ofNat bad.N) (IntV.ofNat bad.BLOCK) 0
     (by decide) (by decide) (σ := Tensor [bad.BLOCK] F32)
-  have r0 : Reach ((launch bad).env P) (Config.start (model bad) (launch bad) zeroMem) []
-      ⟨zeroMem, Function.update (Config.start (model bad) (launch bad) zeroMem).progs
-        ⟨2 ^ 21, by decide⟩ ((Config.start (model bad) (launch bad) zeroMem).progs ⟨2 ^ 21, by decide⟩)⟩ := by
+  have r0 : Reach ((launch bad).env P) (Config.start (model bad) (launch bad) testMem) []
+      ⟨testMem, Function.update (Config.start (model bad) (launch bad) testMem).progs
+        ⟨2 ^ 21, by decide⟩ ((Config.start (model bad) (launch bad) testMem).progs ⟨2 ^ 21, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
   have r1 := reach_snoc r0 (step_of_eq (by
-    simp only [Config.start, model, Translated.Claims.LayerNormFwdF16V2.layer_norm_fwd_fused,
-      Translated.Claims.LayerNormFwdF16V2.gen_layer_norm_fwd_fused,
-      Translated.Claims.LayerNormFwdF16V2.gen_layer_norm_fwd_fused_L68, Prog.bind_eq, hpeel,
+    simp only [Config.start, model, Translated.Claims.LayerNormFwdF16V2._layer_norm_fwd_fused,
+      Translated.Claims.LayerNormFwdF16V2.gen__layer_norm_fwd_fused,
+      Translated.Claims.LayerNormFwdF16V2.gen__layer_norm_fwd_fused_L68, Prog.bind_eq, hpeel,
       Prog.bind_assoc]
     rfl) (step_cvt_env _ _))
   have r2 := reach_snoc r1 (step_cvt_f16 _ _)
@@ -156,7 +225,7 @@ theorem bad_ub (P : Platform) :
 
 theorem refute_hand : ¬ claim.Holds := by
   intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok zeroMem bad_pre
+  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok testMem bad_pre
   obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
   cases hfin
 

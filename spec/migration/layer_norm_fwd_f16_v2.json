@@ -1,0 +1,34 @@
+{
+ "claim": "layer_norm_fwd_f16_v2",
+ "differences": [
+  {
+   "what": "the generated `translated` condition in Inst.ok (the translation's range assumptions), plus generated `grid_x`/`blocks`/`<p>_int32` conditions, replace the old proved `translation_ok` lemma and the grid/block validity the proof derived",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "per-element `*_fits` conditions (a storage holds every element of the tensor's view) replace the old whole-buffer `len ≥ count` conditions; with every extent >= 1 (all are required positive) they are equivalent",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "disjointness is per written tensor against every other tensor (generated), over the tensors' element sets; the old claim had the same pairs, stated as outputs-vs-inputs unions plus output pairs",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "eps range and finiteness are stated over ℝ (`d.eps.toReal`) instead of ℚ (`toRat`), same values",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post is `∃ values, reads ∧ Ensures ∧ frame`; Ensures fields carry the finiteness facts of the generated `*_ok` definitions (implied by the assumes) in front of each comparison",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the mutation is kept: no `rows_lt` require (the spec is the f16 spec without `(M - 1) * N < 2^31`), so the claim stays false",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "same instance reduction as layer_norm_fwd_f16 (8 instances)",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "refute re-proved against the generated claim: counterexample N = BLOCK = 1024, M = 2^21 + 1, x at 2^20 (was the same), the other storages at multiples of 2^34; `bad_ok` reuses the generated `inst_*_ok` field proofs; `bad_pre` builds the values from `testMem`; UB at the first load as before."
+}

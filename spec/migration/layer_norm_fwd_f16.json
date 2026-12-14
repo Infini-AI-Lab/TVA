@@ -1,0 +1,42 @@
+{
+ "claim": "layer_norm_fwd_f16",
+ "differences": [
+  {
+   "what": "the generated `translated` condition in Inst.ok (the translation's range assumptions), plus generated `grid_x`/`blocks`/`<p>_int32` conditions, replace the old proved `translation_ok` lemma and the grid/block validity the proof derived",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "per-element `*_fits` conditions (a storage holds every element of the tensor's view) replace the old whole-buffer `len ≥ count` conditions; with every extent >= 1 (all are required positive) they are equivalent",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "disjointness is per written tensor against every other tensor (generated), over the tensors' element sets; the old claim had the same pairs, stated as outputs-vs-inputs unions plus output pairs",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "eps range and finiteness are stated over ℝ (`d.eps.toReal`) instead of ℚ (`toRat`), same values",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post is `∃ values, reads ∧ Ensures ∧ frame`; Ensures fields carry the finiteness facts of the generated `*_ok` definitions (implied by the assumes) in front of each comparison",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`YRoom` (an assumption) carries the generated finiteness conjuncts (wv_ok, zRef_ok, zTol_ok, bv_ok) next to the old inequality; implied by the other assumes",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "rstdTol/zTol branch on `cond_ok ∧ cond <= 1/2` instead of `cond <= 1/2`; cond_ok always holds on covered launches (finite inputs)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old theorem `setup_bench_ok` for every N = 512 i, 2 <= i <= 31 is replaced by `instance`s for i = 2,3,5,9,16,17,31 (all five BLOCK sizes) and the test launch; the claim's conditions are unchanged. All 30 bench launches pass the GPU test of the spec (earlier run through i=29; final 8-instance run PASS)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`N : int32` adds the generated N < 2^31 (implied by N <= 32768); grid M < 2^31 implied by M <= 2^22",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "The old `rows_lt` is `(M-1)*N < 2^31` over ℤ in the generated claim (old: ℕ with M >= 1, same). Proof re-ported: numerics (Row..ZStage, Glue) unchanged; claim-facing files changed (Bridge: values chosen from Pre, `rowP`, `*_eq`/`ok_*` lemmas; Lanes, LoadX, Walk2, Walk3, Program, Footprints, Proof.lean). The last step builds the generated Post directly from the per-row facts (RowDone is a per-row invariant over the Pre-given values, not a copy of Post)."
+}

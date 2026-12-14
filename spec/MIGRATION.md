@@ -46,7 +46,7 @@ host-computed metadata, a hidden-state existential, a spectral norm).
 - Ports running: attn_bwd (rework: no old per-element defs), attn_fwd, extend_attn, recompute_wu, chunk_fwd_o,
   block_scaled, layer_norm_fwd_f16 (+ _v2) fixes, ssd_bmm_chunk (gating), layer_norm_gated + rotary_varlen,
   write_req + slot_mappings, ssd_state_passing + ssd_chunk_state.
-- Waiting for batch 4: ssd_chunk_scan_bf16 (BSD set), lora_shrink_bf16 (pointee by param), chunk_delta_h_bf16
+- Waiting for batch 4: block_scaled_matmul_mxfp8 (tdesc on dtype-param tensor, reshape size proof, per-signature ttir; draft in scratchpad sp_bsm), ssd_chunk_scan_bf16 (BSD set), lora_shrink_bf16 (pointee by param), chunk_delta_h_bf16
   (f32 function existential).
 
 ## Follow-ups (meaning to restore once the tool allows)

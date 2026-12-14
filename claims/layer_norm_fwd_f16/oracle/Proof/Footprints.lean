@@ -56,12 +56,12 @@ theorem W_disjoint_W (hd : d.ok) {i j : Nat} (hi : i < d.M) (hj : j < d.M) (hij 
     d.mean.elems_disjoint (by simpa using hij)
   have hr : Disjoint (d.rstd.elems {i}) (d.rstd.elems {j}) :=
     d.rstd.elems_disjoint (by simpa using hij)
-  have yi_mj := hd.y_mean.mono (y_row_sub hi) (mean_els_sub hj)
-  have yi_rj := hd.y_rstd.mono (y_row_sub hi) (rstd_els_sub hj)
-  have yj_mi := hd.y_mean.mono (y_row_sub hj) (mean_els_sub hi)
-  have yj_ri := hd.y_rstd.mono (y_row_sub hj) (rstd_els_sub hi)
-  have mi_rj := hd.mean_rstd.mono (mean_els_sub hi) (rstd_els_sub hj)
-  have mj_ri := hd.mean_rstd.mono (mean_els_sub hj) (rstd_els_sub hi)
+  have yi_mj := hd.y_mean_disj.mono (y_row_sub hi) (mean_els_sub hj)
+  have yi_rj := hd.y_rstd_disj.mono (y_row_sub hi) (rstd_els_sub hj)
+  have yj_mi := hd.y_mean_disj.mono (y_row_sub hj) (mean_els_sub hi)
+  have yj_ri := hd.y_rstd_disj.mono (y_row_sub hj) (rstd_els_sub hi)
+  have mi_rj := hd.mean_rstd_disj.mono (mean_els_sub hi) (rstd_els_sub hj)
+  have mj_ri := hd.mean_rstd_disj.mono (mean_els_sub hj) (rstd_els_sub hi)
   refine Disjoint.union_left (Disjoint.union_left ?_ ?_) ?_ <;>
     refine Disjoint.union_right (Disjoint.union_right ?_ ?_) ?_
   all_goals first | assumption | exact Disjoint.symm ‹_›

@@ -23,14 +23,14 @@ theorem safe_mean (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
     Safe E (R d t) W Q m
       ((tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.N) (IntV.ofNat d.BLOCK)
           (tl.zeros [d.BLOCK] DType.f32)
-          (Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L68 (IntV.ofNat d.N) d.BLOCK (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)))).bind
+          (Translated.Claims.LayerNormFwdF16.gen__layer_norm_fwd_fused_L68 (IntV.ofNat d.N) d.BLOCK (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)))).bind
         fun _mean => (tl.sum _mean).bind fun s =>
           (tl.itof (Tensor.scalar (IntV.ofNat d.N : I32))).bind fun nf1 => (tl.div (Tensor.scalar s) nf1).bind k) := by
   have hN := hd.n_ge
   have hB := hd.block_le
   have hB' : d.BLOCK ≤ 2 ^ 15 := by omega
   rw [forRange_one (by omega) hd.n_le_block (by omega)]
-  dsimp only [Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L68, cols_gen, lt_gen]
+  dsimp only [Translated.Claims.LayerNormFwdF16.gen__layer_norm_fwd_fused_L68, cols_gen, lt_gen]
   simp only [Prog.bind_eq, Prog.bind_assoc]
   refine safe_loadX hd hpre ht hc hm fun a ha => ?_
   refine safe_add fun lm hlm => ?_
