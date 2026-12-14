@@ -322,15 +322,15 @@ theorem vmask_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : 
     ((tl.arange 0 d.BD : Tensor [d.BD] I32).ltS (IntV.ofNat d.D : I32)).get1 e) = _
   rw [mn_lane hd hpre hi hcbe hsn hS c, extD_lane hd e]
 
-/-- The key-pointer offset at lane `(e, c)` has the integer value of the key-buffer index of the corresponding position and dimension. -/
-theorem koff_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+/-- The key-pointer offset's value (`koff_lane` for the offset as the translation builds it). -/
+theorem koff_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {sn : QI d.cm} {S : Nat}
     (hsn : sn.toInt = (S : Int)) (e : Fin d.BD) (c : Fin BN)
     (hSc : S + c < blockEnd d init i) (heD : e.val < d.D) :
-    (((s.cur_seq_extend_start_idx + sn + toQv d.cm ((tl.arange 0 BN : Tensor [BN] I32).row d.BD)) *
-        (toQv d.cm (Tensor.scalar (IntV.ofNat d.skt : I32))).item +
-      (toQv d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.skh : I32)))).item +
-      toQv d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).col BN)).get2 e c).toInt =
+    (((s.cur_seq_extend_start_idx + sn + castQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).get1 c)) *
+        castQ d.cm (IntV.ofNat d.skt : I32) +
+        castQ d.cm (s.cur_kv_head * (IntV.ofNat d.skh : I32)) +
+        castQ d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) : QI d.cm)).toInt =
       ((kIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat) : Int) := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
   have hext := blockEnd_le_ext d init i
@@ -363,33 +363,20 @@ theorem koff_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : N
     (x := (tl.arange 0 BN : Tensor [BN] I32).get1 c) (s0 := IntV.ofNat d.skt)
     (c := s.cur_kv_head * (IntV.ofNat d.skh : I32)) (y := (tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e)
     hs.qs hsn (ar_toInt c) hs0 hcc (arD_toInt hd e) h1 h2
-  have e1 : (((s.cur_seq_extend_start_idx + sn + toQv d.cm ((tl.arange 0 BN : Tensor [BN] I32).row d.BD)) *
-        (toQv d.cm (Tensor.scalar (IntV.ofNat d.skt : I32))).item +
-      (toQv d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.skh : I32)))).item +
-      toQv d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).col BN)).get2 e c) =
-      (s.cur_seq_extend_start_idx + sn + castQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).get1 c)) *
-        castQ d.cm (IntV.ofNat d.skt : I32) +
-        castQ d.cm (s.cur_kv_head * (IntV.ofNat d.skh : I32)) +
-        castQ d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) := by
-    rw [toQv_scalar_item, toQv_scalar_item]
-    show (s.cur_seq_extend_start_idx + sn + (toQv d.cm ((tl.arange 0 BN : Tensor [BN] I32).row d.BD)).get2 e c) * _ + _ +
-      (toQv d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).col BN)).get2 e c = _
-    rw [toQv_row_get, toQv_col_get]
-  rw [e1, key]
+  rw [key]
   unfold kIdx
   push_cast
   ring
 
-
-/-- The value-pointer offset at lane `(c, e)` has the integer value of the value-buffer index of the corresponding position and dimension. -/
-theorem voff_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+/-- The value-pointer offset's value. -/
+theorem voff_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {sn : QI d.cm} {S : Nat}
-    (hsn : sn.toInt = (S : Int)) (c : Fin BN) (e : Fin d.BD)
+    (hsn : sn.toInt = (S : Int)) (e : Fin d.BD) (c : Fin BN)
     (hSc : S + c < blockEnd d init i) (heD : e.val < d.D) :
-    (((s.cur_seq_extend_start_idx + sn + toQv d.cm ((tl.arange 0 BN : Tensor [BN] I32).col d.BD)) *
-        (toQv d.cm (Tensor.scalar (IntV.ofNat d.svt : I32))).item +
-      (toQv d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.svh : I32)))).item +
-      toQv d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).row BN)).get2 c e).toInt =
+    (((s.cur_seq_extend_start_idx + sn + castQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).get1 c)) *
+        castQ d.cm (IntV.ofNat d.svt : I32) +
+        castQ d.cm (s.cur_kv_head * (IntV.ofNat d.svh : I32)) +
+        castQ d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) : QI d.cm)).toInt =
       ((vIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat) : Int) := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
   have hext := blockEnd_le_ext d init i
@@ -422,75 +409,10 @@ theorem voff_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : N
     (x := (tl.arange 0 BN : Tensor [BN] I32).get1 c) (s0 := IntV.ofNat d.svt)
     (c := s.cur_kv_head * (IntV.ofNat d.svh : I32)) (y := (tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e)
     hs.qs hsn (ar_toInt c) hs0 hcc (arD_toInt hd e) h1 h2
-  have e1 : (((s.cur_seq_extend_start_idx + sn + toQv d.cm ((tl.arange 0 BN : Tensor [BN] I32).col d.BD)) *
-        (toQv d.cm (Tensor.scalar (IntV.ofNat d.svt : I32))).item +
-      (toQv d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.svh : I32)))).item +
-      toQv d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).row BN)).get2 c e) =
-      (s.cur_seq_extend_start_idx + sn + castQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).get1 c)) *
-        castQ d.cm (IntV.ofNat d.svt : I32) +
-        castQ d.cm (s.cur_kv_head * (IntV.ofNat d.svh : I32)) +
-        castQ d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) := by
-    rw [toQv_scalar_item, toQv_scalar_item]
-    show (s.cur_seq_extend_start_idx + sn + (toQv d.cm ((tl.arange 0 BN : Tensor [BN] I32).col d.BD)).get2 c e) * _ + _ +
-      (toQv d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).row BN)).get2 c e = _
-    rw [toQv_col_get, toQv_row_get]
-  rw [e1, key]
+  rw [key]
   unfold vIdx
   push_cast
   ring
-
-
-
-/-- A full extend tile iteration (all positions in the block) is safe and preserves the extend-loop invariant. -/
-theorem ext_full_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
-    {q : Tensor [d.BM, d.BD] BF16} (hq : QFacts d init i q) {k : Nat}
-    (hk : extStart d i + BN * k < blockEnd d init i)
-    {cbe : QI d.cm} (hcbe : cbe.toInt = (blockEnd d init i : Int)) {sn : QI d.cm}
-    (hsn : sn.toInt = ((extStart d i + BN * k : Nat) : Int))
-    (acc : Tensor [d.BM, d.BD] F32) (deno e_max : Tensor [d.BM] F32)
-    (hI : LoopInvE d init i (extStart d i) k (acc, deno, e_max) init)
-    (FM : Tensor [d.BM, BN] Bool)
-    (hFM : ∀ (r : Fin d.BM) (c : Fin BN), FM.get2 r c =
-      (decide (validRow d init i r) && vE d init i r (extStart d i + BN * k) c)) :
-    Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvE d init i (extStart d i) (k + 1) st' m') init
-      (extTripP d s q sn ((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe) acc deno e_max FM) := by
-  unfold extTripP
-  simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
-  refine k_load_safe (S := extStart d i + BN * k) hd hpre hi _ _
-    (kmask_lane hd hpre hi hcbe hsn hk) ?_ fun kt hKF => ?_
-  · intro e c hc he
-    simp only [Tensor.get2_ptrAdd, Buf.ptr_offset]
-    rw [koff_lane hd hpre hi hs hsn e c hc he]
-    simp
-  refine safe_dot (hP.dotTotal _ _ _ _) fun qk0 hqk0 => ?_
-  refine safe_mul fun qk1 hqk1 => ?_
-  refine safe_max1 (by decide) true fun row_max hrm => ?_
-  refine safe_maximum fun n_e_max hnm => ?_
-  refine safe_sub fun x1 hx1 => ?_
-  refine safe_math (fun _ => hP.mathTotal _ _ _) fun re hre => ?_
-  refine safe_sub fun x2 hx2 => ?_
-  refine safe_math (fun _ => hP.mathTotal _ _ _) fun p hp => ?_
-  refine safe_sum1 (by decide) fun sm hsm => ?_
-  refine safe_mul_add fun deno' hden => ?_
-  simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
-  refine v_load_safe (S := extStart d i + BN * k) hd hpre hi _ _
-    (vmask_lane hd hpre hi hcbe hsn hk) ?_ fun vt hVF => ?_
-  · intro c e hc he
-    simp only [Tensor.get2_ptrAdd, Buf.ptr_offset]
-    rw [voff_lane hd hpre hi hs hsn c e hc he]
-    simp
-  refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun p16 hp16 => ?_
-  refine safe_mul fun a1 ha1 => ?_
-  refine safe_dot_add (hP.dotTotal _ _ _ _) fun acc' hacc' => ?_
-  refine safe_ret ⟨rfl, ?_⟩
-  exact ext_trip hP hd hpre hi hk rfl
-    { q := q, k := kt, v := vt, FM := FM, acc := acc, deno := deno, e_max := e_max, qk0 := qk0,
-      qk1 := qk1, row_max := row_max, n_e_max := n_e_max, x1 := x1, re := re, x2 := x2, p := p,
-      sm := sm, deno' := deno', p16 := p16, a1 := a1, acc' := acc',
-      hdot1 := hqk0, hmul1 := hqk1, hmax := hrm, hnm := hnm, hsub1 := hx1, hexp1 := hre,
-      hsub2 := hx2, hexp2 := hp, hsum := hsm, hden := hden, hcvt := hp16, hmul2 := ha1,
-      hdot2 := hacc' } hq hKF hVF hFM hI.2
 
 
 /-- A trip whose lanes attend no key of the row sees nothing new. -/
@@ -562,43 +484,5 @@ theorem ext_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i 
   push_cast
   nlinarith
 
-
-/-- The item of the negated scalar tensor is the negated boolean. -/
-theorem not_item (b : Bool) : (Tensor.not (Tensor.scalar b)).item = !b := rfl
-
-/-- The remaining (partial) extend tile iteration is safe and preserves the extend-loop invariant. -/
-theorem ext_rest_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
-    {q : Tensor [d.BM, d.BD] BF16} (hq : QFacts d init i q) {k : Nat}
-    (hk : extStart d i + BN * k < blockEnd d init i)
-    {cbe : QI d.cm} (hcbe : cbe.toInt = (blockEnd d init i : Int)) {sn : QI d.cm}
-    (hsn : sn.toInt = ((extStart d i + BN * k : Nat) : Int))
-    (acc : Tensor [d.BM, d.BD] F32) (deno e_max : Tensor [d.BM] F32)
-    (hI : LoopInvE d init i (extStart d i) k (acc, deno, e_max) init)
-    (FM : Tensor [d.BM, BN] Bool)
-    (hFM : ∀ (r : Fin d.BM) (c : Fin BN), FM.get2 r c =
-      (decide (validRow d init i r) && vE d init i r (extStart d i + BN * k) c)) :
-    Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvE d init i (extStart d i) (k + 1) st' m') init
-      (extRest d s q sn ((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe) acc deno e_max FM) := by
-  unfold extRest
-  by_cases hc : (d.cm || decide (0 < d.sw)) = true
-  · simp only [hc, ite_true]
-    rw [safe_convB]
-    simp only [pure_bind]
-    rw [not_item]
-    by_cases hsk : IntV.eq (Tensor.foldAll IntV.max imin32 (Tensor.foldRows IntV.max imin32 (FM.map b2i)))
-        (IntV.ofInt 0) = true
-    · have hnone := (skip_iff (by rw [hd.bm]; split_ifs <;> omega) FM).mp hsk
-      rw [hsk]
-      simp only [Bool.not_true, Bool.false_eq_true, ite_false]
-      exact safe_ret (ext_skip_inv hd hpre hi hk _ hI FM hFM hnone)
-    · have hsk' := Bool.eq_false_iff.mpr hsk
-      rw [hsk']
-      simp only [Bool.not_false, ite_true]
-      exact ext_full_safe hP hd hpre hi hs hq hk hcbe hsn acc deno e_max hI FM hFM
-  · simp only [hc, Bool.false_eq_true, ite_false, pure_bind]
-    rw [not_item]
-    simp only [Bool.not_false, ite_true]
-    exact ext_full_safe hP hd hpre hi hs hq hk hcbe hsn acc deno e_max hI FM hFM
 
 end Claims.ExtendAttn

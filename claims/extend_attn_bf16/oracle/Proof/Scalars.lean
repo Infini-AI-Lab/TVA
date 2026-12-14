@@ -74,13 +74,4 @@ theorem maskM_lane {d : Inst} (hd : d.ok) {init : Mem} {i : Nat} (hi : i < (laun
   rw [h2, hs.ext]
   simp only [validRow, Nat.cast_lt]
 
-/-- The mask data `cm` the kernel loads (lines 213-219): none without the custom mask; with it the
-request's `mask_indptr` entry and, with a window, its `window_kv_offsets` entry. -/
-def CmOk (d : Inst) (init : Mem) (i : Nat) (cm : Option (I64 × Option I64)) : Prop :=
-  (d.cm = false ∧ cm = none) ∨
-  (d.cm = true ∧ ∃ (msi : I64) (wo : Option I64), cm = some (msi, wo) ∧
-    msi.toInt = mStart d init (bOf d i) ∧
-    ((d.sw = 0 ∧ wo = none) ∨
-      (0 < d.sw ∧ ∃ w : I64, wo = some w ∧ w.toInt = wOff d init (bOf d i))))
-
 end Claims.ExtendAttn

@@ -131,7 +131,6 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       · show (w1 - w0).toInt = _; rw [hpr]; omega
       · exact hlen
 
-    have hcmok : CmOk d init i none := Or.inl ⟨hc, rfl⟩
 
     obtain ⟨hqv, -, -, -, -, -, -, -, -, -, -, -, hvals⟩ := id hpre
     obtain ⟨hT, -, -, -⟩ := req_sizes hpre hb
@@ -242,26 +241,7 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       refine loopE_core hP hd hpre hi hlt (?_) hcbe hI (fun n hn sn hsn st m hI' => ?_) (fun st K hcov hKT hE => ?_)
       · show (toQv d.cm (Tensor.scalar (r.item * IntV.ofNat BN))).item.toInt = _
         rw [toQv_scalar_item, castQ_toInt, hes]
-      · 
-          have bridge : ∀ (cbe sn : I64) (st : LoopSt d),
-              Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L459_3 d.sw (d.k.ptr 0) (d.v.ptr 0)
-                (FloatV.hostF32 d.sm_scale) (IntV.ofNat d.skt) (IntV.ofNat d.skh) (IntV.ofNat d.svt) (IntV.ofNat d.svh)
-                d.BD d.BD d.BM BN s.cur_block_m s.cur_kv_head s.cur_seq_extend_start_idx
-                (tl.arange 0 d.BD) (tl.arange 0 d.BD) (tl.arange 0 d.BM) (maskM d s) (maskD d)
-                (maskD d) q (tl.arange 0 BN) cbe sn st =
-              extBody d s none (maskM d s) q cbe sn st := by
-            intro cbe sn st
-            unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L459_3 extBody
-            by_cases hsw' : 0 < d.sw
-            · have hsk : (d.cm || decide (0 < d.sw)) = true := by simp [hc, hsw']
-              simp only [hsw', hsk, ite_true, pure_bind, bind_assoc]
-              rfl
-            · have hsk : ¬ (d.cm || decide (0 < d.sw)) = true := by simp [hc, hsw']
-              simp only [hsw', hsk, ite_false, pure_bind, bind_assoc]
-              rfl
-          have hI'' := hI'
-          have key := ext_trip_safe hP hd hpre hi hs hlt hcmok hq hn hcbe hsn hI''
-          exact Eq.mp (congrArg (Safe _ _ _ _ _) (bridge _ _ _).symm) key
+      · exact ext_trip_genC hP hd hpre hi hs hq hn hcbe hsn hI'
       · 
           obtain ⟨acc, deno, e_max⟩ := st
           dsimp only
@@ -342,26 +322,7 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       refine loopE_core hP hd hpre hi hlt (?_) hcbe hI (fun n hn sn hsn st m hI' => ?_) (fun st K hcov hKT hE => ?_)
       · show (toQv d.cm (Tensor.scalar (IntV.ofInt 0 : I32))).item.toInt = _
         rw [toQv_scalar_item, castQ_toInt, IntV.toInt_ofInt_zero]; unfold extStart; simp [hsw]
-      · 
-          have bridge : ∀ (cbe sn : I64) (st : LoopSt d),
-              Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L459_3 d.sw (d.k.ptr 0) (d.v.ptr 0)
-                (FloatV.hostF32 d.sm_scale) (IntV.ofNat d.skt) (IntV.ofNat d.skh) (IntV.ofNat d.svt) (IntV.ofNat d.svh)
-                d.BD d.BD d.BM BN s.cur_block_m s.cur_kv_head s.cur_seq_extend_start_idx
-                (tl.arange 0 d.BD) (tl.arange 0 d.BD) (tl.arange 0 d.BM) (maskM d s) (maskD d)
-                (maskD d) q (tl.arange 0 BN) cbe sn st =
-              extBody d s none (maskM d s) q cbe sn st := by
-            intro cbe sn st
-            unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L459_3 extBody
-            by_cases hsw' : 0 < d.sw
-            · have hsk : (d.cm || decide (0 < d.sw)) = true := by simp [hc, hsw']
-              simp only [hsw', hsk, ite_true, pure_bind, bind_assoc]
-              rfl
-            · have hsk : ¬ (d.cm || decide (0 < d.sw)) = true := by simp [hc, hsw']
-              simp only [hsw', hsk, ite_false, pure_bind, bind_assoc]
-              rfl
-          have hI'' := hI'
-          have key := ext_trip_safe hP hd hpre hi hs hlt hcmok hq hn hcbe hsn hI''
-          exact Eq.mp (congrArg (Safe _ _ _ _ _) (bridge _ _ _).symm) key
+      · exact ext_trip_genC hP hd hpre hi hs hq hn hcbe hsn hI'
       · 
           obtain ⟨acc, deno, e_max⟩ := st
           dsimp only

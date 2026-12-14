@@ -139,8 +139,7 @@ theorem safe_program_B {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     have hmv : v.toInt = mStart d init (bOf d i) := by
       have e : val64 init d.mip (bOf d i) = v.toInt := by unfold val64; rw [hms]
       simp only [mStart, e]; exact (Int.toNat_of_nonneg hms0).symm
-    have hcmok : CmOk d init i (some (v, none)) :=
-      Or.inr ⟨hc, _, _, rfl, hmv, Or.inl ⟨by omega, rfl⟩⟩
+
 
     obtain ⟨hqv, -, -, -, -, -, -, -, -, -, -, -, hvals⟩ := id hpre
     obtain ⟨hT, -, -, -⟩ := req_sizes hpre hb
@@ -220,22 +219,7 @@ theorem safe_program_B {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     refine loopE_core hP hd hpre hi hlt (?_) hcbe hI (fun n hn sn hsn st m hI' => ?_) (fun st K hcov hKT hE => ?_)
     · show (IntV.ofInt 0 : I32).toInt = _
       rw [IntV.toInt_ofInt_zero]; unfold extStart; simp [hsw]
-    · 
-          have bridge : ∀ (cbe sn : I32) (st : LoopSt d),
-              Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L459_2 (d.k.ptr 0) (d.v.ptr 0) (d.cmask.ptr 0)
-                (FloatV.hostF32 d.sm_scale) (IntV.ofNat d.skt) (IntV.ofNat d.skh) (IntV.ofNat d.svt) (IntV.ofNat d.svh)
-                d.BD d.BD d.BM BN s.cur_block_m s.cur_kv_head s.cur_seq_extend_start_idx s.cur_seq_len_prefix
-                s.cur_seq_len v (IntV.ofInt 0) (tl.arange 0 d.BD) (tl.arange 0 d.BD) (tl.arange 0 d.BM) (maskM d s)
-                (maskD d) (maskD d) q (tl.arange 0 BN) cbe sn st =
-              extBody d s (some (v, none)) (maskM d s) q cbe sn st := by
-            intro cbe sn st
-            unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L459_2 extBody
-            have hsk : (d.cm || decide (0 < d.sw)) = true := by simp [hc]
-            simp only [hsw, hsk, ite_true, ite_false, pure_bind, bind_assoc]
-            rfl
-          have hI'' := hI'
-          have key := ext_trip_safe hP hd hpre hi hs hlt hcmok hq hn hcbe hsn hI''
-          exact Eq.mp (congrArg (Safe _ _ _ _ _) (bridge _ _ _).symm) key
+    · exact ext_trip_genB hP hd hpre hi hs hsw hmv hq hn hcbe hsn hI'
     · 
           obtain ⟨acc, deno, e_max⟩ := st
           dsimp only

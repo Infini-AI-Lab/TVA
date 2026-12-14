@@ -143,8 +143,7 @@ theorem safe_program_A {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     refine pre_load1 d.wko t0 (by have := hd.wko_len hc hsw; omega) (hwko hsw) (rf_wko hc hsw) fun u hu => ?_
     have hu' : u = w := by rw [hw1] at hu; exact (Option.some.inj hu).symm
     subst hu'
-    have hcmok : CmOk d init i (some (v, some u)) := by
-      refine Or.inr ⟨hc, _, _, rfl, hmv, Or.inr ⟨hsw, _, rfl, ?_⟩⟩
+    have hue : u.toInt = ((wOff d init (bOf d i) : Nat) : Int) := by
       have e : val64 init d.wko (bOf d i) = u.toInt := by unfold val64; rw [hw1]
       simp only [wOff, hsw, ↓reduceIte, e]; exact (Int.toNat_of_nonneg hw0).symm
 
@@ -247,22 +246,7 @@ theorem safe_program_A {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       rw [this]; unfold extStart; simp only [hsw, ite_true]
     refine loopE_core hP hd hpre hi hlt (?_) hcbe hI (fun n hn sn hsn st m hI' => ?_) (fun st K hcov hKT hE => ?_)
     · exact hes
-    · 
-          have bridge : ∀ (cbe sn : I32) (st : LoopSt d),
-              Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L459 d.sw (d.k.ptr 0) (d.v.ptr 0) (d.cmask.ptr 0)
-                (FloatV.hostF32 d.sm_scale) (IntV.ofNat d.skt) (IntV.ofNat d.skh) (IntV.ofNat d.svt) (IntV.ofNat d.svh)
-                d.BD d.BD d.BM BN s.cur_block_m s.cur_kv_head s.cur_seq_extend_start_idx s.cur_seq_len_prefix
-                s.cur_seq_len v u (tl.arange 0 d.BD) (tl.arange 0 d.BD) (tl.arange 0 d.BM) (maskM d s) (maskD d)
-                (maskD d) q (tl.arange 0 BN) cbe sn st =
-              extBody d s (some (v, some u)) (maskM d s) q cbe sn st := by
-            intro cbe sn st
-            unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L459 extBody
-            have hsk : (d.cm || decide (0 < d.sw)) = true := by simp [hc]
-            simp only [hsw, hsk, ite_true, pure_bind, bind_assoc]
-            rfl
-          have hI'' := hI'
-          have key := ext_trip_safe hP hd hpre hi hs hlt hcmok hq hn hcbe hsn hI''
-          exact Eq.mp (congrArg (Safe _ _ _ _ _) (bridge _ _ _).symm) key
+    · exact ext_trip_genA hP hd hpre hi hs hsw hmv hue hq hn hcbe hsn hI'
     · 
           obtain ⟨acc, deno, e_max⟩ := st
           dsimp only

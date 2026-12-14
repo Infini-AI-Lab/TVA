@@ -6,7 +6,7 @@ import Proof.Lanes
 
 The helper lemmas of the scalar steps the kernel takes before the loops: it loads `qo_indptr` and
 `kv_indptr`, returns early for a block beyond the request, and otherwise loads the custom-mask data.
-`Proof.Safe` walks them on the translation (`ScOk` the scalars, `CmOk` the mask data).
+`Proof.Safe` walks them on the translation (`ScOk` the scalars).
 -/
 
 namespace Claims.ExtendAttn

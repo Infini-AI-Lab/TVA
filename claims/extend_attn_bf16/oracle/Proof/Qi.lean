@@ -5,7 +5,7 @@ import TVA.Proof
 # `qo_indptr`'s integer type
 
 The values built from `qo_indptr` are `int32` or `int64` (`QI`). `castQ` and `toQv` are the
-promotion `toQ` models; `safe_toQ` reads the monadic `toQ` as the pure value `toQv`; the `toInt`
+promotion the translation inserts; the `toInt`
 lemmas hold for either width.
 -/
 
@@ -76,13 +76,6 @@ theorem lt_pow_qoW {n : Nat} (qo32 : Bool) (h : n < 2 ^ 31) : n < 2 ^ (qoW qo32 
 
 section
 variable {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {s : Shape}
-
-/-- `toQ` is a pure promotion: the rest runs with `toQv`. -/
-theorem safe_toQ (qo32 : Bool) {x : Tensor s I32} {k : Tensor s (QI qo32) → Prog α} :
-    Safe E R W Q m (toQ qo32 x >>= k) ↔ Safe E R W Q m (k (toQv qo32 x)) := by
-  cases qo32
-  · exact safe_convert_iff fun i r => ConvRel.iff_cast_i32_i64
-  · exact Iff.rfl
 
 /-- `x.to(tl.int64)` of an `int32` tensor is the sign extension. -/
 theorem safe_conv64 {x : Tensor s I32} {k : Tensor s I64 → Prog α} :

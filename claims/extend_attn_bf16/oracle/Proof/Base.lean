@@ -3,7 +3,7 @@ import Claim
 /-!
 # Constants and integer-type helpers of the proof
 
-The `float32` constants the translated kernel builds, the `tl.dot` configuration, and the element type of `qo_indptr` (`QI`, with the conversions `toQ`, `loadQo`, `qToI64` that the translation inserts at each width).
+The `float32` constants the translated kernel builds, the `tl.dot` configuration, and the element type of `qo_indptr` (`QI`, with the scalar load `loadQo`).
 -/
 
 namespace Claims.ExtendAttn
@@ -41,7 +41,7 @@ def cfgBF16 : DotCfg :=
 An extend batch passes an `int64` `qo_indptr`, a target verification an `int32` one
 (`SETUP.md`). Triton compiles the kernel for the pointer's element type, and the values computed
 from it (`cur_seq_extend_start_idx`, `cur_seq_len_extend`, and every offset and bound built from
-them) have that type. `qo32` selects it; `qoD`, `QI`, `loadQo`, `toQ`, `qToI64` give the type and
+them) have that type. `qo32` selects it; `qoD`, `QI`, `loadQo` give the type and
 the operations of each case. -/
 
 /-- Its width in bits. -/
@@ -56,19 +56,6 @@ abbrev QI (qo32 : Bool) : Type := IntV true (qoW qo32)
 def loadQo : (qo32 : Bool) → Ptr (qoD qo32) → Prog (QI qo32)
   | true, p => tl.load1 p
   | false, p => tl.load1 p
-
-/-- An `int32` operand of an operator whose other operand has `qo_indptr`'s type, as the front end
-promotes it (`BinOp.typing?`: two signed integers compute in the wider): unchanged when that type
-is `int32`, `tl.convert .i32 .i64` when it is `int64`. -/
-def toQ {s : Shape} : (qo32 : Bool) → Tensor s I32 → Prog (Tensor s (QI qo32))
-  | true, x => pure x
-  | false, x => tl.convert .i32 .i64 x
-
-/-- An operand of `qo_indptr`'s type beside an `int64` one: `tl.convert .i32 .i64` when it is
-`int32`, unchanged when it is `int64`. -/
-def qToI64 {s : Shape} : (qo32 : Bool) → Tensor s (QI qo32) → Prog (Tensor s I64)
-  | true, x => tl.convert .i32 .i64 x
-  | false, x => pure x
 
 /-- The start of the integer `tl.max` folds (`Tensor.foldRows`, `Tensor.foldAll` with
 `IntV.max`): the `int32` minimum, below every element, so each fold is the maximum of its
