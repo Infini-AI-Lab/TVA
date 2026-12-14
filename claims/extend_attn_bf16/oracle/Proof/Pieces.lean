@@ -1,4 +1,4 @@
-import Proof.Base
+import Proof.Vals
 import TVA
 
 /-!

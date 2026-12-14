@@ -484,3 +484,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 16:48:21 recompute_wu_bf16: PASS (182s)
 2026-12-14 17:05:36 layer_norm_gated_fwd_bf16: PASS (235s)
 2026-12-14 17:08:53 rotary_varlen_bf16: PASS (193s)
+2026-12-14 17:19:24 extend_attn_bf16: PASS (470s)

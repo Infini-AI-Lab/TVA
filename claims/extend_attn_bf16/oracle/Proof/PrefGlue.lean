@@ -26,12 +26,12 @@ theorem pg_sum_fin_range (g : ℕ → ℝ) {D BD : ℕ} (h : D ≤ BD) :
   ext e; simp only [Finset.mem_filter, Finset.mem_range]; omega
 
 /-- The set identity of a cached-part trip. -/
-theorem pg_seenP_succ (d : Inst) (m : Mem) (b i : Nat) (n : Nat) (valid : Fin 64 → Bool)
-    (hv : ∀ c : Fin 64, valid c = true ↔ (BN * n + c ∈ keys d m b i ∧ BN * n + c < preOf d m b)) :
-    seenP d m b i (n + 1) = seenP d m b i n ∪ laneSet (BN * n) valid ∧
-      Disjoint (seenP d m b i n) (laneSet (BN * n) valid) := by
-  have key : ∀ j, j ∈ laneSet (BN * n) valid ↔ ∃ c : Fin 64, (BN * n + c ∈ keys d m b i ∧
-      BN * n + c < preOf d m b) ∧ j = BN * n + c := by
+theorem pg_seenP_succ {d : Inst} {init : Mem} (pu : PreU d init) (b i : Nat) (n : Nat) (valid : Fin 64 → Bool)
+    (hv : ∀ c : Fin 64, valid c = true ↔ (BN * n + c ∈ pu.keys b i ∧ BN * n + c < pu.pre b)) :
+    seenP pu b i (n + 1) = seenP pu b i n ∪ laneSet (BN * n) valid ∧
+      Disjoint (seenP pu b i n) (laneSet (BN * n) valid) := by
+  have key : ∀ j, j ∈ laneSet (BN * n) valid ↔ ∃ c : Fin 64, (BN * n + c ∈ pu.keys b i ∧
+      BN * n + c < pu.pre b) ∧ j = BN * n + c := by
     intro j
     rw [mem_laneSet]
     exact exists_congr fun c => and_congr_left' (hv c)
@@ -67,53 +67,46 @@ theorem pg_val_bf16 {x : BF16} {y : ℚ} (h : DType.val? .bf16 x = some y) :
 
 /-- **The score of a valid lane.** -/
 theorem pg_score {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {n : Nat}
+    (pu : PreU d init) {i : Nat} (hi : i < (launch d).size) {n : Nat}
     {q16 : Tensor [d.BM, d.BD] BF16} {k : Tensor [d.BD, 64] BF16}
     {qk0 qk1 : Tensor [d.BM, 64] F32} {ss : F32}
-    (hq : QFacts d init i q16) (hk : KFactsP d init i n k)
+    (hq : QFacts pu i q16) (hk : KFactsP pu i n k)
     (hdot : P.dot cfgBF16 q16 k (tl.zeros [d.BM, 64] .f32) qk0)
     (hssf : ss.isFinite = true) (hss : |ss.toReal - sig d| ≤ sig d / 2 ^ 20)
     (hmul : ∀ x, FloatV.NaNEq (FloatV.mul (qk0.get x) ss) (qk1.get x))
-    (r : Fin d.BM) (hr : validRow d init i r) (c : Fin 64)
-    (hc : vP d init i r n c = true) :
+    (r : Fin d.BM) (hr : validRow pu i r) (c : Fin 64)
+    (hc : vP pu i r n c = true) :
     (qk1.get2 r c).isFinite = true ∧
-      |(qk1.get2 r c).toReal - rowSc d init (bOf d i) (hOf d i) (mOf d i * d.BM + r)
-        (BN * n + c)| ≤ dlt d.BD (rowX d init i r) ∧
-      |(qk1.get2 r c).toReal| ≤ rowX d init i r + dlt d.BD (rowX d init i r) := by
-  have hc' : BN * n + c ∈ keys d init (bOf d i) (mOf d i * d.BM + r) ∧
-      BN * n + c < preOf d init (bOf d i) := by
+      |(qk1.get2 r c).toReal - rowSc pu (bOf d i) (hOf d i) (mOf d i * d.BM + r)
+        (BN * n + c)| ≤ dlt d (rowX pu i r) ∧
+      |(qk1.get2 r c).toReal| ≤ rowX pu i r + dlt d (rowX pu i r) := by
+  have hc' : BN * n + c ∈ pu.keys (bOf d i) (mOf d i * d.BM + r) ∧
+      BN * n + c < pu.pre (bOf d i) := by
     simpa [vP] using hc
-  obtain ⟨hX0, hX1, -, -, hsc, -, -, -⟩ := row_facts hd hpre hi hr
+  obtain ⟨hX0, hX1, -, -, hsc, -, -, -⟩ := row_facts hd pu hi hr
   have hscm := hsc _ hc'.1
-  obtain ⟨hsf, hs1, hs2⟩ := hd.scale
-  have hsig1 : 1 / 2 ^ 64 ≤ sig d := by
-    unfold sig
-    have := (Rat.cast_le (K := ℝ)).mpr hs1
-    push_cast at this; exact this
-  have hsig2 : sig d ≤ 2 ^ 64 := by
-    unfold sig
-    have := (Rat.cast_le (K := ℝ)).mpr hs2
-    push_cast at this; exact this
+  have hsig1 : 1 / 2 ^ 64 ≤ sig d := hd.scale_lo
+  have hsig2 : sig d ≤ 2 ^ 64 := hd.scale_hi
   have hqe : ∀ e : Fin d.BD, (q16.get2 r e).isFinite = true ∧
       (q16.get2 r e).toRat = (if (e : ℕ) < d.D then
-        qv d init (bOf d i) (hOf d i) (mOf d i * d.BM + r) e else 0) := by
+        pu.qv (bOf d i) (hOf d i) (mOf d i * d.BM + r) e else 0) := by
     intro e
     obtain ⟨h1, h2, -⟩ := pg_val_bf16 (hq r e)
     refine ⟨h1, ?_⟩
     exact h2.trans (by simp only [hr, true_and])
   have hke : ∀ e : Fin d.BD, (k.get2 e c).isFinite = true ∧
       (k.get2 e c).toRat = (if (e : ℕ) < d.D then
-        keyK d init (bOf d i) (hOf d i) (BN * n + c) e else 0) := by
+        pu.keyK (bOf d i) (hOf d i) (BN * n + c) e else 0) := by
     intro e
     obtain ⟨h1, h2, -⟩ := pg_val_bf16 (hk e c)
     refine ⟨h1, ?_⟩
     exact h2.trans (by simp only [hc'.2, true_and])
   set L : ℝ := liftSumK q16 k r c with hLdef
-  set S : ℝ := ∑ e ∈ Finset.range d.D, ((qv d init (bOf d i) (hOf d i) (mOf d i * d.BM + r) e : ℚ) : ℝ) *
-      ((keyK d init (bOf d i) (hOf d i) (BN * n + c) e : ℚ) : ℝ) with hSdef
+  set S : ℝ := ∑ e ∈ Finset.range d.D, ((pu.qv (bOf d i) (hOf d i) (mOf d i * d.BM + r) e : ℚ) : ℝ) *
+      ((pu.keyK (bOf d i) (hOf d i) (BN * n + c) e : ℚ) : ℝ) with hSdef
   have hL : L = ∑ e ∈ Finset.range d.D, ((Device.liftMag .bf16
-      (qv d init (bOf d i) (hOf d i) (mOf d i * d.BM + r) e) * Device.liftMag .bf16
-      (keyK d init (bOf d i) (hOf d i) (BN * n + c) e) : ℚ) : ℝ) := by
+      (pu.qv (bOf d i) (hOf d i) (mOf d i * d.BM + r) e) * Device.liftMag .bf16
+      (pu.keyK (bOf d i) (hOf d i) (BN * n + c) e) : ℚ) : ℝ) := by
     rw [← pg_sum_fin_range _ hd.D_le, hLdef]
     unfold liftSumK
     refine Finset.sum_congr rfl fun e _ => ?_
@@ -131,9 +124,12 @@ theorem pg_score {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : M
       have := mul_nonneg (Device.liftMag_nonneg .bf16 (q16.get2 r e).toRat)
         (Device.liftMag_nonneg .bf16 (k.get2 e c).toRat)
       exact_mod_cast this)
-  have hLX : sig d * L ≤ rowX d init i r := by
-    rw [hL]; exact hscm
-  have hX : rowX d init i r ≤ 2 ^ 12 := hX1
+  have hLX : sig d * L ≤ rowX pu i r := by
+    rw [hL]
+    have h := hscm
+    rw [PreU.scoremag_eq] at h
+    exact h
+  have hX : rowX pu i r ≤ 2 ^ 12 := hX1
   have hSL : |S| ≤ L := by
     rw [hL, hSdef]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun e _ => ?_)
@@ -150,22 +146,23 @@ theorem pg_score {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : M
     exact DType.val?_zero_f32
   obtain ⟨hDf, hD⟩ := dot_zero_realK hP hd.bd_le hdot r c hzero (fun e => (hqe e).1) (fun e => (hke e).1) hroom
   rw [hSS] at hD
-  have := score_lane (D := qk0.get2 r c) (qk1 := qk1.get2 r c) (S := S) (X := rowX d init i r) hd.bd_le
+  have := score_lane (d := d) (D := qk0.get2 r c) (qk1 := qk1.get2 r c) (S := S) (X := rowX pu i r) hd.bd_le
     hsig1 hsig2 hL0 hLX hX hSL hDf hD hssf hss (hmul (r, c, ()))
-  convert this using 3
-  unfold rowSc score
-  rfl
+  have hsc : rowSc pu (bOf d i) (hOf d i) (mOf d i * d.BM + r) (BN * n + c) = sig d * S := by
+    rw [hSdef]; exact PreU.score_eq pu _ _ _ _
+  rw [hsc]
+  exact this
 
 
 /-- For `0 <= X <= 2^12` and `BD <= 256`, `dlt BD X` is nonnegative and `X + dlt BD X` is at most 2^13. -/
-theorem pg_dlt {BD : ℕ} {X : ℝ} (hBD : BD ≤ 256) (h0 : 0 ≤ X) (h1 : X ≤ 2 ^ 12) :
-    0 ≤ dlt BD X ∧ X + dlt BD X ≤ 2 ^ 13 := by
-  have hB : (BD : ℝ) ≤ 256 := by exact_mod_cast hBD
-  have hB0 : (0 : ℝ) ≤ BD := Nat.cast_nonneg BD
-  unfold dlt
+theorem pg_dlt (d : Inst) {X : ℝ} (hBD : d.BD ≤ 256) (h0 : 0 ≤ X) (h1 : X ≤ 2 ^ 12) :
+    0 ≤ dlt d X ∧ X + dlt d X ≤ 2 ^ 13 := by
+  have hB : (d.BD : ℝ) ≤ 256 := by exact_mod_cast hBD
+  have hB0 : (0 : ℝ) ≤ d.BD := Nat.cast_nonneg d.BD
+  rw [dlt_def]
   constructor
   · positivity
-  · have : ((BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
+  · have : ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
       apply mul_le_mul (mul_le_mul_of_nonneg_right (by linarith) (by norm_num)) h1 h0 (by norm_num)
     norm_num at this ⊢
     linarith
@@ -201,54 +198,50 @@ theorem pg_liftA {valid : Fin 64 → Bool} {p16 v : Fin 64 → BF16}
 
 /-- **One cached-part trip.** -/
 theorem pref_trip {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {n : Nat}
-    (hn : n < tripsPre d init (bOf d i)) {sm32 : F32} (hsm32 : sm32 = FloatV.hostF32 d.sm_scale)
-    (R : PrefData P true d.BM d.BD sm32) (hq : QFacts d init i R.q16)
-    (hk : KFactsP d init i n R.k) (hv : VFactsP d init i n R.v)
+    (pu : PreU d init) {i : Nat} (hi : i < (launch d).size) {n : Nat}
+    (hn : n < pu.tpre (bOf d i)) {sm32 : F32} (hsm32 : sm32 = FloatV.hostF32 d.sm_scale)
+    (R : PrefData P true d.BM d.BD sm32) (hq : QFacts pu i R.q16)
+    (hk : KFactsP pu i n R.k) (hv : VFactsP pu i n R.v)
     (hFM : ∀ (r : Fin d.BM) (c : Fin BN),
-      R.FM.get2 r c = (decide (validRow d init i r) && vP d init i r n c))
-    (hold : ∀ r : Fin d.BM, validRow d init i r →
-      RowFl (rowSc d init (bOf d i) (hOf d i) (mOf d i * d.BM + r))
-        (rowVc d init (bOf d i) (hOf d i)) d.D d.BD (dlt d.BD (rowX d init i r))
-        (rowX d init i r + dlt d.BD (rowX d init i r)) n (g2 + n * g1p)
-        (seenP d init (bOf d i) (mOf d i * d.BM + r) n) (R.e_max.get1 r) (R.deno.get1 r)
+      R.FM.get2 r c = (decide (validRow pu i r) && vP pu i r n c))
+    (hold : ∀ r : Fin d.BM, validRow pu i r →
+      RowFl (rowSc pu (bOf d i) (hOf d i) (mOf d i * d.BM + r))
+        (rowVc pu (bOf d i) (hOf d i)) d.D d.BD (dlt d (rowX pu i r))
+        (rowX pu i r + dlt d (rowX pu i r)) n (g2 + n * g1p)
+        (seenP pu (bOf d i) (mOf d i * d.BM + r) n) (R.e_max.get1 r) (R.deno.get1 r)
         (fun e => R.acc.get2 r e)) :
-    ∀ r : Fin d.BM, validRow d init i r →
-      RowFl (rowSc d init (bOf d i) (hOf d i) (mOf d i * d.BM + r))
-        (rowVc d init (bOf d i) (hOf d i)) d.D d.BD (dlt d.BD (rowX d init i r))
-        (rowX d init i r + dlt d.BD (rowX d init i r)) (n + 1) (g2 + (n + 1 : Nat) * g1p)
-        (seenP d init (bOf d i) (mOf d i * d.BM + r) (n + 1)) (R.n_e_max.get1 r)
+    ∀ r : Fin d.BM, validRow pu i r →
+      RowFl (rowSc pu (bOf d i) (hOf d i) (mOf d i * d.BM + r))
+        (rowVc pu (bOf d i) (hOf d i)) d.D d.BD (dlt d (rowX pu i r))
+        (rowX pu i r + dlt d (rowX pu i r)) (n + 1) (g2 + (n + 1 : Nat) * g1p)
+        (seenP pu (bOf d i) (mOf d i * d.BM + r) (n + 1)) (R.n_e_max.get1 r)
         (R.deno'.get1 r) (fun e => R.acc'.get2 r e) := by
   classical
   intro r hr
   subst hsm32
-  obtain ⟨hX0, hX1, -, hcardK, -, hvK, htr, hext⟩ := row_facts hd hpre hi hr
-  obtain ⟨hdl, hXp2⟩ := pg_dlt hd.bd_le hX0 hX1
+  obtain ⟨hX0, hX1, -, hcardK, -, hvK, htr, hext⟩ := row_facts hd pu hi hr
+  obtain ⟨hdl, hXp2⟩ := pg_dlt d hd.bd_le hX0 hX1
   set valid : Fin 64 → Bool := fun c => R.FM.get2 r c with hvalid
-  have hvalid' : ∀ c : Fin 64, valid c = true ↔ (BN * n + c ∈ keys d init (bOf d i)
-      (mOf d i * d.BM + r) ∧ BN * n + c < preOf d init (bOf d i)) := by
+  have hvalid' : ∀ c : Fin 64, valid c = true ↔ (BN * n + c ∈ pu.keys (bOf d i)
+      (mOf d i * d.BM + r) ∧ BN * n + c < pu.pre (bOf d i)) := by
     intro c
     have := hFM r c
     simp only [hvalid, this, hr, decide_true, Bool.true_and, vP, decide_eq_true_eq]
-  obtain ⟨hset, hdisj⟩ := pg_seenP_succ d init (bOf d i) (mOf d i * d.BM + r) n valid hvalid'
-  have hvP : ∀ c : Fin 64, valid c = true → vP d init i r n c = true := by
+  obtain ⟨hset, hdisj⟩ := pg_seenP_succ pu (bOf d i) (mOf d i * d.BM + r) n valid hvalid'
+  have hvP : ∀ c : Fin 64, valid c = true → vP pu i r n c = true := by
     intro c hc
     have := (hvalid' c).mp hc
     simpa [vP] using this
   -- the scale
-  obtain ⟨hsf, hs1, hs2⟩ := hd.scale
-  have hlo : (1 : ℝ) / 2 ^ 64 ≤ d.sm_scale.toReal := by
-    have := (Rat.cast_le (K := ℝ)).mpr hs1
-    unfold FloatV.toReal; push_cast at this ⊢; exact this
-  have hhi : d.sm_scale.toReal ≤ 2 ^ 64 := by
-    have := (Rat.cast_le (K := ℝ)).mpr hs2
-    unfold FloatV.toReal; push_cast at this ⊢; exact this
+  have hsf := hd.scale_fin
+  have hlo : (1 : ℝ) / 2 ^ 64 ≤ d.sm_scale.toReal := hd.scale_lo
+  have hhi : d.sm_scale.toReal ≤ 2 ^ 64 := hd.scale_hi
   obtain ⟨hssf, hss⟩ := scale_pref hsf hlo hhi R.hss
   have hss' : |R.ss.toReal - sig d| ≤ sig d / 2 ^ 20 := hss
   -- the old state
   obtain ⟨m, l, G, hrow, hdF, hdV, hemaxF, hemaxE, hcols⟩ := hold r hr
   -- the scores
-  have hsc := fun c (hc : valid c = true) => pg_score hP hd hpre hi hq hk R.hdot1 hssf hss' R.hmul1 r hr c (hvP c hc)
+  have hsc := fun c (hc : valid c = true) => pg_score hP hd pu hi hq hk R.hdot1 hssf hss' R.hmul1 r hr c (hvP c hc)
   have hqkv : ∀ c : Fin 64, valid c = true →
       (tl.where R.FM R.qk1 (bc ninf32)).get2 r c = R.qk1.get2 r c := by
     intro c hc
@@ -264,17 +257,17 @@ theorem pref_trip {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
     rfl
   have hn1 : n + 1 ≤ 2 ^ 12 + 1 := by omega
   have hts : n + 1 ≤ tmax := by unfold tmax; omega
-  have hcardU : (seenP d init (bOf d i) (mOf d i * d.BM + r) n ∪ laneSet (BN * n) valid).card ≤ nmax := by
+  have hcardU : (seenP pu (bOf d i) (mOf d i * d.BM + r) n ∪ laneSet (BN * n) valid).card ≤ nmax := by
     rw [← hset]
     exact (Finset.card_le_card (Finset.filter_subset _ _)).trans hcardK
-  have hrs := row_stat hP (fusion := true) (sc := rowSc d init (bOf d i) (hOf d i) (mOf d i * d.BM + r))
-    (dl := dlt d.BD (rowX d init i r)) (Xp := rowX d init i r + dlt d.BD (rowX d init i r))
-    (t := n) (S := seenP d init (bOf d i) (mOf d i * d.BM + r) n) (base := BN * n) (valid := valid)
+  have hrs := row_stat hP (fusion := true) (sc := rowSc pu (bOf d i) (hOf d i) (mOf d i * d.BM + r))
+    (dl := dlt d (rowX pu i r)) (Xp := rowX pu i r + dlt d (rowX pu i r))
+    (t := n) (S := seenP pu (bOf d i) (mOf d i * d.BM + r) n) (base := BN * n) (valid := valid)
     (deno := R.deno.get1 r) (l' := R.deno'.get1 r)
     (rmax := R.row_max.get1 r) (nmx := R.n_e_max.get1 r) (re := R.re.get1 r) (Ssum := R.sm.get1 r)
     (qk := fun c => (tl.where R.FM R.qk1 (bc ninf32)).get2 r c) (p := fun c => R.p.get2 r c)
     (p16 := fun c => R.p16.get2 r c)
-    (by unfold dlt; have := hX0; positivity) hXp2 hdl hts hcardU hdisj hrow hdF hdV hemaxF hemaxE
+    (by rw [dlt_def]; have := hX0; positivity) hXp2 hdl hts hcardU hdisj hrow hdF hdV hemaxF hemaxE
     (fun c => ⟨fun hc => by
         rw [hqkv c hc]; exact hsc c hc, hqkf c⟩)
     (R.hmax r) (R.hnm (r, ())) ⟨R.x1.get (r, ()), R.hsub1 (r, ()), R.hexp1 (r, ())⟩
@@ -284,7 +277,7 @@ theorem pref_trip {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
   have hp2 : ∀ c : Fin 64, valid c = true → |(R.p16.get2 r c).toReal| ≤ 2 := by
     intro c hc
     have hj : BN * n + (c : ℕ) ∈ laneSet (BN * n) valid := mem_laneSet.mpr ⟨c, hc, rfl⟩
-    have hne' : (seenP d init (bOf d i) (mOf d i * d.BM + r) n ∪ laneSet (BN * n) valid).Nonempty :=
+    have hne' : (seenP pu (bOf d i) (mOf d i * d.BM + r) n ∪ laneSet (BN * n) valid).Nonempty :=
       ⟨_, Finset.mem_union_right _ hj⟩
     have hm' := hT.m'_bound hrow hne'
     obtain ⟨-, hl2, hl3⟩ := hT.lanes _ hj
@@ -310,7 +303,7 @@ theorem pref_trip {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
     norm_num at h1 hr1 h2 ⊢
     linarith
   have hvl : ∀ (e : Fin d.BD), (e : ℕ) < d.D → ∀ c : Fin 64, valid c = true →
-      (R.v.get2 c e).toReal = rowVc d init (bOf d i) (hOf d i) e (BN * n + (c : ℕ)) := by
+      (R.v.get2 c e).toReal = rowVc pu (bOf d i) (hOf d i) e (BN * n + (c : ℕ)) := by
     intro e he c hc
     have hc' := (hvalid' c).mp hc
     obtain ⟨-, -, h3⟩ := pg_val_bf16 (hv c e)
@@ -349,11 +342,11 @@ theorem pref_trip {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
   have hγ0 : g2 + (n : ℝ) * g1p ≤ 1 / 2 ^ 3 := by
     unfold g1p at hg0 hγ1 ⊢; unfold g2 at *; nlinarith
   obtain ⟨he1, he2, he3, he4, he5⟩ := epsP1_ok
-  have key := RowFl.trip (sc := rowSc d init (bOf d i) (hOf d i) (mOf d i * d.BM + r))
-    (vcol := rowVc d init (bOf d i) (hOf d i)) (D := d.D) (BD := d.BD)
-    (dl := dlt d.BD (rowX d init i r)) (Xp := rowX d init i r + dlt d.BD (rowX d init i r))
+  have key := RowFl.trip (sc := rowSc pu (bOf d i) (hOf d i) (mOf d i * d.BM + r))
+    (vcol := rowVc pu (bOf d i) (hOf d i)) (D := d.D) (BD := d.BD)
+    (dl := dlt d (rowX pu i r)) (Xp := rowX pu i r + dlt d (rowX pu i r))
     (t := n) (γ := g2 + n * g1p) (g1 := g1p) (ε1 := epsP1)
-    (S := seenP d init (bOf d i) (mOf d i * d.BM + r) n) (base := BN * n) (valid := valid)
+    (S := seenP pu (bOf d i) (mOf d i * d.BM + r) n) (base := BN * n) (valid := valid)
     (deno := R.deno.get1 r) (l' := R.deno'.get1 r) (re := R.re.get1 r)
     (nmx := R.n_e_max.get1 r) (acc := fun e => R.acc.get2 r e) (acc' := fun e => R.acc'.get2 r e)
     (p16 := fun c => R.p16.get2 r c) (vT := fun e c => R.v.get2 c e) (δ' := δ') (f := f)

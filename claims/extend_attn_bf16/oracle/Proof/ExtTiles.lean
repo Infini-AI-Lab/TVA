@@ -135,44 +135,38 @@ theorem skip_iff {M : Nat} (hM : 0 < M) (FM : Tensor [M, BN] Bool) :
 /-- The key/value head index `kvh d h` is below the number of key/value heads. -/
 theorem kvh_lt' {d : Inst} (hd : d.ok) {h : Nat} (hh : h < d.H) : kvh d h < d.HKV := by
   have hpos := hd.kv_pos
-  have hkv : 0 < kvg d := Nat.div_pos (Nat.le_of_dvd (by omega) hd.kv_dvd) hpos
+  have hkv : 0 < d.kv_group_num := by
+    rw [hd.kv_group]; exact Nat.div_pos (Nat.le_of_dvd (by omega) (Nat.dvd_of_mod_eq_zero hd.kv_dvd)) hpos
   unfold kvh
   rw [Nat.div_lt_iff_lt_mul hkv]
-  have : d.HKV * kvg d = d.H := Nat.mul_div_cancel' hd.kv_dvd
+  have : d.HKV * d.kv_group_num = d.H := by
+    rw [hd.kv_group]; exact Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.kv_dvd)
   omega
 
-/-- The key buffer lies in the readable region. -/
-theorem k_sub_Rf (d : Inst) : d.k.bytes ⊆ Rf d := by
-  intro x hx; simp only [Rf, Set.mem_union]; tauto
-
-/-- The value buffer lies in the readable region. -/
-theorem v_sub_Rf (d : Inst) : d.v.bytes ⊆ Rf d := by
-  intro x hx; simp only [Rf, Set.mem_union]; tauto
-
 /-- The element `[qs + j, g, e]` of `k_extend` is inside its buffer. -/
-theorem k_idx_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {j e : Nat} (hj : j < extOf d init (bOf d i)) (he : e < d.D) :
-    kIdx d (qsOf d init (bOf d i) + j) (kvh d (hOf d i)) e < d.k.len := by
+theorem k_idx_lt {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {j e : Nat} (hj : j < pu.ext (bOf d i)) (he : e < d.D) :
+    kIdx d (pu.qs (bOf d i) + j) (kvh d (hOf d i)) e < d.k.len := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
-  have hsz := (req_sizes hpre hb).1
+  have hsz := (req_sizes pu hb).1
   have hT : 0 < d.T := by omega
   have hl := hd.k_len hT
   have hg := kvh_lt' hd hh
-  have h1 : (qsOf d init (bOf d i) + j) * d.skt ≤ (d.T - 1) * d.skt := Nat.mul_le_mul_right _ (by omega)
+  have h1 : (pu.qs (bOf d i) + j) * d.skt ≤ (d.T - 1) * d.skt := Nat.mul_le_mul_right _ (by omega)
   have h2 : kvh d (hOf d i) * d.skh ≤ (d.HKV - 1) * d.skh := Nat.mul_le_mul_right _ (by omega)
   unfold kIdx
   omega
 
 /-- The value-buffer index of any extend position and in-range dimension is within the buffer length. -/
-theorem v_idx_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {j e : Nat} (hj : j < extOf d init (bOf d i)) (he : e < d.D) :
-    vIdx d (qsOf d init (bOf d i) + j) (kvh d (hOf d i)) e < d.v.len := by
+theorem v_idx_lt {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {j e : Nat} (hj : j < pu.ext (bOf d i)) (he : e < d.D) :
+    vIdx d (pu.qs (bOf d i) + j) (kvh d (hOf d i)) e < d.v.len := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
-  have hsz := (req_sizes hpre hb).1
+  have hsz := (req_sizes pu hb).1
   have hT : 0 < d.T := by omega
   have hl := hd.v_len hT
   have hg := kvh_lt' hd hh
-  have h1 : (qsOf d init (bOf d i) + j) * d.svt ≤ (d.T - 1) * d.svt := Nat.mul_le_mul_right _ (by omega)
+  have h1 : (pu.qs (bOf d i) + j) * d.svt ≤ (d.T - 1) * d.svt := Nat.mul_le_mul_right _ (by omega)
   have h2 : kvh d (hOf d i) * d.svh ≤ (d.HKV - 1) * d.svh := Nat.mul_le_mul_right _ (by omega)
   unfold vIdx
   omega
@@ -180,25 +174,25 @@ theorem v_idx_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Na
 
 /-- **The load of the new tokens' keys** gives `KFactsE`. -/
 theorem k_load_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {S : Nat}
+    (pu : PreU d init) {i : Nat} (hi : i < (launch d).size) {S : Nat}
     {Q : LoopSt d → Mem → Prop} (ptrs : Tensor [d.BD, BN] (Ptr .bf16)) (mask : Tensor [d.BD, BN] Bool)
     (hmask : ∀ (e : Fin d.BD) (c : Fin BN), mask.get2 e c =
-      (decide (S + c < blockEnd d init i) && decide (e.val < d.D)))
-    (hptr : ∀ (e : Fin d.BD) (c : Fin BN), S + c < blockEnd d init i → e.val < d.D →
-      ptrs.get2 e c = d.k.ptr (kIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat))
+      (decide (S + c < blockEnd pu i) && decide (e.val < d.D)))
+    (hptr : ∀ (e : Fin d.BD) (c : Fin BN), S + c < blockEnd pu i → e.val < d.D →
+      ptrs.get2 e c = d.k.ptr (kIdx d (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat))
     {K : Tensor [d.BD, BN] BF16 → Prog (LoopSt d)}
-    (hK : ∀ k : Tensor [d.BD, BN] BF16, KFactsE d init i S (blockEnd d init i) k →
+    (hK : ∀ k : Tensor [d.BD, BN] BF16, KFactsE pu i S (blockEnd pu i) k →
       Safe ((launch d).env P) (Rf d) ∅ Q init (K k)) :
     Safe ((launch d).env P) (Rf d) ∅ Q init
       (tl.convert .f32 .bf16 (tl.full [d.BD, BN] zf32) >>= fun other =>
         tl.load ptrs (some mask) (some other) >>= K) := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
-  have hext := blockEnd_le_ext d init i
+  have hext := blockEnd_le_ext pu i
   refine convert_zero_safe fun ok hok => ?_
-  refine safe_load_en d.k (fun ix : Idx [d.BD, BN] => decide (S + ix.2.1 < blockEnd d init i) &&
+  refine safe_load_en d.k (fun ix : Idx [d.BD, BN] => decide (S + ix.2.1 < blockEnd pu i) &&
       decide (ix.1.val < d.D))
-    (fun ix : Idx [d.BD, BN] => kIdx d (qsOf d init (bOf d i) + (S + ix.2.1)) (kvh d (hOf d i)) ix.1)
-    ?_ ?_ ?_ hpre.2.1 (k_sub_Rf d) fun k hk1 hk2 => hK k fun e c => ?_
+    (fun ix : Idx [d.BD, BN] => kIdx d (pu.qs (bOf d i) + (S + ix.2.1)) (kvh d (hOf d i)) ix.1)
+    (V := kElems d) ?_ ?_ ?_ ?_ pu.vk (rf_k d) fun k hk1 hk2 => hK k fun e c => ?_
   · rintro ⟨e, c, ⟨⟩⟩
     exact hmask e c
   · rintro ⟨e, c, ⟨⟩⟩ hen
@@ -206,23 +200,26 @@ theorem k_load_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
     exact hptr e c hen.1 hen.2
   · rintro ⟨e, c, ⟨⟩⟩ hen
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
-    exact k_idx_lt hd hpre hi (j := S + c) (by omega) hen.2
-  · by_cases hen : S + c < blockEnd d init i ∧ e.val < d.D
+    exact k_idx_lt hd pu hi (j := S + c) (by omega) hen.2
+  · rintro ⟨e, c, ⟨⟩⟩ hen
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
+    have hsz := (req_sizes pu hb).1
+    exact ⟨pu.qs (bOf d i) + (S + c), kvh d (hOf d i), e, by omega, kvh_lt' hd hh, hen.2, rfl⟩
+  · by_cases hen : S + c < blockEnd pu i ∧ e.val < d.D
     · have h := hk1 (e, c, ()) (by simpa using hen)
-      have hfin := ((hpre.2.2.2.2.2.2.2.2.2.2.2.2 (bOf d i) hb).2.1 (S + c) (kvh d (hOf d i)) e
-        (by omega) (kvh_lt' hd hh) hen.2).1
-      obtain ⟨x, hx, hxf⟩ := hfin
+      have hsz := (req_sizes pu hb).1
+      have hfin := (vals_k' pu hb (i := S + c) (by omega) (kvh_lt' hd hh) hen.2).1
+      have hkr := pu.rk (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e (by omega) (kvh_lt' hd hh) hen.2
+      have h' : init.read .bf16 (d.k.ptr (kIdx d (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat)).addr = some (k.get2 e c) := h
+      have hxe : k.get2 e c = pu.k (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e :=
+        Option.some.inj (h'.symm.trans hkr)
       simp only [hen, and_self, ite_true]
-      rw [DType.val?_bf16]
-      have h' : init.read .bf16 (d.k.ptr (kIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat)).addr = some (k.get2 e c) := h
-      unfold rdB at hx
-      rw [h'] at hx
-      have hxe : k.get2 e c = x := (Option.some.inj hx)
-      refine ⟨by rw [hxe]; exact hxf, ?_⟩
-      unfold keyK valB rdB
-      have hnl : ¬ (preOf d init (bOf d i) + (S + c) < preOf d init (bOf d i)) := by omega
-      simp only [hnl, ite_false, Nat.add_sub_cancel_left, h']
-    · have hf : (decide (S + c < blockEnd d init i) && decide (e.val < d.D)) = false := by
+      rw [hxe]
+      unfold PreU.keyK
+      have hnl : ¬ (pu.pre (bOf d i) + (S + c) < pu.pre (bOf d i)) := by omega
+      simp only [hnl, ite_false, Nat.add_sub_cancel_left]
+      exact val?_of_finite hfin
+    · have hf : (decide (S + c < blockEnd pu i) && decide (e.val < d.D)) = false := by
         simpa using hen
       have := hk2 (e, c, ()) hf ok rfl
       have h0 : k.get2 e c = FloatV.ofPat 0 := this.trans (hok _)
@@ -233,25 +230,25 @@ theorem k_load_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
 
 /-- **The load of the new tokens' values** gives `VFactsE`. -/
 theorem v_load_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {S : Nat}
+    (pu : PreU d init) {i : Nat} (hi : i < (launch d).size) {S : Nat}
     {Q : LoopSt d → Mem → Prop} (ptrs : Tensor [BN, d.BD] (Ptr .bf16)) (mask : Tensor [BN, d.BD] Bool)
     (hmask : ∀ (c : Fin BN) (e : Fin d.BD), mask.get2 c e =
-      (decide (S + c < blockEnd d init i) && decide (e.val < d.D)))
-    (hptr : ∀ (c : Fin BN) (e : Fin d.BD), S + c < blockEnd d init i → e.val < d.D →
-      ptrs.get2 c e = d.v.ptr (vIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat))
+      (decide (S + c < blockEnd pu i) && decide (e.val < d.D)))
+    (hptr : ∀ (c : Fin BN) (e : Fin d.BD), S + c < blockEnd pu i → e.val < d.D →
+      ptrs.get2 c e = d.v.ptr (vIdx d (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat))
     {K : Tensor [BN, d.BD] BF16 → Prog (LoopSt d)}
-    (hK : ∀ k : Tensor [BN, d.BD] BF16, VFactsE d init i S (blockEnd d init i) k →
+    (hK : ∀ k : Tensor [BN, d.BD] BF16, VFactsE pu i S (blockEnd pu i) k →
       Safe ((launch d).env P) (Rf d) ∅ Q init (K k)) :
     Safe ((launch d).env P) (Rf d) ∅ Q init
       (tl.convert .f32 .bf16 (tl.full [BN, d.BD] zf32) >>= fun other =>
         tl.load ptrs (some mask) (some other) >>= K) := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
-  have hext := blockEnd_le_ext d init i
+  have hext := blockEnd_le_ext pu i
   refine convert_zero_safe fun ok hok => ?_
-  refine safe_load_en d.v (fun ix : Idx [BN, d.BD] => decide (S + ix.1 < blockEnd d init i) &&
+  refine safe_load_en d.v (fun ix : Idx [BN, d.BD] => decide (S + ix.1 < blockEnd pu i) &&
       decide (ix.2.1.val < d.D))
-    (fun ix : Idx [BN, d.BD] => vIdx d (qsOf d init (bOf d i) + (S + ix.1)) (kvh d (hOf d i)) ix.2.1)
-    ?_ ?_ ?_ hpre.2.2.1 (v_sub_Rf d) fun k hk1 hk2 => hK k fun c e => ?_
+    (fun ix : Idx [BN, d.BD] => vIdx d (pu.qs (bOf d i) + (S + ix.1)) (kvh d (hOf d i)) ix.2.1)
+    (V := vElems d) ?_ ?_ ?_ ?_ pu.vv (rf_v d) fun k hk1 hk2 => hK k fun c e => ?_
   · rintro ⟨c, e, ⟨⟩⟩
     exact hmask c e
   · rintro ⟨c, e, ⟨⟩⟩ hen
@@ -259,23 +256,26 @@ theorem v_load_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
     exact hptr c e hen.1 hen.2
   · rintro ⟨c, e, ⟨⟩⟩ hen
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
-    exact v_idx_lt hd hpre hi (j := S + c) (by omega) hen.2
-  · by_cases hen : S + c < blockEnd d init i ∧ e.val < d.D
+    exact v_idx_lt hd pu hi (j := S + c) (by omega) hen.2
+  · rintro ⟨c, e, ⟨⟩⟩ hen
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hen
+    have hsz := (req_sizes pu hb).1
+    exact ⟨pu.qs (bOf d i) + (S + c), kvh d (hOf d i), e, by omega, kvh_lt' hd hh, hen.2, rfl⟩
+  · by_cases hen : S + c < blockEnd pu i ∧ e.val < d.D
     · have h := hk1 (c, e, ()) (by simpa using hen)
-      have hfin := ((hpre.2.2.2.2.2.2.2.2.2.2.2.2 (bOf d i) hb).2.1 (S + c) (kvh d (hOf d i)) e
-        (by omega) (kvh_lt' hd hh) hen.2).2.1
-      obtain ⟨x, hx, hxf⟩ := hfin
+      have hsz := (req_sizes pu hb).1
+      have hfin := (vals_k' pu hb (i := S + c) (by omega) (kvh_lt' hd hh) hen.2).2.1
+      have hvr := pu.rv (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e (by omega) (kvh_lt' hd hh) hen.2
+      have h' : init.read .bf16 (d.v.ptr (vIdx d (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat)).addr = some (k.get2 c e) := h
+      have hxe : k.get2 c e = pu.v (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e :=
+        Option.some.inj (h'.symm.trans hvr)
       simp only [hen, and_self, ite_true]
-      rw [DType.val?_bf16]
-      have h' : init.read .bf16 (d.v.ptr (vIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat)).addr = some (k.get2 c e) := h
-      unfold rdB at hx
-      rw [h'] at hx
-      have hxe : k.get2 c e = x := (Option.some.inj hx)
-      refine ⟨by rw [hxe]; exact hxf, ?_⟩
-      unfold keyV valB rdB
-      have hnl : ¬ (preOf d init (bOf d i) + (S + c) < preOf d init (bOf d i)) := by omega
-      simp only [hnl, ite_false, Nat.add_sub_cancel_left, h']
-    · have hf : (decide (S + c < blockEnd d init i) && decide (e.val < d.D)) = false := by
+      rw [hxe]
+      unfold PreU.keyV
+      have hnl : ¬ (pu.pre (bOf d i) + (S + c) < pu.pre (bOf d i)) := by omega
+      simp only [hnl, ite_false, Nat.add_sub_cancel_left]
+      exact val?_of_finite hfin
+    · have hf : (decide (S + c < blockEnd pu i) && decide (e.val < d.D)) = false := by
         simpa using hen
       have := hk2 (c, e, ()) hf ok rfl
       have h0 : k.get2 c e = FloatV.ofPat 0 := this.trans (hok _)
@@ -299,66 +299,66 @@ theorem extD_lane {d : Inst} (hd : d.ok) (e : Fin d.BD) :
   simp
 
 /-- The mask of the `k` tile: the trip's keys inside the block, the head dimension's lanes. -/
-theorem kmask_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem kmask_lane {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
     (hi : i < (launch d).size) {cbe sn : QI d.cm} {S : Nat}
-    (hcbe : cbe.toInt = (blockEnd d init i : Int)) (hsn : sn.toInt = (S : Int))
-    (hS : S < blockEnd d init i) (e : Fin d.BD) (c : Fin BN) :
+    (hcbe : cbe.toInt = (blockEnd pu i : Int)) (hsn : sn.toInt = (S : Int))
+    (hS : S < blockEnd pu i) (e : Fin d.BD) (c : Fin BN) :
     ((((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe).row d.BD).and
       (((tl.arange 0 d.BD : Tensor [d.BD] I32).ltS (IntV.ofNat d.D : I32)).col BN)).get2 e c =
-      (decide (S + c < blockEnd d init i) && decide (e.val < d.D)) := by
+      (decide (S + c < blockEnd pu i) && decide (e.val < d.D)) := by
   show ((((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe).get1 c) &&
     ((tl.arange 0 d.BD : Tensor [d.BD] I32).ltS (IntV.ofNat d.D : I32)).get1 e) = _
-  rw [mn_lane hd hpre hi hcbe hsn hS c, extD_lane hd e]
+  rw [mn_lane hd pu hi hcbe hsn hS c, extD_lane hd e]
 
 /-- The mask of the `v` tile. -/
-theorem vmask_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem vmask_lane {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
     (hi : i < (launch d).size) {cbe sn : QI d.cm} {S : Nat}
-    (hcbe : cbe.toInt = (blockEnd d init i : Int)) (hsn : sn.toInt = (S : Int))
-    (hS : S < blockEnd d init i) (c : Fin BN) (e : Fin d.BD) :
+    (hcbe : cbe.toInt = (blockEnd pu i : Int)) (hsn : sn.toInt = (S : Int))
+    (hS : S < blockEnd pu i) (c : Fin BN) (e : Fin d.BD) :
     ((((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe).col d.BD).and
       (((tl.arange 0 d.BD : Tensor [d.BD] I32).ltS (IntV.ofNat d.D : I32)).row BN)).get2 c e =
-      (decide (S + c < blockEnd d init i) && decide (e.val < d.D)) := by
+      (decide (S + c < blockEnd pu i) && decide (e.val < d.D)) := by
   show ((((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe).get1 c) &&
     ((tl.arange 0 d.BD : Tensor [d.BD] I32).ltS (IntV.ofNat d.D : I32)).get1 e) = _
-  rw [mn_lane hd hpre hi hcbe hsn hS c, extD_lane hd e]
+  rw [mn_lane hd pu hi hcbe hsn hS c, extD_lane hd e]
 
 /-- The key-pointer offset's value (`koff_lane` for the offset as the translation builds it). -/
-theorem koff_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {sn : QI d.cm} {S : Nat}
+theorem koff_val {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk pu i s) {sn : QI d.cm} {S : Nat}
     (hsn : sn.toInt = (S : Int)) (e : Fin d.BD) (c : Fin BN)
-    (hSc : S + c < blockEnd d init i) (heD : e.val < d.D) :
+    (hSc : S + c < blockEnd pu i) (heD : e.val < d.D) :
     (((s.cur_seq_extend_start_idx + sn + castQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).get1 c)) *
         castQ d.cm (IntV.ofNat d.skt : I32) +
         castQ d.cm (s.cur_kv_head * (IntV.ofNat d.skh : I32)) +
         castQ d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) : QI d.cm)).toInt =
-      ((kIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat) : Int) := by
+      ((kIdx d (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat) : Int) := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
-  have hext := blockEnd_le_ext d init i
-  have hsz := (req_sizes hpre hb).1
+  have hext := blockEnd_le_ext pu i
+  have hsz := (req_sizes pu hb).1
   have hc := c.isLt
   have he := heD
   have hg := kvh_lt' hd hh
   have hT := hd.T_le
   have hsl := hd.strides_lt
   have hHl : d.HKV ≤ 2 ^ 16 := by
-    have : d.HKV ≤ d.H := Nat.le_of_dvd (by omega) hd.kv_dvd
+    have : d.HKV ≤ d.H := Nat.le_of_dvd (by omega) (Nat.dvd_of_mod_eq_zero hd.kv_dvd)
     have := hd.H_lt
     omega
   have hs0 : (IntV.ofNat d.skt : I32).toInt = d.skt := IntV.I32.toInt_ofNat hsl.2.2.1
   have hcc : (s.cur_kv_head * (IntV.ofNat d.skh : I32)).toInt = ((kvh d (hOf d i) * d.skh : Nat) : Int) :=
     IntV.mul_ofNat (by rw [hs.kvh]) (by
-      have := hd.heads_i32.2.1
+      have := hd.heads_nat.2.1
       have h2 : kvh d (hOf d i) * d.skh ≤ (d.HKV - 1) * d.skh := Nat.mul_le_mul_right _ (by omega)
       omega)
-  have h1 : qsOf d init (bOf d i) + S + c < 2 ^ (qoW d.cm - 1) :=
+  have h1 : pu.qs (bOf d i) + S + c < 2 ^ (qoW d.cm - 1) :=
     lt_pow_qoW d.cm (by omega)
-  have h2 : (qsOf d init (bOf d i) + S + c) * d.skt + kvh d (hOf d i) * d.skh + e <
+  have h2 : (pu.qs (bOf d i) + S + c) * d.skt + kvh d (hOf d i) * d.skh + e <
       2 ^ (qoW d.cm - 1) :=
-    idx_fits hd (t := qsOf d init (bOf d i) + S + c) (g := kvh d (hOf d i)) (e := e)
+    idx_fits hd (t := pu.qs (bOf d i) + S + c) (g := kvh d (hOf d i)) (e := e)
       (T' := d.T) (G := d.HKV) (by omega) hg he hT hHl hsl.2.2.1 hsl.2.2.2.1
       (fun hcm => by
         have hT0 : 0 < d.T := by omega
-        exact (hd.cm_i32 hcm hT0).2.1)
+        exact (hd.cm_i32_nat hcm hT0 (by omega)).2.1)
   have key := qoff_val d.cm (a := s.cur_seq_extend_start_idx) (p := sn)
     (x := (tl.arange 0 BN : Tensor [BN] I32).get1 c) (s0 := IntV.ofNat d.skt)
     (c := s.cur_kv_head * (IntV.ofNat d.skh : I32)) (y := (tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e)
@@ -369,42 +369,42 @@ theorem koff_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Na
   ring
 
 /-- The value-pointer offset's value. -/
-theorem voff_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {sn : QI d.cm} {S : Nat}
+theorem voff_val {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk pu i s) {sn : QI d.cm} {S : Nat}
     (hsn : sn.toInt = (S : Int)) (e : Fin d.BD) (c : Fin BN)
-    (hSc : S + c < blockEnd d init i) (heD : e.val < d.D) :
+    (hSc : S + c < blockEnd pu i) (heD : e.val < d.D) :
     (((s.cur_seq_extend_start_idx + sn + castQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).get1 c)) *
         castQ d.cm (IntV.ofNat d.svt : I32) +
         castQ d.cm (s.cur_kv_head * (IntV.ofNat d.svh : I32)) +
         castQ d.cm ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) : QI d.cm)).toInt =
-      ((vIdx d (qsOf d init (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat) : Int) := by
+      ((vIdx d (pu.qs (bOf d i) + (S + c)) (kvh d (hOf d i)) e : Nat) : Int) := by
   obtain ⟨hb, hh, -⟩ := prog_range hi
-  have hext := blockEnd_le_ext d init i
-  have hsz := (req_sizes hpre hb).1
+  have hext := blockEnd_le_ext pu i
+  have hsz := (req_sizes pu hb).1
   have hc := c.isLt
   have he := heD
   have hg := kvh_lt' hd hh
   have hT := hd.T_le
   have hsl := hd.strides_lt
   have hHl : d.HKV ≤ 2 ^ 16 := by
-    have : d.HKV ≤ d.H := Nat.le_of_dvd (by omega) hd.kv_dvd
+    have : d.HKV ≤ d.H := Nat.le_of_dvd (by omega) (Nat.dvd_of_mod_eq_zero hd.kv_dvd)
     have := hd.H_lt
     omega
   have hs0 : (IntV.ofNat d.svt : I32).toInt = d.svt := IntV.I32.toInt_ofNat hsl.2.2.2.2.1
   have hcc : (s.cur_kv_head * (IntV.ofNat d.svh : I32)).toInt = ((kvh d (hOf d i) * d.svh : Nat) : Int) :=
     IntV.mul_ofNat (by rw [hs.kvh]) (by
-      have := hd.heads_i32.2.2.1
+      have := hd.heads_nat.2.2.1
       have h2 : kvh d (hOf d i) * d.svh ≤ (d.HKV - 1) * d.svh := Nat.mul_le_mul_right _ (by omega)
       omega)
-  have h1 : qsOf d init (bOf d i) + S + c < 2 ^ (qoW d.cm - 1) :=
+  have h1 : pu.qs (bOf d i) + S + c < 2 ^ (qoW d.cm - 1) :=
     lt_pow_qoW d.cm (by omega)
-  have h2 : (qsOf d init (bOf d i) + S + c) * d.svt + kvh d (hOf d i) * d.svh + e <
+  have h2 : (pu.qs (bOf d i) + S + c) * d.svt + kvh d (hOf d i) * d.svh + e <
       2 ^ (qoW d.cm - 1) :=
-    idx_fits hd (t := qsOf d init (bOf d i) + S + c) (g := kvh d (hOf d i)) (e := e)
+    idx_fits hd (t := pu.qs (bOf d i) + S + c) (g := kvh d (hOf d i)) (e := e)
       (T' := d.T) (G := d.HKV) (by omega) hg he hT hHl hsl.2.2.2.2.1 hsl.2.2.2.2.2.1
       (fun hcm => by
         have hT0 : 0 < d.T := by omega
-        exact (hd.cm_i32 hcm hT0).2.2.1)
+        exact (hd.cm_i32_nat hcm hT0 (by omega)).2.2.1)
   have key := qoff_val d.cm (a := s.cur_seq_extend_start_idx) (p := sn)
     (x := (tl.arange 0 BN : Tensor [BN] I32).get1 c) (s0 := IntV.ofNat d.svt)
     (c := s.cur_kv_head * (IntV.ofNat d.svh : I32)) (y := (tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e)
@@ -416,27 +416,27 @@ theorem voff_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Na
 
 
 /-- A trip whose lanes attend no key of the row sees nothing new. -/
-theorem seenE_skip {d : Inst} {init : Mem} {b p S : Nat}
-    (hno : ∀ c : Nat, c < BN → preOf d init b + (S + c) ∉ keys d init b p) :
-    seenE d init b p (S + BN) = seenE d init b p S := by
+theorem seenE_skip {d : Inst} {init : Mem} (pu : PreU d init) {b p S : Nat}
+    (hno : ∀ c : Nat, c < BN → pu.pre b + (S + c) ∉ pu.keys b p) :
+    seenE pu b p (S + BN) = seenE pu b p S := by
   ext j
   simp only [seenE, Finset.mem_filter]
   constructor
   · rintro ⟨hj, hlt⟩
     refine ⟨hj, ?_⟩
     by_contra hge
-    exact hno (j - preOf d init b - S) (by unfold BN at *; omega)
-      (by have : preOf d init b + (S + (j - preOf d init b - S)) = j := by omega
+    exact hno (j - pu.pre b - S) (by unfold BN at *; omega)
+      (by have : pu.pre b + (S + (j - pu.pre b - S)) = j := by omega
           rw [this]; exact hj)
   · rintro ⟨hj, hlt⟩
     exact ⟨hj, by omega⟩
 
 /-- For `0 <= X <= 2^12`, `X + dlt BD X` is at most 2^13. -/
 theorem dlt_le {d : Inst} (hd : d.ok) {X : ℝ} (h0 : 0 ≤ X) (h1 : X ≤ 2 ^ 12) :
-    X + dlt d.BD X ≤ 2 ^ 13 := by
+    X + dlt d X ≤ 2 ^ 13 := by
   have hBD : (d.BD : ℝ) ≤ 256 := by exact_mod_cast hd.bd_le
   have hBD0 : (0 : ℝ) ≤ d.BD := by positivity
-  unfold dlt
+  rw [dlt_def]
   have h2 : ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
     apply mul_le_mul (by nlinarith) h1 h0 (by positivity)
   norm_num at h2 ⊢
@@ -444,39 +444,38 @@ theorem dlt_le {d : Inst} (hd : d.ok) {X : ℝ} (h0 : 0 ≤ X) (h1 : X ≤ 2 ^ 1
 
 
 /-- An extend iteration starting at or beyond the block end leaves the loop invariant unchanged. -/
-theorem ext_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {k : Nat} (hk : extStart d i + BN * k < blockEnd d init i)
+theorem ext_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {k : Nat} (hk : extStart d i + BN * k < blockEnd pu i)
     (st : LoopSt d)
-    (hI : LoopInvE d init i (extStart d i) k st init)
+    (hI : LoopInvE pu i (extStart d i) k st init)
     (FM : Tensor [d.BM, BN] Bool)
     (hFM : ∀ (r : Fin d.BM) (c : Fin BN), FM.get2 r c =
-      (decide (validRow d init i r) && vE d init i r (extStart d i + BN * k) c))
+      (decide (validRow pu i r) && vE pu i r (extStart d i + BN * k) c))
     (hnone : ∀ r c, FM.get2 r c = false) :
-    LoopInvE d init i (extStart d i) (k + 1) st init := by
+    LoopInvE pu i (extStart d i) (k + 1) st init := by
   refine ⟨rfl, fun r hr => ?_⟩
   have h := hI.2 r hr
-  obtain ⟨hX0, hX12, hne, hcard, hmag, hv, htr, htr1⟩ := row_facts hd hpre hi hr
-  have hseen : seenE d init (bOf d i) (mOf d i * d.BM + r) (extStart d i + BN * (k + 1)) =
-      seenE d init (bOf d i) (mOf d i * d.BM + r) (extStart d i + BN * k) := by
+  obtain ⟨hX0, hX12, hne, hcard, hmag, hv, htr, htr1⟩ := row_facts hd pu hi hr
+  have hseen : seenE pu (bOf d i) (mOf d i * d.BM + r) (extStart d i + BN * (k + 1)) =
+      seenE pu (bOf d i) (mOf d i * d.BM + r) (extStart d i + BN * k) := by
     have e : extStart d i + BN * (k + 1) = (extStart d i + BN * k) + BN := by ring
     rw [e]
-    refine seenE_skip fun c hc hmem => ?_
+    refine seenE_skip pu fun c hc hmem => ?_
     have h1 := hnone r ⟨c, hc⟩
     rw [hFM r ⟨c, hc⟩] at h1
-    have h2 : vE d init i r (extStart d i + BN * k) c = true := by
+    have h2 : vE pu i r (extStart d i + BN * k) c = true := by
       unfold vE; exact decide_eq_true hmem
     simp [hr, h2] at h1
   rw [hseen]
   have hdiv : (mOf d i * d.BM + r) / d.BM = mOf d i := by
     have := r.isLt
     exact Nat.div_eq_of_lt_le (by omega) (by rw [Nat.succ_mul]; omega)
-  have hk1 : k + 1 ≤ tripsExt d init (bOf d i) (mOf d i * d.BM + r) := by
-    unfold tripsExt
-    rw [hdiv]
-    have : min (extOf d init (bOf d i)) ((mOf d i + 1) * d.BM) = blockEnd d init i := rfl
+  have hk1 : k + 1 ≤ pu.text (bOf d i) (mOf d i * d.BM + r) := by
+    rw [PreU.text_eq, hdiv]
+    have : min (pu.ext (bOf d i)) ((mOf d i + 1) * d.BM) = blockEnd pu i := rfl
     rw [this]
     have hBN : BN = 64 := rfl
-    rw [hBN] at hk ⊢
+    rw [hBN] at hk
     omega
   refine RowFl.mono (dlt_le hd hX0 hX12) ((Finset.card_le_card (Finset.filter_subset _ _)).trans hcard)
     (by omega) (by unfold tmax; omega) ?_ h

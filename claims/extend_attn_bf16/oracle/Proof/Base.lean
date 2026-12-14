@@ -12,6 +12,26 @@ open TVA
 
 /-! ## Constants of the source -/
 
+/-- The double `1.0`, the host's `k_scale` and `v_scale` (Python `float`s, the literal launch arguments `1.0`). -/
+def one64 : F64 := FloatV.ofPat 0x3FF0000000000000
+
+/-- `sm_scale` as a real. -/
+noncomputable abbrev sig (d : Inst) : ℝ := (d.sm_scale.toRat : ℝ)
+
+/-- The grid's third axis, `cdiv(max_len_extend, BLOCK_M)` (the generated `launch`'s expression). -/
+def nBlocks (d : Inst) : Nat := (d.maxExt + d.BM - 1) / d.BM
+
+/-- The element type of `qo_indptr` as a function of the custom-mask flag: `int32` with the custom mask
+(a target verification), `int64` without (the claim's `qo_cm`). -/
+def qoD : Bool → DType
+  | true => .i32
+  | false => .i64
+
+/-- An element of `qo_indptr`'s type as an integer. -/
+def qoInt : (qo32 : Bool) → (qoD qo32).Val → Int
+  | true, x => x.toInt
+  | false, x => x.toInt
+
 /-- The `float32` `+0` (`other=0.0`; `deno == 0.0`, line 607). -/
 def zf32 : F32 := FloatV.litF32 (FloatV.ofPat 0)
 
@@ -61,4 +81,29 @@ def loadQo : (qo32 : Bool) → Ptr (qoD qo32) → Prog (QI qo32)
 `IntV.max`): the `int32` minimum, below every element, so each fold is the maximum of its
 (nonempty) axis. -/
 def imin32 : I32 := IntV.ofInt (-2 ^ 31)
+/-! ## The tolerance functions in the forms the analysis uses -/
+
+theorem dlt_def (d : Inst) (X : ℝ) :
+    dlt d X = ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * X + 1 / 2 ^ 40 := by
+  unfold dlt; simp only [Nat.cast_pow, Nat.cast_ofNat]
+
+theorem rho_def (d : Inst) (T : Nat) (X : ℝ) :
+    rho d T X = Real.exp (1 / 2 ^ 8 + ((T : ℝ) + 8) * (1 / 2 ^ 20) + (X + dlt d X) * (1 / 2 ^ 17)) - 1 := by
+  unfold rho; simp only [Nat.cast_pow, Nat.cast_ofNat]
+
+theorem gam_def (d : Inst) (Tp Te : Nat) :
+    gam d Tp Te = Real.exp ((66 + 2 * (Tp : ℝ) + 72 * (Te : ℝ)) * (1 / 2 ^ 22)) - 1 := by
+  unfold gam; simp only [Nat.cast_pow, Nat.cast_ofNat]
+
+theorem errE_def (d : Inst) (Tp Te : Nat) (X : ℝ) :
+    errE d Tp Te X = Real.exp (2 * dlt d X) * (rho d (Tp + Te) X + gam d Tp Te * (1 + rho d (Tp + Te) X)) /
+        (1 - rho d (Tp + Te) X) + (Real.exp (2 * dlt d X) - 1) := rfl
+
+theorem tolrel_def (d : Inst) (Tp Te : Nat) (X : ℝ) :
+    tolrel d Tp Te X = 1 / 2 ^ 8 + (1 + 1 / 2 ^ 8) * errE d Tp Te X := by
+  unfold tolrel; simp only [Nat.cast_pow, Nat.cast_ofNat]
+
+theorem tolabs_def (d : Inst) (vs : ℝ) : tolabs d vs = (1 / 2 ^ 80) * (1 + vs) := by
+  unfold tolabs; simp only [Nat.cast_pow, Nat.cast_ofNat]
+
 end Claims.ExtendAttn

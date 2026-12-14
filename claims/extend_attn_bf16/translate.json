@@ -1,0 +1,1450 @@
+{
+ "claim": "extend_attn_bf16",
+ "source": "source/extend_attention.py",
+ "namespace": "Claims.ExtendAttn",
+ "kernels": [
+  {
+   "py": "_fwd_kernel",
+   "hand": "fwd_kernel",
+   "binders": "{dt_qo_t : DType} (Q_Extend : Ptr .bf16) (K_Extend : Ptr .bf16) (V_Extend : Ptr .bf16) (O_Extend : Ptr .bf16) (K_Buffer : Ptr .bf16) (V_Buffer : Ptr .bf16) (qo_indptr : Ptr dt_qo_t) (kv_indptr : Ptr .i32) (kv_indices : Ptr .i64) (mask_ptr : Option (Ptr .i1)) (mask_indptr : Option (Ptr .i64)) (window_kv_offset_ptr : Option (Ptr .i64)) (sm_scale : F32) (k_scale : F32) (v_scale : F32) (kv_group_num : I32) (stride_qbs : I32) (stride_qh : I32) (stride_kbs : I32) (stride_kh : I32) (stride_vbs : I32) (stride_vh : I32) (stride_obs : I32) (stride_oh : I32) (stride_buf_kbs : I32) (stride_buf_kh : I32) (stride_buf_vbs : I32) (stride_buf_vh : I32) (SLIDING_WINDOW_SIZE : Nat) (Lq : Nat) (Lv : Nat) (BLOCK_DMODEL : Nat) (BLOCK_DV : Nat) (BLOCK_M : Nat) (USE_CUSTOM_MASK : Bool)",
+   "specs": [
+    {
+     "def": "fwd_kernel_i32_some",
+     "params": [
+      [
+       "Q_Extend",
+       "Q_Extend",
+       "ptr bf16"
+      ],
+      [
+       "K_Extend",
+       "K_Extend",
+       "ptr bf16"
+      ],
+      [
+       "V_Extend",
+       "V_Extend",
+       "ptr bf16"
+      ],
+      [
+       "O_Extend",
+       "O_Extend",
+       "ptr bf16"
+      ],
+      [
+       "LSE_Extend",
+       "LSE_Extend",
+       "none"
+      ],
+      [
+       "K_Buffer",
+       "K_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "V_Buffer",
+       "V_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "qo_indptr",
+       "qo_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indices",
+       "kv_indices",
+       "ptr i64"
+      ],
+      [
+       "mask_ptr",
+       "mask_ptr",
+       "ptr i1"
+      ],
+      [
+       "mask_indptr",
+       "mask_indptr",
+       "ptr i64"
+      ],
+      [
+       "sink_ptr",
+       "sink_ptr",
+       "none"
+      ],
+      [
+       "window_kv_offset_ptr",
+       "window_kv_offset_ptr",
+       "ptr i64"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "f32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "i32"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "stride_lse_bs",
+       "stride_lse_bs",
+       "= 0"
+      ],
+      [
+       "stride_lse_h",
+       "stride_lse_h",
+       "= 0"
+      ],
+      [
+       "stride_buf_kbs",
+       "stride_buf_kbs",
+       "i32"
+      ],
+      [
+       "stride_buf_kh",
+       "stride_buf_kh",
+       "i32"
+      ],
+      [
+       "stride_buf_vbs",
+       "stride_buf_vbs",
+       "i32"
+      ],
+      [
+       "stride_buf_vh",
+       "stride_buf_vh",
+       "i32"
+      ],
+      [
+       "stride_buf_kpage",
+       "stride_buf_kpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_ktok",
+       "stride_buf_ktok",
+       "= 0"
+      ],
+      [
+       "stride_buf_vpage",
+       "stride_buf_vpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_vtok",
+       "stride_buf_vtok",
+       "= 0"
+      ],
+      [
+       "compact_batch_size",
+       "compact_batch_size",
+       "= 0"
+      ],
+      [
+       "SLIDING_WINDOW_SIZE",
+       "SLIDING_WINDOW_SIZE",
+       "nat"
+      ],
+      [
+       "logit_cap",
+       "logit_cap",
+       "= 0.0"
+      ],
+      [
+       "xai_temperature_len",
+       "xai_temperature_len",
+       "= 0"
+      ],
+      [
+       "Lq",
+       "Lq",
+       "nat"
+      ],
+      [
+       "Lv",
+       "Lv",
+       "nat"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_DPE",
+       "BLOCK_DPE",
+       "= 0"
+      ],
+      [
+       "BLOCK_DV",
+       "BLOCK_DV",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 64"
+      ],
+      [
+       "BLOCK_N_PREFIX",
+       "BLOCK_N_PREFIX",
+       "= 64"
+      ],
+      [
+       "USE_CUSTOM_MASK",
+       "USE_CUSTOM_MASK",
+       "= True"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "= True"
+      ],
+      [
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "= True"
+      ],
+      [
+       "STORE_LSE",
+       "STORE_LSE",
+       "= False"
+      ],
+      [
+       "SKIP_PREFIX",
+       "SKIP_PREFIX",
+       "= False"
+      ],
+      [
+       "SKIP_EXTEND",
+       "SKIP_EXTEND",
+       "= False"
+      ],
+      [
+       "STORE_TRANSPOSE",
+       "STORE_TRANSPOSE",
+       "= False"
+      ],
+      [
+       "HAS_SINK",
+       "HAS_SINK",
+       "= False"
+      ],
+      [
+       "USE_COMPACT_TILE_GRID",
+       "USE_COMPACT_TILE_GRID",
+       "= False"
+      ],
+      [
+       "USE_EXP2",
+       "USE_EXP2",
+       "= False"
+      ],
+      [
+       "USE_FP8_PREFIX",
+       "USE_FP8_PREFIX",
+       "= False"
+      ],
+      [
+       "USE_FP8_EXTEND",
+       "USE_FP8_EXTEND",
+       "= False"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 1.0"
+      ],
+      [
+       "IS_GFX1250",
+       "IS_GFX1250",
+       "= False"
+      ],
+      [
+       "PAGE_SIZE",
+       "PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "IDENTITY_KV_INDICES",
+       "IDENTITY_KV_INDICES",
+       "= False"
+      ],
+      [
+       "SCORE_MOD",
+       "SCORE_MOD",
+       "none"
+      ],
+      [
+       "Aux0",
+       "Aux0",
+       "none"
+      ],
+      [
+       "aux0_stride_t",
+       "aux0_stride_t",
+       "= 0"
+      ],
+      [
+       "aux0_stride_h",
+       "aux0_stride_h",
+       "= 0"
+      ],
+      [
+       "aux0_len",
+       "aux0_len",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.ExtendAttn.fwd_kernel (dt_qo_t := .i32) Q_Extend K_Extend V_Extend O_Extend K_Buffer V_Buffer qo_indptr kv_indptr kv_indices (some mask_ptr) (some mask_indptr) (some window_kv_offset_ptr) sm_scale k_scale v_scale kv_group_num stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh stride_buf_kbs stride_buf_kh stride_buf_vbs stride_buf_vh SLIDING_WINDOW_SIZE Lq Lv BLOCK_DMODEL BLOCK_DV BLOCK_M true",
+     "ttir": {
+      "SLIDING_WINDOW_SIZE": 64,
+      "Lq": 64,
+      "Lv": 64,
+      "BLOCK_DMODEL": 64,
+      "BLOCK_DV": 64,
+      "BLOCK_M": 64
+     }
+    },
+    {
+     "def": "fwd_kernel_i32_none",
+     "params": [
+      [
+       "Q_Extend",
+       "Q_Extend",
+       "ptr bf16"
+      ],
+      [
+       "K_Extend",
+       "K_Extend",
+       "ptr bf16"
+      ],
+      [
+       "V_Extend",
+       "V_Extend",
+       "ptr bf16"
+      ],
+      [
+       "O_Extend",
+       "O_Extend",
+       "ptr bf16"
+      ],
+      [
+       "LSE_Extend",
+       "LSE_Extend",
+       "none"
+      ],
+      [
+       "K_Buffer",
+       "K_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "V_Buffer",
+       "V_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "qo_indptr",
+       "qo_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indices",
+       "kv_indices",
+       "ptr i64"
+      ],
+      [
+       "mask_ptr",
+       "mask_ptr",
+       "none"
+      ],
+      [
+       "mask_indptr",
+       "mask_indptr",
+       "none"
+      ],
+      [
+       "sink_ptr",
+       "sink_ptr",
+       "none"
+      ],
+      [
+       "window_kv_offset_ptr",
+       "window_kv_offset_ptr",
+       "none"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "f32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "i32"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "stride_lse_bs",
+       "stride_lse_bs",
+       "= 0"
+      ],
+      [
+       "stride_lse_h",
+       "stride_lse_h",
+       "= 0"
+      ],
+      [
+       "stride_buf_kbs",
+       "stride_buf_kbs",
+       "i32"
+      ],
+      [
+       "stride_buf_kh",
+       "stride_buf_kh",
+       "i32"
+      ],
+      [
+       "stride_buf_vbs",
+       "stride_buf_vbs",
+       "i32"
+      ],
+      [
+       "stride_buf_vh",
+       "stride_buf_vh",
+       "i32"
+      ],
+      [
+       "stride_buf_kpage",
+       "stride_buf_kpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_ktok",
+       "stride_buf_ktok",
+       "= 0"
+      ],
+      [
+       "stride_buf_vpage",
+       "stride_buf_vpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_vtok",
+       "stride_buf_vtok",
+       "= 0"
+      ],
+      [
+       "compact_batch_size",
+       "compact_batch_size",
+       "= 0"
+      ],
+      [
+       "SLIDING_WINDOW_SIZE",
+       "SLIDING_WINDOW_SIZE",
+       "nat"
+      ],
+      [
+       "logit_cap",
+       "logit_cap",
+       "= 0.0"
+      ],
+      [
+       "xai_temperature_len",
+       "xai_temperature_len",
+       "= 0"
+      ],
+      [
+       "Lq",
+       "Lq",
+       "nat"
+      ],
+      [
+       "Lv",
+       "Lv",
+       "nat"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_DPE",
+       "BLOCK_DPE",
+       "= 0"
+      ],
+      [
+       "BLOCK_DV",
+       "BLOCK_DV",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 64"
+      ],
+      [
+       "BLOCK_N_PREFIX",
+       "BLOCK_N_PREFIX",
+       "= 64"
+      ],
+      [
+       "USE_CUSTOM_MASK",
+       "USE_CUSTOM_MASK",
+       "= False"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "= True"
+      ],
+      [
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "= True"
+      ],
+      [
+       "STORE_LSE",
+       "STORE_LSE",
+       "= False"
+      ],
+      [
+       "SKIP_PREFIX",
+       "SKIP_PREFIX",
+       "= False"
+      ],
+      [
+       "SKIP_EXTEND",
+       "SKIP_EXTEND",
+       "= False"
+      ],
+      [
+       "STORE_TRANSPOSE",
+       "STORE_TRANSPOSE",
+       "= False"
+      ],
+      [
+       "HAS_SINK",
+       "HAS_SINK",
+       "= False"
+      ],
+      [
+       "USE_COMPACT_TILE_GRID",
+       "USE_COMPACT_TILE_GRID",
+       "= False"
+      ],
+      [
+       "USE_EXP2",
+       "USE_EXP2",
+       "= False"
+      ],
+      [
+       "USE_FP8_PREFIX",
+       "USE_FP8_PREFIX",
+       "= False"
+      ],
+      [
+       "USE_FP8_EXTEND",
+       "USE_FP8_EXTEND",
+       "= False"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 1.0"
+      ],
+      [
+       "IS_GFX1250",
+       "IS_GFX1250",
+       "= False"
+      ],
+      [
+       "PAGE_SIZE",
+       "PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "IDENTITY_KV_INDICES",
+       "IDENTITY_KV_INDICES",
+       "= False"
+      ],
+      [
+       "SCORE_MOD",
+       "SCORE_MOD",
+       "none"
+      ],
+      [
+       "Aux0",
+       "Aux0",
+       "none"
+      ],
+      [
+       "aux0_stride_t",
+       "aux0_stride_t",
+       "= 0"
+      ],
+      [
+       "aux0_stride_h",
+       "aux0_stride_h",
+       "= 0"
+      ],
+      [
+       "aux0_len",
+       "aux0_len",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.ExtendAttn.fwd_kernel (dt_qo_t := .i32) Q_Extend K_Extend V_Extend O_Extend K_Buffer V_Buffer qo_indptr kv_indptr kv_indices none none none sm_scale k_scale v_scale kv_group_num stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh stride_buf_kbs stride_buf_kh stride_buf_vbs stride_buf_vh SLIDING_WINDOW_SIZE Lq Lv BLOCK_DMODEL BLOCK_DV BLOCK_M false",
+     "ttir": {
+      "SLIDING_WINDOW_SIZE": 64,
+      "Lq": 64,
+      "Lv": 64,
+      "BLOCK_DMODEL": 64,
+      "BLOCK_DV": 64,
+      "BLOCK_M": 64
+     }
+    },
+    {
+     "def": "fwd_kernel_i64_some",
+     "params": [
+      [
+       "Q_Extend",
+       "Q_Extend",
+       "ptr bf16"
+      ],
+      [
+       "K_Extend",
+       "K_Extend",
+       "ptr bf16"
+      ],
+      [
+       "V_Extend",
+       "V_Extend",
+       "ptr bf16"
+      ],
+      [
+       "O_Extend",
+       "O_Extend",
+       "ptr bf16"
+      ],
+      [
+       "LSE_Extend",
+       "LSE_Extend",
+       "none"
+      ],
+      [
+       "K_Buffer",
+       "K_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "V_Buffer",
+       "V_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "qo_indptr",
+       "qo_indptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indices",
+       "kv_indices",
+       "ptr i64"
+      ],
+      [
+       "mask_ptr",
+       "mask_ptr",
+       "ptr i1"
+      ],
+      [
+       "mask_indptr",
+       "mask_indptr",
+       "ptr i64"
+      ],
+      [
+       "sink_ptr",
+       "sink_ptr",
+       "none"
+      ],
+      [
+       "window_kv_offset_ptr",
+       "window_kv_offset_ptr",
+       "ptr i64"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "f32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "i32"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "stride_lse_bs",
+       "stride_lse_bs",
+       "= 0"
+      ],
+      [
+       "stride_lse_h",
+       "stride_lse_h",
+       "= 0"
+      ],
+      [
+       "stride_buf_kbs",
+       "stride_buf_kbs",
+       "i32"
+      ],
+      [
+       "stride_buf_kh",
+       "stride_buf_kh",
+       "i32"
+      ],
+      [
+       "stride_buf_vbs",
+       "stride_buf_vbs",
+       "i32"
+      ],
+      [
+       "stride_buf_vh",
+       "stride_buf_vh",
+       "i32"
+      ],
+      [
+       "stride_buf_kpage",
+       "stride_buf_kpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_ktok",
+       "stride_buf_ktok",
+       "= 0"
+      ],
+      [
+       "stride_buf_vpage",
+       "stride_buf_vpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_vtok",
+       "stride_buf_vtok",
+       "= 0"
+      ],
+      [
+       "compact_batch_size",
+       "compact_batch_size",
+       "= 0"
+      ],
+      [
+       "SLIDING_WINDOW_SIZE",
+       "SLIDING_WINDOW_SIZE",
+       "nat"
+      ],
+      [
+       "logit_cap",
+       "logit_cap",
+       "= 0.0"
+      ],
+      [
+       "xai_temperature_len",
+       "xai_temperature_len",
+       "= 0"
+      ],
+      [
+       "Lq",
+       "Lq",
+       "nat"
+      ],
+      [
+       "Lv",
+       "Lv",
+       "nat"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_DPE",
+       "BLOCK_DPE",
+       "= 0"
+      ],
+      [
+       "BLOCK_DV",
+       "BLOCK_DV",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 64"
+      ],
+      [
+       "BLOCK_N_PREFIX",
+       "BLOCK_N_PREFIX",
+       "= 64"
+      ],
+      [
+       "USE_CUSTOM_MASK",
+       "USE_CUSTOM_MASK",
+       "= True"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "= True"
+      ],
+      [
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "= True"
+      ],
+      [
+       "STORE_LSE",
+       "STORE_LSE",
+       "= False"
+      ],
+      [
+       "SKIP_PREFIX",
+       "SKIP_PREFIX",
+       "= False"
+      ],
+      [
+       "SKIP_EXTEND",
+       "SKIP_EXTEND",
+       "= False"
+      ],
+      [
+       "STORE_TRANSPOSE",
+       "STORE_TRANSPOSE",
+       "= False"
+      ],
+      [
+       "HAS_SINK",
+       "HAS_SINK",
+       "= False"
+      ],
+      [
+       "USE_COMPACT_TILE_GRID",
+       "USE_COMPACT_TILE_GRID",
+       "= False"
+      ],
+      [
+       "USE_EXP2",
+       "USE_EXP2",
+       "= False"
+      ],
+      [
+       "USE_FP8_PREFIX",
+       "USE_FP8_PREFIX",
+       "= False"
+      ],
+      [
+       "USE_FP8_EXTEND",
+       "USE_FP8_EXTEND",
+       "= False"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 1.0"
+      ],
+      [
+       "IS_GFX1250",
+       "IS_GFX1250",
+       "= False"
+      ],
+      [
+       "PAGE_SIZE",
+       "PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "IDENTITY_KV_INDICES",
+       "IDENTITY_KV_INDICES",
+       "= False"
+      ],
+      [
+       "SCORE_MOD",
+       "SCORE_MOD",
+       "none"
+      ],
+      [
+       "Aux0",
+       "Aux0",
+       "none"
+      ],
+      [
+       "aux0_stride_t",
+       "aux0_stride_t",
+       "= 0"
+      ],
+      [
+       "aux0_stride_h",
+       "aux0_stride_h",
+       "= 0"
+      ],
+      [
+       "aux0_len",
+       "aux0_len",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.ExtendAttn.fwd_kernel (dt_qo_t := .i64) Q_Extend K_Extend V_Extend O_Extend K_Buffer V_Buffer qo_indptr kv_indptr kv_indices (some mask_ptr) (some mask_indptr) (some window_kv_offset_ptr) sm_scale k_scale v_scale kv_group_num stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh stride_buf_kbs stride_buf_kh stride_buf_vbs stride_buf_vh SLIDING_WINDOW_SIZE Lq Lv BLOCK_DMODEL BLOCK_DV BLOCK_M true",
+     "ttir": {
+      "SLIDING_WINDOW_SIZE": 64,
+      "Lq": 64,
+      "Lv": 64,
+      "BLOCK_DMODEL": 64,
+      "BLOCK_DV": 64,
+      "BLOCK_M": 64
+     }
+    },
+    {
+     "def": "fwd_kernel_i64_none",
+     "params": [
+      [
+       "Q_Extend",
+       "Q_Extend",
+       "ptr bf16"
+      ],
+      [
+       "K_Extend",
+       "K_Extend",
+       "ptr bf16"
+      ],
+      [
+       "V_Extend",
+       "V_Extend",
+       "ptr bf16"
+      ],
+      [
+       "O_Extend",
+       "O_Extend",
+       "ptr bf16"
+      ],
+      [
+       "LSE_Extend",
+       "LSE_Extend",
+       "none"
+      ],
+      [
+       "K_Buffer",
+       "K_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "V_Buffer",
+       "V_Buffer",
+       "ptr bf16"
+      ],
+      [
+       "qo_indptr",
+       "qo_indptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indices",
+       "kv_indices",
+       "ptr i64"
+      ],
+      [
+       "mask_ptr",
+       "mask_ptr",
+       "none"
+      ],
+      [
+       "mask_indptr",
+       "mask_indptr",
+       "none"
+      ],
+      [
+       "sink_ptr",
+       "sink_ptr",
+       "none"
+      ],
+      [
+       "window_kv_offset_ptr",
+       "window_kv_offset_ptr",
+       "none"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "f32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "i32"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "stride_lse_bs",
+       "stride_lse_bs",
+       "= 0"
+      ],
+      [
+       "stride_lse_h",
+       "stride_lse_h",
+       "= 0"
+      ],
+      [
+       "stride_buf_kbs",
+       "stride_buf_kbs",
+       "i32"
+      ],
+      [
+       "stride_buf_kh",
+       "stride_buf_kh",
+       "i32"
+      ],
+      [
+       "stride_buf_vbs",
+       "stride_buf_vbs",
+       "i32"
+      ],
+      [
+       "stride_buf_vh",
+       "stride_buf_vh",
+       "i32"
+      ],
+      [
+       "stride_buf_kpage",
+       "stride_buf_kpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_ktok",
+       "stride_buf_ktok",
+       "= 0"
+      ],
+      [
+       "stride_buf_vpage",
+       "stride_buf_vpage",
+       "= 0"
+      ],
+      [
+       "stride_buf_vtok",
+       "stride_buf_vtok",
+       "= 0"
+      ],
+      [
+       "compact_batch_size",
+       "compact_batch_size",
+       "= 0"
+      ],
+      [
+       "SLIDING_WINDOW_SIZE",
+       "SLIDING_WINDOW_SIZE",
+       "nat"
+      ],
+      [
+       "logit_cap",
+       "logit_cap",
+       "= 0.0"
+      ],
+      [
+       "xai_temperature_len",
+       "xai_temperature_len",
+       "= 0"
+      ],
+      [
+       "Lq",
+       "Lq",
+       "nat"
+      ],
+      [
+       "Lv",
+       "Lv",
+       "nat"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_DPE",
+       "BLOCK_DPE",
+       "= 0"
+      ],
+      [
+       "BLOCK_DV",
+       "BLOCK_DV",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "= 64"
+      ],
+      [
+       "BLOCK_N_PREFIX",
+       "BLOCK_N_PREFIX",
+       "= 64"
+      ],
+      [
+       "USE_CUSTOM_MASK",
+       "USE_CUSTOM_MASK",
+       "= False"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "= True"
+      ],
+      [
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "SKIP_PREFIX_CUSTOM_MASK",
+       "= True"
+      ],
+      [
+       "STORE_LSE",
+       "STORE_LSE",
+       "= False"
+      ],
+      [
+       "SKIP_PREFIX",
+       "SKIP_PREFIX",
+       "= False"
+      ],
+      [
+       "SKIP_EXTEND",
+       "SKIP_EXTEND",
+       "= False"
+      ],
+      [
+       "STORE_TRANSPOSE",
+       "STORE_TRANSPOSE",
+       "= False"
+      ],
+      [
+       "HAS_SINK",
+       "HAS_SINK",
+       "= False"
+      ],
+      [
+       "USE_COMPACT_TILE_GRID",
+       "USE_COMPACT_TILE_GRID",
+       "= False"
+      ],
+      [
+       "USE_EXP2",
+       "USE_EXP2",
+       "= False"
+      ],
+      [
+       "USE_FP8_PREFIX",
+       "USE_FP8_PREFIX",
+       "= False"
+      ],
+      [
+       "USE_FP8_EXTEND",
+       "USE_FP8_EXTEND",
+       "= False"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 1.0"
+      ],
+      [
+       "IS_GFX1250",
+       "IS_GFX1250",
+       "= False"
+      ],
+      [
+       "PAGE_SIZE",
+       "PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "IDENTITY_KV_INDICES",
+       "IDENTITY_KV_INDICES",
+       "= False"
+      ],
+      [
+       "SCORE_MOD",
+       "SCORE_MOD",
+       "none"
+      ],
+      [
+       "Aux0",
+       "Aux0",
+       "none"
+      ],
+      [
+       "aux0_stride_t",
+       "aux0_stride_t",
+       "= 0"
+      ],
+      [
+       "aux0_stride_h",
+       "aux0_stride_h",
+       "= 0"
+      ],
+      [
+       "aux0_len",
+       "aux0_len",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.ExtendAttn.fwd_kernel (dt_qo_t := .i64) Q_Extend K_Extend V_Extend O_Extend K_Buffer V_Buffer qo_indptr kv_indptr kv_indices none none none sm_scale k_scale v_scale kv_group_num stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh stride_buf_kbs stride_buf_kh stride_buf_vbs stride_buf_vh SLIDING_WINDOW_SIZE Lq Lv BLOCK_DMODEL BLOCK_DV BLOCK_M false",
+     "ttir": {
+      "SLIDING_WINDOW_SIZE": 64,
+      "Lq": 64,
+      "Lv": 64,
+      "BLOCK_DMODEL": 64,
+      "BLOCK_DV": 64,
+      "BLOCK_M": 64
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -136,42 +136,42 @@ theorem core_star {T Xp : ℝ} (hT1 : 1 ≤ T) (hT : T ≤ 4098) (hXp0 : 0 ≤ X
 (`Tp + Te ≤ 2^12 + 2`), a score bound `0 ≤ X ≤ 2^12` and `BD ≤ 256`, the accumulator's exponent
 `g2 + Tp · g1p + Te · g1e`, the ratio's error, the `float32` division (`2^-22`) is below the
 claim's `errE`. -/
-theorem coreErr_le (BD Tp Te : ℕ) (X γ : ℝ) (hBD : BD ≤ 256) (hX0 : 0 ≤ X) (hX : X ≤ 2 ^ 12)
+theorem coreErr_le (d : Inst) (Tp Te : ℕ) (X γ : ℝ) (hBD : d.BD ≤ 256) (hX0 : 0 ≤ X) (hX : X ≤ 2 ^ 12)
     (hTe : 1 ≤ Te) (hT : Tp + Te ≤ 2 ^ 12 + 2) (hγ0 : 0 ≤ γ)
     (hγle : γ ≤ g2 + Tp * g1p + Te * g1e) :
-    coreErr (dlt BD X) (X + dlt BD X) (Tp + Te) γ * (1 + 1 / 2 ^ 22) +
-        1 / 2 ^ 22 ≤ errE BD Tp Te X := by
-  have hBD' : (BD : ℝ) ≤ 256 := by exact_mod_cast hBD
-  have hd0 : 0 ≤ dlt BD X := by unfold dlt; positivity
-  have hd1 : dlt BD X ≤ 1 / 2 := by
-    unfold dlt
-    have h1 : ((BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
+    coreErr (dlt d X) (X + dlt d X) (Tp + Te) γ * (1 + 1 / 2 ^ 22) +
+        1 / 2 ^ 22 ≤ errE d Tp Te X := by
+  have hBD' : (d.BD : ℝ) ≤ 256 := by exact_mod_cast hBD
+  have hd0 : 0 ≤ dlt d X := by rw [dlt_def]; positivity
+  have hd1 : dlt d X ≤ 1 / 2 := by
+    rw [dlt_def]
+    have h1 : ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
       apply mul_le_mul (mul_le_mul_of_nonneg_right (by linarith) (by norm_num)) hX hX0 (by norm_num)
     norm_num at h1 ⊢
     linarith
   have hTr : ((Tp + Te : ℕ) : ℝ) ≤ 4098 := by exact_mod_cast (by omega : Tp + Te ≤ 4098)
   have hT1 : (1 : ℝ) ≤ ((Tp + Te : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ Tp + Te)
-  have hXp : X + dlt BD X ≤ 4097 := by norm_num at hX; linarith
-  have hstar := core_star (T := ((Tp + Te : ℕ) : ℝ)) (Xp := X + dlt BD X) hT1 hTr (by linarith) hXp
+  have hXp : X + dlt d X ≤ 4097 := by norm_num at hX; linarith
+  have hstar := core_star (T := ((Tp + Te : ℕ) : ℝ)) (Xp := X + dlt d X) hT1 hTr (by linarith) hXp
   -- the claim's constants
-  set x := 1 / 2 ^ 8 + (((Tp + Te : ℕ) : ℝ) + 8) * (1 / 2 ^ 20) + (X + dlt BD X) * (1 / 2 ^ 17) with hx
+  set x := 1 / 2 ^ 8 + (((Tp + Te : ℕ) : ℝ) + 8) * (1 / 2 ^ 20) + (X + dlt d X) * (1 / 2 ^ 17) with hx
   have hx0 : 0 ≤ x := by rw [hx]; have := hd0; positivity
   have hx1 : x ≤ 1 / 20 := by
     rw [hx]
-    have h1 : (X + dlt BD X) * (1 / 2 ^ 17) ≤ 4097 * (1 / 2 ^ 17) :=
+    have h1 : (X + dlt d X) * (1 / 2 ^ 17) ≤ 4097 * (1 / 2 ^ 17) :=
       mul_le_mul_of_nonneg_right hXp (by norm_num)
     have h2 : (((Tp + Te : ℕ) : ℝ) + 8) * (1 / 2 ^ 20) ≤ (4098 + 8) * (1 / 2 ^ 20) :=
       mul_le_mul_of_nonneg_right (by linarith) (by norm_num)
     norm_num at h1 h2 ⊢
     linarith
-  have hrho : rho BD (Tp + Te) X = Real.exp x - 1 := rfl
-  have hrho0 : 0 ≤ rho BD (Tp + Te) X := by rw [hrho]; have := Real.one_le_exp hx0; linarith
-  have hrho1 : rho BD (Tp + Te) X < 1 := by
+  have hrho : rho d (Tp + Te) X = Real.exp x - 1 := by rw [rho_def]
+  have hrho0 : 0 ≤ rho d (Tp + Te) X := by rw [hrho]; have := Real.one_le_exp hx0; linarith
+  have hrho1 : rho d (Tp + Te) X < 1 := by
     rw [hrho]
     have := exp_le_quad hx0 (by linarith)
     nlinarith
-  have hgam0 : 0 ≤ gam Tp Te := by
-    unfold gam; have := Real.one_le_exp (x := (66 + 2 * (Tp : ℝ) + 72 * (Te : ℝ)) * (1 / 2 ^ 22))
+  have hgam0 : 0 ≤ gam d Tp Te := by
+    rw [gam_def]; have := Real.one_le_exp (x := (66 + 2 * (Tp : ℝ) + 72 * (Te : ℝ)) * (1 / 2 ^ 22))
       (by positivity); linarith
   -- the accumulator's exponent
   have hγ : g2 + Tp * g1p + Te * g1e ≤ (66 + 2 * (Tp : ℝ) + 72 * (Te : ℝ)) * (1 / 2 ^ 22) := by
@@ -179,17 +179,17 @@ theorem coreErr_le (BD Tp Te : ℕ) (X γ : ℝ) (hBD : BD ≤ 256) (hX0 : 0 ≤
     have hTp : (0 : ℝ) ≤ Tp := Nat.cast_nonneg Tp
     unfold g2 g1p g1e
     nlinarith
-  have hΓ : expm1 γ ≤ gam Tp Te := expm1_mono (hγle.trans hγ)
+  have hΓ : expm1 γ ≤ gam d Tp Te := by rw [gam_def]; exact expm1_mono (hγle.trans hγ)
   have hΓ0 : 0 ≤ expm1 γ := expm1_nonneg hγ0
   -- Λ, Φ
   set T : ℝ := ((Tp + Te : ℕ) : ℝ) with hTdef
-  set φ := T * e1 + 2 * e2 * (X + dlt BD X) with hφ
+  set φ := T * e1 + 2 * e2 * (X + dlt d X) with hφ
   have hφ0 : 0 ≤ φ := by
     rw [hφ]; have := e1_pos; have := e2_pos; have := hd0; positivity
   have hφ1 : φ ≤ 1 / 200 := by
     rw [hφ]; unfold e1 e2
     have h1 : T * (257 / 2 ^ 30) ≤ 4098 * (257 / 2 ^ 30) := mul_le_mul_of_nonneg_right hTr (by norm_num)
-    have h2 : 2 * (771 / 2 ^ 32) * (X + dlt BD X) ≤ 2 * (771 / 2 ^ 32) * 4097 :=
+    have h2 : 2 * (771 / 2 ^ 32) * (X + dlt d X) ≤ 2 * (771 / 2 ^ 32) * 4097 :=
       mul_le_mul_of_nonneg_left hXp (by norm_num)
     norm_num at h1 h2 ⊢
     linarith
@@ -208,16 +208,16 @@ theorem coreErr_le (BD Tp Te : ℕ) (X γ : ℝ) (hBD : BD ≤ 256) (hX0 : 0 ≤
   have hΛ1 : expm1 (lam0 + lam1 * T) + 1 / 2 ^ 85 < 1 := by
     have := exp_le_quad hy0 (by linarith)
     unfold expm1; norm_num; nlinarith
-  have hstar' : (1 + 1 / 2 ^ 22) * ((1 + expm1 φ) / (1 - expm1 φ)) * (1 + ub) * (1 - rho BD (Tp + Te) X) ≤
+  have hstar' : (1 + 1 / 2 ^ 22) * ((1 + expm1 φ) / (1 - expm1 φ)) * (1 + ub) * (1 - rho d (Tp + Te) X) ≤
       1 - (expm1 (lam0 + lam1 * T) + 1 / 2 ^ 85) := by
-    have h12 : 1 - rho BD (Tp + Te) X = 2 - Real.exp x := by rw [hrho]; ring
+    have h12 : 1 - rho d (Tp + Te) X = 2 - Real.exp x := by rw [hrho]; ring
     rw [h12]; exact hstar
-  have := core_alg (θ := Real.exp (2 * dlt BD X)) (ψ := (1 + expm1 φ) / (1 - expm1 φ))
+  have := core_alg (θ := Real.exp (2 * dlt d X)) (ψ := (1 + expm1 φ) / (1 - expm1 φ))
     (ε := 1 / 2 ^ 22) (Λ := expm1 (lam0 + lam1 * T) + 1 / 2 ^ 85)
-    (Γ := expm1 γ) (gam := gam Tp Te) (rho := rho BD (Tp + Te) X)
+    (Γ := expm1 γ) (gam := gam d Tp Te) (rho := rho d (Tp + Te) X)
     (Real.one_le_exp (by linarith)) (by norm_num) (div_nonneg (by linarith) (by linarith)) hΛ1 hrho1
     hrho0 hΓ hΓ0 hstar'
-  unfold coreErr errE
+  unfold coreErr; rw [errE_def]
   exact this
 
 end

@@ -24,20 +24,20 @@ def offsQ (d : Inst) (s : Sc d) : Tensor [d.BM, d.BD] (QI d.cm) :=
 /-- **The pointer lane of the `q` offsets**: on an enabled lane `(r, c)` (row inside the request's
 new tokens, `c < D`) the offset `offs_q` has the natural value of the element
 `[qs + m*BM + r, h, c]` of `q_extend`, with no wrap in `qo_indptr`'s type. -/
-theorem offsQ_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) (r : Fin d.BM) (c : Fin d.BD)
-    (hr : validRow d init i r) (hc : c.val < d.D) :
+theorem offsQ_lane {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk pu i s) (r : Fin d.BM) (c : Fin d.BD)
+    (hr : validRow pu i r) (hc : c.val < d.D) :
     ((offsQ d s).get2 r c).toInt =
-      ((qIdx d (qsOf d init (bOf d i) + (mOf d i * d.BM + r)) (hOf d i) c : Nat) : Int) := by
+      ((qIdx d (pu.qs (bOf d i) + (mOf d i * d.BM + r)) (hOf d i) c : Nat) : Int) := by
   obtain ⟨hb, hh, hm⟩ := prog_range hi
   have hnb := hd.nb_lt
   have hbm := bm_le hd
   have hbd := hd.bd_le
   obtain ⟨hsqt, hsqh, -⟩ := hd.strides_lt
-  obtain ⟨hq1, -, -, -, -, -⟩ := hd.heads_i32
-  obtain ⟨hT, -, -, -⟩ := req_sizes hpre hb
+  obtain ⟨hq1, -, -, -, -, -⟩ := hd.heads_nat
+  obtain ⟨hT, -, -, -⟩ := req_sizes pu hb
   have hTle := hd.T_le
-  have hr' : mOf d i * d.BM + r < extOf d init (bOf d i) := hr
+  have hr' : mOf d i * d.BM + r < pu.ext (bOf d i) := hr
   have hTpos : 0 < d.T := by omega
   have hBM : (IntV.ofNat d.BM : I32).toInt = d.BM := IntV.I32.toInt_ofNat (by omega)
   have hmb : mOf d i * d.BM ≤ 2 ^ 16 * 128 := Nat.mul_le_mul (by omega) hbm
@@ -51,11 +51,11 @@ theorem offsQ_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : 
     IntV.I32.toInt_tl_arange (n := d.BM) (by omega) r
   have hy : ((tl.arange 0 d.BD : Tensor [d.BD] I32).get1 c).toInt = (c : Nat) :=
     IntV.I32.toInt_tl_arange (n := d.BD) (by omega) c
-  have hfit := idx_fits hd (t := qsOf d init (bOf d i) + (mOf d i * d.BM + r)) (g := hOf d i)
+  have hfit := idx_fits hd (t := pu.qs (bOf d i) + (mOf d i * d.BM + r)) (g := hOf d i)
     (e := c) (T' := d.T) (G := d.H) (s0 := d.sqt) (s1 := d.sqh) (by omega) hh hc hTle
     (by have := hd.H_lt; omega) hsqt hsqh (fun hcm => by
-      have := (hd.cm_i32 hcm hTpos).1; omega)
-  have hA : (qsOf d init (bOf d i) + mOf d i * d.BM + r) < 2 ^ (qoW d.cm - 1) :=
+      have := (hd.cm_i32_nat hcm hTpos (by omega)).1; omega)
+  have hA : (pu.qs (bOf d i) + mOf d i * d.BM + r) < 2 ^ (qoW d.cm - 1) :=
     lt_pow_qoW d.cm (by omega)
   have hpP : (castQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32))).toInt = ((mOf d i * d.BM : Nat) : Int) := by
     rw [castQ_toInt, h1]
@@ -66,8 +66,8 @@ theorem offsQ_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : 
     hs.qs hpP hx (IntV.I32.toInt_ofNat hsqt) hH hy
     hA
     (by
-      have e : (qsOf d init (bOf d i) + mOf d i * d.BM + r) * d.sqt + hOf d i * d.sqh + c =
-          (qsOf d init (bOf d i) + (mOf d i * d.BM + r)) * d.sqt + hOf d i * d.sqh + c := by ring
+      have e : (pu.qs (bOf d i) + mOf d i * d.BM + r) * d.sqt + hOf d i * d.sqh + c =
+          (pu.qs (bOf d i) + (mOf d i * d.BM + r)) * d.sqt + hOf d i * d.sqh + c := by ring
       rw [e]; exact hfit)
   have e : (offsQ d s).get2 r c =
       (s.cur_seq_extend_start_idx + (toQv d.cm (Tensor.scalar (s.cur_block_m * (IntV.ofNat d.BM : I32)))).item +

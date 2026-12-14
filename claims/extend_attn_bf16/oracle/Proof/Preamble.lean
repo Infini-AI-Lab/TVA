@@ -31,42 +31,22 @@ theorem pre_ptr2 (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} (h
   rw [hy, Buf.ptr_offset]; push_cast; rfl
 
 /-- A one-element load at an in-bounds index of a valid readable buffer is safe if the continuation is safe for the value read. -/
-theorem pre_load1 (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} (hx : x.toInt = n)
-    (hn : n < b.len) (hv : b.Valid m) (hR : b.bytes ⊆ R) {k : dt.Val → Prog α}
+theorem pre_load1 (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} {V : Set Nat} (hx : x.toInt = n)
+    (hn : n < b.len) (hV : n ∈ V) (hv : b.Valid m) (hR : b.elems V ⊆ R) {k : dt.Val → Prog α}
     (hk : ∀ v, m.read dt (b.ptr (n : Int)).addr = some v → Safe E R W Q m (k v)) :
     Safe E R W Q m (tl.load1 (b.ptr 0 + x) >>= k) := by
   rw [pre_ptr1 b hx]
-  exact safe_load1_buf b hn hv ((b.span_sub hn).trans hR) hk
+  exact safe_load1_buf b hn hv ((b.span_sub_elems hV).trans hR) hk
 
 /-- A one-element load at the sum of two in-bounds indices of a valid readable buffer is safe if the continuation is safe for the value read. -/
-theorem pre_load1' (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} (hx : x.toInt = n)
+theorem pre_load1' (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} {V : Set Nat} (hx : x.toInt = n)
     {sg' : Bool} {w' : Nat} {y : IntV sg' w'} {n' : Nat} (hy : y.toInt = n')
-    (hn : n + n' < b.len) (hv : b.Valid m) (hR : b.bytes ⊆ R) {k : dt.Val → Prog α}
+    (hn : n + n' < b.len) (hV : n + n' ∈ V) (hv : b.Valid m) (hR : b.elems V ⊆ R) {k : dt.Val → Prog α}
     (hk : ∀ v, m.read dt (b.ptr ((n + n' : Nat) : Int)).addr = some v → Safe E R W Q m (k v)) :
     Safe E R W Q m (tl.load1 (b.ptr 0 + x + y) >>= k) := by
   rw [pre_ptr2 b hx hy]
-  exact safe_load1_buf b hn hv ((b.span_sub hn).trans hR) hk
+  exact safe_load1_buf b hn hv ((b.span_sub_elems hV).trans hR) hk
 end
-
-/-- The query/output buffer lies in the readable region. -/
-theorem rf_qo (d : Inst) : d.qo.bytes ⊆ Rf d := by
-  intro x hx; simp only [Rf]; simp [hx]
-/-- The key/value pointer buffer lies in the readable region. -/
-theorem rf_kvp (d : Inst) : d.kvp.bytes ⊆ Rf d := by
-  intro x hx; simp only [Rf]; simp [hx]
-
-/-- A scalar load of `qo_indptr` at pointer `p = b.ptr n`: the rest runs with the loaded value. Generic in
-`qo32` (case split inside); instantiate at `d.cm`. -/
-theorem pre_safe_loadQo {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
-    (qo32 : Bool) {b : Buf (qoD qo32)} {p : Ptr (qoD qo32)} {n : Nat} (hp : p = b.ptr (n : Int))
-    (hn : n < b.len) (hv : b.Valid m) (hR : b.bytes ⊆ R) {k : QI qo32 → Prog α}
-    (hk : ∀ v : QI qo32,
-      (m.read (qoD qo32) (b.ptr (n : Int)).addr).map (qoInt qo32) = some v.toInt →
-      Safe E R W Q m (k v)) :
-    Safe E R W Q m (loadQo qo32 p >>= k) := by
-  subst hp
-  cases qo32 <;> simp only [loadQo] <;>
-    exact safe_load1_buf b hn hv ((b.span_sub hn).trans hR) (fun v hv' => hk v (by rw [hv']; rfl))
 
 /-- Signed subtraction of `b` with `0 <= b <= a` does not wrap: its integer value is the difference. -/
 theorem pre_sub {w : Nat} {a b : IntV true w} (h0 : 0 ≤ b.toInt) (h : b.toInt ≤ a.toInt) :

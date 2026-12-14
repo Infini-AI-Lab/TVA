@@ -180,18 +180,18 @@ theorem scale_ext {sm : F64} (hsm : sm.isFinite = true)
   linarith
 
 /-- **The score of a lane**: `qk1 = fl (D · ss)`, `D` the dot and `ss` the scale. -/
-theorem score_lane {BD : ℕ} {sig L S X : ℝ} {D ss qk1 : F32} (hBD : BD ≤ 256)
+theorem score_lane (d : Inst) {sig L S X : ℝ} {D ss qk1 : F32} (hBD : d.BD ≤ 256)
     (hsig1 : 1 / 2 ^ 64 ≤ sig) (hsig2 : sig ≤ 2 ^ 64) (hL0 : 0 ≤ L) (hLX : sig * L ≤ X)
     (hX : X ≤ 2 ^ 12) (hS : |S| ≤ L) (hDf : D.isFinite = true)
-    (hD : |D.toReal - S| ≤ ((BD : ℝ) + 2) / 2 ^ 22 * L + ((BD : ℝ) + 2) / 2 ^ 126)
+    (hD : |D.toReal - S| ≤ ((d.BD : ℝ) + 2) / 2 ^ 22 * L + ((d.BD : ℝ) + 2) / 2 ^ 126)
     (hssf : ss.isFinite = true) (hss : |ss.toReal - sig| ≤ sig / 2 ^ 20)
     (hmul : FloatV.NaNEq (FloatV.mul D ss) qk1) :
-    qk1.isFinite = true ∧ |qk1.toReal - sig * S| ≤ dlt BD X ∧ |qk1.toReal| ≤ X + dlt BD X := by
+    qk1.isFinite = true ∧ |qk1.toReal - sig * S| ≤ dlt d X ∧ |qk1.toReal| ≤ X + dlt d X := by
   have hsig0 : 0 < sig := lt_of_lt_of_le (by positivity) hsig1
-  have hBD' : (BD : ℝ) ≤ 256 := by exact_mod_cast hBD
-  have hrD1 : ((BD : ℝ) + 2) / 2 ^ 22 ≤ 1 / 2 ^ 13 := by
+  have hBD' : (d.BD : ℝ) ≤ 256 := by exact_mod_cast hBD
+  have hrD1 : ((d.BD : ℝ) + 2) / 2 ^ 22 ≤ 1 / 2 ^ 13 := by
     rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith
-  have haD : ((BD : ℝ) + 2) / 2 ^ 126 ≤ 1 := by
+  have haD : ((d.BD : ℝ) + 2) / 2 ^ 126 ≤ 1 := by
     rw [div_le_one (by positivity)]; nlinarith
   have hDb : |D.toReal| ≤ L * (1 + 1 / 2 ^ 13) + 1 := by
     have h0 := abs_sub_abs_le_abs_sub D.toReal S
@@ -229,11 +229,11 @@ theorem score_lane {BD : ℕ} {sig L S X : ℝ} {D ss qk1 : F32} (hBD : BD ≤ 2
     have := mul_comm (|D.toReal * ss.toReal|) (1 / 2 ^ 24 : ℝ)
     linarith
   have hmain := score_real hBD hsig1 hsig2 hL0 hLX hX hS hD hss hq'
-  refine ⟨by unfold dlt; exact hmain, ?_⟩
+  refine ⟨by rw [dlt_def]; exact hmain, ?_⟩
   have h0 := abs_sub_abs_le_abs_sub (FloatV.mul D ss).toReal (sig * S)
   have h1 : |sig * S| ≤ sig * L := by
     rw [abs_mul, abs_of_pos hsig0]; exact mul_le_mul_of_nonneg_left hS hsig0.le
-  unfold dlt
+  rw [dlt_def]
   linarith [abs_nonneg (sig * S)]
 
 end

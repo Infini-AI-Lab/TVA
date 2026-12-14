@@ -18,24 +18,24 @@ set_option maxHeartbeats 1600000 in
 /-- **One output element.** After all trips (`Tp + Te` of them, `Te ≥ 1`) the state of a row that
 has seen exactly its attended positions `K` gives, for component `e < D`, a stored value within
 the claim's tolerance of the exact attention. -/
-theorem row_output {P : Platform} (hP : Device P) {BD Tp Te D : ℕ} {X γ : ℝ} {K : Finset ℕ}
-    {sc : ℕ → ℝ} {vcol : ℕ → ℕ → ℝ} {emax deno : F32} {acc : Fin BD → F32} {e : Fin BD}
-    {o : F32} {c : BF16} (hBD : BD ≤ 256) (hX0 : 0 ≤ X) (hX : X ≤ 2 ^ 12) (hTe : 1 ≤ Te)
+theorem row_output {P : Platform} (hP : Device P) (d : Inst) {Tp Te D : ℕ} {X γ : ℝ} {K : Finset ℕ}
+    {sc : ℕ → ℝ} {vcol : ℕ → ℕ → ℝ} {emax deno : F32} {acc : Fin d.BD → F32} {e : Fin d.BD}
+    {o : F32} {c : BF16} (hBD : d.BD ≤ 256) (hX0 : 0 ≤ X) (hX : X ≤ 2 ^ 12) (hTe : 1 ≤ Te)
     (hT : Tp + Te ≤ 2 ^ 12 + 2) (hK : K.Nonempty) (hcard : K.card ≤ nmax) (hγ0 : 0 ≤ γ)
     (hγ : γ ≤ g2 + Tp * g1p + Te * g1e)
-    (hrow : RowFl sc vcol D BD (dlt BD X) (X + dlt BD X) (Tp + Te) γ K emax deno acc)
+    (hrow : RowFl sc vcol D d.BD (dlt d X) (X + dlt d X) (Tp + Te) γ K emax deno acc)
     (he : (e : ℕ) < D)
     (hdiv : P.div .binary32 (acc e) (if FloatV.eq deno zf32 = true then one32 else deno) o)
     (hcvt : FloatV.NaNEq (FloatV.cvtWith .rn o) c) :
     c.isFinite = true ∧ |c.toReal - wref K sc (vcol e)| ≤
-      tolRel BD Tp Te X * wabs K sc (vcol e) + tolAbs (∑ j ∈ K, |vcol e j|) := by
+      tolrel d Tp Te X * wabs K sc (vcol e) + tolabs d (∑ j ∈ K, |vcol e j|) := by
   obtain ⟨m, l, G, hinv, hdF, hdV, -, -, hcols⟩ := hrow
   obtain ⟨haF, hab, hcol⟩ := hcols e he
-  have hBD' : (BD : ℝ) ≤ 256 := by exact_mod_cast hBD
-  have hd0 : 0 ≤ dlt BD X := by unfold dlt; positivity
-  have hd1 : dlt BD X ≤ 1 / 2 := by
-    unfold dlt
-    have h1 : ((BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
+  have hBD' : (d.BD : ℝ) ≤ 256 := by exact_mod_cast hBD
+  have hd0 : 0 ≤ dlt d X := by rw [dlt_def]; positivity
+  have hd1 : dlt d X ≤ 1 / 2 := by
+    rw [dlt_def]
+    have h1 : ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * X ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
       apply mul_le_mul (mul_le_mul_of_nonneg_right (by linarith) (by norm_num)) hX hX0 (by norm_num)
     norm_num at h1 ⊢
     linarith
@@ -45,7 +45,7 @@ theorem row_output {P : Platform} (hP : Device P) {BD Tp Te D : ℕ} {X γ : ℝ
     refine hγ.trans ?_
     unfold g2 g1p g1e
     nlinarith [Nat.cast_nonneg (α := ℝ) Tp, Nat.cast_nonneg (α := ℝ) Te]
-  obtain ⟨hl14, hrat⟩ := ratio_bound (dl := dlt BD X) (Xp := X + dlt BD X) hd0 hd1
+  obtain ⟨hl14, hrat⟩ := ratio_bound (dl := dlt d X) (Xp := X + dlt d X) hd0 hd1
     (by norm_num at hX ⊢; linarith [hd0]) (by norm_num at hX ⊢; linarith) hγ0 hγ1 hTp hK hcard hinv hcol
   have hl : (1 : ℝ) / 4 ≤ l := hl14
   -- `deno_safe = deno`
@@ -115,7 +115,7 @@ theorem row_output {P : Platform} (hP : Device P) {BD Tp Te D : ℕ} {X γ : ℝ
     norm_num at hce ⊢
     linarith
   have hq : |o.toReal - (acc e).toReal / l| ≤ 1 / 2 ^ 22 * |(acc e).toReal / l| + 1 / 2 ^ 148 := hoe'
-  have := final_bound (q := o.toReal) (c := c.toReal) (a := (acc e).toReal) (l := l) hBD hX0 hX hTe hT hK hcard hinv hcol hγ0 hγ hq hc'
+  have := final_bound d (q := o.toReal) (c := c.toReal) (a := (acc e).toReal) (l := l) hBD hX0 hX hTe hT hK hcard hinv hcol hγ0 hγ hq hc'
   exact ⟨hcf, this.2⟩
 
 end

@@ -1,0 +1,66 @@
+{
+ "claim": "extend_attn_bf16",
+ "differences": [
+  {
+   "what": "qo_indptr's dtype is the dtype param `qo_t` (i32, i64) next to the bool `cm` (USE_CUSTOM_MASK); `require qo_cm` ties them as before (`qoD cm`: int32 exactly with the custom mask). The translator now makes 4 signatures (cm x qo_t), two of them (cm with i64, no cm with i32) excluded by qo_cm",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "BLOCK_N = BLOCK_N_PREFIX = 64 are launch literals (the old claim passed the def `BN = 64` as a symbolic constexpr); trips_pre/trips_ext/blocks use the literal 64",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "k_scale = v_scale = 1.0 are float literal launch arguments (hostF32 of the double 1.0), as before (`one64`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the window is `sw : const` (0 = the host's -1, no window), as before: the kernel only tests SLIDING_WINDOW_SIZE > 0, so the test passes 0 and the model has the symbolic constexpr; a `bool` window flag selecting SLIDING_WINDOW_SIZE = W or -1 needs a symbolic branch value the language does not take (see gaps)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "xai_temperature_len is the literal 0 in the model (the host passes -1; the kernel only tests `> 0`); the GPU test passes -1 through `python (...)`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the optional pointers custom_mask, mask_indptr, window_kv_offsets are `when cm` tensors passed `if cm then some(t) else none`. With the custom mask: cmask holds NM, mip batch+1 elements; wko is always passed but has `NW * min(sw, 1)` elements (none without a window), so with a window it holds NW >= batch elements and without one no element is constrained (as before; only its storage must satisfy Valid, which an empty view makes vacuous apart from alignment/range). Without the custom mask the host passes None (SETUP.md: custom_mask = None for an extend batch; `USE_CUSTOM_MASK = custom_mask is not None` in the host), the model takes `none`. The old claim also covered unused NON-null buffers there: launches the host never makes, not modelled as tensors with an empty shape because the translator signature for cm = False takes None, not a pointer, once the pointer's presence is the selector (a pointer there would be a different signature than the host's)",
+   "effect": "covers fewer launches"
+  },
+  {
+   "what": "o_extend: the old `o_layout` (row-major in one of two orders) is replaced by the generated `o_inj` (distinct elements are distinct storage elements)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "disjointness of o_extend from each input: whole-buffer byte ranges (old) vs the elements of the two views (generated `o_<t>_disj`)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "storage: the old `*_len` bounds on the last element (`0 < T -> (T-1)*s0 + (H-1)*s1 + D <= len`, also when H = 0 by Nat truncation) are the per-element `*_fits` (no requirement for an empty view)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "the twelve strides, kv_group_num and the grid are `_int32`/grid_x/grid_y/grid_z/grid_size generated conditions (same bounds as strides_lt, H_lt, nb_lt, batch_lt, grid_lt); `kv_group_num` is a param tied by `kv_group` to H // HKV (old: computed); the generated `translated` condition (range assumptions of the translation) is added; heads_i32/cm_i32 are kept as requires",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the values are the generated value functions `qo, kvp, kvi, mip, wko, cmask, q, k, v, kb, vb` pinned by reads and satisfying `Assumes` (reqs, masks, vals_q, vals_k, vals_kb, vals_score); the old Pre read the same facts from the memory (ReqOk, MaskOk, ValsOk). The finiteness guards are explicit: `vals_score` also needs the elements of an attended pair finite, which `vals_q/vals_k/vals_kb` give",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Xrow: the old sup' over {own position} ∪ keys is the generated max over the attended positions (`max(j < pre + ext where attends: scoremag)`, a real iSup, 0 for none); the row's own position is always attended on covered inputs (masks: the diagonal; causal; the window), so the value is the same",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post also states the value functions of all tensors (pinned by reads: inputs from the initial memory, o from the final) and the finiteness conditions attnref_ok, xrow_ok, attnabs_ok, vsum_ok that the generated defs carry (they follow from vals_q/vals_k/vals_kb); every element of o_extend's view reads as a bfloat16 in the final memory",
+   "effect": "says more"
+  },
+  {
+   "what": "tolerances: tolrel/tolabs/dlt/rho/gam/errE are the same expressions over ℝ with `(2^n : ℕ)` casts instead of real powers (equal numbers); BD is read from the instance",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the named setups are `instance`s (test256/128/96/80/13, llama, qwen, h64, gemma, mqa, long, long256, test_swa, gemma_local, verify, verify_chain, verify_swa) with the old canon sizes (qo_t i64 without the mask, i32 with it); the general theorem `canon_ok` (every canonical launch up to 8192 requests, T <= 2^20, ... is covered) and `claim_satisfiable` (Pre holds for some memory) are not generated, and five small instances (small_*) are added for the GPU test",
+   "effect": "says less"
+  }
+ ],
+ "notes": "GPU test (tva-spec test, GPU 1): the five small_* instances pass (extend, window 9, head dim 13 with two blocks per request, target verification, verification with a window), 3 trials each, tightest bound 0.56 of its tolerance. The 16 named setups are proved covered in Lean (inst_<name>_ok) but not run: the evaluator cannot compute attnref at those sizes. ttir_check: the spec has `translate ttir SLIDING_WINDOW_SIZE = 64, Lq = 64, Lv = 64, BLOCK_DMODEL = 64, BLOCK_DV = 64, BLOCK_M = 64` (the old corpus's map); all four signatures are `reordered`. The wko shape is written `NW * min(sw, 1)` because the instance proofs' simp set does not decide `if sw > 0 ...` / `if sw == 0 ...` for literal sw (omega does `min` of literals). Language gaps: (1) instance proofs for shapes with an `if` on a param; (2) negative literals as launch arguments (xai_temperature_len = -1); (3) a branch value that is a param (`SLIDING_WINDOW_SIZE = if win then W else -1`) for a window flag that selects signatures."
+}

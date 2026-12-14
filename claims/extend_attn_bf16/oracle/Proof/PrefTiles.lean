@@ -21,21 +21,21 @@ def PrefSkip (d : Inst) (s : Sc d) (sn : I32) : Prop :=
     (Tensor.map b2i (finalMaskP d s (maskM d s) sn)))).eq (IntV.ofInt 0) = true
 
 /-- The cached-part trip `n` is inside the cached-part. -/
-theorem pref_trip_lt {d : Inst} {init : Mem} {b n : Nat} (hn : n < tripsPre d init b) :
-    BN * n < preOf d init b := by
-  unfold tripsPre BN at hn
+theorem pref_trip_lt {d : Inst} {init : Mem} (pu : PreU d init) {b n : Nat} (hn : n < pu.tpre b) :
+    BN * n < pu.pre b := by
+  rw [PreU.tpre_eq] at hn
   unfold BN
   omega
 
 /-- `mask_n`'s lanes: key `64 n + c` is inside the cached-part. -/
-theorem maskNP_lane {d : Inst} (_hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {n : Nat}
-    (hn : n < tripsPre d init (bOf d i)) {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int))
+theorem maskNP_lane {d : Inst} (_hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk pu i s) {n : Nat}
+    (hn : n < pu.tpre (bOf d i)) {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int))
     (c : Fin BN) :
-    (maskNP d s sn).get1 c = decide (BN * n + c < preOf d init (bOf d i)) := by
+    (maskNP d s sn).get1 c = decide (BN * n + c < pu.pre (bOf d i)) := by
   obtain ⟨hb, -, -⟩ := prog_range hi
-  have hrs := req_sizes hpre hb
-  have h1 := pref_trip_lt hn
+  have hrs := req_sizes pu hb
+  have h1 := pref_trip_lt pu hn
   have h2 := IntV.I32.toInt_sadd_arange (n := BN) hsn (by have := c.isLt; unfold BN at *; omega) c
   show IntV.lt ((sn + tl.arange 0 BN).get1 c) s.cur_seq_len_prefix = _
   rw [IntV.lt_eq]
@@ -44,35 +44,34 @@ theorem maskNP_lane {d : Inst} (_hd : d.ok) {init : Mem} (hpre : Pre d init) {i 
   simp only [Nat.cast_lt]
 
 /-- Whether lane `c` of the cached-part trip `n` is a key row `i'` attends, as a comparison. -/
-theorem vP_iff {d : Inst} {init : Mem} {i r n c : Nat} :
-    vP d init i r n c = true ↔ BN * n + c < preOf d init (bOf d i) ∧
-      (d.sw = 0 ∨ preOf d init (bOf d i) + (mOf d i * d.BM + r) ≤ BN * n + c + d.sw) := by
-  unfold vP keys attends
-  simp only [decide_eq_true_eq, Finset.mem_filter, Finset.mem_range, Bool.and_eq_true,
-    Bool.or_eq_true]
+theorem vP_iff {d : Inst} {init : Mem} (pu : PreU d init) {i r n c : Nat} :
+    vP pu i r n c = true ↔ BN * n + c < pu.pre (bOf d i) ∧
+      (d.sw = 0 ∨ pu.pre (bOf d i) + (mOf d i * d.BM + r) ≤ BN * n + c + d.sw) := by
+  unfold vP
+  rw [decide_eq_true_iff, PreU.mem_keys, PreU.att_iff]
   constructor
   · rintro ⟨⟨-, -, h2⟩, h3⟩
-    exact ⟨h3, by rcases h2 with h | h <;> simp_all⟩
+    exact ⟨h3, h2⟩
   · rintro ⟨h3, h2⟩
-    exact ⟨⟨by omega, Or.inl h3, by rcases h2 with h | h <;> simp_all⟩, h3⟩
+    exact ⟨⟨by omega, Or.inl h3, h2⟩, h3⟩
 
 /-- `final_mask`'s lanes: row `r` is inside the request and key `64 n + c` is one it attends. -/
-theorem finalMaskP_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {n : Nat}
-    (hn : n < tripsPre d init (bOf d i)) {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int))
+theorem finalMaskP_lane {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk pu i s) {n : Nat}
+    (hn : n < pu.tpre (bOf d i)) {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int))
     (r : Fin d.BM) (c : Fin BN) :
-    (finalMaskP d s (maskM d s) sn).get2 r c = (decide (validRow d init i r) && vP d init i r n c) := by
+    (finalMaskP d s (maskM d s) sn).get2 r c = (decide (validRow pu i r) && vP pu i r n c) := by
   obtain ⟨hb, -, hm⟩ := prog_range hi
-  have hrs := req_sizes hpre hb
-  have h1 := pref_trip_lt hn
+  have hrs := req_sizes pu hb
+  have h1 := pref_trip_lt pu hn
   have hbm := bm_le hd
   have hsw := hd.sw_le
   have hnb := hd.nb_lt
   have hmb : mOf d i * d.BM ≤ 2 ^ 16 * 128 := Nat.mul_le_mul (by omega) hbm
-  have e1 : ((maskM d s).col BN).get2 r c = decide (validRow d init i r) := by
-    rw [Tensor.get2_col]; exact maskM_lane hd hi hs r
-  have e2 : (((maskNP d s sn).row d.BM)).get2 r c = decide (BN * n + c < preOf d init (bOf d i)) := by
-    rw [Tensor.get2_row]; exact maskNP_lane hd hpre hi hs hn hsn c
+  have e1 : ((maskM d s).col BN).get2 r c = decide (validRow pu i r) := by
+    rw [Tensor.get2_col]; exact maskM_lane hd pu hi hs r
+  have e2 : (((maskNP d s sn).row d.BM)).get2 r c = decide (BN * n + c < pu.pre (bOf d i)) := by
+    rw [Tensor.get2_row]; exact maskNP_lane hd pu hi hs hn hsn c
   unfold finalMaskP
   by_cases hsw0 : 0 < d.sw
   · simp only [hsw0, ite_true]
@@ -88,7 +87,7 @@ theorem finalMaskP_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
     have e3 : (Tensor.le (s.cur_seq_len_prefix + s.cur_block_m * (IntV.ofNat d.BM : I32) +
         (tl.arange 0 d.BM : Tensor [d.BM] I32).col BN)
         (sn + (tl.arange 0 BN : Tensor [BN] I32).row d.BM + (IntV.ofNat d.sw : I32))).get2 r c =
-        decide (preOf d init (bOf d i) + (mOf d i * d.BM + r) ≤ BN * n + c + d.sw) := by
+        decide (pu.pre (bOf d i) + (mOf d i * d.BM + r) ≤ BN * n + c + d.sw) := by
       show IntV.le (s.cur_seq_len_prefix + s.cur_block_m * (IntV.ofNat d.BM : I32) +
         (tl.arange 0 d.BM : Tensor [d.BM] I32).get1 r)
         (sn + (tl.arange 0 BN : Tensor [BN] I32).get1 c + (IntV.ofNat d.sw : I32)) = _
@@ -102,7 +101,7 @@ theorem finalMaskP_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
     rw [Bool.and_assoc]
     congr 1
     refine Bool.eq_iff_iff.mpr ?_
-    simp only [Bool.and_eq_true, decide_eq_true_eq, vP_iff]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, vP_iff pu]
     omega
   · simp only [hsw0, ite_false]
     show (((maskM d s).col BN).get2 r c && ((maskNP d s sn).row d.BM).get2 r c) = _
@@ -110,7 +109,7 @@ theorem finalMaskP_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
     have : d.sw = 0 := by omega
     congr 1
     refine Bool.eq_iff_iff.mpr ?_
-    simp only [decide_eq_true_eq, vP_iff]
+    simp only [decide_eq_true_eq, vP_iff pu]
     omega
 
 /-- A fold of `max` is at least its start and each element. -/
@@ -159,24 +158,24 @@ theorem pref_skip_lanes {d : Inst} {s : Sc d} {sn : I32} (hsk : PrefSkip d s sn)
 
 /-- **A skipped tile keeps the invariant**: no valid row sees a new key, so each row's state is
 the same `RowFl` of the same keys, with more trips. -/
-theorem pref_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
-    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s) {n : Nat}
-    (hn : n < tripsPre d init (bOf d i)) {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int))
+theorem pref_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
+    (hi : i < (launch d).size) {s : Sc d} (hs : ScOk pu i s) {n : Nat}
+    (hn : n < pu.tpre (bOf d i)) {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int))
     (hsk : PrefSkip d s sn) {st : LoopSt d}
-    (hI : LoopInvP d init i n st init) : LoopInvP d init i (n + 1) st init := by
+    (hI : LoopInvP pu i n st init) : LoopInvP pu i (n + 1) st init := by
   refine ⟨hI.1, fun r hr => ?_⟩
   have hold := hI.2 r hr
-  obtain ⟨hX0, hX, -, hcard, -, -, hT, -⟩ := row_facts hd hpre hi hr
+  obtain ⟨hX0, hX, -, hcard, -, -, hT, -⟩ := row_facts hd pu hi hr
   have hbd := hd.bd_le
   have hBD' : (d.BD : ℝ) ≤ 256 := by exact_mod_cast hbd
-  have hd1 : dlt d.BD (rowX d init i r) ≤ 1 / 2 := by
-    unfold dlt
-    have h1 : ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * rowX d init i r ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
+  have hd1 : dlt d (rowX pu i r) ≤ 1 / 2 := by
+    rw [dlt_def]
+    have h1 : ((d.BD : ℝ) + 8) * (1 / 2 ^ 22) * rowX pu i r ≤ (256 + 8) * (1 / 2 ^ 22) * 2 ^ 12 := by
       apply mul_le_mul (mul_le_mul_of_nonneg_right (by linarith) (by norm_num)) hX hX0 (by norm_num)
     norm_num at h1 ⊢
     linarith
-  have hseen : seenP d init (bOf d i) (mOf d i * d.BM + r) (n + 1) =
-      seenP d init (bOf d i) (mOf d i * d.BM + r) n := by
+  have hseen : seenP pu (bOf d i) (mOf d i * d.BM + r) (n + 1) =
+      seenP pu (bOf d i) (mOf d i * d.BM + r) n := by
     ext j
     simp only [seenP, Finset.mem_filter]
     constructor
@@ -184,9 +183,9 @@ theorem pref_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i
       refine ⟨hj, ?_⟩
       by_contra hnot
       have hc : j - BN * n < BN := by unfold BN at *; omega
-      have hl := finalMaskP_lane hd hpre hi hs hn hsn r ⟨j - BN * n, hc⟩
+      have hl := finalMaskP_lane hd pu hi hs hn hsn r ⟨j - BN * n, hc⟩
       rw [pref_skip_lanes hsk r ⟨j - BN * n, hc⟩] at hl
-      have hv : vP d init i r n (j - BN * n) = true := by
+      have hv : vP pu i r n (j - BN * n) = true := by
         unfold vP
         have : BN * n + (j - BN * n) = j := by omega
         simp only [this, decide_eq_true_eq]
@@ -200,16 +199,16 @@ theorem pref_skip_inv {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i
     have : (0 : ℝ) ≤ g1p := by unfold g1p; norm_num
     push_cast
     nlinarith
-  have hcard' : (seenP d init (bOf d i) (mOf d i * d.BM + r) n).card ≤ nmax :=
+  have hcard' : (seenP pu (bOf d i) (mOf d i * d.BM + r) n).card ≤ nmax :=
     le_trans (Finset.card_le_card (Finset.filter_subset _ _)) hcard
   exact RowFl.mono (by norm_num at hX ⊢; linarith) hcard' (Nat.le_succ n)
     (by unfold tmax; omega) hγ hold
 
 /-- Lane `c` of the pointers of the `kv_indices` load. -/
-theorem kvi_ptr_lane {d : Inst} {init : Mem} {i : Nat} {s : Sc d} (hs : ScOk d init i s) {n : Nat}
+theorem kvi_ptr_lane {d : Inst} {init : Mem} (pu : PreU d init) {i : Nat} {s : Sc d} (hs : ScOk pu i s) {n : Nat}
     {sn : I32} (hsn : sn.toInt = ((BN * n : Nat) : Int)) (c : Fin BN) :
     (d.kvi.ptr 0 + s.cur_seq_kv_start_idx + sn + tl.arange 0 BN).get1 c =
-      d.kvi.ptr ((ksOf d init (bOf d i) + (BN * n + c) : Nat) : Int) := by
+      d.kvi.ptr ((pu.ks (bOf d i) + (BN * n + c) : Nat) : Int) := by
   have hc : ((tl.arange 0 BN : Tensor [BN] I32).get1 c).toInt = c := 
     IntV.I32.toInt_tl_arange (by decide) c
   show (d.kvi.ptr 0 + s.cur_seq_kv_start_idx + sn).offset ((tl.arange 0 BN : Tensor [BN] I32).get1 c).toInt = _
@@ -217,39 +216,42 @@ theorem kvi_ptr_lane {d : Inst} {init : Mem} {i : Nat} {s : Sc d} (hs : ScOk d i
   simp only [Buf.ptr_offset]
   congr 1; push_cast; ring
 
-/-- The key/value index buffer lies in the readable region. -/
-theorem rf_kvi {d : Inst} : d.kvi.bytes ⊆ Rf d := by intro x hx; simp [Rf, hx]
-/-- The key block-table buffer lies in the readable region. -/
-theorem rf_kb {d : Inst} : d.kb.bytes ⊆ Rf d := by intro x hx; simp [Rf, hx]
-/-- The value block-table buffer lies in the readable region. -/
-theorem rf_vb {d : Inst} : d.vb.bytes ⊆ Rf d := by intro x hx; simp [Rf, hx]
+theorem slot_read_aux {d : Inst} {init : Mem} (pu : PreU d init) {b : Nat} (hb : b < d.batch)
+    {j : Nat} (hj : j < pu.pre b) :
+    0 ≤ pu.val64 (pu.ks b + j) ∧ pu.val64 (pu.ks b + j) < d.S ∧ (pu.slot b j : Int) = pu.val64 (pu.ks b + j) := by
+  obtain ⟨h0, h1⟩ := (req_facts pu hb).2 j hj
+  exact ⟨h0, h1, pu.slot_cast h0⟩
 
 /-- The slot of a cached-part token: `kv_indices` holds it, a slot of the cache. -/
-theorem slot_read {d : Inst} {init : Mem} (hpre : Pre d init) {b : Nat} (hb : b < d.batch)
-    {j : Nat} (hj : j < preOf d init b) :
-    ∃ sl : I64, init.read .i64 (d.kvi.ptr ((ksOf d init b + j : Nat) : Int)).addr = some sl ∧
-      0 ≤ sl.toInt ∧ sl.toInt < d.S ∧ (slotOf d init b j : Int) = sl.toInt := by
-  obtain ⟨q0, q1, k0, k1, -, -, -, -, -, -, -, -, -, -, -, -, hs⟩ :=
-    hpre.2.2.2.2.2.2.2.2.2.2.1 b hb
-  obtain ⟨sl, hr, h0, h1⟩ := hs j hj
-  refine ⟨sl, hr, h0, h1, ?_⟩
-  unfold slotOf val64
-  rw [hr]
-  exact Int.toNat_of_nonneg h0
+theorem slot_read {d : Inst} {init : Mem} (pu : PreU d init) {b : Nat} (hb : b < d.batch)
+    {j : Nat} (hj : j < pu.pre b) :
+    ∃ sl : I64, init.read .i64 (d.kvi.ptr ((pu.ks b + j : Nat) : Int)).addr = some sl ∧
+      0 ≤ sl.toInt ∧ sl.toInt < d.S ∧ (pu.slot b j : Int) = sl.toInt := by
+  obtain ⟨h0, h1⟩ := (req_facts pu hb).2 j hj
+  have hsz := (req_sizes pu hb).2.2.1
+  have hr := pu.rkvi (pu.ks b + j) (by omega)
+  refine ⟨pu.kvi (pu.ks b + j), hr, h0, h1, ?_⟩
+  exact pu.slot_cast h0
+
+/-- The slot of a cached-part token is a slot of the cache. -/
+theorem slot_lt {d : Inst} {init : Mem} (pu : PreU d init) {b : Nat} (hb : b < d.batch) {j : Nat}
+    (hj : j < pu.pre b) : pu.slot b j < d.S := by
+  obtain ⟨h0, h1, he⟩ := slot_read_aux pu hb hj
+  omega
 
 /-- The loaded `kv_indices` tile has the claim's slots. -/
-theorem kvloc_facts {d : Inst} {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem kvloc_facts {d : Inst} {init : Mem} (pu : PreU d init) {i : Nat}
     (hi : i < (launch d).size) {n : Nat} {kv : Tensor [BN] I64}
-    (h1 : ∀ c : Idx [BN], decide (BN * n + c.1.val < preOf d init (bOf d i)) = true →
-      init.read .i64 (d.kvi.ptr ((ksOf d init (bOf d i) + (BN * n + c.1.val) : Nat) : Int)).addr =
+    (h1 : ∀ c : Idx [BN], decide (BN * n + c.1.val < pu.pre (bOf d i)) = true →
+      init.read .i64 (d.kvi.ptr ((pu.ks (bOf d i) + (BN * n + c.1.val) : Nat) : Int)).addr =
         some (kv.get c))
-    (h2 : ∀ c : Idx [BN], decide (BN * n + c.1.val < preOf d init (bOf d i)) = false →
+    (h2 : ∀ c : Idx [BN], decide (BN * n + c.1.val < pu.pre (bOf d i)) = false →
       ∀ o, some ((tl.full [BN] (IntV.ofInt 0 : I32)).castInt : Tensor [BN] I64) = some o →
         kv.get c = o.get c) :
-    KvLocFacts d init i n kv := by
+    KvLocFacts pu i n kv := by
   intro c
-  by_cases hc : BN * n + c.val < preOf d init (bOf d i)
-  · obtain ⟨sl, hr, -, -, he⟩ := slot_read hpre (prog_range hi).1 hc
+  by_cases hc : BN * n + c.val < pu.pre (bOf d i)
+  · obtain ⟨sl, hr, -, -, he⟩ := slot_read pu (prog_range hi).1 hc
     have := h1 (c, ()) (by simpa using hc)
     dsimp only at this
     rw [hr] at this
@@ -308,10 +310,11 @@ theorem buf_len_le {b : Buf .bf16} {m : Mem} (hv : b.Valid m) : b.len ≤ 2 ^ 63
 /-- The key/value head index `kvh d h` is below the number of key/value heads. -/
 theorem kvh_lt' {d : Inst} (hd : d.ok) {h : Nat} (hh : h < d.H) : kvh d h < d.HKV := by
   have hpos := hd.kv_pos
-  have hkv : 0 < kvg d := Nat.div_pos (Nat.le_of_dvd (by omega) hd.kv_dvd) hpos
+  have hkv : 0 < d.kv_group_num := by
+    rw [hd.kv_group]; exact Nat.div_pos (Nat.le_of_dvd (by omega) (Nat.dvd_of_mod_eq_zero hd.kv_dvd)) hpos
   unfold kvh
   rw [Nat.div_lt_iff_lt_mul hkv]
-  have : d.HKV * kvg d = d.H := Nat.mul_div_cancel' hd.kv_dvd
+  have : d.HKV * d.kv_group_num = d.H := by rw [hd.kv_group]; exact Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hd.kv_dvd)
   omega
 
 /-- The element `slot * st + g * sh + e` of a buffer whose last element the claim bounds. -/
@@ -323,8 +326,8 @@ theorem gather_idx_lt {S HKV D len st sh slot g e : Nat} (hS : slot < S) (hg : g
   omega
 
 /-- **The offset of a gather lane**: `slot * st + kv_head * sh + e` in `int64`, no wrap. -/
-theorem gather_lane_toInt {d : Inst} (hd : d.ok) {init : Mem} {i : Nat} (hi : i < (launch d).size)
-    {s : Sc d} (hs : ScOk d init i s) {kv : I64} {slot : Nat} (hkv : kv.toInt = slot)
+theorem gather_lane_toInt {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat} (hi : i < (launch d).size)
+    {s : Sc d} (hs : ScOk pu i s) {kv : I64} {slot : Nat} (hkv : kv.toInt = slot)
     (hslot : slot < d.S) {st sh len : Nat} (hst : st < 2 ^ 31) (_hsh : sh < 2 ^ 31)
     (hgsh : (d.HKV - 1) * sh < 2 ^ 31)
     (hlen : (d.S - 1) * st + (d.HKV - 1) * sh + d.D ≤ len) (hlen63 : len ≤ 2 ^ 63) {ev : I32}
@@ -339,47 +342,38 @@ theorem gather_lane_toInt {d : Inst} (hd : d.ok) {init : Mem} {i : Nat} (hi : i 
   · rw [IntV.toInt_cast _ (by decide)]; exact hev
   · exact lt_of_lt_of_le (gather_idx_lt hslot hg he hlen) hlen63
 
-/-- A bf16 read from a finite entry yields the value `valB` of that entry. -/
-theorem val?_of_read {m : Mem} {b : Buf .bf16} {idx : Nat} {x : BF16}
-    (hr : m.read .bf16 (b.ptr (idx : Int)).addr = some x) (hf : finB m b idx) :
-    DType.val? .bf16 x = some (valB m b idx) := by
-  obtain ⟨y, hy, hfin⟩ := hf
-  unfold rdB at hy
-  rw [hr] at hy
-  have : x = y := Option.some.inj hy
-  subst this
-  rw [DType.val?_bf16]
-  refine ⟨hfin, ?_⟩
-  unfold valB rdB
-  rw [hr]
-
 /-- The bf16 pattern 0 reads back as the rational 0. -/
 theorem val?_zero_bf16 : DType.val? .bf16 (FloatV.ofPat 0 : BF16) = some 0 := by
   rw [DType.val?_bf16]
   exact ⟨FloatV.isFinite_ofPat_zero Format.bfloat16_regular, FloatV.toRat_ofPat_zero⟩
 
 /-- The `k` tile of the load of trip `n`. -/
-theorem kFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size)
+theorem kFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat} (hi : i < (launch d).size)
     {n : Nat} {k ok : Tensor [d.BD, BN] BF16}
     (h1 : ∀ x : Idx [d.BD, BN],
-      decide (BN * n + x.2.1.val < preOf d init (bOf d i) ∧ x.1.val < d.D) = true →
-      init.read .bf16 (d.kb.ptr ((kbIdx d (slotOf d init (bOf d i) (BN * n + x.2.1.val))
+      decide (BN * n + x.2.1.val < pu.pre (bOf d i) ∧ x.1.val < d.D) = true →
+      init.read .bf16 (d.kb.ptr ((kbIdx d (pu.slot (bOf d i) (BN * n + x.2.1.val))
         (kvh d (hOf d i)) x.1.val : Nat) : Int)).addr = some (k.get x))
     (h2 : ∀ x : Idx [d.BD, BN],
-      decide (BN * n + x.2.1.val < preOf d init (bOf d i) ∧ x.1.val < d.D) = false →
+      decide (BN * n + x.2.1.val < pu.pre (bOf d i) ∧ x.1.val < d.D) = false →
       ∀ o, some ok = some o → k.get x = o.get x)
-    (hok : ∀ ix, ok.get ix = FloatV.ofPat 0) : KFactsP d init i n k := by
+    (hok : ∀ ix, ok.get ix = FloatV.ofPat 0) : KFactsP pu i n k := by
   intro e c
-  by_cases hc : BN * n + c.val < preOf d init (bOf d i) ∧ e.val < d.D
+  by_cases hc : BN * n + c.val < pu.pre (bOf d i) ∧ e.val < d.D
   · simp only [hc]
     have hr := h1 (e, c, ()) (by simpa using hc)
     have hg := kvh_lt' hd (prog_range hi).2.1
-    have hvals := (hpre.2.2.2.2.2.2.2.2.2.2.2.2 (bOf d i) (prog_range hi).1).2.2.1
-    have hkb := (hvals (BN * n + c.val) (kvh d (hOf d i)) e.val hc.1 hg hc.2).1
+    have hslt : pu.slot (bOf d i) (BN * n + c.val) < d.S := slot_lt pu (prog_range hi).1 hc.1
+    have hkr := pu.rkb (pu.slot (bOf d i) (BN * n + c.val)) (kvh d (hOf d i)) e.val
+      (by omega) hg hc.2
+    have hke : k.get (e, c, ()) = pu.kb (pu.slot (bOf d i) (BN * n + c.val)) (kvh d (hOf d i)) e.val :=
+      Option.some.inj (hr.symm.trans hkr)
+    have hkb := (pu.asm.vals_kb (bOf d i) (prog_range hi).1 (BN * n + c.val) hc.1 (kvh d (hOf d i)) hg e.val hc.2).1.1
     show DType.val? .bf16 (k.get (e, c, ())) = _
-    unfold keyK
+    unfold PreU.keyK
     simp only [hc.1, ite_true]
-    exact val?_of_read hr hkb
+    rw [hke]
+    exact val?_of_finite hkb
   · simp only [hc, ite_false]
     have := h2 (e, c, ()) (by simpa using hc) ok rfl
     show DType.val? .bf16 (k.get (e, c, ())) = _
@@ -387,9 +381,9 @@ theorem kFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {
     exact (congrArg (DType.val? .bf16) (hok (e, c, ()))).trans val?_zero_bf16
 
 /-- `tl.cvt` of `bfloat16` to `bfloat16` is exact on the finite lanes of `q`. -/
-theorem qFacts_cvt {d : Inst} {init : Mem} {i : Nat} {q q16 : Tensor [d.BM, d.BD] BF16}
-    (hq : QFacts d init i q)
-    (h : ∀ x, FloatV.NaNEq (FloatV.cvtWith .rn (q.get x)) (q16.get x)) : QFacts d init i q16 := by
+theorem qFacts_cvt {d : Inst} {init : Mem} (pu : PreU d init) {i : Nat} {q q16 : Tensor [d.BM, d.BD] BF16}
+    (hq : QFacts pu i q)
+    (h : ∀ x, FloatV.NaNEq (FloatV.cvtWith .rn (q.get x)) (q16.get x)) : QFacts pu i q16 := by
   intro r e
   have h1 := hq r e
   rw [DType.val?_bf16] at h1 ⊢
@@ -408,27 +402,32 @@ theorem qFacts_cvt {d : Inst} {init : Mem} {i : Nat} {q q16 : Tensor [d.BM, d.BD
   exact ⟨hf2, hr2.trans hv⟩
 
 /-- The `v` tile of the load of trip `n`. -/
-theorem vFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem vFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat}
     (hi : i < (launch d).size) {n : Nat} {v ok : Tensor [BN, d.BD] BF16}
     (h1 : ∀ x : Idx [BN, d.BD],
-      decide (BN * n + x.1.val < preOf d init (bOf d i) ∧ x.2.1.val < d.D) = true →
-      init.read .bf16 (d.vb.ptr ((vbIdx d (slotOf d init (bOf d i) (BN * n + x.1.val))
+      decide (BN * n + x.1.val < pu.pre (bOf d i) ∧ x.2.1.val < d.D) = true →
+      init.read .bf16 (d.vb.ptr ((vbIdx d (pu.slot (bOf d i) (BN * n + x.1.val))
         (kvh d (hOf d i)) x.2.1.val : Nat) : Int)).addr = some (v.get x))
     (h2 : ∀ x : Idx [BN, d.BD],
-      decide (BN * n + x.1.val < preOf d init (bOf d i) ∧ x.2.1.val < d.D) = false →
+      decide (BN * n + x.1.val < pu.pre (bOf d i) ∧ x.2.1.val < d.D) = false →
       ∀ o, some ok = some o → v.get x = o.get x)
-    (hok : ∀ ix, ok.get ix = FloatV.ofPat 0) : VFactsP d init i n v := by
+    (hok : ∀ ix, ok.get ix = FloatV.ofPat 0) : VFactsP pu i n v := by
   intro c e
-  by_cases hc : BN * n + c.val < preOf d init (bOf d i) ∧ e.val < d.D
+  by_cases hc : BN * n + c.val < pu.pre (bOf d i) ∧ e.val < d.D
   · simp only [hc]
     have hr := h1 (c, e, ()) (by simpa using hc)
     have hg := kvh_lt' hd (prog_range hi).2.1
-    have hvals := (hpre.2.2.2.2.2.2.2.2.2.2.2.2 (bOf d i) (prog_range hi).1).2.2.1
-    have hvb := (hvals (BN * n + c.val) (kvh d (hOf d i)) e.val hc.1 hg hc.2).2.1
+    have hslt : pu.slot (bOf d i) (BN * n + c.val) < d.S := slot_lt pu (prog_range hi).1 hc.1
+    have hvr := pu.rvb (pu.slot (bOf d i) (BN * n + c.val)) (kvh d (hOf d i)) e.val
+      (by omega) hg hc.2
+    have hve : v.get (c, e, ()) = pu.vb (pu.slot (bOf d i) (BN * n + c.val)) (kvh d (hOf d i)) e.val :=
+      Option.some.inj (hr.symm.trans hvr)
+    have hvb := (pu.asm.vals_kb (bOf d i) (prog_range hi).1 (BN * n + c.val) hc.1 (kvh d (hOf d i)) hg e.val hc.2).1.2
     show DType.val? .bf16 (v.get (c, e, ())) = _
-    unfold keyV
+    unfold PreU.keyV
     simp only [hc.1, ite_true]
-    exact val?_of_read hr hvb
+    rw [hve]
+    exact val?_of_finite hvb
   · simp only [hc, ite_false]
     have := h2 (c, e, ()) (by simpa using hc) ok rfl
     show DType.val? .bf16 (v.get (c, e, ())) = _

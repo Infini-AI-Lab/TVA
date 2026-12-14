@@ -33,29 +33,29 @@ def maskM (d : Inst) (s : Sc d) : Tensor [d.BM] Bool :=
 /-! ## The scalars -/
 
 /-- Row `r` of program `i`'s block lies inside the request's new tokens. -/
-@[reducible] def validRow (d : Inst) (init : Mem) (i : Nat) (r : Nat) : Prop :=
-  mOf d i * d.BM + r < extOf d init (bOf d i)
+@[reducible] def validRow {d : Inst} {init : Mem} (pu : PreU d init) (i : Nat) (r : Nat) : Prop :=
+  mOf d i * d.BM + r < pu.ext (bOf d i)
 
 
 /-- The scalars of program `i` have the values of its request `b`, head `h` and block `m`. -/
-structure ScOk (d : Inst) (init : Mem) (i : Nat) (s : Sc d) : Prop where
+structure ScOk {d : Inst} {init : Mem} (pu : PreU d init) (i : Nat) (s : Sc d) : Prop where
   seq : s.cur_seq.toInt = bOf d i
   head : s.cur_head.toInt = hOf d i
   blk : s.cur_block_m.toInt = mOf d i
   kvh : s.cur_kv_head.toInt = kvh d (hOf d i)
-  qs : s.cur_seq_extend_start_idx.toInt = qsOf d init (bOf d i)
-  ext : s.cur_seq_len_extend.toInt = extOf d init (bOf d i)
-  ks : s.cur_seq_kv_start_idx.toInt = ksOf d init (bOf d i)
-  pre : s.cur_seq_len_prefix.toInt = preOf d init (bOf d i)
-  len : s.cur_seq_len.toInt = preOf d init (bOf d i) + extOf d init (bOf d i)
+  qs : s.cur_seq_extend_start_idx.toInt = pu.qs (bOf d i)
+  ext : s.cur_seq_len_extend.toInt = pu.ext (bOf d i)
+  ks : s.cur_seq_kv_start_idx.toInt = pu.ks (bOf d i)
+  pre : s.cur_seq_len_prefix.toInt = pu.pre (bOf d i)
+  len : s.cur_seq_len.toInt = pu.pre (bOf d i) + pu.ext (bOf d i)
 
 /-- `BLOCK_M` is at most `128`. -/
 theorem bm_le {d : Inst} (hd : d.ok) : d.BM ≤ 128 := by rw [hd.bm]; split_ifs <;> omega
 
 /-- `mask_m`'s lanes: row `r` is on exactly when it is inside the request's new tokens. -/
-theorem maskM_lane {d : Inst} (hd : d.ok) {init : Mem} {i : Nat} (hi : i < (launch d).size)
-    {s : Sc d} (hs : ScOk d init i s) (r : Fin d.BM) :
-    (maskM d s).get1 r = decide (validRow d init i r) := by
+theorem maskM_lane {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat} (hi : i < (launch d).size)
+    {s : Sc d} (hs : ScOk pu i s) (r : Fin d.BM) :
+    (maskM d s).get1 r = decide (validRow pu i r) := by
   obtain ⟨-, -, hm⟩ := prog_range hi
   have hnb := hd.nb_lt
   have hbm := bm_le hd
