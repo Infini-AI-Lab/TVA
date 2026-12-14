@@ -96,7 +96,7 @@ def pattern_of(arg, lean_vars):
     """An argument of a hand call as a match pattern: a constructor pattern (`.inl y`, `true`, `.i32`, `32`), or
     None for a variable / a junk value (any value: the translation ignores it)."""
     a = strip(arg)
-    if re.fullmatch(r"\.(inl|inr) [A-Za-z_]\w*", a) or re.fullmatch(r"(some) [A-Za-z_]\w*", a):
+    if re.fullmatch(r"\.(inl|inr) ([A-Za-z_]\w*|\(\.(inl|inr) [A-Za-z_]\w*\))", a) or re.fullmatch(r"(some) [A-Za-z_]\w*", a):
         return a
     if a in ("true", "false", "none") or re.fullmatch(r"\.\w+", a) or re.fullmatch(r"\d+", a):
         return a

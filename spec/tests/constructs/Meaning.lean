@@ -5,7 +5,7 @@ change of the translation breaks this file. -/
 namespace Spec.Constructs
 open TVA Classical
 
-variable (d : Inst) (x y : Nat → F32) (idx : Nat → d.idx_t.Val)
+variable (d : Inst) (x y : Nat → F32) (fam : Nat → Nat → Nat → F32) (idx : Nat → d.idx_t.Val)
 
 -- `a - b` on naturals is an integer subtraction (no truncation)
 example (a b : Nat) : sub_nat d a b = (a : ℤ) - (b : ℤ) := rfl
@@ -127,10 +127,12 @@ example (h : d.ok) : d.y.base ≠ 0 := h.y_set
 example (h : d.ok) : d.flag = true → ∀ i0, i0 < d.n → o2Idx d i0 < d.o2.len := h.o2_fits
 example (h : d.ok) : (d.n > 4 ∧ ¬d.flag = true) → ∀ i0, i0 < d.n → s2Idx d i0 < d.s2.len := h.s2_fits
 example (h : d.ok) : d.flag = true → Disjoint (d.o2.elems (o2Elems d)) (d.x.elems (xElems d)) := h.o2_x_disj
--- `Pre`: the storages are valid, and the `assume`s hold of the *initial* values (an `inout` tensor's too: `init(io[i])`
+-- `Pre`: the storages are valid (a family's members too, each at the address its table entry holds), and the `assume`s hold of the *initial* values (an `inout` tensor's too: `init(io[i])`
 -- reads `io_init`, pinned to the initial memory)
 example (init : Mem) : Pre d init ↔ d.x.Valid init ∧ d.y.Valid init ∧ d.m.Valid init ∧ d.idx.Valid init ∧
     d.io.Valid init ∧ (d.flag = true → d.o2.Valid init) ∧ (d.n > 4 ∧ ¬d.flag = true → d.s2.Valid init) ∧
+    d.tab.Valid init ∧ (∀ g, g < d.n → (d.fam g).Valid init) ∧
+    (∀ g, g < d.n → init.read .u64 (d.tab.ptr (tabIdx d g)).addr = some (IntV.ofInt (d.fam g).base)) ∧
     ∃ (io_init : Nat → F32),
       (∀ i0, i0 < d.n → init.read .f32 (d.io.ptr (ioIdx d i0)).addr = some (io_init i0)) ∧ Assumes d io_init := Iff.rfl
 example (io_init : Nat → F32) : Assumes d io_init ↔ ∀ i, i < d.n → (io_init i).isFinite = true ∧ |(io_init i).toReal| ≤ 1 :=
@@ -182,5 +184,24 @@ example (C : Nat → ℝ) (j : Nat) : fnc d C j = C j + 1 := rfl
 example : fn_ex d ↔ ∃ C : ℕ → ℝ, fnc d C 0 = 1 := Iff.rfl
 example (h : ℝ) : real_cont d h ↔ ∀ X : ℝ, X ≤ h → (∀ k, k < 3 → (k : ℝ) ≤ X) → 2 ≤ X := Iff.rfl
 example (a : ℤ) : int_ex d a ↔ ∃ v : ℤ, 2 * v = a := Iff.rfl
+-- an integer to a float: the nearest value of the format (`FloatV.ofRat`, round to nearest even)
+example (a : ℤ) : itof_f32 d a = (FloatV.ofRat ((a : ℤ) : ℚ) : F32).toReal := rfl
+-- `real(e)` is the number as a real; `finite(p)` of a double param
+example (a b : Nat) : real_cast d a b = max (a : ℝ) ((b : ℝ) + (0 : ℝ)) := rfl
+example : eps_finite d ↔ d.eps.isFinite = true := Iff.rfl
+
+-- a `host` function is an `Inst` field, applied to its argument
+example (i : Nat) : host_f d i = d.hostf i + 1 := rfl
+example (i : Nat) : host_i d i = ((d.hosti i : ℤ) : ℤ) := rfl
+-- a family: the member index is the first index, each member has its own storage, shape and strides
+example (g i j : Nat) : famIdx d g i j = i * 2 + j := rfl
+example (g : Nat) : famElems d g = {e | ∃ i0 i1, i0 < d.hostf g + 1 ∧ i1 < 2 ∧ e = famIdx d g i0 i1} := rfl
+example (g i : Nat) : fam_elem d fam g i ↔ (fam g i 0).isFinite = true ∧ (fam g i 0).toReal ≤ 3 := Iff.rfl
+-- `specnorm(A, m, n)`: the spectral norm, a def named alone or applied to its leading arguments
+example (m : Nat) : spec_n d x m = specNorm m 2 (norm_a d x) := rfl
+example (k m : Nat) : spec_q d x k m = specNorm m 2 (norm_p d x k) := rfl
+example (m n : Nat) (A : Nat → Nat → ℝ) : specNorm m n A = sInf {c : ℝ | 0 ≤ c ∧ ∀ x : Nat → ℝ,
+    colNorm m (fun a => ∑ b ∈ Finset.range n, A a b * x b) ≤ c * colNorm n x} := rfl
+example (n : Nat) (x : Nat → ℝ) : colNorm n x = Real.sqrt (∑ i ∈ Finset.range n, x i ^ 2) := rfl
 
 end Spec.Constructs

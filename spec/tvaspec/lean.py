@@ -19,13 +19,14 @@ comes with `<name>_ok`, the finiteness its value needs, which each comparison us
 from __future__ import annotations
 
 import dataclasses
+import re
 import sys
 from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .ext import CMP_OPS, DEVICE_CONSTS, DEVICE_FUNS, DYN_OPS, FMT_ELEMS, nodes, used_calls
 from .syntax import (BlocksIf, DTYPES, Instance, FLOAT_DTYPES, INT_PARAMS, Bin, Binder, Call, Clause, Def, Expr, If, Inf, Let,
-                     Name, Num, Param, Quant, Read, Spec, SpecError, Tensor, Un, Writes)
+                     Family, Host, Name, Num, Param, Quant, Read, Spec, SpecError, Str, Tensor, Un, Writes)
 
 NAT, INT, REAL, PROP = "nat", "int", "real", "prop"
 NUMERIC = (NAT, INT, REAL)
@@ -155,8 +156,23 @@ class Elab:
         self.spec = spec
         self.params = {p.name: p for p in spec.params}
         self.tensors = {t.name: t for t in spec.tensors}
+        self.hosts = {h.name: h for h in spec.hosts}
         self.defs: dict[str, DefInfo] = {}
         self.guards: list[list[str]] = []
+        for h in spec.hosts:
+            if h.name in self.params or h.name in self.tensors:
+                raise SpecError(f"{h.name!r} is a host function and also a parameter or tensor", h.line)
+        for t in spec.tensors:
+            if isinstance(t, Family):
+                via = self.tensors.get(t.via)
+                if via is None or isinstance(via, Family) or t.via == t.name:
+                    raise SpecError(f"family {t.name}: `via {t.via}` is a tensor (the table of the members' addresses)", t.line)
+                if via.dtype not in ("u64", "i64") or len(via.shape) != 1:
+                    raise SpecError(f"family {t.name}: the table {t.via} is a one-dimensional `u64` (or `i64`) tensor", t.line)
+                if via.role != "in":
+                    raise SpecError(f"family {t.name}: the table {t.via} is an input", t.line)
+                if t.dtype not in DTYPES:
+                    raise SpecError(f"family {t.name}: a dtype, not a dtype param", t.line)
         for p in spec.params:
             if p.name in self.tensors:
                 raise SpecError(f"{p.name!r} is both a parameter and a tensor", p.line)
@@ -285,6 +301,12 @@ class Elab:
         if f in sc.vars and isinstance(sc.vars[f], tuple) and sc.vars[f][0] == "fn":
             self.nargs(e, 1)
             return sc.vars[f][1]
+        if f in self.hosts:
+            self.nargs(e, 1)
+            return NAT if self.hosts[f].type == "nat" else INT
+        if f == "specnorm":
+            self.spec_matrix(e, sc)
+            return REAL
         if f.startswith("device."):
             name = f[7:]
             if name not in DEVICE_FUNS:
@@ -319,8 +341,11 @@ class Elab:
             return NAT
         if f == "base":
             self.nargs(e, 1)
-            if not isinstance(e.args[0], Name) or e.args[0].id not in self.tensors:
-                raise SpecError("`base(t)`: the argument is a tensor", e.line)
+            a = e.args[0]
+            if isinstance(a, Read) and isinstance(self.tensors.get(a.tensor), Family) and len(a.index) == 1:
+                return INT              # `base(f[g])`: member `g`'s base address
+            if not isinstance(a, Name) or a.id not in self.tensors:
+                raise SpecError("`base(t)`: the argument is a tensor (or `f[g]`, a family's member)", e.line)
             return INT
         if f == "f32" and f not in self.defs:
             self.nargs(e, 1)
@@ -395,6 +420,23 @@ class Elab:
             return info.type
         raise SpecError(f"unknown function {f!r}", e.line)
 
+    def spec_matrix(self, e: Call, sc: Scope):
+        """`specnorm(A, m, n)`: `A` a def of `nat` arguments returning a real, named alone (two arguments) or applied to the
+        leading ones (`kmat(n, hv, t)`, the last two left free); `m`, `n` natural numbers. Returns (def, leading args)."""
+        self.nargs(e, 3)
+        a = e.args[0]
+        fn, lead = (a.id, []) if isinstance(a, Name) else (a.fn, a.args) if isinstance(a, Call) else (None, [])
+        info = self.defs.get(fn)
+        if info is None or info.is_let or info.type != REAL or any(t != NAT for _, t in info.args):
+            raise SpecError("`specnorm(A, m, n)`: `A` is a def of `nat` arguments returning a `real` (alone, or applied to "
+                            "its leading arguments, the last two being the matrix's row and column)", e.line)
+        if len(info.args) != len(lead) + 2:
+            raise SpecError(f"`specnorm`: `{fn}` takes {len(info.args)} arguments, so `{fn}(...)` gives {len(info.args) - 2}", e.line)
+        for x in lead + e.args[1:]:
+            if numeric(self.infer(x, sc)) not in (NAT,):
+                raise SpecError("`specnorm`: the sizes and the leading arguments are natural numbers", e.line)
+        return info, lead
+
     def host_double(self, e: Call) -> Param:
         """`f32(p)`: `p` is a `double` param (what Triton passes for a Python float)."""
         a = e.args[0]
@@ -412,6 +454,12 @@ class Elab:
         t = self.tensors.get(e.tensor)
         if t is None:
             raise SpecError(f"unknown tensor {e.tensor!r}", e.line)
+        if isinstance(t, Family):
+            if e.group != 1 or len(e.index) != len(t.shape):
+                raise SpecError(f"{t.name} is a family: write `{t.name}[{t.var}][{', '.join('i' * (len(t.shape) > 1) or '')}...]` "
+                                f"(the member, then {len(t.shape) - 1} index(es))", e.line)
+        elif e.group is not None:
+            raise SpecError(f"{t.name} is not a family: write `{t.name}[i, j]`", e.line)
         if len(e.index) != len(t.shape):
             raise SpecError(f"{t.name} has {len(t.shape)} dimension(s), indexed with {len(e.index)}",
                             e.line)
@@ -585,9 +633,10 @@ class Elab:
         for b in e.binders:
             if b.cond is not None:
                 conds[b.var] = self.emit_prop(b.cond, inner)
-        for b in reversed(e.binders):
-            hi = self.emit(b.bound, NAT, sc)
-            lo = self.emit(b.lo, NAT, sc) if b.lo is not None else None
+        for k, b in reversed(list(enumerate(e.binders))):
+            sck = self.bind(e.binders[:k], sc) if k else sc      # a bound may use the binders before it
+            hi = self.emit(b.bound, NAT, sck)
+            lo = self.emit(b.lo, NAT, sck) if b.lo is not None else None
             if e.kind in ("sum", "prod"):
                 op = "∑" if e.kind == "sum" else "∏"
                 rng = f"Finset.range {paren(hi)}" if lo is None else f"Finset.Ico {paren(lo)} {paren(hi)}"
@@ -607,10 +656,10 @@ class Elab:
                          f"(fun {b.var} : Nat => {paren(s)}) ({paren(lo)} + {b.var}_.val)")
         if bound_g:
             gs = conj(bound_g)
-            for b in reversed(e.binders):
+            for k, b in reversed(list(enumerate(e.binders))):
                 if b.var in conds:
                     gs = f"{paren(conds[b.var])} → {paren(gs)}"
-                gs = f"∀ {b.var}, {self.range_of(b, sc)} → {paren(gs)}"
+                gs = f"∀ {b.var}, {self.range_of(b, self.bind(e.binders[:k], sc) if k else sc)} → {paren(gs)}"
             g.append(gs)
         return self.coerce(s, n, want, e.line)
 
@@ -628,6 +677,17 @@ class Elab:
         f = e.fn
         if f in sc.vars and isinstance(sc.vars[f], tuple) and sc.vars[f][0] == "fn":
             return self.coerce(f"{f} {paren(self.emit(e.args[0], NAT, sc))}", sc.vars[f][1], want, e.line)
+        if f in self.hosts:
+            return self.coerce(f"{sc.params_via}.{f} {paren(self.emit(e.args[0], NAT, sc))}", t, want, e.line)
+        if f == "specnorm":
+            info, lead = self.spec_matrix(e, sc)
+            m, n = (paren(self.emit(x, NAT, sc)) for x in e.args[1:])
+            largs = [paren(self.emit(x, NAT, sc)) for x in lead]
+            term = " ".join([info.name, sc.params_via] + info.tensors + largs)
+            if info.has_ok and self.guards:
+                self.guards[-1].append(f"∀ a_, a_ < {m} → ∀ b_, b_ < {n} → " + " ".join(
+                    [info.name + "_ok", sc.params_via] + info.tensors + largs + ["a_", "b_"]))
+            return self.coerce(f"specNorm {m} {n} ({term})", REAL, want, e.line)
         if f.startswith("device."):
             tmpl, n, ak, res = DEVICE_FUNS[f[7:]]
             a = e.args[0]
@@ -663,7 +723,10 @@ class Elab:
         if f in NAT_FUNS:
             return self.coerce(f"{NAT_FUNS[f]} {paren(self.emit(e.args[0], NAT, sc))}", NAT, want, e.line)
         if f == "base":
-            return self.coerce(f"{sc.params_via}.{e.args[0].id}.base", INT, want, e.line)
+            a = e.args[0]
+            if isinstance(a, Read):
+                return self.coerce(f"({sc.params_via}.{a.tensor} {paren(self.emit(a.index[0], NAT, sc))}).base", INT, want, e.line)
+            return self.coerce(f"{sc.params_via}.{a.id}.base", INT, want, e.line)
         if f == "f32" and f not in self.defs:
             p = self.host_double(e)
             h = f"(FloatV.hostF32 {sc.params_via}.{p.name})"
@@ -720,6 +783,10 @@ class Elab:
         if f == "maxval":
             return self.coerce(f"((Format.{FORMAT_NAME[e.args[0].id]}.maxVal : ℚ) : ℝ)", REAL, want,
                                e.line)
+        if f == "cvt" and self.infer(e.args[1], sc) in (NAT, INT) and isinstance(e.args[0], Name) and e.args[0].id in FLOAT_DTYPES:
+            # an integer to a float: the nearest value of the format (round to nearest even), as `.to(tl.float32)` of an integer
+            x = self.emit(e.args[1], INT, sc)
+            return self.coerce(f"(FloatV.ofRat (({paren(x)} : ℤ) : ℚ) : {VAL_TY[t[1]]})", t, want, e.line)
         if f in ("cvt", "cvtsat"):
             x = self.emit(e.args[1], None, sc)
             tx = self.infer(e.args[1], sc)
@@ -757,7 +824,8 @@ class Elab:
         if isinstance(e, Quant) and e.kind in ("forall", "exists"):
             inner = self.bind(e.binders, sc)
             body = self.emit_prop(e.body, inner)
-            for b in reversed(e.binders):
+            for k, b in reversed(list(enumerate(e.binders))):
+                sck = self.bind(e.binders[:k], sc) if k else sc      # a bound may use the binders before it
                 if b.bound is None:
                     ty = ("ℝ" if b.dtype == "real" else "ℤ" if b.dtype == "int" else
                           "ℕ → " + {"real": "ℝ", "int": "ℤ", "nat": "ℕ"}[b.dtype[3:]] if b.dtype.startswith("fn:")
@@ -765,9 +833,9 @@ class Elab:
                     body = f"{'∀' if e.kind == 'forall' else '∃'} {b.var} : {ty}, {body}"
                     continue
                 if e.kind == "forall":
-                    body = f"∀ {b.var}, {self.range_of(b, sc)} → {body}"
+                    body = f"∀ {b.var}, {self.range_of(b, sck)} → {body}"
                 else:
-                    body = f"∃ {b.var}, {self.range_of(b, sc, '∧')} ∧ {paren(body)}"
+                    body = f"∃ {b.var}, {self.range_of(b, sck, '∧')} ∧ {paren(body)}"
             return body
         if isinstance(e, If):
             c = self.emit_prop(e.cond, sc)
@@ -960,6 +1028,14 @@ class Emitter:
         self.el = Elab(spec)
         self.out: list[str] = []
         self.auto: list[tuple[str, str, str]] = []     # (name, statement, doc) of Inst.ok
+        self.f32_ok: dict = {}
+        # lets used in a tensor's shape or strides, and the lists of `host` functions and families: the index proofs unfold them
+        self.shape_lets = [x.name for x in spec.lets if isinstance(x, Let) and any(
+            isinstance(y, Name) and y.id == x.name for t in spec.tensors for y in nodes([t.shape, t.strides or []]))]
+        self.has_lists = bool(spec.hosts) or any(isinstance(t, Family) for t in spec.tensors)
+        # `nat(sx)` of a signed param in a shape or stride: the instance leaves `Int.toNat <literal>` for `omega`
+        self.red_tonat = any(isinstance(x, Call) and x.fn == "nat" for t in spec.tensors
+                             for x in nodes(t.strides or []))
 
     def w(self, s: str = ""):
         self.out.append(s)
@@ -1043,13 +1119,23 @@ class Emitter:
                     "const": "a `tl.constexpr`", "nat": "a natural number",
                     "int": "an integer (a `tl.constexpr` that may be negative)",
                     "pyint": "a Python `int` argument (Triton passes an `int32` below `2^31`, else an `int64`)",
+                    "upyint": "a Python `int` argument (Triton passes an `int32` below `2^31`, an `int64` below `2^63`, else a `uint64`)",
                     "sint32": "a signed `int32` argument", "sint64": "a signed `int64` argument",
                     "double": "a Python `float` (a double; the kernel gets `FloatV.hostF32` of it)",
                     "dtype": "a dtype (" + ", ".join(p.choices) + ")",
                     "bool": "a flag (a `tl.constexpr` or the host's choice of an optional argument)"}.get(p.type, f"a `{p.type}` scalar")
             self.w(doc(f"`{p.name}`, {what}" + (f": {p.doc}" if p.doc else "."), "  ").rstrip("\n"))
             self.w(f"  {p.name} : {ty}")
+        for h in s.hosts:
+            self.w(doc(f"`{h.name}`, a function the host holds ({'a natural number' if h.type == 'nat' else 'an integer'} "
+                       f"for each natural number; not a kernel argument)" + (f": {h.doc}" if h.doc else "."), "  ").rstrip("\n"))
+            self.w(f"  {h.name} : Nat → {'Nat' if h.type == 'nat' else 'ℤ'}")
         for t in s.tensors:
+            if isinstance(t, Family):
+                self.w(doc(f"The storage of member `{t.var}` of the family `{t.name}` (`{t.dtype}`, input; `{t.via}[{t.var}]` "
+                           f"holds its base address)" + (f": {t.doc}" if t.doc else "."), "  ").rstrip("\n"))
+                self.w(f"  {t.name} : Nat → Buf .{t.dtype}")
+                continue
             role = {"in": "input", "out": "output", "inout": "input and output"}[t.role]
             what = f"`{t.dtype}`" if t.dtype in DTYPES else f"dtype `{t.dtype}`"
             self.w(doc(f"The storage of `{t.name}` ({what}, {role})" +
@@ -1068,6 +1154,14 @@ class Emitter:
                    "  let r := (Philox.impl 10 (BitVec.ofNat 32 j) 0 0 0 (BitVec.ofInt 32 seed)\n"
                    "    (BitVec.ofNat 32 ((seed % 2 ^ 64).toNat / 2 ^ 32))).1.toNat\n"
                    "  FloatV.mul (FloatV.ofRat ((if r < 2 ^ 31 then r else 2 ^ 32 - 1 - r : ℕ) : ℚ)) Philox.scale32\n")
+        if "specnorm" in used:
+            self.w(doc("The Euclidean norm of the first `n` entries of `x`."))
+            self.w("noncomputable def colNorm (n : Nat) (x : Nat → ℝ) : ℝ := Real.sqrt (∑ i ∈ Finset.range n, x i ^ 2)\n")
+            self.w(doc("The spectral norm of the `m × n` matrix `A` (the largest singular value): the least `c ≥ 0` with "
+                       "`colNorm m (A x) ≤ c · colNorm n x` for every `x`."))
+            self.w("noncomputable def specNorm (m n : Nat) (A : Nat → Nat → ℝ) : ℝ :=\n"
+                   "  sInf {c : ℝ | 0 ≤ c ∧ ∀ x : Nat → ℝ,\n"
+                   "    colNorm m (fun a => ∑ b ∈ Finset.range n, A a b * x b) ≤ c * colNorm n x}\n")
         for name, kind in DYN.items():
             p = self.el.params[name]
             if kind == "mixed":
@@ -1224,6 +1318,32 @@ class Emitter:
             self.w(f"def {item.name}_ok {' '.join(binders)} : Prop :=\n  match {n} with\n"
                    f"  | 0 => {dedup(ga)}\n  | {pn} + 1 => {dedup(gb)}\n")
 
+    def uses_sum(self, body) -> bool:
+        """Whether an expression (through the lets and defs it names) has a big operator: its instance is decided by the kernel."""
+        seen, todo = set(), [body]
+        while todo:
+            for y in nodes(todo.pop()):
+                if isinstance(y, Quant) and y.kind in ("sum", "prod"):
+                    return True
+                n = y.fn if isinstance(y, Call) else y.id if isinstance(y, Name) else None
+                if n in self.el.defs and n not in seen:
+                    seen.add(n)
+                    d = next((i for i in self.spec.lets if i.name == n), None)
+                    if d is not None:
+                        todo.append(d.value if isinstance(d, Let) else d.body)
+        return False
+
+    def classical_if(self, body) -> bool:
+        """An `if` on a proposition that is a def, a quantifier or a float comparison needs `Classical.propDecidable`: the def is
+        noncomputable."""
+        for x in nodes(body):
+            if isinstance(x, If):
+                for y in nodes(x.cond):
+                    if isinstance(y, Quant) or (isinstance(y, Call) and y.fn in self.el.defs and self.el.defs[y.fn].type == PROP) \
+                            or (isinstance(y, Name) and y.id in self.el.defs and self.el.defs[y.id].type == PROP):
+                        return True
+        return False
+
     def emit_def(self, item: Def):
         el = self.el
         if item.type not in (NAT, INT, REAL, PROP):
@@ -1244,7 +1364,7 @@ class Emitter:
         binders = ["(d : Inst)"] + [f"({n} : {self.val_fn_type(n)})" for n in tens] + \
                   [f"({a} : {LEAN_TY.get(at) or {'real': 'ℕ → ℝ', 'int': 'ℕ → ℤ', 'nat': 'ℕ → ℕ'}[at[5:]]})"
                    for a, at in item.args]
-        nc = "noncomputable " if item.type == REAL else ""
+        nc = "noncomputable " if item.type == REAL or self.classical_if(item.body) else ""
         self.w(doc(item.doc or f"`{item.name}`."))
         self.w(f"{nc}def {item.name} {' '.join(binders)} : {LEAN_TY[item.type]} :=\n  {body}\n")
         if g:
@@ -1262,11 +1382,16 @@ class Emitter:
         return " → ".join(["Nat"] * len(t.shape) + [vt])
 
     def strides(self, t: Tensor) -> list[Expr]:
+        if isinstance(t, Family) and t.strides is None:      # the member's row-major strides; the member index has none
+            return [Num(Fraction(0))] + default_strides(Tensor(t.name, t.dtype, t.shape[1:], None, "in", "", t.line))
         return t.strides if t.strides is not None else default_strides(t)
 
     def layouts(self):
         el, sc = self.el, Scope()
         for t in self.spec.tensors:
+            if isinstance(t, Family):
+                self.family_layout(t)
+                continue
             ivars = [f"i{k}" for k in range(len(t.shape))]
             terms = []
             for v, st in zip(ivars, self.strides(t)):
@@ -1279,21 +1404,56 @@ class Emitter:
             self.w(doc(f"The elements of `{t.name}`'s storage that make up the tensor `{t.name}`."))
             self.w(f"def {t.name}Elems (d : Inst) : Set Nat :=\n  {{e | {self.exists_index(t, 'e = ' + self.idx_call(t, ivars))}}}\n")
 
+    def ivars(self, t: Tensor) -> list[str]:
+        """The index variables of a tensor in the generated Lean: `i0 ...`; a family's first is the user's member variable."""
+        v = [f"i{k}" for k in range(len(t.shape))]
+        if isinstance(t, Family):
+            v[0] = t.var
+        return v
+
+    def fsc(self, t: Tensor) -> Scope:
+        """The scope of a family's dims, strides and `when`: the member variable is a natural number."""
+        return Scope({t.var: NAT})
+
+    def fwhen_prop(self, t: Family, gv: str | None = None) -> str:
+        return self.el.emit_prop(t.fwhen, self.fsc(t)) if t.fwhen is not None else ""
+
+    def family_layout(self, t: Family):
+        el, sc = self.el, self.fsc(t)
+        iv = self.ivars(t)[1:]
+        terms = []
+        for v, st in zip(iv, self.strides(t)[1:]):
+            x = el.emit(st, NAT, sc)
+            terms.append(v if x == "1" else f"{v} * {paren(x)}")
+        idx = " + ".join(terms) if terms else "0"
+        self.w(doc(f"Element `{t.name}[{t.var}][{', '.join(iv)}]` is element `{idx}` of the storage of member `{t.var}` of `{t.name}`."))
+        self.w(f"def {t.name}Idx (d : Inst) ({' '.join([t.var] + iv)} : Nat) : Nat := {idx}\n")
+        bounds = [f"{v} < {paren(el.emit(n, NAT, sc))}" for v, n in zip(iv, t.shape[1:])]
+        ex = f"∃ {' '.join(iv)}, {conj(bounds + [f'e = {t.name}Idx d {t.var} ' + ' '.join(iv)])}" if iv else f"e = {t.name}Idx d {t.var}"
+        self.w(doc(f"The elements of member `{t.var}`'s storage that make up the member of `{t.name}`."))
+        self.w(f"def {t.name}Elems (d : Inst) ({t.var} : Nat) : Set Nat :=\n  {{e | {ex}}}\n")
+
     def idx_call(self, t: Tensor, ivars: list[str]) -> str:
         return " ".join([f"{t.name}Idx d"] + ivars)
 
     def bounds(self, t: Tensor, ivars: list[str]) -> list[str]:
+        if isinstance(t, Family):
+            sc = self.fsc(t)
+            out = [f"{v} < {paren(self.el.emit(n, NAT, sc if k else Scope()))}" for k, (v, n) in enumerate(zip(ivars, t.shape))]
+            if t.fwhen is not None:          # the member exists only where `when` holds
+                out.insert(1, self.fwhen_prop(t))
+            return out
         sc = Scope()
         return [f"{v} < {paren(self.el.emit(n, NAT, sc))}" for v, n in zip(ivars, t.shape)]
 
     def exists_index(self, t: Tensor, body: str) -> str:
-        ivars = [f"i{k}" for k in range(len(t.shape))]
+        ivars = self.ivars(t)
         if not ivars:
             return body
         return f"∃ {' '.join(ivars)}, {conj(self.bounds(t, ivars) + [body])}"
 
     def forall_index(self, t: Tensor, body: str, ivars: list[str] | None = None) -> str:
-        ivars = ivars or [f"i{k}" for k in range(len(t.shape))]
+        ivars = ivars or self.ivars(t)
         if not ivars:
             return body
         return f"∀ {' '.join(ivars)}, " + " → ".join(self.bounds(t, ivars) + [body])
@@ -1319,11 +1479,14 @@ class Emitter:
                 fields.append((f"{n}_{p.type}", f"d.{n} < 2 ^ {INT_WIDTH[p.type]}",
                                f"`{n}` is an `{p.type}` argument (auto)."))
                 kinds[fields[-1][0]] = ("arith",)
-            elif p.type in SIGNED_WIDTH or p.type == "pyint":
+            elif p.type in SIGNED_WIDTH or p.type in ("pyint", "upyint"):
                 w = SIGNED_WIDTH.get(p.type, 63)
-                what = f"an `{p.type}` argument" if p.type != "pyint" else "a Python `int` Triton passes as an `int64` at most"
-                fields.append((f"{n}_{p.type}", f"-(2 ^ {w} : ℤ) ≤ d.{n} ∧ d.{n} < 2 ^ {w}",
-                               f"`{n}` is {what}: in `[-2^{w}, 2^{w})` (auto)."))
+                what = f"an `{p.type}` argument" if p.type not in ("pyint", "upyint") else (
+                    "a Python `int` Triton passes as an `int64` at most" if p.type == "pyint" else
+                    "a Python `int` Triton passes as an `int64`, or a `uint64` from `2^63`")
+                hi = w + 1 if p.type == "upyint" else w
+                fields.append((f"{n}_{p.type}", f"-(2 ^ {w} : ℤ) ≤ d.{n} ∧ d.{n} < 2 ^ {hi}",
+                               f"`{n}` is {what}: in `[-2^{w}, 2^{hi})` (auto)."))
                 kinds[fields[-1][0]] = ("arith",)
             elif p.type == "dtype":
                 fields.append((f"{n}_dtype", " ∨ ".join(f"d.{n} = DType.{c}" for c in p.choices),
@@ -1337,7 +1500,15 @@ class Emitter:
         for c in s.clauses:
             if c.kind == "require":
                 fields.append((c.name, el.emit_prop(c.body, sc), c.doc))
-                kinds[c.name] = ("arith", "∃ e, " in fields[-1][1], "∀" in fields[-1][1], ".isFinite = true" in fields[-1][1])
+                dbl = {q.name for q in s.params if q.type == "double"}
+                calls_def = any((isinstance(y, Call) and y.fn in el.defs or isinstance(y, Name) and y.id in el.defs)
+                                and any(isinstance(z, Name) and z.id in dbl for z in nodes(
+                                    next(i.body for i in s.lets if isinstance(i, Def) and i.name == (y.fn if isinstance(y, Call) else y.id))))
+                                for y in nodes(c.body) if (y.fn if isinstance(y, Call) else getattr(y, "id", None)) in
+                                {i.name for i in s.lets if isinstance(i, Def)})     # a def's own guards (`finite(eps)`): decided too
+                kinds[c.name] = ("arith", "∃ e, " in fields[-1][1], "∀" in fields[-1][1] or ".filter" in fields[-1][1] or self.uses_sum(c.body),
+                                 ".isFinite = true" in fields[-1][1] or calls_def,
+                                 bool(DYN) and any(isinstance(y, Call) and y.fn == "base" for y in nodes(c.body)))
         if self.translated:
             fields.append(("translated", f"{self.translated.ok_names()[0]} {' '.join(self.model_args())}",
                            "Triton compiles the kernel at this launch's signature: the translation's range "
@@ -1345,11 +1516,18 @@ class Emitter:
                            "in; Triton rejects the launch otherwise) (auto)."))
             kinds["translated"] = ("translated",)
         for t in s.tensors:
-            ivars = [f"i{k}" for k in range(len(t.shape))]
+            ivars = self.ivars(t)
+            member = f"d.{t.name} {t.var}" if isinstance(t, Family) else f"d.{t.name}"
             fields.append((f"{t.name}_fits",
-                           self.guard_when(t, self.forall_index(t, f"{self.idx_call(t, ivars)} < d.{t.name}.len")),
+                           self.guard_when(t, self.forall_index(t, f"{self.idx_call(t, ivars)} < ({member}).len" if isinstance(t, Family)
+                                                                else f"{self.idx_call(t, ivars)} < d.{t.name}.len")),
                            f"`{t.name}`'s storage holds every element of the tensor (auto)."))
-            kinds[fields[-1][0]] = ("index", len(t.shape), [t.name])
+            kinds[fields[-1][0]] = ("index", len(t.shape), [t.name]) + ((t.var, " ".join(ivars)) if isinstance(t, Family) else ())
+            if isinstance(t, Family):      # the table holds an entry for every member
+                via = el.tensors[t.via]
+                fields.append((f"{t.name}_table", self.guard_when(via, f"{el.emit(t.shape[0], NAT, sc)} ≤ {el.emit(via.shape[0], NAT, sc)}"),
+                               f"The table `{t.via}` has an entry for every member of the family `{t.name}` (auto)."))
+                kinds[fields[-1][0]] = ("when_arith",) if via.when else ("arith",)
         for t in written:
             if t.strides is not None and len(t.shape) > 1:
                 iv = [f"i{k}" for k in range(len(t.shape))]
@@ -1368,6 +1546,13 @@ class Emitter:
                 if u.name == t.name or (u.name, t.name) in done:
                     continue
                 done.add((t.name, u.name))
+                if isinstance(u, Family):
+                    fields.append((f"{t.name}_{u.name}_disj", self.guard_when(t, "∀ " + u.var + ", " + " → ".join(
+                        self.bounds(u, self.ivars(u))[:1 + (u.fwhen is not None)] +
+                        [f"Disjoint (d.{t.name}.elems ({t.name}Elems d)) ((d.{u.name} {u.var}).elems ({u.name}Elems d {u.var}))"])),
+                        f"The output `{t.name}` shares no byte with any member of the family `{u.name}` (auto)."))
+                    kinds[fields[-1][0]] = ("disj", t, u)
+                    continue
                 fields.append((f"{t.name}_{u.name}_disj",
                                self.guard_when(t, self.guard_when(u, f"Disjoint (d.{t.name}.elems ({t.name}Elems d)) (d.{u.name}.elems ({u.name}Elems d))")),
                                f"The output `{t.name}` shares no byte with `{u.name}` (auto)."))
@@ -1469,9 +1654,25 @@ class Emitter:
         the literal `none`s, which select a signature)."""
         s, el, sc = self.spec, self.el, Scope()
         L = s.launch
+        args = self._args_of(L.args)
+        if self.translated:
+            args = [a for i, a in enumerate(args) if i in self.translated.model_pos]
+            # the bool params only a string constexpr follows (`python (ACTIVATION = if swish then ...)`) and the dtype
+            # parameters the signatures vary over: the dispatcher's own arguments
+            args += [f"d.{k}" for k in self.translated.extra_bools]
+            args += [f"(dt_{p} := d.{p})" for p in self.translated.implicit]
+        return args
+
+    def _args_of(self, arglist) -> list[str]:
+        s, el, sc = self.spec, self.el, Scope()
         args = []
-        for a in L.args:
-            if isinstance(a, If) and isinstance(a.then, Call) and a.then.fn == "some" and \
+        for a in arglist:
+            if isinstance(a, If) and isinstance(a.then, Name) and a.then.id in el.tensors and \
+                    isinstance(a.other, Name) and a.other.id in el.params:
+                # `if c then <tensor> else <int param>`: a pointer or a scalar, as one sum-typed argument
+                c = f"d.{a.cond.id}" if isinstance(a.cond, Name) and a.cond.id in el.params else el.emit_prop(a.cond, sc)
+                args.append(f"(if {c} then Sum.inl (d.{a.then.id}.ptr 0) else Sum.inr {self._args_of([a.other])[0]})")
+            elif isinstance(a, If) and isinstance(a.then, Call) and a.then.fn == "some" and \
                     isinstance(a.other, Name) and a.other.id == "none":
                 if isinstance(a.cond, Name) and a.cond.id in el.params:
                     c = f"d.{a.cond.id}"
@@ -1485,6 +1686,8 @@ class Emitter:
                 args.append(f"(some (d.{a.args[0].id}.ptr 0))")
             elif isinstance(a, Name) and a.id in el.tensors:
                 args.append(f"(d.{a.id}.ptr 0)")
+            elif isinstance(a, Read) and isinstance(el.tensors.get(a.tensor), Family) and len(a.index) == 1:
+                args.append(f"((d.{a.tensor} {paren(el.emit(a.index[0], NAT, sc))}).ptr 0)")
             elif isinstance(a, Name) and a.id in el.params:
                 p = el.params[a.id]
                 n = p.name
@@ -1495,6 +1698,10 @@ class Emitter:
                 elif p.type == "pyint":
                     args.append(f"(if -(2 ^ 31 : ℤ) ≤ d.{n} ∧ d.{n} < 2 ^ 31 then Sum.inl (IntV.ofInt d.{n}) "
                                 f"else Sum.inr (IntV.ofInt d.{n}))")
+                elif p.type == "upyint":
+                    args.append(f"(if -(2 ^ 31 : ℤ) ≤ d.{n} ∧ d.{n} < 2 ^ 31 then Sum.inl (IntV.ofInt d.{n}) "
+                                f"else if d.{n} < 2 ^ 63 then Sum.inr (Sum.inl (IntV.ofInt d.{n})) "
+                                f"else Sum.inr (Sum.inr (IntV.ofInt d.{n})))")
                 elif p.type == "double":
                     args.append(f"(FloatV.hostF32 d.{n})")
                 else:
@@ -1502,7 +1709,7 @@ class Emitter:
             elif isinstance(a, Call) and a.fn in ("int32", "int64"):
                 args.append(f"(IntV.ofNat {paren(el.emit(a.args[0], NAT, sc))})")
             elif isinstance(a, Name) and a.id in ("True", "False") or (
-                    isinstance(a, If) and all(isinstance(z, Num) or isinstance(z, Name) and z.id in ("True", "False")
+                    isinstance(a, If) and all(isinstance(z, (Num, Str)) or isinstance(z, Name) and z.id in ("True", "False")
                                               for z in (a.then, a.other))):
                 args.append("true")
             elif isinstance(a, Num) and a.is_float:
@@ -1511,10 +1718,6 @@ class Emitter:
                 args.append(self.tdesc_term(a))
             else:
                 args.append(paren(el.emit(a, None, sc)))
-        if self.translated:
-            args = [a for i, a in enumerate(args) if i in self.translated.model_pos]
-            # the dtype parameters the signatures vary over: the dispatcher's implicit `dt_<p>`
-            args += [f"(dt_{p} := d.{p})" for p in self.translated.implicit]
         return args
 
     def tdesc_term(self, a: Call) -> str:
@@ -1549,9 +1752,10 @@ class Emitter:
             base = n[:-5] if n.endswith("_init") and n[:-5] in self.el.tensors else n
             t = self.el.tensors[base]
             m = "init" if (t.role == "in" or n.endswith("_init") and base != n) else mem
-            ivars = [f"i{k}" for k in range(len(t.shape))]
+            ivars = self.ivars(t)
             app = " ".join([n] + ivars)
-            body = f"{m}.read {self.dt_ref(t)} (d.{t.name}.ptr ({self.idx_call(t, ivars)})).addr = some ({app})"
+            member = f"(d.{t.name} {t.var})" if isinstance(t, Family) else f"d.{t.name}"
+            body = f"{m}.read {self.dt_ref(t)} ({member}.ptr ({self.idx_call(t, ivars)})).addr = some ({app})"
             out.append(self.guard_when(t, self.forall_index(t, body)))
         return out
 
@@ -1573,7 +1777,16 @@ class Emitter:
         s, el = self.spec, self.el
         assumes = [c for c in s.clauses if c.kind == "assume"]
         valid = [paren(self.guard_when(t, f"d.{t.name}.Valid init")) if t.when else f"d.{t.name}.Valid init"
-                 for t in s.tensors]
+                 for t in s.tensors if not isinstance(t, Family)]
+        for t in s.tensors:
+            if isinstance(t, Family):
+                # every member is a valid buffer, and its base address is in the table (as far as the table is passed)
+                head = " → ".join(self.bounds(t, self.ivars(t))[:1 + (t.fwhen is not None)])
+                via = el.tensors[t.via]
+                pin = (f"init.read {self.dt_ref(via)} (d.{via.name}.ptr ({via.name}Idx d {t.var})).addr = "
+                       f"some (IntV.ofInt (d.{t.name} {t.var}).base)")
+                valid.append(f"(∀ {t.var}, {head} → (d.{t.name} {t.var}).Valid init)")
+                valid.append(f"(∀ {t.var}, {head} → {self.guard_when(via, pin)})")
         if assumes:
             names: list[str] = []
             for c in assumes:
@@ -1581,7 +1794,7 @@ class Emitter:
             self.clause_struct("assume", "Assumes", assumes, names,
                                "What the initial values satisfy (the spec's `assume` clauses).")
             ex = f"∃ {self.binders(names)},\n      " + " ∧\n      ".join(
-                [paren(r) for r in self.reads(names, "init")] + [f"Assumes d {' '.join(names)}"])
+                [paren(r) for r in self.reads(names, "init")] + [f"Assumes d {' '.join(names)}"]) if names else "Assumes d"
             valid.append(ex)
         self.w(doc("The inputs covered: every storage is valid (aligned, inside `[0, 2^64)`, every "
                    "byte present)" + (", and the initial values satisfy `Assumes`." if assumes else ".")))
@@ -1607,7 +1820,8 @@ class Emitter:
                     if u not in deps:
                         deps.append(u)
                 idx = " ".join(paren(el.emit(i, NAT, sc)) for i in wr.index)
-                conds = [f"{b.var} < {paren(el.emit(b.bound, NAT, Scope()))}" for b in wr.binders]
+                conds = [f"{b.var} < {paren(el.emit(b.bound, NAT, el.bind(wr.binders[:k], Scope())))}"
+                         for k, b in enumerate(wr.binders)]
                 if wr.cond is not None:
                     conds.append(el.emit_prop(wr.cond, sc))
                 vs = " ".join(b.var for b in wr.binders)
@@ -1675,18 +1889,33 @@ class Emitter:
         # the proofs of a `pow2` condition and of a dispatch on a dtype or a Python int try tactics that, for some
         # instances, have nothing left to do
         self.w("set_option linter.unusedTactic false\nset_option linter.unnecessarySeqFocus false\n"
-               "set_option linter.unreachableTactic false\n")
+               "set_option linter.unreachableTactic false\n" +
+               ("set_option maxHeartbeats 8000000\n" if self.translated and len(self.translated.cfg["kernels"][0]["specs"]) > 24 else ""))
         for k, ins in enumerate(s.instances):
             from .evalnp import lets_env
             env = lets_env(s, instance_params(s, ins))
             self.cur_env = env
             fields = []
+            foff = 0
+            # each storage at its own multiple of `2^shift`: `2^34` bytes apart, or wider for an instance with a larger storage
+            big = max([tensor_len(t, self.strides(t), env) * DTYPE_BYTES[env.get(t.dtype, t.dtype)]
+                       for t in s.tensors if not isinstance(t, Family)] + [0])
+            self.shift = max(34, big.bit_length())
             for j, t in enumerate(s.tensors):
+                if isinstance(t, Family):
+                    from .evalnp import const_eval as _ce
+                    fields.append(self.family_instance(t, env, len(s.tensors) + 1 + foff))
+                    foff += _ce(t.shape[0], env)
+                    continue
                 n = tensor_len(t, self.strides(t), env)
-                if n * DTYPE_BYTES[env.get(t.dtype, t.dtype)] >= 2 ** 34:
-                    raise SpecError(f"instance {ins.name}: {t.name} needs 2^34 bytes or more", ins.line)
-                fields.append(f"  {t.name} := ⟨{j + 1} * 2 ^ 34, {n}⟩")
+                if (len(s.tensors) + 2 + foff) * 2 ** self.shift >= 2 ** 63:
+                    raise SpecError(f"instance {ins.name}: the storages do not fit below 2^63 bytes", ins.line)
+                fields.append(f"  {t.name} := ⟨{j + 1} * 2 ^ {self.shift}, {n}⟩")
             pf = [f"  {p.name} := {lean_value(p, env[p.name])}" for p in s.params]
+            for h in s.hosts:
+                vals = env[h.name]
+                ty = "Nat" if h.type == "nat" else "ℤ"
+                pf.append(f"  {h.name} := fun i => (({', '.join(f'({v})' if v < 0 else str(v) for v in vals).join('[]')} : List {ty}).getD i 0)")
             iname = f"inst_{ins.name}"
             self.w(doc((ins.doc + ": " if ins.doc else f"The launch `{ins.name}`: ") +
                        "each storage at its own address, holding exactly its tensor."))
@@ -1700,6 +1929,19 @@ class Emitter:
                     self.w(f"theorem {iname}_{p.name}_toReal : (({pat} : F64).toReal : ℝ) = ({q.numerator} : ℝ) / "
                            f"{q.denominator} := by\n  have h : ({pat} : F64).toRat = ({q.numerator} : ℚ) / {q.denominator} "
                            ":= by decide +kernel\n  rw [FloatV.toReal, h]; norm_num\n")
+                    if "f32" in used_calls(s) and "f32" not in self.el.defs:
+                        # `f32(p)` in a `require`: the `float32` Triton passes, a real the kernel cannot compare: its exact value
+                        import numpy as np
+                        r32 = np.float32(env[p.name])
+                        self.f32_ok[(iname, p.name)] = bool(np.isfinite(r32))
+                        if np.isfinite(r32):
+                            q32 = Fr(float(r32))
+                            self.w(doc(f"The value of the `float32` Triton passes for the double `{p.name}` of `{iname}`, exactly "
+                                       "(`FloatV.hostF32`, round to nearest even)."))
+                            self.w(f"theorem {iname}_{p.name}_f32_toReal : ((FloatV.hostF32 ({pat} : F64)).toReal : ℝ) = "
+                                   f"({q32.numerator} : ℝ) / {q32.denominator} := by\n  have h : (FloatV.hostF32 ({pat} : F64)).toRat = "
+                                   f"({q32.numerator} : ℚ) / {q32.denominator} := by decide +kernel\n  rw [FloatV.toReal, h]; norm_num\n")
+                            self.w(f"theorem {iname}_{p.name}_f32_fin : (FloatV.hostF32 ({pat} : F64)).isFinite = true := by decide +kernel\n")
             self.w(doc(f"`{iname}` is covered."))
             self.w(f"theorem {iname}_ok : {iname}.ok where")
             for name, _, _ in self.ok_fields:
@@ -1723,6 +1965,23 @@ class Emitter:
                   else f"  all_goals exact {valid}\n"))
         del parts
 
+    def family_instance(self, t: Family, env: dict, slot0: int) -> str:
+        """An instance's family: member `g` at its own address (`slot0 + g` times `2^34`), holding exactly its tensor."""
+        from .evalnp import const_eval
+        count = const_eval(t.shape[0], env)
+        lens = []
+        for g in range(count):
+            e2 = {**env, t.var: g}
+            n = tensor_len(Tensor(t.name, t.dtype, t.shape[1:], None, "in", "", t.line), self.strides(t)[1:], e2)
+            if n * DTYPE_BYTES[t.dtype] >= 2 ** self.shift:
+                raise SpecError(f"{t.name}[{g}] needs 2^{self.shift} bytes or more", t.line)
+            lens.append(n)
+        if len(set(lens)) <= 1:
+            ln = str(lens[0] if lens else 0)
+        else:
+            ln = f"([{', '.join(map(str, lens))}] : List Nat).getD {t.var} 0"
+        return f"  {t.name} := fun {t.var} => ⟨({slot0} + {t.var}) * 2 ^ {self.shift}, {ln}⟩"
+
     def chosen_blocks(self, bl):
         from .evalnp import const_eval
         while isinstance(bl, BlocksIf):
@@ -1732,15 +1991,30 @@ class Emitter:
     def ok_proof(self, iname: str, kind: tuple) -> str:
         if kind[0] == "arith":
             lets = [x.name for x in self.spec.lets if isinstance(x, Let)]
+            # a `require` that calls a `def` (a proposition about the instance): the proof unfolds it
+            called = {y.fn for c in self.spec.clauses if c.kind == "require" for y in nodes(c.body) if isinstance(y, Call)} | \
+                     {y.id for c in self.spec.clauses if c.kind == "require" for y in nodes(c.body) if isinstance(y, Name)}
+            dbl = {p.name for p in self.spec.params if p.type == "double"}
+            mv = sorted({FORMAT_NAME[y.args[0].id] for c in self.spec.clauses if c.kind == "require" for y in nodes(c.body)
+                         if isinstance(y, Call) and y.fn == "maxval" and isinstance(y.args[0], Name) and y.args[0].id in FORMAT_NAME})
+            lets += [f"Format.{f}.maxVal" for f in mv]       # `maxval(f32)` in a `require`
+            lets += [x.name for x in self.spec.lets if isinstance(x, Def) and x.name in called and
+                     any(isinstance(y, Name) and y.id in dbl for y in nodes(x.body))]
             # a `double`'s value is known to the proof as a rational (`<inst>_<p>_toReal`); a `pow2` condition
             # (`∃ e, n = 2 ^ e`) is decided over `e < 64`
             doubles = [f"{iname}_{p.name}_toReal" for p in self.spec.params if p.type == "double"]
+            if "f32" in used_calls(self.spec) and "f32" not in self.el.defs:
+                doubles += [f"{iname}_{p.name}_f32_{k}" for p in self.spec.params if p.type == "double"
+                            for k in ("toReal", "fin") if self.f32_ok.get((iname, p.name))]
             tail = " <;> decide +kernel" if len(kind) > 1 and kind[1] else ""
             if len(kind) > 2 and kind[2]:      # a `forall` require: decided by the kernel when the instance is concrete
                 return f"by first | decide +kernel | (norm_num [{', '.join([iname] + lets + doubles)}]{tail} <;> decide)"
             if len(kind) > 3 and kind[3] and not tail:      # a double used as a number: its finiteness is decided
                 tail += " <;> decide +kernel"
             pw = ", pow2_small" if len(kind) > 1 and kind[1] else ""
+            if len(kind) > 4 and kind[4]:      # an address of a tensor whose dtype is a param: `inst.t.base` is stuck for `norm_num`
+                return (f"by first | (norm_num [{', '.join([iname] + lets + doubles)}{pw}]{tail}; done) | "
+                        f"(simp [{iname}]; done) | decide +kernel")
             return f"by norm_num [{', '.join([iname] + lets + doubles)}{pw}]{tail}"
         if kind[0].startswith("when_"):       # `c → condition`: a premise that may fail to hold
             inner = self.ok_proof(iname, (kind[0][5:],) + kind[1:])
@@ -1751,19 +2025,38 @@ class Emitter:
             n, ts = kind[1], kind[2]
             idx = " ".join(f"{t}Idx" for t in ts)
             hs = " ".join(f"_" for _ in range(n))
-            return (f"by intros; simp only [{idx}, {iname}, Bool.false_eq_true, ↓reduceIte] at * <;> omega" if n else
-                    f"by simp only [{idx}, {iname}, Bool.false_eq_true, ↓reduceIte] <;> omega")
+            rt = ", Int.reduceToNat" if self.red_tonat else ""
+            rt += "".join(f", {x}" for x in self.shape_lets)
+            if self.has_lists:      # a `host` function or a family's lengths are lists: `List.getD [..] g 0`
+                rt += ", List.getD_cons_succ, List.getD_cons_zero"
+            tail = " <;> omega"
+            if len(kind) > 3:      # a family: its member variable is a numeral below the count, so the lists reduce
+                tail = (f" <;> (try interval_cases {kind[3]}) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *)"
+                        " <;> omega")
+            intro = f"intro {kind[4]}; intros" if len(kind) > 4 else "intros"      # a family's member variable is named
+            return (f"by {intro}; simp only [{idx}, {iname}, Bool.false_eq_true, ↓reduceIte{rt}] at *{tail}" if n else
+                    f"by simp only [{idx}, {iname}, Bool.false_eq_true, ↓reduceIte{rt}]{tail}")
         if kind[0] == "disj":
             t, u = kind[1], kind[2]
+            fam = isinstance(u, Family)
+            lst = ", List.getD_cons_succ, List.getD_cons_zero" if self.has_lists else ""
+            ftail = (f" <;> (try interval_cases {u.var}) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega"
+                     if fam else " <;> omega")
             def elems(x):
-                k = len(x.shape)
+                k = len(x.shape) - isinstance(x, Family)
                 vs = " ".join(f"i{j}" for j in range(k))
                 hs = " ".join(f"h{j}" for j in range(k))
                 pat = ", ".join([f"i{j}" for j in range(k)] + [f"h{j}" for j in range(k)] + ["rfl"]) if k else "rfl"
-                return (f"(by rintro _ ⟨{pat}⟩; simp only [{x.name}Idx, {iname}, Bool.false_eq_true, ↓reduceIte] at * <;> omega)")
+                rt = ", Int.reduceToNat" if self.red_tonat else ""
+                rt += "".join(f", {y}" for y in self.shape_lets) + lst
+                return (f"(by rintro _ ⟨{pat}⟩; simp only [{x.name}Idx, {iname}, Bool.false_eq_true, ↓reduceIte{rt}] at *{ftail})")
             sep = (f"(by rw [Set.disjoint_left]; intro z hz hz'; "
-                   f"simp only [Buf.bytes, {iname}, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)")
+                   f"simp only [Buf.bytes, {iname}, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte{lst}] at "
+                   f"{'*' if fam else 'hz hz'+chr(39)}{ftail})")
             pre = "fun _ => " * (bool(t.when) + bool(u.when))
+            if fam:      # for every member that exists
+                intro = "fun " + u.var + " " + " ".join(f"h{k}" for k in range(1 + (u.fwhen is not None))) + " => "
+                return f"{pre}{intro}Buf.elems_disjoint_of _ _ {sep}\n    {elems(t)}\n    {elems(u)}"
             return f"{pre}Buf.elems_disjoint_of _ _ {sep}\n    {elems(t)}\n    {elems(u)}"
         if kind[0] == "translated":
             # the dispatcher's match on a dtype parameter (a dependent discriminant) is reduced by `dsimp`
@@ -1840,9 +2133,69 @@ def rename_lean_keywords(spec: Spec) -> Spec:
     return spec
 
 
+RESERVED = {"d", "e", "init", "fin", "q_dev", "Nat", "Int", "Fin", "Finset", "Real", "Set",
+            "Bool", "Prop", "Type", "Sort", "min", "max", "abs", "id", "True", "False", "Mem", "Inst", "Buf", "Sum"}
+
+
+def check_names(spec: Spec):
+    """A name the spec chooses for something that appears free in the generated Lean beside the generator's own binders
+    (`d`, `init`, `fin`, the set variable `e` of the `writes` sets and of `pow2`, `z` of the frame, the index variables
+    `i0 ...`, `{k}_` of a `max`/`min`) must not be one of them: Lean would let the generator's binder capture it
+    silently. Rejected: bound variables, tensors, `let`s, `def`s and their arguments (a param is always written
+    `d.<name>`, so it cannot be captured)."""
+    from .translated import LEAN_KEYWORDS
+    uses_e = bool(spec.writes) or "pow2" in used_calls(spec)
+    pow2s = [x for x in nodes(spec) if isinstance(x, Call) and x.fn == "pow2"]
+    user = {x.name for x in nodes(spec) if isinstance(x, (Tensor, Def, Let))}
+
+    def fail(n, what, line):
+        raise SpecError(f"{what} {n!r} is a reserved name (the generated Lean binds it itself): reserved are "
+                        f"{', '.join(sorted(RESERVED))}, `i0`/`j0`/`h0`..., a name ending in `_init`, Lean's keywords, "
+                        "for a bound variable also a name ending in `_` or one whose `<name>_` is a tensor or def, and "
+                        "`z` for a tensor of a spec with `writes`; choose another", line)
+
+    def common(n):
+        return (n in RESERVED and n != "e") or n in LEAN_KEYWORDS or bool(re.fullmatch(r"[ijh][0-9]+|.*_init", n))
+
+    if "specnorm" in used_calls(spec):          # the helper defs of `specnorm`
+        for x in nodes(spec):
+            if isinstance(x, (Def, Let, Tensor)) and x.name in ("colNorm", "specNorm"):
+                fail(x.name, "the name", x.line)
+    if spec.gens:           # a `gen` hint is evaluated with `np`, `rng`, `shape` and the params, hosts and tensors by name
+        for x in [*spec.params, *spec.hosts, *[t for t in spec.tensors]]:
+            if x.name in ("np", "rng", "shape"):
+                fail(x.name, "the name", x.line)
+    for h in spec.hosts:
+        if common(h.name) or h.name == "e" and uses_e:
+            fail(h.name, "the host function", h.line)
+    # `e` encloses the user's expressions inside a `writes` set and a `pow2` argument
+    for x in [*spec.writes, *pow2s]:
+        for y in nodes(x):
+            if isinstance(y, Binder) and y.var == "e":
+                fail("e", "the bound variable", y.line)
+    for x in nodes(spec):
+        if isinstance(x, Binder):
+            if common(x.var) or x.var.endswith("_") or x.var + "_" in user:
+                fail(x.var, "the bound variable", x.line)
+        elif isinstance(x, (Def, Let)):
+            if common(x.name) or x.name == "e" and uses_e:
+                fail(x.name, "the def" if isinstance(x, Def) else "the let", x.line)
+            for a, _ in getattr(x, "args", []):
+                if common(a) or a == "e" and any(isinstance(y, Call) and y.fn == "pow2" for y in nodes(x.body)):
+                    fail(a, "the argument", x.line)
+        elif isinstance(x, Family):
+            if common(x.var) or x.var.endswith("_") or x.var == "e":
+                fail(x.var, "the member variable", x.line)
+        if isinstance(x, Tensor):
+            kw = x.name in LEAN_KEYWORDS      # renamed `do_`
+            if not kw and (common(x.name) or x.name == "e" and uses_e or x.name == "z" and spec.writes):
+                fail(x.name, "the tensor", x.line)
+
+
 def emit(spec: Spec, model_text: str, spec_file: str = "spec.tvs", translated=None) -> str:
     """The claim of `spec`. An `extra` tensor (passed only to the Python call) is not part of it."""
     import dataclasses
+    check_names(spec)
     spec = rename_lean_keywords(spec)
     extra = {t.name for t in spec.tensors if t.role == "extra"}
     if extra:

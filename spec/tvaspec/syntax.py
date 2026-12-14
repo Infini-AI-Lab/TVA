@@ -117,6 +117,18 @@ class Name(Expr):
 
 
 @dataclass
+class Str(Expr):
+    """A string literal as a value: the string a `tl.constexpr` takes (`ACTIVATION = if swish then "swish" else "sigmoid"`)."""
+    value: str
+
+
+@dataclass
+class ListLit(Expr):
+    """`[0, 5, 17]` in an `instance`: the values of a `host` function (`f(0) = 0, f(1) = 5, ...`, `0` beyond)."""
+    items: list
+
+
+@dataclass
 class Inf(Expr):
     neg: bool
 
@@ -128,6 +140,7 @@ class Read(Expr):
     tensor: str
     index: list[Expr]
     initial: bool = False
+    group: int | None = None     # `f[g][i, j]` (a family's element): the size of the first bracket group
 
 
 @dataclass
@@ -179,9 +192,9 @@ class Quant(Expr):
 DTYPES = {"i1", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f16", "bf16", "f32", "f64",
           "f8e5", "f8e4nv"}
 FLOAT_DTYPES = {"f16", "bf16", "f32", "f64", "f8e5", "f8e4nv"}
-PARAM_TYPES = {"int32", "int64", "nat", "const", "int", "bool", "double", "pyint", "sint32", "sint64",
+PARAM_TYPES = {"int32", "int64", "nat", "const", "int", "bool", "double", "pyint", "upyint", "sint32", "sint64",
                "dtype"} | DTYPES
-INT_PARAMS = {"int", "pyint", "sint32", "sint64"}      # an integer that may be negative (an `ℤ`)
+INT_PARAMS = {"int", "pyint", "upyint", "sint32", "sint64"}      # an integer that may be negative (an `ℤ`)
 ROLES = {"in", "out", "inout", "extra"}
 
 
@@ -205,6 +218,25 @@ class Tensor:
     doc: str
     line: int
     when: Expr | None = None   # a proposition about the params: the tensor is passed only when it holds
+
+
+@dataclass
+class Family(Tensor):
+    """`family f : <dtype>[dims] for g < G via tab ...`: `G` buffers `f g` (a function `Nat → Buf`), member `g` of shape `dims`
+    (which may use `g`), whose base address `tab[g]` holds. As a tensor its shape is `[G] + dims` and its strides
+    `[0] + strides`: the first index selects the member."""
+    var: str = "g"
+    via: str = ""
+    fwhen: Expr | None = None    # `when c` (c may use `g`): the member exists only for the `g` with `c`
+
+
+@dataclass
+class Host:
+    """`host f : nat -> nat`: a function the host holds (part of `Inst`, not a kernel argument, no storage)."""
+    name: str
+    type: str       # nat | int
+    doc: str
+    line: int
 
 
 @dataclass
@@ -301,7 +333,9 @@ class Spec:
     instances: list[Instance] = field(default_factory=list)
     gens: dict[str, str] = field(default_factory=dict)
     omits: list[Omit] = field(default_factory=list)
+    translate_ttir: dict = field(default_factory=dict)     # `translate ttir K = 32`: values of symbolic constexprs for `ttir_check.py`
     translate_style: dict = field(default_factory=dict)    # `translate style k = "v"`: the translator's options
+    hosts: list = field(default_factory=list)       # `host f : nat -> nat`
     only: list = field(default_factory=list)    # `only (p, q) in {(a, b), ...}`: (names, [tuples of dtype names], line)
 
 
@@ -586,6 +620,9 @@ class Parser:
             return Num(Fraction(t.text), line=line, is_float="." in t.text or "e" in t.text.lower())
         if self.eat("inf"):
             return Inf(False, line=line)
+        if t.kind == "str":
+            self.i += 1
+            return Str(t.text, line=line)
         if self.eat("("):
             e = self.formula()
             self.expect(")")
@@ -609,7 +646,7 @@ class Parser:
             body = self.formula()
             self.expect(")")
             return Quant(kind, binders, body, line=line)
-        if t.kind == "kw" and t.text in ("max", "min"):
+        if t.kind == "kw" and t.text in ("max", "min", "real") and self.toks[self.i + 1].text == "(":
             self.i += 1
             self.expect("(")
             args = self.exprlist(")")
@@ -643,6 +680,11 @@ class Parser:
             if self.eat("["):
                 idx = self.exprlist("]")
                 self.expect("]")
+                if self.at("["):          # `f[g][i, j]`: an element of a family's member
+                    self.i += 1
+                    idx2 = self.exprlist("]")
+                    self.expect("]")
+                    return Read(t.text, idx + idx2, group=len(idx), line=line)
                 return Read(t.text, idx, line=line)
             if self.eat("("):
                 args = self.exprlist(")")
@@ -750,6 +792,40 @@ def parse(src: str) -> Spec:
             if p.eat("when"):
                 when = p.formula()
             spec.tensors.append(Tensor(name, dt, shape, strides, role, p.doc(), line, when))
+        elif kw == "family":
+            name = p.ident()
+            p.expect(":")
+            dt = p.ident()
+            if dt not in DTYPES:
+                raise SpecError(f"a family's dtype is a dtype ({dt!r} is not one)", line)
+            p.expect("[")
+            dims = p.exprlist("]")
+            p.expect("]")
+            p.expect("for")
+            gvar = p.ident()
+            p.expect("<")
+            count = p.arith()
+            p.expect("via")
+            via = p.ident()
+            strides = None
+            if p.eat("strides"):
+                p.expect("[")
+                strides = p.exprlist("]")
+                p.expect("]")
+                if len(strides) != len(dims):
+                    raise SpecError("`strides` must have one entry per dimension", line)
+            fwhen = p.formula() if p.eat("when") else None
+            spec.tensors.append(Family(name, dt, [count] + dims, [Num(Fraction(0))] + strides if strides is not None else None,
+                                       "in", p.doc(), line, None, gvar, via, fwhen))
+        elif kw == "host":
+            name = p.ident()
+            p.expect(":")
+            p.expect("nat")
+            p.expect("->")
+            ty = p.label()
+            if ty not in ("nat", "int"):
+                raise SpecError("`host f : nat -> nat` (or `-> int`)", line)
+            spec.hosts.append(Host(name, ty, p.doc(), line))
         elif kw == "let":
             name = p.ident()
             ty = None
@@ -847,7 +923,12 @@ def parse(src: str) -> Spec:
             while not p.at("}"):
                 k = p.ident()
                 p.expect("=")
-                vals[k] = p.arith()
+                if p.at("["):
+                    p.i += 1
+                    vals[k] = ListLit(p.exprlist("]"), line=line)
+                    p.expect("]")
+                else:
+                    vals[k] = p.arith()
                 if not p.eat(","):
                     break
             p.expect("}")
@@ -877,6 +958,18 @@ def parse(src: str) -> Spec:
         elif kw == "omit":
             spec.omits.append(Omit(p.label(), "", line))
             spec.omits[-1].doc = p.doc()
+        elif kw == "translate" and p.tok.text == "ttir":
+            p.i += 1
+            while True:
+                key = p.ident()
+                p.expect("=")
+                v = p.arith()
+                if not isinstance(v, Num) or v.value.denominator != 1:
+                    raise SpecError("`translate ttir NAME = 32, ...`: integer values", line)
+                spec.translate_ttir[key] = int(v.value)
+                if not p.eat(","):
+                    break
+            p.doc()
         elif kw == "translate":
             what = p.ident()
             if what != "style":

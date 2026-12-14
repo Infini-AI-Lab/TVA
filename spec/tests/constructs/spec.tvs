@@ -20,6 +20,11 @@ tensor io : f32[n] inout       "an accumulator: read and written"
 tensor o2 : f32[n] out when flag             "an optional output"
 tensor s2 : f32[n] in when n > 4 and not flag  "an input passed when a condition on the params holds"
 
+host hostf : nat -> nat          "a host function"
+host hosti : nat -> int
+tensor tab : u64[n] in           "a table of addresses"
+family fam : f32[hostf(g) + 1, 2] for g < n via tab strides [2, 1]  "a family: member `g` is `hostf(g) + 1` rows of 2"
+
 launch noop_kernel(x, y, n, eps, T, idx, S, W) grid (1) blocks [[1]]
 translate style if_value = "do", other_conv = "fold"
 
@@ -120,3 +125,14 @@ def real_cont(h : real) : prop := forall X in real: X <= h -> (forall k < 3: k <
 def real_cont2(h : real) : prop := forall X in real: X <= h -> (forall k < 3: k <= X) -> 3 <= X
 def int_ex(a : int) : prop := exists v in int: 2 * v == a
 def dbl_ok() : prop := eps <= 1
+# batch 3 gap fixes
+def itof_f32(a : int) : real := cvt(f32, a)
+def real_cast(a : nat, b : nat) : real := max(real(a), real(b) + 0)
+def eps_finite() : prop := finite(eps)
+def host_f(i : nat) : nat := hostf(i) + 1
+def host_i(i : nat) : int := hosti(i)
+def fam_elem(g : nat, i : nat) : prop := fam[g][i, 0] <= 3
+def norm_a(a : nat, b : nat) : real := x[a + b]
+def spec_n(m : nat) : real := specnorm(norm_a, m, 2)
+def norm_p(k : nat, a : nat, b : nat) : real := x[a + b + k]
+def spec_q(k : nat, m : nat) : real := specnorm(norm_p(k), m, 2)

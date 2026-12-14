@@ -26,10 +26,10 @@ import numpy as np
 
 from .evalnp import Evaluator, Unsupported, const_eval, instance_params, lets_env
 from .lean import default_strides
-from .syntax import DTYPES, FLOAT_DTYPES, Call, If, Name, Num, Spec, SpecError, Quant, Bin, Un
+from .syntax import DTYPES, FLOAT_DTYPES, Call, Family, If, Name, Num, Read, Spec, Str, SpecError, Quant, Bin, Tensor, Un
 
 GUARD = 64
-TORCH_DTYPE = {"f32": "float32", "f16": "float16", "bf16": "bfloat16", "f64": "float64",
+TORCH_DTYPE = {"u64": "int64", "f32": "float32", "f16": "float16", "bf16": "bfloat16", "f64": "float64",
                "i8": "int8", "i16": "int16", "i32": "int32", "i64": "int64", "u8": "uint8",
                "i1": "bool", "f8e5": "float8_e5m2", "f8e4nv": "float8_e4m3fn"}
 INT_VIEW = {1: "uint8", 2: "int16", 4: "int32", 8: "int64"}
@@ -122,7 +122,10 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
     # 2. storages
     dev = "cuda"
     strides, store, views, written_all, made = {}, {}, {}, {}, {}
+    fam, fam_init = {}, {}          # a family: its members' storages (lists)
     for t in spec.tensors:
+        if isinstance(t, Family):
+            continue
         st = [const_eval(s, env) for s in (t.strides or default_strides(t))]
         shape = [const_eval(s, env) for s in t.shape]
         strides[t.name] = st
@@ -139,15 +142,27 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
                 buf[GUARD + idx.reshape(-1)] = flat
         store[t.name] = buf
         views[t.name] = idx
+    for t in spec.tensors:
+        if isinstance(t, Family):
+            alloc_family(spec, t, env, rng, torch, store, views, strides, fam, made)
     init = {k: v.clone() for k, v in store.items()}
+    fam_init = {k: [b.clone() for b in v] for k, v in fam.items()}
     values, raw = {}, {}
     for t in spec.tensors:
+        if isinstance(t, Family):
+            values[t.name] = [Store(b[GUARD:]) for b in fam_init[t.name]]
+            raw[t.name] = [Store(b[GUARD:], raw=True) for b in fam_init[t.name]]
+            continue
         values[t.name] = Store(init[t.name][GUARD:])
         raw[t.name] = Store(init[t.name][GUARD:], raw=True)
         if t.role in ("inout", "out"):
             values[f"{t.name}_init"] = values[t.name]
             raw[f"{t.name}_init"] = raw[t.name]
-    bases = {t.name: store[t.name].data_ptr() + GUARD * store[t.name].element_size() for t in spec.tensors}
+    bases = {t.name: store[t.name].data_ptr() + GUARD * store[t.name].element_size() for t in spec.tensors
+             if not isinstance(t, Family)}
+    for t in spec.tensors:
+        if isinstance(t, Family):
+            bases[t.name] = [b.data_ptr() + GUARD * b.element_size() for b in fam[t.name]]
     ev = Evaluator(spec, env, values, strides, raw, bases)
     bad = []
     for c in spec.clauses:
@@ -169,7 +184,7 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         if isinstance(a, Name) and a.id in ("True", "False", "None"):
             return {"True": True, "False": False, "None": None}[a.id]
         v = const_eval(a, env)
-        if isinstance(a, Num) and a.is_float:
+        if isinstance(a, Num) and a.is_float or isinstance(a, Un) and a.op == "-" and isinstance(a.a, Num) and a.a.is_float:
             return float(v)
         p = next((p for p in spec.params if isinstance(a, Name) and p.name == a.id), None)
         if p is not None and p.type == "dtype":
@@ -187,6 +202,8 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
                                 a.args[2].id)
 
     def py_value(a):
+        if isinstance(a, Str):
+            return a.value
         if isinstance(a, If):
             return py_value(a.then if const_eval(a.cond, env) else a.other)
         if isinstance(a, Name) and a.id in ("none", "None"):
@@ -195,6 +212,8 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             return py_value(a.args[0])
         if isinstance(a, Name) and a.id in ev.tensors:
             return store[a.id][GUARD:]
+        if isinstance(a, Read) and a.tensor in fam:          # `f[e]`: member `e`'s storage
+            return fam[a.tensor][int(const_eval(a.index[0], env))][GUARD:]
         if isinstance(a, Call) and a.fn in ("int32", "int64"):
             return int(const_eval(a.args[0], env))
         if isinstance(a, Call) and a.fn == "tdesc":
@@ -214,6 +233,8 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             args.append(py_value(a))
         elif isinstance(a, Name) and a.id in ev.tensors:
             args.append(store[a.id][GUARD:])
+        elif isinstance(a, Read) and a.tensor in fam:
+            args.append(py_value(a))
         elif isinstance(a, Call) and a.fn in ("int32", "int64"):
             args.append(int(const_eval(a.args[0], env)))
         elif isinstance(a, Call) and a.fn == "tdesc":
@@ -230,6 +251,10 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
     # 4. the spec on the results
     values, raw = {}, {}
     for t in spec.tensors:
+        if isinstance(t, Family):
+            values[t.name] = [Store(b[GUARD:]) for b in fam_init[t.name]]
+            raw[t.name] = [Store(b[GUARD:], raw=True) for b in fam_init[t.name]]
+            continue
         cur = (init if t.role == "in" else store)[t.name][GUARD:]
         values[t.name] = Store(cur)
         raw[t.name] = Store(cur, raw=True)
@@ -247,11 +272,16 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         except Unsupported as e:
             print(f"   ensure {c.name}: NOT TESTED ({e})")
             continue
-        ratio = ev.stats.get(c.name)
+        ratio = ev.finish_ratio(c.name)
         wit = ev.stats.get("_witness", {}).get(c.name)
         extra = f", tightest bound used {ratio:.3g} of its tolerance" if ratio is not None and np.isfinite(ratio) else ""
         print(f"   ensure {c.name}: {'ok' if r else 'FAILS'}{extra}" +
               (f" (first failure at {wit})" if not r and wit is not None else ""))
+        if r and ratio is not None and np.isfinite(ratio) and ratio > 1 + 1e-9:
+            # the verdict and the ratio come from the same comparisons: a bound used beyond its tolerance cannot pass
+            print(f"   ensure {c.name}: INCONSISTENT (a bound used {ratio:.3g} of its tolerance, but the clause holds): "
+                  "a failure of the test's evaluation, not a pass")
+            r = False
         all_ok &= r
         never = sorted({(ln, br) for (cl, ln, br), n in ev.cover.items() if cl == c.name and n == 0}
                        - {(ln, br) for (cl, ln, br), n in ev.cover.items() if cl == c.name and n > 0})
@@ -261,6 +291,12 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
     # the frame
     wset = written_elements(spec, ev, env, views, strides)
     for t in spec.tensors:
+        if isinstance(t, Family):          # an input: every member is unchanged, guards included
+            for g, (b0, b1) in enumerate(zip(fam_init[t.name], fam[t.name])):
+                if (bits(b0) != bits(b1)).any():
+                    print(f"   frame: {t.name}[{g}] changed")
+                    all_ok = False
+            continue
         a, b = bits(init[t.name]), bits(store[t.name])
         changed = (a != b).nonzero().flatten().cpu().numpy() - GUARD
         allowed = wset.get(t.name, np.zeros(0, np.int64))
@@ -271,6 +307,36 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             all_ok = False
     print(f"   {'ok' if all_ok else 'FAILS'} (kernel {dt * 1e3:.1f} ms incl. compile)")
     return all_ok
+
+
+def alloc_family(spec, t, env, rng, torch, store, views, strides, fam, made):
+    """The members of a family (each its own storage, as a tensor's: its view plus a guard on each side), and the table's
+    entries: `tab[g]` is the address of member `g`'s element `0`."""
+    count = const_eval(t.shape[0], env)
+    st_exprs = t.strides[1:] if t.strides is not None else default_strides(Tensor(t.name, t.dtype, t.shape[1:], None, "in", "", t.line))
+    members, mstrides = [], []
+    for g in range(count):
+        e2 = {**env, t.var: g}
+        shape = [const_eval(s_, e2) for s_ in t.shape[1:]]
+        st = [const_eval(s_, e2) for s_ in st_exprs]
+        n = 0 if any(d == 0 for d in shape) else sum((d - 1) * s_ for d, s_ in zip(shape, st)) + 1
+        tdt = getattr(torch, TORCH_DTYPE[t.dtype])
+        buf = torch.empty(n + 2 * GUARD, dtype=tdt, device="cuda")
+        fill_sentinel(buf, torch)
+        idx = view_index(shape, st)
+        vals = gen_values(spec, t, shape, e2, rng, made)
+        flat = torch.as_tensor(vals.reshape(-1), device="cuda").to(tdt)
+        if idx.numel():
+            buf[GUARD + idx.reshape(-1)] = flat
+        members.append(buf)
+        mstrides.append(st)
+    fam[t.name] = members
+    strides[t.name] = mstrides
+    via = next(u for u in spec.tensors if u.name == t.via)
+    if via.when is None or const_eval(via.when, env):
+        tab, vidx = store[via.name], views[via.name]
+        for g in range(count):
+            tab[GUARD + int(vidx.reshape(-1)[g])] = members[g].data_ptr() + GUARD * members[g].element_size()
 
 
 def torch_unique_np(idx) -> np.ndarray:
@@ -299,17 +365,22 @@ def written_elements(spec, ev, env, views, strides) -> dict:
 
 
 def eval_writes(spec, ev, w, env, st):
-    """The storage indices of a `writes` clause."""
+    """The storage indices of a `writes` clause. The binders are bound as the evaluator binds variables: the `k`-th (outermost
+    first) has shape `(n_k,) + (1,) * k`, so a quantifier inside the clause (`if exists p < m: ...`) adds its axis at the
+    right depth; the arrays have the shape `(n_last, ..., n_0)`."""
     from .evalnp import V
     shapes = [int(const_eval(b.bound, env)) for b in w.binders]
-    grids = np.meshgrid(*[np.arange(n) for n in shapes], indexing="ij") if shapes else []
-    benv = {b.var: V(g, "nat") for b, g in zip(w.binders, grids)}
-    ev.depth = 0
-    idx = [np.broadcast_to(np.asarray(ev.as_number(ev.num(i, benv)).a, np.int64), tuple(shapes))
-           for i in w.index]
-    keep = np.ones(tuple(shapes), bool)
-    if w.cond is not None:
-        keep = np.broadcast_to(np.asarray(ev.prop(w.cond, benv)), tuple(shapes))
+    full = tuple(reversed(shapes))
+    benv = {b.var: V(np.arange(n, dtype=np.int64).reshape((n,) + (1,) * k), "nat")
+            for k, (b, n) in enumerate(zip(w.binders, shapes))}
+    ev.depth = len(shapes)
+    try:
+        idx = [np.broadcast_to(np.asarray(ev.as_number(ev.num(i, benv)).a, np.int64), full) for i in w.index]
+        keep = np.ones(full, bool)
+        if w.cond is not None:
+            keep = np.broadcast_to(np.asarray(ev.prop(w.cond, benv)), full)
+    finally:
+        ev.depth = 0
     off = sum(i * s for i, s in zip(idx, st))
     return np.asarray(off)[keep].astype(np.int64).reshape(-1)
 

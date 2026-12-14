@@ -88,6 +88,14 @@ def randF32 (seed : ℤ) (j : ℕ) : F32 :=
     (BitVec.ofNat 32 ((seed % 2 ^ 64).toNat / 2 ^ 32))).1.toNat
   FloatV.mul (FloatV.ofRat ((if r < 2 ^ 31 then r else 2 ^ 32 - 1 - r : ℕ) : ℚ)) Philox.scale32
 
+/-- The Euclidean norm of the first `n` entries of `x`. -/
+noncomputable def colNorm (n : Nat) (x : Nat → ℝ) : ℝ := Real.sqrt (∑ i ∈ Finset.range n, x i ^ 2)
+
+/-- The spectral norm of the `m × n` matrix `A` (the largest singular value): the least `c ≥ 0` with `colNorm m (A x) ≤ c · colNorm n x` for every `x`. -/
+noncomputable def specNorm (m n : Nat) (A : Nat → Nat → ℝ) : ℝ :=
+  sInf {c : ℝ | 0 ≤ c ∧ ∀ x : Nat → ℝ,
+    colNorm m (fun a => ∑ b ∈ Finset.range n, A a b * x b) ≤ c * colNorm n x}
+
 /-- The bit pattern of an element of dtype `idx_t`, as a natural number. -/
 def idx_tBits {dt : DType} (x : dt.Val) : ℕ :=
   match dt, x with
@@ -118,6 +126,10 @@ structure Inst where
   W : ℤ
   /-- `idx_t`, a dtype (i32, i64). -/
   idx_t : DType
+  /-- `hostf`, a function the host holds (a natural number for each natural number; not a kernel argument): a host function -/
+  hostf : Nat → Nat
+  /-- `hosti`, a function the host holds (an integer for each natural number; not a kernel argument). -/
+  hosti : Nat → ℤ
   /-- The storage of `x` (`f32`, input). -/
   x : Buf .f32
   /-- The storage of `y` (`f32`, output). -/
@@ -132,6 +144,10 @@ structure Inst where
   o2 : Buf .f32
   /-- The storage of `s2` (`f32`, input): an input passed when a condition on the params holds -/
   s2 : Buf .f32
+  /-- The storage of `tab` (`u64`, input): a table of addresses -/
+  tab : Buf .u64
+  /-- The storage of member `g` of the family `fam` (`f32`, input; `tab[g]` holds its base address): a family: member `g` is `hostf(g) + 1` rows of 2 -/
+  fam : Nat → Buf .f32
 
 /-- `sub_nat`. -/
 def sub_nat (d : Inst) (a : Nat) (b : Nat) : ℤ :=
@@ -489,6 +505,66 @@ def int_ex (d : Inst) (a : ℤ) : Prop :=
 def dbl_ok (d : Inst) : Prop :=
   d.eps.isFinite = true ∧ d.eps.toReal ≤ (1 : ℝ)
 
+/-- `itof_f32`. -/
+noncomputable def itof_f32 (d : Inst) (a : ℤ) : ℝ :=
+  (FloatV.ofRat ((a : ℤ) : ℚ) : F32).toReal
+
+/-- The finiteness `itof_f32` needs: the float elements it uses as numbers are finite. -/
+def itof_f32_ok (d : Inst) (a : ℤ) : Prop :=
+  (FloatV.ofRat ((a : ℤ) : ℚ) : F32).isFinite = true
+
+/-- `real_cast`. -/
+noncomputable def real_cast (d : Inst) (a : Nat) (b : Nat) : ℝ :=
+  max (a : ℝ) ((b : ℝ) + (0 : ℝ))
+
+/-- `eps_finite`. -/
+def eps_finite (d : Inst) : Prop :=
+  d.eps.isFinite = true
+
+/-- `host_f`. -/
+def host_f (d : Inst) (i : Nat) : Nat :=
+  (d.hostf i) + 1
+
+/-- `host_i`. -/
+def host_i (d : Inst) (i : Nat) : ℤ :=
+  d.hosti i
+
+/-- `fam_elem`. -/
+def fam_elem (d : Inst) (fam : Nat → Nat → Nat → F32) (g : Nat) (i : Nat) : Prop :=
+  (fam g i 0).isFinite = true ∧ (fam g i 0).toReal ≤ (3 : ℝ)
+
+/-- `norm_a`. -/
+noncomputable def norm_a (d : Inst) (x : Nat → F32) (a : Nat) (b : Nat) : ℝ :=
+  (x (a + b)).toReal
+
+/-- The finiteness `norm_a` needs: the float elements it uses as numbers are finite. -/
+def norm_a_ok (d : Inst) (x : Nat → F32) (a : Nat) (b : Nat) : Prop :=
+  (x (a + b)).isFinite = true
+
+/-- `spec_n`. -/
+noncomputable def spec_n (d : Inst) (x : Nat → F32) (m : Nat) : ℝ :=
+  specNorm m 2 (norm_a d x)
+
+/-- The finiteness `spec_n` needs: the float elements it uses as numbers are finite. -/
+def spec_n_ok (d : Inst) (x : Nat → F32) (m : Nat) : Prop :=
+  (∀ a_, a_ < m → ∀ b_, b_ < 2 → norm_a_ok d x a_ b_)
+
+/-- `norm_p`. -/
+noncomputable def norm_p (d : Inst) (x : Nat → F32) (k : Nat) (a : Nat) (b : Nat) : ℝ :=
+  (x ((a + b) + k)).toReal
+
+/-- The finiteness `norm_p` needs: the float elements it uses as numbers are finite. -/
+def norm_p_ok (d : Inst) (x : Nat → F32) (k : Nat) (a : Nat) (b : Nat) : Prop :=
+  (x ((a + b) + k)).isFinite = true
+
+/-- `spec_q`. -/
+noncomputable def spec_q (d : Inst) (x : Nat → F32) (k : Nat) (m : Nat) : ℝ :=
+  specNorm m 2 (norm_p d x k)
+
+/-- The finiteness `spec_q` needs: the float elements it uses as numbers are finite. -/
+def spec_q_ok (d : Inst) (x : Nat → F32) (k : Nat) (m : Nat) : Prop :=
+  (∀ a_, a_ < m → ∀ b_, b_ < 2 → norm_p_ok d x k a_ b_)
+
 /-- Element `x[i0]` is element `i0` of `x`'s storage. -/
 def xIdx (d : Inst) (i0 : Nat) : Nat := i0
 
@@ -538,6 +614,20 @@ def s2Idx (d : Inst) (i0 : Nat) : Nat := i0
 def s2Elems (d : Inst) : Set Nat :=
   {e | ∃ i0, i0 < d.n ∧ e = s2Idx d i0}
 
+/-- Element `tab[i0]` is element `i0` of `tab`'s storage. -/
+def tabIdx (d : Inst) (i0 : Nat) : Nat := i0
+
+/-- The elements of `tab`'s storage that make up the tensor `tab`. -/
+def tabElems (d : Inst) : Set Nat :=
+  {e | ∃ i0, i0 < d.n ∧ e = tabIdx d i0}
+
+/-- Element `fam[g][i1, i2]` is element `i1 * 2 + i2` of the storage of member `g` of `fam`. -/
+def famIdx (d : Inst) (g i1 i2 : Nat) : Nat := i1 * 2 + i2
+
+/-- The elements of member `g`'s storage that make up the member of `fam`. -/
+def famElems (d : Inst) (g : Nat) : Set Nat :=
+  {e | ∃ i1 i2, i1 < ((d.hostf g) + 1) ∧ i2 < 2 ∧ e = famIdx d g i1 i2}
+
 /-! ## The conditions -/
 
 /-- The shapes of the source's block values (`tl.arange`, loaded tiles, accumulators, ...). -/
@@ -574,6 +664,12 @@ structure Inst.ok (d : Inst) : Prop where
   o2_fits : d.flag = true → ∀ i0, i0 < d.n → o2Idx d i0 < d.o2.len
   /-- `s2`'s storage holds every element of the tensor (auto). -/
   s2_fits : (d.n > 4) ∧ (¬(d.flag = true)) → ∀ i0, i0 < d.n → s2Idx d i0 < d.s2.len
+  /-- `tab`'s storage holds every element of the tensor (auto). -/
+  tab_fits : ∀ i0, i0 < d.n → tabIdx d i0 < d.tab.len
+  /-- `fam`'s storage holds every element of the tensor (auto). -/
+  fam_fits : ∀ g i1 i2, g < d.n → i1 < ((d.hostf g) + 1) → i2 < 2 → famIdx d g i1 i2 < (d.fam g).len
+  /-- The table `tab` has an entry for every member of the family `fam` (auto). -/
+  fam_table : d.n ≤ d.n
   /-- The output `y` shares no byte with `x` (auto). -/
   y_x_disj : Disjoint (d.y.elems (yElems d)) (d.x.elems (xElems d))
   /-- The output `y` shares no byte with `m` (auto). -/
@@ -586,6 +682,10 @@ structure Inst.ok (d : Inst) : Prop where
   y_o2_disj : d.flag = true → Disjoint (d.y.elems (yElems d)) (d.o2.elems (o2Elems d))
   /-- The output `y` shares no byte with `s2` (auto). -/
   y_s2_disj : (d.n > 4) ∧ (¬(d.flag = true)) → Disjoint (d.y.elems (yElems d)) (d.s2.elems (s2Elems d))
+  /-- The output `y` shares no byte with `tab` (auto). -/
+  y_tab_disj : Disjoint (d.y.elems (yElems d)) (d.tab.elems (tabElems d))
+  /-- The output `y` shares no byte with any member of the family `fam` (auto). -/
+  y_fam_disj : ∀ g, g < d.n → Disjoint (d.y.elems (yElems d)) ((d.fam g).elems (famElems d g))
   /-- The output `io` shares no byte with `x` (auto). -/
   io_x_disj : Disjoint (d.io.elems (ioElems d)) (d.x.elems (xElems d))
   /-- The output `io` shares no byte with `m` (auto). -/
@@ -596,6 +696,10 @@ structure Inst.ok (d : Inst) : Prop where
   io_o2_disj : d.flag = true → Disjoint (d.io.elems (ioElems d)) (d.o2.elems (o2Elems d))
   /-- The output `io` shares no byte with `s2` (auto). -/
   io_s2_disj : (d.n > 4) ∧ (¬(d.flag = true)) → Disjoint (d.io.elems (ioElems d)) (d.s2.elems (s2Elems d))
+  /-- The output `io` shares no byte with `tab` (auto). -/
+  io_tab_disj : Disjoint (d.io.elems (ioElems d)) (d.tab.elems (tabElems d))
+  /-- The output `io` shares no byte with any member of the family `fam` (auto). -/
+  io_fam_disj : ∀ g, g < d.n → Disjoint (d.io.elems (ioElems d)) ((d.fam g).elems (famElems d g))
   /-- The output `o2` shares no byte with `x` (auto). -/
   o2_x_disj : d.flag = true → Disjoint (d.o2.elems (o2Elems d)) (d.x.elems (xElems d))
   /-- The output `o2` shares no byte with `m` (auto). -/
@@ -604,6 +708,10 @@ structure Inst.ok (d : Inst) : Prop where
   o2_idx_disj : d.flag = true → Disjoint (d.o2.elems (o2Elems d)) (d.idx.elems (idxElems d))
   /-- The output `o2` shares no byte with `s2` (auto). -/
   o2_s2_disj : d.flag = true → (d.n > 4) ∧ (¬(d.flag = true)) → Disjoint (d.o2.elems (o2Elems d)) (d.s2.elems (s2Elems d))
+  /-- The output `o2` shares no byte with `tab` (auto). -/
+  o2_tab_disj : d.flag = true → Disjoint (d.o2.elems (o2Elems d)) (d.tab.elems (tabElems d))
+  /-- The output `o2` shares no byte with any member of the family `fam` (auto). -/
+  o2_fam_disj : d.flag = true → ∀ g, g < d.n → Disjoint (d.o2.elems (o2Elems d)) ((d.fam g).elems (famElems d g))
   /-- The grid's `x` is below CUDA's `2^31` (auto). -/
   grid_x : 1 < 2 ^ 31
   /-- Every block shape is a power of two in each dimension, with at most `2^20` elements (Triton's rule; auto). -/
@@ -638,6 +746,9 @@ def Pre (d : Inst) (init : Mem) : Prop :=
     d.io.Valid init ∧
     (d.flag = true → d.o2.Valid init) ∧
     ((d.n > 4) ∧ (¬(d.flag = true)) → d.s2.Valid init) ∧
+    d.tab.Valid init ∧
+    (∀ g, g < d.n → (d.fam g).Valid init) ∧
+    (∀ g, g < d.n → init.read .u64 (d.tab.ptr (tabIdx d g)).addr = some (IntV.ofInt (d.fam g).base)) ∧
     ∃ (io_init : Nat → F32),
       (∀ i0, i0 < d.n → init.read .f32 (d.io.ptr (ioIdx d i0)).addr = some (io_init i0)) ∧
       Assumes d io_init

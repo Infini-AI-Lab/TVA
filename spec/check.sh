@@ -54,6 +54,13 @@ if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$TMP/Cons
 else
   echo "FAIL constructs: Lean meaning"; echo "$out" | head -20; fail=1
 fi
+# the instance proofs of the generated conditions (a double, f32(p), an upyint, a family, ...)
+(cd "$HERE" && $PY -m tvaspec lean tests/instances/spec.tvs -o tests/instances/Claim.lean)
+if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tests/instances/Claim.lean" 2>&1) && [ -z "$out" ]; then
+  echo "ok   instances: the generated instance proofs (tests/instances)"
+else
+  echo "FAIL instances: instance proofs"; echo "$out" | head -20; fail=1
+fi
 if (cd "$HERE" && $PY -I tests/test_eval.py > "$TMP/eval.txt"); then
   echo "ok   constructs: $(tail -1 "$TMP/eval.txt")"
 else

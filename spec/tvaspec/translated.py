@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-from .syntax import DTYPES, Bin, Call, If, Name, Num, Spec, SpecError, Un
+from .syntax import DTYPES, Bin, Call, Family, If, Name, Num, Read, Spec, SpecError, Str, Un
 
 TVA = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TRANSLATE = os.path.join(TVA, "translate")
@@ -47,6 +47,11 @@ def check_style(style: dict) -> dict:
         elif v not in STYLE_VALUES[k]:
             raise SpecError(f"translate style: {k} is one of {', '.join(map(str, STYLE_VALUES[k]))}, not {v!r}")
     return dict(style)
+
+
+def _ident(text: str) -> str:
+    """A string as a Lean name part (`"swish"`, `"log-sigmoid"` -> `log_sigmoid`)."""
+    return re.sub(r"\W+", "_", text).strip("_") or "s"
 
 
 def kernel_params(path: str, name: str) -> list[str]:
@@ -132,13 +137,22 @@ class Translated:
                 return k, f_, t_
             return ckey(e), "true", "false"
 
+        def lit_num(v):
+            """A number literal, negated or not, as the translator's `= <number>` (a float literal: its Python repr)."""
+            neg = isinstance(v, Un) and v.op == "-"
+            x = v.a if neg else v
+            if isinstance(x, Num):
+                n = int(x.value) if x.value.denominator == 1 and not x.is_float else float(x.value)
+                return f"= {-n if neg else n!r}"
+            return None
+
         def rest_spec(kind, v, py):
             if kind == "lit":
                 return "none" if v == "None" else f"= {v}"
             if kind == "str":
                 return f"= {v!r}"
-            if isinstance(v, Num) and v.value.denominator == 1:
-                return f"= {int(v.value)}"
+            if lit_num(v) is not None:
+                return lit_num(v)
             if isinstance(v, Name):
                 return "dropped"
             raise SpecError(f"{py}: the Python call's argument is not one the translator takes")
@@ -147,6 +161,8 @@ class Translated:
             """A branch of `python (K = if c then X else Y)`: a literal, a number, a string or a dropped name."""
             if isinstance(x, Name) and x.id in ("True", "False", "None"):
                 return ("lit", x.id)
+            if isinstance(x, Str):
+                return ("str", x.value)
             return ("expr", x)
 
         def dt_cond(c):
@@ -166,6 +182,11 @@ class Translated:
                 return [choice(py, rest_spec(*py_leaf(v.then if fn(d) else v.other), py), None, None, {p: d})
                         for d in params[p].choices]
             ck, tv, fv = selkey(v.cond)
+            # a string constexpr (`ACTIVATION = if swish then "swish" else "sigmoid"`): each signature is named by its string
+            lt, lf = ((x.value if isinstance(x, Str) else None) for x in (v.then, v.other))
+            if lt is not None and lf is not None:
+                return [choice(py, rest_spec(*py_leaf(v.then), py), None, _ident(lt), {ck: tv}),
+                        choice(py, rest_spec(*py_leaf(v.other), py), None, _ident(lf), {ck: fv})]
             return [choice(py, rest_spec(*py_leaf(v.then), py), None, "some", {ck: tv}),
                     choice(py, rest_spec(*py_leaf(v.other), py), None, "none", {ck: fv})]
 
@@ -184,7 +205,7 @@ class Translated:
             if isinstance(a, Name) and a.id == "none":
                 alts.append([choice(py, "none", None)])
                 continue
-            if isinstance(a, If) and all(isinstance(z, (Name, Num)) and not (isinstance(z, Name) and z.id == "none")
+            if isinstance(a, If) and all(isinstance(z, (Name, Num, Str)) and not (isinstance(z, Name) and z.id == "none")
                                          and (not isinstance(z, Name) or z.id in ("True", "False"))
                                          for z in (a.then, a.other)):
                 alts.append(if_choices(py, a))        # a constexpr that depends on a selector
@@ -223,12 +244,33 @@ class Translated:
                 bt, ch = ptr_choices(tensors[a.id], py)
                 binders.append(f"({lean_name(py)} : {bt})")
                 alts.append(ch)
+            elif isinstance(a, If) and isinstance(a.then, Name) and a.then.id in tensors and \
+                    isinstance(a.other, Name) and a.other.id in params and params[a.other.id].type in ("int32", "sint32", "int64", "sint64"):
+                # `if c then <tensor> else <int param>`: one signature per value of `c` (and per dtype of the tensor), the
+                # argument a `Sum (Ptr dt) I32`; a constexpr that follows `c` (the same selector) agrees by `sel`
+                bt, ch = ptr_choices(tensors[a.then.id], py)
+                fl, tv, fv = selkey(a.cond)
+                w = "i32" if params[a.other.id].type in ("int32", "sint32") else "i64"
+                binders.append(f"({lean_name(py)} : Sum ({bt}) {w.upper()})")
+                alts.append([choice(py, c["param"][2], f"(.inl {py})", "ptr" + ("_" + c["label"] if c["label"] else ""),
+                                    {**c["sel"], fl: tv}) for c in ch] +
+                            [choice(py, w, f"(.inr {py})", "int", {fl: fv})])
+            elif isinstance(a, Read) and isinstance(tensors.get(a.tensor), Family) and len(a.index) == 1:
+                # `f[e]`: a pointer to member `e`'s storage (a family's member, as the kernel's argument)
+                bt, ch = ptr_choices(tensors[a.tensor], py)
+                binders.append(f"({lean_name(py)} : {bt})")
+                alts.append(ch)
             elif isinstance(a, Name) and a.id in params:
                 t = params[a.id].type
                 if t == "pyint":
                     # Triton passes a Python int as an `int32` when -2^31 <= v < 2^31, else an `int64`
                     binders.append(f"({lean_name(py)} : Sum I32 I64)")
                     alts.append([choice(py, "i32", f"(.inl {py})", "i32"), choice(py, "i64", f"(.inr {py})", "i64")])
+                    continue
+                if t == "upyint":      # as `pyint`, and a `uint64` from `2^63` on
+                    binders.append(f"({lean_name(py)} : Sum I32 (Sum I64 U64))")
+                    alts.append([choice(py, "i32", f"(.inl {py})", "i32"), choice(py, "i64", f"(.inr (.inl {py}))", "i64"),
+                                 choice(py, "u64", f"(.inr (.inr {py}))", "u64")])
                     continue
                 if t == "bool":        # a boolean `tl.constexpr`: one signature per value (Triton compiles one program each)
                     binders.append(f"({lean_name(py)} : Bool)")
@@ -291,8 +333,8 @@ class Translated:
                 sp = "none" if v == "None" else f"= {v}"
             elif kind == "str":
                 sp = f"= {v!r}"
-            elif isinstance(v, Num) and v.value.denominator == 1:
-                sp = f"= {int(v.value)}"
+            elif lit_num(v) is not None:
+                sp = lit_num(v)
             elif isinstance(v, Name):
                 # a tensor (or value) the Python call passes and the model does not take: the translation stops if
                 # the kernel reads it
@@ -300,6 +342,17 @@ class Translated:
             else:
                 raise SpecError(f"{py}: the Python call's argument is not one the translator takes")
             alts.append([choice(py, sp, None)])
+        # a `bool` param that only selects a constexpr (`python (ACTIVATION = if swish then "swish" else "sigmoid")`)
+        # is not seen by the dispatcher through any argument: the dispatcher takes it as one more `Bool` argument
+        visible = {k for alt in alts for c in alt if c["hand"] is not None for k in c["sel"]}
+        extra_bools: list[str] = []
+        for alt in alts:
+            for c in alt:
+                for k in c["sel"]:
+                    if k in params and params[k].type == "bool" and k not in visible and k not in extra_bools:
+                        extra_bools.append(k)
+        self.extra_bools = extra_bools
+        binders += [f"({lean_name(k)} : Bool)" for k in extra_bools]
         specs = []
         for combo in itertools.product(*alts):
             sel: dict[str, str] = {}
@@ -323,9 +376,11 @@ class Translated:
                     labels.append(c["label"])
             suffix = "_" + "_".join(labels) if labels else ""
             call = " ".join([f"(dt_{p} := .{sel[p]})" for p in implicit if p in sel] +
-                            [c["hand"] for c in combo if c["hand"] is not None])
+                            [c["hand"] for c in combo if c["hand"] is not None] +
+                            [sel.get(k, "true") for k in extra_bools])
             specs.append({"def": self.kernel + suffix, "params": [list(c["param"]) for c in combo],
-                          "hand_call": f"{spec.namespace}.{self.kernel} {call}"})
+                          "hand_call": f"{spec.namespace}.{self.kernel} {call}",
+                          **({"ttir": dict(spec.translate_ttir)} if spec.translate_ttir else {})})
         binders = [f"{{dt_{p} : DType}}" for p in implicit] + binders
         self.cfg = {"claim": spec.name, "source": spec.source, "namespace": spec.namespace,
                     "kernels": [{"py": self.py, "hand": self.kernel, "binders": " ".join(binders), "specs": specs}]}

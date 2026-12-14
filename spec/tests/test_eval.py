@@ -75,6 +75,9 @@ checks = [
     ("a bool element is a condition", bool(call("bool_cond", 0)) and not bool(call("bool_cond", 1))
      and not bool(call("bool_cond", 3))),
     ("a bool param is a condition", not bool(call("flag_or", 5)) and bool(call("flag_or", 1))),
+    ("an integer to a float is its exact rounding (no double rounding)", call("itof_f32", 16777217) == 16777216.0
+     and call("itof_f32", 16777219) == 16777220.0 and call("itof_f32", -5) == -5.0),
+    ("real(e) is the number as a real", call("real_cast", 3, 5) == 5.0),
     ("a bool element as a number", call("bool_num", 0) == 2 and call("bool_num", 1) == 1),
 ]
 
@@ -275,6 +278,187 @@ checks += [
     ("a flag and the presence of an optional pointer are one selector (`not flag` swaps the values)",
      len(sp3) == 4 and all(("none" in [p[2] for p in sp["params"] if p[0] == "do"]) == ("_no_flag_" not in sp["def"])
                            for sp in sp3)),
+]
+
+# hygiene: a name the generated Lean binds itself must not be chosen by the spec (it would capture silently)
+mini = """spec nm
+namespace Spec.Nm
+source "source/noop2.py" kernel "noop2_kernel"
+param n : int32
+tensor dv : f32[n] out
+launch k(dv, n) grid (1) blocks [[1]]
+"""
+
+
+def mini_err(extra):
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            emit(parse(mini + extra), "")
+    except SpecError as ex:
+        return str(ex)
+    return None
+
+
+for nm in ["d", "init", "fin", "q_dev", "i0", "j2", "h1", "k_", "x_init", "fun", "Nat", "abs"]:
+    r = mini_err(f"def f(a : nat) : prop := forall {nm} < a: {nm} < 5\n")
+    checks.append((f"reserved binder `{nm}` is rejected with a clear error", r is not None and "reserved name" in r))
+checks += [
+    ("the set variable `e` as a writes binder is rejected", "reserved name" in (mini_err("writes dv[e] for e < n\n") or "")),
+    ("`e` under pow2 is rejected", "reserved name" in (mini_err("def f(a : nat) : prop := pow2(sum(e < a: e))\n") or "")),
+    ("a tensor `z` beside `writes` is rejected", "reserved name" in (mini_err(
+        "tensor z : i32[n] in\nwrites dv[f] for f < n\n") or "")),
+    ("a reserved def argument is rejected", "reserved name" in (mini_err("def f(init : nat) : nat := init\n") or "")),
+    ("a non-reserved binder gives the right set", mini_err("writes dv[f] for f < n\n") is None),
+]
+_t = emit(parse(mini + "writes dv[f] for f < n\n"), "")
+checks.append(("the writes set binds its own `e` and the user's `f`", "{e | ∃ f, f < d.n ∧ e = dvIdx d f}" in _t))
+
+# a string constexpr chosen by a bool param: one signature per value, the bool is a dispatcher argument
+src4 = src2.replace("tdesc(x, block=[4, 4]), flag, 2.0, do)", 'tdesc(x, block=[4, 4]), if flag then "swish" else "sigmoid", 2.0, do)')
+sp4 = parse(src4)
+tr4 = Translated(sp4, os.path.join(HERE, "constructs"))
+text4 = emit(sp4, "", "spec.tvs", tr4)
+s4 = tr4.cfg["kernels"][0]["specs"]
+checks += [
+    ("a string constexpr chosen by a bool param: one signature per string, named by it",
+     len(s4) == 4 and sum("_swish_" in sp["def"] for sp in s4) == 2 and sum("_sigmoid_" in sp["def"] for sp in s4) == 2
+     and ["FLAG", "FLAG", "= 'swish'"] in [p_ for sp in s4 for p_ in sp["params"]] ),
+    ("the dispatcher takes the bool as a last argument, the model passes `d.flag`",
+     tr4.cfg["kernels"][0]["binders"].endswith("(flag : Bool)") and tr4.extra_bools == ["flag"]
+     and all(sp["hand_call"].endswith(("true", "false")) for sp in s4) and " d.flag" in text4),
+]
+
+# `exists v in f32` decided: through `cvt` / `cvtsat` inside `identical` (as `==` reads it), and pinned by an equation
+src5 = """spec ex
+namespace Spec.Ex
+source "source/noop2.py" kernel "noop2_kernel"
+param n : int32
+param p : double
+tensor c : f16[n] in
+tensor q : f8e4nv[n] in
+launch k(c, q, n) grid (1) blocks [[1]]
+ensure idc : forall i < n: exists v in f32: identical(c[i], cvt(f16, v))
+ensure idq : forall i < n: exists v in f32: identical(q[i], cvtsat(f8e4nv, v))
+ensure pin : exists P in f32: f32(p) == P and P <= 1
+ensure pin2 : exists P in f32: f32(p) == P and P <= 0.25
+ensure cd : exists E in int: cdiv(n, E) == 1
+ensure fm : forall i < n: exists u in f32: |u - 1| <= 0.25 and c[i] == cvt(f16, fmul(u, c[i]))
+ensure fm2 : forall i < n: exists u in f32: |u - 2| <= 0.25 and c[i] == cvt(f16, fmul(u, c[i]))
+"""
+sp5 = parse(src5)
+ev5 = Evaluator(sp5, {"n": 3, "p": 0.5}, {"c": np.array([1.0, 0.5, 2.0]), "q": np.array([448.0, 1.0, -448.0])},
+                {"c": [1], "q": [1]})
+checks += [
+    ("exists v in f32: identical(c, cvt(f16, v)) is decided", bool(np.all(ev5.prop(sp5.clauses[0].body, {})))),
+    ("exists v in f32: identical(q, cvtsat(f8e4nv, v)) is decided", bool(np.all(ev5.prop(sp5.clauses[1].body, {})))),
+    ("exists P in f32 pinned by f32(p) == P is decided", bool(np.all(ev5.prop(sp5.clauses[2].body, {})))
+     and not bool(np.all(ev5.prop(sp5.clauses[3].body, {})))),
+    ("exists E in int: cdiv(n, E) searches for a witness (the variable is not an argument of cdiv)",
+     bool(np.all(ev5.prop(sp5.clauses[4].body, {})))),
+    ("exists u in f32 with fmul(u, w): the interval of u that rounds to the stored value (rounding of the product not applied)",
+     bool(np.all(ev5.prop(sp5.clauses[5].body, {}))) and not bool(np.all(ev5.prop(sp5.clauses[6].body, {})))),
+]
+
+# `host` functions, a family's elements, `specnorm`
+class _St:
+    def __init__(self, a):
+        self.a = np.asarray(a, dtype=np.float64)
+        self.size = self.a.size
+
+    def __getitem__(self, pos):
+        return self.a[np.asarray(pos)]
+
+
+x2 = np.array([3.0, 4.0, 0.0, 0.0, 0.0, 0.0])
+members = [np.arange(2 * (h + 1), dtype=np.float64) for h in [1, 0, 2, 0, 0, 0]]     # member g: (hostf(g) + 1) x 2 rows
+evh = Evaluator(spec, {**params, "hostf": [1, 0, 2], "hosti": [0, -3]},
+                {"x": x2, "fam": [_St(m_) for m_ in members]},
+                {"x": [1], "fam": [[2, 1]] * 6})
+
+
+def callh(fn, *args):
+    r = evh.call(Call(fn, [Num(Fraction(a)) for a in args]), {})
+    return r.a if isinstance(r, V) else r
+
+
+checks += [
+    ("a host function is its list, `0` beyond it", callh("host_f", 0) == 2 and callh("host_f", 2) == 3 and callh("host_f", 9) == 1),
+    ("an integer host function may be negative", callh("host_i", 1) == -3 and callh("host_i", 5) == 0),
+    ("a family's element is member g's storage at its own strides", bool(callh("fam_elem", 0, 1)) and not bool(callh("fam_elem", 2, 2))),
+    ("a family's element out of its member's shape is not read", evh.oob == 0),
+    ("specnorm is the largest singular value (a 1 x 2 matrix: its norm)", math.isclose(callh("spec_n", 1), 5.0)),
+    ("specnorm of a 2 x 2 matrix", math.isclose(callh("spec_n", 2), np.linalg.norm(np.array([[3, 4], [4, 0]], float), 2))),
+    ("specnorm of a def applied to its leading arguments", math.isclose(callh("spec_q", 1, 1), 4.0)),
+]
+
+# family and host: what is rejected
+fam_ok = "tensor tab : u64[n] in\nfamily f : f32[4] for g < n via tab\n"
+checks += [
+    ("a family element needs the member group `f[g][i]`", "family" in (mini_err(fam_ok + "def q(g : nat) : prop := f[g] <= 1\n") or "")),
+    ("`t[i][j]` of a plain tensor is rejected", "not a family" in (mini_err("tensor w : f32[n, n] in\ndef q(i : nat) : prop := w[i][i] <= 1\n") or "")),
+    ("a family's table is a one-dimensional u64 tensor", "table" in (mini_err("tensor tab : f32[n] in\nfamily f : f32[4] for g < n via tab\n") or "")),
+    ("a family's member variable is not reserved", "reserved" in (mini_err("tensor tab : u64[n] in\nfamily f : f32[4] for e < n via tab\n") or "")),
+    ("a well-formed family is accepted", mini_err(fam_ok + "def q(g : nat, i : nat) : prop := f[g][i] <= 1\n") is None),
+    ("a host function named like a reserved name is rejected", "reserved" in (mini_err("host init : nat -> nat\n") or "")),
+    ("specnorm of a def that is not a matrix is rejected", "specnorm" in (mini_err("def v(a : nat) : real := a\ndef q() : real := specnorm(v, 2, 2)\n") or "")),
+]
+
+# `if c then <tensor> else <int param>`: a pointer or a scalar, one signature per value of the selector
+src6 = src2.replace("flag, 2.0, do)", "flag, 2.0, if flag then do else n)")
+sp6 = parse(src6)
+tr6 = Translated(sp6, os.path.join(HERE, "constructs"))
+text6 = emit(sp6, "", "spec.tvs", tr6)
+s6 = tr6.cfg["kernels"][0]["specs"]
+checks += [
+    ("a pointer or a scalar is a sum-typed argument (the pointer's dtype param is an implicit binder)",
+     "(do_ : Sum (Ptr dt_cd) I32)" in tr6.cfg["kernels"][0]["binders"]
+     and "if d.flag then Sum.inl (d.do_.ptr 0) else Sum.inr (IntV.ofNat d.n)" in text6),
+    ("one signature per dtype of the pointer and one for the scalar, the constexpr following the selector",
+     len(s6) == 4 and sum(any(p_[2] == "i32" and p_[0] == "do" for p_ in sp_["params"]) for sp_ in s6) == 2
+     and sum(sp_["def"].endswith("_int") for sp_ in s6) == 2),
+]
+
+# the printed ratio and the verdict come from the same comparisons: a premise, an `if` and a bound variable's range mask it
+src7 = """spec rt
+namespace Spec.Rt
+source "source/noop2.py" kernel "noop2_kernel"
+param n : int32
+tensor a : f32[n] in
+launch k(a, n) grid (1) blocks [[1]]
+ensure prem : forall i < n: i < 2 -> |a[i]| <= 1
+ensure cond : forall i < n: (if i < 2 then |a[i]| else 0) <= 1
+ensure rng : forall j < 2, i < j + 1: i < j -> |a[i]| <= 1
+ensure bad : forall i < n: |a[i]| <= 1
+"""
+sp7 = parse(src7)
+ev7 = Evaluator(sp7, {"n": 3}, {"a": np.array([0.5, 0.25, 100.0])}, {"a": [1]})
+
+
+def verdict(name):
+    c = next(c_ for c_ in sp7.clauses if c_.name == name)
+    ev7.clause = name
+    r = bool(np.all(ev7.prop(c.body, {})))
+    return r, ev7.finish_ratio(name)
+
+
+vp, vc, vr, vb = verdict("prem"), verdict("cond"), verdict("rng"), verdict("bad")
+checks += [
+    ("a premise that does not hold masks the ratio (the element 100 is not tested)", vp[0] and math.isclose(vp[1], 0.5)),
+    ("an `if` masks the ratio of the branch not taken", vc[0] and math.isclose(vc[1], 0.5)),
+    ("a bound variable's range masks the ratio (padded values of `i` are not tested)", vr[0] and vr[1] is not None and vr[1] <= 0.5 + 1e-12),
+    ("a failing clause has a ratio above 1: verdict and ratio agree", (not vb[0]) and vb[1] == 100.0),
+]
+
+# a bound that uses an earlier binder of the same quantifier; a recursive def applied to an empty range
+_t8 = emit(parse(mini + "def q(m : nat) : prop := forall a < m, b < a + 1: b <= a\n"
+              "def rr(k : nat) : int := if k == 0 then 0 else rr(k - 1) + 1\n"
+              "ensure rec : forall k < n: rr(k) == k\n"), "")
+sp8 = parse(mini + "def rr(k : nat) : int := if k == 0 then 0 else rr(k - 1) + 1\nensure rec : forall k < n: rr(k) == k\n")
+checks += [
+    ("a bound may use an earlier binder of the same quantifier", "∀ a, a < m → ∀ b, b < (a + 1) → b ≤ a" in _t8),
+    ("a recursive def over an empty range evaluates", bool(np.all(Evaluator(sp8, {"n": 0}, {"dv": np.zeros(1)}, {"dv": [1]}).prop(
+        sp8.clauses[0].body, {}))) and bool(np.all(Evaluator(sp8, {"n": 4}, {"dv": np.zeros(4)}, {"dv": [1]}).prop(sp8.clauses[0].body, {})))),
+    ("a name used by `gen` (`np`, `rng`, `shape`) is not a param", "reserved" in (mini_err('param np : nat\ngen dv := "np"\n') or "")),
 ]
 bad = [name for name, ok in checks if not ok]
 for name, ok in checks:
