@@ -118,7 +118,7 @@ private theorem padded_tok_eq {d : Inst} (hv : d.isVarlen = false) {init : Mem} 
 
 /-- On the packed path, two equal lane tokens come from the same program's axes. -/
 private theorem packed_tok_eq {d : Inst} (_hd : d.ok) (hv : d.isVarlen = true) {init : Mem}
-    (hs : SeqOk d init) {i j l1 l2 : Nat}
+    (hs : SeqFacts d init) {i j l1 l2 : Nat}
     (hi : i < (launch d).size) (hj : j < (launch d).size)
     (hl1 : l1 < d.BT) (hl2 : l2 < d.BT)
     (hon1 : laneOn d init i l1) (hon2 : laneOn d init j l2)
@@ -219,7 +219,7 @@ private theorem lane_ne {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
   obtain ⟨-, hH, hT⟩ := tokIdx_inj hHi hHj hcD1 hcD2 heq
   have hax : ax0 d i = ax0 d j ∧ ax1 d i = ax1 d j := by
     by_cases hv : d.isVarlen = true
-    · have hs : SeqOk d init := hpre.seqs hv
+    · have hs : SeqFacts d init := seq_facts hd hpre hv
       have h0 : ax0 d i = ax0 d j := packed_tok_eq hd hv hs hi hj hl1 hl2 hon1 hon2 hT
       refine ⟨h0, ?_⟩
       have hB1 : d.B = 1 := hd.varlen_b hv
@@ -238,49 +238,43 @@ private theorem lane_ne {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
 
 /-! ## Footprints -/
 
-/-- A program only writes inside the output buffer. -/
+/-- A program only writes inside the output tensor. -/
 private theorem W_sub_y {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
-    {i : Nat} (hi : i < (launch d).size) : W d init i ⊆ d.y.bytes := by
-  apply Buf.elems_sub_bytes
+    {i : Nat} (hi : i < (launch d).size) : W d init i ⊆ d.y.elems (yElems d) := by
+  apply Buf.elems_mono
   rintro k ⟨l, c, hl, hc, hon, rfl⟩
   have htok := tokI_lt hd hpre hi hon
   have hH := ax2_lt hi
   have hcD : c < d.D := lt_of_lt_of_le hc hd.r_d
-  have h1 : tokIdx d (tokI d init i l) (ax2 d i) c < nTok d * d.H * d.D := by
-    have hh : tokI d init i l * d.H + ax2 d i < nTok d * d.H := by
-      calc tokI d init i l * d.H + ax2 d i < tokI d init i l * d.H + d.H := by omega
-        _ = (tokI d init i l + 1) * d.H := by ring
-        _ ≤ nTok d * d.H := Nat.mul_le_mul_right d.H (by omega)
-    calc tokIdx d (tokI d init i l) (ax2 d i) c
-        = (tokI d init i l * d.H + ax2 d i) * d.D + c := rfl
-      _ < (tokI d init i l * d.H + ax2 d i) * d.D + d.D := by omega
-      _ = (tokI d init i l * d.H + ax2 d i + 1) * d.D := by ring
-      _ ≤ nTok d * d.H * d.D := Nat.mul_le_mul_right d.D (by omega)
-  exact lt_of_lt_of_le h1 hd.y_len
+  exact tok_mem_yElems hd htok hH hcD
 
-/-- The output buffer is disjoint from every input buffer. -/
-private theorem y_disj_inputs {d : Inst} (hd : d.ok) :
-    Disjoint (d.x.bytes ∪ d.cos.bytes ∪ d.sin.bytes ∪ d.cu.bytes ∪ d.ci.bytes ∪ d.offs.bytes)
-      d.y.bytes := by
+/-- The output tensor is disjoint from every input tensor a program reads. -/
+private theorem y_disj_inputs {d : Inst} (hd : d.ok) (init : Mem) (i : Nat) :
+    Disjoint (R d init i) (d.y.elems (yElems d)) := by
   rw [Set.disjoint_left]
   intro z hz hy
-  simp only [Set.mem_union] at hz
-  rcases hz with ((((hx | hcos) | hsin) | hcu) | hci) | hoffs
-  · exact Set.disjoint_left.mp hd.y_x hy hx
-  · exact Set.disjoint_left.mp hd.y_cos hy hcos
-  · exact Set.disjoint_left.mp hd.y_sin hy hsin
-  · exact Set.disjoint_left.mp hd.y_cu hy hcu
-  · exact Set.disjoint_left.mp hd.y_ci hy hci
-  · exact Set.disjoint_left.mp hd.y_offs hy hoffs
+  simp only [R, Set.mem_union] at hz
+  rcases hz with ((((hx | hcos) | hsin) | hcc) | hoffs)
+  · exact Set.disjoint_left.mp hd.y_x_disj hy hx
+  · exact Set.disjoint_left.mp hd.y_cos_disj hy hcos
+  · exact Set.disjoint_left.mp hd.y_sin_disj hy hsin
+  · by_cases hv : d.isVarlen = true
+    · simp only [hv, if_true, Set.mem_union] at hcc
+      rcases hcc with hcu | hci
+      · exact Set.disjoint_left.mp (hd.y_cu_disj hv) hy hcu
+      · exact Set.disjoint_left.mp (hd.y_ci_disj hv) hy hci
+    · simp [hv] at hcc
+  · by_cases ho : d.offT = true
+    · simp only [ho, if_true] at hoffs
+      exact Set.disjoint_left.mp (hd.y_offs_disj ho) hy hoffs
+    · simp [ho] at hoffs
 
 /-- Distinct programs write disjoint memory. -/
 theorem foot_disj {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     {i j : Nat} (hi : i < (launch d).size) (hj : j < (launch d).size) (hij : i ≠ j) :
     Disjoint (W d init i) (R d init j ∪ W d init j) := by
-  have hyW : Disjoint
-      (d.x.bytes ∪ d.cos.bytes ∪ d.sin.bytes ∪ d.cu.bytes ∪ d.ci.bytes ∪ d.offs.bytes)
-      (W d init i) :=
-    (y_disj_inputs hd).mono_right (W_sub_y hd hpre hi)
+  have hyW : Disjoint (R d init j) (W d init i) :=
+    (y_disj_inputs hd init j).mono_right (W_sub_y hd hpre hi)
   have hWR : Disjoint (W d init i) (R d init j) := hyW.symm
   have hWW : Disjoint (W d init i) (W d init j) := by
     apply Buf.elems_disjoint
@@ -297,6 +291,6 @@ theorem foot_disj {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
 theorem foot_rw {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     {i : Nat} (hi : i < (launch d).size) :
     Disjoint (R d init i) (W d init i) :=
-  (y_disj_inputs hd).mono_right (W_sub_y hd hpre hi)
+  (y_disj_inputs hd init i).mono_right (W_sub_y hd hpre hi)
 
 end Claims.RotaryVarlen

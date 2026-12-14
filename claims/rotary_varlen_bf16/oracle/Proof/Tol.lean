@@ -1,5 +1,4 @@
-import Claim
-import TVA.Proof
+import Proof.Basic
 
 /-!
 # The rounding error of one rotated channel
@@ -261,8 +260,10 @@ theorem tol_sub {a b cs sn : BF16} {af bf cf sf : F32}
     (hv : FloatV.NaNEq (FloatV.cvtWith .rn r) v)
     (ha : XOk a) (hb : XOk b) (hcs : TabOk cs) (hsn : TabOk sn) :
     v.isFinite = true ∧
-      |v.toRat - rotRef true a.toRat b.toRat cs.toRat sn.toRat| ≤
-        tol true a.toRat b.toRat cs.toRat sn.toRat := by
+      |v.toRat - (a.toRat * cs.toRat - b.toRat * sn.toRat)| ≤
+        (2:ℚ)^(-8:ℤ) * |a.toRat * cs.toRat - b.toRat * sn.toRat| +
+          (2:ℚ)^(-22:ℤ) * (|a.toRat * cs.toRat| + |b.toRat * sn.toRat|) +
+          (2:ℚ)^(-132:ℤ) := by
   have hu : (0:ℚ) < Format.binary32.u := Format.u_pos
   have he : (0:ℚ) < Format.binary32.eta := Format.eta_pos
   have hcbound : |a.toRat * cs.toRat| ≤ (2:ℚ)^125 := by
@@ -374,12 +375,6 @@ theorem tol_sub {a b cs sn : BF16} {af bf cf sf : F32}
   · rw [hveq]; exact hvfin
   · subst hveq
     rw [Format.bfloat16_u] at hfin
-    rw [show rotRef true a.toRat b.toRat cs.toRat sn.toRat =
-        a.toRat * cs.toRat - b.toRat * sn.toRat from rfl]
-    rw [show tol true a.toRat b.toRat cs.toRat sn.toRat =
-        (2:ℚ)^(-8:ℤ) * |a.toRat * cs.toRat - b.toRat * sn.toRat| +
-          (2:ℚ)^(-22:ℤ) * (|a.toRat * cs.toRat| + |b.toRat * sn.toRat|) +
-          (2:ℚ)^(-132:ℤ) from by rw [tol]; rfl]
     exact hfin
 
 /-- The rotated second channel: `x0 · cos + x1 · sin`, as `tol_sub` (the addition takes
@@ -396,8 +391,10 @@ theorem tol_add {a b cs sn : BF16} {af bf cf sf : F32}
     (hv : FloatV.NaNEq (FloatV.cvtWith .rn r) v)
     (ha : XOk a) (hb : XOk b) (hcs : TabOk cs) (hsn : TabOk sn) :
     v.isFinite = true ∧
-      |v.toRat - rotRef false a.toRat b.toRat cs.toRat sn.toRat| ≤
-        tol false a.toRat b.toRat cs.toRat sn.toRat := by
+      |v.toRat - (a.toRat * cs.toRat + b.toRat * sn.toRat)| ≤
+        (2:ℚ)^(-8:ℤ) * |a.toRat * cs.toRat + b.toRat * sn.toRat| +
+          (2:ℚ)^(-22:ℤ) * (|a.toRat * cs.toRat| + |b.toRat * sn.toRat|) +
+          (2:ℚ)^(-132:ℤ) := by
   have hu : (0:ℚ) < Format.binary32.u := Format.u_pos
   have he : (0:ℚ) < Format.binary32.eta := Format.eta_pos
   have hdbound : |b.toRat * sn.toRat| ≤ (2:ℚ)^125 := by
@@ -502,12 +499,56 @@ theorem tol_add {a b cs sn : BF16} {af bf cf sf : F32}
   · rw [hveq]; exact hvfin
   · subst hveq
     rw [Format.bfloat16_u] at hfin
-    rw [show rotRef false a.toRat b.toRat cs.toRat sn.toRat =
-        a.toRat * cs.toRat + b.toRat * sn.toRat from rfl]
-    rw [show tol false a.toRat b.toRat cs.toRat sn.toRat =
-        (2:ℚ)^(-8:ℤ) * |a.toRat * cs.toRat + b.toRat * sn.toRat| +
-          (2:ℚ)^(-22:ℤ) * (|a.toRat * cs.toRat| + |b.toRat * sn.toRat|) +
-          (2:ℚ)^(-132:ℤ) from by rw [tol]; rfl]
     exact hfin
+
+
+/-- `tol_sub` in the reals: the rotated first channel is within the generated `tol` of the exact
+rotation. -/
+theorem tolR_sub {a b cs sn : BF16} {af bf cf sf : F32}
+    (haf : af.toRat = a.toRat) (hbf : bf.toRat = b.toRat)
+    (hcf : cf.toRat = cs.toRat) (hsf : sf.toRat = sn.toRat)
+    (hafin : af.isFinite = true) (hbfin : bf.isFinite = true)
+    (hcfin : cf.isFinite = true) (hsfn : sf.isFinite = true)
+    {p q r : F32} {v : BF16}
+    (hp : FloatV.NaNEq (FloatV.mul af cf) p)
+    (hq : FloatV.NaNEq (FloatV.mul bf sf) q)
+    (hr : AddRel true p (FloatV.neg q) r)
+    (hv : FloatV.NaNEq (FloatV.cvtWith .rn r) v)
+    (ha : XOk a) (hb : XOk b) (hcs : TabOk cs) (hsn : TabOk sn) :
+    v.isFinite = true ∧
+      |v.toReal - (a.toReal * cs.toReal - b.toReal * sn.toReal)| ≤
+        (2 : ℝ) ^ (-8 : ℤ) * |a.toReal * cs.toReal - b.toReal * sn.toReal| +
+          (2 : ℝ) ^ (-22 : ℤ) * (|a.toReal * cs.toReal| + |b.toReal * sn.toReal|) +
+          (2 : ℝ) ^ (-132 : ℤ) := by
+  obtain ⟨h1, h2⟩ := tol_sub haf hbf hcf hsf hafin hbfin hcfin hsfn hp hq hr hv ha hb hcs hsn
+  refine ⟨h1, ?_⟩
+  simp only [FloatV.toReal]
+  have h3 := (Rat.cast_le (K := ℝ)).mpr h2
+  push_cast at h3
+  exact h3
+
+/-- `tol_add` in the reals. -/
+theorem tolR_add {a b cs sn : BF16} {af bf cf sf : F32}
+    (haf : af.toRat = a.toRat) (hbf : bf.toRat = b.toRat)
+    (hcf : cf.toRat = cs.toRat) (hsf : sf.toRat = sn.toRat)
+    (hafin : af.isFinite = true) (hbfin : bf.isFinite = true)
+    (hcfin : cf.isFinite = true) (hsfn : sf.isFinite = true)
+    {p q r : F32} {v : BF16}
+    (hp : FloatV.NaNEq (FloatV.mul bf sf) p)
+    (hq : FloatV.NaNEq (FloatV.mul af cf) q)
+    (hr : AddRel true p q r)
+    (hv : FloatV.NaNEq (FloatV.cvtWith .rn r) v)
+    (ha : XOk a) (hb : XOk b) (hcs : TabOk cs) (hsn : TabOk sn) :
+    v.isFinite = true ∧
+      |v.toReal - (a.toReal * cs.toReal + b.toReal * sn.toReal)| ≤
+        (2 : ℝ) ^ (-8 : ℤ) * |a.toReal * cs.toReal + b.toReal * sn.toReal| +
+          (2 : ℝ) ^ (-22 : ℤ) * (|a.toReal * cs.toReal| + |b.toReal * sn.toReal|) +
+          (2 : ℝ) ^ (-132 : ℤ) := by
+  obtain ⟨h1, h2⟩ := tol_add haf hbf hcf hsf hafin hbfin hcfin hsfn hp hq hr hv ha hb hcs hsn
+  refine ⟨h1, ?_⟩
+  simp only [FloatV.toReal]
+  have h3 := (Rat.cast_le (K := ℝ)).mpr h2
+  push_cast at h3
+  exact h3
 
 end Claims.RotaryVarlen

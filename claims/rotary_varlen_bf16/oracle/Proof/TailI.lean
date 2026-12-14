@@ -25,7 +25,7 @@ see through `Idx` at `implicit` transparency, so `rw` and `simp` reject them. Th
 restate them with the index components explicit; each is `rfl`. -/
 
 /-- The value of the pair index `o_d_repeat = o_d / 2`. -/
-private theorem oDRepeat_toInt {d : Inst} (hd : d.ok) {o_d_repeat : Tensor [d.BD] I32}
+theorem oDRepeat_toInt {d : Inst} (hd : d.ok) {o_d_repeat : Tensor [d.BD] I32}
     (hr : ∀ c : Fin d.BD,
       ((tl.arange 0 d.BD).get (c, ())).div?
           ((bc (IntV.ofNat 2 : I32) : Tensor [d.BD] I32).get (c, ()))
@@ -42,7 +42,7 @@ private theorem oDRepeat_toInt {d : Inst} (hd : d.ok) {o_d_repeat : Tensor [d.BD
   exact (Int.natCast_ediv c.val 2).symm
 
 /-- The value of `r_par = o_d % 2` (shape `[1, BD]`). -/
-private theorem rPar_toInt {d : Inst} (hd : d.ok) {r_par : Tensor [1, d.BD] I32}
+theorem rPar_toInt {d : Inst} (hd : d.ok) {r_par : Tensor [1, d.BD] I32}
     (hr : ∀ c : Fin d.BD,
       ((tl.arange 0 d.BD).get (c, ())).rem? (IntV.ofNat 2 : I32)
         = some (r_par.get (⟨0, by omega⟩, c, ())))
@@ -57,7 +57,7 @@ private theorem rPar_toInt {d : Inst} (hd : d.ok) {r_par : Tensor [1, d.BD] I32}
   exact (Int.natCast_emod c.val 2).symm
 
 /-- The value of `r_swap = (o_d + 1) % 2`: the parity of `c + 1`. -/
-private theorem rSwap_toInt {d : Inst} (hd : d.ok) {r_swap : Tensor [d.BD] I32}
+theorem rSwap_toInt {d : Inst} (hd : d.ok) {r_swap : Tensor [d.BD] I32}
     (hr : ∀ idx : Idx [d.BD],
       ((tl.arange 0 d.BD + (IntV.ofNat 1 : I32)).get idx).rem?
         ((bc (IntV.ofNat 2 : I32)).get idx) = some (r_swap.get idx)) :
@@ -80,7 +80,7 @@ private theorem rSwap_toInt {d : Inst} (hd : d.ok) {r_swap : Tensor [d.BD] I32}
   exact (Int.natCast_emod (c.val + 1) 2).symm
 
 /-- The swapped channel of `c` is `partner d c`. -/
-private theorem oDSwap_toInt {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
+theorem oDSwap_toInt {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
     {r_swap : Tensor [d.BD] I32}
     (hrs : ∀ c : Fin d.BD, (r_swap.get (c, ())).toInt = (((c.val + 1) % 2 : Nat) : Int))
     (c : Fin d.BD) :
@@ -128,12 +128,13 @@ private theorem oDSwap_toInt {d : Inst} (hd : d.ok) (hint : d.interleaved = true
     have hp : partner d c.val = c.val - 1 := by
       simp only [partner, hint, ite_true]
       rw [ite_eq_right (by omega)]
+      omega
     rw [hp]
     push_cast
     omega
 
 /-- The `even` mask of a channel is `isFirst d c`. -/
-private theorem even_get {d : Inst} (hint : d.interleaved = true) {r_par : Tensor [1, d.BD] I32}
+theorem even_get {d : Inst} (hint : d.interleaved = true) {r_par : Tensor [1, d.BD] I32}
     (hr : ∀ c : Fin d.BD, (r_par.get (⟨0, by omega⟩, c, ())).toInt = ((c.val % 2 : Nat) : Int))
     (l : Fin d.BT) (c : Fin d.BD) :
     (Tensor.bcastRows (Tensor.eq r_par (bc (IntV.ofInt 0 : I32) : Tensor [1, d.BD] I32)) d.BT).get (l, c, ())
@@ -163,7 +164,7 @@ private theorem even_get {d : Inst} (hint : d.interleaved = true) {r_par : Tenso
     rw [h1]
 
 /-- `lt` on integer vectors is the order of the values. -/
-private theorem IntV.lt_decide {s : Bool} {w : Nat} (a b : IntV s w) :
+theorem IntV.lt_decide {s : Bool} {w : Nat} (a b : IntV s w) :
     a.lt b = decide (a.toInt < b.toInt) := by
   by_cases h : a.toInt < b.toInt
   · rw [decide_eq_true h]
@@ -173,81 +174,81 @@ private theorem IntV.lt_decide {s : Bool} {w : Nat} (a b : IntV s w) :
     · rfl
     · exact absurd ((IntV.cmpKey_lt a b).mp hl) h
 
-private theorem decide_and_eq (p q : Prop) [Decidable p] [Decidable q] :
+theorem decide_and_eq (p q : Prop) [Decidable p] [Decidable q] :
     (decide p && decide q) = decide (p ∧ q) := by
   by_cases hp : p <;> by_cases hq : q <;> simp [hp, hq]
 
-private theorem decide_not_eq (p : Prop) [Decidable p] :
+theorem decide_not_eq (p : Prop) [Decidable p] :
     (!decide p) = decide (¬p) := by
   by_cases hp : p <;> simp [hp]
 
 /-! ## The lanes of the tile -/
 
 /-- The lanes the tile reads and writes: the lane is on and its channel is a rotated one. -/
-private def dLane (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Prop :=
+def dLane (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Prop :=
   laneOn d init i idx.1.val ∧ idx.2.1.val < 2 * d.R
 
 /-- The tile's enable predicate `dLane` as a `Bool`. -/
-private def dEn (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Bool :=
+def dEn (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Bool :=
   @decide (dLane d init i idx) (by unfold dLane laneOn; infer_instance)
 
-private theorem decide_true_aux (p : Prop) (inst : Decidable p) :
+theorem decide_true_aux (p : Prop) (inst : Decidable p) :
     @decide p inst = true ↔ p :=
   @decide_eq_true_iff p inst
 
-private theorem decide_false_aux (p : Prop) (inst : Decidable p) :
+theorem decide_false_aux (p : Prop) (inst : Decidable p) :
     @decide p inst = false ↔ ¬p :=
   @decide_eq_false_iff_not p inst
 
-private theorem dEn_true {d : Inst} {init : Mem} {i : Nat} {idx : Idx [d.BT, d.BD]} :
+theorem dEn_true {d : Inst} {init : Mem} {i : Nat} {idx : Idx [d.BT, d.BD]} :
     dEn d init i idx = true ↔ dLane d init i idx := by
   unfold dEn; exact decide_true_aux _ _
 
-private theorem dEn_false {d : Inst} {init : Mem} {i : Nat} {idx : Idx [d.BT, d.BD]} :
+theorem dEn_false {d : Inst} {init : Mem} {i : Nat} {idx : Idx [d.BT, d.BD]} :
     dEn d init i idx = false ↔ ¬ dLane d init i idx := by
   unfold dEn; exact decide_false_aux _ _
 
 /-- The table row element the cosine of a lane is read from. -/
-private def dGCos (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
+def dGCos (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
   (posI d init i idx.1.val).toNat * d.R + idx.2.1.val / 2
 
 /-- The table row element the sine of a lane is read from. -/
-private def dGSin (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
+def dGSin (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
   (posI d init i idx.1.val).toNat * d.R + idx.2.1.val / 2
 
 /-- The `x` element of a lane. -/
-private def dGX0 (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
+def dGX0 (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
   tokIdx d (tokI d init i idx.1.val) (ax2 d i) idx.2.1.val
 
 /-- The `x` element of a lane's partner. -/
-private def dGX1 (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
+def dGX1 (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
   tokIdx d (tokI d init i idx.1.val) (ax2 d i) (partner d idx.2.1.val)
 
 /-- The `y` element of a lane. -/
-private def dGY (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
+def dGY (d : Inst) (init : Mem) (i : Nat) (idx : Idx [d.BT, d.BD]) : Nat :=
   tokIdx d (tokI d init i idx.1.val) (ax2 d i) idx.2.1.val
 
-private theorem bool_eq_of_iff (a b : Bool) (h : (a = true ↔ b = true)) : a = b := by
+theorem bool_eq_of_iff (a b : Bool) (h : (a = true ↔ b = true)) : a = b := by
   by_cases ha : a <;> by_cases hb : b <;> simp_all
 
 /-! ## Bounds for the tail -/
 
-private theorem R_le {d : Inst} (hd : d.ok) : d.R ≤ 128 := by
+theorem R_le {d : Inst} (hd : d.ok) : d.R ≤ 128 := by
   have h1 := hd.r_d
   have h2 := hd.d_le
   omega
 
-private theorem R_lt {d : Inst} (hd : d.ok) : d.R < 2 ^ 31 := by
+theorem R_lt {d : Inst} (hd : d.ok) : d.R < 2 ^ 31 := by
   have h := R_le hd
   omega
 
-private theorem TR_lt63 {d : Inst} (hd : d.ok) : d.TR < 2 ^ 63 := by
+theorem TR_lt63 {d : Inst} (hd : d.ok) : d.TR < 2 ^ 63 := by
   have h1 := hd.tr_lt
   have h2 := hd.r_pos
   have h3 : d.TR ≤ d.TR * d.R := Nat.le_mul_of_pos_right _ h2
   omega
 
-private theorem ofNat_R_I64 {d : Inst} (hd : d.ok) :
+theorem ofNat_R_I64_di {d : Inst} (hd : d.ok) :
     (IntV.ofNat d.R : I64).toInt = (d.R : Int) := by
   refine ofNat_toInt  ?_
   have h2 : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
@@ -259,7 +260,7 @@ private theorem ofNat_R_I64 {d : Inst} (hd : d.ok) :
 /-! ## The program's mask as a definition -/
 
 /-- The token part of the tile's mask: the position is in the sequence and in the table, as the kernel computes it. -/
-private def dMt (d : Inst) (i_t T_n : I64) (o_cs : Tensor [d.BT] I64) : Tensor [d.BT] Bool :=
+def dMt (d : Inst) (i_t T_n : I64) (o_cs : Tensor [d.BT] I64) : Tensor [d.BT] Bool :=
   Tensor.and (Tensor.and (Tensor.and
     (Tensor.le (bc (IntV.cast (IntV.ofInt 0 : I32) : I64) : Tensor [d.BT] I64)
       ((bc (i_t * (IntV.ofNat d.BT : I64)) : Tensor [d.BT] I64) + (Tensor.castInt (tl.arange 0 d.BT) : Tensor [d.BT] I64)))
@@ -269,12 +270,12 @@ private def dMt (d : Inst) (i_t T_n : I64) (o_cs : Tensor [d.BT] I64) : Tensor [
     (Tensor.lt o_cs (bc (IntV.cast (IntV.ofNat d.TR : I32) : I64) : Tensor [d.BT] I64))
 
 /-- The tile's mask as the kernel computes it: the token part broadcast down the columns, anded with the channel test `c / 2 < R`. -/
-private def dMask (d : Inst) (i_t T_n : I64) (o_cs : Tensor [d.BT] I64)
+def dMask (d : Inst) (i_t T_n : I64) (o_cs : Tensor [d.BT] I64)
     (o_d_repeat : Tensor [d.BD] I32) : Tensor [d.BT, d.BD] Bool :=
   Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 (dMt d i_t T_n o_cs)) d.BD)
     (Tensor.bcastRows (Tensor.unsqueeze0 (Tensor.lt o_d_repeat (bc (IntV.ofNat d.R : I32) : Tensor [d.BD] I32))) d.BT)
 
-private theorem dMt_true {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I64}
+theorem dMt_true {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I64}
     {o_cs : Tensor [d.BT] I64}
     (hot : ∀ k : Idx [d.BT], ((i_t * (IntV.ofNat d.BT : I64)
         + ((tl.arange 0 d.BT).castInt : Tensor [d.BT] I64)).get k).toInt
@@ -306,7 +307,7 @@ private theorem dMt_true {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I6
   · rintro ⟨h1, h2, h3⟩
     exact ⟨⟨⟨by omega, h1⟩, h2⟩, h3⟩
 
-private theorem or_lt (d : Inst) (c : Fin d.BD) (hBD : d.BD ≤ 2 ^ 20) (hR : d.R < 2 ^ 31) :
+theorem or_lt_di (d : Inst) (c : Fin d.BD) (hBD : d.BD ≤ 2 ^ 20) (hR : d.R < 2 ^ 31) :
     (Tensor.lt (tl.arange 0 d.BD) (bc (IntV.ofNat d.R : I32) : Tensor [d.BD] I32)).get (c, ())
       = decide ((c.val : ℤ) < (d.R : ℤ)) := by
   have h1 : (Tensor.lt (tl.arange 0 d.BD) (bc (IntV.ofNat d.R : I32) : Tensor [d.BD] I32)).get (c, ())
@@ -323,7 +324,7 @@ private theorem or_lt (d : Inst) (c : Fin d.BD) (hBD : d.BD ≤ 2 ^ 20) (hR : d.
     omega)]
   norm_num
 
-private theorem mRow_true {d : Inst} (hd : d.ok) {o_d_repeat : Tensor [d.BD] I32}
+theorem mRow_true {d : Inst} (hd : d.ok) {o_d_repeat : Tensor [d.BD] I32}
     (hr : ∀ c : Fin d.BD, (o_d_repeat.get (c, ())).toInt = ((c.val / 2 : Nat) : Int))
     (kk : Idx [d.BT, d.BD]) :
     (Tensor.bcastRows (Tensor.unsqueeze0 (Tensor.lt o_d_repeat (bc (IntV.ofNat d.R : I32) : Tensor [d.BD] I32))) d.BT).get kk = true
@@ -332,11 +333,11 @@ private theorem mRow_true {d : Inst} (hd : d.ok) {o_d_repeat : Tensor [d.BD] I32
   rw [IntV.lt_eq, hr kk.2.1, ofNat_R_I32 hd, decide_eq_true_iff]
   constructor <;> intro h <;> omega
 
-private theorem decide_congr' {p q : Prop} [Decidable p] [Decidable q] (h : p ↔ q) :
+theorem decide_congr' {p q : Prop} [Decidable p] [Decidable q] (h : p ↔ q) :
     decide p = decide q := by
   by_cases hp : p <;> by_cases hq : q <;> simp [hp, hq] at *
 
-private theorem decide_congr2 {p q : Prop} (i : Decidable p) (j : Decidable q) (h : p ↔ q) :
+theorem decide_congr2 {p q : Prop} (i : Decidable p) (j : Decidable q) (h : p ↔ q) :
     @decide p i = @decide q j := by
   cases i with
   | isTrue hp =>
@@ -348,10 +349,10 @@ private theorem decide_congr2 {p q : Prop} (i : Decidable p) (j : Decidable q) (
       | isTrue hq => exact absurd (h.mpr hq) hp
       | isFalse hq => rfl
 
-private theorem div2_lt_iff (c R : Nat) : c / 2 < R ↔ c < 2 * R := by
+theorem div2_lt_iff (c R : Nat) : c / 2 < R ↔ c < 2 * R := by
   constructor <;> intro h <;> omega
 
-private theorem dMask_get {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I64}
+theorem dMask_get {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I64}
     {o_cs : Tensor [d.BT] I64} {o_d_repeat : Tensor [d.BD] I32}
     (hot : ∀ k : Idx [d.BT], ((i_t * (IntV.ofNat d.BT : I64)
         + ((tl.arange 0 d.BT).castInt : Tensor [d.BT] I64)).get k).toInt
@@ -374,7 +375,7 @@ private theorem dMask_get {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I
   unfold dLane
   simp only [div2_lt_iff]
 
-private theorem dMask_eq {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I64}
+theorem dMask_eq {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I64}
     {o_cs : Tensor [d.BT] I64} {o_d_repeat : Tensor [d.BD] I32}
     (hot : ∀ k : Idx [d.BT], ((i_t * (IntV.ofNat d.BT : I64)
         + ((tl.arange 0 d.BT).castInt : Tensor [d.BT] I64)).get k).toInt
@@ -390,50 +391,50 @@ private theorem dMask_eq {d : Inst} {init : Mem} {i : Nat} {i_t : I64} {T_n : I6
 /-! ## The interleaved program's tensors -/
 
 /-- The tile's token indices, `i_t * BT + arange(0, BT)`. -/
-private abbrev di_oT (d : Inst) (i_t : I64) : Tensor [d.BT] I64 :=
+abbrev di_oT (d : Inst) (i_t : I64) : Tensor [d.BT] I64 :=
   i_t * (IntV.ofNat d.BT : I64) + ((tl.arange 0 d.BT).castInt : Tensor [d.BT] I64)
 
 /-- The tile's channel indices, `arange(0, BD)`. -/
-private abbrev di_oR (d : Inst) : Tensor [d.BD] I32 := tl.arange 0 d.BD
+abbrev di_oR (d : Inst) : Tensor [d.BD] I32 := tl.arange 0 d.BD
 
 /-- The token's `H * D` row offset, broadcast over the channels. -/
-private abbrev di_hd (d : Inst) (i_t : I64) : Tensor [d.BT, d.BD] I64 :=
+abbrev di_hd (d : Inst) (i_t : I64) : Tensor [d.BT, d.BD] I64 :=
   (di_oT d i_t).col d.BD * (IntV.ofNat d.H : I64) * (IntV.ofNat d.D : I64)
 
 /-- The `cos`/`sin` table offset of each lane, `pos * R + c / 2`. -/
-private abbrev di_csOff (d : Inst) (o_cs : Tensor [d.BT] I64)
+abbrev di_csOff (d : Inst) (o_cs : Tensor [d.BT] I64)
     (o_d_repeat : Tensor [d.BD] I32) : Tensor [d.BT, d.BD] I64 :=
   o_cs.col d.BD * (IntV.ofNat d.R : I64)
     + (((o_d_repeat.row d.BT).castInt) : Tensor [d.BT, d.BD] I64)
 
 /-- The pointers of the even-channel `x` operand. -/
-private abbrev di_pX0 (d : Inst) (x_h : Ptr .bf16) (i_t : I64) :
+abbrev di_pX0 (d : Inst) (x_h : Ptr .bf16) (i_t : I64) :
     Tensor [d.BT, d.BD] (Ptr .bf16) :=
   (x_h + di_hd d i_t) + (di_oR d).row d.BT
 
 /-- The pointers of the swapped-channel `x` operand. -/
-private abbrev di_pX1 (d : Inst) (x_h : Ptr .bf16) (i_t : I64) (r_swap : Tensor [d.BD] I32) :
+abbrev di_pX1 (d : Inst) (x_h : Ptr .bf16) (i_t : I64) (r_swap : Tensor [d.BD] I32) :
     Tensor [d.BT, d.BD] (Ptr .bf16) :=
   (x_h + di_hd d i_t) +
     (di_oR d + r_swap * (IntV.ofNat 2 : I32) - bc (IntV.ofNat 1 : I32)).row d.BT
 
 /-- The pointers of the `cos` operand. -/
-private abbrev di_pCos (d : Inst) (o_cs : Tensor [d.BT] I64)
+abbrev di_pCos (d : Inst) (o_cs : Tensor [d.BT] I64)
     (o_d_repeat : Tensor [d.BD] I32) : Tensor [d.BT, d.BD] (Ptr .bf16) :=
   d.cos.ptr 0 + di_csOff d o_cs o_d_repeat
 
 /-- The pointers of the `sin` operand. -/
-private abbrev di_pSin (d : Inst) (o_cs : Tensor [d.BT] I64)
+abbrev di_pSin (d : Inst) (o_cs : Tensor [d.BT] I64)
     (o_d_repeat : Tensor [d.BD] I32) : Tensor [d.BT, d.BD] (Ptr .bf16) :=
   d.sin.ptr 0 + di_csOff d o_cs o_d_repeat
 
 /-- The pointers of the stored output. -/
-private abbrev di_pY (d : Inst) (y_h : Ptr .bf16) (i_t : I64) :
+abbrev di_pY (d : Inst) (y_h : Ptr .bf16) (i_t : I64) :
     Tensor [d.BT, d.BD] (Ptr .bf16) :=
   y_h + (di_hd d i_t + (((di_oR d).row d.BT).castInt : Tensor [d.BT, d.BD] I64))
 
 /-- The `H * D` stride tensor takes the token's flat index times `H * D`. -/
-private theorem di_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {i_t : I64} (hit : i_t.toInt = (chunkI d init i : Int))
     (l : Fin d.BT) (c : Fin d.BD) :
     ((di_hd d i_t).get (l, c, ())).toInt
@@ -492,7 +493,7 @@ private theorem di_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init
     IntV.toInt_mul rfl rfl hs1, hloc, hH, hD]
 
 /-- The lane's channel, as an `I32` value. -/
-private theorem di_or_val {d : Inst} (hd : d.ok) (l : Fin d.BT) (c : Fin d.BD) :
+theorem di_or_val {d : Inst} (hd : d.ok) (l : Fin d.BT) (c : Fin d.BD) :
     (((di_oR d).row d.BT).get (l, c, ())).toInt = (c.val : Int) := by
   have hg : ((di_oR d).row d.BT).get (l, c, ()) = IntV.ofInt (c.val : Int) := by
     rw [di_oR, g_row1, g_arange]
@@ -510,7 +511,7 @@ private theorem di_or_val {d : Inst} (hd : d.ok) (l : Fin d.BT) (c : Fin d.BD) :
     linarith
 
 /-- The swapped channel of `c` is `partner d c`. -/
-private theorem di_swap_val {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
+theorem di_swap_val {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
     {r_swap : Tensor [d.BD] I32}
     (hrs : ∀ c : Fin d.BD, (r_swap.get (c, ())).toInt = (((c.val + 1) % 2 : Nat) : Int))
     (l : Fin d.BT) (c : Fin d.BD) :
@@ -520,7 +521,7 @@ private theorem di_swap_val {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
   exact oDSwap_toInt hd hint hrs c
 
 /-- The repeated channel value, cast to `I64`. -/
-private theorem di_cast_repeat_val {d : Inst}
+theorem di_cast_repeat_val {d : Inst}
     {o_d_repeat : Tensor [d.BD] I32}
     (hr : ∀ c : Fin d.BD, (o_d_repeat.get (c, ())).toInt = ((c.val / 2 : Nat) : Int))
     (l : Fin d.BT) (c : Fin d.BD) :
@@ -532,7 +533,7 @@ private theorem di_cast_repeat_val {d : Inst}
   rw [g_row1, hr c]
 
 /-- The `cos`/`sin` table offset of a lane is `posI * R + c / 2`. -/
-private theorem di_csOff_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
+theorem di_csOff_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
     {o_cs : Tensor [d.BT] I64} {o_d_repeat : Tensor [d.BD] I32}
     (hocs : ∀ l : Fin d.BT, (o_cs.get (l, ())).toInt = posI d init i l.val)
     (hr : ∀ c : Fin d.BD, (o_d_repeat.get (c, ())).toInt = ((c.val / 2 : Nat) : Int))
@@ -540,7 +541,7 @@ private theorem di_csOff_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
     (hlan : laneOn d init i l.val) (hc : c.val / 2 < d.R) :
     ((di_csOff d o_cs o_d_repeat).get (l, c, ())).toInt
       = posI d init i l.val * (d.R : Int) + ((c.val / 2 : Nat) : Int) := by
-  have hR64 : (IntV.ofNat d.R : I64).toInt = (d.R : Int) := ofNat_R_I64 hd
+  have hR64 : (IntV.ofNat d.R : I64).toInt = (d.R : Int) := ofNat_R_I64_di hd
   have hcast := di_cast_repeat_val hr l c
   have hpos0 : (0 : Int) ≤ posI d init i l.val := hlan.2.1
   have hposTR : posI d init i l.val < (d.TR : Int) := hlan.2.2
@@ -571,7 +572,7 @@ private theorem di_csOff_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
     IntV.toInt_mul rfl rfl hs1, hocs l, hR64, hcast]
 
 /-- The value of the `x` pointer's index, as an `Int`. -/
-private theorem dGX0_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
+theorem dGX0_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
     (c : Fin d.BD) :
     ((dGX0 d init i (l, c, ()) : Nat) : Int)
       = (((bosI d init i * d.H + ax2 d i) * d.D : Nat) : Int)
@@ -581,7 +582,7 @@ private theorem dGX0_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
   ring
 
 /-- The value of the partner index, as an `Int`. -/
-private theorem dGX1_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
+theorem dGX1_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
     (c : Fin d.BD) :
     ((dGX1 d init i (l, c, ()) : Nat) : Int)
       = (((bosI d init i * d.H + ax2 d i) * d.D : Nat) : Int)
@@ -591,7 +592,7 @@ private theorem dGX1_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
   ring
 
 /-- The value of the `y` index, as an `Int`. -/
-private theorem dGY_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
+theorem dGY_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
     (c : Fin d.BD) :
     ((dGY d init i (l, c, ()) : Nat) : Int)
       = (((bosI d init i * d.H + ax2 d i) * d.D : Nat) : Int)
@@ -602,7 +603,7 @@ private theorem dGY_cast {d : Inst} {init : Mem} {i : Nat} (l : Fin d.BT)
 
 /-! ## Bounds on the lane stride -/
 
-private theorem di_val_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_val_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) (l : Fin d.BT) :
     (0 : Int) ≤ (locI d init i l.val : Int) * (d.H : Int) * (d.D : Int)
       ∧ (locI d init i l.val : Int) * (d.H : Int) * (d.D : Int) < 2 ^ 62 := by
@@ -639,7 +640,7 @@ private theorem di_val_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init
   exact ⟨hp0, by linarith⟩
 
 /-- The `H * D` row stride tensor plus the channel: its value. -/
-private theorem di_hdR_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_hdR_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {i_t : I64} (hit : i_t.toInt = (chunkI d init i : Int))
     (l : Fin d.BT) (c : Fin d.BD) :
     (((di_hd d i_t)
@@ -674,7 +675,7 @@ private theorem di_hdR_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d ini
 /-! ## Pointer addresses -/
 
 /-- The `cos` pointer of a lane. -/
-private theorem di_pCos_get {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
+theorem di_pCos_get {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
     {o_cs : Tensor [d.BT] I64} {o_d_repeat : Tensor [d.BD] I32}
     (hocs : ∀ l : Fin d.BT, (o_cs.get (l, ())).toInt = posI d init i l.val)
     (hr : ∀ c : Fin d.BD, (o_d_repeat.get (c, ())).toInt = ((c.val / 2 : Nat) : Int))
@@ -698,7 +699,7 @@ private theorem di_pCos_get {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
   ring
 
 /-- The `sin` pointer of a lane. -/
-private theorem di_pSin_get {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
+theorem di_pSin_get {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
     {o_cs : Tensor [d.BT] I64} {o_d_repeat : Tensor [d.BD] I32}
     (hocs : ∀ l : Fin d.BT, (o_cs.get (l, ())).toInt = posI d init i l.val)
     (hr : ∀ c : Fin d.BD, (o_d_repeat.get (c, ())).toInt = ((c.val / 2 : Nat) : Int))
@@ -722,7 +723,7 @@ private theorem di_pSin_get {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
   ring
 
 /-- The `x` pointer of a lane. -/
-private theorem di_pX0_get {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_pX0_get {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {i_t : I64} (hit : i_t.toInt = (chunkI d init i : Int))
     {x_h : Ptr .bf16}
     (hx : x_h.addr = (d.x.ptr ((bosI d init i * d.H + ax2 d i) * d.D)).addr)
@@ -740,7 +741,7 @@ private theorem di_pX0_get {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d ini
   ring_nf
 
 /-- The `x` pointer of a lane's partner channel. -/
-private theorem di_pX1_get {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
+theorem di_pX1_get {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
     {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {i_t : I64} (hit : i_t.toInt = (chunkI d init i : Int))
     {x_h : Ptr .bf16}
@@ -762,7 +763,7 @@ private theorem di_pX1_get {d : Inst} (hd : d.ok) (hint : d.interleaved = true)
   ring_nf
 
 /-- The `y` pointer of a lane. -/
-private theorem di_pY_get {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_pY_get {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {i_t : I64} (hit : i_t.toInt = (chunkI d init i : Int))
     {y_h : Ptr .bf16}
     (hy : y_h.addr = (d.y.ptr ((bosI d init i * d.H + ax2 d i) * d.D)).addr)
@@ -781,7 +782,7 @@ private theorem di_pY_get {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init
 /-! ## Index bounds -/
 
 /-- The partner of a rotated channel is a rotated channel. -/
-private theorem di_partner_lt {d : Inst} (hint : d.interleaved = true) {c : Nat}
+theorem di_partner_lt {d : Inst} (hint : d.interleaved = true) {c : Nat}
     (hc : c < 2 * d.R) : partner d c < 2 * d.R := by
   rw [partner, hint]
   simp only [↓reduceIte]
@@ -790,14 +791,14 @@ private theorem di_partner_lt {d : Inst} (hint : d.interleaved = true) {c : Nat}
   · omega
 
 /-- A token index is `c` modulo `D`. -/
-private theorem tokIdx_mod' {d : Inst} {t h c : Nat} (hc : c < d.D) :
+theorem tokIdx_mod' {d : Inst} {t h c : Nat} (hc : c < d.D) :
     tokIdx d t h c % d.D = c := by
   show ((t * d.H + h) * d.D + c) % d.D = c
   rw [Nat.add_comm ((t * d.H + h) * d.D) c, Nat.add_mul_mod_self_right,
     Nat.mod_eq_of_lt hc]
 
 /-- Token indices determine the token, the head and the channel. -/
-private theorem tokIdx_inj' {d : Inst} {t t' h h' c c' : Nat} (hc : c < d.D) (hc' : c' < d.D)
+theorem tokIdx_inj' {d : Inst} {t t' h h' c c' : Nat} (hc : c < d.D) (hc' : c' < d.D)
     (hh : h < d.H) (hh' : h' < d.H)
     (he : tokIdx d t h c = tokIdx d t' h' c') : t = t' ∧ h = h' ∧ c = c' := by
   have hDpos : 0 < d.D := Nat.pos_of_ne_zero (by intro h; rw [h] at hc'; omega)
@@ -825,7 +826,7 @@ private theorem tokIdx_inj' {d : Inst} {t t' h h' c c' : Nat} (hc : c < d.D) (hc
   exact Nat.eq_of_mul_eq_mul_right hHpos hxx
 
 /-- The token of a lane is determined by its `tokI` index. -/
-private theorem di_tokI_inj {d : Inst} {init : Mem} {i : Nat} {l l' : Fin d.BT}
+theorem di_tokI_inj {d : Inst} {init : Mem} {i : Nat} {l l' : Fin d.BT}
     (he : tokI d init i l.val = tokI d init i l'.val) : l = l' := by
   apply Fin.ext
   have h1 : locI d init i l.val = locI d init i l'.val := by
@@ -835,7 +836,7 @@ private theorem di_tokI_inj {d : Inst} {init : Mem} {i : Nat} {l l' : Fin d.BT}
   exact Nat.add_left_cancel h2
 
 /-- The `cos`/`sin` element of a lane is inside the tables. -/
-private theorem di_gCS_lt {d : Inst} (_hd : d.ok) {init : Mem} {i : Nat}
+theorem di_gCS_lt {d : Inst} (_hd : d.ok) {init : Mem} {i : Nat}
     {len : Nat} (hlen : d.TR * d.R ≤ len)
     {l : Fin d.BT} {c : Fin d.BD} (hlan : laneOn d init i l.val) (hc : c.val / 2 < d.R) :
     dGCos d init i (l, c, ()) < len := by
@@ -861,7 +862,7 @@ private theorem di_gCS_lt {d : Inst} (_hd : d.ok) {init : Mem} {i : Nat}
   exact_mod_cast hlt
 
 /-- A lane's `x` element is inside the token's rows. -/
-private theorem di_gX0_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_gX0_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {len : Nat} (hlen : nTok d * d.H * d.D ≤ len)
     {l : Fin d.BT} {c : Fin d.BD} (hlan : laneOn d init i l.val) (hc : c.val < d.D) :
     dGX0 d init i (l, c, ()) < len := by
@@ -898,7 +899,7 @@ private theorem di_gX0_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init
   exact lt_of_lt_of_le hlt hlen
 
 /-- A lane's partner element is inside the token's rows. -/
-private theorem di_gX1_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_gX1_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {len : Nat} (hlen : nTok d * d.H * d.D ≤ len)
     {l : Fin d.BT} {c : Fin d.BD} (hlan : laneOn d init i l.val)
     (hp : partner d c.val < d.D) :
@@ -936,7 +937,7 @@ private theorem di_gX1_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init
   exact lt_of_lt_of_le hlt hlen
 
 /-- The `y` index map is injective on the enabled lanes. -/
-private theorem di_gY_inj {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
+theorem di_gY_inj {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
     (hi : i < (launch d).size) {k k' : Idx [d.BT, d.BD]}
     (hk : dEn d init i k = true) (hk' : dEn d init i k' = true)
     (he : dGY d init i k = dGY d init i k') : k = k' := by
@@ -952,7 +953,7 @@ private theorem di_gY_inj {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
   rw [show k = (k.1, k.2.1, ()) from rfl, show k' = (k'.1, k'.2.1, ()) from rfl, hl, hc2]
 
 /-- The `y` index map lands in the write set. -/
-private theorem di_imgY_sub {d : Inst} {init : Mem} {i : Nat} :
+theorem di_imgY_sub {d : Inst} {init : Mem} {i : Nat} :
     Buf.img (dGY d init i) (dEn d init i)
       ⊆ {k | ∃ l c, l < d.BT ∧ c < 2 * d.R ∧ laneOn d init i l ∧
           k = tokIdx d (tokI d init i l) (ax2 d i) c} := by
@@ -962,35 +963,21 @@ private theorem di_imgY_sub {d : Inst} {init : Mem} {i : Nat} :
 
 /-! ## The buffers and the read set -/
 
-private theorem di_x_sub_R (d : Inst) (init : Mem) (i : Nat) : d.x.bytes ⊆ R d init i := by
-  intro z hz
-  simp only [R, Set.mem_union]
-  tauto
-
-private theorem di_cos_sub_R (d : Inst) (init : Mem) (i : Nat) : d.cos.bytes ⊆ R d init i := by
-  intro z hz
-  simp only [R, Set.mem_union]
-  tauto
-
-private theorem di_sin_sub_R (d : Inst) (init : Mem) (i : Nat) : d.sin.bytes ⊆ R d init i := by
-  intro z hz
-  simp only [R, Set.mem_union]
-  tauto
 
 /-! ## Float helpers for the final cells -/
 
-private theorem FloatV.add_comm_fin {f : Format} {x y : FloatV f}
+theorem FloatV.add_comm_fin {f : Format} {x y : FloatV f}
     (hx : x.isFinite = true) (hy : y.isFinite = true) : FloatV.add x y = FloatV.add y x := by
   unfold FloatV.add
   rw [Format.add_of_finite .rn hx hy, Format.add_of_finite .rn hy hx]
   rw [Bool.and_comm (f.sign y.pat) (f.sign x.pat), Rat.add_comm (f.toRat y.pat) (f.toRat x.pat)]
 
-private theorem NaNEq.isFinite' {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
+theorem NaNEq.isFinite' {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
     (hx : x.isFinite = true) : y.isFinite = true := by
   rw [h.eq (FloatV.isFinite_iff.mp hx).1]
   exact hx
 
-private theorem mul_fin_of_bounds {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
+theorem mul_fin_of_bounds {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (hxb : |x.toRat| ≤ 2 ^ 125) (hyb : |y.toRat| ≤ 1) :
     (FloatV.mul x y).isFinite = true := by
   refine (FloatV.mul_err Format.binary32_regular hx hy ?_).1
@@ -1000,17 +987,17 @@ private theorem mul_fin_of_bounds {x y : F32} (hx : x.isFinite = true) (hy : y.i
   have h2 : (2 : ℚ) ^ 125 * 1 ≤ ((2 : ℚ) ^ 24 - 1) * 2 ^ 104 := by norm_num
   linarith
 
-private theorem cvt_bf16_toRat (x : BF16) (hx : x.isFinite = true) :
+theorem cvt_bf16_toRat (x : BF16) (hx : x.isFinite = true) :
     (FloatV.cvtWith .rn x : F32).toRat = x.toRat :=
   (FloatV.toRat_cvt_of_wider Format.bfloat16_regular Format.binary32_regular
     Format.wider_bfloat16_binary32 .rn hx).2
 
-private theorem cvt_bf16_fin (x : BF16) (hx : x.isFinite = true) :
+theorem cvt_bf16_fin (x : BF16) (hx : x.isFinite = true) :
     (FloatV.cvtWith .rn x : F32).isFinite = true :=
   (FloatV.toRat_cvt_of_wider Format.bfloat16_regular Format.binary32_regular
     Format.wider_bfloat16_binary32 .rn hx).1
 
-private theorem convRel_cvt {P : Platform} {x : BF16} {y : F32}
+theorem convRel_cvt {P : Platform} {x : BF16} {y : F32}
     (h : ConvRel P .f32 .bf16 y x) : FloatV.NaNEq (FloatV.cvtWith .rn y) x := by
   simp only [ConvRel, ofFloatRel, FloatRel] at h
   rcases h with h | ⟨h, h8, -⟩ | ⟨h8, -, -⟩
@@ -1019,7 +1006,7 @@ private theorem convRel_cvt {P : Platform} {x : BF16} {y : F32}
   · exact absurd h8 (by simp only [Format.F8]; decide)
 
 /-- `AddRel` is symmetric when both operands are finite. -/
-private theorem AddRel.comm_true {f : Format} {x y r : FloatV f}
+theorem AddRel.comm_true {f : Format} {x y r : FloatV f}
     (hx : x.isFinite = true) (hy : y.isFinite = true) (h : AddRel true x y r) :
     AddRel true y x r := by
   rcases h with h | ⟨-, h⟩
@@ -1038,7 +1025,7 @@ private theorem AddRel.comm_true {f : Format} {x y r : FloatV f}
     · exact ⟨rfl, Or.inr (Or.inl h3)⟩
 
 /-- A `bfloat16` cast to `float32` keeps its value. -/
-private theorem di_bf2f {l : BF16} {b : F32} (hb : FloatV.NaNEq (FloatV.cvtWith .rn l) b)
+theorem di_bf2f {l : BF16} {b : F32} (hb : FloatV.NaNEq (FloatV.cvtWith .rn l) b)
     (hl : l.isFinite = true) : b.toRat = l.toRat ∧ b.isFinite = true := by
   have hbn : b = FloatV.cvtWith .rn l :=
     hb.eq (FloatV.isFinite_iff.mp (cvt_bf16_fin l hl)).1
@@ -1046,26 +1033,26 @@ private theorem di_bf2f {l : BF16} {b : F32} (hb : FloatV.NaNEq (FloatV.cvtWith 
   exact ⟨cvt_bf16_toRat l hl, cvt_bf16_fin l hl⟩
 
 /-- The partner channel is a valid channel of the token. -/
-private theorem di_partner_lt_D {d : Inst} (hd : d.ok) (hint : d.interleaved = true) {c : Nat}
+theorem di_partner_lt_D {d : Inst} (hd : d.ok) (hint : d.interleaved = true) {c : Nat}
     (hc : c < 2 * d.R) : partner d c < d.D := by
   have h1 := di_partner_lt hint hc
   have h2 := hd.r_d
   omega
 
 /-- A lane's `y` element is inside the token's rows. -/
-private theorem di_gY_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
+theorem di_gY_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Nat}
     (hi : i < (launch d).size) {len : Nat} (hlen : nTok d * d.H * d.D ≤ len)
     {l : Fin d.BT} {c : Fin d.BD} (hlan : laneOn d init i l.val) (hc : c.val < d.D) :
     dGY d init i (l, c, ()) < len :=
   di_gX0_lt hd hpre hi hlen hlan hc
 
 /-- `where` at an `Idx`-typed index. -/
-private theorem g2_where_idx {α : Type} {m n : Nat} (c : Tensor [m, n] Bool)
+theorem g2_where_idx {α : Type} {m n : Nat} (c : Tensor [m, n] Bool)
     (x y : Tensor [m, n] α) (i : Idx [m, n]) :
     (tl.where c x y).get i = (if c.get i then x.get i else y.get i) := rfl
 
 /-- The conversion of `other=0.0` (a `float32` tensor) to the pointer's `bfloat16`, then the rest. -/
-private theorem di_zero_conv {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
+theorem di_zero_conv {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
     (d : Inst) {k : Tensor [d.BT, d.BD] BF16 → Prog α}
     (hk : ∀ z : Tensor [d.BT, d.BD] BF16, Safe E R W Q m (k z)) :
     Safe E R W Q m
@@ -1083,65 +1070,11 @@ private theorem di_zero_conv {E : Env} {R W : Set Int} {α : Type} {Q : α → M
   · intro z _
     exact hk z
 
-/-- **The interleaved tail is safe**: from the prologue's state and the offset line's `o_cs`, the loads, the rotation and the store of the interleaved layout end with `Q`, reading within `R` and writing within `W`. -/
-theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
-    {i : Nat} (hi : i < (launch d).size)
-    {i_t : I64} {x_h y_h : Ptr .bf16} {T_n : I64} {o_cs : Tensor [d.BT] I64}
-    (hit : i_t.toInt = (chunkI d init i : Int))
-    (hT : T_n.toInt = (lenI d init i : Int))
-    (hx : x_h.addr = (d.x.ptr ((bosI d init i * d.H + ax2 d i) * d.D)).addr)
-    (hy : y_h.addr = (d.y.ptr ((bosI d init i * d.H + ax2 d i) * d.D)).addr)
-    (hocs : ∀ l : Fin d.BT, (o_cs.get (l, ())).toInt = posI d init i l.val)
-    (hint : d.interleaved = true) :
-    Safe ((launch d).env P) (R d init i) (W d init i) (fun _ m => Q d init i m) init
-      (do
-        let o_t : Tensor [d.BT] I64 := (bc (i_t * (IntV.ofNat d.BT : I64)) : Tensor [d.BT] I64) + (Tensor.castInt (tl.arange 0 d.BT) : Tensor [d.BT] I64)
-        let m_t : Tensor [d.BT] Bool :=
-          Tensor.and (Tensor.and (Tensor.and (Tensor.le (bc (IntV.cast (IntV.ofInt 0 : I32) : I64) : Tensor [d.BT] I64) o_t)
-            (Tensor.lt o_t (bc T_n : Tensor [d.BT] I64)))
-            (Tensor.le (bc (IntV.cast (IntV.ofInt 0 : I32) : I64) : Tensor [d.BT] I64) o_cs))
-            (Tensor.lt o_cs (bc (IntV.cast (IntV.ofNat d.TR : I32) : I64) : Tensor [d.BT] I64))
-        let o_d : Tensor [d.BD] I32 := tl.arange 0 d.BD
-        let r_swap : Tensor [d.BD] I32 ← tl.irem (o_d + (bc (IntV.ofInt 1 : I32) : Tensor [d.BD] I32)) (bc (IntV.ofInt 2 : I32) : Tensor [d.BD] I32)
-        let o_d_swap : Tensor [d.BD] I32 := (o_d + (r_swap * (bc (IntV.ofInt 2 : I32) : Tensor [d.BD] I32))) - (bc (IntV.ofInt 1 : I32) : Tensor [d.BD] I32)
-        let o_d_repeat : Tensor [d.BD] I32 ← tl.idiv (tl.arange 0 d.BD) (bc (IntV.ofInt 2 : I32) : Tensor [d.BD] I32)
-        let p_x0 : Tensor [d.BT, d.BD] (Ptr .bf16) :=
-          (Tensor.bcastCols (x_h + (((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat d.H : I64) : Tensor [d.BT, 1] I64)) * (bc (IntV.ofNat d.D : I64) : Tensor [d.BT, 1] I64))) d.BD) + (Tensor.bcastRows (Tensor.unsqueeze0 o_d) d.BT)
-        let p_x1 : Tensor [d.BT, d.BD] (Ptr .bf16) :=
-          (Tensor.bcastCols (x_h + (((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat d.H : I64) : Tensor [d.BT, 1] I64)) * (bc (IntV.ofNat d.D : I64) : Tensor [d.BT, 1] I64))) d.BD) + (Tensor.bcastRows (Tensor.unsqueeze0 o_d_swap) d.BT)
-        let p_cos : Tensor [d.BT, d.BD] (Ptr .bf16) :=
-          d.cos.ptr 0 + ((Tensor.bcastCols ((Tensor.unsqueeze1 o_cs) * (bc (IntV.ofNat d.R : I64) : Tensor [d.BT, 1] I64)) d.BD) + (Tensor.bcastRows (Tensor.castInt (Tensor.unsqueeze0 o_d_repeat) : Tensor [1, d.BD] I64) d.BT))
-        let p_sin : Tensor [d.BT, d.BD] (Ptr .bf16) :=
-          d.sin.ptr 0 + ((Tensor.bcastCols ((Tensor.unsqueeze1 o_cs) * (bc (IntV.ofNat d.R : I64) : Tensor [d.BT, 1] I64)) d.BD) + (Tensor.bcastRows (Tensor.castInt (Tensor.unsqueeze0 o_d_repeat) : Tensor [1, d.BD] I64) d.BT))
-        let mask : Tensor [d.BT, d.BD] Bool :=
-          Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) d.BD) (Tensor.bcastRows (Tensor.unsqueeze0 (Tensor.lt o_d_repeat (bc (IntV.ofNat d.R : I32) : Tensor [d.BD] I32))) d.BT)
-        let one_bf : Tensor [d.BT, d.BD] BF16 ←
-          tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) : F32))
-        let l_cos ← tl.load p_cos (some mask) (some one_bf)
-        let b_cos : Tensor [d.BT, d.BD] F32 ← tl.cvt l_cos
-        let zero_bf1 : Tensor [d.BT, d.BD] BF16 ←
-          tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0) : F32))
-        let l_sin ← tl.load p_sin (some mask) (some zero_bf1)
-        let b_sin : Tensor [d.BT, d.BD] F32 ← tl.cvt l_sin
-        let zero_bf2 : Tensor [d.BT, d.BD] BF16 ←
-          tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0) : F32))
-        let l_x0 ← tl.load p_x0 (some mask) (some zero_bf2)
-        let b_x0 : Tensor [d.BT, d.BD] F32 ← tl.cvt l_x0
-        let zero_bf3 : Tensor [d.BT, d.BD] BF16 ←
-          tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0) : F32))
-        let l_x1 ← tl.load p_x1 (some mask) (some zero_bf3)
-        let b_x1 : Tensor [d.BT, d.BD] F32 ← tl.cvt l_x1
-        let b_o0 : Tensor [d.BT, d.BD] F32 ← tl.mul b_x0 b_cos
-        let b_o1 : Tensor [d.BT, d.BD] F32 ← tl.mul b_x1 b_sin
-        let r_par : Tensor [1, d.BD] I32 ← tl.irem (Tensor.unsqueeze0 o_d) (bc (IntV.ofInt 2 : I32) : Tensor [1, d.BD] I32)
-        let b_dif : Tensor [d.BT, d.BD] F32 ← tl.subc b_o0 b_o1
-        let b_sum : Tensor [d.BT, d.BD] F32 ← tl.addc b_o0 b_o1
-        let b_y : Tensor [d.BT, d.BD] F32 :=
-          tl.where (Tensor.bcastRows (Tensor.eq r_par (bc (IntV.ofInt 0 : I32) : Tensor [1, d.BD] I32)) d.BT) b_dif b_sum
-        let p_y : Tensor [d.BT, d.BD] (Ptr .bf16) :=
-          y_h + ((Tensor.bcastCols (((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat d.H : I64) : Tensor [d.BT, 1] I64)) * (bc (IntV.ofNat d.D : I64) : Tensor [d.BT, 1] I64)) d.BD) + (Tensor.bcastRows (Tensor.castInt (Tensor.unsqueeze0 o_d) : Tensor [1, d.BD] I64) d.BT))
-        let s_y : Tensor [d.BT, d.BD] BF16 ← tl.cvt b_y
-        tl.store p_y s_y (some mask))  := by
+/- The interleaved tail as a tactic: from the state the stage macros leave (`i_t`, `x_h`, `y_h`,
+`T_n`, `o_cs` and `hit`, `hT`, `hx`, `hy`, `hocs`, `hint`), the loads, the rotation and the stores end
+with `Q`, reading within `R` and writing within `W`. -/
+set_option hygiene false in
+macro "tail_i" : tactic => `(tactic| (
   have hot : ∀ k : Idx [d.BT], ((i_t * (IntV.ofNat d.BT : I64)
       + ((tl.arange 0 d.BT).castInt : Tensor [d.BT] I64)).get k).toInt
         = (locI d init i k.1.val : Int) := by
@@ -1206,7 +1139,7 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
           (FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)))
         exact Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), FloatV.NaNEq.refl _⟩
       · intro one_bf hone
-        refine safe_load_buf (g := dGCos d init i) (en := dEn d init i) d.cos ?_ ?_ hpre.cosv ?_ ?_
+        refine safe_load_buf (g := dGCos d init i) (en := dEn d init i) d.cos ?_ ?_ hpre.2.1 ?_ ?_
         · refine Buf.addrs_of_get d.cos ?_ ?_
           · intro k
             exact dMask_eq hot hT hocsP hd hr k
@@ -1218,12 +1151,13 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
           obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
           rw [show k = (k.1, k.2.1, ()) from rfl]
           exact di_gCS_lt hd hd.cos_len hlan ((div2_lt_iff _ _).mpr hcR)
-        · refine Set.Subset.trans (Buf.elems_sub_bytes d.cos ?_) (di_cos_sub_R d init i)
+        · refine Set.Subset.trans (Buf.elems_mono d.cos ?_) (cos_sub_R d init i)
           intro j hj
           obtain ⟨k, hk, rfl⟩ := hj
           obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
           rw [show k = (k.1, k.2.1, ()) from rfl]
-          exact di_gCS_lt hd hd.cos_len hlan ((div2_lt_iff _ _).mpr hcR)
+          exact ⟨(posI d init i k.1.val).toNat, k.2.1.val / 2,
+            by have := hlan.2.1; have := hlan.2.2; omega, (div2_lt_iff _ _).mpr hcR, rfl⟩
         · intro l_cos hl_cos hoff_cos
           refine safe_cvt ?_ ?_
           · exact ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩
@@ -1240,7 +1174,7 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
               exact Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl),
                 FloatV.NaNEq.refl _⟩
             · intro zero_bf hzero
-              refine safe_load_buf (g := dGSin d init i) (en := dEn d init i) d.sin ?_ ?_ hpre.sinv ?_ ?_
+              refine safe_load_buf (g := dGSin d init i) (en := dEn d init i) d.sin ?_ ?_ hpre.2.2.1 ?_ ?_
               · refine Buf.addrs_of_get d.sin ?_ ?_
                 · intro k
                   exact dMask_eq hot hT hocsP hd hr k
@@ -1252,19 +1186,20 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                 obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
                 rw [show k = (k.1, k.2.1, ()) from rfl]
                 exact di_gCS_lt hd hd.sin_len hlan ((div2_lt_iff _ _).mpr hcR)
-              · refine Set.Subset.trans (Buf.elems_sub_bytes d.sin ?_) (di_sin_sub_R d init i)
+              · refine Set.Subset.trans (Buf.elems_mono d.sin ?_) (sin_sub_R d init i)
                 intro j hj
                 obtain ⟨k, hk, rfl⟩ := hj
                 obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
                 rw [show k = (k.1, k.2.1, ()) from rfl]
-                exact di_gCS_lt hd hd.sin_len hlan ((div2_lt_iff _ _).mpr hcR)
+                exact ⟨(posI d init i k.1.val).toNat, k.2.1.val / 2,
+                  by have := hlan.2.1; have := hlan.2.2; omega, (div2_lt_iff _ _).mpr hcR, rfl⟩
               · intro l_sin hl_sin hoff_sin
                 refine safe_cvt ?_ ?_
                 · exact ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩
                 · intro b_sin hb_sin
                   refine di_zero_conv d ?_
                   intro zero_bf2
-                  refine safe_load_buf (g := dGX0 d init i) (en := dEn d init i) d.x ?_ ?_ hpre.xv ?_ ?_
+                  refine safe_load_buf (g := dGX0 d init i) (en := dEn d init i) d.x ?_ ?_ hpre.1 ?_ ?_
                   · refine Buf.addrs_of_get d.x ?_ ?_
                     · intro k
                       exact dMask_eq hot hT hocsP hd hr k
@@ -1276,19 +1211,20 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                     obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
                     rw [show k = (k.1, k.2.1, ()) from rfl]
                     exact di_gX0_lt hd hpre hi hd.x_len hlan (by have h2 := hd.r_d; omega)
-                  · refine Set.Subset.trans (Buf.elems_sub_bytes d.x ?_) (di_x_sub_R d init i)
+                  · refine Set.Subset.trans (Buf.elems_mono d.x ?_) (x_sub_R d init i)
                     intro j hj
                     obtain ⟨k, hk, rfl⟩ := hj
                     obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
                     rw [show k = (k.1, k.2.1, ()) from rfl]
-                    exact di_gX0_lt hd hpre hi hd.x_len hlan (by have h2 := hd.r_d; omega)
+                    exact tok_mem_xElems hd (tokI_lt hd hpre hi hlan) (ax2_lt hi)
+                      (by dsimp only; have h2 := hd.r_d; omega)
                   · intro l_x0 hl_x0 hoff_x0
                     refine safe_cvt ?_ ?_
                     · exact ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩
                     · intro b_x0 hb_x0
                       refine di_zero_conv d ?_
                       intro zero_bf3
-                      refine safe_load_buf (g := dGX1 d init i) (en := dEn d init i) d.x ?_ ?_ hpre.xv ?_ ?_
+                      refine safe_load_buf (g := dGX1 d init i) (en := dEn d init i) d.x ?_ ?_ hpre.1 ?_ ?_
                       · refine Buf.addrs_of_get d.x ?_ ?_
                         · intro k
                           exact dMask_eq hot hT hocsP hd hr k
@@ -1300,12 +1236,13 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                         obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
                         rw [show k = (k.1, k.2.1, ()) from rfl]
                         exact di_gX1_lt hd hpre hi hd.x_len hlan (di_partner_lt_D hd hint hcR)
-                      · refine Set.Subset.trans (Buf.elems_sub_bytes d.x ?_) (di_x_sub_R d init i)
+                      · refine Set.Subset.trans (Buf.elems_mono d.x ?_) (x_sub_R d init i)
                         intro j hj
                         obtain ⟨k, hk, rfl⟩ := hj
                         obtain ⟨hlan, hcR⟩ := dEn_true.mp hk
                         rw [show k = (k.1, k.2.1, ()) from rfl]
-                        exact di_gX1_lt hd hpre hi hd.x_len hlan (di_partner_lt_D hd hint hcR)
+                        exact tok_mem_xElems hd (tokI_lt hd hpre hi hlan) (ax2_lt hi)
+                          (di_partner_lt_D hd hint hcR)
                       · intro l_x1 hl_x1 hoff_x1
                         refine safe_cvt ?_ ?_
                         · exact ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩
@@ -1345,7 +1282,7 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                                     · exact ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), Or.inl rfl⟩
                                     · intro s_y hs_y
                                       refine safe_last ?_
-                                      refine safe_store_buf (g := dGY d init i) (en := dEn d init i) d.y ?_ ?_ ?_ hpre.yv ?_ ?_
+                                      refine safe_store_buf (g := dGY d init i) (en := dEn d init i) d.y ?_ ?_ ?_ hpre.2.2.2.1 ?_ ?_
                                       · refine Buf.addrs_of_get d.y ?_ ?_
                                         · intro k
                                           exact dMask_eq hot hT hocsP hd hr k
@@ -1389,18 +1326,18 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                                           show tokIdx d (tokI d init i l) (ax2 d i) (partner d c) % d.D = partner d c
                                           exact tokIdx_mod' hpartD
                                         obtain ⟨a, ha_mem, ha_ok⟩ :=
-                                          hpre.x_vals (dGX0 d init i kk)
+                                          pre_x_vals hd hpre (dGX0 d init i kk)
                                             (di_gX0_lt hd hpre hi (len := nTok d * d.H * d.D) le_rfl hlan hD)
                                             (by rw [hmod0]; exact hcR)
                                         obtain ⟨b, hb_mem, hb_ok⟩ :=
-                                          hpre.x_vals (dGX1 d init i kk)
+                                          pre_x_vals hd hpre (dGX1 d init i kk)
                                             (di_gX1_lt hd hpre hi (len := nTok d * d.H * d.D) le_rfl hlan hpartD)
                                             (by rw [hmod1]; exact di_partner_lt hint hcR)
                                         obtain ⟨cs, hcs_mem, hcs_ok⟩ :=
-                                          hpre.cos_vals (seqI d init i) (locI d init i l) (c / 2) hseq hloc hoff
+                                          pre_cos_vals hd hpre (seqI d init i) (locI d init i l) (c / 2) hseq hloc hoff
                                             ((div2_lt_iff _ _).mpr hcR)
                                         obtain ⟨sn, hsn_mem, hsn_ok⟩ :=
-                                          hpre.sin_vals (seqI d init i) (locI d init i l) (c / 2) hseq hloc hoff
+                                          pre_sin_vals hd hpre (seqI d init i) (locI d init i l) (c / 2) hseq hloc hoff
                                             ((div2_lt_iff _ _).mpr hcR)
                                         have hcsm : bfAt d.cos init (dGCos d init i kk) = some cs := hcs_mem
                                         have hsnm : bfAt d.sin init (dGSin d init i kk) = some sn := hsn_mem
@@ -1420,7 +1357,7 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                                         have hb_ok' : XOk (l_x1.get kk) := by rw [hbl]; exact hb_ok
                                         have hcs_ok' : TabOk (l_cos.get kk) := by rw [hcl]; exact hcs_ok
                                         have hsn_ok' : TabOk (l_sin.get kk) := by rw [hsl]; exact hsn_ok
-                                        have hpair : pairOf d c = c / 2 := by simp [pairOf, hint]
+                                        have hpair : pairc d c = c / 2 := by simp [pairc, hint]
                                         have ha_g : bfAt d.x init (tokIdx d (tokI d init i l) (ax2 d i) c) = some (l_x0.get kk) := by
                                           rw [hal]
                                           exact ha_mem
@@ -1428,21 +1365,19 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                                             = some (l_x1.get kk) := by
                                           rw [hbl]
                                           exact hb_mem
-                                        have hcs_g : bfAt d.cos init ((posI d init i l).toNat * d.R + pairOf d c) = some (l_cos.get kk) := by
+                                        have hcs_g : bfAt d.cos init ((posI d init i l).toNat * d.R + pairc d c) = some (l_cos.get kk) := by
                                           rw [hpair, hcl]
                                           exact hcsm
-                                        have hsn_g : bfAt d.sin init ((posI d init i l).toNat * d.R + pairOf d c) = some (l_sin.get kk) := by
+                                        have hsn_g : bfAt d.sin init ((posI d init i l).toNat * d.R + pairc d c) = some (l_sin.get kk) := by
                                           rw [hpair, hsl]
                                           exact hsnm
                                         have hy_g : bfAt d.y m' (tokIdx d (tokI d init i l) (ax2 d i) c) = some (s_y.get kk) :=
                                           hread' kk hen
-                                        have hmain : (s_y.get kk).isFinite = true ∧
-                                            |(s_y.get kk).toRat - rotRef (isFirst d c) (l_x0.get kk).toRat (l_x1.get kk).toRat
-                                              (l_cos.get kk).toRat (l_sin.get kk).toRat| ≤
-                                              tol (isFirst d c) (l_x0.get kk).toRat (l_x1.get kk).toRat
-                                                (l_cos.get kk).toRat (l_sin.get kk).toRat := by
+                                        have hmain : CellDone d init m' (tokI d init i l) (ax2 d i) c
+                                            (posI d init i l).toNat := by
                                           by_cases hpar : c % 2 = 0
                                           · have hisF : isFirst d c = true := by simp [isFirst, hint, hpar]
+                                            have hF : first d c := by simp [first, hint, hpar]
                                             have hev : (Tensor.bcastRows (Tensor.eq r_par (bc (IntV.ofInt 0 : I32) : Tensor [1, d.BD] I32)) d.BT).get kk = isFirst d c := by
                                               rw [show kk = (⟨l, hl⟩, ⟨c, hcBD⟩, ()) from rfl]
                                               exact even_get hint hrp (⟨l, hl⟩ : Fin d.BT) (⟨c, hcBD⟩ : Fin d.BD)
@@ -1450,13 +1385,14 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                                                 = b_dif.get kk := by
                                               simp only [g2_where_idx, hev]
                                               simp [hisF]
-                                            have hres := tol_sub (a := l_x0.get kk) (b := l_x1.get kk) (cs := l_cos.get kk)
+                                            have hres := tolR_sub (a := l_x0.get kk) (b := l_x1.get kk) (cs := l_cos.get kk)
                                               (sn := l_sin.get kk) (af := b_x0.get kk) (bf := b_x1.get kk) (cf := b_cos.get kk)
                                               (sf := b_sin.get kk) (p := b_o0.get kk) (q := b_o1.get kk) (r := b_dif.get kk)
                                               (v := s_y.get kk) haf.1 hbf.1 hcf.1 hsf.1 haf.2 hbf.2 hcf.2 hsf.2
                                               (hb_o0 kk) (hb_o1 kk) (hb_dif kk) (hcon ▸ hs_y kk) ha_ok' hb_ok' hcs_ok' hsn_ok'
-                                            exact ⟨hres.1, by rw [hisF]; exact hres.2⟩
+                                            exact celldone_first hF ha_g hb_g hcs_g hsn_g hy_g hres.1 hres.2
                                           · have hisF : isFirst d c = false := by simp [isFirst, hint, hpar]
+                                            have hF : ¬ first d c := by simp [first, hint, hpar]
                                             have hbo0fin : (b_o0.get kk).isFinite = true :=
                                               NaNEq.isFinite' (hb_o0 kk)
                                                 (mul_fin_of_bounds haf.2 hcf.2 (by rw [haf.1]; exact ha_ok'.2)
@@ -1473,14 +1409,13 @@ theorem safe_tail_i {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : P
                                                 = b_sum.get kk := by
                                               simp only [g2_where_idx, hev]
                                               simp [hisF]
-                                            have hres := tol_add (a := l_x0.get kk) (b := l_x1.get kk) (cs := l_cos.get kk)
+                                            have hres := tolR_add (a := l_x0.get kk) (b := l_x1.get kk) (cs := l_cos.get kk)
                                               (sn := l_sin.get kk) (af := b_x0.get kk) (bf := b_x1.get kk) (cf := b_cos.get kk)
                                               (sf := b_sin.get kk) (p := b_o1.get kk) (q := b_o0.get kk) (r := b_sum.get kk)
                                               (v := s_y.get kk) haf.1 hbf.1 hcf.1 hsf.1 haf.2 hbf.2 hcf.2 hsf.2
                                               (hb_o1 kk) (hb_o0 kk) hcomm (hcon ▸ hs_y kk) ha_ok' hb_ok' hcs_ok' hsn_ok'
-                                            exact ⟨hres.1, by rw [hisF]; exact hres.2⟩
-                                        unfold CellOk
-                                        exact ⟨l_x0.get kk, l_x1.get kk, l_cos.get kk, l_sin.get kk, s_y.get kk,
-                                          ha_g, hb_g, hcs_g, hsn_g, hy_g, hmain.1, hmain.2⟩
+                                            exact celldone_second hF ha_g hb_g hcs_g hsn_g hy_g hres.1 hres.2
+                                        exact hmain
+  ))
 
 end Claims.RotaryVarlen

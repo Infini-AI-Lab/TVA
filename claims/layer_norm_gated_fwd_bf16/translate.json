@@ -1,0 +1,461 @@
+{
+ "claim": "layer_norm_gated_fwd_bf16",
+ "source": "source/fused_norm_gate.py",
+ "namespace": "Claims.LayerNormGatedFwd",
+ "kernels": [
+  {
+   "py": "layer_norm_gated_fwd_kernel",
+   "hand": "layer_norm_gated_fwd_kernel",
+   "binders": "(x : Ptr .bf16) (g : Ptr .bf16) (y : Ptr .bf16) (w : Ptr .bf16) (rstd : Ptr .f32) (eps : F32) (T : Sum I32 I64) (D : Nat) (BT : Nat) (BD : Nat) (NB : Nat) (swish : Bool)",
+   "specs": [
+    {
+     "def": "layer_norm_gated_fwd_kernel_i32_swish",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "none"
+      ],
+      [
+       "residual",
+       "residual",
+       "none"
+      ],
+      [
+       "residual_out",
+       "residual_out",
+       "none"
+      ],
+      [
+       "mean",
+       "mean",
+       "none"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "ACTIVATION",
+       "ACTIVATION",
+       "= 'swish'"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= True"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "= False"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "= False"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= True"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel x g y w rstd eps (.inl T) D BT BD NB true"
+    },
+    {
+     "def": "layer_norm_gated_fwd_kernel_i32_sigmoid",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "none"
+      ],
+      [
+       "residual",
+       "residual",
+       "none"
+      ],
+      [
+       "residual_out",
+       "residual_out",
+       "none"
+      ],
+      [
+       "mean",
+       "mean",
+       "none"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "ACTIVATION",
+       "ACTIVATION",
+       "= 'sigmoid'"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= True"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "= False"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "= False"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= True"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel x g y w rstd eps (.inl T) D BT BD NB false"
+    },
+    {
+     "def": "layer_norm_gated_fwd_kernel_i64_swish",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "none"
+      ],
+      [
+       "residual",
+       "residual",
+       "none"
+      ],
+      [
+       "residual_out",
+       "residual_out",
+       "none"
+      ],
+      [
+       "mean",
+       "mean",
+       "none"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "ACTIVATION",
+       "ACTIVATION",
+       "= 'swish'"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= True"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "= False"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "= False"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= True"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel x g y w rstd eps (.inr T) D BT BD NB true"
+    },
+    {
+     "def": "layer_norm_gated_fwd_kernel_i64_sigmoid",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "none"
+      ],
+      [
+       "residual",
+       "residual",
+       "none"
+      ],
+      [
+       "residual_out",
+       "residual_out",
+       "none"
+      ],
+      [
+       "mean",
+       "mean",
+       "none"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "ACTIVATION",
+       "ACTIVATION",
+       "= 'sigmoid'"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= True"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "= False"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "= False"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= True"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel x g y w rstd eps (.inr T) D BT BD NB false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}

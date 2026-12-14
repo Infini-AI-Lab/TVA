@@ -1,5 +1,6 @@
 import Proof.RstdAux
 import Proof.Consts
+import Proof.Lanes
 
 /-!
 # `layer_norm_gated_fwd_bf16`: the `rstd` of one row
@@ -88,13 +89,10 @@ theorem rstd_row {d : Inst} (hd : d.ok) {P : Platform} (hsqrt_acc : Device.SqrtF
   have hDpos : (0 : ℝ) < d.D := by linarith
   have hDQ : (0 : ℚ) < d.D := by exact_mod_cast hd.d_pos
   -- the host's `eps` and its `float32`
-  have he : (2 : ℝ) ^ (-125 : ℤ) ≤ d.eps.toReal := by
-    have h := Rat.cast_le (K := ℝ).mpr hd.eps_lo
-    push_cast at h
-    simpa only [FloatV.toReal] using h
+  have he : (2 : ℝ) ^ (-125 : ℤ) ≤ d.eps.toReal := hd.eps_lo.1.2
   have he0 : (0 : ℝ) ≤ d.eps.toReal := le_trans (by norm_num) he
-  have hepos : (0 : ℚ) < d.eps.toRat := lt_of_lt_of_le (by norm_num) hd.eps_lo
-  obtain ⟨heps32_fin, heps32_err⟩ := hostF32_err hd.eps_fin hepos.le hd.eps_hi
+  have hepos : (0 : ℚ) < d.eps.toRat := lt_of_lt_of_le (by norm_num) hd.eps_loQ
+  obtain ⟨heps32_fin, heps32_err⟩ := hostF32_err hd.eps_fin hepos.le hd.eps_hiQ
   have heps32_errR : |(FloatV.hostF32 d.eps).toReal - d.eps.toReal|
       ≤ (2 : ℝ) ^ (-24 : ℤ) * d.eps.toReal + (2 : ℝ) ^ (-150 : ℤ) := by
     have h := Rat.cast_le (K := ℝ).mpr heps32_err
@@ -102,7 +100,7 @@ theorem rstd_row {d : Inst} (hd : d.ok) {P : Platform} (hsqrt_acc : Device.SqrtF
     push_cast at h ⊢
     simpa only [Rat.cast_sub, Rat.cast_abs] using h
   have he32_lo : (2 : ℝ) ^ (-125 : ℤ) ≤ (FloatV.hostF32 d.eps).toReal :=
-    hostF32_ge hd.eps_fin hd.eps_lo hd.eps_hi
+    hostF32_ge hd.eps_fin hd.eps_loQ hd.eps_hiQ
   have he32_nn : (0 : ℝ) ≤ (FloatV.hostF32 d.eps).toReal := le_trans (by norm_num) he32_lo
   have he32_hi : (FloatV.hostF32 d.eps).toReal ≤ (2 : ℝ) ^ (125 : ℤ) * (1 + 1 / 2 ^ 23) := by
     have := (abs_le.mp heps32_errR).2

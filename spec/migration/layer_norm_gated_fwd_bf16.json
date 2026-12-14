@@ -1,0 +1,12 @@
+{
+ "claim": "layer_norm_gated_fwd_bf16",
+ "differences": [
+  {"what": "storages: whole-buffer lengths (x, g, y >= T*D; weight >= D; rstd >= T) and set-level disjointness of out/in bytes become per-element fits (xIdx d i0 i1 < x.len ...) and per-pair disjointness of the element sets (y/rstd against x, g, w, and y against rstd); the old out_in is the union of exactly these six pairs plus y_rstd", "effect": "same meaning, different form"},
+  {"what": "T is a Python int (`param T : pyint`, T in [0, 2^63) with `t_nonneg`) instead of a Nat; the int32/int64 choice is made by the generated `if -2^31 <= T < 2^31`; grid bound `cdiv(T, BT) < 2^31` is the generated grid_x", "effect": "same meaning, different form"},
+  {"what": "BD/BT powers of two and BT*BD <= 2^20 come from the generated `blocks` condition (all five block shapes TritonOk) instead of the three old fields", "effect": "same meaning, different form"},
+  {"what": "eps conditions are stated in the reals (finite, 2^-125 <= eps <= 2^126) instead of in the rationals; `translated` (the translator's range assumptions) is an Inst.ok field, which the old claim proved separately as translation_ok for every covered launch", "effect": "same meaning, different form"},
+  {"what": "Pre/Post carry the input and output values as existential value functions with read clauses; Ensures repeats finite(rstd), finite(y) and adds the finiteness side conditions of the reference (rstdref_ok, yref_ok, ytol_ok), all implied by the assumptions", "effect": "same meaning, different form"},
+  {"what": "the old family coverage theorems (mkInst, mkInst_ok: the host's launch for every D <= 512, BD, either activation, eps in [2^-125, 1], T*D <= 2^30; and claim_satisfiable through them) are replaced by the 13 named instances (7 host-test cases, 6 layer launches), each proved covered; the claim itself is unchanged", "effect": "same meaning, different form"}
+ ],
+ "notes": "ACTIVATION is the string constexpr `python (ACTIVATION = if swish then \"swish\" else \"sigmoid\")`; the old claim's `silu` alias takes the swish branch, so Inst.swish = true covers it (the old model never had a separate silu signature in its dispatch). ttir_check: same 4 signatures. GPU test: 13 of 13 instances meet the spec; both branches of swish are exercised across instances. The proof's walk is one tactic proof over the four signatures (no program text restated); per-row invariant RowDone is stated with the generated rstdref/yref/ytol on value functions read from the initial memory (xv, gv, wv)."
+}

@@ -59,8 +59,6 @@ host-computed metadata, a hidden-state existential, a spectral norm).
 - scaled_mm_int8: restore the 6 bias instances (scratchpad sp_smm/spec_with_bias_instances.tvs) once base(t) instance proofs are fixed.
 - fused_moe_bf16: proof keeps tripBody/tailOf (generated text restated, linked by body_eq rfl) — cleanup pass; ensure out NOT TESTED on GPU.
 - mean_pooling_fwd_bf16: proof keeps a restated body_eq (Basic.lean) — cleanup pass. matmul_e5m2: GPU test only on small shapes (evaluator ~0.2 s/element).
-- rotary_varlen_bf16: waiting for launch arg `if c then <tensor> else <int>` (spec draft in scratchpad sp_rot/full_draft_with_gens.tvs).
-- layer_norm_gated_fwd_bf16: waiting for a string-valued constexpr selector (ACTIVATION).
 - chunk_fwd_o_bf16: spec ready (scratchpad sp_cfo/blocked_work); proof needs a script-generated 24-signature walk (as chunk_bwd_dv_local). Dropped instances setup_qwen3next_1m(_bk128) until instances allow >= 2^34-byte storages.
 - claim_satisfiable: not generated for specs with an assume (says less than the old claims) — tool item.
 - GPU test: PASS printed with a bound at 110x tolerance (chunk_fwd_o setup_det_varlen) — tool owner investigating.
@@ -70,3 +68,5 @@ host-computed metadata, a hidden-state existential, a spectral norm).
   rows × max_context_len) and slot_mappings_i64 (each block table rows × cols(g)). The old claims required only the
   elements read/written. Every real launch passes a torch tensor whose storage holds its whole view, so no real
   launch is lost; the spec language declares tensors whole.
+- chunk_delta_h_bf16: spec done (no says-less; GPU vnew passing; scratchpad sp_cdh/wip). Blocked on (1) tool: translated instance proofs time out with 48 signatures (batch 5), (2) proof re-port partly done (sp_cdh/wip/oracle_port): final-store rules, varlen cores, Program, Post assembly, Main remain.
+- extend_attn_bf16: proof done; sent back for translate ttir + removing two covers-fewer items (window_kv_offsets only with a window; unused non-null pointers).

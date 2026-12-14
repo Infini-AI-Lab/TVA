@@ -482,3 +482,5 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 16:20:13 slot_mappings_i64: PASS (65s)
 2026-12-14 16:21:19 chunk_fwd_o_bf16: PASS (243s)
 2026-12-14 16:48:21 recompute_wu_bf16: PASS (182s)
+2026-12-14 17:05:36 layer_norm_gated_fwd_bf16: PASS (235s)
+2026-12-14 17:08:53 rotary_varlen_bf16: PASS (193s)

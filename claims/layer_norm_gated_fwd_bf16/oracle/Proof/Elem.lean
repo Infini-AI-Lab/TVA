@@ -83,13 +83,13 @@ theorem elem_swish {xf wf gf r h1 h2 h3 sv h4 : F32} {c : BF16} {x w g R : ℝ} 
     (hwf : wf.isFinite = true) (hwR : wf.toReal = w) (hw56 : |w| ≤ (2 : ℝ) ^ (56 : ℤ))
     (hgf : gf.isFinite = true) (hgR : gf.toReal = g) (hg56 : |g| ≤ (2 : ℝ) ^ (56 : ℤ))
     (hsfin : sv.isFinite = true)
-    (hs : |sv.toReal - sig g| ≤ (2 : ℝ) ^ (-15 : ℤ) * sig g + (2 : ℝ) ^ (-128 : ℤ))
+    (hs : |sv.toReal - lsig g| ≤ (2 : ℝ) ^ (-15 : ℤ) * lsig g + (2 : ℝ) ^ (-128 : ℤ))
     (hm1 : FloatV.NaNEq (FloatV.mul xf r) h1) (hm2 : FloatV.NaNEq (FloatV.mul h1 wf) h2)
     (hm3 : FloatV.NaNEq (FloatV.mul h2 gf) h3) (hm4 : FloatV.NaNEq (FloatV.mul h3 sv) h4)
     (hc : FloatV.NaNEq (FloatV.cvtWith .rn h4) c) :
     c.isFinite = true ∧
-      |c.toReal - x * R * w * (g * sig g)| ≤
-        (2 : ℝ) ^ (-7 : ℤ) * |x * R * w * (g * sig g)| +
+      |c.toReal - x * R * w * (g * lsig g)| ≤
+        (2 : ℝ) ^ (-7 : ℤ) * |x * R * w * (g * lsig g)| +
           (2 : ℝ) ^ (-126 : ℤ) * (1 + |x * R|) * (1 + |w|) * (1 + |g|) := by
   obtain ⟨h2fin, h2t, h2abs⟩ := elem_xw hR hr hrfin hZ hxf hxR hwf hwR hw56 hm1 hm2
   -- `h3 = fl(h2·g)`
@@ -121,9 +121,9 @@ theorem elem_swish {xf wf gf r h1 h2 h3 sv h4 : F32} {c : BF16} {x w g R : ℝ} 
   have hσ0 := sig_pos g
   have hσ1 := sig_le_one g
   have hsabs : |sv.toReal| ≤ 2 := by
-    have h := abs_add_le (sig g) (sv.toReal - sig g)
-    rw [show sig g + (sv.toReal - sig g) = sv.toReal by ring, abs_of_pos hσ0] at h
-    have e : (2 : ℝ) ^ (-15 : ℤ) * sig g ≤ (2 : ℝ) ^ (-15 : ℤ) :=
+    have h := abs_add_le (lsig g) (sv.toReal - lsig g)
+    rw [show lsig g + (sv.toReal - lsig g) = sv.toReal by ring, abs_of_pos hσ0] at h
+    have e : (2 : ℝ) ^ (-15 : ℤ) * lsig g ≤ (2 : ℝ) ^ (-15 : ℤ) :=
       mul_le_of_le_one_right (by positivity) hσ1
     have e2 : (2 : ℝ) ^ (-15 : ℤ) + (2 : ℝ) ^ (-128 : ℤ) ≤ 1 := by norm_num
     linarith
@@ -155,7 +155,7 @@ theorem elem_swish {xf wf gf r h1 h2 h3 sv h4 : F32} {c : BF16} {x w g R : ℝ} 
   obtain ⟨hcfin, hcerr⟩ := cvt16 hc h4fin h4abs
   have hct := round_step (by positivity) (by positivity) (by nlinarith) (by positivity) hcerr h4t'
   refine ⟨hcfin, ?_⟩
-  have hY : x * R * w * (g * sig g) = x * R * w * g * sig g := by ring
+  have hY : x * R * w * (g * lsig g) = x * R * w * g * lsig g := by ring
   have hM : (2 : ℝ) ^ (-126 : ℤ) * ((1 + |x * R|) * (1 * (1 + |w|) * (1 + |g|))) =
       (2 : ℝ) ^ (-126 : ℤ) * (1 + |x * R|) * (1 + |w|) * (1 + |g|) := by ring
   rw [hY, ← hM]
@@ -168,21 +168,21 @@ theorem elem_sigmoid {xf wf r h1 h2 sv h3 : F32} {c : BF16} {x w g R : ℝ} (hR 
     (hZ : |x * R| ≤ 23) (hxf : xf.isFinite = true) (hxR : xf.toReal = x)
     (hwf : wf.isFinite = true) (hwR : wf.toReal = w) (hw56 : |w| ≤ (2 : ℝ) ^ (56 : ℤ))
     (hsfin : sv.isFinite = true)
-    (hs : |sv.toReal - sig g| ≤ (2 : ℝ) ^ (-15 : ℤ) * sig g + (2 : ℝ) ^ (-128 : ℤ))
+    (hs : |sv.toReal - lsig g| ≤ (2 : ℝ) ^ (-15 : ℤ) * lsig g + (2 : ℝ) ^ (-128 : ℤ))
     (hm1 : FloatV.NaNEq (FloatV.mul xf r) h1) (hm2 : FloatV.NaNEq (FloatV.mul h1 wf) h2)
     (hm3 : FloatV.NaNEq (FloatV.mul h2 sv) h3)
     (hc : FloatV.NaNEq (FloatV.cvtWith .rn h3) c) :
     c.isFinite = true ∧
-      |c.toReal - x * R * w * sig g| ≤
-        (2 : ℝ) ^ (-7 : ℤ) * |x * R * w * sig g| +
+      |c.toReal - x * R * w * lsig g| ≤
+        (2 : ℝ) ^ (-7 : ℤ) * |x * R * w * lsig g| +
           (2 : ℝ) ^ (-126 : ℤ) * (1 + |x * R|) * (1 + |w|) * 1 := by
   obtain ⟨h2fin, h2t, h2abs⟩ := elem_xw hR hr hrfin hZ hxf hxR hwf hwR hw56 hm1 hm2
   have hσ0 := sig_pos g
   have hσ1 := sig_le_one g
   have hsabs : |sv.toReal| ≤ 2 := by
-    have h := abs_add_le (sig g) (sv.toReal - sig g)
-    rw [show sig g + (sv.toReal - sig g) = sv.toReal by ring, abs_of_pos hσ0] at h
-    have e : (2 : ℝ) ^ (-15 : ℤ) * sig g ≤ (2 : ℝ) ^ (-15 : ℤ) :=
+    have h := abs_add_le (lsig g) (sv.toReal - lsig g)
+    rw [show lsig g + (sv.toReal - lsig g) = sv.toReal by ring, abs_of_pos hσ0] at h
+    have e : (2 : ℝ) ^ (-15 : ℤ) * lsig g ≤ (2 : ℝ) ^ (-15 : ℤ) :=
       mul_le_of_le_one_right (by positivity) hσ1
     have e2 : (2 : ℝ) ^ (-15 : ℤ) + (2 : ℝ) ^ (-128 : ℤ) ≤ 1 := by norm_num
     linarith

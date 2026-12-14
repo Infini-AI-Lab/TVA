@@ -41,7 +41,7 @@ theorem chunkI_mul_BT_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     {i : Nat} (hi : i < (launch d).size) : chunkI d init i * d.BT < 2 ^ 31 := by
   have hBTpos : 0 < d.BT := bt_pos hd
   by_cases hv : d.isVarlen = true
-  · have hs := hpre.seqs hv
+  · have hs := seq_facts hd hpre hv
     have hg : g0 d = d.NT := by simp [g0, hv]
     have hax : ax0 d i < d.NT := by rw [← hg]; exact ax0_lt hi
     obtain ⟨hseqN, hchunk⟩ := hs.ci_ok (ax0 d i) hax
@@ -418,5 +418,88 @@ theorem ofNat_D_I64 {d : Inst} (hd : d.ok) :
 /-- Two pointers of one dtype with equal addresses are equal. -/
 theorem ptr_eq_of_addr {d : DType} {p q : Ptr d} (h : p.addr = q.addr) : p = q := by
   cases p; cases q; simp_all
+
+theorem x_sub_R (d : Inst) (init : Mem) (i : Nat) : d.x.elems (xElems d) ⊆ R d init i :=
+  fun _ hz => Or.inl (Or.inl (Or.inl (Or.inl hz)))
+
+theorem cos_sub_R (d : Inst) (init : Mem) (i : Nat) : d.cos.elems (cosElems d) ⊆ R d init i :=
+  fun _ hz => Or.inl (Or.inl (Or.inl (Or.inr hz)))
+
+theorem sin_sub_R (d : Inst) (init : Mem) (i : Nat) : d.sin.elems (sinElems d) ⊆ R d init i :=
+  fun _ hz => Or.inl (Or.inl (Or.inr hz))
+
+theorem rval_of_bfAt {m : Mem} {b : Buf .bf16} {k : Nat} {v : BF16} (h : bfAt b m k = some v) :
+    rval m b k = v := by
+  simp only [bfAt] at h
+  simp only [rval, h]
+
+/-- A rotated channel (the first of its pair) that meets the real bound is `CellDone`. -/
+theorem celldone_first {d : Inst} {init m : Mem} {t h c pos : Nat} {v a b cs sn : BF16}
+    (hf : first d c)
+    (ha : bfAt d.x init (tokIdx d t h c) = some a)
+    (hb : bfAt d.x init (tokIdx d t h (partner d c)) = some b)
+    (hcs : bfAt d.cos init (pos * d.R + pairc d c) = some cs)
+    (hsn : bfAt d.sin init (pos * d.R + pairc d c) = some sn)
+    (hy : bfAt d.y m (tokIdx d t h c) = some v) (hfin : v.isFinite = true)
+    (hres : |v.toReal - (a.toReal * cs.toReal - b.toReal * sn.toReal)| ≤
+      (2 : ℝ) ^ (-8 : ℤ) * |a.toReal * cs.toReal - b.toReal * sn.toReal| +
+        (2 : ℝ) ^ (-22 : ℤ) * (|a.toReal * cs.toReal| + |b.toReal * sn.toReal|) +
+        (2 : ℝ) ^ (-132 : ℤ)) :
+    CellDone d init m t h c pos := by
+  refine ⟨v, hy, hfin, ?_⟩
+  have e1 : xF d init (t / d.T) (t % d.T) h c = a := by
+    simp only [xF, xIdx_eq_tokIdx]; exact rval_of_bfAt ha
+  have e2 : xF d init (t / d.T) (t % d.T) h (partner d c) = b := by
+    simp only [xF, xIdx_eq_tokIdx]; exact rval_of_bfAt hb
+  have e3 : cosF d init pos (pairc d c) = cs := by
+    simp only [cosF, cosIdx]; exact rval_of_bfAt hcs
+  have e4 : sinF d init pos (pairc d c) = sn := by
+    simp only [sinF, sinIdx]; exact rval_of_bfAt hsn
+  simp only [tol, ref, xat, e1, e2, e3, e4, if_pos hf]
+  exact hres
+
+theorem celldone_second {d : Inst} {init m : Mem} {t h c pos : Nat} {v a b cs sn : BF16}
+    (hf : ¬ first d c)
+    (ha : bfAt d.x init (tokIdx d t h c) = some a)
+    (hb : bfAt d.x init (tokIdx d t h (partner d c)) = some b)
+    (hcs : bfAt d.cos init (pos * d.R + pairc d c) = some cs)
+    (hsn : bfAt d.sin init (pos * d.R + pairc d c) = some sn)
+    (hy : bfAt d.y m (tokIdx d t h c) = some v) (hfin : v.isFinite = true)
+    (hres : |v.toReal - (a.toReal * cs.toReal + b.toReal * sn.toReal)| ≤
+      (2 : ℝ) ^ (-8 : ℤ) * |a.toReal * cs.toReal + b.toReal * sn.toReal| +
+        (2 : ℝ) ^ (-22 : ℤ) * (|a.toReal * cs.toReal| + |b.toReal * sn.toReal|) +
+        (2 : ℝ) ^ (-132 : ℤ)) :
+    CellDone d init m t h c pos := by
+  refine ⟨v, hy, hfin, ?_⟩
+  have e1 : xF d init (t / d.T) (t % d.T) h c = a := by
+    simp only [xF, xIdx_eq_tokIdx]; exact rval_of_bfAt ha
+  have e2 : xF d init (t / d.T) (t % d.T) h (partner d c) = b := by
+    simp only [xF, xIdx_eq_tokIdx]; exact rval_of_bfAt hb
+  have e3 : cosF d init pos (pairc d c) = cs := by
+    simp only [cosF, cosIdx]; exact rval_of_bfAt hcs
+  have e4 : sinF d init pos (pairc d c) = sn := by
+    simp only [sinF, sinIdx]; exact rval_of_bfAt hsn
+  simp only [tol, ref, xat, e1, e2, e3, e4, if_neg hf]
+  exact hres
+
+theorem ci_span_sub_R {d : Inst} {init : Mem} {i : Nat} (hv : d.isVarlen = true) {j : Nat}
+    (hj : j ∈ ciElems d) : Mem.span d.idxD (d.ci.ptr (j : Int)).addr ⊆ R d init i :=
+  fun z hz => Or.inl (Or.inr (by rw [if_pos hv]; exact Or.inr (Buf.span_sub_elems d.ci hj hz)))
+
+theorem cu_span_sub_R {d : Inst} {init : Mem} {i : Nat} (hv : d.isVarlen = true) {j : Nat}
+    (hj : j ∈ cuElems d) : Mem.span d.idxD (d.cu.ptr (j : Int)).addr ⊆ R d init i :=
+  fun z hz => Or.inl (Or.inr (by rw [if_pos hv]; exact Or.inl (Buf.span_sub_elems d.cu hj hz)))
+
+theorem offs_span_sub_R {d : Inst} {init : Mem} {i : Nat} (ho : d.offT = true) {j : Nat}
+    (hj : j ∈ offsElems d) : Mem.span d.offD (d.offs.ptr (j : Int)).addr ⊆ R d init i :=
+  fun z hz => Or.inr (by rw [if_pos ho]; exact Buf.span_sub_elems d.offs hj hz)
+
+/-- `safe_if`: a branch on a Boolean. -/
+theorem safe_if {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {c : Bool}
+    {a b : Prog α} (ha : c = true → Safe E R W Q m a) (hb : ¬ c = true → Safe E R W Q m b) :
+    Safe E R W Q m (if c = true then a else b) := by
+  by_cases h : c = true
+  · rw [if_pos h]; exact ha h
+  · rw [if_neg h]; exact hb h
 
 end Claims.RotaryVarlen

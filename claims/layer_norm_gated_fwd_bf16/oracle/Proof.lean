@@ -12,7 +12,7 @@ in `Claim.lean`. The route is `correct_of_safe`: one program of the grid at a ti
 1. Footprints (`Proof.Lanes`, `Proof.Defs`): program `p` owns the rows `p·BT + [0, BT)` below `T`.
    It reads the `[BT, D]` tiles of `x` and `g` and the first `D` elements of `weight` (`R`),
    writes its tile of `y` and its `BT` elements of `rstd` (`W`), and leaves the `rstd` and `y`
-   values `Post` asks for on its rows (`Q`). Tiles of distinct programs are disjoint (`hdisj`,
+   values the `Ensures` clauses ask for on its rows (`Q`, from the per-row invariant `RowDone`). Tiles of distinct programs are disjoint (`hdisj`,
    `hRW`), and the programs' results give `Post` (`hpost`).
 2. Numeric bounds:
    - the row sum (`Proof.NumSum`, `Proof.RowSum`): `sum_err_bd`;
@@ -40,7 +40,7 @@ theorem main : claim.Holds := by
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   refine correct_of_safe (R d init) (W d init) (Q d init) (launch_valid hd) (fun i => ?_)
     (fun i j hij => hdisj hd init i j hij) (fun i => hRW hd init i)
-    (fun fin hloc hfr => hpost hd hloc hfr)
+    (fun fin hloc hfr => hpost hd hpre hloc hfr)
   exact safe_program hd hpre P (hP.mathTotal _ _) (hP.mathTotal _ _) hP.sqrtF32 (hP.divTotal _)
     hP.divFull hP.expF32 hP.expF32Overflow hP.divF32InfDivisor i
 

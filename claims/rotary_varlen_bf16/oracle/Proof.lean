@@ -16,10 +16,11 @@ elements of `y`, so `correct_of_safe` composes them:
 1. `Basic`: the per-program metadata, the read footprint `R`, the write footprint `W` and the
    local post-condition `Q`;
 2. `Launch`: the launch is valid;
-3. `Safe` (with `Body`, `State`, `Ocs`, `TailNE`, `TailI`, `Tol`, `Common`): one program is `Safe`,
-   walked line by line: the prologue reads the metadata, the offset line computes each token's
-   table row, and the non-interleaved or interleaved tail loads, rotates (each output within the
-   claim's tolerance of the exact rotation, `Tol`) and stores;
+3. `Safe` (with `State`, `Ocs`, `TailNE`, `TailI`, `Tol`, `Common`): one program is `Safe`,
+   walked line by line on the model's own text (no copy of it): the dispatcher's 18 signatures
+   are split, then the prologue reads the metadata, the offset line computes each token's table
+   row, and the non-interleaved or interleaved tail loads, rotates (each output within the claim's
+   tolerance of the exact rotation, `Tol`) and stores, as tactic macros;
 4. `FootDisj`: distinct programs write disjoint bytes of `y`, which no program reads;
 5. `Foot`: the footprints are as stated, and local results with unwritten bytes unchanged give
    `Post`.

@@ -68,7 +68,7 @@ theorem gate_err {P : Platform} (hexp : Device.ExpF32 P) (hovf : Device.ExpF32Ov
     (hden : FloatV.NaNEq (FloatV.add (FloatV.ofRat 1) ex) den)
     (hs : P.div .binary32 (FloatV.ofRat 1) den s) :
     s.isFinite = true ∧
-      |s.toReal - sig gb.toReal| ≤ (2 : ℝ) ^ (-15 : ℤ) * sig gb.toReal + (2 : ℝ) ^ (-128 : ℤ) := by
+      |s.toReal - lsig gb.toReal| ≤ (2 : ℝ) ^ (-15 : ℤ) * lsig gb.toReal + (2 : ℝ) ^ (-128 : ℤ) := by
   set v := gb.toReal with hvdef
   obtain ⟨hone_fin, hone_q, hone_sign⟩ := one32_facts
   have hone_R : (FloatV.ofRat 1 : F32).toReal = 1 := by
@@ -205,7 +205,7 @@ theorem gate_err {P : Platform} (hexp : Device.ExpF32 P) (hovf : Device.ExpF32Ov
       have h1 : (2 : ℝ) ^ (-22 : ℤ) = 1 / 2 ^ 22 := by norm_num
       have h2 : (2 : ℝ) ^ (-148 : ℤ) = 1 / 2 ^ 148 := by norm_num
       rw [h1, h2] at h; exact h
-    have hσ : sig v = 1 / (1 + E) := rfl
+    have hσ : lsig v = 1 / (1 + E) := rfl
     have hDnpos : 0 < 1 + E := by linarith
     -- `|1/den − 1/(1+E)| ≤ δ/den` and `1/den ≤ σ/(1 − δ)`
     have hinv : |1 / den.toReal - 1 / (1 + E)| ≤ (1 / 65536 + 1 / 2 ^ 23) * (1 / den.toReal) := by
@@ -216,18 +216,18 @@ theorem gate_err {P : Platform} (hexp : Device.ExpF32 P) (hovf : Device.ExpF32Ov
       have e : (1 / 65536 + 1 / 2 ^ 23 : ℝ) * (1 / den.toReal) * (den.toReal * (1 + E)) =
           (1 / 65536 + 1 / 2 ^ 23) * (1 + E) := by field_simp
       rw [e]; exact hδ
-    have hinvσ : 1 / den.toReal ≤ sig v / (1 - (1 / 65536 + 1 / 2 ^ 23)) := by
+    have hinvσ : 1 / den.toReal ≤ lsig v / (1 - (1 / 65536 + 1 / 2 ^ 23)) := by
       have hpos : (0 : ℝ) < (1 + E) * (1 - (1 / 65536 + 1 / 2 ^ 23)) :=
         mul_pos hDnpos (by norm_num)
       rw [hσ, div_div, div_le_div_iff₀ hdenpos hpos]
       linarith
-    have htri : |s.toReal - sig v| ≤ |s.toReal - 1 / den.toReal| + |1 / den.toReal - 1 / (1 + E)| := by
+    have htri : |s.toReal - lsig v| ≤ |s.toReal - 1 / den.toReal| + |1 / den.toReal - 1 / (1 + E)| := by
       have h := abs_add_le (s.toReal - 1 / den.toReal) (1 / den.toReal - 1 / (1 + E))
-      rwa [show s.toReal - 1 / den.toReal + (1 / den.toReal - 1 / (1 + E)) = s.toReal - sig v by
+      rwa [show s.toReal - 1 / den.toReal + (1 / den.toReal - 1 / (1 + E)) = s.toReal - lsig v by
         rw [hσ]; ring] at h
-    have hgoal : |s.toReal - sig v| ≤ 1 / 32768 * sig v + 1 / 2 ^ 128 := by
+    have hgoal : |s.toReal - lsig v| ≤ 1 / 32768 * lsig v + 1 / 2 ^ 128 := by
       have hc : (1 / 2 ^ 22 + (1 / 65536 + 1 / 2 ^ 23) : ℝ) *
-          (sig v / (1 - (1 / 65536 + 1 / 2 ^ 23))) ≤ 1 / 32768 * sig v := by
+          (lsig v / (1 - (1 / 65536 + 1 / 2 ^ 23))) ≤ 1 / 32768 * lsig v := by
         rw [mul_div_assoc', div_le_iff₀ (by norm_num)]
         have := hσ0
         have e : (1 / 2 ^ 22 + (1 / 65536 + 1 / 2 ^ 23) : ℝ) ≤

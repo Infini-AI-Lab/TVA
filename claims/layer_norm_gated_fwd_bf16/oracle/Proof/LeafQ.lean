@@ -65,8 +65,9 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
     (hrread : ∀ j : Idx [d.BT], enT d p j = true →
       m.read .f32 (d.rstd.ptr (gT d p j)).addr = some (b_rstd.get j)) :
     Qn d init p m := by
+  obtain ⟨-, -, -, hA⟩ := pre_values hpre
   intro t ht
-  have htT : t < d.T := ht.1
+  have htT : t < d.Tn := ht.1
   have hlo : p * d.BT ≤ t := ht.2.1
   have hhi : t < p * d.BT + d.BT := ht.2.2
   have hsub : t - p * d.BT < d.BT := by omega
@@ -93,23 +94,22 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
     rw [lane_gx htm] at h
     rw [haD j hj]
     exact rval_of_read h
-  have hrow : rowSum d init t = rs a d.D := by
-    unfold rowSum rs
+  have hrow : rowsum d (xv d init) t = rs a d.D := by
+    unfold rowsum rs
     refine Finset.sum_congr rfl fun j hj => ?_
-    rw [hxv j (Finset.mem_range.mp hj)]
+    rw [hxv j (Finset.mem_range.mp hj), zpow_two, pow_two]
   have hrsBD : rs a d.BD = rs a d.D := by
     unfold rs
     refine (Finset.sum_subset (Finset.range_subset_range.mpr hd.d_bd) ?_).symm
     intro x _ hx
     have hxd : ¬ x < d.D := fun h' => hx (Finset.mem_range.mpr h')
     rw [haPad x hxd, zero16.2]; norm_num
-  have hAe := hpre.2.2.2.2.2.2.2 t htT
-  rw [hrow] at hAe
+  have hAe : rs a d.D + d.eps.toReal ≤ (2 : ℝ) ^ (125 : ℤ) := by
+    have h := (hA.range t htT).2.2
+    rw [hrow, show ((2 ^ 125 : ℕ) : ℝ) = (2 : ℝ) ^ (125 : ℤ) by norm_num] at h
+    exact h
   have hA0 : (0 : ℝ) ≤ rs a d.D := Finset.sum_nonneg (fun j _ => sq_nonneg _)
-  have he : (2 : ℝ) ^ (-125 : ℤ) ≤ d.eps.toReal := by
-    have h := Rat.cast_le (K := ℝ).mpr hd.eps_lo
-    push_cast at h
-    simpa only [FloatV.toReal] using h
+  have he : (2 : ℝ) ^ (-125 : ℤ) ≤ d.eps.toReal := hd.eps_lo.1.2
   have he0 : (0 : ℝ) < d.eps.toReal := lt_of_lt_of_le (by norm_num) he
   have hsqle : ∀ j, j < d.D → (a j).toReal ^ 2 ≤ rs a d.D := fun j hj =>
     Finset.single_le_sum (f := fun k => (a k).toReal ^ 2) (fun k _ => sq_nonneg _)
@@ -132,7 +132,7 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
       rfl
     by_cases hjd : j < d.D
     · rw [if_pos hjd] at hwh
-      obtain ⟨hfinx, -⟩ := hpre.2.2.2.2.2.1 t htT j hjd
+      have hfinx := hA.x_in t htT j hjd
       rw [hxv j hjd] at hfinx
       have hb16 : b_x16.get (i0, (⟨j, hj⟩, ())) = a j := (haD j hjd).symm
       obtain ⟨hbf, hbR, -⟩ := widen16 (hcvt (i0, (⟨j, hj⟩, ()))) (by rw [hb16]; exact hfinx)
@@ -165,9 +165,9 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
   have hAe' : rs a d.D + d.eps.toReal ≤ (2 : ℝ) ^ (125 : ℤ) := by exact_mod_cast hAe
   obtain ⟨hrfin, hrerr⟩ := rstd_row hd hsqrt_acc hdiv_full hA0 hAe' hs1fin hs1err
     (hdv (i0, ())) (haddc (i0, ())) (hsqrt (i0, ())) (hdiv (i0, ()))
-  have hRdef : rstdRef d init t = (Real.sqrt (rs a d.D / d.D + d.eps.toReal))⁻¹ := by
-    rw [rstdRef, hrow]
-  have hRpos : 0 < rstdRef d init t := by
+  have hRdef : rstdref d (xv d init) t = (Real.sqrt (rs a d.D / d.D + d.eps.toReal))⁻¹ := by
+    rw [rstdref, hrow, one_div]
+  have hRpos : 0 < rstdref d (xv d init) t := by
     rw [hRdef]
     apply inv_pos.mpr
     apply Real.sqrt_pos.mpr
@@ -177,7 +177,7 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
   · have h := hrread (i0, ()) (lane_enT htm (j := 0) (h1 := hsub) (_h2 := bd_pos hd))
     rw [lane_gT htm (j := 0) (_h2 := bd_pos hd)] at h
     exact h
-  · rw [hRdef, show ((rstdTol : ℚ) : ℝ) = (2 : ℝ) ^ (-12 : ℤ) by rw [rstdTol]; norm_num]
+  · rw [hRdef]
     exact hrerr
   -- ## each output element
   intro j hj
@@ -189,8 +189,9 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
     rw [hgx] at h
     exact h
   -- the inputs of the element
-  obtain ⟨hfinx, hgok⟩ := hpre.2.2.2.2.2.1 t htT j hj
-  have hwok := hpre.2.2.2.2.2.2.1 j hj
+  have hfinx := hA.x_in t htT j hj
+  have hgok := (hA.g_in t htT j hj).2
+  have hwok := (hA.w_in j hj).2
   have hb16 : b_x16.get (i0, (⟨j, hjbd⟩, ())) = xv d init t j := by rw [hxv j hj, haD j hj]; rfl
   obtain ⟨hbf, hbR, -⟩ := widen16 (hcvt (i0, (⟨j, hjbd⟩, ()))) (by rw [hb16]; exact hfinx)
   rw [hb16] at hbR
@@ -206,21 +207,21 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
   obtain ⟨hwf, hwR, -⟩ := widen16 (hcvtw (⟨j, hjbd⟩, ())) (by rw [hwb]; exact hwok.1)
   rw [hwb] at hwR
   have hw56 : |(wv d init j).toReal| ≤ (2 : ℝ) ^ (56 : ℤ) := by
-    rw [FloatV.toReal_eq, show (2 : ℝ) ^ (56 : ℤ) = (((2 : ℚ) ^ 56 : ℚ) : ℝ) by norm_num,
-      ← Rat.cast_abs]
-    exact Rat.cast_le.mpr hwok.2
+    have h := hwok.2
+    rw [show ((2 ^ 56 : ℕ) : ℝ) = (2 : ℝ) ^ (56 : ℤ) by norm_num] at h
+    exact h
   have hg56 : |(gv d init t j).toReal| ≤ (2 : ℝ) ^ (56 : ℤ) := by
-    rw [FloatV.toReal_eq, show (2 : ℝ) ^ (56 : ℤ) = (((2 : ℚ) ^ 56 : ℚ) : ℝ) by norm_num,
-      ← Rat.cast_abs]
-    exact Rat.cast_le.mpr hgok.2
+    have h := hgok.2
+    rw [show ((2 ^ 56 : ℕ) : ℝ) = (2 : ℝ) ^ (56 : ℤ) by norm_num] at h
+    exact h
   -- `|x·rstdRef| ≤ 23`
   have hx2 : (xv d init t j).toReal ^ 2 ≤ rs a d.D := by rw [hxv j hj]; exact hsqle j hj
   have hD1 : (1 : ℝ) ≤ d.D := by exact_mod_cast hd.d_pos
   have hD512 : (d.D : ℝ) ≤ 512 := by exact_mod_cast hd.d_le
-  have hZ : |(xv d init t j).toReal * rstdRef d init t| ≤ 23 := by
+  have hZ : |(xv d init t j).toReal * rstdref d (xv d init) t| ≤ 23 := by
     rw [hRdef]; exact z_bound hx2 hD1 hD512 he0
-  have hr' : |((b_rstd.col d.BD).get (i0, (⟨j, hjbd⟩, ()))).toReal - rstdRef d init t| ≤
-      (2 : ℝ) ^ (-12 : ℤ) * rstdRef d init t := by
+  have hr' : |((b_rstd.col d.BD).get (i0, (⟨j, hjbd⟩, ()))).toReal - rstdref d (xv d init) t| ≤
+      (2 : ℝ) ^ (-12 : ℤ) * rstdref d (xv d init) t := by
     rw [Tensor.get_col, hRdef]; exact hrerr
   have hrfin' : ((b_rstd.col d.BD).get (i0, (⟨j, hjbd⟩, ()))).isFinite = true := by
     rw [Tensor.get_col]; exact hrfin
@@ -232,7 +233,9 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
   obtain ⟨nx, ex, den, sv, hnx, hex, hden, hsv, hy⟩ := hgate (i0, (⟨j, hjbd⟩, ()))
   obtain ⟨hsfin, hserr⟩ := gate_err hexp hovf hdiv_full hinf hgok.1 hg56 hgf hgR hgQ hnx hex hden hsv
   have hcv := hcvt16 (i0, (⟨j, hjbd⟩, ()))
-  unfold yTol yRef zRef gateRef gMag
+  have hsig : ∀ v, sig d v = lsig v := fun v => rfl
+  unfold ytol yref zref gateref gmag
+  simp only [hsig]
   cases hsw : d.swish with
   | true =>
     rw [hsw, if_pos rfl] at hy
