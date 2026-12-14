@@ -12,7 +12,7 @@ the column (`flatC`): the `ℕ`-indexed data of `lane_core`.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -120,7 +120,7 @@ theorem lane_nonvf_fam {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init 
           tolV init m5 d n hv (BV * jv + jj) t i ∧ (at2 xvt i jj).isFinite = true) ∧
     ((∀ c, c < d.K → (YY jj t c).isFinite = true ∧ (flat Yb c jj).isFinite = true) ∧
       colNorm d.K (fun c => (flat Yb c jj).toReal - Step init m5 d n hv (BV * jv + jj) t
-        (fun c' => (YY jj t c').toReal) c) ≤ errStep init m5 d n hv (BV * jv + jj) t) ∧
+        (fun _ => YY jj t) c) ≤ errStep init m5 d n hv (BV * jv + jj) t) ∧
     (∀ c, d.K ≤ c → c < 64 * nbOf d → (flat Yb c jj).isFinite = true ∧
       |(flat Yb c jj).toReal| ≤ padB init d n hv (t + 1)) := by
   obtain ⟨hnb, hnb'⟩ := nbOf_bounds (d := d)
@@ -326,4 +326,4 @@ theorem lane_nonvf_fam {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init 
         have hb := hb_of b a _ hc rfl
         rw [flat_blk, hSb b hb, hrep b hb a jj]
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

@@ -12,7 +12,7 @@ state value from its `bfloat16` rounding.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -29,22 +29,20 @@ theorem gt_facts {d : Inst} (hd : d.ok) {P : Platform} (hP : Device.Exp2F32 P) {
   have hlast : BT * t + cl d n t - 1 < lenOf d n := by
     have : 0 < cl d n t := by simp only [cl, BT, nch] at *; omega
     simp only [cl, BT] at *; omega
-  obtain ⟨gl, hgl, hglf, hglb⟩ := vals_g hd hV hG hn hhv hlast
-  rw [hbgl] at hgl
-  cases hgl
-  have hgl8 := (hV.2.2.2.2.2.1 n hv t hn hhv ht).1
-  have e1 : valF init d.g (gIdx d (rowOf d n) (startOf d n + (BT * t + cl d n t - 1)) hv) = bgl.toRat :=
-    valF_of_rd hbgl
+  obtain ⟨hglf, hglb⟩ := vals_g hd hV hG hn hhv hlast hbgl
+  have hgl8 := (Vals.glast_dgv hV hn hhv ht).1
+  have hcl : 0 < cl d n t := by simp only [cl, BT, nch] at *; omega
   have hglast : glast init d n hv t = bgl.toReal := by
-    unfold glast gq
-    rw [ite_eq_left hG, e1]; rfl
+    rw [glast_eq hG hcl, gq_of_rd hbgl]
   have hle : bgl.toReal ≤ 8 := by rw [← hglast]; exact hgl8
   obtain ⟨hef, hee⟩ := gate_exp hP hglf (by linarith) he
   have hgam : gam init d n hv t = (2 : ℝ) ^ bgl.toReal := by
-    unfold gam; rw [hglast]; rfl
+    show Real.rpow 2 (glast init d n hv t) = _
+    rw [hglast]; rfl
   have hpos : (0 : ℝ) < (2 : ℝ) ^ bgl.toReal := Real.rpow_pos_of_pos (by norm_num) _
   have hErr : errE init d n hv t = 2 ^ (-22 : ℤ) * gam init d n hv t + mu := by
-    unfold errE; rw [ite_eq_left hG]
+    show (if d.useG = true then 2 ^ (-22 : ℤ) * gam init d n hv t + 2 ^ (-126 : ℤ) else 0) = _
+    rw [ite_eq_left hG]; rfl
   refine ⟨hef, by rw [hgam]; exact hpos, ?_, ?_, ?_, le_of_eq hErr⟩
   · rw [hgam]
     have := two_rpow_le_zpow (x := bgl.toReal) (n := 8) (by push_cast; exact hle)
@@ -265,4 +263,4 @@ theorem add_zero_left {x r : F32} (hx : x.isFinite = true)
   rw [heq]
   exact key
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

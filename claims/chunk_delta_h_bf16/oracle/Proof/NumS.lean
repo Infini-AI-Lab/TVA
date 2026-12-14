@@ -11,7 +11,7 @@ values `vb` go through `kᵀ` into the update `Yn`, and the claim's `errStep` bo
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -585,4 +585,4 @@ theorem numS {K nb cl : ℕ} (hK : 0 < K) (hKle : K ≤ 256) (hnb : K ≤ 64 * n
   refine ⟨key.1, key.2.trans (le_of_eq ?_)⟩
   rw [mul_assoc, hmax, ← mul_assoc]
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

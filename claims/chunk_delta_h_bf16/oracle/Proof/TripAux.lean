@@ -10,7 +10,7 @@ footprints of the stores of chunk `t`.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -101,16 +101,18 @@ theorem vCells_sub_Wt {d : Inst} {n hv jv t : Nat} :
 theorem hBlk_vn_disj {d : Inst} (hd : d.ok) {n hv jv t b0 : Nat} (hn : n < d.N) (hhv : hv < d.HV)
     (ht : t < nch d n) :
     Disjoint (d.h.elems (hBlk d n hv jv t b0)) (d.vn.elems (vCells d n hv jv t)) :=
-  hvn_disjoint hd (fun y hy => hCells_lt hd hn hhv ht y (hBlk_sub_hCells hy))
-    (vCells_lt hd hn hhv)
+  hvn_disjoint hd (fun y hy => hCells_sub hd hn hhv ht (hBlk_sub_hCells hy))
+    (vCells_sub hd hn hhv)
 
-/-- The inputs `k`, `w`, `u`, `g` lie in the read footprint. -/
+/-- The inputs `k`, `w`, `u`, `g` lie in the read footprint (`g` when it is read). -/
 theorem inputs_Rset {d : Inst} (hd : d.ok) :
-    d.k.bytes ⊆ Rset d ∧ d.w.bytes ⊆ Rset d ∧ d.u.bytes ⊆ Rset d ∧ d.g.bytes ⊆ Rset d :=
-  ⟨bytes_sub_Rset d.k hd.disj_h.1.symm hd.disj_vn.1.symm hd.disj_ht.1.symm,
-   bytes_sub_Rset d.w hd.disj_h.2.1.symm hd.disj_vn.2.1.symm hd.disj_ht.2.1.symm,
-   bytes_sub_Rset d.u hd.disj_h.2.2.1.symm hd.disj_vn.2.2.1.symm hd.disj_ht.2.2.1.symm,
-   bytes_sub_Rset d.g hd.disj_h.2.2.2.1.symm hd.disj_vn.2.2.2.1.symm hd.disj_ht.2.2.2.1.symm⟩
+    d.k.elems (Claims.ChunkDeltaH.kElems d) ⊆ Rset d ∧ d.w.elems (Claims.ChunkDeltaH.wElems d) ⊆ Rset d ∧
+      d.u.elems (Claims.ChunkDeltaH.uElems d) ⊆ Rset d ∧
+      (d.useG = true → d.g.elems (Claims.ChunkDeltaH.gElems d) ⊆ Rset d) :=
+  ⟨elems_sub_Rset hd.h_k_disj hd.vn_k_disj hd.ht_k_disj,
+   elems_sub_Rset hd.h_w_disj hd.vn_w_disj hd.ht_w_disj,
+   elems_sub_Rset hd.h_u_disj hd.vn_u_disj hd.ht_u_disj,
+   fun hG => elems_sub_Rset (hd.h_g_disj hG) (hd.vn_g_disj hG) (fun hst => hd.ht_g_disj hst hG)⟩
 
 /-- A sequence's tokens end inside the `B · T` tokens. -/
 theorem bos_le {d : Inst} (hd : d.ok) {n : Nat} (hn : n < d.N) : bosOf d n + lenOf d n ≤ d.B * d.T := by
@@ -156,16 +158,16 @@ theorem memOk_step {d : Inst} {init m m' : Mem} {S : Set Int} (hm : MemOk d init
 theorem hBlk_not_Rset {d : Inst} (hd : d.ok) {n hv jv t b0 : Nat} (hn : n < d.N) (hhv : hv < d.HV)
     (ht : t < nch d n) : ∀ y ∈ d.h.elems (hBlk d n hv jv t b0), y ∉ Rset d := by
   intro y hy hR
-  have hsub := d.h.elems_sub_bytes (S := hBlk d n hv jv t b0)
-    (fun j hj => lt_of_lt_of_le (hCells_lt hd hn hhv ht j (hBlk_sub_hCells hj)) hd.h_len) hy
+  have hsub := d.h.elems_mono (S := hBlk d n hv jv t b0) (T := Claims.ChunkDeltaH.hElems d)
+    (fun j hj => hCells_sub hd hn hhv ht (hBlk_sub_hCells hj)) hy
   exact hR.1 hsub
 
 /-- The `v_new` tile of chunk `t` is not in the read footprint. -/
 theorem vCells_not_Rset {d : Inst} (hd : d.ok) {n hv jv t : Nat} (hn : n < d.N) (hhv : hv < d.HV) :
     ∀ y ∈ d.vn.elems (vCells d n hv jv t), y ∉ Rset d := by
   intro y hy hR
-  have hsub := d.vn.elems_sub_bytes (S := vCells d n hv jv t)
-    (fun j hj => lt_of_lt_of_le (vCells_lt hd hn hhv j hj) hd.vn_len) hy
+  have hsub := d.vn.elems_mono (S := vCells d n hv jv t) (T := Claims.ChunkDeltaH.vnElems d)
+    (fun j hj => vCells_sub hd hn hhv hj) hy
   exact hR.2.1 hsub
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

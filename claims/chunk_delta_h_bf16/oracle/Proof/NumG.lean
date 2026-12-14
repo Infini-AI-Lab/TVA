@@ -10,7 +10,7 @@ the IEEE `*` with the new value `bv` and the `bfloat16` rounding `vb` that the s
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -347,4 +347,4 @@ theorem numG_masked (bv z p : F32) (vb : BF16) (hbv : bv.isFinite = true)
     linarith
   exact (cvt_bf16 hmf hpb hvb).1
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

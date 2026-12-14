@@ -9,7 +9,7 @@ the sequences' first chunks, and the bounds of the cells a program writes.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 open TVA
 
 /-- Two numbers `x * D + e` with `e < D` determine `x` and `e`. -/
@@ -47,13 +47,11 @@ theorem cuAt_mono {d : Inst} (hd : d.ok) (hv : d.varlen = true) {m n : Nat} (hmn
   induction n, hmn using Nat.le_induction with
   | base => exact le_rfl
   | succ n hmn ih =>
-    refine le_trans (ih (by omega)) ?_
-    unfold cuAt
-    exact Int.toNat_le_toNat (hd.var_mono hv n (by omega))
+    exact le_trans (ih (by omega)) (hd.var_mono hv n (by omega))
 
 /-- `cu_seqlens[N] = T`. -/
-theorem cuAt_N {d : Inst} (hd : d.ok) (hv : d.varlen = true) : cuAt d d.N = d.T := by
-  unfold cuAt; rw [hd.var_end hv]; simp
+theorem cuAt_N {d : Inst} (hd : d.ok) (hv : d.varlen = true) : cuAt d d.N = d.T :=
+  hd.var_end hv
 
 /-- A sequence's tokens end by `T`. -/
 theorem start_add_len_le {d : Inst} (hd : d.ok) {n : Nat} (hn : n < d.N) :
@@ -63,10 +61,11 @@ theorem start_add_len_le {d : Inst} (hd : d.ok) {n : Nat} (hn : n < d.N) :
     have h1 := cuAt_mono hd hv (m := n) (n := n + 1) (by omega) (by omega)
     have h2 := cuAt_mono hd hv (m := n + 1) (n := d.N) (by omega) le_rfl
     have h3 := cuAt_N hd hv
+    simp only [cuAt] at h1 h2 h3
     omega
   · simp only [startOf, lenOf, hv]; simp
 
-/-- Token `s` of sequence `n` is a token of its row. -/
+/-- Token `s` of sequence `n` (`s < len n`) is a token of its row. -/
 theorem tok_lt {d : Inst} (hd : d.ok) {n s : Nat} (hn : n < d.N) (hs : s < lenOf d n) :
     startOf d n + s < d.T := by
   have := start_add_len_le hd hn
@@ -76,7 +75,7 @@ theorem tok_lt {d : Inst} (hd : d.ok) {n s : Nat} (hn : n < d.N) (hs : s < lenOf
 theorem row_lt {d : Inst} (hd : d.ok) {n : Nat} (hn : n < d.N) : rowOf d n < d.B := by
   by_cases hv : d.varlen = true
   · simp only [rowOf, hv, ite_true]; rw [hd.var_B hv]; omega
-  · simp only [rowOf, hv]; simpa [hd.fixed_N (by simpa using hv)] using hn
+  · simp only [rowOf, hv]; simpa [hd.fixed_N hv] using hn
 
 /-- A sequence's tokens lie before the first token of a later sequence (as flat positions of the
 packed batch or the rows). -/
@@ -86,6 +85,7 @@ theorem tok_lt_next {d : Inst} (hd : d.ok) {n n' s : Nat} (hn : n < n') (hn' : n
   by_cases hv : d.varlen = true
   · simp only [startOf, lenOf, rowOf, hv, ite_true] at hs ⊢
     have h1 := cuAt_mono hd hv (m := n + 1) (n := n') (by omega) (by omega)
+    simp only [cuAt] at h1
     omega
   · simp only [startOf, lenOf, rowOf, hv] at hs ⊢
     simp only [Bool.false_eq_true, ite_false] at hs ⊢
@@ -96,38 +96,52 @@ theorem tok_lt_next {d : Inst} (hd : d.ok) {n n' s : Nat} (hn : n < n') (hn' : n
 /-- A fixed-length sequence has `cdiv(T, 64)` chunks. -/
 theorem nch_fixed {d : Inst} (hv : d.varlen = false) (n : Nat) :
     nch d n = (d.T + BT - 1) / BT := by
-  simp [nch, lenOf, hv]
+  simp [nch, lenOf, hv, BT]
 
 /-- The first chunk of the next sequence follows this sequence's chunks. -/
-theorem cbase_succ {d : Inst} (n : Nat) : cbase d (n + 1) = cbase d n + nch d n := by
+theorem cbase_succ {d : Inst} (hd : d.ok) {n : Nat} (hn : n < d.N) :
+    cbase d (n + 1) = cbase d n + nch d n := by
+  have h := hd.cb_step n hn
   by_cases hv : d.varlen = true
-  · simp [cbase, hv, List.range_succ]
-  · have hv' : d.varlen = false := by simpa using hv
-    simp only [cbase, hv, Bool.false_eq_true, ite_false]
-    rw [nch_fixed hv']; ring
+  · have hm := hd.var_mono hv n hn
+    simp only [hv, ite_true] at h
+    simp only [cbase, nch, lenOf, hv, ite_true]
+    omega
+  · simp only [hv, Bool.false_eq_true, ite_false] at h
+    simp only [cbase, nch, lenOf, hv, Bool.false_eq_true, ite_false]
+    omega
 
 /-- The first chunks of sequences are nondecreasing. -/
-theorem cbase_mono {d : Inst} {n n' : Nat} (h : n ≤ n') : cbase d n ≤ cbase d n' := by
+theorem cbase_mono {d : Inst} (hd : d.ok) {n n' : Nat} (h : n ≤ n') (hn' : n' ≤ d.N) :
+    cbase d n ≤ cbase d n' := by
   induction n', h using Nat.le_induction with
   | base => exact le_rfl
-  | succ n' _ ih => rw [cbase_succ]; omega
+  | succ n' _ ih => rw [cbase_succ hd (by omega)]; have := ih (by omega); omega
 
 /-- The chunks of sequence `n` come before the first chunk of a later sequence. -/
-theorem cbase_add_nch_le {d : Inst} {n n' : Nat} (h : n < n') : cbase d n + nch d n ≤ cbase d n' := by
-  rw [← cbase_succ]; exact cbase_mono h
+theorem cbase_add_nch_le {d : Inst} (hd : d.ok) {n n' : Nat} (h : n < n') (hn' : n' ≤ d.N) :
+    cbase d n + nch d n ≤ cbase d n' := by
+  rw [← cbase_succ hd (by omega)]; exact cbase_mono hd h hn'
+
+/-- A fixed-length batch's first chunks. -/
+theorem cbase_fixed {d : Inst} (hd : d.ok) (hv : d.varlen = false) {n : Nat} (hn : n ≤ d.N) :
+    cbase d n = n * ((d.T + BT - 1) / BT) := by
+  induction n with
+  | zero => simpa [cbase] using hd.cb0
+  | succ n ih => rw [cbase_succ hd (by omega), ih (by omega), nch_fixed hv]; ring
 
 /-- A chunk of a sequence is a chunk of `h`. -/
 theorem chunk_lt {d : Inst} (hd : d.ok) {n t : Nat} (hn : n < d.N) (ht : t < nch d n) :
     cbase d n + t < d.B * NTt d := by
   by_cases hv : d.varlen = true
-  · have h1 := cbase_add_nch_le (d := d) (n := n) (n' := d.N) hn
+  · have h1 := cbase_add_nch_le hd (n := n) (n' := d.N) hn le_rfl
     have : NTt d = cbase d d.N := by simp [NTt, hv]
     rw [this, hd.var_B hv]; omega
   · have hv' : d.varlen = false := by simpa using hv
-    have h1 := cbase_add_nch_le (d := d) (n := n) (n' := d.N) hn
-    have h2 : cbase d d.N = d.N * ((d.T + BT - 1) / BT) := by simp [cbase, hv']
+    have h1 := cbase_add_nch_le hd (n := n) (n' := d.N) hn le_rfl
+    have h2 : cbase d d.N = d.N * ((d.T + BT - 1) / BT) := cbase_fixed hd hv' le_rfl
     have h3 : NTt d = (d.T + BT - 1) / BT := by simp [NTt, hv']
-    rw [h3, ← hd.fixed_N hv']
+    rw [h3, ← hd.fixed_N (by simp [hv'])]
     omega
 
 /-! ## Bounds of the element maps -/
@@ -157,4 +171,44 @@ theorem sIdx_lt {d : Inst} {n hv c j : Nat} (hn : n < d.N) (hhv : hv < d.HV) (hc
 theorem cl_lt {d : Inst} {n t i : Nat} (hi : i < cl d n t) : BT * t + i < lenOf d n := by
   unfold cl BT at *; omega
 
-end Claims.ChunkDeltaH
+/-! ## The cells are elements of the tensors -/
+
+section Mem
+
+open Claims.ChunkDeltaH (hElems vnElems uElems kElems wElems gElems htElems hinElems)
+
+theorem hIdx_mem {d : Inst} {c₀ hv c j : Nat} (hc₀ : c₀ < d.B * NTt d) (hhv : hv < d.HV)
+    (hc : c < d.K) (hj : j < d.V) : hIdx d c₀ hv c j ∈ hElems d :=
+  ⟨c₀, hv, c, j, by simpa [NTt, BT] using hc₀, hhv, hc, hj, hIdx_eq d c₀ hv c j⟩
+
+theorem uIdx_mem {d : Inst} {b t hv j : Nat} (hb : b < d.B) (ht : t < d.T) (hhv : hv < d.HV)
+    (hj : j < d.V) : uIdx d b t hv j ∈ vnElems d :=
+  ⟨b, t, hv, j, hb, ht, hhv, hj, vnIdx_eq d b t hv j⟩
+
+theorem uIdx_mem_u {d : Inst} {b t hv j : Nat} (hb : b < d.B) (ht : t < d.T) (hhv : hv < d.HV)
+    (hj : j < d.V) : uIdx d b t hv j ∈ uElems d :=
+  ⟨b, t, hv, j, hb, ht, hhv, hj, uIdx_eq d b t hv j⟩
+
+theorem kIdx_mem {d : Inst} {b t hk c : Nat} (hb : b < d.B) (ht : t < d.T) (hhk : hk < d.H)
+    (hc : c < d.K) : kIdx d b t hk c ∈ kElems d :=
+  ⟨b, t, hk, c, hb, ht, hhk, hc, kIdx_eq d b t hk c⟩
+
+theorem wIdx_mem {d : Inst} {b t hv c : Nat} (hb : b < d.B) (ht : t < d.T) (hhv : hv < d.HV)
+    (hc : c < d.K) : wIdx d b t hv c ∈ wElems d :=
+  ⟨b, t, hv, c, hb, ht, hhv, hc, wIdx_eq d b t hv c⟩
+
+theorem gIdx_mem {d : Inst} {b t hv : Nat} (hb : b < d.B) (ht : t < d.T) (hhv : hv < d.HV) :
+    gIdx d b t hv ∈ gElems d :=
+  ⟨b, t, hv, hb, ht, hhv, gIdx_eq d b t hv⟩
+
+theorem sIdx_mem_ht {d : Inst} {n hv c j : Nat} (hn : n < d.N) (hhv : hv < d.HV) (hc : c < d.K)
+    (hj : j < d.V) : sIdx d n hv c j ∈ htElems d :=
+  ⟨n, hv, c, j, hn, hhv, hc, hj, htIdx_eq d n hv c j⟩
+
+theorem sIdx_mem_hin {d : Inst} {n hv c j : Nat} (hn : n < d.N) (hhv : hv < d.HV) (hc : c < d.K)
+    (hj : j < d.V) : sIdx d n hv c j ∈ hinElems d :=
+  ⟨n, hv, c, j, hn, hhv, hc, hj, hinIdx_eq d n hv c j⟩
+
+end Mem
+
+end Claims.ChunkDeltaH.P

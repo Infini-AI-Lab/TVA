@@ -9,7 +9,7 @@ induction variable; fixed length: the `int32` one); trip `t` runs the body with 
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -84,4 +84,4 @@ theorem safe_loop_fix {d : Inst} (hd : d.ok) {E : Env} {R : Set Int} {σ α : Ty
       exact IntV.I32.toInt_ofInt ⟨by omega, by omega⟩
     exact hstep t ht _ hiT32 st m₁ hI
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

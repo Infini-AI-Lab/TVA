@@ -9,7 +9,7 @@ inequality, Cauchy–Schwarz and the defining inequality of `specNorm`.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -212,4 +212,4 @@ theorem cvt_bf16_err_of_finite {y : F32} {h : BF16} (hy : y.isFinite = true)
     rw [hq] at h1
     nlinarith [zpow_pos (by norm_num : (0:ℝ) < 2) (-8 : ℤ)]
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

@@ -7,9 +7,14 @@ The `float32` zero and the dot configuration the generated loop bodies spell out
 loop's state (the four state blocks and the row offsets, `[64, BV]` blocks or their transposes).
 -/
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
+
+/-- The chunk size `BT = 64` and the block of value columns `BV = 32`: the constants the kernel
+is compiled with (the launch's `64` and `32`). -/
+def BT : Nat := 64
+def BV : Nat := 32
 
 /-- The `float32` `+0` (`other=0.0`, the `tl.where` value `0` beside a `float32` tensor). -/
 def zf32 : F32 := FloatV.litF32 (FloatV.ofPat 0)
@@ -30,4 +35,4 @@ abbrev StV (bv : Nat) : Type :=
   Tensor [bv, 64] F32 × Tensor [bv, 64] F32 × Tensor [bv, 64] F32 × Tensor [bv, 64] F32 ×
     Tensor [64] I32 × Tensor [64] I32 × Tensor [64] I32 × Tensor [64] I32
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

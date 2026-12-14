@@ -10,7 +10,7 @@ chunks' clauses do not read (`ColPre_of_agree`); the new chunk's clauses are the
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -30,7 +30,7 @@ theorem colPre_extend {d : Inst} (hd : d.ok) {init m m5 : Mem} {n hv jv j t : Na
     (hstep : Vals init d → (∀ t', t' ≤ t → StOk m5 d n hv j t') →
       (∀ c, c < d.K → (Yn t c).isFinite = true ∧ (Yn (t + 1) c).isFinite = true) ∧
       colNorm d.K (fun c => (Yn (t + 1) c).toReal -
-        Step init m5 d n hv j t (fun c' => (Yn t c').toReal) c) ≤ errStep init m5 d n hv j t) :
+        Step init m5 d n hv j t Yn c) ≤ errStep init m5 d n hv j t) :
     ColPre d init m5 n hv j (t + 1) Yn := by
   have hag : ∀ x ∈ colCells d n hv j t, m5 x = m x := fun x hx =>
     hfr x (fun hw => Set.disjoint_left.mp (colCells_disjoint_Wt hd (jv := jv) hn hhv hj ht) hx hw)
@@ -69,10 +69,12 @@ theorem colPre_extend {d : Inst} (hd : d.ok) {init m m5 : Mem} {n hv jv j t : Na
   · intro t' ht' hV hSt
     by_cases hlt : t' < t
     · have := p5 t' hlt hV (fun t'' ht'' => hSt t'' (by omega))
-      rw [hYn t' (by omega), hYn (t' + 1) (by omega)]
+      have e1 : ∀ c, Step init m5 d n hv j t' Yn c = Step init m5 d n hv j t' Y c :=
+        fun c => Step_congr_Y (by rw [hYn t' (by omega)])
+      simp only [e1, hYn t' (by omega), hYn (t' + 1) (by omega)]
       exact this
     · have : t' = t := by omega
       subst this
       exact hstep hV hSt
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

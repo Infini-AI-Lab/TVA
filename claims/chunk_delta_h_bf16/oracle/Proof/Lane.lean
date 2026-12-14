@@ -14,7 +14,7 @@ state rows `c`, the tokens `i` of the chunk): the new values of the chunk's toke
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -92,15 +92,15 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
       |(xv i).toReal - vrefS init m5 d n hv j t i| ≤ tolV init m5 d n hv j t i ∧
         (xv i).isFinite = true) ∧
     ((∀ c, c < d.K → (Y c).isFinite = true ∧ (Yn c).isFinite = true) ∧
-      colNorm d.K (fun c => (Yn c).toReal - Step init m5 d n hv j t (fun c' => (Y c').toReal) c) ≤
+      colNorm d.K (fun c => (Yn c).toReal - Step init m5 d n hv j t (fun _ => Y) c) ≤
         errStep init m5 d n hv j t) ∧
     (∀ c, d.K ≤ c → c < 64 * nb → (Yn c).isFinite = true ∧ |(Yn c).toReal| ≤ padB init d n hv (t + 1)) := by
   have hK0 := hd.K_pos
   have hcl : cl d n t ≤ 64 := by simp only [cl, BT]; omega
   have hxhf : ∀ c, c < d.K → (xh c).isFinite = true := by
     intro c hc
-    obtain ⟨x, hx, hf⟩ := hSt.1 c hc
-    rw [hxh c hc] at hx; cases hx; exact hf
+    have := hSt.1 c hc
+    rwa [hV_of_rd (hxh c hc)] at this
   have hxs_eq : ∀ c, c < d.K → xs c = xh c := by
     intro c hc
     have h1 := hxsc c (by omega)
@@ -114,14 +114,13 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
     · obtain ⟨h1, h2⟩ := hpad c (not_lt.mp hcK) hc
       exact (cvt_bf16 h1 (h2.trans hpb) (hxsc c hc)).1
   have hHs : ∀ c, c < d.K → Hs m5 d n hv j t c = (xs c).toReal := by
-    intro c hc; unfold Hs; rw [valB_of_rd (hxh c hc), hxs_eq c hc]; rfl
+    intro c hc; rw [Hs_of_rd (hxh c hc), hxs_eq c hc]
   have hxhs : ∀ c, c < d.K → rdB m5 d.h (hIdx d (cbase d n + t) hv c j) = some (xs c) := by
     intro c hc; rw [hxs_eq c hc]; exact hxh c hc
   have hwfin : ∀ i, i < 64 → ∀ c, c < 64 * nb → (wt i c).isFinite = true := by
     intro i hi c hc
     by_cases h : i < cl d n t ∧ c < d.K
-    · obtain ⟨x, hx, hf, -⟩ := vals_w hd hV hn hhv (cl_lt h.1) h.2
-      rw [hwr i h.1 c h.2] at hx; cases hx; exact hf
+    · exact (vals_w hd hV hn hhv (cl_lt h.1) h.2 (hwr i h.1 c h.2)).1
     · exact (hwz i hi c hc (by by_contra hh; push Not at hh; exact h ⟨hh.1, hh.2⟩)).1
   have hstep : ∀ i, i < 64 → ∀ b, b < nb → (rr b i).isFinite = true →
       |(rr b i).toReal| + ∑ c ∈ Finset.Ico (64 * b) (64 * b + 64), lmB (wt i c) * lmB (xs c) ≤ 2 ^ 120 →
@@ -139,7 +138,7 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
   have tokv := fun i (hi : i < cl d n t) => tok_v hd hV hn hhv hi hj.2.2 hnb hnb' (P := P)
     (fusion := fusion) (wt i) xs (fun b => rr b i) (bu i) (xv i) (uf i) (bv5 i) (hwr i hi)
     (fun c h1 h2 => ⟨(hwz i (by omega) c h2 (Or.inr h1)).2, (hwz i (by omega) c h2 (Or.inr h1)).1⟩)
-    hxhs hxsf hSt.2 (hbu i hi) (huf i (by omega)) (hr0 i (by omega)) (hstep i (by omega))
+    hxhs hxsf (StOk_norm hSt) (hbu i hi) (huf i (by omega)) (hr0 i (by omega)) (hstep i (by omega))
     (hsub i (by omega)) (hxvc i (by omega))
   -- the tokens past the sequence's end: zero rows, so the difference is a zero
   have hmask : ∀ i, cl d n t ≤ i → i < 64 → (bv5 i).isFinite = true ∧ |(bv5 i).toReal| ≤ 2 ^ (-110 : ℤ) := by
@@ -148,7 +147,7 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
     obtain ⟨hbf, hbz⟩ := huz i hi hi64
     obtain ⟨-, hufin, -, hufr⟩ := ConvRel.bf16_f32 (huf i hi64) hbf
     have hhn' : colNorm d.K (fun c => (xs c).toReal) ≤ 2 ^ 40 := by
-      rw [← colNorm_congr (fun c hc => hHs c hc)]; exact hSt.2
+      rw [← colNorm_congr (fun c hc => hHs c hc)]; exact StOk_norm hSt
     have key := numV hK0 hd.K_le hnb hnb' (wt i) xs (uf i) (fun b => rr b i) (bv5 i) (xv i) (fusion := fusion)
       (fun c hc => ⟨(hwzi c hc).1, by rw [(hwzi c hc).2]; norm_num⟩) (fun c _ hc => (hwzi c hc).2) hxsf hhn'
       ⟨hufin, by rw [hufr, hbz]; norm_num⟩ (hr0 i hi64) (hstep i hi64) (hsub i hi64) (hxvc i hi64)
@@ -179,7 +178,9 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
         k1 k2 ⟨k3, k4⟩ (hsubg i (by omega)) (hexp i (by omega)) ?_ (hvbc i (by omega))
       have := hmulg i (by omega)
       simpa [hi] using this
-    · have hGam : Gam init d n hv t i = 1 := by unfold Gam dgv; simp [hG]
+    · have hGam : Gam init d n hv t i = 1 := by
+        show Real.rpow 2 (dgv init d n hv t i) = 1
+        simp [dgv, Claims.ChunkDeltaH.dgv, hG]
       have hxv : vb i = xv i := by
         have h1 := hxvc i (by omega)
         have h2 := hvbc i (by omega)
@@ -188,7 +189,10 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
         rw [h2.eq_of_isFinite hf, h1.eq_of_isFinite hf]
       rw [hxv, hGam, one_mul]
       refine ⟨k5, k6.trans ?_⟩
-      unfold tolV vAbs vAbsA
+      have hT : tolV init m5 d n hv j t i = 2 ^ (-8 : ℤ) *
+          vAbsA (vrefS init m5 d n hv j t i) (|uc init d n hv t i j| + wl init d n hv t i * hl m5 d n hv j t) +
+            2 ^ (-100 : ℤ) := rfl
+      rw [hT]
       have : (2 : ℝ) ^ (-100 : ℤ) ≤ 2 ^ (-63 : ℤ) := by norm_num
       linarith
   have hvbm : ∀ i, cl d n t ≤ i → i < 64 → (vb i).isFinite = true := by
@@ -220,4 +224,4 @@ theorem lane_core {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) 
   obtain ⟨-, -, -, -, k5, k6⟩ := tokv i hi
   exact ⟨k6, k5⟩
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

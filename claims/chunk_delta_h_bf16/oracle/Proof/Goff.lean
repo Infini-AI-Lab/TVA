@@ -10,7 +10,7 @@ converted). Both are the flat index of the chunk's last token.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -162,4 +162,4 @@ theorem goff_fix {d : Inst} (hd : d.ok) {P : Platform} (hfix : d.varlen = false)
   simp only [gIdx, bosOf, hy, Nat.add_sub_cancel]
   have : startOf d n + BT * t + cl d n t - 1 = startOf d n + y := by omega
   rw [this]; ring
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

@@ -12,7 +12,7 @@ import Proof.GlueAux
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -51,14 +51,10 @@ theorem tok_v {d : Inst} (hd : d.ok) {init m5 : Mem} (hV : Vals init d) {n hv j 
   -- the values read
   have hwr' : ∀ c, c < d.K → (w c).isFinite = true ∧ |(w c).toReal| ≤ 2 ^ 16 := by
     intro c hc
-    obtain ⟨x, hx, hf, hb⟩ := vals_w hd hV hn hhv htok hc
-    rw [hwr c hc] at hx
-    cases hx
+    obtain ⟨hf, hb⟩ := vals_w hd hV hn hhv htok hc (hwr c hc)
     exact ⟨hf, by simpa [FloatV.toReal] using (show ((|(w c).toRat| : ℚ) : ℝ) ≤ ((2 ^ 16 : ℚ) : ℝ) from
       Rat.cast_le.2 hb)⟩
-  obtain ⟨bx, hbx, hbf, hbb⟩ := vals_u hd hV hn hhv htok hj
-  rw [hbu] at hbx
-  cases hbx
+  obtain ⟨hbf, hbb⟩ := vals_u hd hV hn hhv htok hj hbu
   obtain ⟨-, hufin, -, hufr⟩ := ConvRel.bf16_f32 huf hbf
   have hu : uf.isFinite = true ∧ |uf.toReal| ≤ 2 ^ 16 := by
     refine ⟨hufin, ?_⟩
@@ -66,8 +62,7 @@ theorem tok_v {d : Inst} (hd : d.ok) {init m5 : Mem} (hV : Vals init d) {n hv j 
     simpa [FloatV.toReal] using (show ((|bu.toRat| : ℚ) : ℝ) ≤ ((2 ^ 16 : ℚ) : ℝ) from Rat.cast_le.2 hbb)
   have hHs : ∀ c, c < d.K → Hs m5 d n hv j t c = (hs c).toReal := by
     intro c hc
-    unfold Hs
-    rw [valB_of_rd (hhs c hc)]; rfl
+    exact Hs_of_rd (hhs c hc)
   have hhn' : colNorm d.K (fun c => (hs c).toReal) ≤ 2 ^ 40 := by
     rw [← colNorm_congr (fun c hc => hHs c hc)]; exact hhn
   have key := numV hK0 hK1 hnb hnb' w hs (r := r) uf bv x (fusion := fusion)
@@ -78,37 +73,33 @@ theorem tok_v {d : Inst} (hd : d.ok) {init m5 : Mem} (hV : Vals init d) {n hv j 
         exact ⟨h1, by rw [h0]; norm_num⟩)
     (fun c hcK hc => (hwz c hcK hc).1) hhsf hhn' hu hr0 hstep hsub hx
   obtain ⟨k1, k2, k3, k4, k5, k6⟩ := key
-  have hwq : ∀ c, c < d.K → wq init d n hv (BT * t + i) c = (w c).toRat := by
-    intro c hc
-    unfold wq
-    exact valB_of_rd (hwr c hc)
-  have huq : uq init d n hv (BT * t + i) j = bu.toRat := by
-    unfold uq; exact valB_of_rd hbu
   have hvref : vrefS init m5 d n hv j t i =
       uf.toReal - ∑ c ∈ Finset.range d.K, (w c).toReal * (hs c).toReal := by
-    unfold vrefS uc wc
-    rw [huq, hufr]
+    have e1 : uc init d n hv t i j = uf.toReal := by rw [uc_of_rd hbu, hufr]
+    show uc init d n hv t i j - ∑ c ∈ Finset.range d.K, wc init d n hv t i c * Hs m5 d n hv j t c = _
+    rw [e1]
     congr 1
     refine Finset.sum_congr rfl fun c hc => ?_
     rw [Finset.mem_range] at hc
-    rw [hwq c hc, hHs c hc]; rfl
+    rw [wc_of_rd (hwr c hc), hHs c hc]
   have hZ : |uc init d n hv t i j| + wl init d n hv t i * hl m5 d n hv j t =
       |uf.toReal| + colNorm d.K (fun c => lmB (w c)) * colNorm d.K (fun c => lmB (hs c)) := by
-    have e1 : uc init d n hv t i j = uf.toReal := by
-      unfold uc; rw [huq, hufr]; rfl
+    have e1 : uc init d n hv t i j = uf.toReal := by rw [uc_of_rd hbu, hufr]
     have e2 : wl init d n hv t i = colNorm d.K (fun c => lmB (w c)) := by
-      unfold wl
+      rw [wl_eq]
       refine colNorm_congr fun c hc => ?_
-      rw [hwq c hc]; rfl
+      rw [wV_of_rd (hwr c hc)]
     have e3 : hl m5 d n hv j t = colNorm d.K (fun c => lmB (hs c)) := by
-      unfold hl
+      rw [hl_eq]
       refine colNorm_congr fun c hc => ?_
-      rw [valB_of_rd (hhs c hc)]; rfl
+      rw [hV_of_rd (hhs c hc)]
     rw [e1, e2, e3]
   rw [hvref, hZ]
   refine ⟨k1, k2, k3, k4, k5, ?_⟩
-  unfold tolV vAbs
-  rw [hvref, hZ]
+  have hT : tolV init m5 d n hv j t i = 2 ^ (-8 : ℤ) *
+      vAbsA (vrefS init m5 d n hv j t i) (|uc init d n hv t i j| + wl init d n hv t i * hl m5 d n hv j t) +
+        2 ^ (-100 : ℤ) := rfl
+  rw [hT, hvref, hZ]
   simpa [vAbsA] using k6
 
 
@@ -134,22 +125,14 @@ theorem tok_g {d : Inst} (hd : d.ok) {P : Platform} (hP : Device.Exp2F32 P) {ini
   have hcl : 0 < cl d n t := by omega
   have hlast : BT * t + cl d n t - 1 < lenOf d n := by
     simp only [cl, BT] at *; omega
-  obtain ⟨gl, hgl, hglf, hglb⟩ := vals_g hd hV hG hn hhv hlast
-  obtain ⟨gi, hgi, hgif, hgib⟩ := vals_g hd hV hG hn hhv htok
-  rw [hbgl] at hgl; rw [hbg] at hgi
-  cases hgl; cases hgi
-  have hd8 := (hV.2.2.2.2.2.1 n hv t hn hhv ht).2 i hi
-  have e1 : valF init d.g (gIdx d (rowOf d n) (startOf d n + (BT * t + cl d n t - 1)) hv) = bgl.toRat :=
-    valF_of_rd hbgl
-  have e2 : valF init d.g (gIdx d (rowOf d n) (startOf d n + (BT * t + i)) hv) = bg.toRat :=
-    valF_of_rd hbg
+  obtain ⟨hglf, hglb⟩ := vals_g hd hV hG hn hhv hlast hbgl
+  obtain ⟨hgif, hgib⟩ := vals_g hd hV hG hn hhv htok hbg
+  have hd8 := (Vals.glast_dgv hV hn hhv ht).2 i hi
   have hGam : Gam init d n hv t i = Real.rpow 2 (bgl.toReal - bg.toReal) := by
-    unfold Gam dgv glast gq
-    rw [ite_eq_left hG, ite_eq_left hG, e1, e2]
-    rfl
+    show Real.rpow 2 (dgv init d n hv t i) = _
+    rw [dgv_eq hG, glast_eq hG hcl, gq_of_rd hbgl, gq_of_rd hbg]
   have hd8' : bgl.toReal - bg.toReal ≤ 8 := by
-    unfold dgv glast gq at hd8
-    rw [ite_eq_left hG, ite_eq_left hG, e1, e2] at hd8
+    rw [dgv_eq hG, glast_eq hG hcl, gq_of_rd hbgl, gq_of_rd hbg] at hd8
     exact hd8
   rw [hGam]
   exact numG hP hZ hvr bv hbv bgl bg xs e p vb
@@ -157,4 +140,4 @@ theorem tok_g {d : Inst} (hd : d.ok) {P : Platform} (hP : Device.Exp2F32 P) {ini
     ⟨hgif, by simpa [FloatV.toReal] using (show ((|bg.toRat| : ℚ) : ℝ) ≤ ((2 ^ 24 : ℚ) : ℝ) from Rat.cast_le.2 hgib)⟩
     hd8' hxs he hp hvb
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

@@ -11,7 +11,7 @@ hypotheses (`o_k`, `m_k`, `o_v`, `m_v`, ...) are the values the program computed
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA TVA.Tile2
 
@@ -129,4 +129,4 @@ theorem safe_hstore {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
     simp only [hIdx, hvf, he, Bool.false_eq_true, ite_false]
     ring
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

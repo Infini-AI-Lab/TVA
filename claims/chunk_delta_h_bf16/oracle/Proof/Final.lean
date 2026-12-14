@@ -10,7 +10,7 @@ stored to `ht`; `Col` follows (`col_of_pre`).
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -22,17 +22,17 @@ def QCol (d : Inst) (init : Mem) (n hv jv : Nat) (m : Mem) : Prop :=
 theorem colCells_not_ht {d : Inst} (hd : d.ok) (hst : d.storeHt = true) {n hv jv j t : Nat}
     (hn : n < d.N) (hhv : hv < d.HV) (hj : inBlk d jv j) (ht : t ≤ nch d n) :
     Disjoint (colCells d n hv j t) (d.ht.elems (tCells d n hv jv)) := by
-  have hA : ∀ y ∈ {x | ∃ t' c, t' < t ∧ c < d.K ∧ x = hIdx d (cbase d n + t') hv c j},
-      y < d.B * NTt d * d.HV * d.K * d.V := by
+  have hA : {x | ∃ t' c, t' < t ∧ c < d.K ∧ x = hIdx d (cbase d n + t') hv c j} ⊆
+      Claims.ChunkDeltaH.hElems d := by
     rintro y ⟨t', c, ht', hc, rfl⟩
-    exact hIdx_lt (chunk_lt hd hn (lt_of_lt_of_le ht' ht)) hhv hc hj.2.2
-  have hB : ∀ y ∈ {x | ∃ s, s < min (lenOf d n) (BT * t) ∧
-      x = uIdx d (rowOf d n) (startOf d n + s) hv j}, y < d.B * d.T * d.HV * d.V := by
+    exact hIdx_mem (chunk_lt hd hn (lt_of_lt_of_le ht' ht)) hhv hc hj.2.2
+  have hB : {x | ∃ s, s < min (lenOf d n) (BT * t) ∧
+      x = uIdx d (rowOf d n) (startOf d n + s) hv j} ⊆ Claims.ChunkDeltaH.vnElems d := by
     rintro y ⟨s, hs, rfl⟩
-    exact uIdx_lt (row_lt hd hn) (tok_lt hd hn (lt_of_lt_of_le hs (min_le_left _ _))) hhv hj.2.2
+    exact uIdx_mem (row_lt hd hn) (tok_lt hd hn (lt_of_lt_of_le hs (min_le_left _ _))) hhv hj.2.2
   unfold colCells
-  exact Set.disjoint_union_left.mpr ⟨hht_disjoint hd hst hA (tCells_lt hn hhv),
-    vnht_disjoint hd hst hB (tCells_lt hn hhv)⟩
+  exact Set.disjoint_union_left.mpr ⟨hht_disjoint hd hst hA (tCells_sub hn hhv),
+    vnht_disjoint hd hst hB (tCells_sub hn hhv)⟩
 
 /-- The tiles of two different blocks of `ht` are disjoint. -/
 theorem tBlk_disj {d : Inst} {n hv jv b0 b0' : Nat} (hhv : hv < d.HV) (hb : b0 + 64 ≤ b0') :
@@ -346,4 +346,9 @@ theorem bind_ret_unit (p : Prog Unit) : (p.bind fun _ => Prog.ret ()) = p := Pro
 theorem safe_of_eq {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
     {P P' : Prog α} (h : P = P') (hs : Safe E R W Q m P') : Safe E R W Q m P := h ▸ hs
 
-end Claims.ChunkDeltaH
+/-- A kernel equal to one whose body is safe has a safe body. -/
+theorem safe_of_kernel_eq {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : Mem} {c : Ctx}
+    {k k' : Kernel} (h : k = k') (hs : Safe E R W Q m (k'.body c)) : Safe E R W Q m (k.body c) :=
+  h ▸ hs
+
+end Claims.ChunkDeltaH.P

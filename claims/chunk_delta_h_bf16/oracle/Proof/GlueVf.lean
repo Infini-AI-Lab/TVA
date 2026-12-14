@@ -9,7 +9,7 @@ As `GlueNonvf`: the facts the walk of `chunk_step_vf` collects give the loop inv
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -140,7 +140,7 @@ theorem glue_vf {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m m1 m2
     rcases hgate with ⟨hG, hgf, hs1, hs2, hs3, hs4⟩ | ⟨hG, hbv, h1, h2, h3, h4⟩
     · exact Or.inl ⟨hG, hgf, chain_s hd hs1 hs2 hs3 hs4⟩
     · exact Or.inr ⟨hG, hbv, fun b hb => by rw [h1, h2, h3, h4]⟩
-  have hpbT : Vals init d → padB init d n hv t ≤ 2 ^ 100 := fun hV => hV.2.2.2.2.2.2 n hv t hn hhv ht.le
+  have hpbT : Vals init d → padB init d n hv t ≤ 2 ^ 100 := fun hV => Vals.padB_le hV hn hhv ht.le
   refine ⟨hmem5, fun jj t' c => if t' = t + 1 then flatV (fam4 y1 y2 y3 y4) c jj else YY jj t' c, ?_, ?_⟩
   · intro b hb a jj
     simp only [↓reduceIte]
@@ -159,7 +159,7 @@ theorem glue_vf {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m m1 m2
             tolV init m5 d n hv (BV * jv + jj) t i ∧ (at2 xvt i jj).isFinite = true) ∧
         ((∀ c, c < d.K → (YY jj t c).isFinite = true ∧ (flatV (fam4 y1 y2 y3 y4) c jj).isFinite = true) ∧
           colNorm d.K (fun c => (flatV (fam4 y1 y2 y3 y4) c jj).toReal -
-            Step init m5 d n hv (BV * jv + jj) t (fun c' => (YY jj t c').toReal) c) ≤
+            Step init m5 d n hv (BV * jv + jj) t (fun _ => YY jj t) c) ≤
               errStep init m5 d n hv (BV * jv + jj) t) ∧
         (∀ c, d.K ≤ c → c < 64 * nbOf d → (flatV (fam4 y1 y2 y3 y4) c jj).isFinite = true ∧
           |(flatV (fam4 y1 y2 y3 y4) c jj).toReal| ≤ padB init d n hv (t + 1)) := by
@@ -197,11 +197,14 @@ theorem glue_vf {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m m1 m2
         obtain ⟨-, ⟨hfa, hnorm⟩, -⟩ := hcore hV hSt
         refine ⟨fun c hc => ?_, ?_⟩
         · simpa using hfa c hc
-        · simpa using hnorm
+        · have e : ∀ c, Step init m5 d n hv (BV * jv + jj) t (fun t' c => if t' = t + 1 then flatV (fam4 y1 y2 y3 y4) c jj else YY jj t' c) c =
+              Step init m5 d n hv (BV * jv + jj) t (fun _ => YY jj t) c :=
+            fun c => Step_congr_Y (by simp)
+          simpa [e] using hnorm
     · intro hV hSt
       obtain ⟨-, ⟨hfa, -⟩, hpd⟩ := hcore hV (fun t' ht' => hSt t' (by omega))
       refine ⟨fun c hc => ?_, fun c hc1 hc2 => ?_⟩
       · simpa using (hfa c hc).2
       · simpa using hpd c hc1 hc2
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

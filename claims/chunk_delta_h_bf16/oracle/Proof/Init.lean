@@ -11,7 +11,7 @@ invariant before the first trip: the states `Y 0` are `h0`, finite, and the padd
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -63,16 +63,17 @@ theorem chain_h0_vf {d : Inst} (hd : d.ok) {init : Mem} {n hv jv : Nat} {z : Ten
 (a padded row or a masked column: zero). -/
 theorem init_val {d : Inst} (_hd : d.ok) {init : Mem} (hV : Vals init d) {n hv j c : Nat}
     (hn : n < d.N) (hhv : hv < d.HV) (hj : j < d.V) (huse : d.useH0 = true) {v r : F32}
-    (hvr : (c < d.K → rdF init d.h0 (sIdx d n hv c j) = some v)) (hvz : (¬ c < d.K → v = zf32))
+    (hvr : (c < d.K → rdF init d.hin (sIdx d n hv c j) = some v)) (hvz : (¬ c < d.K → v = zf32))
     (hadd : FloatV.NaNEq (FloatV.add (FloatV.ofPat 0) v) r) :
     r.isFinite = true ∧ (c < d.K → r.toReal = h0v init d n hv j c) ∧ (d.K ≤ c → r.toReal = 0) := by
   by_cases hc : c < d.K
-  · obtain ⟨x, hx, hf, -⟩ := hV.2.2.2.2.1 huse (sIdx d n hv c j) (sIdx_lt hn hhv hc hj)
-    rw [hvr hc] at hx; cases hx
+  · obtain ⟨hf, -⟩ := vals_h0 hV huse hn hhv hc hj (hvr hc)
     obtain ⟨hrf, hrr⟩ := add_zero_left hf hadd
     refine ⟨hrf, fun _ => ?_, fun h => absurd h (not_le.2 hc)⟩
-    unfold h0v
-    rw [ite_eq_left huse, valF_of_rd (hvr hc)]
+    have e : h0v init d n hv j c = v.toReal := by
+      show (if d.useH0 = true then (hinV init d n hv c j).toReal else 0) = _
+      rw [if_pos huse, hinV_of_rd (hvr hc)]
+    rw [e]
     unfold FloatV.toReal; rw [hrr]
   · have hz := hvz hc
     subst hz
@@ -119,7 +120,9 @@ theorem init_nonvf {d : Inst} (hd : d.ok) {init : Mem} {n hv jv : Nat} (hn : n <
         rw [flat_blk, hf]
         obtain ⟨hz1, hz2⟩ := zeros_lane (m := 64) (n := BV) a jf
         refine ⟨hz1, fun _ => ?_, fun _ => hz2⟩
-        unfold h0v; rw [ite_eq_right (by simp [hU]), hz2]
+        have e0 : h0v init d n hv (BV * jv + jf) (64 * b + a) = 0 := by
+          simp [h0v, Claims.ChunkDeltaH.h0v, hU]
+        rw [e0, hz2]
       · obtain ⟨v, hv1, hv2, hv3⟩ := chain_h0 hd h1 h2 h3 h4 b hb
         rw [flat_blk]
         have := init_val hd hV hn hhv hjV hU (v := v.get2 a jf) (r := (fam4 r1 r2 r3 r4 b).get2 a jf)
@@ -137,7 +140,7 @@ theorem init_nonvf {d : Inst} (hd : d.ok) {init : Mem} {n hv jv : Nat} (hn : n <
     · intro hV _
       refine ⟨fun c hc => (hlane hV c (by omega)).1, fun c hc1 hc2 => ⟨(hlane hV c hc2).1, ?_⟩⟩
       rw [(hlane hV c hc2).2.2 hc1]
-      simp [padB]
+      simp [padB_zero]
 
 
 /-- **The invariant before the first trip** (`[V, K]` layout). -/
@@ -175,7 +178,9 @@ theorem init_vf {d : Inst} (hd : d.ok) {init : Mem} {n hv jv : Nat} (hn : n < d.
         rw [flatV_blk, hf]
         obtain ⟨hz1, hz2⟩ := zeros_lane (m := BV) (n := 64) jf a
         refine ⟨hz1, fun _ => ?_, fun _ => hz2⟩
-        unfold h0v; rw [ite_eq_right (by simp [hU]), hz2]
+        have e0 : h0v init d n hv (BV * jv + jf) (64 * b + a) = 0 := by
+          simp [h0v, Claims.ChunkDeltaH.h0v, hU]
+        rw [e0, hz2]
       · obtain ⟨v, hv1, hv2, hv3⟩ := chain_h0_vf hd h1 h2 h3 h4 b hb
         rw [flatV_blk]
         have := init_val hd hV hn hhv hjV hU (v := v.get2 jf a) (r := (fam4 r1 r2 r3 r4 b).get2 jf a)
@@ -193,7 +198,7 @@ theorem init_vf {d : Inst} (hd : d.ok) {init : Mem} {n hv jv : Nat} (hn : n < d.
     · intro hV _
       refine ⟨fun c hc => (hlane hV c (by omega)).1, fun c hc1 hc2 => ⟨(hlane hV c hc2).1, ?_⟩⟩
       rw [(hlane hV c hc2).2.2 hc1]
-      simp [padB]
+      simp [padB_zero]
 
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

@@ -1,0 +1,46 @@
+{
+ "claim": "chunk_delta_h_bf16",
+ "differences": [
+  {
+   "what": "storages: whole-buffer length (`k_len`, `h_len`, ... `B*T*H*K <= len`) became per-element `*_fits` on exact views (every view element's index below `len`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output/input disjointness: whole-buffer `Disjoint h.bytes k.bytes` (and vn, ht against every input) became per-element `Disjoint (h.elems (hElems d)) (k.elems (kElems d))` (ht's only with STORE_FINAL_STATE, g's only with USE_G, ...)",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "`cu_seqlens` table: the old Inst carried the entries (`cuVal`, an `int32`/`int64` value table) and `Pre` said `cu.Holds init cuVal`; now `host cuAt` (natural-number entries) + `cu` tensor + `assume cu_vals`. Entries start at 0 and are nondecreasing in both, so all entries are naturals in the old claim too",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`chunk_offsets`: old `Pre` read `co[n] = cbase n` (a sum over the sequences' chunk counts); now `host cb` pinned by `cb0`/`cb_step` and `assume co_vals` (`co[n].toInt = cb n`)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the translation's range assumptions are a field of `Inst.ok` (`translated`, `T_int32`, `cuD_dtype`) instead of the separate `modelOk` derived from `Inst.ok` by `translation_ok`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "float elements are used with finiteness guards (`*_ok`: `Step_ok`, `errStep_ok`, `vrefS_ok`, `tolV_ok`, `StOk`'s `hn_ok`) instead of `valB`/`valF` (value 0 where absent, `toRat` of a NaN); under `Vals` and `StOk` the guards hold, so each clause says the same",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`Y : Nat -> Nat -> F32` is now the language's `exists Y : nat -> nat -> f32` (the old claim's own shape); non-finite Y allowed exactly as before (clause 2 `finite(Y t c) -> identical(h, cvt(bf16, Y t c))`, clauses 1 and 3 state finiteness), per-chunk premises `Vals` and `StOk t'` for `t' <= t` kept, `ht` clause `identical(ht, Y (nch))`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "frame: `z notin h.elems {i < B*NTt*HV*K*V} U vn.elems {...} U (if storeHt ...)` is `hElems d`, `vnElems d`, `htElems d` (the views; the index maps are bijections onto those ranges)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`claim_satisfiable` (old: `setup_min` with a zero memory) is not generated for a spec with an `assume` (tool item); `setup_min` is kept as an instance",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post's reads: the generated Post gives, for EVERY element of each tensor view (all i0<B,i1<T,... of k, w, u, g, hin read in init; all rows of h (flat chunk index below B*NTt), all tokens of vn, ht read in fin), a value that the tensor read returns; the old Post only said it for the elements of a sequence's chunks and tokens (rdB ... = some x per column). Ensures also states the finiteness guards (`vrefS_ok`, `tolV_ok`, `h0v_ok`, `Step_ok`, `errStep_ok`) in the conclusion",
+   "effect": "says more"
+  }
+ ],
+ "notes": "No clause says less. 57 instances = the old 56 setup_* + setup_min (names kept). GPU: `tvaspec test` PASS: 57 of 57 runs meet the spec (`states` NOT TESTED: function existential, as accepted; `vnew` held on every instance; its then/else branches and premise are only partly exercised on the GPU, see test output). The generated Claim.lean builds as emitted (3:03 min, the tool's >24-signature `translated` proof: dsimp only [inst, dispatcher_ok] then norm_num). Proof re-ported (oracle/, namespace Claims.ChunkDeltaH.P)."
+}

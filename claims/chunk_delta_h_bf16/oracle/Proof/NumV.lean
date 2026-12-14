@@ -10,7 +10,7 @@ the store and within `tolV` after it.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -406,4 +406,4 @@ theorem numV {K nb : ℕ} (hK : 0 < K) (hKle : K ≤ 256) (hnb : K ≤ 64 * nb) 
   obtain ⟨hxf, hxe⟩ := cvt_bf16 hbf hbb hx
   exact ⟨hvr, hZ, hbf, hbv, hxf, store_budget hvr hbv hxe⟩
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

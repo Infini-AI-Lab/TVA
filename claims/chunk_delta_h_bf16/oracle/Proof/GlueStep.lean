@@ -12,7 +12,7 @@ import Proof.GlueScale
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -21,10 +21,11 @@ factor `Gam` is in `(0, 2^8]`. -/
 theorem Gam_bounds {d : Inst} {init : Mem} (hV : Vals init d) {n hv t i : Nat} (hn : n < d.N)
     (hhv : hv < d.HV) (ht : t < nch d n) (hi : i < cl d n t) :
     0 < Gam init d n hv t i ∧ Gam init d n hv t i ≤ 2 ^ 8 := by
-  have hd8 := (hV.2.2.2.2.2.1 n hv t hn hhv ht).2 i hi
+  have hd8 := (Vals.glast_dgv hV hn hhv ht).2 i hi
   refine ⟨Real.rpow_pos_of_pos (by norm_num) _, ?_⟩
   have := two_rpow_le_zpow (x := dgv init d n hv t i) (n := 8) (by push_cast; exact hd8)
-  simpa [Gam] using this
+  show Real.rpow 2 (dgv init d n hv t i) ≤ 2 ^ 8
+  simpa using this
 
 /-- **One step of the state, one column** (`numS`). The state entering the trip `Y` (finite on the
 rows of `h[t]`, within `padB` on the padded rows), its stored rounding `xh`, the decayed state `S`
@@ -67,22 +68,25 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
           ρ2 * (|(S c).toReal| + ∑ i ∈ Finset.range 64, lmB (kk i c) * lmB (vb i)) + α2) :
     ((∀ c, c < 64 * nb → (Yn c).isFinite = true) ∧
       colNorm d.K (fun c => (Yn c).toReal -
-        Step init m5 d n hv j t (fun c' => (Y c').toReal) c) ≤ errStep init m5 d n hv j t) ∧
+        Step init m5 d n hv j t (fun _ => Y) c) ≤ errStep init m5 d n hv j t) ∧
     (∀ c, d.K ≤ c → c < 64 * nb → |(Yn c).toReal| ≤ padB init d n hv (t + 1)) := by
   have hK0 := hd.K_pos; have hK1 := hd.K_le
   obtain ⟨hStf, hStn⟩ := hSt
   have hcl : cl d n t ≤ 64 := by simp only [cl, BT]; omega
   have hxhf : ∀ c, c < d.K → (xh c).isFinite = true := by
     intro c hc
-    obtain ⟨x, hx, hf⟩ := hStf c hc
-    rw [hxh c hc] at hx; cases hx; exact hf
+    have := hStf c hc
+    rwa [hV_of_rd (hxh c hc)] at this
   have hHs : ∀ c, c < d.K → Hs m5 d n hv j t c = (xh c).toReal := by
-    intro c hc; unfold Hs; rw [valB_of_rd (hxh c hc)]; rfl
+    intro c hc; exact Hs_of_rd (hxh c hc)
+  have h40 : colNorm d.K (Hs m5 d n hv j t) ≤ 2 ^ 40 := by
+    calc colNorm d.K (Hs m5 d n hv j t) = Claims.ChunkDeltaH.P.hn m5 d n hv j t := (hn_eq m5 d n hv j t).symm
+      _ ≤ 2 ^ 40 := by exact_mod_cast hStn.2
   have hYb : ∀ c, c < d.K → |(Y c).toReal| ≤ 2 ^ 41 := by
     intro c hc
     refine Y_le (hYf c hc) (hxhc c hc) (hxhf c hc) ?_
     rw [← hHs c hc]
-    exact (abs_le_colNorm (Hs m5 d n hv j t) hc).trans hStn
+    exact (abs_le_colNorm (Hs m5 d n hv j t) hc).trans h40
   have hY : ∀ c, c < d.K → (Y c).isFinite = true ∧
       |Hs m5 d n hv j t c - (Y c).toReal| ≤ 2 ^ (-8 : ℤ) * |(Y c).toReal| + 2 ^ (-134 : ℤ) := by
     intro c hc
@@ -121,9 +125,11 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
       calc |(Y c).toReal| * |gt.toReal| ≤ 2 ^ 100 * 2 ^ 9 :=
             mul_le_mul hb hgtb (abs_nonneg _) (by positivity)
         _ ≤ 2 ^ 120 := by norm_num
-    · have hg0 : glast init d n hv t = 0 := by unfold glast; simp [hG]
-      have hgam1 : gam init d n hv t = 1 := by unfold gam; rw [hg0]; simp
-      have herr0 : errE init d n hv t = 0 := by unfold errE; simp [hG]
+    · have hg0 : glast init d n hv t = 0 := by simp [glast, Claims.ChunkDeltaH.glast, hG]
+      have hgam1 : gam init d n hv t = 1 := by
+        show Real.rpow 2 (glast init d n hv t) = 1
+        rw [hg0]; simp
+      have herr0 : errE init d n hv t = 0 := by simp [errE, Claims.ChunkDeltaH.errE, hG]
       refine ⟨1, by rw [hgam1]; norm_num, by rw [hgam1]; norm_num, ⟨by rw [herr0], by
         rw [herr0, hgam1]; have : (0:ℝ) < mu := by unfold mu; positivity
         nlinarith [zpow_pos (by norm_num : (0:ℝ) < 2) (-22 : ℤ)]⟩, by rw [herr0, hgam1]; simp, fun c hc => ?_⟩
@@ -133,13 +139,11 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
       unfold u32 e32; positivity
   have hkc : ∀ i, i < cl d n t → ∀ c, c < d.K → kc init d n hv t i c = (kk i c).toReal := by
     intro i hi c hc
-    unfold kc kq
-    rw [valB_of_rd (hkr i hi c hc)]; rfl
+    exact kc_of_rd (hkr i hi c hc)
   have hk : ∀ i c, i < 64 → c < 64 * nb → (kk i c).isFinite = true ∧ |(kk i c).toReal| ≤ 2 ^ 16 := by
     intro i c hi hc
     by_cases h : i < cl d n t ∧ c < d.K
-    · obtain ⟨x, hx, hf, hb⟩ := vals_k hd hV hn hhv (cl_lt h.1) h.2
-      rw [hkr i h.1 c h.2] at hx; cases hx
+    · obtain ⟨hf, hb⟩ := vals_k hd hV hn hhv (cl_lt h.1) h.2 (hkr i h.1 c h.2)
       exact ⟨hf, by simpa [FloatV.toReal] using (show ((|(kk i c).toRat| : ℚ) : ℝ) ≤ ((2 ^ 16 : ℚ) : ℝ) from
         Rat.cast_le.2 hb)⟩
     · obtain ⟨h1, h2⟩ := hkz i hi c hc (by
@@ -154,23 +158,24 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
     rw [Finset.mem_range] at hi
     rw [hkc i hi c hc]
   have hlm : ∀ i, i < cl d n t → ∀ c, c < d.K →
-      (Device.liftMag .bf16 (kq init d n hv (BT * t + i) c) : ℝ) = lmB (kk i c) := by
+      lmB (kV init d (rowOf d n) (startOf d n + 64 * t + i) (kHead d hv) c) = lmB (kk i c) := by
     intro i hi c hc
-    unfold kq; rw [valB_of_rd (hkr i hi c hc)]; rfl
+    rw [kV_of_rd (hkr i hi c hc)]
   have hsKle : sKn init d n hv t ≤ kl init d n hv t := by
-    unfold sKn kl
+    show specNorm d.K (cl d n t) (fun a i => kc init d n hv t i a) ≤ kl init d n hv t
+    rw [kl_eq]
     refine (specNorm_le_frob _ _ _).trans ?_
     refine Real.sqrt_le_sqrt ?_
     rw [Finset.sum_comm]
     refine Finset.sum_le_sum fun i hi => Finset.sum_le_sum fun c hc => ?_
     rw [Finset.mem_range] at hi hc
-    have h1 : |kc init d n hv t i c| ≤ (Device.liftMag .bf16 (kq init d n hv (BT * t + i) c) : ℝ) := by
+    have h1 : |kc init d n hv t i c| ≤ lmB (kV init d (rowOf d n) (startOf d n + 64 * t + i) (kHead d hv) c) := by
       rw [hkc i hi c hc, hlm i hi c hc]; exact abs_toReal_le_lmB _
     rw [← sq_abs]
     exact pow_le_pow_left₀ (abs_nonneg _) h1 2
   have hkl : kl init d n hv t = Real.sqrt (∑ i ∈ Finset.range (cl d n t), ∑ c ∈ Finset.range d.K,
       lmB (kk i c) ^ 2) := by
-    unfold kl
+    rw [kl_eq]
     congr 1
     refine Finset.sum_congr rfl fun i hi => Finset.sum_congr rfl fun c hc => ?_
     rw [Finset.mem_range] at hi hc
@@ -178,7 +183,7 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
   have hGN : colNorm (cl d n t) (fun i => Gam init d n hv t i * vAbs init m5 d n hv j t i) =
       colNorm (cl d n t) (fun i => Gam init d n hv t i * vAbsA (vrefS init m5 d n hv j t i)
         (|uc init d n hv t i j| + wl init d n hv t i * hl m5 d n hv j t)) := rfl
-  have key := numS hK0 hK1 hnb hnb' hcl Y (Hs m5 d n hv j t) hY hStn (padB init d n hv t) hpb hpad
+  have key := numS hK0 hK1 hnb hnb' hcl Y (Hs m5 d n hv j t) hY h40 (padB init d n hv t) hpb hpad
     (gam init d n hv t) (errE init d n hv t) gtR hgam0 hgam8 herrE hgt S hS
     (fun i => Gam init d n hv t i) (fun i => vrefS init m5 d n hv j t i)
     (fun i => |uc init d n hv t i j| + wl init d n hv t i * hl m5 d n hv j t)
@@ -195,7 +200,7 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
     obtain ⟨hSf, hSb⟩ := hS c hc
     obtain ⟨hpf, hpbd⟩ := hpad c hcK hc
     have hgtb : |gtR| ≤ eB init d n hv t := by
-      unfold eB
+      show |gtR| ≤ gam init d n hv t + errE init d n hv t
       have h1 := abs_sub_abs_le_abs_sub gtR (gam init d n hv t)
       rw [abs_of_pos hgam0] at h1
       linarith
@@ -208,7 +213,7 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
                 mul_le_mul_of_nonneg_left hgam8 (by positivity)
             _ ≤ 1 := by norm_num
         have h8' : gam init d n hv t ≤ 256 := by norm_num at hgam8; linarith
-        unfold eB at hgtb
+        have hgtb' : |gtR| ≤ gam init d n hv t + errE init d n hv t := hgtb
         linarith [herrE.2]
       have hu : u32 ≤ 1 := by unfold u32; norm_num
       have he : e32 ≤ 1 := by unfold e32; norm_num
@@ -225,20 +230,21 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
       linarith
     obtain ⟨-, hYn⟩ := hupdP c hcK hc hSf hvbf (hSbig.trans (by norm_num))
     have := pad_arith hpbd hgtb hSb hYn hρP.1 hρP.2 hαP
-    simpa [padB, eB] using this
-  have e : colNorm d.K (fun c => (Yn c).toReal - Step init m5 d n hv j t (fun c' => (Y c').toReal) c) =
+    rw [padB_succ]; exact this
+  have e : colNorm d.K (fun c => (Yn c).toReal - Step init m5 d n hv j t (fun _ => Y) c) =
       colNorm d.K (fun c => (Yn c).toReal - (gam init d n hv t * (Y c).toReal +
         ∑ i ∈ Finset.range (cl d n t), (kk i c).toReal * Gam init d n hv t i *
           vrefS init m5 d n hv j t i)) := by
     refine colNorm_congr fun c hc => ?_
-    unfold Step
+    show (Yn c).toReal - (gam init d n hv t * (Y c).toReal +
+      ∑ i ∈ Finset.range (cl d n t), kc init d n hv t i c * Gam init d n hv t i *
+        vrefS init m5 d n hv j t i) = _
     congr 2
     refine Finset.sum_congr rfl fun i hi => ?_
     rw [Finset.mem_range] at hi
     rw [hkc i hi c hc]
   rw [e]
   refine key.2.trans (le_of_eq ?_)
-  unfold errStep Claims.ChunkDeltaH.hn
-  rfl
+  rw [errStep_eq, hn_eq]; rfl
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

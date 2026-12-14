@@ -9,7 +9,7 @@ The numeric lemmas take rows and tokens as functions on `ℕ`; a tile's lane is 
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -50,4 +50,4 @@ theorem dot_lane_nat {P : Platform} (hP : Device.DotBF16 P) {M N : Nat} {a : Ten
   exact dot_lane_bound hP h i n (fun k => by rw [← haf k]; exact (hfin k k.isLt).1)
     (fun k => by rw [← hbf k]; exact (hfin k k.isLt).2) hacc hroom
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

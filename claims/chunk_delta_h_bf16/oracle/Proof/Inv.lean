@@ -12,7 +12,7 @@ trip is finite, and its padded rows are within `padB`.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -94,4 +94,4 @@ def Inv8 (d : Inst) (init : Mem) (n hv jv t : Nat) (st : St BV) (m : Mem) : Prop
 def InvV8 (d : Inst) (init : Mem) (n hv jv t : Nat) (st : StV BV) (m : Mem) : Prop :=
   InvV d init n hv jv t (stBV st) m ∧ OkO st.2.2.2.2.1 st.2.2.2.2.2.1 st.2.2.2.2.2.2.1 st.2.2.2.2.2.2.2
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

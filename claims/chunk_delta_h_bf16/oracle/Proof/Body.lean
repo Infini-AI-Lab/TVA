@@ -14,7 +14,7 @@ lanes, the initial state, the main loop and the final state) uses.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -38,7 +38,7 @@ theorem len_le_f32 {b : Buf .f32} {m : Mem} (hv : b.Valid m) : b.len ≤ 2 ^ 63 
 
 /-- The `h0` of a program is inside its tensor. -/
 theorem hlen_h0 {d : Inst} (hd : d.ok) (hU : d.useH0 = true) {n hv : Nat} (hn : n < d.N)
-    (hhv : hv < d.HV) : (n * d.HV + hv + 1) * d.K * d.V ≤ d.h0.len := by
+    (hhv : hv < d.HV) : (n * d.HV + hv + 1) * d.K * d.V ≤ d.hin.len := by
   have h1 := hd.h0_len hU
   have h2 : n * d.HV + hv + 1 ≤ d.N * d.HV := by
     have : (n + 1) * d.HV ≤ d.N * d.HV := Nat.mul_le_mul_right _ hn
@@ -175,7 +175,7 @@ theorem ptr_facts {d : Inst} (hd : d.ok) {n hv : Nat} (hn : n < d.N) (hhv : hv <
         d.vn.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int)) ∧
     (d.h.ptr 0 + (boh * (IntV.ofNat d.HV : I64) + i_h) * (IntV.ofNat d.K : I64) * (IntV.ofNat d.V : I64) =
         d.h.ptr (((cbase d n * d.HV + hv) * d.K * d.V : Nat) : Int)) := by
-  have hHle : d.H ≤ d.HV := Nat.le_of_dvd hd.HV_pos hd.H_dvd
+  have hHle : d.H ≤ d.HV := Nat.le_of_dvd hd.HV_pos hd.H_dvd'
   have hKp := hd.K_pos; have hVp := hd.V_pos; have hHp := hd.H_pos; have hHVp := hd.HV_pos
   have hKl := hd.K_le; have hVl := hd.V_lt; have hHVl := hd.HV_lt
   have hlen1 : 0 < lenOf d n := by simp only [nch, BT] at hnch; omega
@@ -214,18 +214,6 @@ theorem ptr_facts {d : Inst} (hd : d.ok) {n hv : Nat} (hn : n < d.N) (hhv : hv <
     have h2 := hd.h_len
     nlinarith
 
-/-- `cu_seqlens` entries are nonnegative up to `N`. -/
-theorem entry_nonneg {d : Inst} (hd : d.ok) (hv : d.varlen = true) {j : Nat} (hj : j ≤ d.N) :
-    0 ≤ entryInt d.cuD (d.cuVal j) := by
-  induction j with
-  | zero => rw [hd.var_cu0 hv]
-  | succ j ih => exact le_trans (ih (by omega)) (hd.var_mono hv j (by omega))
-
-/-- An entry of `cu_seqlens` as a natural number: `cuAt` is its value. -/
-theorem entry_eq {d : Inst} (hd : d.ok) (hv : d.varlen = true) {j : Nat} (hj : j ≤ d.N) :
-    entryInt d.cuD (d.cuVal j) = (cuAt d j : Int) := by
-  unfold cuAt; rw [Int.toNat_of_nonneg (entry_nonneg hd hv hj)]
-
 /-- Converting an entry of `cu_seqlens` to `int64` keeps its value. -/
 theorem conv_cu {P : Platform} (D : DType) (hD : D = .i32 ∨ D = .i64) :
     (∀ x : D.Val, ∃ r, ConvRel P D .i64 x r) ∧
@@ -240,13 +228,13 @@ theorem conv_cu {P : Platform} (D : DType) (hD : D = .i32 ∨ D = .i64) :
 theorem cbase_le {d : Inst} (hd : d.ok) (hv : d.varlen = true) {n : Nat} (hn : n ≤ d.N) :
     cbase d n ≤ cuAt d n + n := by
   induction n with
-  | zero => simp [cbase, hv]
+  | zero => have := hd.cb0; simp [cbase, this]
   | succ n ih =>
-    rw [cbase_succ]
+    rw [cbase_succ hd (by omega)]
     have h1 := ih (by omega)
     have h2 := cuAt_mono hd hv (m := n) (n := n + 1) (by omega) hn
     have h3 : lenOf d n = cuAt d (n + 1) - cuAt d n := by simp [lenOf, hv]
     have h4 : nch d n ≤ lenOf d n + 1 := by simp only [nch, BT]; omega
     omega
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

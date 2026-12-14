@@ -13,34 +13,18 @@ import Proof.FootAux2
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
 /-! ## The launch -/
 
 theorem launch_size (d : Inst) : (launch d).size = gridN d := by
-  simp [Launch.size, launch]
-
-/-- The block dimensions of the launch are powers of two. -/
-theorem pow2_of_cases {k : Nat} (h : k = 1 ∨ k = 32 ∨ k = 64) : ∃ e, k = 2 ^ e := by
-  rcases h with rfl | rfl | rfl
-  · exact ⟨0, rfl⟩
-  · exact ⟨5, rfl⟩
-  · exact ⟨6, rfl⟩
+  simp [Launch.size, launch, Launch.grid1, gridN, BV]
 
 /-- The launch is valid. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  have hg := hd.grid_lt
-  refine ⟨hg, by simp [launch], by simp [launch], by rw [launch_size]; exact hg, rfl, rfl, rfl, ?_⟩
-  intro s hs
-  simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-  refine ⟨?_, ?_⟩
-  · intro k hk
-    apply pow2_of_cases
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp [BV, BT] at hk <;> omega
-  · rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> norm_num [BV, BT]
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-- Program indices below the grid size decode to a sequence, head and block in range, and
 `progOf` encodes them back. -/
@@ -107,12 +91,12 @@ theorem tokens_disjoint {d : Inst} (hd : d.ok) {n n' s s' : Nat} (hn : n < d.N) 
 
 /-- Chunks of different sequences are different cells of `h`'s chunk axis: `cbase n + t`,
 `t < nch n`, are below `NTt` and different for different sequences. -/
-theorem chunks_disjoint {d : Inst} (_hd : d.ok) {n n' t t' : Nat} (_hn : n < d.N) (_hn' : n' < d.N)
+theorem chunks_disjoint {d : Inst} (hd : d.ok) {n n' t t' : Nat} (hn : n < d.N) (hn' : n' < d.N)
     (ht : t < nch d n) (ht' : t' < nch d n') (hne : n ≠ n') :
     cbase d n + t ≠ cbase d n' + t' := by
   rcases Nat.lt_or_gt_of_ne hne with h | h
-  · have := cbase_add_nch_le (d := d) h; omega
-  · have := cbase_add_nch_le (d := d) h; omega
+  · have := cbase_add_nch_le hd h hn'.le; omega
+  · have := cbase_add_nch_le hd h hn.le; omega
 
 /-! ## Bounds of a program's cells -/
 
@@ -177,39 +161,53 @@ theorem Wend_mem {d : Inst} {n hv jv : Nat} {x : Int} (hx : x ∈ Wend d n hv jv
   · exact ⟨hst, hx⟩
   · exact absurd hx (Set.notMem_empty x)
 
-/-- Every cell program `i` writes is inside its buffer. -/
+/-- The cells of chunk `t` of `h` are elements of the tensor `h`. -/
+theorem hCells_sub {d : Inst} (hd : d.ok) {n hv jv t : Nat} (hn : n < d.N) (hhv : hv < d.HV)
+    (ht : t < nch d n) : hCells d n hv jv t ⊆ Claims.ChunkDeltaH.hElems d := by
+  rintro y ⟨c, j, hc, hj, rfl⟩
+  exact hIdx_mem (chunk_lt hd hn ht) hhv hc hj.2.2
+
+/-- The cells of chunk `t` of `v_new` are elements of the tensor `vn`. -/
+theorem vCells_sub {d : Inst} (hd : d.ok) {n hv jv t : Nat} (hn : n < d.N) (hhv : hv < d.HV) :
+    vCells d n hv jv t ⊆ Claims.ChunkDeltaH.vnElems d := by
+  rintro y ⟨i, j, hi, hj, rfl⟩
+  have h1 := tok_lt hd hn (cl_lt hi)
+  exact uIdx_mem (row_lt hd hn) (by omega) hhv hj.2.2
+
+/-- The cells of `ht` that a program writes are elements of the tensor `ht`. -/
+theorem tCells_sub {d : Inst} {n hv jv : Nat} (hn : n < d.N) (hhv : hv < d.HV) :
+    tCells d n hv jv ⊆ Claims.ChunkDeltaH.htElems d := by
+  rintro y ⟨c, j, hc, hj, rfl⟩
+  exact sIdx_mem_ht hn hhv hc hj.2.2
+
+theorem hAll_sub {d : Inst} (hd : d.ok) {n hv jv : Nat} (hn : n < d.N) (hhv : hv < d.HV) :
+    hAll d n hv jv ⊆ Claims.ChunkDeltaH.hElems d := by
+  rintro y ⟨t, ht, hy⟩
+  exact hCells_sub hd hn hhv ht hy
+
+theorem vAll_sub {d : Inst} (hd : d.ok) {n hv jv : Nat} (hn : n < d.N) (hhv : hv < d.HV) :
+    vAll d n hv jv ⊆ Claims.ChunkDeltaH.vnElems d := by
+  rintro y ⟨t, -, hy⟩
+  exact vCells_sub hd hn hhv hy
+
+/-- Every cell program `i` writes is an element of an output tensor. -/
 theorem W_sub_outputs {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gridN d) :
-    W d i ⊆ d.h.elems {x | x < d.B * NTt d * d.HV * d.K * d.V} ∪
-      d.vn.elems {x | x < d.B * d.T * d.HV * d.V} ∪
-      (if d.storeHt then d.ht.elems {x | x < d.N * d.HV * d.K * d.V} else ∅) := by
+    W d i ⊆ d.h.elems (Claims.ChunkDeltaH.hElems d) ∪ d.vn.elems (Claims.ChunkDeltaH.vnElems d) ∪
+      (if d.storeHt = true then d.ht.elems (Claims.ChunkDeltaH.htElems d) else ∅) := by
   obtain ⟨hn, hhv, -, -⟩ := decode hd hi
   intro x hx
   rcases W_sub_parts d i hx with (hx | hx) | hx
-  · exact Or.inl (Or.inl (Buf.elems_mono d.h (hAll_lt hd hn hhv) hx))
-  · exact Or.inl (Or.inr (Buf.elems_mono d.vn (vAll_lt hd hn hhv) hx))
+  · exact Or.inl (Or.inl (Buf.elems_mono d.h (hAll_sub hd hn hhv) hx))
+  · exact Or.inl (Or.inr (Buf.elems_mono d.vn (vAll_sub hd hn hhv) hx))
   · obtain ⟨hst, hx⟩ := Wend_mem hx
     refine Or.inr ?_
     simp only [hst, ↓reduceIte]
-    exact Buf.elems_mono d.ht (tCells_lt hn hhv) hx
+    exact Buf.elems_mono d.ht (tCells_sub hn hhv) hx
 
 /-- A trip's bytes are inside the program's footprint `W`. -/
 theorem Wt_sub_W {d : Inst} {i t : Nat} (ht : t < nch d (nOf d i)) :
     Wt d (nOf d i) (hvOf d i) (jvOf d i) t ⊆ W d i :=
   fun _ hx => Or.inl ⟨t, ht, hx⟩
-
-/-- A program's writes lie inside the three output buffers. -/
-theorem W_sub_bytes {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gridN d) :
-    W d i ⊆ d.h.bytes ∪ d.vn.bytes ∪ d.ht.bytes := by
-  obtain ⟨hn, hhv, -, -⟩ := decode hd hi
-  intro x hx
-  rcases W_sub_parts d i hx with (hx | hx) | hx
-  · exact Or.inl (Or.inl (Buf.elems_sub_bytes d.h
-      (fun y hy => lt_of_lt_of_le (hAll_lt hd hn hhv y hy) hd.h_len) hx))
-  · exact Or.inl (Or.inr (Buf.elems_sub_bytes d.vn
-      (fun y hy => lt_of_lt_of_le (vAll_lt hd hn hhv y hy) hd.vn_len) hx))
-  · obtain ⟨hst, hx⟩ := Wend_mem hx
-    exact Or.inr (Buf.elems_sub_bytes d.ht
-      (fun y hy => lt_of_lt_of_le (tCells_lt hn hhv y hy) (hd.ht_len hst)) hx)
 
 /-! ## Disjointness -/
 
@@ -267,36 +265,30 @@ theorem tCells_disjoint {d : Inst} (hd : d.ok) {i j : Nat} (hi : i < gridN d) (h
   subst h4
   exact hij (prog_eq hd hi hj h1 h2 hy hy')
 
-/-- Cells inside the tensors of `h` and of `v_new` occupy different bytes. -/
+/-- Elements of the tensors `h` and `vn` occupy different bytes. -/
 theorem hvn_disjoint {d : Inst} (hd : d.ok) {S S' : Set Nat}
-    (hS : ∀ y ∈ S, y < d.B * NTt d * d.HV * d.K * d.V) (hS' : ∀ y ∈ S', y < d.B * d.T * d.HV * d.V) :
+    (hS : S ⊆ Claims.ChunkDeltaH.hElems d) (hS' : S' ⊆ Claims.ChunkDeltaH.vnElems d) :
     Disjoint (d.h.elems S) (d.vn.elems S') :=
-  Buf.elems_disjoint_of d.h d.vn hd.disj_h.2.2.2.2.1
-    (fun y hy => lt_of_lt_of_le (hS y hy) hd.h_len)
-    (fun y hy => lt_of_lt_of_le (hS' y hy) hd.vn_len)
+  Set.disjoint_of_subset (d.h.elems_mono hS) (d.vn.elems_mono hS') hd.h_vn_disj
 
-/-- Cells inside the tensors of `h` and of `ht` occupy different bytes. -/
+/-- Elements of the tensors `h` and `ht` occupy different bytes. -/
 theorem hht_disjoint {d : Inst} (hd : d.ok) (hst : d.storeHt = true) {S S' : Set Nat}
-    (hS : ∀ y ∈ S, y < d.B * NTt d * d.HV * d.K * d.V) (hS' : ∀ y ∈ S', y < d.N * d.HV * d.K * d.V) :
+    (hS : S ⊆ Claims.ChunkDeltaH.hElems d) (hS' : S' ⊆ Claims.ChunkDeltaH.htElems d) :
     Disjoint (d.h.elems S) (d.ht.elems S') :=
-  Buf.elems_disjoint_of d.h d.ht hd.disj_h.2.2.2.2.2.2.1
-    (fun y hy => lt_of_lt_of_le (hS y hy) hd.h_len)
-    (fun y hy => lt_of_lt_of_le (hS' y hy) (hd.ht_len hst))
+  Set.disjoint_of_subset (d.h.elems_mono hS) (d.ht.elems_mono hS') (hd.h_ht_disj hst)
 
-/-- Cells inside the tensors of `v_new` and of `ht` occupy different bytes. -/
+/-- Elements of the tensors `vn` and `ht` occupy different bytes. -/
 theorem vnht_disjoint {d : Inst} (hd : d.ok) (hst : d.storeHt = true) {S S' : Set Nat}
-    (hS : ∀ y ∈ S, y < d.B * d.T * d.HV * d.V) (hS' : ∀ y ∈ S', y < d.N * d.HV * d.K * d.V) :
+    (hS : S ⊆ Claims.ChunkDeltaH.vnElems d) (hS' : S' ⊆ Claims.ChunkDeltaH.htElems d) :
     Disjoint (d.vn.elems S) (d.ht.elems S') :=
-  Buf.elems_disjoint_of d.vn d.ht hd.disj_vn.2.2.2.2.2.1
-    (fun y hy => lt_of_lt_of_le (hS y hy) hd.vn_len)
-    (fun y hy => lt_of_lt_of_le (hS' y hy) (hd.ht_len hst))
+  Set.disjoint_of_subset (d.vn.elems_mono hS) (d.ht.elems_mono hS') (hd.vn_ht_disj hst)
 
 /-- **No program reads what it writes.** -/
 theorem disjoint_RW {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gridN d) :
     Disjoint (Rset d) (W d i) := by
   rw [Set.disjoint_left]
   intro x hxR hxW
-  rcases W_sub_bytes hd hi hxW with (h | h) | h
+  rcases W_sub_outputs hd hi hxW with (h | h) | h
   · exact hxR.1 h
   · exact hxR.2.1 h
   · exact hxR.2.2 h
@@ -312,46 +304,51 @@ theorem disjoint_W {d : Inst} (hd : d.ok) {i j : Nat} (hi : i < gridN d) (hj : j
   rcases W_sub_parts d i hxi with (hi1 | hi1) | hi1 <;>
     rcases W_sub_parts d j hxj with (hj1 | hj1) | hj1
   · exact Set.disjoint_left.mp (Buf.elems_disjoint d.h (hAll_disjoint hd hi hj hij)) hi1 hj1
-  · exact Set.disjoint_left.mp (hvn_disjoint hd (hAll_lt hd hn hhv) (vAll_lt hd hn' hhv')) hi1 hj1
+  · exact Set.disjoint_left.mp (hvn_disjoint hd (hAll_sub hd hn hhv) (vAll_sub hd hn' hhv')) hi1 hj1
   · obtain ⟨hst, hj1⟩ := Wend_mem hj1
     exact Set.disjoint_left.mp
-      (hht_disjoint hd hst (hAll_lt hd hn hhv) (tCells_lt hn' hhv')) hi1 hj1
+      (hht_disjoint hd hst (hAll_sub hd hn hhv) (tCells_sub hn' hhv')) hi1 hj1
   · exact Set.disjoint_left.mp
-      (hvn_disjoint hd (hAll_lt hd hn' hhv') (vAll_lt hd hn hhv)).symm hi1 hj1
+      (hvn_disjoint hd (hAll_sub hd hn' hhv') (vAll_sub hd hn hhv)).symm hi1 hj1
   · exact Set.disjoint_left.mp (Buf.elems_disjoint d.vn (vAll_disjoint hd hi hj hij)) hi1 hj1
   · obtain ⟨hst, hj1⟩ := Wend_mem hj1
     exact Set.disjoint_left.mp
-      (vnht_disjoint hd hst (vAll_lt hd hn hhv) (tCells_lt hn' hhv')) hi1 hj1
+      (vnht_disjoint hd hst (vAll_sub hd hn hhv) (tCells_sub hn' hhv')) hi1 hj1
   · obtain ⟨hst, hi1⟩ := Wend_mem hi1
     exact Set.disjoint_left.mp
-      (hht_disjoint hd hst (hAll_lt hd hn' hhv') (tCells_lt hn hhv)).symm hi1 hj1
+      (hht_disjoint hd hst (hAll_sub hd hn' hhv') (tCells_sub hn hhv)).symm hi1 hj1
   · obtain ⟨hst, hi1⟩ := Wend_mem hi1
     exact Set.disjoint_left.mp
-      (vnht_disjoint hd hst (vAll_lt hd hn' hhv') (tCells_lt hn hhv)).symm hi1 hj1
+      (vnht_disjoint hd hst (vAll_sub hd hn' hhv') (tCells_sub hn hhv)).symm hi1 hj1
   · obtain ⟨-, hi1⟩ := Wend_mem hi1
     obtain ⟨-, hj1⟩ := Wend_mem hj1
     exact Set.disjoint_left.mp (Buf.elems_disjoint d.ht (tCells_disjoint hd hi hj hij)) hi1 hj1
 
-/-- The inputs lie in `Rset`: a buffer disjoint from the three outputs is read-only. -/
-theorem bytes_sub_Rset {d : Inst} {dd : DType} (b : Buf dd) (h1 : Disjoint b.bytes d.h.bytes)
-    (h2 : Disjoint b.bytes d.vn.bytes) (h3 : Disjoint b.bytes d.ht.bytes) :
-    b.bytes ⊆ Rset d :=
-  fun _ hx => ⟨fun h => Set.disjoint_left.mp h1 hx h, fun h => Set.disjoint_left.mp h2 hx h,
-    fun h => Set.disjoint_left.mp h3 hx h⟩
+/-- The inputs lie in `Rset`: elements of a tensor disjoint from the three outputs are read-only. -/
+theorem elems_sub_Rset {d : Inst} {dd : DType} {b : Buf dd} {S : Set Nat}
+    (h1 : Disjoint (d.h.elems (Claims.ChunkDeltaH.hElems d)) (b.elems S))
+    (h2 : Disjoint (d.vn.elems (Claims.ChunkDeltaH.vnElems d)) (b.elems S))
+    (h3 : d.storeHt = true → Disjoint (d.ht.elems (Claims.ChunkDeltaH.htElems d)) (b.elems S)) :
+    b.elems S ⊆ Rset d := by
+  intro x hx
+  refine ⟨fun h => Set.disjoint_left.mp h1 h hx, fun h => Set.disjoint_left.mp h2 h hx, ?_⟩
+  by_cases hst : d.storeHt = true
+  · simp only [hst, ↓reduceIte]; exact fun h => Set.disjoint_left.mp (h3 hst) h hx
+  · simp only [hst, Bool.false_eq_true, ↓reduceIte]; exact fun h => h
 
 /-- Within one program, the cells of different chunks do not meet: the cells `colCells ... t` of
 column `j` are outside chunk `t`'s writes. -/
 theorem colCells_disjoint_Wt {d : Inst} (hd : d.ok) {n hv jv j t : Nat} (hn : n < d.N)
     (hhv : hv < d.HV) (hj : inBlk d jv j) (ht : t < nch d n) :
     Disjoint (colCells d n hv j t) (Wt d n hv jv t) := by
-  have hA : ∀ y ∈ {x | ∃ t' c, t' < t ∧ c < d.K ∧ x = hIdx d (cbase d n + t') hv c j},
-      y < d.B * NTt d * d.HV * d.K * d.V := by
+  have hA : {x | ∃ t' c, t' < t ∧ c < d.K ∧ x = hIdx d (cbase d n + t') hv c j} ⊆
+      Claims.ChunkDeltaH.hElems d := by
     rintro y ⟨t', c, ht', hc, rfl⟩
-    exact hIdx_lt (chunk_lt hd hn (lt_trans ht' ht)) hhv hc hj.2.2
-  have hB : ∀ y ∈ {x | ∃ s, s < min (lenOf d n) (BT * t) ∧
-      x = uIdx d (rowOf d n) (startOf d n + s) hv j}, y < d.B * d.T * d.HV * d.V := by
+    exact hIdx_mem (chunk_lt hd hn (lt_trans ht' ht)) hhv hc hj.2.2
+  have hB : {x | ∃ s, s < min (lenOf d n) (BT * t) ∧
+      x = uIdx d (rowOf d n) (startOf d n + s) hv j} ⊆ Claims.ChunkDeltaH.vnElems d := by
     rintro y ⟨s, hs, rfl⟩
-    exact uIdx_lt (row_lt hd hn) (tok_lt hd hn (lt_of_lt_of_le hs (min_le_left _ _))) hhv hj.2.2
+    exact uIdx_mem (row_lt hd hn) (tok_lt hd hn (lt_of_lt_of_le hs (min_le_left _ _))) hhv hj.2.2
   unfold colCells Wt
   refine Set.disjoint_union_left.mpr ⟨Set.disjoint_union_right.mpr ⟨?_, ?_⟩,
     Set.disjoint_union_right.mpr ⟨?_, ?_⟩⟩
@@ -359,8 +356,8 @@ theorem colCells_disjoint_Wt {d : Inst} (hd : d.ok) {n hv jv j t : Nat} (hn : n 
     rintro x ⟨t', c, ht', hc, rfl⟩ ⟨c', y, hc', hy, heq⟩
     obtain ⟨h1, -⟩ := hIdx_inj hhv hhv hc hc' hj.2.2 hy.2.2 heq
     omega
-  · exact hvn_disjoint hd hA (vCells_lt hd hn hhv)
-  · exact (hvn_disjoint hd (hCells_lt hd hn hhv ht) hB).symm
+  · exact hvn_disjoint hd hA (vCells_sub hd hn hhv)
+  · exact (hvn_disjoint hd (hCells_sub hd hn hhv ht) hB).symm
   · refine Buf.elems_disjoint d.vn (Set.disjoint_left.mpr ?_)
     rintro x ⟨s, hs, rfl⟩ ⟨i, y, hi, hy, heq⟩
     have k1 := tok_lt hd hn (lt_of_lt_of_le hs (min_le_left _ _))
@@ -380,8 +377,8 @@ theorem Wt_disjoint {d : Inst} (hd : d.ok) {n hv jv t u : Nat} (hn : n < d.N)
     rintro x ⟨c, y, hc, hy, rfl⟩ ⟨c', y', hc', hy', heq⟩
     obtain ⟨h1, -⟩ := hIdx_inj hhv hhv hc hc' hy.2.2 hy'.2.2 heq
     omega
-  · exact hvn_disjoint hd (hCells_lt hd hn hhv ht) (vCells_lt hd hn hhv)
-  · exact (hvn_disjoint hd (hCells_lt hd hn hhv hu) (vCells_lt hd hn hhv)).symm
+  · exact hvn_disjoint hd (hCells_sub hd hn hhv ht) (vCells_sub hd hn hhv)
+  · exact (hvn_disjoint hd (hCells_sub hd hn hhv hu) (vCells_sub hd hn hhv)).symm
   · refine Buf.elems_disjoint d.vn (Set.disjoint_left.mpr ?_)
     rintro x ⟨i, y, hi, hy, rfl⟩ ⟨i', y', hi', hy', heq⟩
     have k1 := tok_lt hd hn (cl_lt hi)
@@ -401,8 +398,8 @@ theorem Wend_disjoint_iterW {d : Inst} (hd : d.ok) {n hv jv : Nat} (hn : n < d.N
   rintro x ⟨t, ht, hx⟩ hxe
   obtain ⟨hst, hxe⟩ := Wend_mem hxe
   rcases hx with hx | hx
-  · exact Set.disjoint_left.mp (hht_disjoint hd hst (hCells_lt hd hn hhv ht) (tCells_lt hn hhv)) hx hxe
-  · exact Set.disjoint_left.mp (vnht_disjoint hd hst (vCells_lt hd hn hhv) (tCells_lt hn hhv)) hx hxe
+  · exact Set.disjoint_left.mp (hht_disjoint hd hst (hCells_sub hd hn hhv ht) (tCells_sub hn hhv)) hx hxe
+  · exact Set.disjoint_left.mp (vnht_disjoint hd hst (vCells_sub hd hn hhv) (tCells_sub hn hhv)) hx hxe
 
 /-! ## `ColPre` and `Col` read the outputs at their cells only -/
 
@@ -504,39 +501,4 @@ theorem colCells_sub_W {d : Inst} (_hd : d.ok) {i : Nat} (_hi : i < gridN d) {jj
     exact ⟨_, ⟨c, BV * jvOf d i + jj, hc, hj, rfl⟩, hx⟩
     exact absurd hx (Set.notMem_empty x)
 
-/-! ## `Post` -/
-
-/-- **The programs' results give `Post`.** -/
-theorem post_of_locals {d : Inst} (hd : d.ok) {init fin : Mem}
-    (hloc : ∀ i : Fin (launch d).size, ∃ m, Q d init i m ∧ ∀ x ∈ Rset d ∪ W d i, fin x = m x)
-    (hfr : ∀ x, (∀ i : Fin (launch d).size, x ∉ W d i) → fin x = init x) : Post d init fin := by
-  rw [post_iff]
-  refine ⟨?_, ?_⟩
-  · intro n hv j hn hhv hj
-    have hjv : j / BV < NV d := by unfold NV BV at *; omega
-    obtain ⟨i, hi⟩ : ∃ i, i = progOf d n hv (j / BV) := ⟨_, rfl⟩
-    have hlt : i < gridN d := by
-      have h1 : n * d.HV + hv < d.N * d.HV := pair_lt hn hhv
-      have h2 := pair_lt h1 hjv
-      have : gridN d = d.N * d.HV * NV d := by unfold gridN; change NV d * d.N * d.HV = _; ring
-      rw [hi, this]; exact h2
-    obtain ⟨hn1, hhv1, hjv1, hdec⟩ := decode hd hlt
-    have hdec' := hdec.trans hi
-    unfold progOf at hdec'
-    obtain ⟨h1, h2⟩ := pair_inj hjv1 hjv hdec'
-    obtain ⟨h3, h4⟩ := pair_inj hhv1 hhv h1
-    have hblk : inBlk d (jvOf d i) (BV * jvOf d i + j % BV) := by
-      rw [h2]; unfold inBlk BV at *; omega
-    have hjj : j % BV < BV := Nat.mod_lt _ (by unfold BV; omega)
-    have ej : BV * jvOf d i + j % BV = j := by rw [h2]; unfold BV; omega
-    obtain ⟨m, hQ, hframe⟩ := hloc ⟨i, by rw [launch_size]; exact hlt⟩
-    have hC := hQ (j % BV) hjj hblk
-    have hsub := colCells_sub_W hd hlt hjj hblk
-    rw [h3, h4, ej] at hC hsub
-    refine (Col_congr (m := m) (m' := fin) fun x hx => ?_).mp hC
-    exact hframe x (Or.inr (hsub hx))
-  · intro z hz
-    refine hfr z fun i hzi => hz ?_
-    exact W_sub_outputs hd (lt_of_lt_of_eq i.isLt (launch_size d)) hzi
-
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

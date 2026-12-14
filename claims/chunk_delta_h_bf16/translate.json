@@ -1,0 +1,6302 @@
+{
+ "claim": "chunk_delta_h_bf16",
+ "source": "source/chunk_delta_h.py",
+ "namespace": "Claims.ChunkDeltaH",
+ "kernels": [
+  {
+   "py": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64",
+   "hand": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64",
+   "binders": "{dt_cuD : DType} (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Option (Ptr .f32)) (h : Ptr .bf16) (h0 : Option (Ptr .f32)) (ht : Option (Ptr .f32)) (cu_seqlens : Option (Ptr dt_cuD)) (chunk_offsets : Option (Ptr .i64)) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool)",
+   "specs": [
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_some_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true true true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_some_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true true true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_some_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true true true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_some_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true true true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_some_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h (some h0) (some ht) none none T H HV K V true true true true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_some_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h (some h0) (some ht) none none T H HV K V true true true false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_none_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V true true false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_none_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V true true false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_none_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V true true false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_none_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V true true false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_none_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h (some h0) none none none T H HV K V true true false true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_some_none_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h (some h0) none none none T H HV K V true true false false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_some_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true false true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_some_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true false true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_some_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true false true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_some_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V true false true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_some_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h none (some ht) none none T H HV K V true false true true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_some_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h none (some ht) none none T H HV K V true false true false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_none_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h none none (some cu_seqlens) (some chunk_offsets) T H HV K V true false false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_none_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new (some g) h none none (some cu_seqlens) (some chunk_offsets) T H HV K V true false false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_none_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h none none (some cu_seqlens) (some chunk_offsets) T H HV K V true false false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_none_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new (some g) h none none (some cu_seqlens) (some chunk_offsets) T H HV K V true false false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_none_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h none none none none T H HV K V true false false true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_some_none_none_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new (some g) h none none none none T H HV K V true false false false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_some_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false true true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_some_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false true true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_some_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false true true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_some_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h (some h0) (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false true true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_some_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h (some h0) (some ht) none none T H HV K V false true true true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_some_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h (some h0) (some ht) none none T H HV K V false true true false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_none_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V false true false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_none_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V false true false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_none_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V false true false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_none_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h (some h0) none (some cu_seqlens) (some chunk_offsets) T H HV K V false true false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_none_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h (some h0) none none none T H HV K V false true false true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_some_none_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= True"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h (some h0) none none none T H HV K V false true false false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_some_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false false true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_some_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false false true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_some_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false false true true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_some_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h none (some ht) (some cu_seqlens) (some chunk_offsets) T H HV K V false false true false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_some_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h none (some ht) none none T H HV K V false false true true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_some_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= True"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h none (some ht) none none T H HV K V false false true false false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_none_i32_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h none none (some cu_seqlens) (some chunk_offsets) T H HV K V false false false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_none_i32_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i32) k v w v_new none h none none (some cu_seqlens) (some chunk_offsets) T H HV K V false false false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_none_i64_some_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h none none (some cu_seqlens) (some chunk_offsets) T H HV K V false false false true true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_none_i64_some_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 (dt_cuD := .i64) k v w v_new none h none none (some cu_seqlens) (some chunk_offsets) T H HV K V false false false false true"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_none_none_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h none none none none T H HV K V false false false true false"
+    },
+    {
+     "def": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64_none_none_none_none_no_vf",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "none"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "none"
+      ],
+      [
+       "ht",
+       "ht",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "none"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 64"
+      ],
+      [
+       "BV",
+       "BV",
+       "= 32"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= False"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "= False"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.chunk_gated_delta_rule_fwd_kernel_h_blockdim64 k v w v_new none h none none none none T H HV K V false false false false false"
+    }
+   ]
+  }
+ ]
+}

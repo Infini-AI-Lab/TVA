@@ -10,7 +10,7 @@ into `float32`: the lane's value is within `rD·(|acc| + Σ lmB·lmB) + aD` of `
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -59,4 +59,4 @@ theorem dot_lane_bound {P : Platform} (hP : Device.DotBF16 P) {M N : Nat} {a : T
     nlinarith [show (0 : ℝ) < 2 ^ (-22 : ℤ) from by positivity, show (2 : ℝ) ^ (-22 : ℤ) ≤ 1 from by norm_num,
       show (2 : ℝ) ^ (-126 : ℤ) ≤ 1 from by norm_num]
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

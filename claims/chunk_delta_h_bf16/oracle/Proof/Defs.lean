@@ -1,4 +1,4 @@
-import Proof.NumDefs
+import Proof.Compat
 
 /-!
 # `chunk_delta_h_bf16`: programs, footprints and the per-column statement
@@ -13,7 +13,7 @@ columns of its block of `h`, `v_new` and (with `STORE_FINAL_STATE`) `ht`.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -36,8 +36,11 @@ def progOf (d : Inst) (n hv jv : Nat) : Nat := (n * d.HV + hv) * NV d + jv
 
 /-! ## Footprints -/
 
-/-- The bytes the program may read: those outside the three outputs. -/
-def Rset (d : Inst) : Set Int := {x | x ∉ d.h.bytes ∧ x ∉ d.vn.bytes ∧ x ∉ d.ht.bytes}
+/-- The bytes the program may read: those outside the elements of the three outputs (`ht` only
+with `STORE_FINAL_STATE`). -/
+def Rset (d : Inst) : Set Int :=
+  {x | x ∉ d.h.elems (hElems d) ∧ x ∉ d.vn.elems (vnElems d) ∧
+    x ∉ (if d.storeHt then d.ht.elems (htElems d) else ∅)}
 
 /-- The value columns of block `jv`. -/
 def inBlk (d : Inst) (jv j : Nat) : Prop := BV * jv ≤ j ∧ j < BV * jv + BV ∧ j < d.V
@@ -69,7 +72,7 @@ def W (d : Inst) (i : Nat) : Set Int :=
 
 /-! ## The per-column statement -/
 
-/-- `Post`'s clause for column `j` of value head `hv` of sequence `n`, read in `fin`. -/
+/-- the facts of column `j` of value head `hv` of sequence `n`, read in `fin`. -/
 def Col (d : Inst) (init fin : Mem) (n hv j : Nat) : Prop :=
   (∀ s, s < lenOf d n →
       ∃ x, rdB fin d.vn (uIdx d (rowOf d n) (startOf d n + s) hv j) = some x ∧
@@ -84,16 +87,8 @@ def Col (d : Inst) (init fin : Mem) (n hv j : Nat) : Prop :=
       (∀ t, t < nch d n → Vals init d → (∀ t', t' ≤ t → StOk fin d n hv j t') →
         (∀ c, c < d.K → (Y t c).isFinite = true ∧ (Y (t + 1) c).isFinite = true) ∧
         colNorm d.K (fun c => (Y (t + 1) c).toReal -
-          Step init fin d n hv j t (fun c' => (Y t c').toReal) c) ≤ errStep init fin d n hv j t) ∧
+          Step init fin d n hv j t Y c) ≤ errStep init fin d n hv j t) ∧
       (d.storeHt = true → ∀ c, c < d.K → rdF fin d.ht (sIdx d n hv c j) = some (Y (nch d n) c))
-
-/-- **`Post` is `Col` for every column, and the frame.** -/
-theorem post_iff (d : Inst) (init fin : Mem) :
-    Post d init fin ↔ (∀ n hv j, n < d.N → hv < d.HV → j < d.V → Col d init fin n hv j) ∧
-      ∀ z, z ∉ d.h.elems {i | i < d.B * NTt d * d.HV * d.K * d.V} ∪
-        d.vn.elems {i | i < d.B * d.T * d.HV * d.V} ∪
-        (if d.storeHt then d.ht.elems {i | i < d.N * d.HV * d.K * d.V} else ∅) →
-      fin z = init z := Iff.rfl
 
 /-- **`Col` after `t` chunks**: the clauses of `Col` for the first `t` chunks, with the state
 sequence `Y` (its last state `Y t` is the one entering chunk `t`). -/
@@ -110,7 +105,7 @@ def ColPre (d : Inst) (init m : Mem) (n hv j t : Nat) (Y : Nat → Nat → F32) 
     (∀ t', t' < t → Vals init d → (∀ t'', t'' ≤ t' → StOk m d n hv j t'') →
       (∀ c, c < d.K → (Y t' c).isFinite = true ∧ (Y (t' + 1) c).isFinite = true) ∧
       colNorm d.K (fun c => (Y (t' + 1) c).toReal -
-        Step init m d n hv j t' (fun c' => (Y t' c').toReal) c) ≤ errStep init m d n hv j t')
+        Step init m d n hv j t' Y c) ≤ errStep init m d n hv j t')
 
 /-- After all the chunks, `ColPre` and the final store give `Col`. -/
 theorem col_of_pre {d : Inst} {init m : Mem} {n hv j : Nat} {Y : Nat → Nat → F32}
@@ -141,4 +136,4 @@ present initially is present. -/
 def MemOk (d : Inst) (init m : Mem) : Prop :=
   (∀ x ∈ Rset d, m x = init x) ∧ ∀ x, init x ≠ none → m x ≠ none
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P

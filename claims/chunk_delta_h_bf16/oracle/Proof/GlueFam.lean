@@ -10,7 +10,7 @@ block number `b < nbOf d`.
 
 set_option maxHeartbeats 800000
 
-namespace Claims.ChunkDeltaH
+namespace Claims.ChunkDeltaH.P
 
 open TVA
 
@@ -188,4 +188,4 @@ theorem chain_kv {d : Inst} (hd : d.ok) {P : Platform} {fusion : Bool} {init : M
   · exact H3 (by unfold nbOf at hb; omega)
   · exact H4 (by unfold nbOf at hb; omega)
 
-end Claims.ChunkDeltaH
+end Claims.ChunkDeltaH.P
