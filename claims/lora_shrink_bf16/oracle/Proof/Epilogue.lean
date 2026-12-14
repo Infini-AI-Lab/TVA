@@ -17,29 +17,36 @@ namespace Claims.LoraShrink
 
 open TVA
 
+/-- The atomic's (or store's) pointer tile (lines 288-292), as the model writes it: the output
+pointer plus the token index times the row stride, broadcast to the columns, plus the column index
+times the column stride, broadcast to the rows. -/
+abbrev epiPtrs (d : Inst) (i : Nat) (curOut : Ptr .f32) (ram : Tensor [32 - 0] I32) :
+    Tensor [32, 16] (Ptr .f32) :=
+  (Tensor.bcastCols (curOut + ((Tensor.unsqueeze1 ram) *
+      (bc (IntV.ofNat d.R : I32) : Tensor [32, 1] I32))) 16) +
+    (Tensor.bcastRows ((Tensor.unsqueeze0 (tl.arange 0 16 +
+      (bc (IntV.ofNat (tileN d i * 16) : I32) : Tensor [16] I32))) *
+      (bc (IntV.ofNat 1 : I32) : Tensor [1, 16] I32)) 32)
+
+/-- The mask of the tile (line 293), as the model writes it. -/
+abbrev epiMask (d : Inst) (i : Nat) : Tensor [32, 16] Bool :=
+  Tensor.and
+    (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 (tl.arange 0 32))
+      (bc (IntV.ofNat (mlen d i) : I32) : Tensor [32, 1] I32)) 16)
+    (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 (tl.arange 0 16 +
+      (bc (IntV.ofNat (tileN d i * 16) : I32) : Tensor [16] I32)))
+      (bc (IntV.ofNat d.R : I32) : Tensor [1, 16] I32)) 32)
+
 /-- The end of the kernel (lines 300-305), for the output pointer `curOut` of the slice (line 286),
 the token indices `ram` of the tile (line 388) and the accumulator `acc`; `SPLIT_K ≠ 1` takes the
 atomic branch. -/
 def epilogue (d : Inst) (i : Nat) (curOut : Ptr .f32) (ram : Tensor [32 - 0] I32)
     (acc : Tensor [32, 16] F32) : Prog Unit := do
   let accumulator ← tl.mul acc (bc (scaling32 d))
-  if sk d = 1 then do
-    tl.store
-      (curOut + ram.col 16 * (IntV.ofNat d.R : I32) +
-        (tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32 * (IntV.ofNat 1 : I32))
-      accumulator
-      (some ((((tl.arange 0 32).col 16).ltS (IntV.ofNat (mlen d i) : I32)).and
-        (((tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32).ltS (IntV.ofNat d.R : I32))))
-    Prog.ret ()
-  else do
-    tl.atomic_add_unused
-      (curOut + ram.col 16 * (IntV.ofNat d.R : I32) +
-        (tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32 * (IntV.ofNat 1 : I32))
-      accumulator
-      (some ((((tl.arange 0 32).col 16).ltS (IntV.ofNat (mlen d i) : I32)).and
-        (((tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32).ltS (IntV.ofNat d.R : I32))))
-      MemSem.relaxed
-    Prog.ret ()
+  if sk d = 1 then
+    tl.store (epiPtrs d i curOut ram) accumulator (some (epiMask d i))
+  else
+    tl.atomic_add_unused (epiPtrs d i curOut ram) accumulator (some (epiMask d i)) MemSem.relaxed
 
 /-- The filter-map of a guarded value is the map of the filter. -/
 theorem filterMap_guard {α β : Type} (p : α → Prop) [DecidablePred p] (w : α → β) (l : List α) :
@@ -238,9 +245,7 @@ theorem epi_ptr (hd : d.ok) (hact : Active d i) (hi : i < (launch d).size) {curO
     (hcur : curOut = d.out.ptr ((slice d i * (d.M * d.R) : Nat) : Int)) {ram : Tensor [32 - 0] I32}
     (hram : ∀ r : Fin (32 - 0), ram.get1 r = IntV.ofNat (tokOf d i (r.val % mlen d i)))
     (r : Fin 32) (n : Fin 16) (hr : (r : Nat) < mlen d i) :
-    (curOut + ram.col 16 * (IntV.ofNat d.R : I32) +
-      (tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32 * (IntV.ofNat 1 : I32)).get2 r n =
-      d.out.ptr (outAt d (slice d i) (tokOf d i r) (16 * tileN d i + n) : Nat) := by
+    (epiPtrs d i curOut ram).get2 r n = d.out.ptr (outAt d (slice d i) (tokOf d i r) (16 * tileN d i + n) : Nat) := by
   have hrow := hact.row hd hr
   have hMle := hd.M_le
   have hM := hd.out_wrap
@@ -267,7 +272,7 @@ theorem epi_ptr (hd : d.ok) (hact : Active d i) (hi : i < (launch d).size) {curO
     refine IntV.I32.mul_nat (IntV.I32.add_nat (IntV.I32.toInt_tl_arange (n := 16) (by norm_num) n)
       (IntV.I32.toInt_ofNat (by omega)) (by omega)) (IntV.I32.toInt_ofNat (by norm_num)) (by omega)
   have := ptr_seq2 d.out (base := curOut) (e := slice d i * (d.M * d.R)) hcur hx hy r n
-  rw [this]
+  refine this.trans ?_
   have hr0 : (r : Nat) % mlen d i = r := Nat.mod_eq_of_lt hr
   congr 2
   rw [hr0]
@@ -276,9 +281,7 @@ theorem epi_ptr (hd : d.ok) (hact : Active d i) (hi : i < (launch d).size) {curO
 
 /-- The atomic's mask (line 293), lane by lane. -/
 theorem epi_mask (hd : d.ok) (hi : i < (launch d).size) (r : Fin 32) (n : Fin 16) :
-    ((((tl.arange 0 32).col 16).ltS (IntV.ofNat (mlen d i) : I32)).and
-      (((tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32).ltS (IntV.ofNat d.R : I32))).get2 r n
-      = true ↔ (r : Nat) < mlen d i := by
+    (epiMask d i).get2 r n = true ↔ (r : Nat) < mlen d i := by
   have hn := tileN_lt hd hi n.isLt
   have hRK := hd.RK_lt
   have hRlt : d.R < 2 ^ 31 := by have := hd.K_pos; nlinarith
@@ -336,17 +339,18 @@ theorem safe_epilogue (hP : Device P) (hd : d.ok) (hpre : Pre d init) (hi : i < 
       ⟨(hact.row hd hr).1, tileN_lt hd hi n.isLt⟩
     exact ⟨⟨slice d i, tokOf d i r, 16 * tileN d i + n, hs, hrt, hrj, rfl⟩,
       d.out.aligned houtV (hd.out_len _ _ _ hs hrt hrj)⟩
+  have hu : ∀ p : Prog Unit, p = (p >>= fun _ => (pure () : Prog Unit)) := fun p => by
+    exact (Prog.bind_ret p).symm
+  rw [hu (tl.atomic_add_unused _ _ _ _)]
   refine SafeA.atomic_add_unused (sc := .gpu) ?_ (by simp) ?_ ?_
   · rintro ⟨r, n, u⟩ hsome
     cases u
     unfold tl.addrs at hsome
-    by_cases hm : ((((tl.arange 0 32).col 16).ltS (IntV.ofNat (mlen d i) : I32)).and
-      (((tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32)).row 32).ltS (IntV.ofNat d.R : I32))).get
-        (r, n, ()) = true
+    by_cases hm : (epiMask d i).get (r, n, ()) = true
     · have hr := (epi_mask hd hi r n).mp hm
       have hp' := epi_ptr hd hact hi hcur hram r n hr
       show Mem.Aligned .f32 (_ : Ptr .f32).addr ∧ _
-      rw [show (_ : Tensor [32, 16] (Ptr .f32)).get (r, n, ()) = _ from hp']
+      rw [show (epiPtrs d i curOut ram).get (r, n, ()) = _ from hp']
       exact ⟨(hmem r n hr).2, (hmem r n hr).1⟩
     · simp [hm] at hsome
   · intro idx old

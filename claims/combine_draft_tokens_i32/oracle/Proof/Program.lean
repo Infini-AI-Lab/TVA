@@ -26,7 +26,8 @@ def bodyProg (d : Inst) (b : Nat) : Prog Unit := do
 /-- The model's body of program `i` is `bodyProg`. -/
 theorem body_eq (d : Inst) (i : Fin (launch d).size) :
     (model d).body ((launch d).ctx i) = bodyProg d i := by
-  simp only [model, combine_sampled_and_draft_tokens_kernel, tl.program_id, launch_pid]
+  simp only [model, Translated.Claims.CombineDraftTokens.combine_sampled_and_draft_tokens_kernel,
+    Translated.Claims.CombineDraftTokens.gen_combine_sampled_and_draft_tokens_kernel, tl.program_id, launch_pid]
   rfl
 
 /-- `b.ptr 0 + k + 1` is the pointer to element `k + 1`. -/

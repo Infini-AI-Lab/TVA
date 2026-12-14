@@ -1,4 +1,4 @@
-import Claim
+import Proof.Cfg
 import TVA.Proof
 import Proof.WTrip
 import Proof.Stable
@@ -233,10 +233,11 @@ theorem uLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Me
     (hk : ∀ m₁, UInv d init s0 len it h ((d.V + 63) / 64) m₁ → Safe E (Rall d) Wk Q m₁ (k ()))
     {m : Mem} (hI0 : UInv d init s0 len it h 0 m) :
     Safe E (Rall d) (d.u.elems (UE d s0 len it h) ∪ Wk) Q m
-      (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat ((d.V + (64 - 1)) / 64) : I32)
+      (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofInt (tl.py.floordiv ((d.V : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32)
         (IntV.ofInt 1 : I32) ()
         (fun i_v _ => uTrip (d.v.ptr 0) (d.u.ptr 0) d.HV d.V bos i_h o_t m_t b_A vbK i_v) >>= k) := by
   have hV31 := hd.V_lt
+  rw [fd_bound]
   have hn : (d.V + (64 - 1)) / 64 < 2 ^ 30 := by omega
   have hrange := range_ok_n hn
   have htc := trip_n hn
@@ -345,10 +346,11 @@ theorem wLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Me
     (hI0 : WInv d init s0 len it h 0 m) :
     Safe E (Rall d) (d.w.elems (WE d s0 len it h))
       (fun _ m' => WInv d init s0 len it h ((d.K + 63) / 64) m') m
-      (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat ((d.K + (64 - 1)) / 64) : I32)
+      (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32)
         (IntV.ofInt 1 : I32) ()
         (fun i_k _ => wTrip (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K bos i_h o_t m_t b_A kbK i_k)) := by
   have hK31 := hd.K_lt
+  rw [fd_bound]
   have hn : (d.K + (64 - 1)) / 64 < 2 ^ 30 := by omega
   have hrange := range_ok_n hn
   have htc := trip_n hn

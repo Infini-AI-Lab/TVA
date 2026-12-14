@@ -11,6 +11,12 @@ namespace Claims.TopkLogSoftmax
 
 open TVA
 
+/-- `float("-inf")`, the `float32` constant Triton builds for the Python double `-∞`. -/
+def negInfC : F32 := FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)
+
+/-- `0.0`, the `float32` constant of the Python double `+0`. -/
+def zeroC : F32 := FloatV.litF32 (FloatV.ofPat 0)
+
 /-! ## Numeric constants, in `ℝ` -/
 
 /-- The unit roundoff of `float32`, `2^-24`. -/

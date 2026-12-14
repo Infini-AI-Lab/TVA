@@ -456,7 +456,7 @@ theorem ext_full_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
     Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvE d init i (extStart d i) (k + 1) st' m') init
       (extTripP d s q sn ((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe) acc deno e_max FM) := by
   unfold extTripP
-  simp only [safe_toQ]
+  simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
   refine k_load_safe (S := extStart d i + BN * k) hd hpre hi _ _
     (kmask_lane hd hpre hi hcbe hsn hk) ?_ fun kt hKF => ?_
   · intro e c hc he
@@ -473,7 +473,7 @@ theorem ext_full_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
   refine safe_math (fun _ => hP.mathTotal _ _ _) fun p hp => ?_
   refine safe_sum1 (by decide) fun sm hsm => ?_
   refine safe_mul_add fun deno' hden => ?_
-  simp only [safe_toQ]
+  simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
   refine v_load_safe (S := extStart d i + BN * k) hd hpre hi _ _
     (vmask_lane hd hpre hi hcbe hsn hk) ?_ fun vt hVF => ?_
   · intro c e hc he

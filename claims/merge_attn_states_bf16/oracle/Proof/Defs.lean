@@ -14,6 +14,9 @@ namespace Claims.MergeAttnStates
 
 open TVA
 
+/-- `0.0` of line 202, built in `float32` beside the `float32` block `out`. -/
+def zeroC : F32 := FloatV.litF32 (FloatV.ofPat 0)
+
 /-! ## The grid -/
 
 /-- The launch has `T · H` programs. -/

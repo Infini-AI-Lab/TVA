@@ -1,0 +1,157 @@
+{
+ "claim": "mean_pooling_fwd_bf16",
+ "source": "source/pooling.py",
+ "namespace": "Claims.MeanPoolingFwd",
+ "kernels": [
+  {
+   "py": "mean_pooling_fwd_kernel",
+   "hand": "mean_pooling_fwd_kernel",
+   "specs": [
+    {
+     "def": "mean_pooling_fwd_kernel_i32",
+     "params": [
+      [
+       "x",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ]
+     ],
+     "hand_call": "Claims.MeanPoolingFwd.mean_pooling_fwd_kernel x_ptr o_ptr .i32 cu_ptr ci_ptr T H D BT BD IS_VARLEN"
+    },
+    {
+     "def": "mean_pooling_fwd_kernel_i64",
+     "params": [
+      [
+       "x",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ]
+     ],
+     "hand_call": "Claims.MeanPoolingFwd.mean_pooling_fwd_kernel x_ptr o_ptr .i64 cu_ptr ci_ptr T H D BT BD IS_VARLEN"
+    }
+   ],
+   "binders": "(x_ptr : Ptr .bf16) (o_ptr : Ptr .bf16) (idxD : DType) (cu_ptr : Ptr idxD) (ci_ptr : Ptr idxD) (T : I32) (H : Nat) (D : Nat) (BT : Nat) (BD : Nat) (IS_VARLEN : Bool)"
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ },
+ "translation_ok_proof": [
+  "obtain ⟨e, he⟩ := h.bd_pow2",
+  "have hBD : 1 ≤ d.BD := by rw [he]; exact Nat.one_le_two_pow",
+  "have hBDl : d.BD ≤ 128 := h.bd_le",
+  "have hBT := h.block_le",
+  "have h1 : d.BT < 2 ^ 31 := by nlinarith",
+  "have h2 : d.H < 2 ^ 16 := by have := h.BH_lt; have := h.B_pos; nlinarith",
+  "have h3 : d.D ≤ 2 ^ 17 := h.D_le",
+  "have h4 : 0 < d.D := h.D_pos",
+  "have h6 := h.idx_ok",
+  "have h7 := h.fixed_idx",
+  "have h8 : d.H * d.D < 2 ^ 63 := by nlinarith",
+  "have fl : ∀ x y : ℤ, 0 ≤ x → x < 2 ^ 31 → 0 < y → -2 ^ 31 ≤ x.fdiv y ∧ x.fdiv y < 2 ^ 31 := by",
+  "  intro x y hx hx2 hy",
+  "  rw [Int.fdiv_eq_ediv_of_nonneg x hy.le]",
+  "  have := Int.ediv_le_self y hx",
+  "  have := Int.ediv_nonneg hx hy.le",
+  "  omega",
+  "have fD := fl ((d.D : ℤ) + ((d.BD : ℤ) - 1)) (d.BD : ℤ) (by omega) (by omega) (by omega)",
+  "clear h he hBT",
+  "obtain ⟨vl, B, T, H, D, BT, BD, x, xv, o, idxD, N, cu, cuV, NT, ci, ciV⟩ := d",
+  "dsimp only at *",
+  "cases vl",
+  "all_goals (try rcases h6 rfl with rfl | rfl)",
+  "all_goals (try rcases h7 rfl with rfl | rfl)",
+  "all_goals simp only [modelOk, Translated.Claims.MeanPoolingFwd.mean_pooling_fwd_kernel_ok, Translated.Claims.MeanPoolingFwd.gen_mean_pooling_fwd_kernel_i32_ok, Translated.Claims.MeanPoolingFwd.gen_mean_pooling_fwd_kernel_i64_ok, tl.py.floordiv]",
+  "all_goals ((repeat' apply And.intro) <;> omega)"
+ ]
+}

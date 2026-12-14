@@ -52,61 +52,72 @@ theorem firstsArange {n C B : Nat} {x : Tensor [n] I32} (hCn : n ≤ C)
   simp only [h0, Nat.add_zero]
   exact hdvd
 
-/-- The column term of the `inputs` pointer tile, `(pid_sk · BLOCK_K + tl.arange(0, BLOCK_K)) · 1`
-(line 244). -/
-abbrev colK (d : Inst) (i : Nat) : Tensor [bk d] I32 :=
-  ((IntV.ofNat (part d i * bk d) : I32) + tl.arange 0 (bk d)) * (IntV.ofNat 1 : I32)
+/-- The column index `pid_sk · BLOCK_K + tl.arange(0, BLOCK_K)` of both pointer tiles (lines 240,
+241-252). -/
+abbrev colK0 (d : Inst) (i : Nat) : Tensor [bk d] I32 :=
+  (bc (IntV.ofNat (part d i * bk d) : I32) : Tensor [bk d] I32) + tl.arange 0 (bk d)
 
-/-- Lane `kk` of the column term has value `part · BLOCK_K + kk`. -/
-theorem offsetK_lane {d : Inst} {i : Nat} (kk : Fin (bk d)) :
-    ((colK d i).get1 kk).toInt = (((part d i * bk d + kk) * 1 : Nat) : Int) := by
+/-- Lane `kk` of the column index has value `part · BLOCK_K + kk`. -/
+theorem colK0_lane {d : Inst} {i : Nat} (kk : Fin (bk d)) :
+    ((colK0 d i).get1 kk).toInt = ((part d i * bk d + kk : Nat) : Int) := by
   have hbk : bk d ≤ 256 := by rcases bk_sk_cases d with h | h <;> omega
   have hp : part d i < sk d := Nat.mod_lt _ (sk_pos d)
   have hsk : sk d ≤ 64 := by rcases bk_sk_cases d with h | h <;> omega
   have hpb : part d i * bk d ≤ 64 * 256 := Nat.mul_le_mul (by omega) hbk
-  show ((((IntV.ofNat (part d i * bk d) : I32) + tl.arange 0 (bk d)) * (IntV.ofNat 1 : I32)).get1 kk).toInt = _
-  rw [Tensor.get1_muls, Tensor.get1_sadd]
-  exact IntV.I32.mul_nat (IntV.I32.add_nat (IntV.I32.toInt_ofNat (by omega))
-    (IntV.I32.toInt_tl_arange (n := bk d) (by omega) kk) (by omega)) (IntV.I32.toInt_ofNat (by norm_num))
-    (by omega)
+  show (((IntV.ofNat (part d i * bk d) : I32) + (tl.arange 0 (bk d)).get1 kk)).toInt = _
+  exact IntV.I32.add_nat (IntV.I32.toInt_ofNat (by omega))
+    (IntV.I32.toInt_tl_arange (n := bk d) (by omega) kk) (by omega)
 
-/-- `ptr_seq2` for the `inputs` tile at the start of the loop (lines 241-246): the row term is the
-`int64` token index times the `int64` row stride `K`, the column term `pid_sk · BLOCK_K + kk`. -/
+/-- The `inputs` tile at the start of the loop (lines 241-246): the row term is the `int64` token
+index times the `int64` row stride `K`, broadcast to the columns, the column term
+`pid_sk · BLOCK_K + kk` times the stride `1`, broadcast to the rows. -/
 theorem aPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i)
-    {ram64 : Tensor [32 - 0] I64} {d0 : I64}
-    (hr64 : ∀ r : Fin (32 - 0), (ram64.get1 r).toInt = ((tokOf d i (r.val % mlen d i) : Nat) : Int))
+    {ram64 : Tensor [32, 1] I64} {d0 : I64}
+    (hr64 : ∀ r : Fin 32, (ram64.get2 r 0).toInt = ((tokOf d i (r.val % mlen d i) : Nat) : Int))
     (hd0 : d0.toInt = (d.K : Int)) (r : Fin 32) (kk : Fin (bk d)) :
-    (d.inp.ptr 0 + ram64.col (bk d) * d0 +
-      (colK d i).row 32).get2 r kk = d.inp.ptr ((aIdx d i r kk 0 : Nat) : Int) := by
+    ((Tensor.bcastCols (d.inp.ptr 0 + ram64 * (bc d0 : Tensor [32, 1] I64)) (bk d)) +
+      Tensor.bcastRows ((Tensor.unsqueeze0 (colK0 d i)) *
+        (bc (IntV.ofNat 1 : I32) : Tensor [1, bk d] I32)) 32).get2 r kk =
+      d.inp.ptr ((aIdx d i r kk 0 : Nat) : Int) := by
   have hrow := hact.row hd (Nat.mod_lt r.val hact.mlen_pos)
   have hK := hd.K_top
   have hM := hd.M_le
-  have hx : ∀ (r : Fin 32) (kk : Fin (bk d)), ((ram64.col (bk d) * d0).get2 r kk).toInt =
+  have hx : ((ram64 * (bc d0 : Tensor [32, 1] I64)).get2 r 0).toInt =
       ((tokOf d i (r.val % mlen d i) * d.K : Nat) : Int) := by
-    intro r kk
-    have hrow := hact.row hd (Nat.mod_lt r.val hact.mlen_pos)
-    show (ram64.get1 r * d0).toInt = _
+    show (ram64.get2 r 0 * d0).toInt = _
     exact IntV.I64.mul_nat (hr64 r) hd0 (by
       have : tokOf d i (r.val % mlen d i) * d.K ≤ 2 ^ 22 * 2 ^ 17 :=
         Nat.mul_le_mul (by omega) hK
       omega)
-  have hy : ∀ (r : Fin 32) (kk : Fin (bk d)), (((colK d i).row 32).get2 r kk).toInt =
-      (((part d i * bk d + kk) * 1 : Nat) : Int) := fun r kk => offsetK_lane kk
-  have := ptr_seq2 d.inp (base := d.inp.ptr 0) (e := 0) rfl hx hy r kk
-  rw [this]
+  have hy : (((Tensor.unsqueeze0 (colK0 d i)) *
+        (bc (IntV.ofNat 1 : I32) : Tensor [1, bk d] I32)).get2 0 kk).toInt =
+      (((part d i * bk d + kk) * 1 : Nat) : Int) := by
+    show ((colK0 d i).get1 kk * (IntV.ofNat 1 : I32)).toInt = _
+    have hbk : bk d ≤ 256 := by rcases bk_sk_cases d with h | h <;> omega
+    have hp : part d i < sk d := Nat.mod_lt _ (sk_pos d)
+    have hsk : sk d ≤ 64 := by rcases bk_sk_cases d with h | h <;> omega
+    have hpb : part d i * bk d ≤ 64 * 256 := Nat.mul_le_mul (by omega) hbk
+    exact IntV.I32.mul_nat (colK0_lane kk) (IntV.I32.toInt_ofNat (by norm_num)) (by omega)
+  rw [Tensor.get2_ptrAddT, Tensor.get2_bcastCols, Tensor.get2_ptrAdd, Tensor.get2_bcastRows, hx, hy,
+    Buf.ptr_offset, Buf.ptr_offset]
   congr 2
   unfold aIdx
+  push_cast
   ring
 
-/-- `ptr_seq2` for the weights tile at the start of the loop (lines 247-252). -/
+/-- The weights tile at the start of the loop (lines 247-252): the adapter's base plus the rank
+term times the stride `K`, broadcast to the rows, and the column index times the stride `1`,
+broadcast to the columns. -/
 theorem bPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i) (hi : i < (launch d).size)
     {rbn : Tensor [16 - 0] I32}
     (hrbn : ∀ n : Fin (16 - 0), (rbn.get1 n).toInt = ((16 * tileN d i + n.val : Nat) : Int))
     (kk : Fin (bk d)) (n : Fin 16) :
-    ((d.lora (slice d i)).ptr 0 + IntV.ofNat (d.R * d.K) * (IntV.ofInt (idAt d (grpOf d i)) : I32) +
-      rbn.row (bk d) * (IntV.ofNat d.K : I32) +
-      ((IntV.ofNat (part d i * bk d) : I32) + tl.arange 0 (bk d)).col 16 * (IntV.ofNat 1 : I32)).get2
-        kk n = (d.lora (slice d i)).ptr ((bIdx d i kk n 0 : Nat) : Int) := by
+    ((Tensor.bcastRows (((d.lora (slice d i)).ptr 0 +
+        IntV.ofNat (d.R * d.K) * (IntV.ofInt (idAt d (grpOf d i)) : I32)) +
+        ((Tensor.unsqueeze0 rbn) * (bc (IntV.ofNat d.K : I32) : Tensor [1, 16] I32))) (bk d)) +
+      Tensor.bcastCols ((Tensor.unsqueeze1 (colK0 d i)) *
+        (bc (IntV.ofNat 1 : I32) : Tensor [bk d, 1] I32)) 16).get2 kk n =
+      (d.lora (slice d i)).ptr ((bIdx d i kk n 0 : Nat) : Int) := by
   have hl := hact.lora_idx hd
   have hl0 := hact.id_nonneg hd
   have hRK := hd.RK_lt
@@ -130,26 +141,23 @@ theorem bPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i) (hi : i <
     show ((d.lora (slice d i)).ptr 0).offset _ = _
     rw [hs1, Buf.ptr_offset]
     simp
-  have hx : ∀ (kk : Fin (bk d)) (n : Fin 16), ((rbn.row (bk d) * (IntV.ofNat d.K : I32)).get2 kk n).toInt =
+  have hx : ((Tensor.unsqueeze0 rbn * (bc (IntV.ofNat d.K : I32) : Tensor [1, 16] I32)).get2 0 n).toInt =
       (((16 * tileN d i + n.val) * d.K : Nat) : Int) := by
-    intro kk n
     show (rbn.get1 n * (IntV.ofNat d.K : I32)).toInt = _
     refine IntV.I32.mul_nat (hrbn n) (IntV.I32.toInt_ofNat (by omega)) ?_
     have := tileN_lt hd hi n.isLt
     calc (16 * tileN d i + n.val) * d.K ≤ d.R * d.K := Nat.mul_le_mul_right _ this.le
       _ < 2 ^ 31 := hRK
-  have hy : ∀ (kk : Fin (bk d)) (n : Fin 16),
-      ((((IntV.ofNat (part d i * bk d) : I32) + tl.arange 0 (bk d)).col 16 * (IntV.ofNat 1 : I32)).get2
-        kk n).toInt = (((part d i * bk d + kk) * 1 : Nat) : Int) := by
-    intro kk n
-    show (((IntV.ofNat (part d i * bk d) : I32) + (tl.arange 0 (bk d)).get1 kk) * (IntV.ofNat 1 : I32)).toInt = _
-    exact IntV.I32.mul_nat (IntV.I32.add_nat (IntV.I32.toInt_ofNat (by omega))
-      (IntV.I32.toInt_tl_arange (n := bk d) (by omega) kk) (by omega)) (IntV.I32.toInt_ofNat (by norm_num))
-      (by omega)
-  have := ptr_seq2 (d.lora (slice d i)) hbase hx hy kk n
-  rw [this]
+  have hy : (((Tensor.unsqueeze1 (colK0 d i)) *
+        (bc (IntV.ofNat 1 : I32) : Tensor [bk d, 1] I32)).get2 kk 0).toInt =
+      (((part d i * bk d + kk) * 1 : Nat) : Int) := by
+    show ((colK0 d i).get1 kk * (IntV.ofNat 1 : I32)).toInt = _
+    exact IntV.I32.mul_nat (colK0_lane kk) (IntV.I32.toInt_ofNat (by norm_num)) (by omega)
+  rw [Tensor.get2_ptrAddT, Tensor.get2_bcastRows, Tensor.get2_bcastCols, Tensor.get2_ptrAdd, hbase, hx,
+    hy, Buf.ptr_offset, Buf.ptr_offset]
   congr 2
   unfold bIdx
+  push_cast
   ring
 
 end Claims.LoraShrink

@@ -52,6 +52,8 @@ at most `2^100`. Outside `InRange`, only "holds a `bfloat16` value" is claimed.
   `cu_seqlens` nonnegative, nondecreasing and at most `T`, each row of `chunk_indices` a chunk that
   starts inside its sequence, no two rows equal, every chunk a row (the table
   `prepare_chunk_indices` builds, in any row order);
+- fixed length: the unread tables' dtype `idxD` is `int32` or `int64` (pinned to a translated
+  signature, as on variable length);
 - `scale` a finite double in `[2^-64, 2^64]` (by default `K^-0.5 ∈ [1/16, 1]`).
 
 The values are covered element by element (`InRange`).

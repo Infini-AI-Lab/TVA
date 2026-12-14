@@ -11,6 +11,10 @@ The generic rounding lemmas (`vcConsts_*`) show that an integer below `2^24` con
 namespace Claims.GeluAndMulSparse
 
 open TVA
+
+/-- The `float32` constant Triton builds for a Python `float` operand of a `float32` operation
+(`FloatV.litF32` of the double's `float64` pattern). -/
+def c32 (bits : Nat) : F32 := FloatV.litF32 (FloatV.ofPat bits)
 open Format
 
 noncomputable section

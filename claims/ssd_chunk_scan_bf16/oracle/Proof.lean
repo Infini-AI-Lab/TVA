@@ -1,4 +1,3 @@
-import Claim
 import Proof.Main
 
 /-!
@@ -13,9 +12,10 @@ inputs, so the proof is the independent-programs route (`correct_of_safe`):
 2. `Proof.NumState`, `Proof.NumLoop`, `Proof.NumFinal`: the numeric facts behind `tol`: the scale
    of the entering state, the state term, one weight, the accumulation loop, the epilogue;
 3. `Proof.Core` and `Proof.Phase*`: the kernel's core in three phases (state term, loop,
-   epilogue), each walked line by line, and `Proof.CoreSafe` joining them;
-4. `Proof.Noinit`, `Proof.Init`: the set-up of each variant (coordinates, pointers, metadata loads,
-   the two runtime `if`s), ending in `core_safe`;
+   epilogue), each walked line by line (the loop's trip is the generated `gen_<sig>_L397`), and
+   `Proof.CoreSafe` joining them;
+4. `Proof.Noinit`, `Proof.Init`: the generated bodies of each variant walked from `program_id` (coordinates,
+   pointers, metadata loads, the two runtime `if`s), ending in `core_safe`;
 5. `Proof.Index`, `Proof.Footprint`, `Proof.Post`, `Proof.Main`: distinct programs write disjoint
    tiles, each element of `out` is in its owner's tile, the launch is valid.
 -/

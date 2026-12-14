@@ -1,4 +1,4 @@
-import Claim
+import Proof.Cfg
 import TVA.Proof
 import Proof.Body
 
@@ -50,11 +50,12 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     calc d.B * d.T ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul hd.b_batch hd.t_ctx
       _ = 2 ^ 35 := by norm_num
   by_cases hbb : d.bbf = true
-  · have hm : model d = recompute_w_u_fwd_kernel_b16 (sD := d.idx) (d.k.ptr 0) (d.v.ptr 0)
+  · have hm : (model d).body = (Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b16
+        (sD := d.idx) (d.k.ptr 0) (d.v.ptr 0)
         (d.betab.ptr 0) (d.w.ptr 0) (d.u.ptr 0) (d.A.ptr 0) (d.g.ptr 0) (d.cu.ptr 0) (d.ci.ptr 0)
-        (IntV.ofNat d.T) d.H d.HV d.K d.V 64 64 64 d.isVarlen := by
+        (IntV.ofNat d.T) d.H d.HV d.K d.V 64 64 64 d.isVarlen).body := by
       unfold model; simp [hbb]
-    rw [hm, body16_eq]
+    rw [hm, body16_eq hd.idx_ok]
     refine body_of_pre hd hpre i ?_
     intro i_h i_t bos T_n h1 h2 h3 h4
     have ho := oT_lane h2 (by omega)
@@ -69,11 +70,12 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
         kbStep16_safe hd hpre hbb hs hh hBl hGl hEl hK hk) hag0 hpres0).mono
       (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
   · have hbb' : d.bbf = false := by simpa using hbb
-    have hm : model d = recompute_w_u_fwd_kernel_b32 (sD := d.idx) (d.k.ptr 0) (d.v.ptr 0)
+    have hm : (model d).body = (Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b32
+        (sD := d.idx) (d.k.ptr 0) (d.v.ptr 0)
         (d.beta.ptr 0) (d.w.ptr 0) (d.u.ptr 0) (d.A.ptr 0) (d.g.ptr 0) (d.cu.ptr 0) (d.ci.ptr 0)
-        (IntV.ofNat d.T) d.H d.HV d.K d.V 64 64 64 d.isVarlen := by
+        (IntV.ofNat d.T) d.H d.HV d.K d.V 64 64 64 d.isVarlen).body := by
       unfold model; simp [hbb']
-    rw [hm, body32_eq]
+    rw [hm, body32_eq hd.idx_ok]
     refine body_of_pre hd hpre i ?_
     intro i_h i_t bos T_n h1 h2 h3 h4
     have ho := oT_lane h2 (by omega)

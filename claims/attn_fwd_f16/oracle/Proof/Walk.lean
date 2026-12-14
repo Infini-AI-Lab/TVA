@@ -40,7 +40,7 @@ theorem safe_inner3 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       (fun r m' => m' = init ∧ StateOK d init bh sm (d.N_CTX / 64) r.2.2 r.2.1 r.1) init
       (attn_fwd_inner (BLOCK_M := 128) (HEAD_DIM := d.HEAD_DIM) (BLOCK_N := 64) acc l_i m_i q
         (hostDesc d d.k 64) (hostDesc d d.v 64) offset_y start_m c 3 offs_m offs_n N_CTX) := by
-  unfold attn_fwd_inner
+  unfold attn_fwd_inner attn_fwd_inner_k
   simp (config := {decide := true}) only [ite_false, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
   have hN := hd.n_mul
   have hNle := hd.n_le
@@ -71,7 +71,7 @@ theorem safe_inner1 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       (fun r m' => m' = init ∧ StateOK d init bh sm (2 * sm) r.2.2 r.2.1 r.1) init
       (attn_fwd_inner (BLOCK_M := 128) (HEAD_DIM := d.HEAD_DIM) (BLOCK_N := 64) acc l_i m_i q
         (hostDesc d d.k 64) (hostDesc d d.v 64) offset_y start_m c 1 offs_m offs_n N_CTX) := by
-  unfold attn_fwd_inner
+  unfold attn_fwd_inner attn_fwd_inner_k
   simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
   have hN := hd.n_mul
   have hNle := hd.n_le
@@ -108,7 +108,7 @@ theorem safe_inner2 {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       (fun r m' => m' = init ∧ StateOK d init bh sm (2 * sm + 2) r.2.2 r.2.1 r.1) init
       (attn_fwd_inner (BLOCK_M := 128) (HEAD_DIM := d.HEAD_DIM) (BLOCK_N := 64) acc l_i m_i q
         (hostDesc d d.k 64) (hostDesc d d.v 64) offset_y start_m c 2 offs_m offs_n N_CTX) := by
-  unfold attn_fwd_inner
+  unfold attn_fwd_inner attn_fwd_inner_k
   simp (config := {decide := true}) only [ite_false, ite_true, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
   have hN := hd.n_mul
   have hNle := hd.n_le
@@ -513,6 +513,23 @@ theorem ctx_pid1 (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
   show (i : Nat) / G d % (d.Z * d.H) = _
   exact Nat.mod_eq_of_lt this
 
+/-- The helper with a continuation is the helper's program followed by the continuation. -/
+theorem inner_k_eq {α : Type} {BLOCK_M HEAD_DIM BLOCK_N : Nat}
+    (acc : Tensor [BLOCK_M, HEAD_DIM] F32) (l_i m_i : Tensor [BLOCK_M] F32)
+    (q : Tensor [BLOCK_M, HEAD_DIM] F16) (desc_k desc_v : TensorDesc .f16)
+    (offset_y start_m : I32) (qk_scale : F32) (STAGE : Int)
+    (offs_m : Tensor [BLOCK_M] I32) (offs_n : Tensor [BLOCK_N] I32) (N_CTX : I32)
+    (k : Tensor [BLOCK_M, HEAD_DIM] F32 × Tensor [BLOCK_M] F32 × Tensor [BLOCK_M] F32 → Prog α) :
+    attn_fwd_inner_k acc l_i m_i q desc_k desc_v offset_y start_m qk_scale STAGE offs_m offs_n N_CTX k =
+      (attn_fwd_inner acc l_i m_i q desc_k desc_v offset_y start_m qk_scale STAGE offs_m offs_n N_CTX).bind
+        k := by
+  unfold attn_fwd_inner attn_fwd_inner_k
+  by_cases h1 : STAGE = 1
+  · simp [h1, Prog.bind_assoc]
+  · by_cases h2 : STAGE = 2
+    · simp [h2, Prog.bind_assoc]
+    · simp [h1, h2, Prog.bind_assoc]
+
 /-- **One program** of the launch is safe from the initial memory: it reads only `q`, `k`, `v`,
 writes only its tile of `o` and `M`, and leaves `Qpost` in it. The prologue computes the offsets,
 the scale and the `q` tile; the key loops (`safe_inner3`, or `safe_inner1` then `safe_inner2` when
@@ -531,7 +548,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   have hc0 : ((launch d).ctx i).pid 0 = sm := by rw [ctx_pid0, hsmd]
   have hc1 : ((launch d).ctx i).pid 1 = bh := by rw [ctx_pid1 d hd, hbhd]
   generalize ((launch d).ctx i) = c at hc0 hc1 ⊢
-  simp only [model, attn_fwd, maybe_make_tensor_desc]
+  simp only [model, body_gen, maybe_make_tensor_desc, inner_k_eq]
   have hN := hd.n_mul
   have hrows := hd.rows_lt
   have hzh := hd.zh_pos
@@ -546,6 +563,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
   have hpid0 : (tl.program_id c 0).toInt = sm := by
     rw [tl.program_id, hc0]; exact IntV.I32.toInt_ofNat (by have := G_mul hd; omega)
   have hHpos : 0 < d.H := hzh.2
+  refine safe_static_assert (by have := hd.head_dim; simp only [decide_eq_true_eq]; omega) ?_
   refine safe_idiv1 (x := tl.program_id c 1) (y := IntV.ofNat d.H) (by rw [hpid1]; positivity)
     (by rw [hH32]; exact_mod_cast hHpos) fun off_z hz => ?_
   refine safe_irem1 (x := tl.program_id c 1) (y := IntV.ofNat d.H) (by rw [hpid1]; positivity)

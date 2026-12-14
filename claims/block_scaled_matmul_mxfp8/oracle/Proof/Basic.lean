@@ -9,6 +9,27 @@ namespace Claims.BlockScaledMxfp8
 
 open TVA
 
+/-- The `tl.dot_scaled` configuration of line 230 (the `MIXED_PREC` branch): `"e4m3"` by
+`"e2m1"`, `e8m0` scales on both sides (`uint8` tensors), `32` elements per scale (the dot's
+`K = BLOCK_K = 128` over the scales' last dimension `BLOCK_K // VEC_SIZE = 4`), the defaults
+`lhs_k_pack=True`, `rhs_k_pack=True` (the `e2m1` `rhs` holds two elements per byte along `K`) and
+`fast_math=False`. -/
+abbrev cfgMixed : ScaledCfg :=
+  { lhs := .e4m3, rhs := .e2m1, lhsScale := .e8m0, rhsScale := .e8m0, group := 32,
+    lhsKPack := true, rhsKPack := true, fastMath := false }
+
+/-- The configuration of line 232: `"e2m1"` by `"e2m1"`, otherwise as `cfgMixed`. No covered
+instance reaches it (`ELEM_PER_BYTE_A = 1` on every instance). -/
+abbrev cfgFp4 : ScaledCfg :=
+  { lhs := .e2m1, rhs := .e2m1, lhsScale := .e8m0, rhsScale := .e8m0, group := 32,
+    lhsKPack := true, rhsKPack := true, fastMath := false }
+
+/-- The configuration of line 234: `"e4m3"` by `"e4m3"`, otherwise as `cfgMixed`. -/
+abbrev cfgMx : ScaledCfg :=
+  { lhs := .e4m3, rhs := .e4m3, lhsScale := .e8m0, rhsScale := .e8m0, group := 32,
+    lhsKPack := true, rhsKPack := true, fastMath := false }
+
+
 /-! ## The grid -/
 
 /-- `cdiv(M, 128)`: the programs along rows of `c`. -/

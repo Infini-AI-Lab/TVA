@@ -37,8 +37,11 @@ is not bounded (Exclusions).
   `HV·V < 2^31`; `N ≥ 1`; fewer than `2^31` programs;
 - `T + 64 < 2^31` and, with the gate, `T·HV < 2^31` (`int32` arguments and products);
 - `T ≤ 2^22` tokens, `N ≤ 8192` sequences, `B ≤ 8192` rows (real shapes, Exclusions);
-- fixed length: `N = B`; variable length: `B = 1`, `cu_seqlens` `int32` or `int64`, from `0`,
-  nondecreasing, ending at `T`;
+- `cu_seqlens` is an `int32` or `int64` pointer, also on a fixed-length launch, where the host
+  passes `None` and the kernel never reads it (narrowed for the translation, which covers these two
+  pointer types; `translate/meaning_changes.json`);
+- fixed length: `N = B`; variable length: `B = 1`, `cu_seqlens` from `0`, nondecreasing, ending at
+  `T`;
 - the buffers hold their tensors (`g` when given) and are valid in the initial memory; `h`, `v_new`,
   `ht` share no byte with each other or with the inputs; on a variable-length launch `cu_seqlens`
   holds its entries and `chunk_offsets[n] = cbase n` (what `prepare_chunk_offsets` builds);

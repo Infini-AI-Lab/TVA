@@ -21,6 +21,84 @@ theorem ofNat_toInt {w n : Nat} (h : (n : Int) < 2 ^ (w - 1)) :
     (IntV.ofNat n : IntV true w).toInt = n :=
   IntV.toInt_ofNat (by exact_mod_cast h)
 
+/-- A loaded integer of dtype `d`, as the `int64` the source's `.to(tl.int64)` makes of it: a
+sign extension from `int32` (`IntV.cast`), and at `int64` the no-op `tl.convert .i64 .i64`
+that the front end keeps. -/
+def toI64 (d : DType) (v : d.Val) : Prog I64 :=
+  match d, v with
+  | .i32, v => pure (IntV.cast v)
+  | .i64, v => do
+      let t ← tl.convert .i64 .i64 (Tensor.scalar v)
+      pure t.item
+  | d, v => do
+      let t ← tl.convert d .i64 (Tensor.scalar v)
+      pure t.item
+
+/-- A loaded integer of dtype `d` as the `int32` of `.to(tl.int32)`: the no-op `tl.convert .i32 .i32`
+at `int32`, and a truncation (`IntV.cast`) from `int64`. -/
+def toI32 (d : DType) (v : d.Val) : Prog I32 :=
+  match d, v with
+  | .i32, v => do
+      let t ← tl.convert .i32 .i32 (Tensor.scalar v)
+      pure t.item
+  | .i64, v => pure (IntV.cast v)
+  | d, v => do
+      let t ← tl.convert d .i32 (Tensor.scalar v)
+      pure t.item
+
+/-- A loaded offset of dtype `d` as the `int64` of the sum `o_t + offset` (promotion): a sign
+extension from `int32`, and no operation at `int64`. -/
+def offI64 (d : DType) (v : d.Val) : Prog I64 :=
+  match d, v with
+  | .i32, v => pure (IntV.cast v)
+  | .i64, v => pure v
+  | d, v => do
+      let t ← tl.convert d .i64 (Tensor.scalar v)
+      pure t.item
+
+/-! ## The integer conversions of the model
+
+`toI32`, `toI64` and `offI64` are the model's conversions of a loaded integer of dtype `dt` (`int32`
+or `int64` on covered instances). Each is the `tl.convert` that the front end keeps, or a bare
+`IntV.cast`; the rules say what `Safe` of the rest needs of the result: `ConvRel`, which is the
+cast. -/
+
+/-- `toI32 dt v` followed by `k`: the rest is safe for the result the conversion allows. -/
+theorem safe_toI32 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {dt : DType}
+    (h : dt = .i32 ∨ dt = .i64) (v : dt.Val) {k : I32 → Prog α}
+    (hk : ∀ r : I32, ConvRel E.P dt .i32 v r → Safe E R W Q m (k r)) :
+    Safe E R W Q m (toI32 dt v >>= k) := by
+  rcases h with rfl | rfl
+  · show Safe E R W Q m (tl.convert .i32 .i32 (Tensor.scalar v) >>= fun t => k t.item)
+    exact safe_convert (fun _ => ⟨_, ConvRel.iff_cast_i32_i32.mpr rfl⟩) (fun r hr => hk r.item (hr ()))
+  · show Safe E R W Q m (k (IntV.cast v))
+    exact hk _ (ConvRel.iff_cast_i64_i32.mpr rfl)
+
+/-- `toI64 dt v` followed by `k`. -/
+theorem safe_toI64 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {dt : DType}
+    (h : dt = .i32 ∨ dt = .i64) (v : dt.Val) {k : I64 → Prog α}
+    (hk : ∀ r : I64, ConvRel E.P dt .i64 v r → Safe E R W Q m (k r)) :
+    Safe E R W Q m (toI64 dt v >>= k) := by
+  rcases h with rfl | rfl
+  · show Safe E R W Q m (k (IntV.cast v))
+    exact hk _ (ConvRel.iff_cast_i32_i64.mpr rfl)
+  · show Safe E R W Q m (tl.convert .i64 .i64 (Tensor.scalar v) >>= fun t => k t.item)
+    exact safe_convert (fun _ => ⟨_, ConvRel.iff_cast_i64_i64.mpr rfl⟩) (fun r hr => hk r.item (hr ()))
+
+/-- `offI64 dt v` followed by `k`. -/
+theorem safe_offI64 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {dt : DType}
+    (h : dt = .i32 ∨ dt = .i64) (v : dt.Val) {k : I64 → Prog α}
+    (hk : ∀ r : I64, ConvRel E.P dt .i64 v r → Safe E R W Q m (k r)) :
+    Safe E R W Q m (offI64 dt v >>= k) := by
+  rcases h with rfl | rfl
+  · show Safe E R W Q m (k (IntV.cast v))
+    exact hk _ (ConvRel.iff_cast_i32_i64.mpr rfl)
+  · show Safe E R W Q m (k v)
+    refine hk _ (ConvRel.iff_cast_i64_i64.mpr ?_)
+    show v = IntV.cast v
+    rw [← IntV.ofInt_iff_cast]
+    exact (IntV.ofInt_toInt v).symm
+
 /-! ## The launch -/
 
 /-- The number of programs is the product of the three grid axes. -/

@@ -14,19 +14,71 @@ namespace Claims.MeanPoolingFwd
 
 open TVA
 
-/-- The model's body, unfolded. -/
-theorem body_eq (d : Inst) (c : Ctx) :
+set_option linter.unusedVariables false in
+/-- Lines 108–117 of `mean_pooling_fwd_kernel`, the part both branches of the flag's `if` share:
+the offsets, the mask, the pointers, the masked load, the mean and the store. The scalars are the
+`int64` `i_d`, `i_t`, `i_h`, `i_tg` and `bos`, and `getT`, which hands `T` (as an `int64`) to the
+code that reads it: on a variable-length launch the `int64` `T = eos - bos` itself, on a
+fixed-length one the `int32` `T` argument converted to `int64` at each of its two uses (line 110
+and line 116). -/
+def tailK (x_ptr o_ptr : Ptr .bf16) (H D BT BD : Nat) (i_d i_t i_h i_tg bos : I64)
+    (getT : (I64 → Prog Unit) → Prog Unit) : Prog Unit := do
+  -- line 108: the `int64` `i_t * BT` (the constexpr built in `int64`) plus `tl.arange(0, BT)`
+  -- (`int32`, promoted to `int64`)
+  let o_t : Tensor [BT] I64 := bc (i_t * (IntV.ofNat BT : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 BT))
+  -- line 109: the same for the feature block
+  let o_d : Tensor [BD] I64 := bc (i_d * (IntV.ofNat BD : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 BD))
+  -- line 110: `o_t[:, None] < T` and `o_d[None, :] < D` (the Python `D` an `int32`, promoted to
+  -- `int64`), signed `int64` comparisons, each side broadcast to `[BT, BD]`
+  getT fun T64 => do
+  let m_x : Tensor [BT, BD] Bool :=
+    Tensor.and (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 o_t) (bc T64 : Tensor [BT, 1] I64)) BD)
+      (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 o_d)
+        (bc (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat D : I32))).item : Tensor [1, BD] I64)) BT)
+  -- line 111: left to right, `int64` products and sums (each constexpr, and the Python product
+  -- `H*D`, built in `int64`), the pointer advanced in elements by the scalar, then by the
+  -- `[BT, 1]` row term (broadcast to `[BT, BD]`), then by the `[1, BD]` column term
+  let p_x : Tensor [BT, BD] (Ptr .bf16) :=
+    Tensor.bcastCols ((x_ptr + (bos * (IntV.ofNat H : I64) + i_h) * (IntV.ofNat D : I64))
+      + (Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (H * D) : I64) : Tensor [BT, 1] I64)) BD
+      + Tensor.bcastRows (Tensor.unsqueeze0 o_d) BT
+  -- line 112
+  let p_o : Tensor [BD] (Ptr .bf16) :=
+    (o_ptr + (i_tg * (IntV.ofNat H : I64) + i_h) * (IntV.ofNat D : I64)) + o_d
+  -- line 114: the masked load, `other=0.0` the `float32` `+0` converted to `bfloat16`; then
+  -- `.to(tl.float32)` (exact)
+  let b_x : Tensor [BT, BD] F32 ← tl.cvt (← tl.load p_x (some m_x)
+    (some (← tl.convert .f32 .bf16 (tl.full [BT, BD] (FloatV.litF32 (FloatV.ofPat 0))))))
+  -- line 116: `tl.sum(b_x, axis=0)`, IEEE additions along a tree per column (no product feeds
+  -- it); then Python's `min` with a tensor operand, `tl.minimum`, on `int64` (the constexpr `BT`
+  -- an `int32` tensor, promoted; `T - i_t * BT` the wrapping `int64` difference): the exact
+  -- `tl.iminimum`; `/` of the `float32` block by the `int64` scalar converts the scalar to
+  -- `float32` (`tl.itof`), broadcasts it, and divides with the platform's division
+  let b_s ← tl.sum0 b_x
+  getT fun T64 => do
+  let L := (tl.iminimum (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat BT : I32)))
+    (Tensor.scalar (T64 - i_t * (IntV.ofNat BT : I64)))).item
+  let L32 : Tensor [] F32 ← tl.itof (Tensor.scalar L)
+  let b_o ← tl.div b_s (bc L32.item)
+  -- line 117: `.to(p_o.dtype.element_ty)`, one rounding to nearest even into `bfloat16`; the
+  -- masked store, `o_d < D` as on line 110 (the `int32` `D` converted again)
+  let D64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat D : I32))).item
+  let out : Tensor [BD] BF16 ← tl.cvt b_o
+  tl.store p_o out (some (Tensor.lt o_d (bc D64 : Tensor [BD] I64)))
+
+/-- The model's body, unfolded (the translation, with lines 108–117 as `tailK`). -/
+theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
     (model d).body c =
       (do
         let pid := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 0))).item
-        let i_d := (← tl.irem (Tensor.scalar pid)
-          (Tensor.scalar (IntV.ofNat ((d.D + d.BD - 1) / d.BD) : I64))).item
-        let i_t := (← tl.idiv (Tensor.scalar pid)
-          (Tensor.scalar (IntV.ofNat ((d.D + d.BD - 1) / d.BD) : I64))).item
+        let i_d := (← tl.irem (Tensor.scalar pid) (Tensor.scalar
+          (IntV.ofInt (tl.py.floordiv ((d.D : ℤ) + ((d.BD : ℤ) - 1)) (d.BD : ℤ)) : I64))).item
+        let i_t := (← tl.idiv (Tensor.scalar pid) (Tensor.scalar
+          (IntV.ofInt (tl.py.floordiv ((d.D : ℤ) + ((d.BD : ℤ) - 1)) (d.BD : ℤ)) : I64))).item
         let i_bh := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 1))).item
         let i_b := (← tl.idiv (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
         let i_h := (← tl.irem (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
-        let (i_tg, i_t, bos, T64) ← if d.varlen then do
+        if d.varlen then do
             let i_tg := i_t
             let i_n := (← tl.convert d.idxD .i32 (Tensor.scalar
               (← tl.load1 (d.ci.ptr 0 + i_t * (IntV.ofNat 2 : I64))))).item
@@ -35,31 +87,26 @@ theorem body_eq (d : Inst) (c : Ctx) :
             let bos := (← tl.convert d.idxD .i64 (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n)))).item
             let eos := (← tl.convert d.idxD .i64
               (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofNat 1 : I32))))).item
-            let T := eos - bos
-            let _NT ← tl.cdiv (Tensor.scalar T) (Tensor.scalar (IntV.ofNat d.BT : I64))
-            pure (i_tg, i_t, bos, T)
+            let T : I64 := eos - bos
+            let NT := (← tl.idiv (Tensor.scalar (T + (IntV.ofInt ((d.BT : ℤ) - 1) : I64)))
+              (Tensor.scalar (IntV.ofNat d.BT : I64))).item
+            tailK (d.x.ptr 0) (d.o.ptr 0) d.H d.D d.BT d.BD i_d i_t i_h i_tg bos fun k => k T
           else do
-            let NT := (← tl.cdiv (Tensor.scalar (IntV.ofNat d.T : I32))
+            let NT := (← tl.idiv (Tensor.scalar (IntV.ofNat d.T + (IntV.ofInt ((d.BT : ℤ) - 1) : I32)))
               (Tensor.scalar (IntV.ofNat d.BT : I32))).item
-            let NT64 := (← tl.convert .i32 .i64 (Tensor.scalar NT)).item
-            let i_tg := i_b * NT64 + i_t
-            let T64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
-            pure (i_tg, i_t, i_b * T64, T64)
-        let o_t := bc (i_t * (IntV.ofNat d.BT : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BT))
-        let o_d := bc (i_d * (IntV.ofNat d.BD : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BD))
-        let m_x := ((o_t.col d.BD).ltS T64).and ((o_d.row d.BT).ltS (IntV.ofNat d.D : I64))
-        let p_x := d.x.ptr 0 + (bos * (IntV.ofNat d.H : I64) + i_h) * (IntV.ofNat d.D : I64)
-          + o_t.col d.BD * (IntV.ofNat (d.H * d.D) : I64) + o_d.row d.BT
-        let p_o := d.o.ptr 0 + (i_tg * (IntV.ofNat d.H : I64) + i_h) * (IntV.ofNat d.D : I64) + o_d
-        let b_x : Tensor [d.BT, d.BD] F32 ← tl.cvt (← tl.load p_x (some m_x)
-          (some (← tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0))))))
-        let b_s ← tl.sum0 b_x
-        let L := (tl.iminimum (Tensor.scalar (IntV.ofNat d.BT : I64))
-          (Tensor.scalar (T64 - i_t * (IntV.ofNat d.BT : I64)))).item
-        let L32 : Tensor [] F32 ← tl.itof (Tensor.scalar L)
-        let b_o ← tl.div b_s (bc L32.item)
-        let out : Tensor [d.BD] BF16 ← tl.cvt b_o
-        tl.store p_o out (some (o_d.ltS (IntV.ofNat d.D : I64)))) := rfl
+            let i_tg := i_b * (← tl.convert .i32 .i64 (Tensor.scalar NT)).item + i_t
+            let bos := i_b * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            let eos := i_b * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+              + (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            tailK (d.x.ptr 0) (d.o.ptr 0) d.H d.D d.BT d.BD i_d i_t i_h i_tg bos fun k => do
+              k (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item) := by
+  have h : d.idxD = .i32 ∨ d.idxD = .i64 := by
+    cases hv : d.varlen
+    · exact hd.fixed_idx hv
+    · exact hd.idx_ok hv
+  obtain ⟨varlen, B, T, H, D, BT, BD, x, xv, o, idxD, N, cu, cuVal, NT, ci, ciVal⟩ := d
+  simp only at h
+  cases varlen <;> rcases h with rfl | rfl <;> rfl
 
 /-! ## The grid -/
 

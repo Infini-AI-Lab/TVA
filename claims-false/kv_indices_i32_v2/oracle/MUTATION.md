@@ -6,7 +6,9 @@
 and length) addresses `req_to_token` past its storage.
 
 **The mutation** (`ReqOk`): the clause that puts request `b`'s window
-`rpi·max_context_len + s + j` (`j < len`) inside the table's storage is dropped.
+`rpi·max_context_len + s + j` (`j < len`) inside the table's storage is dropped. (Since 2026-12-13 `Inst.ok` also has `dS_none` (`hasStart = false → dS = .i32`: the
+unread start pointer's dtype is pinned to a translated signature); the counterexample, which has no
+`kv_start_idx`, uses `dS = .i32` and satisfies it.)
 
 ```diff
  def ReqOk (d : Inst) (m : Mem) (b : Nat) : Prop :=

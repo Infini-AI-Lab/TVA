@@ -15,6 +15,28 @@ namespace Claims.SsdChunkScan
 
 open TVA
 
+/-! ## Constants of the source -/
+
+/-- The `float32` `+0` (the Python `0.0` of `other=0.0`, of line 269 and of `tl.where`). -/
+def zf32 : F32 := FloatV.litF32 (FloatV.ofPat 0)
+
+/-- The `tl.dot` configuration of lines 361 and 420: `bfloat16` operands, the default `float32`
+accumulator, the default `input_precision` (`tf32`; no effect on 16-bit operands) and the default
+`max_num_imprecise_acc` (`0`, not an fp8 dot). -/
+def cfgBF16 : DotCfg :=
+  { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
+
+/-- The block size along `dstate` of a covered launch is `16`, `32`, `64` or `128`. -/
+theorem bsd_cases {d : Inst} (h : d.ok) : d.BSD = 16 ∨ d.BSD = 32 ∨ d.BSD = 64 ∨ d.BSD = 128 := by
+  obtain ⟨a, ha⟩ := h.bsd_pow2
+  have h1 := h.bsd_ge
+  have h2 := h.bsd_le
+  have h3 : a ≤ 7 := by
+    by_contra hc
+    have : 2 ^ 8 ≤ 2 ^ a := Nat.pow_le_pow_right (by norm_num) (by omega)
+    omega
+  interval_cases a <;> simp_all
+
 /-! ## The program index -/
 
 /-- `num_pid_n = cdiv(headdim, 64)`, line 183. -/
@@ -123,10 +145,9 @@ noncomputable def ewS (m₀ : Mem) (d : Inst) (t h s : Nat) : ℝ :=
 noncomputable def errW (m₀ : Mem) (d : Inst) (t h p : Nat) : ℝ :=
   ∑ s ∈ toks d t, ewS m₀ d t h s * |xv m₀ d s h p|
 
-/-- The error of line 442's `tl.mul_add` (README step 5). -/
+/-- The error of line 442's `tl.addc` of the rounded product `x_residual * D` (README step 5). -/
 noncomputable def errMA (m₀ : Mem) (d : Inst) (t h p : Nat) : ℝ :=
-  (2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ)) * (|xv m₀ d t h p * Dv m₀ d h| + aAcc m₀ d t h p) +
-    3 * 2 ^ (-150 : ℤ)
+  2 ^ (-21 : ℤ) * (|xv m₀ d t h p * Dv m₀ d h| + aAcc m₀ d t h p) + 6 * 2 ^ (-150 : ℤ)
 
 /-- The `float32` value before the store is within `errPre` of `yRef` (README step 6). -/
 noncomputable def errPre (m₀ : Mem) (d : Inst) (t h p : Nat) : ℝ :=

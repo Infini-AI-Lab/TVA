@@ -107,7 +107,7 @@ theorem safe_final_nonvf {d : Inst} (hd : d.ok) {E : Env} {R : Set Int} {init m1
     {o_v : Tensor [BV] I64} {m_v : Tensor [BV] Bool} {o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32}
     {m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool}
     (hL : Lanes d jv o_v m_v o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4)
-    (hvt : d.storeHt = true → d.ht.Valid init) {st : St BV}
+    (hvt : d.storeHt = true → d.ht.Valid init) {st : St4 BV}
     (hinv : Inv d init n hv jv (nch d n) st m1) :
     Safe E R (Wend d n hv jv) (fun (_ : Unit) m => QCol d init n hv jv m) m1
       (match st with
@@ -239,7 +239,7 @@ theorem safe_final_vf {d : Inst} (hd : d.ok) {E : Env} {R : Set Int} {init m1 : 
     {o_v : Tensor [BV] I64} {m_v : Tensor [BV] Bool} {o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32}
     {m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool}
     (hL : Lanes d jv o_v m_v o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4)
-    (hvt : d.storeHt = true → d.ht.Valid init) {st : StV BV}
+    (hvt : d.storeHt = true → d.ht.Valid init) {st : StV4 BV}
     (hinv : InvV d init n hv jv (nch d n) st m1) :
     Safe E R (Wend d n hv jv) (fun (_ : Unit) m => QCol d init n hv jv m) m1
       (match st with
@@ -338,5 +338,12 @@ theorem safe_final_vf {d : Inst} (hd : d.ok) {E : Env} {R : Set Int} {init m1 : 
     intro jj hjj hin
     exact col_of_pre (hlane jj hjj hin).1 (fun h => absurd h hst)
 
+
+/-- Running `p` and then returning `()` is `p`. -/
+theorem bind_ret_unit (p : Prog Unit) : (p.bind fun _ => Prog.ret ()) = p := Prog.bind_ret p
+
+/-- A program equal to one that is safe is safe. -/
+theorem safe_of_eq {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
+    {P P' : Prog α} (h : P = P') (hs : Safe E R W Q m P') : Safe E R W Q m P := h ▸ hs
 
 end Claims.ChunkDeltaH

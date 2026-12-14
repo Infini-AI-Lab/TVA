@@ -147,7 +147,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
           simp
         have hiter : iterW (fun _ => (∅ : Set Int)) (tl.tripCount (IntV.ofInt 0 : I32).toInt nb.item.toInt
             (IntV.ofInt 1 : I32).toInt) = ∅ := iterW_empty _
-        refine (safe_forRange (σ := Tensor [d.HEAD_DIM] F32 × F32 × F32) hRange
+        refine (safe_forRange (σ := F32 × F32 × Tensor [d.HEAD_DIM] F32) hRange
           (fun t st m => Inv d init s h t st m) (fun _ => ∅) (Wk := W d s h)
           (fun t u _ _ => Set.disjoint_empty _) (by rw [hiter]; exact Set.empty_disjoint _)
           ⟨rfl, fun hSV X hX0 hX1 hXk => ⟨fun _ => rfl, fun h' => absurd h' (lt_irrefl 0)⟩⟩
@@ -159,7 +159,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init
           rw [IntV.I32.toInt_ofInt (x := ((0 : Int) + t * 1)) ⟨by omega, by omega⟩]; ring
         · -- the epilogue
           intro st m₁ hI
-          obtain ⟨acc, l_i, m_i⟩ := st
+          obtain ⟨m_i, l_i, acc⟩ := st
           obtain ⟨hm1, hnum⟩ := hI
           have hm1' : init = m₁ := hm1.symm
           subst hm1'

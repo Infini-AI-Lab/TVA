@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Tail
 import Proof.GeoOf
@@ -54,7 +54,7 @@ theorem safe_body {P : Platform} (hP : Device P) (hd : d.ok) (hpre : Pre d init)
       · exact h
     rw [← hXeq]; omega
   have hHV31 : d.HV < 2 ^ 31 := by have := HV_lt16 hd; omega
-  rw [body_eq d]
+  rw [body_eq d hbk (idx_of hd)]
   simp only [tl.program_id, launch_pid0, launch_pid1, Prog.bind_eq, Prog.pure_eq]
   rw [← hXeq]
   refine safe_conv_i32_i64_scalar (IntV.ofNat (pid0 d i)) ?_
@@ -160,7 +160,19 @@ theorem safe_body {P : Platform} (hP : Device P) (hd : d.ok) (hpre : Pre d init)
     have hmono' := cu_mono d htok (show seqOf d c ≤ seqOf d c + 1 by omega) (by omega)
     have hfit64 : ∀ n : Int, 0 ≤ n → n ≤ 2 ^ 22 → IntV.SFits 64 n := fun n h0 h1 =>
       ⟨by omega, by omega⟩
-    refine safe_tail1 hP hd hpre (hgeo ▸ hg) rfl ?_ ?_ ?_ ?_ ?_ ?_
+    have hTv : ((IntV.ofInt (cuAt d (seqOf d c + 1)) : I64) -
+        (IntV.ofInt (cuAt d (seqOf d c)) : I64)).toInt =
+        ((cuAt d (seqOf d c + 1) - cuAt d (seqOf d c)).toNat : Int) := by
+      rw [IntV.toInt_sub (IntV.toInt_ofInt (w := 64) (by norm_num) (hfit64 _ hh0 (by omega)))
+        (IntV.toInt_ofInt (w := 64) (by norm_num) (hfit64 _ hl0 (by omega))) ⟨by omega, by omega⟩]
+      omega
+    -- line 117: `NT = tl.cdiv(T, BT)`, unused on this path
+    refine safe_idiv_val (w := 64) ((cuAt d (seqOf d c + 1) - cuAt d (seqOf d c)).toNat + 63) 64
+      (by norm_num) (IntV.add_nat hTv (ofNat64 (by norm_num)) (by omega)) (ofNat64 (by norm_num))
+      (by norm_num) (by omega) ?_
+    refine safe_tail1 (T := (IntV.ofInt (cuAt d (seqOf d c + 1)) : I64) -
+        (IntV.ofInt (cuAt d (seqOf d c)) : I64)) hP hd hpre (hgeo ▸ hg) rfl ?_ ?_ ?_ ?_ ?_ ?_
+      (fun k' hk' => hk')
     · rw [hgeo]; exact ofInt64 (by have := Nat.mod_le (pid0 d i) (nVB d); omega)
     · rw [hgeo]; exact ofInt64 (by have := Nat.mod_le (pid1 d i) d.HV; omega)
     · rw [hgeo]; exact ofInt64 (by omega)
@@ -204,6 +216,9 @@ theorem safe_body {P : Platform} (hP : Device P) (hd : d.ok) (hpre : Pre d init)
     rw [IntV.toInt_ofInt (w := 32) (by norm_num) (sfits_nat (by norm_num) (by omega))]
     refine safe_conv_i32_i64_scalar (IntV.ofNat d.T) ?_
     rw [IntV.I32.toInt_ofNat (by omega)]
+    -- `eos = i_b * T + T` (unused on this path): two more conversions of `T`
+    refine safe_conv_i32_i64_scalar (IntV.ofNat d.T) ?_
+    refine safe_conv_i32_i64_scalar (IntV.ofNat d.T) ?_
     have hNT : NTpad d = (d.T + (BT - 1)) / BT := by
       unfold NTpad
       have : d.T + BT - 1 = d.T + (BT - 1) := by simp [BT]
@@ -225,7 +240,12 @@ theorem safe_body {P : Platform} (hP : Device P) (hd : d.ok) (hpre : Pre d init)
         have : pid1 d i / d.HV * ((d.T + (BT - 1)) / BT) ≤ 8192 * 2 ^ 16 :=
           Nat.mul_le_mul (by omega) hY
         omega)
-    refine safe_tail1 hP hd hpre (hgeo ▸ hg) rfl ?_ ?_ ?_ ?_ ?_ ?_
+    refine safe_tail1 (T := (IntV.ofInt (d.T : ℤ) : I64)) hP hd hpre (hgeo ▸ hg) rfl ?_ ?_ ?_ ?_ ?_ ?_
+      (fun k' hk' => by
+        simp only [Prog.bind_eq, Prog.bind_assoc, Prog.pure_eq, Prog.ret_bind]
+        refine safe_conv_i32_i64_scalar (IntV.ofNat d.T) ?_
+        rw [IntV.I32.toInt_ofNat (by omega)]
+        exact hk')
     · rw [hgeo]; exact ofInt64 (by have := Nat.mod_le (pid0 d i) (nVB d); omega)
     · rw [hgeo]; exact ofInt64 (by have := Nat.mod_le (pid1 d i) d.HV; omega)
     · rw [hgeo]

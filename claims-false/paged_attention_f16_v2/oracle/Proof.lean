@@ -21,7 +21,7 @@ def bad : Inst := canon 1 (2 ^ 16) 1 128 16 1 1 sc128
 theorem bad_ok : bad.ok :=
   canon_ok 1 (2 ^ 16) 1 128 16 1 1 sc128 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     ⟨7, by norm_num, by norm_num⟩ ⟨4, by norm_num, by norm_num⟩ (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) sc128_ok (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num) sc128_ok (by norm_num) (by norm_num)
 
 theorem bad_pre : Pre bad testMem := by
   have hv : ∀ {dt : DType} (b : Buf dt), 0 ≤ b.base → b.base + b.len * dt.bytes ≤ 2 ^ 64 →

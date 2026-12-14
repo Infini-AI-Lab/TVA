@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Gate
 import Proof.NumEp

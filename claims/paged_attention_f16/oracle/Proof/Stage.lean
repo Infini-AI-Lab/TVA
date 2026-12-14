@@ -161,13 +161,14 @@ theorem scores_stage {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem
 
 /-- The offsets of a page's keys and values: lane `(r, e)` of `page·stride_kp + r·stride_kt + g·stride_kh + e`. -/
 theorem kv_offs_lane {d : Inst} (hd : d.ok) {page A B : I64}
-    {c1 c3 : Tensor [d.PAGE_SIZE, d.HEAD_DIM] I64} {b g : Nat} (hb31 : b < 2 ^ 31)
+    {c1 : Tensor [d.PAGE_SIZE, 1] I64} {c3 : Tensor [1, d.HEAD_DIM] I64} {b g : Nat} (hb31 : b < 2 ^ 31)
     (hg : g < d.num_kv_heads) (hpage : page.toInt = b) (hA : A.toInt = d.stride_kp)
     (hB : B.toInt = ((g * d.stride_kh : Nat) : Int))
-    (hc1 : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], (c1.get i).toInt = ((i.1.val * d.stride_kt : Nat) : Int))
-    (hc3 : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], (c3.get i).toInt = ((i.2.1.val : Nat) : Int))
+    (hc1 : ∀ r : Fin d.PAGE_SIZE, (c1.get2 r 0).toInt = ((r.val * d.stride_kt : Nat) : Int))
+    (hc3 : ∀ e : Fin d.HEAD_DIM, (c3.get2 0 e).toInt = ((e.val : Nat) : Int))
     (i : Idx [d.PAGE_SIZE, d.HEAD_DIM]) :
-    ((page * A + c1 + B + c3).get i).toInt =
+    ((Tensor.bcastCols ((bc (page * A) : Tensor [d.PAGE_SIZE, 1] I64) + c1 + (bc B : Tensor [d.PAGE_SIZE, 1] I64))
+        d.HEAD_DIM + Tensor.bcastRows c3 d.PAGE_SIZE).get i).toInt =
       ((b * d.stride_kp + i.1.val * d.stride_kt + g * d.stride_kh + i.2.1.val : Nat) : Int) := by
   have h2 := hd.strides_lt
   have hkp := h2.2.2.1
@@ -186,16 +187,18 @@ theorem kv_offs_lane {d : Inst} (hd : d.ok) {page A B : I64}
   have hbk : b * d.stride_kp < 2 ^ 62 := by
     have : b * d.stride_kp < 2 ^ 31 * 2 ^ 31 := Nat.mul_lt_mul'' hb31 hkp
     simpa using this
-  have e : (page * A + c1 + B + c3).get i = ((page * A + c1.get i) + B) + c3.get i := rfl
+  have e : (Tensor.bcastCols ((bc (page * A) : Tensor [d.PAGE_SIZE, 1] I64) + c1 + (bc B : Tensor [d.PAGE_SIZE, 1] I64))
+        d.HEAD_DIM + Tensor.bcastRows c3 d.PAGE_SIZE).get i =
+      ((page * A + c1.get2 i.1 0) + B) + c3.get2 0 i.2.1 := rfl
   have t1 : (page * A).toInt = ((b * d.stride_kp : Nat) : Int) :=
     IntV.I64.mul_nat hpage hA (by omega)
-  have t2 : (page * A + c1.get i).toInt = ((b * d.stride_kp + i.1.val * d.stride_kt : Nat) : Int) :=
-    IntV.I64.add_nat t1 (hc1 i) (by omega)
-  have t3 : (page * A + c1.get i + B).toInt =
+  have t2 : (page * A + c1.get2 i.1 0).toInt = ((b * d.stride_kp + i.1.val * d.stride_kt : Nat) : Int) :=
+    IntV.I64.add_nat t1 (hc1 i.1) (by omega)
+  have t3 : (page * A + c1.get2 i.1 0 + B).toInt =
       ((b * d.stride_kp + i.1.val * d.stride_kt + g * d.stride_kh : Nat) : Int) :=
     IntV.I64.add_nat t2 hB (by omega)
   rw [e]
-  exact IntV.I64.add_nat t3 (hc3 i) (by omega)
+  exact IntV.I64.add_nat t3 (hc3 i.2.1) (by omega)
 
 /-- The `other = 0` of the masked loads has a `float16` conversion. -/
 theorem conv_zero_exists (P : Platform) : ∃ r : F16, ConvRel P .f32 .f16 (FloatV.litF32 (FloatV.ofPat 0)) r := by

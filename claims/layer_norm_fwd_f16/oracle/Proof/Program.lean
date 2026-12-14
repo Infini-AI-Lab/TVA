@@ -71,7 +71,7 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht 
     hd.y_rstd.mono (y_row_sub ht) (rstd_els_sub ht)
   have hmean_rstd : Disjoint (d.mean.elems {t}) (d.rstd.elems {t}) :=
     hd.mean_rstd.mono (mean_els_sub ht) (rstd_els_sub ht)
-  simp only [model, layer_norm_fwd_fused, Prog.bind_eq]
+  simp only [model, Translated.Claims.LayerNormFwdF16.layer_norm_fwd_fused, Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused, Prog.bind_eq]
   refine safe_mean hd hpre ht hc hm0 hP fun mq hmqf hmq => ?_
   refine safe_rstd hd hpre ht hc hm0 hP mq hmqf hmq fun rs hrs => ?_
   rw [buf_ptr_pid d.mean ht31 hc, buf_ptr_pid d.rstd ht31 hc]

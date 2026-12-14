@@ -48,13 +48,23 @@ def LoopBody (d : Inst) (qn qk endv : I32) : I32 → Prog I32 := fun it => do
       (IntV.ofNat d.stride_cn)
   have c_mask : Tensor [128, 128] Bool :=
     maskC (offs1 pid_m 128) (offs1 pid_n 128) (IntV.ofNat d.M) (IntV.ofNat d.N)
-  have __do_jp : Unit → Prog I32 := fun __r => pure (it + (k_last - k_first))
-  if (IntV.eq k_first (IntV.ofInt 0 : I32) && IntV.eq k_last qk) = true then do
-    let __r ← tl.store c_ptrs acc (some c_mask)
-    __do_jp __r
-  else do
-    let _ ← tl.atomic_add c_ptrs acc (some c_mask)
-    __do_jp ()
+  (if (IntV.eq k_first (IntV.ofInt 0 : I32) && IntV.eq k_last qk) = true then
+      tl.store c_ptrs acc (some c_mask)
+    else
+      tl.atomic_add_unused c_ptrs acc (some c_mask))
+  pure (it + (k_last - k_first))
+
+/-- The store-or-atomic tail of the model (an `if` statement, then the counter update) is the
+`if` of the two branches each followed by the counter update; the unused atomic add is the
+`tl.atomic_add` with its result dropped. -/
+theorem tail_eq (c : Prop) [Decidable c] (cp : Tensor [128, 128] (Ptr DType.f32))
+    (acc : Tensor [128, 128] F32) (mk : Option (Tensor [128, 128] Bool)) (x : I32) :
+    ((if c then tl.store cp acc mk else tl.atomic_add_unused cp acc mk) >>= fun _ => pure x)
+      = (if c then tl.store cp acc mk >>= fun _ => pure x
+         else tl.atomic_add cp acc mk >>= fun _ => pure x) := by
+  by_cases h : c
+  · simp only [h, if_true]
+  · simp [h, tl.atomic_add_unused, Prog.bind_assoc]
 
 /-- **One iteration of the outer loop is safe.** -/
 theorem step_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
@@ -170,7 +180,7 @@ theorem step_safe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
           (acc0 := tl.zeros [128, 128] DType.f32)
           hpm hpn hkf hkl hc hu (accI_zero d init i (tileOf d it)) ?_
         intro acc2 log2 m2 hlog hm2 hacc2
-        rw [hlog, hm2]
+        rw [hlog, hm2, tail_eq]
         exact tail_safe hP hd hpre hpi hlo hit hstv hkf hkl hpm hpn hqk hQg hpres hacc2 hrc
 
 end Claims.StreamKMatmul

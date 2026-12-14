@@ -87,6 +87,25 @@ theorem mul2_toInt {a : I32} {x : Nat} (ha : a.toInt = (x : Int)) (h : x * 2 < 2
 
 /-! ## The walk -/
 
+/-- The model's body is the prologue's two `int32` divisions, the loop over the translation's
+trip (`bodyG`) and the epilogue. -/
+theorem body_eq (d : Inst) (ctx : Ctx) : (model d).body ctx = (do
+    let _t1 ← tl.irem (Tensor.scalar (tl.program_id ctx 0))
+      (Tensor.scalar (IntV.ofNat ((d.M + (128 - 1)) / 128) : I32))
+    let _t2 ← tl.idiv (Tensor.scalar (tl.program_id ctx 0))
+      (Tensor.scalar (IntV.ofNat ((d.M + (128 - 1)) / 128) : I32))
+    let (accumulator, _offs_k_a, _offs_k_b, _offs_scale_k) ←
+      tl.forRange (IntV.ofInt 0 : I32)
+        (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ)) : I32)
+        (IntV.ofInt 1 : I32)
+        (tl.zeros [128, 256] .f32, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32))
+        (bodyG d (_t1.item * IntV.ofNat 128) (_t2.item * IntV.ofNat 256)
+          (_t1.item * IntV.ofNat 1) (_t2.item * IntV.ofNat 2))
+    let c ← tl.cvt accumulator
+    tl.desc_store (cDesc d) [_t1.item * IntV.ofNat 128, _t2.item * IntV.ofNat 256] c) := by
+  rcases d with ⟨mixed, M, N, K, a, b, asc, bsc, c⟩
+  cases mixed <;> rfl
+
 /-- **One program.** Program `i` of the grid, alone from `init`, is safe, reads the inputs,
 writes its tile of `c`, and leaves the rounded result there. -/
 theorem prog_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
@@ -99,7 +118,7 @@ theorem prog_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
   have hnum : (IntV.ofNat ((d.M + (128 - 1)) / 128) : I32).toInt = ((gridM d : Nat) : Int) := by
     show (IntV.ofNat (gridM d) : I32).toInt = ((gridM d : Nat) : Int)
     exact ofNat_toInt (gridM_lt hd)
-  unfold model block_scaled_matmul_kernel
+  rw [body_eq]
   refine safe_irem1 (x := tl.program_id ((launch d).ctx i) 0)
     (y := (IntV.ofNat ((d.M + (128 - 1)) / 128) : I32)) ?_ ?_ ?_
   · rw [hpid]; norm_num

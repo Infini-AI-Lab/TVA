@@ -140,7 +140,7 @@ theorem epilogue_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
   have hsz := req_sizes hpre hb
   obtain ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8, -⟩ := hd.strides_lt
   unfold epilogue
-  simp only [safe_toQ]
+  simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
   refine safe_div (fun _ => hP.divTotal _ _ _) fun o ho => ?_
   refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun o16 hcv => ?_
   refine safe_last ?_

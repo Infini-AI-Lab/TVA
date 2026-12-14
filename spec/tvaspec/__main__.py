@@ -1,6 +1,7 @@
 """`python -m tvaspec lean <spec.tvs> [-o Claim.lean]`: the Lean claim a spec stands for.
 
-The model (`model "Model.lean"` in the spec) is read relative to the spec's folder.
+The model is the kernel's translation (`translate/`), at the signature the spec's `launch` gives; its input is
+written next to the spec (`translate.json`, for `translate/ttir_check.py translate.json`).
 """
 from __future__ import annotations
 
@@ -29,8 +30,14 @@ def main(argv=None) -> int:
         here = os.path.dirname(os.path.abspath(args.spec))
         if args.cmd == "lean":
             from .lean import emit
-            model = open(os.path.join(here, spec.model)).read() if spec.model else ""
-            text = emit(spec, model, os.path.basename(args.spec))
+            if spec.model:
+                raise SpecError("`model`: the model is the kernel's translation (docs/WORKFLOW.md); a spec does "
+                                "not name a hand-written model")
+            import json
+            from .translated import Translated
+            model, tr = "", Translated(spec, here)
+            json.dump(tr.cfg, open(os.path.join(here, "translate.json"), "w"), indent=1)
+            text = emit(spec, model, os.path.basename(args.spec), tr)
             if args.out:
                 open(args.out, "w").write(text)
             else:

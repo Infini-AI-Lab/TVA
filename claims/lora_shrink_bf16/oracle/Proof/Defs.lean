@@ -15,6 +15,14 @@ namespace Claims.LoraShrink
 
 open TVA
 
+/-- The configuration of the model's `tl.dot` (source lines 152, 166, 177): `bfloat16` operands
+into a `float32` accumulator, no `input_precision` (Triton's default `tf32`, which it ignores for
+16-bit operands) and no `max_num_imprecise_acc` (`0`). -/
+abbrev dotCfg : DotCfg :=
+  { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
+
+open TVA
+
 /-! ## The program number -/
 
 /-- The number of rank tiles, `cdiv(R, 16)` (line 347). -/

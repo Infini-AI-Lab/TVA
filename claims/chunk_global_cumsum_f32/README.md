@@ -31,7 +31,9 @@ blocks or indexing.
 - on a variable-length launch: `B = 1`; `cu_seqlens` is `int32` or `int64`, has `N + 1` entries,
   `N ≤ 8192`, is valid and shares no byte with `o`; and it is `TablesOk`: nonnegative,
   nondecreasing and at most `T` (sequences may be empty, `N` may be `0`, and they need not cover
-  `[0, T)`).
+  `[0, T)`);
+- on a fixed-length launch the unread `cu_seqlens` dtype is `int32` (`idxD`, pinned to the
+  translated signature).
 
 Every `float32` gate is covered.
 

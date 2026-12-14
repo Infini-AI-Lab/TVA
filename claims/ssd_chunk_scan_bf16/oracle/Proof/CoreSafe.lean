@@ -12,13 +12,17 @@ namespace Claims.SsdChunkScan
 open TVA
 
 /-- **The core is safe.** Given the pointers, index tensors, limits and scale of a program `(k, pm, pn, h)`, `core` leaves its tile of `out` as `Qt` says. -/
-theorem core_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
+theorem core_safe {w : Nat} {BS : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
+    (hBS : d.BSD = BS)
     (S : Std d init E k pm pn h)
     {C_ptr : Ptr .bf16} {prev_ptr : Ptr .f32} {hdimS dstS : I32} {cb_ptr : Ptr .f32}
     {x_ptr : Ptr .bf16} {dt_ptr dA_ptr : Ptr .f32} {out_ptr D_ptr : Ptr .bf16}
     {pid_h pid_m pid_n c_off : I32} {offs_m : Tensor [BM] I32} {offs_n : Tensor [BN] I32}
     {widen : {n : Nat} → Tensor [n] I32 → Tensor [n] (IntV true w)}
-    {csw limit kmaxarg : IntV true w} {dA_cs_m scale_m : Tensor [BM] F32} {u : Bool} {r : Nat}
+    {csw limit kmaxarg : IntV true w} {dA_cs_m scale_m : Tensor [BM] F32}
+    {body : Tensor [BK] I32 → IntV true w → LoopSt → Prog LoopSt}
+    (hstep : StepOk d init k pm pn h offs_m offs_n (tl.arange 0 BK + c_off : Tensor [BK] I32)
+        widen csw limit dA_cs_m (body (tl.arange 0 BK + c_off))) {u : Bool} {r : Nat}
     (hw : 32 ≤ w)
     (hui : u = true → d.hasInit = true ∧ r < d.nreq)
     (hC : C_ptr = d.C.ptr ((lc d k * d.cs * d.cT + grp d h * d.N : Nat) : Int))
@@ -45,12 +49,12 @@ theorem core_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
     (hsc : Vals init d → ∀ ii : Fin BM, RowOk d k pm ii →
       ScaleOK init d (tokOf d k pm ii) h (scale_m.get1 ii)) :
     Safe E (R d) (Wt d k pm pn h) (fun _ m => Qt d init k pm pn h m) init
-      (core d C_ptr prev_ptr hdimS dstS cb_ptr x_ptr dt_ptr dA_ptr out_ptr D_ptr pid_h pid_m pid_n
-        c_off offs_m offs_n widen csw limit kmaxarg dA_cs_m scale_m) := by
+      (core BS d C_ptr prev_ptr hdimS dstS cb_ptr x_ptr dt_ptr dA_ptr out_ptr D_ptr pid_h pid_m pid_n
+        c_off offs_m offs_n widen limit kmaxarg body scale_m) := by
   unfold core
-  refine phaseA_safe S hui hC hS hu hr hhd hds hom hon
+  refine phaseA_safe hBS S hui hC hS hu hr hhd hds hom hon
     (fun ii => (hwiden offs_m ii).trans (hom ii)) hlim hsc (fun acc₀ hA => ?_)
-  refine phaseB_safe S hw hcb hx hdt hdA hom hon hco hwiden hcsw hlim hkm hdAm hA (fun acc hB => ?_)
+  refine phaseB_safe S hw hcb hx hdt hdA hom hon hco hwiden hcsw hlim hkm hdAm hstep hA (fun acc hB => ?_)
   exact phaseC_safe S hw hx hout hD hph hpm hpn hco hom hon hwiden hlim hB
 
 end Claims.SsdChunkScan

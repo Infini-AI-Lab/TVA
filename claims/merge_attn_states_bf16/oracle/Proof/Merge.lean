@@ -176,8 +176,8 @@ def merge_rowProg (d : Inst) (c : Ctx) (pe se o M : F32) : Prog Unit := do
   let p_scale := (← tl.div (bc pe) (bc o)).item
   let s_scale := (← tl.div (bc se) (bc o)).item
   let p32 : Tensor [d.padded] F32 ← tl.cvt p_out
-  let s32 : Tensor [d.padded] F32 ← tl.cvt s_out
   let prod_p ← tl.mul p32 (bc p_scale)
+  let s32 : Tensor [d.padded] F32 ← tl.cvt s_out
   let prod_s ← tl.mul s32 (bc s_scale)
   let out32 ← tl.addc prod_p prod_s
   let out32 := Tensor.where_ (bc ((bc M).feq (bc negInfC)).item) (bc zeroC) out32
@@ -248,11 +248,11 @@ theorem merge_safe_row {d : Inst} (hd : d.ok) {E : Env} {init : Mem} {m : Mem}
   refine safe_cvt (g := .binary32)
     ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩ ?_
   intro p32 hc1
+  refine safe_mul ?_
+  intro prod_p hm1
   refine safe_cvt (g := .binary32)
     ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩ ?_
   intro s32 hc2
-  refine safe_mul ?_
-  intro prod_p hm1
   refine safe_mul ?_
   intro prod_s hm2
   refine safe_addc ?_

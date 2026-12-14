@@ -7,7 +7,6 @@ spec softmax_f32
 title "fused softmax, Triton tutorial 02"
 namespace Spec.Softmax
 source "source/02-fused-softmax.py" lines "84-109"
-model "Model.lean"
 
 param n_rows : int32             "the host passes `x.shape[0]`"
 param n_cols : int32             "the host passes `x.shape[1]`"

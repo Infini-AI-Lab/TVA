@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import Proof.NumBase
 
 section

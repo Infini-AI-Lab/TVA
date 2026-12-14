@@ -1,0 +1,80 @@
+{
+ "claim": "combine_draft_tokens_i32",
+ "source": "source/combine_draft_tokens.py",
+ "namespace": "Claims.CombineDraftTokens",
+ "kernels": [
+  {
+   "py": "_combine_sampled_and_draft_tokens_kernel",
+   "hand": "combine_sampled_and_draft_tokens_kernel",
+   "specs": [
+    {
+     "def": "combine_sampled_and_draft_tokens_kernel",
+     "params": [
+      [
+       "input_ids_ptr",
+       "input_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "idx_mapping_ptr",
+       "idx_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "last_sampled_tokens_ptr",
+       "last_sampled_tokens_ptr",
+       "ptr i64"
+      ],
+      [
+       "query_start_loc_ptr",
+       "query_start_loc_ptr",
+       "ptr i32"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "prefill_len_ptr",
+       "prefill_len_ptr",
+       "ptr i32"
+      ],
+      [
+       "draft_tokens_ptr",
+       "draft_tokens_ptr",
+       "ptr i64"
+      ],
+      [
+       "draft_tokens_stride",
+       "draft_tokens_stride",
+       "i32"
+      ],
+      [
+       "cu_num_logits_ptr",
+       "cu_num_logits_ptr",
+       "ptr i32"
+      ],
+      [
+       "logits_indices_ptr",
+       "logits_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "NUM_NEW_SAMPLED_TOKENS",
+       "NUM_NEW_SAMPLED_TOKENS",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.CombineDraftTokens.combine_sampled_and_draft_tokens_kernel input_ids_ptr idx_mapping_ptr last_sampled_tokens_ptr query_start_loc_ptr seq_lens_ptr prefill_len_ptr draft_tokens_ptr draft_tokens_stride cu_num_logits_ptr logits_indices_ptr BLOCK_SIZE NUM_NEW_SAMPLED_TOKENS"
+    }
+   ],
+   "binders": "(input_ids_ptr : Ptr .i32) (idx_mapping_ptr : Ptr .i64) (last_sampled_tokens_ptr : Ptr .i64) (query_start_loc_ptr : Ptr .i32) (seq_lens_ptr : Ptr .i32) (prefill_len_ptr : Ptr .i32) (draft_tokens_ptr : Ptr .i64) (draft_tokens_stride : I32) (cu_num_logits_ptr : Ptr .i32) (logits_indices_ptr : Ptr .i64) (BLOCK_SIZE : Nat) (NUM_NEW_SAMPLED_TOKENS : Nat)"
+  }
+ ]
+}

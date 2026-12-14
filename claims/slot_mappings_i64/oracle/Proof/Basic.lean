@@ -13,6 +13,18 @@ namespace Claims.SlotMappings
 
 open TVA
 
+/-- `_load_ptr(ptr_to_ptr, tl.int32)` (source lines 66-70), inlined at its call (line 108). -/
+def _load_ptr (ptr_to_ptr : Ptr .u64) : Prog (Ptr .i32) := do
+  -- line 68: one `uint64` element
+  let ptr ← tl.load1 ptr_to_ptr
+  -- line 69: `tl.cast(ptr, tl.pointer_type(elem_dtype))` with `elem_dtype = tl.int32`
+  -- (`inttoptr`)
+  let ptr := tl.intToPtr .i32 ptr
+  -- line 70: `tl.multiple_of(ptr, 16)`, a hint on the value the cast defines: its address is a
+  -- multiple of 16 bytes; the call returns it
+  tl.multiple_of1 ptr 16
+
+
 /-! ## The launch -/
 
 theorem launch_size (d : Inst) : (launch d).size = d.G * (d.R + 1) := by

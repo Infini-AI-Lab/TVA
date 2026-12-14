@@ -1,0 +1,60 @@
+{
+ "claim": "write_req_to_token_pool_i32",
+ "source": "source/write_req_to_token_pool.py",
+ "namespace": "Claims.WriteReqToTokenPool",
+ "kernels": [
+  {
+   "py": "write_req_to_token_pool_triton",
+   "hand": "write_req_to_token_pool_triton",
+   "specs": [
+    {
+     "def": "write_req_to_token_pool_triton",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices",
+       "req_pool_indices",
+       "ptr i64"
+      ],
+      [
+       "prefix_tensors",
+       "prefix_tensors",
+       "ptr u64"
+      ],
+      [
+       "pre_lens",
+       "pre_lens",
+       "ptr i64"
+      ],
+      [
+       "seq_lens",
+       "seq_lens",
+       "ptr i64"
+      ],
+      [
+       "extend_lens",
+       "extend_lens",
+       "ptr i64"
+      ],
+      [
+       "out_cache_loc",
+       "out_cache_loc",
+       "ptr i64"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.WriteReqToTokenPool.write_req_to_token_pool_triton req_to_token_ptr req_pool_indices prefix_tensors pre_lens seq_lens extend_lens out_cache_loc req_to_token_ptr_stride"
+    }
+   ],
+   "binders": "(req_to_token_ptr : Ptr .i32) (req_pool_indices : Ptr .i64) (prefix_tensors : Ptr .u64) (pre_lens : Ptr .i64) (seq_lens : Ptr .i64) (extend_lens : Ptr .i64) (out_cache_loc : Ptr .i64) (req_to_token_ptr_stride : Nat)"
+  }
+ ]
+}

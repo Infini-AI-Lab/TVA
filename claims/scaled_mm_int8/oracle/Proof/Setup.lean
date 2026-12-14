@@ -81,8 +81,8 @@ def LaneQ (d : Inst) (init : Mem) (i j : Nat) (c : d.od.Val) : Prop :=
 
 /-- The program of `scaled_mm_kernel` on the parameters of `d` (statement only, for the walk). -/
 abbrev St (d : Inst) : Type :=
-  Tensor [d.BK] I64 × Tensor [d.BM, d.BK] (Ptr .i8) × Tensor [d.BK, d.BN] (Ptr .i8) ×
-    Tensor [d.BM, d.BN] (IntV true 32)
+  Tensor [d.BM, d.BN] (IntV true 32) × Tensor [d.BK] I64 × Tensor [d.BM, d.BK] (Ptr .i8) ×
+    Tensor [d.BK, d.BN] (Ptr .i8)
 
 /-- The `int8` value stored at `addr` in memory `m` (as an integer). -/
 def rI8 (m : Mem) (addr : Int) : ℤ := ((m.read .i8 addr).map IntV.toInt).getD 0
@@ -98,15 +98,15 @@ def rB (m : Mem) (d : Inst) (k j : Nat) : ℤ :=
 /-- The loop invariant: the induction offset, the two pointer tiles and the accumulator valued as
 the exact dot of the columns below `t * BK` (on the lanes the output covers). -/
 def Inv (d : Inst) (init : Mem) (p t : Nat) (st : St d) : Prop :=
-  (∀ kk : Fin d.BK, (st.1.get1 kk).toInt = ((t * d.BK + kk.1 : Nat) : ℤ)) ∧
+  (∀ kk : Fin d.BK, (st.2.1.get1 kk).toInt = ((t * d.BK + kk.1 : Nat) : ℤ)) ∧
   (∀ (i : Fin d.BM) (kk : Fin d.BK),
-    st.2.1.get2 i kk =
+    st.2.2.1.get2 i kk =
       d.a.ptr (((pm d p * d.BM + i.1) * d.stride_am + (t * d.BK + kk.1) * d.stride_ak : Nat) : ℤ)) ∧
   (∀ (kk : Fin d.BK) (j : Fin d.BN),
-    st.2.2.1.get2 kk j =
+    st.2.2.2.get2 kk j =
       d.b.ptr (((t * d.BK + kk.1) * d.stride_bk + (pn d p * d.BN + j.1) * d.stride_bn : Nat) : ℤ)) ∧
   (∀ (i : Fin d.BM) (j : Fin d.BN), pm d p * d.BM + i.1 < d.M → pn d p * d.BN + j.1 < d.N →
-    (st.2.2.2.get2 i j).toInt =
+    (st.1.get2 i j).toInt =
       ∑ k ∈ Finset.range (t * d.BK), rA init d (pm d p * d.BM + i.1) k * rB init d k (pn d p * d.BN + j.1))
 
 /-- Two pointers with the same address are equal. -/
@@ -117,7 +117,7 @@ theorem Ptr.eq_of_addr {d : DType} {p q : Ptr d} (h : p.addr = q.addr) : p = q :
 theorem Inv.acc {d : Inst} {init : Mem} {p t : Nat} {st : St d} (h : Inv d init p t st)
     (i : Fin d.BM) (j : Fin d.BN) (hi : pm d p * d.BM + i.1 < d.M)
     (hj : pn d p * d.BN + j.1 < d.N) :
-    (st.2.2.2.get2 i j).toInt =
+    (st.1.get2 i j).toInt =
       ∑ k ∈ Finset.range (t * d.BK), rA init d (pm d p * d.BM + i.1) k * rB init d k (pn d p * d.BN + j.1) :=
   h.2.2.2 i j hi hj
 

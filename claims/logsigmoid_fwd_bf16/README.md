@@ -19,7 +19,8 @@ and stores it rounded to `bfloat16` in element `k` of a fresh contiguous `y`. Th
 **The conditions** (`Inst.ok`, `Pre`):
 - `B` a power of two, at most `2^20` (Triton's limits; every configuration of fla's autotune list);
 - fewer than `2^31` programs, `cdiv(T, B) < 2^31` (CUDA's grid limit; it gives `T < 2^51`);
-- `stride_x_row < 2^63` (an integer argument);
+- `stride_x_row < 2^63` (an integer argument); `D < 2^63` (Triton builds the constexpr `D` in the
+  `int64` dtype of the offsets it meets and rejects a larger value: no launch);
 - the buffers hold every element read (rows `i < N` at `i·stride_x_row`, any stride: contiguous,
   `chunk` halves, broadcast rows) and written (`T` elements of `y`), and are valid in the initial
   memory; the written elements of `y` share no byte with the read elements of `x`;
@@ -78,6 +79,7 @@ Each is a limit of the kernel, outside real use:
 - **Non-finite inputs**: `-∞` gives `-∞`, `+∞` gives `0`, NaN gives NaN (each the kernel's,
   outside the claim's finite inputs).
 - **`cdiv(T, B) ≥ 2^31`**: CUDA's grid limit.
+- **`D ≥ 2^63`**: Triton rejects the constexpr (compile error), so there is no launch.
 - **A `float32` `x`, an integer `temperature`, `FLA_USE_FAST_OPS=1`**: other compiled kernels (a
   different pointer dtype, an `int32` scalar divided after conversion, libdevice's fast `exp` and
   `log`), not this claim's model.

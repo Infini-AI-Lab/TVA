@@ -154,14 +154,20 @@ theorem safe_chunk2 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     Safe E R W Q m (tl.idiv (Tensor.scalar (IntV.ofNat d.H : I32))
         (Tensor.scalar (IntV.ofNat d.Hkv : I32)) >>= fun g =>
       (if g.item.eq (IntV.ofInt 1) = true then
-          pure (IntV.ofNat d.S * IntV.ofNat d.G * IntV.ofNat d.H : I32)
+          pure (IntV.ofNat d.S * IntV.ofNat d.G * IntV.ofNat d.H, (IntV.ofInt 16 : I32))
         else do
-          let c ← tl.cdiv (Tensor.scalar (IntV.ofNat d.H : I32))
-            (Tensor.scalar ((IntV.ofInt 16 : I32).min g.item))
-          pure (IntV.ofNat d.S * IntV.ofNat d.G * c.item : I32) : Prog I32) >>= fun tg =>
-      tl.cdiv (Tensor.scalar e) (Tensor.scalar tg) >>= fun q2 =>
-      tl.cdiv (Tensor.scalar mxl)
-        (Tensor.scalar (IntV.cast (q2.item.min (IntV.ofNat d.K : I32)))) >>= k) := by
+          let c ← tl.idiv (Tensor.scalar (IntV.ofNat d.H + ((tl.iminimum
+              (Tensor.scalar (IntV.ofInt 16 : I32)) (Tensor.scalar g.item)).item - IntV.ofInt 1)))
+            (Tensor.scalar (tl.iminimum (Tensor.scalar (IntV.ofInt 16 : I32))
+              (Tensor.scalar g.item)).item)
+          pure (IntV.ofNat d.S * IntV.ofNat d.G * c.item,
+            (tl.iminimum (Tensor.scalar (IntV.ofInt 16 : I32)) (Tensor.scalar g.item)).item) :
+          Prog (I32 × I32)) >>= fun tg =>
+      tl.idiv (Tensor.scalar (e + (tg.1 - IntV.ofInt 1))) (Tensor.scalar tg.1) >>= fun q2 =>
+      tl.idiv (Tensor.scalar (mxl + IntV.cast ((tl.iminimum q2
+          (Tensor.scalar (IntV.ofNat d.K : I32))).item - IntV.ofInt 1)))
+        (Tensor.scalar (IntV.cast (tl.iminimum q2 (Tensor.scalar (IntV.ofNat d.K : I32))).item)) >>=
+        k) := by
   have hw := w_two hd
   have hp := pow_wZ hd.dL_ok
   obtain ⟨hM1, hM2, -⟩ := maxLen_bounds hd hpre
@@ -201,15 +207,18 @@ theorem safe_chunk2 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     exact ⟨q, hq⟩
   have hgv : g.item.toInt = (d.H : ℤ) / d.Hkv := group_val hd (hg ())
   -- the token grid, in both branches, then the rest
-  suffices hrest : ∀ tg : I32, tg.toInt = tokenGrid d →
-      Safe E R W Q m (tl.cdiv (Tensor.scalar e) (Tensor.scalar tg) >>= fun q2 =>
-        tl.cdiv (Tensor.scalar mxl)
-          (Tensor.scalar (IntV.cast (q2.item.min (IntV.ofNat d.K : I32)))) >>= k) by
+  suffices hrest : ∀ tg : I32 × I32, tg.1.toInt = tokenGrid d →
+      Safe E R W Q m (tl.idiv (Tensor.scalar (e + (tg.1 - IntV.ofInt 1))) (Tensor.scalar tg.1) >>=
+        fun q2 => tl.idiv (Tensor.scalar (mxl + IntV.cast ((tl.iminimum q2
+            (Tensor.scalar (IntV.ofNat d.K : I32))).item - IntV.ofInt 1)))
+          (Tensor.scalar (IntV.cast (tl.iminimum q2
+            (Tensor.scalar (IntV.ofNat d.K : I32))).item)) >>= k) by
     by_cases h1 : (d.H : ℤ) / d.Hkv = 1
     · have hc : g.item.eq (IntV.ofInt 1) = true := by
         rw [IntV.eq_eq, hgv, h1, IntV.I32.toInt_ofInt (by norm_num)]; simp
       rw [if_pos hc, pure_bind]
       refine hrest _ ?_
+      dsimp only
       have hp0 : (0 : ℤ) ≤ (d.S : ℤ) * d.G * d.H := by positivity
       rw [IntV.toInt_mul hSG hHv (by rw [IntV.I32.sfits_iff]; constructor <;> omega)]
       unfold tokenGrid; rw [if_pos h1]
@@ -222,7 +231,9 @@ theorem safe_chunk2 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
       have hbh : ((IntV.ofInt 16 : I32).min g.item).toInt = min 16 ((d.H : ℤ) / d.Hkv) := by
         rw [IntV.toInt_min, hgv, IntV.I32.toInt_ofInt (by norm_num)]
       have hb1 : (1 : ℤ) ≤ min 16 ((d.H : ℤ) / d.Hkv) := le_min (by norm_num) hg1
-      refine safe_cdiv (by norm_num) (fun _ => ?_) fun c hc' => ?_
+      refine safe_cdiv (x := Tensor.scalar (IntV.ofNat d.H : I32))
+        (y := Tensor.scalar ((IntV.ofInt 16 : I32).min g.item)) (by norm_num) (fun _ => ?_)
+        fun c hc' => ?_
       · show 0 ≤ (IntV.ofNat d.H : I32).toInt ∧ 0 < ((IntV.ofInt 16 : I32).min g.item).toInt ∧
           (IntV.ofNat d.H : I32).toInt + ((IntV.ofInt 16 : I32).min g.item).toInt - 1 < 2 ^ (32 - 1)
         rw [hHv, hbh]
@@ -237,6 +248,7 @@ theorem safe_chunk2 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
         norm_num; omega
       rw [pure_bind]
       refine hrest _ ?_
+      dsimp only
       have hcv : c.item.toInt = cdivZ d.H (min 16 ((d.H : ℤ) / d.Hkv)) := by
         rw [Tensor.item, hc' ()]
         show cdivZ (IntV.ofNat d.H : I32).toInt ((IntV.ofInt 16 : I32).min g.item).toInt = _
@@ -252,18 +264,41 @@ theorem safe_chunk2 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
           omega)]
       unfold tokenGrid; rw [if_neg h1]
   intro tg htg
-  refine safe_cdiv (by norm_num) (fun _ => ?_) fun q2 hq2 => ?_
-  · show 0 ≤ e.toInt ∧ 0 < tg.toInt ∧ e.toInt + tg.toInt - 1 < 2 ^ (32 - 1)
+  refine safe_cdiv (x := Tensor.scalar e) (y := Tensor.scalar tg.1) (by norm_num) (fun _ => ?_)
+    fun q2 hq2 => ?_
+  · show 0 ≤ e.toInt ∧ 0 < tg.1.toInt ∧ e.toInt + tg.1.toInt - 1 < 2 ^ (32 - 1)
     rw [htg]; norm_num; omega
   have hq : q2.item.toInt = cdivZ e.toInt (tokenGrid d) := by
-    rw [Tensor.item, hq2 ()]; show cdivZ e.toInt tg.toInt = _; rw [htg]
+    rw [Tensor.item, hq2 ()]; show cdivZ e.toInt tg.1.toInt = _; rw [htg]
   have hmin : (q2.item.min (IntV.ofNat d.K : I32)).toInt = min (cdivZ e.toInt (tokenGrid d)) d.K := by
     rw [IntV.toInt_min, hq, hKv]
   have hq0 := cdivZ_pos he1 hT1
   have hcast : (IntV.cast (q2.item.min (IntV.ofNat d.K : I32)) : IntV true (wOf d.dL)).toInt =
       min (cdivZ e.toInt (tokenGrid d)) d.K := by
     rw [IntV.toInt_cast _ (w_ge hd.dL_ok), hmin]
-  refine safe_cdiv hw (fun _ => ?_) fun c hc => hk c ?_
+  -- `cast (m - 1) = cast m - 1` for the promoted `max_kv_splits_2 ≥ 1`
+  have hcm1 : (IntV.cast ((tl.iminimum q2 (Tensor.scalar (IntV.ofNat d.K : I32))).item -
+      IntV.ofInt 1) : IntV true (wOf d.dL)) =
+      IntV.cast (tl.iminimum q2 (Tensor.scalar (IntV.ofNat d.K : I32))).item - IntV.ofInt 1 := by
+    have hm : (tl.iminimum q2 (Tensor.scalar (IntV.ofNat d.K : I32))).item.toInt =
+        min (cdivZ e.toInt (tokenGrid d)) d.K := hmin
+    have hlt : min (cdivZ e.toInt (tokenGrid d)) (d.K : ℤ) ≤ 2 ^ 22 :=
+      le_trans (min_le_right _ _) hK2
+    have hge : 1 ≤ min (cdivZ e.toInt (tokenGrid d)) (d.K : ℤ) := le_min hq0 hK1
+    refine IntV.ext_toInt ?_
+    have hsub : ((tl.iminimum q2 (Tensor.scalar (IntV.ofNat d.K : I32))).item -
+        IntV.ofInt 1 : I32).toInt = min (cdivZ e.toInt (tokenGrid d)) d.K - 1 :=
+      IntV.toInt_sub hm (IntV.I32.toInt_ofInt (by norm_num))
+        (by rw [IntV.I32.sfits_iff]; constructor <;> omega)
+    have hcast' : (IntV.cast (tl.iminimum q2 (Tensor.scalar (IntV.ofNat d.K : I32))).item :
+        IntV true (wOf d.dL)).toInt = min (cdivZ e.toInt (tokenGrid d)) d.K := hcast
+    rw [IntV.toInt_cast _ (w_ge hd.dL_ok), hsub,
+      IntV.toInt_sub hcast' (IntV.toInt_ofInt (by omega) (by rw [IntV.sfits_iff]; constructor <;> omega))
+        (by rw [IntV.sfits_iff]; have := pow_wZ hd.dL_ok; constructor <;> omega)]
+  rw [hcm1]
+  refine safe_cdiv (x := Tensor.scalar mxl)
+    (y := Tensor.scalar (IntV.cast (q2.item.min (IntV.ofNat d.K : I32)))) hw (fun _ => ?_)
+    fun c hc => hk c ?_
   · show 0 ≤ mxl.toInt ∧ 0 < (IntV.cast (q2.item.min (IntV.ofNat d.K : I32)) :
         IntV true (wOf d.dL)).toInt ∧ mxl.toInt + (IntV.cast (q2.item.min (IntV.ofNat d.K : I32)) :
         IntV true (wOf d.dL)).toInt - 1 < 2 ^ (wOf d.dL - 1)

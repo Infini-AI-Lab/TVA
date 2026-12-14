@@ -30,3 +30,4 @@ theorem main : claim.Holds := by
     (fun i j hij => disjoint_W hd hpre hij) (fun i => disjoint_RW hd hpre i)
     (fun fin hloc hfr => post_of_locals hd hpre hloc hfr)
   exact safe_program hd hpre _ i (hP.mathTotal _ _) (hP.dotTotal _) hP.expF32 hP.dotBF16
+

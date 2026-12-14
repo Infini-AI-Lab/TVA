@@ -28,7 +28,8 @@ def extBodyG (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : T
           let wko : I32 := IntV.ofInt 0
           let row_len : QI d.cm := s.cur_seq_len + (← toQ d.cm (Tensor.scalar wko)).item
           let row_off : Tensor [d.BM, BN] (QI d.cm) :=
-            (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN)) *
+            ((← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+              Tensor.unsqueeze1 offs_m)).bcastCols BN) *
               row_len
           pure ((d.cmask.ptr 0) + cur_seq_mask_start_idx + row_off +
             (bc wko : Tensor [d.BM, BN] _) +
@@ -37,15 +38,18 @@ def extBodyG (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : T
         | some wko => do
           let row_len : I64 := (← qToI64 d.cm (Tensor.scalar s.cur_seq_len)).item + wko
           let row_off : Tensor [d.BM, BN] I64 :=
-            (← tl.convert .i32 .i64
-              (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN)) * row_len
+            ((← tl.convert .i32 .i64
+              ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+                Tensor.unsqueeze1 offs_m)).bcastCols BN) * row_len
           pure ((d.cmask.ptr 0) + cur_seq_mask_start_idx + row_off +
             (bc wko : Tensor [d.BM, BN] _) +
             (bc s.cur_seq_len_prefix : Tensor [d.BM, BN] _) +
             (bc start_n : Tensor [d.BM, BN] _) + offs_n.row d.BM)
+      let other8 : Tensor [d.BM, BN] I8 ←
+        tl.convert .i32 .i8 (tl.full [d.BM, BN] (IntV.ofInt 0 : I32))
+      let other : Tensor [d.BM, BN] Bool ← tl.convert .i8 .i1 other8
       let custom_mask : Tensor [d.BM, BN] Bool ←
-        tl.load ptrs (some ((mask_m.col BN).and (mask_n.row d.BM)))
-          (some (← tl.convert .i32 .i1 (tl.full [d.BM, BN] (IntV.ofInt 0 : I32))))
+        tl.load ptrs (some ((mask_m.col BN).and (mask_n.row d.BM))) (some other)
       let cm32 : Tensor [d.BM, BN] I32 ← tl.convert .i1 .i32 custom_mask
       let custom_mask : Tensor [d.BM, BN] Bool :=
         ((cm32.map (fun x => !(IntV.eq x (IntV.ofInt 0)))).and (mask_m.col BN)).and
@@ -53,17 +57,19 @@ def extBodyG (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : T
       pure (final_mask.and custom_mask)
     | none => do
       let mask_causual : Tensor [d.BM, BN] Bool :=
-        Tensor.le (start_n + (← toQ d.cm (offs_n.row d.BM)))
-          (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN))
+        Tensor.le (start_n + ((← toQ d.cm (Tensor.unsqueeze0 offs_n)).bcastRows d.BM))
+          ((← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+              Tensor.unsqueeze1 offs_m)).bcastCols BN)
       let mask_causual := mask_causual.and ((mask_m.col BN).and (mask_n.row d.BM))
       pure (final_mask.and mask_causual)
   let final_mask : Tensor [d.BM, BN] Bool ←
     if 0 < d.sw then do
+      let n_q ← toQ d.cm (Tensor.unsqueeze0 offs_n)
+      let m_q ← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+        Tensor.unsqueeze1 offs_m)
       let window_mask : Tensor [d.BM, BN] Bool :=
-        Tensor.le
-          (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN))
-          (start_n + (← toQ d.cm (offs_n.row d.BM)) +
-            (IntV.ofNat d.sw : QI d.cm))
+        Tensor.le (m_q.bcastCols BN)
+          (start_n + (n_q.bcastRows d.BM) + (IntV.ofNat d.sw : QI d.cm))
       pure (final_mask.and window_mask)
     else pure final_mask
   rest mask_n final_mask
@@ -81,10 +87,10 @@ def extTripP (d : Inst) (s : Sc d) (q : Tensor [d.BM, d.BD] BF16)
   let offs_n : Tensor [BN] I32 := tl.arange 0 BN
   let offs_k : Tensor [d.BD, BN] (QI d.cm) :=
     ((s.cur_seq_extend_start_idx + start_n) +
-          (← toQ d.cm (offs_n.row d.BD))) *
+          ((← toQ d.cm (Tensor.unsqueeze0 offs_n)).bcastRows d.BD)) *
         (← toQ d.cm (Tensor.scalar (IntV.ofNat d.skt : I32))).item +
       (← toQ d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.skh : I32)))).item +
-      (← toQ d.cm (offs_d.col BN))
+      ((← toQ d.cm (Tensor.unsqueeze1 offs_d)).bcastCols BN)
   let k : Tensor [d.BD, BN] BF16 ←
     tl.load ((d.k.ptr 0) + offs_k) (some ((mask_n.row d.BD).and (mask_d.col BN)))
       (some (← tl.convert .f32 .bf16 (tl.full [d.BD, BN] zf32)))
@@ -100,10 +106,10 @@ def extTripP (d : Inst) (s : Sc d) (q : Tensor [d.BM, d.BD] BF16)
   let deno ← tl.mul_add deno re_scale (← tl.sum1 p)
   let offs_v : Tensor [BN, d.BD] (QI d.cm) :=
     ((s.cur_seq_extend_start_idx + start_n) +
-          (← toQ d.cm (offs_n.col d.BD))) *
+          ((← toQ d.cm (Tensor.unsqueeze1 offs_n)).bcastCols d.BD)) *
         (← toQ d.cm (Tensor.scalar (IntV.ofNat d.svt : I32))).item +
       (← toQ d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.svh : I32)))).item +
-      (← toQ d.cm (offs_dv.row BN))
+      ((← toQ d.cm (Tensor.unsqueeze0 offs_dv)).bcastRows BN)
   let v : Tensor [BN, d.BD] BF16 ←
     tl.load ((d.v.ptr 0) + offs_v) (some ((mask_n.col d.BD).and (mask_dv.row BN)))
       (some (← tl.convert .f32 .bf16 (tl.full [BN, d.BD] zf32)))
@@ -283,15 +289,15 @@ theorem win_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre 
       Safe ((launch d).env P) (Rf d) ∅ Q m (rest mn fm)) :
     Safe ((launch d).env P) (Rf d) ∅ Q m
       (if 0 < d.sw then do
-          let a : Tensor [d.BM, BN] (QI d.cm) ← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + (tl.arange 0 d.BM : Tensor [d.BM] I32).col BN)
-          let b : Tensor [d.BM, BN] (QI d.cm) ← toQ d.cm ((tl.arange 0 BN : Tensor [BN] I32).row d.BM)
-          rest mn (fm0.and (a.le (sn + b + (IntV.ofNat d.sw : QI d.cm))))
+          let n_q : Tensor [1, BN] (QI d.cm) ← toQ d.cm (Tensor.unsqueeze0 (tl.arange 0 BN : Tensor [BN] I32))
+          let m_q : Tensor [d.BM, 1] (QI d.cm) ← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) + Tensor.unsqueeze1 (tl.arange 0 d.BM : Tensor [d.BM] I32))
+          rest mn (fm0.and ((m_q.bcastCols BN).le (sn + n_q.bcastRows d.BM + (IntV.ofNat d.sw : QI d.cm))))
         else rest mn fm0) := by
   have h1 := ext_le_pow hd hpre hi
   have h2 := blockEnd_le_ext d init i
   have h3 := hd.sw_le
   split_ifs with hsw
-  · simp only [safe_toQ]
+  · simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
     refine hrest _ fun r c => ?_
     have hc := c.isLt
     have hA := mrowQ_lane hd hi hs r c
@@ -363,10 +369,13 @@ theorem causal_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i :
 section
 variable {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {s : Shape}
 
-/-- `tl.convert(0, int1)` (the `other` of the mask's load) is a tile of `false`. -/
+/-- `tl.convert(tl.convert(0, int8), int1)` (the `other` of the mask's load) is a tile of `false`. -/
 theorem safe_conv_zero_i1 {k : Tensor s Bool → Prog α} :
-    Safe E R W Q m (tl.convert .i32 .i1 (tl.full s (IntV.ofInt 0 : I32)) >>= k) ↔
+    Safe E R W Q m (tl.convert .i32 .i8 (tl.full s (IntV.ofInt 0 : I32)) >>= fun o8 =>
+      tl.convert .i8 .i1 o8 >>= k) ↔
       Safe E R W Q m (k (tl.full s false)) := by
+  rw [safe_convert_iff (y := tl.full s (IntV.ofInt 0 : IntV true 8))
+    (fun i r => by simp [ConvRel, ofIntRel, tl.full, IntV.toInt_ofInt_zero])]
   refine safe_convert_iff fun i r => ?_
   simp [ConvRel, ofIntRel, tl.full, IntV.toInt_ofInt_zero]
 end
@@ -412,7 +421,8 @@ theorem tree_load_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
           maskBit d init (bOf d i) (mOf d i * d.BM + r) (S + c))) →
       Safe ((launch d).env P) (Rf d) ∅ Q init (K cmk)) :
     Safe ((launch d).env P) (Rf d) ∅ Q init
-      (tl.convert .i32 .i1 (tl.full [d.BM, BN] (IntV.ofInt 0 : I32)) >>= fun other =>
+      (tl.convert .i32 .i8 (tl.full [d.BM, BN] (IntV.ofInt 0 : I32)) >>= fun o8 =>
+        tl.convert .i8 .i1 o8 >>= fun other =>
         tl.load ptrs (some (((maskM d s).col BN).and
           (((sn + toQv d.cm (tl.arange 0 BN : Tensor [BN] I32)).ltS cbe).row d.BM))) (some other) >>= K) := by
   have mmL := maskM_lane hd hi hs
@@ -504,9 +514,9 @@ theorem extBodyG_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
   have mmL := maskM_lane hd hi hs
   have mnL := mn_lane hd hpre hi hcbe hsn hS
   unfold extBodyG
-  simp only [safe_toQ]
+  simp only [safe_toQ, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
   rcases hcm with ⟨hcm0, rfl⟩ | ⟨hcm1, msi, wo, rfl, hmsi, hwo⟩
-  · simp only [safe_toQ, pure_bind]
+  · simp only [safe_toQ, pure_bind, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
     refine win_safe (P := P) hd hpre hi hs hsn hS _ _ (fun r c =>
       ((decide (validRow d init i r) && decide (S + c < blockEnd d init i)) &&
         decide (S + c ≤ mOf d i * d.BM + r))) ?_ rest ?_
@@ -525,7 +535,7 @@ theorem extBodyG_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
       intro _
       simp only [decide_eq_true_eq, mpLane, hcm0, Bool.false_eq_true, ite_false]
   · rcases hwo with ⟨hsw0, rfl⟩ | ⟨hswp, w, rfl, hw⟩
-    · simp only [safe_toQ, pure_bind]
+    · simp only [safe_toQ, pure_bind, toQv_unsq1, toQv_unsq0, toQv_sum_unsq1]
       refine tree_load_safe hd hpre hi hs hcm1 hcbe hsn hS _ ?_ ?_
       · intro r c hr hb
         simp only [Tensor.get2_ptrAdd, Tensor.get2_ptrAddT, Ptr.add_int, Buf.ptr_offset]
@@ -586,6 +596,7 @@ theorem extBodyG_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem}
           simp only [mpLane, hcm1, ite_true]
     · simp only [pure_bind, safe_qToI64]
       rw [safe_conv64]
+      simp only [castInt_sum_unsq1]
       refine tree_load_safe hd hpre hi hs hcm1 hcbe hsn hS _ ?_ ?_
       · intro r c hr hb
         simp only [Tensor.get2_ptrAdd, Tensor.get2_ptrAddT, Ptr.add_int, Buf.ptr_offset]

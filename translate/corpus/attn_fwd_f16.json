@@ -1,0 +1,103 @@
+{
+ "claim": "attn_fwd_f16",
+ "source": "source/06-fused-attention.py",
+ "namespace": "Claims.AttnFwd",
+ "kernels": [
+  {
+   "py": "_attn_fwd",
+   "hand": "attn_fwd",
+   "specs": [
+    {
+     "def": "attn_fwd",
+     "params": [
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "M",
+       "M",
+       "ptr f32"
+      ],
+      [
+       "Z",
+       "Z",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "i32"
+      ],
+      [
+       "desc_q",
+       "desc_q",
+       "desc f16 [BLOCK_M, HEAD_DIM]"
+      ],
+      [
+       "desc_k",
+       "desc_k",
+       "desc f16 [BLOCK_N, HEAD_DIM]"
+      ],
+      [
+       "desc_v",
+       "desc_v",
+       "desc f16 [BLOCK_N, HEAD_DIM]"
+      ],
+      [
+       "desc_o",
+       "desc_o",
+       "desc f16 [BLOCK_M, HEAD_DIM]"
+      ],
+      [
+       "N_CTX",
+       "N_CTX",
+       "i32"
+      ],
+      [
+       "HEAD_DIM",
+       "HEAD_DIM",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "STAGE",
+       "STAGE",
+       "nat"
+      ],
+      [
+       "FP8_OUTPUT",
+       "FP8_OUTPUT",
+       "= False"
+      ],
+      [
+       "warp_specialize",
+       "warp_specialize",
+       "= False"
+      ],
+      [
+       "IS_HOPPER",
+       "IS_HOPPER",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.AttnFwd.attn_fwd sm_scale M Z H desc_q desc_k desc_v desc_o N_CTX HEAD_DIM BLOCK_M BLOCK_N STAGE"
+    }
+   ],
+   "binders": "(sm_scale : F32) (M : Ptr .f32) (Z : I32) (H : I32) (desc_q : TensorDesc .f16) (desc_k : TensorDesc .f16) (desc_v : TensorDesc .f16) (desc_o : TensorDesc .f16) (N_CTX : I32) (HEAD_DIM : Nat) (BLOCK_M : Nat) (BLOCK_N : Nat) (STAGE : Nat)"
+  }
+ ],
+ "style": {
+  "if_value": "do"
+ }
+}

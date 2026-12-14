@@ -123,10 +123,9 @@ theorem inv_zero (d : Inst) (hd : d.ok) (init : Mem) (p : Nat) (hp : p < grid d)
     (h13 : r13.item.toInt = (d.stride_bk : ℤ))
     (h14 : r14.item.toInt = (d.stride_bn : ℤ)) :
     Inv d init p 0
-      (r10,
+      (tl.zeros [d.BM, d.BN] .i32, r10,
        d.a.ptr 0 + ((r11.item * (r4.item + r5)).col d.BK + (r12.item * r10).row d.BM),
-       d.b.ptr 0 + ((r13.item * r10).col d.BN + (r14.item * (r7.item + r8)).row d.BK),
-       tl.zeros [d.BM, d.BN] .i32) := by
+       d.b.ptr 0 + ((r13.item * r10).col d.BN + (r14.item * (r7.item + r8)).row d.BK)) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro kk
     rw [h10 kk]

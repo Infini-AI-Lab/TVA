@@ -28,12 +28,24 @@ private theorem where_self {B : Nat} (t : Tensor [B] I32) (b : Tensor [B] I32) :
 
 /-- `add_counts` already replaces negative lanes by `NUM_BUCKETS - 1`, so replacing them first changes nothing. -/
 private theorem add_counts_where_self {B : Nat} (ptr : Ptr .i32) (t : Tensor [B] I32)
-    (mask : Tensor [B] Bool) (nb bins : Nat) :
+    (mask : Tensor [B] Bool) (nb bins : Nat) (hnb : 1 ≤ nb) :
     add_counts ptr (tl.where (t.ltS (IntV.ofInt 0 : I32))
       (tl.full [B] (IntV.ofNat (nb - 1) : I32)) t) mask nb bins
       = add_counts ptr t mask nb bins := by
-  simp only [add_counts]
+  have h : (IntV.ofNat (nb - 1) : I32) = IntV.ofInt ((nb : Int) - 1) := by
+    have h' : ((nb : Int) - 1) = ((nb - 1 : Nat) : Int) := by omega
+    rw [h']
+    simp [IntV.ofInt, IntV.ofNat, BitVec.ofInt_natCast]
+  rw [h]
+  simp only [add_counts, add_counts_plain, add_counts_hist]
   rw [where_self]
+
+/-- `x.to(tl.int32)` of an `int32` tensor is `x`. -/
+private theorem castInt_self {s : Shape} (x : Tensor s I32) : (x.castInt : Tensor s I32) = x := by
+  apply Tensor.ext
+  funext i
+  simp only [Tensor.get_castInt, IntV.cast]
+  simp [BitVec.signExtend_eq]
 
 /-- **One program** of the launch is `SafeA`: it reads only `Rpriv`, writes nothing privately, updates the cells of `counts` with its atomics, and ends with `Qset`. -/
 theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : p < grid d)
@@ -248,13 +260,16 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
                 ((((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v).and
                     (v.ltS (IntV.ofNat d.maxLoras))).and
                   ((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v2))
-                (v.castInt : Tensor [d.block - 0] I32)
+                v
                 (tl.full [d.block - 0] (IntV.ofInt (-1) : I32))) :=
-            raw_g1 hd hg hgps hsl hgr
-          rw [Prog.pure_eq]
+            by
+              have h := raw_g1 hd hg hgps hsl hgr
+              simp only [castInt_self] at h
+              exact h
+          simp only [Prog.pure_eq, Prog.ret_bind]
           refine Safe.ret ?_
           have hsa := safe_add_counts (E := E) hd hp hcntV (laneOf_raw hd hraw)
-          rw [add_counts_where_self] at hsa
+          rw [add_counts_where_self _ _ _ _ _ (by have := hd.buckets_eq; omega)] at hsa
           exact hsa
         · rw [ite_eq_right hgps]
           have hraw : RawOk d p
@@ -263,14 +278,17 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
                     (v.ltS (IntV.ofNat d.maxLoras))).and
                   ((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v2)).and
                   (v2.ltS (IntV.ofNat d.gps)))
-                ((v.castInt : Tensor [d.block - 0] I32) * (IntV.ofNat d.gps : I32) +
-                  (v2.castInt : Tensor [d.block - 0] I32))
+                (v * (IntV.ofNat d.gps : I32) +
+                  v2)
                 (tl.full [d.block - 0] (IntV.ofInt (-1) : I32))) :=
-            raw_gN hd hg hgps hsl hgr
-          rw [Prog.pure_eq]
+            by
+              have h := raw_gN hd hg hgps hsl hgr
+              simp only [castInt_self] at h
+              exact h
+          simp only [Prog.pure_eq, Prog.ret_bind]
           refine Safe.ret ?_
           have hsa := safe_add_counts (E := E) hd hp hcntV (laneOf_raw hd hraw)
-          rw [add_counts_where_self] at hsa
+          rw [add_counts_where_self _ _ _ _ _ (by have := hd.buckets_eq; omega)] at hsa
           exact hsa
       · rw [ite_eq_right hg]
         have hnofalse : d.hasGroups = false := Bool.eq_false_iff.mpr hg
@@ -278,13 +296,16 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
             (tl.where
               (((tl.full [d.block - 0] (IntV.ofInt 0 : I32)).le v).and
                 (v.ltS (IntV.ofNat d.maxLoras)))
-              (v.castInt : Tensor [d.block - 0] I32)
+              v
               (tl.full [d.block - 0] (IntV.ofInt (-1) : I32))) :=
-          raw_nogroups hd hnofalse hsl
-        rw [Prog.pure_eq]
+          by
+              have h := raw_nogroups hd hnofalse hsl
+              simp only [castInt_self] at h
+              exact h
+        simp only [Prog.pure_eq, Prog.ret_bind]
         refine Safe.ret ?_
         have hsa := safe_add_counts (E := E) hd hp hcntV (laneOf_raw hd hraw)
-        rw [add_counts_where_self] at hsa
+        rw [add_counts_where_self _ _ _ _ _ (by have := hd.buckets_eq; omega)] at hsa
         exact hsa
   rw [show (∅ : Set Int) ∪ ∅ = ∅ from Set.empty_union ∅] at hmain
   exact hmain

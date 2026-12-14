@@ -5,14 +5,16 @@ NVIDIA H200 (sm_90). The device is a module that can be swapped: `lean/TVA/Devic
 the facts of the H200 (`TVA.Device.H200`, the default) or of an NVIDIA L40 (sm_89,
 `TVA.Device.L40`).
 
-A claim is written once. It transcribes the kernel into TVA's `tl.*` vocabulary (the
-*model*), says which launches it covers, and states what every covered launch leaves in memory. A
-prover then proves `theorem main : claim.Holds`, and Lean checks the proof. A claim can be written
+A claim is written once. Its *model*, the kernel in TVA's `tl.*` vocabulary, is not written by hand:
+the translator (`translate/`) generates it from the kernel's Triton source and checks it against
+Triton's own TTIR. The claim says which launches it covers and states what every covered launch
+leaves in memory. A prover then proves `theorem main : claim.Holds` (or refutes the claim), and Lean
+checks the proof: [docs/WORKFLOW.md](docs/WORKFLOW.md) is the path from a kernel to a checked claim. A claim can be written
 by hand in Lean, or as a short **spec** in TVA's spec language ([spec/README.md](spec/README.md)),
 from which `tva-spec` generates the claim and a GPU test of the kernel against it: the way for
 whoever writes a kernel to state its promise once, precisely, for others to prove or test. What a reader of a
 proved claim trusts is listed in one place, the module docstring of `lean/TVA/Claim.lean`: Lean and
-Mathlib, the transcription, the compiler, and the device facts (each measured in `evidence/`).
+Mathlib, the model (now the translator's output, checked against Triton's TTIR), the compiler, and the device facts (each measured in `evidence/`).
 
 ## The parts
 
@@ -21,10 +23,11 @@ Mathlib, the transcription, the compiler, and the device facts (each measured in
 | `lean/` | the library. `import TVA` is the trusted part: values, tensors, memory, the `tl.*` operations, launches, the device facts and what a claim means. `import TVA.Proof` is the proof kit, which is proved, not trusted. |
 | `claims/` | 60 fixed claims, one folder per kernel, each with its oracle proof (`oracle/`, kept from provers); [claims/README.md](claims/README.md) says what a folder holds |
 | `sandbox/` | the container a prover works in, and the tool that grades a proof; see [sandbox/README.md](sandbox/README.md) |
+| `translate/` | the translator (`tvatrans`): the Lean model of a kernel from its Triton source, checked against Triton's TTIR, and the gate that checks a claim end to end; see [translate/README.md](translate/README.md) |
 | `spec/` | the spec language: a kernel's conditions and guarantees in a short `.tvs` file, its meaning (the claim `tva-spec lean` generates), and `tva-spec test` (the kernel on the GPU against the spec); see [spec/README.md](spec/README.md) |
 | `evidence/` | TVA's own measurements behind the device facts: on the H200, and on the L40 in `evidence/l40/` ([evidence/l40/README.md](evidence/l40/README.md)) |
 | `tools/` | `make_index.py`, which generates `docs/index/` from the built library |
-| `docs/` | [DESIGN.md](docs/DESIGN.md) (the contract), [SEMANTICS.md](docs/SEMANTICS.md) (what a model means), [PROVING.md](docs/PROVING.md) (how to prove a claim), [LIBRARY.md](docs/LIBRARY.md) (a map of `lean/TVA/`), [EXCLUSIONS.md](docs/EXCLUSIONS.md) (what no claim covers), [INDEX.md](docs/INDEX.md) (every definition and lemma, searchable) |
+| `docs/` | [WORKFLOW.md](docs/WORKFLOW.md) (kernel → translation → proof), [DESIGN.md](docs/DESIGN.md) (the contract), [SEMANTICS.md](docs/SEMANTICS.md) (what a model means), [PROVING.md](docs/PROVING.md) (how to prove a claim), [LIBRARY.md](docs/LIBRARY.md) (a map of `lean/TVA/`), [EXCLUSIONS.md](docs/EXCLUSIONS.md) (what no claim covers), [INDEX.md](docs/INDEX.md) (every definition and lemma, searchable) |
 | `third_party/` | the licenses of the projects whose kernel sources the claims copy, and which claim comes from which; see [third_party/README.md](third_party/README.md) |
 
 ## Building

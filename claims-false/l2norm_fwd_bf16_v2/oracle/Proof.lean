@@ -172,9 +172,11 @@ theorem bad_ub (P : Platform)
   exact hn tr c hr hu
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
+theorem refute_hand : ¬ claim.Holds := by
   intro h
   obtain ⟨-, hwb, -⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
   exact bad_ub Device.refPlatform hwb.noUB
+
+theorem refute : ¬ claim.Holds := refute_hand
 
 end Claims.L2NormFwdV2

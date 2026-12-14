@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Epi
 import Proof.LoopSafe
@@ -35,14 +35,16 @@ theorem safe_tail2 (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Geo.O
     (hh : h = d.h.ptr (((g.itg * d.HV + g.ih) * d.K * d.V : Nat) : Int))
     (hiv : i_v.toInt = (g.iv : Int)) (hih : i_h.toInt = (g.ih : Int))
     (hit : i_t.toInt = (g.it : Int)) (hbos : bos.toInt = (g.bos : Int))
-    (hT : T.toInt = (g.Tn : Int)) :
-    Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') m (tail2 d q k v h o i_v i_h i_t bos T) := by
+    (hT : T.toInt = (g.Tn : Int)) {Tm : Prog I64}
+    (hTm : ∀ k' : I64 → Prog Unit, Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') init (k' T) →
+      Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') init (Tm >>= k')) :
+    Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') m (tail2 d q k v h o i_v i_h i_t bos Tm) := by
   subst hm
-  rw [tail2_eq]
-  simp only [tail2s, Prog.bind_eq]
+  simp only [tail2, Prog.bind_eq]
   have hBT : BT ≤ 2 ^ 31 := by norm_num [BT]
   have hbk : d.bk ≤ 2 ^ 31 := by have := bk_le hd; omega
   refine safe_conv_arange64 hBT fun xr hxr => ?_
+  refine hTm _ ?_
   refine safe_conv_arange64 hbk fun xv hxv => ?_
   have hBTv : (IntV.ofNat BT : I64).toInt = (BT : Int) := IntV.toInt_ofNat (w := 64) (by norm_num [BT])
   have hbkv : (IntV.ofNat d.bk : I64).toInt = (d.bk : Int) :=
@@ -111,8 +113,10 @@ theorem safe_tail1 (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Geo.O
     (hm : m = init) {i_v i_h i_tg i_t bos T : I64}
     (hiv : i_v.toInt = (g.iv : Int)) (hih : i_h.toInt = (g.ih : Int))
     (hitg : i_tg.toInt = (g.itg : Int)) (hit : i_t.toInt = (g.it : Int))
-    (hbos : bos.toInt = (g.bos : Int)) (hT : T.toInt = (g.Tn : Int)) :
-    Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') m (tail1 d i_v i_h i_tg i_t bos T) := by
+    (hbos : bos.toInt = (g.bos : Int)) (hT : T.toInt = (g.Tn : Int)) {Tm : Prog I64}
+    (hTm : ∀ k' : I64 → Prog Unit, Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') init (k' T) →
+      Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') init (Tm >>= k')) :
+    Safe E (Rs d) (Wg d g) (fun _ m' => Qg d g r m') m (tail1 d i_v i_h i_tg i_t bos Tm) := by
   have hH := H_lt16 hd
   have hHV := HV_lt16 hd
   have hBT := BT_le hd
@@ -199,7 +203,8 @@ theorem safe_tail1 (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Geo.O
         (((g.itg * d.HV + g.ih) * d.K : Nat) : Int) :=
       IntV.mul_nat hbs (ofNat64 (by omega)) (by omega)
     exact IntV.mul_nat hbk (ofNat64 (by omega)) hlt63
+  refine safe_conv_i64_self ?_
   exact safe_tail2 hP hd hpre hg hm (ptr_add_val d.q (hqoff _ hqh)) (ptr_add_val d.k (hqoff _ hqh))
-    (ptr_add_val d.v hvoff) (ptr_add_val d.o hvoff) (ptr_add_val d.h hhoff) hiv hih hit hbos hT
+    (ptr_add_val d.v hvoff) (ptr_add_val d.o hvoff) (ptr_add_val d.h hhoff) hiv hih hit hbos hT hTm
 
 end Claims.ChunkFwdO

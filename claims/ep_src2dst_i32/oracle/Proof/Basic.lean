@@ -48,12 +48,15 @@ theorem prog_bounds {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) : p * 512 < 
 
 /-! ## The two parts of a program -/
 
+/-- One trip of the binary search: the generated loop body. -/
+abbrev searchStep := Translated.Claims.EpSrc2Dst.gen_compute_src2dst_triton_kernel_L44
+
 /-- Lines 42–51 after the load of `sorted_topk_ids[0]` (`s0`): the binary search, or `0`. -/
 def searchIte (p : Ptr .i32) (num : I32) (s0 : I32) : Prog I32 :=
   if IntV.lt s0 (IntV.ofInt 0 : I32) then do
       let left : I32 := IntV.ofInt 0
       let right : I32 := num
-      let (left, _right) ← tl.whileLoop (left, right) (fun st => pure (IntV.lt st.1 st.2))
+      let (left, _right) ← tl.whileLoop (left, right) Translated.Claims.EpSrc2Dst.gen_compute_src2dst_triton_kernel_L44_cond
         (searchStep p)
       let first_nonnegative := left
       pure first_nonnegative
@@ -62,11 +65,10 @@ def searchIte (p : Ptr .i32) (num : I32) (s0 : I32) : Prog I32 :=
 /-- Lines 53–59, with `first_nonnegative = f`. -/
 def restProg (d : Inst) (c : Ctx) (f : I32) : Prog Unit := do
   let pid := tl.program_id c 0
-  let dst_id := pid * (IntV.ofNat 512 : I32) + tl.arange 0 512
-  let mask := dst_id.ltS (IntV.ofNat d.n)
-  let src_id ← tl.load (d.reorder.ptr 0 + dst_id) (some mask)
-  let packed_id := tl.where (Tensor.le (bc f) dst_id)
-    (dst_id - bc f) (bc (IntV.ofInt (-1) : I32))
+  let dst_id : Tensor [512] I32 := (bc (pid * (IntV.ofNat 512 : I32)) : Tensor [512] I32) + (tl.arange 0 512)
+  let mask : Tensor [512] Bool := Tensor.lt dst_id (bc (IntV.ofNat d.n) : Tensor [512] I32)
+  let src_id : Tensor [512] I64 ← tl.load (d.reorder.ptr 0 + dst_id) (some mask)
+  let packed_id : Tensor [512] I32 := tl.where (Tensor.le (bc f : Tensor [512] I32) dst_id) (dst_id - (bc f : Tensor [512] I32)) (bc (IntV.ofInt (-1) : I32) : Tensor [512] I32)
   tl.store (d.src2dst.ptr 0 + src_id) packed_id (some mask)
 
 /-- The model's body, split in its parts. -/

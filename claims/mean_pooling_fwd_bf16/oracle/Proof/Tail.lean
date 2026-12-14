@@ -18,6 +18,16 @@ namespace Claims.MeanPoolingFwd
 
 open TVA
 
+/-- An `int32` of natural value `n` converted to `int64` (`ConvRel`) keeps it. -/
+theorem conv_i64_val {P : Platform} {a : I32} {n : Nat} (ha : a.toInt = n) {r : Tensor [] I64}
+    (hr : ∀ j, ConvRel P .i32 .i64 ((Tensor.scalar a).get j) (r.get j)) : r.item.toInt = n := by
+  have h1 : r.item = IntV.ofInt a.toInt := hr ()
+  rw [h1]
+  refine (IntV.toInt_ofInt (by norm_num) ?_).trans ha
+  have hs := IntV.sfits_toInt a
+  simp only [IntV.SFits] at hs ⊢
+  omega
+
 /-- `+0` of `float32` converted to `bfloat16` (the load's `other`) is `+0`. -/
 theorem pad_zero {P : Platform} {r : BF16}
     (h : ConvRel P .f32 .bf16 (FloatV.litF32 (FloatV.ofPat 0)) r) : r = FloatV.ofPat 0 := by
@@ -34,15 +44,19 @@ theorem pad_zero {P : Platform} {r : BF16}
   · exact absurd hf (by decide)
 
 /-- **The rest of the body after the load**: the widening, the column sums, the divisor `L`
-(of value `Lof`), the division, the rounding to `bfloat16` and the masked store (columns `kap l`,
-pointers into `o` at `eO + kap l`) are safe and end with `Q`. -/
+(`T` handed over by `Tprov`; of value `Lof`), the division, the rounding to `bfloat16` and the
+masked store (columns `kap l`, pointers into `o` at `eO + kap l`) are safe and end with `Q`. -/
 theorem rest_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : Env}
     (hP : Device E.P) (hT : d.varlen = true → TablesOk d) {i : Nat} (hi : i < gx d * gy d)
     {v : Tensor [d.BT, d.BD] BF16}
     (hread : ∀ (r : Fin d.BT) (l : Fin d.BD), rho d i r < lenS d i → kap d i l < d.D →
       v.get2 r l = xAt d (start d (outRow d i) + r) (hOf d i) (kap d i l))
     (hpad : ∀ (r : Fin d.BT) (l : Fin d.BD), lenS d i ≤ rho d i r → v.get2 r l = FloatV.ofPat 0)
-    {L : I64} (hL : L.toInt = (Lof d i : Int))
+    {it : I64} (hit : it.toInt = (chk d i : Int))
+    {Tprov : (I64 → Prog Unit) → Prog Unit}
+    (hTprov : ∀ k : I64 → Prog Unit,
+      (∀ t : I64, t.toInt = (lenS d i : Int) → Safe E (R d i) (W d i) (fun _ m => Q d i m) init (k t)) →
+      Safe E (R d i) (W d i) (fun _ m => Q d i m) init (Tprov k))
     {o_d : Tensor [d.BD] I64} (ho_d : ∀ l : Fin d.BD, (o_d.get1 l).toInt = ((kap d i l : Nat) : Int))
     {p_o : Tensor [d.BD] (Ptr .bf16)}
     (hp_o : ∀ l : Fin d.BD, p_o.get1 l = d.o.ptr ((eO d i + kap d i l : Nat) : Int)) :
@@ -50,10 +64,14 @@ theorem rest_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : E
       (do
         let b_x : Tensor [d.BT, d.BD] F32 ← tl.cvt v
         let b_s ← tl.sum0 b_x
+        Tprov fun T64 => do
+        let L := (tl.iminimum (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.BT : I32)))
+          (Tensor.scalar (T64 - it * (IntV.ofNat d.BT : I64)))).item
         let L32 : Tensor [] F32 ← tl.itof (Tensor.scalar L)
         let b_o ← tl.div b_s (bc L32.item)
+        let D64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.D : I32))).item
         let out : Tensor [d.BD] BF16 ← tl.cvt b_o
-        tl.store p_o out (some (o_d.ltS (IntV.ofNat d.D : I64)))) := by
+        tl.store p_o out (some (Tensor.lt o_d (bc D64 : Tensor [d.BD] I64)))) := by
   obtain ⟨hL1, hLB⟩ := Lof_bounds hd hT hi
   have hov : d.o.Valid init := hpre.2.1
   refine safe_cvt (g := .binary32)
@@ -61,6 +79,30 @@ theorem rest_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : E
   intro bx hbx
   refine safe_sum0 (bt_pos hd) ?_
   intro bs hbs
+  refine hTprov _ ?_
+  intro TT hTT
+  have hbt := bt_le hd
+  have hcl := chk_lt hd hT hi
+  have hlen22 := lenS_le hd hT hi
+  have hBT32 : (IntV.ofNat d.BT : I32).toInt = (d.BT : Int) := IntV.I32.toInt_ofNat (by omega)
+  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+  · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.BT : I32).toInt), rfl⟩
+  intro bt64 hbt64
+  have hbtv : bt64.item.toInt = (d.BT : Int) := conv_i64_val hBT32 hbt64
+  have hL : ((tl.iminimum bt64
+      (Tensor.scalar (TT - it * (IntV.ofNat d.BT : I64)))).item).toInt = (Lof d i : Int) := by
+    have h1 : (it * (IntV.ofNat d.BT : I64)).toInt = ((chk d i * d.BT : Nat) : Int) :=
+      IntV.I64.mul_nat hit (i64_ofNat (by omega)) (by omega)
+    have h2 : (TT - it * (IntV.ofNat d.BT : I64)).toInt = ((lenS d i - chk d i * d.BT : Nat) : Int) :=
+      IntV.I64.sub_nat hTT h1 (by omega) (by omega)
+    show (IntV.min (bt64.get ()) (TT - it * (IntV.ofNat d.BT : I64))).toInt = _
+    rw [IntV.toInt_min, h2]
+    have hbt1 : (bt64.get ()).toInt = (d.BT : Int) := hbtv
+    rw [hbt1]
+    unfold Lof
+    push_cast
+    rfl
+  generalize ((tl.iminimum bt64 (Tensor.scalar (TT - it * (IntV.ofNat d.BT : I64)))).item) = L at hL
   refine safe_itof Format.binary32_std ?_
   intro L32 hL32
   have hL32' : tl.ItofRel .binary32 L.toInt (L32.get ()) := hL32 ()
@@ -68,17 +110,22 @@ theorem rest_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : E
   obtain ⟨hL32f, hL32v⟩ := itof_exact (L := Lof d i) (by have := bt_le hd; omega) hL32'
   refine safe_div (fun l => hP.divTotal _ _ _) ?_
   intro bo hbo
+  have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) := IntV.I32.toInt_ofNat (by have := hd.D_le; omega)
+  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+  · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.D : I32).toInt), rfl⟩
+  intro d64 hd64
+  have hDv : d64.item.toInt = (d.D : Int) := conv_i64_val hD32 hd64
   refine safe_cvt (g := .bfloat16)
     (hok := ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), Or.inl rfl⟩) ?_
   intro out hout
   refine safe_last ?_
   -- the store
-  have hmask : ∀ l : Idx [d.BD], (o_d.ltS (IntV.ofNat d.D : I64)).get l = decide (kap d i l.1 < d.D) := by
+  have hmask : ∀ l : Idx [d.BD], (Tensor.lt o_d (bc d64.item : Tensor [d.BD] I64)).get l = decide (kap d i l.1 < d.D) := by
     intro l
-    show (o_d.ltS (IntV.ofNat d.D : I64)).get1 l.1 = decide (kap d i l.1 < d.D)
-    rw [Tensor.get1_ltS, IntV.lt_eq, i64_ofNat (by have := hd.D_le; omega), ho_d l.1]
+    show IntV.lt (o_d.get1 l.1) d64.item = decide (kap d i l.1 < d.D)
+    rw [IntV.lt_eq, hDv, ho_d l.1]
     simp only [Nat.cast_lt]
-  have hA : d.o.Addrs (tl.addrs p_o (some (o_d.ltS (IntV.ofNat d.D : I64))))
+  have hA : d.o.Addrs (tl.addrs p_o (some (Tensor.lt o_d (bc d64.item : Tensor [d.BD] I64))))
       (fun l => eO d i + kap d i l.1) (fun l => decide (kap d i l.1 < d.D)) :=
     Buf.addrs_of_get d.o hmask fun l _ => hp_o l.1
   refine safe_store_buf d.o hA ?_ ?_ hov ?_ ?_

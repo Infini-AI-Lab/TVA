@@ -1,4 +1,5 @@
 import Claim
+import Proof.Defs
 import TVA.Proof
 import TVA
 

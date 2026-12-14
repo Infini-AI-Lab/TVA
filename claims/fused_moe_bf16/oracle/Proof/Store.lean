@@ -75,7 +75,6 @@ theorem safe_storeC {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
   dsimp only
   simp only [bind_assoc]
   refine safe_conv32 ?_
-  refine safe_conv32 ?_
   have hpnv : (pn * (IntV.ofNat d.BN : I32)).toInt = ((pnN * d.BN : Nat) : Int) := by
     rw [IntV.toInt_mul rfl rfl (by rw [hpn, i32_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
       hpn, i32_ofNat (by omega)]
@@ -113,25 +112,24 @@ theorem safe_storeC {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
       have hen' := hen
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hen'
       have hy : ∀ (i : Fin d.BM) (j : Fin d.BN), pnN * d.BN + (j : Nat) < d.N →
-          ((((pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN).row d.BM * (IntV.ofNat 1 : I32)).castInt :
-            Tensor [d.BM, d.BN] I64).get2 i j).toInt = (((pnN * d.BN + (j : Nat)) * 1 : Nat) : Int) := by
+          (((bc (IntV.ofNat 1 : I32) * (pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN).unsqueeze0).get2
+            0 j)).toInt = (((pnN * d.BN + (j : Nat)) * 1 : Nat) : Int) := by
         intro i j hj
-        show (IntV.cast (((pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN).row d.BM * (IntV.ofNat 1 : I32)).get2 i j) : I64).toInt = _
-        rw [IntV.toInt_cast _ (by norm_num)]
-        exact Tile2.rowMul_toInt_on (κ := fun j : Fin d.BN => pnN * d.BN + (j : Nat)) (N := d.N) hcol
+        exact Tile2.mulRow_toInt_on (κ := fun j : Fin d.BN => pnN * d.BN + (j : Nat)) (N := d.N) hcol
           (i32_ofNat (by norm_num)) (by omega) i j hj
-      have hx : ∀ (i : Fin d.BM) (j : Fin d.BN),
+      have hx : ∀ (i : Fin d.BM),
           (entryOf d init (pmN * d.BM + i)).toNat < nv d →
-          ((((Tensor.scalar (IntV.ofNat (stride_cm d) : I32)).castInt : Tensor [] I64).item *
-            ot.col d.BN).get2 i j).toInt = (((entryOf d init (pmN * d.BM + i)).toNat * d.N : Nat) : Int) := by
-        intro i j hi
+          (((bc ((Tensor.scalar (IntV.ofNat (stride_cm d) : I32)).castInt : Tensor [] I64).item :
+              Tensor [d.BM, 1] I64) * ot.unsqueeze1).get2 i 0).toInt =
+            (((entryOf d init (pmN * d.BM + i)).toNat * d.N : Nat) : Int) := by
+        intro i hi
         exact Tile2.mulCol_toInt_on (ρ := fun l : Fin d.BM => (entryOf d init (pmN * d.BM + l)).toNat)
-          (M := nv d) hrow hsc hfitc i j hi
-      have := Tile2.ptr_lane_seq_of_on d.c (e := 0) (s0 := d.N) (s1 := 1) (M := nv d) (N := d.N)
-        (ρ := fun l : Fin d.BM => (entryOf d init (pmN * d.BM + l)).toNat)
-        (κ := fun j : Fin d.BN => pnN * d.BN + (j : Nat)) (base := d.c.ptr 0) (by simp [Buf.ptr]) hx hy
-        l j (by have := hent0 l; omega) hen'.2
-      refine this.trans ?_
+          (M := nv d) (BN := 1) hrow hsc hfitc i 0 hi
+      have hent := hent0 l
+      show (_ : Tensor [d.BM, d.BN] (Ptr .bf16)).get2 l j =
+        d.c.ptr (((entryOf d init (pmN * d.BM + l)).toNat * d.N + (pnN * d.BN + j) : Nat) : Int)
+      rw [Tensor.get2_ptrAddT, Tensor.get2_bcastCols, Tensor.get2_ptrAdd, Tensor.get2_bcastRows,
+        hx l (by omega), hy l j hen'.2, Buf.ptr_offset, Buf.ptr_offset]
       congr 1
       push_cast; ring
   · -- the elements are inside `C`

@@ -32,6 +32,16 @@ theorem safe_bind_assoc {E : Env} {R W : Set Int} {α β γ : Type} {Q : γ → 
 theorem safe_pure_bind {E : Env} {R W : Set Int} {α β : Type} {Q : β → Mem → Prop} {m : Mem}
     {a : α} {k : α → Prog β} (h : Safe E R W Q m (k a)) : Safe E R W Q m (pure a >>= k) := h
 
+/-- A `float32` to `float32` conversion has the one result, the value itself. -/
+theorem conv_f32_iff (P : Platform) (x r : F32) : ConvRel P .f32 .f32 x r ↔ r = x := by
+  unfold ConvRel ofFloatRel; exact FloatRel.self_iff
+
+/-- A `float32` to `float32` `tl.convert` is the identity, for `Safe`. -/
+theorem safe_convert_f32 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
+    {s : Shape} {x : Tensor s DType.f32.Val} {k : Tensor s DType.f32.Val → Prog α} :
+    Safe E R W Q m (tl.convert .f32 .f32 x >>= k) ↔ Safe E R W Q m (k x) :=
+  safe_convert_iff (fun _ _ => conv_f32_iff E.P _ _)
+
 /-- **One trip** of the loop. -/
 theorem safe_trip (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform} (hP : Device P)
     (hT : d.varlen = true → TablesOk d) (hi : i < gridSize d)
@@ -66,6 +76,7 @@ theorem safe_trip (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform} (h
     (fun x hx => Or.inl (Buf.elems_sub_bytes d.s
       (fun e he => by obtain ⟨j, hj, rfl⟩ := he; exact hin_s j hj) hx)) ?_
   intro v hread hdis
+  refine safe_convert_f32.2 ?_
   have hleaf := fun {j : Nat} (hj : j < d.BT) => leaf_X hd hpre hT hi hfr hread hdis hj
   refine safe_cumsum (x := v) (axis := 0) (reverse := d.reverse) (f := .binary32)
     (s := [d.BT]) (by simp) ?_
@@ -84,9 +95,14 @@ theorem safe_trip (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform} (h
     omega
   refine safe_add (x := r) (y := bc z) ?_
   intro ra hra
-  have hle : IntV.le (IntV.ofInt 0 : I64) ic = true := by
-    rw [IntV.le_eq, hic, IntV.toInt_ofInt (by norm_num) (by unfold IntV.SFits; norm_num)]
+  have hle : IntV.le (Tensor.scalar (IntV.cast (IntV.ofInt 0 : I32)) : Tensor [] I64).item ic = true := by
+    have h0 : IntV.cast (IntV.ofInt 0 : I32) = (IntV.ofInt 0 : I64) := by decide
+    show IntV.le (IntV.cast (IntV.ofInt 0 : I32)) ic = true
+    rw [h0, IntV.le_eq, hic, IntV.toInt_ofInt (by norm_num) (by unfold IntV.SFits; norm_num)]
     simp
+  refine (safe_convert_iff (y := Tensor.scalar (IntV.cast (IntV.ofInt 0 : I32)))
+    (fun _ _ => ConvRel.iff_cast_i32_i64)).2 ?_
+  beta_reduce
   rw [ite_eq_left hle]
   refine safe_add (x := Tensor.scalar z) (y := Tensor.scalar b_ss) ?_
   intro zz hzz
@@ -117,10 +133,12 @@ theorem safe_trip (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform} (h
   · rw [ite_eq_left hs]
     refine safe_mul (x := ra) (y := bc (sigma32 d)) ?_
     intro vm hvm
+    refine safe_convert_f32.2 ?_
     exact store_step hd hpre hT hi ht hfr hpres hdone hz' hmask (fun j _ => hpo j)
       (fun l hl hen => hlane l hl hen _ (by rw [ite_eq_left hs]; exact hvm (⟨l, hl⟩, ())))
   · rw [ite_eq_right hs]
     refine safe_pure_bind ?_
+    refine safe_convert_f32.2 ?_
     exact store_step hd hpre hT hi ht hfr hpres hdone hz' hmask (fun j _ => hpo j)
       (fun l hl hen => hlane l hl hen _ (by rw [ite_eq_right hs]))
 

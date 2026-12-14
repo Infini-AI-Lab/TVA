@@ -68,10 +68,10 @@ are untouched, the state's lanes are within tolerance of `sRef t`, the pointers 
 those of trip `t`, and the slots `0..t` are done. -/
 def InvI (d : Inst) (init : Mem) (pm h t : Nat) (st : StI BL) (mem : Mem) : Prop :=
   (∀ x ∈ Rin d, mem x = init x) ∧ Pres init mem ∧
-  (∀ k : Fin BL, pm * BL + k < d.dim → OutO init d h (pm * BL + k) t (st.1.get1 k)) ∧
-  (∀ k : Fin BL, st.2.2.1.get1 k = d.states.ptr (stIdx d t h (pm * BL + k) : Int)) ∧
-  st.2.2.2.1 = d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) ∧
-  (∀ k : Fin BL, st.2.2.2.2.1.get1 k = d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int)) ∧
+  (∀ k : Fin BL, pm * BL + k < d.dim → OutO init d h (pm * BL + k) t (st.2.2.2.2.1.get1 k)) ∧
+  (∀ k : Fin BL, st.2.1.get1 k = d.states.ptr (stIdx d t h (pm * BL + k) : Int)) ∧
+  st.1 = d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) ∧
+  (∀ k : Fin BL, st.2.2.1.get1 k = d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int)) ∧
   st.2.2.2.2.2.1.toInt = (prevReq d t : Int) ∧
   st.2.2.2.2.2.2.toInt = ((t + pc d (prevReq d t) : Nat) : Int) ∧
   Done d init pm h t mem
@@ -79,11 +79,11 @@ def InvI (d : Inst) (init : Mem) (pm h t : Nat) (st : StI BL) (mem : Mem) : Prop
 /-- **The invariant of the loop without initial states** before trip `t`. -/
 def InvN (d : Inst) (init : Mem) (pm h t : Nat) (st : StN BL) (mem : Mem) : Prop :=
   (∀ x ∈ Rin d, mem x = init x) ∧ Pres init mem ∧
-  (∀ k : Fin BL, pm * BL + k < d.dim → OutO init d h (pm * BL + k) t (st.1.get1 k)) ∧
+  (∀ k : Fin BL, pm * BL + k < d.dim → OutO init d h (pm * BL + k) t (st.2.2.2.1.get1 k)) ∧
   (∀ k : Fin BL, st.2.1.get1 k = d.states.ptr (stIdx d t h (pm * BL + k) : Int)) ∧
-  st.2.2.1 = d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) ∧
-  (∀ k : Fin BL, st.2.2.2.1.get1 k = d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int)) ∧
-  st.2.2.2.2.toInt = (prevReq d t : Int) ∧
+  st.1 = d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) ∧
+  (∀ k : Fin BL, st.2.2.1.get1 k = d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int)) ∧
+  st.2.2.2.2.1.toInt = (prevReq d t : Int) ∧
   Done d init pm h t mem
 
 /-- Slot `t + 1` filled in leaves the earlier slots as they were: `Done` extends. -/

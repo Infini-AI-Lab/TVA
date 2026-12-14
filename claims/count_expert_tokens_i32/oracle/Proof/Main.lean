@@ -245,7 +245,8 @@ theorem main : claim.Holds := by
   · have hi : (i : Nat) < d.numLocal := idx_lt_numLocal i
     have hc : (IntV.ofNat (i : Nat) : I32).toInt = ((i : Nat) : Int) :=
       IntV.I32.toInt_ofNat (lt_of_lt_of_le hi (le_of_lt hd.numLocal_lt))
-    show Safe _ _ _ _ _ (bodyE d (tl.program_id ((launch d).ctx i) 0))
+    show Safe _ _ _ _ _ ((model d).body ((launch d).ctx i))
+    rw [model_body hd]
     rw [pid_eq d i hi]
     exact safe_program hd hpre ((launch d).env P) hi hc
   · intro i j hij

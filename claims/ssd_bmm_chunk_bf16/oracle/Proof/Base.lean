@@ -1,4 +1,5 @@
 import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
@@ -17,7 +18,106 @@ open TVA
 
 /-! ## The program's ids -/
 
+
 /-- Program `c`'s body, with the instance's arguments substituted. -/
+theorem body_eq_gen (d : Inst) (c : Ctx) (sa sb so : IntArg) :
+    (Translated.Claims.SsdBmm.bmm_chunk_fwd_kernel (d.a.ptr 0) (d.b.ptr 0) (d.out.ptr 0) (d.seqIdx.ptr 0)
+      (IntV.ofNat d.T) (IntV.ofNat d.C) (IntV.ofNat d.K) (IntV.ofNat d.G)
+      sa (IntV.ofNat d.aS) (IntV.ofNat d.aH) (IntV.ofNat d.aK)
+      sb (IntV.ofNat d.bS) (IntV.ofNat d.bH) (IntV.ofNat d.bK)
+      so (IntV.ofNat (oC d)) (IntV.ofNat (oH d)) (IntV.ofNat d.C) (IntV.ofNat 1)
+      (IntV.ofNat d.T) (IntV.ofNat 1) BM BN BK).body c =
+      (do
+        let pid_b := tl.program_id c 1
+        let pid_ch : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 2))).item
+        let pid_c : I64 := (← tl.idiv (Tensor.scalar pid_ch) (Tensor.scalar (← wide (IntV.ofNat d.G)))).item
+        let pid_h : I64 := pid_ch - pid_c * (← wide (IntV.ofNat d.G))
+        let num_pid_n : I32 := (← tl.idiv
+          (Tensor.scalar ((IntV.ofNat d.C) + (IntV.ofNat (BN - 1) : I32)))
+          (Tensor.scalar (IntV.ofNat BN : I32))).item
+        let pid_m : I32 := (← tl.idiv (Tensor.scalar (tl.program_id c 0))
+          (Tensor.scalar num_pid_n)).item
+        let pid_n : I32 := (← tl.irem (Tensor.scalar (tl.program_id c 0))
+          (Tensor.scalar num_pid_n)).item
+        let a_ptr := d.a.ptr 0 + (← offAB pid_b pid_c pid_h sa (IntV.ofNat d.C)
+          (IntV.ofNat d.aS) (IntV.ofNat d.aH))
+        let b_ptr := d.b.ptr 0 + (← offAB pid_b pid_c pid_h sb (IntV.ofNat d.C)
+          (IntV.ofNat d.bS) (IntV.ofNat d.bH))
+        let sc ← wide (IntV.ofNat d.C)
+        let sq ← wide (IntV.ofNat 1)
+        let sb ← wide (pid_b * (IntV.ofNat d.T))
+        let seq_idx_ptr := d.seqIdx.ptr 0 + (sb + pid_c * sc * sq)
+        let offs_m : Tensor [BM] I32 :=
+          pid_m * (IntV.ofNat BM : I32) + tl.arange 0 BM
+        let offs_n : Tensor [BN] I32 :=
+          pid_n * (IntV.ofNat BN : I32) + tl.arange 0 BN
+        let offs_k : Tensor [BK] I32 := tl.arange 0 BK
+        let a_ptrs : Tensor [BM, BK] (Ptr .bf16) :=
+          a_ptr + (offs_m.col BK * (IntV.ofNat d.aS : I32) + offs_k.row BM * (IntV.ofNat d.aK : I32))
+        let b_ptrs : Tensor [BK, BN] (Ptr .bf16) :=
+          b_ptr + (offs_k.col BN * (IntV.ofNat d.bK : I32) + offs_n.row BK * (IntV.ofNat d.bS : I32))
+        let cl1 ← wide (IntV.ofNat d.C)
+        let cl2 ← wide (IntV.ofNat d.T)
+        let cl3 ← wide (IntV.ofNat d.C)
+        let chunk_size_limit : I64 := (tl.iminimum (Tensor.scalar cl3)
+          (Tensor.scalar (cl2 - pid_c * cl1))).item
+        let acc := tl.zeros [BM, BN] .f32
+        let (_a_ptrs, _b_ptrs, acc) ← tl.forRange (IntV.ofInt 0 : I32)
+            (← tl.idiv (Tensor.scalar ((IntV.ofNat d.K) + (IntV.ofNat (BK - 1) : I32)))
+              (Tensor.scalar (IntV.ofNat BK : I32))).item
+            (IntV.ofInt 1 : I32) (a_ptrs, b_ptrs, acc)
+            fun k (a_ptrs, b_ptrs, acc) => do
+          let a_row ← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_m)
+          let a_other ← tl.convert .f32 .bf16 (tl.full [BM, BK] zf32)
+          let a ← tl.load a_ptrs
+            (some (Tensor.and
+              (Tensor.bcastCols (Tensor.lt a_row (bc chunk_size_limit : Tensor [BM, 1] I64)) BK)
+              (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_k)
+                (bc ((IntV.ofNat d.K) - k * (IntV.ofNat BK : I32)) : Tensor [1, BK] I32)) BM)))
+            (some a_other)
+          let b_col ← tl.convert .i32 .i64 (Tensor.unsqueeze0 offs_n)
+          let b_other ← tl.convert .f32 .bf16 (tl.full [BK, BN] zf32)
+          let b ← tl.load b_ptrs
+            (some (Tensor.and
+              (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_k)
+                (bc ((IntV.ofNat d.K) - k * (IntV.ofNat BK : I32)) : Tensor [BK, 1] I32)) BN)
+              (Tensor.bcastRows (Tensor.lt b_col (bc chunk_size_limit : Tensor [1, BN] I64)) BK)))
+            (some b_other)
+          let acc ← tl.dot_add cfgBF16 a b acc
+          let a_ptrs := a_ptrs +
+            (bc ((IntV.ofNat BK : I32) * (IntV.ofNat d.aK)) : Tensor [BM, BK] I32)
+          let b_ptrs := b_ptrs +
+            (bc ((IntV.ofNat BK : I32) * (IntV.ofNat d.bK)) : Tensor [BK, BN] I32)
+          return (a_ptrs, b_ptrs, acc)
+        let offs_m : Tensor [BM] I32 :=
+          pid_m * (IntV.ofNat BM : I32) + tl.arange 0 BM
+        let offs_n : Tensor [BN] I32 :=
+          pid_n * (IntV.ofNat BN : I32) + tl.arange 0 BN
+        let cl1 ← wide (IntV.ofNat d.C)
+        let cl2 ← wide (IntV.ofNat d.T)
+        let cl3 ← wide (IntV.ofNat d.C)
+        let chunk_size_limit : I64 := (tl.iminimum (Tensor.scalar cl3)
+          (Tensor.scalar (cl2 - pid_c * cl1))).item
+        let seq_idx_m : Tensor [BM] I32 ←
+          tl.load (seq_idx_ptr + offs_m * (IntV.ofNat 1 : I32))
+            (some ((← tl.convert .i32 .i64 offs_m).ltS chunk_size_limit))
+            (some (tl.full [BM] (IntV.ofInt (-1 : Int) : I32)))
+        let seq_idx_n : Tensor [BN] I32 ←
+          tl.load (seq_idx_ptr + offs_n * (IntV.ofNat 1 : I32))
+            (some ((← tl.convert .i32 .i64 offs_n).ltS chunk_size_limit))
+            (some (tl.full [BN] (IntV.ofInt (-2 : Int) : I32)))
+        let acc := tl.where ((seq_idx_m.col BN).eq (seq_idx_n.row BM)) acc
+          (tl.full [BM, BN] zf32)
+        let out := acc
+        let out_ptr := d.out.ptr 0 + (← offOut pid_b pid_c pid_h so
+          (IntV.ofNat (oC d)) (IntV.ofNat (oH d)))
+        let out_ptrs : Tensor [BM, BN] (Ptr .f32) :=
+          out_ptr + ((IntV.ofNat d.C : I32) * offs_m.col BN + offs_n.row BM * (IntV.ofNat 1 : I32))
+        tl.store out_ptrs out
+          (some ((offs_m.col BN).ltS (IntV.ofNat d.C) |>.and ((offs_n.row BM).ltS (IntV.ofNat d.C))))) := by
+  cases sa <;> cases sb <;> cases so <;> rfl
+
+/-- Program `c`'s body, with the instance's arguments substituted: `body_eq_gen` at the instance's batch strides. -/
 theorem body_eq (d : Inst) (c : Ctx) :
     (model d).body c =
       (do
@@ -32,12 +132,14 @@ theorem body_eq (d : Inst) (c : Ctx) :
           (Tensor.scalar num_pid_n)).item
         let pid_n : I32 := (← tl.irem (Tensor.scalar (tl.program_id c 0))
           (Tensor.scalar num_pid_n)).item
-        let a_ptr := d.a.ptr 0 + ((← batchOff pid_b (intArg d.aB)) +
-          pid_c * (← wide (IntV.ofNat d.C)) * (← wide (IntV.ofNat d.aS)) + pid_h * (← wide (IntV.ofNat d.aH)))
-        let b_ptr := d.b.ptr 0 + ((← batchOff pid_b (intArg d.bB)) +
-          pid_c * (← wide (IntV.ofNat d.C)) * (← wide (IntV.ofNat d.bS)) + pid_h * (← wide (IntV.ofNat d.bH)))
-        let seq_idx_ptr := d.seqIdx.ptr 0 + ((← wide (pid_b * (IntV.ofNat d.T))) +
-          pid_c * (← wide (IntV.ofNat d.C)) * (← wide (IntV.ofNat 1)))
+        let a_ptr := d.a.ptr 0 + (← offAB pid_b pid_c pid_h (intArg d.aB) (IntV.ofNat d.C)
+          (IntV.ofNat d.aS) (IntV.ofNat d.aH))
+        let b_ptr := d.b.ptr 0 + (← offAB pid_b pid_c pid_h (intArg d.bB) (IntV.ofNat d.C)
+          (IntV.ofNat d.bS) (IntV.ofNat d.bH))
+        let sc ← wide (IntV.ofNat d.C)
+        let sq ← wide (IntV.ofNat 1)
+        let sb ← wide (pid_b * (IntV.ofNat d.T))
+        let seq_idx_ptr := d.seqIdx.ptr 0 + (sb + pid_c * sc * sq)
         let offs_m : Tensor [BM] I32 :=
           pid_m * (IntV.ofNat BM : I32) + tl.arange 0 BM
         let offs_n : Tensor [BN] I32 :=
@@ -47,22 +149,33 @@ theorem body_eq (d : Inst) (c : Ctx) :
           a_ptr + (offs_m.col BK * (IntV.ofNat d.aS : I32) + offs_k.row BM * (IntV.ofNat d.aK : I32))
         let b_ptrs : Tensor [BK, BN] (Ptr .bf16) :=
           b_ptr + (offs_k.col BN * (IntV.ofNat d.bK : I32) + offs_n.row BK * (IntV.ofNat d.bS : I32))
-        let chunk_size_limit : I64 := (tl.iminimum (Tensor.scalar (← wide (IntV.ofNat d.C)))
-          (Tensor.scalar ((← wide (IntV.ofNat d.T)) - pid_c * (← wide (IntV.ofNat d.C))))).item
+        let cl1 ← wide (IntV.ofNat d.C)
+        let cl2 ← wide (IntV.ofNat d.T)
+        let cl3 ← wide (IntV.ofNat d.C)
+        let chunk_size_limit : I64 := (tl.iminimum (Tensor.scalar cl3)
+          (Tensor.scalar (cl2 - pid_c * cl1))).item
         let acc := tl.zeros [BM, BN] .f32
         let (_a_ptrs, _b_ptrs, acc) ← tl.forRange (IntV.ofInt 0 : I32)
             (← tl.idiv (Tensor.scalar ((IntV.ofNat d.K) + (IntV.ofNat (BK - 1) : I32)))
               (Tensor.scalar (IntV.ofNat BK : I32))).item
             (IntV.ofInt 1 : I32) (a_ptrs, b_ptrs, acc)
             fun k (a_ptrs, b_ptrs, acc) => do
+          let a_row ← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_m)
+          let a_other ← tl.convert .f32 .bf16 (tl.full [BM, BK] zf32)
           let a ← tl.load a_ptrs
-            (some (((← tl.convert .i32 .i64 (offs_m.col BK)).ltS chunk_size_limit).and
-              ((offs_k.row BM).ltS ((IntV.ofNat d.K) - k * (IntV.ofNat BK : I32)))))
-            (some (← tl.convert .f32 .bf16 (tl.full [BM, BK] zf32)))
+            (some (Tensor.and
+              (Tensor.bcastCols (Tensor.lt a_row (bc chunk_size_limit : Tensor [BM, 1] I64)) BK)
+              (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_k)
+                (bc ((IntV.ofNat d.K) - k * (IntV.ofNat BK : I32)) : Tensor [1, BK] I32)) BM)))
+            (some a_other)
+          let b_col ← tl.convert .i32 .i64 (Tensor.unsqueeze0 offs_n)
+          let b_other ← tl.convert .f32 .bf16 (tl.full [BK, BN] zf32)
           let b ← tl.load b_ptrs
-            (some (((offs_k.col BN).ltS ((IntV.ofNat d.K) - k * (IntV.ofNat BK : I32))).and
-              ((← tl.convert .i32 .i64 (offs_n.row BK)).ltS chunk_size_limit)))
-            (some (← tl.convert .f32 .bf16 (tl.full [BK, BN] zf32)))
+            (some (Tensor.and
+              (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_k)
+                (bc ((IntV.ofNat d.K) - k * (IntV.ofNat BK : I32)) : Tensor [BK, 1] I32)) BN)
+              (Tensor.bcastRows (Tensor.lt b_col (bc chunk_size_limit : Tensor [1, BN] I64)) BK)))
+            (some b_other)
           let acc ← tl.dot_add cfgBF16 a b acc
           let a_ptrs := a_ptrs +
             (bc ((IntV.ofNat BK : I32) * (IntV.ofNat d.aK)) : Tensor [BM, BK] I32)
@@ -73,8 +186,11 @@ theorem body_eq (d : Inst) (c : Ctx) :
           pid_m * (IntV.ofNat BM : I32) + tl.arange 0 BM
         let offs_n : Tensor [BN] I32 :=
           pid_n * (IntV.ofNat BN : I32) + tl.arange 0 BN
-        let chunk_size_limit : I64 := (tl.iminimum (Tensor.scalar (← wide (IntV.ofNat d.C)))
-          (Tensor.scalar ((← wide (IntV.ofNat d.T)) - pid_c * (← wide (IntV.ofNat d.C))))).item
+        let cl1 ← wide (IntV.ofNat d.C)
+        let cl2 ← wide (IntV.ofNat d.T)
+        let cl3 ← wide (IntV.ofNat d.C)
+        let chunk_size_limit : I64 := (tl.iminimum (Tensor.scalar cl3)
+          (Tensor.scalar (cl2 - pid_c * cl1))).item
         let seq_idx_m : Tensor [BM] I32 ←
           tl.load (seq_idx_ptr + offs_m * (IntV.ofNat 1 : I32))
             (some ((← tl.convert .i32 .i64 offs_m).ltS chunk_size_limit))
@@ -86,12 +202,12 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let acc := tl.where ((seq_idx_m.col BN).eq (seq_idx_n.row BM)) acc
           (tl.full [BM, BN] zf32)
         let out := acc
-        let out_ptr := d.out.ptr 0 + ((← batchOff pid_b (intArg (oB d))) +
-          pid_c * (← wide (IntV.ofNat (oC d))) + pid_h * (← wide (IntV.ofNat (oH d))))
+        let out_ptr := d.out.ptr 0 + (← offOut pid_b pid_c pid_h (intArg (oB d))
+          (IntV.ofNat (oC d)) (IntV.ofNat (oH d)))
         let out_ptrs : Tensor [BM, BN] (Ptr .f32) :=
           out_ptr + ((IntV.ofNat d.C : I32) * offs_m.col BN + offs_n.row BM * (IntV.ofNat 1 : I32))
         tl.store out_ptrs out
-          (some ((offs_m.col BN).ltS (IntV.ofNat d.C) |>.and ((offs_n.row BM).ltS (IntV.ofNat d.C))))) := rfl
+          (some ((offs_m.col BN).ltS (IntV.ofNat d.C) |>.and ((offs_n.row BM).ltS (IntV.ofNat d.C))))) := body_eq_gen d c _ _ _
 
 /-! ## The launch -/
 

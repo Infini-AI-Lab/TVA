@@ -6,7 +6,6 @@ spec matmul_f16
 title "matrix multiplication, Triton tutorial 03 (float16)"
 namespace Spec.Matmul
 source "source/03-matrix-multiplication.py" lines "229-315"
-model "Model.lean"
 
 param M, N, K : int32  "`a.shape[0]`, `b.shape[1]`, `a.shape[1]`"
 param stride_am, stride_ak, stride_bk, stride_bn, stride_cm, stride_cn : int32

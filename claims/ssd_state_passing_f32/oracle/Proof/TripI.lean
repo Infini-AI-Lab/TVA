@@ -41,7 +41,7 @@ theorem safe_restI {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
     Safe ((launch d).env P) (Rin d) (slotW d h pm (t + 1))
       (fun st' m' => InvI d init pm h (t + 1) st' m') m₁
       (restI (IntV.ofNat d.nchunks) (IntV.ofNat d.dim) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d))
-        (IntV.ofNat (sDc d)) BL offs_m final_ptrs c (Tensor.scalar true) new_states e states' initp'
+        (IntV.ofNat (sDc d)) BL offs_m final_ptrs c true new_states e states' initp'
         sptrs dAp outp lg' dA_cs') := by
   have hpresv : ∀ {dt : DType} (b : Buf dt), b.Valid init → b.Valid m₁ := fun b hb =>
     Buf.valid_of_agree hb fun x hx => hpres x (hb.2.2.2 x hx)
@@ -51,8 +51,9 @@ theorem safe_restI {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
   refine (safe_tail hd hP hh ht hvo hvf hc hoff hop hfp true dA_cs' states' new_states
     (fun k hk hV => ⟨(hS k hk hV).1, fun _ => (hS k hk hV).2⟩) (fun h' => absurd h' (by simp)) hN
     (fun _ hV => hA hV)
-    (fun r => (r, initp', sptrs.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)),
-      dAp + (IntV.ofNat (sDc d) : I32), outp.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)),
+    (fun r => (dAp + (IntV.ofNat (sDc d) : I32),
+      sptrs + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32),
+      outp + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32), initp', r,
       e, lg' + IntV.ofInt 1))).mono ?_ le_rfl
   rintro x m' ⟨r, rfl, hpost⟩
   obtain ⟨hlane, hread, hframe, hpr⟩ := hpost
@@ -68,7 +69,7 @@ theorem safe_restI {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
   have hprev : prevReq d (t + 1) = eReq d t := by simp [prevReq]
   refine ⟨hRd, fun y hy => hpr y (hpres y hy), hlane, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro k
-    show (sptrs.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32))).get1 k = _
+    show (sptrs + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
     rw [get1_map_add, hsp k, sSc_toInt hd, Buf.ptr_offset]
     congr 1
     unfold stIdx sSc
@@ -81,7 +82,7 @@ theorem safe_restI {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
     push_cast
     ring
   · intro k
-    show (outp.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32))).get1 k = _
+    show (outp + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
     rw [get1_map_add, hop k, sSc_toInt hd, Buf.ptr_offset]
     congr 1
     unfold stIdx sSc
@@ -120,7 +121,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
         (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d))
         (IntV.ofNat 1) (IntV.ofNat (sSc d)) (IntV.ofNat 1) BL offs_m seq_idx_ptr chunk_offsets_ptr
         initstates_ptr final_ptrs c st) := by
-  obtain ⟨states, initp, sptrs, dAp, outp, prev, lg⟩ := st
+  obtain ⟨dAp, sptrs, outp, initp, states, prev, lg⟩ := st
   obtain ⟨hagree, hpres, hstate, hsp, hdA, hop, hprev, hlg, hdone⟩ := hI
   simp only at hstate hsp hdA hop hprev hlg
   subst hdA
@@ -184,7 +185,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       Safe ((launch d).env P) (Rin d) (slotW d h pm (t + 1))
         (fun st' m' => InvI d init pm h (t + 1) st' m') m₁
         (restI (IntV.ofNat d.nchunks) (IntV.ofNat d.dim) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d))
-          (IntV.ofNat (sDc d)) BL offs_m final_ptrs c (Tensor.scalar true) nw
+          (IntV.ofNat (sDc d)) BL offs_m final_ptrs c true nw
           (IntV.ofNat (eReq d t)) st' initp' sptrs (d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int))
           outp lg' a) :=
     fun initp' st' lg' a h1 h2 h3 =>
@@ -192,6 +193,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
   by_cases hkr : prevReq d t ≠ eReq d t
   · -- a new request ends in this chunk: reload the state, and shorten the decay
     rw [ite_eq_left (hkrc.mpr hkr)]
+    simp only [bind_assoc, pure_bind]
     obtain ⟨hreset, he1, hdivq, hoffR, hge⟩ := reset_facts hd ht hkr
     have hoffR_lt := offR_lt hd ht hkr
     have hmulE : (IntV.ofNat (eReq d t) * IntV.ofNat (sSc d) : I32).toInt =
@@ -204,8 +206,8 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       omega
     have hvi : d.initst.Valid m₁ := hpresv _ hpre.2.2.1
     have hip' : ∀ k : Fin BL,
-        (Tensor.map (fun (q : Ptr .f32) => q + IntV.ofNat (eReq d t) * (IntV.ofNat (sSc d) : I32))
-          initstates_ptr).get1 k = d.initst.ptr (inIdx d (eReq d t) h (pm * BL + k) : Int) := by
+        (initstates_ptr + (bc (IntV.ofNat (eReq d t) * (IntV.ofNat (sSc d) : I32)) :
+          Tensor [BL - 0] I32)).get1 k = d.initst.ptr (inIdx d (eReq d t) h (pm * BL + k) : Int) := by
       intro k
       rw [get1_map_add, hip k, hmulE, Buf.ptr_offset]
       congr 1
@@ -298,6 +300,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       omega
     by_cases hsub : 0 < offR d t
     · rw [ite_eq_left (hlt0.mpr hsub)]
+      simp only [bind_assoc, pure_bind]
       have hA1 : (IntV.ofNat (offR d t) - IntV.ofInt 1 : I32).toInt = ((offR d t - 1 : Nat) : Int) :=
         IntV.I32.sub_nat (IntV.I32.toInt_ofNat (by omega)) toInt_one (by omega) (by omega)
       have hA2 : ((IntV.ofNat (offR d t) - IntV.ofInt 1) * IntV.ofNat 1 : I32).toInt =
@@ -310,26 +313,26 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
           (IntV.ofNat d.chunk - IntV.ofInt 1) * IntV.ofNat 1 : I32).toInt =
           (((offR d t - 1) * 1 : Nat) : Int) - (((d.chunk - 1) * 1 : Nat) : Int) :=
         IntV.toInt_sub hA2 hB2 (IntV.I32.sfits (by omega) (by omega))
-      have hptr : d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) +
-          ((IntV.ofNat (offR d t) - IntV.ofInt 1) * IntV.ofNat 1 -
-            (IntV.ofNat d.chunk - IntV.ofInt 1) * IntV.ofNat 1 : I32) =
+      have hptr : d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) -
+          ((IntV.ofNat d.chunk - IntV.ofInt 1) * IntV.ofNat 1 : I32) +
+          ((IntV.ofNat (offR d t) - IntV.ofInt 1) * IntV.ofNat 1 : I32) =
           d.dA.ptr (dAIdx d h t (offR d t - 1) : Int) := by
-        rw [Ptr.add_int, hdiff, Buf.ptr_offset]
+        rw [Ptr.sub_int_of_signed _ _ (by rw [hB2]; norm_num <;> omega), Ptr.add_int, hA2, hB2,
+          Buf.ptr_offset, Buf.ptr_offset]
         congr 1
         unfold dAIdx
         omega
       have hlenB : dAIdx d h t (offR d t - 1) < d.dA.len :=
         lt_of_lt_of_le (dAIdx_lt hh ht (by omega)) hd.dA_len
       have hAbd : d.dA.Addrs
-          (tl.addrs (Tensor.scalar (d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) +
-            ((IntV.ofNat (offR d t) - IntV.ofInt 1) * IntV.ofNat 1 -
-              (IntV.ofNat d.chunk - IntV.ofInt 1) * IntV.ofNat 1 : I32)))
-            (some ((Tensor.scalar ((IntV.ofInt (-1) : I32).lt (IntV.ofNat (offR d t) - IntV.ofInt 1))).and
-              ((Tensor.scalar (IntV.ofNat (offR d t) : I32)).ltS (IntV.ofNat d.chunk)))))
+          (tl.addrs (Tensor.scalar (d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int) -
+            ((IntV.ofNat d.chunk - IntV.ofInt 1) * IntV.ofNat 1 : I32) +
+            ((IntV.ofNat (offR d t) - IntV.ofInt 1) * IntV.ofNat 1 : I32)))
+            (some (Tensor.scalar ((IntV.ofInt (-1) : I32).lt (IntV.ofNat (offR d t) - IntV.ofInt 1) &&
+              (IntV.ofNat (offR d t) : I32).lt (IntV.ofNat d.chunk)))))
           (fun _ => dAIdx d h t (offR d t - 1)) (fun _ => true) := by
         refine Buf.addrs_of_get d.dA (fun i => ?_) (fun i _ => ?_)
-        · simp only [Tensor.get_and, Tensor.get_ltS]
-          show (IntV.lt (IntV.ofInt (-1) : I32) (IntV.ofNat (offR d t) - IntV.ofInt 1) &&
+        · show (IntV.lt (IntV.ofInt (-1) : I32) (IntV.ofNat (offR d t) - IntV.ofInt 1) &&
             IntV.lt (IntV.ofNat (offR d t) : I32) (IntV.ofNat d.chunk)) = true
           rw [Bool.and_eq_true, IntV.lt_eq, IntV.lt_eq, hA1, IntV.I32.toInt_ofNat (by omega),
             IntV.I32.toInt_ofNat hch31, IntV.toInt_ofInt_neg_one (w := 32) (by norm_num)]
@@ -349,12 +352,14 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       exact leaf _ st' _ (a.get ()) hlg' hSst (fun hV =>
         dA_ok hV hh ht hq hch (Or.inr ⟨hsubT, hb, ha ()⟩) (fun _ => by omega))
     · rw [ite_eq_right (fun h' => hsub (hlt0.mp h'))]
+      simp only [bind_assoc, pure_bind]
       have hns : hasSub d t = false := by simp [hasSub, hsub]
       exact leaf _ st' _ q hlg' hSst (fun hV =>
         dA_ok (b := q) hV hh ht hq hch (Or.inl ⟨hns, rfl⟩) (fun h' => by rw [hns] at h'; cases h'))
   · -- no reset: the state and the decay are the previous ones
     have heq : prevReq d t = eReq d t := not_not.mp hkr
     rw [ite_eq_right (fun h' => hkr (hkrc.mp h'))]
+    simp only [bind_assoc, pure_bind]
     refine leaf initp states lg q ?_ ?_ ?_
     · rw [hlg, heq]
     · intro k hk hV

@@ -6,7 +6,9 @@
 **Kind:** illegal launch through a block shape (`Launch.Valid`'s last conjunct, `Shape.TritonOk`).
 
 **Mutation:** the condition `block_pow2` (`∃ e, BLOCK_SIZE = 2 ^ e`) is removed from `Inst.ok`;
-`block_le` (`BLOCK_SIZE ≤ 2^20`) stays. `Shape.TritonOk s` requires every dimension to be a power of
+`block_le` (`BLOCK_SIZE ≤ 2^20`) stays. (Since 2026-12-13 `Inst.ok` also has `block_pos`
+(`1 ≤ BLOCK_SIZE`: Triton rejects `tl.arange(0, 0)`), the machine translation's range assumption;
+the counterexample's `BLOCK_SIZE = 3` satisfies it.) `Shape.TritonOk s` requires every dimension to be a power of
 two and the product at most `2^20`; no other condition implies the power of two. Docs edited where
 they stated it: the header's conditions ("`BLOCK_SIZE` is at most `2^20`"), `Inst.ok`'s docstring
 ("every block size up to `2^20`"), README's first conditions bullet ("at most `2^20` (Triton's

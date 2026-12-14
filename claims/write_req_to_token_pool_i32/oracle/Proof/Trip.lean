@@ -18,8 +18,8 @@ open TVA
 def tripProg (lim i : I64) (srcOf : Tensor [512] I64 → Tensor [512] (Ptr .i64))
     (dstOf : Tensor [512] I64 → Tensor [512] (Ptr .i32)) : Prog Unit := do
   let a64 ← tl.convert .i32 .i64 (tl.arange 0 512)
-  let offset : Tensor [512] I64 := a64 + i * (IntV.ofNat 512 : I64)
-  let mask := offset.ltS lim
+  let offset : Tensor [512] I64 := a64 + (bc (i * (IntV.ofInt 512 : I64)) : Tensor [512] I64)
+  let mask := Tensor.lt offset (bc lim : Tensor [512] I64)
   let value : Tensor [512] I64 ← tl.load (srcOf offset) (some mask)
   let v32 ← tl.convert .i64 .i32 value
   tl.store (dstOf offset) v32 (some mask)
@@ -61,24 +61,24 @@ theorem safe_trip {d : Inst} {E : Env} {R : Set Int} {init m : Mem} (S : Buf .i6
     have hl := l.1.isLt
     rw [IntV.I32.toInt_ofInt ⟨by omega, by omega⟩]
     simp
-  have hiB : (i * (IntV.ofNat 512 : I64)).toInt = (t : Int) * 512 := by
-    have h512 : (IntV.ofNat 512 : I64).toInt = 512 := IntV.I64.toInt_ofNat (by norm_num)
+  have hiB : (i * (IntV.ofInt 512 : I64)).toInt = (t : Int) * 512 := by
+    have h512 : (IntV.ofInt 512 : I64).toInt = 512 := IntV.I64.toInt_ofInt ⟨by norm_num, by norm_num⟩
     rw [IntV.toInt_mul hi h512 (IntV.I64.sfits (by nlinarith) (by nlinarith))]
-  have hoff : ∀ l : Idx [512], ((a64 + i * (IntV.ofNat 512 : I64)).get l).toInt =
+  have hoff : ∀ l : Idx [512], ((a64 + (bc (i * (IntV.ofInt 512 : I64)) : Tensor [512] I64)).get l).toInt =
       (t : Int) * 512 + ((l.1 : Nat) : Int) := by
     intro l
     have hl : ((l.1 : Nat) : Int) < 512 := by exact_mod_cast l.1.isLt
     have hl0 : (0 : Int) ≤ ((l.1 : Nat) : Int) := by positivity
-    rw [Tensor.get_adds, IntV.toInt_add (ha l) hiB (IntV.I64.sfits (by nlinarith) (by nlinarith))]
+    rw [Tensor.get_add, bc, Tensor.get_full, IntV.toInt_add (ha l) hiB (IntV.I64.sfits (by nlinarith) (by nlinarith))]
     ring
-  set offset := a64 + i * (IntV.ofNat 512 : I64) with hoffset
+  set offset := a64 + (bc (i * (IntV.ofInt 512 : I64)) : Tensor [512] I64) with hoffset
   -- the enabled lanes
   let en : Idx [512] → Bool := fun l => decide ((t : Int) * 512 + ((l.1 : Nat) : Int) < L)
   have hen : ∀ l : Idx [512], en l = true → (t : Int) * 512 + ((l.1 : Nat) : Int) < L :=
     fun l h => of_decide_eq_true h
-  have hmask : ∀ l : Idx [512], (offset.ltS lim).get l = en l := by
+  have hmask : ∀ l : Idx [512], (Tensor.lt offset (bc lim : Tensor [512] I64)).get l = en l := by
     intro l
-    rw [Tensor.get_ltS, IntV.lt_eq, hoff l, hlim]
+    rw [Tensor.get_lt, bc, Tensor.get_full, IntV.lt_eq, hoff l, hlim]
   have hoN : ∀ l : Idx [512], en l = true →
       (((t * 512 + (l.1 : Nat) : Nat) : Int)) < L := by
     intro l h

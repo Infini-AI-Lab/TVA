@@ -112,7 +112,7 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
   have hpid : tl.program_id c 0 = (IntV.ofNat i : I32) := by simp only [tl.program_id, hc]
   have hH : (IntV.ofNat d.H : I64).toInt = (d.H : Int) := IntV.I64.toInt_ofNat (by omega)
   have hn := seqOf_lt hi
-  rw [body_eq, hpid]
+  rw [body_eq hd, hpid]
   -- line 74: `program_id(0).to(tl.int64)`
   refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
   · intro j
@@ -168,11 +168,12 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
     simp only [hvf, Bool.false_eq_true, ite_false]
     simp only [Prog.bind_eq]
     rw [nSeq_false hvf] at hn
-    refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
-    · intro j
-      exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
-    intro t64 ht64
-    have hT64 : t64.item.toInt = (d.T : Int) := by
+    have hex : ∀ j, ∃ r, ConvRel ((launch d).env P).P .i32 .i64
+        ((Tensor.scalar (IntV.ofNat d.T : I32)).get j) r := fun j =>
+      ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+    have hT64 : ∀ t64 : Tensor [] I64, (∀ j, ConvRel ((launch d).env P).P .i32 .i64
+        ((Tensor.scalar (IntV.ofNat d.T : I32)).get j) (t64.get j)) → t64.item.toInt = (d.T : Int) := by
+      intro t64 ht64
       have ht1 : t64.item = IntV.ofInt ((IntV.ofNat d.T : I32).toInt) := ht64 ()
       rw [ht1]
       refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
@@ -180,16 +181,25 @@ theorem safe_program (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
         simp only [IntV.SFits] at hs ⊢
         omega
       · exact IntV.I32.toInt_ofNat hd.T_lt
+    refine safe_convert (d := .i32) (d' := .i64) hex ?_
+    intro ta hta
+    refine safe_convert (d := .i32) (d' := .i64) hex ?_
+    intro tb htb
+    refine safe_convert (d := .i32) (d' := .i64) hex ?_
+    intro tc htc
+    have hTa := hT64 ta hta
+    have hTb := hT64 tb htb
+    have hTc := hT64 tc htc
     have hBT := BT_le hd
     have hnT : seqOf d i * d.T + d.T ≤ d.B * d.T := by
       have : (seqOf d i + 1) * d.T ≤ d.B * d.T := Nat.mul_le_mul_right _ hn
       have e : (seqOf d i + 1) * d.T = seqOf d i * d.T + d.T := by ring
       omega
-    have hbos : (r2.item * t64.item).toInt = (loOf d i : Int) := by
-      rw [IntV.I64.mul_nat hv2 hT64 (by omega)]
+    have hbos : (r2.item * ta.item).toInt = (loOf d i : Int) := by
+      rw [IntV.I64.mul_nat hv2 hTa (by omega)]
       unfold loOf; rw [lo_false hvf]
-    have heos : (r2.item * t64.item + t64.item).toInt = (hiOf d i : Int) := by
-      rw [IntV.I64.add_nat (IntV.I64.mul_nat hv2 hT64 (by omega)) hT64 (by omega)]
+    have heos : (r2.item * tb.item + tc.item).toInt = (hiOf d i : Int) := by
+      rw [IntV.I64.add_nat (IntV.I64.mul_nat hv2 hTb (by omega)) hTc (by omega)]
       unfold hiOf; rw [hi_false hvf]
     exact safe_tail hd hpre hP hT hi hbos heos hv3
 

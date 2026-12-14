@@ -702,9 +702,10 @@ def guard_when(t: Tensor, stmt: str) -> str:
 
 
 class Emitter:
-    def __init__(self, spec: Spec, model_text: str, spec_file: str = "spec.tvs"):
+    def __init__(self, spec: Spec, model_text: str, spec_file: str = "spec.tvs", translated=None):
         self.spec = spec
         self.model_text = model_text
+        self.translated = translated    # a `translated.Translated`: the model is the kernel's translation
         self.spec_file = spec_file
         self.el = Elab(spec)
         self.out: list[str] = []
@@ -720,9 +721,12 @@ class Emitter:
             raise SpecError("a spec needs a `launch` statement")
         written = self.written_tensors()
         self.header()
+        if self.translated:
+            self.w(self.translated.section())
         self.w(f"namespace {s.namespace}\n\nopen TVA Classical\n")
-        self.w("/-! ## The model -/\n")
-        self.w(self.model_text.strip() + "\n")
+        if not self.translated:
+            self.w("/-! ## The model -/\n")
+            self.w(self.model_text.strip() + "\n")
         self.w("/-! ## The instance -/\n")
         self.inst()
         self.lets()
@@ -889,6 +893,12 @@ class Emitter:
             if c.kind == "require":
                 fields.append((c.name, el.emit_prop(c.body, sc), c.doc))
                 kinds[c.name] = ("arith",)
+        if self.translated:
+            fields.append(("translated", f"{self.translated.ok_names()[0]} {' '.join(self.model_args())}",
+                           "Triton compiles the kernel at this launch's signature: the translation's range "
+                           "assumptions hold (each symbolic `tl.constexpr` integer fits the dtype Triton builds it "
+                           "in; Triton rejects the launch otherwise) (auto)."))
+            kinds["translated"] = ("translated",)
         for t in s.tensors:
             ivars = [f"i{k}" for k in range(len(t.shape))]
             fields.append((f"{t.name}_fits",
@@ -955,6 +965,31 @@ class Emitter:
     def model_launch(self):
         s, el, sc = self.spec, self.el, Scope()
         L = s.launch
+        args = self.model_args()
+        if self.translated:
+            ns, k = s.namespace, L.kernel
+            self.w(doc("The model on an instance: the kernel's translation (`Translated`) at the launch's "
+                       "arguments (each tensor a pointer to its storage's element `0`, each `int32`/`int64` "
+                       "argument the integer of that width, each `tl.constexpr` the number)."))
+            self.w(f"def model (d : Inst) : Kernel :=\n  Translated.{ns}.{k} {' '.join(args)}\n")
+            self.w(doc("Where the model is Triton's program: the translation's range assumptions at the "
+                       "instance's arguments."))
+            self.w(f"def modelOk (d : Inst) : Prop :=\n  Translated.{ns}.{k}_ok {' '.join(args)}\n")
+            self.w(doc("**The translation is Triton's program on every covered launch** (`Inst.ok`'s "
+                       "`translated`)."))
+            self.w("theorem translation_ok (d : Inst) (h : Inst.ok d) : modelOk d := h.translated\n")
+        else:
+            self.w(doc("The model on an instance: each tensor argument is a pointer to its storage's "
+                       "element `0`, each `int32`/`int64` argument the integer of that width, each "
+                       "`tl.constexpr` the number."))
+            self.w(f"def model (d : Inst) : Kernel :=\n  {L.kernel} {' '.join(args)}\n")
+        self.launch_def()
+
+    def model_args(self) -> list[str]:
+        """The Lean arguments of the model at an instance `d`, in the launch's order (a translated model: without
+        the literal `none`s, which select a signature)."""
+        s, el, sc = self.spec, self.el, Scope()
+        L = s.launch
         args = []
         for a in L.args:
             if isinstance(a, If) and isinstance(a.cond, Name) and a.cond.id in el.params and \
@@ -978,10 +1013,13 @@ class Emitter:
                 args.append(f"(IntV.ofNat {paren(el.emit(a.args[0], NAT, sc))})")
             else:
                 args.append(paren(el.emit(a, None, sc)))
-        self.w(doc("The model on an instance: each tensor argument is a pointer to its storage's "
-                   "element `0`, each `int32`/`int64` argument the integer of that width, each "
-                   "`tl.constexpr` the number."))
-        self.w(f"def model (d : Inst) : Kernel :=\n  {L.kernel} {' '.join(args)}\n")
+        if self.translated:
+            args = [a for i, a in enumerate(args) if i in self.translated.model_pos]
+        return args
+
+    def launch_def(self):
+        s, el, sc = self.spec, self.el, Scope()
+        L = s.launch
         g = [el.emit(x, NAT, sc) for x in L.grid]
         fus = "true" if L.fusion else "false"
         self.w(doc(f"The host's launch: the grid `({', '.join(g)})`, the block shapes "
@@ -1176,6 +1214,8 @@ class Emitter:
                    f"simp only [Buf.bytes, {iname}, Set.mem_ofPred_eq, DType.bytes] at hz hz'; omega)")
             pre = "fun _ => " if u.when else ""
             return f"{pre}Buf.elems_disjoint_of _ _ {sep}\n    {elems(t)}\n    {elems(u)}"
+        if kind[0] == "translated":
+            return f"by norm_num [{', '.join([iname] + self.translated.ok_names())}]"
         if kind[0] == "blocks":
             n = kind[1]
             if n == 0:
@@ -1200,7 +1240,7 @@ def tensor_len(t: Tensor, strides, env) -> int:
     return sum((dd - 1) * const_eval(st, env) for dd, st in zip(dims, strides)) + 1
 
 
-def emit(spec: Spec, model_text: str, spec_file: str = "spec.tvs") -> str:
+def emit(spec: Spec, model_text: str, spec_file: str = "spec.tvs", translated=None) -> str:
     """The claim of `spec`. An `extra` tensor (passed only to the Python call) is not part of it."""
     import dataclasses
     extra = {t.name for t in spec.tensors if t.role == "extra"}
@@ -1210,4 +1250,4 @@ def emit(spec: Spec, model_text: str, spec_file: str = "spec.tvs") -> str:
                 raise SpecError(f"{a.id} is `extra` (Python only): it cannot be a model argument",
                                 spec.launch.line)
         spec = dataclasses.replace(spec, tensors=[t for t in spec.tensors if t.role != "extra"])
-    return Emitter(spec, model_text, spec_file).run()
+    return Emitter(spec, model_text, spec_file, translated).run()

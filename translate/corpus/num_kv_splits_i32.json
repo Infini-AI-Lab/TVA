@@ -1,0 +1,252 @@
+{
+ "claim": "num_kv_splits_i32",
+ "source": "source/metadata.py",
+ "namespace": "Claims.NumKvSplits",
+ "kernels": [
+  {
+   "py": "get_num_kv_splits_triton",
+   "hand": "get_num_kv_splits_triton",
+   "specs": [
+    {
+     "def": "get_num_kv_splits_i64_u",
+     "params": [
+      [
+       "MAX_NUM_SEQ",
+       "MAX_NUM_SEQ",
+       "nat"
+      ],
+      [
+       "num_kv_splits_ptr",
+       "num_kv_splits_ptr",
+       "ptr i32"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "num_seq",
+       "num_seq",
+       "i32"
+      ],
+      [
+       "num_group",
+       "num_group",
+       "i32"
+      ],
+      [
+       "num_head",
+       "num_head",
+       "i32"
+      ],
+      [
+       "num_kv_head",
+       "num_kv_head",
+       "i32"
+      ],
+      [
+       "max_kv_splits",
+       "max_kv_splits",
+       "i32"
+      ],
+      [
+       "device_core_count",
+       "device_core_count",
+       "i32"
+      ],
+      [
+       "uneven_batch_ptr",
+       "uneven_batch_ptr",
+       "ptr i32"
+      ]
+     ],
+     "hand_call": "Claims.NumKvSplits.get_num_kv_splits_triton (dt := .i64) MAX_NUM_SEQ num_kv_splits_ptr seq_lens_ptr num_seq num_group num_head num_kv_head max_kv_splits device_core_count (some uneven_batch_ptr)"
+    },
+    {
+     "def": "get_num_kv_splits_i64_nou",
+     "params": [
+      [
+       "MAX_NUM_SEQ",
+       "MAX_NUM_SEQ",
+       "nat"
+      ],
+      [
+       "num_kv_splits_ptr",
+       "num_kv_splits_ptr",
+       "ptr i32"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "num_seq",
+       "num_seq",
+       "i32"
+      ],
+      [
+       "num_group",
+       "num_group",
+       "i32"
+      ],
+      [
+       "num_head",
+       "num_head",
+       "i32"
+      ],
+      [
+       "num_kv_head",
+       "num_kv_head",
+       "i32"
+      ],
+      [
+       "max_kv_splits",
+       "max_kv_splits",
+       "i32"
+      ],
+      [
+       "device_core_count",
+       "device_core_count",
+       "i32"
+      ],
+      [
+       "uneven_batch_ptr",
+       "uneven_batch_ptr",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.NumKvSplits.get_num_kv_splits_triton (dt := .i64) MAX_NUM_SEQ num_kv_splits_ptr seq_lens_ptr num_seq num_group num_head num_kv_head max_kv_splits device_core_count none"
+    },
+    {
+     "def": "get_num_kv_splits_i32_u",
+     "params": [
+      [
+       "MAX_NUM_SEQ",
+       "MAX_NUM_SEQ",
+       "nat"
+      ],
+      [
+       "num_kv_splits_ptr",
+       "num_kv_splits_ptr",
+       "ptr i32"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_seq",
+       "num_seq",
+       "i32"
+      ],
+      [
+       "num_group",
+       "num_group",
+       "i32"
+      ],
+      [
+       "num_head",
+       "num_head",
+       "i32"
+      ],
+      [
+       "num_kv_head",
+       "num_kv_head",
+       "i32"
+      ],
+      [
+       "max_kv_splits",
+       "max_kv_splits",
+       "i32"
+      ],
+      [
+       "device_core_count",
+       "device_core_count",
+       "i32"
+      ],
+      [
+       "uneven_batch_ptr",
+       "uneven_batch_ptr",
+       "ptr i32"
+      ]
+     ],
+     "hand_call": "Claims.NumKvSplits.get_num_kv_splits_triton (dt := .i32) MAX_NUM_SEQ num_kv_splits_ptr seq_lens_ptr num_seq num_group num_head num_kv_head max_kv_splits device_core_count (some uneven_batch_ptr)"
+    },
+    {
+     "def": "get_num_kv_splits_i32_nou",
+     "params": [
+      [
+       "MAX_NUM_SEQ",
+       "MAX_NUM_SEQ",
+       "nat"
+      ],
+      [
+       "num_kv_splits_ptr",
+       "num_kv_splits_ptr",
+       "ptr i32"
+      ],
+      [
+       "seq_lens_ptr",
+       "seq_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_seq",
+       "num_seq",
+       "i32"
+      ],
+      [
+       "num_group",
+       "num_group",
+       "i32"
+      ],
+      [
+       "num_head",
+       "num_head",
+       "i32"
+      ],
+      [
+       "num_kv_head",
+       "num_kv_head",
+       "i32"
+      ],
+      [
+       "max_kv_splits",
+       "max_kv_splits",
+       "i32"
+      ],
+      [
+       "device_core_count",
+       "device_core_count",
+       "i32"
+      ],
+      [
+       "uneven_batch_ptr",
+       "uneven_batch_ptr",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.NumKvSplits.get_num_kv_splits_triton (dt := .i32) MAX_NUM_SEQ num_kv_splits_ptr seq_lens_ptr num_seq num_group num_head num_kv_head max_kv_splits device_core_count none"
+    }
+   ],
+   "implicit": [
+    "dt"
+   ],
+   "binders": "{dt : DType} (MAX_NUM_SEQ : Nat) (num_kv_splits_ptr : Ptr .i32) (seq_lens_ptr : Ptr dt) (num_seq : I32) (num_group : I32) (num_head : I32) (num_kv_head : I32) (max_kv_splits : I32) (device_core_count : I32) (uneven_batch_ptr : Option (Ptr .i32))"
+  }
+ ],
+ "style": {
+  "other_conv": "fold",
+  "int_conv": "cast"
+ },
+ "translation_ok_proof": [
+  "have hM : 1 ≤ d.MAX := by obtain ⟨e, he⟩ := h.MAX_pow2; rw [he]; exact Nat.one_le_two_pow",
+  "have key : ∀ (dt : DType), (dt = DType.i64 ∨ dt = DType.i32) → ∀ (p : Ptr dt) (u : Option (Ptr DType.i32)) (a : Ptr DType.i32) (x1 x2 x3 x4 x5 x6 : I32), Translated.Claims.NumKvSplits.get_num_kv_splits_triton_ok d.MAX a p x1 x2 x3 x4 x5 x6 u := by",
+  "  intro dt hdt p u a x1 x2 x3 x4 x5 x6",
+  "  rcases hdt with rfl | rfl <;> cases u <;> exact hM",
+  "exact key d.dL h.dL_ok _ _ _ _ _ _ _ _ _"
+ ]
+}

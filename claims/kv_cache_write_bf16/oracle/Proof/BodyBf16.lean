@@ -51,19 +51,23 @@ theorem safe_bf16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         have hslot : slotAt dd init (tk dd (i : Nat)) = r.item.toInt := by
           simp only [slotAt, hv0]
           exact h1.symm
-        by_cases hneg : IntV.lt r.item (IntV.ofInt 0 : I64) = true
+        refine safe_convert (d := .i32) (d' := .i64)
+          (x := Tensor.scalar (IntV.ofInt 0 : I32)) (fun u => ⟨IntV.ofInt (0 : I32).toInt, rfl⟩)
+          fun z hz => ?_
+        have hz0 : z.item.toInt = 0 := zero_conv_toInt (P := E.P) hz
+        by_cases hneg : IntV.lt r.item z.item = true
         · simp only [hneg, ite_true]
           refine safe_ret ?_
           intro l hen
           exfalso
-          have hlt : r.item.toInt < 0 := lt_zero_of_true hneg
+          have hlt : r.item.toInt < 0 := lt_zero_of_true hz0 hneg
           have hs0 : 0 ≤ slotAt dd init (tk dd (i : Nat)) := en_slot hen
           rw [hslot] at hs0
           omega
         · simp only [hneg]
           have hsl0 : 0 ≤ slotAt dd init (tk dd (i : Nat)) := by
             rw [hslot]
-            exact le_zero_of_not_true hneg
+            exact le_zero_of_not_true hz0 hneg
           have hx0 : 0 ≤ r.item.toInt := by
             rw [← hslot]
             exact hsl0

@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 import Proof.Load
 
@@ -55,41 +55,47 @@ private theorem kMask_eq (d : Inst) (t : Nat) :
 
 /-- The mask of the model's `a` load is `maskA`. -/
 private theorem maskA_eq (d : Inst) (i : Fin (launch d).size) (t : Nat) :
-    ((((conv64 (offsM d i)).col BK).ltS
-          (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
+    (Tensor.and
+      (Tensor.bcastCols
+        (Tensor.lt (Tensor.unsqueeze1 (conv64 (offsM d i)))
+          (bc (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
               (Tensor.scalar
                 (IntV.ofInt (d.T : ℤ) -
                   (Tensor.scalar (IntV.ofInt (↑(↑i / gx d / d.G) : ℤ))).item *
-                    IntV.ofInt (d.C : ℤ)))).item).and
-      (((tl.arange 0 BK).row BM).ltS
-        (IntV.ofNat d.K -
-          IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : ℤ) * (IntV.ofInt 1 : I32).toInt) *
-            IntV.ofNat BK))) = maskA d i t := by
+                    IntV.ofInt (d.C : ℤ)))).item : Tensor [BM, 1] I64)) BK)
+      (Tensor.bcastRows
+        (Tensor.lt (Tensor.unsqueeze0 (tl.arange 0 BK))
+          (bc (IntV.ofNat d.K -
+            IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : ℤ) * (IntV.ofInt 1 : I32).toInt) *
+              IntV.ofNat BK) : Tensor [1, BK] I32)) BM)) = maskA d i t := by
   rw [kMask_eq d t]
   rfl
 
 /-- The mask of the model's `b` load is `maskB`. -/
 private theorem maskB_eq (d : Inst) (i : Fin (launch d).size) (t : Nat) :
-    ((((tl.arange 0 BK).col BN).ltS
-          (IntV.ofNat d.K -
+    (Tensor.and
+      (Tensor.bcastCols
+        (Tensor.lt (Tensor.unsqueeze1 (tl.arange 0 BK))
+          (bc (IntV.ofNat d.K -
             IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : ℤ) * (IntV.ofInt 1 : I32).toInt) *
-              IntV.ofNat BK)).and
-      ((((conv64 (offsN d i)).row BK).ltS
-        (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
+              IntV.ofNat BK) : Tensor [BK, 1] I32)) BN)
+      (Tensor.bcastRows
+        (Tensor.lt (Tensor.unsqueeze0 (conv64 (offsN d i)))
+          (bc (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
             (Tensor.scalar
               (IntV.ofInt (d.T : ℤ) -
                 (Tensor.scalar (IntV.ofInt (↑(↑i / gx d / d.G) : ℤ))).item *
-                  IntV.ofInt (d.C : ℤ)))).item))) = maskB d i t := by
+                  IntV.ofInt (d.C : ℤ)))).item : Tensor [1, BN] I64)) BK)) = maskB d i t := by
   rw [kMask_eq d t]
   rfl
 
-/-- Sign-extending a column-broadcast vector is broadcasting the sign-extended vector. -/
-private theorem map_col_map {m : Nat} (x : Tensor [m] I32) (n : Nat) :
-    ((x.col n).map (fun v => IntV.ofInt v.toInt)) = (conv64 x).col n := rfl
+/-- Sign-extending a column-vector is the column-vector of the sign-extended vector. -/
+private theorem map_col_map {m : Nat} (x : Tensor [m] I32) :
+    ((Tensor.unsqueeze1 x).map (fun v => IntV.ofInt v.toInt)) = Tensor.unsqueeze1 (conv64 x) := rfl
 
-/-- Sign-extending a row-broadcast vector is broadcasting the sign-extended vector. -/
-private theorem map_row_map {n : Nat} (x : Tensor [n] I32) (m : Nat) :
-    ((x.row m).map (fun v => IntV.ofInt v.toInt)) = (conv64 x).row m := rfl
+/-- Sign-extending a row-vector is the row-vector of the sign-extended vector. -/
+private theorem map_row_map {n : Nat} (x : Tensor [n] I32) :
+    ((Tensor.unsqueeze0 x).map (fun v => IntV.ofInt v.toInt)) = Tensor.unsqueeze0 (conv64 x) := rfl
 
 /-- The step `BLOCK_SIZE_K · stride_ak` of `a_ptrs` (line 162) has value `32 · aK`, without wrapping. -/
 private theorem aStep_toInt {d : Inst} (hd : d.ok) :
@@ -171,41 +177,47 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
       (do
         let o1 ←
           tl.convert .i32 .i64
-            (((Tensor.scalar (IntV.ofInt (↑(↑i % gx d / ((d.C + (BN - 1)) / BN)) : ℤ) : I32)).item *
-                  (IntV.ofNat BM : I32) + tl.arange 0 BM).col BK)
+            (Tensor.unsqueeze1
+              ((Tensor.scalar (IntV.ofInt (↑(↑i % gx d / ((d.C + (BN - 1)) / BN)) : ℤ) : I32)).item *
+                  (IntV.ofNat BM : I32) + tl.arange 0 BM))
         let z1 ← tl.convert .f32 .bf16 (tl.full [BM, BK] zf32)
         let a ←
           tl.load st.1
             (some
-              ((o1.ltS
-                    (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
+              (Tensor.and
+                (Tensor.bcastCols
+                  (Tensor.lt o1 (bc (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
                         (Tensor.scalar
                           (IntV.ofInt (d.T : ℤ) -
                             (Tensor.scalar (IntV.ofInt (↑(↑i / gx d / d.G) : ℤ))).item *
-                              IntV.ofInt (d.C : ℤ)))).item).and
-                (((tl.arange 0 BK).row BM).ltS
-                  (IntV.ofNat d.K -
+                              IntV.ofInt (d.C : ℤ)))).item : Tensor [BM, 1] I64)) BK)
+                (Tensor.bcastRows
+                  (Tensor.lt (Tensor.unsqueeze0 (tl.arange 0 BK))
+                    (bc (IntV.ofNat d.K -
                     IntV.ofInt ((IntV.ofInt 0 : I32).toInt + ↑t * (IntV.ofInt 1 : I32).toInt) *
-                      IntV.ofNat BK))))
+                      IntV.ofNat BK) : Tensor [1, BK] I32)) BM)))
             (some z1)
         let o2 ←
           tl.convert .i32 .i64
-            (((Tensor.scalar (IntV.ofInt (↑(↑i % gx d % ((d.C + (BN - 1)) / BN)) : ℤ) : I32)).item *
-                  (IntV.ofNat BN : I32) + tl.arange 0 BN).row BK)
+            (Tensor.unsqueeze0
+              ((Tensor.scalar (IntV.ofInt (↑(↑i % gx d % ((d.C + (BN - 1)) / BN)) : ℤ) : I32)).item *
+                  (IntV.ofNat BN : I32) + tl.arange 0 BN))
         let z2 ← tl.convert .f32 .bf16 (tl.full [BK, BN] zf32)
         let b ←
           tl.load st.2.1
             (some
-              ((((tl.arange 0 BK).col BN).ltS
-                    (IntV.ofNat d.K -
-                      IntV.ofInt ((IntV.ofInt 0 : I32).toInt + ↑t * (IntV.ofInt 1 : I32).toInt) *
-                        IntV.ofNat BK)).and
-                (o2.ltS
-                  (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
-                      (Tensor.scalar
-                        (IntV.ofInt (d.T : ℤ) -
-                          (Tensor.scalar (IntV.ofInt (↑(↑i / gx d / d.G) : ℤ))).item *
-                            IntV.ofInt (d.C : ℤ)))).item)))
+              (Tensor.and
+                (Tensor.bcastCols
+                  (Tensor.lt (Tensor.unsqueeze1 (tl.arange 0 BK))
+                    (bc (IntV.ofNat d.K -
+                    IntV.ofInt ((IntV.ofInt 0 : I32).toInt + ↑t * (IntV.ofInt 1 : I32).toInt) *
+                      IntV.ofNat BK) : Tensor [BK, 1] I32)) BN)
+                (Tensor.bcastRows
+                  (Tensor.lt o2 (bc (tl.iminimum (Tensor.scalar (IntV.ofInt (d.C : ℤ)))
+                        (Tensor.scalar
+                          (IntV.ofInt (d.T : ℤ) -
+                            (Tensor.scalar (IntV.ofInt (↑(↑i / gx d / d.G) : ℤ))).item *
+                              IntV.ofInt (d.C : ℤ)))).item : Tensor [1, BN] I64)) BK)))
             (some z2)
         let acc ← tl.dot_add cfgBF16 a b st.2.2
         pure (st.1 + (bc ((IntV.ofNat BK : I32) * IntV.ofNat d.aK) : Tensor [BM, BK] I32),
@@ -215,7 +227,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
   · intro idx
     exact ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩
   · intro o1 ho1
-    have ho1e : o1 = (conv64 (offsM d i)).col BK := by
+    have ho1e : o1 = Tensor.unsqueeze1 (conv64 (offsM d i)) := by
       rw [← map_col_map]
       refine Tensor.ext (funext fun idx => ?_)
       exact (ConvRel.iff_cast_i32_i64.mp (ho1 idx)).trans (IntV.cast_eq_ofInt _)
@@ -236,7 +248,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
       · intro idx
         exact ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩
       · intro o2 ho2
-        have ho2e : o2 = (conv64 (offsN d i)).row BK := by
+        have ho2e : o2 = Tensor.unsqueeze0 (conv64 (offsN d i)) := by
           rw [← map_row_map]
           refine Tensor.ext (funext fun idx => ?_)
           exact (ConvRel.iff_cast_i32_i64.mp (ho2 idx)).trans (IntV.cast_eq_ofInt _)

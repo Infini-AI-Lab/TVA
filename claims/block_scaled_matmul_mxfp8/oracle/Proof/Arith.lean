@@ -74,6 +74,21 @@ theorem divK_le {d : Inst} (hd : d.ok) : d.K / 128 ≤ 2 ^ 10 := by
 
 /-! ## The loop -/
 
+/-- The translation's loop bound `tl.cdiv(K, BLOCK_K)` (Python's floor division of the constants) is
+`(K + 127) / 128`. -/
+theorem hiK_eq (d : Inst) :
+    (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ)) : I32) =
+      IntV.ofNat ((d.K + (128 - 1)) / 128) := by
+  have h : tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ) =
+      (((d.K + (128 - 1)) / 128 : Nat) : ℤ) := by
+    unfold tl.py.floordiv
+    have : (d.K : ℤ) + (((128 : Nat) : ℤ) - 1) = ((d.K + (128 - 1) : Nat) : ℤ) := by omega
+    rw [this, Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
+    exact (Int.natCast_div _ _).symm
+  rw [h]
+  show (⟨BitVec.ofInt 32 (((d.K + (128 - 1)) / 128 : Nat) : ℤ)⟩ : I32) = ⟨BitVec.ofNat 32 ((d.K + (128 - 1)) / 128)⟩
+  rw [BitVec.ofInt_natCast]
+
 /-- The loop `for k in range(0, K / 128)` is inside `int32`. -/
 theorem rangeOk {d : Inst} (hd : d.ok) :
     tl.RangeOk (IntV.ofInt 0 : I32) (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32)

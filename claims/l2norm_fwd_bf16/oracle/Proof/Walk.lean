@@ -229,8 +229,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
   have hBT31 : d.BT < 2 ^ 31 := by have := bt_le hd; omega
   cases hy : d.y with
   | inl yb =>
-    unfold model l2norm_fwd_kernel
-    dsimp only
+    unfold model Translated.Claims.L2NormFwd.l2norm_fwd_kernel
+    try dsimp only
     by_cases hT : d.T < 2 ^ 31
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hT)]
       simp only [yPtr, hy]
@@ -327,8 +327,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       exact walk16 hd hpre hy hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
   | inr yc =>
-    unfold model l2norm_fwd_kernel
-    dsimp only
+    unfold model Translated.Claims.L2NormFwd.l2norm_fwd_kernel
+    try dsimp only
     by_cases hT : d.T < 2 ^ 31
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hT)]
       simp only [yPtr, hy]

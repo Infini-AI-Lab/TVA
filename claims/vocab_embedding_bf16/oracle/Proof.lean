@@ -36,16 +36,30 @@ def bodyScript (d : Inst) (p q : Nat) : Prog Unit := do
   let col_mask := Block.mask q d.BLOCK_H d.hidden_dim
   let t0 ← tl.load1 (d.input_.ptr 0 + row)
   let token := (← tl.convert d.dI .i64 (Tensor.scalar t0)).item
+  let os := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.org_vocab_start_index : I32))).item
+  let oe := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.org_vocab_end_index : I32))).item
+  let org_mask : Bool := (IntV.le os token) && (IntV.lt token oe)
+  let as_ := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.added_vocab_start_index : I32))).item
+  let ae := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt d.added_vocab_end_index : I32))).item
+  let add_mask : Bool := (IntV.le as_ token) && (IntV.lt token ae)
+  let valid : Bool := org_mask || add_mask
+  let ao := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt (addedOffset d) : I32))).item
+  let lid : I64 := if org_mask then token - (IntV.ofInt d.org_vocab_start_index : I64) else token - ao
+  let lid : I64 := if valid then lid else (IntV.ofInt 0 : I64)
   let other ← tl.convert .f32 .bf16 (tl.full [d.BLOCK_H] (FloatV.litF32 (FloatV.ofPat 0)))
   let vals ← tl.load
-    (d.weight.ptr 0 + (localIdT d token).item * (IntV.ofNat d.weight_stride0 : I64) + cols)
-    (some (Tensor.and col_mask (bc (validT d token).item))) (some other)
+    (d.weight.ptr 0 + lid * (IntV.ofNat d.weight_stride0 : I64) + cols)
+    (some (Tensor.and col_mask (bc valid))) (some other)
   tl.store (d.output.ptr 0 + row * (IntV.ofNat d.hidden_dim : I64) + cols) vals (some col_mask)
 
 set_option maxHeartbeats 1000000 in
 /-- The model's body is the script above (by definition). -/
-theorem body_eq (d : Inst) (c : Ctx) :
-    (model d).body c = bodyScript d (c.pid 0) (c.pid 1) := rfl
+theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
+    (model d).body c = bodyScript d (c.pid 0) (c.pid 1) := by
+  have h := hd.dI_ok
+  cases d
+  simp only at h
+  rcases h with rfl | rfl <;> rfl
 
 /-! ## Conversions whose result a program needs -/
 
@@ -123,6 +137,33 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   intro token htok
   have htokInt : token.item.toInt = ivOf t0 :=
     convRel_i64_toInt (P := E.P) hdI (htok ())
+  -- lines 79-89: the five `int32` constants, converted to `int64`
+  refine safe_convert ?_ ?_
+  · intro i
+    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.org_vocab_start_index : I32)).get i)
+  intro os hos
+  have eos : os.item = (IntV.ofInt d.org_vocab_start_index : I64) := conv_const hd.int32_consts.1.1 hd.int32_consts.1.2 (hos ())
+  refine safe_convert ?_ ?_
+  · intro i
+    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.org_vocab_end_index : I32)).get i)
+  intro oe hoe
+  have eoe : oe.item = (IntV.ofInt d.org_vocab_end_index : I64) := conv_const hd.int32_consts.2.1.1 hd.int32_consts.2.1.2 (hoe ())
+  refine safe_convert ?_ ?_
+  · intro i
+    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.added_vocab_start_index : I32)).get i)
+  intro as_ has_
+  have eas : as_.item = (IntV.ofInt d.added_vocab_start_index : I64) := conv_const hd.int32_consts.2.2.2.1.1 hd.int32_consts.2.2.2.1.2 (has_ ())
+  refine safe_convert ?_ ?_
+  · intro i
+    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt d.added_vocab_end_index : I32)).get i)
+  intro ae hae
+  have eae : ae.item = (IntV.ofInt d.added_vocab_end_index : I64) := conv_const hd.int32_consts.2.2.2.2.1.1 hd.int32_consts.2.2.2.2.1.2 (hae ())
+  refine safe_convert ?_ ?_
+  · intro i
+    exact convRel_i64_exists (P := E.P) (Or.inl rfl) ((Tensor.scalar (IntV.ofInt (addedOffset d) : I32)).get i)
+  intro ao hao
+  have eao : ao.item = (IntV.ofInt (addedOffset d) : I64) := conv_const hd.int32_consts.2.2.2.2.2.1 hd.int32_consts.2.2.2.2.2.2 (hao ())
+  simp only [eos, eoe, eas, eae, eao]
   -- line 94: `other = 0.0`
   refine safe_convert ?_ ?_
   · intro i
@@ -256,7 +297,7 @@ theorem main : claim.Holds := by
     (fun i m => Q d init (prow d i) (pcol d i) m) (launch_valid hd) (fun i => ?_)
     (fun i j hij => disjoint_foot hd i j hij) (fun i => disjoint_read_write hd i)
     (fun fin hloc hfr => post_of_local hd fin init hloc hfr)
-  refine Eq.mpr (congrArg (Safe _ _ _ _ _) ((body_eq d ((launch d).ctx i)).trans
+  refine Eq.mpr (congrArg (Safe _ _ _ _ _) ((body_eq d hd ((launch d).ctx i)).trans
     (congrArg₂ (bodyScript d) (launch_pid0 d i) (launch_pid1 d i)))) ?_
   exact safe_program hd hpre _ (prow_lt i) (pcol_lt i)
 

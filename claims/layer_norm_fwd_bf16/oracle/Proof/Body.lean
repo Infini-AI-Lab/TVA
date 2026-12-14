@@ -23,6 +23,7 @@ of its rows `Q`: the residual, the mean, `rstd` and the outputs within the toler
 
 /-! ## The kernel body, as a `do` block -/
 
+set_option maxHeartbeats 2000000 in
 /-- The kernel body as a `do` block over the instance, without the `model` wrapper. -/
 theorem body_eq (d : Inst) (c : Ctx) :
     (model d).body c =
@@ -72,7 +73,10 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let b_y : Tensor [32, d.BD] F32 ← tl.addc b_y0 b_b
         let p_y := (d.y.ptr 0) + o_t.col d.BD * (IntV.ofNat d.D : I64) + o_d.row 32
         let b_y16 : Tensor [32, d.BD] BF16 ← tl.cvt b_y
-        tl.store p_y b_y16 (some m_x)) := rfl
+        tl.store p_y b_y16 (some m_x)) := by
+  unfold model
+  generalize d.hasRes = h
+  cases h <;> rfl
 
 /-! ## The launch -/
 

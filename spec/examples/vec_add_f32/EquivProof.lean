@@ -33,8 +33,12 @@ theorem ok_iff (d : Inst) : d.ok ↔ (instEquiv d).ok := by
     dsimp only [instEquiv, Equiv.coe_fn_mk] at h
     obtain ⟨e, he⟩ := h.block_pow2
     have hB : 1 ≤ d.BLOCK_SIZE := by rw [show d.BLOCK_SIZE = 2 ^ e from he]; exact Nat.one_le_two_pow
-    refine ⟨h.n_lt, TVA.Claim.forall_lt_iff_le.2 h.x_len, TVA.Claim.forall_lt_iff_le.2 h.y_len,
+    refine ⟨h.n_lt, ?_, TVA.Claim.forall_lt_iff_le.2 h.x_len, TVA.Claim.forall_lt_iff_le.2 h.y_len,
       TVA.Claim.forall_lt_iff_le.2 h.output_len, ?_, ?_, ?_, ?_⟩
+    · -- the translation's range assumptions: `1 ≤ BLOCK_SIZE < 2^31`
+      have hle : d.BLOCK_SIZE ≤ 2 ^ 20 := by simpa using h.block_le
+      simp only [Translated.Spec.VecAdd.add_kernel_ok, Translated.Spec.VecAdd.gen_add_kernel_ok]
+      omega
     · rw [ho, hx]; exact h.output_x
     · rw [ho, hy]; exact h.output_y
     · have : (d.n + d.BLOCK_SIZE - 1) / d.BLOCK_SIZE ≤ d.n := by

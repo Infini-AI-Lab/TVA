@@ -15,34 +15,21 @@ open TVA
 
 /-! ## The trips -/
 
-/-- One trip of the max loop (source lines 47–49). -/
-def maxTrip (row_ptr : Ptr .f32) (vocab_size : I32) (i : I32) (max_val : F32) : Prog F32 := do
-  let block := i + tl.arange 0 1024
-  let logits ← tl.load (row_ptr + block) (some (block.ltS vocab_size)) (some (bc negInfC))
-  tl.maxAll true (← tl.maximum logits (bc max_val))
+/-- One trip of the max loop (source lines 47–49): the generated loop body. -/
+abbrev maxTrip (row_ptr : Ptr .f32) (vocab_size : I32) (i : I32) (max_val : F32) : Prog F32 :=
+  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L46 vocab_size 1024 row_ptr i max_val
 
-/-- One trip of the sum loop (source lines 54–60). -/
-def sumTrip (row_ptr : Ptr .f32) (vocab_size : I32) (max_val : F32) (i : I32) (se : F32) :
-    Prog F32 := do
-  let block := i + tl.arange 0 1024
-  let logits ← tl.load (row_ptr + block) (some (block.ltS vocab_size)) (some (bc zeroC))
-  let e ← tl.exp (← tl.sub logits (bc max_val))
-  let e := tl.where (block.ltS vocab_size) e (bc zeroC)
-  return (← tl.add (bc se) (bc (← tl.sum e))).item
+/-- One trip of the sum loop (source lines 54–60): the generated loop body. -/
+abbrev sumTrip (row_ptr : Ptr .f32) (vocab_size : I32) (max_val : F32) (i : I32) (se : F32) :
+    Prog F32 :=
+  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L53 vocab_size 1024 row_ptr max_val i se
 
-/-- One trip of the gather loop (source lines 64–72). -/
-def gatherTrip (output_ptr row_ptr : Ptr .f32) (topk_ids_ptr : Ptr .i64) (req_idx : I64)
-    (topk_ids_stride topk : I32) (TOPK_BLOCK_SIZE : Nat) (max_val lse : F32) (j : I32) (_u : Unit) :
-    Prog Unit := do
-  let k_offset := j + tl.arange 0 TOPK_BLOCK_SIZE
-  let k_mask := k_offset.ltS topk
-  let topk_ids ← tl.load
-    (topk_ids_ptr + req_idx * (← tl.convert .i32 .i64 (Tensor.scalar topk_ids_stride)).item
-      + k_offset) (some k_mask) (some (bc (IntV.ofInt 0 : I64)))
-  let logits ← tl.load (row_ptr + topk_ids) (some k_mask)
-  let o ← tl.sub (← tl.sub logits (bc max_val)) (bc lse)
-  tl.store (output_ptr + req_idx * (← tl.convert .i32 .i64 (Tensor.scalar topk)).item
-    + k_offset) o (some k_mask)
+/-- One trip of the gather loop (source lines 64–72): the generated loop body. -/
+abbrev gatherTrip (output_ptr row_ptr : Ptr .f32) (topk_ids_ptr : Ptr .i64) (req_idx : I64)
+    (topk_ids_stride topk : I32) (TOPK_BLOCK_SIZE : Nat) (max_val lse : F32) (j : I32) (u : Unit) :
+    Prog Unit :=
+  Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_L63 output_ptr topk_ids_ptr topk_ids_stride
+    topk TOPK_BLOCK_SIZE req_idx row_ptr max_val lse j u
 
 /-- The model's body, with the trips named. -/
 theorem body_eq (d : Inst) (c : Ctx) :

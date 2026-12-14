@@ -12,6 +12,9 @@ namespace Claims.TokenBitmask
 
 open TVA
 
+/-- `-float("inf")` of line 122: the `float32` constant Triton builds for the double `-∞`. -/
+def negInfC : F32 := FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)
+
 /-- `tl.arange(0, 4096)`, at the shape `[4096]`. -/
 def ar4096 : Tensor [4096] I32 := tl.arange 0 4096
 
@@ -50,9 +53,11 @@ def tripProg (d : Inst) (num_blocks work_id : I32) : Prog Unit := do
 
 /-- The program, with the loop body named. -/
 theorem body_eq (d : Inst) (c : Ctx) : (model d).body c =
-    (tl.cdiv (Tensor.scalar (IntV.ofNat d.vocab_size : I32))
+    (tl.idiv (Tensor.scalar ((IntV.ofNat d.vocab_size : I32) + (IntV.ofInt 4095 : I32)))
       (Tensor.scalar (IntV.ofNat 4096 : I32)) >>= fun nbT =>
       tl.forRange (tl.program_id c 0) ((IntV.ofNat d.num_rows : I32) * nbT.item)
-        (IntV.ofNat d.NUM_SMS : I32) () fun w _ => tripProg d nbT.item w) := rfl
+        (IntV.ofNat d.NUM_SMS : I32) () fun w _ => tripProg d nbT.item w) := by
+  unfold model tripProg
+  cases h : d.hasIdx <;> rfl
 
 end Claims.TokenBitmask

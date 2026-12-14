@@ -34,6 +34,16 @@ private theorem sfits64_i32_toInt (x : I32) : IntV.SFits 64 x.toInt := by
   norm_num at hs ⊢
   constructor <;> linarith [hs.1, hs.2]
 
+/-- The conversion to `int64` of an `int32` constant in range is the `int64` constant. -/
+theorem conv_const {P : Platform} {x : Int} (h1 : -(2 ^ 31 : Int) ≤ x) (h2 : x < 2 ^ 31)
+    {r : I64} (h : ConvRel P .i32 .i64 (IntV.ofInt x : I32) r) : r = (IntV.ofInt x : I64) := by
+  simp only [ConvRel, ofIntRel] at h
+  subst h
+  have hp : (2 : Int) ^ (32 - 1) = 2 ^ 31 := by norm_num
+  have : (IntV.ofInt x : I32).toInt = x :=
+    IntV.toInt_ofInt (by norm_num) (by rw [IntV.SFits, hp]; exact ⟨h1, h2⟩)
+  rw [this]
+
 /-- The `valid` mask of a token is the integer disjunction of the two ranges. -/
 theorem validT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toInt = v) :
     (validT d c).item =
@@ -43,12 +53,8 @@ theorem validT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toInt = v
   have hoe := ofInt_toInt64 hd.org_end.1 hd.org_end.2
   have has := ofInt_toInt64 hd.add_start.1 hd.add_start.2
   have hae := ofInt_toInt64 hd.add_end.1 hd.add_end.2
-  have hor : ∀ (x y : Tensor [] Bool), (x.or y).item = (x.item || y.item) := fun _ _ => rfl
-  have hand : ∀ (x y : Tensor [] Bool), (x.and y).item = (x.item && y.item) := fun _ _ => rfl
-  have hle : ∀ (x y : Tensor [] I64), (x.le y).item = IntV.le x.item y.item := fun _ _ => rfl
-  have hlt : ∀ (x y : Tensor [] I64), (x.lt y).item = IntV.lt x.item y.item := fun _ _ => rfl
-  have hsc : ∀ a : I64, (Tensor.scalar a).item = a := fun _ => rfl
-  simp only [validT, orgT, addT, hor, hand, hle, hlt, hsc, IntV.le_eq, IntV.lt_eq, hc,
+  have hsc : ∀ a : Bool, (Tensor.scalar a).item = a := fun _ => rfl
+  simp only [validT, orgT, addT, hsc, IntV.le_eq, IntV.lt_eq, hc,
     hos, hoe, has, hae]
   rw [Bool.eq_iff_iff]
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
@@ -70,11 +76,8 @@ private theorem orgT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toI
     (orgT d c).item = decide (d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index) := by
   have hos := ofInt_toInt64 hd.org_start.1 hd.org_start.2
   have hoe := ofInt_toInt64 hd.org_end.1 hd.org_end.2
-  have hand : ∀ (x y : Tensor [] Bool), (x.and y).item = (x.item && y.item) := fun _ _ => rfl
-  have hle : ∀ (x y : Tensor [] I64), (x.le y).item = IntV.le x.item y.item := fun _ _ => rfl
-  have hlt : ∀ (x y : Tensor [] I64), (x.lt y).item = IntV.lt x.item y.item := fun _ _ => rfl
-  have hsc : ∀ a : I64, (Tensor.scalar a).item = a := fun _ => rfl
-  simp only [orgT, hand, hle, hlt, hsc, IntV.le_eq, IntV.lt_eq, hc, hos, hoe]
+  have hsc : ∀ a : Bool, (Tensor.scalar a).item = a := fun _ => rfl
+  simp only [orgT, hsc, IntV.le_eq, IntV.lt_eq, hc, hos, hoe]
   rw [Bool.eq_iff_iff]
   simp only [Bool.and_eq_true, decide_eq_true_eq]
 
@@ -85,10 +88,8 @@ private theorem localIdT_item {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c
       else if d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index then
         c - (IntV.ofInt (addedOffset d) : I64)
       else (IntV.ofInt 0 : I64)) := by
-  have hwh : ∀ (b : Tensor [] Bool) (x y : Tensor [] I64),
-      (tl.where b x y).item = if b.item then x.item else y.item := fun _ _ _ => rfl
   have hsc : ∀ a : I64, (Tensor.scalar a).item = a := fun _ => rfl
-  simp only [localIdT, hwh, hsc, validT_item hd hc, orgT_item hd hc]
+  simp only [localIdT, hsc, validT_item hd hc, orgT_item hd hc]
   by_cases hP : (d.org_vocab_start_index ≤ v ∧ v < d.org_vocab_end_index)
   · by_cases hQ : (d.added_vocab_start_index ≤ v ∧ v < d.added_vocab_end_index) <;>
       simp [hP, hQ]

@@ -1,0 +1,92 @@
+{
+ "claim": "route_histogram_i32",
+ "source": "source/route_histogram.py",
+ "namespace": "Claims.RouteHistogram",
+ "kernels": [
+  {
+   "py": "_route_histogram_kernel",
+   "hand": "route_histogram_kernel",
+   "specs": [
+    {
+     "def": "route_histogram_kernel",
+     "params": [
+      [
+       "group_ids_ptr",
+       "group_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "token_slots_ptr",
+       "token_slots_ptr",
+       "ptr i32"
+      ],
+      [
+       "counts_ptr",
+       "counts_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_pairs",
+       "num_pairs",
+       "i32"
+      ],
+      [
+       "NUM_BUCKETS",
+       "NUM_BUCKETS",
+       "nat"
+      ],
+      [
+       "GROUPS_PER_SLOT",
+       "GROUPS_PER_SLOT",
+       "nat"
+      ],
+      [
+       "MAX_LORAS",
+       "MAX_LORAS",
+       "nat"
+      ],
+      [
+       "WIDTH",
+       "WIDTH",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ],
+      [
+       "BINS",
+       "BINS",
+       "nat"
+      ],
+      [
+       "HAS_GROUPS",
+       "HAS_GROUPS",
+       "bool"
+      ],
+      [
+       "USE_PDL",
+       "USE_PDL",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RouteHistogram.route_histogram_kernel group_ids_ptr token_slots_ptr counts_ptr num_pairs NUM_BUCKETS GROUPS_PER_SLOT MAX_LORAS WIDTH BLOCK BINS HAS_GROUPS"
+    }
+   ],
+   "binders": "(group_ids_ptr : Ptr .i32) (token_slots_ptr : Ptr .i32) (counts_ptr : Ptr .i32) (num_pairs : I32) (NUM_BUCKETS : Nat) (GROUPS_PER_SLOT : Nat) (MAX_LORAS : Nat) (WIDTH : Nat) (BLOCK : Nat) (BINS : Nat) (HAS_GROUPS : Bool)"
+  }
+ ],
+ "style": {
+  "if_value": "do"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk block_pow2 block_le bins_ok buckets_eq buckets_lt gps_pos gps_lt width_pos width_lt => ?_",
+  "obtain ⟨e0, he0⟩ := block_pow2",
+  "have hb0 : 1 ≤ d.block := by rw [he0]; exact Nat.one_le_two_pow",
+  "have hm : d.maxLoras ≤ d.gps * d.maxLoras := Nat.le_mul_of_pos_left _ gps_pos",
+  "have hb : d.bins ≤ 2 ^ 20 := by rcases bins_ok with h | ⟨_, h, _⟩ <;> omega",
+  "simp only [modelOk, Translated.Claims.RouteHistogram.route_histogram_kernel_ok, Translated.Claims.RouteHistogram.gen_route_histogram_kernel_ok]",
+  "(repeat' apply And.intro) <;> omega"
+ ]
+}

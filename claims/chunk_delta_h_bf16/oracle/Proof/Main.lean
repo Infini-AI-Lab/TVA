@@ -25,7 +25,8 @@ theorem main : claim.Holds := by
   intro P hP d hd init hpre
   refine correct_of_safe (fun _ => Rset d) (fun i => W d i) (fun i m => Q d init i m)
     (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
-  · refine safe_program hd hP hpre (fun hvf => trip_nonvf hd hP hpre hvf) (fun hvf => trip_vf hd hP hpre hvf)
+  · refine safe_program hd hP hpre (fun hvf => trip_var_nonvf hd hP hpre hvf) (fun hvf => trip_var_vf hd hP hpre hvf)
+      (fun hvf => trip_fix_nonvf hd hP hpre hvf) (fun hvf => trip_fix_vf hd hP hpre hvf)
       (lt_grid i) _ ?_
     simp only [Launch.ctx, claim, launch]
     exact Nat.mod_eq_of_lt (lt_grid i)

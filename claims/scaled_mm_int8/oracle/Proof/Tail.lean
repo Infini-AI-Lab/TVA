@@ -148,37 +148,40 @@ theorem tail_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
     Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init
       (do
         let c : Tensor [d.BM, d.BN] d.od.Val ← tl.convert .f32 d.od acc
-        let offs_cm : Tensor [d.BM] I64 :=
-          (← tl.convert .i32 .i64 (Tensor.scalar (pmT * (IntV.ofNat d.BM : I32)))).item +
-            (← tl.convert .i32 .i64 (tl.arange 0 d.BM))
-        let offs_cn : Tensor [d.BN] I64 :=
-          (← tl.convert .i32 .i64 (Tensor.scalar (pnT * (IntV.ofNat d.BN : I32)))).item +
-            (← tl.convert .i32 .i64 (tl.arange 0 d.BN))
-        let c_ptrs := d.c.ptr 0 +
-          ((← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cm : I32))).item * offs_cm).col d.BN +
-          ((← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cn : I32))).item * offs_cn).row d.BM
-        let c_mask := ((offs_cm.col d.BN).ltS
-            (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.M : I32))).item).and
-          ((offs_cn.row d.BM).ltS
-            (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.N : I32))).item)
+        let _t40 : Tensor [d.BM] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BM)
+        let _t41 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (pmT * (IntV.ofNat d.BM : I32)))
+        let offs_cm : Tensor [d.BM] I64 := (bc _t41.item : Tensor [d.BM] I64) + _t40
+        let _t42 : Tensor [d.BN] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BN)
+        let _t43 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (pnT * (IntV.ofNat d.BN : I32)))
+        let offs_cn : Tensor [d.BN] I64 := (bc _t43.item : Tensor [d.BN] I64) + _t42
+        let _t44 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cm : I32))
+        let _t45 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cn : I32))
+        let c_ptrs : Tensor [d.BM, d.BN] (Ptr d.od) :=
+          (Tensor.bcastCols (d.c.ptr 0 + ((bc _t44.item : Tensor [d.BM, 1] I64) * (Tensor.unsqueeze1 offs_cm))) d.BN) +
+            (Tensor.bcastRows ((bc _t45.item : Tensor [1, d.BN] I64) * (Tensor.unsqueeze0 offs_cn)) d.BM)
+        let _t46 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.M : I32))
+        let _t47 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.N : I32))
+        let c_mask : Tensor [d.BM, d.BN] Bool :=
+          Tensor.and (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_cm) (bc _t46.item : Tensor [d.BM, 1] I64)) d.BN)
+            (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_cn) (bc _t47.item : Tensor [1, d.BN] I64)) d.BM)
         tl.store c_ptrs c (some c_mask)) := by
   refine safe_convert (d := .f32) (d' := d.od) (x := acc)
     (fun i => convRel_f32_exists hd.od_ok (acc.get i)) ?_
   intro cc hcc
-  refine safe_convert (d := .i32) (d' := .i64)
-    (x := Tensor.scalar (pmT * (IntV.ofNat d.BM : I32))) ?_ ?_
+  refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
   · intro i; exact ⟨_, rfl⟩
-  · intro r4 h4
-    refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
+  · intro r5 h5
+    refine safe_convert (d := .i32) (d' := .i64)
+      (x := Tensor.scalar (pmT * (IntV.ofNat d.BM : I32))) ?_ ?_
     · intro i; exact ⟨_, rfl⟩
-    · intro r5 h5
-      refine safe_convert (d := .i32) (d' := .i64)
-        (x := Tensor.scalar (pnT * (IntV.ofNat d.BN : I32))) ?_ ?_
+    · intro r4 h4
+      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
       · intro i; exact ⟨_, rfl⟩
-      · intro r6 h6
-        refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
+      · intro r7 h7
+        refine safe_convert (d := .i32) (d' := .i64)
+          (x := Tensor.scalar (pnT * (IntV.ofNat d.BN : I32))) ?_ ?_
         · intro i; exact ⟨_, rfl⟩
-        · intro r7 h7
+        · intro r6 h6
           refine safe_convert (d := .i32) (d' := .i64)
             (x := Tensor.scalar (IntV.ofNat d.stride_cm : I32)) ?_ ?_
           · intro i; exact ⟨_, rfl⟩

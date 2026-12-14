@@ -1,0 +1,154 @@
+{
+ "claim": "vocab_embedding_bf16",
+ "source": "source/vocab_parallel_embedding.py",
+ "namespace": "Claims.VocabEmbedding",
+ "kernels": [
+  {
+   "py": "_vocab_parallel_embedding_kernel",
+   "hand": "vocab_parallel_embedding_kernel",
+   "specs": [
+    {
+     "def": "vocab_parallel_embedding_kernel_i64",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr i64"
+      ],
+      [
+       "weight_ptr",
+       "weight_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "nat"
+      ],
+      [
+       "weight_stride0",
+       "weight_stride0",
+       "nat"
+      ],
+      [
+       "org_vocab_start_index",
+       "org_vocab_start_index",
+       "int"
+      ],
+      [
+       "org_vocab_end_index",
+       "org_vocab_end_index",
+       "int"
+      ],
+      [
+       "num_org_vocab_padding",
+       "num_org_vocab_padding",
+       "int"
+      ],
+      [
+       "added_vocab_start_index",
+       "added_vocab_start_index",
+       "int"
+      ],
+      [
+       "added_vocab_end_index",
+       "added_vocab_end_index",
+       "int"
+      ],
+      [
+       "BLOCK_H",
+       "BLOCK_H",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.VocabEmbedding.vocab_parallel_embedding_kernel (dI := .i64) input_ptr weight_ptr out_ptr hidden_dim weight_stride0 org_vocab_start_index org_vocab_end_index num_org_vocab_padding added_vocab_start_index added_vocab_end_index BLOCK_H"
+    },
+    {
+     "def": "vocab_parallel_embedding_kernel_i32",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr i32"
+      ],
+      [
+       "weight_ptr",
+       "weight_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "nat"
+      ],
+      [
+       "weight_stride0",
+       "weight_stride0",
+       "nat"
+      ],
+      [
+       "org_vocab_start_index",
+       "org_vocab_start_index",
+       "int"
+      ],
+      [
+       "org_vocab_end_index",
+       "org_vocab_end_index",
+       "int"
+      ],
+      [
+       "num_org_vocab_padding",
+       "num_org_vocab_padding",
+       "int"
+      ],
+      [
+       "added_vocab_start_index",
+       "added_vocab_start_index",
+       "int"
+      ],
+      [
+       "added_vocab_end_index",
+       "added_vocab_end_index",
+       "int"
+      ],
+      [
+       "BLOCK_H",
+       "BLOCK_H",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.VocabEmbedding.vocab_parallel_embedding_kernel (dI := .i32) input_ptr weight_ptr out_ptr hidden_dim weight_stride0 org_vocab_start_index org_vocab_end_index num_org_vocab_padding added_vocab_start_index added_vocab_end_index BLOCK_H"
+    }
+   ],
+   "implicit": [
+    "dI"
+   ],
+   "binders": "{dI : DType} (input_ptr : Ptr dI) (weight_ptr : Ptr .bf16) (out_ptr : Ptr .bf16) (hidden_dim : Nat) (weight_stride0 : Nat) (org_vocab_start_index : Int) (org_vocab_end_index : Int) (num_org_vocab_padding : Int) (added_vocab_start_index : Int) (added_vocab_end_index : Int) (BLOCK_H : Nat)"
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ },
+ "translation_ok_proof": [
+  "obtain ⟨e, he, hB⟩ := h.block",
+  "have hB1 : 1 ≤ d.BLOCK_H := by rw [hB]; exact Nat.one_le_two_pow",
+  "have hB2 : d.BLOCK_H ≤ 2 ^ 10 := by rw [hB]; exact Nat.pow_le_pow_right (by norm_num) he",
+  "have hdI := h.dI_ok",
+  "cases h",
+  "unfold addedOffset at *",
+  "simp only [modelOk, Translated.Claims.VocabEmbedding.vocab_parallel_embedding_kernel_ok, Translated.Claims.VocabEmbedding.gen_vocab_parallel_embedding_kernel_i64_ok, Translated.Claims.VocabEmbedding.gen_vocab_parallel_embedding_kernel_i32_ok]",
+  "all_goals (try split)",
+  "all_goals (repeat' apply And.intro)",
+  "all_goals first | omega | (exfalso; rename_i hx1 hx2; rcases hdI with hd | hd; exact hx1 (cast (by rw [hd]) (d.input_.ptr 0)) hd (cast_heq _ _).symm; exact hx2 (cast (by rw [hd]) (d.input_.ptr 0)) hd (cast_heq _ _).symm)"
+ ]
+}

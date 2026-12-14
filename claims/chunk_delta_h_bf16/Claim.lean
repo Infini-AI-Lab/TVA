@@ -44,551 +44,1895 @@ namespace Claims.ChunkDeltaH
 
 open TVA
 
-/-! ## Constants of the source -/
-
-/-- The `float32` `+0` (`other=0.0`, the `tl.where` value `0` beside a `float32` tensor). -/
-def zf32 : F32 := FloatV.litF32 (FloatV.ofPat 0)
-
-/-- The `tl.dot` configuration of lines 214–236 and 295–316: `bfloat16` operands, the default
-`float32` accumulator, the default `input_precision` (`tf32`; no effect on 16-bit operands) and the
-default `max_num_imprecise_acc` (`0`, not an fp8 dot). -/
-def cfgBF16 : DotCfg :=
-  { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
-
 /-- `BT = chunk_size = 64` (the host's default, line 406) and `BV = 32` (the host's
 configuration, line 436). -/
 def BT : Nat := 64
 def BV : Nat := 32
 
-/-- The four `[64, BV]` blocks `b_h1 … b_h4` of the state. A block whose `if K > …` is not taken is
-not a name of the source; the model carries a zero block in its place, which no operation reads. -/
-abbrev St (bv : Nat) : Type :=
-  Tensor [64, bv] F32 × Tensor [64, bv] F32 × Tensor [64, bv] F32 × Tensor [64, bv] F32
+end Claims.ChunkDeltaH
 
-/-! ## The model -/
+/-! ## The translation
 
-/-- One trip of the main loop (source lines 176–316), `STATE_V_FIRST = False`, `USE_G` either way
-(the compile-time branch of line 246), `USE_GK = False`, `SAVE_NEW_VALUE = True`. The pointers are the offset ones of lines 118–123;
-`T` is the sequence length as an `int64` (the comparison of line 178 promotes an `int32` `T`);
-`i_t_int64` is line 176's value and `g_last_off` the offset of line 247, which the caller computes
-in the loop's own integer type (lines 245, 247). -/
-def chunk_step (k w v v_new h : Ptr .bf16) (g : Ptr .f32) (H HV K V bt bv : Nat) (USE_G : Bool)
-    (bos i_h T : I64) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool)
-    (o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32) (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool)
-    (i_t_int64 g_last_off : I64) (st : St bv) : Prog (St bv) := do
-  let (b_h1, b_h2, b_h3, b_h4) := st
-  -- line 177: the `int64` scalar `i_t_int64 * BT` plus `tl.arange(0, BT)` (`int32`, promoted)
-  let o_t : Tensor [bt] I64 :=
-    i_t_int64 * (IntV.ofNat bt : I64) + (← tl.convert .i32 .i64 (tl.arange 0 bt))
-  -- line 178: signed `int64` comparison
-  let m_t := o_t.ltS T
-  -- lines 179–185 (`STATE_V_FIRST` false: lines 183–185): the scalar `int64` offset, then the
-  -- `int32` `o_k1[:, None] * V` and the `int64` `o_v[None, :]`, each broadcast to `[64, BV]`; the
-  -- store converts to the pointer's `bfloat16` (nearest even)
-  let p_h1 : Tensor [64, bv] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-    o_k1.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-  let m_h1 := (m_k1.col bv).and (m_v.row 64)
-  tl.store p_h1 (← tl.cvt b_h1) (some m_h1)
-  -- lines 186–209: the same for the blocks that exist
-  if 64 < K then do
-    let p_h2 : Tensor [64, bv] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-      o_k2.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-    tl.store p_h2 (← tl.cvt b_h2) (some ((m_k2.col bv).and (m_v.row 64)))
-  else pure ()
-  if 128 < K then do
-    let p_h3 : Tensor [64, bv] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-      o_k3.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-    tl.store p_h3 (← tl.cvt b_h3) (some ((m_k3.col bv).and (m_v.row 64)))
-  else pure ()
-  if 192 < K then do
-    let p_h4 : Tensor [64, bv] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-      o_k4.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-    tl.store p_h4 (← tl.cvt b_h4) (some ((m_k4.col bv).and (m_v.row 64)))
-  else pure ()
-  -- lines 211–212: `o_t[:, None] * (HV*K)` (`int64`, the constexpr product built in `int64`) plus
-  -- `o_k1[None, :]` (`int32`, promoted); `other=0.0` is the `float32` `+0` converted to `bfloat16`
-  let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k1.row bt
-  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k1.row bt)))
-    (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-  -- line 216: `tl.dot(b_w, b_h1.to(b_w.dtype))`: the state block rounded to `bfloat16`, the default
-  -- accumulator (`+0`); no addition follows the product (line 239 subtracts it)
-  let b_v : Tensor [bt, bv] F32 ← tl.dot cfgBF16 b_w (← tl.cvt b_h1) (tl.zeros [bt, bv] .f32)
-  -- lines 217–237: one more `tl.dot` per existing block, with `b_v` as the accumulator
-  let b_v ← if 64 < K then do
-      let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k2.row bt
-      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k2.row bt)))
-        (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-      tl.dot cfgBF16 b_w (← tl.cvt b_h2) b_v
-    else pure b_v
-  let b_v ← if 128 < K then do
-      let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k3.row bt
-      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k3.row bt)))
-        (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-      tl.dot cfgBF16 b_w (← tl.cvt b_h3) b_v
-    else pure b_v
-  let b_v ← if 192 < K then do
-      let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k4.row bt
-      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k4.row bt)))
-        (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-      tl.dot cfgBF16 b_w (← tl.cvt b_h4) b_v
-    else pure b_v
-  -- lines 238–239: the `bfloat16` load promoted to `float32` (exact), then `-`: a `tl.dot` result
-  -- feeds it, so the fusable `tl.subc`
-  let p_v : Tensor [bt, bv] (Ptr .bf16) := v + o_t.col bv * bc (IntV.ofNat (HV * V) : I64) + o_v.row bt
-  let b_u : Tensor [bt, bv] BF16 ← tl.load p_v (some ((m_t.col bv).and (m_v.row bt)))
-    (some (← tl.convert .f32 .bf16 (tl.full [bt, bv] zf32)))
-  let b_v ← tl.subc (← tl.convert .bf16 .f32 b_u) b_v
-  -- lines 241–243 (`SAVE_NEW_VALUE` true): stored as `bfloat16` (nearest even)
-  let p_v : Tensor [bt, bv] (Ptr .bf16) := v_new + o_t.col bv * bc (IntV.ofNat (HV * V) : I64) + o_v.row bt
-  tl.store p_v (← tl.cvt b_v) (some ((m_t.col bv).and (m_v.row bt)))
-  -- line 246: the compile-time `if USE_G:` (lines 247–258); without it `b_v` and the state
-  -- blocks pass unchanged
-  let (b_v, b_h1, b_h2, b_h3, b_h4) ← if USE_G then do
-      -- line 247: a scalar `float32` load; `.to(tl.float32)` is the identity
-      let b_g_last : F32 ← tl.load1 (g + g_last_off)
-      -- lines 248–249: `other=0.0` the `float32` `+0`
-      let p_g : Tensor [bt] (Ptr .f32) := g + (bos * (IntV.ofNat HV : I64) + i_h) + o_t * bc (IntV.ofNat HV : I64)
-      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc zf32))
-      -- line 250: `exp2(b_g_last - b_g)` (the helper, lines 47–48: `tl.math.exp2(x.to(tl.float32))`,
-      -- the `.to` the identity), the IEEE `-` (two loaded values, no product feeds it); the
-      -- `tl.where` value `0` built in `float32`; `[:, None]`, then the IEEE `*`
-      let e_g ← tl.exp2 (← tl.sub (bc b_g_last) b_g)
-      let b_v ← tl.mul b_v ((tl.where m_t e_g (bc zf32)).col bv)
-      -- line 251: the helper on the scalar
-      let b_g_last := (← tl.exp2 (Tensor.scalar b_g_last)).item
-      -- lines 252–258: IEEE `*`
-      let b_h1 ← tl.mul b_h1 (bc b_g_last)
-      let b_h2 ← if 64 < K then tl.mul b_h2 (bc b_g_last) else pure b_h2
-      let b_h3 ← if 128 < K then tl.mul b_h3 (bc b_g_last) else pure b_h3
-      let b_h4 ← if 192 < K then tl.mul b_h4 (bc b_g_last) else pure b_h4
-      pure (b_v, b_h1, b_h2, b_h3, b_h4)
-    else pure (b_v, b_h1, b_h2, b_h3, b_h4)
-  -- line 288: `b_v.to(k.dtype.element_ty)`, `bfloat16` (nearest even)
-  let b_vb : Tensor [bt, bv] BF16 ← tl.cvt b_v
-  -- lines 290–295: `o_k1[:, None]` (`int32`) plus `o_t[None, :] * (H*K)` (`int64`); `tl.dot` with
-  -- the state block as its accumulator
-  let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k1.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k1.col bt).and (m_t.row 64)))
-    (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-  let b_h1 ← tl.dot cfgBF16 b_k b_vb b_h1
-  -- lines 296–316
-  let b_h2 ← if 64 < K then do
-      let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k2.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k2.col bt).and (m_t.row 64)))
-        (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-      tl.dot cfgBF16 b_k b_vb b_h2
-    else pure b_h2
-  let b_h3 ← if 128 < K then do
-      let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k3.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k3.col bt).and (m_t.row 64)))
-        (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-      tl.dot cfgBF16 b_k b_vb b_h3
-    else pure b_h3
-  let b_h4 ← if 192 < K then do
-      let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k4.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k4.col bt).and (m_t.row 64)))
-        (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-      tl.dot cfgBF16 b_k b_vb b_h4
-    else pure b_h4
-  pure (b_h1, b_h2, b_h3, b_h4)
+The model of record (generated by translate/adopt.py from the kernel's source; do not edit): each signature the claim covers, as `translate/` writes it from the source, each loop body its own definition (`<signature>_L<source line>`); checked against Triton's own TTIR (`translate/ttir_check.py`). `<kernel>` dispatches the instance's arguments to their signature; `<kernel>_ok` are the translation's range assumptions there (`translation_ok`: every covered launch). Outside the claim's namespace, so that its names resolve as in the checked translation. -/
 
-/-- Source lines 100–175 and 318–349, after the branch of line 90: the state blocks, the offset
-pointers, the initial state, the main loop (`runLoop`, which the branch of line 90 gives: its
-iterator, its variable's type and lines 176 and 245, applied to one trip `chunk_step`), and the
-final state. `T` is the sequence length as an `int64`. -/
-def body_rest (k v w v_new h : Ptr .bf16) (g h0 ht : Ptr .f32) (H HV K V bt bv : Nat)
-    (USE_G USE_INITIAL_STATE STORE_FINAL_STATE : Bool) (i_v i_nh i_h bos boh T : I64)
-    (runLoop : (I64 → I64 → St bv → Prog (St bv)) → St bv → Prog (St bv)) : Prog Unit := do
-  -- lines 100–115 (`STATE_V_FIRST` false: lines 109–115)
-  let b_h1 := tl.zeros [64, bv] .f32
-  let b_h2 := tl.zeros [64, bv] .f32
-  let b_h3 := tl.zeros [64, bv] .f32
-  let b_h4 := tl.zeros [64, bv] .f32
-  -- line 118: `int64` products and sums (`.to(tl.int64)` the identity; `x * K*V` is `(x * K) * V`)
-  let h := h + (boh * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64)
-  -- line 119
-  let v := v + (bos * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat V : I64)
-  -- line 120: `i_h // (HV // H)`, the compile-time `HV // H` built in `int64`, truncating
-  let k := k + (bos * (IntV.ofNat H : I64) +
-    (← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))).item) *
-      (IntV.ofNat K : I64)
-  -- line 121
-  let w := w + (bos * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat K : I64)
-  -- lines 122–123 (`SAVE_NEW_VALUE` true)
-  let v_new := v_new + (bos * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat V : I64)
-  -- lines 125–128: pointer arithmetic only (nothing reads `h0`, `ht` when their flag is false)
-  let h0 := h0 + i_nh * (IntV.ofNat K : I64) * (IntV.ofNat V : I64)
-  let ht := ht + i_nh * (IntV.ofNat K : I64) * (IntV.ofNat V : I64)
-  -- line 131: the `int64` `i_v * BV` plus `tl.arange(0, BV)` (promoted)
-  let o_v : Tensor [bv] I64 := i_v * (IntV.ofNat bv : I64) + (← tl.convert .i32 .i64 (tl.arange 0 bv))
-  -- line 132
-  let m_v := o_v.ltS (IntV.ofNat V : I64)
-  -- lines 133–140: `int32`
-  let o_k1 : Tensor [64] I32 := tl.arange 0 64
-  let m_k1 := o_k1.ltS (IntV.ofNat K : I32)
-  let o_k2 : Tensor [64] I32 := (IntV.ofNat 64 : I32) + o_k1
-  let m_k2 := o_k2.ltS (IntV.ofNat K : I32)
-  let o_k3 : Tensor [64] I32 := (IntV.ofNat 128 : I32) + o_k1
-  let m_k3 := o_k3.ltS (IntV.ofNat K : I32)
-  let o_k4 : Tensor [64] I32 := (IntV.ofNat 192 : I32) + o_k1
-  let m_k4 := o_k4.ltS (IntV.ofNat K : I32)
-  -- lines 141–172 (`STATE_V_FIRST` false: lines 146–147, …): `other=0.0` the `float32` `+0`;
-  -- `.to(tl.float32)` the identity; `+=` the IEEE `+` (no product feeds it)
-  let (b_h1, b_h2, b_h3, b_h4) ← if USE_INITIAL_STATE then do
-      let p_h0_1 : Tensor [64, bv] (Ptr .f32) := h0 + o_k1.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-      let m_h0_1 := (m_k1.col bv).and (m_v.row 64)
-      let b_h1 ← tl.add b_h1 (← tl.load p_h0_1 (some m_h0_1) (some (bc zf32)))
-      let b_h2 ← if 64 < K then do
-          let p_h0_2 : Tensor [64, bv] (Ptr .f32) := h0 + o_k2.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-          tl.add b_h2 (← tl.load p_h0_2 (some ((m_k2.col bv).and (m_v.row 64))) (some (bc zf32)))
-        else pure b_h2
-      let b_h3 ← if 128 < K then do
-          let p_h0_3 : Tensor [64, bv] (Ptr .f32) := h0 + o_k3.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-          tl.add b_h3 (← tl.load p_h0_3 (some ((m_k3.col bv).and (m_v.row 64))) (some (bc zf32)))
-        else pure b_h3
-      let b_h4 ← if 192 < K then do
-          let p_h0_4 : Tensor [64, bv] (Ptr .f32) := h0 + o_k4.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-          tl.add b_h4 (← tl.load p_h0_4 (some ((m_k4.col bv).and (m_v.row 64))) (some (bc zf32)))
-        else pure b_h4
-      pure (b_h1, b_h2, b_h3, b_h4)
-    else pure (b_h1, b_h2, b_h3, b_h4)
-  -- line 175: the loop carries `b_h1 … b_h4`
-  let (b_h1, b_h2, b_h3, b_h4) ← runLoop
-    (fun i_t_int64 g_last_off st => chunk_step k w v v_new h g H HV K V bt bv USE_G bos i_h T o_v m_v
-      o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 i_t_int64 g_last_off st)
-    (b_h1, b_h2, b_h3, b_h4)
-  -- lines 318–349 (`STATE_V_FIRST` false: lines 323–324, …): `float32` stores (no conversion)
-  if STORE_FINAL_STATE then do
-    let p_ht : Tensor [64, bv] (Ptr .f32) := ht + o_k1.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-    tl.store p_ht b_h1 (some ((m_k1.col bv).and (m_v.row 64)))
-    if 64 < K then do
-      let p_ht : Tensor [64, bv] (Ptr .f32) := ht + o_k2.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-      tl.store p_ht b_h2 (some ((m_k2.col bv).and (m_v.row 64)))
-    else pure ()
-    if 128 < K then do
-      let p_ht : Tensor [64, bv] (Ptr .f32) := ht + o_k3.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-      tl.store p_ht b_h3 (some ((m_k3.col bv).and (m_v.row 64)))
-    else pure ()
-    if 192 < K then do
-      let p_ht : Tensor [64, bv] (Ptr .f32) := ht + o_k4.col bv * bc (IntV.ofNat V : I32) + o_v.row 64
-      tl.store p_ht b_h4 (some ((m_k4.col bv).and (m_v.row 64)))
-    else pure ()
-  else pure ()
+namespace Translated.Claims.ChunkDeltaH
 
-/-- The four `[BV, 64]` blocks of the state with `STATE_V_FIRST = True` (`St`'s blocks transposed),
-under the same convention. -/
-abbrev StV (bv : Nat) : Type :=
-  Tensor [bv, 64] F32 × Tensor [bv, 64] F32 × Tensor [bv, 64] F32 × Tensor [bv, 64] F32
+open TVA
 
-/-- One trip of the main loop (source lines 176–316) with `STATE_V_FIRST = True` (the state blocks
-`[BV, 64]`, rows the value columns), `USE_G` either way (the compile-time branch of line 246),
-`USE_GK = False`, `SAVE_NEW_VALUE = True`. The pointers are the offset ones of lines 118–123;
-`T` is the sequence length as an `int64` (the comparison of line 178 promotes an `int32` `T`);
-`i_t_int64` is line 176's value and `g_last_off` the offset of line 247, which the caller computes
-in the loop's own integer type (lines 245, 247). -/
-def chunk_step_vf (k w v v_new h : Ptr .bf16) (g : Ptr .f32) (H HV K V bt bv : Nat) (USE_G : Bool)
-    (bos i_h T : I64) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool)
-    (o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32) (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool)
-    (i_t_int64 g_last_off : I64) (st : StV bv) : Prog (StV bv) := do
-  let (b_h1, b_h2, b_h3, b_h4) := st
-  -- line 177: the `int64` scalar `i_t_int64 * BT` plus `tl.arange(0, BT)` (`int32`, promoted)
-  let o_t : Tensor [bt] I64 :=
-    i_t_int64 * (IntV.ofNat bt : I64) + (← tl.convert .i32 .i64 (tl.arange 0 bt))
-  -- line 178: signed `int64` comparison
-  let m_t := o_t.ltS T
-  -- lines 179–181, 185 (`STATE_V_FIRST` true): the scalar `int64` offset, then the `int64`
-  -- `o_v[:, None] * K` and the `int32` `o_k1[None, :]`, each broadcast to `[BV, 64]`; the store
-  -- converts to the pointer's `bfloat16` (nearest even)
-  let p_h1 : Tensor [bv, 64] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-    o_v.col 64 * bc (IntV.ofNat K : I64) + o_k1.row bv
-  let m_h1 := (m_v.col 64).and (m_k1.row bv)
-  tl.store p_h1 (← tl.cvt b_h1) (some m_h1)
-  -- lines 186–209 (lines 187–189, 193, …): the same for the blocks that exist
-  if 64 < K then do
-    let p_h2 : Tensor [bv, 64] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-      o_v.col 64 * bc (IntV.ofNat K : I64) + o_k2.row bv
-    tl.store p_h2 (← tl.cvt b_h2) (some ((m_v.col 64).and (m_k2.row bv)))
-  else pure ()
-  if 128 < K then do
-    let p_h3 : Tensor [bv, 64] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-      o_v.col 64 * bc (IntV.ofNat K : I64) + o_k3.row bv
-    tl.store p_h3 (← tl.cvt b_h3) (some ((m_v.col 64).and (m_k3.row bv)))
-  else pure ()
-  if 192 < K then do
-    let p_h4 : Tensor [bv, 64] (Ptr .bf16) := h + i_t_int64 * (IntV.ofNat HV : I64) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64) +
-      o_v.col 64 * bc (IntV.ofNat K : I64) + o_k4.row bv
-    tl.store p_h4 (← tl.cvt b_h4) (some ((m_v.col 64).and (m_k4.row bv)))
-  else pure ()
-  -- lines 211–212: `o_t[:, None] * (HV*K)` (`int64`, the constexpr product built in `int64`) plus
-  -- `o_k1[None, :]` (`int32`, promoted); `other=0.0` is the `float32` `+0` converted to `bfloat16`
-  let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k1.row bt
-  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k1.row bt)))
-    (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-  -- lines 213–214: `tl.dot(b_w, tl.trans(b_h1).to(b_w.dtype))`: the block transposed, rounded to
-  -- `bfloat16`; the default accumulator (`+0`); no addition follows the product (line 239)
-  let b_v : Tensor [bt, bv] F32 ← tl.dot cfgBF16 b_w (← tl.cvt b_h1.trans) (tl.zeros [bt, bv] .f32)
-  -- lines 217–237 (lines 221, 228, 235): one more `tl.dot` per existing block, accumulator `b_v`
-  let b_v ← if 64 < K then do
-      let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k2.row bt
-      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k2.row bt)))
-        (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-      tl.dot cfgBF16 b_w (← tl.cvt b_h2.trans) b_v
-    else pure b_v
-  let b_v ← if 128 < K then do
-      let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k3.row bt
-      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k3.row bt)))
-        (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-      tl.dot cfgBF16 b_w (← tl.cvt b_h3.trans) b_v
-    else pure b_v
-  let b_v ← if 192 < K then do
-      let p_w : Tensor [bt, 64] (Ptr .bf16) := w + o_t.col 64 * bc (IntV.ofNat (HV * K) : I64) + o_k4.row bt
-      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some ((m_t.col 64).and (m_k4.row bt)))
-        (some (← tl.convert .f32 .bf16 (tl.full [bt, 64] zf32)))
-      tl.dot cfgBF16 b_w (← tl.cvt b_h4.trans) b_v
-    else pure b_v
-  -- lines 238–239: the `bfloat16` load promoted to `float32` (exact), then `-`: a `tl.dot` result
-  -- feeds it, so the fusable `tl.subc`
-  let p_v : Tensor [bt, bv] (Ptr .bf16) := v + o_t.col bv * bc (IntV.ofNat (HV * V) : I64) + o_v.row bt
-  let b_u : Tensor [bt, bv] BF16 ← tl.load p_v (some ((m_t.col bv).and (m_v.row bt)))
-    (some (← tl.convert .f32 .bf16 (tl.full [bt, bv] zf32)))
-  let b_v ← tl.subc (← tl.convert .bf16 .f32 b_u) b_v
-  -- lines 241–243 (`SAVE_NEW_VALUE` true): stored as `bfloat16` (nearest even)
-  let p_v : Tensor [bt, bv] (Ptr .bf16) := v_new + o_t.col bv * bc (IntV.ofNat (HV * V) : I64) + o_v.row bt
-  tl.store p_v (← tl.cvt b_v) (some ((m_t.col bv).and (m_v.row bt)))
-  -- line 246: the compile-time `if USE_G:` (lines 247–258); without it `b_v` and the state
-  -- blocks pass unchanged
-  let (b_v, b_h1, b_h2, b_h3, b_h4) ← if USE_G then do
-      -- line 247: a scalar `float32` load; `.to(tl.float32)` is the identity
-      let b_g_last : F32 ← tl.load1 (g + g_last_off)
-      -- lines 248–249: `other=0.0` the `float32` `+0`
-      let p_g : Tensor [bt] (Ptr .f32) := g + (bos * (IntV.ofNat HV : I64) + i_h) + o_t * bc (IntV.ofNat HV : I64)
-      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc zf32))
-      -- line 250: `exp2(b_g_last - b_g)` (the helper, lines 47–48: `tl.math.exp2(x.to(tl.float32))`,
-      -- the `.to` the identity), the IEEE `-` (two loaded values, no product feeds it); the
-      -- `tl.where` value `0` built in `float32`; `[:, None]`, then the IEEE `*`
-      let e_g ← tl.exp2 (← tl.sub (bc b_g_last) b_g)
-      let b_v ← tl.mul b_v ((tl.where m_t e_g (bc zf32)).col bv)
-      -- line 251: the helper on the scalar
-      let b_g_last := (← tl.exp2 (Tensor.scalar b_g_last)).item
-      -- lines 252–258: IEEE `*`
-      let b_h1 ← tl.mul b_h1 (bc b_g_last)
-      let b_h2 ← if 64 < K then tl.mul b_h2 (bc b_g_last) else pure b_h2
-      let b_h3 ← if 128 < K then tl.mul b_h3 (bc b_g_last) else pure b_h3
-      let b_h4 ← if 192 < K then tl.mul b_h4 (bc b_g_last) else pure b_h4
-      pure (b_v, b_h1, b_h2, b_h3, b_h4)
-    else pure (b_v, b_h1, b_h2, b_h3, b_h4)
-  -- line 288: `b_v.to(k.dtype.element_ty)`, `bfloat16` (nearest even)
-  let b_vb : Tensor [bt, bv] BF16 ← tl.cvt b_v
-  -- lines 290–293: `o_k1[:, None]` (`int32`) plus `o_t[None, :] * (H*K)` (`int64`); line 293:
-  -- `b_h1 += tl.trans(tl.dot(b_k, b_v))`: the dot from the default accumulator, transposed, then
-  -- `+`, which a `tl.dot` result feeds: the fusable `tl.addc` (the combine pass leaves it: the
-  -- addition's operand is the transpose, not the dot). Its other operand is line 252's product, and
-  -- the backend contracts the `*` and the `+` into an `fma`; `tl.addc`'s `AddRel` allows that
-  -- result (the rounding of `p + q`, `p` the exact product, which rounds to `tl.mul`'s result)
-  let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k1.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k1.col bt).and (m_t.row 64)))
-    (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-  let d_h1 : Tensor [64, bv] F32 ← tl.dot cfgBF16 b_k b_vb (tl.zeros [64, bv] .f32)
-  let b_h1 ← tl.addc b_h1 d_h1.trans
-  -- lines 296–316 (lines 300, 307, 314)
-  let b_h2 ← if 64 < K then do
-      let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k2.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k2.col bt).and (m_t.row 64)))
-        (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-      let d_h2 : Tensor [64, bv] F32 ← tl.dot cfgBF16 b_k b_vb (tl.zeros [64, bv] .f32)
-      tl.addc b_h2 d_h2.trans
-    else pure b_h2
-  let b_h3 ← if 128 < K then do
-      let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k3.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k3.col bt).and (m_t.row 64)))
-        (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-      let d_h3 : Tensor [64, bv] F32 ← tl.dot cfgBF16 b_k b_vb (tl.zeros [64, bv] .f32)
-      tl.addc b_h3 d_h3.trans
-    else pure b_h3
-  let b_h4 ← if 192 < K then do
-      let p_k : Tensor [64, bt] (Ptr .bf16) := k + o_k4.col bt + o_t.row 64 * bc (IntV.ofNat (H * K) : I64)
-      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some ((m_k4.col bt).and (m_t.row 64)))
-        (some (← tl.convert .f32 .bf16 (tl.full [64, bt] zf32)))
-      let d_h4 : Tensor [64, bv] F32 ← tl.dot cfgBF16 b_k b_vb (tl.zeros [64, bv] .f32)
-      tl.addc b_h4 d_h4.trans
-    else pure b_h4
-  pure (b_h1, b_h2, b_h3, b_h4)
+set_option linter.unusedVariables false
 
-/-- As `body_rest`, with `STATE_V_FIRST = True`: the state blocks `[BV, 64]`, the `h0` and `ht`
-layouts `[V, K]` (source lines 100–107, 143–144, …, 320–321, …). Source lines 100–175 and 318–349,
-after the branch of line 90: the state blocks, the offset
-pointers, the initial state, the main loop (`runLoop`, which the branch of line 90 gives: its
-iterator, its variable's type and lines 176 and 245, applied to one trip `chunk_step`), and the
-final state. `T` is the sequence length as an `int64`. -/
-def body_rest_vf (k v w v_new h : Ptr .bf16) (g h0 ht : Ptr .f32) (H HV K V bt bv : Nat)
-    (USE_G USE_INITIAL_STATE STORE_FINAL_STATE : Bool) (i_v i_nh i_h bos boh T : I64)
-    (runLoop : (I64 → I64 → StV bv → Prog (StV bv)) → StV bv → Prog (StV bv)) : Prog Unit := do
-  -- lines 100–107 (`STATE_V_FIRST` true)
-  let b_h1 := tl.zeros [bv, 64] .f32
-  let b_h2 := tl.zeros [bv, 64] .f32
-  let b_h3 := tl.zeros [bv, 64] .f32
-  let b_h4 := tl.zeros [bv, 64] .f32
-  -- line 118: `int64` products and sums (`.to(tl.int64)` the identity; `x * K*V` is `(x * K) * V`)
-  let h := h + (boh * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat K : I64) * (IntV.ofNat V : I64)
-  -- line 119
-  let v := v + (bos * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat V : I64)
-  -- line 120: `i_h // (HV // H)`, the compile-time `HV // H` built in `int64`, truncating
-  let k := k + (bos * (IntV.ofNat H : I64) +
-    (← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))).item) *
-      (IntV.ofNat K : I64)
-  -- line 121
-  let w := w + (bos * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat K : I64)
-  -- lines 122–123 (`SAVE_NEW_VALUE` true)
-  let v_new := v_new + (bos * (IntV.ofNat HV : I64) + i_h) * (IntV.ofNat V : I64)
-  -- lines 125–128: pointer arithmetic only (nothing reads `h0`, `ht` when their flag is false)
-  let h0 := h0 + i_nh * (IntV.ofNat K : I64) * (IntV.ofNat V : I64)
-  let ht := ht + i_nh * (IntV.ofNat K : I64) * (IntV.ofNat V : I64)
-  -- line 131: the `int64` `i_v * BV` plus `tl.arange(0, BV)` (promoted)
-  let o_v : Tensor [bv] I64 := i_v * (IntV.ofNat bv : I64) + (← tl.convert .i32 .i64 (tl.arange 0 bv))
-  -- line 132
-  let m_v := o_v.ltS (IntV.ofNat V : I64)
-  -- lines 133–140: `int32`
-  let o_k1 : Tensor [64] I32 := tl.arange 0 64
-  let m_k1 := o_k1.ltS (IntV.ofNat K : I32)
-  let o_k2 : Tensor [64] I32 := (IntV.ofNat 64 : I32) + o_k1
-  let m_k2 := o_k2.ltS (IntV.ofNat K : I32)
-  let o_k3 : Tensor [64] I32 := (IntV.ofNat 128 : I32) + o_k1
-  let m_k3 := o_k3.ltS (IntV.ofNat K : I32)
-  let o_k4 : Tensor [64] I32 := (IntV.ofNat 192 : I32) + o_k1
-  let m_k4 := o_k4.ltS (IntV.ofNat K : I32)
-  -- lines 141–172 (`STATE_V_FIRST` true: lines 143–144, …: `o_v[:, None] * K` in `int64`,
-  -- `o_k1[None, :]` in `int32`): `other=0.0` the `float32` `+0`;
-  -- `.to(tl.float32)` the identity; `+=` the IEEE `+` (no product feeds it)
-  let (b_h1, b_h2, b_h3, b_h4) ← if USE_INITIAL_STATE then do
-      let p_h0_1 : Tensor [bv, 64] (Ptr .f32) := h0 + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k1.row bv
-      let m_h0_1 := (m_v.col 64).and (m_k1.row bv)
-      let b_h1 ← tl.add b_h1 (← tl.load p_h0_1 (some m_h0_1) (some (bc zf32)))
-      let b_h2 ← if 64 < K then do
-          let p_h0_2 : Tensor [bv, 64] (Ptr .f32) := h0 + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k2.row bv
-          tl.add b_h2 (← tl.load p_h0_2 (some ((m_v.col 64).and (m_k2.row bv))) (some (bc zf32)))
-        else pure b_h2
-      let b_h3 ← if 128 < K then do
-          let p_h0_3 : Tensor [bv, 64] (Ptr .f32) := h0 + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k3.row bv
-          tl.add b_h3 (← tl.load p_h0_3 (some ((m_v.col 64).and (m_k3.row bv))) (some (bc zf32)))
-        else pure b_h3
-      let b_h4 ← if 192 < K then do
-          let p_h0_4 : Tensor [bv, 64] (Ptr .f32) := h0 + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k4.row bv
-          tl.add b_h4 (← tl.load p_h0_4 (some ((m_v.col 64).and (m_k4.row bv))) (some (bc zf32)))
-        else pure b_h4
-      pure (b_h1, b_h2, b_h3, b_h4)
-    else pure (b_h1, b_h2, b_h3, b_h4)
-  -- line 175: the loop carries `b_h1 … b_h4`
-  let (b_h1, b_h2, b_h3, b_h4) ← runLoop
-    (fun i_t_int64 g_last_off st => chunk_step_vf k w v v_new h g H HV K V bt bv USE_G bos i_h T o_v m_v
-      o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 i_t_int64 g_last_off st)
-    (b_h1, b_h2, b_h3, b_h4)
-  -- lines 318–349 (`STATE_V_FIRST` true: lines 320–321, …): `float32` stores (no conversion)
-  if STORE_FINAL_STATE then do
-    let p_ht : Tensor [bv, 64] (Ptr .f32) := ht + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k1.row bv
-    tl.store p_ht b_h1 (some ((m_v.col 64).and (m_k1.row bv)))
-    if 64 < K then do
-      let p_ht : Tensor [bv, 64] (Ptr .f32) := ht + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k2.row bv
-      tl.store p_ht b_h2 (some ((m_v.col 64).and (m_k2.row bv)))
-    else pure ()
-    if 128 < K then do
-      let p_ht : Tensor [bv, 64] (Ptr .f32) := ht + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k3.row bv
-      tl.store p_ht b_h3 (some ((m_v.col 64).and (m_k3.row bv)))
-    else pure ()
-    if 192 < K then do
-      let p_ht : Tensor [bv, 64] (Ptr .f32) := ht + o_v.col 64 * bc (IntV.ofNat K : I64) + o_k4.row bv
-      tl.store p_ht b_h4 (some ((m_v.col 64).and (m_k4.row bv)))
-    else pure ()
-  else pure ()
-
-/-- The main loop of a variable-length launch (source lines 175–176, 245, 247): `range(NT)` over the
-`int64` `NT` (a plain name), the `int64` variable `i_t`; one trip is `step i_t_int64 g_last_off`. -/
-def loopVar {σ : Type} (HV bt : Nat) (NT T bos i_h : I64) (step : I64 → I64 → σ → Prog σ)
-    (st0 : σ) : Prog σ :=
-  tl.forRange (IntV.ofInt 0 : I64) NT (IntV.ofInt 1 : I64) st0 fun i_t st => do
-    -- line 176: `.to(tl.int64)` of an `int64`, the identity
-    let i_t_int64 := i_t
-    -- line 245: Python's `min` of two `int64` tensors (`tl.minimum`, exact), then `- 1`
-    let last_idx : I64 := (tl.iminimum
-      (Tensor.scalar ((i_t + IntV.ofInt 1) * (IntV.ofNat bt : I64))) (Tensor.scalar T)).item -
-        IntV.ofInt 1
-    -- line 247's offset, in `int64` (integer arithmetic only; read by the trip only when `USE_G`)
-    step i_t_int64 (bos * (IntV.ofNat HV : I64) + last_idx * (IntV.ofNat HV : I64) + i_h) st
-
-/-- The main loop of a fixed-length launch: `range(NT)` over the `int32` `NT`, the `int32` variable
-`i_t`, the `int32` argument `T`. -/
-def loopFix {σ : Type} (HV bt : Nat) (NT T : I32) (bos i_h : I64) (step : I64 → I64 → σ → Prog σ)
-    (st0 : σ) : Prog σ :=
-  tl.forRange (IntV.ofInt 0 : I32) NT (IntV.ofInt 1 : I32) st0 fun i_t st => do
-    -- line 176: `.to(tl.int64)`
-    let i_t_int64 := (← tl.convert .i32 .i64 (Tensor.scalar i_t)).item
-    -- line 245: `int32` (`(i_t + 1) * BT`, Python's `min` as `tl.minimum`, `- 1`)
-    let last_idx : I32 := (tl.iminimum
-      (Tensor.scalar ((i_t + IntV.ofInt 1) * (IntV.ofNat bt : I32))) (Tensor.scalar T)).item -
-        IntV.ofInt 1
-    -- line 247's offset: `bos * HV` (`int64`) plus the `int32` `last_idx * HV` (promoted), plus `i_h`
-    -- (integer arithmetic only; read by the trip only when `USE_G`)
-    let lh := (← tl.convert .i32 .i64 (Tensor.scalar (last_idx * (IntV.ofNat HV : I32)))).item
-    step i_t_int64 (bos * (IntV.ofNat HV : I64) + lh + i_h) st
-
-/-- `chunk_gated_delta_rule_fwd_kernel_h_blockdim64` (source lines 58–349). `k`, `v` (the host's
-`u`), `w`, `v_new`, `h` are `*bf16` pointers, `g`, `h0`, `ht` `*fp32`; `cu_seqlens` a pointer of
-the dtype `cuD` (`int32` or `int64`) and `chunk_offsets` an `*i64` (both `None`, never read, on a
-fixed-length launch; `h0`, `ht` likewise when their flag is false); `gk` is `None` and never read;
-`T` is the runtime `int32` (`do_not_specialize=['T']`: never a compile-time constant). `H`, `HV`,
-`K`, `V`, `BT`, `BV` and the flags are `tl.constexpr`, Lean parameters; `SAVE_NEW_VALUE` is `True`
-and `USE_GK` is `False` on every covered launch, and their branches are written as taken (the
-others dropped, `config`); `USE_G` is either way (`g` is `None`, never read, when it is `False`);
-`STATE_V_FIRST` chooses `body_rest_vf` or `body_rest`. -/
-def fwd_kernel_h (k v w v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 ht : Ptr .f32)
-    (cuD : DType) (cu_seqlens : Ptr cuD) (chunk_offsets : Ptr .i64) (T : I32)
-    (H HV K V bt bv : Nat) (USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN : Bool) :
-    Kernel where
-  body ctx := do
-    -- line 86: axis 0 of the grid, `.to(tl.int64)`
-    let pid := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id ctx 0))).item
-    -- line 87: `tl.cdiv(V, BV)` of two compile-time values, Python's `(V + (BV - 1)) // BV`
-    let NV : Nat := (V + (bv - 1)) / bv
-    -- line 88: `int64` `%` and `//` by `NV` built in `int64` (`.to(tl.int64)` the identity)
-    let i_v := (← tl.irem (Tensor.scalar pid) (Tensor.scalar (IntV.ofNat NV : I64))).item
-    let i_nh := (← tl.idiv (Tensor.scalar pid) (Tensor.scalar (IntV.ofNat NV : I64))).item
-    -- line 89
-    let i_n := (← tl.idiv (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat HV : I64))).item
-    let i_h := (← tl.irem (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat HV : I64))).item
-    -- line 90: the compile-time `if IS_VARLEN:`
-    if IS_VARLEN then do
-      -- line 91: two scalar loads, `.to(tl.int64)`; `cu_seqlens + i_n + 1` adds the `int32` `1`
-      let bos := (← tl.convert cuD .i64 (Tensor.scalar (← tl.load1 (cu_seqlens + i_n)))).item
-      let eos := (← tl.convert cuD .i64
-        (Tensor.scalar (← tl.load1 (cu_seqlens + i_n + (IntV.ofInt 1 : I32))))).item
-      -- line 92: the wrapping `int64` `-`
-      let T := eos - bos
-      -- line 93: `tl.cdiv(T, BT)`, `(T + (BT - 1)) // BT` in `int64`
-      let NT := (← tl.idiv (Tensor.scalar (T + (IntV.ofNat (bt - 1) : I64)))
-        (Tensor.scalar (IntV.ofNat bt : I64))).item
-      -- line 94: an `int64` load (`.to(tl.int64)` the identity)
-      let boh ← tl.load1 (chunk_offsets + i_n)
-      -- lines 100–349, the layout chosen by the compile-time `if STATE_V_FIRST:` of lines 100, 142, …
-      if STATE_V_FIRST then
-        body_rest_vf k v w v_new h g h0 ht H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE i_v i_nh
-          i_h bos boh T (loopVar HV bt NT T bos i_h)
-      else
-        body_rest k v w v_new h g h0 ht H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE i_v i_nh i_h
-          bos boh T (loopVar HV bt NT T bos i_h)
+def gen_fwd_kernel_h_cu32_L175 (g : Ptr .f32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (T : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I64) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let i_t_int64 : I64 := i_t
+  let _t248 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t248
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc T : Tensor [bt] I64)
+  let p_h1 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+  let m_h1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+  let _t249 : Tensor [bv, 64] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t249 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+      let m_h2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+      let _t250 : Tensor [bv, 64] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t250 (some m_h2)
     else do
-      -- line 96: `i_n * T` with the `int32` `T` promoted to `int64` (`eos` is not used)
-      let T64 := (← tl.convert .i32 .i64 (Tensor.scalar T)).item
-      let bos := i_n * T64
-      -- line 97: `tl.cdiv(T, BT)` in `int32` (the addition wraps; `Inst.ok` keeps it below `2^31`)
-      let NT := (← tl.idiv (Tensor.scalar (T + (IntV.ofNat (bt - 1) : I32)))
-        (Tensor.scalar (IntV.ofNat bt : I32))).item
-      -- line 98: `i_n * NT`, `NT` promoted to `int64`
-      let boh := i_n * (← tl.convert .i32 .i64 (Tensor.scalar NT)).item
-      if STATE_V_FIRST then
-        body_rest_vf k v w v_new h g h0 ht H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE i_v i_nh
-          i_h bos boh T64 (loopFix HV bt NT T bos i_h)
-      else
-        body_rest k v w v_new h g h0 ht H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE i_v i_nh i_h
-          bos boh T64 (loopFix HV bt NT T bos i_h)
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+      let m_h3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+      let _t251 : Tensor [bv, 64] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t251 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+      let m_h4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+      let _t252 : Tensor [bv, 64] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t252 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t253 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t253)
+  let _t255 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h1)
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t255 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t257 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t257)
+      let _t259 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h2)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t259 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t261 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t261)
+      let _t263 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h3)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t263 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t265 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t265)
+      let _t267 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h4)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t267 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t269 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t270 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t269)
+  let _t271 : Tensor [bt, bv] F32 ← tl.cvt _t270
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t271 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t273 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t273 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I64 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I64)) * (IntV.ofNat bt : I64))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I64)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_G = true then do
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + (last_idx * (IntV.ofNat HV : I64))) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t276 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t277 : Tensor [bt] F32 ← tl.exp2 _t276
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t277 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t279 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t279.item
+      let b_h1 : Tensor [bv, 64] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [bv, 64] F32)
+      let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t285 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t285)
+  let _t287 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+  let b_h1 : Tensor [bv, 64] F32 ← tl.addc b_h1 (Tensor.trans _t287)
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t289 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t289)
+      let _t291 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h2 : Tensor [bv, 64] F32 ← tl.addc b_h2 (Tensor.trans _t291)
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t293 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t293)
+      let _t295 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h3 : Tensor [bv, 64] F32 ← tl.addc b_h3 (Tensor.trans _t295)
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t297 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t297)
+      let _t299 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h4 : Tensor [bv, 64] F32 ← tl.addc b_h4 (Tensor.trans _t299)
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu32_L175_2 (g : Ptr .f32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (T : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I64) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let i_t_int64 : I64 := i_t
+  let _t508 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t508
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc T : Tensor [bt] I64)
+  let p_h1 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+  let m_h1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+  let _t509 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t509 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t510 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t510 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t511 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t511 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t512 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t512 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t513 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t513)
+  let _t515 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t515 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t517 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t517)
+      let _t519 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t519 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t521 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t521)
+      let _t523 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t523 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t525 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t525)
+      let _t527 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t527 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t529 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t530 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t529)
+  let _t531 : Tensor [bt, bv] F32 ← tl.cvt _t530
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t531 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t533 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t533 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I64 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I64)) * (IntV.ofNat bt : I64))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I64)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_G = true then do
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + (last_idx * (IntV.ofNat HV : I64))) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t536 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t537 : Tensor [bt] F32 ← tl.exp2 _t536
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t537 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t539 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t539.item
+      let b_h1 : Tensor [64, bv] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [64, bv] F32)
+      let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t545 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t545)
+  let b_h1 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h1
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t548 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t548)
+      let b_h2 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h2
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t551 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t551)
+      let b_h3 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h3
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t554 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t554)
+      let b_h4 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h4
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu32_L175_3 (g : Ptr .f32) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I32) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let _t797 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar i_t)
+  let i_t_int64 : I64 := _t797.item
+  let _t798 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t798
+  let _t799 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc _t799.item : Tensor [bt] I64)
+  let p_h1 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+  let m_h1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+  let _t800 : Tensor [bv, 64] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t800 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+      let m_h2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+      let _t801 : Tensor [bv, 64] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t801 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+      let m_h3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+      let _t802 : Tensor [bv, 64] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t802 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+      let m_h4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+      let _t803 : Tensor [bv, 64] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t803 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t804 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t804)
+  let _t806 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h1)
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t806 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t808 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t808)
+      let _t810 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h2)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t810 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t812 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t812)
+      let _t814 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h3)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t814 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t816 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t816)
+      let _t818 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h4)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t818 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t820 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t821 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t820)
+  let _t822 : Tensor [bt, bv] F32 ← tl.cvt _t821
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t822 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t824 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t824 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I32 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I32)) * (IntV.ofNat bt : I32))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I32)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_G = true then do
+      let _t825 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (last_idx * (IntV.ofNat HV : I32)))
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + _t825.item) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t828 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t829 : Tensor [bt] F32 ← tl.exp2 _t828
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t829 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t831 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t831.item
+      let b_h1 : Tensor [bv, 64] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [bv, 64] F32)
+      let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t837 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t837)
+  let _t839 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+  let b_h1 : Tensor [bv, 64] F32 ← tl.addc b_h1 (Tensor.trans _t839)
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t841 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t841)
+      let _t843 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h2 : Tensor [bv, 64] F32 ← tl.addc b_h2 (Tensor.trans _t843)
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t845 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t845)
+      let _t847 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h3 : Tensor [bv, 64] F32 ← tl.addc b_h3 (Tensor.trans _t847)
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t849 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t849)
+      let _t851 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h4 : Tensor [bv, 64] F32 ← tl.addc b_h4 (Tensor.trans _t851)
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu32_L175_4 (g : Ptr .f32) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I32) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let _t1072 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar i_t)
+  let i_t_int64 : I64 := _t1072.item
+  let _t1073 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t1073
+  let _t1074 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc _t1074.item : Tensor [bt] I64)
+  let p_h1 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+  let m_h1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+  let _t1075 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t1075 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t1076 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t1076 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t1077 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t1077 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t1078 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t1078 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t1079 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t1079)
+  let _t1081 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1081 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t1083 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t1083)
+      let _t1085 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1085 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t1087 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t1087)
+      let _t1089 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1089 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t1091 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t1091)
+      let _t1093 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1093 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t1095 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t1096 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t1095)
+  let _t1097 : Tensor [bt, bv] F32 ← tl.cvt _t1096
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t1097 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t1099 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t1099 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I32 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I32)) * (IntV.ofNat bt : I32))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I32)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_G = true then do
+      let _t1100 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (last_idx * (IntV.ofNat HV : I32)))
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + _t1100.item) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t1103 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t1104 : Tensor [bt] F32 ← tl.exp2 _t1103
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t1104 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t1106 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t1106.item
+      let b_h1 : Tensor [64, bv] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [64, bv] F32)
+      let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t1112 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1112)
+  let b_h1 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h1
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t1115 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1115)
+      let b_h2 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h2
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t1118 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1118)
+      let b_h3 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h3
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t1121 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1121)
+      let b_h4 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h4
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu32 (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cu_seqlens : Ptr .i32) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool) : Kernel where
+  body ctx := do
+    let _t1 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id ctx 0))
+    let pid : I64 := _t1.item
+    let NV : I32 := (IntV.ofInt (tl.py.floordiv ((V : ℤ) + ((bv : ℤ) - 1)) (bv : ℤ)) : I32)
+    let _t2 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar NV)
+    let _t3 : Tensor [] I64 ← tl.irem (Tensor.scalar pid) (Tensor.scalar _t2.item)
+    let _t4 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar NV)
+    let _t5 : Tensor [] I64 ← tl.idiv (Tensor.scalar pid) (Tensor.scalar _t4.item)
+    let i_v : I64 := _t3.item
+    let i_nh : I64 := _t5.item
+    let _t6 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat HV : I64))
+    let _t7 : Tensor [] I64 ← tl.irem (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat HV : I64))
+    let i_n : I64 := _t6.item
+    let i_h : I64 := _t7.item
+    if IS_VARLEN = true then do
+        let _t19 : I32 ← tl.load1 (cu_seqlens + i_n)
+        let _t20 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar _t19)
+        let _t21 : I32 ← tl.load1 ((cu_seqlens + i_n) + (IntV.ofInt 1 : I32))
+        let _t22 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar _t21)
+        let bos : I64 := _t20.item
+        let eos : I64 := _t22.item
+        let T : I64 := eos - bos
+        let _t23 : Tensor [] I64 ← tl.idiv (Tensor.scalar (T + (IntV.ofInt ((bt : ℤ) - 1) : I64))) (Tensor.scalar (IntV.ofNat bt : I64))
+        let NT : I64 := _t23.item
+        let boh : I64 ← tl.load1 (chunk_offsets + i_n)
+        if STATE_V_FIRST = true then do
+            let b_h1 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h2 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h3 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h4 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t25 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t25.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t26 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t26
+            let _t27 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t27.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_h0_1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                let _t28 : Tensor [bv, 64] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                let b_h1 : Tensor [bv, 64] F32 ← tl.add b_h1 _t28
+                let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_h0_2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    let _t30 : Tensor [bv, 64] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h2 _t30
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_h0_3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    let _t32 : Tensor [bv, 64] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h3 _t32
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_h0_4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    let _t34 : Tensor [bv, 64] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h4 _t34
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I64) NT (IntV.ofInt 1 : I64) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu32_L175 g H HV K V bt bv USE_G i_h bos T h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+        else do
+            let b_h1 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h2 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h3 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h4 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t301 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t301.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t302 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t302
+            let _t303 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t303.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_h0_1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                let _t304 : Tensor [64, bv] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                let b_h1 : Tensor [64, bv] F32 ← tl.add b_h1 _t304
+                let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t306 : Tensor [64, bv] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h2 _t306
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t308 : Tensor [64, bv] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h3 _t308
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t310 : Tensor [64, bv] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h4 _t310
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I64) NT (IntV.ofInt 1 : I64) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu32_L175_2 g H HV K V bt bv USE_G i_h bos T h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+    else do
+        let _t557 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+        let _t558 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+        let _t559 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+        let bos : I64 := i_n * _t557.item
+        let eos : I64 := (i_n * _t558.item) + _t559.item
+        let _t560 : Tensor [] I32 ← tl.idiv (Tensor.scalar (T + (IntV.ofInt ((bt : ℤ) - 1) : I32))) (Tensor.scalar (IntV.ofNat bt : I32))
+        let NT : I32 := _t560.item
+        let _t561 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar NT)
+        let boh : I64 := i_n * _t561.item
+        if STATE_V_FIRST = true then do
+            let b_h1 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h2 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h3 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h4 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t562 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t562.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t563 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t563
+            let _t564 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t564.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_h0_1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                let _t565 : Tensor [bv, 64] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                let b_h1 : Tensor [bv, 64] F32 ← tl.add b_h1 _t565
+                let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_h0_2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    let _t567 : Tensor [bv, 64] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h2 _t567
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_h0_3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    let _t569 : Tensor [bv, 64] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h3 _t569
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_h0_4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    let _t571 : Tensor [bv, 64] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h4 _t571
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I32) NT (IntV.ofInt 1 : I32) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu32_L175_3 g T H HV K V bt bv USE_G i_h bos h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+        else do
+            let b_h1 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h2 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h3 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h4 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t853 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t853.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t854 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t854
+            let _t855 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t855.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_h0_1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                let _t856 : Tensor [64, bv] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                let b_h1 : Tensor [64, bv] F32 ← tl.add b_h1 _t856
+                let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t858 : Tensor [64, bv] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h2 _t858
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t860 : Tensor [64, bv] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h3 _t860
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t862 : Tensor [64, bv] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h4 _t862
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I32) NT (IntV.ofInt 1 : I32) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu32_L175_4 g T H HV K V bt bv USE_G i_h bos h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+
+/-- Where `gen_fwd_kernel_h_cu32` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_fwd_kernel_h_cu32_ok (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cu_seqlens : Ptr .i32) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool) : Prop :=
+  (-2 ^ 31 ≤ (tl.py.floordiv ((V : ℤ) + ((bv : ℤ) - 1)) (bv : ℤ)) ∧ (tl.py.floordiv ((V : ℤ) + ((bv : ℤ) - 1)) (bv : ℤ)) < 2 ^ 31) ∧ (HV < 2 ^ 63) ∧ (-2 ^ 63 ≤ ((bt : ℤ) - 1) ∧ ((bt : ℤ) - 1) < 2 ^ 63) ∧ (bt < 2 ^ 63) ∧ (-2 ^ 31 ≤ ((bt : ℤ) - 1) ∧ ((bt : ℤ) - 1) < 2 ^ 31) ∧ (bt < 2 ^ 31) ∧ (K < 2 ^ 63) ∧ (V < 2 ^ 63) ∧ (H < 2 ^ 63) ∧ ((HV / H) < 2 ^ 63) ∧ (bv < 2 ^ 63) ∧ (V < 2 ^ 31) ∧ (K < 2 ^ 31) ∧ ((HV * K) < 2 ^ 63) ∧ ((HV * V) < 2 ^ 63) ∧ ((H * K) < 2 ^ 63) ∧ (HV < 2 ^ 31)
+
+def gen_fwd_kernel_h_cu64_L175 (g : Ptr .f32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (T : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I64) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let i_t_int64 : I64 := i_t
+  let _t244 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t244
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc T : Tensor [bt] I64)
+  let p_h1 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+  let m_h1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+  let _t245 : Tensor [bv, 64] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t245 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+      let m_h2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+      let _t246 : Tensor [bv, 64] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t246 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+      let m_h3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+      let _t247 : Tensor [bv, 64] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t247 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+      let m_h4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+      let _t248 : Tensor [bv, 64] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t248 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t249 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t249)
+  let _t251 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h1)
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t251 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t253 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t253)
+      let _t255 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h2)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t255 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t257 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t257)
+      let _t259 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h3)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t259 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t261 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t261)
+      let _t263 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h4)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t263 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t265 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t266 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t265)
+  let _t267 : Tensor [bt, bv] F32 ← tl.cvt _t266
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t267 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t269 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t269 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I64 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I64)) * (IntV.ofNat bt : I64))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I64)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_G = true then do
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + (last_idx * (IntV.ofNat HV : I64))) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t272 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t273 : Tensor [bt] F32 ← tl.exp2 _t272
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t273 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t275 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t275.item
+      let b_h1 : Tensor [bv, 64] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [bv, 64] F32)
+      let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t281 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t281)
+  let _t283 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+  let b_h1 : Tensor [bv, 64] F32 ← tl.addc b_h1 (Tensor.trans _t283)
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t285 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t285)
+      let _t287 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h2 : Tensor [bv, 64] F32 ← tl.addc b_h2 (Tensor.trans _t287)
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t289 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t289)
+      let _t291 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h3 : Tensor [bv, 64] F32 ← tl.addc b_h3 (Tensor.trans _t291)
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t293 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t293)
+      let _t295 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h4 : Tensor [bv, 64] F32 ← tl.addc b_h4 (Tensor.trans _t295)
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu64_L175_2 (g : Ptr .f32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (T : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I64) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let i_t_int64 : I64 := i_t
+  let _t504 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t504
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc T : Tensor [bt] I64)
+  let p_h1 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+  let m_h1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+  let _t505 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t505 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t506 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t506 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t507 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t507 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t508 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t508 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t509 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t509)
+  let _t511 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t511 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t513 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t513)
+      let _t515 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t515 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t517 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t517)
+      let _t519 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t519 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t521 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t521)
+      let _t523 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t523 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t525 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t526 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t525)
+  let _t527 : Tensor [bt, bv] F32 ← tl.cvt _t526
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t527 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t529 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t529 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I64 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I64)) * (IntV.ofNat bt : I64))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I64)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_G = true then do
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + (last_idx * (IntV.ofNat HV : I64))) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t532 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t533 : Tensor [bt] F32 ← tl.exp2 _t532
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t533 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t535 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t535.item
+      let b_h1 : Tensor [64, bv] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [64, bv] F32)
+      let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t541 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t541)
+  let b_h1 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h1
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t544 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t544)
+      let b_h2 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h2
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t547 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t547)
+      let b_h3 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h3
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t550 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t550)
+      let b_h4 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h4
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu64_L175_3 (g : Ptr .f32) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I32) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let _t793 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar i_t)
+  let i_t_int64 : I64 := _t793.item
+  let _t794 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t794
+  let _t795 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc _t795.item : Tensor [bt] I64)
+  let p_h1 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+  let m_h1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+  let _t796 : Tensor [bv, 64] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t796 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+      let m_h2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+      let _t797 : Tensor [bv, 64] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t797 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+      let m_h3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+      let _t798 : Tensor [bv, 64] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t798 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [bv, 64] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+      let m_h4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+      let _t799 : Tensor [bv, 64] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t799 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t800 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t800)
+  let _t802 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h1)
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t802 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t804 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t804)
+      let _t806 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h2)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t806 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t808 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t808)
+      let _t810 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h3)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t810 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t812 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t812)
+      let _t814 : Tensor [64, bv] BF16 ← tl.cvt (Tensor.trans b_h4)
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t814 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t816 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t817 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t816)
+  let _t818 : Tensor [bt, bv] F32 ← tl.cvt _t817
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t818 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t820 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t820 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I32 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I32)) * (IntV.ofNat bt : I32))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I32)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_G = true then do
+      let _t821 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (last_idx * (IntV.ofNat HV : I32)))
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + _t821.item) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t824 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t825 : Tensor [bt] F32 ← tl.exp2 _t824
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t825 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t827 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t827.item
+      let b_h1 : Tensor [bv, 64] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [bv, 64] F32)
+      let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [bv, 64] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t833 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t833)
+  let _t835 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+  let b_h1 : Tensor [bv, 64] F32 ← tl.addc b_h1 (Tensor.trans _t835)
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t837 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t837)
+      let _t839 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h2 : Tensor [bv, 64] F32 ← tl.addc b_h2 (Tensor.trans _t839)
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t841 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t841)
+      let _t843 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h3 : Tensor [bv, 64] F32 ← tl.addc b_h3 (Tensor.trans _t843)
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [bv, 64] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t845 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t845)
+      let _t847 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v (tl.zeros [64, bv] .f32)
+      let b_h4 : Tensor [bv, 64] F32 ← tl.addc b_h4 (Tensor.trans _t847)
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu64_L175_4 (g : Ptr .f32) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (i_h : I64) (bos : I64) (h : Ptr .bf16) (v : Ptr .bf16) (k : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (o_v : Tensor [bv] I64) (m_v : Tensor [bv] Bool) (m_k1 : Tensor [64] Bool) (m_k2 : Tensor [64] Bool) (m_k3 : Tensor [64] Bool) (m_k4 : Tensor [64] Bool) (i_t : I32) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) → Prog ((Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32)) := fun (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) => do
+  let _t1068 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar i_t)
+  let i_t_int64 : I64 := _t1068.item
+  let _t1069 : Tensor [bt] I64 ← tl.convert .i32 .i64 (tl.arange 0 bt)
+  let o_t : Tensor [bt] I64 := (bc (i_t_int64 * (IntV.ofNat bt : I64)) : Tensor [bt] I64) + _t1069
+  let _t1070 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+  let m_t : Tensor [bt] Bool := Tensor.lt o_t (bc _t1070.item : Tensor [bt] I64)
+  let p_h1 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+  let m_h1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+  let _t1071 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  tl.store p_h1 _t1071 (some m_h1)
+  (if 64 < K then do
+      let p_h2 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t1072 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      tl.store p_h2 _t1072 (some m_h2)
+    else do
+      pure ())
+  (if 128 < K then do
+      let p_h3 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t1073 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      tl.store p_h3 _t1073 (some m_h3)
+    else do
+      pure ())
+  (if 192 < K then do
+      let p_h4 : Tensor [64, bv] (Ptr .bf16) := (Tensor.bcastCols ((h + (((i_t_int64 * (IntV.ofNat HV : I64)) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))) + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+      let m_h4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+      let _t1074 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      tl.store p_h4 _t1074 (some m_h4)
+    else do
+      pure ())
+  let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bt)
+  let _t1075 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bt))) (some _t1075)
+  let _t1077 : Tensor [64, bv] BF16 ← tl.cvt b_h1
+  let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1077 (tl.zeros [bt, bv] .f32)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 64 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bt)
+      let _t1079 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bt))) (some _t1079)
+      let _t1081 : Tensor [64, bv] BF16 ← tl.cvt b_h2
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1081 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 128 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bt)
+      let _t1083 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bt))) (some _t1083)
+      let _t1085 : Tensor [64, bv] BF16 ← tl.cvt b_h3
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1085 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let (p_w, b_w, b_v) : (Tensor [bt, 64] (Ptr .bf16)) × (Tensor [bt, 64] BF16) × (Tensor [bt, bv] F32) ← if 192 < K then do
+      let p_w : Tensor [bt, 64] (Ptr .bf16) := (Tensor.bcastCols (w + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * K) : I64) : Tensor [bt, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bt)
+      let _t1087 : Tensor [bt, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, 64] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_w : Tensor [bt, 64] BF16 ← tl.load p_w (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bt))) (some _t1087)
+      let _t1089 : Tensor [64, bv] BF16 ← tl.cvt b_h4
+      let b_v : Tensor [bt, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_w _t1089 b_v
+      pure (p_w, b_w, b_v)
+    else do
+      pure (p_w, b_w, b_v)
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t1091 : Tensor [bt, bv] BF16 ← tl.convert .f32 .bf16 (tl.full [bt, bv] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let _t1092 : Tensor [bt, bv] BF16 ← tl.load p_v (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt))) (some _t1091)
+  let _t1093 : Tensor [bt, bv] F32 ← tl.cvt _t1092
+  let b_v : Tensor [bt, bv] F32 ← tl.subc _t1093 b_v
+  let p_v : Tensor [bt, bv] (Ptr .bf16) := (Tensor.bcastCols (v_new + ((Tensor.unsqueeze1 o_t) * (bc (IntV.ofNat (HV * V) : I64) : Tensor [bt, 1] I64))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) bt)
+  let _t1095 : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  tl.store p_v _t1095 (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) bt)))
+  let last_idx : I32 := ((tl.iminimum (Tensor.scalar ((i_t + (IntV.ofInt 1 : I32)) * (IntV.ofNat bt : I32))) (Tensor.scalar T)).item) - (IntV.ofInt 1 : I32)
+  let (b_v, b_h1, b_h2, b_h3, b_h4) : (Tensor [bt, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_G = true then do
+      let _t1096 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (last_idx * (IntV.ofNat HV : I32)))
+      let b_g_last : F32 ← tl.load1 (g + (((bos * (IntV.ofNat HV : I64)) + _t1096.item) + i_h))
+      let p_g : Tensor [bt] (Ptr .f32) := (g + ((bos * (IntV.ofNat HV : I64)) + i_h)) + (o_t * (bc (IntV.ofNat HV : I64) : Tensor [bt] I64))
+      let b_g : Tensor [bt] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))
+      let _t1099 : Tensor [bt] F32 ← tl.sub (bc b_g_last : Tensor [bt] F32) b_g
+      let _t1100 : Tensor [bt] F32 ← tl.exp2 _t1099
+      let b_v : Tensor [bt, bv] F32 ← tl.mul b_v (Tensor.bcastCols (Tensor.unsqueeze1 (tl.where m_t _t1100 (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bt] F32))) bv)
+      let _t1102 : Tensor [] F32 ← tl.exp2 (Tensor.scalar b_g_last)
+      let b_g_last : F32 := _t1102.item
+      let b_h1 : Tensor [64, bv] F32 ← tl.mul b_h1 (bc b_g_last : Tensor [64, bv] F32)
+      let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+          tl.mul b_h2 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h2
+      let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+          tl.mul b_h3 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h3
+      let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+          tl.mul b_h4 (bc b_g_last : Tensor [64, bv] F32)
+        else do
+          pure b_h4
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+    else do
+      pure (b_v, b_h1, b_h2, b_h3, b_h4)
+  let b_v : Tensor [bt, bv] BF16 ← tl.cvt b_v
+  let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k1)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+  let _t1108 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1108)
+  let b_h1 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h1
+  let (p_k, b_k, b_h2) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 64 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k2)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t1111 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1111)
+      let b_h2 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h2
+      pure (p_k, b_k, b_h2)
+    else do
+      pure (p_k, b_k, b_h2)
+  let (p_k, b_k, b_h3) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 128 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k3)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t1114 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1114)
+      let b_h3 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h3
+      pure (p_k, b_k, b_h3)
+    else do
+      pure (p_k, b_k, b_h3)
+  let (p_k, b_k, b_h4) : (Tensor [64, bt] (Ptr .bf16)) × (Tensor [64, bt] BF16) × (Tensor [64, bv] F32) ← if 192 < K then do
+      let p_k : Tensor [64, bt] (Ptr .bf16) := (Tensor.bcastCols (k + (Tensor.unsqueeze1 o_k4)) bt) + (Tensor.bcastRows ((Tensor.unsqueeze0 o_t) * (bc (IntV.ofNat (H * K) : I64) : Tensor [1, bt] I64)) 64)
+      let _t1117 : Tensor [64, bt] BF16 ← tl.convert .f32 .bf16 (tl.full [64, bt] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+      let b_k : Tensor [64, bt] BF16 ← tl.load p_k (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bt) (Tensor.bcastRows (Tensor.unsqueeze0 m_t) 64))) (some _t1117)
+      let b_h4 : Tensor [64, bv] F32 ← tl.dot { a := .bf16, b := .bf16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } b_k b_v b_h4
+      pure (p_k, b_k, b_h4)
+    else do
+      pure (p_k, b_k, b_h4)
+  pure (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4)
+
+def gen_fwd_kernel_h_cu64 (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cu_seqlens : Ptr .i64) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool) : Kernel where
+  body ctx := do
+    let _t1 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id ctx 0))
+    let pid : I64 := _t1.item
+    let NV : I32 := (IntV.ofInt (tl.py.floordiv ((V : ℤ) + ((bv : ℤ) - 1)) (bv : ℤ)) : I32)
+    let _t2 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar NV)
+    let _t3 : Tensor [] I64 ← tl.irem (Tensor.scalar pid) (Tensor.scalar _t2.item)
+    let _t4 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar NV)
+    let _t5 : Tensor [] I64 ← tl.idiv (Tensor.scalar pid) (Tensor.scalar _t4.item)
+    let i_v : I64 := _t3.item
+    let i_nh : I64 := _t5.item
+    let _t6 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat HV : I64))
+    let _t7 : Tensor [] I64 ← tl.irem (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat HV : I64))
+    let i_n : I64 := _t6.item
+    let i_h : I64 := _t7.item
+    if IS_VARLEN = true then do
+        let _t17 : I64 ← tl.load1 (cu_seqlens + i_n)
+        let _t18 : I64 ← tl.load1 ((cu_seqlens + i_n) + (IntV.ofInt 1 : I32))
+        let bos : I64 := _t17
+        let eos : I64 := _t18
+        let T : I64 := eos - bos
+        let _t19 : Tensor [] I64 ← tl.idiv (Tensor.scalar (T + (IntV.ofInt ((bt : ℤ) - 1) : I64))) (Tensor.scalar (IntV.ofNat bt : I64))
+        let NT : I64 := _t19.item
+        let boh : I64 ← tl.load1 (chunk_offsets + i_n)
+        if STATE_V_FIRST = true then do
+            let b_h1 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h2 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h3 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h4 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t21 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t21.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t22 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t22
+            let _t23 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t23.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_h0_1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                let _t24 : Tensor [bv, 64] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                let b_h1 : Tensor [bv, 64] F32 ← tl.add b_h1 _t24
+                let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_h0_2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    let _t26 : Tensor [bv, 64] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h2 _t26
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_h0_3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    let _t28 : Tensor [bv, 64] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h3 _t28
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_h0_4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    let _t30 : Tensor [bv, 64] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h4 _t30
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I64) NT (IntV.ofInt 1 : I64) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu64_L175 g H HV K V bt bv USE_G i_h bos T h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+        else do
+            let b_h1 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h2 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h3 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h4 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t297 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t297.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t298 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t298
+            let _t299 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t299.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_h0_1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                let _t300 : Tensor [64, bv] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                let b_h1 : Tensor [64, bv] F32 ← tl.add b_h1 _t300
+                let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t302 : Tensor [64, bv] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h2 _t302
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t304 : Tensor [64, bv] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h3 _t304
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t306 : Tensor [64, bv] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h4 _t306
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I64) NT (IntV.ofInt 1 : I64) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu64_L175_2 g H HV K V bt bv USE_G i_h bos T h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+    else do
+        let _t553 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+        let _t554 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+        let _t555 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar T)
+        let bos : I64 := i_n * _t553.item
+        let eos : I64 := (i_n * _t554.item) + _t555.item
+        let _t556 : Tensor [] I32 ← tl.idiv (Tensor.scalar (T + (IntV.ofInt ((bt : ℤ) - 1) : I32))) (Tensor.scalar (IntV.ofNat bt : I32))
+        let NT : I32 := _t556.item
+        let _t557 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar NT)
+        let boh : I64 := i_n * _t557.item
+        if STATE_V_FIRST = true then do
+            let b_h1 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h2 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h3 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let b_h4 : Tensor [bv, 64] F32 := tl.zeros [bv, 64] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t558 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t558.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t559 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t559
+            let _t560 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t560.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_h0_1 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                let _t561 : Tensor [bv, 64] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                let b_h1 : Tensor [bv, 64] F32 ← tl.add b_h1 _t561
+                let b_h2 : Tensor [bv, 64] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_h0_2 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    let _t563 : Tensor [bv, 64] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h2 _t563
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [bv, 64] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_h0_3 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    let _t565 : Tensor [bv, 64] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h3 _t565
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [bv, 64] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_h0_4 : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    let _t567 : Tensor [bv, 64] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [bv, 64] F32))
+                    tl.add b_h4 _t567
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [bv, 64] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I32) NT (IntV.ofInt 1 : I32) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu64_L175_3 g T H HV K V bt bv USE_G i_h bos h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k1) bv)
+                let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k1) bv)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k2) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k2) bv)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k3) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k3) bv)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [bv, 64] (Ptr .f32)) × (Tensor [bv, 64] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [bv, 64] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_v) * (bc (IntV.ofNat K : I64) : Tensor [bv, 1] I64))) 64) + (Tensor.bcastRows (Tensor.unsqueeze0 o_k4) bv)
+                    let m_ht : Tensor [bv, 64] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_v) 64) (Tensor.bcastRows (Tensor.unsqueeze0 m_k4) bv)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+        else do
+            let b_h1 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h2 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h3 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let b_h4 : Tensor [64, bv] F32 := tl.zeros [64, bv] .f32
+            let h : Ptr .bf16 := h + ((((boh * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+            let v : Ptr .bf16 := v + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let _t849 : Tensor [] I64 ← tl.idiv (Tensor.scalar i_h) (Tensor.scalar (IntV.ofNat (HV / H) : I64))
+            let k : Ptr .bf16 := k + (((bos * (IntV.ofNat H : I64)) + _t849.item) * (IntV.ofNat K : I64))
+            let w : Ptr .bf16 := w + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat K : I64))
+            let v_new : Ptr .bf16 := v_new + (((bos * (IntV.ofNat HV : I64)) + i_h) * (IntV.ofNat V : I64))
+            let h0 : Ptr .f32 ← if USE_INITIAL_STATE = true then do
+                let h0 : Ptr .f32 := h0 + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure h0
+              else do
+                pure h0
+            let ht : Ptr .f32 ← if STORE_FINAL_STATE = true then do
+                let ht : Ptr .f32 := ht + ((i_nh * (IntV.ofNat K : I64)) * (IntV.ofNat V : I64))
+                pure ht
+              else do
+                pure ht
+            let _t850 : Tensor [bv] I64 ← tl.convert .i32 .i64 (tl.arange 0 bv)
+            let o_v : Tensor [bv] I64 := (bc (i_v * (IntV.ofNat bv : I64)) : Tensor [bv] I64) + _t850
+            let _t851 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32))
+            let m_v : Tensor [bv] Bool := Tensor.lt o_v (bc _t851.item : Tensor [bv] I64)
+            let o_k1 : Tensor [64] I32 := tl.arange 0 64
+            let m_k1 : Tensor [64] Bool := Tensor.lt o_k1 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k2 : Tensor [64] I32 := (bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + o_k1
+            let m_k2 : Tensor [64] Bool := Tensor.lt o_k2 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k3 : Tensor [64] I32 := (bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + o_k1
+            let m_k3 : Tensor [64] Bool := Tensor.lt o_k3 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let o_k4 : Tensor [64] I32 := (bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + o_k1
+            let m_k4 : Tensor [64] Bool := Tensor.lt o_k4 (bc (IntV.ofNat K : I32) : Tensor [64] I32)
+            let (b_h1, b_h2, b_h3, b_h4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) ← if USE_INITIAL_STATE = true then do
+                let p_h0_1 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_h0_1 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                let _t852 : Tensor [64, bv] F32 ← tl.load p_h0_1 (some m_h0_1) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                let b_h1 : Tensor [64, bv] F32 ← tl.add b_h1 _t852
+                let b_h2 : Tensor [64, bv] F32 ← if 64 < K then do
+                    let p_h0_2 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_2 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t854 : Tensor [64, bv] F32 ← tl.load p_h0_2 (some m_h0_2) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h2 _t854
+                  else do
+                    pure b_h2
+                let b_h3 : Tensor [64, bv] F32 ← if 128 < K then do
+                    let p_h0_3 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_3 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t856 : Tensor [64, bv] F32 ← tl.load p_h0_3 (some m_h0_3) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h3 _t856
+                  else do
+                    pure b_h3
+                let b_h4 : Tensor [64, bv] F32 ← if 192 < K then do
+                    let p_h0_4 : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (h0 + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_h0_4 : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    let _t858 : Tensor [64, bv] F32 ← tl.load p_h0_4 (some m_h0_4) (some (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64, bv] F32))
+                    tl.add b_h4 _t858
+                  else do
+                    pure b_h4
+                pure (b_h1, b_h2, b_h3, b_h4)
+              else do
+                pure (b_h1, b_h2, b_h3, b_h4)
+            let (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) : (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64, bv] F32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) × (Tensor [64] I32) ← tl.forRange (IntV.ofInt 0 : I32) NT (IntV.ofInt 1 : I32) (b_h1, b_h2, b_h3, b_h4, o_k1, o_k2, o_k3, o_k4) (gen_fwd_kernel_h_cu64_L175_4 g T H HV K V bt bv USE_G i_h bos h v k w v_new o_v m_v m_k1 m_k2 m_k3 m_k4)
+            (if STORE_FINAL_STATE = true then do
+                let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k1) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k1) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                tl.store p_ht b_h1 (some m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 64 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k2) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k2) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h2 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 128 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k3) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k3) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h3 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                let (p_ht, m_ht) : (Tensor [64, bv] (Ptr .f32)) × (Tensor [64, bv] Bool) ← if 192 < K then do
+                    let p_ht : Tensor [64, bv] (Ptr .f32) := (Tensor.bcastCols (ht + ((Tensor.unsqueeze1 o_k4) * (bc (IntV.ofNat V : I32) : Tensor [64, 1] I32))) bv) + (Tensor.bcastRows (Tensor.unsqueeze0 o_v) 64)
+                    let m_ht : Tensor [64, bv] Bool := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_k4) bv) (Tensor.bcastRows (Tensor.unsqueeze0 m_v) 64)
+                    tl.store p_ht b_h4 (some m_ht)
+                    pure (p_ht, m_ht)
+                  else do
+                    pure (p_ht, m_ht)
+                pure ()
+              else do
+                pure ())
+
+/-- Where `gen_fwd_kernel_h_cu64` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_fwd_kernel_h_cu64_ok (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cu_seqlens : Ptr .i64) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool) : Prop :=
+  (-2 ^ 31 ≤ (tl.py.floordiv ((V : ℤ) + ((bv : ℤ) - 1)) (bv : ℤ)) ∧ (tl.py.floordiv ((V : ℤ) + ((bv : ℤ) - 1)) (bv : ℤ)) < 2 ^ 31) ∧ (HV < 2 ^ 63) ∧ (-2 ^ 63 ≤ ((bt : ℤ) - 1) ∧ ((bt : ℤ) - 1) < 2 ^ 63) ∧ (bt < 2 ^ 63) ∧ (-2 ^ 31 ≤ ((bt : ℤ) - 1) ∧ ((bt : ℤ) - 1) < 2 ^ 31) ∧ (bt < 2 ^ 31) ∧ (K < 2 ^ 63) ∧ (V < 2 ^ 63) ∧ (H < 2 ^ 63) ∧ ((HV / H) < 2 ^ 63) ∧ (bv < 2 ^ 63) ∧ (V < 2 ^ 31) ∧ (K < 2 ^ 31) ∧ ((HV * K) < 2 ^ 63) ∧ ((HV * V) < 2 ^ 63) ∧ ((H * K) < 2 ^ 63) ∧ (HV < 2 ^ 31)
+
+/-- `fwd_kernel_h` at the signatures the claim covers: the translation of each (generated by translate/adopt.py from the kernel's source; do not edit); on any
+other arguments (no covered launch: `fwd_kernel_h_ok` is `False` there), the undefined program. -/
+def fwd_kernel_h (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cuD : DType) (cu_seqlens : Ptr cuD) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool) : Kernel :=
+  match cuD, cu_seqlens with
+  | .i32, cu_seqlens => gen_fwd_kernel_h_cu32 k v w v_new g h h0 ht cu_seqlens chunk_offsets T H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN
+  | .i64, cu_seqlens => gen_fwd_kernel_h_cu64 k v w v_new g h h0 ht cu_seqlens chunk_offsets T H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN
+  | _, _ => { body := fun _ => .ub }
+
+/-- Where `fwd_kernel_h` is Triton's program (`gen_<sig>_ok` at the signature the arguments select). -/
+def fwd_kernel_h_ok (k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cuD : DType) (cu_seqlens : Ptr cuD) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool) : Prop :=
+  match cuD, cu_seqlens with
+  | .i32, cu_seqlens => gen_fwd_kernel_h_cu32_ok k v w v_new g h h0 ht cu_seqlens chunk_offsets T H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN
+  | .i64, cu_seqlens => gen_fwd_kernel_h_cu64_ok k v w v_new g h h0 ht cu_seqlens chunk_offsets T H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN
+  | _, _ => False
+
+end Translated.Claims.ChunkDeltaH
+
+namespace Claims.ChunkDeltaH
+
+open TVA
 
 /-! ## The conditions -/
 
@@ -711,10 +2055,12 @@ structure Inst.ok (d : Inst) : Prop where
   THV_lt : d.useG = true → d.T * d.HV < 2 ^ 31
   /-- Fixed length: `N = B ≥ 1`. -/
   fixed_N : d.varlen = false → d.N = d.B
-  /-- Variable length: `B = 1`, `int32` or `int64` `cu_seqlens`, starting at `0`, nondecreasing,
-  ending at `T` (every token belongs to a sequence). -/
+  /-- `cu_seqlens` is an `int32` or `int64` pointer (on a fixed-length launch the host passes `None`,
+  which the kernel never reads; only these two pointer types are translated). -/
+  cuD_int : d.cuD = .i32 ∨ d.cuD = .i64
+  /-- Variable length: `B = 1`, `cu_seqlens` starting at `0`, nondecreasing, ending at `T` (every
+  token belongs to a sequence). -/
   var_B : d.varlen = true → d.B = 1
-  var_cuD : d.varlen = true → d.cuD = .i32 ∨ d.cuD = .i64
   var_cu0 : d.varlen = true → entryInt d.cuD (d.cuVal 0) = 0
   var_mono : d.varlen = true → ∀ n, n < d.N →
     entryInt d.cuD (d.cuVal n) ≤ entryInt d.cuD (d.cuVal (n + 1))
@@ -745,9 +2091,15 @@ structure Inst.ok (d : Inst) : Prop where
     Disjoint d.ht.bytes d.h0.bytes ∧ Disjoint d.ht.bytes d.cu.bytes ∧
     Disjoint d.ht.bytes d.co.bytes
 
-/-- The model on an instance: the launch of lines 437–466 (`BT = 64`, `BV = 32`). -/
+/-- The model of record: the machine translation of the kernel (`Translated`) at the instance's arguments. -/
 def model (d : Inst) : Kernel :=
-  fwd_kernel_h (d.k.ptr 0) (d.u.ptr 0) (d.w.ptr 0) (d.vn.ptr 0) (d.g.ptr 0) (d.h.ptr 0)
+  Translated.Claims.ChunkDeltaH.fwd_kernel_h (d.k.ptr 0) (d.u.ptr 0) (d.w.ptr 0) (d.vn.ptr 0) (d.g.ptr 0) (d.h.ptr 0)
+    (d.h0.ptr 0) (d.ht.ptr 0) d.cuD (d.cu.ptr 0) (d.co.ptr 0) (IntV.ofNat d.T)
+    d.H d.HV d.K d.V BT BV d.useG d.useH0 d.storeHt d.vf d.varlen
+
+/-- Where the model of record is Triton's program: the translation's range assumptions at the instance's arguments (`translation_ok`: every covered launch). -/
+def modelOk (d : Inst) : Prop :=
+  Translated.Claims.ChunkDeltaH.fwd_kernel_h_ok (d.k.ptr 0) (d.u.ptr 0) (d.w.ptr 0) (d.vn.ptr 0) (d.g.ptr 0) (d.h.ptr 0)
     (d.h0.ptr 0) (d.ht.ptr 0) d.cuD (d.cu.ptr 0) (d.co.ptr 0) (IntV.ofNat d.T)
     d.H d.HV d.K d.V BT BV d.useG d.useH0 d.storeHt d.vf d.varlen
 
@@ -1120,7 +2472,7 @@ theorem ok_of (d : Inst)
       d.V < 2 ^ 16 ∧ d.HV * d.V < 2 ^ 31 ∧ 0 < d.N ∧ gridN d < 2 ^ 31 ∧ d.T + BT < 2 ^ 31 ∧
       (d.useG = true → d.T * d.HV < 2 ^ 31) ∧ d.T ≤ 2 ^ 22 ∧ d.N ≤ 8192 ∧ d.B ≤ 8192)
     (hB : (d.varlen = false → d.N = d.B) ∧ (d.varlen = true → d.B = 1) ∧
-      (d.varlen = true → d.cuD = .i32 ∨ d.cuD = .i64) ∧
+      (d.cuD = .i32 ∨ d.cuD = .i64) ∧
       (d.varlen = true → entryInt d.cuD (d.cuVal 0) = 0) ∧
       (d.varlen = true → ∀ n, n < d.N →
         entryInt d.cuD (d.cuVal n) ≤ entryInt d.cuD (d.cuVal (n + 1))) ∧
@@ -1149,7 +2501,7 @@ theorem ok_of (d : Inst)
       V_lt := a7, HVV_lt := a12,
       N_pos := a8, grid_lt := a9, T_lt := a10, T_ctx := a13, N_batch := ⟨a14, a15⟩,
       THV_lt := a11, fixed_N := b1, var_B := b2,
-      var_cuD := b3, var_cu0 := b4, var_mono := b5, var_end := b6,
+      cuD_int := b3, var_cu0 := b4, var_mono := b5, var_end := b6,
       k_len := c1, w_len := c2, u_len := c3, g_len := c4, h_len := c5, vn_len := c6,
       h0_len := c7, ht_len := c8, cu_len := c9, co_len := c10,
       disj_h := ⟨disj_far _ _ 5 1 dh dk eh ek (by decide), disj_far _ _ 5 2 dh dw eh ew (by decide),
@@ -1389,5 +2741,27 @@ theorem claim_satisfiable : claim.Satisfiable := by
     valid_zero _ (by decide) (by decide) (by decide), valid_zero _ (by decide) (by decide) (by decide),
     fun h => by simp [setup_min, mkF] at h, fun h => by simp [setup_min, mkF] at h,
     fun h => by simp [setup_min, mkF] at h⟩
+
+set_option linter.unusedTactic false in
+set_option linter.unreachableTactic false in
+set_option linter.unusedSimpArgs false in
+/-- **The translation is Triton's program on every covered launch**: its range assumptions hold (`modelOk`), and every covered launch is at a translated signature. -/
+theorem translation_ok (d : Inst) (h : Inst.ok d) : modelOk d := by
+  have hH : d.H ≤ d.HV := Nat.le_of_dvd h.HV_pos h.H_dvd
+  have hHV := h.HV_lt
+  have hK := h.K_le
+  have hV := h.V_lt
+  have hcu := h.cuD_int
+  have hHVK : d.HV * d.K ≤ 2 ^ 16 * 256 := Nat.mul_le_mul (by omega) hK
+  have hHK : d.H * d.K ≤ 2 ^ 16 * 256 := Nat.mul_le_mul (by omega) hK
+  have hdiv : d.HV / d.H ≤ d.HV := Nat.div_le_self _ _
+  have hfd : tl.py.floordiv ((d.V : ℤ) + ((BV : ℤ) - 1)) (BV : ℤ) = ((d.V : ℤ) + 31) / 32 := by
+    simp only [tl.py.floordiv, BV, Int.fdiv_eq_ediv]; norm_num
+  cases h
+  simp only [modelOk, Translated.Claims.ChunkDeltaH.fwd_kernel_h_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu32_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu64_ok]
+  all_goals (try split)
+  all_goals (try simp only [Translated.Claims.ChunkDeltaH.fwd_kernel_h_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu32_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu64_ok])
+  all_goals (repeat' apply And.intro)
+  all_goals first | omega | (rw [hfd]; omega) | (simp only [BT, BV] at *; omega) | (norm_num [BT, BV] at *; omega) | (rename_i h1 h2; rcases hcu with hc | hc; exacts [h1 _ hc (cast_heq (congrArg Ptr hc) _).symm, h2 _ hc (cast_heq (congrArg Ptr hc) _).symm])
 
 end Claims.ChunkDeltaH

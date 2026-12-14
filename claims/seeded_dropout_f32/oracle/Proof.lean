@@ -30,9 +30,36 @@ open Block
 /-- The number of programs, `cdiv(n, BLOCK_SIZE)`. -/
 abbrev grid (d : Inst) : Nat := (d.n + d.BLOCK_SIZE - 1) / d.BLOCK_SIZE
 
-/-- Program `p`'s body, with the block pattern of `TVA.Proof.Pattern.Block`. -/
-theorem body_eq {sg : Bool} {w : Nat} (d : Inst) (seed : IntV sg w) (c : Ctx) :
-    (modelAt d seed).body c =
+/-- Program `p`'s body (the generated kernel at each seed type), with the block pattern of `TVA.Proof.Pattern.Block`. -/
+theorem body_eq_i32 (d : Inst) (seed : I32) (c : Ctx) :
+    (Translated.Claims.SeededDropout.gen_seeded_dropout_i32 (d.x.ptr 0) (d.output.ptr 0)
+        (IntV.ofNat d.n) (p32 d) seed d.BLOCK_SIZE).body c =
+      (do
+        let x ← tl.load (d.x.ptr 0 + offs (c.pid 0) d.BLOCK_SIZE)
+          (some (mask (c.pid 0) d.BLOCK_SIZE d.n))
+        let random ← tl.rand seed (offs (c.pid 0) d.BLOCK_SIZE)
+        let one_minus_p ← tl.sub (Tensor.scalar one32) (Tensor.scalar (p32 d))
+        let q ← tl.div x (bc one_minus_p.item)
+        tl.store (d.output.ptr 0 + offs (c.pid 0) d.BLOCK_SIZE)
+          (tl.where (Tensor.flt (bc (p32 d)) random) q (bc (FloatV.litF32 (FloatV.ofPat 0))))
+          (some (mask (c.pid 0) d.BLOCK_SIZE d.n))) := rfl
+
+theorem body_eq_i64 (d : Inst) (seed : I64) (c : Ctx) :
+    (Translated.Claims.SeededDropout.gen_seeded_dropout_i64 (d.x.ptr 0) (d.output.ptr 0)
+        (IntV.ofNat d.n) (p32 d) seed d.BLOCK_SIZE).body c =
+      (do
+        let x ← tl.load (d.x.ptr 0 + offs (c.pid 0) d.BLOCK_SIZE)
+          (some (mask (c.pid 0) d.BLOCK_SIZE d.n))
+        let random ← tl.rand seed (offs (c.pid 0) d.BLOCK_SIZE)
+        let one_minus_p ← tl.sub (Tensor.scalar one32) (Tensor.scalar (p32 d))
+        let q ← tl.div x (bc one_minus_p.item)
+        tl.store (d.output.ptr 0 + offs (c.pid 0) d.BLOCK_SIZE)
+          (tl.where (Tensor.flt (bc (p32 d)) random) q (bc (FloatV.litF32 (FloatV.ofPat 0))))
+          (some (mask (c.pid 0) d.BLOCK_SIZE d.n))) := rfl
+
+theorem body_eq_u64 (d : Inst) (seed : U64) (c : Ctx) :
+    (Translated.Claims.SeededDropout.gen_seeded_dropout_u64 (d.x.ptr 0) (d.output.ptr 0)
+        (IntV.ofNat d.n) (p32 d) seed d.BLOCK_SIZE).body c =
       (do
         let x ← tl.load (d.x.ptr 0 + offs (c.pid 0) d.BLOCK_SIZE)
           (some (mask (c.pid 0) d.BLOCK_SIZE d.n))
@@ -218,27 +245,27 @@ theorem main : claim.Holds := by
     by_cases h1 : -2 ^ 31 ≤ d.seed ∧ d.seed < 2 ^ 31
     · have hb : ((IntV.ofInt d.seed : I32).cast : U64).bits = BitVec.ofInt 64 d.seed :=
         cast_u64_of_i32 d.seed h1.1 h1.2
-      have hm : model d = modelAt d (IntV.ofInt d.seed : I32) := by
+      have hm : model d = Translated.Claims.SeededDropout.gen_seeded_dropout_i32 (d.x.ptr 0) (d.output.ptr 0) (IntV.ofNat d.n) (p32 d) (IntV.ofInt d.seed : I32) d.BLOCK_SIZE := by
         unfold model
-        rw [ite_eq_left h1]
-      rw [hm, body_eq d (IntV.ofInt d.seed : I32) ((launch d).ctx i), launch_pid d i]
+        rw [ite_eq_left h1]; rfl
+      rw [hm, body_eq_i32 d (IntV.ofInt d.seed : I32) ((launch d).ctx i), launch_pid d i]
       exact safe_program hd (IntV.ofInt d.seed : I32) (by rw [hb]; exact ofInt64_setWidth d.seed)
         (by rw [hb]; exact ofInt64_hi d.seed) hpre _ hp hdivt hdivfull
     · by_cases h2 : d.seed < 2 ^ 63
       · have hb : ((IntV.ofInt d.seed : I64).cast : U64).bits = BitVec.ofInt 64 d.seed :=
           cast_u64_of_i64 d.seed
-        have hm : model d = modelAt d (IntV.ofInt d.seed : I64) := by
+        have hm : model d = Translated.Claims.SeededDropout.gen_seeded_dropout_i64 (d.x.ptr 0) (d.output.ptr 0) (IntV.ofNat d.n) (p32 d) (IntV.ofInt d.seed : I64) d.BLOCK_SIZE := by
           unfold model
-          rw [ite_eq_right h1, ite_eq_left h2]
-        rw [hm, body_eq d (IntV.ofInt d.seed : I64) ((launch d).ctx i), launch_pid d i]
+          rw [ite_eq_right h1, ite_eq_left h2]; rfl
+        rw [hm, body_eq_i64 d (IntV.ofInt d.seed : I64) ((launch d).ctx i), launch_pid d i]
         exact safe_program hd (IntV.ofInt d.seed : I64) (by rw [hb]; exact ofInt64_setWidth d.seed)
           (by rw [hb]; exact ofInt64_hi d.seed) hpre _ hp hdivt hdivfull
       · have hb : ((IntV.ofInt d.seed : U64).cast : U64).bits = BitVec.ofInt 64 d.seed :=
           cast_u64_of_u64 d.seed
-        have hm : model d = modelAt d (IntV.ofInt d.seed : U64) := by
+        have hm : model d = Translated.Claims.SeededDropout.gen_seeded_dropout_u64 (d.x.ptr 0) (d.output.ptr 0) (IntV.ofNat d.n) (p32 d) (IntV.ofInt d.seed : U64) d.BLOCK_SIZE := by
           unfold model
-          rw [ite_eq_right h1, ite_eq_right h2]
-        rw [hm, body_eq d (IntV.ofInt d.seed : U64) ((launch d).ctx i), launch_pid d i]
+          rw [ite_eq_right h1, ite_eq_right h2]; rfl
+        rw [hm, body_eq_u64 d (IntV.ofInt d.seed : U64) ((launch d).ctx i), launch_pid d i]
         exact safe_program hd (IntV.ofInt d.seed : U64) (by rw [hb]; exact ofInt64_setWidth d.seed)
           (by rw [hb]; exact ofInt64_hi d.seed) hpre _ hp hdivt hdivfull
   refine correct_of_safe (fun i => R d i) (fun i => W d i) (fun i m => Q d init i m)

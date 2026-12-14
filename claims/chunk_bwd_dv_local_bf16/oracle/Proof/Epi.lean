@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Setup
 import Proof.Spec
@@ -240,6 +240,7 @@ theorem safe_epiK {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
   by_cases hGu : d.useG = true
   · simp only [hGu, ite_true]
     refine safe_sub fun s hs => ?_
+    refine safe_conv_f32_self ?_
     refine safe_math (fn := MathFn.exp2) (fun i => hP.mathTotal _ _ _) fun w hw => ?_
     refine safe_mul fun m' hm' => ?_
     refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun A hA => ?_

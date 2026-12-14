@@ -53,7 +53,8 @@ theorem body_eq (d : Inst) (i : Nat) :
       (do
         let o ← tl.load (ptrO d i)
         let «do» : Tensor [d.BLOCK_M, d.HEAD_DIM] F32 ← tl.cvt (← tl.load (ptrDO d i))
-        let delta ← tl.sum1c (← tl.mul (← tl.convert .f16 .f32 o) «do»)
+        let o32 : Tensor [d.BLOCK_M, d.HEAD_DIM] F32 ← tl.cvt o
+        let delta ← tl.sum1c (← tl.mul o32 «do»)
         tl.store (ptrD d i) delta) := rfl
 
 /-- The row of `O`, `DO` and `Delta` that lane `l` of program `i` reads (resp. writes). -/

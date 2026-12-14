@@ -1,0 +1,134 @@
+{
+ "claim": "prefill_attn_varlen_bf16",
+ "source": "source/prefill_attention.py",
+ "namespace": "Claims.PrefillAttnVarlen",
+ "kernels": [
+  {
+   "py": "_fwd_kernel",
+   "hand": "fwd_kernel",
+   "specs": [
+    {
+     "def": "fwd_kernel",
+     "params": [
+      [
+       "Q",
+       "Q",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "ptr bf16"
+      ],
+      [
+       "V",
+       "V",
+       "ptr bf16"
+      ],
+      [
+       "Out",
+       "Out",
+       "ptr bf16"
+      ],
+      [
+       "sm_scale",
+       "sm_scale",
+       "f32"
+      ],
+      [
+       "B_Start_Loc",
+       "B_Start_Loc",
+       "ptr i32"
+      ],
+      [
+       "B_Seqlen",
+       "B_Seqlen",
+       "ptr i32"
+      ],
+      [
+       "stride_qbs",
+       "stride_qbs",
+       "i32"
+      ],
+      [
+       "stride_qh",
+       "stride_qh",
+       "i32"
+      ],
+      [
+       "stride_kbs",
+       "stride_kbs",
+       "i32"
+      ],
+      [
+       "stride_kh",
+       "stride_kh",
+       "i32"
+      ],
+      [
+       "stride_vbs",
+       "stride_vbs",
+       "i32"
+      ],
+      [
+       "stride_vh",
+       "stride_vh",
+       "i32"
+      ],
+      [
+       "stride_obs",
+       "stride_obs",
+       "i32"
+      ],
+      [
+       "stride_oh",
+       "stride_oh",
+       "i32"
+      ],
+      [
+       "kv_group_num",
+       "kv_group_num",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_DMODEL",
+       "BLOCK_DMODEL",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "IS_CAUSAL",
+       "IS_CAUSAL",
+       "bool"
+      ],
+      [
+       "Lk",
+       "Lk",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.PrefillAttnVarlen.fwd_kernel Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk"
+    }
+   ],
+   "binders": "(Q : Ptr .bf16) (K : Ptr .bf16) (V : Ptr .bf16) (Out : Ptr .bf16) (sm_scale : F32) (B_Start_Loc : Ptr .i32) (B_Seqlen : Ptr .i32) (stride_qbs : I32) (stride_qh : I32) (stride_kbs : I32) (stride_kh : I32) (stride_vbs : I32) (stride_vh : I32) (stride_obs : I32) (stride_oh : I32) (kv_group_num : Nat) (BLOCK_M : Nat) (BLOCK_DMODEL : Nat) (BLOCK_N : Nat) (IS_CAUSAL : Bool) (Lk : Nat)"
+  }
+ ],
+ "translation_ok_proof": [
+  "cases h with | mk batch_lt H_lt grid_lt kv_pos kv_dvd lk_pos bd_pow2 lk_le bd_le => ?_",
+  "obtain ⟨e, he⟩ := bd_pow2",
+  "have hD : 1 ≤ d.BD := by rw [he]; exact Nat.one_le_two_pow",
+  "have h1 : kvg d < 2 ^ 31 := by unfold kvg; exact lt_of_le_of_lt (Nat.div_le_self _ _) (by omega)",
+  "have h2 : d.Lk < 2 ^ 31 := by omega",
+  "simp only [modelOk, Translated.Claims.PrefillAttnVarlen.fwd_kernel_ok, Translated.Claims.PrefillAttnVarlen.gen_fwd_kernel_ok, BLOCK]",
+  "(repeat' apply And.intro) <;> first | omega | norm_num"
+ ]
+}

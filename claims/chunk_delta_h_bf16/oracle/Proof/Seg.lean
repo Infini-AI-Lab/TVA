@@ -87,12 +87,13 @@ theorem safe_wblock {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Se
     (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
     (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
     (hlen : (bosOf d n + lenOf d n) * d.HV * d.K ≤ d.w.len)
-    (xb : Tensor [64, BV] F32) (acc : Tensor [BT, BV] F32) {k : Tensor [BT, BV] F32 → Prog α}
-    (hk : ∀ r, WFacts d E.P init n hv t base0 xb acc r → Safe E R W Q m (k r)) :
+    (xb : Tensor [64, BV] F32) (acc : Tensor [BT, BV] F32)
+    {K : Tensor [BT, 64] BF16 → Tensor [BT, BV] F32 → Prog α}
+    (hk : ∀ r, WFacts d E.P init n hv t base0 xb acc r → ∀ b, Safe E R W Q m (K b r)) :
     Safe E R W Q m ((tl.convert .f32 .bf16 (tl.full [BT, 64] zf32)).bind fun z =>
       (tl.load (wp + o_t.col 64 * bc (IntV.ofNat (d.HV * d.K) : I64) + o_k.row BT)
         (some (((o_t.ltS T).col 64).and (m_k.row BT))) (some z)).bind fun b_w =>
-      (tl.cvt xb).bind fun x => (tl.dot cfgBF16 b_w x acc).bind k) := by
+      (tl.cvt xb).bind fun x => (tl.dot cfgBF16 b_w x acc).bind fun b_v => K b_w b_v) := by
   refine safe_other fun z hz => ?_
   have hn0 := hd.HV_lt; have hK := hd.K_le; have hKp := hd.K_pos; have hHVp := hd.HV_pos
   have hT31 := hd.T_lt
@@ -146,7 +147,7 @@ theorem safe_wblock {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Se
     hptr hmask hlen' hvw hR fun bw hr ho => ?_
   refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun x hcv => ?_
   refine safe_dot (hP.dotTotal cfgBF16 bw x acc) fun r hr' => ?_
-  refine hk r ⟨bw, fun i a => ⟨fun ⟨hi, ha⟩ => ?_, fun hno => ?_⟩, x, fun a jj => hcv (a, jj, ()), hr'⟩
+  refine hk r ⟨bw, fun i a => ⟨fun ⟨hi, ha⟩ => ?_, fun hno => ?_⟩, x, fun a jj => hcv (a, jj, ()), hr'⟩ bw
   · have hrd := hr i a hi ha
     have hidx : wIdx d (rowOf d n) (startOf d n + (BT * t + i)) hv (base0 + a) =
         e + (BT * t + i) * (d.HV * d.K) + (base0 + a) * 1 := by
@@ -202,7 +203,7 @@ theorem safe_vblock {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
     Safe E R W Q m ((tl.convert .f32 .bf16 (tl.full [BT, BV] zf32)).bind fun z =>
       (tl.load (vp + o_t.col BV * bc (IntV.ofNat (d.HV * d.V) : I64) + o_v.row BT)
         (some (((o_t.ltS T).col BV).and (m_v.row BT))) (some z)).bind fun b_u =>
-      (tl.convert .bf16 .f32 b_u).bind fun uf => (tl.subc uf b_v).bind fun bv' =>
+      (tl.cvt b_u).bind fun uf => (tl.subc uf b_v).bind fun bv' =>
       (tl.cvt bv').bind fun x =>
       (tl.store (vnp + o_t.col BV * bc (IntV.ofNat (d.HV * d.V) : I64) + o_v.row BT) x
         (some (((o_t.ltS T).col BV).and (m_v.row BT)))).bind (k bv')) := by
@@ -281,7 +282,7 @@ theorem safe_vblock {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
     unfold Buf.tileAt; rw [hset]
   refine safe_load_tileAt d.u (ρ := fun i : Fin BT => BT * t + i) (κ := fun jj : Fin BV => BV * jv + jj)
     (fun i jj _ _ => hptr d.u hvp i jj) hmask (hlen' _ hlenu) hvu hR fun bu hrl hol => ?_
-  refine safe_convert (fun i => ⟨_, ConvRel.cvt_bf16_f32 _⟩) fun uf huf => ?_
+  refine safe_cvt ⟨Format.bfloat16_std, Format.binary32_std, Or.inl rfl⟩ fun uf huf => ?_
   refine safe_subc fun bv' hsub => ?_
   refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun x hcv => ?_
   refine safe_store_tileAt d.vn (ρ := fun i : Fin BT => BT * t + i) (κ := fun jj : Fin BV => BV * jv + jj)
@@ -293,7 +294,8 @@ theorem safe_vblock {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
   · intro m' hr hf hp'
     rw [hTile] at hf ⊢
     refine hk bv' m' ⟨bu, fun i jj => ⟨fun ⟨hi, hj⟩ => ?_, fun hno => ?_⟩, uf, x,
-      fun i jj => huf (i, jj, ()), fun i jj => hsub (i, jj, ()), fun i jj => hcv (i, jj, ()), ?_⟩ hf hp'
+      fun i jj => ConvRel.bf16_f32_iff.2 (huf (i, jj, ())), fun i jj => hsub (i, jj, ()),
+      fun i jj => hcv (i, jj, ()), ?_⟩ hf hp'
     · have hrd := hrl i jj hi hj
       have hidx' : uIdx d (rowOf d n) (startOf d n + (BT * t + i)) hv (BV * jv + jj) =
           e + (BT * t + i) * (d.HV * d.V) + (BV * jv + jj) * 1 := by
@@ -489,12 +491,13 @@ theorem safe_kdot {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Set 
     (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
     (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
     (hlen : (bosOf d n + lenOf d n) * d.H * d.K ≤ d.k.len)
-    (vb : Tensor [BT, BV] BF16) (acc : Tensor [64, BV] F32) {k : Tensor [64, BV] F32 → Prog α}
-    (hk : ∀ r, KFacts d E.P init n hv t base0 vb acc r → Safe E R W Q m (k r)) :
+    (vb : Tensor [BT, BV] BF16) (acc : Tensor [64, BV] F32)
+    {K : Tensor [64, BT] BF16 → Tensor [64, BV] F32 → Prog α}
+    (hk : ∀ r, KFacts d E.P init n hv t base0 vb acc r → ∀ b, Safe E R W Q m (K b r)) :
     Safe E R W Q m ((tl.convert .f32 .bf16 (tl.full [64, BT] zf32)).bind fun z =>
       (tl.load (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64))
         (some ((m_k.col BT).and ((o_t.ltS T).row 64))) (some z)).bind fun b_k =>
-      (tl.dot cfgBF16 b_k vb acc).bind k) := by
+      (tl.dot cfgBF16 b_k vb acc).bind fun r => K b_k r) := by
   refine safe_other fun z hz => ?_
   have hHle : d.H ≤ d.HV := Nat.le_of_dvd hd.HV_pos hd.H_dvd
   have hHl := hd.HV_lt
@@ -555,7 +558,7 @@ theorem safe_kdot {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Set 
   refine safe_load_tileAt d.k (ρ := fun a : Fin 64 => base0 + a) (κ := fun i : Fin BT => BT * t + i)
     hptr hmask hlen' hvk hR fun bk hr ho => ?_
   refine safe_dot (hP.dotTotal cfgBF16 bk vb acc) fun r hr' => ?_
-  refine hk r ⟨bk, fun a i => ⟨fun ⟨ha, hi⟩ => ?_, fun hno => ?_⟩, hr'⟩
+  refine hk r ⟨bk, fun a i => ⟨fun ⟨ha, hi⟩ => ?_, fun hno => ?_⟩, hr'⟩ bk
   · have hrd := hr a i ha hi
     have hidx : kIdx d (rowOf d n) (startOf d n + (BT * t + i)) (kHead d hv) (base0 + a) =
         e + (base0 + a) * 1 + (BT * t + i) * (d.H * d.K) := by
@@ -759,7 +762,74 @@ theorem safe_hstore_vf_opt {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α 
     rw [hE, Set.sdiff_empty] at this
     exact this
 
-/-- **An optional `w` block** (`if base0 < K:` around the load and the dot): as `safe_wblock`, or the accumulator unchanged. -/
+/-- A statement `if c then p else pure ()` followed by the rest `k`. -/
+theorem ite_pure_bind {c : Prop} [Decidable c] {β : Type} (p : Prog Unit) (k : Unit → Prog β) :
+    (if c then p else pure ()).bind k = if c then p.bind k else k () := by
+  by_cases hc : c <;> simp [hc]
+
+/-- **The store of an optional state block**, as the translation writes it: the `if` is a statement
+followed by the rest `k`. -/
+theorem safe_hstore_opt' {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
+    {Q : α → Mem → Prop} {m : Mem} {n hh jv t base0 : Nat}
+    (hvf : d.vf = false) (hhh : hh < d.HV) (hb64 : base0 % 64 = 0)
+    (hbase : base0 ≤ 192) {hp : Ptr .bf16} {sc : I64} {o_k : Tensor [64] I32}
+    {m_k : Tensor [64] Bool} {o_v : Tensor [BV] I64} {m_v : Tensor [BV] Bool}
+    (hhp : hp = d.h.ptr (((cbase d n * d.HV + hh) * d.K * d.V : Nat) : Int))
+    (hsc : sc.toInt = ((t * d.HV * d.K * d.V : Nat) : Int))
+    (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
+    (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
+    (hov : ∀ jj : Fin BV, (o_v.get1 jj).toInt = ((BV * jv + jj : Nat) : Int))
+    (hmv : ∀ jj : Fin BV, m_v.get1 jj = decide (BV * jv + jj < d.V))
+    (hvalid : d.h.Valid m) (hW : d.h.elems (hBlk d n hh jv t base0) ⊆ W)
+    (hlen : (cbase d n + t + 1) * d.HV * d.K * d.V ≤ d.h.len)
+    {b : Tensor [64, BV] F32} {k : Unit → Prog α}
+    (hk : ∀ x : Tensor [64, BV] BF16,
+      (∀ a jj, FloatV.NaNEq (FloatV.cvt (b.get2 a jj)) (x.get2 a jj)) →
+      ∀ m' : Mem,
+        (∀ (a : Fin 64) (jj : Fin BV), base0 + a < d.K → BV * jv + jj < d.V →
+          m'.read .bf16 (d.h.ptr ((hIdx d (cbase d n + t) hh (base0 + a) (BV * jv + jj) : Nat) : Int)).addr
+            = some (x.get2 a jj)) →
+        (∀ y, y ∉ d.h.elems (hBlk d n hh jv t base0) → m' y = m y) →
+        (∀ y, m y ≠ none → m' y ≠ none) →
+        Safe E R (W \ d.h.elems (hBlk d n hh jv t base0)) Q m' (k ())) :
+    Safe E R W Q m ((if base0 < d.K then (tl.cvt b).bind fun x =>
+      tl.store (hp + sc + o_k.col BV * bc (IntV.ofNat d.V : I32) + o_v.row 64) x
+        (some ((m_k.col BV).and (m_v.row 64))) else pure ()).bind k) := by
+  rw [ite_pure_bind, Prog.bind_assoc]
+  exact safe_hstore_opt hd hvf hhh hb64 hbase hhp hsc hok hmk hov hmv hvalid hW hlen hk
+
+/-- **The store of an optional state block**, `[V, K]` layout, as the translation writes it. -/
+theorem safe_hstore_vf_opt' {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Type}
+    {Q : α → Mem → Prop} {m : Mem} {n hh jv t base0 : Nat}
+    (hvf : d.vf = true) (hhh : hh < d.HV) (hjv : jv < NV d) {hp : Ptr .bf16} {sc : I64}
+    {o_k : Tensor [64] I32} {m_k : Tensor [64] Bool} {o_v : Tensor [BV] I64} {m_v : Tensor [BV] Bool}
+    (hhp : hp = d.h.ptr (((cbase d n * d.HV + hh) * d.K * d.V : Nat) : Int))
+    (hsc : sc.toInt = ((t * d.HV * d.K * d.V : Nat) : Int))
+    (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
+    (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
+    (hov : ∀ jj : Fin BV, (o_v.get1 jj).toInt = ((BV * jv + jj : Nat) : Int))
+    (hmv : ∀ jj : Fin BV, m_v.get1 jj = decide (BV * jv + jj < d.V))
+    (hvalid : d.h.Valid m) (hW : d.h.elems (hBlk d n hh jv t base0) ⊆ W)
+    (hlen : (cbase d n + t + 1) * d.HV * d.K * d.V ≤ d.h.len)
+    {b : Tensor [BV, 64] F32} {k : Unit → Prog α}
+    (hk : ∀ x : Tensor [BV, 64] BF16,
+      (∀ jj a, FloatV.NaNEq (FloatV.cvt (b.get2 jj a)) (x.get2 jj a)) →
+      ∀ m' : Mem,
+        (∀ (jj : Fin BV) (a : Fin 64), base0 + a < d.K → BV * jv + jj < d.V →
+          m'.read .bf16 (d.h.ptr ((hIdx d (cbase d n + t) hh (base0 + a) (BV * jv + jj) : Nat) : Int)).addr
+            = some (x.get2 jj a)) →
+        (∀ y, y ∉ d.h.elems (hBlk d n hh jv t base0) → m' y = m y) →
+        (∀ y, m y ≠ none → m' y ≠ none) →
+        Safe E R (W \ d.h.elems (hBlk d n hh jv t base0)) Q m' (k ())) :
+    Safe E R W Q m ((if base0 < d.K then (tl.cvt b).bind fun x =>
+      tl.store (hp + sc + o_v.col 64 * bc (IntV.ofNat d.K : I64) + o_k.row BV) x
+        (some ((m_v.col 64).and (m_k.row BV))) else pure ()).bind k) := by
+  rw [ite_pure_bind, Prog.bind_assoc]
+  exact safe_hstore_vf_opt hd hvf hhh hjv hhp hsc hok hmk hov hmv hvalid hW hlen hk
+
+/-- **An optional `w` block** (`if base0 < K:` around the load and the dot): as `safe_wblock`, or the
+accumulator unchanged. The translation binds the pointer tile, the loaded tile and the dot in a
+tuple that the rest `jp` (a join point) takes apart, and `jp` reads only the dot; `hjp` says so. -/
 theorem safe_wblock_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Set Int} {α : Type}
     {Q : α → Mem → Prop} {m init : Mem} (hmi : ∀ x ∈ R, m x = init x) (hRw : d.w.bytes ⊆ R)
     (hvw : d.w.Valid m) {n hv t base0 : Nat} (hn : n < d.N) (hhv : hv < d.HV) (ht : t < nch d n)
@@ -769,20 +839,30 @@ theorem safe_wblock_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W 
     (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
     (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
     (hlen : (bosOf d n + lenOf d n) * d.HV * d.K ≤ d.w.len)
-    (xb : Tensor [64, BV] F32) (acc : Tensor [BT, BV] F32) {k : Tensor [BT, BV] F32 → Prog α}
+    (xb : Tensor [64, BV] F32) (acc : Tensor [BT, BV] F32)
+    {P0 : Tensor [BT, 64] (Ptr .bf16)} {B0 : Tensor [BT, 64] BF16}
+    {jp : Tensor [BT, 64] (Ptr .bf16) × Tensor [BT, 64] BF16 × Tensor [BT, BV] F32 → Prog α}
+    (hjp : ∀ p b r, jp (p, b, r) = jp (P0, B0, r))
     (hk : ∀ r, (base0 < d.K ∧ WFacts d E.P init n hv t base0 xb acc r) ∨ (¬ base0 < d.K ∧ r = acc) →
-      Safe E R W Q m (k r)) :
+      Safe E R W Q m (jp (P0, B0, r))) :
     Safe E R W Q m (if base0 < d.K then (tl.convert .f32 .bf16 (tl.full [BT, 64] zf32)).bind fun z =>
       (tl.load (wp + o_t.col 64 * bc (IntV.ofNat (d.HV * d.K) : I64) + o_k.row BT)
         (some (((o_t.ltS T).col 64).and (m_k.row BT))) (some z)).bind fun b_w =>
-      (tl.cvt xb).bind fun x => (tl.dot cfgBF16 b_w x acc).bind k else k acc) := by
+      (tl.cvt xb).bind fun x => (tl.dot cfgBF16 b_w x acc).bind fun b_v =>
+        (Prog.ret (wp + o_t.col 64 * bc (IntV.ofNat (d.HV * d.K) : I64) + o_k.row BT, b_w, b_v)).bind jp
+      else (Prog.ret (P0, B0, acc)).bind jp) := by
   by_cases hc : base0 < d.K
   · simp only [hc, ite_true]
-    exact safe_wblock hd hP hmi hRw hvw hn hhv ht hwp hot hT hok hmk hlen xb acc fun r hr => hk r (Or.inl ⟨hc, hr⟩)
+    refine safe_wblock hd hP hmi hRw hvw hn hhv ht hwp hot hT hok hmk hlen xb acc
+      (K := fun b r => jp (wp + o_t.col 64 * bc (IntV.ofNat (d.HV * d.K) : I64) + o_k.row BT, b, r))
+      fun r hr b => ?_
+    rw [hjp]
+    exact hk r (Or.inl ⟨hc, hr⟩)
   · simp only [hc, ite_false]
     exact hk acc (Or.inr ⟨hc, rfl⟩)
 
-/-- **An optional `k` block**: as `safe_kdot`, or the accumulator unchanged. -/
+/-- **An optional `k` block**: as `safe_kdot`, or the accumulator unchanged (the rest `jp`, as in
+`safe_wblock_opt`). -/
 theorem safe_kdot_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Set Int} {α : Type}
     {Q : α → Mem → Prop} {m init : Mem} (hmi : ∀ x ∈ R, m x = init x) (hRk : d.k.bytes ⊆ R)
     (hvk : d.k.Valid m) {n hv t base0 : Nat} (hn : n < d.N) (hhv : hv < d.HV) (ht : t < nch d n)
@@ -792,16 +872,25 @@ theorem safe_kdot_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : 
     (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
     (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
     (hlen : (bosOf d n + lenOf d n) * d.H * d.K ≤ d.k.len)
-    (vb : Tensor [BT, BV] BF16) (acc : Tensor [64, BV] F32) {k : Tensor [64, BV] F32 → Prog α}
+    (vb : Tensor [BT, BV] BF16) (acc : Tensor [64, BV] F32)
+    {P0 : Tensor [64, BT] (Ptr .bf16)} {B0 : Tensor [64, BT] BF16}
+    {jp : Tensor [64, BT] (Ptr .bf16) × Tensor [64, BT] BF16 × Tensor [64, BV] F32 → Prog α}
+    (hjp : ∀ p b r, jp (p, b, r) = jp (P0, B0, r))
     (hk : ∀ r, (base0 < d.K ∧ KFacts d E.P init n hv t base0 vb acc r) ∨ (¬ base0 < d.K ∧ r = acc) →
-      Safe E R W Q m (k r)) :
+      Safe E R W Q m (jp (P0, B0, r))) :
     Safe E R W Q m (if base0 < d.K then (tl.convert .f32 .bf16 (tl.full [64, BT] zf32)).bind fun z =>
       (tl.load (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64))
         (some ((m_k.col BT).and ((o_t.ltS T).row 64))) (some z)).bind fun b_k =>
-      (tl.dot cfgBF16 b_k vb acc).bind k else k acc) := by
+      (tl.dot cfgBF16 b_k vb acc).bind fun r =>
+        (Prog.ret (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64), b_k, r)).bind jp
+      else (Prog.ret (P0, B0, acc)).bind jp) := by
   by_cases hc : base0 < d.K
   · simp only [hc, ite_true]
-    exact safe_kdot hd hP hmi hRk hvk hn hhv ht hkp hot hT hok hmk hlen vb acc fun r hr => hk r (Or.inl ⟨hc, hr⟩)
+    refine safe_kdot hd hP hmi hRk hvk hn hhv ht hkp hot hT hok hmk hlen vb acc
+      (K := fun b r => jp (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64), b, r))
+      fun r hr b => ?_
+    rw [hjp]
+    exact hk r (Or.inl ⟨hc, hr⟩)
   · simp only [hc, ite_false]
     exact hk acc (Or.inr ⟨hc, rfl⟩)
 
@@ -826,7 +915,7 @@ def KUpdFacts (d : Inst) (P : Platform) (fusion : Bool) (init : Mem) (n hv t bas
     ∀ (jj : Fin BV) (a : Fin 64), AddRel fusion (bh.get2 jj a) (d_h.get2 a jj) (r.get2 jj a)
 
 /-- **An optional `[V, K]` update**: the `k` load, the dot into zeros and the fusable sum into the
-state block, or the block unchanged. -/
+state block, or the block unchanged (the rest `jp`, as in `safe_wblock_opt`). -/
 theorem safe_kupd_vf_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Set Int} {α : Type}
     {Q : α → Mem → Prop} {m init : Mem} (hmi : ∀ x ∈ R, m x = init x) (hRk : d.k.bytes ⊆ R)
     (hvk : d.k.Valid m) {n hv t base0 : Nat} (hn : n < d.N) (hhv : hv < d.HV) (ht : t < nch d n)
@@ -836,20 +925,29 @@ theorem safe_kupd_vf_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W
     (hok : ∀ a : Fin 64, (o_k.get1 a).toInt = ((base0 + a : Nat) : Int))
     (hmk : ∀ a : Fin 64, m_k.get1 a = decide (base0 + a < d.K))
     (hlen : (bosOf d n + lenOf d n) * d.H * d.K ≤ d.k.len)
-    (vb : Tensor [BT, BV] BF16) (bh : Tensor [BV, 64] F32) {k : Tensor [BV, 64] F32 → Prog α}
+    (vb : Tensor [BT, BV] BF16) (bh : Tensor [BV, 64] F32)
+    {P0 : Tensor [64, BT] (Ptr .bf16)} {B0 : Tensor [64, BT] BF16}
+    {jp : Tensor [64, BT] (Ptr .bf16) × Tensor [64, BT] BF16 × Tensor [BV, 64] F32 → Prog α}
+    (hjp : ∀ p b r, jp (p, b, r) = jp (P0, B0, r))
     (hk : ∀ r, (base0 < d.K ∧ KUpdFacts d E.P E.fusion init n hv t base0 vb bh r) ∨ (¬ base0 < d.K ∧ r = bh) →
-      Safe E R W Q m (k r)) :
+      Safe E R W Q m (jp (P0, B0, r))) :
     Safe E R W Q m (if base0 < d.K then (tl.convert .f32 .bf16 (tl.full [64, BT] zf32)).bind fun z =>
       (tl.load (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64))
         (some ((m_k.col BT).and ((o_t.ltS T).row 64))) (some z)).bind fun b_k =>
       (tl.dot cfgBF16 b_k vb (tl.zeros [64, BV] .f32)).bind fun d_h =>
-        (tl.addc bh d_h.trans).bind k else k bh) := by
+        (tl.addc bh d_h.trans).bind fun r =>
+        (Prog.ret (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64), b_k, r)).bind jp
+      else (Prog.ret (P0, B0, bh)).bind jp) := by
   by_cases hc : base0 < d.K
   · simp only [hc, ite_true]
-    refine safe_kdot hd hP hmi hRk hvk hn hhv ht hkp hot hT hok hmk hlen vb _ fun d_h hdh => ?_
+    refine safe_kdot hd hP hmi hRk hvk hn hhv ht hkp hot hT hok hmk hlen vb _
+      (K := fun b d_h => (tl.addc bh d_h.trans).bind fun r =>
+        jp (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64), b, r))
+      fun d_h hdh b => ?_
     obtain ⟨bk, hbk, hdot⟩ := hdh
-    refine safe_addc fun r hr => hk r (Or.inl ⟨hc, bk, hbk, d_h, hdot, fun jj a => ?_⟩)
-    exact hr (jj, a, ())
+    refine safe_addc fun r hr => ?_
+    rw [hjp]
+    exact hk r (Or.inl ⟨hc, bk, hbk, d_h, hdot, fun jj a => hr (jj, a, ())⟩)
   · simp only [hc, ite_false]
     exact hk bh (Or.inr ⟨hc, rfl⟩)
 

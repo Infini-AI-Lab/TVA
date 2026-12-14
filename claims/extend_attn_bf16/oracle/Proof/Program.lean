@@ -8,8 +8,9 @@ import Proof.LoopRange
 /-!
 # The loops and the whole program
 
-`afterQ_safe`: the cached-part loop (`safe_forRange`, invariant `LoopInvP`); `afterPref_safe`: the
-new-token loop (invariant `LoopInvE`) and the epilogue; `safe_program`: the body.
+`loopP_core`: the cached-part loop (`safe_forRange`, invariant `LoopInvP`) over any body that keeps the
+invariant; `loopE_core`: the new-token loop (invariant `LoopInvE`) over any body that keeps it;
+`safe_program` (in `Proof.Safe`) walks the translated kernel and applies them.
 -/
 
 namespace Claims.ExtendAttn
@@ -21,16 +22,20 @@ theorem seenP_zero (d : Inst) (m : Mem) (b i : Nat) : seenP d m b i 0 = ∅ := b
   simp [seenP]
 
 /-- **The cached-part loop** starts from `e_max = -∞`, `deno = 0`, `acc = 0`, keeps `LoopInvP` over its
-`cdiv(pre, 64)` trips, and the rest runs from the final state. -/
-theorem afterQ_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+`cdiv(pre, 64)` trips (whatever the body is, if one trip keeps the invariant), and the rest `k` runs
+from the final state. -/
+theorem loopP_core {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
     (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
-    (hm : mOf d i * d.BM < extOf d init (bOf d i)) {cm : Option (I64 × Option I64)}
-    {q : Tensor [d.BM, d.BD] BF16} (hq : QFacts d init i q)
-    (hafter : ∀ st : LoopSt d, LoopInvP d init i (tripsPre d init (bOf d i)) st init →
-      Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init
-        (afterPref d s cm (maskM d s) q st)) :
+    {e_max : Tensor [d.BM] F32} (hr0 : ∀ j, e_max.get j = FloatV.negInf)
+    {body : I32 → LoopSt d → Prog (LoopSt d)} {k : LoopSt d → Prog Unit}
+    (hbody : ∀ n : Nat, n < tripsPre d init (bOf d i) → ∀ sn : I32, sn.toInt = ((BN * n : Nat) : Int) →
+      ∀ (st : LoopSt d) (m : Mem), LoopInvP d init i n st m →
+        Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvP d init i (n + 1) st' m') m (body sn st))
+    (hk : ∀ st : LoopSt d, LoopInvP d init i (tripsPre d init (bOf d i)) st init →
+      Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init (k st)) :
     Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init
-      (afterQ d s cm (maskM d s) q) := by
+      (tl.forRange (IntV.ofInt 0 : I32) s.cur_seq_len_prefix (IntV.ofNat BN : I32)
+        ((tl.zeros [d.BM, d.BD] .f32, tl.zeros [d.BM] .f32, e_max) : LoopSt d) body >>= k) := by
   obtain ⟨hb, -, -⟩ := prog_range hi
   obtain ⟨-, -, -, hpe⟩ := req_sizes hpre hb
   have hpre2 : preOf d init (bOf d i) < 2 ^ 18 + 1 := by omega
@@ -38,23 +43,10 @@ theorem afterQ_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
   have hB : (IntV.ofNat BN : I32).toInt = BN := IntV.I32.toInt_ofNat (by norm_num [BN])
   obtain ⟨hrange, htrip⟩ := range_ok (lo := (IntV.ofInt 0 : I32)) (hi := s.cur_seq_len_prefix)
     (L := 0) (H := preOf d init (bOf d i)) h0 hs.pre (Nat.zero_le _) (by norm_num; omega)
-  unfold afterQ
-  refine safe_sub (fun e_max he => ?_)
-  have hr0 : ∀ j, e_max.get j = FloatV.negInf := by
-    intro j
-    have h := he j
-    have e : FloatV.sub (FloatV.ofPat 0 : F32) pinf32 = FloatV.negInf := by decide
-    rw [tl.zeros_get_f32] at h
-    simp only [Tensor.get_full] at h
-    rw [e] at h
-    rcases h with h | ⟨h, -⟩
-    · exact h.symm
-    · exact absurd h (by decide)
   have key := safe_forRange (E := (launch d).env P) (R := Rf d)
     (Q := fun _ m => Q d init i m) (m := init)
     (init := ((tl.zeros [d.BM, d.BD] .f32, tl.zeros [d.BM] .f32, e_max) : LoopSt d))
-    (body := fun start_n st => prefBody d s (maskM d s) q start_n st)
-    (k := fun st => afterPref d s cm (maskM d s) q st) hrange
+    (body := body) (k := k) hrange
     (fun n st m => LoopInvP d init i n st m) (fun _ => ∅) (Wk := Wf d init i)
     (fun _ _ _ _ => by simp) (by simp)
     ⟨rfl, fun r hr => ?_⟩
@@ -70,13 +62,13 @@ theorem afterQ_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
         = ((BN * t : Nat) : Int) := by
       rw [h0, h64, IntV.I32.toInt_ofInt (by unfold tripsPre BN at ht'; push_cast; omega)]
       push_cast [BN]; ring
-    exact pref_trip_safe hP hd hpre hi hs hm hq ht' hsn hI
+    exact hbody t ht' _ hsn st m hI
   · have hm0 := hI.1
     subst hm0
     have e : (preOf d m (bOf d i) - 0 + 63) / 64 = tripsPre d m (bOf d i) := by
       unfold tripsPre BN; omega
     rw [htrip, e] at hI
-    exact hafter st hI
+    exact hk st hI
 
 /-- `cur_block_m_end`'s value: `min(ext, (m + 1) * BLOCK_M)`. -/
 theorem cbe_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat} (hi : i < (launch d).size)
@@ -101,19 +93,27 @@ theorem cbe_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat} (hi : i < (launch 
   unfold blockEnd
   push_cast; rfl
 
-/-- **The new-token loop and the epilogue**, from the start `es` of the loop (`extStart`) and the
-end `cbe` of the block, given the cached-part loop's final state. -/
-theorem ext_loop_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
-    (hm : mOf d i * d.BM < extOf d init (bOf d i)) {cm : Option (I64 × Option I64)}
-    (hcm : CmOk d init i cm) {q : Tensor [d.BM, d.BD] BF16} (hq : QFacts d init i q)
-    {es : I32} (hes : es.toInt = (extStart d i : Int)) {cbe : QI d.cm}
+/-- **The new-token loop**, from its start `lo` (the value `extStart`) to the end `cbe` of the block,
+given the cached-part loop's final state: whatever the body is, if one trip keeps `LoopInvE`, the loop
+keeps it, and the rest `k` runs from the final state (`K` trips, past the block's end, at most the
+row's trips). -/
+theorem loopE_core {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size)
+    (hm : mOf d i * d.BM < extOf d init (bOf d i))
+    {lo cbe : QI d.cm} (hlo : lo.toInt = (extStart d i : Int))
     (hcbe : cbe.toInt = (blockEnd d init i : Int)) {st : LoopSt d}
-    (hI : LoopInvP d init i (tripsPre d init (bOf d i)) st init) :
+    (hI : LoopInvP d init i (tripsPre d init (bOf d i)) st init)
+    {body : QI d.cm → LoopSt d → Prog (LoopSt d)} {k : LoopSt d → Prog Unit}
+    (hbody : ∀ n : Nat, extStart d i + BN * n < blockEnd d init i → ∀ sn : QI d.cm,
+      sn.toInt = ((extStart d i + BN * n : Nat) : Int) → ∀ (st : LoopSt d) (m : Mem),
+      LoopInvE d init i (extStart d i) n st m →
+        Safe ((launch d).env P) (Rf d) ∅
+          (fun st' m' => LoopInvE d init i (extStart d i) (n + 1) st' m') m (body sn st))
+    (hk : ∀ (st : LoopSt d) (K : Nat), blockEnd d init i ≤ extStart d i + BN * K →
+      K ≤ (blockEnd d init i + BN - 1) / BN → LoopInvE d init i (extStart d i) K st init →
+      Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init (k st)) :
     Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init
-      (tl.forRange (toQv d.cm (Tensor.scalar es)).item cbe (IntV.ofNat BN) st
-        (fun start_n st => extBody d s cm (maskM d s) q cbe start_n st) >>= fun x =>
-        epilogue d s (maskM d s) x.1 x.2.1) := by
+      (tl.forRange lo cbe (IntV.ofNat BN : QI d.cm) st body >>= k) := by
   obtain ⟨hb, -, hmb⟩ := prog_range hi
   have hbm := bm_le hd
   have hblk : blockEnd d init i ≤ 2 ^ 18 := by
@@ -130,17 +130,14 @@ theorem ext_loop_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
       simp only [BN] at this ⊢
       omega
     · omega
-  have hlo : (toQv d.cm (Tensor.scalar es)).item.toInt = (extStart d i : Int) := by
-    rw [toQv_scalar_item, castQ_toInt, hes]
-  obtain ⟨hrange, htrip⟩ := range_ok (lo := (toQv d.cm (Tensor.scalar es)).item) (hi := cbe)
+  obtain ⟨hrange, htrip⟩ := range_ok (lo := lo) (hi := cbe)
     (L := extStart d i) (H := blockEnd d init i) hlo hcbe hesle.le
     (lt_of_le_of_lt (by omega : blockEnd d init i + 64 ≤ 2 ^ 31 - 1) (by
       have := lt_pow_qoW d.cm (n := 2 ^ 31 - 1) (by norm_num)
       omega))
   have key := safe_forRange (E := (launch d).env P) (R := Rf d)
     (Q := fun _ m => Q d init i m) (m := init) (init := st)
-    (body := fun start_n st => extBody d s cm (maskM d s) q cbe start_n st)
-    (k := fun x => epilogue d s (maskM d s) x.1 x.2.1) hrange
+    (body := body) (k := k) hrange
     (fun k st m => LoopInvE d init i (extStart d i) k st m) (fun _ => ∅) (Wk := Wf d init i)
     (fun _ _ _ _ => by simp) (by simp)
     ⟨rfl, fun r hr => ?_⟩
@@ -156,7 +153,7 @@ theorem ext_loop_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
     have hk : extStart d i + BN * t < blockEnd d init i := by unfold BN; omega
     have h64 : (IntV.ofNat 64 : IntV true (qoW d.cm)).toInt = 64 :=
       IntV.toInt_ofNat (lt_pow_qoW d.cm (by norm_num))
-    have hsn : (IntV.ofInt ((toQv d.cm (Tensor.scalar es)).item.toInt + (t : Int) *
+    have hsn : (IntV.ofInt (lo.toInt + (t : Int) *
         (IntV.ofNat 64 : IntV true (qoW d.cm)).toInt) : QI d.cm).toInt =
         ((extStart d i + BN * t : Nat) : Int) := by
       rw [hlo, h64, IntV.toInt_ofInt (by have := qoW_ge d.cm; omega)]
@@ -166,69 +163,13 @@ theorem ext_loop_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
         have h2 := IntV.sfits_natCast (w := qoW d.cm) (n := extStart d i + BN * t) this
         push_cast [BN] at h2 ⊢
         convert h2 using 2; ring
-    exact ext_trip_safe hP hd hpre hi hs hm hcm hq hk hcbe hsn hI
+    exact hbody t hk _ hsn st init hI
   · have hm0 : init = m := hI.1.symm
     subst hm0
     rw [htrip] at hI
-    refine epilogue_safe hP hd hpre hi hs hI ?_ ?_
+    refine hk st _ ?_ ?_ hI
     · unfold BN; omega
     · unfold BN; omega
 
-/-- **Everything after the cached-part loop** is safe. -/
-theorem afterPref_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
-    (hm : mOf d i * d.BM < extOf d init (bOf d i)) {cm : Option (I64 × Option I64)}
-    (hcm : CmOk d init i cm) {q : Tensor [d.BM, d.BD] BF16} (hq : QFacts d init i q)
-    (st : LoopSt d) (hI : LoopInvP d init i (tripsPre d init (bOf d i)) st init) :
-    Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init
-      (afterPref d s cm (maskM d s) q st) := by
-  obtain ⟨acc, deno, e_max⟩ := st
-  obtain ⟨-, -, hmb⟩ := prog_range hi
-  have hnb := hd.nb_lt
-  have hbm := bm_le hd
-  have hcbe := cbe_val hd hi hs
-  unfold afterPref
-  simp only [safe_toQ]
-  by_cases hsw : 0 < d.sw
-  · simp only [hsw, ite_true]
-    have hB : (IntV.ofNat d.BM : I32).toInt = d.BM := IntV.I32.toInt_ofNat (by omega)
-    have hsw31 : d.sw ≤ 2 ^ 18 := hd.sw_le
-    have hS : (IntV.ofNat d.sw : I32).toInt = d.sw := IntV.I32.toInt_ofNat (by omega)
-    have hmb' : mOf d i * d.BM ≤ 2 ^ 16 * 128 := Nat.mul_le_mul (by omega) hbm
-    have h1 : (s.cur_block_m * IntV.ofNat d.BM : I32).toInt = ((mOf d i * d.BM : Nat) : Int) :=
-      IntV.mul_ofNat hs.blk (by omega)
-    have h2 : (s.cur_block_m * IntV.ofNat d.BM - IntV.ofNat d.sw : I32).toInt =
-        ((mOf d i * d.BM : Nat) : Int) - d.sw :=
-      IntV.toInt_sub h1 hS (IntV.I32.sfits (by omega) (by omega))
-    have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.toInt_ofInt_zero
-    have hmax : (IntV.max (s.cur_block_m * IntV.ofNat d.BM - IntV.ofNat d.sw : I32)
-        (IntV.ofInt 0)).toInt = (((mOf d i * d.BM - d.sw : Nat)) : Int) := by
-      rw [IntV.toInt_max, h2, h0]; omega
-    simp only [show ∀ a b : I32, tl.imaximum (Tensor.scalar a) (Tensor.scalar b) =
-      Tensor.scalar (IntV.max a b) from fun _ _ => rfl]
-    have h64 : (IntV.ofNat BN : I32).toInt = BN := IntV.I32.toInt_ofNat (by norm_num [BN])
-    refine safe_idiv1 (by rw [hmax]; positivity) (by rw [h64]; norm_num [BN]) fun r hr => ?_
-    simp only [pure_bind, safe_toQ]
-    refine ext_loop_safe hP hd hpre hi hs hm hcm hq (es := r.item * IntV.ofNat BN) ?_ hcbe hI
-    have := IntV.I32.mul_nat (a := r.item) (b := IntV.ofNat BN)
-      (x := (mOf d i * d.BM - d.sw) / BN) (y := BN) (by rw [hr, hmax, h64]; norm_cast) h64
-      (by simp only [BN]; omega)
-    rw [this]; unfold extStart; simp only [hsw, ite_true]
-  · simp only [hsw, ite_false]
-    simp only [pure_bind, safe_toQ]
-    refine ext_loop_safe hP hd hpre hi hs hm hcm hq (es := IntV.ofInt 0) ?_ hcbe hI
-    rw [IntV.toInt_ofInt_zero]; unfold extStart; simp [hsw]
-
-/-- **One program** of the launch is safe from `init`: it reads inputs only, writes its tile of
-`o_extend`, and ends with `Q`. -/
-theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) (i : Fin (launch d).size) :
-    Safe ((launch d).env P) (Rf d) (Wf d init i) (fun _ m => Q d init i m) init
-      ((model d).body ((launch d).ctx i)) :=
-  body_safe hP hd hpre i.isLt fun _s hs hm =>
-    elseProg_safe hP hd hpre i.isLt hs fun cm hcm =>
-      afterCm_safe hP hd hpre i.isLt hs cm fun _q hq =>
-        afterQ_safe hP hd hpre i.isLt hs hm hq fun st hst =>
-          afterPref_safe hP hd hpre i.isLt hs hm hcm hq st hst
 
 end Claims.ExtendAttn

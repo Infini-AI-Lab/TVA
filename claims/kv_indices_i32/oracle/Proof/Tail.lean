@@ -49,11 +49,12 @@ theorem trip_mul_lt {s : Int} (h0 : 0 ≤ s) (hs : s + 511 < 2 ^ 31) {t : Nat}
 /-- The tail of the program, run from the initial memory: it loads `seq_lens[b]`, computes the
 trip count and runs the loop, leaving `Q`. -/
 theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
-    (b : Nat) (hb : b < d.bs) (p : I64) (x off : I32)
+    (b : Nat) (hb : b < d.bs) (p : I64) (x e off : I32) (he : x = e)
     (hp : p.toInt = rpi d init b) (hx : x.toInt = sidx d init b)
     (hoff : off.toInt = ind d init b) :
     Safe E (R d init b) (W d init b) (fun _ m' => Q d init b m') init
-      (tailProg d b p x off) := by
+      (tailProg d b p x e off) := by
+  subst he
   have hb31 : b < 2 ^ 31 := by have := hd.grid_lt; omega
   have hlen : b < d.seq_lens.len := by have := hd.llen; omega
   obtain ⟨v0, hv0⟩ := Buf.read_some d.seq_lens hpre.2.2.1 hlen
@@ -81,8 +82,10 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       have hv : r.item.toInt = ivOf v0 := by
         simpa only [Tensor.scalar, Tensor.item] using convRel_i32_ivOf hd.dL_ok h hfit
       rw [hv, hslen]
-    have h511 : (IntV.ofNat 511 : I32).toInt = 511 := IntV.I32.toInt_ofNat (by norm_num)
-    have h512 : (IntV.ofNat 512 : I32).toInt = 512 := IntV.I32.toInt_ofNat (by norm_num)
+    have h511 : (IntV.ofInt 511 : I32).toInt = 511 :=
+      IntV.toInt_ofInt (w := 32) (by norm_num) (IntV.I32.sfits (by norm_num) (by norm_num))
+    have h512 : (IntV.ofInt 512 : I32).toInt = 512 :=
+      IntV.toInt_ofInt (w := 32) (by norm_num) (IntV.I32.sfits (by norm_num) (by norm_num))
     have hlo1 : (IntV.ofInt 0 : I32).toInt = 0 :=
       IntV.toInt_ofInt (w := 32) (by norm_num) (IntV.I32.sfits (by norm_num) (by norm_num))
     have hst1 : (IntV.ofInt 1 : I32).toInt = 1 :=
@@ -94,19 +97,19 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         rw [e]
         linarith
       rw [sub_add_self_toInt (w := 32) (by norm_num) (by rw [hs32]; exact hs0) h1, hs32]
-    have hnum : (x + r.item - x + (IntV.ofNat 511 : I32)).toInt = slen d init b + 511 := by
-      have hf : IntV.SFits 32 (((x + r.item) - x).toInt + (IntV.ofNat 511 : I32).toInt) := by
+    have hnum : (x + r.item - x + (IntV.ofInt 511 : I32)).toInt = slen d init b + 511 := by
+      have hf : IntV.SFits 32 (((x + r.item) - x).toInt + (IntV.ofInt 511 : I32).toInt) := by
         rw [hsub, h511]
         exact IntV.I32.sfits (by linarith) (by linarith)
       rw [IntV.toInt_add rfl rfl hf, hsub, h511]
-    have hn0 : 0 ≤ (x + r.item - x + (IntV.ofNat 511 : I32)).toInt := by
+    have hn0 : 0 ≤ (x + r.item - x + (IntV.ofInt 511 : I32)).toInt := by
       rw [hnum]
       linarith
-    have hy0 : 0 < (IntV.ofNat 512 : I32).toInt := by
+    have hy0 : 0 < (IntV.ofInt 512 : I32).toInt := by
       rw [h512]
       norm_num
-    refine safe_idiv1 (x := x + r.item - x + (IntV.ofNat 511 : I32))
-      (y := (IntV.ofNat 512 : I32)) hn0 hy0 ?_
+    refine safe_idiv1 (x := x + r.item - x + (IntV.ofInt 511 : I32))
+      (y := (IntV.ofInt 512 : I32)) hn0 hy0 ?_
     intro n hn
     have hnval : n.item.toInt = (slen d init b + 511) / 512 := by
       rw [hn, hnum, h512]
@@ -139,12 +142,14 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       Qpart d init b t m ∧ (∀ z ∈ d.req_to_token.bytes, m z = init z) ∧
         d.kv_indices.Valid m ∧ d.req_to_token.Valid m
     let Wt : Nat → Set Int := fun t => d.kv_indices.elems (tripElems d init b t)
+    rw [← Prog.bind_ret (tl.forRange (IntV.ofInt 0 : I32) n.item (IntV.ofInt 1 : I32) ()
+      (tripBody d p off x (x + r.item)))]
     refine Safe.mono (Q := fun _ m' => Q d init b m')
       (W := iterW Wt (tl.tripCount (IntV.ofInt 0 : I32).toInt n.item.toInt
         (IntV.ofInt 1 : I32).toInt) ∪ ∅) ?_ (fun _ _ h => h) ?_
     · refine safe_forRange (lo := (IntV.ofInt 0 : I32)) (hi := n.item)
         (step := (IntV.ofInt 1 : I32)) (init := ())
-        (body := fun i _ => tripProg d p x r.item i off) (k := fun _ => pure ())
+        (body := tripBody d p off x (x + r.item)) (k := fun _ => pure ())
         (I := I) (Wt := Wt) (Wk := ∅) hrange ?_ ?_ ?_ ?_ ?_
       · intro t u htu _
         exact Buf.elems_disjoint d.kv_indices (tripElems_disjoint htu)
@@ -175,9 +180,9 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
           simpa using h
         dsimp only [I] at hI
         obtain ⟨hQ, hT, hVi, hVt⟩ := hI
-        exact safe_trip hd hpre E b hb p x r.item
+        exact safe_trip hd hpre E b hb p x (x + r.item)
           (IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) * (IntV.ofInt 1 : I32).toInt))
-          off hp hx hs32 hoff t hi' ht1 m₁ hQ hT hVi hVt
+          off hp hx hsub hoff t hi' ht1 m₁ hQ hT hVi hVt
       · intro st m₁ hI
         rw [hN] at hI
         dsimp only [I] at hI

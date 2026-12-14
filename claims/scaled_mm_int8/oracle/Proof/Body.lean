@@ -1,3 +1,4 @@
+import Proof.BodyGen
 import Proof.Tail
 import Proof.Zero
 import Proof.Loop
@@ -325,37 +326,40 @@ theorem tail_safe_cov (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre :
     Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init
       (do
         let c : Tensor [d.BM, d.BN] d.od.Val ← tl.convert .f32 d.od acc
-        let offs_cm : Tensor [d.BM] I64 :=
-          (← tl.convert .i32 .i64 (Tensor.scalar (pmT * (IntV.ofNat d.BM : I32)))).item +
-            (← tl.convert .i32 .i64 (tl.arange 0 d.BM))
-        let offs_cn : Tensor [d.BN] I64 :=
-          (← tl.convert .i32 .i64 (Tensor.scalar (pnT * (IntV.ofNat d.BN : I32)))).item +
-            (← tl.convert .i32 .i64 (tl.arange 0 d.BN))
-        let c_ptrs := d.c.ptr 0 +
-          ((← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cm : I32))).item * offs_cm).col d.BN +
-          ((← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cn : I32))).item * offs_cn).row d.BM
-        let c_mask := ((offs_cm.col d.BN).ltS
-            (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.M : I32))).item).and
-          ((offs_cn.row d.BM).ltS
-            (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.N : I32))).item)
+        let _t40 : Tensor [d.BM] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BM)
+        let _t41 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (pmT * (IntV.ofNat d.BM : I32)))
+        let offs_cm : Tensor [d.BM] I64 := (bc _t41.item : Tensor [d.BM] I64) + _t40
+        let _t42 : Tensor [d.BN] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BN)
+        let _t43 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (pnT * (IntV.ofNat d.BN : I32)))
+        let offs_cn : Tensor [d.BN] I64 := (bc _t43.item : Tensor [d.BN] I64) + _t42
+        let _t44 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cm : I32))
+        let _t45 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_cn : I32))
+        let c_ptrs : Tensor [d.BM, d.BN] (Ptr d.od) :=
+          (Tensor.bcastCols (d.c.ptr 0 + ((bc _t44.item : Tensor [d.BM, 1] I64) * (Tensor.unsqueeze1 offs_cm))) d.BN) +
+            (Tensor.bcastRows ((bc _t45.item : Tensor [1, d.BN] I64) * (Tensor.unsqueeze0 offs_cn)) d.BM)
+        let _t46 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.M : I32))
+        let _t47 : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.N : I32))
+        let c_mask : Tensor [d.BM, d.BN] Bool :=
+          Tensor.and (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_cm) (bc _t46.item : Tensor [d.BM, 1] I64)) d.BN)
+            (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_cn) (bc _t47.item : Tensor [1, d.BN] I64)) d.BM)
         tl.store c_ptrs c (some c_mask)) := by
   refine safe_convert (d := .f32) (d' := d.od) (x := acc)
     (fun i => convRel_f32_exists hd.od_ok (acc.get i)) ?_
   intro cc hcc
-  refine safe_convert (d := .i32) (d' := .i64)
-    (x := Tensor.scalar (pmT * (IntV.ofNat d.BM : I32))) ?_ ?_
+  refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
   · intro i; exact ⟨_, rfl⟩
-  · intro r4 h4
-    refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
+  · intro r5 h5
+    refine safe_convert (d := .i32) (d' := .i64)
+      (x := Tensor.scalar (pmT * (IntV.ofNat d.BM : I32))) ?_ ?_
     · intro i; exact ⟨_, rfl⟩
-    · intro r5 h5
-      refine safe_convert (d := .i32) (d' := .i64)
-        (x := Tensor.scalar (pnT * (IntV.ofNat d.BN : I32))) ?_ ?_
+    · intro r4 h4
+      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
       · intro i; exact ⟨_, rfl⟩
-      · intro r6 h6
-        refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
+      · intro r7 h7
+        refine safe_convert (d := .i32) (d' := .i64)
+          (x := Tensor.scalar (pnT * (IntV.ofNat d.BN : I32))) ?_ ?_
         · intro i; exact ⟨_, rfl⟩
-        · intro r7 h7
+        · intro r6 h6
           refine safe_convert (d := .i32) (d' := .i64)
             (x := Tensor.scalar (IntV.ofNat d.stride_cm : I32)) ?_ ?_
           · intro i; exact ⟨_, rfl⟩
@@ -804,6 +808,12 @@ theorem convRel_i32_i64_mul {P : Platform} {a b : I32} {x y : Nat} {r : Tensor [
   show (r.get ()).toInt = _
   rw [convRel_i32_i64 h, IntV.I32.mul_nat ha hb hxy]
 
+/-- The translation's `bif decide c then 1 else 0` is the natural number `if c then 1 else 0`. -/
+theorem cond_one (c : Prop) [Decidable c] :
+    (bif decide c then IntV.ofInt 1 else IntV.ofInt 0 : I32) =
+      (IntV.ofNat (if c then 1 else 0) : I32) := by
+  by_cases h : c <;> simp [h] <;> rfl
+
 /-- **One program is safe**: from `init`, program `p` of the grid runs without undefined behaviour or race inside its footprints and ends with `Qfp`. -/
 theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre d init)
     (hdot : Device.DotI8 P)
@@ -811,7 +821,11 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
       { a := .i8, b := .i8, acc := .i32, precision := .tf32, maxImpreciseAcc := 0 })
     (c : Ctx) (p : Nat) (hc : c.pid 0 = p) (hp : p < grid d) :
     Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init ((model d).body c) := by
-  simp only [model, scaled_mm_kernel, tl.program_id, hc]
+  have hb : (model d).body c = _ := body_gen d.od (d.a.ptr 0) (d.b.ptr 0) (d.sa.ptr 0) (d.sb.ptr 0)
+    (d.c.ptr 0) (if d.hasBias then some (d.bias.ptr 0) else none) _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    c (translation_ok d hd)
+  rw [hb]
+  simp only [tl.program_id, hc]
   refine safe_idiv1 (x := IntV.ofNat d.N + (IntV.ofNat (d.BN - 1) : I32))
     (y := (IntV.ofNat d.BN : I32)) ?_ ?_ ?_
   · rw [toInt_Nadd hd]
@@ -831,24 +845,24 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
       · rw [h1, toInt_Nadd hd, toInt_BN hd, ← Int.natCast_ediv]
         exact_mod_cast Nat.div_pos (by have := hd.N_pos; omega) (BN_pos hd)
       · intro r3 h3
-        refine safe_convert (d := .i32) (d' := .i64)
-          (x := Tensor.scalar (r2.item * (IntV.ofNat d.BM : I32))) ?_ ?_
+        refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
         · intro i; exact ⟨_, rfl⟩
-        · intro r4 h4
-          refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BM) ?_ ?_
+        · intro r5 h5
+          refine safe_convert (d := .i32) (d' := .i64)
+            (x := Tensor.scalar (r2.item * (IntV.ofNat d.BM : I32))) ?_ ?_
           · intro i; exact ⟨_, rfl⟩
-          · intro r5 h5
+          · intro r4 h4
             refine safe_convert (d := .i32) (d' := .i64)
               (x := Tensor.scalar (IntV.ofNat d.M : I32)) ?_ ?_
             · intro i; exact ⟨_, rfl⟩
             · intro r6 h6
-              refine safe_convert (d := .i32) (d' := .i64)
-                (x := Tensor.scalar (r3.item * (IntV.ofNat d.BN : I32))) ?_ ?_
+              refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
               · intro i; exact ⟨_, rfl⟩
-              · intro r7 h7
-                refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BN) ?_ ?_
+              · intro r8 h8
+                refine safe_convert (d := .i32) (d' := .i64)
+                  (x := Tensor.scalar (r3.item * (IntV.ofNat d.BN : I32))) ?_ ?_
                 · intro i; exact ⟨_, rfl⟩
-                · intro r8 h8
+                · intro r7 h7
                   refine safe_convert (d := .i32) (d' := .i64)
                     (x := Tensor.scalar (IntV.ofNat d.N : I32)) ?_ ?_
                   · intro i; exact ⟨_, rfl⟩
@@ -954,7 +968,7 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                 · intro t ht st m1 hI
                                   obtain ⟨hm, hInv⟩ := hI
                                   rw [hm]
-                                  obtain ⟨ok, ap, bp, acc⟩ := st
+                                  obtain ⟨acc, ok, ap, bp⟩ := st
                                   have htK : t * d.BK + d.BK ≤ d.K := by
                                     have ht' : t < d.K / d.BK := by
                                       have e0 : (IntV.ofInt 0 : I32).toInt = 0 :=
@@ -986,7 +1000,7 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                 · intro st m1 hI
                                   obtain ⟨hm, hInv⟩ := hI
                                   rw [hm]
-                                  obtain ⟨ok, ap, bp, acc⟩ := st
+                                  obtain ⟨acc, ok, ap, bp⟩ := st
                                   have htK : tl.tripCount (IntV.ofInt 0 : I32).toInt r15.item.toInt
                                       (IntV.ofInt 1 : I32).toInt = d.K / d.BK := by
                                     have e0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt (by norm_num)
@@ -1002,9 +1016,9 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                     (en := fun i : Idx [BSA d, 1] => decide (saOff d p (i.1 : Nat) < d.M)) ?_ ?_ ?_ ?_ ?_
                                   · refine Buf.addrs_of_get d.sa ?_ ?_
                                     · intro i
-                                      exact h_mask_sa_full d hd p hp r2 h2v i
+                                      rw [cond_one]; exact h_mask_sa_full d hd p hp r2 h2v i
                                     · intro i hi
-                                      exact h_sa_ptr_get d hd p hp r2 h2v i
+                                      rw [cond_one]; exact h_sa_ptr_get d hd p hp r2 h2v i
                                   · intro i hi
                                     simp only [decide_eq_true_eq] at hi
                                     exact Nat.lt_of_lt_of_le (saTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sa_len
@@ -1023,9 +1037,9 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                         (en := fun i : Idx [BSB d, 1] => decide (sbOff d p (i.1 : Nat) < d.N)) ?_ ?_ ?_ ?_ ?_
                                       · refine Buf.addrs_of_get d.sb ?_ ?_
                                         · intro i
-                                          exact h_mask_sb_full d hd p r3 h3v i
+                                          rw [cond_one]; exact h_mask_sb_full d hd p r3 h3v i
                                         · intro i hi
-                                          exact h_sb_ptr_get d hd p r3 h3v i
+                                          rw [cond_one]; exact h_sb_ptr_get d hd p r3 h3v i
                                       · intro i hi
                                         simp only [decide_eq_true_eq] at hi
                                         exact Nat.lt_of_lt_of_le (sbTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sb_len

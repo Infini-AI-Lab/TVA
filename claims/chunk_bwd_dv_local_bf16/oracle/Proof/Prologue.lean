@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Tail
 import Proof.Post
@@ -187,10 +187,11 @@ first token and length and the value head (as `int64` values), the body does. -/
 theorem safe_prologue {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     {r bh : Nat} (hr : r < nChunks d) (hbh : bh < nRows d) {c : Ctx} (hc0 : c.pid 0 = r)
     (hc1 : c.pid 1 = bh)
-    (htail : ∀ i_t bos T i_h : I64, i_t.toInt = (chkOf d r bh : Int) →
-      bos.toInt = (baseOf d r bh : Int) → T.toInt = (lenOf d r bh : Int) →
+    (htail : ∀ i_t bos eos i_h : I64, i_t.toInt = (chkOf d r bh : Int) →
+      bos.toInt = (baseOf d r bh : Int) →
+      (d.varlen = true → (eos - bos).toInt = (lenOf d r bh : Int)) →
       i_h.toInt = (hvOf d bh : Int) →
-      Safe E (R d r bh) (W d r bh) (fun _ m => Q d init r bh m) init (tail d i_t bos T i_h)) :
+      Safe E (R d r bh) (W d r bh) (fun _ m => Q d init r bh m) init (tail d i_t bos eos i_h)) :
     Safe E (R d r bh) (W d r bh) (fun _ m => Q d init r bh m) init ((model d).body c) := by
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   have hciH : d.varlen = true → d.ci.Holds init d.ciVal := fun hv => (hpre.2.2.2.2.2.1 hv).2.2.2.1
@@ -205,7 +206,7 @@ theorem safe_prologue {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E
   have hHV63 : d.HV < 2 ^ 63 := lt_trans hHV31 (by norm_num)
   have hpid0 : tl.program_id c 0 = (IntV.ofNat r : I32) := by simp only [tl.program_id, hc0]
   have hpid1 : tl.program_id c 1 = (IntV.ofNat bh : I32) := by simp only [tl.program_id, hc1]
-  rw [body_eq, hpid0, hpid1]
+  rw [body_eq d (idx_of hd).1 (idx_of hd).2 c, hpid0, hpid1]
   simp only [Prog.bind_eq]
   -- lines 99: the program ids
   refine safe_conv_nat hr31 fun r1 hv1 => ?_
@@ -300,11 +301,13 @@ theorem safe_prologue {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E
                 (by have := hd.T_lt; omega)]
               congr 1
               rw [lenOf, hi_true hvv, lo_true hvv, nOf_true hvv]
-            exact htail t2.item b3.item (e4.item - b3.item) r4.item hchk hbs hlen hv4
+            exact htail t2.item b3.item e4.item r4.item hchk hbs (fun _ => hlen) hv4
   · -- fixed length: the `T` conversion
     have hvf : d.varlen = false := by cases h : d.varlen <;> simp_all
     simp only [hvf, Bool.false_eq_true, ite_false]
     refine safe_conv_nat hd.T_lt fun t64 hT64 => ?_
+    refine safe_conv_nat hd.T_lt fun t64b hT64b => ?_
+    refine safe_conv_nat hd.T_lt fun t64c hT64c => ?_
     have hchk : r1.item.toInt = (chkOf d r bh : Int) := by
       rw [chkOf_false hvf]
       exact hv1
@@ -319,11 +322,7 @@ theorem safe_prologue {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E
       rw [hm]
       unfold baseOf
       rw [nOf_false hvf, lo_false hvf]
-    have hlen : t64.item.toInt = (lenOf d r bh : Int) := by
-      rw [hT64]
-      simp only [lenOf, hi_false hvf, lo_false hvf, nOf_false hvf]
-      congr 1
-      omega
-    exact htail r1.item (r3.item * t64.item) t64.item r4.item hchk hbs hlen hv4
+    exact htail r1.item (r3.item * t64.item) (r3.item * t64b.item + t64c.item) r4.item hchk hbs
+      (fun h => absurd h (by simp [hvf])) hv4
 
 end Claims.ChunkBwdDvLocal

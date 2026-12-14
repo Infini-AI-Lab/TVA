@@ -127,4 +127,37 @@ theorem SafeA.forRange {σ : Type} {sg : Bool} {w : Nat} {lo hi step : IntV sg w
 
 end Wrap
 
+/-! ## The sum of an `AddRel` is symmetric -/
+
+theorem Format.add_comm_pat (f : Format) (rnd : RoundMode) (x y : Nat) : f.add rnd x y = f.add rnd y x := by
+  unfold Format.add
+  by_cases h1 : f.isNaN x = true
+  · simp [h1]
+  by_cases h2 : f.isNaN y = true
+  · simp [h2]
+  simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, Bool.or_false]
+  by_cases h3 : f.isInf x = true <;> by_cases h4 : f.isInf y = true
+  · simp only [h3, h4, Bool.true_and, ↓reduceIte]
+    cases hx : f.sign x <;> cases hy : f.sign y <;> simp
+  · simp [h3, h4]
+  · simp [h3, h4]
+  · simp only [h3, h4, Bool.false_eq_true, ↓reduceIte]
+    rw [Bool.and_comm, add_comm]
+
+theorem FloatV.add_comm_nan {f : Format} (x y : FloatV f) : FloatV.add x y = FloatV.add y x := by
+  unfold FloatV.add
+  rw [Format.add_comm_pat]
+
+theorem AddRel.comm {f : Format} {fusion : Bool} {x y r : FloatV f} (h : AddRel fusion x y r) :
+    AddRel fusion y x r := by
+  rcases h with h | ⟨hf, h | h | h⟩
+  · exact Or.inl (by rw [FloatV.add_comm_nan]; exact h)
+  · obtain ⟨p, q, hp, hq, hpq, z, hz⟩ := h
+    refine Or.inr ⟨hf, Or.inl ⟨q, p, hq, hp, hpq.symm, z, ?_⟩⟩
+    rw [add_comm]; exact hz
+  · obtain ⟨p, hp, hi, hr⟩ := h
+    exact Or.inr ⟨hf, Or.inr (Or.inr ⟨p, hp, hi, hr⟩)⟩
+  · obtain ⟨p, hp, hi, hr⟩ := h
+    exact Or.inr ⟨hf, Or.inr (Or.inl ⟨p, hp, hi, hr⟩)⟩
+
 end TVA

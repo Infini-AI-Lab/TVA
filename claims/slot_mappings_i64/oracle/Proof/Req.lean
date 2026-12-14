@@ -157,4 +157,109 @@ theorem safe_reqProg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     refine safe_load1 hshr (fun z hz => rall_sh (span_bytes _ (by have := hd.sh_len; omega) hz)) ?_
     exact safe_reqTail hd hpre' E hg hb hP hkv (fun _ => rfl)
 
+/-- The loop step `1024`, `ofNat` or `ofInt`. -/
+theorem ofNat_1024 : (IntV.ofNat 1024 : I32) = IntV.ofInt 1024 := by rfl
+/-- The constant `0` widened from `int32` to `int64` is `0`. -/
+theorem cast_zero : (IntV.cast (IntV.ofInt 0 : I32) : I64) = IntV.ofInt 0 := by rfl
+
+/-- The padding program as the model writes it (lines 102-106): `padProg` with the model's forms
+(`bc i`, `Tensor.lt`, the step `IntV.ofInt 1024`, no trailing `return`). -/
+def padProgM (d : Inst) (g b : Nat) : Prog Unit := do
+  let actual_num_tokens ← tl.load1 (d.query_start_loc.ptr 0 + (IntV.ofNat b : I32))
+  tl.forRange actual_num_tokens (IntV.ofNat d.N : I32) (IntV.ofInt 1024 : I32) ()
+    fun i _ => do
+      let offset : Tensor [1024] I32 := bc i + tl.arange 0 1024
+      tl.store ((d.slot_mappings.ptr 0 + (IntV.ofNat g : I32) * (IntV.ofNat d.S : I32)) + offset)
+        (Tensor.castInt (bc (IntV.ofInt (-1) : I32)))
+        (some (Tensor.lt offset (bc (IntV.ofNat d.N : I32))))
+
+/-- The model's padding program is `padProg`. -/
+theorem padProgM_eq (d : Inst) (g b : Nat) : padProgM d g b = padProg d g b := by
+  simp only [padProgM, padProg, ofNat_1024, bind_pure_unit]
+  rfl
+
+
+/-- A request's program as the model writes it (lines 93-95 and 108-154): the rest of the kernel
+is written in each case of the compile-time `if CP_SIZE ≠ 1` (lines 112-113). -/
+def reqProgM (d : Inst) (g b : Nat) : Prog Unit := do
+  let group_id : I32 := IntV.ofNat g
+  let batch_idx : I32 := IntV.ofNat b
+  let slot_mapping_ptr := d.slot_mappings.ptr 0 + group_id * (IntV.ofNat d.S : I32)
+  let block_table_ptr ← _load_ptr (d.block_table_ptrs.ptr 0 + group_id)
+  let block_table_stride ← tl.load1 (d.block_table_strides.ptr 0 + group_id)
+  let kv_block_size ← tl.load1 (d.block_sizes.ptr 0 + group_id)
+  let mapping_enabled ← tl.load1 (d.slot_mapping_enabled.ptr 0 + group_id)
+  if d.CP_SIZE ≠ 1 then do
+    let sharded : Bool ← tl.load1 (d.dcp_sharded.ptr 0 + group_id)
+    let req_state_idx ← tl.load1 (d.idx_mapping.ptr 0 + batch_idx)
+    let is_real_req : Bool := IntV.le (IntV.cast (IntV.ofInt 0 : I32) : I64) req_state_idx
+    let start_idx ← tl.load1 (d.query_start_loc.ptr 0 + batch_idx)
+    let end_idx ← tl.load1 (d.query_start_loc.ptr 0 + batch_idx + (IntV.ofInt 1 : I32))
+    tl.forRange start_idx end_idx (IntV.ofInt 1024 : I32) () fun i _ => do
+      let offset : Tensor [1024] I32 := bc i + tl.arange 0 1024
+      let positions : Tensor [1024] I64 ← tl.load (d.positions.ptr 0 + offset)
+        (some (Tensor.lt offset (bc end_idx)))
+        (some (Tensor.castInt (tl.full [1024] (IntV.ofInt 0 : I32))))
+      let virtual_block_size : I32 := kv_block_size * (IntV.ofNat d.CP_SIZE : I32)
+      let virtual_block_indices ←
+        tl.idiv positions (bc (IntV.cast virtual_block_size : I64))
+      let virtual_block_offsets ←
+        tl.irem positions (bc (IntV.cast virtual_block_size : I64))
+      let q ← tl.idiv virtual_block_offsets (bc (IntV.ofNat d.CP_INTERLEAVE : I64))
+      let q ← tl.irem q (bc (IntV.ofNat d.CP_SIZE : I64))
+      let is_local := Tensor.eq q (bc (IntV.cast (IntV.ofNat d.cp_rank : I32) : I64))
+      let rounds ← tl.idiv virtual_block_offsets
+        (bc (IntV.ofNat (d.CP_INTERLEAVE * d.CP_SIZE) : I64))
+      let remainder ← tl.irem virtual_block_offsets (bc (IntV.ofNat d.CP_INTERLEAVE : I64))
+      let local_offsets := rounds * bc (IntV.ofNat d.CP_INTERLEAVE : I64) + remainder
+      let local_positions :=
+        virtual_block_indices * bc (IntV.cast kv_block_size : I64) + local_offsets
+      let local_positions := tl.where (bc sharded) local_positions positions
+      let is_local := Tensor.or (bc (!sharded)) is_local
+      let q ← tl.idiv local_positions (bc (IntV.cast kv_block_size : I64))
+      let block_indices := tl.where (bc mapping_enabled) q (bc (IntV.ofInt 0 : I64))
+      let block_offsets ← tl.irem local_positions (bc (IntV.cast kv_block_size : I64))
+      let block_numbers : Tensor [1024] I32 ← tl.load
+        (block_table_ptr + req_state_idx * block_table_stride + block_indices)
+        (some (Tensor.and is_local (bc is_real_req))) (some (bc (IntV.ofInt 0 : I32)))
+      let slot_ids : Tensor [1024] I64 :=
+        Tensor.castInt (block_numbers * bc kv_block_size) + block_offsets
+      let slot_ids := tl.where is_local slot_ids (bc PAD)
+      let slot_ids := tl.where (bc (mapping_enabled && is_real_req)) slot_ids (bc PAD)
+      tl.store (slot_mapping_ptr + offset) slot_ids (some (Tensor.lt offset (bc end_idx)))
+  else do
+    let req_state_idx ← tl.load1 (d.idx_mapping.ptr 0 + batch_idx)
+    let is_real_req : Bool := IntV.le (IntV.cast (IntV.ofInt 0 : I32) : I64) req_state_idx
+    let start_idx ← tl.load1 (d.query_start_loc.ptr 0 + batch_idx)
+    let end_idx ← tl.load1 (d.query_start_loc.ptr 0 + batch_idx + (IntV.ofInt 1 : I32))
+    tl.forRange start_idx end_idx (IntV.ofInt 1024 : I32) () fun i _ => do
+      let offset : Tensor [1024] I32 := bc i + tl.arange 0 1024
+      let positions : Tensor [1024] I64 ← tl.load (d.positions.ptr 0 + offset)
+        (some (Tensor.lt offset (bc end_idx)))
+        (some (Tensor.castInt (tl.full [1024] (IntV.ofInt 0 : I32))))
+      let local_positions := positions
+      let is_local : Bool := true
+      let q ← tl.idiv local_positions (bc (IntV.cast kv_block_size : I64))
+      let block_indices := tl.where (bc mapping_enabled) q (bc (IntV.ofInt 0 : I64))
+      let block_offsets ← tl.irem local_positions (bc (IntV.cast kv_block_size : I64))
+      let block_numbers : Tensor [1024] I32 ← tl.load
+        (block_table_ptr + req_state_idx * block_table_stride + block_indices)
+        (some (bc (is_local && is_real_req))) (some (bc (IntV.ofInt 0 : I32)))
+      let slot_ids : Tensor [1024] I64 :=
+        Tensor.castInt (block_numbers * bc kv_block_size) + block_offsets
+      let slot_ids := tl.where (bc (mapping_enabled && is_real_req)) slot_ids (bc PAD)
+      tl.store (slot_mapping_ptr + offset) slot_ids (some (Tensor.lt offset (bc end_idx)))
+
+/-- The model's request program is `reqProg`. -/
+theorem reqProgM_eq (d : Inst) (g b : Nat) : reqProgM d g b = reqProg d g b := by
+  unfold reqProgM reqProg
+  by_cases hC : d.CP_SIZE = 1
+  · simp only [hC, ne_eq, not_true_eq_false, ite_false, ite_true, pure_bind, reqTail, tripProg, cpSec,
+      bind_assoc, cast_zero, ofNat_1024]
+    rfl
+  · simp only [hC, ne_eq, not_false_eq_true, ite_true, ite_false, reqTail, tripProg, cpSec,
+      bind_assoc, pure_bind, cast_zero, ofNat_1024]
+    rfl
+
+
 end Claims.SlotMappings

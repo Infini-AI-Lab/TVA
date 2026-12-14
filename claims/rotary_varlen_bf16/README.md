@@ -30,11 +30,13 @@ sequence `n`, token `l` of it, head `h` and rotated channel `c < 2 R`, with flat
 - the buffers hold their tensors and are valid; `y` shares no byte with an input;
 - packed: `cu_seqlens` non-decreasing from `0` to `T`, and `chunk_indices` lists each (sequence,
   chunk of `BT` tokens) pair exactly once (any order);
-- integer bounds: `T`, `off < 2^31`; `TR·R`, `B·T·H·D < 2^62`; a tensor offset `≥ −2^31`;
+- integer bounds: `T`, `off < 2^31`; `TR < 2^31` (Triton builds the constexpr `TR` as an `int32`); `TR·R`, `B·T·H·D < 2^62`; a tensor offset `≥ −2^31`;
 - real-use bounds: `T ≤ 2^22`, every offset `≤ 2^22`, `B ≤ 8192`, packed `N ≤ 8192`;
 - kernel limits: `B`, `H < 2^16`, `NT·B·H < 2^31` programs, packed `N < 2^31`;
 - inputs: the rotated channels of `x` finite with `|x| ≤ 2^125`; the table rows read finite with
-  `|·| ≤ 1`. Anything the kernel does not read is unconstrained.
+  `|·| ≤ 1`. Anything the kernel does not read is unconstrained, except that its dtype or value is
+  pinned to the translated signature: with one `int` offset (`offT` false) the unread offsets tensor
+  is `int32` (`offD`); with a tensor of offsets the unread `int` offset `off` is `0`.
 
 **The launches covered** (`SETUP.md`): 35 instances, each with `setup_*_ok`: the host's 22 test
 cases (both layouts; padded and packed, `int32` and `int64` `cu_seqlens`), decoding with offset
@@ -66,6 +68,8 @@ reach `0.996` of the `2^-8·|ref|` term, a structural margin.
 - **`NT·B·H ≥ 2^31` programs**, **`N ≥ 2^31` sequences** (line 88 truncates the sequence index to
   `int32`): kernel limits, needing tensors of hundreds of GB.
 - **`T`, `off ≥ 2^31`, `TR·R`, `B·T·H·D ≥ 2^62`, a tensor offset below `−2^31`**: outside real use.
+- **`TR ≥ 2^31`**: Triton then types the constexpr `TR` as an `int64`, which the translated model
+  does not take.
 - **Contexts longer than `2^22` tokens (`T`, every offset) and batches of more than `8192`
   requests (`B`, packed `N`)**: the claim covers real model shapes only.
 - **Inputs**: non-finite or `|x| > 2^125` in a rotated channel of `x`, or a table entry read that

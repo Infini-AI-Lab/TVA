@@ -92,10 +92,12 @@ theorem bad_pre : Pre bad mem := by
     | (simp only [bad, DType.bytes]; norm_num)
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
+theorem refute_hand : ¬ claim.Holds := by
   intro h
   obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
   obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
   cases hfin
+
+theorem refute : ¬ claim.Holds := refute_hand
 
 end Claims.CountExpertTokensV2

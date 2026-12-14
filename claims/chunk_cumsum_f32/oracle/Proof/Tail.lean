@@ -171,36 +171,58 @@ theorem leaf_val {d : Inst} (hd : d.ok) (hT : d.varlen = true → TablesOk d) {i
 
 /-! ## The tail -/
 
+/-- The body from line 109 on, given the converted `arange` `c` and the `int64` bound `TT` (the
+rest of the model's body after the scalars). -/
+def tailRest (d : Inst) (it bos ih : I64) (c : Tensor [d.BT] I64) (TT : I64) : Prog Unit := do
+  let o_t := bc (it * (IntV.ofNat d.BT : I64)) + c
+  let m_t := o_t.ltS TT
+  let p_s := d.s.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih + o_t * (IntV.ofNat d.H : I64)
+  let p_o := d.o.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih + o_t * (IntV.ofNat d.H : I64)
+  let b_s ← tl.load p_s (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0))))
+  let b_s ← tl.convert .f32 .f32 b_s
+  let b_o ← if d.reverse then tl.cumsum b_s 0 true else tl.cumsum b_s 0 false
+  let b_o ← if d.hasScale then tl.mul b_o (bc (sigma32 d)) else pure b_o
+  let b_o ← tl.convert .f32 .f32 b_o
+  tl.store p_o b_o (some m_t)
+
+/-- `x.to(tl.float32)` of a `float32` is the identity. -/
+theorem conv_f32_iff (P : Platform) (x r : F32) : ConvRel P .f32 .f32 x r ↔ r = x :=
+  by unfold ConvRel ofFloatRel; exact FloatRel.self_iff
+
+/-- `tailRest` with the `if REVERSE` and the join points written as binds. -/
+theorem tailRest_eq (d : Inst) (it bos ih : I64) (c : Tensor [d.BT] I64) (TT : I64) :
+    tailRest d it bos ih c TT =
+      (tl.load (d.s.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih
+          + (bc (it * (IntV.ofNat d.BT : I64)) + c) * (IntV.ofNat d.H : I64))
+          (some ((bc (it * (IntV.ofNat d.BT : I64)) + c).ltS TT))
+          (some (bc (FloatV.litF32 (FloatV.ofPat 0)))) >>= fun b_s =>
+        tl.convert .f32 .f32 b_s >>= fun b_s =>
+        tl.cumsum b_s 0 d.reverse >>= fun b_o =>
+        (if d.hasScale = true then tl.mul b_o (bc (sigma32 d)) else pure b_o) >>= fun b_o =>
+        tl.convert .f32 .f32 b_o >>= fun b_o =>
+        tl.store (d.o.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih
+          + (bc (it * (IntV.ofNat d.BT : I64)) + c) * (IntV.ofNat d.H : I64)) b_o
+          (some ((bc (it * (IntV.ofNat d.BT : I64)) + c).ltS TT))) := by
+  unfold tailRest
+  cases d.reverse <;> cases d.hasScale <;> rfl
+
 /-- **The rest of the body** after the scalars are computed (offsets, mask, load, scan, scale, store) is safe and ends with `Q`. -/
-theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
+theorem tail_core {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
     (hT : d.varlen = true → TablesOk d) {i : Nat} (hi : i < gridSize d) {it bos TT ih : I64}
     (hit : it.toInt = (chkOf d i : Int)) (hbos : bos.toInt = (baseOf d i : Int))
-    (hTT : TT.toInt = (lenOf d i : Int)) (hih : ih.toInt = (headOf d i : Int)) :
-    Safe E (R d i) (W d i) (fun _ m => Q d i m) init
-      (do
-        let o_t := bc (it * (IntV.ofNat d.BT : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BT))
-        let m_t := o_t.ltS TT
-        let p_s := d.s.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih + o_t * (IntV.ofNat d.H : I64)
-        let p_o := d.o.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih + o_t * (IntV.ofNat d.H : I64)
-        let b_s ← tl.load p_s (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0))))
-        let b_o ← tl.cumsum b_s 0 d.reverse
-        let b_o ← if d.hasScale then tl.mul b_o (bc (sigma32 d)) else pure b_o
-        tl.store p_o b_o (some m_t)) := by
+    (hTT : TT.toInt = (lenOf d i : Int)) (hih : ih.toInt = (headOf d i : Int))
+    {c : Tensor [d.BT] I64} (hc : ∀ j, (c.get j).toInt = (j.1.val : Int)) :
+    Safe E (R d i) (W d i) (fun _ m => Q d i m) init (tailRest d it bos ih c TT) := by
   have hsv : d.s.Valid init := hpre.1
   have hov : d.o.Valid init := hpre.2.1
-  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
-  · intro j
-    exact ⟨IntV.ofInt ((tl.arange 0 d.BT).get j).toInt, rfl⟩
-  · intro c hc
-    dsimp only
+  · rw [tailRest_eq]
     set o_t : Tensor [d.BT] I64 := bc (it * (IntV.ofNat d.BT : I64)) + c with ho_t
     set m_t : Tensor [d.BT] Bool := o_t.ltS TT with hm_t
     set p_s : Tensor [d.BT] (Ptr .f32) :=
       d.s.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih + o_t * (IntV.ofNat d.H : I64) with hp_s
     set p_o : Tensor [d.BT] (Ptr .f32) :=
       d.o.ptr 0 + bos * (IntV.ofNat d.H : I64) + ih + o_t * (IntV.ofNat d.H : I64) with hp_o
-    have hc' : ∀ j, (c.get j).toInt = (j.1.val : Int) :=
-      cvt_arange_toInt (BT := d.BT) (by have := hd.bt_le; omega) hc
+    have hc' := hc
     have ho : ∀ j, (o_t.get j).toInt = ((chkOf d i * d.BT + j.1.val : Nat) : Int) := by
       intro j
       rw [ho_t]
@@ -239,8 +261,9 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
               - sig d * refSum d (nOf d i) (pos d i l) (headOf d i)|
             ≤ tol d (nOf d i) (pos d i l) (headOf d i)) →
         Safe E (R d i) (W d i) (fun _ m => Q d i m) init
-          (tl.store p_o vals (some m_t)) := by
+          (tl.convert .f32 .f32 vals >>= fun b_o => tl.store p_o b_o (some m_t)) := by
       intro vals hval
+      rw [safe_convert_iff (d := .f32) (d' := .f32) (y := vals) (fun _ _ => conv_f32_iff _ _ _)]
       refine safe_last (safe_store_buf (b := d.o) (ptrs := p_o) (mask := some m_t)
         (vals := vals) (g := elemF d i) (en := enF d i) ?_ hin_o ?_ hov ?_ ?_)
       · exact Buf.addrs_of_get d.o hmask hp_o'
@@ -259,6 +282,7 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     · intro x hx
       exact Or.inl hx
     · intro v hread hdis
+      rw [safe_convert_iff (d := .f32) (d' := .f32) (y := v) (fun _ _ => conv_f32_iff _ _ _)]
       refine safe_cumsum (x := v) (axis := 0) (reverse := d.reverse) (f := .binary32)
         (s := [d.BT]) (by simp) ?_
       intro r hscan
@@ -317,7 +341,7 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         exact ⟨hb.1, by rw [htol]; exact hb.2⟩
       · rw [ite_eq_right hs]
         show Safe E (R d i) (W d i) (fun _ m => Q d i m) init
-          (tl.store p_o r (some m_t))
+          (tl.convert .f32 .f32 r >>= fun b_o => tl.store p_o b_o (some m_t))
         refine hstore r ?_
         intro l hl hen hinr
         obtain ⟨t, hSC, hEval⟩ := hscan (⟨l, hl⟩, ())
@@ -350,5 +374,52 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         rw [hs', one_mul, htol]
         have h2 : (0 : ℚ) < 2 ^ (-128 : ℤ) := by norm_num
         linarith [hb.2]
+
+/-- The tail on a variable-length launch: `T = eos - bos` is already an `int64`. -/
+theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
+    (hT : d.varlen = true → TablesOk d) {i : Nat} (hi : i < gridSize d) {it bos TT ih : I64}
+    (hit : it.toInt = (chkOf d i : Int)) (hbos : bos.toInt = (baseOf d i : Int))
+    (hTT : TT.toInt = (lenOf d i : Int)) (hih : ih.toInt = (headOf d i : Int)) :
+    Safe E (R d i) (W d i) (fun _ m => Q d i m) init
+      (tl.convert .i32 .i64 (tl.arange 0 d.BT) >>= fun c => tailRest d it bos ih c TT) := by
+  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+  · intro j
+    exact ⟨IntV.ofInt ((tl.arange 0 d.BT).get j).toInt, rfl⟩
+  · intro c hc
+    exact tail_core hd hpre E hT hi hit hbos hTT hih
+      (cvt_arange_toInt (BT := d.BT) (by have := hd.bt_le; omega) hc)
+
+/-- The tail on a fixed-length launch: line 109 promotes the `int32` `T` after the `arange`. -/
+theorem tail_safe_fixed {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
+    (hT : d.varlen = true → TablesOk d) {i : Nat} (hi : i < gridSize d) {it bos ih : I64}
+    (hit : it.toInt = (chkOf d i : Int)) (hbos : bos.toInt = (baseOf d i : Int))
+    (hvf : d.varlen = false) (hih : ih.toInt = (headOf d i : Int)) :
+    Safe E (R d i) (W d i) (fun _ m => Q d i m) init
+      (tl.convert .i32 .i64 (tl.arange 0 d.BT) >>= fun c =>
+        tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32)) >>= fun t64 =>
+          tailRest d it bos ih c t64.item) := by
+  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+  · intro j
+    exact ⟨IntV.ofInt ((tl.arange 0 d.BT).get j).toInt, rfl⟩
+  · intro c hc
+    refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+    · intro j
+      exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+    · intro t64 ht64
+      have ht1 : t64.item = IntV.ofInt ((IntV.ofNat d.T : I32).toInt) := ht64 ()
+      have hT64 : t64.item.toInt = (d.T : Int) := by
+        rw [ht1]
+        refine (IntV.toInt_ofInt (by norm_num) ?_).trans ?_
+        · have hs := IntV.sfits_toInt (IntV.ofNat d.T : I32)
+          simp only [IntV.SFits] at hs ⊢
+          omega
+        · exact IntV.I32.toInt_ofNat hd.T_lt
+      have hlen : t64.item.toInt = (lenOf d i : Int) := by
+        rw [hT64]
+        simp only [lenOf, hi_false hvf, lo_false hvf, nOf_false hvf]
+        congr 1
+        omega
+      exact tail_core hd hpre E hT hi hit hbos hlen hih
+        (cvt_arange_toInt (BT := d.BT) (by have := hd.bt_le; omega) hc)
 
 end Claims.ChunkCumsum

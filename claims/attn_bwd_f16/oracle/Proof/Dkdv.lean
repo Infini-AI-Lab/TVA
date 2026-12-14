@@ -88,6 +88,19 @@ theorem dkdv_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
   · exact hppT (i, kk, ())
   · exact hdsT (i, kk, ())
 
+/-- The helper with a continuation is the helper that returns, then the continuation (the program
+is one sequence, so the continuation is inside the helper). -/
+theorem attn_bwd_dkdv_cont (BLOCK_M1 BLOCK_N1 HEAD_DIM : Nat)
+    (dk dv : Tensor [BLOCK_N1, HEAD_DIM] F32) (Q : Ptr .f16) (k v : Tensor [BLOCK_N1, HEAD_DIM] F16)
+    (sm : F32) (DO : Ptr .f16) (M D : Ptr .f32) (stride_tok stride_d H N start_n start_m num_steps : I32)
+    (MASK : Bool) {α : Type} (cont : Tensor [BLOCK_N1, HEAD_DIM] F32 × Tensor [BLOCK_N1, HEAD_DIM] F32 → Prog α) :
+    attn_bwd_dkdv BLOCK_M1 BLOCK_N1 HEAD_DIM dk dv Q k v sm DO M D stride_tok stride_d H N
+      start_n start_m num_steps MASK cont =
+    (attn_bwd_dkdv BLOCK_M1 BLOCK_N1 HEAD_DIM dk dv Q k v sm DO M D stride_tok stride_d H N
+      start_n start_m num_steps MASK Prog.ret).bind cont := by
+  unfold attn_bwd_dkdv
+  simp only [Prog.bind_assoc, Prog.ret_bind, Prog.bind_eq, Prog.pure_eq]
+
 /-- **The loop over query rows** (`_attn_bwd_dkdv`, lines 266–315) is safe and keeps the invariant:
 for the `128` key rows `n0, …, n0 + 127` of head `b`, with accumulators `dk`, `dv` that satisfy
 `DkdvInv` over the query rows `S0` after `t0` steps, the call over the query rows
@@ -117,9 +130,10 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     Safe E (inBytes d) ∅
       (fun r m' => m' = m0 ∧ DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + T * BM)) (t0 + T) r.1 r.2)
       m0 (attn_bwd_dkdv BM 128 d.HEAD_DIM dk dv Qp k v sm DOp Mp Dp stride_tok stride_d H N
-        start_n start_m num_steps MASK) := by
+        start_n start_m num_steps MASK Prog.ret) := by
   unfold attn_bwd_dkdv
   simp only []
+  refine safe_static_assert (by rcases hBM with rfl | rfl <;> decide) ?_
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
@@ -138,10 +152,10 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
     (tl.tripCount (IntV.ofInt 0 : I32).toInt num_steps.toInt (IntV.ofInt 1 : I32).toInt) ∪ ∅)
     ?_ (fun _ _ h => h) (by simp)
   refine safe_forRange hrange
-    (fun t st m' => m' = m0 ∧ st.2.2.2.1.toInt = ((s0 + t * BM : Nat) : Int) ∧
-      (∀ (c : Fin d.HEAD_DIM) (i : Fin BM), st.2.2.2.2.1.get2 c i =
+    (fun t st m' => m' = m0 ∧ st.2.2.2.2.2.toInt = ((s0 + t * BM : Nat) : Int) ∧
+      (∀ (c : Fin d.HEAD_DIM) (i : Fin BM), st.2.2.2.1.get2 c i =
         d.Q.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (s0 + t * BM + i) * d.HEAD_DIM : Nat) : Int)) ∧
-      (∀ (i : Fin BM) (c : Fin d.HEAD_DIM), st.2.2.2.2.2.get2 i c =
+      (∀ (i : Fin BM) (c : Fin d.HEAD_DIM), st.2.2.2.2.1.get2 i c =
         d.DO.ptr ((b * d.N_CTX * d.HEAD_DIM + (s0 + t * BM + i) * d.HEAD_DIM + c : Nat) : Int)) ∧
       DkdvInv d init b n0 (S0 ∪ Finset.Ico s0 (s0 + t * BM)) (t0 + t) st.1 st.2.1)
     (fun _ => ∅) (fun _ _ _ _ => Set.disjoint_empty _) (by simp) ?_ ?_ ?_
@@ -165,7 +179,7 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
       congr 2; ring
     · simpa using hinv
   · intro t ht st m1 hI
-    obtain ⟨dk1, dv1, om, cm, qp, dp⟩ := st
+    obtain ⟨dk1, dv1, om, qp, dp, cm⟩ := st
     obtain ⟨hm1, hcm, hqp, hdp, hinv1⟩ := hI
     have hm1' := hm1.symm
     subst hm1'
@@ -314,7 +328,7 @@ theorem dkdv_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : 
         rw [hset, ← hrw] at this
         exact this
   · intro st m1 hI
-    obtain ⟨dk1, dv1, om, cm, qp, dp⟩ := st
+    obtain ⟨dk1, dv1, om, qp, dp, cm⟩ := st
     obtain ⟨hm1, -, -, -, hinv1⟩ := hI
     refine Safe.ret ⟨hm1, ?_⟩
     rw [htrip] at hinv1

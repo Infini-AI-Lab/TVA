@@ -1,0 +1,491 @@
+{
+ "claim": "recompute_wu_bf16",
+ "source": "source/wy_fast.py",
+ "namespace": "Claims.RecomputeWU",
+ "kernels": [
+  {
+   "py": "recompute_w_u_fwd_kernel",
+   "hand": "recompute_w_u_fwd_kernel_b32",
+   "specs": [
+    {
+     "def": "recompute_w_u_fwd_kernel_b32_i32",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel_b32 (sD := .i32) k v beta w u A g cu_seqlens chunk_indices T H HV K V BT BK BV IS_VARLEN",
+     "ttir": {
+      "H": 2,
+      "HV": 2,
+      "K": 64,
+      "V": 64,
+      "BT": 64,
+      "BK": 64,
+      "BV": 64
+     }
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_b32_i64",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel_b32 (sD := .i64) k v beta w u A g cu_seqlens chunk_indices T H HV K V BT BK BV IS_VARLEN",
+     "ttir": {
+      "H": 2,
+      "HV": 2,
+      "K": 64,
+      "V": 64,
+      "BT": 64,
+      "BK": 64,
+      "BV": 64
+     }
+    }
+   ],
+   "binders": "{sD : DType} (k : Ptr .bf16) (v : Ptr .bf16) (beta : Ptr .f32) (w : Ptr .bf16) (u : Ptr .bf16) (A : Ptr .bf16) (g : Ptr .f32) (cu_seqlens : Ptr sD) (chunk_indices : Ptr sD) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (BT : Nat) (BK : Nat) (BV : Nat) (IS_VARLEN : Bool)"
+  },
+  {
+   "py": "recompute_w_u_fwd_kernel",
+   "hand": "recompute_w_u_fwd_kernel_b16",
+   "specs": [
+    {
+     "def": "recompute_w_u_fwd_kernel_b16_i32",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel_b16 (sD := .i32) k v beta w u A g cu_seqlens chunk_indices T H HV K V BT BK BV IS_VARLEN",
+     "ttir": {
+      "H": 2,
+      "HV": 2,
+      "K": 64,
+      "V": 64,
+      "BT": 64,
+      "BK": 64,
+      "BV": 64
+     }
+    },
+    {
+     "def": "recompute_w_u_fwd_kernel_b16_i64",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "beta",
+       "beta",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "u",
+       "u",
+       "ptr bf16"
+      ],
+      [
+       "A",
+       "A",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BK",
+       "BK",
+       "nat"
+      ],
+      [
+       "BV",
+       "BV",
+       "nat"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.RecomputeWU.recompute_w_u_fwd_kernel_b16 (sD := .i64) k v beta w u A g cu_seqlens chunk_indices T H HV K V BT BK BV IS_VARLEN",
+     "ttir": {
+      "H": 2,
+      "HV": 2,
+      "K": 64,
+      "V": 64,
+      "BT": 64,
+      "BK": 64,
+      "BV": 64
+     }
+    }
+   ],
+   "binders": "{sD : DType} (k : Ptr .bf16) (v : Ptr .bf16) (beta : Ptr .bf16) (w : Ptr .bf16) (u : Ptr .bf16) (A : Ptr .bf16) (g : Ptr .f32) (cu_seqlens : Ptr sD) (chunk_indices : Ptr sD) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (BT : Nat) (BK : Nat) (BV : Nat) (IS_VARLEN : Bool)"
+  }
+ ],
+ "style": {
+  "int_conv": "cast"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk idx_ok h_pos hv_pos hv_div k_pos v_pos K_lt V_lt t_lt t_ctx b_batch n_batch size_lt => ?_",
+  "have hs1 : d.HV * (d.K + d.V + 64) < 2 ^ 62 := by nlinarith [Nat.zero_le (nTok d * (d.HV * (d.K + d.V + 64)))]",
+  "have hHle0 : d.H ≤ d.HV := Nat.le_of_dvd hv_pos (Nat.dvd_of_mod_eq_zero hv_div)",
+  "have hHVK : d.HV * d.K < 2 ^ 62 := by nlinarith [Nat.zero_le (d.HV * d.V)]",
+  "have hHVV : d.HV * d.V < 2 ^ 62 := by nlinarith [Nat.zero_le (d.HV * d.K)]",
+  "have hHV64 : d.HV * 64 < 2 ^ 62 := by nlinarith [Nat.zero_le (d.HV * d.K), Nat.zero_le (d.HV * d.V)]",
+  "have hHK : d.H * d.K < 2 ^ 62 := lt_of_le_of_lt (Nat.mul_le_mul_right _ hHle0) hHVK",
+  "have hHV62 : d.HV < 2 ^ 62 := by nlinarith [Nat.zero_le (d.HV * d.V)]",
+  "have hq : d.HV / d.H ≤ d.HV := Nat.div_le_self _ _",
+  "have hf : ∀ x y : ℤ, 0 ≤ x → x < 2 ^ 31 → 0 < y → -2 ^ 31 ≤ x.fdiv y ∧ x.fdiv y < 2 ^ 31 := by",
+  "  intro x y hx hx2 hy",
+  "  rw [Int.fdiv_eq_ediv_of_nonneg x hy.le]",
+  "  have := Int.ediv_le_self y hx",
+  "  have := Int.ediv_nonneg hx hy.le",
+  "  omega",
+  "have fV := hf ((d.V : ℤ) + 63) 64 (by omega) (by omega) (by omega)",
+  "have fK := hf ((d.K : ℤ) + 63) 64 (by omega) (by omega) (by omega)",
+  "have fV2 := hf ((d.V : ℤ) + (((64 : ℕ) : ℤ) - 1)) ((64 : ℕ) : ℤ) (by omega) (by omega) (by omega)",
+  "have fK2 := hf ((d.K : ℤ) + (((64 : ℕ) : ℤ) - 1)) ((64 : ℕ) : ℤ) (by omega) (by omega) (by omega)",
+  "have hHle : d.H ≤ d.HV := Nat.le_of_dvd hv_pos (Nat.dvd_of_mod_eq_zero hv_div)",
+  "clear * - hHle hHVK hHVV hHV64 hHK hHV62 fV fK fV2 fK2 hq idx_ok K_lt V_lt h_pos hv_pos hv_div",
+  "obtain ⟨idx, B, T, H, HV, K, V, N, NT, vl, k, v, bbf, beta, betab, A, g, w, u, cu, ci⟩ := d",
+  "dsimp only at *",
+  "rcases idx_ok with rfl | rfl <;> cases bbf <;>",
+  "  simp only [modelOk, Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b16_ok, Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b32_ok, Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b16_i32_ok, Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b16_i64_ok, Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b32_i32_ok, Translated.Claims.RecomputeWU.gen_recompute_w_u_fwd_kernel_b32_i64_ok, tl.py.floordiv] <;> simp only [Bool.false_eq_true, ↓reduceIte, if_true] <;> omega"
+ ]
+}

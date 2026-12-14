@@ -1,0 +1,70 @@
+{
+ "claim": "layer_norm_fwd_f16",
+ "source": "source/05-layer-norm.py",
+ "namespace": "Claims.LayerNormFwdF16",
+ "kernels": [
+  {
+   "py": "_layer_norm_fwd_fused",
+   "hand": "layer_norm_fwd_fused",
+   "specs": [
+    {
+     "def": "layer_norm_fwd_fused",
+     "params": [
+      [
+       "X",
+       "X",
+       "ptr f16"
+      ],
+      [
+       "Y",
+       "Y",
+       "ptr f16"
+      ],
+      [
+       "W",
+       "W",
+       "ptr f16"
+      ],
+      [
+       "B",
+       "B",
+       "ptr f16"
+      ],
+      [
+       "Mean",
+       "Mean",
+       "ptr f32"
+      ],
+      [
+       "Rstd",
+       "Rstd",
+       "ptr f32"
+      ],
+      [
+       "stride",
+       "stride",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormFwdF16.layer_norm_fwd_fused X Y W B Mean Rstd stride N eps BLOCK_SIZE"
+    }
+   ],
+   "binders": "(X : Ptr .f16) (Y : Ptr .f16) (W : Ptr .f16) (B : Ptr .f16) (Mean : Ptr .f32) (Rstd : Ptr .f32) (stride : I32) (N : I32) (eps : F32) (BLOCK_SIZE : Nat)"
+  }
+ ]
+}

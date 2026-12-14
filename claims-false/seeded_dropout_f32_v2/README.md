@@ -23,7 +23,8 @@ The keep/drop decision is exact, bit for bit. A kept element with a NaN or infin
 quotient, need only be readable.
 
 **The conditions** (`Inst.ok`, `Pre`):
-- `BLOCK_SIZE` is at most `2^20` (Triton's largest block);
+- `BLOCK_SIZE` is at most `2^20` (Triton's largest block) and at least `1` (Triton rejects
+  `tl.arange(0, 0)`);
 - `n < 2^31` (`n_elements` is an `int32`; the `int32` offsets do not wrap); `n = 0` is covered;
 - `p32` is finite and `0 ≤ p32 ≤ 1` (`-0.0` included);
 - `-2^63 ≤ seed < 2^64` (Triton rejects other integers on the host); the model passes the seed as an

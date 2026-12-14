@@ -207,68 +207,20 @@ theorem loop_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d init i m) init
       (do
         let (accumulator, _offs_k_a, _offs_k_b, _offs_scale_k) ←
-          tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32)
+          tl.forRange (IntV.ofInt 0 : I32)
+            (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((128 : Nat) : ℤ) - 1)) ((128 : Nat) : ℤ)) : I32)
             (IntV.ofInt 1 : I32)
             (tl.zeros [128, 256] .f32, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32),
               (IntV.ofInt 0 : I32))
-            fun _k (accumulator, offs_k_a, offs_k_b, offs_scale_k) => do
-              let a ← tl.desc_load (bs := [128, 128 / 1]) (aDesc d) [am, offs_k_a]
-              let b ← tl.desc_load (bs := [256, 128 / epbB d.mixed]) (bDesc d) [bn, offs_k_b]
-              let scale_a ← tl.desc_load (bs := [1, 1, 1, 2, 256]) (aScaleDesc d)
-                [(IntV.ofInt 0 : I32), sm, offs_scale_k, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32)]
-              let scale_b ← tl.desc_load (bs := [1, 2, 1, 2, 256]) (bScaleDesc d)
-                [(IntV.ofInt 0 : I32), sn, offs_scale_k, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32)]
-              let scale_a := ((scale_a.reshape [1, 1, 32, 4, 4]
-                (by simp only [List.prod_cons, List.prod_nil]; ring)).permute [0, 3, 2, 1, 4]).reshape
-                  [128, 128 / 32] rfl
-              let scale_b := ((scale_b.reshape [2, 1, 32, 4, 4]
-                (by simp only [List.prod_cons, List.prod_nil]; ring)).permute [0, 3, 2, 1, 4]).reshape
-                  [256, 128 / 32] rfl
-              let accumulator ←
-                if 1 = 1 ∧ epbB d.mixed = 2 then
-                  tl.dot_scaled cfgMixed 128 256 128 a (some scale_a) b.trans (some scale_b) accumulator
-                else if 1 = 2 ∧ epbB d.mixed = 2 then
-                  tl.dot_scaled cfgFp4 128 256 128 a (some scale_a) b.trans (some scale_b) accumulator
-                else
-                  tl.dot_scaled cfgMx 128 256 128 a (some scale_a) b.trans (some scale_b) accumulator
-              let offs_k_a := offs_k_a + (IntV.ofNat (128 / 1) : I32)
-              let offs_k_b := offs_k_b + (IntV.ofNat (128 / epbB d.mixed) : I32)
-              let offs_scale_k := offs_scale_k + (IntV.ofNat 1 : I32)
-              return (accumulator, offs_k_a, offs_k_b, offs_scale_k)
+            (bodyG d am bn sm sn)
         let c ← tl.cvt accumulator
         tl.desc_store (cDesc d) [am, bn] c) := by
+  rw [hiK_eq]
   have h := safe_forRange (σ := LoopState) (lo := (IntV.ofInt 0 : I32))
     (hi := (IntV.ofNat ((d.K + (128 - 1)) / 128) : I32)) (step := (IntV.ofInt 1 : I32))
     (init := ((tl.zeros [128, 256] .f32, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32),
       (IntV.ofInt 0 : I32)) : LoopState))
-    (body := fun (_k : I32) (st : LoopState) => do
-        let accumulator := st.1
-        let offs_k_a := st.2.1
-        let offs_k_b := st.2.2.1
-        let offs_scale_k := st.2.2.2
-        let a ← tl.desc_load (bs := [128, 128 / 1]) (aDesc d) [am, offs_k_a]
-        let b ← tl.desc_load (bs := [256, 128 / epbB d.mixed]) (bDesc d) [bn, offs_k_b]
-        let scale_a ← tl.desc_load (bs := [1, 1, 1, 2, 256]) (aScaleDesc d)
-          [(IntV.ofInt 0 : I32), sm, offs_scale_k, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32)]
-        let scale_b ← tl.desc_load (bs := [1, 2, 1, 2, 256]) (bScaleDesc d)
-          [(IntV.ofInt 0 : I32), sn, offs_scale_k, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32)]
-        let scale_a := ((scale_a.reshape [1, 1, 32, 4, 4]
-          (by simp only [List.prod_cons, List.prod_nil]; ring)).permute [0, 3, 2, 1, 4]).reshape
-            [128, 128 / 32] rfl
-        let scale_b := ((scale_b.reshape [2, 1, 32, 4, 4]
-          (by simp only [List.prod_cons, List.prod_nil]; ring)).permute [0, 3, 2, 1, 4]).reshape
-            [256, 128 / 32] rfl
-        let accumulator ←
-          if 1 = 1 ∧ epbB d.mixed = 2 then
-            tl.dot_scaled cfgMixed 128 256 128 a (some scale_a) b.trans (some scale_b) accumulator
-          else if 1 = 2 ∧ epbB d.mixed = 2 then
-            tl.dot_scaled cfgFp4 128 256 128 a (some scale_a) b.trans (some scale_b) accumulator
-          else
-            tl.dot_scaled cfgMx 128 256 128 a (some scale_a) b.trans (some scale_b) accumulator
-        let offs_k_a := offs_k_a + (IntV.ofNat (128 / 1) : I32)
-        let offs_k_b := offs_k_b + (IntV.ofNat (128 / epbB d.mixed) : I32)
-        let offs_scale_k := offs_scale_k + (IntV.ofNat 1 : I32)
-        return (accumulator, offs_k_a, offs_k_b, offs_scale_k))
+    (body := bodyG d am bn sm sn)
     (k := fun (st : LoopState) => do
         let c ← tl.cvt st.1
         tl.desc_store (cDesc d) [am, bn] c)

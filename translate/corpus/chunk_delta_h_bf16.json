@@ -1,0 +1,313 @@
+{
+ "claim": "chunk_delta_h_bf16",
+ "source": "source/chunk_delta_h.py",
+ "namespace": "Claims.ChunkDeltaH",
+ "style": {
+  "if_value": "do"
+ },
+ "kernels": [
+  {
+   "py": "chunk_gated_delta_rule_fwd_kernel_h_blockdim64",
+   "hand": "fwd_kernel_h",
+   "specs": [
+    {
+     "def": "fwd_kernel_h_cu32",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "bt",
+       "nat"
+      ],
+      [
+       "BV",
+       "bv",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "bool"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "bool"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "bool"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "bool"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.fwd_kernel_h k v w v_new g h h0 ht .i32 cu_seqlens chunk_offsets T H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN",
+     "ttir": {
+      "H": 2,
+      "HV": 2,
+      "K": 64,
+      "V": 64,
+      "BT": 64,
+      "BV": 32
+     }
+    },
+    {
+     "def": "fwd_kernel_h_cu64",
+     "params": [
+      [
+       "k",
+       "k",
+       "ptr bf16"
+      ],
+      [
+       "v",
+       "v",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "v_new",
+       "v_new",
+       "ptr bf16"
+      ],
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "h",
+       "h",
+       "ptr bf16"
+      ],
+      [
+       "h0",
+       "h0",
+       "ptr f32"
+      ],
+      [
+       "ht",
+       "ht",
+       "ptr f32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_offsets",
+       "chunk_offsets",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "HV",
+       "HV",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "V",
+       "V",
+       "nat"
+      ],
+      [
+       "BT",
+       "bt",
+       "nat"
+      ],
+      [
+       "BV",
+       "bv",
+       "nat"
+      ],
+      [
+       "USE_G",
+       "USE_G",
+       "bool"
+      ],
+      [
+       "USE_INITIAL_STATE",
+       "USE_INITIAL_STATE",
+       "bool"
+      ],
+      [
+       "STORE_FINAL_STATE",
+       "STORE_FINAL_STATE",
+       "bool"
+      ],
+      [
+       "STATE_V_FIRST",
+       "STATE_V_FIRST",
+       "bool"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "gk",
+       "gk",
+       "none"
+      ],
+      [
+       "USE_GK",
+       "USE_GK",
+       "= False"
+      ],
+      [
+       "SAVE_NEW_VALUE",
+       "SAVE_NEW_VALUE",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ChunkDeltaH.fwd_kernel_h k v w v_new g h h0 ht .i64 cu_seqlens chunk_offsets T H HV K V bt bv USE_G USE_INITIAL_STATE STORE_FINAL_STATE STATE_V_FIRST IS_VARLEN",
+     "ttir": {
+      "H": 2,
+      "HV": 2,
+      "K": 64,
+      "V": 64,
+      "BT": 64,
+      "BV": 32
+     }
+    }
+   ],
+   "binders": "(k : Ptr .bf16) (v : Ptr .bf16) (w : Ptr .bf16) (v_new : Ptr .bf16) (g : Ptr .f32) (h : Ptr .bf16) (h0 : Ptr .f32) (ht : Ptr .f32) (cuD : DType) (cu_seqlens : Ptr cuD) (chunk_offsets : Ptr .i64) (T : I32) (H : Nat) (HV : Nat) (K : Nat) (V : Nat) (bt : Nat) (bv : Nat) (USE_G : Bool) (USE_INITIAL_STATE : Bool) (STORE_FINAL_STATE : Bool) (STATE_V_FIRST : Bool) (IS_VARLEN : Bool)"
+  }
+ ],
+ "translation_ok_proof": [
+  "have hH : d.H ≤ d.HV := Nat.le_of_dvd h.HV_pos h.H_dvd",
+  "have hHV := h.HV_lt",
+  "have hK := h.K_le",
+  "have hV := h.V_lt",
+  "have hcu := h.cuD_int",
+  "have hHVK : d.HV * d.K ≤ 2 ^ 16 * 256 := Nat.mul_le_mul (by omega) hK",
+  "have hHK : d.H * d.K ≤ 2 ^ 16 * 256 := Nat.mul_le_mul (by omega) hK",
+  "have hdiv : d.HV / d.H ≤ d.HV := Nat.div_le_self _ _",
+  "have hfd : tl.py.floordiv ((d.V : ℤ) + ((BV : ℤ) - 1)) (BV : ℤ) = ((d.V : ℤ) + 31) / 32 := by",
+  "  simp only [tl.py.floordiv, BV, Int.fdiv_eq_ediv]; norm_num",
+  "cases h",
+  "simp only [modelOk, Translated.Claims.ChunkDeltaH.fwd_kernel_h_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu32_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu64_ok]",
+  "all_goals (try split)",
+  "all_goals (try simp only [Translated.Claims.ChunkDeltaH.fwd_kernel_h_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu32_ok, Translated.Claims.ChunkDeltaH.gen_fwd_kernel_h_cu64_ok])",
+  "all_goals (repeat' apply And.intro)",
+  "all_goals first | omega | (rw [hfd]; omega) | (simp only [BT, BV] at *; omega) | (norm_num [BT, BV] at *; omega) | (rename_i h1 h2; rcases hcu with hc | hc; exacts [h1 _ hc (cast_heq (congrArg Ptr hc) _).symm, h2 _ hc (cast_heq (congrArg Ptr hc) _).symm])"
+ ]
+}

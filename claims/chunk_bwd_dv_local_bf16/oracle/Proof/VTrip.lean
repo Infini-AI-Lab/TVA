@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Setup
 import Proof.Spec
@@ -203,6 +203,7 @@ theorem safe_vBody {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
   have hV : ValsOk d init := hpre.2.2.2.2.2.2
   unfold vBody
   refine safe_vload_do hd hpre hr hbh S ht hiv hag fun bdo hbdo => ?_
+  refine safe_conv_bf16_self ?_
   refine safe_dot (hP.dotTotal cfgBF16 A bdo _) fun X hX => ?_
   refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun o16 ho16 => ?_
   refine safe_last ?_

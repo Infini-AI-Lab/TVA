@@ -117,29 +117,21 @@ theorem tripElems_sub (d : Inst) (init : Mem) (b t : Nat) :
 
 /-! ## One trip -/
 
-/-- The body of the inner loop: copy the 512 entries of block `i` of the request's row to
-`kv_indices`. `p` is `req_pool_indices[b]`, `x` is `kv_start` (the request's first position),
-`s` is `seq_lens[b]` and `off` is `kv_indptr[b]`. -/
-def tripProg {sg : Bool} {w : Nat} (d : Inst) (p : I64) (x s i : I32) (off : IntV sg w) :
-    Prog Unit := do
-  let iB := i * (IntV.ofNat 512 : I32)
-  let i64 := (← tl.convert .i32 .i64 (Tensor.scalar iB)).item
-  let a64 ← tl.convert .i32 .i64 (tl.arange 0 512)
-  let offset : Tensor [512] I64 := a64 + i64
-  let lim : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (x + s - x))).item
-  let mask := offset.ltS lim
-  let rsp : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.max_context_len))).item
-  let data : Tensor [512] I32 ← tl.load
-    (d.req_to_token.ptr 0 + p * rsp + x + offset) (some mask)
-  tl.store (d.kv_indices.ptr 0 + off + offset) data (some mask)
+/-- The generated loop body of line 127 (`gen_kv_indices_p32_l32_s32_L127`; its text is the same at
+every signature) at the instance's table and output pointers and row stride: `p` is
+`req_pool_index`, `off` is `kv_indices_offset`, `x` is `kv_start`, `e` is `kv_end`, `i` the
+block index. -/
+abbrev tripBody (d : Inst) (p : I64) (off x e : I32) (i : I32) : Unit → Prog Unit :=
+  Translated.Claims.KvIndices.gen_kv_indices_p32_l32_s32_L127 (d.req_to_token.ptr 0)
+    (d.kv_indices.ptr 0) (IntV.ofNat d.max_context_len) p off x e i
 
 /-- **One trip is safe.** It reads the request's table entry of each of the 512 positions
 `t * 512, …, t * 512 + 511` (masked by `slen`) and writes them to `kv_indices`, extending
 `Qpart` by one trip. -/
 theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env)
-    (b : Nat) (hb : b < d.bs) {sg : Bool} {w : Nat} (p : I64) (x s i : I32) (off : IntV sg w)
+    (b : Nat) (hb : b < d.bs) (p : I64) (x e i : I32) (off : I32)
     (hp : p.toInt = rpi d init b) (hx : x.toInt = sidx d init b)
-    (hs : s.toInt = slen d init b) (hoff : off.toInt = ind d init b)
+    (hs : (e - x).toInt = slen d init b) (hoff : off.toInt = ind d init b)
     (t : Nat) (hi : i.toInt = (t : Int)) (ht : (t : Int) * 512 < 2 ^ 31) (m : Mem)
     (hQ : Qpart d init b t m)
     (hT : ∀ z ∈ d.req_to_token.bytes, m z = init z)
@@ -148,61 +140,55 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       (fun _ m' => Qpart d init b (t + 1) m' ∧
         (∀ z ∈ d.req_to_token.bytes, m' z = init z) ∧
         d.kv_indices.Valid m' ∧ d.req_to_token.Valid m')
-      m (tripProg d p x s i off) := by
-  simp only [tripProg]
-  refine safe_convert (d := .i32) (d' := .i64)
-    (x := Tensor.scalar (i * (IntV.ofNat 512 : I32))) ?_ ?_
+      m (tripBody d p off x e i ()) := by
+  unfold tripBody Translated.Claims.KvIndices.gen_kv_indices_p32_l32_s32_L127
+  refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 512) ?_ ?_
   · intro u
     exact exists_convRel_i64 (Or.inr rfl) E.P _
-  · intro i64 hi64
-    have hiB : i64.item.toInt = (t : Int) * 512 := by
-      have h := hi64 ()
-      have hv : i64.item.toInt = (i * (IntV.ofNat 512 : I32)).toInt := by
-        simpa only [Tensor.scalar, Tensor.item] using ConvRel.toInt_i32_i64 h
+  · intro a64 ha64
+    have ha : ∀ i : Idx [512], (a64.get i).toInt = ((i.1 : Nat) : Int) := by
+      intro i
+      show (a64.get (i.1, ())).toInt = ((i.1 : Nat) : Int)
+      have h := ha64 (i.1, ())
+      have hv : (a64.get (i.1, ())).toInt = ((tl.arange 0 512).get (i.1, ())).toInt :=
+        ConvRel.toInt_i32_i64 h
       rw [hv]
-      have h512 : (IntV.ofNat 512 : I32).toInt = 512 := IntV.I32.toInt_ofNat (by norm_num)
-      have hsfit : IntV.SFits 32 (i.toInt * (IntV.ofNat 512 : I32).toInt) := by
-        rw [h512, hi]
-        exact IntV.I32.sfits (by
-          have h0 : (0 : Int) ≤ (t : Int) * 512 := by exact_mod_cast Nat.zero_le (t * 512)
-          linarith) ht
-      rw [IntV.toInt_mul rfl rfl hsfit, h512, hi]
-    refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 512) ?_ ?_
+      simp only [tl.arange, Tensor.get_arange]
+      have hlt : (0 : Int) + ((i.1 : Nat) : Int) < 2 ^ 31 := by
+        have := i.1.isLt
+        push_cast
+        omega
+      have h0 : -(2 ^ 31 : Int) ≤ (0 : Int) + ((i.1 : Nat) : Int) := by
+        have h2 : (0 : Int) ≤ ((i.1 : Nat) : Int) := by exact_mod_cast Nat.zero_le (i.1 : Nat)
+        linarith
+      have h := IntV.I32.toInt_ofInt (x := (0 : Int) + ((i.1 : Nat) : Int)) ⟨h0, hlt⟩
+      simpa using h
+    refine safe_convert (d := .i32) (d' := .i64)
+      (x := Tensor.scalar (i * (IntV.ofNat 512 : I32))) ?_ ?_
     · intro u
       exact exists_convRel_i64 (Or.inr rfl) E.P _
-    · intro a64 ha64
-      have ha : ∀ i : Idx [512], (a64.get i).toInt = ((i.1 : Nat) : Int) := by
-        intro i
-        show (a64.get (i.1, ())).toInt = ((i.1 : Nat) : Int)
-        have h := ha64 (i.1, ())
-        have hv : (a64.get (i.1, ())).toInt = ((tl.arange 0 512).get (i.1, ())).toInt :=
-          ConvRel.toInt_i32_i64 h
+    · intro i64 hi64
+      have hiB : i64.item.toInt = (t : Int) * 512 := by
+        have h := hi64 ()
+        have hv : i64.item.toInt = (i * (IntV.ofNat 512 : I32)).toInt := by
+          simpa only [Tensor.scalar, Tensor.item] using ConvRel.toInt_i32_i64 h
         rw [hv]
-        simp only [tl.arange, Tensor.get_arange]
-        have hlt : (0 : Int) + ((i.1 : Nat) : Int) < 2 ^ 31 := by
-          have := i.1.isLt
-          push_cast
-          omega
-        have h0 : -(2 ^ 31 : Int) ≤ (0 : Int) + ((i.1 : Nat) : Int) := by
-          have h2 : (0 : Int) ≤ ((i.1 : Nat) : Int) := by exact_mod_cast Nat.zero_le (i.1 : Nat)
-          linarith
-        have h := IntV.I32.toInt_ofInt (x := (0 : Int) + ((i.1 : Nat) : Int)) ⟨h0, hlt⟩
-        simpa using h
-      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (x + s - x)) ?_ ?_
+        have h512 : (IntV.ofNat 512 : I32).toInt = 512 := IntV.I32.toInt_ofNat (by norm_num)
+        have hsfit : IntV.SFits 32 (i.toInt * (IntV.ofNat 512 : I32).toInt) := by
+          rw [h512, hi]
+          exact IntV.I32.sfits (by
+            have h0 : (0 : Int) ≤ (t : Int) * 512 := by exact_mod_cast Nat.zero_le (t * 512)
+            linarith) ht
+        rw [IntV.toInt_mul rfl rfl hsfit, h512, hi]
+      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (e - x)) ?_ ?_
       · intro u
         exact exists_convRel_i64 (Or.inr rfl) E.P _
       · intro lim64 hlim64
         have hlim : lim64.item.toInt = slen d init b := by
           have h := hlim64 ()
-          have hv : lim64.item.toInt = (x + s - x).toInt := by
+          have hv : lim64.item.toInt = (e - x).toInt := by
             simpa only [Tensor.scalar, Tensor.item] using ConvRel.toInt_i32_i64 h
-          rw [hv]
-          obtain ⟨hs0, hs1, -⟩ := hpre.2.2.2.2.2.2.1 b hb
-          have h0 : 0 ≤ s.toInt := by rw [hs]; exact hs0
-          have h1 : s.toInt < (2 : Int) ^ (32 - 1) := by
-            have e : ((2 : Int) ^ (32 - 1 : Nat)) = 2 ^ 31 := by norm_num
-            rw [e, hs]; linarith
-          rw [sub_add_self_toInt (w := 32) (by norm_num) h0 h1, hs]
+          rw [hv, hs]
         refine safe_convert (d := .i32) (d' := .i64)
           (x := Tensor.scalar (IntV.ofNat d.max_context_len)) ?_ ?_
         · intro u
@@ -392,6 +378,12 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
               (tl.store (d.kv_indices.ptr 0 + off + (a64 + i64.item)) data
                 (some ((a64 + i64.item).ltS lim64.item)) >>= fun _ => .ret ()) := by
             simp only [tl.store, Prog.bind_eq, Prog.bind]
+          change Safe E (R d init b) (d.kv_indices.elems (tripElems d init b t))
+            (fun _ m' => Qpart d init b (t + 1) m' ∧
+              (∀ z ∈ d.req_to_token.bytes, m' z = init z) ∧
+              d.kv_indices.Valid m' ∧ d.req_to_token.Valid m')
+            m (tl.store (d.kv_indices.ptr 0 + off + (a64 + i64.item)) data
+              (some ((a64 + i64.item).ltS lim64.item)))
           rw [hgoal]
           refine safe_store_buf (b := d.kv_indices) (g := gS) (en := enL)
             (k := fun _ => .ret ())
@@ -487,15 +479,17 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
 
 /-! ## The tail of the program, after the row pointer is known -/
 
-/-- The rest of the program once `p` (`req_pool_indices[b]`), `x` (`kv_start`) and `off`
-(`kv_indptr[b]`) are known: load the length, compute the trip count, and run the loop. -/
-def tailProg (d : Inst) (b : Nat) (p : I64) (x : I32) (off : I32) : Prog Unit := do
-  let s ← tl.load1 (d.seq_lens.ptr 0 + (IntV.ofNat b : I32))
-  let s32 ← tl.convert d.dL .i32 (Tensor.scalar s)
-  let n ← tl.idiv (Tensor.scalar (x + s32.item - x + (IntV.ofNat 511 : I32)))
-    (Tensor.scalar (IntV.ofNat 512 : I32))
-  let _ ← tl.forRange (IntV.ofInt 0) n.item (IntV.ofInt 1) () fun i _ =>
-    tripProg d p x s32.item i off
-  pure ()
+/-- The rest of the generated program once `p` (`req_pool_index`), `x` (`kv_start`), `e`
+(`kv_end` before the length is added) and `off` (`kv_indices_offset`) are known: load the length,
+compute the trip count, and run the loop (the generated text from line 120 on, with the block
+index loop `gen_kv_indices_p32_l32_s32_L127`). -/
+def tailProg (d : Inst) (b : Nat) (p : I64) (x e : I32) (off : I32) : Prog Unit := do
+  let _t6 ← tl.load1 (d.seq_lens.ptr 0 + (IntV.ofNat b : I32))
+  let _t7 ← tl.convert d.dL .i32 (Tensor.scalar _t6)
+  let kv_end : I32 := e + _t7.item
+  let _t8 ← tl.idiv (Tensor.scalar ((kv_end - x) + (IntV.ofInt 511 : I32)))
+    (Tensor.scalar (IntV.ofInt 512 : I32))
+  tl.forRange (IntV.ofInt 0 : I32) _t8.item (IntV.ofInt 1 : I32) ()
+    (tripBody d p off x kv_end)
 
 end Claims.KvIndices

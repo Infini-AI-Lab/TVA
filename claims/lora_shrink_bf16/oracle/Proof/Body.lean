@@ -13,24 +13,13 @@ namespace Claims.LoraShrink
 
 open TVA
 
-/-- The body of one trip of the loop (lines 137-180), for the trip number `t`. -/
+/-- The body of one trip of the loop (lines 137-180), for the trip number `t`, as the translation
+writes it (`gen_loraShrink_slice1_L136`, the loop of the one-slice program; the multi-slice
+program's loop body is the same term). -/
 def bodyProg (d : Inst) (i t : Nat) (x : LState d) : Prog (LState d) :=
-  if evenK d = true then do
-    let tiled_b ← tl.load x.2.2
-    let tiled_a ← tl.load x.2.1
-    let accumulator ← tl.dot_add dotCfg tiled_a tiled_b x.1 (Tensor.full (DType.f32.ofBits 0))
-    Prog.ret (accumulator, x.2.1 + (bc (IntV.ofNat (bk d * sk d * 1) : I32) : Tensor [32, bk d] I32),
-      x.2.2 + (bc (IntV.ofNat (bk d * sk d * 1) : I32) : Tensor [bk d, 16] I32))
-  else
-    if (IntV.ofNat d.K : I32).le (IntV.ofNat t * IntV.ofNat (bk d * sk d) + IntV.ofNat (part d i * bk d)) = true then do
-      let accumulator ← Prog.ret x.1
-      Prog.ret (accumulator, x.2.1 + (bc (IntV.ofNat (bk d * sk d * 1) : I32) : Tensor [32, bk d] I32),
-        x.2.2 + (bc (IntV.ofNat (bk d * sk d * 1) : I32) : Tensor [bk d, 16] I32))
-    else
-      if (IntV.ofNat t * IntV.ofNat (bk d * sk d) + IntV.ofNat (part d i * bk d) + IntV.ofNat (bk d) : I32).le
-          (IntV.ofNat d.K) = true then
-        blockFull d x
-      else blockMasked d (IntV.ofNat t * IntV.ofNat (bk d * sk d) + IntV.ofNat (part d i * bk d)) x
+  Translated.Claims.LoraShrink.gen_loraShrink_slice1_L136 (IntV.ofNat d.K) (IntV.ofNat 1)
+    (IntV.ofNat 1) 32 16 (bk d) (evenK d) (IntV.ofNat (part d i)) (IntV.ofNat (bk d * sk d))
+    (IntV.ofNat t) x
 
 /-- **One trip of the loop** preserves `LoopInv`. -/
 theorem body_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
@@ -39,7 +28,8 @@ theorem body_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
     (hI' : LoopInv d init i t st init) :
     Safe ((launch d).env P) (Rall d) ∅ (fun st' m' => LoopInv d init i (t + 1) st' m') init
       (bodyProg d i t st) := by
-  unfold bodyProg
+  unfold bodyProg Translated.Claims.LoraShrink.gen_loraShrink_slice1_L136
+  simp only [IntV.ofNat_mul_ofNat (part d i) (bk d), IntV.ofNat_mul_ofNat (bk d * sk d) 1]
   have hbk256 : bk d ≤ 256 := by rcases bk_sk_cases d with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
   have hSTEP : bk d * sk d < 2 ^ 31 := by
     rcases bk_sk_cases d with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [h1, h2] <;> norm_num
@@ -84,7 +74,7 @@ theorem body_step {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
   by_cases hev : evenK d = true
   · simp only [hev, ite_true]
     have ht' : t < stepsOf d (part d i) := by rw [evenK_stepsOf hev hp]; exact ht
-    exact step_full hP hd hpre0 hi hactive hs hp ht' (evenK_block hev hp ht) hI'
+    exact step_full_even hP hd hpre0 hi hactive hs hp ht' (evenK_block hev hp ht) hI'
   · simp only [hev]
     by_cases hk1 : d.K ≤ t * (bk d * sk d) + part d i * bk d
     · simp only [hle1.mpr hk1, ite_true]

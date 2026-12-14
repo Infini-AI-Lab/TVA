@@ -78,16 +78,16 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : N
   rw [h1]
   congr 1
   -- the packed row of lane `i`
-  have hoff : ((IntV.ofNat p * (IntV.ofNat 512 : I32) + tl.arange 0 512).get i).toInt = (j : Int) := by
+  have hoff : (IntV.ofNat p * (IntV.ofNat 512 : I32) + (tl.arange 0 512).get i).toInt = (j : Int) := by
     have := lane_toInt hfit i.1
     rw [← hji]
     exact this
-  simp only [tl.where, Tensor.get_where, Tensor.get_le, Tensor.get_full, Tensor.get_sub,
+  simp only [tl.where, Tensor.get_where, Tensor.get_le, Tensor.get_full, Tensor.get_sub, Tensor.get_add,
     IntV.le_eq, hoff, hfk, pval, hnn]
   have hs := hk j hj3
   by_cases hjk : k ≤ j
   · rw [ite_eq_left (by simpa using hjk), ite_eq_right (by rw [hs]; omega)]
-    have e : (IntV.ofNat p * (IntV.ofNat 512 : I32) + tl.arange 0 512).get i - f =
+    have e : (IntV.ofNat p * (IntV.ofNat 512 : I32) + (tl.arange 0 512).get i) - f =
         (IntV.ofInt ((j : Int) - (k : Int)) : I32) := by
       apply IntV.ext_toInt
       rw [IntV.toInt_sub hoff hfk (IntV.I32.sfits (by omega) (by omega)),

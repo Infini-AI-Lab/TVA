@@ -317,9 +317,7 @@ theorem acol_stage {d : Inst} {E : Env} (_hP : Device E.P) {m : Mem} {s h t c e 
     (hpv : pv.isFinite = true ∧ |pv.toReal| ≤ 2 ^ 25 ∧
       |pv.toReal - ∑ j ∈ Finset.range c, Num.phr pp j * Num.mr vv j e| ≤
         Num.rhoSA * ∑ j ∈ Finset.range c, |Num.phr pp j * Num.mr vv j e| + Num.etaS)
-    (hupd : (d.PAGE_SIZE = 1 ∧ ∃ am : F32, (FloatV.mul x al).NaNEq am ∧ AddRel E.fusion am pv x') ∨
-      (d.PAGE_SIZE ≠ 1 ∧ ((FloatV.add (FloatV.mul x al) pv).NaNEq x' ∨
-        (E.fusion = true ∧ (FloatV.fma x al pv).NaNEq x'))))
+    (hupd : ∃ am : F32, (FloatV.mul x al).NaNEq am ∧ AddRel E.fusion am pv x')
     (hold : 0 < t → ∃ μ : ℝ, x.isFinite = true ∧
       Num.InvA X (Sx d m s h) (Vx d m s h e) (t * d.PAGE_SIZE) t μ x.toReal ∧ μ ≤ μ' ∧
       al.isFinite = true ∧
@@ -359,20 +357,8 @@ theorem acol_stage {d : Inst} {E : Env} (_hP : Device E.P) {m : Mem} {s h t c e 
     have h2 : |x.toReal * al.toReal| + |pv.toReal| ≤ 2 ^ 100 := by
       have : (2 : ℝ) ^ 39 * 2 + 2 ^ 25 ≤ 2 ^ 100 := by norm_num
       linarith
-    rcases hupd with ⟨-, am, hm, hadd⟩ | ⟨-, hma⟩
-    · -- PAGE_SIZE = 1
-      obtain ⟨hf, he⟩ := Num.addc32 (E := E) hxf haf hpvf h2 hm hadd
-      exact ⟨hf, he⟩
-    · obtain ⟨hf, he⟩ := Num.mulAdd32 (E := E) hxf haf hpvf h2 hma
-      refine ⟨hf, ?_⟩
-      have hle : Num.rhoOL ≤ Num.rhoOA := by unfold Num.rhoOL Num.rhoOA; nlinarith
-      have e1 : |x.toReal * al.toReal| = |al.toReal * x.toReal| := by rw [mul_comm]
-      have e2 : x.toReal * al.toReal + pv.toReal = al.toReal * x.toReal + pv.toReal := by rw [mul_comm]
-      rw [e2] at he
-      have h3 : Num.rhoOL * (|x.toReal * al.toReal| + |pv.toReal|) ≤ Num.rhoOA * (|x.toReal * al.toReal| + |pv.toReal|) :=
-        mul_le_mul_of_nonneg_right hle (by positivity)
-      rw [e1] at h3 he
-      linarith
+    obtain ⟨am, hm, hadd⟩ := hupd
+    exact Num.addc32 (E := E) hxf haf hpvf h2 hm hadd
   have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by unfold FloatV.toReal; rw [Num.zero32_rat]; simp
   have hsAbs : ∀ j, j < c → |Vx d m s h e (t * d.PAGE_SIZE + j)| ≤ 2 ^ 15 :=
     fun j hj => hVb _ (by omega)
@@ -463,26 +449,18 @@ theorem v_stage {d : Inst} {m : Mem} {s h t pgN : Nat} (hSV : SeqVals d m s h)
       (hvv (r, e, ()))
     exact hf
 
-/-- The update of `acc` (line 68), whichever branch of the `PAGE_SIZE = 1` split: the rest is
-safe for every result the update may give. -/
+/-- The update of `acc` (line 68), `tl.addc` of the IEEE product `acc * alpha` and the block sum:
+the rest is safe for every result the update may give. -/
 theorem safe_acc_update {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
     (d : Inst) (acc pv : Tensor [d.HEAD_DIM] F32) (al : F32)
     {k : Tensor [d.HEAD_DIM] F32 → Prog α}
     (hk : ∀ acc' : Tensor [d.HEAD_DIM] F32,
       (∀ i : Idx [d.HEAD_DIM],
-        (d.PAGE_SIZE = 1 ∧ ∃ am : F32, (FloatV.mul (acc.get i) al).NaNEq am ∧
-            AddRel E.fusion am (pv.get i) (acc'.get i)) ∨
-        (d.PAGE_SIZE ≠ 1 ∧ ((FloatV.add (FloatV.mul (acc.get i) al) (pv.get i)).NaNEq (acc'.get i) ∨
-            (E.fusion = true ∧ (FloatV.fma (acc.get i) al (pv.get i)).NaNEq (acc'.get i))))) →
+        ∃ am : F32, (FloatV.mul (acc.get i) al).NaNEq am ∧
+            AddRel E.fusion am (pv.get i) (acc'.get i)) →
         Safe E R W Q m (k acc')) :
-    Safe E R W Q m (if d.PAGE_SIZE = 1 then
-        (tl.mul acc (bc al) >>= fun x => tl.addc x pv >>= k)
-      else (tl.mul_add acc (bc al) pv >>= k)) := by
-  by_cases hP1 : d.PAGE_SIZE = 1
-  · simp only [hP1, ite_true]
-    refine safe_mul fun accm haccm => ?_
-    refine safe_addc fun acc' hacc' => hk acc' fun i => Or.inl ⟨hP1, accm.get i, haccm i, hacc' i⟩
-  · simp only [hP1, ite_false]
-    refine safe_mul_add fun acc' hacc' => hk acc' fun i => Or.inr ⟨hP1, hacc' i⟩
+    Safe E R W Q m (tl.mul acc (bc al) >>= fun x => tl.addc x pv >>= k) := by
+  refine safe_mul fun accm haccm => ?_
+  exact safe_addc fun acc' hacc' => hk acc' fun i => ⟨accm.get i, haccm i, hacc' i⟩
 
 end Claims.PagedAttention

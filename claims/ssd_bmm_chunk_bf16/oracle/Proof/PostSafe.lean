@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 import Proof.Step
 
@@ -83,7 +83,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                   (IntV.ofNat BM : I32) + tl.arange 0 BM)
         let seq_idx_m ←
           tl.load
-            (d.seqIdx.ptr 0 +
+            ((d.seqIdx.ptr 0 : Ptr .i32) +
                 ((IntV.ofInt (0 : ℤ) : I64) +
                     (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item *
                       IntV.ofInt (d.C : ℤ) * IntV.ofInt (1 : ℤ)) +
@@ -92,9 +92,9 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                 (IntV.ofNat (1 : Nat) : I32))
             (some
               (c1.ltS
-                (tl.iminimum (Tensor.scalar l1)
+                (tl.iminimum (Tensor.scalar l3)
                     (Tensor.scalar
-                      (l2 - (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item * l3))).item))
+                      (l2 - (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item * l1))).item))
             (some (tl.full [BM] (IntV.ofInt (-1 : ℤ) : I32)))
         let c2 ←
           tl.convert .i32 .i64
@@ -102,7 +102,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                   (IntV.ofNat BN : I32) + tl.arange 0 BN)
         let seq_idx_n ←
           tl.load
-            (d.seqIdx.ptr 0 +
+            ((d.seqIdx.ptr 0 : Ptr .i32) +
                 ((IntV.ofInt (0 : ℤ) : I64) +
                     (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item *
                       IntV.ofInt (d.C : ℤ) * IntV.ofInt (1 : ℤ)) +
@@ -111,17 +111,15 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                 (IntV.ofNat (1 : Nat) : I32))
             (some
               (c2.ltS
-                (tl.iminimum (Tensor.scalar l1)
+                (tl.iminimum (Tensor.scalar l3)
                     (Tensor.scalar
-                      (l2 - (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item * l3))).item))
+                      (l2 - (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item * l1))).item))
             (some (tl.full [BN] (IntV.ofInt (-2 : ℤ) : I32)))
-        let l4 ← batchOff (IntV.ofNat 0 : I32) (intArg (oB d))
-        let l5 ← wide (IntV.ofNat (oC d))
-        let l6 ← wide (IntV.ofNat (oH d))
+        let l4 ← offOut (IntV.ofNat 0 : I32)
+          (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item
+          (IntV.ofInt (↑(hOf d i) : ℤ)) (intArg (oB d)) (IntV.ofNat (oC d)) (IntV.ofNat (oH d))
         tl.store
-            (d.out.ptr 0 +
-                (l4 + (Tensor.scalar (IntV.ofInt (((i : Nat) / gx d / d.G : ℕ) : ℤ) : I64)).item * l5 +
-                  IntV.ofInt (↑(hOf d i) : ℤ) * l6) +
+            ((d.out.ptr 0 + l4) +
               ((IntV.ofNat d.C : I32) *
                   ((Tensor.scalar (IntV.ofInt (((i : Nat) % gx d / ((d.C + (BN - 1)) / BN) : ℕ) : ℤ) : I32)).item *
                         (IntV.ofNat BM : I32) + tl.arange 0 BM).col
@@ -131,7 +129,7 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                     BM *
                   (IntV.ofNat (1 : Nat) : I32) :
                 Tensor [BM, BN] I32))
-            (tl.where ((seq_idx_m.col BN).eq (seq_idx_n.row BM)) st.2.2 (tl.full [BM, BN] zf32))
+            (tl.where (((seq_idx_m : Tensor [BM] I32).col BN).eq ((seq_idx_n : Tensor [BN] I32).row BM)) st.2.2 (tl.full [BM, BN] zf32))
             (some
               (((((Tensor.scalar (IntV.ofInt (((i : Nat) % gx d / ((d.C + (BN - 1)) / BN) : ℕ) : ℤ) : I32)).item *
                             (IntV.ofNat BM : I32) + tl.arange 0 BM).col
@@ -195,10 +193,8 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
           · intro x hx
             exact Or.inr hx
         · intro vn hreadN hotherN
-          -- the three `wide`s of the output offsets
-          refine safe_batchOff_zero (oB d) ?_
-          refine safe_wide_nat (oC d) hd.oC_lt ?_
-          refine safe_wide_nat (oH d) hoH31 ?_
+          -- the three `wide`s of the output offsets (`offOut`)
+          refine safe_offOut_zero (oB d) (oC d) (oH d) hd.oC_lt hoH31 _ _ ?_
           -- the store of the tile
           refine safe_last ?_
           refine safe_store_buf d.out (ptrs := outPtrs d i) (mask := some (maskStore d i))

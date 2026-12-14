@@ -1,0 +1,76 @@
+{
+ "claim": "topk_log_softmax_f32",
+ "source": "source/logprob.py",
+ "namespace": "Claims.TopkLogSoftmax",
+ "kernels": [
+  {
+   "py": "_topk_log_softmax_kernel",
+   "hand": "topk_log_softmax_kernel",
+   "specs": [
+    {
+     "def": "topk_log_softmax_kernel",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "logits_stride",
+       "logits_stride",
+       "i32"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "topk_ids_stride",
+       "topk_ids_stride",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "i32"
+      ],
+      [
+       "vocab_size",
+       "vocab_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "TOPK_BLOCK_SIZE",
+       "TOPK_BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.TopkLogSoftmax.topk_log_softmax_kernel output_ptr logits_ptr logits_stride topk_ids_ptr topk_ids_stride topk vocab_size BLOCK_SIZE TOPK_BLOCK_SIZE",
+     "style": {
+      "other_conv": "fold"
+     }
+    }
+   ],
+   "binders": "(output_ptr : Ptr .f32) (logits_ptr : Ptr .f32) (logits_stride : I32) (topk_ids_ptr : Ptr .i64) (topk_ids_stride : I32) (topk : I32) (vocab_size : I32) (BLOCK_SIZE : Nat) (TOPK_BLOCK_SIZE : Nat)"
+  }
+ ],
+ "translation_ok_proof": [
+  "cases h with | mk vocab_pos vocab_le tb => ?_",
+  "obtain ⟨e, he10, he⟩ := tb",
+  "have h0 : 1 ≤ d.TOPK_BLOCK_SIZE := by rw [he]; exact Nat.one_le_two_pow",
+  "have h1 : d.TOPK_BLOCK_SIZE ≤ 2 ^ 10 := by rw [he]; exact Nat.pow_le_pow_right (by norm_num) he10",
+  "simp only [modelOk, Translated.Claims.TopkLogSoftmax.topk_log_softmax_kernel_ok, Translated.Claims.TopkLogSoftmax.gen_topk_log_softmax_kernel_ok]",
+  "(repeat' apply And.intro) <;> omega"
+ ]
+}

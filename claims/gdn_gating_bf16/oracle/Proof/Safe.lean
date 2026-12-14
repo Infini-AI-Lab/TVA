@@ -1,6 +1,7 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Basic
+import Proof.Bridge
 import Proof.Idx
 import Proof.Spec
 import Proof.FloatStep
@@ -22,6 +23,17 @@ set_option maxHeartbeats 1000000
 namespace Claims.GdnGating
 
 open TVA
+
+/-- `tl.sigmoid` of a `float32` tensor, as the four operations of its body with the constant
+`oneF32`. -/
+theorem sigmoid_f32 {s : Shape} (x : Tensor s F32) :
+    tl.sigmoid x = (do
+      let nb ← tl.neg x
+      let eb ← tl.exp nb
+      let den ← tl.add (bc oneF32) eb
+      tl.div (bc oneF32) den) := by
+  unfold tl.sigmoid
+  rw [ofRat_one_eq]
 
 /-- The model's body, with the instance's buffers. -/
 theorem body_eq (d : Inst) (ctx : Ctx) :
@@ -53,10 +65,7 @@ theorem body_eq (d : Inst) (ctx : Ctx) :
       let blk_g ← tl.mul neA softplus_x
       tl.store (d.g.ptr 0 + off) blk_g (some mask)
       let blk_b32 ← tl.cvt (g := .binary32) blk_b
-      let nb ← tl.neg blk_b32
-      let eb ← tl.exp nb
-      let den ← tl.add (bc oneF32) eb
-      let blk_beta_output ← tl.div (bc oneF32) den
+      let blk_beta_output ← tl.sigmoid blk_b32
       let beta16 ← tl.cvt (g := .bfloat16) blk_beta_output
       let beta32 ← tl.cvt (g := .binary32) beta16
       tl.store (d.bout.ptr 0 + off) beta32 (some mask)) := rfl
@@ -131,6 +140,7 @@ theorem safe_body {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   refine safe_cvt (g := .binary32)
     ⟨Or.inr (Or.inl rfl), Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩ ?_
   intro b32 hb32
+  simp only [sigmoid_f32, bind_assoc]
   refine safe_neg ?_
   intro nb hnb
   refine safe_math (fn := .exp) (fun p => hetot (nb.get p)) ?_

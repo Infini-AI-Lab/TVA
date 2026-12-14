@@ -68,8 +68,8 @@ def mergeProg (d : Inst) (c : Ctx) (ol : Option (Ptr .f32)) : Prog Unit := do
   let p_scale := (← tl.div (bc p_se) (bc out_se)).item
   let s_scale := (← tl.div (bc s_se) (bc out_se)).item
   let p32 : Tensor [d.padded] F32 ← tl.cvt p_out
-  let s32 : Tensor [d.padded] F32 ← tl.cvt s_out
   let prod_p ← tl.mul p32 (bc p_scale)
+  let s32 : Tensor [d.padded] F32 ← tl.cvt s_out
   let prod_s ← tl.mul s32 (bc s_scale)
   let out32 ← tl.addc prod_p prod_s
   let out32 := Tensor.where_ (bc ((bc max_lse).feq (bc negInfC)).item) (bc zeroC) out32
@@ -86,6 +86,10 @@ theorem body_split (d : Inst) (c : Ctx) :
       (do
         let token_idx := tl.program_id c 0
         let prefix_mask := ((bc token_idx).ltS (IntV.ofNat d.ptwc : I32)).item
-        if !prefix_mask then copyProg d c (olOf d) else mergeProg d c (olOf d)) := rfl
+        if !prefix_mask then copyProg d c (olOf d) else mergeProg d c (olOf d)) := by
+  unfold model olOf
+  cases h : d.outLse
+  · simp only [h, Bool.false_eq_true, ↓reduceIte]; rfl
+  · simp only [h, ↓reduceIte]; rfl
 
 end Claims.MergeAttnStates

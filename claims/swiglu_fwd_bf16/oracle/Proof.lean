@@ -69,4 +69,5 @@ theorem main : claim.Holds := by
     rw [← hz, Mem.read_congr fun x hx => hagree x (Or.inr (d.z.span_sub_elems hkb hx))]
     exact ho
 
+
 end Claims.SwigluFwd

@@ -15,7 +15,7 @@ open TVA
 
 /-- The body of one trip, with the row pointer and the token's logit as parameters. -/
 def tripBody (d : Inst) (row_ptr : Ptr d.dt) (x : d.dt.Val) (i : I32) (n : I32) : Prog I32 :=
-  tl.convert .f32 d.dt negInfLit >>= fun other =>
+  otherOf d.dt >>= fun other =>
   tl.load (row_ptr + (i + tl.arange 0 d.BLOCK))
       (some ((i + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.V))) (some other) >>= fun logits =>
   tl.convert .i1 .i32 (geX d.dt logits x) >>= fun c =>
@@ -28,6 +28,22 @@ theorem other_exists {P : Platform} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16
   · exact ⟨x, by simp [ConvRel, ofFloatRel, FloatRel]⟩
   · exact ⟨_, ConvRel.cvt_f32_bf16 x⟩
   · exact ⟨_, ConvRel.cvt_f32_f16 x⟩
+
+/-- The `other=` operand (`otherOf`), for the three covered dtypes, is `-inf` of `dt`. -/
+theorem safe_otherOf {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop}
+    {m : Mem} {n : Nat} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨ dt = .f16)
+    {k : Tensor [n] dt.Val → Prog α}
+    (hk : ∀ other : Tensor [n] dt.Val, (∀ j, other.get j = negInf dt) →
+      Safe E R W Q m (k other)) :
+    Safe E R W Q m (otherOf dt >>= k) := by
+  rcases hdt with rfl | rfl | rfl
+  · have := hk negInfLit (fun j => by
+      simp [negInfLit, negInf, litF32_negInf, bc])
+    exact this
+  · exact safe_convert (fun _ => other_exists (Or.inr (Or.inl rfl)) _) fun other h =>
+      hk other fun j => other_eq (Or.inr (Or.inl rfl)) (h j)
+  · exact safe_convert (fun _ => other_exists (Or.inr (Or.inr rfl)) _) fun other h =>
+      hk other fun j => other_eq (Or.inr (Or.inr rfl)) (h j)
 
 /-- `x.to(tl.int32)` of an `int1` has a result. -/
 theorem i1_exists {P : Platform} (b : Bool) : ∃ r : I32, ConvRel P .i1 .i32 b r :=
@@ -53,8 +69,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   unfold tripBody
   have hV : (IntV.ofNat d.V : I32).toInt = (d.V : Int) :=
     IntV.I32.toInt_ofNat (by have := hd.V_blk; have := blk_pos hd; omega)
-  refine safe_convert (fun _ => other_exists hd.dt_ok _) fun other hother => ?_
-  have hoth : ∀ j, other.get j = negInf d.dt := fun j => other_eq hd.dt_ok (hother j)
+  refine safe_otherOf hd.dt_ok fun other hoth => ?_
   -- the lanes: position `t * B + l`, element `r * stride + t * B + l`
   let g : Idx [d.BLOCK] → Nat := fun j => r * d.stride + (t * d.BLOCK + j.1)
   let en : Idx [d.BLOCK] → Bool := fun j => decide (t * d.BLOCK + j.1 < d.V)

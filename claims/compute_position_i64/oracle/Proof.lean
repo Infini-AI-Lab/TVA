@@ -143,4 +143,5 @@ theorem main : claim.Holds := by
         subst hj
         exact hz2 ⟨(i : Nat), idx_lt i, hx⟩
 
+
 end Claims.ComputePosition

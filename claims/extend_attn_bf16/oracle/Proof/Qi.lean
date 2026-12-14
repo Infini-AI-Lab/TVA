@@ -28,6 +28,39 @@ theorem toQv_get {s : Shape} (qo32 : Bool) (x : Tensor s I32) (i : Idx s) :
     (toQv qo32 x).get i = castQ qo32 (x.get i) := by
   cases qo32 <;> rfl
 
+/-- The cast of a column, broadcast, is the cast of the broadcast column (Triton promotes before
+broadcasting). -/
+theorem toQv_unsq1 (qo32 : Bool) {m : Nat} (x : Tensor [m] I32) (n : Nat) :
+    (toQv qo32 (Tensor.unsqueeze1 x)).bcastCols n = toQv qo32 (x.col n) := by
+  cases qo32 <;> rfl
+
+/-- The cast of a row, broadcast, is the cast of the broadcast row. -/
+theorem toQv_unsq0 (qo32 : Bool) {n : Nat} (x : Tensor [n] I32) (m : Nat) :
+    (toQv qo32 (Tensor.unsqueeze0 x)).bcastRows m = toQv qo32 (x.row m) := by
+  cases qo32 <;> rfl
+
+/-- The cast of `a + x[:, None]` (a scalar plus a column), broadcast, is the cast of the broadcast
+sum. -/
+theorem toQv_sum_unsq1 (qo32 : Bool) {m : Nat} (a : I32) (x : Tensor [m] I32) (n : Nat) :
+    (toQv qo32 ((bc a : Tensor [m, 1] I32) + Tensor.unsqueeze1 x)).bcastCols n =
+      toQv qo32 (a + x.col n) := by
+  cases qo32 <;> rfl
+
+/-- The sign extension of a column, broadcast, is the sign extension of the broadcast column. -/
+theorem castInt_unsq1 {m : Nat} (x : Tensor [m] I32) (n : Nat) :
+    (Tensor.castInt (Tensor.unsqueeze1 x) : Tensor [m, 1] I64).bcastCols n =
+      (x.col n).castInt := rfl
+
+/-- The sign extension of a row, broadcast, is the sign extension of the broadcast row. -/
+theorem castInt_unsq0 {n : Nat} (x : Tensor [n] I32) (m : Nat) :
+    (Tensor.castInt (Tensor.unsqueeze0 x) : Tensor [1, n] I64).bcastRows m =
+      (x.row m).castInt := rfl
+
+/-- The sign extension of `a + x[:, None]`, broadcast, is the sign extension of the broadcast sum. -/
+theorem castInt_sum_unsq1 {m : Nat} (a : I32) (x : Tensor [m] I32) (n : Nat) :
+    (Tensor.castInt ((bc a : Tensor [m, 1] I32) + Tensor.unsqueeze1 x) : Tensor [m, 1] I64).bcastCols n =
+      (a + x.col n).castInt := rfl
+
 /-- The query-width cast preserves the integer value. -/
 theorem castQ_toInt (qo32 : Bool) (a : I32) : (castQ qo32 a).toInt = a.toInt := by
   cases qo32

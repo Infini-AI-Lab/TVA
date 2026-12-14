@@ -92,7 +92,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P 
     { d := d.d, L := e, g := gv d init i.val, m := mR d, d_pos := hd.d_pos,
       d_le := he ▸ hdB, b_lt := he ▸ hd.b_lt, L_le := he15, g_le := hgv, m_le := hmR }
   have hok : r.Ok := hpre.2.2.2 _ ht
-  simp only [model, _gelu_and_mul_sparse_kernel, tl.sigmoid, Prog.bind_eq, Prog.bind_assoc]
+  simp only [model, Translated.Claims.GeluAndMulSparse._gelu_and_mul_sparse_kernel,
+    Translated.Claims.GeluAndMulSparse.gen__gelu_and_mul_sparse_kernel, tl.sigmoid, Prog.bind_eq, Prog.bind_assoc]
   refine safe_convert (hex := fun _ => ⟨_, rfl⟩) ?_
   intro rT hr
   have hrow := row_toInt hd i hr

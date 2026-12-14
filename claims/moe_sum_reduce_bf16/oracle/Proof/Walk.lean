@@ -199,10 +199,12 @@ theorem out_ptr_eq {d : Inst} {p0 p1 : Nat} {i : Lane d}
 /-- The multiply, conversion and store are safe and leave the claim's bound in the output tile. -/
 theorem safe_out (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
     (hpre : Pre d m) {p0 p1 : Nat}
-    {ptrs : Tensor [d.BLOCK_M, d.BLOCK_DIM] (Ptr .bf16)}
+    {src : Tensor [d.BLOCK_M, 1] I32}
+    {ptrsF : Tensor [d.BLOCK_M, 1] I64 → Tensor [d.BLOCK_M, d.BLOCK_DIM] (Ptr .bf16)}
     {mt : Tensor [d.BLOCK_M] Bool} {md : Tensor [d.BLOCK_DIM] Bool}
-    (hptrs : ∀ i : Lane d,
-      (ptrs.get i).addr = (d.output.ptr ((outIdx d p0 p1 i : Nat) : Int)).addr)
+    (hptrs : ∀ o : Tensor [d.BLOCK_M, 1] I64,
+      (∀ i, o.get i = IntV.ofInt ((src.get i).toInt)) → ∀ i : Lane d,
+      ((ptrsF o).get i).addr = (d.output.ptr ((outIdx d p0 p1 i : Nat) : Int)).addr)
     (hmask : ∀ i : Lane d,
       ((mt.col d.BLOCK_DIM).and (md.row d.BLOCK_M)).get i = enLane d p0 p1 i)
     (hW : Wout d p0 p1 ⊆ W)
@@ -211,11 +213,17 @@ theorem safe_out (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
       FloatV.NaNEq (foldF (laneX d p0 p1 i) d.K) (acc.get i)) :
     Safe E R W (fun _ => Qout d p0 p1) m
       (tl.mul acc (bc (sigma32 d)) >>= fun acc2 =>
+        tl.convert .i32 .i64 src >>= fun o0s =>
         tl.cvt (g := .bfloat16) acc2 >>= fun out =>
-          tl.store ptrs out (some ((mt.col d.BLOCK_DIM).and (md.row d.BLOCK_M)))) := by
+          tl.store (ptrsF o0s) out (some ((mt.col d.BLOCK_DIM).and (md.row d.BLOCK_M)))) := by
   have hvout : d.output.Valid m := hpre.2.1
   refine safe_mul (x := acc) (y := bc (sigma32 d)) (f := .binary32) ?_
   intro acc2 hacc2
+  refine safe_convert ?_ ?_
+  · intro i
+    exact ⟨_, rfl⟩
+  intro o0s ho0s
+  have hptrs := hptrs o0s ho0s
   refine safe_cvt (f := .binary32) (g := .bfloat16) (rnd := .rn) ?_ ?_
   · exact ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), Or.inl rfl⟩
   intro out hout
@@ -367,17 +375,16 @@ theorem safe_prog (d : Inst) (hd : d.ok) {E : Env} {m : Mem} (hpre : Pre d m) (c
     show (t2.get ()).toInt = ((d.D : Nat) : Int)
     rw [h1, h2]
     exact IntV.toInt_ofInt (by norm_num) h3
-  -- `offs0`: the token offsets, as `int64`
-  refine safe_convert ?_ ?_
-  · intro i
-    exact ⟨_, rfl⟩
-  intro o0 ho0
-  have ho0' : ∀ a : Fin d.BLOCK_M,
-      (o0.get1 a).toInt = ((c.pid 0 * d.BLOCK_M + a.val : Nat) : Int) := by
-    intro a
-    have h1 : o0.get (a, ()) = IntV.ofInt
+  -- `offs0`: the token offsets (`offs_token[:, None]`), as `int64`
+  have ho0gen : ∀ (o : Tensor [d.BLOCK_M, 1] I64),
+      (∀ i, o.get i = IntV.ofInt (((Tensor.unsqueeze1 (tl.program_id c 0 * (IntV.ofNat d.BLOCK_M : I32)
+          + tl.arange 0 d.BLOCK_M)).get i).toInt)) →
+      ∀ a : Fin d.BLOCK_M, (o.get (a, 0, ())).toInt
+        = ((c.pid 0 * d.BLOCK_M + a.val : Nat) : Int) := by
+    intro o ho a
+    have h1 : o.get (a, 0, ()) = IntV.ofInt
         (((tl.program_id c 0 * (IntV.ofNat d.BLOCK_M : I32)
-          + tl.arange 0 d.BLOCK_M).get (a, ())).toInt) := ho0 (a, ())
+          + tl.arange 0 d.BLOCK_M).get (a, ())).toInt) := ho (a, 0, ())
     have hT := offsT_toInt d hd c hp0 (a, ⟨0, block_d_pos hd⟩, ())
     have hT' : ((tl.program_id c 0 * (IntV.ofNat d.BLOCK_M : I32)
           + tl.arange 0 d.BLOCK_M).get (a, ())).toInt
@@ -390,35 +397,20 @@ theorem safe_prog (d : Inst) (hd : d.ok) {E : Env} {m : Mem} (hpre : Pre d m) (c
         have h2 : (2 : Nat) ^ 23 ≤ 2 ^ 63 := by norm_num
         omega
       exact_mod_cast hlt'
-    show (o0.get (a, ())).toInt = ((c.pid 0 * d.BLOCK_M + a.val : Nat) : Int)
     rw [h1, hT']
     exact IntV.toInt_ofInt (by norm_num) h3
-  -- `offs1`: the column offsets, as `int64`
   refine safe_convert ?_ ?_
   · intro i
     exact ⟨_, rfl⟩
-  intro o1 ho1
+  intro o0 ho0
+  have ho0' := ho0gen o0 ho0
+  -- the column offsets `offs_dim`, `int32`
   have ho1' : ∀ b : Fin d.BLOCK_DIM,
-      (o1.get1 b).toInt = ((c.pid 1 * d.BLOCK_DIM + b.val : Nat) : Int) := by
+      ((tl.program_id c 1 * (IntV.ofNat d.BLOCK_DIM : I32)
+          + tl.arange 0 d.BLOCK_DIM).get1 b).toInt
+        = ((c.pid 1 * d.BLOCK_DIM + b.val : Nat) : Int) := by
     intro b
-    have h1 : o1.get (b, ()) = IntV.ofInt
-        (((tl.program_id c 1 * (IntV.ofNat d.BLOCK_DIM : I32)
-          + tl.arange 0 d.BLOCK_DIM).get (b, ())).toInt) := ho1 (b, ())
-    have hJ := offsJ_toInt d hd c hp1 (⟨0, block_m_pos hd⟩, b, ())
-    have hJ' : ((tl.program_id c 1 * (IntV.ofNat d.BLOCK_DIM : I32)
-          + tl.arange 0 d.BLOCK_DIM).get (b, ())).toInt
-        = ((c.pid 1 * d.BLOCK_DIM + b.val : Nat) : Int) := hJ
-    have h3 : IntV.SFits 64 ((c.pid 1 * d.BLOCK_DIM + b.val : Nat) : Int) := by
-      refine sfits64_of_lt (by positivity) ?_
-      have hlt : c.pid 1 * d.BLOCK_DIM + b.val < 2 ^ 23 :=
-        laneJ_lt hd hp1 (⟨0, block_m_pos hd⟩, b, ())
-      have hlt' : c.pid 1 * d.BLOCK_DIM + b.val < 2 ^ 63 := by
-        have h2 : (2 : Nat) ^ 23 ≤ 2 ^ 63 := by norm_num
-        omega
-      exact_mod_cast hlt'
-    show (o1.get (b, ())).toInt = ((c.pid 1 * d.BLOCK_DIM + b.val : Nat) : Int)
-    rw [h1, hJ']
-    exact IntV.toInt_ofInt (by norm_num) h3
+    exact offsJ_toInt d hd c hp1 (⟨0, block_m_pos hd⟩, b, ())
   -- the accumulation loop reads the input tile
   have hzeros : ∀ i : Lane d, enLane d (c.pid 0) (c.pid 1) i = true →
       FloatV.NaNEq (foldF (laneX d (c.pid 0) (c.pid 1) i) 0)
@@ -431,7 +423,7 @@ theorem safe_prog (d : Inst) (hd : d.ok) {E : Env} {m : Mem} (hpre : Pre d m) (c
     ?_ (Set.empty_subset _)
   · intro k hk j hj i
     exact congrArg Ptr.addr
-      (load_ptrs_bounded d hd hp0 hp1 o0 (Tensor.item t0) o1 j (Tensor.item t1) k
+      (load_ptrs_bounded d hd hp0 hp1 o0 (Tensor.item t0) _ j (Tensor.item t1) k
         ho0' hs0 ho1' hj hs1 hk i)
   · intro i
     exact mask_eq d hd c hp0 hp1 i
@@ -439,13 +431,16 @@ theorem safe_prog (d : Inst) (hd : d.ok) {E : Env} {m : Mem} (hpre : Pre d m) (c
   · intro acc' m' hpost
     obtain ⟨hm', hacc⟩ := hpost
     subst hm'
-    have hptrs : ∀ i : Lane d,
-        ((d.output.ptr 0 + (o0.col d.BLOCK_DIM * (Tensor.item t2)
-          + o1.row d.BLOCK_M)).get i).addr
+    have hptrs : ∀ o : Tensor [d.BLOCK_M, 1] I64,
+        (∀ i, o.get i = IntV.ofInt (((Tensor.unsqueeze1 (tl.program_id c 0 * (IntV.ofNat d.BLOCK_M : I32)
+          + tl.arange 0 d.BLOCK_M)).get i).toInt)) → ∀ i : Lane d,
+        (((Tensor.bcastCols (d.output.ptr 0 + (o * (bc (Tensor.item t2) : Tensor [d.BLOCK_M, 1] I64)))
+          d.BLOCK_DIM) + (Tensor.bcastRows (Tensor.unsqueeze0 (tl.program_id c 1 * (IntV.ofNat d.BLOCK_DIM : I32)
+              + tl.arange 0 d.BLOCK_DIM)) d.BLOCK_M)).get i).addr
           = (d.output.ptr ((outIdx d (c.pid 0) (c.pid 1) i : Nat) : Int)).addr := by
-      intro i
+      intro o ho i
       exact congrArg Ptr.addr
-        (store_ptrs d hd hp0 hp1 o0 (Tensor.item t2) o1 ho0' ho1' hos0 i)
+        (store_ptrs d hd hp0 hp1 o (Tensor.item t2) _ (ho0gen o ho) ho1' hos0 i)
     have hmask : ∀ i : Lane d,
         ((((tl.program_id c 0 * (IntV.ofNat d.BLOCK_M : I32)
               + tl.arange 0 d.BLOCK_M).ltS (IntV.ofNat d.T : I32)).col d.BLOCK_DIM).and

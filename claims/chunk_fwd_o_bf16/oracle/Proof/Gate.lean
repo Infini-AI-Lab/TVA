@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.GateDefs
 import Proof.Lanes
@@ -240,9 +240,11 @@ theorem safe_gateG (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Geo.O
   by_cases hG : d.useG = true
   · simp only [gateG, hG, ↓reduceIte, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc, Prog.ret_bind]
     refine safe_load_g hd hpre hg hG hl hm hih hbos fun bg hbg => ?_
+    refine safe_conv_f32_self ?_
     refine safe_math (fun i => hP.mathTotal .exp2 .binary32 _) fun Gh hGh => ?_
     refine safe_mul fun bo' hbo' => ?_
     refine safe_sub fun dd hdd => ?_
+    refine safe_conv_f32_self ?_
     refine safe_math (fun i => hP.mathTotal .exp2 .binary32 _) fun Wh hWh => ?_
     refine safe_mul fun bA' hbA' => ?_
     have hGm : d.useGamma = false := useGamma_false_of_useG hd hG
@@ -437,9 +439,11 @@ theorem safe_gateGamma (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : G
     subst hγv
     refine safe_gamma_idx fun nf hnf => ?_
     refine safe_mul fun bg hbg => ?_
+    refine safe_conv_f32_self ?_
     refine safe_math (fun i => hP.mathTotal .exp2 .binary32 _) fun Gh hGh => ?_
     refine safe_mul fun bo' hbo' => ?_
     refine safe_subc fun dd hdd => ?_
+    refine safe_conv_f32_self ?_
     refine safe_math (fun i => hP.mathTotal .exp2 .binary32 _) fun Wh hWh => ?_
     refine safe_mul fun bA' hbA' => ?_
     -- the exponent of row `i`

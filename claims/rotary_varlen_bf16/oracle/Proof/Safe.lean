@@ -82,7 +82,7 @@ theorem safe_program (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : 
     {i : Nat} (hi : i < (launch d).size) :
     Safe ((launch d).env P) (R d init i) (W d init i) (fun _ m => Q d init i m) init
       ((model d).body ((launch d).ctx i)) := by
-  rw [body_eq d i]
+  rw [body_eq d hd i]
   refine safe_prologue (P := P) (W := W d init i) (Q := Q d init i) hd hpre hi ?_
   intro st hst
   obtain ⟨i_t, x_h, y_h, T_n, i_n⟩ := st

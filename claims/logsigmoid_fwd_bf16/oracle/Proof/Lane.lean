@@ -21,6 +21,13 @@ open TVA
 
 /-! ## Constants and exact operations -/
 
+/-- The `float32` constant Triton builds for the Python number `1.0` as an operand of `+` beside a
+`float32` tensor (`float64` pattern `0x3FF0000000000000`, `litF32`). -/
+def oneF32 : F32 := FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)
+
+/-- The `float32` tensor the Python number `0.` becomes as an argument of `tl.minimum`. -/
+def zeroF32 : F32 := FloatV.litF32 (FloatV.ofPat 0)
+
 theorem zeroF32_isNaN : zeroF32.isNaN = false := by decide
 
 theorem zeroF32_toReal : zeroF32.toReal = 0 := by

@@ -76,10 +76,12 @@ theorem od_toInt {B i : Nat} (hB : B ≤ 2 ^ 16) (hi : i < 2 ^ 16) {i_d : I64} {
   exact IntV.I64.add_nat hm (hoa l) (by omega)
 
 /-- The mask lanes: `o_d[l] < D`. -/
-theorem md_get {B D i : Nat} (hD : D < 2 ^ 31) {o_d : Tensor [B] I64}
+theorem md_get {B D i : Nat} (hD : D < 2 ^ 31) {o_d : Tensor [B] I64} {t_D : Tensor [] I64}
+    (htD : t_D.item.toInt = (D : Int))
     (hod : ∀ l : Idx [B], (o_d.get l).toInt = ((i * B + l.1.val : Nat) : Int)) (l : Idx [B]) :
-    (o_d.ltS (IntV.ofNat D : I64)).get l = decide (i * B + l.1.val < D) := by
-  rw [Tensor.get_ltS, IntV.lt_eq, hod l, IntV.I64.toInt_ofNat (by omega)]
+    (o_d.lt (bc t_D.item : Tensor [B] I64)).get l = decide (i * B + l.1.val < D) := by
+  have hbc : ((bc t_D.item : Tensor [B] I64).get l) = t_D.item := rfl
+  rw [Tensor.get_lt, hbc, IntV.lt_eq, hod l, htD]
   exact decide_eq_decide.mpr Nat.cast_lt
 
 /-- The load's pointer lanes. -/
@@ -109,13 +111,15 @@ theorem cdiv_eq {d : Inst} (hd : d.ok) : tl.py.cdiv (d.D : Int) (d.BD : Int) = (
 /-- The store's pointer. -/
 theorem pz_eq {d : Inst} (hd : d.ok) {n i : Nat} {i_n i_d : I64}
     (hin : i_n.toInt = (n : Int)) (hid : i_d.toInt = (i : Int)) (hn : n < d.N) (hi : i < ND d) :
-    d.z.ptr 0 + i_n * (IntV.ofInt (tl.py.cdiv d.D d.BD) : I64) + i_d =
+    d.z.ptr 0 + i_n * (IntV.ofNat ((d.D + (d.BD - 1)) / d.BD) : I64) + i_d =
       d.z.ptr ((zIdx d n i : Nat) : Int) := by
   have hg := hd.grid_lt
   have hnd := hd.nd_lt
-  have hcv : (IntV.ofInt (tl.py.cdiv d.D d.BD) : I64).toInt = (ND d : Int) := by
-    rw [cdiv_eq hd]
-    exact IntV.I64.toInt_ofInt ⟨by omega, by omega⟩
+  have hcv : (IntV.ofNat ((d.D + (d.BD - 1)) / d.BD) : I64).toInt = (ND d : Int) := by
+    have hb := bd_pos hd
+    have e : (d.D + (d.BD - 1)) / d.BD = ND d := by unfold ND; congr 1; omega
+    rw [e]
+    exact IntV.I64.toInt_ofNat (by omega)
   have hnND : n * ND d < 2 ^ 31 := by
     have : n * ND d ≤ d.N * ND d := Nat.mul_le_mul_right _ hn.le
     omega

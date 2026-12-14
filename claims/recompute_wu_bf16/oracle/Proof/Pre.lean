@@ -1,4 +1,4 @@
-import Claim
+import Proof.Cfg
 import TVA.Proof
 import Proof.Tail
 
@@ -62,15 +62,14 @@ theorem pre_pad {sD : DType} (cu ci : Ptr sD) (T : I32) (HV : Nat) (ctx : Ctx)
   exact hrest _ _ _ _ (by rw [hih]; rfl) (by rw [e0]) hbos hTc
 
 
-/-- **A scalar table entry loaded and converted to `int64`** (`tl.load1` then
-`tl.convert sD .i64`): the rest sees the entry's value. -/
+/-- **A scalar table entry loaded and converted to `int64`** (`tl.load1`, then the pure `idxToI64`):
+the rest sees the entry's value. -/
 theorem safe_load_conv64 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType}
     (hsD : sD = .i32 ∨ sD = .i64) (b : Buf sD) (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init)
     {j : Nat} (hj : j < b.len) {x : Int} (hx : idxAt b init j = some x) {ptr : Ptr sD}
-    (hp : ptr = b.ptr (j : Int)) {k : Tensor [] I64 → Prog Unit}
-    (hk : ∀ r : Tensor [] I64, r.item.toInt = x → Safe E (Rall d) W Q m (k r)) :
-    Safe E (Rall d) W Q m
-      (tl.load1 ptr >>= fun v => tl.convert sD .i64 (Tensor.scalar v) >>= k) := by
+    (hp : ptr = b.ptr (j : Int)) {k : sD.Val → Prog Unit}
+    (hk : ∀ r : sD.Val, (idxToI64 sD r).toInt = x → Safe E (Rall d) W Q m (k r)) :
+    Safe E (Rall d) W Q m (tl.load1 ptr >>= k) := by
   subst hp
   have hspan : Mem.span sD (b.ptr (j : Int)).addr ⊆ Rall d :=
     fun y hy => hbR (b.span_sub hj hy)
@@ -80,33 +79,23 @@ theorem safe_load_conv64 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType
   · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
     rw [hrd] at hx
     have hxv : v.toInt = x := Option.some.inj hx
-    refine safe_convert (d := .i32) (d' := .i64) (fun _ => ⟨IntV.ofInt v.toInt, rfl⟩) ?_
-    intro r hr
-    refine hk r ?_
-    have h1 : r.item = IntV.ofInt v.toInt := hr ()
-    rw [h1, IntV.toInt_ofInt (by norm_num) (by
+    refine hk v ?_
+    show (IntV.cast v : I64).toInt = x
+    rw [IntV.toInt_cast_of_sfits _ (by norm_num) (by
       have := IntV.sfits_toInt v
       simp only [IntV.SFits] at this ⊢; omega), hxv]
   · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
     rw [hrd] at hx
-    have hxv : v.toInt = x := Option.some.inj hx
-    refine safe_convert (d := .i64) (d' := .i64) (fun _ => ⟨IntV.ofInt v.toInt, rfl⟩) ?_
-    intro r hr
-    refine hk r ?_
-    have h1 : r.item = IntV.ofInt v.toInt := hr ()
-    rw [h1, IntV.toInt_ofInt (by norm_num) (by
-      have := IntV.sfits_toInt v
-      simp only [IntV.SFits] at this ⊢; omega), hxv]
+    exact hk v (Option.some.inj hx)
 
-/-- The same converted to `int32`, for an entry that fits. -/
+/-- The same converted to `int32` (`idxToI32`), for an entry that fits. -/
 theorem safe_load_conv32 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType}
     (hsD : sD = .i32 ∨ sD = .i64) (b : Buf sD) (hbR : b.bytes ⊆ Rall d) (hv : b.Valid init)
     {j : Nat} (hj : j < b.len) {x : Int} (hx : idxAt b init j = some x)
     (hfit : IntV.SFits 32 x) {ptr : Ptr sD}
-    (hp : ptr = b.ptr (j : Int)) {k : Tensor [] I32 → Prog Unit}
-    (hk : ∀ r : Tensor [] I32, r.item.toInt = x → Safe E (Rall d) W Q m (k r)) :
-    Safe E (Rall d) W Q m
-      (tl.load1 ptr >>= fun v => tl.convert sD .i32 (Tensor.scalar v) >>= k) := by
+    (hp : ptr = b.ptr (j : Int)) {k : sD.Val → Prog Unit}
+    (hk : ∀ r : sD.Val, (idxToI32 sD r).toInt = x → Safe E (Rall d) W Q m (k r)) :
+    Safe E (Rall d) W Q m (tl.load1 ptr >>= k) := by
   subst hp
   have hspan : Mem.span sD (b.ptr (j : Int)).addr ⊆ Rall d :=
     fun y hy => hbR (b.span_sub hj hy)
@@ -115,20 +104,13 @@ theorem safe_load_conv32 {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType
   rcases hsD with rfl | rfl
   · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
     rw [hrd] at hx
-    have hxv : v.toInt = x := Option.some.inj hx
-    refine safe_convert (d := .i32) (d' := .i32) (fun _ => ⟨IntV.ofInt v.toInt, rfl⟩) ?_
-    intro r hr
-    refine hk r ?_
-    have h1 : r.item = IntV.ofInt v.toInt := hr ()
-    rw [h1, IntV.toInt_ofInt (by norm_num) (by rw [hxv]; exact hfit), hxv]
+    exact hk v (Option.some.inj hx)
   · refine safe_load1_buf b hj (valid_ag hag hbR hv) hspan fun v hrd => ?_
     rw [hrd] at hx
     have hxv : v.toInt = x := Option.some.inj hx
-    refine safe_convert (d := .i64) (d' := .i32) (fun _ => ⟨IntV.ofInt v.toInt, rfl⟩) ?_
-    intro r hr
-    refine hk r ?_
-    have h1 : r.item = IntV.ofInt v.toInt := hr ()
-    rw [h1, IntV.toInt_ofInt (by norm_num) (by rw [hxv]; exact hfit), hxv]
+    refine hk v ?_
+    show (IntV.cast v : I32).toInt = x
+    rw [IntV.toInt_cast_of_sfits _ (by norm_num) (by rw [hxv]; exact hfit), hxv]
 
 
 /-- **The packed head** (lines 94–96): the sequence and chunk come from the tables. -/
@@ -161,7 +143,6 @@ theorem pre_var {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType}
   intro i_h hih
   rw [e1, IntV.I64.toInt_ofNat (by omega)] at hih
   simp only [ite_true]
-  simp only [bind_assoc, pure_bind]
   have hk0 : ((IntV.cast (IntV.ofNat p0 : I32) : I64) * (IntV.ofNat 2 : I64)).toInt =
       ((2 * p0 : Nat) : Int) := by
     have := IntV.mul_ofNat (n := 2) e0 (by norm_num; omega)
@@ -169,18 +150,18 @@ theorem pre_var {d : Inst} {init : Mem} (hag : Ag d init m) {sD : DType}
   have hone : (IntV.ofNat 1 : I32).toInt = ((1 : Nat) : Int) := IntV.I32.toInt_ofNat (by norm_num)
   refine safe_load_conv32 hag hsD ci hciR hciv (j := 2 * p0) (by omega) hx1
     (IntV.I32.sfits_natCast (by omega)) (ptr_zero_add ci hk0 |>.trans (by push_cast; rfl)) ?_
-  intro i_n hin
+  intro v_n hin
   refine safe_load_conv64 hag hsD ci hciR hciv (j := 2 * p0 + 1) hl1 hx2
     ((ptr_zero_add2 ci hk0 hone).trans (by push_cast; rfl)) ?_
-  intro i_t hit
+  intro v_t hit
   refine safe_load_conv64 hag hsD cu hcuR hcuv (j := n) (by omega) hx3
     ((ptr_zero_add cu hin).trans rfl) ?_
-  intro bos hbos
+  intro v_b hbos
   refine safe_load_conv64 hag hsD cu hcuR hcuv (j := n + 1) hl3 hx4
     ((ptr_zero_add2 cu hin hone).trans (by push_cast; rfl)) ?_
-  intro eos heos
-  have hT : (eos.item - bos.item).toInt = ((c1 - c0 : Nat) : Int) :=
-    IntV.sub_nat (a := eos.item) (b := bos.item) (x := c1) (y := c0) heos hbos hc01
+  intro v_e heos
+  have hT : (idxToI64 sD v_e - idxToI64 sD v_b).toInt = ((c1 - c0 : Nat) : Int) :=
+    IntV.sub_nat (a := idxToI64 sD v_e) (b := idxToI64 sD v_b) (x := c1) (y := c0) heos hbos hc01
       (by norm_num; omega)
   exact hrest _ _ _ _ (by rw [hih]; rfl) hit hbos hT
 

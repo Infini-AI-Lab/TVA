@@ -12,7 +12,10 @@ headed the three ("The grid … within CUDA's limits …, fewer than `2^31` prog
 up to `2^31 − 1`; the strides' and products' bounds allow `num_heads·HEAD_DIM < 2^31`). Docs edited
 where they stated the bound: the header's grid list and README's first conditions bullet. The
 helper `canon_ok` loses its hypothesis `hH : H < 2^16` (only used for `heads_lt`; keeping it would
-have pointed at the gap), so each of its six call sites loses one `(by norm_num)`.
+have pointed at the gap), so each of its six call sites loses one `(by norm_num)`. (Since 2026-12-13 `Inst.ok` also has
+`qpk_lt` (`num_heads / num_kv_heads < 2^31`, the constexpr `QUERIES_PER_KV` typed `int32` by the
+translation; it only excludes `num_seqs = 0` launches); the counterexample's quotient `2^16` satisfies
+it.)
 
 **Why false:** the launch's grid is `(num_seqs, num_heads, 1)`; `Launch.Valid` needs
 `grid 1 < 2^16`. A covered instance with `num_heads = 2^16` is not `Valid`, and `Correct` requires

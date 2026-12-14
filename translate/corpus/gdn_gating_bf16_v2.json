@@ -1,0 +1,90 @@
+{
+ "claim": "gdn_gating_bf16_v2",
+ "source": "source/fused_gdn_gating.py",
+ "namespace": "Claims.GdnGatingV2",
+ "kernels": [
+  {
+   "py": "fused_gdn_gating_kernel",
+   "hand": "fused_gdn_gating_kernel",
+   "specs": [
+    {
+     "def": "fused_gdn_gating_kernel",
+     "params": [
+      [
+       "g",
+       "g",
+       "ptr f32"
+      ],
+      [
+       "beta_output",
+       "beta_output",
+       "ptr f32"
+      ],
+      [
+       "A_log",
+       "A_log",
+       "ptr f32"
+      ],
+      [
+       "a",
+       "a",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "ptr bf16"
+      ],
+      [
+       "dt_bias",
+       "dt_bias",
+       "ptr bf16"
+      ],
+      [
+       "seq_len",
+       "seq_len",
+       "i32"
+      ],
+      [
+       "stride_a",
+       "stride_a",
+       "i32"
+      ],
+      [
+       "stride_b",
+       "stride_b",
+       "i32"
+      ],
+      [
+       "NUM_HEADS",
+       "NUM_HEADS",
+       "nat"
+      ],
+      [
+       "BLK_HEADS",
+       "BLK_HEADS",
+       "nat"
+      ],
+      [
+       "beta",
+       "beta",
+       "= 1.0"
+      ],
+      [
+       "threshold",
+       "threshold",
+       "= 20.0"
+      ]
+     ],
+     "hand_call": "Claims.GdnGatingV2.fused_gdn_gating_kernel g beta_output A_log a b dt_bias seq_len stride_a stride_b NUM_HEADS BLK_HEADS"
+    }
+   ],
+   "binders": "(g : Ptr .f32) (beta_output : Ptr .f32) (A_log : Ptr .f32) (a : Ptr .bf16) (b : Ptr .bf16) (dt_bias : Ptr .bf16) (seq_len : I32) (stride_a : I32) (stride_b : I32) (NUM_HEADS : Nat) (BLK_HEADS : Nat)"
+  }
+ ],
+ "translation_ok_proof": [
+  "cases h with | mk batch_lt grid_z => ?_",
+  "simp only [modelOk, Translated.Claims.GdnGatingV2.fused_gdn_gating_kernel_ok, Translated.Claims.GdnGatingV2.gen_fused_gdn_gating_kernel_ok, Bn] at *",
+  "omega"
+ ]
+}

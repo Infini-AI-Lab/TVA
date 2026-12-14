@@ -31,20 +31,10 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
       Safe E (R d t) W Q m (k rs)) :
     Safe E (R d t) W Q m
       ((tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.N) (IntV.ofNat d.BLOCK)
-          (tl.zeros [d.BLOCK] DType.f32) fun off _var =>
-          (other16 d.BLOCK).bind fun l1 =>
-            (tl.load (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32) +
-                  (off + tl.arange 0 d.BLOCK))
-                (some ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N))) (some l1)).bind
-              fun l2 => (tl.cvt l2).bind fun x =>
-                (tl.subc x (bc mq.item)).bind fun dd =>
-                  tl.mul_add
-                    (tl.where ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N)) dd
-                      (bc (FloatV.ofPat 0).litF32))
-                    (tl.where ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N)) dd
-                      (bc (FloatV.ofPat 0).litF32)) _var).bind
-        fun _var => (tl.itof (Tensor.scalar (IntV.ofNat d.N : I32))).bind fun nf2 =>
-          (tl.sum _var).bind fun s2 => (tl.div (Tensor.scalar s2) nf2).bind fun v2 =>
+          (tl.zeros [d.BLOCK] DType.f32)
+          (Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L75 (IntV.ofNat d.N) d.BLOCK (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)) mq.item)).bind
+        fun _var => (tl.sum _var).bind fun s2 =>
+          (tl.itof (Tensor.scalar (IntV.ofNat d.N : I32))).bind fun nf2 => (tl.div (Tensor.scalar s2) nf2).bind fun v2 =>
             (tl.addc (Tensor.scalar v2.item) (Tensor.scalar (FloatV.hostF32 d.eps))).bind fun s3 =>
               (tl.sqrt s3).bind fun r1 =>
                 (tl.div (Tensor.scalar (FloatV.ofPat 4607182418800017408).litF32) r1).bind k) := by
@@ -52,12 +42,13 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
   have hB := hd.block_le
   have hB' : d.BLOCK ≤ 2 ^ 15 := by omega
   rw [forRange_one (by omega) hd.n_le_block (by omega)]
-  simp only [Prog.bind_assoc]
+  dsimp only [Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L75, cols_gen, lt_gen]
+  simp only [Prog.bind_eq, Prog.bind_assoc]
   refine safe_loadX hd hpre ht hc hm fun a ha => ?_
   refine safe_subc fun dd hdd => ?_
   refine safe_mul_add fun v hv => ?_
-  refine safe_itof Format.binary32_std fun nf hnf => ?_
   refine safe_sum (by have := hd.n_le_block; omega) fun S hS => ?_
+  refine safe_itof Format.binary32_std fun nf hnf => ?_
   obtain ⟨tr, hcov, hdep, heval⟩ := hS
   refine safe_div (fun i => hP.divTotal .binary32 _ _) fun q hq => ?_
   refine safe_addc fun s3 hs3 => ?_

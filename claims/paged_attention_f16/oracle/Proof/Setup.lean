@@ -48,19 +48,20 @@ def Q (d : Inst) (init : Mem) (s h : Nat) (m : Mem) : Prop :=
 
 /-- The loop body of the kernel (lines 55–69): one page. -/
 def trip (d : Inst) (seq kv_head seq_len : I32) (q : Tensor [d.HEAD_DIM] F32) (j : I32)
-    (st : Tensor [d.HEAD_DIM] F32 × F32 × F32) :
-    Prog (Tensor [d.HEAD_DIM] F32 × F32 × F32) :=
+    (st : F32 × F32 × Tensor [d.HEAD_DIM] F32) :
+    Prog (F32 × F32 × Tensor [d.HEAD_DIM] F32) :=
   match st with
-  | (acc, l_i, m_i) => do
+  | (m_i, l_i, acc) => do
     let offs_t : Tensor [d.PAGE_SIZE] I32 := tl.arange 0 d.PAGE_SIZE
     let offs_d : Tensor [d.HEAD_DIM] I32 := tl.arange 0 d.HEAD_DIM
     let page := (← tl.convert .i32 .i64 (Tensor.scalar (← tl.load1 (d.block_tables.ptr 0 + seq * (IntV.ofNat d.stride_bs : I32) + j)))).item
     let mask := (j * (IntV.ofNat d.PAGE_SIZE : I32) + offs_t).ltS seq_len
     let kv_offs : Tensor [d.PAGE_SIZE, d.HEAD_DIM] I64 :=
-      page * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_kp : I32))).item
-        + (← tl.convert .i32 .i64 (offs_t.col d.HEAD_DIM * (IntV.ofNat d.stride_kt : I32)))
-        + (← tl.convert .i32 .i64 (Tensor.scalar (kv_head * (IntV.ofNat d.stride_kh : I32)))).item
-        + (← tl.convert .i32 .i64 (offs_d.row d.PAGE_SIZE))
+      Tensor.bcastCols ((bc (page * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_kp : I32))).item : I64)
+          + (← tl.convert .i32 .i64 ((Tensor.unsqueeze1 offs_t) * (bc (IntV.ofNat d.stride_kt : I32) : Tensor [d.PAGE_SIZE, 1] I32)))
+          + (bc (← tl.convert .i32 .i64 (Tensor.scalar (kv_head * (IntV.ofNat d.stride_kh : I32)))).item : Tensor [d.PAGE_SIZE, 1] I64)))
+        d.HEAD_DIM
+        + Tensor.bcastRows (← tl.convert .i32 .i64 (Tensor.unsqueeze0 offs_d)) d.PAGE_SIZE
     let k : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F32 ← tl.cvt (← tl.load (d.k_cache.ptr 0 + kv_offs) (some (mask.col d.HEAD_DIM))
       (some (← tl.convert .f32 .f16 (tl.full [d.PAGE_SIZE, d.HEAD_DIM] (FloatV.litF32 (FloatV.ofPat 0))))))
     let s ← tl.mul (← tl.sum1c (← tl.mul k (q.row d.PAGE_SIZE))) (bc (FloatV.hostF32 d.scale))
@@ -72,10 +73,9 @@ def trip (d : Inst) (seq kv_head seq_len : I32) (q : Tensor [d.HEAD_DIM] F32) (j
     let v : Tensor [d.PAGE_SIZE, d.HEAD_DIM] F32 ← tl.cvt (← tl.load (d.v_cache.ptr 0 + kv_offs) (some (mask.col d.HEAD_DIM))
       (some (← tl.convert .f32 .f16 (tl.full [d.PAGE_SIZE, d.HEAD_DIM] (FloatV.litF32 (FloatV.ofPat 0))))))
     let pv ← tl.sum0c (← tl.mul (p.col d.HEAD_DIM) v)
-    let acc ← if d.PAGE_SIZE = 1 then do tl.addc (← tl.mul acc (bc alpha)) pv
-      else tl.mul_add acc (bc alpha) pv
+    let acc ← tl.addc (← tl.mul acc (bc alpha)) pv
     let m_i := m_new
-    pure (acc, l_i, m_i)
+    pure (m_i, l_i, acc)
 
 /-- The kernel's body: the setup, the loop over pages, the division, the store. -/
 theorem body_eq (d : Inst) (c : Ctx) :
@@ -86,20 +86,20 @@ theorem body_eq (d : Inst) (c : Ctx) :
       let seq_len ← tl.load1 (d.seq_lens.ptr 0 + seq)
       let offs_d : Tensor [d.HEAD_DIM] I32 := tl.arange 0 d.HEAD_DIM
       let q : Tensor [d.HEAD_DIM] F32 ← tl.cvt (← tl.load (d.q.ptr 0 + seq * (IntV.ofNat d.stride_qs : I32) + head * (IntV.ofNat d.stride_qh : I32) + offs_d))
-      let (acc, l_i, _m_i) ← tl.forRange (IntV.ofInt 0 : I32)
+      let (_m_i, l_i, acc) ← tl.forRange (IntV.ofInt 0 : I32)
         (← tl.idiv (Tensor.scalar (seq_len + (IntV.ofNat (d.PAGE_SIZE - 1) : I32)))
           (Tensor.scalar (IntV.ofNat d.PAGE_SIZE : I32))).item
-        (IntV.ofInt 1 : I32) (tl.zeros [d.HEAD_DIM] .f32, FloatV.litF32 (FloatV.ofPat 0), FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)) (trip d seq kv_head seq_len q)
+        (IntV.ofInt 1 : I32) (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000), FloatV.litF32 (FloatV.ofPat 0), tl.zeros [d.HEAD_DIM] .f32) (trip d seq kv_head seq_len q)
       let out ← tl.div acc (bc l_i)
       let o16 : Tensor [d.HEAD_DIM] F16 ← tl.cvt out
       tl.store (d.out.ptr 0 + seq * (IntV.ofNat d.stride_os : I32) + head * (IntV.ofNat d.stride_oh : I32) + offs_d) o16) := rfl
 
 /-! ## The loop invariant -/
 
-/-- The loop's initial state `(acc, l_i, m_i)`. -/
-def st0 (d : Inst) : Tensor [d.HEAD_DIM] F32 × F32 × F32 :=
-  (tl.zeros [d.HEAD_DIM] .f32, FloatV.litF32 (FloatV.ofPat 0),
-    FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000))
+/-- The loop's initial state `(m_i, l_i, acc)`. -/
+def st0 (d : Inst) : F32 × F32 × Tensor [d.HEAD_DIM] F32 :=
+  (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000), FloatV.litF32 (FloatV.ofPat 0),
+    tl.zeros [d.HEAD_DIM] .f32)
 
 /-- The exact scaled score `scale · q·k` of token `k` of sequence `s` at head `h`. -/
 noncomputable def Sx (d : Inst) (m : Mem) (s h k : Nat) : ℝ := (sigma d : ℝ) * (score d m s h k : ℝ)
@@ -113,21 +113,21 @@ value in `[-(X+1), X+1]`, at most the scores seen plus their error and attained 
 every component of `acc` are finite and within the invariant's error of the exact sums at that
 reference. -/
 def StPos (d : Inst) (m : Mem) (s h : Nat) (X : ℝ) (t : Nat)
-    (st : Tensor [d.HEAD_DIM] F32 × F32 × F32) : Prop :=
-  st.2.2.isFinite = true ∧ st.2.1.isFinite = true ∧
-    (∀ e (he : e < d.HEAD_DIM), (st.1.get1 ⟨e, he⟩).isFinite = true) ∧
-    -(Num.Kx X) ≤ st.2.2.toReal ∧ st.2.2.toReal ≤ Num.Kx X ∧
-    (∀ k, k < min (t * d.PAGE_SIZE) (seqLen d m s) → Sx d m s h k ≤ st.2.2.toReal + Num.dS X) ∧
-    (∃ k, k < min (t * d.PAGE_SIZE) (seqLen d m s) ∧ st.2.2.toReal ≤ Sx d m s h k + Num.dS X) ∧
-    Num.InvL X (Sx d m s h) (min (t * d.PAGE_SIZE) (seqLen d m s)) t st.2.2.toReal st.2.1.toReal ∧
+    (st : F32 × F32 × Tensor [d.HEAD_DIM] F32) : Prop :=
+  st.1.isFinite = true ∧ st.2.1.isFinite = true ∧
+    (∀ e (he : e < d.HEAD_DIM), (st.2.2.get1 ⟨e, he⟩).isFinite = true) ∧
+    -(Num.Kx X) ≤ st.1.toReal ∧ st.1.toReal ≤ Num.Kx X ∧
+    (∀ k, k < min (t * d.PAGE_SIZE) (seqLen d m s) → Sx d m s h k ≤ st.1.toReal + Num.dS X) ∧
+    (∃ k, k < min (t * d.PAGE_SIZE) (seqLen d m s) ∧ st.1.toReal ≤ Sx d m s h k + Num.dS X) ∧
+    Num.InvL X (Sx d m s h) (min (t * d.PAGE_SIZE) (seqLen d m s)) t st.1.toReal st.2.1.toReal ∧
     ∀ e (he : e < d.HEAD_DIM), Num.InvA X (Sx d m s h) (Vx d m s h e)
-      (min (t * d.PAGE_SIZE) (seqLen d m s)) t st.2.2.toReal (st.1.get1 ⟨e, he⟩).toReal
+      (min (t * d.PAGE_SIZE) (seqLen d m s)) t st.1.toReal (st.2.2.get1 ⟨e, he⟩).toReal
 
 /-- **The loop invariant** after `t` pages: the memory is still `init`, and, when the sequence's
 values are covered, for every bound `X ≤ 2^10` on the scaled score magnitudes the state is the
 initial one (`t = 0`) or satisfies `StPos`. -/
 def Inv (d : Inst) (init : Mem) (s h : Nat) (t : Nat)
-    (st : Tensor [d.HEAD_DIM] F32 × F32 × F32) (m : Mem) : Prop :=
+    (st : F32 × F32 × Tensor [d.HEAD_DIM] F32) (m : Mem) : Prop :=
   m = init ∧ (SeqVals d init s h → ∀ X : ℝ, 0 ≤ X → X ≤ 1024 →
     (∀ k, k < seqLen d init s → (sigma d : ℝ) * (scoreAbs d init s h k : ℝ) ≤ X) →
       (t = 0 → st = st0 d) ∧ (0 < t → StPos d init s h X t st))

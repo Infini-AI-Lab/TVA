@@ -264,7 +264,8 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
     have h := launch_size d
     have := i.isLt
     omega
-  simp only [model, matmul_kernel, tl.program_id]
+  simp only [model, Translated.Claims.MatmulE5m2.matmul_kernel,
+    Translated.Claims.MatmulE5m2.gen_matmul_kernel, tl.program_id]
   rw [launch_pid]
   simp only [Nat.reduceSub]
   refine safe_idiv1' (x := IntV.ofNat d.M + IntV.ofNat 127) (y := IntV.ofNat 128) ?_ ?_ ?_
@@ -380,6 +381,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
                   · intro t ht st m₁ hI
                     rw [tripCount_steps d hd] at ht
                     obtain ⟨h1, h2, hm, hv⟩ := hI
+                    simp only [Translated.Claims.MatmulE5m2.gen_matmul_kernel_L294]
                     rw [h1, h2, hm]
                     have hz : ((IntV.ofInt (0 : ℤ) : I32)).toInt = 0 :=
                       toInt_ofInt' (by norm_num) (by norm_num)

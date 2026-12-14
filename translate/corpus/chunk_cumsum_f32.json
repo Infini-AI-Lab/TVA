@@ -1,0 +1,459 @@
+{
+ "claim": "chunk_cumsum_f32",
+ "source": "source/chunk_cumsum.py",
+ "namespace": "Claims.ChunkCumsum",
+ "kernels": [
+  {
+   "py": "chunk_local_cumsum_scalar_kernel",
+   "hand": "chunk_local_cumsum_scalar_kernel",
+   "specs": [
+    {
+     "def": "chunk_local_cumsum_scalar_kernel_i32_scale",
+     "params": [
+      [
+       "s",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr f32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "ptr i32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "REVERSE",
+       "REVERSE",
+       "bool"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ],
+      [
+       "USE_GRAPH",
+       "USE_GRAPH",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel s_ptr o_ptr .i32 ci_ptr cu_ptr scale T B H BT REVERSE true true"
+    },
+    {
+     "def": "chunk_local_cumsum_scalar_kernel_i32_noscale",
+     "params": [
+      [
+       "s",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr f32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "ptr i32"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "ptr i32"
+      ],
+      [
+       "scale",
+       "scale",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "REVERSE",
+       "REVERSE",
+       "bool"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ],
+      [
+       "USE_GRAPH",
+       "USE_GRAPH",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel s_ptr o_ptr .i32 ci_ptr cu_ptr (FloatV.ofPat 0 : F32) T B H BT REVERSE false true"
+    },
+    {
+     "def": "chunk_local_cumsum_scalar_kernel_i64_scale",
+     "params": [
+      [
+       "s",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr f32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "ptr i64"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "REVERSE",
+       "REVERSE",
+       "bool"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ],
+      [
+       "USE_GRAPH",
+       "USE_GRAPH",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel s_ptr o_ptr .i64 ci_ptr cu_ptr scale T B H BT REVERSE true true"
+    },
+    {
+     "def": "chunk_local_cumsum_scalar_kernel_i64_noscale",
+     "params": [
+      [
+       "s",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr f32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "ptr i64"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "ptr i64"
+      ],
+      [
+       "scale",
+       "scale",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "REVERSE",
+       "REVERSE",
+       "bool"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= True"
+      ],
+      [
+       "USE_GRAPH",
+       "USE_GRAPH",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel s_ptr o_ptr .i64 ci_ptr cu_ptr (FloatV.ofPat 0 : F32) T B H BT REVERSE false true"
+    },
+    {
+     "def": "chunk_local_cumsum_scalar_kernel_fixed_scale",
+     "params": [
+      [
+       "s",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr f32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "REVERSE",
+       "REVERSE",
+       "bool"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ],
+      [
+       "USE_GRAPH",
+       "USE_GRAPH",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel s_ptr o_ptr .i32 default default scale T B H BT REVERSE true false"
+    },
+    {
+     "def": "chunk_local_cumsum_scalar_kernel_fixed_noscale",
+     "params": [
+      [
+       "s",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "o",
+       "o_ptr",
+       "ptr f32"
+      ],
+      [
+       "chunk_indices",
+       "ci_ptr",
+       "none"
+      ],
+      [
+       "cu_seqlens",
+       "cu_ptr",
+       "none"
+      ],
+      [
+       "scale",
+       "scale",
+       "none"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "REVERSE",
+       "REVERSE",
+       "bool"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "= False"
+      ],
+      [
+       "USE_GRAPH",
+       "USE_GRAPH",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel s_ptr o_ptr .i32 default default (FloatV.ofPat 0 : F32) T B H BT REVERSE false false"
+    }
+   ],
+   "binders": "(s_ptr : Ptr .f32) (o_ptr : Ptr .f32) (idxD : DType) (ci_ptr : Ptr idxD) (cu_ptr : Ptr idxD) (scale : F32) (T : I32) (B : Nat) (H : Nat) (BT : Nat) (REVERSE : Bool) (HAS_SCALE : Bool) (IS_VARLEN : Bool)"
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk bt_pow2 bt_le B_pos H_pos BH_lt T_lt T_le B_le varlen_B grid_lt s_len o_len o_s idx_ok N_lt N_le cu_len ci_len o_cu o_ci fixed_idx => ?_",
+  "obtain ⟨e0, he0⟩ := bt_pow2",
+  "have h0 : 1 ≤ d.BT := by rw [he0]; exact Nat.one_le_two_pow",
+  "have h1 : d.BT < 2 ^ 31 := by omega",
+  "have h2 : d.H < 2 ^ 31 := by nlinarith",
+  "have h3 : d.B * d.H < 2 ^ 31 := BH_lt",
+  "clear * - h0 h1 h2 h3 idx_ok fixed_idx",
+  "obtain ⟨vl, B, T, H, BT, rev, hs, sc, s, sv, o, idxD, N, cu, cuV, NT, ci, ciV⟩ := d",
+  "dsimp only at *",
+  "cases vl <;> cases hs",
+  "all_goals (try rcases idx_ok rfl with rfl | rfl)",
+  "all_goals (try cases fixed_idx rfl)",
+  "all_goals simp only [modelOk, Translated.Claims.ChunkCumsum.chunk_local_cumsum_scalar_kernel_ok, Translated.Claims.ChunkCumsum.gen_chunk_local_cumsum_scalar_kernel_i32_scale_ok, Translated.Claims.ChunkCumsum.gen_chunk_local_cumsum_scalar_kernel_i32_noscale_ok, Translated.Claims.ChunkCumsum.gen_chunk_local_cumsum_scalar_kernel_i64_scale_ok, Translated.Claims.ChunkCumsum.gen_chunk_local_cumsum_scalar_kernel_i64_noscale_ok, Translated.Claims.ChunkCumsum.gen_chunk_local_cumsum_scalar_kernel_fixed_scale_ok, Translated.Claims.ChunkCumsum.gen_chunk_local_cumsum_scalar_kernel_fixed_noscale_ok]",
+  "all_goals ((repeat' apply And.intro) <;> omega)"
+ ]
+}

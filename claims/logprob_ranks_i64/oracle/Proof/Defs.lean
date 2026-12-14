@@ -15,6 +15,36 @@ namespace Claims.LogprobRanks
 
 open TVA
 
+/-! ## Helpers of the proof
+
+The logits may be `float32`, `bfloat16` or `float16` (a separate compilation per dtype). The model
+is one function of the dtype, with the dtype-dependent comparison written explicitly; `Inst.ok`
+restricts the dtype to the three covered ones. -/
+
+/-- `logits >= x` (source line 66) on the loaded block and the token's logit, both of the logits'
+dtype: a float compared with its own dtype is not promoted (`BinOp.typing?`), and `x` is broadcast
+to the block. Triton's `>=` on floats is the ordered `fcmp oge`, written here as the ordered
+`x <= logits` (`Tensor.fle`), which is the same comparison: false when either side is NaN. -/
+def geX {n : Nat} : (dt : DType) → Tensor [n] dt.Val → dt.Val → Tensor [n] Bool
+  | .f32, v, x => Tensor.fle (bc x) v
+  | .bf16, v, x => Tensor.fle (bc x) v
+  | .f16, v, x => Tensor.fle (bc x) v
+  | _, _, _ => Tensor.full false
+
+/-- The Python float `-inf` of `other=float("-inf")` (source line 65): a Python `float` beside a
+`tl.load` first becomes a `float32` tensor of its own type (`Operand.ownType?`; an infinite float
+is `float32`), the `float32` constant of the double `0xFFF0000000000000` (`litF32`, `0xFF800000`),
+broadcast to the block. -/
+def negInfLit {n : Nat} : Tensor [n] F32 := bc (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000))
+
+/-- The `other=` operand of the masked load, in the pointer's dtype: for `float32` the constant is
+already of that dtype, so Triton emits no conversion; for the other dtypes it is converted
+(`tl.convert .f32 dt`). -/
+def otherOf {n : Nat} : (dt : DType) → Prog (Tensor [n] dt.Val)
+  | .f32 => pure negInfLit
+  | dt => tl.convert .f32 dt negInfLit
+
+
 /-! ## Counting -/
 
 /-- Whether position `q` of row `r`'s walk counts (`1`) or not (`0`). -/

@@ -252,24 +252,26 @@ theorem outVal_at {d : Inst} {init : Mem} {v : Int} {col : Nat} {c : BF16}
 
 /-! ## The `int64` expressions of the kernel -/
 
-/-- The original range mask. -/
+/-- The original range mask (a scalar: the kernel's `int1` value of the `int64` comparisons). -/
 def orgT (d : Inst) (c : I64) : Tensor [] Bool :=
-  Tensor.and ((Tensor.scalar (IntV.ofInt d.org_vocab_start_index : I64)).le (Tensor.scalar c))
-    ((Tensor.scalar c).lt (Tensor.scalar (IntV.ofInt d.org_vocab_end_index : I64)))
+  Tensor.scalar ((IntV.le (IntV.ofInt d.org_vocab_start_index : I64) c) &&
+    (IntV.lt c (IntV.ofInt d.org_vocab_end_index : I64)))
 
 /-- The added range mask. -/
 def addT (d : Inst) (c : I64) : Tensor [] Bool :=
-  Tensor.and ((Tensor.scalar (IntV.ofInt d.added_vocab_start_index : I64)).le (Tensor.scalar c))
-    ((Tensor.scalar c).lt (Tensor.scalar (IntV.ofInt d.added_vocab_end_index : I64)))
+  Tensor.scalar ((IntV.le (IntV.ofInt d.added_vocab_start_index : I64) c) &&
+    (IntV.lt c (IntV.ofInt d.added_vocab_end_index : I64)))
 
 /-- The mask of the ids the kernel looks up. -/
-def validT (d : Inst) (c : I64) : Tensor [] Bool := (orgT d c).or (addT d c)
+def validT (d : Inst) (c : I64) : Tensor [] Bool :=
+  Tensor.scalar ((orgT d c).item || (addT d c).item)
 
 /-- The local row the kernel computes for the id `c`. -/
 def localIdT (d : Inst) (c : I64) : Tensor [] I64 :=
-  tl.where (validT d c)
-    (tl.where (orgT d c) (Tensor.scalar (c - (IntV.ofInt d.org_vocab_start_index : I64)))
-      (Tensor.scalar (c - (IntV.ofInt (addedOffset d) : I64))))
-    (Tensor.scalar (IntV.ofInt 0 : I64))
+  Tensor.scalar
+    (if (validT d c).item then
+      (if (orgT d c).item then c - (IntV.ofInt d.org_vocab_start_index : I64)
+       else c - (IntV.ofInt (addedOffset d) : I64))
+     else (IntV.ofInt 0 : I64))
 
 end Claims.VocabEmbedding

@@ -14,7 +14,7 @@ namespace Claims.ChunkCumsum
 open TVA
 
 /-- The model's body, unfolded. -/
-theorem body_eq (d : Inst) (c : Ctx) :
+theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
     (model d).body c =
       (do
         let pid := tl.program_id c 0
@@ -23,7 +23,7 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let i_t := (← tl.idiv (Tensor.scalar pid) (Tensor.scalar (IntV.ofNat (d.B * d.H) : I64))).item
         let i_b := (← tl.idiv (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
         let i_h := (← tl.irem (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
-        let (i_t, bos, T) ← if d.varlen then do
+        let (i_t, bos, Tv) ← if d.varlen then do
             let i_n := (← tl.convert d.idxD .i32 (Tensor.scalar
               (← tl.load1 (d.ci.ptr 0 + i_t * (IntV.ofNat 2 : I64))))).item
             let i_t := (← tl.convert d.idxD .i64 (Tensor.scalar
@@ -31,18 +31,33 @@ theorem body_eq (d : Inst) (c : Ctx) :
             let bos := (← tl.convert d.idxD .i64 (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n)))).item
             let eos := (← tl.convert d.idxD .i64
               (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofNat 1 : I32))))).item
-            pure (i_t, bos, eos - bos)
+            pure (i_t, bos, some (eos - bos))
           else do
-            let T64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T))).item
-            pure (i_t, i_b * T64, T64)
+            let T64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            let _ := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            let _ := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            pure (i_t, i_b * T64, (none : Option I64))
         let o_t := bc (i_t * (IntV.ofNat d.BT : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BT))
+        let T ← match Tv with
+          | some t => pure t
+          | none => do pure (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
         let m_t := o_t.ltS T
         let p_s := d.s.ptr 0 + bos * (IntV.ofNat d.H : I64) + i_h + o_t * (IntV.ofNat d.H : I64)
         let p_o := d.o.ptr 0 + bos * (IntV.ofNat d.H : I64) + i_h + o_t * (IntV.ofNat d.H : I64)
         let b_s ← tl.load p_s (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0))))
-        let b_o ← tl.cumsum b_s 0 d.reverse
+        let b_s ← tl.convert .f32 .f32 b_s
+        let b_o ← if d.reverse then tl.cumsum b_s 0 true else tl.cumsum b_s 0 false
         let b_o ← if d.hasScale then tl.mul b_o (bc (sigma32 d)) else pure b_o
-        tl.store p_o b_o (some m_t)) := rfl
+        let b_o ← tl.convert .f32 .f32 b_o
+        tl.store p_o b_o (some m_t)) := by
+  have h : d.idxD = .i32 ∨ d.idxD = .i64 := by
+    cases hv : d.varlen
+    · exact Or.inl (hd.fixed_idx hv)
+    · exact hd.idx_ok hv
+  have h2 := hd.fixed_idx
+  obtain ⟨varlen, B, T, H, BT, reverse, hasScale, scale, s, sv, o, idxD, N, cu, cuVal, NT, ci, ciVal⟩ := d
+  simp only at h h2
+  cases varlen <;> cases reverse <;> cases hasScale <;> rcases h with rfl | rfl <;> first | rfl | (simp at h2)
 
 /-- The grid has `gridSize d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = gridSize d := Launch.size_grid1 _ _ _

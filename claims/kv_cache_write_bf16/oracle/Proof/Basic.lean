@@ -17,7 +17,8 @@ theorem body_eq (d : Inst) (c : Ctx) :
       let token_idx := tl.program_id c 0
       let slot_idx := (← tl.convert .i64 .i64
         (Tensor.scalar (← tl.load1 ((d.slot_mapping.ptr 0) + token_idx)))).item
-      if IntV.lt slot_idx (IntV.ofInt 0 : I64) then
+      let zero := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))).item
+      if IntV.lt slot_idx zero then
         return ()
       else do
         let block_idx :=
@@ -54,11 +55,11 @@ theorem body_eq (d : Inst) (c : Ctx) :
           return ()
         | .fp8, key_ptr, value_ptr, key_cache_ptr, value_cache_ptr => do
           let key_load ← tl.load (key_ptr + src_key_idx + tile_pos) (some mask)
-          let key_tile ←
-            tl.div (← tl.cvt (g := .binary32) key_load) (bc (← tl.load1 (d.k_scale.ptr 0)))
+          let key_scale ← tl.load1 (d.k_scale.ptr 0)
+          let key_tile ← tl.div (← tl.cvt (g := .binary32) key_load) (bc key_scale)
           let value_load ← tl.load (value_ptr + src_value_idx + tile_pos) (some mask)
-          let value_tile ←
-            tl.div (← tl.cvt (g := .binary32) value_load) (bc (← tl.load1 (d.v_scale.ptr 0)))
+          let value_scale ← tl.load1 (d.v_scale.ptr 0)
+          let value_tile ← tl.div (← tl.cvt (g := .binary32) value_load) (bc value_scale)
           tl.store (key_cache_ptr + tgt_idx_k) (← tl.cvt8 (g := .e4m3) key_tile .rn) (some mask)
           tl.store (value_cache_ptr + tgt_idx_v) (← tl.cvt8 (g := .e4m3) value_tile .rn) (some mask)
           return ()
@@ -70,8 +71,8 @@ theorem body_eq (d : Inst) (c : Ctx) :
           tl.store (key_cache_ptr + tgt_idx_k) key_tile (some mask)
           tl.store (value_cache_ptr + tgt_idx_v) value_tile (some mask)
           return ())) := by
-  simp only [model, reshape_and_cache_kernel_flash]
-  rfl
+  obtain ⟨m, nt, nh, hs, bs, nb, ts, kst, vst, bst, pst, hsd, key, value, kc, vc, sm, ksc, vsc⟩ := d
+  cases m <;> rfl
 
 /-- The launch has num_tokens times numTiles programs. -/
 theorem launch_size (d : Inst) : (launch d).size = d.num_tokens * numTiles d := by

@@ -9,6 +9,33 @@ namespace Claims.TmaPersistentMatmul
 
 open TVA
 
+/-! ## The inlined `_compute_pid`
+
+The generated tile body (`gen_matmul_kernel_tma_persistent_L432`) inlines the helper at lines 433 and 445; this named segment is definitionally that code, so `body_eq` is `rfl`. -/
+
+/-- The helper `_compute_pid` (source lines 291–298), inlined at each call (lines 433 and 445).
+`tile_id`, `num_pid_in_group` and `num_pid_m` are the `int32` scalars the calls pass;
+`GROUP_SIZE_M` is the kernel's constexpr, passed directly, so it stays a compile-time value in the
+body. The helper's last parameter `NUM_SMS` (the kernel's constexpr) is not used by its body, and
+the model has no parameter for it. -/
+def compute_pid (tile_id num_pid_in_group num_pid_m : I32) (GROUP_SIZE_M : Nat) : Prog (I32 × I32) := do
+  -- line 293: `int32` `//` (`tl.idiv`)
+  let group_id := (← tl.idiv (Tensor.scalar tile_id) (Tensor.scalar num_pid_in_group)).item
+  -- line 294: `int32` scalar times the constexpr, built in `int32`; wrapping `*`
+  let first_pid_m := group_id * (IntV.ofNat GROUP_SIZE_M : I32)
+  -- line 295: Python's `min` with a tensor argument is `tl.minimum`, which makes the constexpr an
+  -- `int32` tensor of its own type; on `int32` it is the exact `tl.iminimum`
+  let group_size_m := (tl.iminimum (Tensor.scalar (num_pid_m - first_pid_m))
+    (Tensor.scalar (IntV.ofNat GROUP_SIZE_M : I32))).item
+  -- line 296: `int32` `%` (`tl.irem`), then the wrapping `+`
+  let pid_m := first_pid_m + (← tl.irem (Tensor.scalar tile_id) (Tensor.scalar group_size_m)).item
+  -- line 297: `int32` `%`, then `int32` `//`
+  let pid_n := (← tl.idiv (Tensor.scalar (← tl.irem (Tensor.scalar tile_id)
+    (Tensor.scalar num_pid_in_group)).item) (Tensor.scalar group_size_m)).item
+  -- line 298: the pair, which the call sites unpack
+  return (pid_m, pid_n)
+
+
 /-!
 ## `tma_persistent_matmul_f16`: the launch, the tiles and the loops
 

@@ -1,0 +1,646 @@
+{
+ "claim": "rotary_varlen_bf16",
+ "source": "source/rotary.py",
+ "namespace": "Claims.RotaryVarlen",
+ "kernels": [
+  {
+   "py": "rotary_embedding_kernel",
+   "hand": "rotary_embedding_kernel",
+   "specs": [
+    {
+     "def": "rotary_embedding_kernel_i32_off_int",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "cos",
+       "cos",
+       "ptr bf16"
+      ],
+      [
+       "sin",
+       "sin",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "seq_offsets",
+       "seq_offsets",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "R",
+       "R",
+       "nat"
+      ],
+      [
+       "TR",
+       "TR",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "INTERLEAVED",
+       "INTERLEAVED",
+       "bool"
+      ],
+      [
+       "CONJUGATE",
+       "CONJUGATE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RotaryVarlen.rotary_embedding_kernel (sD := .i32) (oD := .i32) x cos sin y cu_seqlens chunk_indices default seq_offsets T B H D R TR BT BD false IS_VARLEN INTERLEAVED"
+    },
+    {
+     "def": "rotary_embedding_kernel_i32_off_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "cos",
+       "cos",
+       "ptr bf16"
+      ],
+      [
+       "sin",
+       "sin",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "seq_offsets",
+       "seq_offsets_t",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "R",
+       "R",
+       "nat"
+      ],
+      [
+       "TR",
+       "TR",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "INTERLEAVED",
+       "INTERLEAVED",
+       "bool"
+      ],
+      [
+       "CONJUGATE",
+       "CONJUGATE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RotaryVarlen.rotary_embedding_kernel (sD := .i32) (oD := .i32) x cos sin y cu_seqlens chunk_indices seq_offsets_t 0 T B H D R TR BT BD true IS_VARLEN INTERLEAVED"
+    },
+    {
+     "def": "rotary_embedding_kernel_i32_off_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "cos",
+       "cos",
+       "ptr bf16"
+      ],
+      [
+       "sin",
+       "sin",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i32"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i32"
+      ],
+      [
+       "seq_offsets",
+       "seq_offsets_t",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "R",
+       "R",
+       "nat"
+      ],
+      [
+       "TR",
+       "TR",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "INTERLEAVED",
+       "INTERLEAVED",
+       "bool"
+      ],
+      [
+       "CONJUGATE",
+       "CONJUGATE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RotaryVarlen.rotary_embedding_kernel (sD := .i32) (oD := .i64) x cos sin y cu_seqlens chunk_indices seq_offsets_t 0 T B H D R TR BT BD true IS_VARLEN INTERLEAVED"
+    },
+    {
+     "def": "rotary_embedding_kernel_i64_off_int",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "cos",
+       "cos",
+       "ptr bf16"
+      ],
+      [
+       "sin",
+       "sin",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "seq_offsets",
+       "seq_offsets",
+       "i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "R",
+       "R",
+       "nat"
+      ],
+      [
+       "TR",
+       "TR",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "= False"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "INTERLEAVED",
+       "INTERLEAVED",
+       "bool"
+      ],
+      [
+       "CONJUGATE",
+       "CONJUGATE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RotaryVarlen.rotary_embedding_kernel (sD := .i64) (oD := .i32) x cos sin y cu_seqlens chunk_indices default seq_offsets T B H D R TR BT BD false IS_VARLEN INTERLEAVED"
+    },
+    {
+     "def": "rotary_embedding_kernel_i64_off_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "cos",
+       "cos",
+       "ptr bf16"
+      ],
+      [
+       "sin",
+       "sin",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "seq_offsets",
+       "seq_offsets_t",
+       "ptr i32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "R",
+       "R",
+       "nat"
+      ],
+      [
+       "TR",
+       "TR",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "INTERLEAVED",
+       "INTERLEAVED",
+       "bool"
+      ],
+      [
+       "CONJUGATE",
+       "CONJUGATE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RotaryVarlen.rotary_embedding_kernel (sD := .i64) (oD := .i32) x cos sin y cu_seqlens chunk_indices seq_offsets_t 0 T B H D R TR BT BD true IS_VARLEN INTERLEAVED"
+    },
+    {
+     "def": "rotary_embedding_kernel_i64_off_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "cos",
+       "cos",
+       "ptr bf16"
+      ],
+      [
+       "sin",
+       "sin",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "cu_seqlens",
+       "cu_seqlens",
+       "ptr i64"
+      ],
+      [
+       "chunk_indices",
+       "chunk_indices",
+       "ptr i64"
+      ],
+      [
+       "seq_offsets",
+       "seq_offsets_t",
+       "ptr i64"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "R",
+       "R",
+       "nat"
+      ],
+      [
+       "TR",
+       "TR",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "IS_SEQLEN_OFFSETS_TENSOR",
+       "= True"
+      ],
+      [
+       "IS_VARLEN",
+       "IS_VARLEN",
+       "bool"
+      ],
+      [
+       "INTERLEAVED",
+       "INTERLEAVED",
+       "bool"
+      ],
+      [
+       "CONJUGATE",
+       "CONJUGATE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.RotaryVarlen.rotary_embedding_kernel (sD := .i64) (oD := .i64) x cos sin y cu_seqlens chunk_indices seq_offsets_t 0 T B H D R TR BT BD true IS_VARLEN INTERLEAVED"
+    }
+   ],
+   "binders": "{sD : DType} {oD : DType} (x : Ptr .bf16) (cos : Ptr .bf16) (sin : Ptr .bf16) (y : Ptr .bf16) (cu_seqlens : Ptr sD) (chunk_indices : Ptr sD) (seq_offsets_t : Ptr oD) (seq_offsets : I32) (T : I32) (B : Nat) (H : Nat) (D : Nat) (R : Nat) (TR : Nat) (BT : Nat) (BD : Nat) (IS_SEQLEN_OFFSETS_TENSOR : Bool) (IS_VARLEN : Bool) (INTERLEAVED : Bool)"
+  }
+ ],
+ "style": {
+  "int_conv": "cast",
+  "same_dtype": "convert"
+ },
+ "translation_ok_proof": [
+  "obtain ⟨e, he⟩ := h.bd_pow2",
+  "have hBD : 1 ≤ d.BD := by rw [he]; exact Nat.one_le_two_pow",
+  "have hBT := h.block_le",
+  "have h1 : d.BT < 2 ^ 31 := by nlinarith",
+  "have h2 : d.H < 2 ^ 16 := h.grid_h",
+  "have h3 : d.D ≤ 256 := h.d_le",
+  "have h4 : d.TR < 2 ^ 31 := h.tr_i32",
+  "have h5 : 2 * d.R ≤ d.D := h.r_d",
+  "have h6 := h.idx_ok",
+  "have h7 := h.offs_i32",
+  "have h8 := h.off_zero",
+  "have h10 := h.offD_ok",
+  "clear h he hBT",
+  "obtain ⟨idx, B, T, H, D, R, TR, BT, BD, N, NT, off, offT, offD, vl, il, x, cos, sin, y, cu, ci, offs⟩ := d",
+  "dsimp only at *",
+  "have e0 : (IntV.ofNat 0 : I32) = { bits := 0#32 } := rfl",
+  "rcases h6 with rfl | rfl <;> cases offT",
+  "all_goals first",
+  "  | (have h9 := h7 rfl; subst h9; simp only [modelOk, Translated.Claims.RotaryVarlen.rotary_embedding_kernel_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_off_int_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_off_i32_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_off_i64_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_off_int_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_off_i32_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_off_i64_ok]; omega)",
+  "  | (have h9 := h8 rfl; subst h9; rcases h10 rfl with rfl | rfl <;> simp only [e0, modelOk, Translated.Claims.RotaryVarlen.rotary_embedding_kernel_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_off_int_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_off_i32_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_off_i64_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_off_int_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_off_i32_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_off_i64_ok] <;> omega)"
+ ]
+}

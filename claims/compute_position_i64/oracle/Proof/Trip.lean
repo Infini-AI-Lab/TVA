@@ -15,10 +15,8 @@ open TVA
 /-- One trip of the store loop (source lines 85-90): the lanes `offset`, the `int64` values and
 the masked store. `cs` is `cumsum_start`, `i` the trip's `int32` induction variable. -/
 def tripBody (positions : Ptr .i64) (prefix_len seq_len : I32) (cs : I64) (i : I32) :
-    Prog Unit := do
-  let offset := tl.arange 0 512 + i * (IntV.ofNat 512 : I32)
-  let vals ← tl.convert .i32 .i64 (prefix_len + offset)
-  tl.store (positions + cs + offset) vals (some (offset.ltS seq_len))
+    Prog Unit :=
+  Translated.Claims.ComputePosition.gen_compute_position_kernel_L84 positions prefix_len seq_len cs i ()
 
 /-- The invariant of the store loop before trip `t`: the positions below `t * 512` are written,
 and both outputs are valid. -/
@@ -56,10 +54,10 @@ theorem safe_trip {d : Inst} {init : Mem} (hpre : Pre d init) (E : Env) {b : Nat
   have ht0 : (0 : Int) ≤ (t : Int) := by exact_mod_cast Nat.zero_le t
   simp only [tripBody]
   -- the lanes of `offset`
-  have hiB : (i * (IntV.ofNat 512 : I32)).toInt = (t : Int) * 512 := by
-    have h512 : (IntV.ofNat 512 : I32).toInt = 512 := IntV.I32.toInt_ofNat (by norm_num)
+  have hiB : (i * (IntV.ofInt 512 : I32)).toInt = (t : Int) * 512 := by
+    have h512 : (IntV.ofInt 512 : I32).toInt = 512 := IntV.I32.toInt_ofInt (by norm_num)
     exact IntV.toInt_mul hi h512 (IntV.I32.sfits (by linarith) (by linarith))
-  have hoff : ∀ l : Idx [512], ((tl.arange 0 512 + i * (IntV.ofNat 512 : I32)).get l).toInt =
+  have hoff : ∀ l : Idx [512], ((tl.arange 0 512 + (bc (i * (IntV.ofInt 512 : I32)) : Tensor [512] I32)).get l).toInt =
       (t : Int) * 512 + ((l.1 : Nat) : Int) := by
     intro l
     have hl := l.1.isLt
@@ -69,7 +67,7 @@ theorem safe_trip {d : Inst} {init : Mem} (hpre : Pre d init) (E : Env) {b : Nat
       have h := IntV.I32.toInt_ofInt (x := (0 : Int) + ((l.1 : Nat) : Int))
         ⟨by push_cast; omega, by push_cast; omega⟩
       simpa using h
-    rw [Tensor.get_adds, IntV.toInt_add ha hiB (IntV.I32.sfits (by omega) (by omega))]
+    rw [Tensor.get_add, show ((bc (i * (IntV.ofInt 512 : I32)) : Tensor [512] I32).get l) = i * (IntV.ofInt 512 : I32) from rfl, IntV.toInt_add ha hiB (IntV.I32.sfits (by omega) (by omega))]
     ring
   -- the enabled lanes and their elements
   let en : Idx [512] → Bool := fun l =>
@@ -82,11 +80,11 @@ theorem safe_trip {d : Inst} {init : Mem} (hpre : Pre d init) (E : Env) {b : Nat
       (g l : Int) = start d init b + ((t : Int) * 512 + ((l.1 : Nat) : Int)) := by
     intro l
     exact Int.toNat_of_nonneg (by have := Nat.zero_le (l.1 : Nat); omega)
-  have hmask : ∀ l, ((tl.arange 0 512 + i * (IntV.ofNat 512 : I32)).ltS seq_len).get l = en l := by
+  have hmask : ∀ l, (Tensor.lt (tl.arange 0 512 + (bc (i * (IntV.ofInt 512 : I32)) : Tensor [512] I32)) (bc seq_len : Tensor [512] I32)).get l = en l := by
     intro l
-    rw [Tensor.get_ltS, IntV.lt_eq, hoff l, hs]
+    rw [Tensor.get_lt, show ((bc seq_len : Tensor [512] I32).get l) = seq_len from rfl, IntV.lt_eq, hoff l, hs]
   have hptr : ∀ l, en l = true →
-      (d.positions.ptr 0 + cs + (tl.arange 0 512 + i * (IntV.ofNat 512 : I32))).get l =
+      (d.positions.ptr 0 + cs + (tl.arange 0 512 + (bc (i * (IntV.ofInt 512 : I32)) : Tensor [512] I32))).get l =
         d.positions.ptr (g l : Int) := by
     intro l _
     rw [Tensor.get_ptrAdd, ptr_zero_add d.positions cs hcs, Buf.ptr_offset, hoff l, hgv l]
@@ -113,7 +111,7 @@ theorem safe_trip {d : Inst} {init : Mem} (hpre : Pre d init) (E : Env) {b : Nat
   have hval : ∀ l, en l = true → (vals.get l).toInt = pre d init b + ((t : Int) * 512 +
       ((l.1 : Nat) : Int)) := by
     intro l he
-    rw [ConvRel.toInt_i32_i64 (hvals l), Tensor.get_sadd]
+    rw [ConvRel.toInt_i32_i64 (hvals l), Tensor.get_add, show ((bc prefix_len : Tensor [512] I32).get l) = prefix_len from rfl]
     have h := hen l he
     have hl := Nat.zero_le (l.1 : Nat)
     exact IntV.toInt_add hp (hoff l) (IntV.I32.sfits (by omega) (by omega))

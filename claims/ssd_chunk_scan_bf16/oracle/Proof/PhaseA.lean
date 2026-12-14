@@ -14,7 +14,8 @@ namespace Claims.SsdChunkScan
 open TVA
 
 /-- **Phase A is safe**: it leaves `APost`. -/
-theorem phaseA_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
+theorem phaseA_safe {w : Nat} {BS : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat}
+    (hBS : d.BSD = BS)
     (S : Std d init E k pm pn h) {α : Type} {Q : α → Mem → Prop} {Wf : Set Int}
     {C_ptr : Ptr .bf16} {prev_ptr : Ptr .f32} {hdimS dstS : I32} {offs_m : Tensor [BM] I32}
     {offs_n : Tensor [BN] I32} {offs_mw : Tensor [BM] (IntV true w)} {limit : IntV true w}
@@ -34,12 +35,13 @@ theorem phaseA_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat
     {kont : Tensor [BM, BN] F32 → Prog α}
     (hkont : ∀ acc₀, APost d init k pm pn h acc₀ → Safe E (R d) Wf Q init (kont acc₀)) :
     Safe E (R d) Wf Q init
-      (phaseA d C_ptr prev_ptr hdimS dstS offs_m offs_n offs_mw limit scale_m kont) := by
+      (phaseA BS d C_ptr prev_ptr hdimS dstS offs_m offs_n offs_mw limit scale_m kont) := by
   obtain ⟨hd, hpre, dev, hk, hpm, hpn, hh⟩ := S
   obtain ⟨hvcb, hvx, hvdt, hvdA, hvseq, hvC, hvst, hvD, hvin, hvci, hvco, hvout, hmeta, hcb0⟩ := hpre
   have hpre : Pre d init := ⟨hvcb, hvx, hvdt, hvdA, hvseq, hvC, hvst, hvD, hvin, hvci, hvco, hvout,
     hmeta, hcb0⟩
   unfold phaseA
+  subst hBS
   have hlend := lend_le hd hk
   have hcsp := cs_pos hd
   have hg := grp_lt hd hh

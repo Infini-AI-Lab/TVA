@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.NumBase
 import Proof.NumStep
@@ -180,20 +180,24 @@ def loopBody (_Q K V _Out : Ptr .bf16) (sm_scale : F32)
     -- the combine pass's `tl.dot_add`
     let qk₁ : Tensor [BLOCK_M, BLOCK_N] F32 ← tl.dot_add cfgBF16 q k qk₀
     -- lines 133–145: `qk *= sm_scale` feeds `qk += tl.where(cond, 0, float("-inf"))` of the
-    -- branch the compile-time `if IS_CAUSAL:` (line 135) visits: one fusable multiply-add;
-    -- the `tl.where` values built in `float32`. Lines 136–141: the key mask and the causal
-    -- mask; lines 143–145: the key mask alone, a `[1, BLOCK_N]` select that the `+=`
-    -- broadcasts to `[BLOCK_M, BLOCK_N]` (written at the broadcast shape: the same values)
+    -- branch the compile-time `if IS_CAUSAL:` (line 135) visits: one fusable multiply-add in
+    -- each arm; the `tl.where` values built in `float32`. Lines 136–141: the key mask and the
+    -- causal mask; lines 143–145: the key mask alone, a `[1, BLOCK_N]` select that the `+=`
+    -- broadcasts to `[BLOCK_M, BLOCK_N]`
     let qk : Tensor [BLOCK_M, BLOCK_N] F32 ←
-      tl.mul_add qk₁ (bc sm_scale)
-        (if IS_CAUSAL then
-          tl.where
+      if IS_CAUSAL then
+        tl.mul_add qk₁ (bc sm_scale)
+          (tl.where
             ((((start_n + offs_n).row BLOCK_M).ltS cur_batch_seq_len).and
               (Tensor.le ((start_n + offs_n).row BLOCK_M) (offs_m.col BLOCK_N)))
-            (bc zf32) (bc ninf32)
-        else
-          tl.where (((start_n + offs_n).row BLOCK_M).ltS cur_batch_seq_len)
             (bc zf32) (bc ninf32))
+      else
+        tl.mul_add qk₁ (bc sm_scale)
+          (Tensor.bcastRows
+            (tl.where (Tensor.lt ((bc start_n : Tensor [1, BLOCK_N] I32) + Tensor.unsqueeze0 offs_n)
+                (bc cur_batch_seq_len : Tensor [1, BLOCK_N] I32))
+              (bc zf32 : Tensor [1, BLOCK_N] F32) (bc ninf32 : Tensor [1, BLOCK_N] F32))
+            BLOCK_M)
     -- line 148: the row maximum
     let m_ij : Tensor [BLOCK_M] F32 ← tl.max1 true qk
     -- line 149: the IEEE `-` (no product feeds it), then `tl.exp`
@@ -303,10 +307,9 @@ def afterQ (Q K V Out : Ptr .bf16) (sm_scale : F32)
     let l_i := tl.zeros [BLOCK_M] .f32
     -- line 112
     let acc := tl.zeros [BLOCK_M, BLOCK_DMODEL] .f32
-    -- line 114: the Python `1` and `0` built in `int32`; a scalar `int32` tensor
-    let block_mask : Tensor [] I32 :=
-      tl.where (Tensor.lt (Tensor.scalar block_start_loc) (Tensor.scalar cur_batch_seq_len))
-        (bc (IntV.ofInt 1 : I32)) (bc (IntV.ofInt 0 : I32))
+    -- line 114: the Python `1` and `0` built in `int32`; a scalar `int32`
+    let block_mask : I32 :=
+      if IntV.lt block_start_loc cur_batch_seq_len then (IntV.ofInt 1 : I32) else (IntV.ofInt 0 : I32)
     -- lines 116–120: a conditional expression on the constexpr `not IS_CAUSAL`: only the side it
     -- picks is evaluated: `cur_batch_seq_len`, or `tl.minimum((start_m + 1) * BLOCK_M,
     -- cur_batch_seq_len)`, an exact `int32` minimum
@@ -318,7 +321,7 @@ def afterQ (Q K V Out : Ptr .bf16) (sm_scale : F32)
     -- line 121: `range(0, block_mask * end_n, BLOCK_N)`, the bound the `int32` product,
     -- evaluated once; the loop carries `m_i`, `l_i`, `acc`
     let (_, _, acc) ← tl.forRange (IntV.ofInt 0 : I32)
-      ((block_mask * Tensor.scalar end_n).item) (IntV.ofNat BLOCK_N : I32) (m_i, l_i, acc)
+      (block_mask * end_n) (IntV.ofNat BLOCK_N : I32) (m_i, l_i, acc)
       fun start_n st3 => loopBody Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index q start_n st3
     postProg Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index acc
 
@@ -354,12 +357,13 @@ def restProg (Q K V Out : Ptr .bf16) (sm_scale : F32)
         (some (← tl.convert .f32 .bf16 (tl.full [BLOCK_M, BLOCK_DMODEL] zf32)))
     afterQ Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index q
 
+set_option maxHeartbeats 12000000 in
 /-- The model's body is the five scalar steps followed by `restProg`. -/
 theorem body_eq (Q K V Out : Ptr .bf16) (sm_scale : F32)
     (B_Start_Loc B_Seqlen : Ptr .i32)
     (stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh : I32)
     (kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N : Nat) (IS_CAUSAL : Bool) (Lk : Nat) (ctx : Ctx) :
-    (fwd_kernel Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk).body ctx = (do
+    (Translated.Claims.PrefillAttnVarlen.fwd_kernel Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk).body ctx = (do
       let cur_batch := tl.program_id ctx 0
       -- line 76: axis 1
       let cur_head := tl.program_id ctx 1
@@ -373,7 +377,7 @@ theorem body_eq (Q K V Out : Ptr .bf16) (sm_scale : F32)
       let cur_batch_seq_len ← tl.load1 (B_Seqlen + cur_batch)
       -- line 82
       let cur_batch_in_all_start_index ← tl.load1 (B_Start_Loc + cur_batch)
-      restProg Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index) := rfl
+      restProg Q K V Out sm_scale B_Start_Loc B_Seqlen stride_qbs stride_qh stride_kbs stride_kh stride_vbs stride_vh stride_obs stride_oh kv_group_num BLOCK_M BLOCK_DMODEL BLOCK_N IS_CAUSAL Lk cur_batch cur_head start_m cur_kv_head cur_batch_seq_len cur_batch_in_all_start_index) := by cases IS_CAUSAL <;> rfl
 
 /-! ## The pieces on an instance -/
 

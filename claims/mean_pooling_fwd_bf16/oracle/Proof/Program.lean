@@ -18,15 +18,16 @@ namespace Claims.MeanPoolingFwd
 
 open TVA
 
-/-- An `int32` of natural value `n` converted to `int64` (`ConvRel`) keeps it. -/
-theorem conv_i64_val {P : Platform} {a : I32} {n : Nat} (ha : a.toInt = n) {r : Tensor [] I64}
-    (hr : ∀ j, ConvRel P .i32 .i64 ((Tensor.scalar a).get j) (r.get j)) : r.item.toInt = n := by
-  have h1 : r.item = IntV.ofInt a.toInt := hr ()
-  rw [h1]
-  refine (IntV.toInt_ofInt (by norm_num) ?_).trans ha
-  have hs := IntV.sfits_toInt a
-  simp only [IntV.SFits] at hs ⊢
-  omega
+/-- The constexpr `tl.cdiv(D, BD)` written `(D + (BD - 1)) // BD` is `(D + BD - 1) / BD`. -/
+theorem cdiv_const {D BD : Nat} (h : 0 < BD) :
+    IntV.ofInt (tl.py.floordiv ((D : ℤ) + ((BD : ℤ) - 1)) (BD : ℤ)) =
+      (IntV.ofNat ((D + BD - 1) / BD) : I64) := by
+  have : tl.py.floordiv ((D : ℤ) + ((BD : ℤ) - 1)) (BD : ℤ) = (((D + BD - 1) / BD : Nat) : Int) := by
+    unfold tl.py.floordiv
+    rw [Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
+    have : ((D : ℤ) + ((BD : ℤ) - 1)) = ((D + BD - 1 : Nat) : Int) := by omega
+    rw [this]; push_cast; rfl
+  rw [this]; rfl
 
 /-- The bytes of a table entry read by the program are in its read footprint. -/
 theorem R_mem_extra {d : Inst} (hv : d.varlen = true) (i : Nat) {p : Ptr d.idxD}
@@ -66,7 +67,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E 
   have hHI : (IntV.ofNat d.H : I64).toInt = (d.H : Int) := i64_ofNat (by omega)
   have hbt := bt_le hd
   have hBTI : (IntV.ofNat d.BT : I64).toInt = (d.BT : Int) := i64_ofNat (by omega)
-  rw [body_eq]
+  rw [body_eq d hd, cdiv_const (bd_pos hd)]
   have hpid0 : tl.program_id c 0 = (IntV.ofNat (p0 d i) : I32) := by simp only [tl.program_id, hc0]
   have hpid1 : tl.program_id c 1 = (IntV.ofNat (p1 d i) : I32) := by simp only [tl.program_id, hc1]
   rw [hpid0, hpid1]
@@ -163,17 +164,25 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E 
       rw [IntV.I64.sub_nat hes hb3' (by omega) (by omega)]
       simp only [lenS, hv, ite_true]
     have hlen22 := lenS_le hd hT hi
-    refine safe_cdiv1 hlenS hBTI (bt_pos hd) (by decide) (by omega) ?_
+    have hz : (IntV.ofInt ((d.BT : ℤ) - 1) : I64).toInt = ((d.BT - 1 : Nat) : Int) := by
+      have hb1 := bt_pos hd
+      rw [IntV.toInt_ofInt (by norm_num) (by simp only [IntV.SFits]; omega)]
+      omega
+    refine safe_cdiv2 hlenS hBTI (bt_pos hd) hz (by omega) ?_
     intro _ _
     exact tail_safe hd hpre hP hT hi hv2 hv6 (itg := r3.item) (by simp only [outRow, hv, ite_true]; exact hv3)
-      hchk hbs hlenS
+      hchk hbs (Tprov := fun k => k (e4.item - b3.item)) (fun k hk => hk _ hlenS)
   · -- fixed length
     have hvf : d.varlen = false := by cases h : d.varlen <;> simp_all
     simp only [hvf, Bool.false_eq_true, ite_false]
     have hTI : (IntV.ofNat d.T : I32).toInt = (d.T : Int) := IntV.I32.toInt_ofNat hd.T_lt
     have hBT32 : (IntV.ofNat d.BT : I32).toInt = (d.BT : Int) := IntV.I32.toInt_ofNat (by omega)
     have hT22 := hd.T_le
-    refine safe_cdiv1 hTI hBT32 (bt_pos hd) (by decide) (by omega) ?_
+    have hz : (IntV.ofInt ((d.BT : ℤ) - 1) : I32).toInt = ((d.BT - 1 : Nat) : Int) := by
+      have hb1 := bt_pos hd
+      rw [IntV.toInt_ofInt (by norm_num) (by simp only [IntV.SFits]; omega)]
+      omega
+    refine safe_cdiv2 hTI hBT32 (bt_pos hd) hz (by omega) ?_
     intro nt hnt
     refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
     · intro j; exact ⟨IntV.ofInt (nt.item.toInt), rfl⟩
@@ -183,6 +192,12 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E 
     · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
     intro t64 ht64
     have hT64 : t64.item.toInt = (d.T : Int) := conv_i64_val hTI ht64
+    refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+    · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+    intro t64b ht64b
+    refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+    · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+    intro t64c ht64c
     have hb := (bOf_lt hd hi).1
     have hrg : rG d i < ntFix d := by have := (rG_lt hd hi).1; simpa [ntG, hvf] using this
     have hntf := (ntFix_mul d hd).2
@@ -203,7 +218,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E 
       have h4 : bOf d i * d.T ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul (by have := hd.B_le; omega) hT22
       rw [IntV.I64.mul_nat hv5 hT64 (by omega)]
       simp only [bos, hvf, Bool.false_eq_true, ite_false]
-    exact tail_safe hd hpre hP hT hi hv2 hv6 hitg (by simp only [chk, hvf, Bool.false_eq_true, ite_false]; exact hv3)
-      hbs (by rw [hT64]; simp only [lenS, hvf, Bool.false_eq_true, ite_false])
+    refine tail_safe hd hpre hP hT hi hv2 hv6 hitg (by simp only [chk, hvf, Bool.false_eq_true, ite_false]; exact hv3)
+      hbs (Tprov := fun k => tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32)) >>=
+        fun r => k r.item) ?_
+    intro k hk
+    refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+    · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+    intro tt htt
+    refine hk _ ?_
+    rw [conv_i64_val hTI htt]
+    simp only [lenS, hvf, Bool.false_eq_true, ite_false]
 
 end Claims.MeanPoolingFwd

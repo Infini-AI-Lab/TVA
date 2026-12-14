@@ -1,4 +1,4 @@
-import Claim
+import Proof.Helpers
 import Proof.Final
 
 /-!

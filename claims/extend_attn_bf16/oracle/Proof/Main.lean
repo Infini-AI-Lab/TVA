@@ -1,4 +1,4 @@
-import Proof.Program
+import Proof.Safe
 
 /-!
 # The proof of `extend_attn_bf16`

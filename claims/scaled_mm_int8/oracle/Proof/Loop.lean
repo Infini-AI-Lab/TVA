@@ -126,7 +126,7 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
     (offsets_k : Tensor [d.BK] I64) (a_ptrs : Tensor [d.BM, d.BK] (Ptr .i8))
     (b_ptrs : Tensor [d.BK, d.BN] (Ptr .i8)) (accumulator : Tensor [d.BM, d.BN] I32)
     (ht : t * d.BK + d.BK ≤ d.K)
-    (hInv : Inv d init p t (offsets_k, a_ptrs, b_ptrs, accumulator)) :
+    (hInv : Inv d init p t (accumulator, offsets_k, a_ptrs, b_ptrs)) :
     Safe ⟨P, true⟩ (Rfp d p) ∅ (fun st' m₂ => m₂ = init ∧ Inv d init p (t + 1) st') init
       (do
         let masks_k : Tensor [d.BK] Bool :=
@@ -142,7 +142,7 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
           (bc ((IntV.ofNat d.BK : I32) * (IntV.ofNat d.stride_ak : I32)) : Tensor [d.BM, d.BK] I32)
         let b_ptrs := b_ptrs +
           (bc ((IntV.ofNat d.BK : I32) * (IntV.ofNat d.stride_bk : I32)) : Tensor [d.BK, d.BN] I32)
-        return (offsets_k, a_ptrs, b_ptrs, accumulator)) := by
+        return (accumulator, offsets_k, a_ptrs, b_ptrs)) := by
   obtain ⟨h1, h2, h3, h4⟩ := hInv
   have hBKpos : 0 < d.BK := BK_pos hd
   have hBK256 : d.BK ≤ 256 := BK_le hd

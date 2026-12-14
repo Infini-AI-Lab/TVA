@@ -477,15 +477,20 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     rw [h1, pid1_eq]; exact IntV.I32.toInt_ofNat hc31
   -- line 159: `batch = 1` as an `int64`
   refine safe_conv64 (z := (IntV.ofNat 1 : I32)) ?_
+  intro ra ha
+  have HA : ra.item.toInt = (1 : Int) := by
+    rw [ha]; exact IntV.I32.toInt_ofNat (by norm_num)
+  -- line 160: `pid_c = pid_bc // batch`
+  refine safe_idiv1 (x := r1.item) (y := ra.item) (by rw [H1]; positivity)
+    (by rw [HA]; norm_num) ?_
+  intro r3 h3
+  have H3 : r3.item.toInt = (chunkOf d i : Int) := by
+    rw [h3, H1, HA, Int.ediv_one]
+  -- line 161: `pid_b = pid_bc - pid_c * batch`: `batch` widened again
+  refine safe_conv64 (z := (IntV.ofNat 1 : I32)) ?_
   intro r2 h2
   have H2 : r2.item.toInt = (1 : Int) := by
     rw [h2]; exact IntV.I32.toInt_ofNat (by norm_num)
-  -- line 160: `pid_c = pid_bc // batch`
-  refine safe_idiv1 (x := r1.item) (y := r2.item) (by rw [H1]; positivity)
-    (by rw [H2]; norm_num) ?_
-  intro r3 h3
-  have H3 : r3.item.toInt = (chunkOf d i : Int) := by
-    rw [h3, H1, H2, Int.ediv_one]
   -- line 161: `pid_h = tl.program_id(2)` (an `int32` `have`, no step)
   -- line 162: `num_pid_n = cdiv(dstate, 128)`
   refine safe_idiv1
@@ -514,15 +519,6 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have H6 : r6.item.toInt = (pnOf d i : Int) := by
     rw [h6, pid0_eq, IntV.I32.toInt_ofNat hq31, H4]
     exact (Int.natCast_emod (qOf d i) (npmOf d)).symm
-  -- line 165: `head_b = pid_h // ratio`
-  refine safe_idiv1 (x := tl.program_id ((launch d).ctx i) 2)
-    (y := (IntV.ofNat (ratio d) : I32)) ?_ ?_ ?_
-  · rw [pid2_eq, IntV.I32.toInt_ofNat hh31]; positivity
-  · rw [IntV.I32.toInt_ofNat hr31]; exact_mod_cast hrp
-  intro r7 h7
-  have H7 : r7.item.toInt = (grp d (headOf d i) : Int) := by
-    rw [h7, pid2_eq, IntV.I32.toInt_ofNat hh31, IntV.I32.toInt_ofNat hr31]
-    exact (Int.natCast_ediv (headOf d i) (ratio d)).symm
   have hch31 : d.chunk < 2 ^ 31 := by
     have := hd.chunk_le
     have := hd.chunk_pow2
@@ -544,6 +540,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   intro s1 hs1
   have HS1 : s1.item.toInt = (d.sBs : Int) := by
     rw [hs1, IntV.I32.toInt_ofNat hd.sB_lt.1]
+  -- line 165: `head_b = pid_h // ratio`
+  refine safe_idiv1 (x := tl.program_id ((launch d).ctx i) 2)
+    (y := (IntV.ofNat (ratio d) : I32)) ?_ ?_ ?_
+  · rw [pid2_eq, IntV.I32.toInt_ofNat hh31]; positivity
+  · rw [IntV.I32.toInt_ofNat hr31]; exact_mod_cast hrp
+  intro r7 h7
+  have H7 : r7.item.toInt = (grp d (headOf d i) : Int) := by
+    rw [h7, pid2_eq, IntV.I32.toInt_ofNat hh31, IntV.I32.toInt_ofNat hr31]
+    exact (Int.natCast_ediv (headOf d i) (ratio d)).symm
   refine safe_conv64 (z := (r7.item * IntV.ofNat d.sBg : I32)) ?_
   intro s2 hs2
   have HS2 : s2.item.toInt = (grp d (headOf d i) * d.sBg : Int) := by
@@ -671,15 +676,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     rw [hk3, IntV.I32.toInt_ofNat hch31]
   -- `chunk_size_limit` is a pure `let`, no step of the program
   have hcc31 : chunkOf d i * d.chunk < 2 ^ 31 := PtrAux.chunkOf_mul_lt hd (i : Nat)
-  have hcsz : (k2.item - r3.item * k3.item).toInt = ((d.seqlen - chunkOf d i * d.chunk : Nat) : Int) := by
-    have h1 : (r3.item * k3.item).toInt = ((chunkOf d i * d.chunk : Nat) : Int) := by
-      rw [I64.mul_nat' H3 HK3 (by omega)]
+  have hcsz : (k2.item - r3.item * k1.item).toInt = ((d.seqlen - chunkOf d i * d.chunk : Nat) : Int) := by
+    have h1 : (r3.item * k1.item).toInt = ((chunkOf d i * d.chunk : Nat) : Int) := by
+      rw [I64.mul_nat' H3 HK1 (by omega)]
     rw [I64.sub_nat' HK2 h1 (le_of_lt (c_chunk_lt hd (chunkOf_lt hd (i : Nat))))
       (by have := hsl31; omega)]
-  have hlim : ((tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item).toInt
+  have hlim : ((tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item).toInt
       = ((endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk : Nat) : Int) := by
-    show (IntV.min k1.item (k2.item - r3.item * k3.item)).toInt = _
-    rw [IntV.min_toInt, HK1, hcsz]
+    show (IntV.min k3.item (k2.item - r3.item * k1.item)).toInt = _
+    rw [IntV.min_toInt, HK3, hcsz]
     rw [chunk_size_eq hd (chunkOf_lt hd (i : Nat)), Nat.cast_min]
   -- line 177: `1` as an `int64`
   refine safe_conv64 (z := (IntV.ofNat 1 : I32)) ?_
@@ -701,7 +706,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
         omega
       · exact hlt
     omega
-  have hlsz : (((tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+  have hlsz : (((tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
       - IntV.ofInt 1) * o3.item).toInt
       = ((((endTok d (chunkOf d i) + 1 - chunkOf d i * d.chunk) - 1) * 1 : Nat) : Int) := by
     have hs := I64.sub_nat' hlim hone64 hmin1 (by
@@ -736,16 +741,16 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     push_cast
     omega
   have hseqaddr : ((d.seqIdx.ptr 0 + ((r1.item - r3.item * r2.item) * s7.item + r3.item * c5.item * o1.item)) +
-      ((tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+      ((tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
         - IntV.ofInt 1) * o3.item).addr
       = (d.seqIdx.ptr (endTok d (chunkOf d i))).addr := by
     have hp : (d.seqIdx.ptr 0 + ((r1.item - r3.item * r2.item) * s7.item + r3.item * c5.item * o1.item)) +
-        ((tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+        ((tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
           - IntV.ofInt 1) * o3.item
         = d.seqIdx.ptr (endTok d (chunkOf d i)) := by
       rw [hseqb]
       show (d.seqIdx.ptr (chunkOf d i * d.chunk)).offset
-          ((((tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+          ((((tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
             - IntV.ofInt 1) * o3.item)).toInt
           = d.seqIdx.ptr (endTok d (chunkOf d i))
       rw [hlsz, Buf.ptr_offset, hseqidx]
@@ -756,13 +761,13 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   refine safe_load1 (E := E) (R := R d init i) (W := W d init i) (Q := fun x m => Q d init i m)
     (m := init) (v0 := v1) (p := d.seqIdx.ptr 0 +
       ((r1.item - r3.item * r2.item) * s7.item + r3.item * c5.item * o1.item) +
-      ((tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+      ((tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
         - IntV.ofInt 1) * o3.item) ?_ ?_ ?_
   · rw [hseqaddr]; exact hv1
   · rw [hseqaddr]
     exact span_sub_R d init i hd.disj.2.2.2.2 hseqlen
   -- ### the accumulation loop
-  have hhi_le : (tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item.toInt
+  have hhi_le : (tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item.toInt
       ≤ (d.chunk : Int) := by
     rw [hlim, chunk_size_eq hd (chunkOf_lt hd (i : Nat))]
     exact_mod_cast Nat.min_le_left _ _
@@ -773,7 +778,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hz0 : (IntV.ofInt 0 : I64).toInt = 0 := by
     rw [IntV.toInt_ofInt (by norm_num) (by norm_num [IntV.SFits])]
   have hrange : tl.RangeOk (IntV.ofInt 0 : I64)
-      (tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+      (tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
       (IntV.ofNat BK : I64) := by
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [hbk]; norm_num
@@ -785,7 +790,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     · rw [htop, hbk]; norm_num
   refine (safe_forRange (E := E) (R := R d init i) (Q := fun x m => Q d init i m) (m := init)
       (lo := (IntV.ofInt 0 : I64))
-      (hi := (tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item)
+      (hi := (tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item)
       (step := (IntV.ofNat BK : I64))
       (I := fun t st m => Inv d init i t st m) (Wt := fun _ => ∅) (Wk := W d init i)
       hrange ?_ ?_ ?_ ?_ ?_).mono (fun _ _ h => h) ?_
@@ -807,7 +812,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       omega
     -- the trip count of the loop is `steps`
     have htripeq : tl.tripCount (IntV.ofInt 0 : I64).toInt
-        (tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item.toInt
+        (tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item.toInt
         (IntV.ofNat BK : I64).toInt = steps d (chunkOf d i) := by
       have h := tripCount_eq hd (chunkOf_lt hd (i : Nat))
       rw [show ((BK : Nat) : Int) = 64 from by norm_num [BK]] at h
@@ -832,7 +837,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       omega
     -- the loop bound and the iteration counter, as `int64` values
     set HI : I64 :=
-      (tl.iminimum (Tensor.scalar k1.item) (Tensor.scalar (k2.item - r3.item * k3.item))).item
+      (tl.iminimum (k3) (Tensor.scalar (k2.item - r3.item * k1.item))).item
       with hHIdef
     have hHI : HI.toInt = (Nch : Int) := by rw [hHIdef, hlim, hNch]
     set K0 : I64 :=
@@ -851,16 +856,16 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       constructor <;> omega
     have hNK : (HI - K0).toInt = ((Nch - t * BK : Nat) : Int) :=
       I64.sub_nat' hHI hK0t (by omega) (by omega)
-    -- ### the conversion of `tl.arange` to `int64`
-    refine safe_convert (E := E) (R := R d m₁ i) (W := ∅)
-      (Q := fun st' m₂ => Inv d m₁ i (t + 1) st' m₂) (m := m₁) (d := .i32) (d' := .i64) ?_ ?_
-    · intro ix
-      exact ⟨IntV.ofInt ((tl.arange 0 BK).get ix).toInt, rfl⟩
-    · intro offs_k64 hoffs
+    -- the `int64` widening of `tl.arange 0 BK` (each use in the loop is its own conversion
+    -- step, with this one result)
+    let offs_k64 : Tensor [BK] I64 := ⟨fun ix => IntV.ofInt ((tl.arange 0 BK).get ix).toInt⟩
+    -- ### the conversion of `offs_k[None, :]` to `int64` (the `x` mask)
+    refine (safe_convert_iff (y := Tensor.unsqueeze0 offs_k64) (fun ix r => Iff.rfl)).2 ?_
+    · skip
       have hOffJ : ∀ j : Fin BK, (offs_k64.get1 j).toInt = ((j : Nat) : Int) := by
         intro j
         have h0 : offs_k64.get1 j = (IntV.ofInt ((tl.arange 0 BK).get1 j).toInt : I64) :=
-          hoffs (j, ())
+          rfl
         rw [h0]
         have hj : (((tl.arange 0 BK).get1 j).toInt) = ((j : Nat) : Int) := by
           simp only [tl.arange, Tensor.get1_arange]
@@ -877,16 +882,19 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       have hOffG : ∀ j : Fin BK, (offs_k64.get (j, ())).toInt = ((j : Nat) : Int) :=
         fun j => by simpa only [Tensor.get1] using hOffJ j
       -- an enabled lane of the token-axis mask is inside the chunk
+      let MASKK : Tensor [BK] Bool := Tensor.lt offs_k64 (bc (HI - K0) : Tensor [BK] I64)
       have hkOf : ∀ j : Fin BK,
-          (offs_k64.ltS (HI - K0)).get (j, ()) = true → (j : Nat) < Nch - t * BK := by
+          MASKK.get (j, ()) = true → (j : Nat) < Nch - t * BK := by
         intro j hm
         have hm' : (decide ((j : Nat) < Nch - t * BK)) = true := by
           rw [← offsMaskEq hNK hOffG j]
           exact hm
         exact of_decide_eq_true hm'
-      let MASKX : Tensor [BM, BK] Bool :=
-        (((r5.item * (IntV.ofNat BM : I32) + tl.arange 0 BM).col BK).ltS
-          (IntV.ofNat d.headdim)).and ((offs_k64.ltS (HI - K0)).row BM)
+      let MASKX : Tensor [BM, BK] Bool := Tensor.and
+        (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 (r5.item * (IntV.ofNat BM : I32) + tl.arange 0 BM))
+          (bc (IntV.ofNat d.headdim) : Tensor [BM, 1] I32)) BK)
+        (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_k64)
+          (bc (HI - K0) : Tensor [1, BK] I64)) BM)
       let GX : Idx [BM, BK] → Nat := fun ix =>
         xIdx d (chunkOf d i * d.chunk + (t * BK + (ix.2.1 : Nat)))
           (headOf d i) (pmOf d i * BM + (ix.1 : Nat))
@@ -916,7 +924,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
         have hmaskX : ∀ (a : Fin BM) (j : Fin BK), MASKX.get2 a j =
             (decide (pmOf d i * BM + (a : Nat) < d.headdim) &&
               decide ((j : Nat) < Nch - t * BK)) :=
-          fun a j => xMaskEq hd H5 hNK hOffG a j
+          fun a j => by exact xMaskEq hd H5 hNK hOffG a j
         have hxg : ∀ (a : Fin BM) (j : Fin BK), MASKX.get2 a j = true →
             xIdx d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (headOf d i)
               (pmOf d i * BM + (a : Nat)) < d.x.len := by
@@ -1005,6 +1013,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                 = (FloatV.ofPat (0 : Nat) : F32) := by
             intro ix
             simp only [tl.full, Tensor.get_full, litF32_zero]
+          -- ### the conversion of `offs_k[:, None]` to `int64` (the `b` mask)
+          refine (safe_convert_iff (y := Tensor.unsqueeze1 offs_k64) (fun ix r => Iff.rfl)).2 ?_
           refine safe_convert (E := E) (R := R d m₁ i) (W := ∅)
             (Q := fun st' m₂ => Inv d m₁ i (t + 1) st' m₂) (d := .f32) (d' := .bf16) ?_ ?_
           · intro ix
@@ -1023,10 +1033,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
               rw [hfullB (j, n, ())] at h
               exact h
             -- ### the `b` tile
-            let MASKB : Tensor [BK, BN] Bool :=
-              ((offs_k64.ltS (HI - K0)).col BN).and
-                (((r6.item * (IntV.ofNat BN : I32) + tl.arange 0 BN).row BK).ltS
-                  (IntV.ofNat d.dstate))
+            let MASKB : Tensor [BK, BN] Bool := Tensor.and
+              (Tensor.bcastCols (Tensor.lt (Tensor.unsqueeze1 offs_k64)
+                (bc (HI - K0) : Tensor [BK, 1] I64)) BN)
+              (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 (r6.item * (IntV.ofNat BN : I32) + tl.arange 0 BN))
+                (bc (IntV.ofNat d.dstate) : Tensor [1, BN] I32)) BK)
             let GB : Idx [BK, BN] → Nat := fun ix =>
               bIdx d (chunkOf d i * d.chunk + (t * BK + (ix.1 : Nat)))
                 (grp d (headOf d i)) (pnOf d i * BN + (ix.2.1 : Nat))
@@ -1056,7 +1067,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
             have hmaskB : ∀ (j : Fin BK) (n : Fin BN), MASKB.get2 j n =
                 (decide ((j : Nat) < Nch - t * BK) &&
                   decide (pnOf d i * BN + (n : Nat) < d.dstate)) :=
-              fun j n => bMaskEq hd H6 hNK hOffG j n
+              fun j n => by exact bMaskEq hd H6 hNK hOffG j n
             have hbg : ∀ ix : Idx [BK, BN], MASKB.get ix = true → GB ix < d.b.len := by
               intro ix hm
               obtain ⟨j, n, u⟩ := ix
@@ -1102,9 +1113,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                   Or.inl rfl⟩
               · intro b32f hb32
                 -- ### the three `[BK]` loads (`dA_cumsum`, `seq_idx`, `dt`)
+                -- ### the conversion of `offs_k` to `int64` (the mask of the next load)
+                refine (safe_convert_iff (y := offs_k64) (fun ix r => Iff.rfl)).2 ?_
                 refine safe_load (E := E) (R := R d m₁ i) (W := ∅)
                   (Q := fun st' m₂ => Inv d m₁ i (t + 1) st' m₂)
-                  (ptrs := st.2.2.2.1) (mask := some (offs_k64.ltS (HI - K0)))
+                  (ptrs := st.2.2.2.1) (mask := some MASKK)
                   (other := some (bc (FloatV.litF32 (FloatV.ofPat 0)))) ?_ ?_ ?_
                 · intro ix a ha
                   refine read_some_masked (d' := .f32) (b := d.dA) hvdA
@@ -1132,9 +1145,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                         exact hkOf j hm
                       exact lt_of_lt_of_le (dIdx_lt hhh hc_lt (hchunkK j hk)) hd.dA_len)
                 · intro dAk hdAk
+                  -- ### the conversion of `offs_k` to `int64` (the mask of the next load)
+                  refine (safe_convert_iff (y := offs_k64) (fun ix r => Iff.rfl)).2 ?_
                   refine safe_load (E := E) (R := R d m₁ i) (W := ∅)
                     (Q := fun st' m₂ => Inv d m₁ i (t + 1) st' m₂)
-                    (ptrs := st.2.2.2.2.1) (mask := some (offs_k64.ltS (HI - K0)))
+                    (ptrs := st.2.2.2.2.1) (mask := some MASKK)
                     (other := some (bc (IntV.ofInt (-1) : I32))) ?_ ?_ ?_
                   · intro ix a ha
                     refine read_some_masked (d' := .i32) (b := d.seqIdx) hvq
@@ -1170,9 +1185,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                           omega
                         exact seqIdx_lt hd ht')
                   · intro sq hsq
+                    -- ### the conversion of `offs_k` to `int64` (the mask of the next load)
+                    refine (safe_convert_iff (y := offs_k64) (fun ix r => Iff.rfl)).2 ?_
                     refine safe_load (E := E) (R := R d m₁ i) (W := ∅)
                       (Q := fun st' m₂ => Inv d m₁ i (t + 1) st' m₂)
-                      (ptrs := st.2.2.1) (mask := some (offs_k64.ltS (HI - K0)))
+                      (ptrs := st.2.2.1) (mask := some MASKK)
                       (other := some (bc (FloatV.litF32 (FloatV.ofPat 0)))) ?_ ?_ ?_
                     · intro ix a ha
                       refine read_some_masked (d' := .f32) (b := d.dt) hvdt
@@ -1262,14 +1279,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                               (_hmaskA := fun j hj => by
                                 have h := offsMaskEq (t := t) (HI := HI) (K0 := K0)
                                   (offs := offs_k64) (Nch := Nch) hNK hOffG j
-                                have h' : (offs_k64.ltS (HI - K0)).get (j, ()) =
+                                have h' : MASKK.get (j, ()) =
                                     decide ((j : Nat) < Nch - t * BK) := h
                                 rw [h']
                                 exact decide_eq_true hj)
                               (hmaskAo := fun j => by
                                 have h := offsMaskEq (t := t) (HI := HI) (K0 := K0)
                                   (offs := offs_k64) (Nch := Nch) hNK hOffG j
-                                have h' : (offs_k64.ltS (HI - K0)).get (j, ()) =
+                                have h' : MASKK.get (j, ()) =
                                     decide ((j : Nat) < Nch - t * BK) := h
                                 exact h')
                               (_hzo0 := fun ix => (Tensor.get_full _ ix).trans litF32_zero)

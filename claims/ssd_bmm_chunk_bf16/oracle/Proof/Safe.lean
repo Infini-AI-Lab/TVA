@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 import Proof.PostSafe
 
@@ -152,36 +152,24 @@ theorem body_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
             exact_mod_cast h1
           have h5 : (2 : ℤ) ^ (32 - 1) = (2 : ℤ) ^ 31 := by norm_num
           rw [h5]; exact h4
-        · -- peel 8: batchOff aB
-          refine safe_batchOff_zero (s := d.aB) ?_
-          -- peel 9: wide d.C
+        · -- peel 8: offAB aB (the four `wide`s of `a_ptr`'s offset)
+          refine safe_offAB_zero d.aB d.C d.aS d.aH hC31 hd.aS_lt hd.aH_lt _ _ ?_
+          -- peel 9: offAB bB (the four `wide`s of `b_ptr`'s offset)
+          refine safe_offAB_zero d.bB d.C d.bS d.bH hC31 hd.bS_lt hd.bH_lt _ _ ?_
+          -- peel 10: wide d.C (`seq_idx_ptr`)
           refine safe_wide_nat (n := d.C) hC31 ?_
-          -- peel 10: wide d.aS
-          refine safe_wide_nat (n := d.aS) hd.aS_lt ?_
-          -- peel 11: wide d.aH
-          refine safe_wide_nat (n := d.aH) hd.aH_lt ?_
-          -- peel 12: batchOff bB
-          refine safe_batchOff_zero (s := d.bB) ?_
-          -- peel 13: wide d.C
-          refine safe_wide_nat (n := d.C) hC31 ?_
-          -- peel 14: wide d.bS
-          refine safe_wide_nat (n := d.bS) hd.bS_lt ?_
-          -- peel 15: wide d.bH
-          refine safe_wide_nat (n := d.bH) hd.bH_lt ?_
-          -- peel 16: wide (0 * T)
+          -- peel 11: wide 1
+          refine safe_wide_nat (n := 1) (by norm_num) ?_
+          -- peel 12: wide (0 * T)
           simp only [IntV.ofNat_zero_mul]
           refine safe_wide_nat (n := 0) (by norm_num) ?_
-          -- peel 17: wide d.C
+          -- peel 13: wide d.C
           refine safe_wide_nat (n := d.C) hC31 ?_
-          -- peel 18: wide 1
-          refine safe_wide_nat (n := 1) (by norm_num) ?_
-          -- peel 19: wide d.C
-          refine safe_wide_nat (n := d.C) hC31 ?_
-          -- peel 20: wide d.T
+          -- peel 14: wide d.T
           refine safe_wide_nat (n := d.T) hd.T_lt ?_
-          -- peel 21: wide d.C
+          -- peel 15: wide d.C
           refine safe_wide_nat (n := d.C) hC31 ?_
-          -- peel 22: trip count idiv
+          -- peel 16: trip count idiv
           refine safe_idiv_val (w := 32) (a := d.K + (BK - 1)) (b := BK) (hw := by norm_num) ?_ ?_
             (by norm_num [BK]) ?_ ?_
           · show ((IntV.ofNat d.K : I32) + (IntV.ofNat (BK - 1) : I32)).toInt = ((d.K + (BK - 1) : Nat) : ℤ)

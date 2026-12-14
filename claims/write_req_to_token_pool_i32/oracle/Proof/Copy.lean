@@ -16,11 +16,27 @@ open TVA
 /-- A copy loop followed by the rest of the program `k`. -/
 def copyProg {α : Type} (x lim : I64) (srcOf : Tensor [512] I64 → Tensor [512] (Ptr .i64))
     (dstOf : Tensor [512] I64 → Tensor [512] (Ptr .i32)) (k : Unit → Prog α) : Prog α := do
-  let num_loop := (← tl.idiv (Tensor.scalar (x + (IntV.ofNat 511 : I64)))
-    (Tensor.scalar (IntV.ofNat 512 : I64))).item
+  let num_loop := (← tl.idiv (Tensor.scalar (x + (IntV.ofInt 511 : I64)))
+    (Tensor.scalar (IntV.ofInt 512 : I64))).item
   let _ ← tl.forRange (IntV.ofInt 0 : I64) num_loop (IntV.ofInt 1 : I64) () fun i _ =>
     tripProg lim i srcOf dstOf
   k ()
+
+/-- A copy loop that ends the program (the loop is the last statement). -/
+def copyLoop (x lim : I64) (srcOf : Tensor [512] I64 → Tensor [512] (Ptr .i64))
+    (dstOf : Tensor [512] I64 → Tensor [512] (Ptr .i32)) : Prog Unit := do
+  let num_loop := (← tl.idiv (Tensor.scalar (x + (IntV.ofInt 511 : I64)))
+    (Tensor.scalar (IntV.ofInt 512 : I64))).item
+  tl.forRange (IntV.ofInt 0 : I64) num_loop (IntV.ofInt 1 : I64) () fun i _ =>
+    tripProg lim i srcOf dstOf
+
+theorem copyProg_pure (x lim : I64) (srcOf : Tensor [512] I64 → Tensor [512] (Ptr .i64))
+    (dstOf : Tensor [512] I64 → Tensor [512] (Ptr .i32)) :
+    copyProg x lim srcOf dstOf (fun _ => pure ()) = copyLoop x lim srcOf dstOf := by
+  simp only [copyProg, copyLoop]
+  congr 1
+  funext n
+  exact bind_pure _
 
 /-- A read of a buffer element outside a written set of elements is unchanged. -/
 theorem read_frame {dt : DType} {b : Buf dt} {X : Set Nat} {m₁ m₂ : Mem}
@@ -53,9 +69,9 @@ theorem safe_copy {d : Inst} {E : Env} {R : Set Int} {α : Type} {Q : α → Mem
     Safe E R (d.req_to_token.elems (win t0 L) ∪ Wk) Q m (copyProg x x srcOf dstOf k) := by
   have hwin : d.req_to_token.elems (win t0 L) ⊆ d.req_to_token.bytes :=
     d.req_to_token.elems_sub_bytes (win_lt hT)
-  have h511 : (IntV.ofNat 511 : I64).toInt = 511 := IntV.I64.toInt_ofNat (by norm_num)
-  have h512 : (IntV.ofNat 512 : I64).toInt = 512 := IntV.I64.toInt_ofNat (by norm_num)
-  have hnum : (x + (IntV.ofNat 511 : I64)).toInt = L + 511 :=
+  have h511 : (IntV.ofInt 511 : I64).toInt = 511 := IntV.I64.toInt_ofNat (by norm_num)
+  have h512 : (IntV.ofInt 512 : I64).toInt = 512 := IntV.I64.toInt_ofNat (by norm_num)
+  have hnum : (x + (IntV.ofInt 511 : I64)).toInt = L + 511 :=
     IntV.toInt_add hx h511 (IntV.I64.sfits (by linarith) (by linarith))
   simp only [copyProg]
   refine safe_idiv1 (by rw [hnum]; linarith) (by rw [h512]; norm_num) fun n hn => ?_

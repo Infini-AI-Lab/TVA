@@ -1,0 +1,106 @@
+{
+ "claim": "moe_sum_reduce_bf16",
+ "source": "source/moe_sum_reduce.py",
+ "namespace": "Claims.MoeSumReduce",
+ "kernels": [
+  {
+   "py": "_moe_sum_reduce_kernel",
+   "hand": "moe_sum_reduce_kernel",
+   "specs": [
+    {
+     "def": "moe_sum_reduce_kernel",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "input_stride_0",
+       "input_stride_0",
+       "i32"
+      ],
+      [
+       "input_stride_1",
+       "input_stride_1",
+       "i32"
+      ],
+      [
+       "input_stride_2",
+       "input_stride_2",
+       "i32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr bf16"
+      ],
+      [
+       "output_stride_0",
+       "output_stride_0",
+       "i32"
+      ],
+      [
+       "output_stride_1",
+       "output_stride_1",
+       "i32"
+      ],
+      [
+       "token_num",
+       "token_num",
+       "i32"
+      ],
+      [
+       "topk_num",
+       "topk_num",
+       "i32"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "i32"
+      ],
+      [
+       "routed_scaling_factor",
+       "routed_scaling_factor",
+       "f32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_DIM",
+       "BLOCK_DIM",
+       "nat"
+      ],
+      [
+       "NUM_STAGE",
+       "NUM_STAGE",
+       "= 1"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.MoeSumReduce.moe_sum_reduce_kernel input_ptr input_stride_0 input_stride_1 input_stride_2 output_ptr output_stride_0 output_stride_1 token_num topk_num hidden_dim routed_scaling_factor BLOCK_M BLOCK_DIM"
+    }
+   ],
+   "binders": "(input_ptr : Ptr .bf16) (input_stride_0 : I32) (input_stride_1 : I32) (input_stride_2 : I32) (output_ptr : Ptr .bf16) (output_stride_0 : I32) (output_stride_1 : I32) (token_num : I32) (topk_num : I32) (hidden_dim : I32) (routed_scaling_factor : F32) (BLOCK_M : Nat) (BLOCK_DIM : Nat)"
+  }
+ ],
+ "translation_ok_proof": [
+  "cases h with | mk bm_pow2 bd_pow2 block_le => ?_",
+  "obtain ⟨e, he⟩ := bm_pow2",
+  "obtain ⟨e', he'⟩ := bd_pow2",
+  "have hM : 1 ≤ d.BLOCK_M := by rw [he]; exact Nat.one_le_two_pow",
+  "have hD : 1 ≤ d.BLOCK_DIM := by rw [he']; exact Nat.one_le_two_pow",
+  "have h1 : d.BLOCK_M < 2 ^ 31 := by nlinarith",
+  "have h2 : d.BLOCK_DIM < 2 ^ 31 := by nlinarith",
+  "simp only [modelOk, Translated.Claims.MoeSumReduce.moe_sum_reduce_kernel_ok, Translated.Claims.MoeSumReduce.gen_moe_sum_reduce_kernel_ok]",
+  "(repeat' apply And.intro) <;> omega"
+ ]
+}

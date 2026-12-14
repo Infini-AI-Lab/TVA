@@ -45,10 +45,11 @@ def storeC (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : 
     (c : Tensor [d.BM, d.BN] BF16) : Prog Unit := do
   let offs_cn : Tensor [d.BN] I32 := pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN
   let c_ptrs : Tensor [d.BM, d.BN] (Ptr .bf16) :=
-    d.c.ptr 0 + (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (stride_cm d) : I32))).item *
-        offs_token.col d.BN +
-      (← tl.convert .i32 .i64 (offs_cn.row d.BM * (IntV.ofNat 1 : I32)))
-  let c_mask := (token_mask.col d.BN).and ((offs_cn.row d.BM).ltS (IntV.ofNat d.N : I32))
+    Tensor.bcastCols (d.c.ptr 0 + bc (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (stride_cm d) : I32))).item *
+        Tensor.unsqueeze1 offs_token) d.BN +
+      Tensor.bcastRows (bc (IntV.ofNat 1 : I32) * Tensor.unsqueeze0 offs_cn) d.BM
+  let c_mask := Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 token_mask) d.BN)
+    (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 offs_cn) (bc (IntV.ofNat d.N : I32))) d.BM)
   tl.store c_ptrs c (some c_mask)
 
 /-- The epilogue (lines 403-420): the routing weight, the rounding to `bfloat16`, the store. -/
@@ -70,21 +71,22 @@ def tailOf (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : 
 /-- The main branch (lines 252-420): the expert `off_experts` is not `-1`. -/
 def rest3 (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64) (token_mask : Tensor [d.BM] Bool)
     (off_experts : I64) : Prog Unit := do
+  let offs_n64 : Tensor [d.BN] I64 ← tl.convert .i32 .i64 (tl.arange 0 d.BN)
+  let pn64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (pn * (IntV.ofNat d.BN : I32)))).item
   let n64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.N : I32))).item
-  let offs_bn : Tensor [d.BN] I64 ←
-    tl.irem ((← tl.convert .i32 .i64 (Tensor.scalar (pn * (IntV.ofNat d.BN : I32)))).item +
-      (← tl.convert .i32 .i64 (tl.arange 0 d.BN)))
-      (bc n64)
+  let offs_bn : Tensor [d.BN] I64 ← tl.irem (bc pn64 + offs_n64) (bc n64)
   let offs_k : Tensor [d.BK] I32 := tl.arange 0 d.BK
+  let a_row : Tensor [d.BM, 1] I64 ← tl.idiv (Tensor.unsqueeze1 offs_token) (bc (IntV.ofNat d.top_k : I64))
+  let sam64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.K : I32))).item
+  let a_col : Tensor [1, d.BK] I64 ← tl.convert .i32 .i64 (Tensor.unsqueeze0 offs_k * bc (IntV.ofNat 1 : I32))
   let a_ptrs : Tensor [d.BM, d.BK] (Ptr .bf16) :=
-    d.a.ptr 0 + (((← tl.idiv offs_token (bc (IntV.ofNat d.top_k : I64))) *
-        (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.K : I32))).item).col d.BK +
-      (← tl.convert .i32 .i64 (offs_k.row d.BM * (IntV.ofNat 1 : I32))))
+    d.a.ptr 0 + (Tensor.bcastCols (a_row * bc sam64) d.BK + Tensor.bcastRows a_col d.BM)
+  let sbe64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_be : I32))).item
+  let sbn64 : I64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_bn : I32))).item
+  let b_row : Tensor [d.BK, 1] I64 ← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_k * bc (IntV.ofNat 1 : I32))
   let b_ptrs : Tensor [d.BK, d.BN] (Ptr .bf16) :=
-    d.b.ptr 0 + off_experts * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_be : I32))).item +
-      ((← tl.convert .i32 .i64 (offs_k.col d.BN * (IntV.ofNat 1 : I32))) +
-        offs_bn.row d.BK *
-          (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.stride_bn : I32))).item)
+    d.b.ptr 0 + off_experts * sbe64 +
+      (Tensor.bcastCols b_row d.BN + Tensor.bcastRows (Tensor.unsqueeze0 offs_bn * bc sbn64) d.BK)
   let accumulator := tl.zeros [d.BM, d.BN] .f32
   let (_a_ptrs, _b_ptrs, accumulator) ← tl.forRange (IntV.ofInt 0 : I32)
       (← tl.idiv (Tensor.scalar (IntV.ofNat d.K + (IntV.ofNat (d.BK - 1) : I32)))
@@ -100,9 +102,9 @@ def restTok (d : Inst) (pm pn : I32) (tok : Tensor [d.BM] I32) : Prog Unit := do
     offs_token.ltS (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat (nv d) : I32))).item
   let e32 : I32 ← tl.load1 (d.eid.ptr 0 + pm)
   let off_experts : I64 := (← tl.convert .i32 .i64 (Tensor.scalar e32)).item
-  if IntV.eq off_experts (IntV.ofInt (-1 : Int) : I64) then
-    write_zeros_to_output (d.c.ptr 0) (IntV.ofNat (stride_cm d)) (IntV.ofNat 1) pn (IntV.ofNat d.N)
-      (BLOCK_SIZE_M := d.BM) (BLOCK_SIZE_N := d.BN) offs_token token_mask
+  let minus_one : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt (-1 : Int) : I32))
+  if IntV.eq off_experts minus_one.item then
+    storeC d pn offs_token token_mask (tl.zeros [d.BM, d.BN] .bf16)
     return ()
   else rest3 d pn offs_token token_mask off_experts
 
@@ -114,7 +116,9 @@ def rest2 (d : Inst) (pm pn : I32) (offs : Tensor [d.BM] I64) : Prog Unit := do
         (← tl.convert .i32 .i64 (Tensor.scalar (pm * (IntV.ofNat d.BM : I32)))).item + offs
       tl.load (d.s.ptr 0 + offs_token_id)
     else
-      pure (tl.where (offs.eq (bc (IntV.ofInt 0 : I64))) (bc pm) (bc (IntV.ofNat (nv d) : I32)))
+      do
+        let zero : Tensor [] I64 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))
+        pure (tl.where (offs.eq (bc zero.item)) (bc pm) (bc (IntV.ofNat (nv d) : I32)))
   restTok d pm pn offs_token
 
 /-- Lines 214-217: the block offsets, `num_tokens_post_padded`, and the early return. -/
@@ -125,14 +129,14 @@ def rest1 (d : Inst) (pm pn : I32) : Prog Unit := do
     return ()
   else rest2 d pm pn offs
 
-/-- `write_zeros_to_output` is the store of a tile of `bfloat16` zeros (`storeC`). -/
-theorem zero_eq (d : Inst) (pn : I32) (offs_token : Tensor [d.BM] I64)
-    (token_mask : Tensor [d.BM] Bool) :
-    write_zeros_to_output (d.c.ptr 0) (IntV.ofNat (stride_cm d)) (IntV.ofNat 1) pn (IntV.ofNat d.N)
-      (BLOCK_SIZE_M := d.BM) (BLOCK_SIZE_N := d.BN) offs_token token_mask =
-    storeC d pn offs_token token_mask (tl.zeros [d.BM, d.BN] .bf16) := rfl
-
-/-- The model's body is the opening `pidPrefix` followed by `rest1`. -/
-theorem body_eq (d : Inst) (ctx : Ctx) : (model d).body ctx = pidPrefix d ctx (rest1 d) := rfl
+set_option maxHeartbeats 4000000 in
+/-- The model's body is the opening `pidPrefix` followed by `rest1` (each of the two translated
+signatures, `naive_block_assignment` false and true, is this program, for either value of
+`MUL_ROUTED_WEIGHT`). -/
+theorem body_eq {d : Inst} (_hd : d.ok) (ctx : Ctx) :
+    (model d).body ctx = pidPrefix d ctx (rest1 d) := by
+  unfold model Translated.Claims.FusedMoe.fused_moe_kernel
+  unfold rest1 rest2 restTok rest3 tailOf
+  cases hn : d.naive <;> cases hr : d.rw <;> rfl
 
 end Claims.FusedMoe

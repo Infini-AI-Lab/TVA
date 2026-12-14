@@ -15,32 +15,36 @@ open TVA
 /-! ## The body, in parts -/
 
 /-- One trip of the summing loop (source line 81). -/
-def sumBody (lens : Ptr .i32) (i cs : I64) : Prog I64 := do
-  let x ← tl.load1 (lens + i)
-  let x64 := (← tl.convert .i32 .i64 (Tensor.scalar x)).item
-  pure (cs + x64)
+def sumBody (lens : Ptr .i32) (i cs : I64) : Prog I64 :=
+  Translated.Claims.ComputePosition.gen_compute_position_kernel_L80 lens i cs
 
 /-- The program after the summing loop (source lines 83-91). -/
 def tailProg (d : Inst) (pid : I64) (prefix_len seq_len : I32) (cs : I64) : Prog Unit := do
-  let num_loop := (← tl.idiv (Tensor.scalar (seq_len + (IntV.ofNat 511 : I32)))
-    (Tensor.scalar (IntV.ofNat 512 : I32))).item
-  let _ ← tl.forRange (IntV.ofInt 0 : I32) num_loop (IntV.ofInt 1 : I32) () fun i _ =>
-    tripBody (d.positions.ptr 0) prefix_len seq_len cs i
-  let start_loc := (← tl.convert .i64 .i32 (Tensor.scalar cs)).item
-  tl.store1 (d.extend_start_loc.ptr 0 + pid) start_loc
+  let _t10 ← tl.idiv (Tensor.scalar (seq_len + (IntV.ofInt 511 : I32)))
+    (Tensor.scalar (IntV.ofInt 512 : I32))
+  let num_loop := _t10.item
+  tl.forRange (IntV.ofInt 0 : I32) num_loop (IntV.ofInt 1 : I32) ()
+    (Translated.Claims.ComputePosition.gen_compute_position_kernel_L84 (d.positions.ptr 0) prefix_len seq_len cs)
+  let _t13 ← tl.convert .i64 .i32 (Tensor.scalar cs)
+  tl.store1 (d.extend_start_loc.ptr 0 + pid) _t13.item
 
 /-- The program after `prefix_len` is known (source lines 76-91). -/
 def afterPrefix (d : Inst) (pid : I64) (prefix_len : I32) : Prog Unit := do
   let seq_len ← tl.load1 (d.extend_seq_lens.ptr 0 + pid)
-  let c0 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))).item
+  let _t5 ← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))
+  let c0 := _t5.item
   let cs ← tl.forRange (IntV.ofInt 0 : I64) pid (IntV.ofInt 1 : I64) c0
     (sumBody (d.extend_seq_lens.ptr 0))
   tailProg d pid prefix_len seq_len cs
 
 theorem body_eq (d : Inst) (ctx : Ctx) : (model d).body ctx = (do
-    let pid := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id ctx 0))).item
-    let prefix_len : I32 ← if d.hasPrefix then tl.load1 (d.extend_prefix_lens.ptr 0 + pid)
-      else pure (IntV.ofInt 0)
+    let _t1 ← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id ctx 0))
+    let pid := _t1.item
+    let _t3 : I32 ← (if d.hasPrefix = true then do
+        tl.load1 (d.extend_prefix_lens.ptr 0 + pid)
+      else do
+        pure (IntV.ofInt 0 : I32))
+    let prefix_len : I32 := _t3
     afterPrefix d pid prefix_len) := rfl
 
 /-! ## Constants -/
@@ -126,9 +130,9 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   obtain ⟨hl0, hl1, -, hst⟩ := hpre.2.2.2.2.1 b hb
   have hs0 : 0 ≤ start d init b := start_nonneg hpre (le_of_lt hb)
   simp only [tailProg]
-  have h511 : (IntV.ofNat 511 : I32).toInt = 511 := IntV.I32.toInt_ofNat (by norm_num)
-  have h512 : (IntV.ofNat 512 : I32).toInt = 512 := IntV.I32.toInt_ofNat (by norm_num)
-  have hnum : (seq_len + (IntV.ofNat 511 : I32)).toInt = len d init b + 511 :=
+  have h511 : (IntV.ofInt 511 : I32).toInt = 511 := IntV.I32.toInt_ofInt (by norm_num)
+  have h512 : (IntV.ofInt 512 : I32).toInt = 512 := IntV.I32.toInt_ofInt (by norm_num)
+  have hnum : (seq_len + (IntV.ofInt 511 : I32)).toInt = len d init b + 511 :=
     IntV.toInt_add hs h511 (IntV.I32.sfits (by linarith) (by linarith))
   refine safe_idiv1 (by rw [hnum]; linarith) (by rw [h512]; norm_num) fun n hn => ?_
   rw [hnum, h512] at hn
@@ -242,7 +246,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     rw [tl.program_id, launch_pid]
     exact IntV.I32.toInt_ofNat hb31
   by_cases hP : d.hasPrefix = true
-  · rw [ite_eq_left hP]
+  · simp only [hP, if_true]
     have hbl : (i : Nat) < d.extend_prefix_lens.len := lt_of_lt_of_le hb (hd.prefix_len hP)
     obtain ⟨v0, hv0⟩ := Buf.read_some d.extend_prefix_lens (hpre.2.2.2.1 hP) hbl
     refine safe_load1 (v0 := v0) (by rw [ptr_zero_add _ _ hpid]; exact hv0) ?_ ?_
@@ -251,7 +255,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       simp only [R, hP, ↓reduceIte]
       exact Or.inr ⟨(i : Nat), rfl, hx⟩
     exact safe_after hd hpre E hb r.item hpid v0 (by rw [pre, ite_eq_left hP, valOf_of_read hv0])
-  · rw [ite_eq_right hP]
+  · simp only [hP, if_false]
     exact safe_after hd hpre E hb r.item hpid (IntV.ofInt 0)
       (by rw [pre, ite_eq_right hP]; exact i32_zero)
 

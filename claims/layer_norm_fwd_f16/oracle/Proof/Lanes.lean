@@ -12,6 +12,20 @@ namespace Claims.LayerNormFwdF16
 
 open TVA
 
+/-- `other=0.` of the loads of `X`: the Python `float` `0.0` becomes a `float32` tensor, then the
+pointer's dtype `float16` (the translation's `tl.convert .f32 .f16 (tl.full ..)`). -/
+def other16 (BLOCK_SIZE : Nat) : Prog (Tensor [BLOCK_SIZE] F16) :=
+  tl.convert .f32 .f16 (tl.full [BLOCK_SIZE] (FloatV.litF32 (FloatV.ofPat 0)))
+
+/-- The translation's `cols = off + tl.arange` (the scalar broadcast first). -/
+theorem cols_gen {B : Nat} (off : I32) :
+    (bc off : Tensor [B] I32) + tl.arange 0 B = off + tl.arange 0 B := rfl
+
+/-- The translation's mask `cols < N` (a broadcast bound) is the signed comparison with the scalar. -/
+theorem lt_gen {B : Nat} (x : Tensor [B] I32) (a : I32) :
+    Tensor.lt x (bc a : Tensor [B] I32) = x.ltS a := rfl
+
+
 /-- A loop `range(0, N, BLOCK)` that runs once (`0 < N ≤ BLOCK`) is its body at `0`. -/
 theorem forRange_one {σ : Type} {N B : Nat} (hN : 0 < N) (hNB : N ≤ B) (hB : B < 2 ^ 30) (init : σ)
     (body : I32 → σ → Prog σ) :

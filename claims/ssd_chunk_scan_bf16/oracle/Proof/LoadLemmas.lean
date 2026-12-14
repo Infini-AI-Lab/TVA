@@ -56,4 +56,11 @@ theorem ptr_vec_lane {δ : DType} {n : Nat} (b : Buf δ) {p : Ptr δ} {e : Nat}
     (show f l * 1 < 2 ^ (32 - 1) by have := hf l; omega)
   rw [this, hp, Buf.ptr_offset]; congr 1; push_cast; ring
 
+/-- The translation writes the `int64` constant `1` as `IntV.ofInt 1`. -/
+theorem ofInt1_I64 : (IntV.ofInt 1 : I64) = IntV.ofNat 1 := by decide
+
+/-- Lane `i` of `x < a` with `a` broadcast (the translation's mask) is `(x.get1 i).lt a`. -/
+theorem get1_lt_bc {n : Nat} {sg : Bool} {w : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w)
+    (i : Fin n) : (x.lt (bc a)).get1 i = (x.get1 i).lt a := rfl
+
 end Claims.SsdChunkScan

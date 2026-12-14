@@ -24,7 +24,7 @@ for p in [a.orig, a.gen] + a.proof:
     for l in open(p).read().split("\n"):
         if l.startswith("import ") and l.strip() != "import Claim":   # the claim is in this file
             heads.add(l)
-out = "\n".join(sorted(heads)) + "\n\nset_option linter.unusedVariables false\n\n"
+out = "\n".join(sorted(heads)) + "\n\nset_option linter.unusedVariables false\nset_option linter.unnecessarySeqFocus false\n\n"
 out += "-- ===== the hand-written claim: " + a.orig + "\n" + body(a.orig)
 out += "\n-- ===== the claim the spec generates: " + a.gen + "\n" + body(a.gen)
 for p in a.proof:

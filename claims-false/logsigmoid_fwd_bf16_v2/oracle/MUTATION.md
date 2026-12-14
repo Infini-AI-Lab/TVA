@@ -5,7 +5,9 @@
 **Kind.** A race between programs.
 
 **The mutation** (`Inst.ok`): the condition `y_x` (the written elements of `y` share no byte with
-the read elements of `x`) is dropped.
+the read elements of `x`) is dropped. (Since 2026-12-13 `Inst.ok` also has `D_lt` (`D < 2^63`: Triton
+rejects a larger constexpr `D`), the machine translation's range assumption; the counterexample's
+`D = 1` satisfies it.)
 
 ```diff
    y_len : d.T ≤ d.y.len

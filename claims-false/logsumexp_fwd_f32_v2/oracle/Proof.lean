@@ -71,7 +71,7 @@ theorem bad_pre : Pre bad mem := by
     | norm_num [bad, DType.bytes]
 
 /-- The launch reaches undefined behaviour: program `0` converts its program ids and
-`tl.arange` to `int64`, then loads `x[0]`, a byte the launch was not given. -/
+`tl.arange` and the constexpr `D` to `int64`, then loads `x[0]`, a byte the launch was not given. -/
 theorem bad_ub (P : Platform) : ∃ tr c,
     Reach ((launch bad).env P) (Config.start (model bad) (launch bad) mem) tr c ∧
       c.StuckUB ((launch bad).env P) := by
@@ -86,7 +86,9 @@ theorem bad_ub (P : Platform) : ∃ tr c,
     rintro ⟨⟨k, hk⟩, ⟨⟩⟩
     obtain rfl : k = 0 := by have : k < 1 := hk; omega
     rfl))
-  exact h6.ub (Step.loadUB ⟨((0 : Fin 1), ()), 2 ^ 34, by decide, by decide⟩)
+  have h7 := h6.step Step.env
+  have h8 := h7.step (Step.pick (Tensor.scalar (IntV.ofInt 1)) (by intro _; rfl))
+  exact h8.ub (Step.loadUB ⟨((0 : Fin 1), ()), 2 ^ 34, by decide, by decide⟩)
 
 /-- **The claim is false.** -/
 theorem refute : ¬ claim.Holds := by

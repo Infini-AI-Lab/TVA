@@ -42,6 +42,7 @@ and of the second `tl.dot`, relative to the products' magnitudes. The reference 
   the instance's contents and `TablesOk` (`cu_seqlens` nonnegative, nondecreasing and at most `T`;
   each row of `chunk_indices` a distinct (sequence, chunk) whose chunk starts inside its sequence;
   every such chunk a row: what `prepare_chunk_indices` builds, in any row order);
+- fixed length: the unread tables' dtype `idxD` is `int32` (pinned to the translated signature);
 - `ValsOk`: in every sequence, every `q`, `k`, `do` component finite, `|do| ≤ 2^100`, every `g`
   finite (with a gate); every pair `p ≤ j` of one chunk with `g[j] − g[p] ≤ 64` (with a gate),
   `kqMag ≤ 2^100` and `σ·kqMag·(1 + wUp) ≤ 2^100`; every output with

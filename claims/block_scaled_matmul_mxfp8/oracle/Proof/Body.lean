@@ -357,7 +357,7 @@ theorem scaledValue_rhs_mixed {d : Inst} {m : Mem} {j k : Nat} {s : U8} (hm : d.
 theorem body_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (i : Fin (launch d).size) (hdot : Device.DotScaledE4m3 P)
     (hdotm : Device.DotScaledE4m3E2m1 P) (htot : Device.DotScaledTotal P cfgMx)
-    (htotm : Device.DotScaledTotal P cfgMixed) {t : Nat} (ht : t < d.K / 128) {m : Mem}
+    (htotm : Device.DotScaledTotal P cfgMixed) {t : Nat} (ht : t < d.K / 128) {k : I32} {m : Mem}
     (hm : m = init) {acc : Tensor [128, 256] F32} {ka kb ks am bn sm sn : I32}
     (hacc : ∀ l : Idx [128, 256], laneMask d i l = true →
       (acc.get l).isFinite = true ∧
@@ -371,30 +371,7 @@ theorem body_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     (hkb : kb.toInt = (((128 / epbB d.mixed) * t : Nat) : Int))
     (hks : ks.toInt = ((t : Nat) : Int)) :
     Safe ((launch d).env P) (R d i) ∅ (fun st' m₂ => Inv d init i (t + 1) st' m₂) m
-      (do
-        let a ← tl.desc_load (bs := [128, 128 / 1]) (aDesc d) [am, ka]
-        let b ← tl.desc_load (bs := [256, 128 / epbB d.mixed]) (bDesc d) [bn, kb]
-        let scale_a ← tl.desc_load (bs := [1, 1, 1, 2, 256]) (aScaleDesc d)
-          [(IntV.ofInt 0 : I32), sm, ks, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32)]
-        let scale_b ← tl.desc_load (bs := [1, 2, 1, 2, 256]) (bScaleDesc d)
-          [(IntV.ofInt 0 : I32), sn, ks, (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32)]
-        let scale_a := ((scale_a.reshape [1, 1, 32, 4, 4]
-          (by simp only [List.prod_cons, List.prod_nil]; ring)).permute [0, 3, 2, 1, 4]).reshape
-            [128, 128 / 32] rfl
-        let scale_b := ((scale_b.reshape [2, 1, 32, 4, 4]
-          (by simp only [List.prod_cons, List.prod_nil]; ring)).permute [0, 3, 2, 1, 4]).reshape
-            [256, 128 / 32] rfl
-        let accumulator ←
-          if 1 = 1 ∧ epbB d.mixed = 2 then
-            tl.dot_scaled cfgMixed 128 256 128 a (some scale_a) b.trans (some scale_b) acc
-          else if 1 = 2 ∧ epbB d.mixed = 2 then
-            tl.dot_scaled cfgFp4 128 256 128 a (some scale_a) b.trans (some scale_b) acc
-          else
-            tl.dot_scaled cfgMx 128 256 128 a (some scale_a) b.trans (some scale_b) acc
-        let ka' := ka + (IntV.ofNat (128 / 1) : I32)
-        let kb' := kb + (IntV.ofNat (128 / epbB d.mixed) : I32)
-        let ks' := ks + (IntV.ofNat 1 : I32)
-        return (accumulator, ka', kb', ks')) := by
+      (bodyG d am bn sm sn k (acc, ka, kb, ks)) := by
   rw [hm]
   rcases d with ⟨mixed, M, N, K, a, b, a_scale, b_scale, c⟩
   cases mixed
@@ -604,13 +581,13 @@ theorem body_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
                 rw [Nat.mul_comm 128 t]
                 exact off_mul_add_lt_of_lt_div (p := t) (c := 128) (M := dd.K) (l := (k : Nat))
                   ht' k.isLt
-              rw [unpackR_get2 (cfg := cfgMx) (K := 128) (N := 256) (d := bDT dd.mixed)
+              erw [unpackR_get2 (cfg := cfgMx) (K := 128) (N := 256) (d := .f8e4nv)
                 tb.trans k n]
               have hbmx : cfgMx.rhsBits (d := .f8e4nv) tb.trans (k : Nat) (n : Nat) =
                   xbBits dd init (pn * 256 + (n : Nat)) (128 * t + (k : Nat)) :=
                 bTile_mx_col_gen (d := dd) hmix (m := init) (C := 128 / epbB dd.mixed) hbs
                   (bv := tb) n (fun j => hbvr n hn j) (k : Nat) k.isLt
-              rw [show cfgMx.rhsBits (d := bDT dd.mixed) tb.trans (k : Nat) (n : Nat) =
+              rw [show cfgMx.rhsBits (d := .f8e4nv) tb.trans (k : Nat) (n : Nat) =
                   xbBits dd init (pn * 256 + (n : Nat)) (128 * t + (k : Nat)) from hbmx]
               rw [scalesR_gen (d := dd) hd' ht'
                 (hsc := bScale_reshape (by simp only [List.prod_cons, List.prod_nil]; ring) rfl)
@@ -831,13 +808,13 @@ theorem body_safe (P : Platform) {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
                 rw [Nat.mul_comm 128 t]
                 exact off_mul_add_lt_of_lt_div (p := t) (c := 128) (M := dd.K) (l := (k : Nat))
                   ht' k.isLt
-              rw [unpackR_get2 (cfg := cfgMixed) (K := 128) (N := 256) (d := bDT dd.mixed)
+              erw [unpackR_get2 (cfg := cfgMixed) (K := 128) (N := 256) (d := .u8)
                 tb.trans k n]
               have hbmx : cfgMixed.rhsBits (d := .u8) tb.trans (k : Nat) (n : Nat) =
                   xbBits dd init (pn * 256 + (n : Nat)) (128 * t + (k : Nat)) :=
                 bTile_mixed_col_gen (d := dd) hmix (m := init) (C := 128 / epbB dd.mixed) hbs
                   (bv := tb) n (fun j => hbvr n hn j) (k : Nat) k.isLt
-              rw [show cfgMixed.rhsBits (d := bDT dd.mixed) tb.trans (k : Nat) (n : Nat) =
+              rw [show cfgMixed.rhsBits (d := .u8) tb.trans (k : Nat) (n : Nat) =
                   xbBits dd init (pn * 256 + (n : Nat)) (128 * t + (k : Nat)) from hbmx]
               rw [scalesR_gen (d := dd) hd' ht'
                 (hsc := bScale_reshape (by simp only [List.prod_cons, List.prod_nil]; ring) rfl)

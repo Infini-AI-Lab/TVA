@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 import Proof.Setup
 import Proof.Addrs
@@ -23,81 +23,95 @@ variable {d : Inst}
 theorem body_eq (d : Inst) (c : Ctx) :
     (model d).body c =
       (do
-        let pid := tl.program_id c 0
-        let offsets := tl.arange 0 d.BLOCK
-        let mask := offsets.ltS (IntV.ofNat d.hidden : I32)
-        let expert_offsets := (tl.arange 0 8).col d.BLOCK
-        let router_mask := mask.row 8
-        let w_router ← tl.load
-          (d.w.ptr 0 + expert_offsets * (IntV.ofNat d.hidden : I32) + offsets.row 8)
-          (some router_mask) (some (bc (c32 0)))
-        let x ← tl.load (d.x.ptr 0 + pid * (IntV.ofNat d.hidden : I32) + offsets) (some mask)
-          (some (bc (FloatV.litBF16 (FloatV.ofPat 0))))
-        let x32 : Tensor [d.BLOCK] F32 ← tl.cvt x
-        let prod ← tl.mul w_router (x32.row 8)
-        let logits ← tl.sum1c prod
-        let logits_scaled ← tl.div logits (bc (c32 0x403E000000000000))
-        let doubled ← tl.mul (bc (c32 0x4000000000000000)) logits_scaled
-        let exped ← tl.exp doubled
-        let top ← tl.sub exped (bc (c32 0x3FF0000000000000))
-        let bottom ← tl.add exped (bc (c32 0x3FF0000000000000))
-        let logits_softcapped ← tl.mul (← tl.div top bottom) (bc (c32 0x403E000000000000))
-        let top1 := (← tl.argmaxAll true true logits_softcapped).2
-        tl.store1 (d.outi.ptr 0 + (pid * (IntV.ofNat 2 : I32) + (IntV.ofInt 0 : I32))) top1
-        let top1_v ← tl.maxAll true logits_softcapped
-        let diffs ← tl.subc logits_softcapped (bc top1_v)
-        let exps ← tl.exp diffs
-        let den ← tl.sum exps
-        let invsumexp : F32 := (← tl.div (Tensor.scalar (c32 0x3FF0000000000000)) (Tensor.scalar den)).item
-        tl.store1 (d.outw.ptr 0 + (pid * (IntV.ofNat 2 : I32) + (IntV.ofInt 0 : I32))) invsumexp
-        let masked := tl.where ((tl.arange 0 8).map (fun j => !(IntV.eq j top1))) logits_softcapped
-          (bc (c32 0xFFF0000000000000))
-        let top2 := (← tl.argmaxAll true true masked).2
-        tl.store1 (d.outi.ptr 0 + (pid * (IntV.ofNat 2 : I32) + (IntV.ofInt 1 : I32))) top2
-        let onehot32 : Tensor [8] F32 ← tl.convert .i1 .f32 ((tl.arange 0 8).map (fun j => IntV.eq j top2))
-        let prod2 ← tl.mul logits_softcapped onehot32
-        let top2_v ← tl.sumc prod2
-        let wdiff ← tl.sub (Tensor.scalar top2_v) (Tensor.scalar top1_v)
-        let w2e ← tl.exp wdiff
-        let w1 : F32 := (← tl.mul w2e (Tensor.scalar invsumexp)).item
-        tl.store1 (d.outw.ptr 0 + (pid * (IntV.ofNat 2 : I32) + (IntV.ofInt 1 : I32))) w1) := rfl
+        let pid : I32 := tl.program_id c 0
+        let offsets : Tensor [d.BLOCK] I32 := tl.arange 0 d.BLOCK
+        let mask : Tensor [d.BLOCK] Bool :=
+          Tensor.lt offsets (bc (IntV.ofNat d.hidden : I32) : Tensor [d.BLOCK] I32)
+        let expert_offsets : Tensor [8, 1] I32 := Tensor.unsqueeze1 (tl.arange 0 8)
+        let router_mask : Tensor [1, d.BLOCK] Bool := Tensor.unsqueeze0 mask
+        let w_router : Tensor [8, d.BLOCK] F32 ← tl.load
+          ((Tensor.bcastCols (d.w.ptr 0 + (expert_offsets *
+              (bc (IntV.ofNat d.hidden : I32) : Tensor [8, 1] I32))) d.BLOCK) +
+            (Tensor.bcastRows (Tensor.unsqueeze0 offsets) 8))
+          (some (Tensor.bcastRows router_mask 8))
+          (some (bc (c32 0) : Tensor [8, d.BLOCK] F32))
+        let x : Tensor [d.BLOCK] BF16 ← tl.load
+          ((d.x.ptr 0 + (pid * (IntV.ofNat d.hidden : I32))) + offsets) (some mask)
+          (some (bc (FloatV.litBF16 (FloatV.ofPat 0)) : Tensor [d.BLOCK] BF16))
+        let x32 : Tensor [1, d.BLOCK] F32 ← tl.cvt (Tensor.unsqueeze0 x)
+        let prod : Tensor [8, d.BLOCK] F32 ← tl.mul w_router (Tensor.bcastRows x32 8)
+        let logits : Tensor [8] F32 ← tl.sum1c prod
+        let logits_scaled : Tensor [8] F32 ← tl.div logits
+          (bc (c32 0x403E000000000000 : F32) : Tensor [8] F32)
+        let doubled : Tensor [8] F32 ← tl.mul
+          (bc (c32 0x4000000000000000 : F32) : Tensor [8] F32) logits_scaled
+        let exped : Tensor [8] F32 ← tl.exp doubled
+        let top : Tensor [8] F32 ← tl.sub exped (bc (c32 0x3FF0000000000000 : F32) : Tensor [8] F32)
+        let bottom : Tensor [8] F32 ← tl.add exped (bc (c32 0x3FF0000000000000 : F32) : Tensor [8] F32)
+        let quot : Tensor [8] F32 ← tl.div top bottom
+        let logits_softcapped : Tensor [8] F32 ← tl.mul quot
+          (bc (c32 0x403E000000000000 : F32) : Tensor [8] F32)
+        let pair1 : F32 × I32 ← tl.argmaxAll true true logits_softcapped
+        let top1 : I32 := pair1.2
+        tl.store1 ((d.outi.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 0 : I32)) top1
+        let top1_v : F32 ← tl.maxAll true logits_softcapped
+        let diffs : Tensor [8] F32 ← tl.subc logits_softcapped (bc top1_v : Tensor [8] F32)
+        let exps : Tensor [8] F32 ← tl.exp diffs
+        let den : F32 ← tl.sum exps
+        let invq : Tensor [] F32 ← tl.div (Tensor.scalar (c32 0x3FF0000000000000 : F32))
+          (Tensor.scalar den)
+        let invsumexp : F32 := invq.item
+        tl.store1 ((d.outw.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 0 : I32)) invsumexp
+        let pair2 : F32 × I32 ← tl.argmaxAll true true
+          (tl.where ((Tensor.eq (tl.arange 0 8) (bc top1 : Tensor [8] I32)).not) logits_softcapped
+            (bc (c32 0xFFF0000000000000 : F32) : Tensor [8] F32))
+        let top2 : I32 := pair2.2
+        tl.store1 ((d.outi.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 1 : I32)) top2
+        let onehot32 : Tensor [8] F32 ← tl.convert .i1 .f32
+          (Tensor.eq (tl.arange 0 8) (bc top2 : Tensor [8] I32))
+        let prod2 : Tensor [8] F32 ← tl.mul logits_softcapped onehot32
+        let top2_v : F32 ← tl.sumc prod2
+        let wdiff : Tensor [] F32 ← tl.sub (Tensor.scalar top2_v) (Tensor.scalar top1_v)
+        let w2e : Tensor [] F32 ← tl.exp wdiff
+        let w1v : Tensor [] F32 ← tl.mul w2e (Tensor.scalar invsumexp)
+        tl.store1 ((d.outw.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 1 : I32)) w1v.item) := rfl
 
 /-- The address of the store of `outi[t, 0]` (or `outw[t, 0]`): `buf.ptr (2 t)`. -/
 theorem ptr0 {dt : DType} (b : Buf dt) (p : Nat) (hp : p < 2 ^ 30) :
-    b.ptr 0 + ((IntV.ofNat p : I32) * IntV.ofNat 2 + (IntV.ofInt 0 : I32))
+    b.ptr 0 + (IntV.ofNat p : I32) * IntV.ofInt 2 + (IntV.ofInt 0 : I32)
       = b.ptr (↑(2 * p)) := by
-  have h2 : (IntV.ofNat 2 : I32).toInt = 2 := IntV.I32.toInt_ofNat (by norm_num)
+  have h2 : (IntV.ofInt 2 : I32).toInt = 2 := IntV.I32.toInt_ofInt (by constructor <;> norm_num)
   have hpv : (IntV.ofNat p : I32).toInt = (p : Int) := IntV.I32.toInt_ofNat (by omega)
-  have hmul : ((IntV.ofNat p : I32) * (IntV.ofNat 2 : I32)).toInt = (p : Int) * 2 := by
+  have hmul : ((IntV.ofNat p : I32) * (IntV.ofInt 2 : I32)).toInt = (p : Int) * 2 := by
     exact IntV.toInt_mul hpv h2 (by constructor <;> push_cast <;> omega)
   have h0 : (IntV.ofInt 0 : I32).toInt = (0 : Int) :=
     IntV.I32.toInt_ofInt (by constructor <;> norm_num)
-  have hadd : ((IntV.ofNat p : I32) * IntV.ofNat 2 + (IntV.ofInt 0 : I32)).toInt
+  have hadd : ((IntV.ofNat p : I32) * IntV.ofInt 2 + (IntV.ofInt 0 : I32)).toInt
       = (p : Int) * 2 + 0 := by
     exact IntV.toInt_add hmul h0 (by constructor <;> push_cast <;> omega)
-  show (b.ptr 0).offset (((IntV.ofNat p : I32) * IntV.ofNat 2 + (IntV.ofInt 0 : I32))).toInt
-      = b.ptr (↑(2 * p))
-  rw [Buf.ptr_offset, hadd]
+  show ((b.ptr 0).offset ((IntV.ofNat p : I32) * IntV.ofInt 2).toInt).offset
+      (IntV.ofInt 0 : I32).toInt = b.ptr (↑(2 * p))
+  rw [Buf.ptr_offset, Buf.ptr_offset, hmul, h0]
   congr 1
   push_cast
   ring
 
 /-- The address of the store of `outi[t, 1]` (or `outw[t, 1]`): `buf.ptr (2 t + 1)`. -/
 theorem ptr1 {dt : DType} (b : Buf dt) (p : Nat) (hp : p < 2 ^ 30) :
-    b.ptr 0 + ((IntV.ofNat p : I32) * IntV.ofNat 2 + (IntV.ofInt 1 : I32))
+    b.ptr 0 + (IntV.ofNat p : I32) * IntV.ofInt 2 + (IntV.ofInt 1 : I32)
       = b.ptr (↑(2 * p + 1)) := by
-  have h2 : (IntV.ofNat 2 : I32).toInt = 2 := IntV.I32.toInt_ofNat (by norm_num)
+  have h2 : (IntV.ofInt 2 : I32).toInt = 2 := IntV.I32.toInt_ofInt (by constructor <;> norm_num)
   have hpv : (IntV.ofNat p : I32).toInt = (p : Int) := IntV.I32.toInt_ofNat (by omega)
-  have hmul : ((IntV.ofNat p : I32) * (IntV.ofNat 2 : I32)).toInt = (p : Int) * 2 := by
+  have hmul : ((IntV.ofNat p : I32) * (IntV.ofInt 2 : I32)).toInt = (p : Int) * 2 := by
     exact IntV.toInt_mul hpv h2 (by constructor <;> push_cast <;> omega)
   have h0 : (IntV.ofInt 1 : I32).toInt = (1 : Int) :=
     IntV.I32.toInt_ofInt (by constructor <;> norm_num)
-  have hadd : ((IntV.ofNat p : I32) * IntV.ofNat 2 + (IntV.ofInt 1 : I32)).toInt
+  have hadd : ((IntV.ofNat p : I32) * IntV.ofInt 2 + (IntV.ofInt 1 : I32)).toInt
       = (p : Int) * 2 + 1 := by
     exact IntV.toInt_add hmul h0 (by constructor <;> push_cast <;> omega)
-  show (b.ptr 0).offset (((IntV.ofNat p : I32) * IntV.ofNat 2 + (IntV.ofInt 1 : I32))).toInt
-      = b.ptr (↑(2 * p + 1))
-  rw [Buf.ptr_offset, hadd]
+  show ((b.ptr 0).offset ((IntV.ofNat p : I32) * IntV.ofInt 2).toInt).offset
+      (IntV.ofInt 1 : I32).toInt = b.ptr (↑(2 * p + 1))
+  rw [Buf.ptr_offset, Buf.ptr_offset, hmul, h0]
   congr 1
   push_cast
   ring
@@ -310,8 +324,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
               -- the one-hot conversion
               refine safe_convert ?_ ?_
               · intro j
-                exact ⟨FloatV.ofRat (((if ((tl.arange 0 8).map (fun k => IntV.eq k pair2.2)).get j
-                  then (1 : Int) else 0) : Rat)), Or.inl (by push_cast; split <;> rfl)⟩
+                exact ⟨FloatV.ofRat (((if (Tensor.eq (tl.arange 0 8) (bc pair2.2 : Tensor [8] I32)).get j
+                  then (1 : Int) else 0) : Rat)), Or.inl (by push_cast; split <;> simp_all)⟩
               · intro onehot32 honehot
                 -- `capped * onehot`
                 refine safe_mul ?_
@@ -351,8 +365,13 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
                         (img1_lt (Nat.lt_of_lt_of_le hl2 hd.outw_len))
                         (img1_lt (Nat.lt_of_lt_of_le hl2 hd.outi_len))) hx h
                 · intro m4 hrd4 hfr4 hpr4
+                  -- the widening is of `[1, BLOCK]`; the proof reads it as the row `x32'`
+                  have hx32' : ∀ j : Idx [d.BLOCK],
+                      (FloatV.cvtWith RoundMode.rn (xv.get j)).NaNEq
+                        ((Tensor.of1 (fun k : Fin d.BLOCK => x32.get2 0 k)).get j) :=
+                    fun j => hx32 ((0 : Fin 1), j.1, ())
                   exact safe_ret (token_post_final hd hexp hexpacc hdiv hdivfull hsum hpre i
-                    hbs hl2 hwrd hwpad hxrd hxpad hx32 hprod hlogits hls hdoubled hexped htop
+                    hbs hl2 hwrd hwpad hxrd hxpad hx32' (fun j => hprod j) hlogits hls hdoubled hexped htop
                     hbottom hq hcapped hpair1 hrd1 hfr1 htop1v hdiffs hexps hden hinv hrd2 hfr2
                     hpair2 hrd3 hfr3 honehot hprod2 htop2v hwdiff hw2e hw1v hrd4 hfr4)
 

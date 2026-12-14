@@ -43,283 +43,313 @@ namespace Claims.AttnBwd
 
 open TVA
 
-
-/-! ## The model -/
-
-/-- The configuration of every `tl.dot` of the kernel (lines 293, 303, 307, 310, 345, 353, 358):
-`float16` operands (each operand is a `float16` tile: a loaded `float16` block, or the result of
-`.to(tl.float16)`), a `float32` accumulator (the default `out_dtype`, and the `float32`
-accumulators `dk`, `dv`, `dq`), no `input_precision` (the default `tf32`) and no
-`max_num_imprecise_acc` (`0`). -/
-abbrev dotCfg : DotCfg := { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 }
-
-/-- `_attn_bwd_dkdv` (source lines 266–315), as the front end inlines it at a call: the body with
-the call's arguments. The three `tl.constexpr` parameters that give shapes, `BLOCK_M1`,
-`BLOCK_N1` and `HEAD_DIM`, come first here (the tensors' types depend on them); the others are in
-the source's order. `sm_scale`, `H` and `N_CTX` are passed and not used (the source's body does
-not read them). `start_n`, `start_m` and `num_steps` are `int32` scalars at both calls (names that
-hold tensors: `start_n = pid * BLOCK_N1`, `start_m`, and `num_steps`, a name assigned a Python
-integer or an `int32` quotient), and `MASK` is the compile-time `True` or `False` of the call.
-
-The loop (line 288) carries the names defined before it that its body assigns: `dk`, `dv`,
-`offs_m`, `curr_m`, `qT_ptrs`, `do_ptrs`, in that tuple. -/
-def attn_bwd_dkdv (BLOCK_M1 BLOCK_N1 HEAD_DIM : Nat) (dk dv : Tensor [BLOCK_N1, HEAD_DIM] F32)
-    (Q : Ptr .f16) (k v : Tensor [BLOCK_N1, HEAD_DIM] F16) (_sm_scale : F32) (DO : Ptr .f16)
-    (M D : Ptr .f32) (stride_tok stride_d : I32) (_H _N_CTX : I32) (start_n start_m num_steps : I32)
-    (MASK : Bool) : Prog (Tensor [BLOCK_N1, HEAD_DIM] F32 × Tensor [BLOCK_N1, HEAD_DIM] F32) := do
-  -- line 279: the `int32` scalar `start_m` added to every lane of `tl.arange` (`int32`, wrapping)
-  let offs_m : Tensor [BLOCK_M1] I32 := start_m + tl.arange 0 BLOCK_M1
-  -- line 280
-  let offs_n : Tensor [BLOCK_N1] I32 := start_n + tl.arange 0 BLOCK_N1
-  -- line 281
-  let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-  -- line 282: `(Q + offs_m[None, :] * stride_tok) + offs_k[:, None] * stride_d`: two pointer
-  -- additions of `int32` products, broadcast to `[HEAD_DIM, BLOCK_M1]`
-  let qT_ptrs := Q + offs_m.row HEAD_DIM * stride_tok + offs_k.col BLOCK_M1 * stride_d
-  -- line 283: the same, `[BLOCK_M1, HEAD_DIM]`
-  let do_ptrs := DO + offs_m.col HEAD_DIM * stride_tok + offs_k.row BLOCK_M1 * stride_d
-  -- line 285: `tl.static_assert`, not modelled (it holds)
-  -- line 286: `curr_m` holds the `int32` tensor `start_m`
-  let curr_m := start_m
-  -- line 287: a name assigned the constexpr `BLOCK_M1` holds an `int32` scalar tensor
-  let step_m : I32 := IntV.ofNat BLOCK_M1
-  -- line 288: `range(num_steps)`: bounds `0` and the `int32` `num_steps` (a name: nothing to
-  -- evaluate twice), step `1`; an `int32` induction variable, not used
-  let (dk, dv, _offs_m, _curr_m, _qT_ptrs, _do_ptrs) ← tl.forRange (IntV.ofInt 0 : I32) num_steps
-      (IntV.ofInt 1 : I32) (dk, dv, offs_m, curr_m, qT_ptrs, do_ptrs)
-      fun _blk_idx (dk, dv, _offs_m, curr_m, qT_ptrs, do_ptrs) => do
-    -- line 289: no mask
-    let qT ← tl.load qT_ptrs
-    -- line 291
-    let offs_m : Tensor [BLOCK_M1] I32 := curr_m + tl.arange 0 BLOCK_M1
-    -- line 292: the `*fp32` pointer plus the `int32` offsets, no mask
-    let m ← tl.load (M + offs_m)
-    -- line 293: `tl.dot(k, qT)` with the default zero accumulator
-    let qkT ← tl.dot dotCfg k qT (tl.zeros [BLOCK_N1, BLOCK_M1] .f32)
-    -- line 294: `qkT - m[None, :]`, `m` broadcast to the rows; a `tl.dot` result feeds the
-    -- subtraction, so it is the fusable `tl.subc`; then `tl.math.exp2` on `float32`
-    let pT ← tl.exp2 (← tl.subc qkT (m.row BLOCK_N1))
-    -- lines 296–298: `if MASK` is compile-time; the mask `offs_m[None, :] >= offs_n[:, None]`
-    -- (signed `int32`, written `offs_n[:, None] <= offs_m[None, :]`), then
-    -- `tl.where(mask, pT, 0.0)`: the `0.0` is built in `pT`'s dtype `float32` (`+0.0`)
-    let pT := if MASK then
-        let mask := (offs_n.col BLOCK_M1).le (offs_m.row BLOCK_N1)
-        tl.where mask pT (tl.full [BLOCK_N1, BLOCK_M1] (FloatV.litF32 (FloatV.ofPat 0)))
-      else pT
-    -- line 299: no mask
-    let «do» ← tl.load do_ptrs
-    -- line 301
-    let ppT := pT
-    -- line 302: `float32` to `float16`, one rounding to nearest even
-    let ppT : Tensor [BLOCK_N1, BLOCK_M1] F16 ← tl.cvt ppT
-    -- line 303: `dv + tl.dot(ppT, do)`, a `tl.dot` with the default zero accumulator added to
-    -- `dv`, its only use: `tl.dot_add`
-    let dv ← tl.dot_add dotCfg ppT «do» dv
-    -- line 305
-    let Di ← tl.load (D + offs_m)
-    -- line 307: `tl.dot(v, tl.trans(do))` with the zero accumulator, then `.to(tl.float32)` of a
-    -- `float32` tensor (`tl.convert`: the same value)
-    let dpT ← tl.convert .f32 .f32 (← tl.dot dotCfg v «do».trans (tl.zeros [BLOCK_N1, BLOCK_M1] .f32))
-    -- line 308: `dpT - Di[None, :]` (a `tl.dot` result feeds it: `tl.subc`), then the IEEE
-    -- product with `pT`
-    let dsT ← tl.mul pT (← tl.subc dpT (Di.row BLOCK_N1))
-    -- line 309: `float32` to `float16`
-    let dsT : Tensor [BLOCK_N1, BLOCK_M1] F16 ← tl.cvt dsT
-    -- line 310: `dk + tl.dot(dsT, tl.trans(qT))`: `tl.dot_add`
-    let dk ← tl.dot_add dotCfg dsT qT.trans dk
-    -- line 312: `int32` addition
-    let curr_m := curr_m + step_m
-    -- lines 313–314: the `int32` product `step_m * stride_tok`, added to every pointer
-    let qT_ptrs := qT_ptrs + (bc (step_m * stride_tok) : Tensor [HEAD_DIM, BLOCK_M1] I32)
-    let do_ptrs := do_ptrs + (bc (step_m * stride_tok) : Tensor [BLOCK_M1, HEAD_DIM] I32)
-    return (dk, dv, offs_m, curr_m, qT_ptrs, do_ptrs)
-  -- line 315
-  return (dk, dv)
-
-/-- `_attn_bwd_dq` (source lines 319–363), as the front end inlines it at a call. The shape
-constexprs `BLOCK_M2`, `BLOCK_N2` and `HEAD_DIM` come first; the others are in the source's order.
-`H` and `N_CTX` are passed and not used. `m` is the `[BLOCK_M2, 1]` tensor `m[:, None]` of the
-kernel's line 466.
-
-The loop (line 342) carries the names defined before it that its body assigns: `dq`, `offs_n`
-(assigned at line 349 when `MASK`), `curr_n`, `kT_ptrs`, `vT_ptrs`. -/
-def attn_bwd_dq (BLOCK_M2 BLOCK_N2 HEAD_DIM : Nat) (dq : Tensor [BLOCK_M2, HEAD_DIM] F32)
-    (q : Tensor [BLOCK_M2, HEAD_DIM] F16) (K V : Ptr .f16) («do» : Tensor [BLOCK_M2, HEAD_DIM] F16)
-    (m : Tensor [BLOCK_M2, 1] F32) (D : Ptr .f32) (stride_tok stride_d : I32) (_H _N_CTX : I32)
-    (start_m start_n num_steps : I32) (MASK : Bool) : Prog (Tensor [BLOCK_M2, HEAD_DIM] F32) := do
-  -- line 331
-  let offs_m : Tensor [BLOCK_M2] I32 := start_m + tl.arange 0 BLOCK_M2
-  -- line 332
-  let offs_n : Tensor [BLOCK_N2] I32 := start_n + tl.arange 0 BLOCK_N2
-  -- line 333
-  let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-  -- lines 334–335: `[HEAD_DIM, BLOCK_N2]` pointer tiles
-  let kT_ptrs := K + offs_n.row HEAD_DIM * stride_tok + offs_k.col BLOCK_N2 * stride_d
-  let vT_ptrs := V + offs_n.row HEAD_DIM * stride_tok + offs_k.col BLOCK_N2 * stride_d
-  -- line 337
-  let Di ← tl.load (D + offs_m)
-  -- line 339: `tl.static_assert`, not modelled (it holds)
-  -- line 340
-  let curr_n := start_n
-  -- line 341: an `int32` scalar tensor
-  let step_n : I32 := IntV.ofNat BLOCK_N2
-  -- line 342: `range(num_steps)`, as in `attn_bwd_dkdv`
-  let (dq, _offs_n, _curr_n, _kT_ptrs, _vT_ptrs) ← tl.forRange (IntV.ofInt 0 : I32) num_steps
-      (IntV.ofInt 1 : I32) (dq, offs_n, curr_n, kT_ptrs, vT_ptrs)
-      fun _blk_idx (dq, offs_n, curr_n, kT_ptrs, vT_ptrs) => do
-    -- lines 343–344
-    let kT ← tl.load kT_ptrs
-    let vT ← tl.load vT_ptrs
-    -- line 345
-    let qk ← tl.dot dotCfg q kT (tl.zeros [BLOCK_M2, BLOCK_N2] .f32)
-    -- line 346: `qk - m`, `m` (`[BLOCK_M2, 1]`) broadcast to the columns; `tl.subc` (a `tl.dot`
-    -- feeds it), then `tl.math.exp2`
-    let p ← tl.exp2 (← tl.subc qk (m.bcastCols BLOCK_N2))
-    -- lines 348–351: compile-time `if MASK`, whose body assigns `offs_n` and `p`; line 349:
-    -- `offs_n = curr_n + tl.arange(0, BLOCK_N2)`
-    let offs_n : Tensor [BLOCK_N2] I32 := if MASK then curr_n + tl.arange 0 BLOCK_N2 else offs_n
-    -- lines 350–351: the mask `offs_m[:, None] >= offs_n[None, :]` (signed `int32`, written
-    -- `offs_n[None, :] <= offs_m[:, None]`), then `tl.where(mask, p, 0.0)`, the `0.0` built in
-    -- `float32`
-    let p := if MASK then
-        let mask := (offs_n.row BLOCK_M2).le (offs_m.col BLOCK_N2)
-        tl.where mask p (tl.full [BLOCK_M2, BLOCK_N2] (FloatV.litF32 (FloatV.ofPat 0)))
-      else p
-    -- line 353: `tl.dot(do, vT)`, then `.to(tl.float32)` of a `float32` tensor
-    let dp ← tl.convert .f32 .f32 (← tl.dot dotCfg «do» vT (tl.zeros [BLOCK_M2, BLOCK_N2] .f32))
-    -- line 354: `dp - Di[:, None]` (`tl.subc`), then the IEEE product with `p`
-    let ds ← tl.mul p (← tl.subc dp (Di.col BLOCK_N2))
-    -- line 355
-    let ds : Tensor [BLOCK_M2, BLOCK_N2] F16 ← tl.cvt ds
-    -- line 358: `dq + tl.dot(ds, tl.trans(kT))`: `tl.dot_add`
-    let dq ← tl.dot_add dotCfg ds kT.trans dq
-    -- lines 360–362
-    let curr_n := curr_n + step_n
-    let kT_ptrs := kT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2] I32)
-    let vT_ptrs := vT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2] I32)
-    return (dq, offs_n, curr_n, kT_ptrs, vT_ptrs)
-  -- line 363
-  return dq
-
 /-- The `float64` pattern of the Python float `0.6931471824645996` (`LN2`, line 381). -/
 def ln2Pat : Nat := 0x3FE62E4300000000
 
-/-- `_attn_bwd` (source lines 366–500). The pointers are `*fp16` (`Q`, `K`, `V`, `DO`, `DQ`,
-`DK`, `DV`: the host passes `float16` tensors) and `*fp32` (`M`, `D`); `sm_scale` is a runtime
-`float32` (a Python `float` argument: its double rounded to nearest, `FloatV.hostF32`); the six
-integers are `int32` (see `model`); the six constexprs are Lean parameters, and `CAUSAL` the
-compile-time `bool` the host passes. `LN2` (line 381) is a compile-time float, used at line 499. -/
-def attn_bwd (Q K V : Ptr .f16) (sm_scale : F32) (DO DQ DK DV : Ptr .f16) (M D : Ptr .f32)
-    (stride_z stride_h stride_tok stride_d H N_CTX : I32)
-    (BLOCK_M1 BLOCK_N1 BLOCK_M2 BLOCK_N2 BLK_SLICE_FACTOR HEAD_DIM : Nat) (CAUSAL : Bool) : Kernel where
+end Claims.AttnBwd
+
+/-! ## The translation
+
+The model of record (generated by translate/adopt.py from the kernel's source; do not edit): each signature the claim covers, as `translate/` writes it from the source, each loop body its own definition (`<signature>_L<source line>`); checked against Triton's own TTIR (`translate/ttir_check.py`). `<kernel>` dispatches the instance's arguments to their signature; `<kernel>_ok` are the translation's range assumptions there (`translation_ok`: every covered launch). Outside the claim's namespace, so that its names resolve as in the checked translation. -/
+
+namespace Translated.Claims.AttnBwd
+
+open TVA
+
+set_option linter.unusedVariables false
+
+def gen_attn_bwd_L288 (stride_tok : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (BLK_SLICE_FACTOR : Nat) (HEAD_DIM : Nat) (M : Ptr .f32) (D : Ptr .f32) (k : Tensor [BLOCK_N1, HEAD_DIM] F16) (v : Tensor [BLOCK_N1, HEAD_DIM] F16) (offs_n : Tensor [BLOCK_N1] I32) (step_m : I32) (blk_idx : I32) : (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32) × (Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] (Ptr .f16)) × (Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] (Ptr .f16)) × I32 → Prog ((Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32) × (Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] (Ptr .f16)) × (Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] (Ptr .f16)) × I32) := fun (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) => do
+  let qT : Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] F16 ← tl.load qT_ptrs
+  let offs_m : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32 := (bc curr_m : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32) + (tl.arange 0 (BLOCK_M1 / BLK_SLICE_FACTOR))
+  let m : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.load (M + offs_m)
+  let qkT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } k qT (tl.zeros [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] .f32)
+  let _t61 : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.subc qkT (Tensor.bcastRows (Tensor.unsqueeze0 m) BLOCK_N1)
+  let pT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.exp2 _t61
+  let mask : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] Bool := Tensor.le (Tensor.bcastCols (Tensor.unsqueeze1 offs_n) (BLOCK_M1 / BLK_SLICE_FACTOR)) (Tensor.bcastRows (Tensor.unsqueeze0 offs_m) BLOCK_N1)
+  let pT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 := tl.where mask pT (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32)
+  let «do» : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] F16 ← tl.load do_ptrs
+  let ppT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 := pT
+  let ppT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F16 ← tl.cvt ppT
+  let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } ppT «do» dv
+  let Di : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.load (D + offs_m)
+  let _t68 : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } v (Tensor.trans «do») (tl.zeros [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] .f32)
+  let dpT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.convert .f32 .f32 _t68
+  let _t70 : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.subc dpT (Tensor.bcastRows (Tensor.unsqueeze0 Di) BLOCK_N1)
+  let dsT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F32 ← tl.mul pT _t70
+  let dsT : Tensor [BLOCK_N1, BLOCK_M1 / BLK_SLICE_FACTOR] F16 ← tl.cvt dsT
+  let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } dsT (Tensor.trans qT) dk
+  let curr_m : I32 := curr_m + step_m
+  let qT_ptrs : Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] (Ptr .f16) := qT_ptrs + (bc (step_m * stride_tok) : Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] I32)
+  let do_ptrs : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] (Ptr .f16) := do_ptrs + (bc (step_m * stride_tok) : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] I32)
+  pure (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m)
+
+def gen_attn_bwd_L288_2 (stride_tok : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (HEAD_DIM : Nat) (M : Ptr .f32) (D : Ptr .f32) (k : Tensor [BLOCK_N1, HEAD_DIM] F16) (v : Tensor [BLOCK_N1, HEAD_DIM] F16) (step_m : I32) (blk_idx : I32) : (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1] I32) × (Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16)) × (Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16)) × I32 → Prog ((Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1] I32) × (Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16)) × (Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16)) × I32) := fun (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) => do
+  let qT : Tensor [HEAD_DIM, BLOCK_M1] F16 ← tl.load qT_ptrs
+  let offs_m : Tensor [BLOCK_M1] I32 := (bc curr_m : Tensor [BLOCK_M1] I32) + (tl.arange 0 BLOCK_M1)
+  let m : Tensor [BLOCK_M1] F32 ← tl.load (M + offs_m)
+  let qkT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } k qT (tl.zeros [BLOCK_N1, BLOCK_M1] .f32)
+  let _t96 : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.subc qkT (Tensor.bcastRows (Tensor.unsqueeze0 m) BLOCK_N1)
+  let pT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.exp2 _t96
+  let «do» : Tensor [BLOCK_M1, HEAD_DIM] F16 ← tl.load do_ptrs
+  let ppT : Tensor [BLOCK_N1, BLOCK_M1] F32 := pT
+  let ppT : Tensor [BLOCK_N1, BLOCK_M1] F16 ← tl.cvt ppT
+  let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } ppT «do» dv
+  let Di : Tensor [BLOCK_M1] F32 ← tl.load (D + offs_m)
+  let _t103 : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } v (Tensor.trans «do») (tl.zeros [BLOCK_N1, BLOCK_M1] .f32)
+  let dpT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.convert .f32 .f32 _t103
+  let _t105 : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.subc dpT (Tensor.bcastRows (Tensor.unsqueeze0 Di) BLOCK_N1)
+  let dsT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.mul pT _t105
+  let dsT : Tensor [BLOCK_N1, BLOCK_M1] F16 ← tl.cvt dsT
+  let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } dsT (Tensor.trans qT) dk
+  let curr_m : I32 := curr_m + step_m
+  let qT_ptrs : Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16) := qT_ptrs + (bc (step_m * stride_tok) : Tensor [HEAD_DIM, BLOCK_M1] I32)
+  let do_ptrs : Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16) := do_ptrs + (bc (step_m * stride_tok) : Tensor [BLOCK_M1, HEAD_DIM] I32)
+  pure (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m)
+
+def gen_attn_bwd_L342 (stride_tok : I32) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (BLK_SLICE_FACTOR : Nat) (HEAD_DIM : Nat) (q : Tensor [BLOCK_M2, HEAD_DIM] F16) («do» : Tensor [BLOCK_M2, HEAD_DIM] F16) (m : Tensor [BLOCK_M2, 1] F32) (offs_m : Tensor [BLOCK_M2] I32) (Di : Tensor [BLOCK_M2] F32) (step_n : I32) (blk_idx : I32) : (Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32) × (Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16)) × I32 → Prog ((Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32) × (Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16)) × I32) := fun (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) => do
+  let kT : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] F16 ← tl.load kT_ptrs
+  let vT : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] F16 ← tl.load vT_ptrs
+  let qk : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } q kT (tl.zeros [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] .f32)
+  let _t133 : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.subc qk (Tensor.bcastCols m (BLOCK_N2 / BLK_SLICE_FACTOR))
+  let p : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.exp2 _t133
+  let offs_n : Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32 := (bc curr_n : Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32) + (tl.arange 0 (BLOCK_N2 / BLK_SLICE_FACTOR))
+  let mask : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] Bool := Tensor.le (Tensor.bcastRows (Tensor.unsqueeze0 offs_n) BLOCK_M2) (Tensor.bcastCols (Tensor.unsqueeze1 offs_m) (BLOCK_N2 / BLK_SLICE_FACTOR))
+  let p : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 := tl.where mask p (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32)
+  let _t135 : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } «do» vT (tl.zeros [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] .f32)
+  let dp : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.convert .f32 .f32 _t135
+  let _t137 : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.subc dp (Tensor.bcastCols (Tensor.unsqueeze1 Di) (BLOCK_N2 / BLK_SLICE_FACTOR))
+  let ds : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F32 ← tl.mul p _t137
+  let ds : Tensor [BLOCK_M2, BLOCK_N2 / BLK_SLICE_FACTOR] F16 ← tl.cvt ds
+  let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } ds (Tensor.trans kT) dq
+  let curr_n : I32 := curr_n + step_n
+  let kT_ptrs : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16) := kT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] I32)
+  let vT_ptrs : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16) := vT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] I32)
+  pure (dq, offs_n, kT_ptrs, vT_ptrs, curr_n)
+
+def gen_attn_bwd_L342_2 (stride_tok : I32) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (HEAD_DIM : Nat) (q : Tensor [BLOCK_M2, HEAD_DIM] F16) («do» : Tensor [BLOCK_M2, HEAD_DIM] F16) (m : Tensor [BLOCK_M2, 1] F32) (Di : Tensor [BLOCK_M2] F32) (step_n : I32) (blk_idx : I32) : (Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2] I32) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × I32 → Prog ((Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2] I32) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × I32) := fun (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) => do
+  let kT : Tensor [HEAD_DIM, BLOCK_N2] F16 ← tl.load kT_ptrs
+  let vT : Tensor [HEAD_DIM, BLOCK_N2] F16 ← tl.load vT_ptrs
+  let qk : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } q kT (tl.zeros [BLOCK_M2, BLOCK_N2] .f32)
+  let _t159 : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.subc qk (Tensor.bcastCols m BLOCK_N2)
+  let p : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.exp2 _t159
+  let _t161 : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } «do» vT (tl.zeros [BLOCK_M2, BLOCK_N2] .f32)
+  let dp : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.convert .f32 .f32 _t161
+  let _t163 : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.subc dp (Tensor.bcastCols (Tensor.unsqueeze1 Di) BLOCK_N2)
+  let ds : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.mul p _t163
+  let ds : Tensor [BLOCK_M2, BLOCK_N2] F16 ← tl.cvt ds
+  let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } ds (Tensor.trans kT) dq
+  let curr_n : I32 := curr_n + step_n
+  let kT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := kT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2] I32)
+  let vT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := vT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2] I32)
+  pure (dq, offs_n, kT_ptrs, vT_ptrs, curr_n)
+
+def gen_attn_bwd_L288_3 (stride_tok : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (HEAD_DIM : Nat) (M : Ptr .f32) (D : Ptr .f32) (k : Tensor [BLOCK_N1, HEAD_DIM] F16) (v : Tensor [BLOCK_N1, HEAD_DIM] F16) (step_m : I32) (blk_idx : I32) : (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1] I32) × (Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16)) × (Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16)) × I32 → Prog ((Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1] I32) × (Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16)) × (Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16)) × I32) := fun (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) => do
+  let qT : Tensor [HEAD_DIM, BLOCK_M1] F16 ← tl.load qT_ptrs
+  let offs_m : Tensor [BLOCK_M1] I32 := (bc curr_m : Tensor [BLOCK_M1] I32) + (tl.arange 0 BLOCK_M1)
+  let m : Tensor [BLOCK_M1] F32 ← tl.load (M + offs_m)
+  let qkT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } k qT (tl.zeros [BLOCK_N1, BLOCK_M1] .f32)
+  let _t191 : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.subc qkT (Tensor.bcastRows (Tensor.unsqueeze0 m) BLOCK_N1)
+  let pT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.exp2 _t191
+  let «do» : Tensor [BLOCK_M1, HEAD_DIM] F16 ← tl.load do_ptrs
+  let ppT : Tensor [BLOCK_N1, BLOCK_M1] F32 := pT
+  let ppT : Tensor [BLOCK_N1, BLOCK_M1] F16 ← tl.cvt ppT
+  let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } ppT «do» dv
+  let Di : Tensor [BLOCK_M1] F32 ← tl.load (D + offs_m)
+  let _t198 : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } v (Tensor.trans «do») (tl.zeros [BLOCK_N1, BLOCK_M1] .f32)
+  let dpT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.convert .f32 .f32 _t198
+  let _t200 : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.subc dpT (Tensor.bcastRows (Tensor.unsqueeze0 Di) BLOCK_N1)
+  let dsT : Tensor [BLOCK_N1, BLOCK_M1] F32 ← tl.mul pT _t200
+  let dsT : Tensor [BLOCK_N1, BLOCK_M1] F16 ← tl.cvt dsT
+  let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } dsT (Tensor.trans qT) dk
+  let curr_m : I32 := curr_m + step_m
+  let qT_ptrs : Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16) := qT_ptrs + (bc (step_m * stride_tok) : Tensor [HEAD_DIM, BLOCK_M1] I32)
+  let do_ptrs : Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16) := do_ptrs + (bc (step_m * stride_tok) : Tensor [BLOCK_M1, HEAD_DIM] I32)
+  pure (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m)
+
+def gen_attn_bwd_L342_3 (stride_tok : I32) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (HEAD_DIM : Nat) (q : Tensor [BLOCK_M2, HEAD_DIM] F16) («do» : Tensor [BLOCK_M2, HEAD_DIM] F16) (m : Tensor [BLOCK_M2, 1] F32) (Di : Tensor [BLOCK_M2] F32) (step_n : I32) (blk_idx : I32) : (Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2] I32) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × I32 → Prog ((Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2] I32) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × I32) := fun (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) => do
+  let kT : Tensor [HEAD_DIM, BLOCK_N2] F16 ← tl.load kT_ptrs
+  let vT : Tensor [HEAD_DIM, BLOCK_N2] F16 ← tl.load vT_ptrs
+  let qk : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } q kT (tl.zeros [BLOCK_M2, BLOCK_N2] .f32)
+  let _t228 : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.subc qk (Tensor.bcastCols m BLOCK_N2)
+  let p : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.exp2 _t228
+  let _t230 : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } «do» vT (tl.zeros [BLOCK_M2, BLOCK_N2] .f32)
+  let dp : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.convert .f32 .f32 _t230
+  let _t232 : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.subc dp (Tensor.bcastCols (Tensor.unsqueeze1 Di) BLOCK_N2)
+  let ds : Tensor [BLOCK_M2, BLOCK_N2] F32 ← tl.mul p _t232
+  let ds : Tensor [BLOCK_M2, BLOCK_N2] F16 ← tl.cvt ds
+  let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 ← tl.dot_add { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } ds (Tensor.trans kT) dq
+  let curr_n : I32 := curr_n + step_n
+  let kT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := kT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2] I32)
+  let vT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := vT_ptrs + (bc (step_n * stride_tok) : Tensor [HEAD_DIM, BLOCK_N2] I32)
+  pure (dq, offs_n, kT_ptrs, vT_ptrs, curr_n)
+
+def gen_attn_bwd (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale : F32) (DO : Ptr .f16) (DQ : Ptr .f16) (DK : Ptr .f16) (DV : Ptr .f16) (M : Ptr .f32) (D : Ptr .f32) (stride_z : I32) (stride_h : I32) (stride_tok : I32) (stride_d : I32) (H : I32) (N_CTX : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (BLK_SLICE_FACTOR : Nat) (HEAD_DIM : Nat) (CAUSAL : Bool) : Kernel where
   body ctx := do
-    -- line 381: `LN2: tl.constexpr = 0.6931471824645996`, a compile-time value (no step)
-    -- line 383: axis 2 of the grid, an `int32`
-    let bhid := tl.program_id ctx 2
-    -- line 384: the `int32` product `bhid * N_CTX`, then `.to(tl.int64)` (sign extension)
-    let off_chz : I64 := IntV.cast (bhid * N_CTX)
-    -- line 385: `bhid % H` and `bhid // H` (`int32` `%` and `//`, in that order), the `int32`
-    -- products and sum, then `.to(tl.int64)`
-    let adj : I64 := IntV.cast (stride_h * (← tl.irem (Tensor.scalar bhid) (Tensor.scalar H)).item +
-      stride_z * (← tl.idiv (Tensor.scalar bhid) (Tensor.scalar H)).item)
-    -- line 386
-    let pid := tl.program_id ctx 0
-    -- lines 389–397: each pointer plus an `int64` scalar
-    let Q := Q + adj
-    let K := K + adj
-    let V := V + adj
-    let DO := DO + adj
-    let DQ := DQ + adj
-    let DK := DK + adj
-    let DV := DV + adj
-    let M := M + off_chz
-    let D := D + off_chz
-    -- line 400
+    let bhid : I32 := tl.program_id ctx 2
+    let off_chz : I64 := (IntV.cast (bhid * N_CTX) : I64)
+    let _t2 : Tensor [] I32 ← tl.irem (Tensor.scalar bhid) (Tensor.scalar H)
+    let _t3 : Tensor [] I32 ← tl.idiv (Tensor.scalar bhid) (Tensor.scalar H)
+    let adj : I64 := (IntV.cast ((stride_h * _t2.item) + (stride_z * _t3.item)) : I64)
+    let pid : I32 := tl.program_id ctx 0
+    let Q : Ptr .f16 := Q + adj
+    let K : Ptr .f16 := K + adj
+    let V : Ptr .f16 := V + adj
+    let DO : Ptr .f16 := DO + adj
+    let DQ : Ptr .f16 := DQ + adj
+    let DK : Ptr .f16 := DK + adj
+    let DV : Ptr .f16 := DV + adj
+    let M : Ptr .f32 := M + off_chz
+    let D : Ptr .f32 := D + off_chz
     let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    -- line 402: the `int32` `pid` times the constexpr, built in `int32`
-    let start_n := pid * (IntV.ofNat BLOCK_N1 : I32)
-    -- line 403: a name assigned the Python `0` holds an `int32` scalar tensor
-    let start_m : I32 := IntV.ofInt 0
-    -- line 405: a compile-time value (Python's `//` of two constexprs)
-    let MASK_BLOCK_M1 := BLOCK_M1 / BLK_SLICE_FACTOR
-    -- line 406
-    let offs_n : Tensor [BLOCK_N1] I32 := start_n + tl.arange 0 BLOCK_N1
-    -- lines 408–409: `+0.0`
-    let dv := tl.zeros [BLOCK_N1, HEAD_DIM] .f32
-    let dk := tl.zeros [BLOCK_N1, HEAD_DIM] .f32
-    -- lines 412–413: `[BLOCK_N1, HEAD_DIM]` tiles, no mask
-    let k ← tl.load (K + offs_n.col HEAD_DIM * stride_tok + offs_k.row BLOCK_N1 * stride_d)
-    let v ← tl.load (V + offs_n.col HEAD_DIM * stride_tok + offs_k.row BLOCK_N1 * stride_d)
-    -- lines 415–429: `if CAUSAL` is compile-time. `num_steps = BLOCK_N1 // MASK_BLOCK_M1` is
-    -- Python's `//` of two constexprs, and the name then holds an `int32` scalar tensor; the call
-    -- passes `MASK_BLOCK_M1` as the helper's `BLOCK_M1` and `MASK=True`; then `int32` arithmetic
-    let (dk, dv, start_m) ← (if CAUSAL then do
-        let start_m := start_n
-        let num_steps : I32 := IntV.ofNat (BLOCK_N1 / MASK_BLOCK_M1)
-        let (dk, dv) ← attn_bwd_dkdv MASK_BLOCK_M1 BLOCK_N1 HEAD_DIM dk dv Q k v sm_scale DO M D
-          stride_tok stride_d H N_CTX start_n start_m num_steps true
-        let start_m := start_m + num_steps * (IntV.ofNat MASK_BLOCK_M1 : I32)
-        pure (dk, dv, start_m)
-      else pure (dk, dv, start_m))
-    -- line 432: `int32` `-`, then `//` by the constexpr built in `int32` (`tl.idiv`)
-    let num_steps := (← tl.idiv (Tensor.scalar (N_CTX - start_m))
-      (Tensor.scalar (IntV.ofNat BLOCK_M1 : I32))).item
-    -- lines 433–443
-    let (dk, dv) ← attn_bwd_dkdv BLOCK_M1 BLOCK_N1 HEAD_DIM dk dv Q k v sm_scale DO M D stride_tok
-      stride_d H N_CTX start_n start_m num_steps false
-    -- line 445
-    let dv_ptrs := DV + offs_n.col HEAD_DIM * stride_tok + offs_k.row BLOCK_N1 * stride_d
-    -- line 446: `dv` converted to the pointer's dtype `float16` (one rounding to nearest even)
-    tl.store dv_ptrs (← tl.cvt dv)
-    -- line 449: `dk * sm_scale`, the `float32` scalar broadcast, an IEEE product
-    let dk ← tl.mul dk (bc sm_scale)
-    -- line 450
-    let dk_ptrs := DK + offs_n.col HEAD_DIM * stride_tok + offs_k.row BLOCK_N1 * stride_d
-    -- line 451: converted to `float16`
-    tl.store dk_ptrs (← tl.cvt dk)
-    -- line 454
-    let start_m := pid * (IntV.ofNat BLOCK_M2 : I32)
-    -- line 455: an `int32` scalar tensor
-    let start_n : I32 := IntV.ofInt 0
-    -- line 456: the runtime `int32` `N_CTX` `//` the constexpr, built in `int32`
-    let num_steps := (← tl.idiv (Tensor.scalar N_CTX) (Tensor.scalar (IntV.ofNat BLOCK_N2 : I32))).item
-    -- line 458: a compile-time value
-    let MASK_BLOCK_N2 := BLOCK_N2 / BLK_SLICE_FACTOR
-    -- line 459
-    let offs_m : Tensor [BLOCK_M2] I32 := start_m + tl.arange 0 BLOCK_M2
-    -- line 461
-    let q ← tl.load (Q + offs_m.col HEAD_DIM * stride_tok + offs_k.row BLOCK_M2 * stride_d)
-    -- line 462
-    let dq := tl.zeros [BLOCK_M2, HEAD_DIM] .f32
-    -- line 463
-    let «do» ← tl.load (DO + offs_m.col HEAD_DIM * stride_tok + offs_k.row BLOCK_M2 * stride_d)
-    -- line 465
-    let m ← tl.load (M + offs_m)
-    -- line 466: `m[:, None]`, shape `[BLOCK_M2, 1]`
-    let m := m.unsqueeze1
-    -- lines 468–487: compile-time `if CAUSAL`; `num_steps = BLOCK_M2 // MASK_BLOCK_N2` (Python's
-    -- `//`, then an `int32` tensor); the third argument of the call is evaluated as an `int32`
-    -- expression; then `int32` arithmetic and `//`
-    let (dq, start_n, num_steps) ← (if CAUSAL then do
-        let end_n := start_m + (IntV.ofNat BLOCK_M2 : I32)
-        let num_steps : I32 := IntV.ofNat (BLOCK_M2 / MASK_BLOCK_N2)
-        let dq ← attn_bwd_dq BLOCK_M2 MASK_BLOCK_N2 HEAD_DIM dq q K V «do» m D stride_tok stride_d H
-          N_CTX start_m (end_n - num_steps * (IntV.ofNat MASK_BLOCK_N2 : I32)) num_steps true
-        let end_n := end_n - num_steps * (IntV.ofNat MASK_BLOCK_N2 : I32)
-        let num_steps := (← tl.idiv (Tensor.scalar end_n) (Tensor.scalar (IntV.ofNat BLOCK_N2 : I32))).item
-        let start_n := end_n - num_steps * (IntV.ofNat BLOCK_N2 : I32)
-        pure (dq, start_n, num_steps)
-      else pure (dq, start_n, num_steps))
-    -- lines 489–496
-    let dq ← attn_bwd_dq BLOCK_M2 BLOCK_N2 HEAD_DIM dq q K V «do» m D stride_tok stride_d H N_CTX
-      start_m start_n num_steps false
-    -- line 498
-    let dq_ptrs := DQ + offs_m.col HEAD_DIM * stride_tok + offs_k.row BLOCK_M2 * stride_d
-    -- line 499: `dq * LN2`, the compile-time float built in `dq`'s dtype `float32`
-    -- (`FloatV.litF32` of the double `0.6931471824645996`), an IEEE product
-    let dq ← tl.mul dq (bc (FloatV.litF32 (FloatV.ofPat ln2Pat)))
-    -- line 500: converted to `float16`
-    tl.store dq_ptrs (← tl.cvt dq)
+    let start_n : I32 := pid * (IntV.ofNat BLOCK_N1 : I32)
+    let start_m : I32 := (IntV.ofInt 0 : I32)
+    let offs_n : Tensor [BLOCK_N1] I32 := (bc start_n : Tensor [BLOCK_N1] I32) + (tl.arange 0 BLOCK_N1)
+    let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 := tl.zeros [BLOCK_N1, HEAD_DIM] .f32
+    let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 := tl.zeros [BLOCK_N1, HEAD_DIM] .f32
+    let k : Tensor [BLOCK_N1, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (K + ((Tensor.unsqueeze1 offs_n) * (bc stride_tok : Tensor [BLOCK_N1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_N1))
+    let v : Tensor [BLOCK_N1, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (V + ((Tensor.unsqueeze1 offs_n) * (bc stride_tok : Tensor [BLOCK_N1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_N1))
+    if CAUSAL = true then do
+        let start_m : I32 := start_n
+        let num_steps : I32 := (IntV.ofNat (BLOCK_N1 / (BLOCK_M1 / BLK_SLICE_FACTOR)) : I32)
+        let offs_m : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32 := (bc start_m : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32) + (tl.arange 0 (BLOCK_M1 / BLK_SLICE_FACTOR))
+        let offs_n : Tensor [BLOCK_N1] I32 := (bc start_n : Tensor [BLOCK_N1] I32) + (tl.arange 0 BLOCK_N1)
+        let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+        let qT_ptrs : Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, BLOCK_M1 / BLK_SLICE_FACTOR] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) (BLOCK_M1 / BLK_SLICE_FACTOR))
+        let do_ptrs : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) (BLOCK_M1 / BLK_SLICE_FACTOR))
+        tl.static_assert (decide (BLOCK_N1 % (BLOCK_M1 / BLK_SLICE_FACTOR) = 0))
+        let curr_m : I32 := start_m
+        let step_m : I32 := (IntV.ofNat (BLOCK_M1 / BLK_SLICE_FACTOR) : I32)
+        let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1 / BLK_SLICE_FACTOR] I32) × (Tensor [HEAD_DIM, BLOCK_M1 / BLK_SLICE_FACTOR] (Ptr .f16)) × (Tensor [BLOCK_M1 / BLK_SLICE_FACTOR, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen_attn_bwd_L288 stride_tok BLOCK_M1 BLOCK_N1 BLK_SLICE_FACTOR HEAD_DIM M D k v offs_n step_m)
+        let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 := dk
+        let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 := dv
+        let start_m : I32 := start_m + (num_steps * (IntV.ofNat (BLOCK_M1 / BLK_SLICE_FACTOR) : I32))
+        let _t75 : Tensor [] I32 ← tl.idiv (Tensor.scalar (N_CTX - start_m)) (Tensor.scalar (IntV.ofNat BLOCK_M1 : I32))
+        let num_steps : I32 := _t75.item
+        let offs_m : Tensor [BLOCK_M1] I32 := (bc start_m : Tensor [BLOCK_M1] I32) + (tl.arange 0 BLOCK_M1)
+        let offs_n : Tensor [BLOCK_N1] I32 := (bc start_n : Tensor [BLOCK_N1] I32) + (tl.arange 0 BLOCK_N1)
+        let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+        let qT_ptrs : Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, BLOCK_M1] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) BLOCK_M1)
+        let do_ptrs : Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M1)
+        tl.static_assert (decide (BLOCK_N1 % BLOCK_M1 = 0))
+        let curr_m : I32 := start_m
+        let step_m : I32 := (IntV.ofNat BLOCK_M1 : I32)
+        let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1] I32) × (Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16)) × (Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen_attn_bwd_L288_2 stride_tok BLOCK_M1 BLOCK_N1 HEAD_DIM M D k v step_m)
+        let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 := dk
+        let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 := dv
+        let dv_ptrs : Tensor [BLOCK_N1, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DV + ((Tensor.unsqueeze1 offs_n) * (bc stride_tok : Tensor [BLOCK_N1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_N1)
+        let _t110 : Tensor [BLOCK_N1, HEAD_DIM] F16 ← tl.cvt dv
+        tl.store dv_ptrs _t110
+        let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.mul dk (bc sm_scale : Tensor [BLOCK_N1, HEAD_DIM] F32)
+        let dk_ptrs : Tensor [BLOCK_N1, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DK + ((Tensor.unsqueeze1 offs_n) * (bc stride_tok : Tensor [BLOCK_N1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_N1)
+        let _t112 : Tensor [BLOCK_N1, HEAD_DIM] F16 ← tl.cvt dk
+        tl.store dk_ptrs _t112
+        let start_m : I32 := pid * (IntV.ofNat BLOCK_M2 : I32)
+        let start_n : I32 := (IntV.ofInt 0 : I32)
+        let _t113 : Tensor [] I32 ← tl.idiv (Tensor.scalar N_CTX) (Tensor.scalar (IntV.ofNat BLOCK_N2 : I32))
+        let num_steps : I32 := _t113.item
+        let offs_m : Tensor [BLOCK_M2] I32 := (bc start_m : Tensor [BLOCK_M2] I32) + (tl.arange 0 BLOCK_M2)
+        let q : Tensor [BLOCK_M2, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (Q + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M2, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M2))
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 := tl.zeros [BLOCK_M2, HEAD_DIM] .f32
+        let «do» : Tensor [BLOCK_M2, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M2, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M2))
+        let m : Tensor [BLOCK_M2] F32 ← tl.load (M + offs_m)
+        let m : Tensor [BLOCK_M2, 1] F32 := Tensor.unsqueeze1 m
+        let end_n : I32 := start_m + (IntV.ofNat BLOCK_M2 : I32)
+        let num_steps : I32 := (IntV.ofNat (BLOCK_M2 / (BLOCK_N2 / BLK_SLICE_FACTOR)) : I32)
+        let offs_m : Tensor [BLOCK_M2] I32 := (bc start_m : Tensor [BLOCK_M2] I32) + (tl.arange 0 BLOCK_M2)
+        let offs_n : Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32 := (bc (end_n - (num_steps * (IntV.ofNat (BLOCK_N2 / BLK_SLICE_FACTOR) : I32))) : Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32) + (tl.arange 0 (BLOCK_N2 / BLK_SLICE_FACTOR))
+        let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+        let kT_ptrs : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, BLOCK_N2 / BLK_SLICE_FACTOR] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) (BLOCK_N2 / BLK_SLICE_FACTOR))
+        let vT_ptrs : Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, BLOCK_N2 / BLK_SLICE_FACTOR] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) (BLOCK_N2 / BLK_SLICE_FACTOR))
+        let Di : Tensor [BLOCK_M2] F32 ← tl.load (D + offs_m)
+        tl.static_assert (decide (BLOCK_M2 % (BLOCK_N2 / BLK_SLICE_FACTOR) = 0))
+        let curr_n : I32 := end_n - (num_steps * (IntV.ofNat (BLOCK_N2 / BLK_SLICE_FACTOR) : I32))
+        let step_n : I32 := (IntV.ofNat (BLOCK_N2 / BLK_SLICE_FACTOR) : I32)
+        let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2 / BLK_SLICE_FACTOR] I32) × (Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2 / BLK_SLICE_FACTOR] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen_attn_bwd_L342 stride_tok BLOCK_M2 BLOCK_N2 BLK_SLICE_FACTOR HEAD_DIM q «do» m offs_m Di step_n)
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 := dq
+        let end_n : I32 := end_n - (num_steps * (IntV.ofNat (BLOCK_N2 / BLK_SLICE_FACTOR) : I32))
+        let _t142 : Tensor [] I32 ← tl.idiv (Tensor.scalar end_n) (Tensor.scalar (IntV.ofNat BLOCK_N2 : I32))
+        let num_steps : I32 := _t142.item
+        let start_n : I32 := end_n - (num_steps * (IntV.ofNat BLOCK_N2 : I32))
+        let offs_m : Tensor [BLOCK_M2] I32 := (bc start_m : Tensor [BLOCK_M2] I32) + (tl.arange 0 BLOCK_M2)
+        let offs_n : Tensor [BLOCK_N2] I32 := (bc start_n : Tensor [BLOCK_N2] I32) + (tl.arange 0 BLOCK_N2)
+        let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+        let kT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, BLOCK_N2] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) BLOCK_N2)
+        let vT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, BLOCK_N2] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) BLOCK_N2)
+        let Di : Tensor [BLOCK_M2] F32 ← tl.load (D + offs_m)
+        tl.static_assert (decide (BLOCK_M2 % BLOCK_N2 = 0))
+        let curr_n : I32 := start_n
+        let step_n : I32 := (IntV.ofNat BLOCK_N2 : I32)
+        let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2] I32) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen_attn_bwd_L342_2 stride_tok BLOCK_M2 BLOCK_N2 HEAD_DIM q «do» m Di step_n)
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 := dq
+        let dq_ptrs : Tensor [BLOCK_M2, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DQ + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M2, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M2)
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 ← tl.mul dq (bc (FloatV.litF32 (FloatV.ofPat 0x3FE62E4300000000) : F32) : Tensor [BLOCK_M2, HEAD_DIM] F32)
+        let _t169 : Tensor [BLOCK_M2, HEAD_DIM] F16 ← tl.cvt dq
+        tl.store dq_ptrs _t169
+    else do
+        let _t170 : Tensor [] I32 ← tl.idiv (Tensor.scalar (N_CTX - start_m)) (Tensor.scalar (IntV.ofNat BLOCK_M1 : I32))
+        let num_steps : I32 := _t170.item
+        let offs_m : Tensor [BLOCK_M1] I32 := (bc start_m : Tensor [BLOCK_M1] I32) + (tl.arange 0 BLOCK_M1)
+        let offs_n : Tensor [BLOCK_N1] I32 := (bc start_n : Tensor [BLOCK_N1] I32) + (tl.arange 0 BLOCK_N1)
+        let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+        let qT_ptrs : Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, BLOCK_M1] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) BLOCK_M1)
+        let do_ptrs : Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M1)
+        tl.static_assert (decide (BLOCK_N1 % BLOCK_M1 = 0))
+        let curr_m : I32 := start_m
+        let step_m : I32 := (IntV.ofNat BLOCK_M1 : I32)
+        let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_N1, HEAD_DIM] F32) × (Tensor [BLOCK_M1] I32) × (Tensor [HEAD_DIM, BLOCK_M1] (Ptr .f16)) × (Tensor [BLOCK_M1, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen_attn_bwd_L288_3 stride_tok BLOCK_M1 BLOCK_N1 HEAD_DIM M D k v step_m)
+        let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 := dk
+        let dv : Tensor [BLOCK_N1, HEAD_DIM] F32 := dv
+        let dv_ptrs : Tensor [BLOCK_N1, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DV + ((Tensor.unsqueeze1 offs_n) * (bc stride_tok : Tensor [BLOCK_N1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_N1)
+        let _t205 : Tensor [BLOCK_N1, HEAD_DIM] F16 ← tl.cvt dv
+        tl.store dv_ptrs _t205
+        let dk : Tensor [BLOCK_N1, HEAD_DIM] F32 ← tl.mul dk (bc sm_scale : Tensor [BLOCK_N1, HEAD_DIM] F32)
+        let dk_ptrs : Tensor [BLOCK_N1, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DK + ((Tensor.unsqueeze1 offs_n) * (bc stride_tok : Tensor [BLOCK_N1, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_N1)
+        let _t207 : Tensor [BLOCK_N1, HEAD_DIM] F16 ← tl.cvt dk
+        tl.store dk_ptrs _t207
+        let start_m : I32 := pid * (IntV.ofNat BLOCK_M2 : I32)
+        let start_n : I32 := (IntV.ofInt 0 : I32)
+        let _t208 : Tensor [] I32 ← tl.idiv (Tensor.scalar N_CTX) (Tensor.scalar (IntV.ofNat BLOCK_N2 : I32))
+        let num_steps : I32 := _t208.item
+        let offs_m : Tensor [BLOCK_M2] I32 := (bc start_m : Tensor [BLOCK_M2] I32) + (tl.arange 0 BLOCK_M2)
+        let q : Tensor [BLOCK_M2, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (Q + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M2, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M2))
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 := tl.zeros [BLOCK_M2, HEAD_DIM] .f32
+        let «do» : Tensor [BLOCK_M2, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M2, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M2))
+        let m : Tensor [BLOCK_M2] F32 ← tl.load (M + offs_m)
+        let m : Tensor [BLOCK_M2, 1] F32 := Tensor.unsqueeze1 m
+        let offs_m : Tensor [BLOCK_M2] I32 := (bc start_m : Tensor [BLOCK_M2] I32) + (tl.arange 0 BLOCK_M2)
+        let offs_n : Tensor [BLOCK_N2] I32 := (bc start_n : Tensor [BLOCK_N2] I32) + (tl.arange 0 BLOCK_N2)
+        let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+        let kT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, BLOCK_N2] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) BLOCK_N2)
+        let vT_ptrs : Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, BLOCK_N2] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) BLOCK_N2)
+        let Di : Tensor [BLOCK_M2] F32 ← tl.load (D + offs_m)
+        tl.static_assert (decide (BLOCK_M2 % BLOCK_N2 = 0))
+        let curr_n : I32 := start_n
+        let step_n : I32 := (IntV.ofNat BLOCK_N2 : I32)
+        let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [BLOCK_M2, HEAD_DIM] F32) × (Tensor [BLOCK_N2] I32) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × (Tensor [HEAD_DIM, BLOCK_N2] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen_attn_bwd_L342_3 stride_tok BLOCK_M2 BLOCK_N2 HEAD_DIM q «do» m Di step_n)
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 := dq
+        let dq_ptrs : Tensor [BLOCK_M2, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DQ + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [BLOCK_M2, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) BLOCK_M2)
+        let dq : Tensor [BLOCK_M2, HEAD_DIM] F32 ← tl.mul dq (bc (FloatV.litF32 (FloatV.ofPat 0x3FE62E4300000000) : F32) : Tensor [BLOCK_M2, HEAD_DIM] F32)
+        let _t238 : Tensor [BLOCK_M2, HEAD_DIM] F16 ← tl.cvt dq
+        tl.store dq_ptrs _t238
+
+/-- Where `gen_attn_bwd` is Triton's program: the range assumptions of the translation (each symbolic constexpr int fits the dtype Triton builds it in; a symbolic float is a `float32`). -/
+def gen_attn_bwd_ok (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale : F32) (DO : Ptr .f16) (DQ : Ptr .f16) (DK : Ptr .f16) (DV : Ptr .f16) (M : Ptr .f32) (D : Ptr .f32) (stride_z : I32) (stride_h : I32) (stride_tok : I32) (stride_d : I32) (H : I32) (N_CTX : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (BLK_SLICE_FACTOR : Nat) (HEAD_DIM : Nat) (CAUSAL : Bool) : Prop :=
+  (1 ≤ BLOCK_N1) ∧ (1 ≤ HEAD_DIM) ∧ (BLOCK_N1 < 2 ^ 31) ∧ ((BLOCK_N1 / (BLOCK_M1 / BLK_SLICE_FACTOR)) < 2 ^ 31) ∧ ((BLOCK_M1 / BLK_SLICE_FACTOR) < 2 ^ 31) ∧ (BLOCK_M1 < 2 ^ 31) ∧ (BLOCK_M2 < 2 ^ 31) ∧ (BLOCK_N2 < 2 ^ 31) ∧ ((BLOCK_M2 / (BLOCK_N2 / BLK_SLICE_FACTOR)) < 2 ^ 31) ∧ ((BLOCK_N2 / BLK_SLICE_FACTOR) < 2 ^ 31)
+
+/-- `attn_bwd` at the signatures the claim covers: the translation of each (generated by translate/adopt.py from the kernel's source; do not edit); on any
+other arguments (no covered launch: `attn_bwd_ok` is `False` there), the undefined program. -/
+def attn_bwd (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale : F32) (DO : Ptr .f16) (DQ : Ptr .f16) (DK : Ptr .f16) (DV : Ptr .f16) (M : Ptr .f32) (D : Ptr .f32) (stride_z : I32) (stride_h : I32) (stride_tok : I32) (stride_d : I32) (H : I32) (N_CTX : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (BLK_SLICE_FACTOR : Nat) (HEAD_DIM : Nat) (CAUSAL : Bool) : Kernel :=
+  gen_attn_bwd Q K V sm_scale DO DQ DK DV M D stride_z stride_h stride_tok stride_d H N_CTX BLOCK_M1 BLOCK_N1 BLOCK_M2 BLOCK_N2 BLK_SLICE_FACTOR HEAD_DIM CAUSAL
+
+/-- Where `attn_bwd` is Triton's program (`gen_<sig>_ok` at the signature the arguments select). -/
+def attn_bwd_ok (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale : F32) (DO : Ptr .f16) (DQ : Ptr .f16) (DK : Ptr .f16) (DV : Ptr .f16) (M : Ptr .f32) (D : Ptr .f32) (stride_z : I32) (stride_h : I32) (stride_tok : I32) (stride_d : I32) (H : I32) (N_CTX : I32) (BLOCK_M1 : Nat) (BLOCK_N1 : Nat) (BLOCK_M2 : Nat) (BLOCK_N2 : Nat) (BLK_SLICE_FACTOR : Nat) (HEAD_DIM : Nat) (CAUSAL : Bool) : Prop :=
+  gen_attn_bwd_ok Q K V sm_scale DO DQ DK DV M D stride_z stride_h stride_tok stride_d H N_CTX BLOCK_M1 BLOCK_N1 BLOCK_M2 BLOCK_N2 BLK_SLICE_FACTOR HEAD_DIM CAUSAL
+
+end Translated.Claims.AttnBwd
+
+namespace Claims.AttnBwd
+
+open TVA
 
 /-! ## The conditions -/
 
@@ -440,18 +470,16 @@ structure Inst.ok (d : Inst) : Prop where
   /-- `dk` and `dv` share no byte. -/
   dk_dv : Disjoint (d.DK.elems (tSet d)) (d.DV.elems (tSet d))
 
-/-- The model on an instance: the buffers' first elements; `sm_scale` as the kernel receives it;
-the strides `q.stride(0…3)` of the contiguous layout, `N_HEAD` and `N_CTX` as `int32`; and the
-constexprs of the launch (lines 593–594, 617, 620): `BLOCK_M1 = 32`, `BLOCK_N1 = 128`,
-`BLOCK_M2 = 128`, `BLOCK_N2 = 32`, `BLK_SLICE_FACTOR = 2`, `HEAD_DIM`, `CAUSAL`.
-
-`stride_d = q.stride(3) = 1` is the compile-time constant `1`, and so is `N_HEAD` when it is `1`;
-every use makes it an `int32` (an operand of `*`, `%` or `//` with an `int32` tensor builds it in
-`int32`), so the model writes the `int32` `1`, which gives the same values. The others are
-runtime `int32` arguments: they are positive and below `2^31` (`Inst.ok.size_lt`; `N_CTX` and
-`stride_z = N_HEAD·N_CTX·HEAD_DIM` are at least `128` and `16·128`). -/
+/-- The model of record: the machine translation of the kernel (`Translated`) at the instance's arguments. -/
 def model (d : Inst) : Kernel :=
-  attn_bwd (d.Q.ptr 0) (d.K.ptr 0) (d.V.ptr 0) (smF d) (d.DO.ptr 0) (d.DQ.ptr 0) (d.DK.ptr 0)
+  Translated.Claims.AttnBwd.attn_bwd (d.Q.ptr 0) (d.K.ptr 0) (d.V.ptr 0) (smF d) (d.DO.ptr 0) (d.DQ.ptr 0) (d.DK.ptr 0)
+    (d.DV.ptr 0) (d.M.ptr 0) (d.D.ptr 0) (IntV.ofNat (d.H * d.N_CTX * d.HEAD_DIM))
+    (IntV.ofNat (d.N_CTX * d.HEAD_DIM)) (IntV.ofNat d.HEAD_DIM) (IntV.ofNat 1) (IntV.ofNat d.H)
+    (IntV.ofNat d.N_CTX) 32 128 128 32 2 d.HEAD_DIM d.CAUSAL
+
+/-- Where the model of record is Triton's program: the translation's range assumptions at the instance's arguments (`translation_ok`: every covered launch). -/
+def modelOk (d : Inst) : Prop :=
+  Translated.Claims.AttnBwd.attn_bwd_ok (d.Q.ptr 0) (d.K.ptr 0) (d.V.ptr 0) (smF d) (d.DO.ptr 0) (d.DQ.ptr 0) (d.DK.ptr 0)
     (d.DV.ptr 0) (d.M.ptr 0) (d.D.ptr 0) (IntV.ofNat (d.H * d.N_CTX * d.HEAD_DIM))
     (IntV.ofNat (d.N_CTX * d.HEAD_DIM)) (IntV.ofNat d.HEAD_DIM) (IntV.ofNat 1) (IntV.ofNat d.H)
     (IntV.ofNat d.N_CTX) 32 128 128 32 2 d.HEAD_DIM d.CAUSAL
@@ -478,7 +506,6 @@ present). Any values, NaN and infinities included; `Post` states what it needs o
 def Pre (d : Inst) (init : Mem) : Prop :=
   d.Q.Valid init ∧ d.K.Valid init ∧ d.V.Valid init ∧ d.DO.Valid init ∧ d.DQ.Valid init ∧
     d.DK.Valid init ∧ d.DV.Valid init ∧ d.M.Valid init ∧ d.D.Valid init
-
 
 /-! ## The constants -/
 
@@ -913,5 +940,17 @@ theorem claim_satisfiable : claim.Satisfiable := by
   all_goals
     refine ⟨by norm_num [setup_test, canon], by norm_num [setup_test, canon, DType.bytes],
       by norm_num [setup_test, canon, DType.bytes], fun _ _ => by simp [testMem]⟩
+
+set_option linter.unusedTactic false in
+set_option linter.unreachableTactic false in
+set_option linter.unusedSimpArgs false in
+/-- **The translation is Triton's program on every covered launch**: its range assumptions hold (`modelOk`), and every covered launch is at a translated signature. -/
+theorem translation_ok (d : Inst) (h : Inst.ok d) : modelOk d := by
+  cases h
+  simp only [modelOk, Translated.Claims.AttnBwd.attn_bwd_ok, Translated.Claims.AttnBwd.gen_attn_bwd_ok]
+  all_goals (try split)
+  all_goals (try simp only [Translated.Claims.AttnBwd.attn_bwd_ok, Translated.Claims.AttnBwd.gen_attn_bwd_ok])
+  all_goals (repeat' apply And.intro)
+  all_goals first | trivial | omega | (norm_num at *; done) | (norm_num at *; omega) | decide | (simp_all; done) | contradiction | (exfalso; simp_all; done) | (casesm* ∃ _, _ <;> simp_all [Nat.one_le_two_pow] <;> omega)
 
 end Claims.AttnBwd

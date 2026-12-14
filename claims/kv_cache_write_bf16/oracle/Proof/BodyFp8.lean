@@ -97,19 +97,23 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
         have hslot : slotAt dd init (tk dd (i : Nat)) = r.item.toInt := by
           simp only [slotAt, hv0]
           exact h1.symm
-        by_cases hneg : IntV.lt r.item (IntV.ofInt 0 : I64) = true
+        refine safe_convert (d := .i32) (d' := .i64)
+          (x := Tensor.scalar (IntV.ofInt 0 : I32)) (fun u => ⟨IntV.ofInt (0 : I32).toInt, rfl⟩)
+          fun z hz => ?_
+        have hz0 : z.item.toInt = 0 := zero_conv_toInt (P := E.P) hz
+        by_cases hneg : IntV.lt r.item z.item = true
         · simp only [hneg, ite_true]
           refine safe_ret ?_
           intro l hen
           exfalso
-          have hlt : r.item.toInt < 0 := lt_zero_of_true hneg
+          have hlt : r.item.toInt < 0 := lt_zero_of_true hz0 hneg
           have hs0 : 0 ≤ slotAt dd init (tk dd (i : Nat)) := en_slot hen
           rw [hslot] at hs0
           omega
         · simp only [hneg]
           have hsl0 : 0 ≤ slotAt dd init (tk dd (i : Nat)) := by
             rw [hslot]
-            exact le_zero_of_not_true hneg
+            exact le_zero_of_not_true hz0 hneg
           have hx0 : 0 ≤ r.item.toInt := by
             rw [← hslot]
             exact hsl0
@@ -237,17 +241,17 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
                         obtain ⟨l, hen, rfl⟩ := hj
                         exact giK_lt (d := dd) hd' hp hen
                       · intro keyv hkeyv hnoth
-                        refine safe_cvt (f := .bfloat16) (g := .binary32) (x := keyv) ?_ ?_
-                        · exact cvt_ok_bf16_f32
-                        · intro keyf32 hkeyf
-                          have hklen : 0 < dd.k_scale.len := (hd'.scales rfl).1
-                          have hvk : dd.k_scale.Valid init := (hpre'.2.2.2.2.2.2.2 rfl).1
-                          obtain ⟨sk, hsk⟩ := dd.k_scale.read_some hvk hklen
-                          have hskv : scaleAt init dd.k_scale = sk := scaleAt_read hsk
-                          refine safe_load1 (d := .f32) (p := dd.k_scale.ptr 0) (v0 := sk)
-                            hsk ?_ ?_
-                          · exact (dd.k_scale.span_sub hklen).trans (R_sub_kscale rfl)
-                          · refine safe_div (x := keyf32) ?_ ?_
+                        have hklen : 0 < dd.k_scale.len := (hd'.scales rfl).1
+                        have hvk : dd.k_scale.Valid init := (hpre'.2.2.2.2.2.2.2 rfl).1
+                        obtain ⟨sk, hsk⟩ := dd.k_scale.read_some hvk hklen
+                        have hskv : scaleAt init dd.k_scale = sk := scaleAt_read hsk
+                        refine safe_load1 (d := .f32) (p := dd.k_scale.ptr 0) (v0 := sk)
+                          hsk ?_ ?_
+                        · exact (dd.k_scale.span_sub hklen).trans (R_sub_kscale rfl)
+                        · refine safe_cvt (f := .bfloat16) (g := .binary32) (x := keyv) ?_ ?_
+                          · exact cvt_ok_bf16_f32
+                          · intro keyf32 hkeyf
+                            refine safe_div (x := keyf32) ?_ ?_
                             · intro l
                               exact hdivT (keyf32.get l) sk
                             · intro keyq hkeyq
@@ -265,18 +269,18 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
                                 obtain ⟨l, hen, rfl⟩ := hj
                                 exact giV_lt (d := dd) hd' hp hen
                               · intro valv hvalv hnothv
-                                refine safe_cvt (f := .bfloat16) (g := .binary32) (x := valv) ?_ ?_
-                                · exact cvt_ok_bf16_f32
-                                · intro valf32 hvalf
-                                  have hvlen : 0 < dd.v_scale.len := (hd'.scales rfl).2.1
-                                  have hvv : dd.v_scale.Valid init :=
-                                    (hpre'.2.2.2.2.2.2.2 rfl).2
-                                  obtain ⟨sv, hsv⟩ := dd.v_scale.read_some hvv hvlen
-                                  have hsvv : scaleAt init dd.v_scale = sv := scaleAt_read hsv
-                                  refine safe_load1 (d := .f32) (p := dd.v_scale.ptr 0)
-                                    (v0 := sv) hsv ?_ ?_
-                                  · exact (dd.v_scale.span_sub hvlen).trans (R_sub_vscale rfl)
-                                  · refine safe_div (x := valf32) ?_ ?_
+                                have hvlen : 0 < dd.v_scale.len := (hd'.scales rfl).2.1
+                                have hvv : dd.v_scale.Valid init :=
+                                  (hpre'.2.2.2.2.2.2.2 rfl).2
+                                obtain ⟨sv, hsv⟩ := dd.v_scale.read_some hvv hvlen
+                                have hsvv : scaleAt init dd.v_scale = sv := scaleAt_read hsv
+                                refine safe_load1 (d := .f32) (p := dd.v_scale.ptr 0)
+                                  (v0 := sv) hsv ?_ ?_
+                                · exact (dd.v_scale.span_sub hvlen).trans (R_sub_vscale rfl)
+                                · refine safe_cvt (f := .bfloat16) (g := .binary32) (x := valv) ?_ ?_
+                                  · exact cvt_ok_bf16_f32
+                                  · intro valf32 hvalf
+                                    refine safe_div (x := valf32) ?_ ?_
                                     · intro l
                                       exact hdivT (valf32.get l) sv
                                     · intro valq hvalq

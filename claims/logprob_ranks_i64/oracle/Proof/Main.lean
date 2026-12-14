@@ -24,7 +24,13 @@ def bodyP (d : Inst) (pid : I32) : Prog Unit :=
   tl.convert .i32 .i64 (Tensor.scalar n) >>= fun r3 =>
   tl.store1 (d.out.ptr 0 + r1.item) r3.item
 
-theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = bodyP d (tl.program_id c 0) := rfl
+/-- The model of record's body is `bodyP`: on each of the three covered dtypes, the translation's kernel
+(`gen__ranks_kernel_<dt>`) and `bodyP` are the same program. -/
+theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) : (model d).body c = bodyP d (tl.program_id c 0) := by
+  obtain ⟨dt, B, V, stride, BLOCK, logits, L, tok, T, out⟩ := d
+  have h := hd.dt_ok
+  simp only at h
+  rcases h with rfl | rfl | rfl <;> rfl
 
 /-- Program `i` of the launch has program id `i`. -/
 theorem pid_eq (d : Inst) (i : Nat) (hi : i < d.B) :
@@ -213,8 +219,8 @@ theorem main : claim.Holds := by
   refine correct_of_safe (fun i => Rp d i.val) (fun i => Wp d i.val)
     (fun i m => Qp d init i.val m) (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
   · have hi := idx_lt i
-    show Safe _ _ _ _ _ (bodyP d (tl.program_id ((launch d).ctx i) 0))
-    rw [pid_eq d i hi]
+    show Safe _ _ _ _ _ ((model d).body _)
+    rw [body_eq d hd, pid_eq d i hi]
     exact safe_program hd hpre ((launch d).env P) hi
   · intro i j hij
     have hne : (i : Nat) ≠ (j : Nat) := fun h => hij (Fin.ext h)

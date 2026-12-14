@@ -4,7 +4,6 @@ spec vec_add_f32
 title "vector addition, Triton tutorial 01"
 namespace Spec.VecAdd
 source "source/01-vector-add.py" lines "29-54"
-model "Model.lean"
 
 param n : int32            "`n_elements` (the host passes `output.numel()`)"
 param BLOCK_SIZE : const   "the host passes `1024`"

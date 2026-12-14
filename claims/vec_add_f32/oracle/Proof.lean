@@ -113,7 +113,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     intro b i
     show (b.ptr 0).offset _ = _
     rw [hoff i, Buf.ptr_offset, zero_add]
-  simp only [model, add_kernel]
+  simp only [model, Translated.Claims.VecAdd.add_kernel, Translated.Claims.VecAdd.gen_add_kernel]
   refine safe_load_buf d.x (Buf.addrs_of_get d.x hmask (fun i _ => hptr d.x i)) (hin d.x hd.x_len)
     hvx (fun z hz => Or.inl (d.x.elems_mono himg hz)) fun vx hx _ => ?_
   refine safe_load_buf d.y (Buf.addrs_of_get d.y hmask (fun i _ => hptr d.y i)) (hin d.y hd.y_len)

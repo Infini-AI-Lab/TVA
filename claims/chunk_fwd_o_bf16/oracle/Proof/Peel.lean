@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 
 /-!
@@ -42,6 +42,34 @@ theorem safe_conv_i32_i64_scalar {E : Env} {R W : Set ℤ} {α : Type} {Q : α �
     (hk : Safe E R W Q m (k (Tensor.scalar (IntV.ofInt n.toInt)))) :
     Safe E R W Q m (tl.convert .i32 .i64 (Tensor.scalar n) >>= k) :=
   (safe_convert_iff (conv_scalar_iff n)).2 hk
+
+/-- Peel `tl.convert .i32 .i64` of the constant `V` (a compile-time value below `2^31`, built in
+`int32`): the `int64` constant. -/
+theorem safe_conv_V {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}
+    {V : Nat} (hV : V < 2 ^ 31) {k : Tensor [] I64 → Prog α}
+    (hk : Safe E R W Q m (k (Tensor.scalar (IntV.ofNat V)))) :
+    Safe E R W Q m (tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat V : I32)) >>= k) := by
+  refine safe_conv_i32_i64_scalar _ ?_
+  rw [IntV.I32.toInt_ofNat hV, IntV.ofInt_natCast]
+  exact hk
+
+/-- `x.to(tl.int64)` of an `int64` tensor, written `tl.convert .i64 .i64`: no change. -/
+theorem safe_conv_i64_self {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}
+    {s : Shape} {x : Tensor s I64} {k : Tensor s I64 → Prog α}
+    (hk : Safe E R W Q m (k x)) :
+    Safe E R W Q m (tl.convert .i64 .i64 x >>= k) := by
+  refine (safe_convert_iff (y := x) (fun i r => ?_)).2 hk
+  rw [ConvRel.iff_cast_i64_i64, IntV.cast_eq_ofInt]
+  exact Iff.of_eq (congrArg (r = ·) (IntV.ofInt_toInt _))
+
+/-- `x.to(tl.float32)` of a `float32` tensor, written `tl.convert .f32 .f32`: no change. -/
+theorem safe_conv_f32_self {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}
+    {s : Shape} {x : Tensor s F32} {k : Tensor s F32 → Prog α}
+    (hk : Safe E R W Q m (k x)) :
+    Safe E R W Q m (tl.convert .f32 .f32 x >>= k) :=
+  (safe_convert_iff (d := .f32) (d' := .f32) (y := x) (fun i r => by
+    show FloatRel E.P .binary32 .binary32 (x.get i) r ↔ r = x.get i
+    exact FloatRel.self_iff)).2 hk
 
 /-- `tl.idiv` of two scalars with known values. -/
 theorem safe_idiv_val {w : Nat} {E : Env} {R W : Set ℤ} {α : Type} {Q : α → Mem → Prop} {m : Mem}

@@ -89,7 +89,7 @@ lemma safe_gatherTrip {d : Inst} (hd : d.ok) {E : Env} {init : Mem} (hpre : Pre 
       ((c + tl.arange 0 d.TOPK_BLOCK_SIZE).ltS (IntV.ofNat d.topk : I32)).get i =
         decide (t * d.TOPK_BLOCK_SIZE + i.1.1 < d.topk) := blk_mask hc hfit htopk31
   unfold gatherTrip
-  dsimp only
+  try dsimp only
   -- `topk_ids_stride` to `int64`
   refine safe_convert (fun _ => ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩) fun is his => ?_
   have hIS : is.item.toInt = ((d.ids_stride : Nat) : Int) :=

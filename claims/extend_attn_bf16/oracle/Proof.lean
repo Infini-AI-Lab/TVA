@@ -11,12 +11,15 @@ import Proof.Main
    (`RowInv`, `ColInv`), giving the claim's `tolRel` (`final_bound`).
 2. `Proof.Float*`, `Row*`, `Col*`, `Score*`, `Dot*`, `Acc*` turn each float operation of a trip into an
    inequality over `ℝ` from the device facts, and assemble one trip (`RowFl.trip`, `row_output`).
-3. `Proof.Pieces` cuts the kernel body into named pieces (`body_eq` is `rfl`); `Proof.Setup`,
-   `Scalars`, `Inv`, `Spec` fix the footprints, the scalars, the loop invariants and the facts the
-   loads hand over; `Proof.Qi`, `Lanes`, `Load` are the integer and load lemmas.
-4. `Proof.Preamble`, `TileQ`, `PrefStep`, `ExtStep`, `Epilogue` walk the scalar steps, the load of
-   `q`, one trip of each loop, and the epilogue; `PrefGlue`, `ExtGlue` link a trip's float facts to
-   the invariant.
-5. `Proof.Program` runs the loops and composes the walk into `safe_program`; `Proof.Main` shows the
+3. `Proof.Base`, `Pieces`, `Setup`, `Scalars`, `Inv`, `Spec`: the constants and integer types of the
+   kernel, the footprints, the scalars, the loop invariants and the facts the loads hand over;
+   `Proof.Qi`, `Lanes`, `Load` are the integer and load lemmas.
+4. `Proof.Preamble`, `TileQ`, `PrefStep`, `ExtStep`, `Epilogue` are the step lemmas (the scalar loads,
+   the load of `q`, one trip of each loop, the epilogue); `PrefGlue`, `ExtGlue` link a trip's float
+   facts to the invariant.
+5. `Proof.Program` runs the two loops over any body that keeps their invariants (`loopP_core`,
+   `loopE_core`); `Proof.ProgA`, `ProgB`, `ProgC` walk the translated kernel (`model`, unfolded to
+   `gen_fwd_kernel_qo_i32` / `_i64`) at its three covered signatures, each loop's trip being the
+   generated `gen_..._L268` / `gen_..._L459`; `Proof.Safe` picks the signature; `Proof.Main` shows the
    programs' tiles of `o_extend` are disjoint and read no output, and that together they give `Post`.
 -/

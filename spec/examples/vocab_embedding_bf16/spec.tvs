@@ -6,7 +6,6 @@ spec vocab_embedding_bf16
 title "vocabulary-parallel embedding lookup, bfloat16, SGLang"
 namespace Spec.VocabEmbedding
 source "source/vocab_parallel_embedding.py" lines "54-99" kernel "_vocab_parallel_embedding_kernel"
-model "Model.lean"
 
 param n_tokens : nat             "the number of token ids (`input_.numel()`, the grid's `x`)"
 param hidden_dim : const         "the weight's second dimension"

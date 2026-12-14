@@ -167,15 +167,10 @@ theorem prog_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       refine safe_cvt (g := .binary32)
         ⟨Or.inl rfl, Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩ ?_
       intro doc hdoc
-      refine safe_convert (d := .f16) (d' := .f32) (x := vo) ?_ ?_
-      · intro p
-        refine ⟨FloatV.cvt (vo.get p), ?_⟩
-        have hne : (Format.binary16 : Format) ≠
-            Format.binary32 := by decide
-        simp only [ConvRel, ofFloatRel, FloatRel, hne]
-        exact Or.inl ⟨Or.inl rfl, Or.inr (Or.inr (Or.inl rfl)), FloatV.NaNEq.refl _⟩
-      · intro oc hoc
-        refine safe_mul ?_
+      refine safe_cvt (g := .binary32)
+        ⟨Or.inl rfl, Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl⟩ ?_
+      intro oc hoc
+      · refine safe_mul ?_
         intro prod hprod
         refine safe_sum1c (head_pos hd) ?_
         intro delta hdelta
@@ -214,6 +209,8 @@ theorem prog_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             have hv : vo.get (l, (⟨k, hk⟩, ())) = wo k :=
               Option.some.inj (hlv.symm.trans (hrowwo k hk).1)
             rw [hv] at h1
+            rw [FloatV.cvtWith_rn] at h1
+            have h1 := convRel_cvt (P := E.P) h1
             have hif : a k = oc.get (l, (⟨k, hk⟩, ())) := by
               show (if h : k < d.HEAD_DIM then oc.get (l, (⟨k, h⟩, ())) else default) = _
               simp [hk]

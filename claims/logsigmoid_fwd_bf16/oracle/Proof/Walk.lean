@@ -65,24 +65,27 @@ theorem T_lt {d : Inst} (hd : d.ok) : d.T < 2 ^ 51 := by
       _ = 2 ^ 51 := by norm_num
   omega
 
-/-- A runtime integer argument through `arg64`: whatever its class, the program continues with an
-`int64` of its value. -/
-theorem safe_arg64 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {n : Nat}
-    (hn : n < 2 ^ 63) {k : I64 → Prog α}
-    (hk : ∀ v : I64, v.toInt = n → Safe E R W Q m (k v)) :
-    Safe E R W Q m (arg64 (intArg n) >>= k) := by
+/-- A runtime integer argument is the `int32` or the `int64` Triton passes (`intArg`), of its value. -/
+theorem intArg_cases (n : Nat) (hn : n < 2 ^ 63) :
+    (∃ s : I32, intArg n = .inl s ∧ s.toInt = n ∧ n < 2 ^ 31) ∨ (∃ s : I64, intArg n = .inr s ∧ s.toInt = n) := by
   unfold intArg
   split_ifs with h
-  · show Safe E R W Q m (tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat n)) >>= fun r => k r.item)
-    refine safe_convert (hex := fun _ => ⟨_, rfl⟩) ?_
-    intro r hr
-    refine hk _ ?_
-    have h1 : r.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat n : I32)).get ())) := hr ()
-    have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat n : I32)).get ()) = (n : Int) :=
-      IntV.I32.toInt_ofNat h
-    rw [h1, h2]
-    exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-  · exact hk _ (IntV.I64.toInt_ofNat hn)
+  · exact Or.inl ⟨_, rfl, IntV.I32.toInt_ofNat h, h⟩
+  · exact Or.inr ⟨_, rfl, IntV.I64.toInt_ofNat hn⟩
+
+/-- An `int32` runtime integer argument promoted to `int64` (`tl.convert`): the program continues
+with an `int64` of its value. -/
+theorem safe_conv_arg {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {n : Nat}
+    {s : I32} (hs : s.toInt = n) (hn : n < 2 ^ 31) {k : Tensor [] I64 → Prog α}
+    (hk : ∀ r : Tensor [] I64, r.item.toInt = n → Safe E R W Q m (k r)) :
+    Safe E R W Q m (tl.convert .i32 .i64 (Tensor.scalar s) >>= k) := by
+  refine safe_convert (hex := fun _ => ⟨_, rfl⟩) ?_
+  intro r hr
+  refine hk _ ?_
+  have h1 : r.item = IntV.ofInt (IntV.toInt ((Tensor.scalar s).get ())) := hr ()
+  have h2 : IntV.toInt ((Tensor.scalar s).get ()) = (n : Int) := hs
+  rw [h1, h2]
+  exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
 
 /-- **One program** of the launch, the one with `program_id(0) = p`, is safe from `init`: it reads
 the elements of `x` of its block, writes its block of `y`, and ends with `Q`. -/
@@ -124,7 +127,25 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   let g : Idx [d.B] → Nat := fun i => xIdx d (k i.1)
   let gy : Idx [d.B] → Nat := fun i => k i.1
   have hen : ∀ i : Idx [d.B], en i = true → k i.1 < d.T := fun i h => of_decide_eq_true h
-  simp only [model, logsigmoid_fwd_kernel]
+  have hsx' := intArg_cases d.sx hsx63
+  have hD' := intArg_cases d.D (by omega)
+  have hT' := intArg_cases d.T (by omega)
+  have hmodel : (model d).body c = (Translated.Claims.LogsigmoidFwd.logsigmoid_fwd_kernel (d.x.ptr 0) (d.y.ptr 0)
+      (intArg d.sx) (intArg d.D) (FloatV.hostF32 d.temperature) (intArg d.T) d.D d.B).body c := rfl
+  rw [hmodel]
+  rcases hsx' with ⟨sx0, hsx0, hsxv, hsx32⟩ | ⟨sx0, hsx0, hsxv⟩ <;>
+  rcases hD' with ⟨sy0, hsy0, hsyv, hsy32⟩ | ⟨sy0, hsy0, hsyv⟩ <;>
+  rcases hT' with ⟨T0, hT0, hTv, hT32⟩ | ⟨T0, hT0, hTv⟩ <;>
+  simp only [hsx0, hsy0, hT0, Translated.Claims.LogsigmoidFwd.logsigmoid_fwd_kernel,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_32_32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_32_64,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_64_32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_32_64_64,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_32_32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_32_64,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_64_32,
+    Translated.Claims.LogsigmoidFwd.gen_logsigmoid_fwd_kernel_64_64_64] <;>
+  (
   refine safe_convert (hex := fun _ => ⟨_, rfl⟩) ?_
   intro r hr
   refine safe_convert (hex := fun _ => ⟨_, rfl⟩) ?_
@@ -140,10 +161,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hstart : (r.item * (IntV.ofNat d.B : I64)).toInt = ((p * d.B : Nat) : Int) :=
     IntV.I64.mul_nat hi_n (IntV.I64.toInt_ofNat (by omega)) (by omega)
   have hoffs : ∀ i : Fin d.B,
-      ((r.item * (IntV.ofNat d.B : I64) + o_a).get1 i).toInt = ((k i : Nat) : Int) :=
+      (((bc (r.item * (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + o_a).get1 i).toInt = ((k i : Nat) : Int) :=
     fun i => Tile2.start_arange64_toInt (n := d.B) (r0 := p * d.B) hstart hoa (by omega) (by omega) i
-  refine safe_arg64 (by omega) ?_
-  intro T64 hT64
+  first
+    | (refine safe_conv_arg hTv hT32 ?_
+       intro rT64 hrT64
+       generalize rT64.item = T64 at hrT64 ⊢
+       rename' hrT64 => hT64)
+    | (generalize T0 = T64 at hTv ⊢
+       rename' hTv => hT64)
   have hfullD : ∀ i : Fin d.B, ((tl.full [d.B] (IntV.ofNat d.D : I64)).get1 i).toInt = (d.D : Int) :=
     fun _ => IntV.I64.toInt_ofNat (by omega)
   refine safe_idiv (idiv_ok hoffs hfullD hD) ?_
@@ -151,26 +177,32 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hrow' := idiv_toInt hoffs hfullD hD hrow
   refine Tile2.safe_irem_lanes hoffs hfullD hD ?_
   intro col hcol
-  refine safe_arg64 hsx63 ?_
-  intro sx hsx
+  first
+    | (refine safe_conv_arg hsxv hsx32 ?_
+       intro rsx hrsx
+       generalize rsx.item = sx at hrsx ⊢
+       rename' hrsx => hsx)
+    | (generalize sx0 = sx at hsxv ⊢
+       rename' hsxv => hsx)
   -- the mask, the pointers into `x`
   have hmask : ∀ i : Idx [d.B],
-      ((r.item * (IntV.ofNat d.B : I64) + o_a).ltS T64).get i = en i := by
+      (Tensor.lt ((bc (r.item * (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + o_a) (bc T64 : Tensor [d.B] I64)).get i = en i := by
     intro i
-    rw [Tensor.get_ltS, IntV.lt_eq, show (r.item * (IntV.ofNat d.B : I64) + o_a).get i =
-      (r.item * (IntV.ofNat d.B : I64) + o_a).get1 i.1 from rfl, hoffs i.1, hT64]
+    rw [Tensor.get_lt, IntV.lt_eq, show ((bc (r.item * (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + o_a).get i =
+      ((bc (r.item * (IntV.ofNat d.B : I64)) : Tensor [d.B] I64) + o_a).get1 i.1 from rfl, hoffs i.1,
+      show (bc T64 : Tensor [d.B] I64).get i = T64 from rfl, hT64]
     simp only [en, Nat.cast_lt]
   have hkrow : ∀ i : Fin d.B, k i < d.T → k i / d.D < d.N := fun i h =>
     (Nat.div_lt_iff_lt_mul hD).mpr (by simpa [Inst.T] using h)
   have hptrx : ∀ i : Idx [d.B], en i = true →
-      (d.x.ptr 0 + row * sx + col).get i = d.x.ptr (g i : Int) := by
+      (d.x.ptr 0 + row * (bc sx : Tensor [d.B] I64) + col).get i = d.x.ptr (g i : Int) := by
     intro i hi
     have hkT := hen _ hi
     have hr1 := hkrow i.1 hkT
     have hxl := hd.x_len _ hr1
     have hmul : ((row.get i * sx)).toInt = ((k i.1 / d.D * d.sx : Nat) : Int) :=
       IntV.I64.mul_nat (hrow' i.1) hsx (by omega)
-    rw [Tensor.get_ptrAddT, Tensor.get_ptrAdd, Tensor.get_muls, Buf.ptr_offset, Buf.ptr_offset,
+    rw [Tensor.get_ptrAddT, Tensor.get_ptrAdd, Tensor.get_mul, show (bc sx : Tensor [d.B] I64).get i = sx from rfl, Buf.ptr_offset, Buf.ptr_offset,
       hmul, show col.get i = col.get1 i.1 from rfl, hcol i.1]
     simp only [g, xIdx]
     push_cast
@@ -203,21 +235,26 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   intro bs hbs
   refine safe_div (fun i => hdtot _ _) ?_
   intro by' hby
-  refine safe_arg64 (show d.D < 2 ^ 63 by omega) ?_
-  intro sy hsy
+  first
+    | (refine safe_conv_arg hsyv hsy32 ?_
+       intro rsy hrsy
+       generalize rsy.item = sy at hrsy ⊢
+       rename' hrsy => hsy)
+    | (generalize sy0 = sy at hsyv ⊢
+       rename' hsyv => hsy)
   refine safe_cvt (g := .bfloat16)
     ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), Or.inl rfl⟩ ?_
   intro by16 hby16
   refine safe_last ?_
   -- the store
   have hptry : ∀ i : Idx [d.B], en i = true →
-      (d.y.ptr 0 + row * sy + col).get i = d.y.ptr (gy i : Int) := by
+      (d.y.ptr 0 + row * (bc sy : Tensor [d.B] I64) + col).get i = d.y.ptr (gy i : Int) := by
     intro i hi
     have hkT := hen _ hi
     have hdm := Nat.div_mul_le_self (k i.1) d.D
     have hmul : ((row.get i * sy)).toInt = ((k i.1 / d.D * d.D : Nat) : Int) :=
       IntV.I64.mul_nat (hrow' i.1) hsy (by omega)
-    rw [Tensor.get_ptrAddT, Tensor.get_ptrAdd, Tensor.get_muls, Buf.ptr_offset, Buf.ptr_offset,
+    rw [Tensor.get_ptrAddT, Tensor.get_ptrAdd, Tensor.get_mul, show (bc sy : Tensor [d.B] I64).get i = sy from rfl, Buf.ptr_offset, Buf.ptr_offset,
       hmul, show col.get i = col.get1 i.1 from rfl, hcol i.1]
     simp only [gy]
     have h1 : k i.1 / d.D * d.D + k i.1 % d.D = k i.1 := by
@@ -254,5 +291,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   · refine lane hexp hlog hfull hvf hd.t_fin hd.t_lo hd.t_hi hvroom ?_ (hbm i) (hba i) (hbna i)
       (hbe i) (hbz i) (hbl i) (hbs i) (hby i) (hby16 i)
     rw [← hxv]; exact hbx i
+
+  )
 
 end Claims.LogsigmoidFwd

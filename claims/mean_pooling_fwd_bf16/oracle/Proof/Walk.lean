@@ -53,6 +53,36 @@ theorem safe_cdiv1 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Pro
     push_cast
     rfl
 
+/-- **`tl.cdiv(x, y)` written as `(x + (y - 1)) // y`** (`z` the constant `y - 1`), scalars with
+`x ≥ 0`, `y > 0` and `x + y − 1 < 2^(w−1)`: safe, of value `(x + y − 1) / y`. -/
+theorem safe_cdiv2 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {w : Nat}
+    {x y z : IntV true w} {a b : Nat} (hx : x.toInt = a) (hy : y.toInt = b) (hb : 0 < b)
+    (hz : z.toInt = ((b - 1 : Nat) : Int)) (hfit : a + b < 2 ^ (w - 1))
+    {k : Tensor [] (IntV true w) → Prog α}
+    (hk : ∀ r : Tensor [] (IntV true w), r.item.toInt = (((a + b - 1) / b : Nat) : Int) →
+      Safe E R W Q m (k r)) :
+    Safe E R W Q m (tl.idiv (Tensor.scalar (x + z)) (Tensor.scalar y) >>= k) := by
+  have hs : (x + z).toInt = ((a + (b - 1) : Nat) : Int) := IntV.add_nat hx hz (by omega)
+  refine safe_idiv ?_ ?_
+  · intro i
+    obtain ⟨q, hq, -⟩ := IntV.div?_of_nonneg (a := x + z) (b := y) (by rw [hs]; omega)
+      (by rw [hy]; omega)
+    exact ⟨q, hq⟩
+  · intro r hr
+    refine hk r ?_
+    obtain ⟨q, hq, hqv⟩ := IntV.div?_of_nonneg (a := x + z) (b := y) (by rw [hs]; omega)
+      (by rw [hy]; omega)
+    have h2 : r.get () = q := by
+      have := hr ()
+      rw [show (Tensor.scalar (x + z)).get () = x + z from rfl,
+        show (Tensor.scalar y : Tensor [] (IntV true w)).get () = y from rfl, hq] at this
+      exact (Option.some.inj this).symm
+    show (r.get ()).toInt = _
+    rw [h2, hqv, hs, hy]
+    rw [show a + b - 1 = a + (b - 1) by omega]
+    push_cast
+    rfl
+
 /-- A pointer advanced by an integer of value `i` is the buffer's element `i`. -/
 theorem addr_ptr_add {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w} {i : Int}
     (h : k.toInt = i) : (b.ptr 0 + k).addr = (b.ptr i).addr := by
@@ -142,31 +172,22 @@ theorem load_conv_i32 {dt : DType} (hh : dt = .i32 ∨ dt = .i64)
 
 /-! ## The tail -/
 
-/-- **From line 108 on**: with the scalars `i_d`, `i_h`, `i_tg`, `i_t`, `bos`, `T` of values
-`iD`, `hOf`, `outRow`, `chk`, `bos`, `lenS`, the rest of the body is safe and ends with `Q`. -/
+/-- **From line 108 on**: with the scalars `i_d`, `i_h`, `i_tg`, `i_t`, `bos` of values
+`iD`, `hOf`, `outRow`, `chk`, `bos`, and `Tprov` handing over `T` (of value `lenS`), the rest of the
+body is safe and ends with `Q`. -/
 theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : Env}
     (hP : Device E.P) (hT : d.varlen = true → TablesOk d) {i : Nat} (hi : i < gx d * gy d)
-    {idv ih itg it bs TT : I64}
+    {idv ih itg it bs : I64}
     (hidv : idv.toInt = (iD d i : Int)) (hih : ih.toInt = (hOf d i : Int))
     (hitg : itg.toInt = (outRow d i : Int)) (hit : it.toInt = (chk d i : Int))
-    (hbs : bs.toInt = (bos d i : Int)) (hTT : TT.toInt = (lenS d i : Int)) :
+    (hbs : bs.toInt = (bos d i : Int))
+    {Tprov : (I64 → Prog Unit) → Prog Unit}
+    (hTprov : ∀ k : I64 → Prog Unit,
+      (∀ t : I64, t.toInt = (lenS d i : Int) → Safe E (R d i) (W d i) (fun _ m => Q d i m) init (k t)) →
+      Safe E (R d i) (W d i) (fun _ m => Q d i m) init (Tprov k)) :
     Safe E (R d i) (W d i) (fun _ m => Q d i m) init
-      (do
-        let o_t := bc (it * (IntV.ofNat d.BT : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BT))
-        let o_d := bc (idv * (IntV.ofNat d.BD : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BD))
-        let m_x := ((o_t.col d.BD).ltS TT).and ((o_d.row d.BT).ltS (IntV.ofNat d.D : I64))
-        let p_x := d.x.ptr 0 + (bs * (IntV.ofNat d.H : I64) + ih) * (IntV.ofNat d.D : I64)
-          + o_t.col d.BD * (IntV.ofNat (d.H * d.D) : I64) + o_d.row d.BT
-        let p_o := d.o.ptr 0 + (itg * (IntV.ofNat d.H : I64) + ih) * (IntV.ofNat d.D : I64) + o_d
-        let b_x : Tensor [d.BT, d.BD] F32 ← tl.cvt (← tl.load p_x (some m_x)
-          (some (← tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0))))))
-        let b_s ← tl.sum0 b_x
-        let L := (tl.iminimum (Tensor.scalar (IntV.ofNat d.BT : I64))
-          (Tensor.scalar (TT - it * (IntV.ofNat d.BT : I64)))).item
-        let L32 : Tensor [] F32 ← tl.itof (Tensor.scalar L)
-        let b_o ← tl.div b_s (bc L32.item)
-        let out : Tensor [d.BD] BF16 ← tl.cvt b_o
-        tl.store p_o out (some (o_d.ltS (IntV.ofNat d.D : I64)))) := by
+      (tailK (d.x.ptr 0) (d.o.ptr 0) d.H d.D d.BT d.BD idv it ih itg bs Tprov) := by
+  unfold tailK
   have hxv : d.x.Valid init := hpre.1
   have hxH : d.x.Holds init d.xv := hpre.2.2.1
   have hHD := BTHD_le hd hpre
@@ -188,6 +209,14 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : E
   intro c2 hc2
   have hr := o_t_toInt hd hT hi hit hc1
   have hc := o_d_toInt hd hi hidv hc2
+  refine hTprov _ ?_
+  intro TT hTT
+  have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) :=
+    IntV.I32.toInt_ofNat (by have := hd.D_le; omega)
+  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+  · intro j; exact ⟨IntV.ofInt ((IntV.ofNat d.D : I32).toInt), rfl⟩
+  intro d64 hd64
+  have hDv : d64.item.toInt = (d.D : Int) := conv_i64_val hD32 hd64
   refine safe_convert (d := .f32) (d' := .bf16) ?_ ?_
   · intro j
     exact ⟨FloatV.cvt ((tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0))).get j),
@@ -217,10 +246,12 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : E
   -- the load
   refine safe_load_tileAt d.x (e := eX d i) (s0 := d.H * d.D) (s1 := 1) (ρ := rho d i)
     (κ := kap d i) (M := lenS d i) (N := d.D) ?_ ?_ ?_ hxv ?_ ?_
-  · exact Tile2.ptr_lane_seq_of_on d.x (ptr_add_eq d.x hS)
+  · intro r l hrl hkl
+    exact Tile2.ptr_lane_seq_of_on d.x (ptr_add_eq d.x hS)
       (Tile2.colMul_toInt_on (BN := d.BD) hr hHDc (by simpa using hrow))
-      (fun r l _ => Tile2.row_toInt (BM := d.BT) hc r l)
-  · exact Tile2.maskAt_and hr hc hTT (i64_ofNat hD63)
+      (fun r l _ => Tile2.row_toInt (BM := d.BT) hc r l) r l hrl hkl
+  · intro r l
+    exact Tile2.maskAt_and hr hc hTT hDv r l
   · refine Or.inr (Or.inr ?_)
     have h1 := eX_last hd hT hi
     have h2 := hd.x_len
@@ -228,18 +259,7 @@ theorem tail_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : E
     omega
   · intro z hz; exact Or.inl hz
   intro v hread hother
-  have hL : ((tl.iminimum (Tensor.scalar (IntV.ofNat d.BT : I64))
-      (Tensor.scalar (TT - it * (IntV.ofNat d.BT : I64)))).item).toInt = (Lof d i : Int) := by
-    have h1 : (it * (IntV.ofNat d.BT : I64)).toInt = ((chk d i * d.BT : Nat) : Int) :=
-      IntV.I64.mul_nat hit (i64_ofNat (by omega)) (by omega)
-    have h2 : (TT - it * (IntV.ofNat d.BT : I64)).toInt = ((lenS d i - chk d i * d.BT : Nat) : Int) :=
-      IntV.I64.sub_nat hTT h1 (by omega) (by omega)
-    show (IntV.min (IntV.ofNat d.BT : I64) (TT - it * (IntV.ofNat d.BT : I64))).toInt = _
-    rw [IntV.toInt_min, h2, i64_ofNat (by omega)]
-    unfold Lof
-    push_cast
-    rfl
-  refine rest_safe hd hpre hP hT hi ?_ ?_ hL hc ?_
+  refine rest_safe hd hpre hP hT hi ?_ ?_ hit hTprov hc ?_
   · intro r l hrl hkl
     have h1 := hread r l hrl hkl
     have hidx : eX d i + rho d i r * (d.H * d.D) + kap d i l * 1 =

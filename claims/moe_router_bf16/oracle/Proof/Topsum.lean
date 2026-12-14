@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import Proof.Setup
 import Proof.Addrs
 import Proof.Cast

@@ -163,22 +163,22 @@ theorem tail_scale {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) (hs : d
     Safe ((launch d).env P) R (Wf d n i) (fun _ m => Qf d init n i m) init
       (tl.mul b_x (bc (FloatV.hostF32 d.scale)) >>= fun b_x =>
        tl.maxAll true (tl.where m_d b_x (bc negInfC)) >>= fun b_m =>
-       tl.subc (tl.where m_d b_x (bc negInfC)) (bc b_m) >>= fun b_t =>
+       tl.sub (tl.where m_d b_x (bc negInfC)) (bc b_m) >>= fun b_t =>
        tl.exp b_t >>= fun b_e =>
        tl.sum b_e >>= fun b_s =>
        tl.log (bc b_s : Tensor [] F32) >>= fun L =>
-       tl.addc (bc L.item : Tensor [] F32) (bc b_m) >>= fun c =>
+       tl.add (bc L.item : Tensor [] F32) (bc b_m) >>= fun c =>
        tl.store1 pz c.item) := by
   obtain ⟨hnb0, hnbB⟩ := nb_pos hd hi
   have hB := bd_pos hd
   have hBle := hd.bd_le
   refine safe_mul fun b_y hby => ?_
   refine safe_maxAll hB true fun mx hmx => ?_
-  refine safe_subc fun t ht => ?_
+  refine safe_sub fun t ht => ?_
   refine safe_math (fun _ => hP.mathTotal _ _ _) fun e he => ?_
   refine safe_sum hB fun S hS => ?_
   refine safe_math (fun _ => hP.mathTotal _ _ _) fun L hL => ?_
-  refine safe_addc fun c hc => ?_
+  refine safe_add fun c hc => ?_
   refine safe_last ?_
   have hzlen : zIdx d n i < d.z.len := lt_of_lt_of_le (zIdx_lt hn hi) hd.z_len
   rw [hpz]
@@ -213,8 +213,15 @@ theorem tail_scale {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) (hs : d
       rw [hsig, hymax] at hyb
       exact hyb)
     (fun l hl hln => (hlane l hl hln).2)
-    (fun l hl => ht (⟨l, hl⟩, ()))
-    (hc ())
+    (fun l hl => Or.inl (by
+      have h := ht (⟨l, hl⟩, ())
+      have e : FloatV.sub (v.get1 ⟨l, hl⟩) mx = FloatV.add (v.get1 ⟨l, hl⟩) (FloatV.neg mx) := by
+        have hn : (FloatV.neg mx).pat = Format.neg _ mx.pat :=
+          FloatV.pat_ofPat (Format.neg_lt _)
+        unfold FloatV.sub FloatV.add
+        rw [hn]; rfl
+      rw [← e]; exact h))
+    (Or.inl (hc ()))
   refine ⟨hcf, fun M hM => ?_⟩
   have hb := hcb M (fun l hln => by
     have := (forall_blk.mp hM) l hln

@@ -278,8 +278,8 @@ theorem safe_program_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {in
       ((laneSet_sub_slot0 hn0) hxo) hx)
   refine (safe_loop_I hd hP hpre hinit hh hoff (seqP_eq hd hc1) rfl
     (initP_lane hd hc0 hc2 hh hpmd) (finP_lane hd hc0 hc1 hc2 hh hpmd)
-    (st0 := (st0, initP d c, statesP d c, dAP d c,
-      (outP d c).map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)), IntV.ofInt 0,
+    (st0 := (dAP d c, statesP d c,
+      (outP d c) + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32), initP d c, st0, IntV.ofInt 0,
       IntV.ofInt 0)) (m := m') ?_).mono (fun _ _ hq => hq) (iterW_sub hd hh hn0)
   refine ⟨hagree, hpres, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro k hk hV
@@ -292,7 +292,7 @@ theorem safe_program_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {in
   · exact statesP_lane hd hc0 hc1 hc2 hh hpmd
   · exact dAP_eq hd hc1 hc2 hh
   · intro k
-    show ((outP d c).map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32))).get1 k = _
+    show ((outP d c) + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
     rw [get1_map_add, outP_lane hd hc0 hc1 hc2 hh hpmd k, sSc_toInt hd, Buf.ptr_offset]
     congr 1
     unfold stIdx sSc
@@ -344,8 +344,9 @@ theorem safe_program_N {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {in
   have hz : ∀ k : Fin BL, (tl.zeros [BL] .f32).get1 k = FloatV.ofPat 0 := fun _ => rfl
   refine (safe_loop_N hd hP hpre hnoinit hh hoff (seqP_eq hd hc1)
     (finP_lane hd hc0 hc1 hc2 hh hpmd)
-    (st0 := (tl.zeros [BL] .f32, statesP d c, dAP d c,
-      (outP d c).map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)), IntV.ofInt 0))
+    (st0 := (dAP d c, statesP d c,
+      (outP d c) + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32), tl.zeros [BL] .f32,
+      IntV.ofInt 0, IntV.ofInt 0))
     (m := m') ?_).mono (fun _ _ hq => hq) (iterW_sub hd hh hn0)
   refine ⟨hagree, hpres, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro k hk hV
@@ -357,7 +358,7 @@ theorem safe_program_N {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {in
   · exact statesP_lane hd hc0 hc1 hc2 hh hpmd
   · exact dAP_eq hd hc1 hc2 hh
   · intro k
-    show ((outP d c).map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32))).get1 k = _
+    show ((outP d c) + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
     rw [get1_map_add, outP_lane hd hc0 hc1 hc2 hh hpmd k, sSc_toInt hd, Buf.ptr_offset]
     congr 1
     unfold stIdx sSc

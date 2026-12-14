@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Setup
 import Proof.Spec
@@ -153,7 +153,9 @@ theorem safe_kLoopK {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
     unfold tl.tripCount
     generalize (d.K + d.BK - 1) / d.BK = N
     omega
+  have hBK1 : 0 < d.BK := by have := hd.bk_ge; omega
   unfold kLoopK
+  rw [show d.K + (d.BK - 1) = d.K + d.BK - 1 by omega]
   refine safe_forRange_ro hrange (fun t st m => m = init ∧ KInv d init r bh t st) ⟨rfl, ?_⟩ ?_ ?_
   · -- the zero accumulator
     intro a b _ _ _

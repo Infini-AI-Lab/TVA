@@ -1,0 +1,360 @@
+{
+ "claim": "lora_shrink_bf16",
+ "source": "source/lora_shrink.py",
+ "namespace": "Claims.LoraShrink",
+ "kernels": [
+  {
+   "py": "_lora_shrink_kernel",
+   "hand": "loraShrink",
+   "specs": [
+    {
+     "def": "loraShrink_slice1",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "lora_ptr",
+       "lora_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "token_indices_sorted_by_lora_ids",
+       "token_indices_sorted_by_lora_ids",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_per_lora",
+       "num_tokens_per_lora",
+       "ptr i32"
+      ],
+      [
+       "lora_token_start_loc",
+       "lora_token_start_loc",
+       "ptr i32"
+      ],
+      [
+       "lora_ids",
+       "lora_ids",
+       "ptr i32"
+      ],
+      [
+       "scaling",
+       "scaling",
+       "f32"
+      ],
+      [
+       "input_d0_stride",
+       "input_d0_stride",
+       "i32"
+      ],
+      [
+       "input_d1_stride",
+       "input_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d0_stride",
+       "lora_d0_stride",
+       "i32"
+      ],
+      [
+       "lora_d1_stride",
+       "lora_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d2_stride",
+       "lora_d2_stride",
+       "i32"
+      ],
+      [
+       "output_d0_stride",
+       "output_d0_stride",
+       "i32"
+      ],
+      [
+       "output_d1_stride",
+       "output_d1_stride",
+       "i32"
+      ],
+      [
+       "output_d2_stride",
+       "output_d2_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SLICE_NUM",
+       "SLICE_NUM",
+       "= 1"
+      ],
+      [
+       "EVEN_K",
+       "EVEN_K",
+       "bool"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ],
+      [
+       "launch_pdl",
+       "launch_pdl",
+       "= False"
+      ],
+      [
+       "STORE_PARTIALS",
+       "STORE_PARTIALS",
+       "= False"
+      ],
+      [
+       "output_split_stride",
+       "output_split_stride",
+       "dropped"
+      ],
+      [
+       "PARTIAL_N",
+       "PARTIAL_N",
+       "= 0"
+      ],
+      [
+       "PARTIAL_K",
+       "PARTIAL_K",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LoraShrink.loraShrink input_ptr lora_ptr (default : Ptr .u64) out_ptr M N K token_indices_sorted_by_lora_ids num_tokens_per_lora lora_token_start_loc lora_ids scaling input_d0_stride input_d1_stride lora_d0_stride lora_d1_stride lora_d2_stride output_d0_stride output_d1_stride output_d2_stride BLOCK_M BLOCK_N BLOCK_K SPLIT_K GROUP_SIZE_M 1 EVEN_K"
+    },
+    {
+     "def": "loraShrink_sliceN",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "lora_ptr",
+       "lora_tab",
+       "ptr u64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "token_indices_sorted_by_lora_ids",
+       "token_indices_sorted_by_lora_ids",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_per_lora",
+       "num_tokens_per_lora",
+       "ptr i32"
+      ],
+      [
+       "lora_token_start_loc",
+       "lora_token_start_loc",
+       "ptr i32"
+      ],
+      [
+       "lora_ids",
+       "lora_ids",
+       "ptr i32"
+      ],
+      [
+       "scaling",
+       "scaling",
+       "f32"
+      ],
+      [
+       "input_d0_stride",
+       "input_d0_stride",
+       "i32"
+      ],
+      [
+       "input_d1_stride",
+       "input_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d0_stride",
+       "lora_d0_stride",
+       "i32"
+      ],
+      [
+       "lora_d1_stride",
+       "lora_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d2_stride",
+       "lora_d2_stride",
+       "i32"
+      ],
+      [
+       "output_d0_stride",
+       "output_d0_stride",
+       "i32"
+      ],
+      [
+       "output_d1_stride",
+       "output_d1_stride",
+       "i32"
+      ],
+      [
+       "output_d2_stride",
+       "output_d2_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SLICE_NUM",
+       "SLICE_NUM",
+       "nat"
+      ],
+      [
+       "EVEN_K",
+       "EVEN_K",
+       "bool"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ],
+      [
+       "launch_pdl",
+       "launch_pdl",
+       "= False"
+      ],
+      [
+       "STORE_PARTIALS",
+       "STORE_PARTIALS",
+       "= False"
+      ],
+      [
+       "output_split_stride",
+       "output_split_stride",
+       "dropped"
+      ],
+      [
+       "PARTIAL_N",
+       "PARTIAL_N",
+       "= 0"
+      ],
+      [
+       "PARTIAL_K",
+       "PARTIAL_K",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LoraShrink.loraShrink input_ptr (default : Ptr .bf16) lora_tab out_ptr M N K token_indices_sorted_by_lora_ids num_tokens_per_lora lora_token_start_loc lora_ids scaling input_d0_stride input_d1_stride lora_d0_stride lora_d1_stride lora_d2_stride output_d0_stride output_d1_stride output_d2_stride BLOCK_M BLOCK_N BLOCK_K SPLIT_K GROUP_SIZE_M (SLICE_NUM + 2) EVEN_K",
+     "facts": {
+      "SLICE_NUM": 2
+     }
+    }
+   ],
+   "binders": "(input_ptr : Ptr .bf16) (lora_ptr : Ptr .bf16) (lora_tab : Ptr .u64) (out_ptr : Ptr .f32) (M : I32) (N : I32) (K : I32) (token_indices_sorted_by_lora_ids : Ptr .i32) (num_tokens_per_lora : Ptr .i32) (lora_token_start_loc : Ptr .i32) (lora_ids : Ptr .i32) (scaling : F32) (input_d0_stride : I32) (input_d1_stride : I32) (lora_d0_stride : I32) (lora_d1_stride : I32) (lora_d2_stride : I32) (output_d0_stride : I32) (output_d1_stride : I32) (output_d2_stride : I32) (BLOCK_M : Nat) (BLOCK_N : Nat) (BLOCK_K : Nat) (SPLIT_K : Nat) (GROUP_SIZE_M : Nat) (SLICE_NUM : Nat) (EVEN_K : Bool)"
+  }
+ ],
+ "translation_ok_proof": [
+  "have hS := h.S_pos",
+  "obtain ⟨n, hn⟩ : ∃ n, d.S = n + 1 := ⟨d.S - 1, by omega⟩",
+  "unfold modelOk",
+  "rw [hn]",
+  "rcases n with _ | n",
+  "· simp only [Translated.Claims.LoraShrink.loraShrink_ok, Translated.Claims.LoraShrink.gen_loraShrink_slice1_ok, bk, sk]",
+  "  split_ifs <;> norm_num",
+  "· simp only [Translated.Claims.LoraShrink.loraShrink_ok, Translated.Claims.LoraShrink.gen_loraShrink_sliceN_ok, bk, sk]",
+  "  split_ifs <;> norm_num"
+ ]
+}

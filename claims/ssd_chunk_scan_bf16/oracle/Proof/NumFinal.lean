@@ -31,7 +31,7 @@ theorem numfinal_fine_le {Y th ls ms cs es lw mw Pw Sw K xD rel ab rel32 a32
     (hW : errW = Pw + (2 ^ (-8 : ℤ) + 3 * 2 ^ (-24 : ℤ)) * Sw)
     (hD : errDot = 2 * K * ((rel32 + 2 ^ (-21 : ℤ)) * (aSig + lw) + a32 + 2 ^ (-140 : ℤ)))
     (hAc : aAcc = aSig + mw + errDot)
-    (hM : errMA = (2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ)) * (xD + aAcc) + 3 * 2 ^ (-150 : ℤ)) :
+    (hM : errMA = 2 ^ (-21 : ℤ) * (xD + aAcc) + 6 * 2 ^ (-150 : ℤ)) :
     (1 + 2 ^ (-8 : ℤ)) * (errSig + errW + errDot + errMA) + 2 ^ (-8 : ℤ) * Y + 2 ^ (-134 : ℤ) ≤
       (K + 256) * 2 ^ (-15 : ℤ) * (Y + th * ls + lw) + 2 * (ms * es + Pw) +
         2 ^ (-110 : ℤ) * (1 + th) := by
@@ -52,6 +52,7 @@ theorem numfinal_fine_le {Y th ls ms cs es lw mw Pw Sw K xD rel ab rel32 a32
   have n24 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 16777216 := by norm_num
   have n22 : (2 : ℝ) ^ (-22 : ℤ) = 1 / 4194304 := by norm_num
   have n23 : (2 : ℝ) ^ (-23 : ℤ) = 1 / 8388608 := by norm_num
+  have n21 : (2 : ℝ) ^ (-21 : ℤ) = 1 / 2097152 := by norm_num
   have n47 : (2 : ℝ) ^ (-47 : ℤ) = 1 / 140737488355328 := by norm_num
   have n15 : (2 : ℝ) ^ (-15 : ℤ) = 1 / 32768 := by norm_num
   generalize (2 : ℝ) ^ (-150 : ℤ) = eF at *
@@ -59,7 +60,7 @@ theorem numfinal_fine_le {Y th ls ms cs es lw mw Pw Sw K xD rel ab rel32 a32
   generalize (2 : ℝ) ^ (-126 : ℤ) = mB at *
   generalize (2 : ℝ) ^ (-134 : ℤ) = eB at *
   generalize (2 : ℝ) ^ (-118 : ℤ) = δ at *
-  simp only [n8, n24, n22, n23, n47, n15] at *
+  simp only [n8, n24, n22, n23, n21, n47, n15] at *
   subst hmB
   have hδ0 : 0 ≤ δ := by linarith
   -- lifts
@@ -100,10 +101,10 @@ theorem numfinal_fine_le {Y th ls ms cs es lw mw Pw Sw K xD rel ab rel32 a32
     linarith
   have a1 : aAcc ≤ 1009 / 1000 * (th * ls) + 1009 / 1000 * lw + 1009 / 1000 * ((1 + 1 / 16777216) * (ab * th) + eF) + 192 * δ := by
     rw [hAc]; linarith
-  have m1 := mul_le_mul_of_nonneg_left (add_le_add hxD a1) (by norm_num : (0:ℝ) ≤ 1 / 8388608 + 1 / 140737488355328)
+  have m1 := mul_le_mul_of_nonneg_left (add_le_add hxD a1) (by norm_num : (0:ℝ) ≤ 1 / 2097152)
   have hbr : 0 ≤ Y + 2009 / 1000 * (th * ls) + 2009 / 1000 * lw + 1009 / 1000 * ((1 + 1 / 16777216) * (ab * th) + eF) + 192 * δ := by positivity
-  have m2 : errMA ≤ 12 / 100000000 * (Y + 2009 / 1000 * (th * ls) + 2009 / 1000 * lw + 1009 / 1000 * ((1 + 1 / 16777216) * (ab * th) + eF) + 192 * δ) + 3 * eF := by
-    have := mul_nonneg (by norm_num : (0:ℝ) ≤ 12 / 100000000 - (1 / 8388608 + 1 / 140737488355328)) hbr
+  have m2 : errMA ≤ 5 / 10000000 * (Y + 2009 / 1000 * (th * ls) + 2009 / 1000 * lw + 1009 / 1000 * ((1 + 1 / 16777216) * (ab * th) + eF) + 192 * δ) + 6 * eF := by
+    have := mul_nonneg (by norm_num : (0:ℝ) ≤ 5 / 10000000 - 1 / 2097152) hbr
     rw [hM]; linarith
   rw [c110]
   rw [hW]
@@ -365,84 +366,104 @@ theorem numfinal_two_roundings {a b d S e u η : ℝ} (ha : 0 ≤ a) (hb : 0 ≤
   have h6 : b * u ≤ 2 * u * b := by nlinarith
   nlinarith
 
-/-- **`tl.mul_add` on `float32`** (a rounded product added, or an `fma`) of finite operands with
-room: finite, within `(2^-23 + 2^-47)·(|x·D| + |acc|) + 3·2^-150` of `x·D + acc`. -/
-theorem numfinal_mulAdd {x D acc r : F32} (hx : x.isFinite = true) (hD : D.isFinite = true)
-    (hacc : acc.isFinite = true) (hroom : |x.toReal * D.toReal| + |acc.toReal| ≤ 2 ^ 120)
-    (hr : FloatV.NaNEq (FloatV.add (FloatV.mul x D) acc) r ∨ FloatV.NaNEq (FloatV.fma x D acc) r) :
+/-- **`tl.addc` of a rounded product on `float32`** (`acc + x·D`: the sum `AddRel` allows of the
+rounded product `x * D` and `acc`, as the library's `AddRel.err` bounds it) of finite operands
+with room: finite, within `2^-21·(|x·D| + |acc|) + 6·2^-150` of `x·D + acc`. -/
+theorem numfinal_addc {fusion : Bool} {x D acc r : F32} (hx : x.isFinite = true)
+    (hD : D.isFinite = true) (hacc : acc.isFinite = true)
+    (hroom : |x.toReal * D.toReal| + |acc.toReal| ≤ 2 ^ 120) {m : F32}
+    (hmm : FloatV.NaNEq (FloatV.mul x D) m) (hr : AddRel fusion acc m r) :
     r.isFinite = true ∧ |r.toReal - (x.toReal * D.toReal + acc.toReal)| ≤
-      (2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ)) * (|x.toReal * D.toReal| + |acc.toReal|) +
-        3 * 2 ^ (-150 : ℤ) := by
+      2 ^ (-21 : ℤ) * (|x.toReal * D.toReal| + |acc.toReal|) + 6 * 2 ^ (-150 : ℤ) := by
   have hmax : (2 : ℝ) ^ 122 ≤ (Format.binary32.maxVal : ℝ) := by
     rw [Format.binary32_maxVal_real]; norm_num
   have hxD : 0 ≤ |x.toReal * D.toReal| := abs_nonneg _
   have hac : 0 ≤ |acc.toReal| := abs_nonneg _
   have hu : (0 : ℝ) < 2 ^ (-24 : ℤ) := by positivity
-  have hu1 : (2 : ℝ) ^ (-24 : ℤ) ≤ 1 / 2 ^ 24 := by norm_num
-  have he : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 := by norm_num
-  have h23 : (2 : ℝ) ^ (-23 : ℤ) = 2 * 2 ^ (-24 : ℤ) := by norm_num
-  have h47 : (2 : ℝ) ^ (-47 : ℤ) = 2 ^ (-23 : ℤ) * 2 ^ (-24 : ℤ) := by norm_num
-  rcases hr with hr | hr
-  · have hm := FloatV.mul_err_real Format.binary32_regular hx hD
-      (by
-        have h3 : (2 : ℝ) ^ 122 = 2 * 2 ^ 120 + 2 * 2 ^ 120 := by norm_num
-        linarith)
-    rw [Format.binary32_u_real, Format.binary32_eta_real] at hm
-    obtain ⟨hmf, hme⟩ := hm
-    have hab := FloatV.add_err_real Format.binary32_regular hmf hacc
-      (by
-        have h1 : |(FloatV.mul x D).toReal + acc.toReal| ≤
-            |(FloatV.mul x D).toReal - x.toReal * D.toReal| + |x.toReal * D.toReal| + |acc.toReal| := by
-          calc _ = |((FloatV.mul x D).toReal - x.toReal * D.toReal) + x.toReal * D.toReal + acc.toReal| := by ring_nf
-            _ ≤ _ := abs_add_three _ _ _
-        have h2 : |x.toReal * D.toReal| * 2 ^ (-24 : ℤ) ≤ |x.toReal * D.toReal| :=
-          mul_le_of_le_one_right hxD (by norm_num)
-        have h3 : (2 : ℝ) ^ 122 = 2 * 2 ^ 120 + 2 * 2 ^ 120 := by norm_num
-        linarith)
-    rw [Format.binary32_u_real, Format.binary32_eta_real] at hab
-    obtain ⟨haf, hae⟩ := hab
-    have hnan : (FloatV.add (FloatV.mul x D) acc).isNaN = false := (FloatV.isFinite_iff.mp haf).1
-    have heq : r = FloatV.add (FloatV.mul x D) acc := FloatV.NaNEq.eq hr hnan
-    subst heq
-    refine ⟨haf, ?_⟩
-    have hd := numfinal_two_roundings (a := |x.toReal * D.toReal|) (b := |acc.toReal|)
-      (d := |(FloatV.mul x D).toReal - x.toReal * D.toReal|)
-      (S := |(FloatV.mul x D).toReal + acc.toReal|)
-      (e := |(FloatV.add (FloatV.mul x D) acc).toReal - ((FloatV.mul x D).toReal + acc.toReal)|)
-      (u := 2 ^ (-24 : ℤ)) (η := 2 ^ (-150 : ℤ)) hxD hac hu.le (by norm_num)
-      (by positivity) hme (by
-        calc _ = |((FloatV.mul x D).toReal - x.toReal * D.toReal) + x.toReal * D.toReal + acc.toReal| := by ring_nf
-          _ ≤ _ := abs_add_three _ _ _) hae
-    have htri : |(FloatV.add (FloatV.mul x D) acc).toReal - (x.toReal * D.toReal + acc.toReal)| ≤
-        |(FloatV.add (FloatV.mul x D) acc).toReal - ((FloatV.mul x D).toReal + acc.toReal)| +
-          |(FloatV.mul x D).toReal - x.toReal * D.toReal| := by
-      calc _ = |((FloatV.add (FloatV.mul x D) acc).toReal - ((FloatV.mul x D).toReal + acc.toReal)) +
-            ((FloatV.mul x D).toReal - x.toReal * D.toReal)| := by ring_nf
-        _ ≤ _ := abs_add_le _ _
-    have h47' : (2 : ℝ) ^ (-23 : ℤ) + 2 ^ (-47 : ℤ) = 2 * 2 ^ (-24 : ℤ) + 2 * 2 ^ (-24 : ℤ) * 2 ^ (-24 : ℤ) := by
-      norm_num
-    rw [h47']
-    linarith
-  · have hf := FloatV.fma_err_real Format.binary32_regular hx hD hacc (by
+  have he : (0 : ℝ) < 2 ^ (-150 : ℤ) := by positivity
+  have hm := FloatV.mul_err_real Format.binary32_regular hx hD
+    (by
       have h3 : (2 : ℝ) ^ 122 = 2 * 2 ^ 120 + 2 * 2 ^ 120 := by norm_num
-      have := abs_add_le (x.toReal * D.toReal) acc.toReal
-      rw [Format.binary32_maxVal_real] at hmax ⊢; linarith)
-    rw [Format.binary32_u_real, Format.binary32_eta_real] at hf
-    obtain ⟨hff, hfe⟩ := hf
-    have hnan : (FloatV.fma x D acc).isNaN = false := (FloatV.isFinite_iff.mp hff).1
-    have heq : r = FloatV.fma x D acc := FloatV.NaNEq.eq hr hnan
-    subst heq
-    refine ⟨hff, ?_⟩
-    have h1 : |x.toReal * D.toReal + acc.toReal| ≤ |x.toReal * D.toReal| + |acc.toReal| :=
-      abs_add_le _ _
-    have h2 := mul_le_mul_of_nonneg_right h1 hu.le
-    have h47' : (2 : ℝ) ^ (-23 : ℤ) + 2 ^ (-47 : ℤ) = 2 * 2 ^ (-24 : ℤ) + 2 * 2 ^ (-24 : ℤ) * 2 ^ (-24 : ℤ) := by
-      norm_num
-    have h6 : 0 ≤ (|x.toReal * D.toReal| + |acc.toReal|) * (2 ^ (-24 : ℤ) * 2 ^ (-24 : ℤ)) := by positivity
-    have h7 : 0 ≤ (|x.toReal * D.toReal| + |acc.toReal|) * 2 ^ (-24 : ℤ) := by positivity
-    have h8 : (0 : ℝ) < 2 ^ (-150 : ℤ) := by positivity
-    rw [h47']
+      linarith)
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at hm
+  obtain ⟨hmf, hme⟩ := hm
+  have hmeq : m = FloatV.mul x D := FloatV.NaNEq.eq hmm (FloatV.isFinite_iff.mp hmf).1
+  subst hmeq
+  have hmabs : |(FloatV.mul x D).toReal| ≤ |x.toReal * D.toReal| + (|x.toReal * D.toReal| *
+      2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ)) := by
+    have := abs_sub_abs_le_abs_sub (FloatV.mul x D).toReal (x.toReal * D.toReal)
     linarith
+  have hu1 : (2 : ℝ) ^ (-24 : ℤ) ≤ 1 / 16 := by norm_num
+  have hme1 : |x.toReal * D.toReal| * 2 ^ (-24 : ℤ) ≤ |x.toReal * D.toReal| / 16 := by
+    nlinarith
+  have hM : |acc.toRat| + |(FloatV.mul x D).toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
+    have h1 : ((|acc.toRat| + |(FloatV.mul x D).toRat| : ℚ) : ℝ) ≤
+        ((Format.binary32.maxVal / 2 - 2 * Format.binary32.eta : ℚ) : ℝ) := by
+      push_cast
+      rw [Format.binary32_eta_real]
+      have h2 : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 := by norm_num
+      have h3 : (2 : ℝ) ^ 122 = 2 * 2 ^ 120 + 2 * 2 ^ 120 := by norm_num
+      have h64 : (64 : ℝ) ≤ 2 ^ 120 := by norm_num
+      have h4 : |(FloatV.mul x D).toReal| = |((FloatV.mul x D).toRat : ℝ)| := rfl
+      have h5 : |acc.toReal| = |(acc.toRat : ℝ)| := rfl
+      rw [← h4, ← h5]
+      have g1 : |x.toReal * D.toReal| ≤ 2 ^ 120 := by linarith
+      have g2a : |(FloatV.mul x D).toReal| ≤ |x.toReal * D.toReal| + |x.toReal * D.toReal| / 16 + 1 := by
+        have := add_le_add (add_le_add_left hme1 |x.toReal * D.toReal|) h2
+        have e1 : |x.toReal * D.toReal| + (|x.toReal * D.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ)) =
+          |x.toReal * D.toReal| + |x.toReal * D.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) := by ring
+        rw [e1] at hmabs
+        exact hmabs.trans (by generalize (2 : ℝ) ^ (-24 : ℤ) = u at hme1 ⊢; generalize (2 : ℝ) ^ (-150 : ℤ) = w at h2 ⊢; linarith)
+      have g2 : |(FloatV.mul x D).toReal| + |acc.toReal| ≤ 2 ^ 120 + 2 ^ 120 / 16 + 1 := by linarith
+      have g3 : (2 : ℝ) ^ 122 / 2 = 2 * 2 ^ 120 := by norm_num
+      linarith
+    exact_mod_cast h1
+  obtain ⟨hrf, hre⟩ := FloatV.AddRel.err Format.binary32_regular (by decide)
+    (by rw [Format.binary32_u]; norm_num) hr hacc hmf hM
+  have hre' : |r.toReal - ((FloatV.mul x D).toReal + acc.toReal)| ≤
+      3 * 2 ^ (-24 : ℤ) * (|(FloatV.mul x D).toReal| + |acc.toReal|) + 4 * 2 ^ (-150 : ℤ) := by
+    have h1 : ((|r.toRat - (acc.toRat + (FloatV.mul x D).toRat)| : ℚ) : ℝ) ≤
+        ((3 * Format.binary32.u * (|acc.toRat| + |(FloatV.mul x D).toRat|) + 4 * Format.binary32.eta : ℚ) : ℝ) := by
+      exact_mod_cast hre
+    push_cast at h1
+    rw [Format.binary32_u_real, Format.binary32_eta_real] at h1
+    have e2 : r.toReal - ((FloatV.mul x D).toReal + acc.toReal) = r.toReal - (acc.toReal + (FloatV.mul x D).toReal) := by ring
+    rw [e2]
+    have e3 : |acc.toReal| + |(FloatV.mul x D).toReal| = |(FloatV.mul x D).toReal| + |acc.toReal| := by ring
+    have h1' : |r.toReal - (acc.toReal + (FloatV.mul x D).toReal)| ≤
+        3 * 2 ^ (-24 : ℤ) * (|acc.toReal| + |(FloatV.mul x D).toReal|) + 4 * 2 ^ (-150 : ℤ) := h1
+    rw [e3] at h1'
+    exact h1'
+  refine ⟨hrf, ?_⟩
+  have e : r.toReal - (x.toReal * D.toReal + acc.toReal) =
+      (r.toReal - ((FloatV.mul x D).toReal + acc.toReal)) +
+        ((FloatV.mul x D).toReal - x.toReal * D.toReal) := by ring
+  rw [e]
+  have t := abs_add_le (r.toReal - ((FloatV.mul x D).toReal + acc.toReal))
+    ((FloatV.mul x D).toReal - x.toReal * D.toReal)
+  have hc : (0 : ℝ) < 2 ^ (-21 : ℤ) := by positivity
+  have hq : (2 : ℝ) ^ (-21 : ℤ) = 8 * 2 ^ (-24 : ℤ) := by norm_num
+  have hmul : 3 * 2 ^ (-24 : ℤ) * (|(FloatV.mul x D).toReal| + |acc.toReal|) ≤
+      3 * 2 ^ (-24 : ℤ) * (|x.toReal * D.toReal| + (|x.toReal * D.toReal| *
+        2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ)) + |acc.toReal|) := by
+    apply mul_le_mul_of_nonneg_left _ (by positivity)
+    linarith
+  rw [hq]
+  have k1 : (2 : ℝ) ^ (-24 : ℤ) * (2 ^ (-24 : ℤ) * |x.toReal * D.toReal|) ≤
+      1 / 16 * (2 ^ (-24 : ℤ) * |x.toReal * D.toReal|) :=
+    mul_le_mul_of_nonneg_right hu1 (mul_nonneg hu.le hxD)
+  have k2 : (2 : ℝ) ^ (-24 : ℤ) * 2 ^ (-150 : ℤ) ≤ 1 / 16 * 2 ^ (-150 : ℤ) :=
+    mul_le_mul_of_nonneg_right hu1 he.le
+  have k3 : (1 / 16 : ℝ) * 2 ^ (-24 : ℤ) * |x.toReal * D.toReal| ≥ 0 := by positivity
+  have k4 : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 := by norm_num
+  have k5 : (2 : ℝ) ^ (-24 : ℤ) * |x.toReal * D.toReal| ≥ 0 := by positivity
+  have k6 : (2 : ℝ) ^ (-24 : ℤ) * |acc.toReal| ≥ 0 := by positivity
+  generalize (2 : ℝ) ^ (-24 : ℤ) = u at *
+  generalize (2 : ℝ) ^ (-150 : ℤ) = w at *
+  generalize |x.toReal * D.toReal| = A at *
+  generalize |acc.toReal| = B at *
+  generalize |(FloatV.mul x D).toReal| = M at *
+  nlinarith
 
 
 /-- **The store's `bfloat16` rounding** of a `float32` value of magnitude at most `2^121`: finite,
@@ -462,7 +483,7 @@ theorem numfinal_store {r : F32} {out : BF16} (hr : r.isFinite = true)
   exact ⟨h.1, by rw [mul_comm] at h2; exact h2⟩
 
 /-- **The output element.** `acc` is the loop's result; `D`, `x` are read and converted to
-`float32` exactly, `r = acc + x·D` is a `tl.mul_add` (two roundings, or one `fma`), and `out` is
+`float32` exactly, `r = acc + x·D` is a `tl.addc` of the rounded product, and `out` is
 its `bfloat16` rounding. Then `out` is finite and within `tol` of `yRef`. -/
 theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p : Nat}
     (ht : t < d.T) (hh : h < d.H) (hp : p < d.P) {acc D xr r : F32} {D0 xr0 out : BF16}
@@ -475,8 +496,7 @@ theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p
     (hD : FloatV.NaNEq (FloatV.cvtWith .rn D0) D)
     (hx0 : m₀.read .bf16 (d.x.ptr (xIdx d t h p : Int)).addr = some xr0)
     (hxr : FloatV.NaNEq (FloatV.cvtWith .rn xr0) xr)
-    (hr : FloatV.NaNEq (FloatV.add (FloatV.mul xr D) acc) r ∨
-      (FloatV.NaNEq (FloatV.fma xr D acc) r))
+    {fusion : Bool} {m : F32} (hmm : FloatV.NaNEq (FloatV.mul xr D) m) (hr : AddRel fusion acc m r)
     (ho : FloatV.NaNEq (FloatV.cvtWith .rn r) out) :
     out.isFinite = true ∧ |out.toReal - yRef m₀ d t h p| ≤ tol m₀ d t h p := by
   obtain ⟨-, hVx, hVD, -, -, -, -, -, hVl⟩ := hV
@@ -498,24 +518,24 @@ theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p
     unfold Dv valB
     rw [hvD]
     simp only [FloatV.toReal, hDrat]
-  -- the `tl.mul_add`
+  -- the `tl.addc`
   obtain ⟨haf, hZ, haA⟩ := hacc
   have haA' : |acc.toReal| ≤ aAcc m₀ d t h p := haA
   have hroom' : |xr.toReal * D.toReal| + |acc.toReal| ≤ 2 ^ 120 := by
     rw [← hxv, ← hDv]; linarith
-  obtain ⟨hrf, hre⟩ := numfinal_mulAdd hxf hDf haf hroom' hr
+  obtain ⟨hrf, hre⟩ := numfinal_addc hxf hDf haf hroom' hmm hr
   rw [← hxv, ← hDv] at hre
-  have hcoef : (0 : ℝ) ≤ 2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ) := by positivity
+  have hcoef : (0 : ℝ) ≤ 2 ^ (-21 : ℤ) := by positivity
   have hre' : |r.toReal - (xv m₀ d t h p * Dv m₀ d h + acc.toReal)| ≤ errMA m₀ d t h p := by
     unfold errMA
     have := mul_le_mul_of_nonneg_left (add_le_add_left haA' |xv m₀ d t h p * Dv m₀ d h|) hcoef
     linarith
   -- the store
   have hr121 : |r.toReal| ≤ 2 ^ 121 := by
-    have h1 : (2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ) : ℝ) * (|xv m₀ d t h p * Dv m₀ d h| + |acc.toReal|) ≤
-        (2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ)) * 2 ^ 120 :=
+    have h1 : (2 ^ (-21 : ℤ) : ℝ) * (|xv m₀ d t h p * Dv m₀ d h| + |acc.toReal|) ≤
+        (2 ^ (-21 : ℤ)) * 2 ^ 120 :=
       mul_le_mul_of_nonneg_left (by linarith) hcoef
-    have h2 : (2 ^ (-23 : ℤ) + 2 ^ (-47 : ℤ) : ℝ) * 2 ^ 120 + 3 * 2 ^ (-150 : ℤ) ≤ 2 ^ 120 := by
+    have h2 : (2 ^ (-21 : ℤ) : ℝ) * 2 ^ 120 + 6 * 2 ^ (-150 : ℤ) ≤ 2 ^ 120 := by
       norm_num
     have h3 := abs_add_le (xv m₀ d t h p * Dv m₀ d h) acc.toReal
     have h4 := abs_sub_abs_le_abs_sub r.toReal (xv m₀ d t h p * Dv m₀ d h + acc.toReal)

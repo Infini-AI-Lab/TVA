@@ -33,7 +33,9 @@ The reference is computed from `cu_seqlens` (or the rows) and `s` alone, never f
   `N ≤ 8192` sequences; the tables are long enough, valid, and share no byte with `o`; and they are
   `TablesOk`: `cu_seqlens` nonnegative, nondecreasing and at most `T`, each row of `chunk_indices`
   names a sequence and a chunk that starts inside it, rows are distinct, and every such chunk has a
-  row (what `prepare_chunk_indices` builds, in any row order).
+  row (what `prepare_chunk_indices` builds, in any row order);
+- on a fixed-length launch the unread table dtype is `int32` (`idxD`, pinned to the translated
+  signature).
 
 Every `float32` gate is covered.
 

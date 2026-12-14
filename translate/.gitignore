@@ -1,0 +1,9 @@
+# run outputs (build dirs, logs, scratch lists); the gate's record gate.log is kept
+out*/
+*.log
+!gate.log
+*.time
+*.out
+*.txt
+models/
+SUMMARY*.md

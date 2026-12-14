@@ -171,6 +171,29 @@ theorem W_disjoint_R {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r 
 
 /-! ## Line 126 -/
 
+/-- Line 126, `src_val = tl.where(src_val == replace_from, replace_to, src_val)`, for the dtype `d`
+of `input_ptr`, on the loaded scalar `src_val` and the `int32` scalars `replace_from`,
+`replace_to`.
+
+- `float32`: `src_val == replace_from` computes in `float32` (`BinOp.typing? .eq` of a `float32`
+  and an `int32` tensor), so `replace_from` is converted first (`sitofp`, `tl.itof`); the `==` is
+  the ordered float comparison (`FloatV.eq`). `tl.where` types its values by `whereTyping?`: an
+  `int32` and a `float32` give `float32`, so `replace_to` is converted (`tl.itof`); the selection
+  is exact.
+- `int32`: the `==` of two `int32` scalars, and `tl.where` of two `int32` scalars, no conversion.
+
+Every other dtype is outside the claim (`Inst.ok`); the model leaves the value as it is there. -/
+def replaceVal : (d : DType) → d.Val → I32 → I32 → Prog d.Val
+  | .f32, src_val, replace_from, replace_to => do
+    let replace_from_f : F32 := (← tl.itof (f := .binary32) (Tensor.scalar replace_from)).item
+    let cond := FloatV.eq src_val replace_from_f
+    let replace_to_f : F32 := (← tl.itof (f := .binary32) (Tensor.scalar replace_to)).item
+    pure (tl.where (Tensor.scalar cond) (Tensor.scalar replace_to_f) (Tensor.scalar src_val)).item
+  | .i32, src_val, replace_from, replace_to =>
+    pure (tl.where (Tensor.scalar (src_val.eq replace_from)) (Tensor.scalar replace_to)
+      (Tensor.scalar src_val)).item
+  | _, src_val, _, _ => pure src_val
+
 /-- **Line 126** gives `expandVal`: on `float32` both `int32` conversions round once to nearest
 (an `int32` is exact in `float64`), and the selection is the float comparison's; on `int32` it is
 the integer comparison. -/
@@ -233,7 +256,11 @@ def prog (d : Inst) (r : Nat) : Prog Unit := do
       tl.load1 (d := .i32) (d.cu.ptr 0 + req_idx - (1 : I32))
   tail d r start_idx
 
-theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = prog d (c.pid 0) := rfl
+theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) : (model d).body c = prog d (c.pid 0) := by
+  obtain ⟨dt, B, out, inp, cu, rf, rt⟩ := d
+  have hdt := hd.hdt
+  simp only at hdt
+  rcases hdt with rfl | rfl <;> rfl
 
 /-- The body after `start_idx`, given its value `startOf`. -/
 theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env) {r : Nat}
@@ -381,7 +408,7 @@ theorem main : claim.Holds := by
   have hlt : ∀ i : Fin (launch d).size, (i : Nat) < d.B := fun i => lt_of_lt_of_eq i.isLt (launch_size d)
   refine correct_of_safe (fun _ => R d) (fun i => W d init i) (fun i m => Q d init i m)
     (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
-  · rw [body_eq, launch_pid]
+  · rw [body_eq d hd, launch_pid]
     exact safe_program hd hpre _ (hlt i)
   · intro i j hij
     have hij' : (i : Nat) ≠ j := fun h => hij (Fin.ext h)

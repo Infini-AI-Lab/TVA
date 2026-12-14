@@ -37,7 +37,9 @@ order, sequence by sequence.
   `TablesOk`: `cu_seqlens` nonnegative, nondecreasing and at most `T`, and each row of
   `chunk_indices` names a sequence `n < N` and a chunk `c ≥ 0` that starts inside it
   (`c·BT < cu_seqlens[n+1] − cu_seqlens[n]`). Rows may come in any order or repeat; the table
-  `prepare_chunk_indices` builds is such a table.
+  `prepare_chunk_indices` builds is such a table;
+- on a fixed-length launch the unread tables' dtype `idxD` is `int32` or `int64` (pinned to a
+  translated signature).
 
 Every `bfloat16` input is covered. `T = 0` (fixed length) and a batch of empty sequences (`NT = 0`)
 are covered: the grid is empty.

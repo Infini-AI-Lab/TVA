@@ -1,0 +1,116 @@
+{
+ "claim": "token_bitmask_f32",
+ "source": "source/bitmask_ops.py",
+ "namespace": "Claims.TokenBitmask",
+ "kernels": [
+  {
+   "py": "apply_token_bitmask_inplace_kernel",
+   "hand": "apply_token_bitmask_inplace_kernel",
+   "specs": [
+    {
+     "def": "apply_token_bitmask_inplace_kernel_idx",
+     "params": [
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "bitmask_ptr",
+       "bitmask_ptr",
+       "ptr i32"
+      ],
+      [
+       "indices_ptr",
+       "indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_rows",
+       "num_rows",
+       "i32"
+      ],
+      [
+       "vocab_size",
+       "vocab_size",
+       "i32"
+      ],
+      [
+       "logits_strides",
+       "logits_strides",
+       "i32"
+      ],
+      [
+       "bitmask_strides",
+       "bitmask_strides",
+       "i32"
+      ],
+      [
+       "NUM_SMS",
+       "NUM_SMS",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 4096"
+      ]
+     ],
+     "hand_call": "Claims.TokenBitmask.apply_token_bitmask_inplace_kernel logits_ptr bitmask_ptr (some indices_ptr) num_rows vocab_size logits_strides bitmask_strides NUM_SMS"
+    },
+    {
+     "def": "apply_token_bitmask_inplace_kernel_noidx",
+     "params": [
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "bitmask_ptr",
+       "bitmask_ptr",
+       "ptr i32"
+      ],
+      [
+       "indices_ptr",
+       "indices_ptr",
+       "none"
+      ],
+      [
+       "num_rows",
+       "num_rows",
+       "i32"
+      ],
+      [
+       "vocab_size",
+       "vocab_size",
+       "i32"
+      ],
+      [
+       "logits_strides",
+       "logits_strides",
+       "i32"
+      ],
+      [
+       "bitmask_strides",
+       "bitmask_strides",
+       "i32"
+      ],
+      [
+       "NUM_SMS",
+       "NUM_SMS",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 4096"
+      ]
+     ],
+     "hand_call": "Claims.TokenBitmask.apply_token_bitmask_inplace_kernel logits_ptr bitmask_ptr none num_rows vocab_size logits_strides bitmask_strides NUM_SMS"
+    }
+   ],
+   "binders": "(logits_ptr : Ptr .f32) (bitmask_ptr : Ptr .i32) (indices_ptr : Option (Ptr .i32)) (num_rows : I32) (vocab_size : I32) (logits_strides : I32) (bitmask_strides : I32) (NUM_SMS : Nat)"
+  }
+ ]
+}

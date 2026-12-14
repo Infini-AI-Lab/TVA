@@ -1,4 +1,4 @@
-import Claim
+import Proof.Cfg
 import TVA.Proof
 import Proof.UTrip
 

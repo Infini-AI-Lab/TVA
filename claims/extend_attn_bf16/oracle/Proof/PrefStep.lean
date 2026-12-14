@@ -103,8 +103,7 @@ theorem pref_trip_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
         have hS : slotOf d init (bOf d i) (BN * n + c.val) < d.S := by omega
         exact gather_idx_lt hS (kvh_lt' hd (prog_range hi).2.1) hen.2 (hd.kb_len (by omega))
       have hKF := kFacts_of_load hd hpre hi hkk1 hkk2 hok
-      refine safe_cvt ⟨Format.bfloat16_std, Format.bfloat16_std, Or.inl rfl⟩ fun q16 hq16 => ?_
-      have hQ16 := qFacts_cvt hq hq16
+      have hQ16 := hq
       refine safe_dot (hP.dotTotal _ _ _ _) fun qk0 hqk0 => ?_
       refine safe_mul fun ss hss => ?_
       refine safe_mul fun qk1 hqk1 => ?_
@@ -155,7 +154,7 @@ theorem pref_trip_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       refine safe_mul fun a2 ha2 => ?_
       refine safe_addc fun acc' hadd => ?_
       let R : PrefData P true d.BM d.BD (FloatV.hostF32 d.sm_scale) :=
-        { q16 := q16, k := k, v := v, FM := finalMaskP d s (maskM d s) sn, acc := acc, deno := deno,
+        { q16 := q, k := k, v := v, FM := finalMaskP d s (maskM d s) sn, acc := acc, deno := deno,
           e_max := e_max, ss := ss.item, qk0 := qk0, qk1 := qk1, row_max := row_max,
           n_e_max := n_e_max, x1 := x1, re := re, x2 := x2, p := p, sm := sm, deno' := deno',
           p16 := p16, dotv := dotv, a1 := a1, a2 := a2, acc' := acc',
@@ -167,5 +166,91 @@ theorem pref_trip_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
         fun r c => finalMaskP_lane hd hpre hi hs hn hsn r c
       have key := pref_trip hP hd hpre hi hn rfl R hQ16 hKF hVF hFM hI2
       exact safe_ret ⟨rfl, key⟩
+
+
+/-- The translated cached-part loop body `gen_fwd_kernel_qo_i64_L268_3` (the one `int64`-`qo_indptr` signature's;
+`SLIDING_WINDOW_SIZE` a runtime compile-time constant) is `prefBody` (case split on the window). -/
+theorem pref_gen_eq (d : Inst) (s : Sc d) (mask_m : Tensor [d.BM] Bool)
+    (q : Tensor [d.BM, d.BD] BF16) (sn : I32) (st : LoopSt d) :
+    Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L268_3 d.sw (d.kb.ptr 0) (d.vb.ptr 0) (d.kvi.ptr 0)
+      (FloatV.hostF32 d.sm_scale) (FloatV.hostF32 one64) (FloatV.hostF32 one64) (IntV.ofNat d.sbkt)
+      (IntV.ofNat d.sbkh) (IntV.ofNat d.sbvt) (IntV.ofNat d.sbvh) d.BD d.BD d.BM BN s.cur_block_m
+      s.cur_kv_head s.cur_seq_kv_start_idx s.cur_seq_len_prefix (tl.arange 0 d.BD) (tl.arange 0 d.BD)
+      (tl.arange 0 d.BM) mask_m ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D))
+      ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)) q (tl.arange 0 BN) sn st = prefBody d s mask_m q sn st := by
+  unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L268_3 prefBody finalMaskP
+  by_cases hsw : 0 < d.sw
+  · simp only [hsw, ite_true, pure_bind]
+    rfl
+  · simp only [hsw, ite_false, pure_bind]
+    rfl
+
+/-- With a window the `int32` signature's body (`gen_fwd_kernel_qo_i32_L268`) is the same text. -/
+theorem prefA_eq (SW : Nat) (hsw : 0 < SW) :
+    @Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L268 SW =
+      @Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L268_3 SW := by
+  unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L268
+    Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L268_3
+  simp only [hsw, ite_true, pure_bind]
+
+/-- **One cached-part trip of the translated kernel** (`int64` signature) keeps the invariant and writes nothing. -/
+theorem pref_trip_gen {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
+    (hm : mOf d i * d.BM < extOf d init (bOf d i)) {q : Tensor [d.BM, d.BD] BF16}
+    (hq : QFacts d init i q) {n : Nat} (hn : n < tripsPre d init (bOf d i)) {sn : I32}
+    (hsn : sn.toInt = ((BN * n : Nat) : Int)) {st : LoopSt d} {m : Mem}
+    (hI : LoopInvP d init i n st m) :
+    Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvP d init i (n + 1) st' m') m
+      (Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i64_L268_3 d.sw (d.kb.ptr 0) (d.vb.ptr 0) (d.kvi.ptr 0)
+        (FloatV.hostF32 d.sm_scale) (FloatV.hostF32 one64) (FloatV.hostF32 one64) (IntV.ofNat d.sbkt)
+        (IntV.ofNat d.sbkh) (IntV.ofNat d.sbvt) (IntV.ofNat d.sbvh) d.BD d.BD d.BM BN s.cur_block_m
+        s.cur_kv_head s.cur_seq_kv_start_idx s.cur_seq_len_prefix (tl.arange 0 d.BD) (tl.arange 0 d.BD)
+        (tl.arange 0 d.BM) (maskM d s) ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D))
+        ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)) q (tl.arange 0 BN) sn st) := by
+  rw [pref_gen_eq]
+  exact pref_trip_safe hP hd hpre hi hs hm hq hn hsn hI
+
+/-- The same trip at the signature with a window. -/
+theorem pref_trip_genA {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
+    (hm : mOf d i * d.BM < extOf d init (bOf d i)) {q : Tensor [d.BM, d.BD] BF16}
+    (hq : QFacts d init i q) {n : Nat} (hn : n < tripsPre d init (bOf d i)) {sn : I32}
+    (hsn : sn.toInt = ((BN * n : Nat) : Int)) {st : LoopSt d} {m : Mem}
+    (hI : LoopInvP d init i n st m) (hsw : 0 < d.sw) :
+    Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvP d init i (n + 1) st' m') m
+      (Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L268 d.sw (d.kb.ptr 0) (d.vb.ptr 0) (d.kvi.ptr 0)
+        (FloatV.hostF32 d.sm_scale) (FloatV.hostF32 one64) (FloatV.hostF32 one64) (IntV.ofNat d.sbkt)
+        (IntV.ofNat d.sbkh) (IntV.ofNat d.sbvt) (IntV.ofNat d.sbvh) d.BD d.BD d.BM BN s.cur_block_m
+        s.cur_kv_head s.cur_seq_kv_start_idx s.cur_seq_len_prefix (tl.arange 0 d.BD) (tl.arange 0 d.BD)
+        (tl.arange 0 d.BM) (maskM d s) ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D))
+        ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)) q (tl.arange 0 BN) sn st) := by
+  rw [prefA_eq d.sw hsw]
+  exact pref_trip_gen hP hd hpre hi hs hm hq hn hsn hI
+
+/-- The same trip at the signature without a window. -/
+theorem pref_trip_genB {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
+    (hpre : Pre d init) {i : Nat} (hi : i < (launch d).size) {s : Sc d} (hs : ScOk d init i s)
+    (hm : mOf d i * d.BM < extOf d init (bOf d i)) {q : Tensor [d.BM, d.BD] BF16}
+    (hq : QFacts d init i q) {n : Nat} (hn : n < tripsPre d init (bOf d i)) {sn : I32}
+    (hsn : sn.toInt = ((BN * n : Nat) : Int)) {st : LoopSt d} {m : Mem}
+    (hI : LoopInvP d init i n st m) (hsw : ¬ 0 < d.sw) :
+    Safe ((launch d).env P) (Rf d) ∅ (fun st' m' => LoopInvP d init i (n + 1) st' m') m
+      (Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L268_2 (d.kb.ptr 0) (d.vb.ptr 0) (d.kvi.ptr 0)
+        (FloatV.hostF32 d.sm_scale) (FloatV.hostF32 one64) (FloatV.hostF32 one64) (IntV.ofNat d.sbkt)
+        (IntV.ofNat d.sbkh) (IntV.ofNat d.sbvt) (IntV.ofNat d.sbvh) d.BD d.BD d.BM BN
+        s.cur_kv_head s.cur_seq_kv_start_idx s.cur_seq_len_prefix (tl.arange 0 d.BD) (tl.arange 0 d.BD)
+        (maskM d s) ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D))
+        ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)) q (tl.arange 0 BN) sn st) := by
+  have e : Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L268_2 (d.kb.ptr 0) (d.vb.ptr 0) (d.kvi.ptr 0)
+        (FloatV.hostF32 d.sm_scale) (FloatV.hostF32 one64) (FloatV.hostF32 one64) (IntV.ofNat d.sbkt)
+        (IntV.ofNat d.sbkh) (IntV.ofNat d.sbvt) (IntV.ofNat d.sbvh) d.BD d.BD d.BM BN
+        s.cur_kv_head s.cur_seq_kv_start_idx s.cur_seq_len_prefix (tl.arange 0 d.BD) (tl.arange 0 d.BD)
+        (maskM d s) ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D))
+        ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)) q (tl.arange 0 BN) sn st = prefBody d s (maskM d s) q sn st := by
+    unfold Translated.Claims.ExtendAttn.gen_fwd_kernel_qo_i32_L268_2 prefBody finalMaskP
+    simp only [hsw, ite_false, pure_bind]
+    rfl
+  rw [e]
+  exact pref_trip_safe hP hd hpre hi hs hm hq hn hsn hI
 
 end Claims.ExtendAttn

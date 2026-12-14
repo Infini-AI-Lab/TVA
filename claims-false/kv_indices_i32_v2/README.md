@@ -19,7 +19,8 @@ either `None` or a tensor. The claim is `Claims.KvIndicesV2.claim` in `Claim.lea
 It is exact: no float operation, no tolerance, no device fact.
 
 **The conditions** (`Inst.ok`, `Pre`):
-- `req_pool_indices`, `seq_lens` and `kv_start_idx` are `int64` or `int32`;
+- `req_pool_indices`, `seq_lens` and `kv_start_idx` are `int64` or `int32`; without a `kv_start_idx`
+  its (unread) dtype is `int32` (pinned to the translated signature);
 - `bs < 2^31`, `bs ≤ 8192`; `max_context_len < 2^31`, `max_context_len ≤ 2^22`;
 - `kv_indptr` has `bs + 1` elements, the index buffers `bs`; a given `kv_start_idx` is not at
   address `0`; all buffers are valid in the initial memory;

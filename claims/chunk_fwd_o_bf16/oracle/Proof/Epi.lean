@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.EpiLane
 import Proof.Lanes
@@ -73,6 +73,8 @@ theorem safe_epilogue (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Ge
   obtain ⟨hAG2, hzero⟩ := awhere hl hAG
   simp only [epilogue, Prog.bind_eq]
   have hV0 := hd.V_pos
+  have hV31 : d.V < 2 ^ 31 := by have := hd.V_le; omega
+  refine safe_conv_V hV31 ?_
   have hTn : 1 ≤ g.Tn := by have := hg.start_lt; omega
   have hqh' : g.ih < d.HV := hg.ih_lt
   have hHV := HV_lt16 hd
@@ -112,6 +114,7 @@ theorem safe_epilogue (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Ge
   refine safe_dot (hP.dotTotal cfgBF16 _ _ _) fun Dt hDt => ?_
   refine safe_mul fun x2 hx2 => ?_
   refine safe_addc fun xs hxs => ?_
+  refine safe_conv_V hV31 ?_
   refine safe_cvt ⟨hstd32, hstdbf, Or.inl rfl⟩ fun o16 ho16 => ?_
   refine safe_last ?_
   have hHVV : d.V * 1 ≤ d.HV * d.V := by

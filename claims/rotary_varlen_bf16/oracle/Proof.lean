@@ -1,4 +1,3 @@
-import Claim
 import Proof.Basic
 import Proof.Launch
 import Proof.Safe

@@ -144,7 +144,9 @@ theorem bad_ub (P : Platform) :
         ⟨2 ^ 21, by decide⟩ ((Config.start (model bad) (launch bad) zeroMem).progs ⟨2 ^ 21, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
   have r1 := reach_snoc r0 (step_of_eq (by
-    simp only [Config.start, model, layer_norm_fwd_fused, Prog.bind_eq, hpeel, other16,
+    simp only [Config.start, model, Translated.Claims.LayerNormFwdF16V2.layer_norm_fwd_fused,
+      Translated.Claims.LayerNormFwdF16V2.gen_layer_norm_fwd_fused,
+      Translated.Claims.LayerNormFwdF16V2.gen_layer_norm_fwd_fused_L68, Prog.bind_eq, hpeel,
       Prog.bind_assoc]
     rfl) (step_cvt_env _ _))
   have r2 := reach_snoc r1 (step_cvt_f16 _ _)
@@ -152,10 +154,12 @@ theorem bad_ub (P : Platform) :
   simp only [Function.update_self]
   exact step_load_ub _ _ _ _ ⟨((0 : Fin 1024), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
 
-theorem refute : ¬ claim.Holds := by
+theorem refute_hand : ¬ claim.Holds := by
   intro h
   obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok zeroMem bad_pre
   obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
   cases hfin
+
+theorem refute : ¬ claim.Holds := refute_hand
 
 end Claims.LayerNormFwdF16V2

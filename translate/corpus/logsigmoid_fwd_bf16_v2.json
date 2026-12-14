@@ -1,0 +1,397 @@
+{
+ "claim": "logsigmoid_fwd_bf16_v2",
+ "source": "source/logsigmoid.py",
+ "namespace": "Claims.LogsigmoidFwdV2",
+ "kernels": [
+  {
+   "py": "logsigmoid_fwd_kernel",
+   "hand": "logsigmoid_fwd_kernel",
+   "specs": [
+    {
+     "def": "logsigmoid_fwd_kernel_32_32_32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inl stride_x_row) (.inl stride_y_row) temperature (.inl T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_32_32_64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inl stride_x_row) (.inl stride_y_row) temperature (.inr T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_32_64_32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inl stride_x_row) (.inr stride_y_row) temperature (.inl T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_32_64_64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i32"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inl stride_x_row) (.inr stride_y_row) temperature (.inr T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_64_32_32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inr stride_x_row) (.inl stride_y_row) temperature (.inl T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_64_32_64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i32"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inr stride_x_row) (.inl stride_y_row) temperature (.inr T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_64_64_32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inr stride_x_row) (.inr stride_y_row) temperature (.inl T) D B"
+    },
+    {
+     "def": "logsigmoid_fwd_kernel_64_64_64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "stride_x_row",
+       "stride_x_row",
+       "i64"
+      ],
+      [
+       "stride_y_row",
+       "stride_y_row",
+       "i64"
+      ],
+      [
+       "temperature",
+       "temperature",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel x y (.inr stride_x_row) (.inr stride_y_row) temperature (.inr T) D B"
+    }
+   ],
+   "binders": "(x : Ptr .bf16) (y : Ptr .bf16) (stride_x_row : Sum I32 I64) (stride_y_row : Sum I32 I64) (temperature : F32) (T : Sum I32 I64) (D : Nat) (B : Nat)"
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ },
+ "translation_ok_proof": [
+  "have hD := h.D_lt",
+  "obtain ⟨e, he⟩ := h.block_pow2",
+  "have hb := h.block_le",
+  "have h1 : d.B < 2 ^ 31 := by omega",
+  "have h0 : 1 ≤ d.B := by rw [he]; exact Nat.one_le_two_pow",
+  "clear * - h0 h1 hD",
+  "obtain ⟨N, D, sx, B, temp, x, y⟩ := d",
+  "dsimp only at *",
+  "simp only [modelOk, intArg, Translated.Claims.LogsigmoidFwdV2.logsigmoid_fwd_kernel_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_32_32_32_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_32_32_64_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_32_64_32_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_32_64_64_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_64_32_32_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_64_32_64_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_64_64_32_ok, Translated.Claims.LogsigmoidFwdV2.gen_logsigmoid_fwd_kernel_64_64_64_ok]",
+  "split <;> ((repeat' apply And.intro) <;> omega)"
+ ]
+}

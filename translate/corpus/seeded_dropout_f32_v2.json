@@ -1,0 +1,126 @@
+{
+ "claim": "seeded_dropout_f32_v2",
+ "source": "source/04-low-memory-dropout.py",
+ "namespace": "Claims.SeededDropoutV2",
+ "kernels": [
+  {
+   "py": "_seeded_dropout",
+   "hand": "seeded_dropout",
+   "specs": [
+    {
+     "def": "seeded_dropout_i32",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "n_elements",
+       "n_elements",
+       "i32"
+      ],
+      [
+       "p",
+       "p",
+       "f32"
+      ],
+      [
+       "seed",
+       "seed",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SeededDropoutV2.seeded_dropout (sg := true) (w := 32) x_ptr output_ptr n_elements p seed BLOCK_SIZE"
+    },
+    {
+     "def": "seeded_dropout_i64",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "n_elements",
+       "n_elements",
+       "i32"
+      ],
+      [
+       "p",
+       "p",
+       "f32"
+      ],
+      [
+       "seed",
+       "seed",
+       "i64"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SeededDropoutV2.seeded_dropout (sg := true) (w := 64) x_ptr output_ptr n_elements p seed BLOCK_SIZE"
+    },
+    {
+     "def": "seeded_dropout_u64",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "n_elements",
+       "n_elements",
+       "i32"
+      ],
+      [
+       "p",
+       "p",
+       "f32"
+      ],
+      [
+       "seed",
+       "seed",
+       "u64"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SeededDropoutV2.seeded_dropout (sg := false) (w := 64) x_ptr output_ptr n_elements p seed BLOCK_SIZE"
+    }
+   ],
+   "implicit": [
+    "sg",
+    "w"
+   ],
+   "binders": "{sg : Bool} {w : Nat} (x_ptr : Ptr .f32) (output_ptr : Ptr .f32) (n_elements : I32) (p : F32) (seed : IntV sg w) (BLOCK_SIZE : Nat)"
+  }
+ ]
+}

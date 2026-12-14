@@ -103,7 +103,8 @@ theorem phaseC_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat
   · exact hxlen
   · exact (Buf.tileAt_sub_bytes d.x hxlen).trans (bytes_sub_R hd.disj.2.1)
   refine safe_cvt ⟨by simp [Format.Std], by simp [Format.Std], Or.inl rfl⟩ (fun xr hxr => ?_)
-  refine safe_mul_add (fun accF hma => ?_)
+  refine safe_mul (fun xDm hxDm => ?_)
+  refine safe_addc (fun accF hma => ?_)
   refine safe_cvt ⟨by simp [Format.Std], by simp [Format.Std], Or.inl rfl⟩ (fun out16 ho => ?_)
   refine safe_last ?_
   have hHP31 : d.H * d.P < 2 ^ 31 := by
@@ -176,8 +177,6 @@ theorem phaseC_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat
       rw [← e]; exact hx1 ⟨ii, hii⟩ ⟨jj, hjj⟩ hri hcj
     refine final_fact hd hV ht' hh hcj (acc := acc.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) (D := Dc.item)
       (xr := xr.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) (r := accF.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩)
-      (hacc hV ⟨ii, hii⟩ ⟨jj, hjj⟩ hri hcj) hD0 (hDc ()) hx0 (hxr (⟨ii, hii⟩, ⟨jj, hjj⟩, ())) ?_
-      (ho (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))
-    rcases hma (⟨ii, hii⟩, ⟨jj, hjj⟩, ()) with h1 | ⟨-, h2⟩
-    · exact Or.inl h1
-    · exact Or.inr h2
+      (hacc hV ⟨ii, hii⟩ ⟨jj, hjj⟩ hri hcj) hD0 (hDc ()) hx0 (hxr (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))
+      (m := xDm.get2 ⟨ii, hii⟩ ⟨jj, hjj⟩) (hxDm (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))
+      (hma (⟨ii, hii⟩, ⟨jj, hjj⟩, ())) (ho (⟨ii, hii⟩, ⟨jj, hjj⟩, ()))

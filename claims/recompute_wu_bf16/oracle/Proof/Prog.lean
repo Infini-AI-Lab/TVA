@@ -1,4 +1,4 @@
-import Claim
+import Proof.Cfg
 import TVA.Proof
 import Proof.Lane
 
@@ -123,15 +123,25 @@ def tailProg {β : DType} (v u A : Ptr .bf16) (k w : Ptr .bf16) (g : Ptr .f32) (
         o_t.col 64 * (IntV.ofNat (HV * 64) : I64) + o_A.row 64
     let zA : Tensor [64, 64] BF16 ← tl.convert .f32 .bf16 (tl.full [64, 64] (FloatV.litF32 (FloatV.ofPat 0)))
     let b_A ← tl.load p_A (some m_A) (some zA)
-    tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat ((V + (64 - 1)) / 64) : I32) (IntV.ofInt 1 : I32) ()
+    tl.forRange (IntV.ofInt 0 : I32) (IntV.ofInt (tl.py.floordiv ((V : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32) (IntV.ofInt 1 : I32) ()
       fun i_v _ => uTrip v u HV V bos i_h o_t m_t b_A (vbK b_b) i_v
     let p_g : Tensor [64] (Ptr .f32) :=
       g + (bos * (IntV.ofNat HV : I64) + i_h) + o_t * (IntV.ofNat HV : I64)
     let l_g : Tensor [64] F32 ← tl.load p_g (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0))))
     let b_g : Tensor [64] F32 ← tl.exp2 l_g
-    tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat ((K + (64 - 1)) / 64) : I32) (IntV.ofInt 1 : I32) ()
+    tl.forRange (IntV.ofInt 0 : I32) (IntV.ofInt (tl.py.floordiv ((K : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32) (IntV.ofInt 1 : I32) ()
       fun i_k _ => wTrip k w H HV K bos i_h o_t m_t b_A (kbK b_b b_g) i_k
 
+
+/-- The loop bound `tl.cdiv(N, 64)` as Python computes it is the natural `(N + 63) / 64`. -/
+theorem fd_bound (N : Nat) :
+    (IntV.ofInt (tl.py.floordiv ((N : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32) =
+      IntV.ofNat ((N + (64 - 1)) / 64) := by
+  have : tl.py.floordiv ((N : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ) = (((N + (64 - 1)) / 64 : Nat) : ℤ) := by
+    unfold tl.py.floordiv
+    rw [Int.fdiv_eq_ediv_of_nonneg _ (by norm_num)]
+    omega
+  rw [this]; rfl
 
 /-- Lines 91–98: the program's head `i_h`, chunk `i_t`, sequence start `bos` and length `T`, given
 to the rest of the body. -/
@@ -141,23 +151,20 @@ def preProg {sD : DType} (cu chunk_indices : Ptr sD) (T : I32) (HV : Nat) (IS_VA
   let i_bh : I64 := IntV.cast (tl.program_id ctx 1)
   let i_b : I64 := (← tl.idiv (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat HV : I64))).item
   let i_h : I64 := (← tl.irem (Tensor.scalar i_bh) (Tensor.scalar (IntV.ofNat HV : I64))).item
-  let st ← (if IS_VARLEN then (do
-      let v_n ← tl.load1 (chunk_indices + i_t0 * (IntV.ofNat 2 : I64))
-      let i_n : I32 := (← tl.convert sD .i32 (Tensor.scalar v_n)).item
-      let v_t ← tl.load1 (chunk_indices + i_t0 * (IntV.ofNat 2 : I64) + (IntV.ofNat 1 : I32))
-      let i_t : I64 := (← tl.convert sD .i64 (Tensor.scalar v_t)).item
-      let v_b ← tl.load1 (cu + i_n)
-      let bos : I64 := (← tl.convert sD .i64 (Tensor.scalar v_b)).item
-      let v_e ← tl.load1 (cu + i_n + (IntV.ofNat 1 : I32))
-      let eos : I64 := (← tl.convert sD .i64 (Tensor.scalar v_e)).item
-      let T_n : I64 := eos - bos
-      pure (i_t, bos, T_n))
-    else (do
-      let bos : I64 := i_b * (IntV.cast T : I64)
-      let _eos : I64 := i_b * (IntV.cast T : I64) + (IntV.cast T : I64)
-      pure (i_t0, bos, (IntV.cast T : I64))) : Prog (I64 × I64 × I64))
-  let (i_t, bos, T_n) := st
-  rest i_h i_t bos T_n
+  if IS_VARLEN then do
+    let v_n ← tl.load1 (chunk_indices + i_t0 * (IntV.ofInt 2 : I64))
+    let v_t ← tl.load1 (chunk_indices + i_t0 * (IntV.ofInt 2 : I64) + (IntV.ofInt 1 : I32))
+    let i_n : I32 := idxToI32 sD v_n
+    let i_t : I64 := idxToI64 sD v_t
+    let v_b ← tl.load1 (cu + i_n)
+    let v_e ← tl.load1 (cu + i_n + (IntV.ofInt 1 : I32))
+    let bos : I64 := idxToI64 sD v_b
+    let eos : I64 := idxToI64 sD v_e
+    rest i_h i_t bos (eos - bos)
+  else do
+    let bos : I64 := i_b * (IntV.cast T : I64)
+    let _eos : I64 := i_b * (IntV.cast T : I64) + (IntV.cast T : I64)
+    rest i_h i_t0 bos (IntV.cast T : I64)
 
 /-- Line 99: `i_t * BT + tl.arange(0, BT)` in `int64`. -/
 def oT (i_t : I64) : Tensor [64] I64 :=
@@ -166,22 +173,30 @@ def oT (i_t : I64) : Tensor [64] I64 :=
 /-- Line 101: `o_t < T`, the signed `int64` comparison. -/
 def mT (o_t : Tensor [64] I64) (T_n : I64) : Tensor [64] Bool := o_t.ltS T_n
 
-/-- The model for a `float32` `beta` is `preProg` and `tailProg` with that dtype's parts. -/
-theorem body32_eq {sD : DType} (k v : Ptr .bf16) (beta : Ptr .f32) (w u A : Ptr .bf16)
-    (g : Ptr .f32) (cu chunk_indices : Ptr sD) (T : I32) (H HV K V : Nat) (IS_VARLEN : Bool)
-    (c : Ctx) :
-    (recompute_w_u_fwd_kernel_b32 k v beta w u A g cu chunk_indices T H HV K V 64 64 64 IS_VARLEN).body c =
+set_option maxHeartbeats 4000000 in
+/-- The generated dispatcher for a `float32` `beta` (`Translated`, at the block sizes `64`), at either
+index dtype, is `preProg` and `tailProg` with that dtype's parts: the generated text of every
+signature (`gen_<sig>`, with its loop pieces) is this one walk. -/
+theorem body32_eq {sD : DType} (hsD : sD = .i32 ∨ sD = .i64) (k v : Ptr .bf16) (beta : Ptr .f32)
+    (w u A : Ptr .bf16) (g : Ptr .f32) (cu chunk_indices : Ptr sD) (T : I32) (H HV K V : Nat)
+    (IS_VARLEN : Bool) (c : Ctx) :
+    (Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b32 k v beta w u A g cu chunk_indices T
+        H HV K V 64 64 64 IS_VARLEN).body c =
       preProg cu chunk_indices T HV IS_VARLEN c fun i_h i_t bos T_n =>
         tailProg (β := .f32) v u A k w g H HV K V bos i_h (oT i_t) (mT (oT i_t) T_n)
-          (loadBeta32 beta bos i_h (oT i_t) (mT (oT i_t) T_n) HV) vbStep32 kbStep32 := rfl
+          (loadBeta32 beta bos i_h (oT i_t) (mT (oT i_t) T_n) HV) vbStep32 kbStep32 := by
+  rcases hsD with rfl | rfl <;> cases IS_VARLEN <;> rfl
 
-/-- The model for a `bfloat16` `beta`. -/
-theorem body16_eq {sD : DType} (k v : Ptr .bf16) (beta : Ptr .bf16) (w u A : Ptr .bf16)
-    (g : Ptr .f32) (cu chunk_indices : Ptr sD) (T : I32) (H HV K V : Nat) (IS_VARLEN : Bool)
-    (c : Ctx) :
-    (recompute_w_u_fwd_kernel_b16 k v beta w u A g cu chunk_indices T H HV K V 64 64 64 IS_VARLEN).body c =
+set_option maxHeartbeats 4000000 in
+/-- The same for a `bfloat16` `beta`. -/
+theorem body16_eq {sD : DType} (hsD : sD = .i32 ∨ sD = .i64) (k v : Ptr .bf16) (beta : Ptr .bf16)
+    (w u A : Ptr .bf16) (g : Ptr .f32) (cu chunk_indices : Ptr sD) (T : I32) (H HV K V : Nat)
+    (IS_VARLEN : Bool) (c : Ctx) :
+    (Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b16 k v beta w u A g cu chunk_indices T
+        H HV K V 64 64 64 IS_VARLEN).body c =
       preProg cu chunk_indices T HV IS_VARLEN c fun i_h i_t bos T_n =>
         tailProg (β := .bf16) v u A k w g H HV K V bos i_h (oT i_t) (mT (oT i_t) T_n)
-          (loadBeta16 beta bos i_h (oT i_t) (mT (oT i_t) T_n) HV) vbStep16 kbStep16 := rfl
+          (loadBeta16 beta bos i_h (oT i_t) (mT (oT i_t) T_n) HV) vbStep16 kbStep16 := by
+  rcases hsD with rfl | rfl <;> cases IS_VARLEN <;> rfl
 
 end Claims.RecomputeWU

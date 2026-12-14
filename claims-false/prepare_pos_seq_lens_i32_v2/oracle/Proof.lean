@@ -111,8 +111,7 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
       exact prog1_done
   · decide
 
-/-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
+theorem refute_hand : ¬ claim.Holds := by
   intro h
   obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
   obtain ⟨tr, c, hr, hdone, hread⟩ := bad_run Device.refPlatform
@@ -129,5 +128,8 @@ theorem refute : ¬ claim.Holds := by
   cases hv
   revert hval
   decide
+
+/-- **The claim is false.** -/
+theorem refute : ¬ claim.Holds := refute_hand
 
 end Claims.PreparePosSeqLensV2

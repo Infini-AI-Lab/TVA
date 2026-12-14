@@ -1,4 +1,4 @@
-import Claim
+import Proof.Base
 import TVA.Proof
 
 /-!

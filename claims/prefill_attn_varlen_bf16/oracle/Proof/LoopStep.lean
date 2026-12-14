@@ -376,8 +376,10 @@ theorem mask_lane {d : Inst} (hd : d.ok) {sm len : I32} {t mN L : Nat} (hsm : sm
               ((((IntV.ofInt (0 + (t : Int) * 128) : I32) + tl.arange 0 BLOCK).row BLOCK).le
                 ((sm * IntV.ofNat BLOCK + tl.arange 0 BLOCK).col BLOCK)))
               (bc zf32) (bc ninf32)
-          else tl.where ((((IntV.ofInt (0 + (t : Int) * 128) : I32) + tl.arange 0 BLOCK).row BLOCK).ltS len)
-            (bc zf32) (bc ninf32)))
+          else Tensor.bcastRows
+            (tl.where (Tensor.lt ((bc (IntV.ofInt (0 + (t : Int) * 128) : I32) : Tensor [1, BLOCK] I32) +
+                Tensor.unsqueeze0 (tl.arange 0 BLOCK)) (bc len : Tensor [1, BLOCK] I32))
+              (bc zf32 : Tensor [1, BLOCK] F32) (bc ninf32 : Tensor [1, BLOCK] F32)) BLOCK))
     (r c : Fin BLOCK) :
     mask.get2 r c = if (128 * t + c < L ∧ (d.causal = true → 128 * t + c ≤ mN * BLOCK + r))
       then zf32 else ninf32 := by
@@ -451,8 +453,10 @@ theorem score_facts {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init 
               ((((IntV.ofInt (0 + (t : Int) * 128) : I32) + tl.arange 0 BLOCK).row BLOCK).le
                 ((sm * IntV.ofNat BLOCK + tl.arange 0 BLOCK).col BLOCK)))
               (bc zf32) (bc ninf32)
-          else tl.where ((((IntV.ofInt (0 + (t : Int) * 128) : I32) + tl.arange 0 BLOCK).row BLOCK).ltS len)
-            (bc zf32) (bc ninf32)))
+          else Tensor.bcastRows
+            (tl.where (Tensor.lt ((bc (IntV.ofInt (0 + (t : Int) * 128) : I32) : Tensor [1, BLOCK] I32) +
+                Tensor.unsqueeze0 (tl.arange 0 BLOCK)) (bc len : Tensor [1, BLOCK] I32))
+              (bc zf32 : Tensor [1, BLOCK] F32) (bc ninf32 : Tensor [1, BLOCK] F32)) BLOCK))
     (hqk : ∀ x, FloatV.NaNEq (FloatV.add (FloatV.mul (qk₁.get x) ((bc (FloatV.hostF32 d.sm_scale) :
         Tensor [BLOCK, BLOCK] F32).get x)) (mask.get x)) (qk.get x) ∨
       (true = true ∧ FloatV.NaNEq (FloatV.fma (qk₁.get x) ((bc (FloatV.hostF32 d.sm_scale) :
@@ -572,37 +576,40 @@ theorem trip_safe_proof {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {i
   have hKF : KFacts d m i t k := kFacts_of_load hd hpre i hk1
     (fun e c hec => by rw [hk2 e c hec _ rfl]; exact hok _)
   refine safe_dot_add (hP.dotTotal _ _ _ _) fun qk₁ hqk₁ => ?_
-  refine safe_mul_add fun qk hqk => ?_
-  have hQK : ScoreFacts d m i t qk := score_facts hP hd hpre i ht hs.sm hs.len hq hKF
-    (z := tl.zeros [BLOCK, BLOCK] .f32) (fun _ => rfl) hqk₁ rfl hqk
-  refine safe_max1 (by decide) true fun m_ij hmij => ?_
-  refine safe_sub fun e1 he1 => ?_
-  refine safe_math (fun _ => hP.mathTotal _ _ _) fun p hp => ?_
-  refine safe_sum1 (by decide) fun l_ij hlij => ?_
-  refine safe_maximum fun m_new hmnew => ?_
-  refine safe_sub fun e2 he2 => ?_
-  refine safe_math (fun _ => hP.mathTotal _ _ _) fun alpha halpha => ?_
-  refine safe_sub fun e3 he3 => ?_
-  refine safe_math (fun _ => hP.mathTotal _ _ _) fun beta hbeta => ?_
-  refine safe_mul fun a1 ha1 => ?_
-  refine safe_mul fun a2 ha2 => ?_
-  refine safe_addc fun lnew hlnew => ?_
-  refine safe_div (fun _ => hP.divTotal _ _ _) fun pscale hps => ?_
-  refine safe_mul fun p₁ hp₁ => ?_
-  refine safe_div (fun _ => hP.divTotal _ _ _) fun d1 hd1 => ?_
-  refine safe_mul fun ascale hasc => ?_
-  refine safe_mul fun acc₁ hacc₁ => ?_
-  have hsoft : SoftOps P true m_i l_i acc qk m_new lnew p₁ acc₁ :=
-    ⟨m_ij, e1, p, l_ij, e2, alpha, e3, beta, a1, a2, pscale, d1, ascale, hmij, he1, hp, hlij,
+  by_cases hc : d.causal = true
+  all_goals simp only [hc, ite_true, Bool.false_eq_true, ite_false]
+  all_goals
+    refine safe_mul_add fun qk hqk => ?_
+    have hQK : ScoreFacts d m i t qk := score_facts hP hd hpre i ht hs.sm hs.len hq hKF
+      (z := tl.zeros [BLOCK, BLOCK] .f32) (fun _ => rfl) hqk₁ (by simp only [hc]; rfl) hqk
+    refine safe_max1 (by decide) true fun m_ij hmij => ?_
+    refine safe_sub fun e1 he1 => ?_
+    refine safe_math (fun _ => hP.mathTotal _ _ _) fun p hp => ?_
+    refine safe_sum1 (by decide) fun l_ij hlij => ?_
+    refine safe_maximum fun m_new hmnew => ?_
+    refine safe_sub fun e2 he2 => ?_
+    refine safe_math (fun _ => hP.mathTotal _ _ _) fun alpha halpha => ?_
+    refine safe_sub fun e3 he3 => ?_
+    refine safe_math (fun _ => hP.mathTotal _ _ _) fun beta hbeta => ?_
+    refine safe_mul fun a1 ha1 => ?_
+    refine safe_mul fun a2 ha2 => ?_
+    refine safe_addc fun lnew hlnew => ?_
+    refine safe_div (fun _ => hP.divTotal _ _ _) fun pscale hps => ?_
+    refine safe_mul fun p₁ hp₁ => ?_
+    refine safe_div (fun _ => hP.divTotal _ _ _) fun d1 hd1 => ?_
+    refine safe_mul fun ascale hasc => ?_
+    refine safe_mul fun acc₁ hacc₁ => ?_
+    have hsoft : SoftOps P true m_i l_i acc qk m_new lnew p₁ acc₁ :=
+      ⟨m_ij, e1, p, l_ij, e2, alpha, e3, beta, a1, a2, pscale, d1, ascale, hmij, he1, hp, hlij,
       hmnew, he2, halpha, he3, hbeta, ha1, ha2, hlnew, hps, hp₁, hd1, hasc, hacc₁⟩
-  refine convert_zero_safe fun okv hokv => ?_
-  refine safe_load_tileAt d.v (v_ptrs hd hs.st hg hsn hSL hgN hT) (v_mask hd hs.len hsn
-    (by omega) hT) (v_len hd hSL hgN) hpre.2.2.1 (v_Rf hd hSL hgN) fun v hv1 hv2 => ?_
-  have hVF : VFacts d m i t v := vFacts_of_load hd hpre i hv1
-    (fun c e hce => by rw [hv2 c e hce _ rfl]; exact hokv _)
-  refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun p₂ hp₂ => ?_
-  refine safe_dot_add (hP.dotTotal _ _ _ _) fun acc₂ hacc₂ => ?_
-  exact safe_ret ⟨rfl, trip_conclude hP hd hpre i ht hI.2 hQK hVF hsoft hp₂ hacc₂⟩
+    refine convert_zero_safe fun okv hokv => ?_
+    refine safe_load_tileAt d.v (v_ptrs hd hs.st hg hsn hSL hgN hT) (v_mask hd hs.len hsn
+      (by omega) hT) (v_len hd hSL hgN) hpre.2.2.1 (v_Rf hd hSL hgN) fun v hv1 hv2 => ?_
+    have hVF : VFacts d m i t v := vFacts_of_load hd hpre i hv1
+      (fun c e hce => by rw [hv2 c e hce _ rfl]; exact hokv _)
+    refine safe_cvt ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ fun p₂ hp₂ => ?_
+    refine safe_dot_add (hP.dotTotal _ _ _ _) fun acc₂ hacc₂ => ?_
+    exact safe_ret ⟨rfl, trip_conclude hP hd hpre i ht hI.2 hQK hVF hsoft hp₂ hacc₂⟩
 
 end Claims.PrefillAttnVarlen
 

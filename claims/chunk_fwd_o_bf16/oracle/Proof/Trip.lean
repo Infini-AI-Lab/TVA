@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Body
 import Proof.Dots
@@ -26,14 +26,19 @@ theorem trip_safe (hP : Device E.P) (hd : d.ok) (hpre : Pre d init) (hg : Geo.Ok
     Safe E (Rs d) ∅ (fun st m' => m' = init ∧ OInv d g r (t + 1) st.1 ∧ AInv d g (t + 1) st.2)
       init (loopBody d q k h o_t (o_t.ltS T) o_v i_k (bo, bA)) := by
   simp only [loopBody]
-  refine safe_load_q hd hpre hg hl rfl ht (ok_get hd ht hik) fun vq hvq => ?_
-  refine safe_load_k hd hpre hg hl rfl (ok_get hd ht hik) fun vk hvk => ?_
+  have hV : d.V < 2 ^ 31 := by have := hd.V_le; omega
   by_cases hs : d.svf = true
   · simp only [hs, ↓reduceIte]
+    refine safe_conv_V hV ?_
+    refine safe_load_q hd hpre hg hl rfl ht (ok_get hd ht hik) fun vq hvq => ?_
+    refine safe_load_k hd hpre hg hl rfl (ok_get hd ht hik) fun vk hvk => ?_
     refine safe_load_h_svf hd hpre hg hl rfl hs (ok_get hd ht hik) fun vh hvh => ?_
     refine dotO_safe hP hd ht hO hvq hvh fun bo' hO' => ?_
     exact dotA_safe hP hd ht hA hvq hvk fun bA' hA' => safe_ret ⟨rfl, hO', hA'⟩
   · simp only [hs]
+    refine safe_conv_V hV ?_
+    refine safe_load_q hd hpre hg hl rfl ht (ok_get hd ht hik) fun vq hvq => ?_
+    refine safe_load_k hd hpre hg hl rfl (ok_get hd ht hik) fun vk hvk => ?_
     refine safe_load_h hd hpre hg hl rfl (by simpa using hs) (ok_get hd ht hik) fun vh hvh => ?_
     refine dotO_safe hP hd ht hO hvq hvh fun bo' hO' => ?_
     exact dotA_safe hP hd ht hA hvq hvk fun bA' hA' => safe_ret ⟨rfl, hO', hA'⟩

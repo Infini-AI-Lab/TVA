@@ -176,6 +176,117 @@ theorem div_lt_grid {d : Inst} (hd : d.ok) {j : Nat} (hj : j < d.n) : j / d.bloc
 
 /-! ## The program -/
 
+/-! ## The kernel's pieces
+
+The proof reads the model's body as these pieces: `route_bucket_ids` (source lines 62-89) and `_add_counts` (lines 92-106), inlined at their one call; `body_eq` is the model's body, which is this program.
+-/
+
+/-- `route_bucket_ids` (source lines 62–89), inlined at its one call (lines 127–138), written with
+the rest of the kernel as its continuation `k` (the call's result is the argument of
+`_add_counts`; a Lean `do` block is flat, as the inlined code is). The pointers are `*i32` (without
+groups `group_ids_ptr` is the host's placeholder, `token_slots`, never read). The constexprs are
+Lean parameters; `if HAS_GROUPS:` and `if GROUPS_PER_SLOT == 1:` are compile-time conditions,
+written as Lean `if`s on the constexprs. -/
+def route_bucket_ids_k {B : Nat} {α : Type} (group_ids_ptr token_slots_ptr : Ptr .i32)
+    (pair_ids : Tensor [B] I32) (pair_mask : Tensor [B] Bool)
+    (GROUPS_PER_SLOT MAX_LORAS WIDTH : Nat) (HAS_GROUPS : Bool)
+    (k : Tensor [B] I32 → Prog α) : Prog α := do
+  -- line 75: `pair_ids // WIDTH`: the constexpr `WIDTH` built in `int32` (the operator's dtype),
+  -- and `//` the truncating `tl.idiv`
+  let token_ids ← tl.idiv pair_ids (tl.full [B] (IntV.ofNat WIDTH : I32))
+  -- line 76: the masked load; `other=-1` is the `int32` `-1`
+  let slots ← tl.load (token_slots_ptr + token_ids) (some pair_mask)
+      (some (tl.full [B] (IntV.ofInt (-1) : I32)))
+  -- line 77: `(slots >= 0) & (slots < MAX_LORAS)`: signed `int32` comparisons with the
+  -- constants, then `&`
+  let live := ((tl.full [B] (IntV.ofInt 0 : I32)).le slots).and
+    (slots.ltS (IntV.ofNat MAX_LORAS))
+  -- line 78: `slots.to(tl.int32)` of an `int32` tensor: nothing (no conversion is emitted)
+  let slots : Tensor [B] I32 := slots
+  -- lines 79-88: `HAS_GROUPS`, `GROUPS_PER_SLOT == 1` are compile-time conditions, written as Lean
+  -- `if`s; `live` and `buckets` leave the branch as a pair (`live` is rebound inside)
+  let (live, buckets) : Tensor [B] Bool × Tensor [B] I32 ←
+    if HAS_GROUPS = true then do
+      -- line 80: the masked load of the pair's group, `other=-1`
+      let groups ← tl.load (group_ids_ptr + pair_ids) (some pair_mask)
+          (some (tl.full [B] (IntV.ofInt (-1) : I32)))
+      -- line 81
+      let live := live.and ((tl.full [B] (IntV.ofInt 0 : I32)).le groups)
+      let (buckets, live) : Tensor [B] I32 × Tensor [B] Bool ←
+        if GROUPS_PER_SLOT = 1 then do
+          -- line 83: `buckets = slots`
+          let buckets : Tensor [B] I32 := slots
+          pure (buckets, live)
+        else do
+          -- line 85
+          let live := live.and (groups.ltS (IntV.ofNat GROUPS_PER_SLOT))
+          -- line 86: the wrapping `int32` `*` (the constexpr built in `int32`) and `+`;
+          -- `groups.to(tl.int32)` is nothing
+          let buckets : Tensor [B] I32 := slots * (IntV.ofNat GROUPS_PER_SLOT : I32) + groups
+          pure (buckets, live)
+      pure (live, buckets)
+    else do
+      -- line 88
+      let buckets : Tensor [B] I32 := slots
+      pure (live, buckets)
+  -- line 89
+  k (tl.where live buckets (tl.full [B] (IntV.ofInt (-1) : I32)))
+
+/-- `route_bucket_ids` as a program with a result (its continuation is `pure`). -/
+def route_bucket_ids {B : Nat} (group_ids_ptr token_slots_ptr : Ptr .i32)
+    (pair_ids : Tensor [B] I32) (pair_mask : Tensor [B] Bool)
+    (GROUPS_PER_SLOT MAX_LORAS WIDTH : Nat) (HAS_GROUPS : Bool) : Prog (Tensor [B] I32) :=
+  route_bucket_ids_k group_ids_ptr token_slots_ptr pair_ids pair_mask GROUPS_PER_SLOT MAX_LORAS
+    WIDTH HAS_GROUPS pure
+
+/-- `_add_counts` (source lines 92–106) on the path `BINS == 0` (line 102): the
+`if BINS == 0:` (line 101) is a compile-time condition on the constexpr. -/
+def add_counts_plain {B : Nat} (counts_ptr : Ptr .i32) (bucket_ids : Tensor [B] I32)
+    (mask : Tensor [B] Bool) (NUM_BUCKETS : Nat) : Prog Unit := do
+  -- line 100: the constexpr `NUM_BUCKETS - 1` (Python's, an integer difference) built in `int32`;
+  -- signed `< 0`
+  let buckets := tl.where (bucket_ids.ltS (IntV.ofInt 0 : I32))
+    (tl.full [B] (IntV.ofInt ((NUM_BUCKETS : Int) - 1) : I32)) bucket_ids
+  -- line 102: one `tl.atomic_add` per enabled lane (the caller's `pair_mask`) of the `int32`
+  -- `1` (a constant built in `int32`, broadcast to `[B]`; the pointer's dtype already), with the
+  -- defaults `sem="acq_rel"`, `scope="gpu"`; its result is unused
+  tl.atomic_add_unused (counts_ptr + buckets) (tl.full [B] (IntV.ofInt 1 : I32)) (some mask)
+
+/-- `_add_counts` (source lines 92–106) on the `tl.histogram` path (lines 104–106), `BINS > 0`. -/
+def add_counts_hist {B : Nat} (counts_ptr : Ptr .i32) (bucket_ids : Tensor [B] I32)
+    (mask : Tensor [B] Bool) (NUM_BUCKETS BINS : Nat) : Prog Unit := do
+  -- line 100, as above
+  let buckets := tl.where (bucket_ids.ltS (IntV.ofInt 0 : I32))
+    (tl.full [B] (IntV.ofInt ((NUM_BUCKETS : Int) - 1) : I32)) bucket_ids
+  -- line 104: a masked-off lane goes to bin `BINS - 1` (Python's integer difference, built in `int32`)
+  let mine ← tl.histogram (tl.where mask buckets (tl.full [B] (IntV.ofInt ((BINS : Int) - 1) : I32))) BINS
+  -- line 105
+  let bins := tl.arange 0 BINS
+  -- line 106: `(bins < NUM_BUCKETS) & (mine > 0)` (signed `int32`), one `tl.atomic_add` per
+  -- enabled bin with the defaults `sem="acq_rel"`, `scope="gpu"`; its result is unused
+  tl.atomic_add_unused (counts_ptr + bins) mine
+    (some ((bins.ltS (IntV.ofNat NUM_BUCKETS : I32)).and ((tl.full [BINS] (IntV.ofInt 0 : I32)).lt mine)))
+
+/-- `_add_counts` (source lines 92–106), inlined at its one call: `if BINS == 0:` (line 101) is a
+compile-time condition, written as a Lean `if` on the constexpr (the two paths are the defs above). -/
+def add_counts {B : Nat} (counts_ptr : Ptr .i32) (bucket_ids : Tensor [B] I32)
+    (mask : Tensor [B] Bool) (NUM_BUCKETS BINS : Nat) : Prog Unit :=
+  if BINS = 0 then add_counts_plain counts_ptr bucket_ids mask NUM_BUCKETS
+  else add_counts_hist counts_ptr bucket_ids mask NUM_BUCKETS BINS
+
+/-- The model writes the rest of the kernel as the continuation of `route_bucket_ids` (the
+translation is flat); as a `bind` of `route_bucket_ids` it is the same program. -/
+theorem route_bucket_ids_k_eq {B : Nat} {α : Type} (g t : Ptr .i32) (pair_ids : Tensor [B] I32)
+    (pair_mask : Tensor [B] Bool) (gps ml w : Nat) (hg : Bool) (k : Tensor [B] I32 → Prog α) :
+    route_bucket_ids_k g t pair_ids pair_mask gps ml w hg k =
+      (route_bucket_ids g t pair_ids pair_mask gps ml w hg).bind k := by
+  have ite_bind : ∀ {β γ : Type} (c : Prop) [Decidable c] (a b : Prog β) (f : β → Prog γ),
+      (if c then a else b).bind f = if c then a.bind f else b.bind f := by
+    intro β γ c _ a b f
+    split <;> rfl
+  simp only [route_bucket_ids, route_bucket_ids_k, Prog.bind_eq, Prog.pure_eq, Prog.bind_assoc,
+    Prog.ret_bind, ite_bind]
+
 theorem body_eq (d : Inst) (c : Ctx) :
     (model d).body c =
       (do
@@ -183,7 +294,15 @@ theorem body_eq (d : Inst) (c : Ctx) :
         let pair_mask := pair_ids.ltS (IntV.ofNat d.n)
         let bucket_ids ← route_bucket_ids (d.groupIds.ptr 0) (d.tokenSlots.ptr 0) pair_ids
           pair_mask d.gps d.maxLoras d.width d.hasGroups
-        add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins) := rfl
+        add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins) := by
+  show (do
+        let pair_ids := tl.program_id c 0 * (IntV.ofNat d.block : I32) + tl.arange 0 d.block
+        let pair_mask := pair_ids.ltS (IntV.ofNat d.n)
+        route_bucket_ids_k (d.groupIds.ptr 0) (d.tokenSlots.ptr 0) pair_ids pair_mask
+          d.gps d.maxLoras d.width d.hasGroups
+          (fun bucket_ids => add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins)) = _
+  simp only [route_bucket_ids_k_eq]
+  rfl
 
 /-- The body of program `i`, with the lanes of the kernel written out. -/
 theorem body_pid (d : Inst) (i : Fin (launch d).size) :

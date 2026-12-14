@@ -201,11 +201,10 @@ open TVA
 (`LEN`, or `min((SM + 1) * 128, LEN)` when causal) otherwise. -/
 theorem hi_facts {sm len : I32} {SM LEN : Nat} (hsm : sm.toInt = SM) (hlen : len.toInt = LEN)
     (hLEN : LEN < 2 ^ 31) (hSM : SM < 2 ^ 11) (causal : Bool) :
-    ((tl.where ((Tensor.scalar (IntV.ofNat BLOCK * sm)).lt (Tensor.scalar len))
-        (bc (IntV.ofInt 1 : I32)) (bc (IntV.ofInt 0 : I32)) : Tensor [] I32) *
-      Tensor.scalar (if (!causal) = true then len
+    ((if IntV.lt (IntV.ofNat BLOCK * sm) len then (IntV.ofInt 1 : I32) else (IntV.ofInt 0 : I32)) *
+      (if (!causal) = true then len
         else (tl.iminimum (Tensor.scalar ((sm + IntV.ofInt 1) * IntV.ofNat BLOCK))
-          (Tensor.scalar len)).item)).item.toInt =
+          (Tensor.scalar len)).item)).toInt =
     if SM * BLOCK < LEN then (if causal then min ((SM + 1) * BLOCK) LEN else LEN : Nat) else 0 := by
   have hB : (IntV.ofNat BLOCK : I32).toInt = BLOCK := IntV.I32.toInt_ofNat (by decide)
   have hs128 : (IntV.ofNat BLOCK * sm).toInt = ((BLOCK * SM : Nat) : Int) :=
@@ -218,13 +217,9 @@ theorem hi_facts {sm len : I32} {SM LEN : Nat} (hsm : sm.toInt = SM) (hlen : len
   have hmin : (IntV.min ((sm + IntV.ofInt 1) * IntV.ofNat BLOCK) len).toInt =
       (min ((SM + 1) * BLOCK) LEN : Nat) := by
     rw [IntV.toInt_min, hs2, hlen]; push_cast; rfl
-  have hmul : ∀ x y : Tensor [] I32, (x * y).item = x.item * y.item := fun _ _ => rfl
-  have hw : (tl.where ((Tensor.scalar (IntV.ofNat BLOCK * sm)).lt (Tensor.scalar len))
-        (bc (IntV.ofInt 1 : I32)) (bc (IntV.ofInt 0 : I32)) : Tensor [] I32).item =
-      if (IntV.ofNat BLOCK * sm).lt len then IntV.ofInt 1 else IntV.ofInt 0 := rfl
-  have he : (Tensor.scalar (if (!causal) = true then len
+  have he : (if (!causal) = true then len
         else (tl.iminimum (Tensor.scalar ((sm + IntV.ofInt 1) * IntV.ofNat BLOCK))
-          (Tensor.scalar len)).item) : Tensor [] I32).item =
+          (Tensor.scalar len)).item : I32) =
       if (!causal) = true then len else IntV.min ((sm + IntV.ofInt 1) * IntV.ofNat BLOCK) len := rfl
   have h0 : (IntV.ofInt 0 : I32).toInt = ((0 : Nat) : Int) := by
     rw [IntV.toInt_ofInt_zero]; rfl
@@ -237,7 +232,7 @@ theorem hi_facts {sm len : I32} {SM LEN : Nat} (hsm : sm.toInt = SM) (hlen : len
     · simpa using hmin
   have hEl : (if causal then min ((SM + 1) * BLOCK) LEN else LEN : Nat) ≤ LEN := by
     cases causal <;> simp
-  rw [hmul, hw, he, IntV.lt_eq, hs128, hlen]
+  rw [he, IntV.lt_eq, hs128, hlen]
   by_cases hlt : SM * BLOCK < LEN
   · have hlt' : ((BLOCK * SM : Nat) : Int) < (LEN : Int) := by
       have : BLOCK * SM < LEN := by rw [Nat.mul_comm]; exact hlt
@@ -264,11 +259,10 @@ theorem lenOf_le {d : Inst} {init : Mem} (hpre : Pre d init) {b : Nat} (hb : b <
 theorem loop_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     (i : Fin (launch d).size) {cb ch sm kvh len st : I32}
     (hs : Scal d init i cb ch sm kvh len st) :
-    let hi := ((tl.where ((Tensor.scalar (IntV.ofNat BLOCK * sm)).lt (Tensor.scalar len))
-        (bc (IntV.ofInt 1 : I32)) (bc (IntV.ofInt 0 : I32)) : Tensor [] I32) *
-      Tensor.scalar (if (!d.causal) = true then len
+    let hi := (if IntV.lt (IntV.ofNat BLOCK * sm) len then (IntV.ofInt 1 : I32) else (IntV.ofInt 0 : I32)) *
+      (if (!d.causal) = true then len
         else (tl.iminimum (Tensor.scalar ((sm + IntV.ofInt 1) * IntV.ofNat BLOCK))
-          (Tensor.scalar len)).item)).item
+          (Tensor.scalar len)).item)
     tl.RangeOk (IntV.ofInt 0 : I32) hi (IntV.ofNat BLOCK : I32) ∧
       tl.tripCount (IntV.ofInt 0 : I32).toInt hi.toInt (IntV.ofNat BLOCK : I32).toInt =
         nTrips d init i := by

@@ -28,7 +28,7 @@ theorem safe_restN {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
     (hdA : dAp = d.dA.ptr (dAIdx d h t (d.chunk - 1) : Int))
     (hop : ∀ k : Fin BL, outp.get1 k = d.out.ptr (stIdx d (t + 1) h (pm * BL + k) : Int))
     (hdone : Done d init pm h t m₁)
-    {new_states states' : Tensor [BL] F32} {e : I32} {dA_cs' : F32} (sm : Bool)
+    {new_states states' : Tensor [BL] F32} {e lg : I32} {dA_cs' : F32} (sm : Bool)
     (he : e.toInt = (eReq d t : Int))
     (hN : ∀ k : Fin BL, pm * BL + k < d.dim → Vals init d →
       (new_states.get1 k).isFinite = true ∧
@@ -43,17 +43,17 @@ theorem safe_restN {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
     Safe ((launch d).env P) (Rin d) (slotW d h pm (t + 1))
       (fun st' m' => InvN d init pm h (t + 1) st' m') m₁
       (restN (IntV.ofNat d.nchunks) (IntV.ofNat d.dim) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d))
-        (IntV.ofNat (sDc d)) BL offs_m final_ptrs c (Tensor.scalar sm) new_states e states'
-        sptrs dAp outp dA_cs') := by
+        (IntV.ofNat (sDc d)) BL offs_m final_ptrs c sm new_states e states'
+        sptrs dAp outp lg dA_cs') := by
   have hpresv : ∀ {dt : DType} (b : Buf dt), b.Valid init → b.Valid m₁ := fun b hb =>
     Buf.valid_of_agree hb fun x hx => hpres x (hb.2.2.2 x hx)
   have hvo : d.out.Valid m₁ := hpresv _ hpre.2.2.2.2.2.1
   have hvf : d.finalst.Valid m₁ := hpresv _ hpre.2.2.2.2.2.2.1
   unfold restN
   refine (safe_tail hd hP hh ht hvo hvf hc hoff hop hfp sm dA_cs' states' new_states hS hZ hN hA
-    (fun r => (r, sptrs.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)),
-      dAp + (IntV.ofNat (sDc d) : I32),
-      outp.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)), e))).mono ?_ le_rfl
+    (fun r => (dAp + (IntV.ofNat (sDc d) : I32),
+      sptrs + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32),
+      outp + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32), r, e, lg))).mono ?_ le_rfl
   rintro x m' ⟨r, rfl, hpost⟩
   obtain ⟨hlane, hread, hframe, hpr⟩ := hpost
   have hRd : ∀ y ∈ Rin d, m' y = init y := fun y hy => by
@@ -62,7 +62,7 @@ theorem safe_restN {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
   have hprev : prevReq d (t + 1) = eReq d t := by simp [prevReq]
   refine ⟨hRd, fun y hy => hpr y (hpres y hy), hlane, ?_, ?_, ?_, ?_, ?_⟩
   · intro k
-    show (sptrs.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32))).get1 k = _
+    show (sptrs + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
     rw [get1_map_add, hsp k, sSc_toInt hd, Buf.ptr_offset]
     congr 1
     unfold stIdx sSc
@@ -75,7 +75,7 @@ theorem safe_restN {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init :
     push_cast
     ring
   · intro k
-    show (outp.map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32))).get1 k = _
+    show (outp + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
     rw [get1_map_add, hop k, sSc_toInt hd, Buf.ptr_offset]
     congr 1
     unfold stIdx sSc
@@ -108,7 +108,7 @@ theorem safe_trip_N {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       (tripN (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen) (IntV.ofNat d.chunk)
         (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d)) (IntV.ofNat 1) BL offs_m
         seq_idx_ptr final_ptrs c st) := by
-  obtain ⟨states, sptrs, dAp, outp, prev⟩ := st
+  obtain ⟨dAp, sptrs, outp, states, prev, lg⟩ := st
   obtain ⟨hagree, hpres, hstate, hsp, hdA, hop, hprev, hdone⟩ := hI
   simp only at hstate hsp hdA hop hprev
   subst hdA

@@ -21,7 +21,9 @@ the output row. The claim is `Claims.PagedAttentionV2.claim` in `Claim.lean`.
 - every byte outside `out`'s elements is unchanged.
 
 **The conditions** (`Inst.ok`, `Pre`):
-- `num_kv_heads ≥ 1` divides `num_heads`; `num_seqs·num_heads < 2^31`, `num_seqs < 2^31`
+- `num_kv_heads ≥ 1` divides `num_heads`; `num_heads / num_kv_heads < 2^31` (the constexpr
+  `QUERIES_PER_KV`, typed `int32` by the translation; only `num_seqs = 0` is cut, as the grid bound
+  gives it otherwise); `num_seqs·num_heads < 2^31`, `num_seqs < 2^31`
   (CUDA's grid limits), `num_seqs ≤ 8192`;
 - `HEAD_DIM` and `PAGE_SIZE` are powers of two at most `256`; `max_pages ≤ 2^16`;
 - the strides and the kernel's `int32` products (lines 49, 57, 59, 72) are below `2^31`;

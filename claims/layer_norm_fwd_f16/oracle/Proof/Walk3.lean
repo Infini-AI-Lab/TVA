@@ -28,28 +28,14 @@ theorem safe_out (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t 
     (hrs : RstdOK (rowP d hd init hpre t ht) rs.item) :
     Safe E (R d t) W (fun _ m' => YDone d init m m' t) m
       (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.N) (IntV.ofNat d.BLOCK) ()
-        fun off _ =>
-          (tl.load (d.w.ptr 0 + (off + tl.arange 0 d.BLOCK))
-              (some ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N)))).bind fun w =>
-            (tl.load (d.b.ptr 0 + (off + tl.arange 0 d.BLOCK))
-                (some ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N)))).bind fun b =>
-              (other16 d.BLOCK).bind fun o =>
-                (tl.load (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32) +
-                      (off + tl.arange 0 d.BLOCK))
-                    (some ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N))) (some o)).bind
-                  fun l => (tl.cvt l).bind fun x =>
-                    (tl.subc x (bc mq.item)).bind fun dd =>
-                      (tl.mul dd (bc rs.item)).bind fun xh =>
-                        (tl.cvt w).bind fun w32 => (tl.cvt b).bind fun b32 =>
-                          (tl.mul_add xh w32 b32).bind fun y => (tl.cvt y).bind fun y16 =>
-                            tl.store (d.y.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32) +
-                                (off + tl.arange 0 d.BLOCK)) y16
-                              (some ((off + tl.arange 0 d.BLOCK).ltS (IntV.ofNat d.N)))) := by
+        (Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L86 (d.w.ptr 0) (d.b.ptr 0) (IntV.ofNat d.N) d.BLOCK
+          (d.y.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)) (d.x.ptr 0 + tl.program_id c 0 * (IntV.ofNat d.N : I32)) mq.item rs.item)) := by
   have hN := hd.n_ge
   have hB := hd.block_le
   have hB31 : d.BLOCK ≤ 2 ^ 31 := by omega
   have hN31 : d.N < 2 ^ 31 := by have := hd.n_le; omega
   rw [forRange_one (by omega) hd.n_le_block (by omega)]
+  dsimp only [Translated.Claims.LayerNormFwdF16.gen_layer_norm_fwd_fused_L86, cols_gen, lt_gen]
   refine safe_load_buf d.w (g := fun i : Idx [d.BLOCK - 0] => i.1.val)
     (en := fun i : Idx [d.BLOCK - 0] => decide (i.1.val < d.N))
     (Buf.addrs_of_get d.w (fun i => cols_mask hB31 hN31 i) fun i _ => vec_ptr hB31 d.w i)

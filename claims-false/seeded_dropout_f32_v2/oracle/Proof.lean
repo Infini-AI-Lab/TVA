@@ -25,6 +25,7 @@ def bad : Inst where
 
 theorem bad_ok : bad.ok where
   block_le := by norm_num [bad]
+  block_pos := by norm_num [bad]
   n_lt := by norm_num [bad]
   p_fin := half_facts.1
   p_ge := half_facts.2.1

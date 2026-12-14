@@ -107,11 +107,10 @@ theorem safe_tail {α : Type} {d : Inst} (hd : d.ok) {P : Platform} (hP : Device
     Safe ((launch d).env P) (Rin d) (slotW d h pm (t + 1))
       (fun x m' => ∃ r, x = g r ∧ TailPost d init pm h t m₁ r m') m₁
       (tl.exp (Tensor.scalar dA_cs) >>= fun e =>
-        tl.mul_add (bc (tl.where (Tensor.scalar sm) e
-          (Tensor.scalar (FloatV.litF32 (FloatV.ofPat 0)))).item) states new_states >>= fun r =>
-        if IntV.lt c (IntV.ofNat d.nchunks - IntV.ofInt 1) = true then
-          tl.store out_ptrs r (some (offs_m.ltS (IntV.ofNat d.dim))) >>= fun _ => pure (g r)
-        else tl.store final_ptrs r (some (offs_m.ltS (IntV.ofNat d.dim))) >>= fun _ => pure (g r)) := by
+        tl.mul_add (bc (if sm then e.item else FloatV.litF32 (FloatV.ofPat 0) : F32)) states new_states >>= fun r =>
+        (if IntV.lt c (IntV.ofNat d.nchunks - IntV.ofInt 1) = true then
+          tl.store out_ptrs r (some (offs_m.ltS (IntV.ofNat d.dim)))
+        else tl.store final_ptrs r (some (offs_m.ltS (IntV.ofNat d.dim)))) >>= fun _ => pure (g r)) := by
   have hch := chunk_pos hd
   have hn31 : d.nchunks < 2 ^ 31 := by
     have h1 := hd.tok_lt
@@ -146,16 +145,13 @@ theorem safe_tail {α : Type} {d : Inst} (hd : d.ok) {P : Platform} (hP : Device
     | true =>
       obtain ⟨hdf, hde⟩ := hA rfl hV
       have he' : P.math .exp .binary32 dA_cs (e.get ()) := he ()
-      have hscale : (tl.where (Tensor.scalar true) e
-          (Tensor.scalar (FloatV.litF32 (FloatV.ofPat 0)))).item = e.get () := rfl
+      have hscale : (if true then e.item else FloatV.litF32 (FloatV.ofPat 0) : F32) = e.get () := rfl
       rw [hscale] at hmul
       obtain ⟨hef, hprod, hmag⟩ := prod_exp hP.expF32 hV hh hm ht hdf hde he' (hse rfl)
       exact chunk_final hV hh hm ht hef hsf hnf hnn' hprod hmag hmul
     | false =>
       obtain ⟨hx0, ht0⟩ := hZ rfl k hk
-      have hscale : (tl.where (Tensor.scalar false) e
-          (Tensor.scalar (FloatV.litF32 (FloatV.ofPat 0)))).item = FloatV.ofPat 0 := by
-        simp [tl.where, Tensor.where_, Tensor.scalar, Tensor.item]
+      have hscale : (if false then e.item else FloatV.litF32 (FloatV.ofPat 0) : F32) = FloatV.ofPat 0 := rfl
       rw [hscale] at hmul
       have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by simp
       have hzf : (FloatV.ofPat 0 : F32).isFinite = true := FloatV.isFinite_ofPat_zero Format.binary32_regular

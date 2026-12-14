@@ -19,10 +19,9 @@ def restProg (d : Inst) (pid : I32) (req_pool_index pre_len seq_len : I64) : Pro
   let cs ← tl.forRange (IntV.ofInt 0 : I32) pid (IntV.ofInt 1 : I32) cs fun i cs => do
     let e ← tl.load1 (d.extend_lens.ptr 0 + i)
     pure (cs + e)
-  copyProg (seq_len - pre_len) (seq_len - pre_len) (fun o => d.out_cache_loc.ptr 0 + cs + o)
+  copyLoop (seq_len - pre_len) (seq_len - pre_len) (fun o => d.out_cache_loc.ptr 0 + cs + o)
     (fun o => d.req_to_token.ptr 0 + req_pool_index * (IntV.ofNat d.max_context_len : I64) +
       o + (bc pre_len : Tensor [512] I64))
-    fun _ => pure ()
 
 /-- The model's body, with its two copy loops as `copyProg`. -/
 theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = (do
@@ -202,6 +201,7 @@ theorem safe_rest {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   · intro cs m₁ ⟨hcs, hm₁⟩
     subst hm₁
     rw [hN] at hcs
+    rw [← copyProg_pure]
     obtain ⟨c0', c1'⟩ := hcb b (by omega)
     have hb8 : (b : Int) ≤ 8192 := by have := hd.bs_le; omega
     have hL : (vs - vp).toInt = seq d init b - pre d init b :=

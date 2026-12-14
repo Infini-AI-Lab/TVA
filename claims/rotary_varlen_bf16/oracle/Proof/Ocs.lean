@@ -44,13 +44,13 @@ theorem safe_ocs {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre 
       Safe ((launch d).env P) (R d init i) W (fun _ m => Q m) init (f o_cs)) :
     Safe ((launch d).env P) (R d init i) W (fun _ m => Q m) init
       (do
-        let o_t : Tensor [d.BT] I64 := i_t * (IntV.ofNat d.BT : I64) + ((tl.arange 0 d.BT).castInt : Tensor [d.BT] I64)
+        let o_t : Tensor [d.BT] I64 := (bc (i_t * (IntV.ofNat d.BT : I64)) : Tensor [d.BT] I64) + (Tensor.castInt (tl.arange 0 d.BT) : Tensor [d.BT] I64)
         let o_cs : Tensor [d.BT] I64 ← (if !d.offT then
-            pure (o_t + (IntV.cast (IntV.ofNat d.off : I32) : I64))
+            pure (o_t + (bc (IntV.cast (IntV.ofNat d.off : I32) : I64) : Tensor [d.BT] I64))
           else (do
             let v_o ← tl.load1 (if d.isVarlen then d.offs.ptr 0 + i_n else d.offs.ptr 0 + (IntV.cast (IntV.ofNat (ax1 d i) : I32) : I64))
-            let off_n : I64 := (← tl.convert d.offD .i64 (Tensor.scalar v_o)).item
-            pure (o_t + off_n) ) : Prog (Tensor [d.BT] I64))
+            let off_n : I64 ← offI64 d.offD v_o
+            pure (o_t + (bc off_n : Tensor [d.BT] I64))) : Prog (Tensor [d.BT] I64))
         f o_cs) := by
   by_cases hoff : d.offT = true
   · have hb : (!d.offT) = false := by simp [hoff]
@@ -95,12 +95,10 @@ theorem safe_ocs {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre 
     have hv0val : idxVal d.offD v0 = v := by
       rw [hidx0] at hidx
       exact Option.some.inj hidx
-    refine safe_convert (d := d.offD) (d' := .i64) (x := Tensor.scalar v0) ?_ ?_
-    · intro idx
-      exact exists_convRel_i64 hdt v0
-    · intro r hr
-      simp only [Prog.pure_eq, Prog.ret_bind]
-      refine hk (i_t * IntV.ofNat d.BT + (tl.arange 0 d.BT).castInt + r.item) ?_
+    refine safe_offI64 hdt v0 ?_
+    intro r hr
+    · simp only [Prog.pure_eq, Prog.ret_bind]
+      refine hk ((bc (i_t * IntV.ofNat d.BT) : Tensor [d.BT] I64) + (Tensor.castInt (tl.arange 0 d.BT) : Tensor [d.BT] I64) + (bc r : Tensor [d.BT] I64)) ?_
       intro l
       have hl : l.val < d.BT := l.isLt
       have hBTle : d.BT ≤ 2 ^ 20 := bt_le hd
@@ -109,10 +107,8 @@ theorem safe_ocs {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre 
         have : (l.val : Int) < (d.BT : Int) := by exact_mod_cast hl
         have h2 : (d.BT : Int) ≤ 2 ^ 20 := by exact_mod_cast hBTle
         linarith
-      have hro : r.item.toInt = v := by
-        have hconv : ConvRel P d.offD .i64 ((Tensor.scalar v0).get ()) ((r.get ())) := hr ()
-        have hmain := convRel_i64_idxVal hdt hconv
-        simp only [Tensor.scalar] at hmain
+      have hro : r.toInt = v := by
+        have hmain := convRel_i64_idxVal hdt hr
         rw [hv0val] at hmain
         exact hmain
       have h1 : IntV.SFits 64 (i_t.toInt * (d.BT : Int)) := by
@@ -126,7 +122,7 @@ theorem safe_ocs {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre 
         · nlinarith
         · push_cast
           nlinarith
-      have h3 : IntV.SFits 64 (i_t.toInt * (d.BT : Int) + (0 + (l.val : Int)) + r.item.toInt) := by
+      have h3 : IntV.SFits 64 (i_t.toInt * (d.BT : Int) + (0 + (l.val : Int)) + r.toInt) := by
         rw [hit, hro]
         refine sfits64_of_bounds ?_ ?_
         · nlinarith
@@ -139,7 +135,7 @@ theorem safe_ocs {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre 
         push_cast
         linarith
       have hmain := toInt_split (n := d.BT) (i_t := i_t) (i := (l, ()))
-        (off := r.item) hBT63 hiv h1 h2 h3
+        (off := r) hBT63 hiv h1 h2 h3
       refine hmain.trans ?_
       rw [hro, hit]
       simp only [posI, locI, offI]

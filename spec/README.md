@@ -19,17 +19,24 @@ conventions: `x / 0 = 0`, `log 0 = 0`, an empty `max` is `0`, ...). Nothing in t
 the reader's interpretation: a reader who disagrees with the Lean disagrees with the spec.
 
 ```
-kernel.py ──┐
-            ├─ the author writes ──► spec.tvs + Model.lean
+kernel.py ──┬─ the author writes ──► spec.tvs
             │                           │
             │          tva-spec lean ───┼──► Claim.lean ──► a prover: main / refute (Lean checks)
+            │            (the model:    │      (translate.json: ttir_check.py checks the model
+            │             translate/)   │       against Triton's TTIR)
             │          tva-spec test ───┴──► the kernel on the GPU against the spec
 ```
 
-`Model.lean` is the kernel transcribed into TVA's `tl.*` vocabulary (`docs/SEMANTICS.md`,
-`claims/*/Claim.lean` "The model" for examples): the claim is about the model, and the compiler is
-trusted to compile the kernel as the model says (`lean/TVA/Claim.lean`). The spec language does
-not translate kernels; it states what the model's launches do.
+The model is not written by hand: `tva-spec lean` translates the kernel (`translate/`, the translator of
+`docs/WORKFLOW.md`) at the signature the spec's `launch` gives (each tensor a pointer of its dtype, each `int32` /
+`int64` param an integer argument of that width, each `const` / `bool` / `int` param a `tl.constexpr`, a literal a
+fixed constexpr, `if b then some(t) else none` one signature with the pointer and one without; the Python call's
+other arguments from `python (…)`), writes the translation into the claim (`namespace Translated.<ns>`, each loop body
+its own definition), and the translator's input next to the spec (`translate.json`), which
+`translate/ttir_check.py translate.json` checks against Triton's own TTIR. `Inst.ok` gets one more generated
+condition, `translated`: the translation's range assumptions (each symbolic `tl.constexpr` integer fits the dtype
+Triton builds it in; Triton rejects any other launch). The claim is about the model, and the compiler is trusted to
+compile the kernel as the model says (`lean/TVA/Claim.lean`).
 
 ## Quick start
 
@@ -49,8 +56,6 @@ spec vec_add_f32
 title "vector addition, Triton tutorial 01"
 namespace Spec.VecAdd
 source "source/01-vector-add.py" lines "29-54"
-model "Model.lean"
-
 param n : int32            "`n_elements` (the host passes `output.numel()`)"
 param BLOCK_SIZE : const   "the host passes `1024`"
 
@@ -106,10 +111,9 @@ docstring of what it generates.
 | `spec <name> "doc"` | the spec's name and summary (first statement) |
 | `title "..."`, `namespace A.B` | the claim's title and Lean namespace |
 | `source "file.py" lines "a-b" kernel "name"` | the kernel's source (`kernel`: its Python name, when it differs from the model's `launch` name) |
-| `model "Model.lean"` | the model's Lean declarations (included verbatim) |
 | `param a, b : <type> "doc"` | what the host chooses: `int32`, `int64` (a runtime integer argument, `0 ≤ a < 2^31` / `2^63`), `const` (a `tl.constexpr`, a `Nat`), `int` (a `tl.constexpr` that may be negative, an `ℤ`), `nat` (a number that is not an argument, e.g. the grid size or a tensor's length), `bool` (a flag: a boolean `tl.constexpr`, or whether an optional argument is passed; a condition in expressions; `true`/`false` in an `instance`), or a float dtype (`f32`, ...: a float scalar argument) |
 | `tensor t : <dtype>[d0, d1, ...] strides [s0, s1, ...] <role> [when b] "doc"` | a tensor argument: its dtype, shape, strides in elements (default: contiguous, row-major), and role: `in` (read), `out` (written at every element of the view), `inout` (read, and written at some or all elements: an output written only in places, whose other elements keep their initial value `init(t[i])`, is `inout`), `extra` (passed only to the Python call, e.g. a pointer the covered launches never read: allocated by the test, not part of the claim). `when b` (an input, `b` a `bool` param): the tensor is passed only when `b` holds, and every statement about it (its storage, its values) holds under `b`. A shape `[]` is a scalar (one element) |
-| `launch k(args...) grid (gx[, gy[, gz]]) blocks [[...], ...] [python (...)] [fusion = false] [num_warps = 8 ...]` | the model `k` and its arguments (a tensor passes a pointer to its storage's element `0`; `some(t)` / `none` for a model argument of type `Option (Ptr _)`, or `if b then some(t) else none` with `b` a `bool` param; an `int32`/`int64` param its integer; a `const` its number; a literal like `128` that number), the grid, the source's block shapes (`blocks []` for a kernel with no block value; `[]` inside the list is the scalar shape), and launch options passed to the GPU test (`num_warps = 8`, or a string: `ACTIVATION = ""`; `fusion` is `enable_fp_fusion`, default `true`). `python (a, b, None, MODE = False)` gives the Python kernel's arguments when they differ from the model's (extra pointers the model does not read, `None`, `True`/`False`, strings, keywords) |
+| `launch k(args...) grid (gx[, gy[, gz]]) blocks [[...], ...] [python (...)] [fusion = false] [num_warps = 8 ...]` | the kernel `k` and its arguments (a tensor passes a pointer to its storage's element `0`; `some(t)` / `none` for a model argument of type `Option (Ptr _)`, or `if b then some(t) else none` with `b` a `bool` param; an `int32`/`int64` param its integer; a `const` its number; a literal like `128` that number), the grid, the source's block shapes (`blocks []` for a kernel with no block value; `[]` inside the list is the scalar shape), and launch options passed to the GPU test (`num_warps = 8`, or a string: `ACTIVATION = ""`; `fusion` is `enable_fp_fusion`, default `true`). `python (a, b, None, MODE = False)` gives the Python kernel's arguments when they differ from the model's (extra pointers the model does not read, `None`, `True`/`False`, strings, keywords) |
 | `let n := e "doc"` | a named quantity of the instance (a number or a proposition) |
 | `def f(a : nat, b : real) : real := e "doc"` | a helper: `nat`, `int`, `real` or `prop`, which may read tensor elements |
 | `require name : φ "doc"` | a condition on the instance (`Inst.ok`): no tensor element may appear |
@@ -228,6 +232,22 @@ uses are reported `NOT TESTED`. The test also reports, per instance, each `if` b
 premise its data never exercised: a clause that passes only because its premise never held has
 not been tested (a small instance may miss a branch by chance; the instances together should not).
 
+## Handing a spec to a prover
+
+`sandbox/make_task.py` makes the same Harbor task from a spec folder as from a fixed claim
+(`sandbox/README.md`): give it the folder instead of a kernel name.
+
+```
+python3 sandbox/make_task.py spec/examples/rejection_greedy_i32 --out <tasks> --runs <runs> [--harness ds ...]
+```
+
+writes `<tasks>/tva3-spec-rejection_greedy_i32/`: the claim is the `Claim.lean` that `tva-spec lean`
+generates from `spec.tvs` (a `Claim.lean` already in the folder must be that file), the prover's
+"Your claim" section is the spec itself with how to read it, and `claim.json` records the spec's
+sha256. The prover proves `main` or `refute` as for any claim, and `tva-check` grades it. A spec
+folder with `oracle/Proof.lean` (a proof of its claim, `import Claim`) can be run with `--oracle`
+(`examples/vec_add_f32/oracle/`: the hand-written claim, its oracle proof and the equivalence).
+
 ## Writing a spec (for an agent that writes a kernel)
 
 1. **Params**: every argument of the kernel and every number the host chooses (grid sizes too).
@@ -261,7 +281,8 @@ spec/
   README.md            this file
   tvaspec/             the tool: syntax.py (parser), lean.py (the meaning), evalnp.py (evaluation),
                        gpu.py (the test), __main__.py (`python -m tvaspec lean|test`)
-  examples/<k>/        spec.tvs, Model.lean, the generated Claim.lean, source/
+  examples/<k>/        spec.tvs, source/, the generated Claim.lean and translate.json
+  tvaspec/translated.py  the spec's signature for the translator
   equiv/               assemble.py and Common.lean: proofs that a spec's claim equals a
                        hand-written claim (examples/<k>/EquivProof.lean)
   tests/constructs/    a spec using every construct, and Meaning.lean: its Lean, checked by `rfl`

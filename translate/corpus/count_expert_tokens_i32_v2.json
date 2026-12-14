@@ -1,0 +1,195 @@
+{
+ "claim": "count_expert_tokens_i32_v2",
+ "source": "source/count_expert_tokens.py",
+ "namespace": "Claims.CountExpertTokensV2",
+ "kernels": [
+  {
+   "py": "_count_expert_num_tokens",
+   "hand": "count_kernel",
+   "specs": [
+    {
+     "def": "count_kernel_i32_map",
+     "params": [
+      [
+       "HAS_EXPERT_MAP",
+       "hasMap",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "ptr i32"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokensV2.count_kernel .i32 true BLOCK_SIZE topk_ids_ptr expert_map expert_num_tokens_ptr num_experts topk_numel"
+    },
+    {
+     "def": "count_kernel_i32_nomap",
+     "params": [
+      [
+       "HAS_EXPERT_MAP",
+       "hasMap",
+       "= False"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "none"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokensV2.count_kernel .i32 false BLOCK_SIZE topk_ids_ptr default expert_num_tokens_ptr num_experts topk_numel"
+    },
+    {
+     "def": "count_kernel_i64_map",
+     "params": [
+      [
+       "HAS_EXPERT_MAP",
+       "hasMap",
+       "= True"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "ptr i32"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokensV2.count_kernel .i64 true BLOCK_SIZE topk_ids_ptr expert_map expert_num_tokens_ptr num_experts topk_numel"
+    },
+    {
+     "def": "count_kernel_i64_nomap",
+     "params": [
+      [
+       "HAS_EXPERT_MAP",
+       "hasMap",
+       "= False"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "expert_map",
+       "expert_map",
+       "none"
+      ],
+      [
+       "expert_num_tokens_ptr",
+       "expert_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "topk_numel",
+       "topk_numel",
+       "i32"
+      ]
+     ],
+     "hand_call": "Claims.CountExpertTokensV2.count_kernel .i64 false BLOCK_SIZE topk_ids_ptr default expert_num_tokens_ptr num_experts topk_numel"
+    }
+   ],
+   "binders": "(d : DType) (hasMap : Bool) (BLOCK_SIZE : Nat) (topk_ids_ptr : Ptr d) (expert_map : Ptr .i32) (expert_num_tokens_ptr : Ptr .i32) (num_experts : I32) (topk_numel : I32)"
+  }
+ ],
+ "style": {
+  "loop_order": "assign",
+  "int_conv": "cast",
+  "other_conv": "fold"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk dtype_ok b_pow2 b_le numel_b ids_len emap_len out_len numLocal_lt out_ids out_emap => ?_",
+  "obtain ⟨e, he⟩ := b_pow2",
+  "have hB : 1 ≤ d.B := by rw [he]; exact Nat.one_le_two_pow",
+  "have h1 : d.B - 1 < 2 ^ 31 := by omega",
+  "have h2 : d.B < 2 ^ 31 := by omega",
+  "clear emap_len out_len ids_len out_ids out_emap he numel_b numLocal_lt",
+  "obtain ⟨dt, hm, nl, ng, ne, B, ids, idsV, emap, mapV, out⟩ := d",
+  "dsimp only at *",
+  "rcases dtype_ok with rfl | rfl <;> cases hm <;>",
+  "  simp only [modelOk, Translated.Claims.CountExpertTokensV2.count_kernel_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i32_map_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i32_nomap_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i64_map_ok, Translated.Claims.CountExpertTokensV2.gen_count_kernel_i64_nomap_ok] <;> omega"
+ ]
+}

@@ -1,0 +1,289 @@
+{
+ "claim": "block_scaled_matmul_mxfp8",
+ "source": "source/10-block-scaled-matmul.py",
+ "namespace": "Claims.BlockScaledMxfp8",
+ "kernels": [
+  {
+   "py": "block_scaled_matmul_kernel",
+   "hand": "block_scaled_matmul_kernel",
+   "specs": [
+    {
+     "def": "block_scaled_matmul_kernel_mxfp8",
+     "params": [
+      [
+       "a_desc",
+       "a_desc",
+       "desc f8e4nv [BLOCK_M, BLOCK_K / ELEM_PER_BYTE_A]"
+      ],
+      [
+       "a_scale_desc",
+       "a_scale_desc",
+       "desc u8 [1, rep_m, rep_k, 2, 256]"
+      ],
+      [
+       "b_desc",
+       "b_desc",
+       "desc f8e4nv [BLOCK_N, BLOCK_K / ELEM_PER_BYTE_B]"
+      ],
+      [
+       "b_scale_desc",
+       "b_scale_desc",
+       "desc u8 [1, rep_n, rep_k, 2, 256]"
+      ],
+      [
+       "c_desc",
+       "c_desc",
+       "desc f16 [BLOCK_M, BLOCK_N]"
+      ],
+      [
+       "M",
+       "M",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "ELEM_PER_BYTE_A",
+       "ELEM_PER_BYTE_A",
+       "nat"
+      ],
+      [
+       "ELEM_PER_BYTE_B",
+       "ELEM_PER_BYTE_B",
+       "nat"
+      ],
+      [
+       "VEC_SIZE",
+       "VEC_SIZE",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "rep_m",
+       "rep_m",
+       "nat"
+      ],
+      [
+       "rep_n",
+       "rep_n",
+       "nat"
+      ],
+      [
+       "rep_k",
+       "rep_k",
+       "nat"
+      ],
+      [
+       "hA",
+       "hA",
+       "proof [BLOCK_M, BLOCK_K / VEC_SIZE].prod = [rep_m, 4, 32, rep_k, 4].prod"
+      ],
+      [
+       "hB",
+       "hB",
+       "proof [BLOCK_N, BLOCK_K / VEC_SIZE].prod = [rep_n, 4, 32, rep_k, 4].prod"
+      ],
+      [
+       "N",
+       "N",
+       "dropped"
+      ],
+      [
+       "output_type",
+       "output_type",
+       "= 1"
+      ],
+      [
+       "NUM_STAGES",
+       "NUM_STAGES",
+       "= 4"
+      ],
+      [
+       "disallow_acc_multi_buffer",
+       "disallow_acc_multi_buffer",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.BlockScaledMxfp8.block_scaled_matmul_kernel (da := .f8e4nv) (db := .f8e4nv) a_desc a_scale_desc b_desc b_scale_desc c_desc M K ELEM_PER_BYTE_A ELEM_PER_BYTE_B VEC_SIZE BLOCK_M BLOCK_N BLOCK_K rep_m rep_n rep_k hA hB",
+     "ttir": {
+      "M": 1024,
+      "K": 1024,
+      "ELEM_PER_BYTE_A": 1,
+      "ELEM_PER_BYTE_B": 1,
+      "VEC_SIZE": 32,
+      "BLOCK_M": 128,
+      "BLOCK_N": 256,
+      "BLOCK_K": 256,
+      "rep_m": 1,
+      "rep_n": 2,
+      "rep_k": 2
+     }
+    },
+    {
+     "def": "block_scaled_matmul_kernel_mixed",
+     "params": [
+      [
+       "a_desc",
+       "a_desc",
+       "desc f8e4nv [BLOCK_M, BLOCK_K / ELEM_PER_BYTE_A]"
+      ],
+      [
+       "a_scale_desc",
+       "a_scale_desc",
+       "desc u8 [1, rep_m, rep_k, 2, 256]"
+      ],
+      [
+       "b_desc",
+       "b_desc",
+       "desc u8 [BLOCK_N, BLOCK_K / ELEM_PER_BYTE_B]"
+      ],
+      [
+       "b_scale_desc",
+       "b_scale_desc",
+       "desc u8 [1, rep_n, rep_k, 2, 256]"
+      ],
+      [
+       "c_desc",
+       "c_desc",
+       "desc f16 [BLOCK_M, BLOCK_N]"
+      ],
+      [
+       "M",
+       "M",
+       "nat"
+      ],
+      [
+       "K",
+       "K",
+       "nat"
+      ],
+      [
+       "ELEM_PER_BYTE_A",
+       "ELEM_PER_BYTE_A",
+       "nat"
+      ],
+      [
+       "ELEM_PER_BYTE_B",
+       "ELEM_PER_BYTE_B",
+       "nat"
+      ],
+      [
+       "VEC_SIZE",
+       "VEC_SIZE",
+       "nat"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "rep_m",
+       "rep_m",
+       "nat"
+      ],
+      [
+       "rep_n",
+       "rep_n",
+       "nat"
+      ],
+      [
+       "rep_k",
+       "rep_k",
+       "nat"
+      ],
+      [
+       "hA",
+       "hA",
+       "proof [BLOCK_M, BLOCK_K / VEC_SIZE].prod = [rep_m, 4, 32, rep_k, 4].prod"
+      ],
+      [
+       "hB",
+       "hB",
+       "proof [BLOCK_N, BLOCK_K / VEC_SIZE].prod = [rep_n, 4, 32, rep_k, 4].prod"
+      ],
+      [
+       "N",
+       "N",
+       "dropped"
+      ],
+      [
+       "output_type",
+       "output_type",
+       "= 1"
+      ],
+      [
+       "NUM_STAGES",
+       "NUM_STAGES",
+       "= 4"
+      ],
+      [
+       "disallow_acc_multi_buffer",
+       "disallow_acc_multi_buffer",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.BlockScaledMxfp8.block_scaled_matmul_kernel (da := .f8e4nv) (db := .u8) a_desc a_scale_desc b_desc b_scale_desc c_desc M K ELEM_PER_BYTE_A ELEM_PER_BYTE_B VEC_SIZE BLOCK_M BLOCK_N BLOCK_K rep_m rep_n rep_k hA hB",
+     "ttir": {
+      "M": 1024,
+      "K": 1024,
+      "ELEM_PER_BYTE_A": 1,
+      "ELEM_PER_BYTE_B": 2,
+      "VEC_SIZE": 32,
+      "BLOCK_M": 128,
+      "BLOCK_N": 256,
+      "BLOCK_K": 256,
+      "rep_m": 1,
+      "rep_n": 2,
+      "rep_k": 2
+     }
+    }
+   ],
+   "binders": "{da : DType} {db : DType} (a_desc : TensorDesc da) (a_scale_desc : TensorDesc .u8) (b_desc : TensorDesc db) (b_scale_desc : TensorDesc .u8) (c_desc : TensorDesc .f16) (M : Nat) (K : Nat) (ELEM_PER_BYTE_A : Nat) (ELEM_PER_BYTE_B : Nat) (VEC_SIZE : Nat) (BLOCK_M : Nat) (BLOCK_N : Nat) (BLOCK_K : Nat) (rep_m : Nat) (rep_n : Nat) (rep_k : Nat) (hA : [BLOCK_M, BLOCK_K / VEC_SIZE].prod = [rep_m, 4, 32, rep_k, 4].prod) (hB : [BLOCK_N, BLOCK_K / VEC_SIZE].prod = [rep_n, 4, 32, rep_k, 4].prod)"
+  }
+ ],
+ "style": {
+  "loop_order": "assign",
+  "if_value": "do"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk M_ok N_ok K_ok => ?_",
+  "have hM := M_ok.2.2",
+  "have hK := K_ok.2.2",
+  "clear * - hM hK",
+  "obtain ⟨mixed, M, N, K, a, b, as, bs, c⟩ := d",
+  "dsimp only at *",
+  "cases mixed <;>",
+  "  simp only [modelOk, Translated.Claims.BlockScaledMxfp8.block_scaled_matmul_kernel_ok, Translated.Claims.BlockScaledMxfp8.gen_block_scaled_matmul_kernel_mxfp8_ok, Translated.Claims.BlockScaledMxfp8.gen_block_scaled_matmul_kernel_mixed_ok, aDesc, bDesc, epbB, bDT]",
+  "all_goals (simp only [tl.py.floordiv, Bool.false_eq_true, ↓reduceIte, if_true])",
+  "all_goals (repeat' apply And.intro)",
+  "all_goals (first | omega | (norm_num; (try rw [Int.fdiv_eq_ediv_of_nonneg _ (by norm_num)]); omega))"
+ ]
+}

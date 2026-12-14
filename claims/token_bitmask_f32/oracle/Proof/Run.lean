@@ -75,18 +75,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   rw [body_eq]
   simp only [tl.program_id, launch_pid]
   -- line 104: `num_blocks = tl.cdiv(vocab_size, 4096)`
-  have hx : ∀ u : Idx [], ((Tensor.scalar (IntV.ofNat d.vocab_size : I32) +
-      (Tensor.scalar (IntV.ofNat 4096 : I32) - Tensor.full 1)).get u).toInt =
-      ((d.vocab_size + 4095 : Nat) : Int) := by
+  have hx : ∀ u : Idx [], ((Tensor.scalar ((IntV.ofNat d.vocab_size : I32) +
+      (IntV.ofInt 4095 : I32))).get u).toInt = ((d.vocab_size + 4095 : Nat) : Int) := by
     intro u
-    show ((IntV.ofNat d.vocab_size : I32) + ((IntV.ofNat 4096 : I32) - 1)).toInt = _
-    have h1 : ((IntV.ofNat 4096 : I32) - 1).toInt = ((4096 - 1 : Nat) : Int) :=
-      IntV.I32.sub_nat (IntV.I32.toInt_ofNat (by norm_num)) (IntV.I32.toInt_ofNat (by norm_num))
-        (by norm_num) (by norm_num)
+    show ((IntV.ofNat d.vocab_size : I32) + (IntV.ofInt 4095 : I32)).toInt = _
+    have h1 : (IntV.ofInt 4095 : I32).toInt = ((4095 : Nat) : Int) :=
+      IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num [IntV.maxInt]⟩
     exact IntV.I32.add_nat (IntV.I32.toInt_ofNat (by omega)) h1 (by omega)
   have hy : ∀ u : Idx [], ((Tensor.scalar (IntV.ofNat 4096 : I32)).get u).toInt = ((4096 : Nat) : Int) :=
     fun _ => IntV.I32.toInt_ofNat (by norm_num)
-  unfold tl.cdiv
   refine safe_idiv (fun u => ?_) fun nbT hnbT => ?_
   · obtain ⟨q, hq, -⟩ := IntV.div?_nat (hx u) (hy u) (by norm_num)
     exact ⟨q, hq⟩

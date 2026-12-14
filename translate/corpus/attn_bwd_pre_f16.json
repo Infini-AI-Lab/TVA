@@ -1,0 +1,70 @@
+{
+ "claim": "attn_bwd_pre_f16",
+ "source": "source/06-fused-attention.py",
+ "namespace": "Claims.AttnBwdPre",
+ "kernels": [
+  {
+   "py": "_attn_bwd_preprocess",
+   "hand": "_attn_bwd_preprocess",
+   "specs": [
+    {
+     "def": "_attn_bwd_preprocess",
+     "params": [
+      [
+       "O",
+       "O",
+       "ptr f16"
+      ],
+      [
+       "DO",
+       "DO",
+       "ptr f16"
+      ],
+      [
+       "Delta",
+       "Delta",
+       "ptr f32"
+      ],
+      [
+       "Z",
+       "Z",
+       "i32"
+      ],
+      [
+       "H",
+       "H",
+       "i32"
+      ],
+      [
+       "N_CTX",
+       "N_CTX",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "HEAD_DIM",
+       "HEAD_DIM",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.AttnBwdPre._attn_bwd_preprocess O DO Delta Z H N_CTX BLOCK_M HEAD_DIM"
+    }
+   ],
+   "binders": "(O : Ptr .f16) (DO : Ptr .f16) (Delta : Ptr .f32) (Z : I32) (H : I32) (N_CTX : I32) (BLOCK_M : Nat) (HEAD_DIM : Nat)"
+  }
+ ],
+ "translation_ok_proof": [
+  "cases h with | mk block_pow2 head_pow2 head_le block_le => ?_",
+  "obtain ⟨e, he⟩ := head_pow2",
+  "obtain ⟨e', he'⟩ := block_pow2",
+  "have hD : 1 ≤ d.HEAD_DIM := by rw [he]; exact Nat.one_le_two_pow",
+  "have hM : 1 ≤ d.BLOCK_M := by rw [he']; exact Nat.one_le_two_pow",
+  "have h1 : d.BLOCK_M < 2 ^ 31 := by nlinarith",
+  "simp only [modelOk, Translated.Claims.AttnBwdPre._attn_bwd_preprocess_ok, Translated.Claims.AttnBwdPre.gen__attn_bwd_preprocess_ok]",
+  "(repeat' apply And.intro) <;> omega"
+ ]
+}

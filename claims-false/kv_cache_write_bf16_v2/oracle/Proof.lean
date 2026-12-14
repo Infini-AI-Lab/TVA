@@ -6,14 +6,15 @@ import TVA.Proof
 
 Nothing bounds `num_heads * head_size` below `2^31`, yet the tile positions
 `tile_i * TILE_SIZE + arange(TILE_SIZE)` are `int32`. Counterexample: one token, 2 heads of
-`2^30 + 1` (so `n = 2^31 + 2`, and the mask's `int32` constant is `-2^31 + 2`), `TILE_SIZE = 2^16`
-(`2^15 + 1` tiles). In program `(0, 2^15, 0)` the tile positions `2^31 + k` wrap to `-2^31 + k`;
-lanes `0` and `1` pass the mask (`-2^31 + k < -2^31 + 2`), and lane 0's load of `key` reads the
+`2^30 + 1` (so `n = 2^31 + 2`), `TILE_SIZE = 2^16`
+(`2^15 + 1` tiles; Triton types the constant `n` by its value, here `uint32`, and compares the
+`int32` tile positions converted to `uint32`). In program `(0, 2^15, 0)` the tile positions `2^31 + k` wrap to `-2^31 + k`;
+lanes `0` and `1` pass the mask (`2^31 + k < 2^31 + 2` unsigned), and lane 0's load of `key` reads the
 element `-2^31`, at the negative address `2^20 - 2^32`: undefined behaviour.
 
-Before that load the program takes 15 steps: the load of its slot (`0`, in the all-zero memory),
-the slot's conversion, `//` and `%` by `block_size`, the two conversions of `token_idx`, `//` and
-`%` of the tile positions by `head_size`, and their two conversions. The step lemmas are stated on
+Before that load the program takes 19 steps: the load of its slot (`0`, in the all-zero memory),
+the slot's conversion, the conversion of the constant `0` for the comparison, `//` and `%` by `block_size`, the two conversions of `token_idx`, `//` and
+`%` of the tile positions by `head_size`, and their two conversions, then the conversion of the tile positions to `uint32` for the mask. The step lemmas are stated on
 `bind`s so that the kernel matches each step syntactically.
 -/
 
@@ -119,6 +120,15 @@ theorem step_cvt_i32 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s D
   exact Step.pick (s := Site.convert E.P s .i32 .i64 x) (k := fun b => (Prog.ret b).bind f)
     (x.map fun (v : I32) => (IntV.ofInt v.toInt : I64)) (fun _ => rfl)
 
+/-- The `pick` step of a conversion `int32 → uint32`: the same bits, read unsigned. -/
+theorem step_cvt_u32 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i32.Val)
+    (f : Tensor s DType.u32.Val → Prog β) :
+    Step E m ((Prog.pick (Site.convert E.P s .i32 .u32 x) Prog.ret).bind f)
+      (.next m (f (x.map fun (v : I32) => (IntV.ofInt v.toInt : U32))) .silent) := by
+  show Step E m (Prog.pick (Site.convert E.P s .i32 .u32 x) (fun b => (Prog.ret b).bind f)) _
+  exact Step.pick (s := Site.convert E.P s .i32 .u32 x) (k := fun b => (Prog.ret b).bind f)
+    (x.map fun (v : I32) => (IntV.ofInt v.toInt : U32)) (fun _ => rfl)
+
 /-- The `pick` step of a conversion `int64 → int64`. -/
 theorem step_cvt_i64 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i64.Val)
     (f : Tensor s DType.i64.Val → Prog β) :
@@ -171,7 +181,9 @@ theorem bad_ub (P : Platform) :
   have r1 := reach_snoc r0 (step_load1 _ (DType.ofBits .i64 0) (zeroMem_read (by decide)) _)
   have r2 := reach_snoc r1 (step_cvt_env _ _)
   have r3 := reach_snoc r2 (step_cvt_i64 _ _)
-  have r4 := reach_snoc r3 (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r3a := reach_snoc r3 (step_cvt_env _ _)
+  have r3b := reach_snoc r3a (step_cvt_i32 _ _)
+  have r4 := reach_snoc r3b (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
   have r5 := reach_snoc r4 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
   have r6 := reach_snoc r5 (step_cvt_env _ _)
   have r7 := reach_snoc r6 (step_cvt_i32 _ _)
@@ -183,7 +195,10 @@ theorem bad_ub (P : Platform) :
   have r13 := reach_snoc r12 (step_cvt_i32 _ _)
   have r14 := reach_snoc r13 (step_cvt_env _ _)
   have r15 := reach_snoc r14 (step_cvt_i32 _ _)
-  refine ⟨_, _, r15, ⟨2 ^ 15, by decide⟩, ?_⟩
+  -- `n < 2 ^ 31` is false and `n < 2 ^ 32` true: the mask's constant is a `uint32`
+  have r16 := reach_snoc r15 (step_cvt_env _ _)
+  have r17 := reach_snoc r16 (step_cvt_u32 _ _)
+  refine ⟨_, _, r17, ⟨2 ^ 15, by decide⟩, ?_⟩
   simp only [Function.update_self]
   exact step_load_ub _ _ _ _ ⟨((0 : Fin (2 ^ 16)), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
 

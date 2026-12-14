@@ -68,7 +68,8 @@ def prog (d : Inst) (r : Nat) : Prog Unit := do
   if !is_greedy then return () else rest d r
 
 /-- The model's body at program `i` of the launch is `prog d i`. -/
-theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = prog d (c.pid 0) := rfl
+theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = prog d (c.pid 0) := by
+  cases hg : d.greedy <;> (simp only [model, prog, hg, Option.map_none, Option.map_some]; rfl)
 
 /-- The grid has `B` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = d.B := by

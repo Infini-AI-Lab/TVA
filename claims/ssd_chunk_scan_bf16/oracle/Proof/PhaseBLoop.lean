@@ -33,11 +33,13 @@ theorem phaseB_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat
     (hdAm : ∀ ii : Fin BM, RowOk d k pm ii → ∃ v : F32,
       init.read .f32 (d.dA.ptr (dtIdx d h (lc d k) (rowOf d k pm ii) : Int)).addr = some v ∧
         dA_cs_m.get1 ii = v)
+    {body : Tensor [BK] I32 → IntV true w → LoopSt → Prog LoopSt}
+    (hstep : StepOk d init k pm pn h offs_m offs_n (tl.arange 0 BK + c_off : Tensor [BK] I32)
+        widen csw limit dA_cs_m (body (tl.arange 0 BK + c_off)))
     (hA : APost d init k pm pn h acc₀) {kont : Tensor [BM, BN] F32 → Prog α}
     (hkont : ∀ acc, BPost d init k pm pn h acc → Safe E (R d) Wf Q init (kont acc)) :
     Safe E (R d) Wf Q init
-      (phaseB d cb_ptr x_ptr dt_ptr dA_ptr offs_m offs_n c_off widen csw limit kmaxarg dA_cs_m
-        acc₀ kont) := by
+      (phaseB d cb_ptr x_ptr dt_ptr dA_ptr offs_m offs_n c_off limit kmaxarg body acc₀ kont) := by
   have S' := S
   obtain ⟨hd, hpre, dev, hk, hpm, hpn, hh⟩ := S
   unfold phaseB
@@ -137,7 +139,7 @@ theorem phaseB_safe {w : Nat} {E : Env} {d : Inst} {init : Mem} {k pm pn h : Nat
       rw [e]
       exact IntV.toInt_ofInt (by omega) (IntV.sfits_natCast (lt_of_lt_of_le
         (by simp only [BK] at *; omega) hpow))
-    exact bstep_safe S' C (by simp only [BK] at *; omega) hkk hI
+    exact hstep E S' C (by simp only [BK] at *; omega) hkk hI
   · intro st m1 hI
     obtain ⟨acc, cbp, xp, dtp, dAp⟩ := st
     obtain ⟨rfl, -, -, -, -, hacc⟩ := hI

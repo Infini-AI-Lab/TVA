@@ -41,6 +41,7 @@ theorem bad_ok : bad.ok where
   dP_ok := Or.inr rfl
   dL_ok := Or.inr rfl
   dS_ok := Or.inr rfl
+  dS_none := fun _ => rfl
   grid_lt := by norm_num [bad]
   mcl := by norm_num [bad]
   mcl_le := by norm_num [bad]

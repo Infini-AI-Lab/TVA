@@ -264,50 +264,136 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
   have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
     simp only [tl.program_id, launch_pid]
     exact IntV.I32.toInt_ofNat hi_lt
-  unfold model layer_norm_gated_fwd_kernel
-  dsimp only
-  refine safe_convert (d := .i32) (d' := .i64)
-    (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
-  intro r hr
-  refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
-    (hex := fun _ => ⟨_, rfl⟩) ?_
-  intro o_a hoa
-  have hi_t : IntV.toInt r.item = (i.val : Int) := by
-    have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
-    rw [h1, hi32]
-    exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-  have hoa' : ∀ j : Idx [d.BT], IntV.toInt (o_a.get j) = (j.1.val : Int) := by
-    intro j
-    have h1 : o_a.get j = IntV.ofInt (IntV.toInt ((tl.arange 0 d.BT).get j)) := hoa j
-    have h2 : IntV.toInt ((tl.arange 0 d.BT).get j) = (j.1.val : Int) :=
-      arange_toInt d.BT hBT31 j.1
-    rw [h1, h2]
-    exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-  have hot := get_o_t (p := i.val) hi_t hoa' hp
   by_cases hT : d.T < 2 ^ 31
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hT)]
-    dsimp only
-    simp only [pure_bind]
-    refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat d.T))
-      (hex := fun _ => ⟨_, rfl⟩) ?_
-    intro r1 hr1
-    have hT32 : IntV.toInt (IntV.ofNat d.T : I32) = (d.T : Int) := IntV.I32.toInt_ofNat hT
-    have hT64 : IntV.toInt r1.item = (d.T : Int) := by
-      have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ())) :=
-        hr1 ()
-      have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ()) = (d.T : Int) := hT32
-      rw [h1, h2]
-      exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
-    exact walk hd hpre hp hot hT64 hRx hRg hRw hW1 hW2 (fun m h => h) hsqrt_total hexp_total
-      hsqrt_acc hdiv_total hdiv_full hexp hovf hinf
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hT)]
-    dsimp only
-    simp only [pure_bind]
-    have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) := by
-      refine IntV.toInt_ofNat ?_
-      have := t_lt hd
-      omega
-    exact walk hd hpre hp hot hT64 hRx hRg hRw hW1 hW2 (fun m h => h) hsqrt_total hexp_total
-      hsqrt_acc hdiv_total hdiv_full hexp hovf hinf
+  · cases hsw : d.swish
+    · simp only [model, hT, hsw, ↓reduceIte, Translated.Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel,
+        Translated.Claims.LayerNormGatedFwd.gen_layer_norm_gated_fwd_kernel_sigmoid_i32]
+      refine safe_convert (d := .i32) (d' := .i64)
+        (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro r hr
+      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
+        (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro o_a hoa
+      have hi_t : IntV.toInt r.item = (i.val : Int) := by
+        have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
+        rw [h1, hi32]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hoa' : ∀ j : Idx [d.BT], IntV.toInt (o_a.get j) = (j.1.val : Int) := by
+        intro j
+        have h1 : o_a.get j = IntV.ofInt (IntV.toInt ((tl.arange 0 d.BT).get j)) := hoa j
+        have h2 : IntV.toInt ((tl.arange 0 d.BT).get j) = (j.1.val : Int) :=
+          arange_toInt d.BT hBT31 j.1
+        rw [h1, h2]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hot := get_o_t (p := i.val) hi_t hoa' hp
+      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat d.T))
+        (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro r1 hr1
+      have hT32 : IntV.toInt (IntV.ofNat d.T : I32) = (d.T : Int) := IntV.I32.toInt_ofNat hT
+      have hT64 : IntV.toInt r1.item = (d.T : Int) := by
+        have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ())) :=
+          hr1 ()
+        have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ()) = (d.T : Int) := hT32
+        rw [h1, h2]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have w := walk (P := P) (R := R d init i) (W := W d init i)
+        (Q := fun _ m => Q d init i m) hd hpre hp hot hT64 hRx hRg hRw hW1 hW2 (fun m h => h) hsqrt_total
+        hexp_total hsqrt_acc hdiv_total hdiv_full hexp hovf hinf
+      simp only [hsw, Bool.false_eq_true, ↓reduceIte] at w
+      exact w
+    · simp only [model, hT, hsw, ↓reduceIte, Translated.Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel,
+        Translated.Claims.LayerNormGatedFwd.gen_layer_norm_gated_fwd_kernel_swish_i32]
+      refine safe_convert (d := .i32) (d' := .i64)
+        (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro r hr
+      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
+        (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro o_a hoa
+      have hi_t : IntV.toInt r.item = (i.val : Int) := by
+        have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
+        rw [h1, hi32]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hoa' : ∀ j : Idx [d.BT], IntV.toInt (o_a.get j) = (j.1.val : Int) := by
+        intro j
+        have h1 : o_a.get j = IntV.ofInt (IntV.toInt ((tl.arange 0 d.BT).get j)) := hoa j
+        have h2 : IntV.toInt ((tl.arange 0 d.BT).get j) = (j.1.val : Int) :=
+          arange_toInt d.BT hBT31 j.1
+        rw [h1, h2]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hot := get_o_t (p := i.val) hi_t hoa' hp
+      refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofNat d.T))
+        (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro r1 hr1
+      have hT32 : IntV.toInt (IntV.ofNat d.T : I32) = (d.T : Int) := IntV.I32.toInt_ofNat hT
+      have hT64 : IntV.toInt r1.item = (d.T : Int) := by
+        have h1 : r1.item = IntV.ofInt (IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ())) :=
+          hr1 ()
+        have h2 : IntV.toInt ((Tensor.scalar (IntV.ofNat d.T)).get ()) = (d.T : Int) := hT32
+        rw [h1, h2]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have w := walk (P := P) (R := R d init i) (W := W d init i)
+        (Q := fun _ m => Q d init i m) hd hpre hp hot hT64 hRx hRg hRw hW1 hW2 (fun m h => h) hsqrt_total
+        hexp_total hsqrt_acc hdiv_total hdiv_full hexp hovf hinf
+      simp only [hsw, ↓reduceIte] at w
+      exact w
+  · cases hsw : d.swish
+    · simp only [model, hT, hsw, ↓reduceIte, Translated.Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel,
+        Translated.Claims.LayerNormGatedFwd.gen_layer_norm_gated_fwd_kernel_sigmoid_i64]
+      refine safe_convert (d := .i32) (d' := .i64)
+        (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro r hr
+      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
+        (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro o_a hoa
+      have hi_t : IntV.toInt r.item = (i.val : Int) := by
+        have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
+        rw [h1, hi32]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hoa' : ∀ j : Idx [d.BT], IntV.toInt (o_a.get j) = (j.1.val : Int) := by
+        intro j
+        have h1 : o_a.get j = IntV.ofInt (IntV.toInt ((tl.arange 0 d.BT).get j)) := hoa j
+        have h2 : IntV.toInt ((tl.arange 0 d.BT).get j) = (j.1.val : Int) :=
+          arange_toInt d.BT hBT31 j.1
+        rw [h1, h2]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hot := get_o_t (p := i.val) hi_t hoa' hp
+      have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) := by
+        refine IntV.toInt_ofNat ?_
+        have := t_lt hd
+        omega
+      have w := walk (P := P) (R := R d init i) (W := W d init i)
+        (Q := fun _ m => Q d init i m) hd hpre hp hot hT64 hRx hRg hRw hW1 hW2 (fun m h => h) hsqrt_total
+        hexp_total hsqrt_acc hdiv_total hdiv_full hexp hovf hinf
+      simp only [hsw, Bool.false_eq_true, ↓reduceIte] at w
+      exact w
+    · simp only [model, hT, hsw, ↓reduceIte, Translated.Claims.LayerNormGatedFwd.layer_norm_gated_fwd_kernel,
+        Translated.Claims.LayerNormGatedFwd.gen_layer_norm_gated_fwd_kernel_swish_i64]
+      refine safe_convert (d := .i32) (d' := .i64)
+        (x := Tensor.scalar (tl.program_id ((launch d).ctx i) 0)) (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro r hr
+      refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
+        (hex := fun _ => ⟨_, rfl⟩) ?_
+      intro o_a hoa
+      have hi_t : IntV.toInt r.item = (i.val : Int) := by
+        have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
+        rw [h1, hi32]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hoa' : ∀ j : Idx [d.BT], IntV.toInt (o_a.get j) = (j.1.val : Int) := by
+        intro j
+        have h1 : o_a.get j = IntV.ofInt (IntV.toInt ((tl.arange 0 d.BT).get j)) := hoa j
+        have h2 : IntV.toInt ((tl.arange 0 d.BT).get j) = (j.1.val : Int) :=
+          arange_toInt d.BT hBT31 j.1
+        rw [h1, h2]
+        exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
+      have hot := get_o_t (p := i.val) hi_t hoa' hp
+      have hT64 : IntV.toInt (IntV.ofNat d.T : I64) = (d.T : Int) := by
+        refine IntV.toInt_ofNat ?_
+        have := t_lt hd
+        omega
+      have w := walk (P := P) (R := R d init i) (W := W d init i)
+        (Q := fun _ m => Q d init i m) hd hpre hp hot hT64 hRx hRg hRw hW1 hW2 (fun m h => h) hsqrt_total
+        hexp_total hsqrt_acc hdiv_total hdiv_full hexp hovf hinf
+      simp only [hsw, ↓reduceIte] at w
+      exact w
 
 end Claims.LayerNormGatedFwd

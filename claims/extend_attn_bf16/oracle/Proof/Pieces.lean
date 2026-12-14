@@ -1,14 +1,12 @@
-import Claim
+import Proof.Base
 import TVA
 
 /-!
 # The kernel body, cut into named pieces
 
-The model's text, cut where a proof needs a name: `elseProg` (after the early exit), `afterCm`
-(offsets, `mask_m`, the load of `q`), `afterQ` (the cached-part loop), `afterPref` (the new-token loop),
-`epilogue` (the store) and the loop bodies `prefBody`, `extBody`. The scalars computed before the
-early exit are the fields of `Sc`. `body_eq` is `rfl`: walking a piece is a lemma about a name
-rather than a copy of the model.
+The scalars the kernel computes before its early exit are the fields of `Sc`; `LoopSt` is what its
+two loops carry; `maskNP` and `finalMaskP` name the expressions of the cached-part loop's masks that
+the lane lemmas are about.
 -/
 
 namespace Claims.ExtendAttn
@@ -60,10 +58,10 @@ def epilogue (d : Inst) (s : Sc d) (mask_m : Tensor [d.BM] Bool)
   let offs_o : Tensor [d.BM, d.BD] (QI d.cm) :=
     ((s.cur_seq_extend_start_idx +
           (← toQ d.cm (Tensor.scalar (s.cur_block_m * (IntV.ofNat d.BM : I32)))).item) +
-        (← toQ d.cm (offs_m.col d.BD))) *
+        ((← toQ d.cm (Tensor.unsqueeze1 offs_m)).bcastCols d.BD)) *
         (← toQ d.cm (Tensor.scalar (IntV.ofNat d.sot : I32))).item +
       (← toQ d.cm (Tensor.scalar (s.cur_head * (IntV.ofNat d.soh : I32)))).item +
-      (← toQ d.cm (offs_dv.row d.BM))
+      ((← toQ d.cm (Tensor.unsqueeze0 offs_dv)).bcastRows d.BM)
   let deno_safe := tl.where no_kv (bc one32) deno
   let o ← tl.div acc (deno_safe.col d.BD)
   let o16 : Tensor [d.BM, d.BD] BF16 ← tl.cvt o
@@ -95,14 +93,13 @@ def prefBody (d : Inst) (s : Sc d) (mask_m : Tensor [d.BM] Bool) (q : Tensor [d.
       offs_kv_loc.row d.BD *
           (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.sbkt : I32))).item +
         (← tl.convert .i32 .i64 (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.sbkh : I32)))).item +
-        (← tl.convert .i32 .i64 (offs_d.col BN))
+        ((← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_d)).bcastCols BN)
     let k : Tensor [d.BD, BN] BF16 ←
       tl.load ((d.kb.ptr 0) + offs_buf_k)
         (some ((mask_n.row d.BD).and (mask_d.col BN)))
         (some (← tl.convert .f32 .bf16 (tl.full [d.BD, BN] zf32)))
-    let q16 : Tensor [d.BM, d.BD] BF16 ← tl.cvt q
     let qk : Tensor [d.BM, BN] F32 ←
-      tl.dot cfgBF16 q16 k (tl.zeros [d.BM, BN] .f32)
+      tl.dot cfgBF16 q k (tl.zeros [d.BM, BN] .f32)
     let qk ← tl.mul qk (bc (← tl.mul (Tensor.scalar (FloatV.hostF32 d.sm_scale)) (Tensor.scalar (FloatV.hostF32 one64))).item)
     let qk := tl.where final_mask qk (bc ninf32)
     let row_max : Tensor [d.BM] F32 ← tl.max1 true qk
@@ -116,7 +113,7 @@ def prefBody (d : Inst) (s : Sc d) (mask_m : Tensor [d.BM] Bool) (q : Tensor [d.
       offs_kv_loc.col d.BD *
           (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.sbvt : I32))).item +
         (← tl.convert .i32 .i64 (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.sbvh : I32)))).item +
-        (← tl.convert .i32 .i64 (offs_dv.row BN))
+        ((← tl.convert .i32 .i64 (Tensor.unsqueeze0 offs_dv)).bcastRows BN)
     let v : Tensor [BN, d.BD] BF16 ←
       tl.load ((d.vb.ptr 0) + offs_buf_v)
         (some ((mask_n.col d.BD).and (mask_dv.row BN)))
@@ -153,7 +150,8 @@ def extBody (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Te
           let wko : I32 := IntV.ofInt 0
           let row_len : QI d.cm := s.cur_seq_len + (← toQ d.cm (Tensor.scalar wko)).item
           let row_off : Tensor [d.BM, BN] (QI d.cm) :=
-            (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN)) *
+            ((← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+              Tensor.unsqueeze1 offs_m)).bcastCols BN) *
               row_len
           pure ((d.cmask.ptr 0) + cur_seq_mask_start_idx + row_off +
             (bc wko : Tensor [d.BM, BN] _) +
@@ -162,15 +160,18 @@ def extBody (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Te
         | some wko => do
           let row_len : I64 := (← qToI64 d.cm (Tensor.scalar s.cur_seq_len)).item + wko
           let row_off : Tensor [d.BM, BN] I64 :=
-            (← tl.convert .i32 .i64
-              (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN)) * row_len
+            ((← tl.convert .i32 .i64
+              ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+                Tensor.unsqueeze1 offs_m)).bcastCols BN) * row_len
           pure ((d.cmask.ptr 0) + cur_seq_mask_start_idx + row_off +
             (bc wko : Tensor [d.BM, BN] _) +
             (bc s.cur_seq_len_prefix : Tensor [d.BM, BN] _) +
             (bc start_n : Tensor [d.BM, BN] _) + offs_n.row d.BM)
+      let other8 : Tensor [d.BM, BN] I8 ←
+        tl.convert .i32 .i8 (tl.full [d.BM, BN] (IntV.ofInt 0 : I32))
+      let other : Tensor [d.BM, BN] Bool ← tl.convert .i8 .i1 other8
       let custom_mask : Tensor [d.BM, BN] Bool ←
-        tl.load ptrs (some ((mask_m.col BN).and (mask_n.row d.BM)))
-          (some (← tl.convert .i32 .i1 (tl.full [d.BM, BN] (IntV.ofInt 0 : I32))))
+        tl.load ptrs (some ((mask_m.col BN).and (mask_n.row d.BM))) (some other)
       let cm32 : Tensor [d.BM, BN] I32 ← tl.convert .i1 .i32 custom_mask
       let custom_mask : Tensor [d.BM, BN] Bool :=
         ((cm32.map (fun x => !(IntV.eq x (IntV.ofInt 0)))).and (mask_m.col BN)).and
@@ -178,17 +179,19 @@ def extBody (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Te
       pure (final_mask.and custom_mask)
     | none => do
       let mask_causual : Tensor [d.BM, BN] Bool :=
-        Tensor.le (start_n + (← toQ d.cm (offs_n.row d.BM)))
-          (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN))
+        Tensor.le (start_n + ((← toQ d.cm (Tensor.unsqueeze0 offs_n)).bcastRows d.BM))
+          ((← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+              Tensor.unsqueeze1 offs_m)).bcastCols BN)
       let mask_causual := mask_causual.and ((mask_m.col BN).and (mask_n.row d.BM))
       pure (final_mask.and mask_causual)
   let final_mask : Tensor [d.BM, BN] Bool ←
     if 0 < d.sw then do
+      let n_q ← toQ d.cm (Tensor.unsqueeze0 offs_n)
+      let m_q ← toQ d.cm ((bc (s.cur_block_m * (IntV.ofNat d.BM : I32)) : Tensor [d.BM, 1] I32) +
+        Tensor.unsqueeze1 offs_m)
       let window_mask : Tensor [d.BM, BN] Bool :=
-        Tensor.le
-          (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m.col BN))
-          (start_n + (← toQ d.cm (offs_n.row d.BM)) +
-            (IntV.ofNat d.sw : QI d.cm))
+        Tensor.le (m_q.bcastCols BN)
+          (start_n + (n_q.bcastRows d.BM) + (IntV.ofNat d.sw : QI d.cm))
       pure (final_mask.and window_mask)
     else pure final_mask
   let SKIP_TILE : Tensor [] Bool ←
@@ -201,10 +204,10 @@ def extBody (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Te
   if (Tensor.not SKIP_TILE).item then do
     let offs_k : Tensor [d.BD, BN] (QI d.cm) :=
       ((s.cur_seq_extend_start_idx + start_n) +
-            (← toQ d.cm (offs_n.row d.BD))) *
+            ((← toQ d.cm (Tensor.unsqueeze0 offs_n)).bcastRows d.BD)) *
           (← toQ d.cm (Tensor.scalar (IntV.ofNat d.skt : I32))).item +
         (← toQ d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.skh : I32)))).item +
-        (← toQ d.cm (offs_d.col BN))
+        ((← toQ d.cm (Tensor.unsqueeze1 offs_d)).bcastCols BN)
     let k : Tensor [d.BD, BN] BF16 ←
       tl.load ((d.k.ptr 0) + offs_k) (some ((mask_n.row d.BD).and (mask_d.col BN)))
         (some (← tl.convert .f32 .bf16 (tl.full [d.BD, BN] zf32)))
@@ -220,10 +223,10 @@ def extBody (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Te
     let deno ← tl.mul_add deno re_scale (← tl.sum1 p)
     let offs_v : Tensor [BN, d.BD] (QI d.cm) :=
       ((s.cur_seq_extend_start_idx + start_n) +
-            (← toQ d.cm (offs_n.col d.BD))) *
+            ((← toQ d.cm (Tensor.unsqueeze1 offs_n)).bcastCols d.BD)) *
           (← toQ d.cm (Tensor.scalar (IntV.ofNat d.svt : I32))).item +
         (← toQ d.cm (Tensor.scalar (s.cur_kv_head * (IntV.ofNat d.svh : I32)))).item +
-        (← toQ d.cm (offs_dv.row BN))
+        ((← toQ d.cm (Tensor.unsqueeze0 offs_dv)).bcastRows BN)
     let v : Tensor [BN, d.BD] BF16 ←
       tl.load ((d.v.ptr 0) + offs_v) (some ((mask_n.col d.BD).and (mask_dv.row BN)))
         (some (← tl.convert .f32 .bf16 (tl.full [BN, d.BD] zf32)))
@@ -233,94 +236,5 @@ def extBody (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Te
     pure (acc, deno, e_max)
   else
     pure (acc, deno, e_max)
-
-/-- Everything after the cached-part loop: the new-token loop, then the epilogue. -/
-def afterPref (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Tensor [d.BM] Bool)
-    (q : Tensor [d.BM, d.BD] BF16) (st : LoopSt d) : Prog Unit := do
-  let (acc, deno, e_max) := st
-  let cur_block_m_end : QI d.cm :=
-    (tl.iminimum (Tensor.scalar s.cur_seq_len_extend)
-      (← toQ d.cm (Tensor.scalar ((s.cur_block_m + (IntV.ofInt 1 : I32)) *
-        (IntV.ofNat d.BM : I32))))).item
-  let extend_end := cur_block_m_end
-  let extend_start : I32 ←
-    if 0 < d.sw then do
-      let lo : Tensor [] I32 :=
-        tl.imaximum (Tensor.scalar (s.cur_block_m * (IntV.ofNat d.BM : I32) -
-          (IntV.ofNat d.sw : I32))) (Tensor.scalar (IntV.ofInt 0 : I32))
-      let lo ← tl.idiv lo (Tensor.scalar (IntV.ofNat BN : I32))
-      pure (lo.item * (IntV.ofNat BN : I32))
-    else pure (IntV.ofInt 0)
-  let (acc, deno, _) ← tl.forRange
-      (← toQ d.cm (Tensor.scalar extend_start)).item extend_end
-      (IntV.ofNat BN : QI d.cm) (acc, deno, e_max)
-    fun start_n st => extBody d s cm mask_m q cur_block_m_end start_n st
-  epilogue d s mask_m acc deno
-
-/-- Everything after the load of `q`: the cached-part loop, then `afterPref`. -/
-def afterQ (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) (mask_m : Tensor [d.BM] Bool)
-    (q : Tensor [d.BM, d.BD] BF16) : Prog Unit := do
-  let acc := tl.zeros [d.BM, d.BD] .f32
-  let deno := tl.zeros [d.BM] .f32
-  let e_max : Tensor [d.BM] F32 ← tl.sub (tl.zeros [d.BM] .f32) (bc pinf32)
-  let st ← tl.forRange (IntV.ofInt 0 : I32) s.cur_seq_len_prefix
-      (IntV.ofNat BN : I32) (acc, deno, e_max)
-    fun start_n st => prefBody d s mask_m q start_n st
-  afterPref d s cm mask_m q st
-
-/-- Everything after the mask data: the offsets, the load of `q`, then `afterQ`. -/
-def afterCm (d : Inst) (s : Sc d) (cm : Option (I64 × Option I64)) : Prog Unit := do
-  let offs_d : Tensor [d.BD] I32 := tl.arange 0 d.BD
-  let offs_m : Tensor [d.BM] I32 := tl.arange 0 d.BM
-  let mask_m : Tensor [d.BM] Bool :=
-    (← toQ d.cm (s.cur_block_m * (IntV.ofNat d.BM : I32) + offs_m)).ltS s.cur_seq_len_extend
-  let mask_d : Tensor [d.BD] Bool := offs_d.ltS (IntV.ofNat d.D : I32)
-  let offs_q : Tensor [d.BM, d.BD] (QI d.cm) :=
-    ((s.cur_seq_extend_start_idx +
-          (← toQ d.cm (Tensor.scalar (s.cur_block_m * (IntV.ofNat d.BM : I32)))).item) +
-        (← toQ d.cm (offs_m.col d.BD))) *
-        (← toQ d.cm (Tensor.scalar (IntV.ofNat d.sqt : I32))).item +
-      (← toQ d.cm (Tensor.scalar (s.cur_head * (IntV.ofNat d.sqh : I32)))).item +
-      (← toQ d.cm (offs_d.row d.BM))
-  let q : Tensor [d.BM, d.BD] BF16 ←
-    tl.load ((d.q.ptr 0) + offs_q) (some ((mask_m.col d.BD).and (mask_d.row d.BM)))
-      (some (← tl.convert .f32 .bf16 (tl.full [d.BM, d.BD] zf32)))
-  afterQ d s cm mask_m q
-
-/-- The program after the early exit: the mask data, then `afterCm`. -/
-def elseProg (d : Inst) (s : Sc d) : Prog Unit := do
-  let cm : Option (I64 × Option I64) ←
-    if d.cm then do
-      let cur_seq_mask_start_idx : I64 ← tl.load1 ((d.mip.ptr 0) + s.cur_seq)
-      let window_kv_offset : Option I64 ←
-        if 0 < d.sw then do
-          let w : I64 ← tl.load1 ((d.wko.ptr 0) + s.cur_seq)
-          pure (some w)
-        else pure none
-      pure (some (cur_seq_mask_start_idx, window_kv_offset))
-    else pure none
-  afterCm d s cm
-
-/-- The model's body is the preamble, the early exit, and `elseProg`. -/
-theorem body_eq (d : Inst) (ctx : Ctx) :
-    (model d).body ctx = (do
-      let cur_seq := tl.program_id ctx 0
-      let cur_head := tl.program_id ctx 1
-      let cur_block_m := tl.program_id ctx 2
-      let cur_kv_head := (← tl.idiv (Tensor.scalar cur_head) (Tensor.scalar (IntV.ofNat (kvg d) : I32))).item
-      let cur_seq_extend_start_idx : QI d.cm ← loadQo d.cm ((d.qo.ptr 0) + cur_seq)
-      let cur_seq_len_extend : QI d.cm :=
-        (← loadQo d.cm ((d.qo.ptr 0) + cur_seq + (IntV.ofInt 1 : I32))) - cur_seq_extend_start_idx
-      let cur_seq_kv_start_idx : I32 ← tl.load1 ((d.kvp.ptr 0) + cur_seq)
-      let cur_seq_len_prefix : I32 :=
-        (← tl.load1 ((d.kvp.ptr 0) + cur_seq + (IntV.ofInt 1 : I32))) - cur_seq_kv_start_idx
-      let cur_seq_len : QI d.cm :=
-        (← toQ d.cm (Tensor.scalar cur_seq_len_prefix)).item + cur_seq_len_extend
-      if IntV.le cur_seq_len_extend
-          (← toQ d.cm (Tensor.scalar (cur_block_m * (IntV.ofNat d.BM : I32)))).item then
-        return ()
-      else
-        elseProg d ⟨cur_seq, cur_head, cur_block_m, cur_kv_head, cur_seq_extend_start_idx,
-          cur_seq_len_extend, cur_seq_kv_start_idx, cur_seq_len_prefix, cur_seq_len⟩) := rfl
 
 end Claims.ExtendAttn

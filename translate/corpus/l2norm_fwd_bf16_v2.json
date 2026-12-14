@@ -1,0 +1,235 @@
+{
+ "claim": "l2norm_fwd_bf16_v2",
+ "source": "source/l2norm.py",
+ "namespace": "Claims.L2NormFwdV2",
+ "kernels": [
+  {
+   "py": "l2norm_fwd_kernel",
+   "hand": "l2norm_fwd_kernel",
+   "specs": [
+    {
+     "def": "l2norm_fwd_kernel_bf16_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwdV2.l2norm_fwd_kernel x (.inl y) rstd eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_fwd_kernel_bf16_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwdV2.l2norm_fwd_kernel x (.inl y) rstd eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_fwd_kernel_f32_i32",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwdV2.l2norm_fwd_kernel x (.inr y) rstd eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_fwd_kernel_f32_i64",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormFwdV2.l2norm_fwd_kernel x (.inr y) rstd eps (.inr T) D BD NB BT"
+    }
+   ],
+   "binders": "(x : Ptr .bf16) (y : Sum (Ptr .bf16) (Ptr .f32)) (rstd : Ptr .f32) (eps : F32) (T : Sum I32 I64) (D : Nat) (BD : Nat) (NB : Nat) (BT : Nat)"
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk d_pos d_le bd_pow2 d_bd bd_le bt_pow2 block_le => ?_",
+  "obtain ⟨e2, he2⟩ := bt_pow2",
+  "obtain ⟨e, he⟩ := bd_pow2",
+  "have hBD : 1 ≤ d.BD := by rw [he]; exact Nat.one_le_two_pow",
+  "have h1 : d.BT < 2 ^ 31 := by nlinarith",
+  "have h2 : d.D < 2 ^ 31 := by omega",
+  "have hBT : 1 ≤ d.BT := by rw [he2]; exact Nat.one_le_two_pow",
+  "clear * - h1 h2 hBD hBT",
+  "obtain ⟨T, D, BD, NB, BT, eps, x, y, rstd⟩ := d",
+  "dsimp only at *",
+  "rcases y with y | y <;> by_cases hT : T < 2 ^ 31 <;>",
+  "  simp only [modelOk, yPtr, hT, ite_true, ite_false, if_true, if_false, Translated.Claims.L2NormFwdV2.l2norm_fwd_kernel_ok, Translated.Claims.L2NormFwdV2.gen_l2norm_fwd_kernel_bf16_i32_ok, Translated.Claims.L2NormFwdV2.gen_l2norm_fwd_kernel_bf16_i64_ok, Translated.Claims.L2NormFwdV2.gen_l2norm_fwd_kernel_f32_i32_ok, Translated.Claims.L2NormFwdV2.gen_l2norm_fwd_kernel_f32_i64_ok] <;> (repeat' apply And.intro) <;> omega"
+ ]
+}

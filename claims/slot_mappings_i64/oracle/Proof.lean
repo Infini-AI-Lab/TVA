@@ -29,9 +29,10 @@ theorem body_eq (d : Inst) (i : Nat) :
     (model d).body ((launch d).ctx i) =
       if IntV.eq (IntV.ofNat (i / d.G % (d.R + 1)) : I32)
           ((IntV.ofNat (d.R + 1) : I32) - (IntV.ofInt 1 : I32)) then
-        padProg d (i % d.G) (i / d.G % (d.R + 1))
-      else reqProg d (i % d.G) (i / d.G % (d.R + 1)) := by
-  simp only [model, _compute_slot_mappings_kernel, tl.program_id, tl.num_programs, launch_pid0,
+        padProgM d (i % d.G) (i / d.G % (d.R + 1))
+      else reqProgM d (i % d.G) (i / d.G % (d.R + 1)) := by
+  simp only [model, Translated.Claims.SlotMappings._compute_slot_mappings_kernel,
+    Translated.Claims.SlotMappings.gen__compute_slot_mappings_kernel, tl.program_id, tl.num_programs, launch_pid0,
     launch_pid1, launch_grid1]
   rfl
 
@@ -43,7 +44,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       ((model d).body ((launch d).ctx i)) := by
   obtain ⟨hg, hb⟩ := prog_lt hd i
   have hR := hd.R_le
-  rw [body_eq, Nat.mod_eq_of_lt hb]
+  rw [body_eq, Nat.mod_eq_of_lt hb, padProgM_eq, reqProgM_eq]
   have hcond : IntV.eq (IntV.ofNat ((i : Nat) / d.G) : I32)
       ((IntV.ofNat (d.R + 1) : I32) - (IntV.ofInt 1 : I32)) =
       decide ((i : Nat) / d.G = d.R) := by

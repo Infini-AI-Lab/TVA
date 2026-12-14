@@ -54,8 +54,8 @@ theorem bodyI_eq (d : Inst) (hh : d.hasInit = true) (c : Ctx) :
       (tl.load (initP d c) (some (maskM d c)) (some (bc (FloatV.litF32 (FloatV.ofPat 0)))) >>=
         fun states => tl.store (outP d c) states (some (maskM d c)) >>= fun _ =>
         tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.nchunks : I32) (IntV.ofInt 1 : I32)
-          (states, initP d c, statesP d c, dAP d c,
-            (outP d c).map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)),
+          (dAP d c, statesP d c,
+            (outP d c) + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32), initP d c, states,
             (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32))
           (tripI (IntV.ofNat d.nmeta) (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen)
             (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d))
@@ -69,9 +69,9 @@ theorem bodyN_eq (d : Inst) (hh : d.hasInit = false) (c : Ctx) :
     (model d).body c =
       (tl.store (outP d c) (tl.zeros [BL] .f32) (some (maskM d c)) >>= fun _ =>
         tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.nchunks : I32) (IntV.ofInt 1 : I32)
-          (tl.zeros [BL] .f32, statesP d c, dAP d c,
-            (outP d c).map (fun (q : Ptr .f32) => q + (IntV.ofNat (sSc d) : I32)),
-            (IntV.ofInt 0 : I32))
+          (dAP d c, statesP d c,
+            (outP d c) + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32), tl.zeros [BL] .f32,
+            (IntV.ofInt 0 : I32), (IntV.ofInt 0 : I32))
           (tripN (IntV.ofNat d.dim) (IntV.ofNat d.nchunks) (IntV.ofNat d.seqlen)
             (IntV.ofNat d.chunk) (IntV.ofNat (sSc d)) (IntV.ofNat (sSc d)) (IntV.ofNat (sDc d))
             (IntV.ofNat 1) BL (offsM c) (seqP d c) (finP d c)) >>= fun _ => pure ()) := by

@@ -155,6 +155,7 @@ theorem bad_ok : bad.ok where
   t_fin := tok_t1.1
   t_lo := tok_t1.2.1
   t_hi := tok_t1.2.2
+  D_lt := by norm_num [bad]
 
 /-- The initial memory: the bytes of `x` and `y` (six bytes from `2^34`), all `0`. -/
 def mem : Mem := fun a => if 2 ^ 34 ≤ a ∧ a < 2 ^ 34 + 6 then some 0 else none

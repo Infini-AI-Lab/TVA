@@ -416,100 +416,79 @@ theorem mask_eq (d : Inst) (hd : d.ok) (c : Ctx) (hp0 : c.pid 0 < gT d) (hp1 : c
 
 /-- The store's pointer at lane `i` is `output.ptr (outIdx …)`. -/
 theorem store_ptrs (d : Inst) (hd : d.ok) {p0 p1 : Nat} (hp0 : p0 < gT d) (hp1 : p1 < gD d)
-    (offs0 : Tensor [d.BLOCK_M] I64) (os0 : I64) (offs1 : Tensor [d.BLOCK_DIM] I64)
-    (ho0 : ∀ a, (offs0.get1 a).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int))
+    (offs0 : Tensor [d.BLOCK_M, 1] I64) (os0 : I64) (offs1 : Tensor [d.BLOCK_DIM] I32)
+    (ho0 : ∀ a, (offs0.get (a, 0, ())).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int))
     (ho1 : ∀ b, (offs1.get1 b).toInt = ((p1 * d.BLOCK_DIM + b.val : Nat) : Int))
     (hos0 : os0.toInt = (d.D : Int))
     (i : Lane d) :
-    (d.output.ptr 0 + (offs0.col d.BLOCK_DIM * os0 + offs1.row d.BLOCK_M)).get i
+    ((Tensor.bcastCols (d.output.ptr 0 + (offs0 * (bc os0 : Tensor [d.BLOCK_M, 1] I64)))
+        d.BLOCK_DIM) + (Tensor.bcastRows (Tensor.unsqueeze0 offs1) d.BLOCK_M)).get i
       = d.output.ptr ((outIdx d p0 p1 i : Nat) : Int) := by
   obtain ⟨a, b, u⟩ := i
-  show (d.output.ptr 0 + (offs0.col d.BLOCK_DIM * os0 + offs1.row d.BLOCK_M)).get (a, b, u)
+  show ((d.output.ptr 0).offset ((offs0.get (a, 0, ()) * os0).toInt)).offset
+        (offs1.get (b, ())).toInt
       = d.output.ptr (((p0 * d.BLOCK_M + a.val) * d.D + (p1 * d.BLOCK_DIM + b.val) : Nat) : Int)
-  rw [get2_ptrAdd]
-  have h1 : (offs0.get (a, ())).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int) := ho0 a
+  rw [Ptr.offset_offset]
+  have h1 : (offs0.get (a, 0, ())).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int) := ho0 a
   have h2 : (offs1.get (b, ())).toInt = ((p1 * d.BLOCK_DIM + b.val : Nat) : Int) := ho1 b
   have hTlt : p0 * d.BLOCK_M + a.val < 2 ^ 23 := by
     have h := laneT_lt hd hp0 (a, b, u)
     rw [laneT_val] at h
     exact h
-  have hJlt : p1 * d.BLOCK_DIM + b.val < 2 ^ 23 := by
-    have h := laneJ_lt hd hp1 (a, b, u)
-    rw [laneJ_val] at h
-    exact h
-  have hm : IntV.SFits 64 ((offs0.get (a, ())).toInt * os0.toInt) := by
+  have hm : IntV.SFits 64 ((offs0.get (a, 0, ())).toInt * os0.toInt) := by
     rw [h1, hos0]
     exact sfits64_of_lt (by positivity) (mul_lt_63_int hTlt hd.D_lt)
-  have ha : IntV.SFits 64 ((offs0.get (a, ()) * os0).toInt + (offs1.get (b, ())).toInt) := by
-    rw [toInt_mul_of_fits (by norm_num) hm, h1, hos0, h2]
-    exact sfits64_of_lt (by positivity) (add_lt_63_int hTlt hd.D_lt hJlt)
-  have hoff : ((offs0.col d.BLOCK_DIM * os0 + offs1.row d.BLOCK_M).get (a, b, u)).toInt
+  rw [toInt_mul_of_fits (by norm_num) hm, h1, hos0, h2]
+  have he : (((p0 * d.BLOCK_M + a.val : Nat) : Int) * (d.D : Int)
+      + ((p1 * d.BLOCK_DIM + b.val : Nat) : Int))
       = (((p0 * d.BLOCK_M + a.val) * d.D + (p1 * d.BLOCK_DIM + b.val) : Nat) : Int) := by
-    rw [get2_addT, get2_mulS, get2_col, get2_row]
-    rw [toInt_add_of_fits (by norm_num) ha, toInt_mul_of_fits (by norm_num) hm, h1, hos0, h2]
     push_cast
     ring
-  rw [hoff]
+  rw [he]
   simp only [Buf.ptr, Ptr.offset, Int.zero_mul, Int.add_zero]
 
 /-- The load's pointer at lane `i`, at iteration `k < K`, is `input.ptr (inIdx …)`. -/
 theorem load_ptrs_bounded (d : Inst) (hd : d.ok) {p0 p1 : Nat} (hp0 : p0 < gT d)
     (hp1 : p1 < gD d)
-    (offs0 : Tensor [d.BLOCK_M] I64) (s0 : I64) (offs1 : Tensor [d.BLOCK_DIM] I64)
+    (offs0 : Tensor [d.BLOCK_M, 1] I64) (s0 : I64) (offs1 : Tensor [d.BLOCK_DIM] I32)
     (i64 s1 : I64) (k : Nat)
-    (ho0 : ∀ a, (offs0.get1 a).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int))
+    (ho0 : ∀ a, (offs0.get (a, 0, ())).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int))
     (hs0 : s0.toInt = ((d.K * d.D : Nat) : Int))
     (ho1 : ∀ b, (offs1.get1 b).toInt = ((p1 * d.BLOCK_DIM + b.val : Nat) : Int))
     (hi : i64.toInt = (k : Int))
     (hs1 : s1.toInt = (d.D : Int))
     (hk : k < d.K)
     (i : Lane d) :
-    ((d.input.ptr 0 + (offs0.col d.BLOCK_DIM * s0 + offs1.row d.BLOCK_M)) +
+    (((Tensor.bcastCols (d.input.ptr 0 + (offs0 * (bc s0 : Tensor [d.BLOCK_M, 1] I64)))
+        d.BLOCK_DIM) + (Tensor.bcastRows (Tensor.unsqueeze0 offs1) d.BLOCK_M)) +
         (bc (i64 * s1) : Tensor [d.BLOCK_M, d.BLOCK_DIM] I64)).get i
       = d.input.ptr ((inIdx d p0 p1 k i : Nat) : Int) := by
   obtain ⟨a, b, u⟩ := i
-  show ((d.input.ptr 0 + (offs0.col d.BLOCK_DIM * s0 + offs1.row d.BLOCK_M)) +
-        (bc (i64 * s1) : Tensor [d.BLOCK_M, d.BLOCK_DIM] I64)).get (a, b, u)
+  show (((d.input.ptr 0).offset ((offs0.get (a, 0, ()) * s0).toInt)).offset
+        (offs1.get (b, ())).toInt).offset (i64 * s1).toInt
       = d.input.ptr (((p0 * d.BLOCK_M + a.val) * d.K * d.D + k * d.D
           + (p1 * d.BLOCK_DIM + b.val) : Nat) : Int)
-  rw [get2_ptrAddT, get2_ptrAdd, get2_bc, Ptr.offset_offset]
-  have h1 : (offs0.get (a, ())).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int) := ho0 a
+  rw [Ptr.offset_offset, Ptr.offset_offset]
+  have h1 : (offs0.get (a, 0, ())).toInt = ((p0 * d.BLOCK_M + a.val : Nat) : Int) := ho0 a
   have h2 : (offs1.get (b, ())).toInt = ((p1 * d.BLOCK_DIM + b.val : Nat) : Int) := ho1 b
   have hs0' : s0.toInt = ((d.K * d.D : Nat) : Int) := hs0
   have hTlt : p0 * d.BLOCK_M + a.val < 2 ^ 23 := by
     have h := laneT_lt hd hp0 (a, b, u)
     rw [laneT_val] at h
     exact h
-  have hJlt : p1 * d.BLOCK_DIM + b.val < 2 ^ 23 := by
-    have h := laneJ_lt hd hp1 (a, b, u)
-    rw [laneJ_val] at h
-    exact h
   have hk23 : k < 2 ^ 23 := by
     have := hd.K_le
     omega
-  have hoff : ((offs0.col d.BLOCK_DIM * s0 + offs1.row d.BLOCK_M).get (a, b, u)).toInt
-      = (((p0 * d.BLOCK_M + a.val) * d.K * d.D + (p1 * d.BLOCK_DIM + b.val) : Nat) : Int) := by
-    rw [get2_addT, get2_mulS, get2_col, get2_row]
-    have hm : IntV.SFits 64 ((offs0.get (a, ())).toInt * s0.toInt) := by
-      rw [h1, hs0']
-      exact sfits64_of_lt (by positivity) (mul_lt_63_int hTlt hd.stride_lt)
-    have ha : IntV.SFits 64
-        ((offs0.get (a, ()) * s0).toInt + (offs1.get (b, ())).toInt) := by
-      rw [toInt_mul_of_fits (by norm_num) hm, h1, hs0', h2]
-      exact sfits64_of_lt (by positivity) (add_lt_63_int hTlt hd.stride_lt hJlt)
-    rw [toInt_add_of_fits (by norm_num) ha, toInt_mul_of_fits (by norm_num) hm, h1, hs0', h2]
-    push_cast
-    ring
-  have hbc : IntV.toInt (i64 * s1) = ((k * d.D : Nat) : Int) := by
-    have hm : IntV.SFits 64 (i64.toInt * s1.toInt) := by
-      rw [hi, hs1]
-      exact sfits64_of_lt (by positivity) (mul_lt_63_int hk23 hd.D_lt)
-    rw [toInt_mul_of_fits (by norm_num) hm, hi, hs1]
-    push_cast
-    ring
-  rw [hoff, hbc]
-  have he : (((p0 * d.BLOCK_M + a.val) * d.K * d.D + (p1 * d.BLOCK_DIM + b.val) : Nat) : Int)
-      + ((k * d.D : Nat) : Int)
+  have hm : IntV.SFits 64 ((offs0.get (a, 0, ())).toInt * s0.toInt) := by
+    rw [h1, hs0']
+    exact sfits64_of_lt (by positivity) (mul_lt_63_int hTlt hd.stride_lt)
+  have hm2 : IntV.SFits 64 (i64.toInt * s1.toInt) := by
+    rw [hi, hs1]
+    exact sfits64_of_lt (by positivity) (mul_lt_63_int hk23 hd.D_lt)
+  rw [toInt_mul_of_fits (by norm_num) hm, toInt_mul_of_fits (by norm_num) hm2, h1, hs0', h2,
+    hi, hs1]
+  have he : (((p0 * d.BLOCK_M + a.val : Nat) : Int) * ((d.K * d.D : Nat) : Int)
+      + (((p1 * d.BLOCK_DIM + b.val : Nat) : Int) + (k : Int) * (d.D : Int)))
       = (((p0 * d.BLOCK_M + a.val) * d.K * d.D + k * d.D
           + (p1 * d.BLOCK_DIM + b.val) : Nat) : Int) := by
     push_cast

@@ -77,12 +77,12 @@ theorem geZero_true {B : Nat} {d : DType} (hd : d = .i32 ∨ d = .i64) (x : Tens
     (i : Fin B) :
     ((geZero d x).get1 i = true) ↔ 0 ≤ entryInt d (x.get1 i) := by
   rcases hd with rfl | rfl
-  · show ((!(x.get1 i).lt 0) = true) ↔ 0 ≤ (x.get1 i).toInt
-    rw [lt_zero_decide _ toInt_zero_i32, ← decide_not, decide_eq_true_iff]
-    omega
-  · show ((!(x.get1 i).lt 0) = true) ↔ 0 ≤ (x.get1 i).toInt
-    rw [lt_zero_decide _ toInt_zero_i64, ← decide_not, decide_eq_true_iff]
-    omega
+  · show (IntV.le (IntV.ofInt 0 : I32) (x.get1 i) = true) ↔ 0 ≤ (x.get1 i).toInt
+    have h0 : (IntV.ofInt 0 : I32).toInt = 0 := by decide
+    rw [IntV.le_eq, decide_eq_true_iff, h0]
+  · show (IntV.le (IntV.cast (IntV.ofInt 0 : I32) : I64) (x.get1 i) = true) ↔ 0 ≤ (x.get1 i).toInt
+    have h0 : (IntV.ofInt 0 : I32).toInt = 0 := by decide
+    rw [IntV.le_eq, decide_eq_true_iff, IntV.toInt_cast _ (by norm_num), h0]
 
 /-- A lane of `geZero` fails exactly when the lane's entry is negative. -/
 theorem geZero_false {B : Nat} {d : DType} (hd : d = .i32 ∨ d = .i64) (x : Tensor [B] d.Val)

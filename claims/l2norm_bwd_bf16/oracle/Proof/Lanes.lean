@@ -157,6 +157,20 @@ def pR (d : Inst) (o_t : Tensor [d.BT] I64) : Tensor [d.BT] (Ptr .f32) :=
 def mX (d : Inst) (o_t : Tensor [d.BT] I64) (T64 : I64) : Tensor [d.BT, d.BD] Bool :=
   ((o_t.ltS T64).col d.BD).and (((tl.arange 0 d.BD).ltS (IntV.ofNat d.D : I32)).row d.BT)
 
+/-- The translation's pointer tile is `pTile`. -/
+theorem pTile_gen {d' : DType} (q : Ptr d') (d : Inst) (o_t : Tensor [d.BT] I64) :
+    (Tensor.bcastCols (q + (Tensor.unsqueeze1 o_t * (bc (IntV.ofNat d.D : I64) : Tensor [d.BT, 1] I64))) d.BD) +
+      (Tensor.bcastRows (Tensor.unsqueeze0 (tl.arange 0 d.BD)) d.BT) = pTile q d o_t := rfl
+
+/-- The translation's `[BT, BD]` mask is `mX`. -/
+theorem mX_gen (d : Inst) (o_t : Tensor [d.BT] I64) (T64 : I64) :
+    Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 (Tensor.lt o_t (bc T64 : Tensor [d.BT] I64))) d.BD)
+      (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 (tl.arange 0 d.BD))
+        (bc (IntV.ofNat d.D : I32) : Tensor [1, d.BD] I32)) d.BT) = mX d o_t T64 := rfl
+
+/-- The translation's `m_t` is `o_t < T64`. -/
+theorem lt_bc_ltS {B : Nat} (x : Tensor [B] I64) (a : I64) : Tensor.lt x (bc a : Tensor [B] I64) = x.ltS a := rfl
+
 /-- `o_t < T64`: the `[BT]` mask of program `p`. -/
 def mT (d : Inst) (o_t : Tensor [d.BT] I64) (T64 : I64) : Tensor [d.BT] Bool := o_t.ltS T64
 
@@ -339,8 +353,9 @@ theorem get_o_t {d : Inst} {p : Nat} {i_t : I64} {o_a : Tensor [d.BT] I64}
     (hoa : ∀ i : Idx [d.BT], IntV.toInt (o_a.get i) = (i.1.val : Int))
     (hp : p * d.BT + d.BT ≤ 2 ^ 51) :
     ∀ i : Idx [d.BT],
-      IntV.toInt ((i_t * (IntV.ofNat d.BT : I64) + o_a).get i) = ((p * d.BT + i.1.val : Nat) : Int) := by
+      IntV.toInt (((bc (i_t * (IntV.ofNat d.BT : I64)) : Tensor [d.BT] I64) + o_a).get i) = ((p * d.BT + i.1.val : Nat) : Int) := by
   intro i
+  show IntV.toInt (i_t * (IntV.ofNat d.BT : I64) + o_a.get i) = _
   have hB51 : d.BT ≤ 2 ^ 51 := by omega
   have hBv : IntV.toInt (IntV.ofNat d.BT : I64) = (d.BT : Int) :=
     IntV.toInt_ofNat (by exact_mod_cast lt_of_le_of_lt hB51 (by norm_num))
@@ -362,7 +377,6 @@ theorem get_o_t {d : Inst} {p : Nat} {i_t : I64} {o_a : Tensor [d.BT] I64}
       exact lt_of_le_of_lt (le_trans hple hval) (by norm_num)
   have hmul : IntV.toInt (i_t * (IntV.ofNat d.BT : I64)) = (p : Int) * (d.BT : Int) := by
     rw [IntV.toInt_mul rfl rfl hsf_mul, hi_t, hBv]
-  rw [Tensor.get_sadd]
   have hsf_add :
       IntV.SFits 64 (IntV.toInt (i_t * (IntV.ofNat d.BT : I64)) + IntV.toInt (o_a.get i)) := by
     rw [hmul, hoa i, ← hcast]

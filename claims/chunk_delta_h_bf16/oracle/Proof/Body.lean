@@ -1,14 +1,15 @@
 import Proof.Loop
 import Proof.Foot
 import Proof.GlueAux
-import Proof.Trip
+import Proof.Final
+import Proof.Init
 
 /-!
 # `chunk_delta_h_bf16`: the program after its sequence is chosen
 
-`body_rest` (source lines 100–175 and 318–349): the state blocks, the offset pointers, the lanes,
-the initial state, the main loop and the final state. Given the program's sequence, head and
-block, as `int64` values, and a loop (`runLoop`) that runs `nch` trips, it leaves `Q`.
+Facts about the program's pointers, lanes and `cu_seqlens` entries that the walk of the program after
+its sequence is chosen (source lines 100–175 and 318–349: the state blocks, the offset pointers, the
+lanes, the initial state, the main loop and the final state) uses.
 -/
 
 set_option maxHeartbeats 800000
@@ -16,37 +17,6 @@ set_option maxHeartbeats 800000
 namespace Claims.ChunkDeltaH
 
 open TVA
-
-/-- **The rule of the main loop**, as the body needs it: a loop of `nch` trips, trip `t` calling the
-step with `i_t_int64 = t` and the offset of the chunk's last token. -/
-def RunLoopSpec {σ : Type} (d : Inst) (E : Env) (R : Set Int) (n hv : Nat)
-    (runLoop : (I64 → I64 → σ → Prog σ) → σ → Prog σ) : Prop :=
-  ∀ {α : Type} (I : Nat → σ → Mem → Prop) (Wt : Nat → Set Int) (Wk : Set Int) (Qf : α → Mem → Prop)
-    (m : Mem) (step : I64 → I64 → σ → Prog σ) (st0 : σ) (k : σ → Prog α),
-    (∀ t u, t < u → u < nch d n → Disjoint (Wt t) (Wt u)) →
-    Disjoint (iterW Wt (nch d n)) Wk → I 0 st0 m →
-    (∀ t, t < nch d n → ∀ iT goff : I64, iT.toInt = (t : Int) →
-      (d.useG = true → goff.toInt = (gIdx d (rowOf d n) (startOf d n + BT * t + cl d n t - 1) hv : Int)) →
-      ∀ st m₁, I t st m₁ → Safe E R (Wt t) (fun st' m₂ => I (t + 1) st' m₂) m₁ (step iT goff st)) →
-    (∀ st m₁, I (nch d n) st m₁ → Safe E R Wk Qf m₁ (k st)) →
-    Safe E R (iterW Wt (nch d n) ∪ Wk) Qf m (runLoop step st0 >>= k)
-
-/-- The `int64` loop satisfies the rule. -/
-theorem runLoop_var {σ : Type} {d : Inst} (hd : d.ok) {E : Env} {R : Set Int} {n hv : Nat}
-    (hn : n < d.N) (hhv : hv < d.HV) {bos i_h T NT : I64} (hbos : bos.toInt = (bosOf d n : Int))
-    (hih : i_h.toInt = (hv : Int)) (hT : T.toInt = (lenOf d n : Int)) (hNT : NT.toInt = (nch d n : Int)) :
-    RunLoopSpec (σ := σ) d E R n hv (loopVar d.HV BT NT T bos i_h) :=
-  fun _I _Wt _Wk _Qf _m step _st0 _k hWt hdis h0 hstep hk =>
-    safe_loopVar hd hn hhv hbos hih hT hNT step hWt hdis h0 hstep hk
-
-/-- The `int32` loop satisfies the rule. -/
-theorem runLoop_fix {σ : Type} {d : Inst} (hd : d.ok) {E : Env} {R : Set Int} {n hv : Nat}
-    (hn : n < d.N) (hhv : hv < d.HV) (hfix : d.varlen = false) {bos i_h : I64} {T NT : I32}
-    (hbos : bos.toInt = (bosOf d n : Int)) (hih : i_h.toInt = (hv : Int)) (hT : T.toInt = (d.T : Int))
-    (hNT : NT.toInt = (nch d n : Int)) :
-    RunLoopSpec (σ := σ) d E R n hv (loopFix d.HV BT NT T bos i_h) :=
-  fun _I _Wt _Wk _Qf _m step _st0 _k hWt hdis h0 hstep hk =>
-    safe_loopFix hd hn hhv hfix hbos hih hT hNT step hWt hdis h0 hstep hk
 
 /-- A valid `bfloat16` buffer has at most `2^63` elements. -/
 theorem len_le_bf16 {b : Buf .bf16} {m : Mem} (hv : b.Valid m) : b.len ≤ 2 ^ 63 := by
@@ -121,49 +91,64 @@ theorem lin3 {a b : I64} {A B c k l : Nat} (ha : a.toInt = (A : Int)) (hb : b.to
   have := lin2 ha hb hc hk (lt_of_le_of_lt h12 hlt) hk1
   exact IntV.mul_nat this (IntV.I64.toInt_ofNat hl) hlt
 
-/-- **The lanes of the prologue** (source lines 131–140): `o_v = i_v · 32 + arange(0, 32)`, `m_v`,
-and the state rows `o_k_b = 64(b-1) + arange(0, 64)`, `m_k_b`. -/
+/-- **The lanes of the prologue** (source lines 131–140): `o_v = i_v · 32 + arange(0, 32)`, `m_v`
+(the comparison with the converted `V`), and the state rows `o_k_b = 64(b-1) + arange(0, 64)`,
+`m_k_b`. -/
 theorem lanes_of {d : Inst} (hd : d.ok) {jv : Nat} (hjv : jv < NV d) {i_v : I64}
     (hiv : i_v.toInt = (jv : Int)) {ot : Tensor [BV - 0] I64}
-    (hot : ∀ i : Fin BV, (ot.get1 i).toInt = (i : Nat)) :
-    Lanes d jv (i_v * (IntV.ofNat BV : I64) + ot) ((i_v * (IntV.ofNat BV : I64) + ot).ltS (IntV.ofNat d.V))
-      (tl.arange 0 64) ((IntV.ofNat 64 : I32) + tl.arange 0 64) ((IntV.ofNat 128 : I32) + tl.arange 0 64)
-      ((IntV.ofNat 192 : I32) + tl.arange 0 64) ((tl.arange 0 64).ltS (IntV.ofNat d.K))
-      (((IntV.ofNat 64 : I32) + tl.arange 0 64).ltS (IntV.ofNat d.K))
-      (((IntV.ofNat 128 : I32) + tl.arange 0 64).ltS (IntV.ofNat d.K))
-      (((IntV.ofNat 192 : I32) + tl.arange 0 64).ltS (IntV.ofNat d.K)) := by
+    (hot : ∀ i : Fin BV, (ot.get1 i).toInt = (i : Nat)) {V64 : I64} (hV64 : V64.toInt = (d.V : Int)) :
+    Lanes d jv ((bc (i_v * (IntV.ofNat BV : I64)) : Tensor [BV] I64) + ot)
+      (Tensor.lt ((bc (i_v * (IntV.ofNat BV : I64)) : Tensor [BV] I64) + ot) (bc V64 : Tensor [BV] I64))
+      (tl.arange 0 64) ((bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + tl.arange 0 64)
+      ((bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + tl.arange 0 64)
+      ((bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + tl.arange 0 64)
+      (Tensor.lt (tl.arange 0 64) (bc (IntV.ofNat d.K : I32) : Tensor [64] I32))
+      (Tensor.lt ((bc (IntV.ofInt 64 : I32) : Tensor [64] I32) + tl.arange 0 64)
+        (bc (IntV.ofNat d.K : I32) : Tensor [64] I32))
+      (Tensor.lt ((bc (IntV.ofInt 128 : I32) : Tensor [64] I32) + tl.arange 0 64)
+        (bc (IntV.ofNat d.K : I32) : Tensor [64] I32))
+      (Tensor.lt ((bc (IntV.ofInt 192 : I32) : Tensor [64] I32) + tl.arange 0 64)
+        (bc (IntV.ofNat d.K : I32) : Tensor [64] I32)) := by
   have hVl := hd.V_lt
   have hKl := hd.K_le
   have hjb : jv < 2 ^ 16 := by have := hjv; simp only [NV, BV] at this; omega
   have hBV : (IntV.ofNat BV : I64).toInt = (BV : Int) := IntV.I64.toInt_ofNat (by unfold BV; norm_num)
-  have hVi : (IntV.ofNat d.V : I64).toInt = (d.V : Int) := IntV.I64.toInt_ofNat (by omega)
   have hKi : (IntV.ofNat d.K : I32).toInt = (d.K : Int) := IntV.I32.toInt_ofNat (by omega)
-  have hov : ∀ jj : Fin BV, ((i_v * (IntV.ofNat BV : I64) + ot).get1 jj).toInt = ((BV * jv + jj : Nat) : Int) := by
+  have hov : ∀ jj : Fin BV, (((bc (i_v * (IntV.ofNat BV : I64)) : Tensor [BV] I64) + ot).get1 jj).toInt =
+      ((BV * jv + jj : Nat) : Int) := by
     intro jj
-    have hg : (i_v * (IntV.ofNat BV : I64) + ot).get1 jj = i_v * (IntV.ofNat BV : I64) + ot.get1 jj := by simp
+    have hg : ((bc (i_v * (IntV.ofNat BV : I64)) : Tensor [BV] I64) + ot).get1 jj =
+        i_v * (IntV.ofNat BV : I64) + ot.get1 jj := rfl
     rw [hg]
     have h1 : (i_v * (IntV.ofNat BV : I64)).toInt = ((jv * BV : Nat) : Int) :=
       IntV.mul_nat hiv hBV (by unfold BV; omega)
     have := IntV.add_nat h1 (hot jj) (by have := jj.isLt; unfold BV at *; omega)
     rw [this]; congr 1; ring
   have hk : ∀ (off : Nat), off ≤ 192 → ∀ a : Fin 64,
-      (((IntV.ofNat off : I32) + tl.arange 0 64).get1 a).toInt = ((off + a : Nat) : Int) := by
+      (((bc (IntV.ofInt (off : Int) : I32) : Tensor [64] I32) + tl.arange 0 64).get1 a).toInt =
+        ((off + a : Nat) : Int) := by
     intro off hoff a
-    have hg : ((IntV.ofNat off : I32) + tl.arange 0 64).get1 a = (IntV.ofNat off : I32) + (tl.arange 0 64).get1 a := by simp
+    have hg : ((bc (IntV.ofInt (off : Int) : I32) : Tensor [64] I32) + tl.arange 0 64).get1 a =
+        (IntV.ofNat off : I32) + (tl.arange 0 64).get1 a := by
+      show (IntV.ofInt (off : Int) : I32) + (tl.arange 0 64).get1 a = _
+      rw [IntV.ofInt_natCast]
     rw [hg]
     exact IntV.add_nat (IntV.I32.toInt_ofNat (by omega)) (IntV.I32.toInt_tl_arange (n := 64) (by norm_num) a)
       (by have := a.isLt; omega)
   have hm : ∀ (off : Nat) (x : Tensor [64] I32), (∀ a : Fin 64, (x.get1 a).toInt = ((off + a : Nat) : Int)) →
-      ∀ a : Fin 64, (x.ltS (IntV.ofNat d.K)).get1 a = decide (off + a < d.K) := by
+      ∀ a : Fin 64, (Tensor.lt x (bc (IntV.ofNat d.K : I32) : Tensor [64] I32)).get1 a = decide (off + a < d.K) := by
     intro off x hx a
-    show (x.get1 a).lt _ = _
+    show (x.get1 a).lt (IntV.ofNat d.K : I32) = _
     rw [IntV.lt_eq, hx a, hKi]; simp only [Nat.cast_lt]
   have hk0 : ∀ a : Fin 64, ((tl.arange 0 64).get1 a).toInt = ((0 + a : Nat) : Int) := fun a =>
     (IntV.I32.toInt_tl_arange (n := 64) (by norm_num) a).trans (by simp)
-  refine ⟨hov, fun jj => ?_, hk0, hk 64 (by norm_num), hk 128 (by norm_num), hk 192 (by norm_num),
-    hm 0 _ hk0, hm 64 _ (hk 64 (by norm_num)), hm 128 _ (hk 128 (by norm_num)), hm 192 _ (hk 192 (by norm_num))⟩
-  show ((i_v * (IntV.ofNat BV : I64) + ot).get1 jj).lt (IntV.ofNat d.V) = _
-  rw [IntV.lt_eq, hov jj, hVi]; simp only [Nat.cast_lt]
+  have hk64 := hk 64 (by norm_num)
+  have hk128 := hk 128 (by norm_num)
+  have hk192 := hk 192 (by norm_num)
+  refine ⟨hov, fun jj => ?_, hk0, hk64, hk128, hk192,
+    hm 0 _ hk0, hm 64 _ hk64, hm 128 _ hk128, hm 192 _ hk192⟩
+  show ((((bc (i_v * (IntV.ofNat BV : I64)) : Tensor [BV] I64) + ot).get1 jj)).lt V64 = _
+  rw [IntV.lt_eq, hov jj, hV64]; simp only [Nat.cast_lt]
 
 /-- Lane `i` of `tl.convert(tl.arange(0, BV), int64)` is `i`. -/
 theorem ot_laneV {P : Platform} {ot : Tensor [BV - 0] I64}

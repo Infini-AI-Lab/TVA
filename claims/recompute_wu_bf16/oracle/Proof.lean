@@ -1,4 +1,3 @@
-import Claim
 import TVA.Proof
 import Proof.Valid
 import Proof.Post

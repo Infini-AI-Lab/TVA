@@ -267,11 +267,12 @@ claim's constant there, and every intermediate must stay below `maxVal` ("room")
 
 ## 8. A worked walk: `vec_add_f32`
 
-The kernel (`claims/vec_add_f32/Claim.lean`): program `pid` loads `x` and `y` at
-`offsets = pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)` masked by `offsets < n`, adds them with
-`tl.add` and stores `output`. `Post` says that each `output[j]`, `j < n`, is `FloatV.add` of the
-initial `x[j]`, `y[j]` up to NaN payload, and that every other byte is unchanged. The proof is
-`claims/vec_add_f32/oracle/Proof.lean`; its parts:
+The kernel is the generated `gen_add_kernel` of `claims/vec_add_f32/Claim.lean`: program `pid` loads `x` and
+`y` at `offsets = bc block_start + tl.arange 0 BLOCK_SIZE` (`block_start = pid * BLOCK_SIZE`) masked by
+`Tensor.lt offsets (bc n_elements)`, adds them with `tl.add` and stores `output`. `Post` says that each
+`output[j]`, `j < n`, is `FloatV.add` of the initial `x[j]`, `y[j]` up to NaN payload, and that every other
+byte is unchanged. The proof is `claims/vec_add_f32/oracle/Proof.lean`, about `model` itself (no hand-written
+copy of the kernel); its parts:
 
 **The footprints.** Program `p` owns the elements `blk d p = {j | p·B ≤ j < p·B + B, j < n}`. It
 reads `R d p = d.x.elems (blk d p) ∪ d.y.elems (blk d p)` and writes `W d p = d.output.elems (blk d
@@ -281,8 +282,16 @@ and `y`. These are decided before any rule.
 **The integer bound** (`start_bound`). With `B = 2^e ≤ 2^20` and `n < 2^31`, a program `p` of the
 grid `cdiv(n, B)` has `p·B < n` and `p·B + B ≤ 2^31`: the `int32` offsets do not wrap.
 
-**One program** (`safe_program`). After `simp only [model, add_kernel]` the goal is the `do` block.
-The proof first computes the lanes, with the tracked-value lemmas:
+**One program** (`safe_program`). The statement is `Safe E (R d p) (W d p) … ((model d).body c)`; the
+proof's first generated step unfolds it:
+
+```lean
+  simp only [model, Translated.Claims.VecAdd.add_kernel, Translated.Claims.VecAdd.gen_add_kernel]
+```
+
+and the goal is the `do` block of `gen_add_kernel`. Before that, the proof computes the lanes, with the
+tracked-value lemmas (`bc a` has the lane value `a` by `rfl`, so they are stated on `pid * B + tl.arange 0 B`
+and apply to the generated `offsets` and `mask` as they stand):
 
 ```lean
   have hpid : (tl.program_id c 0).toInt = (p : Int) := by
@@ -294,7 +303,7 @@ The proof first computes the lanes, with the tracked-value lemmas:
 ```
 
 so lane `i` addresses element `g i = p·B + i`, enabled (`en i`) when `g i < n` (`hmask`, by
-`Tensor.get_ltS` and `IntV.lt_eq`), and its pointer is `b.ptr (g i)` (`hptr`, by `Buf.ptr_offset`).
+`Tensor.get_ltS` and `IntV.lt_eq`; `Tensor.lt _ (bc n)` has the same lanes as `ltS _ n`), and its pointer is `b.ptr (g i)` (`hptr`, by `Buf.ptr_offset`).
 Then one rule per line:
 
 ```lean

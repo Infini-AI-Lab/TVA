@@ -1,4 +1,3 @@
-import Claim
 import TVA.Proof
 import Proof.Consts
 import Proof.Lane

@@ -54,15 +54,26 @@ theorem block_size_pos' {d : Inst} {init : Mem} {t : Nat}
 theorem I64_toInt_zero : (IntV.ofInt 0 : I64).toInt = 0 :=
   I64_toInt_ofInt (by norm_num [IntV.SFits])
 
+/-- The `int32` value of zero. -/
+theorem I32_toInt_zero : (IntV.ofInt 0 : I32).toInt = 0 :=
+  I32_toInt_ofInt (by norm_num [IntV.SFits])
+
+/-- The zero constant converted from `int32` to `int64` is zero. -/
+theorem zero_conv_toInt {P : Platform} {z : Tensor [] DType.i64.Val}
+    (h : ∀ u, ConvRel P .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32)).item (z.get u)) :
+    z.item.toInt = 0 := by
+  have h1 := conv_i32_i64_toInt (P := P) (h ())
+  simpa only [Tensor.item, Tensor.scalar, I32_toInt_zero] using h1
+
 /-- A negative-slot test that succeeds means the slot is negative. -/
-theorem lt_zero_of_true {a : I64} (h : IntV.lt a (IntV.ofInt 0 : I64) = true) : a.toInt < 0 := by
-  rw [IntV.lt_eq, I64_toInt_zero, decide_eq_true_eq] at h
+theorem lt_zero_of_true {a z : I64} (hz : z.toInt = 0) (h : IntV.lt a z = true) : a.toInt < 0 := by
+  rw [IntV.lt_eq, hz, decide_eq_true_eq] at h
   exact h
 
 /-- A negative-slot test that fails means the slot is non-negative. -/
-theorem le_zero_of_not_true {a : I64} (h : ¬ IntV.lt a (IntV.ofInt 0 : I64) = true) :
+theorem le_zero_of_not_true {a z : I64} (hz : z.toInt = 0) (h : ¬ IntV.lt a z = true) :
     0 ≤ a.toInt := by
-  rw [IntV.lt_eq, I64_toInt_zero, decide_eq_true_eq] at h
+  rw [IntV.lt_eq, hz, decide_eq_true_eq] at h
   omega
 
 end Claims.KvCacheWrite

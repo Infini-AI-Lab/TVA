@@ -1,0 +1,95 @@
+{
+ "claim": "tma_persistent_matmul_f16",
+ "source": "source/09-persistent-matmul.py",
+ "namespace": "Claims.TmaPersistentMatmul",
+ "kernels": [
+  {
+   "py": "matmul_kernel_tma_persistent",
+   "hand": "matmul_kernel_tma_persistent",
+   "specs": [
+    {
+     "def": "matmul_kernel_tma_persistent",
+     "params": [
+      [
+       "a_desc",
+       "a_desc",
+       "desc f16 [BLOCK_SIZE_M, BLOCK_SIZE_K]"
+      ],
+      [
+       "b_desc",
+       "b_desc",
+       "desc f16 [BLOCK_SIZE_N, BLOCK_SIZE_K]"
+      ],
+      [
+       "c_desc",
+       "c_desc",
+       "desc f16 [BLOCK_SIZE_M, BLOCK_SIZE_N / 2]"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "NUM_SMS",
+       "NUM_SMS",
+       "nat"
+      ],
+      [
+       "hsub",
+       "hsub",
+       "proof [BLOCK_SIZE_M, 2, BLOCK_SIZE_N / 2].prod = [BLOCK_SIZE_M, BLOCK_SIZE_N].prod"
+      ],
+      [
+       "FP8_OUTPUT",
+       "FP8_OUTPUT",
+       "= False"
+      ],
+      [
+       "EPILOGUE_SUBTILE",
+       "EPILOGUE_SUBTILE",
+       "= True"
+      ],
+      [
+       "WARP_SPECIALIZE",
+       "WARP_SPECIALIZE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.TmaPersistentMatmul.matmul_kernel_tma_persistent a_desc b_desc c_desc M N K BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K GROUP_SIZE_M NUM_SMS hsub"
+    }
+   ],
+   "binders": "(a_desc : TensorDesc .f16) (b_desc : TensorDesc .f16) (c_desc : TensorDesc .f16) (M : I32) (N : I32) (K : I32) (BLOCK_SIZE_M : Nat) (BLOCK_SIZE_N : Nat) (BLOCK_SIZE_K : Nat) (GROUP_SIZE_M : Nat) (NUM_SMS : Nat) (hsub : [BLOCK_SIZE_M, 2, BLOCK_SIZE_N / 2].prod = [BLOCK_SIZE_M, BLOCK_SIZE_N].prod)"
+  }
+ ]
+}

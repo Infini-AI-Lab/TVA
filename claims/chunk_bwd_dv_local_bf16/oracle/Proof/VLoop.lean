@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Setup
 import Proof.Spec
@@ -57,6 +57,7 @@ theorem safe_vLoop {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init :
     omega
   have hBV0 : 0 < d.BV := by have := hd.bv_ge; omega
   unfold vLoop
+  rw [show d.V + (d.BV - 1) = d.V + d.BV - 1 by omega]
   refine safe_last ?_
   refine Safe.mono (safe_forRange (E := (launch d).env P) (R := R d r bh)
     (Q := fun _ m => Q d init r bh m) (m := init) (Wk := ∅) hrange

@@ -102,6 +102,18 @@ theorem dq_good {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
   · exact hds0 (i, j, ())
   · exact hds (i, j, ())
 
+/-- The helper with a continuation is the helper that returns, then the continuation. -/
+theorem attn_bwd_dq_cont (BLOCK_M2 BLOCK_N2 HEAD_DIM : Nat) (dq : Tensor [BLOCK_M2, HEAD_DIM] F32)
+    (q : Tensor [BLOCK_M2, HEAD_DIM] F16) (K V : Ptr .f16) (dO : Tensor [BLOCK_M2, HEAD_DIM] F16)
+    (m : Tensor [BLOCK_M2, 1] F32) (D : Ptr .f32) (stride_tok stride_d H N start_m start_n num_steps : I32)
+    (MASK : Bool) {α : Type} (cont : Tensor [BLOCK_M2, HEAD_DIM] F32 → Prog α) :
+    attn_bwd_dq BLOCK_M2 BLOCK_N2 HEAD_DIM dq q K V dO m D stride_tok stride_d H N start_m start_n
+      num_steps MASK cont =
+    (attn_bwd_dq BLOCK_M2 BLOCK_N2 HEAD_DIM dq q K V dO m D stride_tok stride_d H N start_m start_n
+      num_steps MASK Prog.ret).bind cont := by
+  unfold attn_bwd_dq
+  simp only [Prog.bind_assoc, Prog.ret_bind, Prog.bind_eq, Prog.pure_eq]
+
 /-- **The loop over key rows** (`_attn_bwd_dq`, lines 319–363) is safe and keeps the invariant:
 for the `128` query rows `q0, …, q0 + 127` of head `b`, with an accumulator `dq` that satisfies
 `DqInv` over the key rows `S0` after `t0` steps, the call over the key rows
@@ -131,7 +143,7 @@ theorem dq_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     Safe E (inBytes d) ∅
       (fun r m' => m' = m0 ∧ DqInv d init b q0 (S0 ∪ Finset.Ico n0 (n0 + T * BN)) (t0 + T) r)
       m0 (attn_bwd_dq 128 BN d.HEAD_DIM dq q Kp Vp dO mm Dp stride_tok stride_d H N start_m
-        start_n num_steps MASK) := by
+        start_n num_steps MASK Prog.ret) := by
   unfold attn_bwd_dq
   simp only []
   have hHDle : d.HEAD_DIM ≤ 256 := by have := hd.hd; omega
@@ -143,6 +155,7 @@ theorem dq_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     have hl := IntV.I32.toInt_sadd_arange (n := 128) hsm (by omega) i
     show Dp.offset ((start_m + tl.arange 0 128).get1 i).toInt = _
     rw [hl, hD, Buf.ptr_offset]; congr 1
+  refine safe_static_assert (by rcases hBN with rfl | rfl <;> decide) ?_
   have h0 : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have h1 : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
   have hrange : tl.RangeOk (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) := by
@@ -159,10 +172,10 @@ theorem dq_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
     (tl.tripCount (IntV.ofInt 0 : I32).toInt num_steps.toInt (IntV.ofInt 1 : I32).toInt) ∪ ∅)
     ?_ (fun _ _ h => h) (by simp)
   refine safe_forRange hrange
-    (fun t st m' => m' = m0 ∧ st.2.2.1.toInt = ((n0 + t * BN : Nat) : Int) ∧
-      (∀ (c : Fin d.HEAD_DIM) (j : Fin BN), st.2.2.2.1.get2 c j =
+    (fun t st m' => m' = m0 ∧ st.2.2.2.2.toInt = ((n0 + t * BN : Nat) : Int) ∧
+      (∀ (c : Fin d.HEAD_DIM) (j : Fin BN), st.2.2.1.get2 c j =
         d.K.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (n0 + t * BN + j) * d.HEAD_DIM : Nat) : Int)) ∧
-      (∀ (c : Fin d.HEAD_DIM) (j : Fin BN), st.2.2.2.2.get2 c j =
+      (∀ (c : Fin d.HEAD_DIM) (j : Fin BN), st.2.2.2.1.get2 c j =
         d.V.ptr ((b * d.N_CTX * d.HEAD_DIM + c + (n0 + t * BN + j) * d.HEAD_DIM : Nat) : Int)) ∧
       DqInv d init b q0 (S0 ∪ Finset.Ico n0 (n0 + t * BN)) (t0 + t) st.1)
     (fun _ => ∅) (fun _ _ _ _ => Set.disjoint_empty _) (by simp) ?_ ?_ ?_
@@ -186,7 +199,7 @@ theorem dq_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
       congr 2; simp
     · simpa using hinv
   · intro t ht st m1 hI
-    obtain ⟨dq1, om, cn, kp, vp⟩ := st
+    obtain ⟨dq1, om, kp, vp, cn⟩ := st
     obtain ⟨hm1, hcn, hkp, hvp, hinv1⟩ := hI
     have hm1' := hm1.symm
     subst hm1'
@@ -306,7 +319,7 @@ theorem dq_safe {E : Env} (hP : Device E.P) (d : Inst) (hd : d.ok) {init m0 : Me
       rw [hset, ← hrw] at this
       exact this
   · intro st m1 hI
-    obtain ⟨dq1, om, cn, kp, vp⟩ := st
+    obtain ⟨dq1, om, kp, vp, cn⟩ := st
     obtain ⟨hm1, -, -, -, hinv1⟩ := hI
     refine Safe.ret ⟨hm1, ?_⟩
     rw [htrip] at hinv1

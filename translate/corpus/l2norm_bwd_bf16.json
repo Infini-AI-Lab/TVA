@@ -1,0 +1,927 @@
+{
+ "claim": "l2norm_bwd_bf16",
+ "source": "source/l2norm.py",
+ "namespace": "Claims.L2NormBwd",
+ "kernels": [
+  {
+   "py": "l2norm_bwd_kernel",
+   "hand": "l2norm_bwd_kernel",
+   "specs": [
+    {
+     "def": "l2norm_bwd_kernel_bf16_bf16_bf16_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inl dy) (.inl dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_bf16_bf16_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inl dy) (.inl dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_bf16_f32_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inl dy) (.inr dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_bf16_f32_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inl dy) (.inr dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_f32_bf16_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inr dy) (.inl dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_f32_bf16_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inr dy) (.inl dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_f32_f32_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inr dy) (.inr dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_bf16_f32_f32_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inl y) rstd (.inr dy) (.inr dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_bf16_bf16_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inl dy) (.inl dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_bf16_bf16_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inl dy) (.inl dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_bf16_f32_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inl dy) (.inr dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_bf16_f32_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr bf16"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inl dy) (.inr dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_f32_bf16_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inr dy) (.inl dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_f32_bf16_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inr dy) (.inl dx) eps (.inr T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_f32_f32_i32",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inr dy) (.inr dx) eps (.inl T) D BD NB BT"
+    },
+    {
+     "def": "l2norm_bwd_kernel_f32_f32_f32_i64",
+     "params": [
+      [
+       "y",
+       "y",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "dy",
+       "dy",
+       "ptr f32"
+      ],
+      [
+       "dx",
+       "dx",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.L2NormBwd.l2norm_bwd_kernel (.inr y) rstd (.inr dy) (.inr dx) eps (.inr T) D BD NB BT"
+    }
+   ],
+   "binders": "(y : Sum (Ptr .bf16) (Ptr .f32)) (rstd : Ptr .f32) (dy : Sum (Ptr .bf16) (Ptr .f32)) (dx : Sum (Ptr .bf16) (Ptr .f32)) (eps : F32) (T : Sum I32 I64) (D : Nat) (BD : Nat) (NB : Nat) (BT : Nat)"
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk d_pos d_le bd_pow2 d_bd bd_le bt_pow2 block_le => ?_",
+  "obtain ⟨e, he⟩ := bd_pow2",
+  "have hBD : 1 ≤ d.BD := by rw [he]; exact Nat.one_le_two_pow",
+  "obtain ⟨e2, he2⟩ := bt_pow2",
+  "have hBT : 1 ≤ d.BT := by rw [he2]; exact Nat.one_le_two_pow",
+  "have h1 : d.BT < 2 ^ 31 := by nlinarith",
+  "have h2 : d.D < 2 ^ 31 := by omega",
+  "clear * - h1 h2 hBD hBT",
+  "obtain ⟨T, D, BD, NB, BT, eps, y, rstd, dy, dx⟩ := d",
+  "dsimp only at *",
+  "rcases y with y | y <;> rcases dy with dy | dy <;> rcases dx with dx | dx <;> by_cases hT : T < 2 ^ 31 <;>",
+  "  simp only [modelOk, ptrOf, hT, ite_true, ite_false, if_true, if_false, Translated.Claims.L2NormBwd.l2norm_bwd_kernel_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32_ok, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64_ok] <;> (repeat' apply And.intro) <;> omega"
+ ]
+}

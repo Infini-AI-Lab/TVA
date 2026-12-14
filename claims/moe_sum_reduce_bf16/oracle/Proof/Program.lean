@@ -19,9 +19,12 @@ def stepBody (d : Inst) (base_ptrs : Tensor [d.BLOCK_M, d.BLOCK_DIM] (Ptr .bf16)
     (i : I32) (accumulator : Tensor [d.BLOCK_M, d.BLOCK_DIM] F32) :
     Prog (Tensor [d.BLOCK_M, d.BLOCK_DIM] F32) := do
   let i64 := (← tl.convert .i32 .i64 (Tensor.scalar i)).item
-  let tile ← tl.load (base_ptrs + (bc (i64 * s1) : Tensor [d.BLOCK_M, d.BLOCK_DIM] I64))
-    (some ((mt.col d.BLOCK_DIM).and (md.row d.BLOCK_M)))
-    (some (← tl.convert .f32 .bf16 (tl.full [d.BLOCK_M, d.BLOCK_DIM] (FloatV.litF32 (FloatV.ofPat 0)))))
+  let other : Tensor [d.BLOCK_M, d.BLOCK_DIM] BF16 ←
+    tl.convert .f32 .bf16 (tl.full [d.BLOCK_M, d.BLOCK_DIM] (FloatV.litF32 (FloatV.ofPat 0) : F32))
+  let tile : Tensor [d.BLOCK_M, d.BLOCK_DIM] BF16 ←
+    tl.load (base_ptrs + (bc (i64 * s1) : Tensor [d.BLOCK_M, d.BLOCK_DIM] I64))
+    (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 mt) d.BLOCK_DIM)
+      (Tensor.bcastRows (Tensor.unsqueeze0 md) d.BLOCK_M))) (some other)
   let tile32 : Tensor [d.BLOCK_M, d.BLOCK_DIM] F32 ← tl.cvt tile
   let acc ← tl.add accumulator tile32
   return acc
@@ -37,16 +40,19 @@ def progBody (d : Inst) (c : Ctx) : Prog Unit := do
   let offs_dim := dim_block_id * (IntV.ofNat d.BLOCK_DIM : I32) + tl.arange 0 d.BLOCK_DIM
   let mask_token := offs_token.ltS (IntV.ofNat d.T : I32)
   let mask_dim := offs_dim.ltS (IntV.ofNat d.D : I32)
-  let offs0 : Tensor [d.BLOCK_M] I64 ← tl.convert .i32 .i64 offs_token
-  let offs1 : Tensor [d.BLOCK_DIM] I64 ← tl.convert .i32 .i64 offs_dim
-  let base_ptrs := d.input.ptr 0 + (offs0.col d.BLOCK_DIM * s0 + offs1.row d.BLOCK_M)
+  let offs0 : Tensor [d.BLOCK_M, 1] I64 ← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_token)
+  let base_ptrs := (Tensor.bcastCols (d.input.ptr 0 + (offs0 * (bc s0 : Tensor [d.BLOCK_M, 1] I64)))
+      d.BLOCK_DIM) + (Tensor.bcastRows (Tensor.unsqueeze0 offs_dim) d.BLOCK_M)
   let accumulator := tl.zeros [d.BLOCK_M, d.BLOCK_DIM] .f32
   let accumulator ← tl.forRange (IntV.ofInt 0 : I32) (IntV.ofNat d.K : I32) (IntV.ofInt 1 : I32)
     accumulator (stepBody d base_ptrs s1 mask_token mask_dim)
   let acc2 ← tl.mul accumulator (bc (sigma32 d))
+  let offs0s : Tensor [d.BLOCK_M, 1] I64 ← tl.convert .i32 .i64 (Tensor.unsqueeze1 offs_token)
+  let store_ptrs := (Tensor.bcastCols (d.output.ptr 0 + (offs0s * (bc os0 : Tensor [d.BLOCK_M, 1] I64)))
+      d.BLOCK_DIM) + (Tensor.bcastRows (Tensor.unsqueeze0 offs_dim) d.BLOCK_M)
   let out : Tensor [d.BLOCK_M, d.BLOCK_DIM] BF16 ← tl.cvt acc2
-  let store_ptrs := d.output.ptr 0 + (offs0.col d.BLOCK_DIM * os0 + offs1.row d.BLOCK_M)
-  tl.store store_ptrs out (some ((mask_token.col d.BLOCK_DIM).and (mask_dim.row d.BLOCK_M)))
+  tl.store store_ptrs out (some (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 mask_token) d.BLOCK_DIM)
+    (Tensor.bcastRows (Tensor.unsqueeze0 mask_dim) d.BLOCK_M)))
 
 /-- The model's program is `progBody`: only the loop body is factored out. -/
 theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = progBody d c := rfl

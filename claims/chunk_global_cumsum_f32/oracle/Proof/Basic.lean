@@ -20,18 +20,19 @@ open TVA
 def tripBody (d : Inst) (NT T bos i_h : I64) (i_c : I64) (b_z : F32) : Prog F32 := do
   let i_t := if d.reverse then NT - IntV.ofInt 1 - i_c else i_c
   let o_t := bc (i_t * (IntV.ofNat d.BT : I64)) + (← tl.convert .i32 .i64 (tl.arange 0 d.BT))
-  let m_t := o_t.ltS T
+  let m_t := Tensor.lt o_t (bc T)
   let p_s := d.s.ptr 0 + bos * (IntV.ofNat d.H : I64) + i_h + o_t * (IntV.ofNat d.H : I64)
   let p_o := d.o.ptr 0 + bos * (IntV.ofNat d.H : I64) + i_h + o_t * (IntV.ofNat d.H : I64)
-  let b_s ← tl.load p_s (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0))))
+  let b_s ← tl.convert .f32 .f32
+    (← tl.load p_s (some m_t) (some (bc (FloatV.litF32 (FloatV.ofPat 0)))))
   let b_o ← tl.cumsum b_s 0 d.reverse
   let b_ss ← tl.sum b_s
   let b_o ← tl.add b_o (bc b_z)
-  let b_z ← if IntV.le (IntV.ofInt 0 : I64) i_c then do
+  let b_z ← if IntV.le (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32))).item i_c then do
       pure (← tl.add (Tensor.scalar b_z) (Tensor.scalar b_ss)).item
     else pure b_z
   let b_o ← if d.hasScale then tl.mul b_o (bc (sigma32 d)) else pure b_o
-  tl.store p_o b_o (some m_t)
+  tl.store p_o (← tl.convert .f32 .f32 b_o) (some m_t)
   pure b_z
 
 /-- The body after the sequence's bounds (source lines 80–101). -/
@@ -43,8 +44,39 @@ def tail (d : Inst) (bos eos i_h : I64) : Prog Unit := do
   let _b_z ← tl.forRange (IntV.ofInt 0 : I64) NT (IntV.ofInt 1 : I64) b_z (tripBody d NT T bos i_h)
   pure ()
 
+set_option maxHeartbeats 16000000 in
+/-- The body of the translation at any covered signature, unfolded: `hs` and `vl` are the instance's
+flags (`HAS_SCALE`, `IS_VARLEN`), `cu` its table pointer; each of the six translated signatures
+is this program. -/
+theorem body_gen (d : Inst) (idxD : DType) (cu : Ptr idxD) (hs vl : Bool)
+    (h1 : hs = d.hasScale)
+    (hok : Translated.Claims.ChunkGlobalCumsum.chunk_global_cumsum_scalar_kernel_ok (d.s.ptr 0)
+      (d.o.ptr 0) idxD cu (sigma32 d) (IntV.ofNat d.T) d.B d.H d.BT d.reverse hs vl) (c : Ctx) :
+    (Translated.Claims.ChunkGlobalCumsum.chunk_global_cumsum_scalar_kernel (d.s.ptr 0) (d.o.ptr 0)
+        idxD cu (sigma32 d) (IntV.ofNat d.T) d.B d.H d.BT d.reverse hs vl).body c =
+      (do
+        let i_nh := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 0))).item
+        let i_n := (← tl.idiv (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
+        let i_h := (← tl.irem (Tensor.scalar i_nh) (Tensor.scalar (IntV.ofNat d.H : I64))).item
+        let (bos, eos) ← if vl then do
+            let bos := (← tl.convert idxD .i64 (Tensor.scalar (← tl.load1 (cu + i_n)))).item
+            let eos := (← tl.convert idxD .i64
+              (Tensor.scalar (← tl.load1 (cu + i_n + (IntV.ofNat 1 : I32))))).item
+            pure (bos, eos)
+          else do
+            let bos := i_n * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            let eos := i_n * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+              + (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            pure (bos, eos)
+        tail d bos eos i_h) := by
+  unfold Translated.Claims.ChunkGlobalCumsum.chunk_global_cumsum_scalar_kernel_ok at hok
+  unfold Translated.Claims.ChunkGlobalCumsum.chunk_global_cumsum_scalar_kernel
+  unfold tail tripBody
+  rw [← h1]
+  cases d.reverse <;> split at hok <;> first | exact hok.elim | rfl
+
 /-- The model's body, unfolded. -/
-theorem body_eq (d : Inst) (c : Ctx) :
+theorem body_eq {d : Inst} (hd : d.ok) (c : Ctx) :
     (model d).body c =
       (do
         let i_nh := (← tl.convert .i32 .i64 (Tensor.scalar (tl.program_id c 0))).item
@@ -56,9 +88,12 @@ theorem body_eq (d : Inst) (c : Ctx) :
               (Tensor.scalar (← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofNat 1 : I32))))).item
             pure (bos, eos)
           else do
-            let T64 := (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
-            pure (i_n * T64, i_n * T64 + T64)
-        tail d bos eos i_h) := rfl
+            let bos := i_n * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            let eos := i_n * (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+              + (← tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32))).item
+            pure (bos, eos)
+        tail d bos eos i_h) :=
+  body_gen d d.idxD (d.cu.ptr 0) d.hasScale d.varlen rfl (translation_ok d hd) c
 
 /-! ## The launch -/
 

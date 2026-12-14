@@ -3,10 +3,12 @@ import Proof.Lanes
 /-!
 # `chunk_delta_h_bf16`: what one loop trip does
 
-`TripNonvf` (`TripVf`) says: from the loop invariant after `t` trips, the model's `chunk_step`
-(`chunk_step_vf`) on the program's pointers and lanes is safe, writes inside chunk `t`'s cells, and
-ends with the invariant after `t + 1` trips. The prologue (`Program`) establishes the hypotheses
-about the pointers and lanes; the walk of the trip (`Trip*`) proves the statements.
+`TripVarNonvf`, `TripVarVf`, `TripFixNonvf`, `TripFixVf` say: from the loop invariant after `t` trips,
+the generated loop body (`gen_fwd_kernel_h_cu32_L175_2`, `_L175`, `_L175_4`, `_L175_3`: variable or fixed
+length, `[K, V]` or `[V, K]` layout) on the program's pointers and lanes is safe, writes inside chunk
+`t`'s cells, and ends with the invariant after `t + 1` trips. (The `cu64` bodies are the same text.) The
+prologue (`Program`) establishes the hypotheses about the pointers and lanes; the walk of the trip
+(`Trip*`) proves the statements.
 -/
 
 set_option maxHeartbeats 800000
@@ -34,38 +36,35 @@ structure Lanes (d : Inst) (jv : Nat) (o_v : Tensor [BV] I64) (m_v : Tensor [BV]
   mk3 : ∀ a : Fin 64, m_k3.get1 a = decide (128 + a < d.K)
   mk4 : ∀ a : Fin 64, m_k4.get1 a = decide (192 + a < d.K)
 
-/-- **One trip of the main loop** (`[K, V]` layout): for the program of sequence `n`, value head
-`hv`, block `jv`, with the pointers of source lines 118–123 (`kp`, `wp`, `vp`, `vnp`, `hp`), the
-sequence's `bos`, `i_h` and length `T`, and the lanes; trip `t` (`iT = t`, and the gate's offset
-`goff` the index of the chunk's last token) takes the invariant after `t` trips to the invariant
-after `t + 1`, reading outside the outputs and writing chunk `t`'s cells. -/
-def TripNonvf (d : Inst) (E : Env) (init : Mem) : Prop :=
-  ∀ (n hv jv : Nat), n < d.N → hv < d.HV → jv < NV d →
-  ∀ (kp wp vp vnp hp : Ptr .bf16) (gp : Ptr .f32) (bos i_h T : I64)
-    (o_v : Tensor [BV] I64) (m_v : Tensor [BV] Bool)
-    (o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32) (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool),
-  kp = d.k.ptr (((bosOf d n * d.H + kHead d hv) * d.K : Nat) : Int) →
-  wp = d.w.ptr (((bosOf d n * d.HV + hv) * d.K : Nat) : Int) →
-  vp = d.u.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
-  vnp = d.vn.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
-  hp = d.h.ptr (((cbase d n * d.HV + hv) * d.K * d.V : Nat) : Int) →
-  gp = d.g.ptr 0 →
-  bos.toInt = (bosOf d n : Int) → i_h.toInt = (hv : Int) → T.toInt = (lenOf d n : Int) →
-  Lanes d jv o_v m_v o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 →
-  ∀ (t : Nat), t < nch d n → ∀ (iT goff : I64), iT.toInt = (t : Int) →
-  (d.useG = true →
-    goff.toInt = (gIdx d (rowOf d n) (startOf d n + BT * t + cl d n t - 1) hv : Int)) →
-  ∀ (st : St BV) (m : Mem), Inv d init n hv jv t st m →
-    Safe E (Rset d) (Wt d n hv jv t) (fun st' m' => Inv d init n hv jv (t + 1) st' m') m
-      (chunk_step kp wp vp vnp hp gp d.H d.HV d.K d.V BT BV d.useG bos i_h T o_v m_v
-        o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 iT goff st)
+/-- The lane values the program computes before its loop that the trip's arguments carry: as
+`Lanes`, without the row offsets `o_k1 … o_k4` (the loop state carries those). -/
+structure LanesM (d : Inst) (jv : Nat) (o_v : Tensor [BV] I64) (m_v : Tensor [BV] Bool)
+    (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool) : Prop where
+  ov : ∀ jj : Fin BV, (o_v.get1 jj).toInt = ((BV * jv + jj : Nat) : Int)
+  mv : ∀ jj : Fin BV, m_v.get1 jj = decide (BV * jv + jj < d.V)
+  mk1 : ∀ a : Fin 64, m_k1.get1 a = decide (0 + a < d.K)
+  mk2 : ∀ a : Fin 64, m_k2.get1 a = decide (64 + a < d.K)
+  mk3 : ∀ a : Fin 64, m_k3.get1 a = decide (128 + a < d.K)
+  mk4 : ∀ a : Fin 64, m_k4.get1 a = decide (192 + a < d.K)
 
-/-- **One trip of the main loop** (`[V, K]` layout): as `TripNonvf`. -/
-def TripVf (d : Inst) (E : Env) (init : Mem) : Prop :=
+/-- The lanes of `LanesM` together with the row offsets form `Lanes`. -/
+theorem Lanes.of_M {d : Inst} {jv : Nat} {o_v : Tensor [BV] I64} {m_v : Tensor [BV] Bool}
+    {o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32} {m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool}
+    (hM : LanesM d jv o_v m_v m_k1 m_k2 m_k3 m_k4) (hO : OkO o_k1 o_k2 o_k3 o_k4) :
+    Lanes d jv o_v m_v o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 :=
+  ⟨hM.ov, hM.mv, hO.1, hO.2.1, hO.2.2.1, hO.2.2.2, hM.mk1, hM.mk2, hM.mk3, hM.mk4⟩
+
+open Translated.Claims.ChunkDeltaH in
+/-- **One trip of the main loop** (variable length, `[K, V]` layout): for the program of sequence `n`,
+value head `hv`, block `jv`, with the pointers of source lines 118–123 (`kp`, `wp`, `vp`, `vnp`, `hp`),
+the sequence's `bos`, `i_h` and length `T` (`int64`), and the lanes; trip `t` (`i_t = t`) takes the
+invariant after `t` trips to the invariant after `t + 1`, reading outside the outputs and writing chunk
+`t`'s cells. -/
+def TripVarNonvf (d : Inst) (E : Env) (init : Mem) : Prop :=
   ∀ (n hv jv : Nat), n < d.N → hv < d.HV → jv < NV d →
   ∀ (kp wp vp vnp hp : Ptr .bf16) (gp : Ptr .f32) (bos i_h T : I64)
     (o_v : Tensor [BV] I64) (m_v : Tensor [BV] Bool)
-    (o_k1 o_k2 o_k3 o_k4 : Tensor [64] I32) (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool),
+    (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool),
   kp = d.k.ptr (((bosOf d n * d.H + kHead d hv) * d.K : Nat) : Int) →
   wp = d.w.ptr (((bosOf d n * d.HV + hv) * d.K : Nat) : Int) →
   vp = d.u.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
@@ -73,13 +72,77 @@ def TripVf (d : Inst) (E : Env) (init : Mem) : Prop :=
   hp = d.h.ptr (((cbase d n * d.HV + hv) * d.K * d.V : Nat) : Int) →
   gp = d.g.ptr 0 →
   bos.toInt = (bosOf d n : Int) → i_h.toInt = (hv : Int) → T.toInt = (lenOf d n : Int) →
-  Lanes d jv o_v m_v o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 →
-  ∀ (t : Nat), t < nch d n → ∀ (iT goff : I64), iT.toInt = (t : Int) →
-  (d.useG = true →
-    goff.toInt = (gIdx d (rowOf d n) (startOf d n + BT * t + cl d n t - 1) hv : Int)) →
-  ∀ (st : StV BV) (m : Mem), InvV d init n hv jv t st m →
-    Safe E (Rset d) (Wt d n hv jv t) (fun st' m' => InvV d init n hv jv (t + 1) st' m') m
-      (chunk_step_vf kp wp vp vnp hp gp d.H d.HV d.K d.V BT BV d.useG bos i_h T o_v m_v
-        o_k1 o_k2 o_k3 o_k4 m_k1 m_k2 m_k3 m_k4 iT goff st)
+  LanesM d jv o_v m_v m_k1 m_k2 m_k3 m_k4 →
+  ∀ (t : Nat), t < nch d n → ∀ (i_t : I64), i_t.toInt = (t : Int) →
+  ∀ (st : St BV) (m : Mem), Inv8 d init n hv jv t st m →
+    Safe E (Rset d) (Wt d n hv jv t) (fun st' m' => Inv8 d init n hv jv (t + 1) st' m') m
+      (gen_fwd_kernel_h_cu32_L175_2 gp d.H d.HV d.K d.V BT BV d.useG i_h bos T hp vp kp wp vnp o_v m_v
+        m_k1 m_k2 m_k3 m_k4 i_t st)
+
+open Translated.Claims.ChunkDeltaH in
+/-- **One trip of the main loop** (variable length, `[V, K]` layout): as `TripVarNonvf`. -/
+def TripVarVf (d : Inst) (E : Env) (init : Mem) : Prop :=
+  ∀ (n hv jv : Nat), n < d.N → hv < d.HV → jv < NV d →
+  ∀ (kp wp vp vnp hp : Ptr .bf16) (gp : Ptr .f32) (bos i_h T : I64)
+    (o_v : Tensor [BV] I64) (m_v : Tensor [BV] Bool)
+    (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool),
+  kp = d.k.ptr (((bosOf d n * d.H + kHead d hv) * d.K : Nat) : Int) →
+  wp = d.w.ptr (((bosOf d n * d.HV + hv) * d.K : Nat) : Int) →
+  vp = d.u.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
+  vnp = d.vn.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
+  hp = d.h.ptr (((cbase d n * d.HV + hv) * d.K * d.V : Nat) : Int) →
+  gp = d.g.ptr 0 →
+  bos.toInt = (bosOf d n : Int) → i_h.toInt = (hv : Int) → T.toInt = (lenOf d n : Int) →
+  LanesM d jv o_v m_v m_k1 m_k2 m_k3 m_k4 →
+  ∀ (t : Nat), t < nch d n → ∀ (i_t : I64), i_t.toInt = (t : Int) →
+  ∀ (st : StV BV) (m : Mem), InvV8 d init n hv jv t st m →
+    Safe E (Rset d) (Wt d n hv jv t) (fun st' m' => InvV8 d init n hv jv (t + 1) st' m') m
+      (gen_fwd_kernel_h_cu32_L175 gp d.H d.HV d.K d.V BT BV d.useG i_h bos T hp vp kp wp vnp o_v m_v
+        m_k1 m_k2 m_k3 m_k4 i_t st)
+
+open Translated.Claims.ChunkDeltaH in
+/-- **One trip of the main loop** (fixed length, `[K, V]` layout): the length `T` and the loop variable
+are `int32`, and the body converts them. -/
+def TripFixNonvf (d : Inst) (E : Env) (init : Mem) : Prop :=
+  d.varlen = false →
+  ∀ (n hv jv : Nat), n < d.N → hv < d.HV → jv < NV d →
+  ∀ (kp wp vp vnp hp : Ptr .bf16) (gp : Ptr .f32) (bos i_h : I64) (T : I32)
+    (o_v : Tensor [BV] I64) (m_v : Tensor [BV] Bool)
+    (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool),
+  kp = d.k.ptr (((bosOf d n * d.H + kHead d hv) * d.K : Nat) : Int) →
+  wp = d.w.ptr (((bosOf d n * d.HV + hv) * d.K : Nat) : Int) →
+  vp = d.u.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
+  vnp = d.vn.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
+  hp = d.h.ptr (((cbase d n * d.HV + hv) * d.K * d.V : Nat) : Int) →
+  gp = d.g.ptr 0 →
+  bos.toInt = (bosOf d n : Int) → i_h.toInt = (hv : Int) → T.toInt = (d.T : Int) →
+  LanesM d jv o_v m_v m_k1 m_k2 m_k3 m_k4 →
+  ∀ (t : Nat), t < nch d n → ∀ (i_t : I32), i_t.toInt = (t : Int) →
+  ∀ (st : St BV) (m : Mem), Inv8 d init n hv jv t st m →
+    Safe E (Rset d) (Wt d n hv jv t) (fun st' m' => Inv8 d init n hv jv (t + 1) st' m') m
+      (gen_fwd_kernel_h_cu32_L175_4 gp T d.H d.HV d.K d.V BT BV d.useG i_h bos hp vp kp wp vnp o_v m_v
+        m_k1 m_k2 m_k3 m_k4 i_t st)
+
+open Translated.Claims.ChunkDeltaH in
+/-- **One trip of the main loop** (fixed length, `[V, K]` layout): as `TripFixNonvf`. -/
+def TripFixVf (d : Inst) (E : Env) (init : Mem) : Prop :=
+  d.varlen = false →
+  ∀ (n hv jv : Nat), n < d.N → hv < d.HV → jv < NV d →
+  ∀ (kp wp vp vnp hp : Ptr .bf16) (gp : Ptr .f32) (bos i_h : I64) (T : I32)
+    (o_v : Tensor [BV] I64) (m_v : Tensor [BV] Bool)
+    (m_k1 m_k2 m_k3 m_k4 : Tensor [64] Bool),
+  kp = d.k.ptr (((bosOf d n * d.H + kHead d hv) * d.K : Nat) : Int) →
+  wp = d.w.ptr (((bosOf d n * d.HV + hv) * d.K : Nat) : Int) →
+  vp = d.u.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
+  vnp = d.vn.ptr (((bosOf d n * d.HV + hv) * d.V : Nat) : Int) →
+  hp = d.h.ptr (((cbase d n * d.HV + hv) * d.K * d.V : Nat) : Int) →
+  gp = d.g.ptr 0 →
+  bos.toInt = (bosOf d n : Int) → i_h.toInt = (hv : Int) → T.toInt = (d.T : Int) →
+  LanesM d jv o_v m_v m_k1 m_k2 m_k3 m_k4 →
+  ∀ (t : Nat), t < nch d n → ∀ (i_t : I32), i_t.toInt = (t : Int) →
+  ∀ (st : StV BV) (m : Mem), InvV8 d init n hv jv t st m →
+    Safe E (Rset d) (Wt d n hv jv t) (fun st' m' => InvV8 d init n hv jv (t + 1) st' m') m
+      (gen_fwd_kernel_h_cu32_L175_3 gp T d.H d.HV d.K d.V BT BV d.useG i_h bos hp vp kp wp vnp o_v m_v
+        m_k1 m_k2 m_k3 m_k4 i_t st)
 
 end Claims.ChunkDeltaH

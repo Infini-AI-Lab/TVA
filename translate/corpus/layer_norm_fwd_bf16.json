@@ -1,0 +1,120 @@
+{
+ "claim": "layer_norm_fwd_bf16",
+ "source": "source/layernorm.py",
+ "namespace": "Claims.LayerNormFwd",
+ "kernels": [
+  {
+   "py": "layer_norm_fwd_kernel",
+   "hand": "layer_norm_fwd_kernel",
+   "specs": [
+    {
+     "def": "layer_norm_fwd_kernel",
+     "params": [
+      [
+       "x",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y_ptr",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w_ptr",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b_ptr",
+       "ptr bf16"
+      ],
+      [
+       "res",
+       "res_ptr",
+       "ptr bf16"
+      ],
+      [
+       "res_out",
+       "res_out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "mean",
+       "mean_ptr",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd_ptr",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "G",
+       "G",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "bool"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "bool"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 32"
+      ],
+      [
+       "NB",
+       "NB",
+       "dropped"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= False"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= True"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormFwd.layer_norm_fwd_kernel x_ptr y_ptr w_ptr b_ptr res_ptr res_out_ptr mean_ptr rstd_ptr eps T G D BD HAS_RESIDUAL STORE_RESIDUAL_OUT"
+    }
+   ],
+   "binders": "(x_ptr : Ptr .bf16) (y_ptr : Ptr .bf16) (w_ptr : Ptr .bf16) (b_ptr : Ptr .bf16) (res_ptr : Ptr .bf16) (res_out_ptr : Ptr .bf16) (mean_ptr : Ptr .f32) (rstd_ptr : Ptr .f32) (eps : F32) (T : I32) (G : Nat) (D : Nat) (BD : Nat) (HAS_RESIDUAL : Bool) (STORE_RESIDUAL_OUT : Bool)"
+  }
+ ]
+}

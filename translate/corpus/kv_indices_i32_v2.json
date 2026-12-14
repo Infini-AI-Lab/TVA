@@ -1,0 +1,704 @@
+{
+ "claim": "kv_indices_i32_v2",
+ "source": "source/kv_indices.py",
+ "namespace": "Claims.KvIndicesV2",
+ "kernels": [
+  {
+   "py": "create_flashinfer_kv_indices_triton",
+   "hand": "create_flashinfer_kv_indices_triton",
+   "specs": [
+    {
+     "def": "kv_indices_p32_l32_s32",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i32"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i32) (dl := .i32) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p32_l32_s64",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i64"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i32) (dl := .i32) (ds := .i64) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p32_l32_snone",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "none"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i32) (dl := .i32) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr none kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p32_l64_s32",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i32"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i32) (dl := .i64) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p32_l64_s64",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i64"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i32) (dl := .i64) (ds := .i64) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p32_l64_snone",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "none"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i32) (dl := .i64) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr none kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p64_l32_s32",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i32"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i64) (dl := .i32) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p64_l32_s64",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i64"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i64) (dl := .i32) (ds := .i64) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p64_l32_snone",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "none"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i64) (dl := .i32) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr none kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p64_l64_s32",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i32"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i64) (dl := .i64) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p64_l64_s64",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "ptr i64"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i64) (dl := .i64) (ds := .i64) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr (some kv_start_idx) kv_indices_ptr req_to_token_ptr_stride"
+    },
+    {
+     "def": "kv_indices_p64_l64_snone",
+     "params": [
+      [
+       "req_to_token_ptr",
+       "req_to_token_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_ptr",
+       "req_pool_indices_ptr",
+       "ptr i64"
+      ],
+      [
+       "page_kernel_lens_ptr",
+       "page_kernel_lens_ptr",
+       "ptr i64"
+      ],
+      [
+       "kv_indptr",
+       "kv_indptr",
+       "ptr i32"
+      ],
+      [
+       "kv_start_idx",
+       "kv_start_idx",
+       "none"
+      ],
+      [
+       "kv_indices_ptr",
+       "kv_indices_ptr",
+       "ptr i32"
+      ],
+      [
+       "req_to_token_ptr_stride",
+       "req_to_token_ptr_stride",
+       "i32"
+      ],
+      [
+       "ENTRY_PAGE_SIZE",
+       "ENTRY_PAGE_SIZE",
+       "= 1"
+      ],
+      [
+       "TOKEN_BLOCK_PARALLEL",
+       "TOKEN_BLOCK_PARALLEL",
+       "= False"
+      ],
+      [
+       "token_mapping",
+       "token_mapping",
+       "none"
+      ]
+     ],
+     "hand_call": "Claims.KvIndicesV2.create_flashinfer_kv_indices_triton (dp := .i64) (dl := .i64) (ds := .i32) req_to_token_ptr req_pool_indices_ptr page_kernel_lens_ptr kv_indptr none kv_indices_ptr req_to_token_ptr_stride"
+    }
+   ],
+   "implicit": [
+    "dp",
+    "dl",
+    "ds"
+   ],
+   "binders": "(req_to_token_ptr : Ptr .i32) {dp : DType} {dl : DType} {ds : DType} (req_pool_indices_ptr : Ptr dp) (page_kernel_lens_ptr : Ptr dl) (kv_indptr : Ptr .i32) (kv_start_idx : Option (Ptr ds)) (kv_indices_ptr : Ptr .i32) (req_to_token_ptr_stride : I32)"
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ },
+ "translation_ok_proof": [
+  "have key : ∀ (dp dl ds : DType), (dp = DType.i64 ∨ dp = DType.i32) → (dl = DType.i64 ∨ dl = DType.i32) → (ds = DType.i64 ∨ ds = DType.i32) → ∀ (rp : Ptr dp) (pl : Ptr dl) (ks : Option (Ptr ds)), (ks = none → ds = DType.i32) → ∀ (a b c : Ptr DType.i32) (e : I32), Translated.Claims.KvIndicesV2.create_flashinfer_kv_indices_triton_ok a rp pl b ks c e := by",
+  "  intro dp dl ds hp hl hs rp pl ks hn a b c e",
+  "  rcases hp with rfl | rfl <;> rcases hl with rfl | rfl <;> rcases hs with rfl | rfl <;> cases ks <;> first | exact True.intro | (exfalso; have := hn rfl; contradiction)",
+  "refine key d.dP d.dL d.dS h.dP_ok h.dL_ok h.dS_ok _ _ _ ?_ _ _ _ _",
+  "intro hk",
+  "cases hh : d.hasStart",
+  "· exact h.dS_none hh",
+  "· simp [hh] at hk"
+ ]
+}

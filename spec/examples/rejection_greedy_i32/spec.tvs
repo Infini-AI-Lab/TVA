@@ -8,7 +8,6 @@ spec rejection_greedy_i32
 title "greedy rejection sampling for speculative decoding, vLLM"
 namespace Spec.RejectionGreedy
 source "source/rejection_greedy.py" lines "67-122"
-model "Model.lean"
 
 param batch_size : nat    "the number of requests, the grid (`output_token_ids.shape[0]`)"
 param num_tokens : nat    "the length of `draft_token_ids` and `target_argmax` (the host: `sum_r n_r`)"

@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 
 /-!
@@ -98,6 +98,11 @@ theorem oneF32_toRat : oneF32.toRat = 1 := by
   simp only [Bool.false_eq_true, ite_false]
   rw [FloatV.pat_ofPat hw64, FloatV.toRat_ofPat hbound, hcvt, hsign, binary64_toRat_one,
     binary32_round_one]
+
+/-- The constant `1` that `tl.sigmoid` builds (`FloatV.ofRat 1`) is `oneF32`. -/
+theorem ofRat_one_eq : (FloatV.ofRat 1 : F32) = oneF32 := by
+  unfold oneF32
+  decide +kernel
 
 /-- `oneF32` is finite. -/
 theorem oneF32_isFinite : oneF32.isFinite = true := by

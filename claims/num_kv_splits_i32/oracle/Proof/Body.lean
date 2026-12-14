@@ -72,7 +72,9 @@ theorem Wu_Wout {d : Inst} (hd : d.ok) : Disjoint (Wu d) (Wout d) := by
 theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : Env}
     (hP : Device E.P) (c : Ctx) :
     Safe E (Rd d) (Wu d ∪ Wout d) (fun _ m => Qf d init m) init ((model d).body c) := by
-  simp only [model, get_num_kv_splits_triton]
+  have hb : (model d).body c = _ := body_gen d.MAX (d.out.ptr 0) (d.seq.ptr 0) _ _ _ _ _ _
+    (if d.hasUneven then some (d.uneven.ptr 0) else none) c (translation_ok d hd)
+  simp only [hb]
   refine safe_load_seq hd hpre.1 subset_rfl _ fun v0 hv0a hv0b => ?_
   refine safe_load_seq hd hpre.1 subset_rfl _ fun v1 hv1a hv1b => ?_
   have hmx := max_val hd hpre hv0a hv0b
@@ -98,6 +100,19 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E 
     by_cases h : maxLen d init * 8 < minLen0 d init * 10
     · simp [h, hmx]
     · simp [h, hmn0]
+  -- line 77-78: the rule is a monadic `if` of two `pure`s, the value `MN`
+  have hite : ((if (MX * IntV.ofInt 8).lt (MN0 * IntV.ofInt 10) = true then pure MX else pure MN0 :
+      Prog (IntV true (wOf d.dL))) = pure MN) := by
+    rw [hMN]; split_ifs <;> rfl
+  rw [hite]
+  show Safe _ _ _ _ _ (do
+    (match (if d.hasUneven = true then some (d.uneven.ptr 0) else none) with
+      | some p => do
+        let u ← tl.convert .i1 .i32 (Tensor.scalar (MN.lt MX))
+        tl.store1 p u.item
+      | none => pure () : Prog Unit)
+    _)
+  simp only [ext_cast hd.dL_ok, narrow_castInt hd.dL_ok]
   refine Safe.seq (W₁ := Wu d) (W₂ := Wout d) ?_ (Wu_Wout hd)
   refine safe_uneven hd hpre (MN.lt MX) (by rw [IntV.lt_eq, hmn, hmx]) fun m1 hu hfr hv => ?_
   -- lines 81-108, from `m1`

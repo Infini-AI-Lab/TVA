@@ -1,0 +1,377 @@
+{
+ "claim": "kv_cache_write_bf16",
+ "source": "source/reshape_and_cache_flash.py",
+ "namespace": "Claims.KvCacheWrite",
+ "kernels": [
+  {
+   "py": "reshape_and_cache_kernel_flash",
+   "hand": "reshape_and_cache_kernel_flash",
+   "specs": [
+    {
+     "def": "reshape_and_cache_kernel_flash_bf16",
+     "params": [
+      [
+       "key_ptr",
+       "key_ptr",
+       "ptr bf16"
+      ],
+      [
+       "value_ptr",
+       "value_ptr",
+       "ptr bf16"
+      ],
+      [
+       "key_cache_ptr",
+       "key_cache_ptr",
+       "ptr bf16"
+      ],
+      [
+       "value_cache_ptr",
+       "value_cache_ptr",
+       "ptr bf16"
+      ],
+      [
+       "slot_mapping_ptr",
+       "slot_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "ptr f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "ptr f32"
+      ],
+      [
+       "key_stride",
+       "key_stride",
+       "i64"
+      ],
+      [
+       "value_stride",
+       "value_stride",
+       "i64"
+      ],
+      [
+       "block_stride",
+       "block_stride",
+       "i64"
+      ],
+      [
+       "head_stride",
+       "head_stride",
+       "i64"
+      ],
+      [
+       "dim_stride_k",
+       "dim_stride_k",
+       "i64"
+      ],
+      [
+       "dim_stride_v",
+       "dim_stride_v",
+       "i64"
+      ],
+      [
+       "page_stride",
+       "page_stride",
+       "i64"
+      ],
+      [
+       "num_heads",
+       "num_heads",
+       "nat"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "nat"
+      ],
+      [
+       "block_size",
+       "block_size",
+       "nat"
+      ],
+      [
+       "TILE_SIZE",
+       "TILE_SIZE",
+       "nat"
+      ],
+      [
+       "x",
+       "x",
+       "= 1"
+      ],
+      [
+       "USE_HEAD_MAJOR_LAYOUT",
+       "USE_HEAD_MAJOR_LAYOUT",
+       "= False"
+      ],
+      [
+       "INTERLEAVED_V_PACK_FACTOR",
+       "INTERLEAVED_V_PACK_FACTOR",
+       "= 0"
+      ],
+      [
+       "FP8_KV_CACHE",
+       "FP8_KV_CACHE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.KvCacheWrite.reshape_and_cache_kernel_flash .bf16 key_ptr value_ptr key_cache_ptr value_cache_ptr slot_mapping_ptr k_scale v_scale key_stride value_stride block_stride head_stride dim_stride_k dim_stride_v page_stride num_heads head_size block_size TILE_SIZE"
+    },
+    {
+     "def": "reshape_and_cache_kernel_flash_fp8",
+     "params": [
+      [
+       "key_ptr",
+       "key_ptr",
+       "ptr bf16"
+      ],
+      [
+       "value_ptr",
+       "value_ptr",
+       "ptr bf16"
+      ],
+      [
+       "key_cache_ptr",
+       "key_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "value_cache_ptr",
+       "value_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "slot_mapping_ptr",
+       "slot_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "ptr f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "ptr f32"
+      ],
+      [
+       "key_stride",
+       "key_stride",
+       "i64"
+      ],
+      [
+       "value_stride",
+       "value_stride",
+       "i64"
+      ],
+      [
+       "block_stride",
+       "block_stride",
+       "i64"
+      ],
+      [
+       "head_stride",
+       "head_stride",
+       "i64"
+      ],
+      [
+       "dim_stride_k",
+       "dim_stride_k",
+       "i64"
+      ],
+      [
+       "dim_stride_v",
+       "dim_stride_v",
+       "i64"
+      ],
+      [
+       "page_stride",
+       "page_stride",
+       "i64"
+      ],
+      [
+       "num_heads",
+       "num_heads",
+       "nat"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "nat"
+      ],
+      [
+       "block_size",
+       "block_size",
+       "nat"
+      ],
+      [
+       "TILE_SIZE",
+       "TILE_SIZE",
+       "nat"
+      ],
+      [
+       "x",
+       "x",
+       "= 1"
+      ],
+      [
+       "USE_HEAD_MAJOR_LAYOUT",
+       "USE_HEAD_MAJOR_LAYOUT",
+       "= False"
+      ],
+      [
+       "INTERLEAVED_V_PACK_FACTOR",
+       "INTERLEAVED_V_PACK_FACTOR",
+       "= 0"
+      ],
+      [
+       "FP8_KV_CACHE",
+       "FP8_KV_CACHE",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.KvCacheWrite.reshape_and_cache_kernel_flash .fp8 key_ptr value_ptr key_cache_ptr value_cache_ptr slot_mapping_ptr k_scale v_scale key_stride value_stride block_stride head_stride dim_stride_k dim_stride_v page_stride num_heads head_size block_size TILE_SIZE"
+    },
+    {
+     "def": "reshape_and_cache_kernel_flash_fp8in",
+     "params": [
+      [
+       "key_ptr",
+       "key_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "value_ptr",
+       "value_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "key_cache_ptr",
+       "key_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "value_cache_ptr",
+       "value_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "slot_mapping_ptr",
+       "slot_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "ptr f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "ptr f32"
+      ],
+      [
+       "key_stride",
+       "key_stride",
+       "i64"
+      ],
+      [
+       "value_stride",
+       "value_stride",
+       "i64"
+      ],
+      [
+       "block_stride",
+       "block_stride",
+       "i64"
+      ],
+      [
+       "head_stride",
+       "head_stride",
+       "i64"
+      ],
+      [
+       "dim_stride_k",
+       "dim_stride_k",
+       "i64"
+      ],
+      [
+       "dim_stride_v",
+       "dim_stride_v",
+       "i64"
+      ],
+      [
+       "page_stride",
+       "page_stride",
+       "i64"
+      ],
+      [
+       "num_heads",
+       "num_heads",
+       "nat"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "nat"
+      ],
+      [
+       "block_size",
+       "block_size",
+       "nat"
+      ],
+      [
+       "TILE_SIZE",
+       "TILE_SIZE",
+       "nat"
+      ],
+      [
+       "x",
+       "x",
+       "= 1"
+      ],
+      [
+       "USE_HEAD_MAJOR_LAYOUT",
+       "USE_HEAD_MAJOR_LAYOUT",
+       "= False"
+      ],
+      [
+       "INTERLEAVED_V_PACK_FACTOR",
+       "INTERLEAVED_V_PACK_FACTOR",
+       "= 0"
+      ],
+      [
+       "FP8_KV_CACHE",
+       "FP8_KV_CACHE",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.KvCacheWrite.reshape_and_cache_kernel_flash .fp8in key_ptr value_ptr key_cache_ptr value_cache_ptr slot_mapping_ptr k_scale v_scale key_stride value_stride block_stride head_stride dim_stride_k dim_stride_v page_stride num_heads head_size block_size TILE_SIZE"
+    }
+   ],
+   "binders": "(m : _root_.Claims.KvCacheWrite.Mode) (key_ptr : Ptr m.kd) (value_ptr : Ptr m.kd) (key_cache_ptr : Ptr m.cd) (value_cache_ptr : Ptr m.cd) (slot_mapping_ptr : Ptr .i64) (k_scale : Ptr .f32) (v_scale : Ptr .f32) (key_stride : I64) (value_stride : I64) (block_stride : I64) (head_stride : I64) (dim_stride_k : I64) (dim_stride_v : I64) (page_stride : I64) (num_heads : Nat) (head_size : Nat) (block_size : Nat) (TILE_SIZE : Nat)"
+  }
+ ],
+ "style": {
+  "same_dtype": "convert"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk tile_pow2 tile_le tokens_lt tokens_ctx tiles_lt programs_lt vals_lt hs_lt block_size_lt slot_len key_len value_len kv_len kv_inj strides_lt lens_lt disj_kc_key disj_kc_value disj_kc_slot disj_vc_key disj_vc_value disj_vc_slot disj_caches scales => ?_",
+  "obtain ⟨e0, he0⟩ := tile_pow2",
+  "have h0 : 1 ≤ d.TILE_SIZE := by rw [he0]; exact Nat.one_le_two_pow",
+  "have h1 : d.TILE_SIZE < 2 ^ 31 := by omega",
+  "have h2 : d.num_heads * d.head_size < 2 ^ 31 := vals_lt",
+  "clear * - h0 h1 h2 hs_lt block_size_lt",
+  "obtain ⟨mode, nt, nh, hs, bs, nb, T, a1, a2, a3, a4, a5, k, v, kc, vc, sm, ks, vs⟩ := d",
+  "dsimp only at *",
+  "cases mode <;>",
+  "  simp only [modelOk, Translated.Claims.KvCacheWrite.reshape_and_cache_kernel_flash_ok, Translated.Claims.KvCacheWrite.gen_reshape_and_cache_kernel_flash_bf16_ok, Translated.Claims.KvCacheWrite.gen_reshape_and_cache_kernel_flash_fp8_ok, Translated.Claims.KvCacheWrite.gen_reshape_and_cache_kernel_flash_fp8in_ok] <;> omega"
+ ]
+}

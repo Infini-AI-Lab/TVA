@@ -14,6 +14,10 @@ namespace Claims.LogsumexpFwd
 
 open TVA
 
+/-- `-float('inf')`: the Python double `-∞` (pattern `0xFFF0000000000000`) as the `float32`
+constant Triton builds for it (`litF32`, pattern `0xFF800000`). -/
+def negInfC : F32 := FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)
+
 /-- One `float32` rounding, relative: `2^-24`. -/
 noncomputable def uR : ℝ := 2 ^ (-24 : ℤ)
 

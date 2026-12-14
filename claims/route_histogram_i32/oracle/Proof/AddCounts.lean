@@ -93,14 +93,20 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
   have hnb : d.numBuckets ≤ d.counts.len := hd.counts_len
-  simp only [add_counts]
+  have hb1 : (IntV.ofInt ((d.numBuckets : Int) - 1) : I32) = IntV.ofNat (d.numBuckets - 1) := by
+    have h : ((d.numBuckets : Int) - 1) = ((d.numBuckets - 1 : Nat) : Int) := by
+      have := hd.buckets_eq
+      omega
+    rw [h]
+    simp [IntV.ofInt, IntV.ofNat, BitVec.ofInt_natCast]
+  simp only [add_counts, add_counts_plain, add_counts_hist]
   set bw : Tensor [d.block] I32 :=
     tl.where (bid.ltS (IntV.ofInt 0 : I32))
-      (tl.full [d.block] (IntV.ofNat (d.numBuckets - 1) : I32)) bid with hbwdef
+      (tl.full [d.block] (IntV.ofInt ((d.numBuckets : Int) - 1) : I32)) bid with hbwdef
   have hbwv : ∀ l : Fin d.block, p * d.block + (l : Nat) < d.n →
       (bw.get (l, ())).toInt = (bucketOf d (p * d.block + (l : Nat)) : Int) := by
     intro l hl
-    rw [hbwdef]
+    rw [hbwdef, hb1]
     exact laneOf_raw hd (fun l hl => Or.inl (hval l hl)) l hl
   have hmaskL : ∀ l : Fin d.block, (mask p d.block d.n).get (l, ()) = true →
       p * d.block + (l : Nat) < d.n := by
@@ -125,7 +131,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
     simp [Buf.ptr]
   by_cases hbins : d.bins = 0
   · rw [ite_eq_left hbins]
-    simp only [tl.atomic_add, Prog.bind_eq, Prog.bind]
+    simp only [tl.atomic_add_unused, tl.atomic_add, Prog.bind_eq, Prog.bind]
     refine SafeA.env ?_
     have hcell0 : ∀ i, (tl.addrs (d.counts.ptr 0 + bw) (some (mask p d.block d.n)) i).isSome = true →
         Mem.Aligned DType.i32 ((d.counts.ptr 0 + bw).get i).addr ∧
@@ -169,6 +175,11 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
       (k := Prog.ret ()) hcell0 rfl (by decide) htot0 hk0
 
   · rw [ite_eq_right hbins]
+    have hb2 : (IntV.ofInt ((d.bins : Int) - 1) : I32) = IntV.ofNat (d.bins - 1) := by
+      have h : ((d.bins : Int) - 1) = ((d.bins - 1 : Nat) : Int) := by omega
+      rw [h]
+      simp [IntV.ofInt, IntV.ofNat, BitVec.ofInt_natCast]
+    rw [hb2]
     have hbinsle : d.bins ≤ 2 ^ 20 := by
       rcases hd.bins_ok with h0 | ⟨-, hle, -⟩
       · exact absurd h0 hbins
@@ -214,7 +225,7 @@ theorem safe_add_counts {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat}
     have hwv : ∀ b : Fin d.bins, w.get1 b = IntV.ofNat (Finset.univ.filter (fun j : Fin d.block =>
         tl.enabledBy none j = true ∧ ((tl.where (mask p d.block d.n) bw (tl.full [d.block] (IntV.ofNat (d.bins - 1) : I32))).get1 j).toInt = (b : Int))).card :=
       fun b => rfl
-    simp only [tl.histogram, tl.atomic_add, Prog.bind_eq, Prog.bind]
+    simp only [tl.histogram, tl.atomic_add_unused, tl.atomic_add, Prog.bind_eq, Prog.bind]
     refine SafeA.pick ⟨w, hxval, hwv⟩ ?_
     intro r hr
     refine SafeA.env ?_

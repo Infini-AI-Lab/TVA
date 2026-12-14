@@ -176,7 +176,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hcuH : d.varlen = true → d.cu.Holds init d.cuVal := fun hv => (hpre.2.2.2 hv).2.2.1
   have hi31 : i < 2 ^ 31 := lt_trans hi hd.grid_lt
   have hpid : tl.program_id c 0 = (IntV.ofNat i : I32) := by simp only [tl.program_id, hc]
-  rw [body_eq, hpid]
+  rw [body_eq d hd, hpid]
   -- line 92: `program_id(0).to(tl.int64)`
   refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
   · intro j
@@ -360,12 +360,16 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                     have h5 : d.B * 2 ^ 22 ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul_right _ h3
                     omega)
                   rw [hm, baseOf_false hvf, nOf_false hvf]
-                have hlen : t64.item.toInt = (lenOf d i : Int) := by
-                  rw [hT64]
-                  simp only [lenOf, hi_false hvf, lo_false hvf, nOf_false hvf]
-                  congr 1
-                  omega
-                exact tail_safe hd hpre E hT hi (it := r3.item) (bos := r4.item * t64.item)
-                  (TT := t64.item) (ih := r5.item) hchk hbs hlen hv5
+                -- the two further promotions of `T` (`eos = i_b * T + T`; its value is unused)
+                refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+                · intro j
+                  exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+                · intro _ _
+                  refine safe_convert (d := .i32) (d' := .i64) ?_ ?_
+                  · intro j
+                    exact ⟨IntV.ofInt ((IntV.ofNat d.T : I32).toInt), rfl⟩
+                  · intro _ _
+                    exact tail_safe_fixed hd hpre E hT hi (it := r3.item)
+                      (bos := r4.item * t64.item) (ih := r5.item) hchk hbs hvf hv5
 
 end Claims.ChunkCumsum

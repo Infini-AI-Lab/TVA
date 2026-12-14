@@ -254,16 +254,16 @@ private theorem ptr_packed (buf : Buf .bf16) (d : Inst) (hd : d.ok)
   ring
 
 private theorem ci_ptr1 (d : Inst) (hd : d.ok) {i : Nat} (hi : i < (launch d).size) :
-    (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64)).addr
+    (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64)).addr
       = (d.ci.ptr ((2 * ax0 d i : Nat) : Int)).addr := by
   have hcast : (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64).toInt = (ax0 d i : Int) :=
     i64_of_cast32 (lt_trans (ax0_lt hi) hd.grid_t)
-  have h2 : (IntV.ofNat 2 : I64).toInt = (2 : Int) := i64_ofNat_val (by norm_num)
+  have h2 : (IntV.ofInt 2 : I64).toInt = (2 : Int) := i64_ofInt_val (by norm_num) (by norm_num)
   have hax0lt : ax0 d i < 2 ^ 31 := lt_trans (ax0_lt hi) hd.grid_t
   have hs : (ax0 d i : Int) * 2 < 2 ^ 62 := by
     have h : (ax0 d i : Int) < 2 ^ 31 := by exact_mod_cast hax0lt
     linarith
-  have hk : ((IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64)).toInt
+  have hk : ((IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64)).toInt
       = ((2 * ax0 d i : Nat) : Int) := by
     rw [toInt_mul_of hcast h2 (by norm_num) (sfits64_of (by positivity) hs)]
     push_cast
@@ -271,34 +271,34 @@ private theorem ci_ptr1 (d : Inst) (hd : d.ok) {i : Nat} (hi : i < (launch d).si
   exact ptr_off1 d.ci _ _ hk
 
 private theorem ci_ptr2 (d : Inst) (hd : d.ok) {i : Nat} (hi : i < (launch d).size) :
-    (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64)
-        + (IntV.ofNat 1 : I32)).addr
+    (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64)
+        + (IntV.ofInt 1 : I32)).addr
       = (d.ci.ptr ((2 * ax0 d i + 1 : Nat) : Int)).addr := by
   have hcast : (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64).toInt = (ax0 d i : Int) :=
     i64_of_cast32 (lt_trans (ax0_lt hi) hd.grid_t)
-  have h2 : (IntV.ofNat 2 : I64).toInt = (2 : Int) := i64_ofNat_val (by norm_num)
+  have h2 : (IntV.ofInt 2 : I64).toInt = (2 : Int) := i64_ofInt_val (by norm_num) (by norm_num)
   have hax0lt : ax0 d i < 2 ^ 31 := lt_trans (ax0_lt hi) hd.grid_t
   have hs : (ax0 d i : Int) * 2 < 2 ^ 62 := by
     have h : (ax0 d i : Int) < 2 ^ 31 := by exact_mod_cast hax0lt
     linarith
-  have hk : ((IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64)).toInt
+  have hk : ((IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64)).toInt
       = ((2 * ax0 d i : Nat) : Int) := by
     rw [toInt_mul_of hcast h2 (by norm_num) (sfits64_of (by positivity) hs)]
     push_cast
     ring
-  have h1 : (IntV.ofNat 1 : I32).toInt = (1 : Int) := i32_ofNat_val (by norm_num)
-  have hsum : ((IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64)).toInt
-      + (IntV.ofNat 1 : I32).toInt = ((2 * ax0 d i + 1 : Nat) : Int) := by
+  have h1 : (IntV.ofInt 1 : I32).toInt = (1 : Int) := i32_ofInt_val (by norm_num) (by norm_num)
+  have hsum : ((IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64)).toInt
+      + (IntV.ofInt 1 : I32).toInt = ((2 * ax0 d i + 1 : Nat) : Int) := by
     rw [hk, h1]; push_cast; ring
-  exact ptr_off2 d.ci _ (IntV.ofNat 1 : I32) _ hsum
+  exact ptr_off2 d.ci _ (IntV.ofInt 1 : I32) _ hsum
 
 private theorem cu_ptr1 {dt : DType} (b : Buf dt) {k : I32} {t : Nat} (hk : k.toInt = (t : Int)) :
     (b.ptr 0 + k).addr = (b.ptr (t : Int)).addr := ptr_off1 b k (t : Int) hk
 
 private theorem cu_ptr2 {dt : DType} (b : Buf dt) {k : I32} {t : Nat} (hk : k.toInt = (t : Int)) :
-    (b.ptr 0 + k + (IntV.ofNat 1 : I32)).addr = (b.ptr ((t + 1 : Nat) : Int)).addr := by
-  have h1 : (IntV.ofNat 1 : I32).toInt = (1 : Int) := i32_ofNat_val (by norm_num)
-  refine ptr_off2 b k (IntV.ofNat 1 : I32) ((t + 1 : Nat) : Int) ?_
+    (b.ptr 0 + k + (IntV.ofInt 1 : I32)).addr = (b.ptr ((t + 1 : Nat) : Int)).addr := by
+  have h1 : (IntV.ofInt 1 : I32).toInt = (1 : Int) := i32_ofInt_val (by norm_num) (by norm_num)
+  refine ptr_off2 b k (IntV.ofInt 1 : I32) ((t + 1 : Nat) : Int) ?_
   rw [hk, h1]; push_cast; ring
 /-- What the prologue of `body_eq` establishes: the chunk in `i_t`, the sequence's length in
 `T_n`, the sequence in `i_n` (packed batches), and the first element of the program's row of `x`
@@ -319,14 +319,14 @@ theorem safe_prologue {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre :
       Safe ((launch d).env P) (R d init i) W (fun _ m => Q m) init (f st)) :
     Safe ((launch d).env P) (R d init i) W (fun _ m => Q m) init
       ((if d.isVarlen then (do
-          let v_n ← tl.load1 (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64))
-          let i_n : I32 := (← tl.convert d.idx .i32 (Tensor.scalar v_n)).item
-          let v_t ← tl.load1 (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofNat 2 : I64) + (IntV.ofNat 1 : I32))
-          let i_t : I64 := (← tl.convert d.idx .i64 (Tensor.scalar v_t)).item
+          let v_n ← tl.load1 (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64))
+          let i_n : I32 ← toI32 d.idx v_n
+          let v_t ← tl.load1 (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64) * (IntV.ofInt 2 : I64) + (IntV.ofInt 1 : I32))
+          let i_t : I64 ← toI64 d.idx v_t
           let v_b ← tl.load1 (d.cu.ptr 0 + i_n)
-          let bos : I64 := (← tl.convert d.idx .i64 (Tensor.scalar v_b)).item
-          let v_e ← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofNat 1 : I32))
-          let eos : I64 := (← tl.convert d.idx .i64 (Tensor.scalar v_e)).item
+          let bos : I64 ← toI64 d.idx v_b
+          let v_e ← tl.load1 (d.cu.ptr 0 + i_n + (IntV.ofInt 1 : I32))
+          let eos : I64 ← toI64 d.idx v_e
           let T_n : I64 := eos - bos
           let x_h : Ptr .bf16 := d.x.ptr 0 + bos * (IntV.ofNat d.H : I64) * (IntV.ofNat d.D : I64) + (IntV.ofNat (ax2 d i) : I32) * (IntV.ofNat d.D : I32)
           let y_h : Ptr .bf16 := d.y.ptr 0 + bos * (IntV.ofNat d.H : I64) * (IntV.ofNat d.D : I64) + (IntV.ofNat (ax2 d i) : I32) * (IntV.ofNat d.D : I32)
@@ -439,72 +439,55 @@ theorem safe_prologue {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre :
       rw [hlen_eq, Nat.cast_sub hvbve_nat, Int.toNat_of_nonneg hve0,
         Int.toNat_of_nonneg hvb0]
     have hn_addr : (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64)
-        * (IntV.ofNat 2 : I64)).addr
+        * (IntV.ofInt 2 : I64)).addr
         = (d.ci.ptr ((2 * ax0 d i : Nat) : Int)).addr := ci_ptr1 d hd hi
     have ht_addr : (d.ci.ptr 0 + (IntV.cast (IntV.ofNat (ax0 d i) : I32) : I64)
-        * (IntV.ofNat 2 : I64) + (IntV.ofNat 1 : I32)).addr
+        * (IntV.ofInt 2 : I64) + (IntV.ofInt 1 : I32)).addr
         = (d.ci.ptr ((2 * ax0 d i + 1 : Nat) : Int)).addr := ci_ptr2 d hd hi
     refine safe_load1 (v0 := raw_n) ?_ ?_ ?_
     · rw [hn_addr]; exact hread_n
     · rw [hn_addr]; intro z hz; exact subset_R_ci (Buf.span_sub d.ci hci0 hz)
-    · refine safe_convert (d := d.idx) (d' := .i32) (x := Tensor.scalar raw_n) ?_ ?_
-      · intro j
-        exact ⟨IntV.ofInt (idxVal d.idx raw_n),
-          convRel_idx32 P d.idx hidxok raw_n⟩
-      · intro r hr
-        have hconv := hr ()
-        have hitem_n : r.item = (IntV.ofInt (idxVal d.idx raw_n) : I32) :=
-          convRel_item_i32 hidxok hconv
-        have hkn : r.item.toInt = (seqI d init i : Int) := by
+    · refine safe_toI32 hidxok raw_n ?_
+      intro r hconv
+      · have hitem_n : r = (IntV.ofInt (idxVal d.idx raw_n) : I32) :=
+          convRel_i32_eq hidxok hconv
+        have hkn : r.toInt = (seqI d init i : Int) := by
           rw [hitem_n, hval_n, hseqvn, i32_ofInt_val hvn0 hvn_lt,
             Int.toNat_of_nonneg hvn0]
         refine safe_load1 (v0 := raw_t) ?_ ?_ ?_
         · rw [ht_addr]; exact hread_t
         · rw [ht_addr]; intro z hz; exact subset_R_ci (Buf.span_sub d.ci hci1 hz)
-        · refine safe_convert (d := d.idx) (d' := .i64) (x := Tensor.scalar raw_t) ?_ ?_
-          · intro j
-            exact ⟨IntV.ofInt (idxVal d.idx raw_t),
-              convRel_idx64 P d.idx hidxok raw_t⟩
-          · intro r2 hr2
-            have hconv2 := hr2 ()
-            have hitem_t : r2.item = (IntV.ofInt (idxVal d.idx raw_t) : I64) :=
-              convRel_item_i64 hidxok hconv2
-            have hkt : r2.item.toInt = (chunkI d init i : Int) := by
+        · refine safe_toI64 hidxok raw_t ?_
+          intro r2 hconv2
+          · have hitem_t : r2 = (IntV.ofInt (idxVal d.idx raw_t) : I64) :=
+              convRel_i64_eq hidxok hconv2
+            have hkt : r2.toInt = (chunkI d init i : Int) := by
               rw [hitem_t, hval_t, hchunkvt, i64_ofInt_val hvt0 hvt_lt,
                 Int.toNat_of_nonneg hvt0]
             refine safe_load1 (v0 := raw_b) ?_ ?_ ?_
             · rw [cu_ptr1 d.cu hkn]; exact hread_b
             · rw [cu_ptr1 d.cu hkn]; intro z hz
               exact subset_R_cu (Buf.span_sub d.cu hcu0 hz)
-            · refine safe_convert (d := d.idx) (d' := .i64) (x := Tensor.scalar raw_b) ?_ ?_
-              · intro j
-                exact ⟨IntV.ofInt (idxVal d.idx raw_b),
-                  convRel_idx64 P d.idx hidxok raw_b⟩
-              · intro r3 hr3
-                have hconv3 := hr3 ()
-                have hitem_b : r3.item = (IntV.ofInt (idxVal d.idx raw_b) : I64) :=
-                  convRel_item_i64 hidxok hconv3
-                have hkb : r3.item.toInt = (bosI d init i : Int) := by
+            · refine safe_toI64 hidxok raw_b ?_
+              intro r3 hconv3
+              · have hitem_b : r3 = (IntV.ofInt (idxVal d.idx raw_b) : I64) :=
+                  convRel_i64_eq hidxok hconv3
+                have hkb : r3.toInt = (bosI d init i : Int) := by
                   rw [hitem_b, hval_b, hbos_eq, i64_ofInt_val hvb0 hvb_lt,
                     Int.toNat_of_nonneg hvb0]
                 refine safe_load1 (v0 := raw_e) ?_ ?_ ?_
                 · rw [cu_ptr2 d.cu hkn]; exact hread_e
                 · rw [cu_ptr2 d.cu hkn]; intro z hz
                   exact subset_R_cu (Buf.span_sub d.cu hcu1 hz)
-                · refine safe_convert (d := d.idx) (d' := .i64)
-                    (x := Tensor.scalar raw_e) ?_ ?_
-                  · intro j
-                    exact ⟨IntV.ofInt (idxVal d.idx raw_e),
-                      convRel_idx64 P d.idx hidxok raw_e⟩
-                  · intro r4 hr4
-                    have hconv4 := hr4 ()
-                    have hitem_e : r4.item = (IntV.ofInt (idxVal d.idx raw_e) : I64) :=
-                      convRel_item_i64 hidxok hconv4
-                    have heos : r4.item.toInt = ve := by
+                · refine safe_toI64 hidxok raw_e ?_
+                  intro r4 hconv4
+                  · have hitem_e : r4 = (IntV.ofInt (idxVal d.idx raw_e) : I64) :=
+                      convRel_i64_eq hidxok hconv4
+                    have heos : r4.toInt = ve := by
                       rw [hitem_e, hval_e, i64_ofInt_val hve0 hve_lt]
-                    have hbos : r3.item.toInt = vb := by
+                    have hbos : r3.toInt = vb := by
                       rw [hkb, hbos_eq, Int.toNat_of_nonneg hvb0]
-                    have hsub : (r4.item - r3.item).toInt = ve - vb := by
+                    have hsub : (r4 - r3).toInt = ve - vb := by
                       refine i64_sub_of heos hbos ?_
                       exact sfits64_of (by omega) (by omega)
                     apply hk

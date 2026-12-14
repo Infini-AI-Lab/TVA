@@ -1,0 +1,100 @@
+{
+ "claim": "rejection_expand_f32",
+ "source": "source/rejection_expand.py",
+ "namespace": "Claims.RejectionExpand",
+ "kernels": [
+  {
+   "py": "expand_kernel",
+   "hand": "expand_kernel",
+   "specs": [
+    {
+     "def": "expand_kernel_f32",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f32"
+      ],
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr f32"
+      ],
+      [
+       "cu_num_tokens_ptr",
+       "cu_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "replace_from",
+       "replace_from",
+       "i32"
+      ],
+      [
+       "replace_to",
+       "replace_to",
+       "i32"
+      ],
+      [
+       "MAX_NUM_TOKENS",
+       "MAX_NUM_TOKENS",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.RejectionExpand.expand_kernel (d := .f32) output_ptr input_ptr cu_num_tokens_ptr replace_from replace_to MAX_NUM_TOKENS"
+    },
+    {
+     "def": "expand_kernel_i32",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr i32"
+      ],
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr i32"
+      ],
+      [
+       "cu_num_tokens_ptr",
+       "cu_num_tokens_ptr",
+       "ptr i32"
+      ],
+      [
+       "replace_from",
+       "replace_from",
+       "i32"
+      ],
+      [
+       "replace_to",
+       "replace_to",
+       "i32"
+      ],
+      [
+       "MAX_NUM_TOKENS",
+       "MAX_NUM_TOKENS",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.RejectionExpand.expand_kernel (d := .i32) output_ptr input_ptr cu_num_tokens_ptr replace_from replace_to MAX_NUM_TOKENS"
+    }
+   ],
+   "implicit": [
+    "d"
+   ],
+   "binders": "{d : DType} (output_ptr : Ptr d) (input_ptr : Ptr d) (cu_num_tokens_ptr : Ptr .i32) (replace_from : I32) (replace_to : I32) (MAX_NUM_TOKENS : Nat)"
+  }
+ ],
+ "style": {
+  "if_value": "do"
+ },
+ "translation_ok_proof": [
+  "cases h with | mk hdt => ?_",
+  "clear * - hdt",
+  "obtain ⟨dt, B, out, inp, cu, rf, rt⟩ := d",
+  "dsimp only at *",
+  "rcases hdt with rfl | rfl <;>",
+  "  simp only [modelOk, Translated.Claims.RejectionExpand.expand_kernel_ok, Translated.Claims.RejectionExpand.gen_expand_kernel_f32_ok, Translated.Claims.RejectionExpand.gen_expand_kernel_i32_ok] <;> norm_num"
+ ]
+}

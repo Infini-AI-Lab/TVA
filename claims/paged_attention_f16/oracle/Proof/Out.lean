@@ -56,7 +56,7 @@ theorem out_lane {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {m : Mem} {s
     {acc : Tensor [d.HEAD_DIM] F32} {l_i m_i : F32}
     (hnum : ∀ Y : ℝ, 0 ≤ Y → Y ≤ 1024 →
       (∀ k, k < seqLen d m s → (sigma d : ℝ) * (scoreAbs d m s h k : ℝ) ≤ Y) →
-        StPos d m s h Y (nblocks d m s) (acc, l_i, m_i))
+        StPos d m s h Y (nblocks d m s) (m_i, l_i, acc))
     {e : Nat} (he : e < d.HEAD_DIM) {qd : F32} {c : F16}
     (hdiv : E.P.div .binary32 (acc.get1 ⟨e, he⟩) l_i qd)
     (hc : (FloatV.cvtWith RoundMode.rn qd).NaNEq c) :

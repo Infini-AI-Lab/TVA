@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Proof.Util

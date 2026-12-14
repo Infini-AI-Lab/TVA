@@ -23,12 +23,12 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       (q.get1 ⟨e, he⟩).isFinite = true ∧
         (q.get1 ⟨e, he⟩).toReal = (val16 init d.q (qIdx d s h e) : ℝ))
     {j : I32} (hj : j.toInt = t)
-    {st : Tensor [d.HEAD_DIM] F32 × F32 × F32} (hI : Inv d init s h t st m₁) :
+    {st : F32 × F32 × Tensor [d.HEAD_DIM] F32} (hI : Inv d init s h t st m₁) :
     Safe E (R d init s h) ∅ (fun st' m' => Inv d init s h (t + 1) st' m') m₁
       (trip d seq kv_head seq_len q j st) := by
   have hm : m₁ = init := hI.1
   subst hm
-  obtain ⟨acc, l_i, m_i⟩ := st
+  obtain ⟨m_i, l_i, acc⟩ := st
   unfold trip
   dsimp only
   obtain ⟨n, hn_read, hn0, hn_le, hn22, hbt⟩ := hsok
@@ -104,10 +104,9 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       refine h1.trans ?_
       exact IntV.I32.toInt_ofNat hd.strides_lt.2.2.1
     refine safe_convert (hcvt _) fun c1t hc1t => ?_
-    have hc1 : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], (c1t.get i).toInt = ((i.1.val * d.stride_kt : Nat) : Int) := by
-      intro i
-      rw [ConvRel.toInt_i32_i64 (hc1t i)]
-      rcases i with ⟨r, e, ⟨⟩⟩
+    have hc1 : ∀ r : Fin d.PAGE_SIZE, (c1t.get2 r 0).toInt = ((r.val * d.stride_kt : Nat) : Int) := by
+      intro r
+      rw [show c1t.get2 r 0 = c1t.get (r, 0, ()) from rfl, ConvRel.toInt_i32_i64 (hc1t (r, 0, ()))]
       have hr : ((tl.arange 0 d.PAGE_SIZE).get1 r).toInt = r.val :=
         IntV.I32.toInt_tl_arange (le_trans hP31 (by norm_num)) r
       have hrt : r.val * d.stride_kt < 2 ^ 31 := by
@@ -134,15 +133,13 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
       have h1 := ConvRel.toInt_i32_i64 (hBt ())
       exact h1.trans hkvh
     refine safe_convert (hcvt _) fun c3t hc3t => ?_
-    have hc3 : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], (c3t.get i).toInt = ((i.2.1.val : Nat) : Int) := by
-      intro i
-      rw [ConvRel.toInt_i32_i64 (hc3t i)]
-      rcases i with ⟨r, e, ⟨⟩⟩
+    have hc3 : ∀ e : Fin d.HEAD_DIM, (c3t.get2 0 e).toInt = ((e.val : Nat) : Int) := by
+      intro e
+      rw [show c3t.get2 0 e = c3t.get (0, e, ()) from rfl, ConvRel.toInt_i32_i64 (hc3t (0, e, ()))]
       have hD31 : d.HEAD_DIM ≤ 2 ^ 31 := by
         obtain ⟨a, ha, he⟩ := hd.head_dim
         rw [he]; calc 2 ^ a ≤ 2 ^ 8 := Nat.pow_le_pow_right (by norm_num) ha
           _ ≤ 2 ^ 31 := by norm_num
-      simp only [Tensor.get_row]
       exact IntV.I32.toInt_tl_arange hD31 e
     have hpgval : val32 m₁ d.block_tables (btIdx d s t) = bv.toInt := by
       unfold val32; rw [hpg_read]
@@ -161,12 +158,14 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
     have hpage' : (pgt.item).toInt = pgN := by rw [hpage, hbvq]
     -- the lanes of `kv_offs`
     have hlane : ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM],
-        ((pgt.item * At.item + c1t + Bt.item + c3t).get i).toInt =
+        ((Tensor.bcastCols ((bc (pgt.item * At.item) : Tensor [d.PAGE_SIZE, 1] I64) + c1t + (bc Bt.item : Tensor [d.PAGE_SIZE, 1] I64))
+            d.HEAD_DIM + Tensor.bcastRows c3t d.PAGE_SIZE).get i).toInt =
           ((kvIdx d pgN i.1.val (h / qpk d) i.2.1.val : Nat) : Int) := fun i =>
       kv_offs_lane hd hpgN31 hgk' hpage' hA hB hc1 hc3 i
     have hAddr : ∀ (b : Buf .f16), b.len = b.len →
         ∀ i : Idx [d.PAGE_SIZE, d.HEAD_DIM], 
-          (b.ptr 0 + (pgt.item * At.item + c1t + Bt.item + c3t)).get i =
+          (b.ptr 0 + (Tensor.bcastCols ((bc (pgt.item * At.item) : Tensor [d.PAGE_SIZE, 1] I64) + c1t + (bc Bt.item : Tensor [d.PAGE_SIZE, 1] I64))
+            d.HEAD_DIM + Tensor.bcastRows c3t d.PAGE_SIZE)).get i =
             b.ptr (kvIdx d pgN i.1.val (h / qpk d) i.2.1.val : Int) := by
       intro b _ i
       refine (Tensor.get_ptrAdd _ _ _).trans ?_
@@ -269,7 +268,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
         obtain ⟨hst0, hstpos⟩ := hI.2 hSV X hX0 hX1 hXk
         have hm0 : t = 0 → m_i = FloatV.negInf := by
           intro h0
-          have := congrArg (fun p => p.2.2) (hst0 h0)
+          have := congrArg (fun p => p.1) (hst0 h0)
           simp only [st0] at this
           rw [this, hneg]
         have hmi : m_i = FloatV.negInf ∨ m_i.isFinite = true := by
@@ -342,7 +341,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
             obtain ⟨hle, haf, hae, ha2⟩ := hal_pos h0
             exact ⟨m_i.toReal, hacf e he, hA e he, hle, haf, hae, ha2, hs1, hK1o, hK2o⟩
           · intro h0
-            have := congrArg (fun p => p.1) (hst0 h0)
+            have := congrArg (fun p => p.2.2) (hst0 h0)
             simp only [st0] at this
             exact ⟨by rw [show acc.get1 ⟨e, he⟩ = (tl.zeros [d.HEAD_DIM] .f32).get1 ⟨e, he⟩ by rw [this]]; rfl,
               hal0 h0⟩

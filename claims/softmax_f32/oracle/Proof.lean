@@ -21,21 +21,14 @@ namespace Claims.Softmax
 open TVA 
 
 
-/-- One trip of the row loop: the softmax of one row of `BLOCK_SIZE` lanes. -/
-def trip (d : Inst) (row_idx : I32) : Prog Unit := do
-  let row_start_ptr : Ptr .f32 := d.x.ptr 0 + row_idx * (IntV.ofNat d.input_row_stride)
-  let col_offsets : Tensor [d.BLOCK_SIZE - 0] I32 := tl.arange 0 d.BLOCK_SIZE
-  let input_ptrs : Tensor [d.BLOCK_SIZE - 0] (Ptr .f32) := row_start_ptr + col_offsets
-  let mask : Tensor [d.BLOCK_SIZE - 0] Bool := col_offsets.ltS (IntV.ofNat d.n_cols)
-  let row : Tensor [d.BLOCK_SIZE - 0] F32 ←
-    tl.load input_ptrs (some mask) (some (bc (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000))))
-  let row_minus_max : Tensor [d.BLOCK_SIZE - 0] F32 ← tl.sub row (bc (← tl.maxAll true row))
-  let numerator : Tensor [d.BLOCK_SIZE - 0] F32 ← tl.exp row_minus_max
-  let denominator : F32 ← tl.sum numerator
-  let softmax_output : Tensor [d.BLOCK_SIZE - 0] F32 ← tl.div numerator (bc denominator)
-  let output_row_start_ptr : Ptr .f32 := d.y.ptr 0 + row_idx * (IntV.ofNat d.output_row_stride)
-  let output_ptrs : Tensor [d.BLOCK_SIZE - 0] (Ptr .f32) := output_row_start_ptr + col_offsets
-  tl.store output_ptrs softmax_output (some mask)
+/-- One trip of the row loop: the translation's loop body (source line 90) at the instance. -/
+def trip (d : Inst) (row_idx : I32) : Prog Unit :=
+  Translated.Claims.Softmax.gen_softmax_kernel_L90 (d.y.ptr 0) (d.x.ptr 0)
+    (IntV.ofNat d.input_row_stride) (IntV.ofNat d.output_row_stride) (IntV.ofNat d.n_cols)
+    d.BLOCK_SIZE row_idx ()
+
+/-- The mask `col_offsets < n_cols` is the signed comparison with the scalar. -/
+theorem lt_bc {B : Nat} (x : Tensor [B] I32) (a : I32) : Tensor.lt x (bc a : Tensor [B] I32) = x.ltS a := rfl
 
 /-- The model's body is the row loop over `trip`. -/
 theorem body_eq (d : Inst) (c : Ctx) :
@@ -254,7 +247,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {P : Platform}
       rowOut d (p + t * d.num_programs) := by
     rw [img_row hd.cols_le]
     rfl
-  rw [trip]
+  simp only [trip, Translated.Claims.Softmax.gen_softmax_kernel_L90, lt_bc]
   refine safe_load_buf (b := d.x)
     (g := fun i : Idx [d.BLOCK_SIZE - 0] =>
       (p + t * d.num_programs) * d.input_row_stride + (i.1 : Nat))
@@ -485,5 +478,6 @@ theorem main : claim.Holds := by
           Mem.read_congr fun x hxx => hagree x (Or.inr (row_mem_Wy ht hpr (hspan hxx)))
         exact ⟨c, by rw [hfin]; exact hc, hfin', herr⟩
     · exact Wy_subset hd (lt_of_lt_of_eq i.isLt (launch_size d)) hzi
+
 
 end Claims.Softmax

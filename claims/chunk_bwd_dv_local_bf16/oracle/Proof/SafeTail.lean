@@ -1,4 +1,4 @@
-import Claim
+import Proof.Consts
 import TVA.Proof
 import Proof.Prologue
 import Proof.Setup
@@ -102,11 +102,12 @@ theorem safe_tailRest {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
 and ends with `Q`. -/
 theorem safe_tail {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
     (hpre : Pre d init) {r bh : Nat} (hr : r < nChunks d) (hbh : bh < nRows d)
-    {i_t bos T i_h : I64} (h1 : i_t.toInt = (chkOf d r bh : Int))
-    (h2 : bos.toInt = (baseOf d r bh : Int)) (h3 : T.toInt = (lenOf d r bh : Int))
+    {i_t bos eos i_h : I64} (h1 : i_t.toInt = (chkOf d r bh : Int))
+    (h2 : bos.toInt = (baseOf d r bh : Int))
+    (h3 : d.varlen = true → (eos - bos).toInt = (lenOf d r bh : Int))
     (h4 : i_h.toInt = (hvOf d bh : Int)) :
     Safe ((launch d).env P) (R d r bh) (W d r bh) (fun _ m => Q d init r bh m) init
-      (tail d i_t bos T i_h) := by
+      (tail d i_t bos eos i_h) := by
   have hT : d.varlen = true → TablesOk d := tables_of_pre hpre
   obtain ⟨hqo, hoo⟩ := offs_lt hd hT hpre hr hbh
   have hHV := hd.HV_pos
@@ -154,14 +155,35 @@ theorem safe_tail {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : 
       _ = 2 ^ 35 := by norm_num
   refine safe_convert (d := .i32) (d' := .i64) (fun idx => ⟨_, ConvRel.iff_cast_i32_i64.mpr rfl⟩) ?_
   intro x hx
-  refine safe_tailRest hP hd hpre hr hbh (q := d.q.ptr (qOff d r bh : Int)) (k := d.k.ptr (qOff d r bh : Int))
-    (do_ := d.dO.ptr (oOff d r bh : Int)) (dv := d.dv.ptr (oOff d r bh : Int))
-    (gb := d.g.ptr (gOff d r bh : Int)) ⟨rfl, rfl, rfl, rfl, rfl, ?_, h3⟩
-  intro l
-  have hxl := Tile2.arange64_toInt hx hBT31 l
-  have hm1 : (i_t * (IntV.ofNat d.BT : I64)).toInt = ((chkOf d r bh * d.BT : Nat) : Int) :=
-    IntV.I64.mul_nat h1 (IntV.I64.toInt_ofNat hBT63) (by omega)
-  show ((i_t * (IntV.ofNat d.BT : I64)) + x.get1 l).toInt = _
-  exact IntV.I64.add_nat hm1 hxl (by have := l.isLt; omega)
+  have key : ∀ T : I64, T.toInt = (lenOf d r bh : Int) →
+      Safe ((launch d).env P) (R d r bh) (W d r bh) (fun _ m => Q d init r bh m) init
+        (tailRest d (d.q.ptr (qOff d r bh : Int)) (d.k.ptr (qOff d r bh : Int))
+          (d.dO.ptr (oOff d r bh : Int)) (d.dv.ptr (oOff d r bh : Int))
+          (d.g.ptr (gOff d r bh : Int)) (bc (i_t * (IntV.ofNat d.BT : I64)) + x) T) := by
+    intro T hTl
+    refine safe_tailRest hP hd hpre hr hbh (q := d.q.ptr (qOff d r bh : Int)) (k := d.k.ptr (qOff d r bh : Int))
+      (do_ := d.dO.ptr (oOff d r bh : Int)) (dv := d.dv.ptr (oOff d r bh : Int))
+      (gb := d.g.ptr (gOff d r bh : Int)) ⟨rfl, rfl, rfl, rfl, rfl, ?_, hTl⟩
+    intro l
+    have hxl := Tile2.arange64_toInt hx hBT31 l
+    have hm1 : (i_t * (IntV.ofNat d.BT : I64)).toInt = ((chkOf d r bh * d.BT : Nat) : Int) :=
+      IntV.I64.mul_nat h1 (IntV.I64.toInt_ofNat hBT63) (by omega)
+    show ((i_t * (IntV.ofNat d.BT : I64)) + x.get1 l).toInt = _
+    exact IntV.I64.add_nat hm1 hxl (by have := l.isLt; omega)
+  -- line 114: the mask `o_t < T`
+  by_cases hv : d.varlen = true
+  · simp only [hv, ite_true]
+    exact key _ (h3 hv)
+  · have hvf : d.varlen = false := by cases h : d.varlen <;> simp_all
+    simp only [hvf, Bool.false_eq_true, ite_false]
+    show Safe _ _ _ _ _ (tl.convert .i32 .i64 (Tensor.scalar (IntV.ofNat d.T : I32)) >>= fun t =>
+      tailRest d (d.q.ptr (qOff d r bh : Int)) (d.k.ptr (qOff d r bh : Int))
+        (d.dO.ptr (oOff d r bh : Int)) (d.dv.ptr (oOff d r bh : Int))
+        (d.g.ptr (gOff d r bh : Int)) (bc (i_t * (IntV.ofNat d.BT : I64)) + x) t.item)
+    refine safe_conv_nat hd.T_lt fun t ht => key t.item ?_
+    rw [ht]
+    simp only [lenOf, hi_false hvf, lo_false hvf, nOf_false hvf]
+    congr 1
+    omega
 
 end Claims.ChunkBwdDvLocal

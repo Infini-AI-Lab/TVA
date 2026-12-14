@@ -53,10 +53,10 @@ lemma safe_sumTrip {d : Inst} (hd : d.ok) {E : Env} (htot : Device.MathTotal E.P
   refine sumInv_step (hI hrow) hcov (hdep.trans (sumBound_le hsum)) hev ?_ (Or.inl (hr ()))
   intro i hi
   have hi' : i < 1024 - 0 := by simpa using hi
-  have hmask : ((c + tl.arange 0 1024).ltS (IntV.ofNat d.vocab : I32)).get1 ⟨i, hi'⟩ =
+  have hmask : ((bc c + tl.arange 0 1024 : Tensor [1024] I32).lt (bc (IntV.ofNat d.vocab : I32) : Tensor [1024] I32)).get1 ⟨i, hi'⟩ =
       decide (t * 1024 + i < d.vocab) := blk_mask hc hfit hV31 (⟨i, hi'⟩, ())
-  have hw : (tl.where ((c + tl.arange 0 1024).ltS (IntV.ofNat d.vocab : I32)) e (bc zeroC)).get1
-      ⟨i, hi'⟩ = if ((c + tl.arange 0 1024).ltS (IntV.ofNat d.vocab : I32)).get1 ⟨i, hi'⟩ then
+  have hw : (tl.where ((bc c + tl.arange 0 1024 : Tensor [1024] I32).lt (bc (IntV.ofNat d.vocab : I32) : Tensor [1024] I32)) e (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [1024] F32)).get1
+      ⟨i, hi'⟩ = if ((bc c + tl.arange 0 1024 : Tensor [1024] I32).lt (bc (IntV.ofNat d.vocab : I32) : Tensor [1024] I32)).get1 ⟨i, hi'⟩ then
         e.get1 ⟨i, hi'⟩ else zeroC := rfl
   rw [hmask] at hw
   unfold LaneE

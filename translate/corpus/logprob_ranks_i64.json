@@ -1,0 +1,133 @@
+{
+ "claim": "logprob_ranks_i64",
+ "source": "source/logprob_ranks.py",
+ "namespace": "Claims.LogprobRanks",
+ "kernels": [
+  {
+   "py": "_ranks_kernel",
+   "hand": "_ranks_kernel",
+   "specs": [
+    {
+     "def": "_ranks_kernel_f32",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr i64"
+      ],
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "logits_stride",
+       "logits_stride",
+       "i32"
+      ],
+      [
+       "token_ids_ptr",
+       "token_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "vocab_size",
+       "vocab_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogprobRanks._ranks_kernel .f32 output_ptr logits_ptr logits_stride token_ids_ptr vocab_size BLOCK_SIZE"
+    },
+    {
+     "def": "_ranks_kernel_bf16",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr i64"
+      ],
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr bf16"
+      ],
+      [
+       "logits_stride",
+       "logits_stride",
+       "i32"
+      ],
+      [
+       "token_ids_ptr",
+       "token_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "vocab_size",
+       "vocab_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogprobRanks._ranks_kernel .bf16 output_ptr logits_ptr logits_stride token_ids_ptr vocab_size BLOCK_SIZE"
+    },
+    {
+     "def": "_ranks_kernel_f16",
+     "params": [
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr i64"
+      ],
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f16"
+      ],
+      [
+       "logits_stride",
+       "logits_stride",
+       "i32"
+      ],
+      [
+       "token_ids_ptr",
+       "token_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "vocab_size",
+       "vocab_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.LogprobRanks._ranks_kernel .f16 output_ptr logits_ptr logits_stride token_ids_ptr vocab_size BLOCK_SIZE"
+    }
+   ],
+   "binders": "(dt : DType) (output_ptr : Ptr .i64) (logits_ptr : Ptr dt) (logits_stride : I32) (token_ids_ptr : Ptr .i64) (vocab_size : I32) (BLOCK_SIZE : Nat)"
+  }
+ ],
+ "translation_ok_proof": [
+  "cases h with | mk dt_ok blk_pow2 blk_le V_blk => ?_",
+  "have h1 : d.BLOCK < 2 ^ 31 := by omega",
+  "obtain ⟨e, he⟩ := blk_pow2",
+  "have h0 : 1 ≤ d.BLOCK := by rw [he]; exact Nat.one_le_two_pow",
+  "clear * - dt_ok h0 h1",
+  "obtain ⟨dt, B, V, st, BL, lg, L, tk, T, out⟩ := d",
+  "dsimp only at *",
+  "rcases dt_ok with rfl | rfl | rfl <;>",
+  "  simp only [modelOk, Translated.Claims.LogprobRanks._ranks_kernel_ok, Translated.Claims.LogprobRanks.gen__ranks_kernel_f32_ok, Translated.Claims.LogprobRanks.gen__ranks_kernel_bf16_ok, Translated.Claims.LogprobRanks.gen__ranks_kernel_f16_ok] <;> ((repeat' apply And.intro) <;> omega)"
+ ]
+}
