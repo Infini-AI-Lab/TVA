@@ -1,13 +1,14 @@
 import Proof.Cfg
 import TVA.Proof
-import Proof.Body
+import Proof.Body32
+import Proof.Body16
 
 /-!
 # Each program is safe
 
 `safe_program`: program `i` run alone from `init` is safe, reads the inputs, writes `Wf`, and
-leaves `Qf`. One walk serves both dtypes of `beta`: `body32_eq`, `body16_eq` write each model as
-the head and `tailProg`, and `tail_safe` walks the tail.
+leaves `Qf`. The generated dispatcher is walked directly (`Body32`, `Body16`), once for each dtype
+of `beta`, for a packed and for a padded batch.
 -/
 
 namespace Claims.RecomputeWU
@@ -40,54 +41,96 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   have hi : (i : Nat) < g0 d * (d.B * d.HV) := by
     have := Nat.lt_of_lt_of_eq i.isLt (launch_size_eq d); omega
   obtain ⟨hl, hs⟩ := geo hd hpre hi
-  obtain ⟨-, -, hh, -⟩ := coords hd hi
-  have hag0 : Ag d init init := fun _ _ => rfl
-  have hpres0 : Pres d init := ⟨hpre.uv, hpre.wv⟩
+  obtain ⟨hp, hb, hh, hbB⟩ := coords hd hi
+  have hHV := HV_small hd
+  have hgrid := hd.grid_bh
   have hTlt := hd.t_lt
-  have hlen : lenOf d init i ≤ nTok d := by omega
-  have hnT : nTok d ≤ 2 ^ 35 := by
-    unfold nTok
-    calc d.B * d.T ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul hd.b_batch hd.t_ctx
-      _ = 2 ^ 35 := by norm_num
+  have hg0 := hd.grid_t
   by_cases hbb : d.bbf = true
   · have hm : (model d).body = (Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b16
         (sD := d.idx) (d.k.ptr 0) (d.v.ptr 0)
         (d.betab.ptr 0) (d.w.ptr 0) (d.u.ptr 0) (d.A.ptr 0) (d.g.ptr 0) (d.cu.ptr 0) (d.ci.ptr 0)
         (IntV.ofNat d.T) d.H d.HV d.K d.V 64 64 64 d.isVarlen).body := by
       unfold model; simp [hbb]
-    rw [hm, body16_eq hd.idx_ok]
-    refine body_of_pre hd hpre i ?_
-    intro i_h i_t bos T_n h1 h2 h3 h4
-    have ho := oT_lane h2 (by omega)
-    have hmt := mT_lane ho h4
-    exact (tail_safe hP hd hpre hs hl hh h3 h1 ho hmt (β := .bf16)
-      (loadβ := loadBeta16 (d.betab.ptr 0) bos i_h (oT i_t) (mT (oT i_t) T_n) d.HV)
-      (vbK := vbStep16) (kbK := kbStep16)
-      (Bl := BLane16 d init (s0Of d init i) (lenOf d init i) (itOf d init i) (hOf d i))
-      (fun W Q m k hag hk => loadBeta16_safe hd hpre hbb hs hl hh h3 h1 ho hmt hag hk)
-      (fun b_b hBl t ht W Q m b_v k hV hk => vbStep16_safe hpre hbb hs hh hBl hV hk)
-      (fun b_b l_g b_g hBl hGl hEl t ht W Q m b_k k hK hk =>
-        kbStep16_safe hd hpre hbb hs hh hBl hGl hEl hK hk) hag0 hpres0).mono
-      (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
-  · have hbb' : d.bbf = false := by simpa using hbb
+    rw [hm]
+    by_cases hv : d.isVarlen = true
+    · have hS := hpre.seqs hv
+      have hNT : p0Of d i < d.NT := by rw [← g0_varlen hv]; exact hp
+      obtain ⟨hn, hc⟩ := hS.ci_ok _ hNT
+      have hN := hd.n_batch hv
+      have hx1 := idxAt_ci hS (j := 2 * p0Of d i) (by omega)
+      have hx2 := idxAt_ci hS (j := 2 * p0Of d i + 1) (by omega)
+      have hx3 := idxAt_cu hS (n := chSeq d init (p0Of d i)) (by omega)
+      have hx4 := idxAt_cu hS (n := chSeq d init (p0Of d i) + 1) (by omega)
+      have hL1 := hd.ci_len hv
+      have hL2 := hd.cu_len hv
+      have hc1 := cuN_succ_le hS hn
+      have hc01 := hS.cu_mono _ hn
+      unfold seqLen at hc
+      rw [hv]
+      refine (body16_var hP hd hpre hbb hd.idx_ok ((launch d).ctx i) hs hl hh d.cu d.ci
+        (cu_sub_R d) (ci_sub_R d) hS.cuv hS.civ (p0Of d i) (bhOf d i) (chSeq d init (p0Of d i))
+        (chChunk d init (p0Of d i)) (cuN d init (chSeq d init (p0Of d i)))
+        (cuN d init (chSeq d init (p0Of d i) + 1)) (ctx_pid0 d i) (ctx_pid1 d i)
+        (by omega) (by omega) (by omega) (by omega) hx1 hx2 hx3 hx4 (by omega) (by omega) hc01
+        (by simp only [s0Of, hv, ite_true]) (by simp only [lenOf, hv, ite_true, seqLen])
+        (by simp only [itOf, hv, ite_true]) rfl).mono
+        (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
+    · have hv' : d.isVarlen = false := by simpa using hv
+      rw [hv']
+      refine (body16_pad hP hd hpre hbb hd.idx_ok ((launch d).ctx i) hs hl hh d.cu d.ci
+        (p0Of d i) (bhOf d i) (ctx_pid0 d i) (ctx_pid1 d i) (by omega) (by omega) ?_
+        (by simp only [s0Of, hv', Bool.false_eq_true, ite_false, bOf]) (by simp only [lenOf, hv', Bool.false_eq_true, ite_false])
+        (by simp only [itOf, hv', Bool.false_eq_true, ite_false]) rfl).mono
+        (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
+      have hbB' : bOf d i < d.B := hbB
+      have h1 : (bOf d i + 1) * d.T ≤ d.B * d.T := Nat.mul_le_mul_right _ hbB'
+      have h2 : d.B * d.T ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul hd.b_batch hd.t_ctx
+      unfold bOf at h1
+      have : bhOf d i / d.HV * d.T + d.T ≤ 8192 * 2 ^ 22 := by nlinarith
+      omega
+  · have hbb : d.bbf = false := by simpa using hbb
     have hm : (model d).body = (Translated.Claims.RecomputeWU.recompute_w_u_fwd_kernel_b32
         (sD := d.idx) (d.k.ptr 0) (d.v.ptr 0)
         (d.beta.ptr 0) (d.w.ptr 0) (d.u.ptr 0) (d.A.ptr 0) (d.g.ptr 0) (d.cu.ptr 0) (d.ci.ptr 0)
         (IntV.ofNat d.T) d.H d.HV d.K d.V 64 64 64 d.isVarlen).body := by
-      unfold model; simp [hbb']
-    rw [hm, body32_eq hd.idx_ok]
-    refine body_of_pre hd hpre i ?_
-    intro i_h i_t bos T_n h1 h2 h3 h4
-    have ho := oT_lane h2 (by omega)
-    have hmt := mT_lane ho h4
-    exact (tail_safe hP hd hpre hs hl hh h3 h1 ho hmt (β := .f32)
-      (loadβ := loadBeta32 (d.beta.ptr 0) bos i_h (oT i_t) (mT (oT i_t) T_n) d.HV)
-      (vbK := vbStep32) (kbK := kbStep32)
-      (Bl := BLane32 d init (s0Of d init i) (lenOf d init i) (itOf d init i) (hOf d i))
-      (fun W Q m k hag hk => loadBeta32_safe hd hpre hbb' hs hl hh h3 h1 ho hmt hag hk)
-      (fun b_b hBl t ht W Q m b_v k hV hk => vbStep32_safe hpre hbb' hs hh hBl hV hk)
-      (fun b_b l_g b_g hBl hGl hEl t ht W Q m b_k k hK hk =>
-        kbStep32_safe hd hpre hbb' hs hh hBl hGl hEl hK hk) hag0 hpres0).mono
-      (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
+      unfold model; simp [hbb]
+    rw [hm]
+    by_cases hv : d.isVarlen = true
+    · have hS := hpre.seqs hv
+      have hNT : p0Of d i < d.NT := by rw [← g0_varlen hv]; exact hp
+      obtain ⟨hn, hc⟩ := hS.ci_ok _ hNT
+      have hN := hd.n_batch hv
+      have hx1 := idxAt_ci hS (j := 2 * p0Of d i) (by omega)
+      have hx2 := idxAt_ci hS (j := 2 * p0Of d i + 1) (by omega)
+      have hx3 := idxAt_cu hS (n := chSeq d init (p0Of d i)) (by omega)
+      have hx4 := idxAt_cu hS (n := chSeq d init (p0Of d i) + 1) (by omega)
+      have hL1 := hd.ci_len hv
+      have hL2 := hd.cu_len hv
+      have hc1 := cuN_succ_le hS hn
+      have hc01 := hS.cu_mono _ hn
+      unfold seqLen at hc
+      rw [hv]
+      refine (body32_var hP hd hpre hbb hd.idx_ok ((launch d).ctx i) hs hl hh d.cu d.ci
+        (cu_sub_R d) (ci_sub_R d) hS.cuv hS.civ (p0Of d i) (bhOf d i) (chSeq d init (p0Of d i))
+        (chChunk d init (p0Of d i)) (cuN d init (chSeq d init (p0Of d i)))
+        (cuN d init (chSeq d init (p0Of d i) + 1)) (ctx_pid0 d i) (ctx_pid1 d i)
+        (by omega) (by omega) (by omega) (by omega) hx1 hx2 hx3 hx4 (by omega) (by omega) hc01
+        (by simp only [s0Of, hv, ite_true]) (by simp only [lenOf, hv, ite_true, seqLen])
+        (by simp only [itOf, hv, ite_true]) rfl).mono
+        (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
+    · have hv' : d.isVarlen = false := by simpa using hv
+      rw [hv']
+      refine (body32_pad hP hd hpre hbb hd.idx_ok ((launch d).ctx i) hs hl hh d.cu d.ci
+        (p0Of d i) (bhOf d i) (ctx_pid0 d i) (ctx_pid1 d i) (by omega) (by omega) ?_
+        (by simp only [s0Of, hv', Bool.false_eq_true, ite_false, bOf]) (by simp only [lenOf, hv', Bool.false_eq_true, ite_false])
+        (by simp only [itOf, hv', Bool.false_eq_true, ite_false]) rfl).mono
+        (fun _ m' h => Qf_of_WInv h) (by rw [Wf_eq])
+      have hbB' : bOf d i < d.B := hbB
+      have h1 : (bOf d i + 1) * d.T ≤ d.B * d.T := Nat.mul_le_mul_right _ hbB'
+      have h2 : d.B * d.T ≤ 8192 * 2 ^ 22 := Nat.mul_le_mul hd.b_batch hd.t_ctx
+      unfold bOf at h1
+      have : bhOf d i / d.HV * d.T + d.T ≤ 8192 * 2 ^ 22 := by nlinarith
+      omega
 
 end Claims.RecomputeWU

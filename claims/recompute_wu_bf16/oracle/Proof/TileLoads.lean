@@ -29,21 +29,25 @@ theorem safe_load_tile_ptr {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Bu
     (hcols : ∀ j : Fin 64, (cols.get1 j).toInt = ((c0 + j : Nat) : Int))
     (hnv : nv.toInt = N) (hfit : (len - 1) * s < 2 ^ 63)
     (hlen : len = 0 ∨ N = 0 ∨ e + (len - 1) * s + (N - 1) * 1 < b.len)
-    {k : Tensor [64, 64] BF16 → Prog Unit}
+    {ptrs : Tensor [64, 64] (Ptr .bf16)} {mk : Tensor [64, 64] Bool} {z : Tensor [64, 64] BF16}
+    (hptr : ptrs = (Tensor.bcastCols ((b.ptr 0 + S) +
+            ((Tensor.unsqueeze1 o_t) * (bc c : Tensor [64, 1] I64))) 64 +
+          Tensor.bcastRows (Tensor.unsqueeze0 cols) 64 : Tensor [64, 64] (Ptr .bf16)))
+    (hmk : mk = (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64)
+            (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 cols)
+              (bc nv : Tensor [1, 64] I32)) 64)))
+    (hz : ∀ i, z.get i = FloatV.ofPat 0) {k : Tensor [64, 64] BF16 → Prog Unit}
     (hk : ∀ v : Tensor [64, 64] BF16,
       (∀ i j : Fin 64, it * 64 + i < len → c0 + j < N →
         v.get2 i j = bfV b init (e + (it * 64 + i) * s + (c0 + j) * 1)) →
       (∀ i j : Fin 64, ¬ (it * 64 + i < len ∧ c0 + j < N) → v.get2 i j = FloatV.ofPat 0) →
       Safe E (Rall d) W Q m (k v)) :
-    Safe E (Rall d) W Q m
-      (tl.convert .f32 .bf16 (tl.full [64, 64] (FloatV.litF32 (FloatV.ofPat 0))) >>= fun z =>
-        tl.load (b.ptr 0 + S + o_t.col 64 * c + cols.row 64 : Tensor [64, 64] (Ptr .bf16))
-          (some ((m_t.col 64).and ((cols.ltS nv).row 64))) (some z) >>= k) := by
-  refine safe_conv_zero fun z hz => ?_
-  refine safe_tile_load hag b hbR hv (ptrs := b.ptr 0 + S + o_t.col 64 * c + cols.row 64) ?_ ?_ hlen
+    Safe E (Rall d) W Q m (tl.load ptrs (some mk) (some z) >>= k) := by
+  subst hptr hmk
+  refine safe_tile_load hag b hbR hv ?_ ?_ hlen
     (fun i j => hz (i, j, ())) hk
   · intro i j hi hj
-    exact Tile2.ptr_lane_seq_of_on b (ρ := fun i : Fin 64 => it * 64 + i.val)
+    exact Tile2.ptr_lane_seq_of_on b (base := b.ptr 0 + S) (x := o_t.col 64 * c) (y := cols.row 64) (ρ := fun i : Fin 64 => it * 64 + i.val)
       (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (ptr_zero_add b hS)
       (fun i j hi => Tile2.colMul_toInt_on ho hc hfit i j hi)
       (fun i j _ => Tile2.row_toInt hcols i j) i j hi hj
@@ -64,6 +68,13 @@ theorem safe_store_tile_ptr {m : Mem} (b : Buf .bf16) (hv : b.Valid m) {S c : I6
     (hlen : len = 0 ∨ N = 0 ∨ e + (len - 1) * s + (N - 1) * 1 < b.len)
     (vals : Tensor [64, 64] BF16) {R : Set Int}
     (hW : b.tileAt e s 1 (fun i : Fin 64 => it * 64 + i.val) (fun j : Fin 64 => c0 + j.val) len N ⊆ W)
+    {ptrs : Tensor [64, 64] (Ptr .bf16)} {mk : Tensor [64, 64] Bool}
+    (hptr : ptrs = (Tensor.bcastCols ((b.ptr 0 + S) +
+            ((Tensor.unsqueeze1 o_t) * (bc c : Tensor [64, 1] I64))) 64 +
+          Tensor.bcastRows (Tensor.unsqueeze0 cols) 64 : Tensor [64, 64] (Ptr .bf16)))
+    (hmk : mk = (Tensor.and (Tensor.bcastCols (Tensor.unsqueeze1 m_t) 64)
+            (Tensor.bcastRows (Tensor.lt (Tensor.unsqueeze0 cols)
+              (bc nv : Tensor [1, 64] I32)) 64)))
     {k : Unit → Prog Unit}
     (hk : ∀ m' : Mem,
       (∀ i j : Fin 64, it * 64 + i < len → c0 + j < N →
@@ -74,16 +85,16 @@ theorem safe_store_tile_ptr {m : Mem} (b : Buf .bf16) (hv : b.Valid m) {S c : I6
       (∀ x, m x ≠ none → m' x ≠ none) →
       Safe E R (W \ b.tileAt e s 1 (fun i : Fin 64 => it * 64 + i.val)
         (fun j : Fin 64 => c0 + j.val) len N) Q m' (k ())) :
-    Safe E R W Q m
-      (tl.store (b.ptr 0 + S + o_t.col 64 * c + cols.row 64 : Tensor [64, 64] (Ptr .bf16)) vals
-        (some ((m_t.col 64).and ((cols.ltS nv).row 64))) >>= k) := by
+    Safe E R W Q m (tl.store ptrs vals (some mk) >>= k) := by
+  subst hptr hmk
   refine safe_store_tileAt (ρ := fun i : Fin 64 => it * 64 + i.val)
     (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (e := e) (s0 := s) (s1 := 1) b ?_
     (Tile2.maskAt_of_get fun i j => mask_tile hmt hcols hnv i j) hlen (Tile2.inj_rowMajor1 hNs)
     (fun i i' hi hi' h => Fin.ext (by omega))
     (fun j j' hj hj' h => Fin.ext (by omega)) hv hW hk
   intro i j hi hj
-  exact Tile2.ptr_lane_seq_of_on b (ρ := fun i : Fin 64 => it * 64 + i.val)
+  exact Tile2.ptr_lane_seq_of_on b (base := b.ptr 0 + S) (x := o_t.col 64 * c) (y := cols.row 64)
+    (ρ := fun i : Fin 64 => it * 64 + i.val)
     (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (ptr_zero_add b hS)
     (fun i j hi => Tile2.colMul_toInt_on ho hc hfit i j hi)
     (fun i j _ => Tile2.row_toInt hcols i j) i j hi hj

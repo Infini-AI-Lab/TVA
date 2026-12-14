@@ -1,6 +1,5 @@
 import Proof.Cfg
 import TVA.Proof
-import Proof.Prog
 import Proof.Defs
 
 /-!
@@ -14,11 +13,18 @@ namespace Claims.RecomputeWU
 
 open TVA
 
-/-- Lane `r` of `o_t = i_t · 64 + tl.arange(0, 64)` is `it·64 + r`. -/
+/-- Lane `r` of `o_t = i_t * BT + tl.arange(0, BT)` (line 99), as the translation writes it, is
+`it·64 + r`. -/
 theorem oT_lane {i_t : I64} {it : Nat} (hit : i_t.toInt = it) (hfit : it * 64 + 64 < 2 ^ 62)
-    (r : Fin 64) : ((oT i_t).get1 r).toInt = ((it * 64 + r : Nat) : Int) := by
-  unfold oT
-  rw [Tensor.get1_sadd]
+    (r : Fin 64) :
+    ((((bc (i_t * (IntV.ofNat 64 : I64)) : Tensor [64] I64) +
+        (Tensor.castInt (tl.arange 0 64) : Tensor [64] I64)).get1 r)).toInt =
+      ((it * 64 + r : Nat) : Int) := by
+  have e : (((bc (i_t * (IntV.ofNat 64 : I64)) : Tensor [64] I64) +
+        (Tensor.castInt (tl.arange 0 64) : Tensor [64] I64)).get1 r) =
+      i_t * (IntV.ofNat 64 : I64) +
+        (((tl.arange 0 64).castInt : Tensor [64] I64).get1 r) := rfl
+  rw [e]
   have h1 : (i_t * (IntV.ofNat 64 : I64)).toInt = ((it * 64 : Nat) : Int) :=
     IntV.mul_ofNat hit (by omega)
   have h2 : (((tl.arange 0 64).castInt : Tensor [64] I64).get1 r).toInt = (r : Nat) := by
@@ -27,12 +33,14 @@ theorem oT_lane {i_t : I64} {it : Nat} (hit : i_t.toInt = it) (hfit : it * 64 + 
     rw [IntV.toInt_cast_of_sfits _ (by norm_num) (by rw [h]; exact ⟨by omega, by have := r.isLt; omega⟩), h]
   exact IntV.add_nat h1 h2 (by have := r.isLt; omega)
 
-/-- Lane `r` of `m_t = o_t < T` is whether the row is inside the sequence. -/
+/-- Lane `r` of `m_t = o_t < T` (line 101), as the translation writes it, is whether the row is
+inside the sequence. -/
 theorem mT_lane {o_t : Tensor [64] I64} {T_n : I64} {it len : Nat}
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int)) (hT : T_n.toInt = len)
-    (r : Fin 64) : (mT o_t T_n).get1 r = rowEn it len r := by
-  unfold mT rowEn
-  rw [Tensor.get1_ltS, IntV.lt_eq, ho r, hT]
+    (r : Fin 64) : (Tensor.lt o_t (bc T_n : Tensor [64] I64)).get1 r = rowEn it len r := by
+  have e : (Tensor.lt o_t (bc T_n : Tensor [64] I64)).get1 r = IntV.lt (o_t.get1 r) T_n := rfl
+  unfold rowEn
+  rw [e, IntV.lt_eq, ho r, hT]
   simp only [Nat.cast_lt]
 
 /-- A tile mask `m_t[:, None] & (cols < N)`: lane `(i, j)` is `rowEn ∧ c0 + j < N`. -/

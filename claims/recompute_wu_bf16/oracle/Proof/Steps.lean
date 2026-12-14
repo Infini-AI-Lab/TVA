@@ -1,7 +1,6 @@
 import Proof.Cfg
 import TVA.Proof
 import Proof.Spec
-import Proof.Prog
 
 /-!
 # The operand steps
@@ -15,27 +14,21 @@ namespace Claims.RecomputeWU
 
 open TVA
 
-variable {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : Mem}
 
-/-- Lane `(r, c)` of `b[:, None]` is lane `r` of `b`. -/
-theorem lane_col {α : Type} (b : Tensor [64] α) (r c : Fin 64) : (b.col 64).get (r, c, ()) = b.get1 r := rfl
+/-- Lane `(r, c)` of `b[:, None]`, as the translation writes it, is lane `r` of `b`. -/
+theorem lane_col {α : Type} (b : Tensor [64] α) (r c : Fin 64) :
+    (Tensor.bcastCols (Tensor.unsqueeze1 b) 64).get (r, c, ()) = b.get1 r := rfl
 
-/-- **Line 115 for a `float32` `beta`.** -/
-theorem vbStep32_safe {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = false)
+/-- **Line 115 for a `float32` `beta`**: the lanes of `b_vb`, from the three operations'
+results. -/
+theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = false)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
-    {b_b : Tensor [64] F32} {b_v : Tensor [64, 64] BF16}
-    {k : Tensor [64, 64] BF16 → Prog Unit}
+    {b_b : Tensor [64] F32} {b_v : Tensor [64, 64] BF16} {b_vf p : Tensor [64, 64] F32} {b_vb : Tensor [64, 64] BF16}
     (hB : BLane32 d init s0 len it h b_b) (hV : VLane d init s0 len it h t b_v)
-    (hk : ∀ b_vb, VbLane d init s0 len it h t b_vb → Safe E R W Q m (k b_vb)) :
-    Safe E R W Q m (vbStep32 b_b b_v k) := by
-  unfold vbStep32
-  refine safe_cvt (g := Format.binary32) ⟨Format.bfloat16_std, Format.binary32_std, Or.inl rfl⟩ ?_
-  intro b_vf h1
-  refine safe_mul ?_
-  intro p h2
-  refine safe_cvt (g := Format.bfloat16) ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ ?_
-  intro b_vb h3
-  refine hk b_vb ?_
+    (h1 : ∀ i, FloatV.NaNEq (FloatV.cvtWith .rn (b_v.get i)) (b_vf.get i))
+    (h2 : ∀ i, FloatV.NaNEq (FloatV.mul (b_vf.get i) ((Tensor.bcastCols (Tensor.unsqueeze1 b_b) 64).get i)) (p.get i))
+    (h3 : ∀ i, FloatV.NaNEq (FloatV.cvtWith .rn (p.get i)) (b_vb.get i)) :
+    VbLane d init s0 len it h t b_vb := by
   intro r c hc
   have e1 := h1 (r, c, ())
   have e2 := h2 (r, c, ())
@@ -89,17 +82,12 @@ theorem vbStep32_safe {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf =
 
 
 /-- **Line 115 for a `bfloat16` `beta`.** -/
-theorem vbStep16_safe {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = true)
+theorem vb16_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.bbf = true)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
-    {b_b : Tensor [64] BF16} {b_v : Tensor [64, 64] BF16}
-    {k : Tensor [64, 64] BF16 → Prog Unit}
+    {b_b : Tensor [64] BF16} {b_v b_vb : Tensor [64, 64] BF16}
     (hB : BLane16 d init s0 len it h b_b) (hV : VLane d init s0 len it h t b_v)
-    (hk : ∀ b_vb, VbLane d init s0 len it h t b_vb → Safe E R W Q m (k b_vb)) :
-    Safe E R W Q m (vbStep16 b_b b_v k) := by
-  unfold vbStep16
-  refine safe_mul ?_
-  intro b_vb h2
-  refine hk b_vb ?_
+    (h2 : ∀ i, FloatV.NaNEq (FloatV.mul (b_v.get i) ((Tensor.bcastCols (Tensor.unsqueeze1 b_b) 64).get i)) (b_vb.get i)) :
+    VbLane d init s0 len it h t b_vb := by
   intro r c hc
   have e2 := h2 (r, c, ())
   rw [lane_col] at e2
@@ -148,24 +136,17 @@ theorem kHead_lt {d : Inst} (hd : d.ok) {h : Nat} (hh : h < d.HV) : kHead d h < 
   exact (Nat.div_lt_iff_lt_mul hq0).mpr (by rw [hq] at hh; linarith [Nat.mul_comm d.H q])
 
 /-- **Lines 129–132 for a `float32` `beta`.** -/
-theorem kbStep32_safe {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.bbf = false)
+theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.bbf = false)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
     {b_b : Tensor [64] F32} {l_g b_g : Tensor [64] F32} {b_k : Tensor [64, 64] BF16}
-    {k : Tensor [64, 64] BF16 → Prog Unit}
+    {b_kf p1 p2 : Tensor [64, 64] F32} {b_kbh : Tensor [64, 64] BF16}
     (hB : BLane32 d init s0 len it h b_b) (hG : GLane d init s0 len it h l_g)
     (hE : ELane l_g b_g) (hK : KLane d init s0 len it h t b_k)
-    (hk : ∀ b_kbh, KbLane d init s0 len it h t b_kbh → Safe E R W Q m (k b_kbh)) :
-    Safe E R W Q m (kbStep32 b_b b_g b_k k) := by
-  unfold kbStep32
-  refine safe_cvt (g := Format.binary32) ⟨Format.bfloat16_std, Format.binary32_std, Or.inl rfl⟩ ?_
-  intro b_kf h1
-  refine safe_mul ?_
-  intro p1 h2
-  refine safe_mul ?_
-  intro p2 h3
-  refine safe_cvt (g := Format.bfloat16) ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ ?_
-  intro b_kbh h4
-  refine hk b_kbh ?_
+    (h1 : ∀ i, FloatV.NaNEq (FloatV.cvtWith .rn (b_k.get i)) (b_kf.get i))
+    (h2 : ∀ i, FloatV.NaNEq (FloatV.mul (b_kf.get i) ((Tensor.bcastCols (Tensor.unsqueeze1 b_b) 64).get i)) (p1.get i))
+    (h3 : ∀ i, FloatV.NaNEq (FloatV.mul (p1.get i) ((Tensor.bcastCols (Tensor.unsqueeze1 b_g) 64).get i)) (p2.get i))
+    (h4 : ∀ i, FloatV.NaNEq (FloatV.cvtWith .rn (p2.get i)) (b_kbh.get i)) :
+    KbLane d init s0 len it h t b_kbh := by
   intro r c hc
   have e1 := h1 (r, c, ())
   have e2 := h2 (r, c, ())
@@ -229,24 +210,17 @@ theorem kbStep32_safe {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (h
 
 
 /-- **Lines 129–132 for a `bfloat16` `beta`.** -/
-theorem kbStep16_safe {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.bbf = true)
+theorem kb16_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb : d.bbf = true)
     {s0 len it h t : Nat} (hs : s0 + len ≤ nTok d) (hh : h < d.HV)
-    {b_b : Tensor [64] BF16} {l_g b_g : Tensor [64] F32} {b_k : Tensor [64, 64] BF16}
-    {k : Tensor [64, 64] BF16 → Prog Unit}
+    {b_b : Tensor [64] BF16} {l_g b_g : Tensor [64] F32} {b_k b_kb16 : Tensor [64, 64] BF16}
+    {b_kbf p2 : Tensor [64, 64] F32} {b_kbh : Tensor [64, 64] BF16}
     (hB : BLane16 d init s0 len it h b_b) (hG : GLane d init s0 len it h l_g)
     (hE : ELane l_g b_g) (hK : KLane d init s0 len it h t b_k)
-    (hk : ∀ b_kbh, KbLane d init s0 len it h t b_kbh → Safe E R W Q m (k b_kbh)) :
-    Safe E R W Q m (kbStep16 b_b b_g b_k k) := by
-  unfold kbStep16
-  refine safe_mul ?_
-  intro b_kb16 h1
-  refine safe_cvt (g := Format.binary32) ⟨Format.bfloat16_std, Format.binary32_std, Or.inl rfl⟩ ?_
-  intro b_kbf h2
-  refine safe_mul ?_
-  intro p2 h3
-  refine safe_cvt (g := Format.bfloat16) ⟨Format.binary32_std, Format.bfloat16_std, Or.inl rfl⟩ ?_
-  intro b_kbh h4
-  refine hk b_kbh ?_
+    (h1 : ∀ i, FloatV.NaNEq (FloatV.mul (b_k.get i) ((Tensor.bcastCols (Tensor.unsqueeze1 b_b) 64).get i)) (b_kb16.get i))
+    (h2 : ∀ i, FloatV.NaNEq (FloatV.cvtWith .rn (b_kb16.get i)) (b_kbf.get i))
+    (h3 : ∀ i, FloatV.NaNEq (FloatV.mul (b_kbf.get i) ((Tensor.bcastCols (Tensor.unsqueeze1 b_g) 64).get i)) (p2.get i))
+    (h4 : ∀ i, FloatV.NaNEq (FloatV.cvtWith .rn (p2.get i)) (b_kbh.get i)) :
+    KbLane d init s0 len it h t b_kbh := by
   intro r c hc
   have e1 := h1 (r, c, ())
   have e2 := h2 (r, c, ())

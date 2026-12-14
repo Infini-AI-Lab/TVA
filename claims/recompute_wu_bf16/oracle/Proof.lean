@@ -16,12 +16,13 @@ independent-programs route (`correct_of_safe`):
    `tolU` (`u_cell`) and `tolW` (`w_cell`) against the exact sum of the operands' products.
 3. `Defs`, `Geo`, `Spec`, `Fit`: the programs (chunk, sequence, head), their footprints, the
    lanes each tile holds, and the `int64` arithmetic of the offsets.
-4. `Prog`: the kernel's body split into `preProg` (lines 91–98) and `tailProg`, with the
-   dtype-dependent lines as parameters; `Steps`, `Lanes`, `Loads`, `VecLoads`, `TileLoads`: what
-   each such line and each load gives.
-5. `UBound`, `UTrip`, `WTrip`, `Stable`, `Loops`: one trip of each loop meets the cell bounds, the
-   loops' invariants (inputs unchanged, outputs present, cells done) and the loops themselves;
-   `Tail`, `Pre`, `Body`, `Safe`: the whole body is `Safe`.
+4. `Prog`, `Steps`, `Lanes`, `Loads`, `VecLoads`, `TileLoads`: the loop bounds, the operand steps
+   (lines 115 and 129-132) lane by lane, the row offsets and masks, and what each load gives; all
+   about the generated expressions.
+5. `UBound`, `UTrip`, `WTrip`, `Stable`, `Loops`: one trip of each loop (the generated
+   `gen_<sig>_L109`, `_L123`) meets the cell bounds, the loops' invariants (inputs unchanged,
+   outputs present, cells done) and the loops themselves; `Tail`, `Pre`, `Body`, `Body32`,
+   `Body16`, `Safe`: the generated dispatcher is walked directly, so the whole body is `Safe`.
 6. `Foot`, `Post`, `Valid`: different programs write different tokens; the programs' results
    give `Post`; the launch is valid.
 -/

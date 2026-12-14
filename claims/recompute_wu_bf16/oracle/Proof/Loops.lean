@@ -170,19 +170,17 @@ theorem tileU_sub_UE {d : Inst} {s0 len it h t : Nat} :
   rw [e]; unfold eU vIdx; ring
 
 /-- One trip of the `u` loop keeps the invariant. -/
-theorem uInv_step {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
-    (hh : h < d.HV) {bos i_h : I64} {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool}
-    {b_A : Tensor [64, 64] BF16} (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
-    (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
-    (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hA : ALane d init s0 len it h b_A)
-    {vbK : Tensor [64, 64] BF16 → (Tensor [64, 64] BF16 → Prog Unit) → Prog Unit}
-    (hvb : ∀ t, t * 64 < d.V → VbSpec E d init s0 len it h t vbK) {t : Nat}
+theorem uInv_step {E : Env} {d : Inst} (hd : d.ok) {init : Mem}
+    {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hh : h < d.HV) {body : I32 → Unit → Prog Unit}
+    (hbody : ∀ t, t * 64 < d.V → ∀ i_v : I32, i_v.toInt = t → ∀ m : Mem, Ag d init m →
+      Pres d m → Safe E (Rall d) (tileU d s0 len it h t) (fun _ m' => UNew d init s0 len it h t m')
+        m (body i_v ())) {t : Nat}
     (ht : t * 64 < d.V) {i_v : I32} (hiv : i_v.toInt = t) {m : Mem}
     (hI : UInv d init s0 len it h t m) :
     Safe E (Rall d) (tileU d s0 len it h t) (fun _ m' => UInv d init s0 len it h (t + 1) m') m
-      (uTrip (d.v.ptr 0) (d.u.ptr 0) d.HV d.V bos i_h o_t m_t b_A vbK i_v) := by
-  have tr := uTrip_safe hP hd hpre hs hl hh ht hbos hih ho hmt hA (hvb t ht) hiv hI.1 hI.2.1
+      (body i_v ()) := by
+  have tr := hbody t ht i_v hiv m hI.1 hI.2.1
   have hSR : Disjoint (tileU d s0 len it h t) (Rall d) :=
     Set.disjoint_of_subset_left (tileU_sub_bytes hd hs hl hh) (u_disj_R hd)
   have tr' := safe_and_inv tr (UInv d init s0 len it h t) (S := tileU d s0 len it h t)
@@ -220,14 +218,12 @@ theorem tileU_disjoint {d : Inst} (hd : d.ok) {s0 len it h t u : Nat} (htu : t <
       nlinarith)
 
 /-- **The `u` loop** (lines 109–117) and the rest of the program `k`. -/
-theorem uLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
-    (hh : h < d.HV) {bos i_h : I64} {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool}
-    {b_A : Tensor [64, 64] BF16} (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
-    (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
-    (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hA : ALane d init s0 len it h b_A)
-    {vbK : Tensor [64, 64] BF16 → (Tensor [64, 64] BF16 → Prog Unit) → Prog Unit}
-    (hvb : ∀ t, t * 64 < d.V → VbSpec E d init s0 len it h t vbK) {Wk : Set Int}
+theorem uLoop_safe {E : Env} {d : Inst} (hd : d.ok) {init : Mem}
+    {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hh : h < d.HV) {body : I32 → Unit → Prog Unit}
+    (hbody : ∀ t, t * 64 < d.V → ∀ i_v : I32, i_v.toInt = t → ∀ m : Mem, Ag d init m →
+      Pres d m → Safe E (Rall d) (tileU d s0 len it h t) (fun _ m' => UNew d init s0 len it h t m')
+        m (body i_v ())) {Wk : Set Int}
     (hWk : Disjoint (d.u.elems (UE d s0 len it h)) Wk) {k : Unit → Prog Unit}
     {Q : Unit → Mem → Prop}
     (hk : ∀ m₁, UInv d init s0 len it h ((d.V + 63) / 64) m₁ → Safe E (Rall d) Wk Q m₁ (k ()))
@@ -235,7 +231,7 @@ theorem uLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Me
     Safe E (Rall d) (d.u.elems (UE d s0 len it h) ∪ Wk) Q m
       (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofInt (tl.py.floordiv ((d.V : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32)
         (IntV.ofInt 1 : I32) ()
-        (fun i_v _ => uTrip (d.v.ptr 0) (d.u.ptr 0) d.HV d.V bos i_h o_t m_t b_A vbK i_v) >>= k) := by
+        body >>= k) := by
   have hV31 := hd.V_lt
   rw [fd_bound]
   have hn : (d.V + (64 - 1)) / 64 < 2 ^ 30 := by omega
@@ -252,7 +248,7 @@ theorem uLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Me
   · exact Set.disjoint_of_subset_left (hiter _) hWk
   · intro t ht _ m₁ hI
     have ht1 : t < (d.V + (64 - 1)) / 64 := htc ▸ ht
-    exact uInv_step hP hd hpre hs hl hh hbos hih ho hmt hA hvb (by omega)
+    exact uInv_step hd hs hl hh hbody (by omega)
       (iv_val (w := 32) (by norm_num) (by norm_num; omega)) hI
   · intro _ m₁ hI
     exact hk m₁ (by rw [htc] at hI; exact hI)
@@ -293,19 +289,17 @@ theorem span_u_disj_tileW {d : Inst} (hd : d.ok) {s0 len it h t i c : Nat}
     (Set.disjoint_of_subset_left (d.u.span_sub hlt) hd.w_u.symm)
 
 /-- One trip of the `w` loop keeps the invariant. -/
-theorem wInv_step {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
-    (hh : h < d.HV) {bos i_h : I64} {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool}
-    {b_A : Tensor [64, 64] BF16} (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
-    (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
-    (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hA : ALane d init s0 len it h b_A)
-    {kbK : Tensor [64, 64] BF16 → (Tensor [64, 64] BF16 → Prog Unit) → Prog Unit}
-    (hkb : ∀ t, t * 64 < d.K → KbSpec E d init s0 len it h t kbK) {t : Nat}
+theorem wInv_step {E : Env} {d : Inst} (hd : d.ok) {init : Mem}
+    {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hh : h < d.HV) {body : I32 → Unit → Prog Unit}
+    (hbody : ∀ t, t * 64 < d.K → ∀ i_k : I32, i_k.toInt = t → ∀ m : Mem, Ag d init m →
+      Pres d m → Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WNew d init s0 len it h t m')
+        m (body i_k ())) {t : Nat}
     (ht : t * 64 < d.K) {i_k : I32} (hik : i_k.toInt = t) {m : Mem}
     (hI : WInv d init s0 len it h t m) :
     Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WInv d init s0 len it h (t + 1) m') m
-      (wTrip (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K bos i_h o_t m_t b_A kbK i_k) := by
-  have tr := wTrip_safe hP hd hpre hs hl hh ht hbos hih ho hmt hA (hkb t ht) hik hI.1 hI.2.1
+      (body i_k ()) := by
+  have tr := hbody t ht i_k hik m hI.1 hI.2.1
   have hSR : Disjoint (tileW d s0 len it h t) (Rall d) :=
     Set.disjoint_of_subset_left (tileW_sub_bytes hd hs hl hh) (w_disj_R hd)
   have tr' := safe_and_inv tr (WInv d init s0 len it h t) (S := tileW d s0 len it h t)
@@ -335,20 +329,18 @@ theorem wInv_step {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem
     exact this
 
 /-- **The `w` loop** (lines 123–133), the last statement of the body. -/
-theorem wLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
-    (hh : h < d.HV) {bos i_h : I64} {o_t : Tensor [64] I64} {m_t : Tensor [64] Bool}
-    {b_A : Tensor [64, 64] BF16} (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
-    (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
-    (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hA : ALane d init s0 len it h b_A)
-    {kbK : Tensor [64, 64] BF16 → (Tensor [64, 64] BF16 → Prog Unit) → Prog Unit}
-    (hkb : ∀ t, t * 64 < d.K → KbSpec E d init s0 len it h t kbK) {m : Mem}
+theorem wLoop_safe {E : Env} {d : Inst} (hd : d.ok) {init : Mem}
+    {s0 len it h : Nat} (hs : s0 + len ≤ nTok d) (hl : it * 64 < len)
+    (hh : h < d.HV) {body : I32 → Unit → Prog Unit}
+    (hbody : ∀ t, t * 64 < d.K → ∀ i_k : I32, i_k.toInt = t → ∀ m : Mem, Ag d init m →
+      Pres d m → Safe E (Rall d) (tileW d s0 len it h t) (fun _ m' => WNew d init s0 len it h t m')
+        m (body i_k ())) {m : Mem}
     (hI0 : WInv d init s0 len it h 0 m) :
     Safe E (Rall d) (d.w.elems (WE d s0 len it h))
       (fun _ m' => WInv d init s0 len it h ((d.K + 63) / 64) m') m
       (tl.forRange (IntV.ofInt 0 : I32) (IntV.ofInt (tl.py.floordiv ((d.K : ℤ) + (((64 : Nat) : ℤ) - 1)) ((64 : Nat) : ℤ)) : I32)
         (IntV.ofInt 1 : I32) ()
-        (fun i_k _ => wTrip (d.k.ptr 0) (d.w.ptr 0) d.H d.HV d.K bos i_h o_t m_t b_A kbK i_k)) := by
+        body) := by
   have hK31 := hd.K_lt
   rw [fd_bound]
   have hn : (d.K + (64 - 1)) / 64 < 2 ^ 30 := by omega
@@ -369,7 +361,7 @@ theorem wLoop_safe {E : Env} (hP : Device E.P) {d : Inst} (hd : d.ok) {init : Me
   · exact Set.disjoint_empty _
   · intro t ht _ m₁ hI
     have ht1 : t < (d.K + (64 - 1)) / 64 := htc ▸ ht
-    exact wInv_step hP hd hpre hs hl hh hbos hih ho hmt hA hkb (by omega)
+    exact wInv_step hd hs hl hh hbody (by omega)
       (iv_val (w := 32) (by norm_num) (by norm_num; omega)) hI
   · intro _ m₁ hI
     exact safe_ret (by rw [htc] at hI; exact hI)

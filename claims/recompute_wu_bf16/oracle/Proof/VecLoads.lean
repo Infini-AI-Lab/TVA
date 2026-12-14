@@ -28,11 +28,11 @@ theorem ptr_vec {dt : DType} (b : Buf dt) {P : Ptr dt} {o_t : Tensor [64] I64} {
     {e s it : Nat} (hP : P = b.ptr (e : Int)) (hc : c.toInt = s)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
     (hfit : (it * 64 + 63) * s < 2 ^ 63) (r : Fin 64) :
-    (P + o_t * c).get1 r = b.ptr ((e + (it * 64 + r) * s : Nat) : Int) := by
-  have e1 : (P + o_t * c).get1 r = P.offset ((o_t * c).get1 r).toInt := rfl
+    (P + o_t * (bc c : Tensor [64] I64)).get1 r = b.ptr ((e + (it * 64 + r) * s : Nat) : Int) := by
+  have e1 : (P + o_t * (bc c : Tensor [64] I64)).get1 r = P.offset (o_t.get1 r * c).toInt := rfl
   rw [e1, hP, Buf.ptr_offset]
   have hr := r.isLt
-  have : ((o_t * c).get1 r).toInt = (((it * 64 + r) * s : Nat) : Int) :=
+  have : (o_t.get1 r * c).toInt = (((it * 64 + r) * s : Nat) : Int) :=
     IntV.mul_nat (ho r) hc (lt_of_le_of_lt (Nat.mul_le_mul_right s (by omega)) hfit)
   rw [this]; push_cast; ring_nf
 
@@ -54,10 +54,14 @@ theorem loadBeta32_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init
     (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
     (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hag : Ag d init m)
+    {ptrs : Tensor [64] (Ptr .f32)} {oth : Tensor [64] F32}
+    (hptr : ptrs = (d.beta.ptr 0 + (bos * (IntV.ofNat d.HV : I64))) + i_h +
+          o_t * (bc (IntV.ofNat d.HV : I64) : Tensor [64] I64))
+    (hoth : oth = (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64] F32))
     {k : Tensor [64] F32 → Prog Unit}
     (hk : ∀ b_b, BLane32 d init s0 len it h b_b → Safe E (Rall d) W Q m (k b_b)) :
-    Safe E (Rall d) W Q m (loadBeta32 (d.beta.ptr 0) bos i_h o_t m_t d.HV k) := by
-  unfold loadBeta32
+    Safe E (Rall d) W Q m (tl.load ptrs (some m_t) (some oth) >>= k) := by
+  subst hptr hoth
   have hHV := HV_small hd
   have hP := ptr_base_hv d.beta hd (by omega) hbos hih
   refine safe_vec_load hag d.beta (g := fun r => hIdx d (tokOf s0 it r) h)
@@ -87,13 +91,16 @@ theorem loadBeta16_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init
     (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
     (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hag : Ag d init m)
+    {ptrs : Tensor [64] (Ptr .bf16)} {z : Tensor [64] BF16}
+    (hptr : ptrs = (d.betab.ptr 0 + (bos * (IntV.ofNat d.HV : I64))) + i_h +
+          o_t * (bc (IntV.ofNat d.HV : I64) : Tensor [64] I64))
+    (hz : ∀ i, z.get i = FloatV.ofPat 0)
     {k : Tensor [64] BF16 → Prog Unit}
     (hk : ∀ b_b, BLane16 d init s0 len it h b_b → Safe E (Rall d) W Q m (k b_b)) :
-    Safe E (Rall d) W Q m (loadBeta16 (d.betab.ptr 0) bos i_h o_t m_t d.HV k) := by
-  unfold loadBeta16
+    Safe E (Rall d) W Q m (tl.load ptrs (some m_t) (some z) >>= k) := by
+  subst hptr
   have hHV := HV_small hd
   have hP := ptr_base_hv d.betab hd (by omega) hbos hih
-  refine safe_conv_zero fun z hz => ?_
   refine safe_vec_load hag d.betab (g := fun r => hIdx d (tokOf s0 it r) h)
     (fun x hx => by simp [Rall, hx]) (hpre.betabv hbb) hmt ?_ ?_ ?_
   · intro r hr
@@ -119,12 +126,14 @@ theorem loadG_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init)
     (hbos : bos.toInt = s0) (hih : i_h.toInt = h)
     (ho : ∀ r : Fin 64, (o_t.get1 r).toInt = ((it * 64 + r : Nat) : Int))
     (hmt : ∀ r : Fin 64, m_t.get1 r = rowEn it len r) (hag : Ag d init m)
+    {ptrs : Tensor [64] (Ptr .f32)} {oth : Tensor [64] F32}
+    (hptr : ptrs = d.g.ptr 0 + (bos * (IntV.ofNat d.HV : I64) + i_h) +
+          o_t * (bc (IntV.ofNat d.HV : I64) : Tensor [64] I64))
+    (hoth : oth = (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [64] F32))
     {k : Tensor [64] F32 → Prog Unit}
     (hk : ∀ l_g, GLane d init s0 len it h l_g → Safe E (Rall d) W Q m (k l_g)) :
-    Safe E (Rall d) W Q m
-      (tl.load (d.g.ptr 0 + (bos * (IntV.ofNat d.HV : I64) + i_h) +
-          o_t * (IntV.ofNat d.HV : I64) : Tensor [64] (Ptr .f32)) (some m_t)
-        (some (bc (FloatV.litF32 (FloatV.ofPat 0)))) >>= k) := by
+    Safe E (Rall d) W Q m (tl.load ptrs (some m_t) (some oth) >>= k) := by
+  subst hptr hoth
   have hHV := HV_small hd
   have h1 : (bos * (IntV.ofNat d.HV : I64)).toInt = ((s0 * d.HV : Nat) : Int) :=
     IntV.mul_nat hbos (IntV.I64.toInt_ofNat (by omega)) (by

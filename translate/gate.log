@@ -382,3 +382,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 03:06:32 layer_norm_fwd_f16: PASS (430s)
 2026-12-14 05:52:10 scaled_mm_int8: PASS (645s)
 2026-12-14 05:52:29 attn_bwd_f16: PASS (607s)
+2026-12-14 05:58:14 recompute_wu_bf16: PASS (299s)
