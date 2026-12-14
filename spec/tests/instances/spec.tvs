@@ -35,6 +35,7 @@ require eps_f32 : 0 <= f32(eps) and f32(eps) <= 1
 require eps_def : epsfin()
 require bias_nz : hasBias -> base(bias) != 0
 require ident_ok : forall p < 3000: ident(p) == p
+require ident_inj : forall p < 1200, q < 1200: ident(p) == ident(q) -> p == q   "an injective host formula over a large range: proved for a variable index (omega), not by enumerating 1.4M pairs"
 require fam_align : forall g < 3: base(fam[g]) % 16 == 0   "every member is 16-byte aligned (a hint of the kernel)"
 assume no_tensor : n > 0
 ensure t : forall i < n: y[i] == x[i * 0 + i]  "a place holder"

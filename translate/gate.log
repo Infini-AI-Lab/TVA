@@ -497,3 +497,5 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 17:50:13 extend_attn_bf16: PASS (468s)
 2026-12-14 17:50:32 ssd_chunk_scan_bf16: PASS (475s)
 2026-12-14 17:56:26 lora_shrink_bf16: PASS (305s)
+2026-12-14 18:27:54 lora_shrink_bf16: FAIL meaning changed (spec.tvs differs from its baseline) (0s)
+2026-12-14 18:44:52 lora_shrink_bf16: PASS (483s)

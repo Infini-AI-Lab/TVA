@@ -182,10 +182,20 @@ instance setup_c1 { M = 1, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 409
              adapter = (i => 0), groupId = [0], groupCnt = [1], groupStart = [0, 1], tIdx = identity }
 instance setup_c4 { M = 128, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 4096, R = 64, maxL = 32, S = 1, n = 2, G = 33, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 0.5,
              adapter = (i => 31 - 32 * min(max(13 - i, 0), 1)), groupId = [-1, 31], groupCnt = [13, 115], groupStart = [0, 13, 128], tIdx = identity } notest
+instance setup_c5 { M = 512, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 2049, R = 256, maxL = 8, S = 2, n = 2, G = 9, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = false, scaling = 0.5,
+             adapter = (i => 7 - 8 * min(max(102 - i, 0), 1)), groupId = [-1, 7], groupCnt = [102, 410], groupStart = [0, 102, 512], tIdx = identity } notest
 instance setup_c6 { M = 300, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 14336, R = 32, maxL = 4, S = 3, n = 1, G = 1, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 0.5,
              adapter = (i => 3), groupId = [3], groupCnt = [300], groupStart = [0, 300], tIdx = identity } notest
+instance setup_c7 { M = 2048, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 8192, R = 16, maxL = 128, S = 1, n = 2, G = 129, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 0.5,
+             adapter = (i => 127 - 128 * min(max(205 - i, 0), 1)), groupId = [-1, 127], groupCnt = [205, 1843], groupStart = [0, 205, 2048], tIdx = identity } notest
+instance setup_c8 { M = 4096, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 5120, R = 128, maxL = 8, S = 1, n = 1, G = 9, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 0.5,
+             adapter = (i => 0), groupId = [0], groupCnt = [4096], groupStart = [0, 4096], tIdx = identity } notest
 instance setup_decode_qkv { M = 8, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 4096, R = 16, maxL = 4, S = 3, n = 1, G = 5, BLOCK_K = 256, SPLIT_K = 64, EVEN_K = false, scaling = 1.0,
              adapter = (i => 1), groupId = [1], groupCnt = [8], groupStart = [0, 8], tIdx = identity }
+instance setup_prefill_gate_up { M = 2048, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 4096, R = 64, maxL = 8, S = 2, n = 2, G = 9, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 1.0,
+             adapter = (i => 5 - 6 * min(max(100 - i, 0), 1)), groupId = [-1, 5], groupCnt = [100, 1948], groupStart = [0, 100, 2048], tIdx = identity } notest
+instance setup_layer { M = 4096, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 14336, R = 256, maxL = 32, S = 1, n = 2, G = 33, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 1.0,
+             adapter = (i => 31 - 32 * min(max(100 - i, 0), 1)), groupId = [-1, 31], groupCnt = [100, 3996], groupStart = [0, 100, 4096], tIdx = identity } notest
 instance setup_hidden2 { M = 37, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 2, R = 16, maxL = 1, S = 1, n = 1, G = 2, BLOCK_K = 256, SPLIT_K = 64, EVEN_K = false, scaling = 0.5,
              adapter = (i => 0), groupId = [0], groupCnt = [37], groupStart = [0, 37], tIdx = identity }
 instance setup_hidden_max { M = 64, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 128256, R = 256, maxL = 128, S = 1, n = 2, G = 129, BLOCK_K = 256, SPLIT_K = 64, EVEN_K = false, scaling = 1.0,

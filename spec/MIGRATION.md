@@ -68,4 +68,3 @@ host-computed metadata, a hidden-state existential, a spectral norm).
   elements read/written. Every real launch passes a torch tensor whose storage holds its whole view, so no real
   launch is lost; the spec language declares tensors whole.
 - extend_attn_bf16: accepted — without the custom mask the three unused pointers are None (host passes None: USE_CUSTOM_MASK = custom_mask is not None); with the mask and no window, window_kv_offsets must still be a Valid (empty-view) storage. xai_temperature_len = -1 modelled as 0 (kernel tests > 0) until negative literal args land; then restore -1.
-- lora_shrink_bf16: setups c5, c7, prefill_gate_up, c8, layer (M >= 512) not yet instances — generated instance proofs time out / hit recursion depth (claim covers them). Full list: scratchpad sp_lora/w/spec_all11.tvs.

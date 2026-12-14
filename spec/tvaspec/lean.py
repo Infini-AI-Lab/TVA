@@ -1534,7 +1534,8 @@ class Emitter:
                                 {i.name for i in s.lets if isinstance(i, Def)})     # a def's own guards (`finite(eps)`): decided too
                 kinds[c.name] = ("arith", "∃ e, " in fields[-1][1], "∀" in fields[-1][1] or ".filter" in fields[-1][1] or self.uses_sum(c.body),
                                  ".isFinite = true" in fields[-1][1] or calls_def,
-                                 bool(DYN) and any(isinstance(y, Call) and y.fn == "base" for y in nodes(c.body)))
+                                 bool(DYN) and any(isinstance(y, Call) and y.fn == "base" for y in nodes(c.body)),
+                                 self.quant_plan(c.body))
         if self.translated:
             fields.append(("translated", f"{self.translated.ok_names()[0]} {' '.join(self.model_args())}",
                            "Triton compiles the kernel at this launch's signature: the translation's range "
@@ -1970,6 +1971,9 @@ class Emitter:
                                    f"({q32.numerator} : ℝ) / {q32.denominator} := by\n  have h : (FloatV.hostF32 ({pat} : F64)).toRat = "
                                    f"({q32.numerator} : ℚ) / {q32.denominator} := by decide +kernel\n  rw [FloatV.toReal, h]; norm_num\n")
                             self.w(f"theorem {iname}_{p.name}_f32_fin : (FloatV.hostF32 ({pat} : F64)).isFinite = true := by decide +kernel\n")
+            self.cur_big = self.big_instance(env)
+            if self.cur_big:      # a large instance: the proof of each field is longer than the default limits allow
+                self.w("set_option maxRecDepth 100000 in\nset_option maxHeartbeats 8000000 in")
             self.w(doc(f"`{iname}` is covered."))
             self.w(f"theorem {iname}_ok : {iname}.ok where")
             for name, _, _ in self.ok_fields:
@@ -2104,6 +2108,73 @@ class Emitter:
             bl = bl.then if const_eval(bl.cond, self.cur_env) else bl.other
         return bl
 
+    BIG_BOUND = 512
+
+    def big_instance(self, env) -> bool:
+        """Whether a `forall` of a `require` ranges over `BIG_BOUND` values or more at this instance (its proofs do not enumerate)."""
+        from .evalnp import const_eval
+        for c in self.spec.clauses:
+            if c.kind != "require":
+                continue
+            for y in nodes(c.body):
+                if isinstance(y, Quant) and y.kind == "forall":
+                    for b in y.binders:
+                        if b.bound is None:
+                            continue
+                        try:
+                            if const_eval(b.bound, env) >= self.BIG_BOUND:
+                                return True
+                        except Exception:
+                            pass
+        return False
+
+    def quant_plan(self, body):
+        """How a `require` of the form `forall x < a, ...: (P ->)* (exists w < b: Q | R)` is introduced: the hypotheses'
+        names, the bounded variables (with their bound), and whether an `exists` is left (None: another shape)."""
+        names, vars_, e = [], [], body
+        while True:
+            if isinstance(e, Quant) and e.kind == "forall" and all(b.bound is not None for b in e.binders):
+                for b in e.binders:
+                    names.append(b.var)
+                    if b.lo is not None:
+                        names.append(f"hl_{b.var}")
+                    names.append(f"hb_{b.var}")
+                    vars_.append((b.var, b.bound))
+                e = e.body
+            elif isinstance(e, Bin) and e.op == "->":
+                names.append(f"hp{len(names)}")
+                e = e.b
+            else:
+                break
+        if not names:
+            return None
+        has_ex = isinstance(e, Quant) and e.kind == "exists"
+        if not has_ex and any(isinstance(y, Quant) and y.kind in ("exists", "sum", "prod", "max", "min") for y in nodes(e)):
+            return None
+        if has_ex and any(isinstance(y, Quant) and y.kind in ("sum", "prod") for y in nodes(e)):
+            return None
+        return (tuple(names), tuple(vars_), has_ex)
+
+    def quant_tactic(self, iname: str, plan) -> str:
+        """The non-enumerating proof of a quantified `require` at the current instance (`quant_plan`'s plan)."""
+        from .evalnp import const_eval
+        names, vars_, has_ex = plan
+        small = []
+        for v, bd in vars_:
+            try:
+                if const_eval(bd, self.cur_env) < 64:
+                    small.append(v)
+            except Exception:
+                pass
+        simp = (f"(try simp only [{iname}, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *)")
+        ic = " ".join(f"(try interval_cases {v}) <;>" for v in small)
+        core = f"intro {' '.join(names)}; {simp}; " + (f"{ic} {simp} <;> " if small else "")
+        if has_ex:
+            cands = [v for v, _ in vars_]
+            alts = " | ".join(f"(refine ⟨{v}, ?_⟩ <;> omega)" for v in cands)
+            return f"({core}first | {alts} | omega)"
+        return f"({core}omega)"
+
     def ok_proof(self, iname: str, kind: tuple) -> str:
         if kind[0] == "arith":
             lets = [x.name for x in self.spec.lets if isinstance(x, Let)]
@@ -2124,6 +2195,11 @@ class Emitter:
                             for k in ("toReal", "fin") if self.f32_ok.get((iname, p.name))]
             tail = " <;> decide +kernel" if len(kind) > 1 and kind[1] else ""
             if len(kind) > 2 and kind[2]:      # a `forall` require: decided by the kernel when the instance is concrete
+                if getattr(self, "cur_big", False) and len(kind) > 5 and kind[5] is not None:
+                    # a large instance: the quantifiers are proved for a variable index (`omega` over the host formulas),
+                    # not by enumerating the range
+                    return (f"by first | {self.quant_tactic(iname, kind[5])} | decide +kernel | "
+                            f"(norm_num [{', '.join([iname] + lets + doubles)}]{tail} <;> decide)")
                 return f"by first | decide +kernel | (norm_num [{', '.join([iname] + lets + doubles)}]{tail} <;> decide)"
             if len(kind) > 3 and kind[3] and not tail:      # a double used as a number: its finiteness is decided
                 tail += " <;> decide +kernel"

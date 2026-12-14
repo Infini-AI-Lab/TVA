@@ -1171,6 +1171,128 @@ theorem inst_setup_c4_ok : inst_setup_c4.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- The launch `setup_c5`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_c5 : Inst where
+  M := 512
+  K := 2049
+  R := 256
+  maxL := 8
+  S := 2
+  n := 2
+  G := 9
+  BLOCK_M := 32
+  BLOCK_N := 16
+  GROUP_SIZE_M := 8
+  BLOCK_K := 32
+  SPLIT_K := 8
+  EVEN_K := false
+  scaling := FloatV.ofPat 0x3FE0000000000000
+  adapter := fun i => ((7 - (8 * (min (max (102 - (i : ℤ)) 0) 1))) : ℤ)
+  groupId := fun i => (([(-1), 7] : List ℤ).getD i 0)
+  groupCnt := fun i => (([102, 410] : List Nat).getD i 0)
+  groupStart := fun i => (([0, 102, 512] : List Nat).getD i 0)
+  tIdx := fun i => (i : Nat)
+  inp := ⟨1 * 2 ^ 34, 1049088⟩
+  lora1 := ⟨2 * 2 ^ 34, 4196352⟩
+  tab := ⟨3 * 2 ^ 34, 2⟩
+  lora := fun s => ⟨(10 + s) * 2 ^ 34, 4196352⟩
+  out := ⟨5 * 2 ^ 34, 262144⟩
+  tIdxBuf := ⟨6 * 2 ^ 34, 512⟩
+  cntBuf := ⟨7 * 2 ^ 34, 9⟩
+  startBuf := ⟨8 * 2 ^ 34, 9⟩
+  idBuf := ⟨9 * 2 ^ 34, 9⟩
+
+/-- The value of the double `scaling` of `inst_setup_c5`, exactly. -/
+theorem inst_setup_c5_scaling_toReal : ((FloatV.ofPat 0x3FE0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.ofPat 0x3FE0000000000000 : F64).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The value of the `float32` Triton passes for the double `scaling` of `inst_setup_c5`, exactly (`FloatV.hostF32`, round to nearest even). -/
+theorem inst_setup_c5_scaling_f32_toReal : ((FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem inst_setup_c5_scaling_f32_fin : (FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).isFinite = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+/-- `inst_setup_c5` is covered. -/
+theorem inst_setup_c5_ok : inst_setup_c5.ok where
+  M_int32 := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  K_int32 := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  R_int32 := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  tile := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  cfg := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  even := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  R_blk := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  R_pos := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  K_pos := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  K_top := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  M_le := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  RK_lt := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  out_wrap := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  lora_wrap := by first | (intro t hb_t hp2; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  S_pos := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  slice_wrap := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  n_le_G := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  G_le := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  sc_fin := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide +kernel
+  ad_range := by first | (intro t hb_t; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  grp_nonempty := by first | (intro g hb_g; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  grp_inj := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  grp_incr := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  grp_cover := by first | (intro t hb_t; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); first | (refine ⟨t, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  cnt_def := by first | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  start_zero := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  start_succ := by first | (intro g hb_g; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  tid_range := by first | (intro g hb_g p hl_p hb_p; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  tid_inj := by first | (intro p hb_p q hb_q hp4; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  tid_cover := by first | (intro t hb_t g hb_g hp4; (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c5, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨t, ?_⟩ <;> omega) | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin] <;> decide)
+  translated := by norm_num [inst_setup_c5, Translated.Claims.LoraShrink.lora_shrink_kernel_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_no_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_no_EVEN_K_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  inp_fits := by intros; simp only [inpIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora1_fits := by intros; simp only [lora1Idx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora_fits := by intro s i1 i2 i3; intros; simp only [loraIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  lora_table := fun _ => by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  out_fits := by intros; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tIdxBuf_fits := by intros; simp only [tIdxBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  cntBuf_fits := by intros; simp only [cntBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  startBuf_fits := by intros; simp only [startBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  idBuf_fits := by intros; simp only [idBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  out_inp_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [inpIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora1_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [lora1Idx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_tab_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora_disj := fun s h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [loraIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+  out_tIdxBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tIdxBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_cntBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cntBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_startBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [startBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_idBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c5, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [idBufIdx, inst_setup_c5, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  grid_x := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  grid_y := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  grid_size := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  grid_z := by norm_num [inst_setup_c5, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c5_scaling_toReal, inst_setup_c5_scaling_f32_toReal, inst_setup_c5_scaling_f32_fin]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 /-- The launch `setup_c6`: each storage at its own address, holding exactly its tensor. -/
 def inst_setup_c6 : Inst where
   M := 300
@@ -1291,6 +1413,250 @@ theorem inst_setup_c6_ok : inst_setup_c6.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- The launch `setup_c7`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_c7 : Inst where
+  M := 2048
+  K := 8192
+  R := 16
+  maxL := 128
+  S := 1
+  n := 2
+  G := 129
+  BLOCK_M := 32
+  BLOCK_N := 16
+  GROUP_SIZE_M := 8
+  BLOCK_K := 32
+  SPLIT_K := 8
+  EVEN_K := true
+  scaling := FloatV.ofPat 0x3FE0000000000000
+  adapter := fun i => ((127 - (128 * (min (max (205 - (i : ℤ)) 0) 1))) : ℤ)
+  groupId := fun i => (([(-1), 127] : List ℤ).getD i 0)
+  groupCnt := fun i => (([205, 1843] : List Nat).getD i 0)
+  groupStart := fun i => (([0, 205, 2048] : List Nat).getD i 0)
+  tIdx := fun i => (i : Nat)
+  inp := ⟨1 * 2 ^ 34, 16777216⟩
+  lora1 := ⟨2 * 2 ^ 34, 16777216⟩
+  tab := ⟨3 * 2 ^ 34, 1⟩
+  lora := fun s => ⟨(10 + s) * 2 ^ 34, 16777216⟩
+  out := ⟨5 * 2 ^ 34, 32768⟩
+  tIdxBuf := ⟨6 * 2 ^ 34, 2048⟩
+  cntBuf := ⟨7 * 2 ^ 34, 129⟩
+  startBuf := ⟨8 * 2 ^ 34, 129⟩
+  idBuf := ⟨9 * 2 ^ 34, 129⟩
+
+/-- The value of the double `scaling` of `inst_setup_c7`, exactly. -/
+theorem inst_setup_c7_scaling_toReal : ((FloatV.ofPat 0x3FE0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.ofPat 0x3FE0000000000000 : F64).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The value of the `float32` Triton passes for the double `scaling` of `inst_setup_c7`, exactly (`FloatV.hostF32`, round to nearest even). -/
+theorem inst_setup_c7_scaling_f32_toReal : ((FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem inst_setup_c7_scaling_f32_fin : (FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).isFinite = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+/-- `inst_setup_c7` is covered. -/
+theorem inst_setup_c7_ok : inst_setup_c7.ok where
+  M_int32 := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  K_int32 := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  R_int32 := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  tile := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  cfg := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  even := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  R_blk := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  R_pos := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  K_pos := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  K_top := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  M_le := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  RK_lt := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  out_wrap := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  lora_wrap := by first | (intro t hb_t hp2; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  S_pos := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  slice_wrap := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  n_le_G := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  G_le := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  sc_fin := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide +kernel
+  ad_range := by first | (intro t hb_t; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  grp_nonempty := by first | (intro g hb_g; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  grp_inj := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  grp_incr := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  grp_cover := by first | (intro t hb_t; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); first | (refine ⟨t, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  cnt_def := by first | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  start_zero := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  start_succ := by first | (intro g hb_g; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  tid_range := by first | (intro g hb_g p hl_p hb_p; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  tid_inj := by first | (intro p hb_p q hb_q hp4; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  tid_cover := by first | (intro t hb_t g hb_g hp4; (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c7, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨t, ?_⟩ <;> omega) | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin] <;> decide)
+  translated := by norm_num [inst_setup_c7, Translated.Claims.LoraShrink.lora_shrink_kernel_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_no_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_no_EVEN_K_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  inp_fits := by intros; simp only [inpIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora1_fits := by intros; simp only [lora1Idx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora_fits := by intro s i1 i2 i3; intros; simp only [loraIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  lora_table := fun _ => by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  out_fits := by intros; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tIdxBuf_fits := by intros; simp only [tIdxBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  cntBuf_fits := by intros; simp only [cntBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  startBuf_fits := by intros; simp only [startBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  idBuf_fits := by intros; simp only [idBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  out_inp_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [inpIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora1_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [lora1Idx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_tab_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora_disj := fun s h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [loraIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+  out_tIdxBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tIdxBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_cntBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cntBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_startBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [startBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_idBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c7, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [idBufIdx, inst_setup_c7, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  grid_x := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  grid_y := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  grid_size := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  grid_z := by norm_num [inst_setup_c7, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c7_scaling_toReal, inst_setup_c7_scaling_f32_toReal, inst_setup_c7_scaling_f32_fin]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- The launch `setup_c8`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_c8 : Inst where
+  M := 4096
+  K := 5120
+  R := 128
+  maxL := 8
+  S := 1
+  n := 1
+  G := 9
+  BLOCK_M := 32
+  BLOCK_N := 16
+  GROUP_SIZE_M := 8
+  BLOCK_K := 32
+  SPLIT_K := 8
+  EVEN_K := true
+  scaling := FloatV.ofPat 0x3FE0000000000000
+  adapter := fun i => (0 : ℤ)
+  groupId := fun i => (([0] : List ℤ).getD i 0)
+  groupCnt := fun i => (([4096] : List Nat).getD i 0)
+  groupStart := fun i => (([0, 4096] : List Nat).getD i 0)
+  tIdx := fun i => (i : Nat)
+  inp := ⟨1 * 2 ^ 34, 20971520⟩
+  lora1 := ⟨2 * 2 ^ 34, 5242880⟩
+  tab := ⟨3 * 2 ^ 34, 1⟩
+  lora := fun s => ⟨(10 + s) * 2 ^ 34, 5242880⟩
+  out := ⟨5 * 2 ^ 34, 524288⟩
+  tIdxBuf := ⟨6 * 2 ^ 34, 4096⟩
+  cntBuf := ⟨7 * 2 ^ 34, 9⟩
+  startBuf := ⟨8 * 2 ^ 34, 9⟩
+  idBuf := ⟨9 * 2 ^ 34, 9⟩
+
+/-- The value of the double `scaling` of `inst_setup_c8`, exactly. -/
+theorem inst_setup_c8_scaling_toReal : ((FloatV.ofPat 0x3FE0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.ofPat 0x3FE0000000000000 : F64).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The value of the `float32` Triton passes for the double `scaling` of `inst_setup_c8`, exactly (`FloatV.hostF32`, round to nearest even). -/
+theorem inst_setup_c8_scaling_f32_toReal : ((FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).toReal : ℝ) = (1 : ℝ) / 2 := by
+  have h : (FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).toRat = (1 : ℚ) / 2 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem inst_setup_c8_scaling_f32_fin : (FloatV.hostF32 (FloatV.ofPat 0x3FE0000000000000 : F64)).isFinite = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+/-- `inst_setup_c8` is covered. -/
+theorem inst_setup_c8_ok : inst_setup_c8.ok where
+  M_int32 := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  K_int32 := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  R_int32 := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  tile := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  cfg := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  even := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  R_blk := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  R_pos := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  K_pos := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  K_top := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  M_le := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  RK_lt := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  out_wrap := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  lora_wrap := by first | (intro t hb_t hp2; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  S_pos := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  slice_wrap := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  n_le_G := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  G_le := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  sc_fin := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide +kernel
+  ad_range := by first | (intro t hb_t; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  grp_nonempty := by first | (intro g hb_g; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  grp_inj := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  grp_incr := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  grp_cover := by first | (intro t hb_t; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); first | (refine ⟨t, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  cnt_def := by first | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  start_zero := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  start_succ := by first | (intro g hb_g; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  tid_range := by first | (intro g hb_g p hl_p hb_p; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  tid_inj := by first | (intro p hb_p q hb_q hp4; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  tid_cover := by first | (intro t hb_t g hb_g hp4; (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_c8, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨t, ?_⟩ <;> omega) | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin] <;> decide)
+  translated := by norm_num [inst_setup_c8, Translated.Claims.LoraShrink.lora_shrink_kernel_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_no_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_no_EVEN_K_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  inp_fits := by intros; simp only [inpIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora1_fits := by intros; simp only [lora1Idx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora_fits := by intro s i1 i2 i3; intros; simp only [loraIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  lora_table := fun _ => by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  out_fits := by intros; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tIdxBuf_fits := by intros; simp only [tIdxBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  cntBuf_fits := by intros; simp only [cntBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  startBuf_fits := by intros; simp only [startBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  idBuf_fits := by intros; simp only [idBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  out_inp_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [inpIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora1_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [lora1Idx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_tab_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora_disj := fun s h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [loraIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+  out_tIdxBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tIdxBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_cntBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cntBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_startBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [startBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_idBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_c8, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [idBufIdx, inst_setup_c8, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  grid_x := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  grid_y := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  grid_size := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  grid_z := by norm_num [inst_setup_c8, blocks, cw, cpb, rho, alpha, partLen, inst_setup_c8_scaling_toReal, inst_setup_c8_scaling_f32_toReal, inst_setup_c8_scaling_f32_fin]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 /-- The launch `setup_decode_qkv`: each storage at its own address, holding exactly its tensor. -/
 def inst_setup_decode_qkv : Inst where
   M := 8
@@ -1405,6 +1771,250 @@ theorem inst_setup_decode_qkv_ok : inst_setup_decode_qkv.ok where
   grid_y := by norm_num [inst_setup_decode_qkv, blocks, cw, cpb, rho, alpha, partLen, inst_setup_decode_qkv_scaling_toReal, inst_setup_decode_qkv_scaling_f32_toReal, inst_setup_decode_qkv_scaling_f32_fin]
   grid_size := by norm_num [inst_setup_decode_qkv, blocks, cw, cpb, rho, alpha, partLen, inst_setup_decode_qkv_scaling_toReal, inst_setup_decode_qkv_scaling_f32_toReal, inst_setup_decode_qkv_scaling_f32_fin]
   grid_z := by norm_num [inst_setup_decode_qkv, blocks, cw, cpb, rho, alpha, partLen, inst_setup_decode_qkv_scaling_toReal, inst_setup_decode_qkv_scaling_f32_toReal, inst_setup_decode_qkv_scaling_f32_fin]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- The launch `setup_prefill_gate_up`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_prefill_gate_up : Inst where
+  M := 2048
+  K := 4096
+  R := 64
+  maxL := 8
+  S := 2
+  n := 2
+  G := 9
+  BLOCK_M := 32
+  BLOCK_N := 16
+  GROUP_SIZE_M := 8
+  BLOCK_K := 32
+  SPLIT_K := 8
+  EVEN_K := true
+  scaling := FloatV.ofPat 0x3FF0000000000000
+  adapter := fun i => ((5 - (6 * (min (max (100 - (i : ℤ)) 0) 1))) : ℤ)
+  groupId := fun i => (([(-1), 5] : List ℤ).getD i 0)
+  groupCnt := fun i => (([100, 1948] : List Nat).getD i 0)
+  groupStart := fun i => (([0, 100, 2048] : List Nat).getD i 0)
+  tIdx := fun i => (i : Nat)
+  inp := ⟨1 * 2 ^ 34, 8388608⟩
+  lora1 := ⟨2 * 2 ^ 34, 2097152⟩
+  tab := ⟨3 * 2 ^ 34, 2⟩
+  lora := fun s => ⟨(10 + s) * 2 ^ 34, 2097152⟩
+  out := ⟨5 * 2 ^ 34, 262144⟩
+  tIdxBuf := ⟨6 * 2 ^ 34, 2048⟩
+  cntBuf := ⟨7 * 2 ^ 34, 9⟩
+  startBuf := ⟨8 * 2 ^ 34, 9⟩
+  idBuf := ⟨9 * 2 ^ 34, 9⟩
+
+/-- The value of the double `scaling` of `inst_setup_prefill_gate_up`, exactly. -/
+theorem inst_setup_prefill_gate_up_scaling_toReal : ((FloatV.ofPat 0x3FF0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 1 := by
+  have h : (FloatV.ofPat 0x3FF0000000000000 : F64).toRat = (1 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The value of the `float32` Triton passes for the double `scaling` of `inst_setup_prefill_gate_up`, exactly (`FloatV.hostF32`, round to nearest even). -/
+theorem inst_setup_prefill_gate_up_scaling_f32_toReal : ((FloatV.hostF32 (FloatV.ofPat 0x3FF0000000000000 : F64)).toReal : ℝ) = (1 : ℝ) / 1 := by
+  have h : (FloatV.hostF32 (FloatV.ofPat 0x3FF0000000000000 : F64)).toRat = (1 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem inst_setup_prefill_gate_up_scaling_f32_fin : (FloatV.hostF32 (FloatV.ofPat 0x3FF0000000000000 : F64)).isFinite = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+/-- `inst_setup_prefill_gate_up` is covered. -/
+theorem inst_setup_prefill_gate_up_ok : inst_setup_prefill_gate_up.ok where
+  M_int32 := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  K_int32 := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  R_int32 := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  tile := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  cfg := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  even := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  R_blk := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  R_pos := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  K_pos := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  K_top := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  M_le := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  RK_lt := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  out_wrap := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  lora_wrap := by first | (intro t hb_t hp2; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  S_pos := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  slice_wrap := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  n_le_G := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  G_le := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  sc_fin := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide +kernel
+  ad_range := by first | (intro t hb_t; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  grp_nonempty := by first | (intro g hb_g; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  grp_inj := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  grp_incr := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  grp_cover := by first | (intro t hb_t; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); first | (refine ⟨t, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  cnt_def := by first | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  start_zero := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  start_succ := by first | (intro g hb_g; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  tid_range := by first | (intro g hb_g p hl_p hb_p; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  tid_inj := by first | (intro p hb_p q hb_q hp4; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  tid_cover := by first | (intro t hb_t g hb_g hp4; (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_prefill_gate_up, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨t, ?_⟩ <;> omega) | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin] <;> decide)
+  translated := by norm_num [inst_setup_prefill_gate_up, Translated.Claims.LoraShrink.lora_shrink_kernel_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_no_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_no_EVEN_K_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  inp_fits := by intros; simp only [inpIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora1_fits := by intros; simp only [lora1Idx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora_fits := by intro s i1 i2 i3; intros; simp only [loraIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  lora_table := fun _ => by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  out_fits := by intros; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tIdxBuf_fits := by intros; simp only [tIdxBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  cntBuf_fits := by intros; simp only [cntBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  startBuf_fits := by intros; simp only [startBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  idBuf_fits := by intros; simp only [idBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  out_inp_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [inpIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora1_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [lora1Idx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_tab_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora_disj := fun s h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [loraIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+  out_tIdxBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tIdxBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_cntBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cntBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_startBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [startBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_idBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_prefill_gate_up, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [idBufIdx, inst_setup_prefill_gate_up, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  grid_x := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  grid_y := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  grid_size := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  grid_z := by norm_num [inst_setup_prefill_gate_up, blocks, cw, cpb, rho, alpha, partLen, inst_setup_prefill_gate_up_scaling_toReal, inst_setup_prefill_gate_up_scaling_f32_toReal, inst_setup_prefill_gate_up_scaling_f32_fin]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- The launch `setup_layer`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_layer : Inst where
+  M := 4096
+  K := 14336
+  R := 256
+  maxL := 32
+  S := 1
+  n := 2
+  G := 33
+  BLOCK_M := 32
+  BLOCK_N := 16
+  GROUP_SIZE_M := 8
+  BLOCK_K := 32
+  SPLIT_K := 8
+  EVEN_K := true
+  scaling := FloatV.ofPat 0x3FF0000000000000
+  adapter := fun i => ((31 - (32 * (min (max (100 - (i : ℤ)) 0) 1))) : ℤ)
+  groupId := fun i => (([(-1), 31] : List ℤ).getD i 0)
+  groupCnt := fun i => (([100, 3996] : List Nat).getD i 0)
+  groupStart := fun i => (([0, 100, 4096] : List Nat).getD i 0)
+  tIdx := fun i => (i : Nat)
+  inp := ⟨1 * 2 ^ 34, 58720256⟩
+  lora1 := ⟨2 * 2 ^ 34, 117440512⟩
+  tab := ⟨3 * 2 ^ 34, 1⟩
+  lora := fun s => ⟨(10 + s) * 2 ^ 34, 117440512⟩
+  out := ⟨5 * 2 ^ 34, 1048576⟩
+  tIdxBuf := ⟨6 * 2 ^ 34, 4096⟩
+  cntBuf := ⟨7 * 2 ^ 34, 33⟩
+  startBuf := ⟨8 * 2 ^ 34, 33⟩
+  idBuf := ⟨9 * 2 ^ 34, 33⟩
+
+/-- The value of the double `scaling` of `inst_setup_layer`, exactly. -/
+theorem inst_setup_layer_scaling_toReal : ((FloatV.ofPat 0x3FF0000000000000 : F64).toReal : ℝ) = (1 : ℝ) / 1 := by
+  have h : (FloatV.ofPat 0x3FF0000000000000 : F64).toRat = (1 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The value of the `float32` Triton passes for the double `scaling` of `inst_setup_layer`, exactly (`FloatV.hostF32`, round to nearest even). -/
+theorem inst_setup_layer_scaling_f32_toReal : ((FloatV.hostF32 (FloatV.ofPat 0x3FF0000000000000 : F64)).toReal : ℝ) = (1 : ℝ) / 1 := by
+  have h : (FloatV.hostF32 (FloatV.ofPat 0x3FF0000000000000 : F64)).toRat = (1 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem inst_setup_layer_scaling_f32_fin : (FloatV.hostF32 (FloatV.ofPat 0x3FF0000000000000 : F64)).isFinite = true := by decide +kernel
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+/-- `inst_setup_layer` is covered. -/
+theorem inst_setup_layer_ok : inst_setup_layer.ok where
+  M_int32 := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  K_int32 := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  R_int32 := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  tile := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  cfg := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  even := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  R_blk := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  R_pos := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  K_pos := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  K_top := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  M_le := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  RK_lt := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  out_wrap := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  lora_wrap := by first | (intro t hb_t hp2; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  S_pos := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  slice_wrap := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  n_le_G := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  G_le := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  sc_fin := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide +kernel
+  ad_range := by first | (intro t hb_t; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  grp_nonempty := by first | (intro g hb_g; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  grp_inj := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  grp_incr := by first | (intro g hb_g h hb_h hp4; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try interval_cases h) <;> (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  grp_cover := by first | (intro t hb_t; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); first | (refine ⟨t, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  cnt_def := by first | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  start_zero := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  start_succ := by first | (intro g hb_g; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  tid_range := by first | (intro g hb_g p hl_p hb_p; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  tid_inj := by first | (intro p hb_p q hb_q hp4; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  tid_cover := by first | (intro t hb_t g hb_g hp4; (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *); (try interval_cases g) <;> (try simp only [inst_setup_layer, List.getD_cons_succ, List.getD_cons_zero, Bool.false_eq_true, ↓reduceIte] at *) <;> first | (refine ⟨t, ?_⟩ <;> omega) | (refine ⟨g, ?_⟩ <;> omega) | omega) | decide +kernel | (norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin] <;> decide)
+  translated := by norm_num [inst_setup_layer, Translated.Claims.LoraShrink.lora_shrink_kernel_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_no_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_EVEN_K_ok, Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_no_EVEN_K_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  inp_fits := by intros; simp only [inpIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora1_fits := by intros; simp only [lora1Idx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tab_fits := by intros; simp only [tabIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  lora_fits := by intro s i1 i2 i3; intros; simp only [loraIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega
+  lora_table := fun _ => by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  out_fits := by intros; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  tIdxBuf_fits := by intros; simp only [tIdxBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  cntBuf_fits := by intros; simp only [cntBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  startBuf_fits := by intros; simp only [startBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  idBuf_fits := by intros; simp only [idBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega
+  out_inp_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [inpIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora1_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [lora1Idx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_tab_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tabIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_lora_disj := fun s h0 h1 => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [loraIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> (try interval_cases s) <;> (try simp [List.getD_cons_succ, List.getD_cons_zero] at *) <;> omega)
+  out_tIdxBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [tIdxBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_cntBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [cntBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_startBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [startBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  out_idBuf_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_layer, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [outIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [idBufIdx, inst_setup_layer, Bool.false_eq_true, ↓reduceIte, List.getD_cons_succ, List.getD_cons_zero] at * <;> omega)
+  grid_x := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  grid_y := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  grid_size := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
+  grid_z := by norm_num [inst_setup_layer, blocks, cw, cpb, rho, alpha, partLen, inst_setup_layer_scaling_toReal, inst_setup_layer_scaling_f32_toReal, inst_setup_layer_scaling_f32_fin]
   blocks := by
     intro s hs
     simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
