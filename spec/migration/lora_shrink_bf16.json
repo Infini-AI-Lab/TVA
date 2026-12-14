@@ -1,0 +1,50 @@
+{
+ "claim": "lora_shrink_bf16",
+ "differences": [
+  {
+   "what": "The kernel's `lora_ptr` is the weight tensor itself with one slice and a `uint64` table with several. The spec has `tensor lora1` (`when S == 1`), `tensor tab` and `family lora ... via tab` (both `when 2 <= S`), and the launch argument `if S == 1 then lora1 else tab`. The model takes `Sum (Ptr .bf16) (Ptr .u64)` and the translator makes one signature per value (times `EVEN_K`): four signatures dispatched by `match lora_ptr, EVEN_K`. The old model took both pointers (`lora_ptr`, `lora_tab`), one translated signature `slice1` and one `sliceN` (`SLICE_NUM + 2`), `EVEN_K` an argument. Old `Inst.lora : Nat -> Buf` (member 0 for one slice) is now `lora1` for S = 1 and the family `lora` for S >= 2; the old `Inst.tab` was present for S = 1 too but unused.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`SLICE_NUM` is passed as `if S == 1 then 1 else S` with `translate facts SLICE_NUM >= 2` (and `translate ttir ... SLICE_NUM = 2` as the sampled value): the S = 1 signatures are the constant 1, the S >= 2 signatures keep `SLICE_NUM` symbolic under the fact (dispatcher row `SLICE_NUM + 2`), and the model is called with the real `S`, as the old `slice1`/`sliceN` pair was. The GPU test passes S itself.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`BLOCK_M, BLOCK_N, GROUP_SIZE_M, BLOCK_K, SPLIT_K, EVEN_K` are Inst fields with `require tile / cfg / even` (host's default config, `EVEN_K <-> K % (BLOCK_K*SPLIT_K) == 0`); the old claim computed them from `M` (`bk d`, `sk d`, `evenK d`). The same set of launches. `EVEN_K` is a bool constexpr, so the translator makes one signature per value; the generated `EVEN_K` loop body is `tl.dot_add` (the old one `tl.dot` into zeros then `tl.addc`); the claim's `tripErr` already takes the larger of the two accumulator forms, so the statement is unchanged.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Disjointness: old whole-buffer `out.Disjoint' x` (all bytes of the storages) for `inputs`, each slice's weights, the table and the four metadata buffers; new generated per-element `out_<x>_disj` (the output's elements against the other tensor's elements, and the members of the family). Storage lengths: old `len >= view` fields (`inp_len`, `lora_len`, ...) are the generated `<t>_fits`.",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Metadata buffers: `cntBuf`, `startBuf`, `idBuf` are `[G]` tensors (an entry per group of the grid, as the old `cnt_len/start_len/id_len : g < G -> g < len`), and the assumes cover `g < G` (old `Holds` over every entry `j < len`). A buffer longer than `G` may hold anything past `G` (the kernel reads `lora_ids[program_id(2)]` only).",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "`start_succ` is stated for `g < n`; the old `forall g` also constrained `groupStart`/`groupCnt` beyond `n`, which nothing reads (`startAt`, `cntAt` ignore them). `tid_cover` is `exists p < start + cnt: start <= p and tIdx p == t` (the instance proofs need a bounded `exists`), the old `exists p, start <= p /\\ p < start + cnt /\\ ...`; `cnt_def` is `groupCnt g == sum(t < M where ...: 1)` (old: the card of the filter); `out_wrap` is over the integers (`(M - 1) * R`, for `M = 0` the old natural subtraction gave 0; both hold).",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "`sc_fin` is `finite(scaling) and -2^128 < f32(scaling) < 2^128` (old: `scaling.isFinite` and `(hostF32 scaling).isFinite`): a comparison using `f32(scaling)` includes its finiteness and a finite `float32` is inside that interval.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Inst.ok gains `M_int32, K_int32, R_int32` (implied by `M_le`, `K_top`, `RK_lt`/`R_pos`), `blocks` (the block shapes are powers of two: implied by `tile`/`cfg`), `translated` (was the theorem `translation_ok` of the old `Inst.ok`) and `lora_table` (`2 <= S -> S <= S`).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The room premise of the old claim is stated exactly: `errChunk` (the chunk-by-chunk bound: `cStep` with `device.rhoChunk16/sigmaChunk16/alphaChunk16`, `cChain`, `tripL`, `tripErr` (the larger of the `tl.dot(a, b, acc)` chain and the `tl.dot` + `float32` addition form), `accErr`) and `errStep` (`DotLoop.bound`), `errPart = min(errChunk, errStep)`, `partMag`, `mulTol`, `vMag`, `atomTol`, `tol`. The recursive `cChain` takes `off : real` (`pSum - off`) where the old one took `P : Nat -> ℚ` and the call sites `P` and `fun g => P g - P (t*q)`; `cLift` is `max(k < K where ...)` (a supremum, 0 when empty) where the old one was `Finset.fold max 0`: equal because the values are nonnegative. ℚ became ℝ: each generated quantity is the cast of the old one (shown in `oracle/Proof/Bridge.lean`).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: the old `exists v, read /\\ (adapter < 0 /\\ v = +0.0 \\/ 0 <= adapter /\\ forall va vb, reads -> finite -> dotMag <= 2^120 -> vMag + atomTol <= maxVal -> finite v /\\ |v - scaling S| <= tol)` becomes the generated `Ensures.outs` on the value functions of the tensors (`inp`, `lora1`, `lora`, `out`), whose premise is the finiteness of the row and of the weight row (`wfin`) and whose guards (`dotMag_ok`, `vMag_ok`, `tol_ok`, ...) hold under it; the conclusion adds finiteness facts that hold under `Inst.ok`. Frame unchanged (bytes outside `out`'s elements).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Named setups: the old claim proved 11 host setups covered. The spec has six of them with host functions by formula (`adapter = (i => a - (a+1) * min(max(nm - i, 0), 1))`, `tIdx = identity`): `setup_c1`, `setup_decode_qkv`, `setup_hidden2` (GPU-tested), and `setup_c4`, `setup_c6`, `setup_hidden_max` (`notest`: too big for the numpy evaluator, `inst_..._ok` proved), plus small tested instances `t`, `t1`, `t2` (BLOCK_K 256 and 32, one and several slices, both `EVEN_K`). NOT PROVED (removed from the spec; the full 11-instance spec is `scratchpad/sp_lora/w/spec_all11.tvs`): `setup_c5` (M=512), `setup_c7` (2048), `setup_prefill_gate_up` (2048) fail with heartbeat timeouts in the generated `inst_*_ok` proof (the `forall`/`exists` over M tokens, `decide +kernel` / `norm_num`), `setup_c8` (4096) with `decide` failing to reduce `grp_nonempty`, `setup_layer` (4096) with maximum recursion depth. These are limits of the generated instance proofs (no `maxHeartbeats`/`maxRecDepth` or cheaper proof for big M), not of the claim: `Inst.ok` covers those launches.",
+   "effect": "says less"
+  }
+ ],
+ "notes": "The old room premise (`errChunk`, with `device.rhoChunk16 ...`) is stated; there is no `covers fewer` or `says less` entry about the claim itself, only about the named instances (the gap above). The proof (oracle/) walks the four generated signatures (`gen_lora_shrink_kernel_{ptr,alt}_{EVEN_K,no_EVEN_K}`; the `ptr`/`alt` loop bodies are the same term) through `modelN`/`launchN` (the model and launch with the configuration written out, equal to the claim's on a covered instance), reads the claim's tensors by element sets (`Rall` is the elements, `w_mem`, `inp_mem`), and gets `Post` from `cell_post` (what the programs and the replay leave in one output element) and `Bridge.lean`. Kernel program text is not restated: the loop and epilogue fragments of the old proof (`blockFull`, `blockMasked`, `epilogue`) are proved inline on the generated terms; expression-level helpers remain (`advance`, `epiPtrs`, `epiMask`, `colK0`: the pointer/mask arithmetic the invariants describe). GPU test: PASS 6 of 6 and 3 `notest` skipped (`CUDA_VISIBLE_DEVICES=4`). Lean check: `check_oracles.py` (J=1) OK; axioms propext/Classical.choice/Quot.sound only."
+}

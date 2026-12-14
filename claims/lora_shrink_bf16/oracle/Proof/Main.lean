@@ -14,12 +14,13 @@ output elements as shared cells; `correct_of_safeA` composes them, and its last 
 
 namespace Claims.LoraShrink
 
-open TVA
+open TVA Row
 
 /-- **The claim.** -/
 theorem main : claim.Holds := by
   intro P hP d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
+  rw [model_eq hd, launch_eq hd]
   refine correct_of_safeA (fun _ => Rall d) (fun _ => (∅ : Set Int)) (Cells d)
     (fun i log m => Q d init i log m) (launch_valid hd) (fun i => safe_program hP hd hpre i)
     (fun i => Q_permInv d init i) (fun i j _ => Set.empty_disjoint _)

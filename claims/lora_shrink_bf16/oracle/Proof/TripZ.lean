@@ -8,7 +8,7 @@ tile of the trip; the chunks of a part are disjoint, so the lifted magnitude of 
 `dotMag`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -117,4 +117,4 @@ theorem pLift_nonneg (d : Inst) (va vb : Nat → BF16) (p t : Nat) : 0 ≤ pLift
   Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
     mul_nonneg (Device.liftMag_nonneg _ _) (Device.liftMag_nonneg _ _)
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

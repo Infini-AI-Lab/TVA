@@ -9,7 +9,7 @@ adapter is never touched; a cell of a token with an adapter is the sum of the `S
 the programs that target it, up to the error of the atomic additions.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -34,7 +34,7 @@ theorem cells_distinct (d : Inst) :
 theorem cells_present (d : Inst) (hd : d.ok) {init : Mem} (hpre : Pre d init) :
     ∀ x ∈ cellBytes (Cells d), init x ≠ none := by
   intro x hx
-  exact hpre.2.2.1.2.2.2 x (cellBytes_sub d hd hx)
+  exact hpre.outV.2.2.2 x (cellBytes_sub d hd hx)
 
 /-- A replay that only writes whole cells leaves a readable cell readable. -/
 theorem replay_readable {m m' : Mem} {l : List AtomicStep} {a : Int} (hrep : Replay m l m')
@@ -89,4 +89,4 @@ theorem sum_fin_reindex {N k : Nat} {β : Type} [AddCommMonoid β] (f : Nat → 
   · intro p hp
     simp [hf p (Finset.mem_range.mp hp)]
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

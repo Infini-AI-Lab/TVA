@@ -17,10 +17,10 @@ import Proof.Numeric
 The walk of the kernel body for the program `i`: the program ids and the grouped order (lines
 350-361), the adapter group and its early exits (366-376), the token indices of the tile (379-388),
 the weights' address (226-233), the pointer tiles (236-252) and the loop (131-180, `LoopInv`), and
-the end (`safe_epilogue`).
+the end (the scaling by `scaling` and the atomic add, `Q_atomic`).
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -28,12 +28,12 @@ set_option maxHeartbeats 4000000 in
 /-- **One program of a covered launch**, run alone, reads only `Rall`, writes nothing, updates
 only the shared output cells with atomics, and leaves `Q`. -/
 theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) (i : Fin (launch d).size) :
-    SafeA ((launch d).env P) (Rall d) ∅ (Cells d)
+    (hpre : Pre d init) (i : Fin (launchN d).size) :
+    SafeA ((launchN d).env P) (Rall d) ∅ (Cells d)
       (fun (_ : Unit) (log : List AtomicStep) (m : Mem) => Q d init i log m) [] init
-      ((model d).body ((launch d).ctx i)) := by
+      ((modelN d).body ((launchN d).ctx i)) := by
   have hpre0 := hpre
-  have hi : (i : Nat) < (launch d).size := i.isLt
+  have hi : (i : Nat) < (launchN d).size := i.isLt
   obtain ⟨hx0, hs, hg⟩ := decode_lt d hd i.isLt
   obtain ⟨hp0, hp1, hp2⟩ := ctx_pid d i
   have hR := hd.R_pos
@@ -64,13 +64,19 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     have := hd.S_pos; rcases Nat.lt_or_ge d.S 2 with h | h
     · left; omega
     · right; exact ⟨d.S - 2, by omega⟩
+  all_goals rcases hev : evenK d with _ | _
   all_goals
     first
     | (have _h := hSa
-       simp only [model, Translated.Claims.LoraShrink.loraShrink, hSa,
-         Translated.Claims.LoraShrink.gen_loraShrink_slice1])
-    | simp only [model, Translated.Claims.LoraShrink.loraShrink, hSb,
-        Translated.Claims.LoraShrink.gen_loraShrink_sliceN]
+       simp only [modelN, Translated.Claims.LoraShrink.lora_shrink_kernel, hSa, hev, ↓reduceIte,
+         Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_EVEN_K,
+         Translated.Claims.LoraShrink.gen_lora_shrink_kernel_ptr_no_EVEN_K])
+    | (have _h := hSb
+       have hS1ne : ¬ d.S = 1 := by omega
+       simp only [modelN, Translated.Claims.LoraShrink.lora_shrink_kernel, hS1ne, hev, ↓reduceIte]
+       rw [hSb]
+       simp only [Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_EVEN_K,
+         Translated.Claims.LoraShrink.gen_lora_shrink_kernel_alt_no_EVEN_K])
     simp only [tl.program_id, hp0, hp1, hp2, IntV.ofNat_add_ofNat]
     refine SafeA.idiv1 (w := 32) ?_ ?_ fun r1 h1 => ?_
     · rw [IntV.I32.toInt_ofNat (by omega)]; positivity
@@ -145,11 +151,17 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     have hPN : pidMN d (ax0 d i) % (8 * cn d) / gsm d (ax0 d i) = tileN d i := rfl
     have hPS : pidSk d (ax0 d i) = part d i := rfl
     rw [hPM, hPN, hPS]
-    obtain ⟨hinpV, hloraV, houtV, htidV, hcntV, hstartV, hidV, htabH, hcntH, hstartH, hidH, htidH, houtH⟩ := hpre
+    have hinpV := hpre.inpV
+    have hloraV := hpre.wV
+    have htidV := hpre.tidV
+    have hcntV := hpre.cntV
+    have hstartV := hpre.startV
+    have hidV := hpre.idV
+    have hgm : grpOf d i < d.G := hg
     rw [buf_ptr_add_ofNat d.idBuf (grpOf d i) (by have := hd.G_lt; omega)]
-    refine SafeA.load1_buf d.idBuf (hd.id_len _ hg) hidV (span_id_sub (hd.id_len _ hg)) fun v hv => ?_
+    refine SafeA.load1_buf d.idBuf (hd.id_len hg) hidV (span_id_sub hgm) fun v hv => ?_
     have ev : v = IntV.ofInt (idAt d (grpOf d i)) := by
-      have := hidH (grpOf d i) (hd.id_len _ hg)
+      have := hpre0.id_read hd hgm
       rw [hv] at this
       exact Option.some.inj this
     rw [ev]
@@ -165,9 +177,9 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     simp only [hne, Bool.false_eq_true, ite_false]
     -- the group's count
     rw [buf_ptr_add_ofNat d.cntBuf (grpOf d i) (by have := hd.G_lt; omega)]
-    refine SafeA.load1_buf d.cntBuf (hd.cnt_len _ hg) hcntV (span_cnt_sub (hd.cnt_len _ hg)) fun v hv => ?_
+    refine SafeA.load1_buf d.cntBuf (hd.cnt_len hg) hcntV (span_cnt_sub hgm) fun v hv => ?_
     have ev2 : v = IntV.ofNat (cntAt d (grpOf d i)) := by
-      have := hcntH (grpOf d i) (hd.cnt_len _ hg)
+      have := hpre0.cnt_read hd hgm
       rw [hv] at this
       exact Option.some.inj this
     rw [ev2]
@@ -192,10 +204,10 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     have hmlen32 := mlen_le d i
     -- the start of the group
     rw [buf_ptr_add_ofNat d.startBuf (grpOf d i) (by have := hd.G_lt; omega)]
-    refine SafeA.load1_buf d.startBuf (hd.start_len _ hg) hstartV (span_start_sub (hd.start_len _ hg))
+    refine SafeA.load1_buf d.startBuf (hd.start_len hg) hstartV (span_start_sub hg)
       fun v hv => ?_
     have ev3 : v = IntV.ofNat (startAt d (grpOf d i)) := by
-      have := hstartH (grpOf d i) (hd.start_len _ hg)
+      have := hpre0.start_read hg (by have := hd.M_le; omega)
       rw [hv] at this
       exact Option.some.inj this
     rw [ev3]
@@ -225,42 +237,45 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
       rw [hoffm_val r, Buf.ptr_offset]
       push_cast; ring_nf
     · rintro ⟨r, u⟩ _
-      exact hd.tid_len _ (hpos_lt r)
+      exact hd.tid_len (hpos_lt r)
     · refine tid_elems_sub ?_
       rintro j ⟨⟨r, u⟩, _, rfl⟩
-      exact hd.tid_len _ (hpos_lt r)
+      exact ⟨_, hpos_lt r, rfl⟩
     have hram : ∀ r : Fin (32 - 0), ram.get1 r = IntV.ofNat (tokOf d i (r.val % mlen d i)) := by
       intro r
       have h1 := hramr (r, ()) rfl
-      have h2 := htidH _ (hpos_lt r)
+      have h2 := hpre0.tid_read (hpos_lt r)
+        (by have := (hactive.row hd (Nat.mod_lt r.val hmlen_pos)).1; unfold tokOf at this; have := hd.M_le; omega)
       rw [h2] at h1
       exact (Option.some.inj h1).symm
-    have hlora : (d.lora (slice d i)).Valid init := hloraV _ hs
+    have hlora : (wbuf d (slice d i)).Valid init := hloraV _ hs
     have hS1' : slice d i * (d.M * d.R) < 2 ^ 31 := by
       by_cases h1 : 1 < d.S
-      · exact lt_of_le_of_lt (Nat.mul_le_mul_right _ (by omega)) (hd.slice_wrap h1)
+      · exact lt_of_le_of_lt (Nat.mul_le_mul_right _ (by omega)) (hd.slice_wrap0 h1)
       · have : slice d i = 0 := by omega
         rw [this]; simp
     by_cases hS : d.S = 1
     all_goals first
       | (exfalso; omega)
       | (have hsl : slice d i = 0 := by unfold slice; rw [hSa]; exact Nat.mod_one _
-         rw [show d.lora 0 = d.lora (slice d i) from by rw [hsl]]
+         rw [show d.lora1 = wbuf d (slice d i) from by unfold wbuf; rw [if_pos hSa]]
          rw [show d.out.ptr 0 = d.out.ptr ((slice d i * (d.M * d.R) : Nat) : Int) from by rw [hsl]; simp])
       | (have hS1 : 1 < d.S := by omega
-         obtain ⟨htabV, htabR⟩ := htabH hS1
+         obtain ⟨htabV, htabR⟩ := hpre0.tab hS1
          rw [buf_ptr_add_ofNat d.tab (slice d i) (by have := hd.S_lt; omega)]
-         refine SafeA.load1_buf d.tab (hd.tab_len hS1 _ hs) htabV (span_tab_sub hS1 (hd.tab_len hS1 _ hs))
+         refine SafeA.load1_buf d.tab (hd.tab_len hS1 hs) htabV (span_tab_sub hS1 hs)
            fun v hv => ?_
-         have ev4 : v = IntV.ofInt (d.lora (slice d i)).base := by
+         have hwb : wbuf d (slice d i) = d.lora (slice d i) := by
+           unfold wbuf; rw [if_neg (by omega)]
+         have ev4 : v = IntV.ofInt (wbuf d (slice d i)).base := by
            have := htabR (slice d i) hs
-           rw [hv] at this
+           rw [hv, ← hwb] at this
            exact Option.some.inj this
          rw [ev4]
-         have hptr : tl.intToPtr .bf16 (IntV.ofInt (d.lora (slice d i)).base : U64) =
-             (d.lora (slice d i)).ptr 0 := by
-           have hlen : 0 < (d.lora (slice d i)).len := by
-             have := hd.lora_len (slice d i) (idAt d (grpOf d i)).toNat 0 0 hs (hactive.lora_idx hd).1 hR hK
+         have hptr : tl.intToPtr .bf16 (IntV.ofInt (wbuf d (slice d i)).base : U64) =
+             (wbuf d (slice d i)).ptr 0 := by
+           have hlen : 0 < (wbuf d (slice d i)).len := by
+             have := hd.lora_len (l := (idAt d (grpOf d i)).toNat) (j := 0) (k := 0) hs (hactive.lora_idx hd).1 hR hK
              omega
            have hb2 : DType.bf16.bytes = 2 := rfl
            have hv1 := hlora.2.1
@@ -358,13 +373,63 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
         rw [h0i, h1i]; simp [IntV.ofInt_natCast]
       simp only [hkv]
       rw [hI.1]
-      exact body_step hP hd hpre0 hi hactive hs ht ⟨rfl, hI.2⟩
+      first
+        | exact body_stepE hP hd hpre0 hi hactive (by rw [hev]) hs ht ⟨rfl, hI.2⟩
+        | exact body_stepN hP hd hpre0 hi hactive (by rw [hev]; simp) hs ht ⟨rfl, hI.2⟩
     · intro st m1 hI
-      obtain ⟨rfl, -, -, hacc⟩ := hI
-      refine safe_epilogue hP hd hpre0 hi hactive hs rfl hram ?_
-      intro r n hr va vb hD
-      have := hacc r n hr va vb hD
-      rwa [hTC, Nat.min_eq_right (stepsOf_le_numIters d _)] at this
+      obtain ⟨hm1, -, -, hacc0⟩ := hI
+      rw [hm1]
+      have hacc : ∀ (r : Fin 32) (n : Fin 16), (r : Nat) < mlen d i → ∀ va vb : Nat → BF16,
+          Dat d init (slice d i) (tokOf d i r) (16 * tileN d i + n) va vb →
+            LaneInv d va vb (part d i) (stepsOf d (part d i)) (st.2.2.get2 r n) := by
+        intro r n hr va vb hD
+        have := hacc0 r n hr va vb hD
+        rwa [hTC, Nat.min_eq_right (stepsOf_le_numIters d _)] at this
+      have hpre := hpre0
+      have hact := hactive
+      set curOut : Ptr .f32 := d.out.ptr ((slice d i * (d.M * d.R) : Nat) : Int) with hcur
+      set acc := st.2.2 with hacc_def
+      have houtV := hpre.outV
+      have hsk1 : ¬ (sk d = 1) := by rcases bk_sk_cases d with ⟨-, h⟩ | ⟨-, h⟩ <;> omega
+      have hp : part d i < sk d := Nat.mod_lt _ (sk_pos d)
+      simp only [hsk1, ite_false]
+      refine SafeA.mul fun w hw => ?_
+      have hvals : ∀ (r : Fin 32) (n : Fin 16), (r : Nat) < mlen d i → ∀ va vb : Nat → BF16,
+          Dat d init (slice d i) (tokOf d i r) (16 * tileN d i + n) va vb →
+            PartOk d va vb (part d i) (w.get2 r n) := by
+        intro r n hr va vb hD
+        obtain ⟨hc, herr⟩ := laneInv_final d va vb (part d i) (hacc r n hr va vb hD)
+        exact partOk_of_mul d hd va vb (part d i) hp hD.2.2.2.2 _ _ hc herr (hw (r, n, ()))
+      have hmem : ∀ (r : Fin 32) (n : Fin 16), (r : Nat) < mlen d i →
+          (DType.f32, ((d.out.ptr (outAt d (slice d i) (tokOf d i r) (16 * tileN d i + n) : Nat) :
+            Ptr .f32)).addr) ∈ Cells d ∧
+          Mem.Aligned .f32 ((d.out.ptr (outAt d (slice d i) (tokOf d i r) (16 * tileN d i + n) : Nat) :
+            Ptr .f32)).addr := by
+        intro r n hr
+        obtain ⟨hrt, hrj⟩ : tokOf d i r < d.M ∧ 16 * tileN d i + n < d.R :=
+          ⟨(hact.row hd hr).1, tileN_lt hd hi n.isLt⟩
+        exact ⟨⟨slice d i, tokOf d i r, 16 * tileN d i + n, hs, hrt, hrj, rfl⟩,
+          d.out.aligned houtV (hd.out_len hs hrt hrj)⟩
+      have hu : ∀ p : Prog Unit, p = (p >>= fun _ => (pure () : Prog Unit)) := fun p => by
+        exact (Prog.bind_ret p).symm
+      rw [hu (tl.atomic_add_unused _ _ _ _)]
+      refine SafeA.atomic_add_unused (sc := .gpu) ?_ (by simp) ?_ ?_
+      · rintro ⟨r, n, u⟩ hsome
+        cases u
+        unfold tl.addrs at hsome
+        by_cases hm : (epiMask d i).get (r, n, ()) = true
+        · have hr := (epi_mask hd hi r n).mp hm
+          have hp' := epi_ptr hd hact hi hcur hram r n hr
+          show Mem.Aligned .f32 (_ : Ptr .f32).addr ∧ _
+          rw [show (epiPtrs d i curOut ram).get (r, n, ()) = _ from hp']
+          exact ⟨(hmem r n hr).2, (hmem r n hr).1⟩
+        · simp [hm] at hsome
+      · intro idx old
+        exact hP.atomicAddTotal .binary32 old _
+      · intro order horder olds news hupd
+        refine SafeA.ret ?_
+        exact Q_atomic hP hd hact (hptr := fun r n hr => epi_ptr hd hact hi hcur hram r n hr)
+          (hmask := fun r n => epi_mask hd hi r n) hvals hs hi horder hupd
 
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

@@ -496,3 +496,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 17:42:35 tma_persistent_matmul_f16: PASS (34s)
 2026-12-14 17:50:13 extend_attn_bf16: PASS (468s)
 2026-12-14 17:50:32 ssd_chunk_scan_bf16: PASS (475s)
+2026-12-14 17:56:26 lora_shrink_bf16: PASS (305s)

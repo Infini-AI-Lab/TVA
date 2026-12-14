@@ -9,7 +9,7 @@ The `SPLIT_K` programs' chunks (`chunkK`) together cover each `k < K` exactly on
 `SPLIT_K = 64` below 128 tokens; `32`, `8` from 128).
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -107,4 +107,4 @@ theorem partition_sum (d : Inst) (hK : 0 < d.K) (f : Nat → ℚ) :
         Finset.sum_fiberwise_of_maps_to (g := fun k => k / bk d % sk d)
           (fun k _ => Finset.mem_range.mpr (Nat.mod_lt _ hsk)) f
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

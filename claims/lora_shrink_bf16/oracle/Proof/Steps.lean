@@ -9,7 +9,7 @@ The blocks of `BLOCK_K` consecutive `k` below `K` are dealt round-robin to the `
 distribution that the loop needs.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -100,4 +100,4 @@ theorem evenK_stepsOf {d : Inst} (he : evenK d = true) {p : Nat} (hp : p < sk d)
     Nat.add_mul_div_left _ _ hs, Nat.div_eq_of_lt (by omega)]
   simp
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

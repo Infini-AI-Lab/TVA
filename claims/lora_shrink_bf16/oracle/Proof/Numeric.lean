@@ -8,7 +8,7 @@ one scaled part is a `PartOk` operand, the atomic additions have room, and the b
 element's value is at most `tol`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -28,7 +28,7 @@ theorem partOk_of_mul (d : Inst) (hd : d.ok) (va vb : Nat → BF16) (p : Nat) (h
     (hw : FloatV.NaNEq (FloatV.mul c (scaling32 d)) w) : PartOk d va vb p w := by
   have hu := Format.u_nonneg (f := Format.binary32)
   have he := Format.eta_nonneg (f := Format.binary32)
-  have hsc : (scaling32 d).isFinite = true := hd.sc_fin.2
+  have hsc : (scaling32 d).isFinite = true := hd.sc_fin0.2
   set P := partSum d va vb p with hP
   set e := errPart d va vb p with he'
   have hcP : |c.toRat| ≤ |P| + e := by
@@ -238,4 +238,4 @@ theorem total_bound (d : Inst) (hd : d.ok) (va vb : Nat → BF16) (_hdm : dotMag
       ((rho_le_num d).2 h.1) (by norm_num) (by norm_num) (by rw [hsk]; norm_num) (by norm_num)
       (by rw [hbk]; norm_num) (by rw [hbk]; norm_num)
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

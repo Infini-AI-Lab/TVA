@@ -7,7 +7,7 @@ The chunk `j` of the `tl.dot` of trip `t` of part `p` (`Device.chunk16`) is the 
 `t · cpb + j` of part `p` (`chunkK`), the entries past `K` being `+0.0`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -75,4 +75,4 @@ theorem sum_chunk_eq (d : Inst) (p t : Nat) {j : Nat} (hj : j < cpb d) (F : Nat 
   · intro a ha
     rw [Finset.mem_filter, mem_chunk16] at ha
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

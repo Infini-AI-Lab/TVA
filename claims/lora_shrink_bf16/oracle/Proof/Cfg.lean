@@ -4,7 +4,7 @@ import Proof.Defs
 # `lora_shrink_bf16`: the two configurations of the host
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -39,4 +39,4 @@ theorem alpha_nonneg (d : Inst) : 0 ≤ alpha d := by
   unfold alpha DotLoop.stepAbs Device.absDot16
   rw [Format.binary32_u, Format.binary32_eta]; positivity
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

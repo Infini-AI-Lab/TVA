@@ -8,7 +8,7 @@ the source): the program `q ∈ [0, cm·cn)` is tile `(gM q, gN q)`, and the map
 onto `[0, cm) × [0, cn)`, with inverse `gEnc`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 /-- `first_pid_m`: eight times the group of `q`. -/
 def gFpm (cn q : Nat) : Nat := q / (8 * cn) * 8
@@ -173,4 +173,4 @@ theorem g_enc_dec (hq : q < cm * cn) : gEnc cm cn (gM cm cn q) (gN cm cn q) = q 
   unfold gN
   nlinarith
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

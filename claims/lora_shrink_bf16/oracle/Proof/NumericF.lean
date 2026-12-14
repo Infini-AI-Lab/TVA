@@ -7,7 +7,7 @@ The element is within the atomic additions' error, the scaled parts' errors with
 and the rounding of `scaling` of `scaling · dotSum`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -117,4 +117,4 @@ theorem error_sum (d : Inst) (hd : d.ok) (va vb : Nat → BF16) (v : Nat → ℚ
         linarith
     _ ≤ _ := by linarith
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

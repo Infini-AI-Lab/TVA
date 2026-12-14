@@ -1,0 +1,716 @@
+{
+ "claim": "lora_shrink_bf16",
+ "source": "source/lora_shrink.py",
+ "namespace": "Claims.LoraShrink",
+ "kernels": [
+  {
+   "py": "_lora_shrink_kernel",
+   "hand": "lora_shrink_kernel",
+   "binders": "(input_ptr : Ptr .bf16) (lora_ptr : Sum (Ptr .bf16) (Ptr .u64)) (out_ptr : Ptr .f32) (M : I32) (N : I32) (K : I32) (token_indices_sorted_by_lora_ids : Ptr .i32) (num_tokens_per_lora : Ptr .i32) (lora_token_start_loc : Ptr .i32) (lora_ids : Ptr .i32) (scaling : F32) (input_d0_stride : I32) (input_d1_stride : I32) (lora_d0_stride : I32) (lora_d1_stride : I32) (lora_d2_stride : I32) (output_d0_stride : I32) (output_d1_stride : I32) (output_d2_stride : I32) (BLOCK_M : Nat) (BLOCK_N : Nat) (BLOCK_K : Nat) (EVEN_K : Bool) (SPLIT_K : Nat) (GROUP_SIZE_M : Nat) (SLICE_NUM : Nat)",
+   "specs": [
+    {
+     "def": "lora_shrink_kernel_ptr_EVEN_K",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "lora_ptr",
+       "lora_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "token_indices_sorted_by_lora_ids",
+       "token_indices_sorted_by_lora_ids",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_per_lora",
+       "num_tokens_per_lora",
+       "ptr i32"
+      ],
+      [
+       "lora_token_start_loc",
+       "lora_token_start_loc",
+       "ptr i32"
+      ],
+      [
+       "lora_ids",
+       "lora_ids",
+       "ptr i32"
+      ],
+      [
+       "scaling",
+       "scaling",
+       "f32"
+      ],
+      [
+       "input_d0_stride",
+       "input_d0_stride",
+       "i32"
+      ],
+      [
+       "input_d1_stride",
+       "input_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d0_stride",
+       "lora_d0_stride",
+       "i32"
+      ],
+      [
+       "lora_d1_stride",
+       "lora_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d2_stride",
+       "lora_d2_stride",
+       "i32"
+      ],
+      [
+       "output_d0_stride",
+       "output_d0_stride",
+       "i32"
+      ],
+      [
+       "output_d1_stride",
+       "output_d1_stride",
+       "i32"
+      ],
+      [
+       "output_d2_stride",
+       "output_d2_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "EVEN_K",
+       "EVEN_K",
+       "= True"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SLICE_NUM",
+       "SLICE_NUM",
+       "= 1"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ],
+      [
+       "launch_pdl",
+       "launch_pdl",
+       "= False"
+      ],
+      [
+       "STORE_PARTIALS",
+       "STORE_PARTIALS",
+       "= False"
+      ],
+      [
+       "output_split_stride",
+       "output_split_stride",
+       "= 0"
+      ],
+      [
+       "PARTIAL_N",
+       "PARTIAL_N",
+       "= 0"
+      ],
+      [
+       "PARTIAL_K",
+       "PARTIAL_K",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LoraShrink.lora_shrink_kernel input_ptr (.inl lora_ptr) out_ptr M N K token_indices_sorted_by_lora_ids num_tokens_per_lora lora_token_start_loc lora_ids scaling input_d0_stride input_d1_stride lora_d0_stride lora_d1_stride lora_d2_stride output_d0_stride output_d1_stride output_d2_stride BLOCK_M BLOCK_N BLOCK_K true SPLIT_K GROUP_SIZE_M 1",
+     "ttir": {
+      "BLOCK_M": 32,
+      "BLOCK_N": 16,
+      "BLOCK_K": 32,
+      "SPLIT_K": 8,
+      "GROUP_SIZE_M": 8,
+      "SLICE_NUM": 2
+     }
+    },
+    {
+     "def": "lora_shrink_kernel_ptr_no_EVEN_K",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "lora_ptr",
+       "lora_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "token_indices_sorted_by_lora_ids",
+       "token_indices_sorted_by_lora_ids",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_per_lora",
+       "num_tokens_per_lora",
+       "ptr i32"
+      ],
+      [
+       "lora_token_start_loc",
+       "lora_token_start_loc",
+       "ptr i32"
+      ],
+      [
+       "lora_ids",
+       "lora_ids",
+       "ptr i32"
+      ],
+      [
+       "scaling",
+       "scaling",
+       "f32"
+      ],
+      [
+       "input_d0_stride",
+       "input_d0_stride",
+       "i32"
+      ],
+      [
+       "input_d1_stride",
+       "input_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d0_stride",
+       "lora_d0_stride",
+       "i32"
+      ],
+      [
+       "lora_d1_stride",
+       "lora_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d2_stride",
+       "lora_d2_stride",
+       "i32"
+      ],
+      [
+       "output_d0_stride",
+       "output_d0_stride",
+       "i32"
+      ],
+      [
+       "output_d1_stride",
+       "output_d1_stride",
+       "i32"
+      ],
+      [
+       "output_d2_stride",
+       "output_d2_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "EVEN_K",
+       "EVEN_K",
+       "= False"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SLICE_NUM",
+       "SLICE_NUM",
+       "= 1"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ],
+      [
+       "launch_pdl",
+       "launch_pdl",
+       "= False"
+      ],
+      [
+       "STORE_PARTIALS",
+       "STORE_PARTIALS",
+       "= False"
+      ],
+      [
+       "output_split_stride",
+       "output_split_stride",
+       "= 0"
+      ],
+      [
+       "PARTIAL_N",
+       "PARTIAL_N",
+       "= 0"
+      ],
+      [
+       "PARTIAL_K",
+       "PARTIAL_K",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LoraShrink.lora_shrink_kernel input_ptr (.inl lora_ptr) out_ptr M N K token_indices_sorted_by_lora_ids num_tokens_per_lora lora_token_start_loc lora_ids scaling input_d0_stride input_d1_stride lora_d0_stride lora_d1_stride lora_d2_stride output_d0_stride output_d1_stride output_d2_stride BLOCK_M BLOCK_N BLOCK_K false SPLIT_K GROUP_SIZE_M 1",
+     "ttir": {
+      "BLOCK_M": 32,
+      "BLOCK_N": 16,
+      "BLOCK_K": 32,
+      "SPLIT_K": 8,
+      "GROUP_SIZE_M": 8,
+      "SLICE_NUM": 2
+     }
+    },
+    {
+     "def": "lora_shrink_kernel_alt_EVEN_K",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "lora_ptr",
+       "lora_ptr",
+       "ptr u64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "token_indices_sorted_by_lora_ids",
+       "token_indices_sorted_by_lora_ids",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_per_lora",
+       "num_tokens_per_lora",
+       "ptr i32"
+      ],
+      [
+       "lora_token_start_loc",
+       "lora_token_start_loc",
+       "ptr i32"
+      ],
+      [
+       "lora_ids",
+       "lora_ids",
+       "ptr i32"
+      ],
+      [
+       "scaling",
+       "scaling",
+       "f32"
+      ],
+      [
+       "input_d0_stride",
+       "input_d0_stride",
+       "i32"
+      ],
+      [
+       "input_d1_stride",
+       "input_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d0_stride",
+       "lora_d0_stride",
+       "i32"
+      ],
+      [
+       "lora_d1_stride",
+       "lora_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d2_stride",
+       "lora_d2_stride",
+       "i32"
+      ],
+      [
+       "output_d0_stride",
+       "output_d0_stride",
+       "i32"
+      ],
+      [
+       "output_d1_stride",
+       "output_d1_stride",
+       "i32"
+      ],
+      [
+       "output_d2_stride",
+       "output_d2_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "EVEN_K",
+       "EVEN_K",
+       "= True"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SLICE_NUM",
+       "SLICE_NUM",
+       "nat"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ],
+      [
+       "launch_pdl",
+       "launch_pdl",
+       "= False"
+      ],
+      [
+       "STORE_PARTIALS",
+       "STORE_PARTIALS",
+       "= False"
+      ],
+      [
+       "output_split_stride",
+       "output_split_stride",
+       "= 0"
+      ],
+      [
+       "PARTIAL_N",
+       "PARTIAL_N",
+       "= 0"
+      ],
+      [
+       "PARTIAL_K",
+       "PARTIAL_K",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LoraShrink.lora_shrink_kernel input_ptr (.inr lora_ptr) out_ptr M N K token_indices_sorted_by_lora_ids num_tokens_per_lora lora_token_start_loc lora_ids scaling input_d0_stride input_d1_stride lora_d0_stride lora_d1_stride lora_d2_stride output_d0_stride output_d1_stride output_d2_stride BLOCK_M BLOCK_N BLOCK_K true SPLIT_K GROUP_SIZE_M (SLICE_NUM + 2)",
+     "facts": {
+      "SLICE_NUM": 2
+     },
+     "ttir": {
+      "BLOCK_M": 32,
+      "BLOCK_N": 16,
+      "BLOCK_K": 32,
+      "SPLIT_K": 8,
+      "GROUP_SIZE_M": 8,
+      "SLICE_NUM": 2
+     }
+    },
+    {
+     "def": "lora_shrink_kernel_alt_no_EVEN_K",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "lora_ptr",
+       "lora_ptr",
+       "ptr u64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "token_indices_sorted_by_lora_ids",
+       "token_indices_sorted_by_lora_ids",
+       "ptr i32"
+      ],
+      [
+       "num_tokens_per_lora",
+       "num_tokens_per_lora",
+       "ptr i32"
+      ],
+      [
+       "lora_token_start_loc",
+       "lora_token_start_loc",
+       "ptr i32"
+      ],
+      [
+       "lora_ids",
+       "lora_ids",
+       "ptr i32"
+      ],
+      [
+       "scaling",
+       "scaling",
+       "f32"
+      ],
+      [
+       "input_d0_stride",
+       "input_d0_stride",
+       "i32"
+      ],
+      [
+       "input_d1_stride",
+       "input_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d0_stride",
+       "lora_d0_stride",
+       "i32"
+      ],
+      [
+       "lora_d1_stride",
+       "lora_d1_stride",
+       "i32"
+      ],
+      [
+       "lora_d2_stride",
+       "lora_d2_stride",
+       "i32"
+      ],
+      [
+       "output_d0_stride",
+       "output_d0_stride",
+       "i32"
+      ],
+      [
+       "output_d1_stride",
+       "output_d1_stride",
+       "i32"
+      ],
+      [
+       "output_d2_stride",
+       "output_d2_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_M",
+       "BLOCK_M",
+       "nat"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "nat"
+      ],
+      [
+       "EVEN_K",
+       "EVEN_K",
+       "= False"
+      ],
+      [
+       "SPLIT_K",
+       "SPLIT_K",
+       "nat"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "nat"
+      ],
+      [
+       "SLICE_NUM",
+       "SLICE_NUM",
+       "nat"
+      ],
+      [
+       "USE_GDC",
+       "USE_GDC",
+       "= False"
+      ],
+      [
+       "launch_pdl",
+       "launch_pdl",
+       "= False"
+      ],
+      [
+       "STORE_PARTIALS",
+       "STORE_PARTIALS",
+       "= False"
+      ],
+      [
+       "output_split_stride",
+       "output_split_stride",
+       "= 0"
+      ],
+      [
+       "PARTIAL_N",
+       "PARTIAL_N",
+       "= 0"
+      ],
+      [
+       "PARTIAL_K",
+       "PARTIAL_K",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LoraShrink.lora_shrink_kernel input_ptr (.inr lora_ptr) out_ptr M N K token_indices_sorted_by_lora_ids num_tokens_per_lora lora_token_start_loc lora_ids scaling input_d0_stride input_d1_stride lora_d0_stride lora_d1_stride lora_d2_stride output_d0_stride output_d1_stride output_d2_stride BLOCK_M BLOCK_N BLOCK_K false SPLIT_K GROUP_SIZE_M (SLICE_NUM + 2)",
+     "facts": {
+      "SLICE_NUM": 2
+     },
+     "ttir": {
+      "BLOCK_M": 32,
+      "BLOCK_N": 16,
+      "BLOCK_K": 32,
+      "SPLIT_K": 8,
+      "GROUP_SIZE_M": 8,
+      "SLICE_NUM": 2
+     }
+    }
+   ]
+  }
+ ]
+}

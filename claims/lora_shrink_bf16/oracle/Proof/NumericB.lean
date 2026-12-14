@@ -8,7 +8,7 @@ bound in both launch configurations; `(1 + x)^n - 1` for small `n·x`; the bound
 parts' errors.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -103,4 +103,4 @@ theorem abs_dotSum_le (d : Inst) (va vb : Nat → BF16) : |dotSum d va vb| ≤ d
 theorem dotMag_nonneg (d : Inst) (va vb : Nat → BF16) : 0 ≤ dotMag d va vb :=
   Finset.sum_nonneg fun _ _ => lift_prod_nonneg _ _
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

@@ -7,7 +7,7 @@ The chunk steps of a `tl.dot` (`Device.DotChunk16Loss`) from a partial value tha
 within `e` of the exact partial sum stay within `cChain` of the exact partial sums.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -57,4 +57,4 @@ theorem cchain_bound (d : Inst) (va vb : Nat → BF16) (p g0 : Nat) (P : Nat →
     unfold cStep
     nlinarith
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

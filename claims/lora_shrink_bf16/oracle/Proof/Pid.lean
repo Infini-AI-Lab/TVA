@@ -9,15 +9,15 @@ The grouped order of the program ids (lines 351-361) and the adapter groups: eve
 `K`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
 /-- The block shapes of the launch are Triton block shapes. -/
-theorem launch_blocks_ok (d : Inst) : ∀ s ∈ (launch d).blocks, s.TritonOk := by
+theorem launch_blocks_ok (d : Inst) : ∀ s ∈ (launchN d).blocks, s.TritonOk := by
   intro s hs
   have h : bk d = 256 ∨ bk d = 32 := by unfold bk; split_ifs <;> simp
-  simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
+  simp only [launchN, List.mem_cons, List.not_mem_nil, or_false] at hs
   have p2 : ∀ k, k = 32 ∨ k = 16 ∨ k = 256 → ∃ e, k = 2 ^ e := by
     rintro k (rfl | rfl | rfl)
     · exact ⟨5, by norm_num⟩
@@ -35,22 +35,22 @@ theorem launch_blocks_ok (d : Inst) : ∀ s ∈ (launch d).blocks, s.TritonOk :=
       rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [h, List.prod]
 
 /-- The grid is the product of its three axes. -/
-theorem launch_size (d : Inst) : (launch d).size = grid0 d * d.S * d.G := rfl
+theorem launch_size (d : Inst) : (launchN d).size = grid0 d * d.S * d.G := rfl
 
 /-- The launch is valid on a covered instance. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
+theorem launch_valid {d : Inst} (hd : d.ok) : (launchN d).Valid := by
   refine ⟨hd.grid0_lt, ?_, ?_, ?_, rfl, rfl, rfl, launch_blocks_ok d⟩
   · exact hd.S_lt
   · exact hd.G_lt
-  · rw [launch_size]; exact hd.grid_size
+  · rw [launch_size]; exact hd.grid_size0
 
 /-- The program context of program `i` in terms of the decode of `i`. -/
 theorem ctx_pid (d : Inst) (i : Nat) :
-    ((launch d).ctx i).pid 0 = ax0 d i ∧ ((launch d).ctx i).pid 1 = slice d i ∧
-      ((launch d).ctx i).pid 2 = grpOf d i := ⟨rfl, rfl, rfl⟩
+    ((launchN d).ctx i).pid 0 = ax0 d i ∧ ((launchN d).ctx i).pid 1 = slice d i ∧
+      ((launchN d).ctx i).pid 2 = grpOf d i := ⟨rfl, rfl, rfl⟩
 
 /-- A program number below the size has its axes in range. -/
-theorem decode_lt (d : Inst) (hd : d.ok) {i : Nat} (hi : i < (launch d).size) :
+theorem decode_lt (d : Inst) (hd : d.ok) {i : Nat} (hi : i < (launchN d).size) :
     ax0 d i < grid0 d ∧ slice d i < d.S ∧ grpOf d i < d.G := by
   rw [launch_size] at hi
   have hS := hd.S_pos
@@ -121,14 +121,14 @@ theorem active_facts (d : Inst) (hd : d.ok) {i : Nat} (h : Active d i) :
 
 /-- A program that targets `(s, t, j)` is in a group whose adapter is `t`'s, and the element is in
 the output. -/
-theorem tgt_range (d : Inst) (hd : d.ok) {i s t j : Nat} (hi : i < (launch d).size)
+theorem tgt_range (d : Inst) (hd : d.ok) {i s t j : Nat} (hi : i < (launchN d).size)
     (h : Tgt d i s t j) : s < d.S ∧ t < d.M ∧ j < d.R ∧ 0 ≤ d.adapter t := by
   obtain ⟨hact, hs, ⟨m, hm, ht⟩, hj1, hj2⟩ := h
   obtain ⟨hx, hsl, hg⟩ := decode_lt d hd hi
   obtain ⟨hgn, hid, hnn, hpos⟩ := active_facts d hd hact
   obtain ⟨hp1, hp2⟩ := hpos m hm
   unfold tokOf at ht
-  obtain ⟨hpM, htM, hadj⟩ := hd.tid_range _ hgn _ hp1 hp2
+  obtain ⟨hpM, htM, hadj⟩ := hd.tid_range0 hgn hp1 hp2
   have htile := (tile_lt d hx).2
   have hR := hd.R_blk
   have hcn : 16 * cn d = d.R := by unfold cn; omega
@@ -141,16 +141,16 @@ theorem tgt_range (d : Inst) (hd : d.ok) {i s t j : Nat} (hi : i < (launch d).si
 (`Tgt`), and it accumulates part `p`. -/
 theorem tgt_unique (d : Inst) (hd : d.ok) {s t j : Nat} (hs : s < d.S) (ht : t < d.M)
     (hj : j < d.R) (hadapt : 0 ≤ d.adapter t) :
-    ∃ f : Nat → Nat, (∀ p, p < sk d → f p < (launch d).size ∧ Tgt d (f p) s t j ∧ part d (f p) = p) ∧
-      ∀ i, i < (launch d).size → Tgt d i s t j → ∃ p, p < sk d ∧ i = f p := by
+    ∃ f : Nat → Nat, (∀ p, p < sk d → f p < (launchN d).size ∧ Tgt d (f p) s t j ∧ part d (f p) = p) ∧
+      ∀ i, i < (launchN d).size → Tgt d i s t j → ∃ p, p < sk d ∧ i = f p := by
   have hsk : 0 < sk d := by unfold sk; split_ifs <;> norm_num
   obtain ⟨g, hgn, hgt⟩ := hd.grp_cover t ht
   obtain ⟨pos, hp1, hp2, hpt⟩ := hd.tid_cover t ht g hgn hgt
-  obtain ⟨hposM, -, -⟩ := hd.tid_range g hgn pos hp1 hp2
+  obtain ⟨hposM, -, -⟩ := hd.tid_range0 hgn hp2 hp1
   have hR := hd.R_blk
   have hcn : 16 * cn d = d.R := by unfold cn; omega
   have hcnt : d.groupCnt g ≤ d.M := by
-    rw [hd.cnt_def g hgn]
+    rw [hd.cnt_def0 hgn]
     calc _ ≤ (Finset.range d.M).card := Finset.card_filter_le _ _
       _ = d.M := Finset.card_range _
   have hsg : startAt d g = d.groupStart g := by simp [startAt, hgn.le]
@@ -188,7 +188,7 @@ theorem tgt_unique (d : Inst) (hd : d.ok) {s t j : Nat} (hs : s < d.S) (ht : t <
       have : pidN d (p + sk d * gEnc (cm d) (cn d) a b) = gN (cm d) (cn d) (gEnc (cm d) (cn d) a b) := by
         show gN (cm d) (cn d) (pidMN d _) = _; rw [hmn]
       rw [← this] at hslot; exact hslot.2
-    have hsz : p + sk d * gEnc (cm d) (cn d) a b + grid0 d * (s + d.S * g) < (launch d).size := by
+    have hsz : p + sk d * gEnc (cm d) (cn d) a b + grid0 d * (s + d.S * g) < (launchN d).size := by
       rw [launch_size]
       have h2 : d.S * (g + 1) ≤ d.S * d.G := Nat.mul_le_mul_left _ hGn
       have : s + d.S * g + 1 ≤ d.S * d.G := by rw [Nat.mul_succ] at h2; omega
@@ -216,13 +216,13 @@ theorem tgt_unique (d : Inst) (hd : d.ok) {s t j : Nat} (hs : s < d.S) (ht : t <
     obtain ⟨hp1', hp2'⟩ := hpos' m' hm'
     have hs'' : startAt d (grpOf d i) = d.groupStart (grpOf d i) := by simp [startAt, hgn'.le]
     unfold tokOf at ht'
-    obtain ⟨-, -, hadj'⟩ := hd.tid_range _ hgn' _ hp1' hp2'
+    obtain ⟨-, -, hadj'⟩ := hd.tid_range0 hgn' hp1' hp2'
     have hgg : grpOf d i = g := by
-      refine hd.grp_inj _ _ hgn' hgn ?_
+      refine hd.grp_inj0 hgn' hgn ?_
       rw [← hadj', ← ht', hgt]
     rw [hgg] at hp1' hp2' ht' hs''
     have hpp : startAt d g + tileM d i * 32 + m' = pos := by
-      refine hd.tid_inj _ _ (hd.tid_range g hgn _ hp1' hp2').1 hposM ?_
+      refine hd.tid_inj0 (hd.tid_range0 hgn hp1' hp2').1 hposM ?_
       rw [← ht', hpt]
     have hm32 : m' < 32 := by
       have := Nat.lt_min.mp (show m' < Nat.min 32 _ from hm'); omega
@@ -245,4 +245,4 @@ theorem tgt_unique (d : Inst) (hd : d.ok) {s t j : Nat} (hs : s < d.S) (ht : t <
     conv_lhs => rw [hdec]
     rw [hax, ← hs', hgg]
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

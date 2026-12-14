@@ -9,7 +9,7 @@ the loop (`stepsOf ≤ 512`), the per-trip constants `rho`, `alpha`, and the dic
 `tl.dot` of one trip (chunks of the tile, `Device.chunk16`) and the claim's chunks (`chunkK`).
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -55,4 +55,4 @@ theorem alpha_le (d : Inst) : alpha d ≤ 2 ^ (-100 : ℤ) := by
   rw [Format.binary32_u, Format.binary32_eta]
   rcases cfg4 d with ⟨h1, -⟩ | ⟨h1, -⟩ <;> rw [h1] <;> norm_num
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

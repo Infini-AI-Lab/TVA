@@ -8,7 +8,7 @@ within `u·|rounded| + η` of the double (also in the corner just above the larg
 rounds down to it).
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA TVA.Format
 
@@ -35,7 +35,7 @@ theorem roundRat_rn_lt {f : Format} (hf : f.Regular) (hs : f.specials ≠ .finit
 /-- **The host's `float32` `scaling`** is within `u·|scaling32| + η` of the double, when finite. -/
 theorem scaling32_err (d : Inst) (hd : d.ok) :
     |s32 d - d.scaling.toRat| ≤ |s32 d| * Format.binary32.u + Format.binary32.eta := by
-  obtain ⟨hfin, h32⟩ := hd.sc_fin
+  obtain ⟨hfin, h32⟩ := hd.sc_fin0
   have hnn : d.scaling.isNaN = false := (FloatV.isFinite_iff.mp hfin).1
   have hs : Format.binary32.specials ≠ .finite := by decide
   unfold s32 scaling32 at *
@@ -53,4 +53,4 @@ theorem scaling32_err (d : Inst) (hd : d.ok) :
   rw [FloatV.toRat_ofPat hlt]
   exact this
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

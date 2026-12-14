@@ -7,7 +7,7 @@ The constants of the device facts are small against `float32`'s range, and the l
 a fraction of its magnitude, so every fact of the device has room when `dotMag ≤ 2^120`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -59,4 +59,4 @@ theorem bound_small (d : Inst) {t : Nat} (ht : t ≤ 512) {B : ℚ} (hB : 0 ≤ 
   have h3 : 2 * (t : ℚ) * alpha d ≤ 1 := by nlinarith
   nlinarith
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

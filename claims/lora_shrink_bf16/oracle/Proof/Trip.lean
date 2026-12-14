@@ -9,7 +9,7 @@ The loop of `mm_k` (line 136) adds, in trip `t` of part `p`, the product of `BLO
 claim, two ways at once (`LaneInv`).
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -319,4 +319,4 @@ theorem laneInv_final (d : Inst) (va vb : Nat → BF16) (p : Nat) {c : F32}
   rw [e2] at h2
   exact le_min h1 h2
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

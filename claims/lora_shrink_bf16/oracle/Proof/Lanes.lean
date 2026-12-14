@@ -9,7 +9,7 @@ The values of the lanes of the kernel's index vectors and pointer tiles at the s
 (lines 236-252), and the hints of line 237.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -108,16 +108,16 @@ theorem aPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i)
 /-- The weights tile at the start of the loop (lines 247-252): the adapter's base plus the rank
 term times the stride `K`, broadcast to the rows, and the column index times the stride `1`,
 broadcast to the columns. -/
-theorem bPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i) (hi : i < (launch d).size)
+theorem bPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i) (hi : i < (launchN d).size)
     {rbn : Tensor [16 - 0] I32}
     (hrbn : ∀ n : Fin (16 - 0), (rbn.get1 n).toInt = ((16 * tileN d i + n.val : Nat) : Int))
     (kk : Fin (bk d)) (n : Fin 16) :
-    ((Tensor.bcastRows (((d.lora (slice d i)).ptr 0 +
+    ((Tensor.bcastRows (((wbuf d (slice d i)).ptr 0 +
         IntV.ofNat (d.R * d.K) * (IntV.ofInt (idAt d (grpOf d i)) : I32)) +
         ((Tensor.unsqueeze0 rbn) * (bc (IntV.ofNat d.K : I32) : Tensor [1, 16] I32))) (bk d)) +
       Tensor.bcastCols ((Tensor.unsqueeze1 (colK0 d i)) *
         (bc (IntV.ofNat 1 : I32) : Tensor [bk d, 1] I32)) 16).get2 kk n =
-      (d.lora (slice d i)).ptr ((bIdx d i kk n 0 : Nat) : Int) := by
+      (wbuf d (slice d i)).ptr ((bIdx d i kk n 0 : Nat) : Int) := by
   have hl := hact.lora_idx hd
   have hl0 := hact.id_nonneg hd
   have hRK := hd.RK_lt
@@ -136,9 +136,9 @@ theorem bPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i) (hi : i <
       have := hl.2
       rw [Nat.mul_comm] at this
       exact this)
-  have hbase : (d.lora (slice d i)).ptr 0 + IntV.ofNat (d.R * d.K) * (IntV.ofInt (idAt d (grpOf d i)) : I32)
-      = (d.lora (slice d i)).ptr ((d.R * d.K * (idAt d (grpOf d i)).toNat : Nat) : Int) := by
-    show ((d.lora (slice d i)).ptr 0).offset _ = _
+  have hbase : (wbuf d (slice d i)).ptr 0 + IntV.ofNat (d.R * d.K) * (IntV.ofInt (idAt d (grpOf d i)) : I32)
+      = (wbuf d (slice d i)).ptr ((d.R * d.K * (idAt d (grpOf d i)).toNat : Nat) : Int) := by
+    show ((wbuf d (slice d i)).ptr 0).offset _ = _
     rw [hs1, Buf.ptr_offset]
     simp
   have hx : ((Tensor.unsqueeze0 rbn * (bc (IntV.ofNat d.K : I32) : Tensor [1, 16] I32)).get2 0 n).toInt =
@@ -160,4 +160,4 @@ theorem bPtr_zero {d : Inst} (hd : d.ok) {i : Nat} (hact : Active d i) (hi : i <
   push_cast
   ring
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

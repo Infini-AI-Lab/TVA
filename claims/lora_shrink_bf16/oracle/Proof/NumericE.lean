@@ -7,7 +7,7 @@ Pure arithmetic on rationals: the sum of the error terms (the atomic additions, 
 accumulator errors and roundings, the rounding of `scaling`) is at most the claim's `tol`.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 set_option maxHeartbeats 4000000 in
 /-- **The error terms add up to at most `tol`.** `E` is at most the atomic additions' error (a
@@ -160,4 +160,4 @@ theorem master {u η A1 A2 skη σ s B m PM g M1 k1 a1 T0 W1 E : ℚ}
     nlinarith
   nlinarith [hs2, hηB, hηB2, hT, hgs, hg2, hE4]
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row

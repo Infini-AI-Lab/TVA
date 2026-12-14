@@ -7,7 +7,7 @@ import Proof.NumericB
 number of steps of a part, and the sum of the parts' errors.
 -/
 
-namespace Claims.LoraShrink
+namespace Claims.LoraShrink.Row
 
 open TVA
 
@@ -123,4 +123,4 @@ theorem sum_errPart_le (d : Inst) (hd : d.ok) (va vb : Nat → BF16)
       rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_partLift d hd]
       simp [Finset.sum_const]; ring
 
-end Claims.LoraShrink
+end Claims.LoraShrink.Row
