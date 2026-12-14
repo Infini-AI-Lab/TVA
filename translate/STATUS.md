@@ -77,10 +77,10 @@ a `compute_pid`, `_load_ptr`, …) remain in several others (agents' reports).
   removed; parameterised restatement linked by rfl, PASS).
 - chunk_bwd_dv_local_bf16, extend_attn_bf16, ssd_chunk_scan_bf16: Hand.lean removed, gate PASS.
 - **All 75 claims: generated model, no Hand.lean, no handModel/model_eq/holds_congr/main_hand, gate PASS.**
-- Remaining (optional cleanup pass): proofs that still restate part of the kernel inside the proof, linked to the
-  generated code by rfl or unification — whole program: attn_bwd_f16, num_kv_splits_i32, scaled_mm_int8,
-  attn_fwd_f16; pieces: recompute_wu_bf16, chunk_bwd_dv_local_bf16, extend_attn_bf16 (loop bodies, epilogue),
-  ssd_chunk_scan_bf16 (phaseA/B/C core). Allowed by docs/WORKFLOW.md (a restatement inside the proof is part of
-  the proof, not of the claim).
+- **Cleanup done (2026-12-14):** the 8 proofs that restated part of the kernel (attn_bwd_f16, num_kv_splits_i32,
+  scaled_mm_int8, attn_fwd_f16, recompute_wu_bf16, chunk_bwd_dv_local_bf16, extend_attn_bf16, ssd_chunk_scan_bf16)
+  now walk the generated code; each gate PASS and committed on branch `generated-models`. Remaining proof-local
+  helpers are predicates, invariants, constants, pure tensor expressions, one-op rules, and (ssd) lemma statements
+  copied from the translation by a script.
 - gate.py now clears its oracle build dir before each check (a stale .olean of a deleted module could otherwise
   satisfy an import); every oracle import was verified to name an existing source.
