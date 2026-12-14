@@ -104,6 +104,11 @@ theorem ofRat_one_eq : (FloatV.ofRat 1 : F32) = oneF32 := by
   unfold oneF32
   decide +kernel
 
+/-- The constant `20` that `tl.itof` makes of the integer `20` (`FloatV.ofRat 20`) is `twentyF32`. -/
+theorem ofRat_twenty_eq : (FloatV.ofRat ((20 : Int) : ℚ) : F32) = twentyF32 := by
+  unfold twentyF32
+  decide +kernel
+
 /-- `oneF32` is finite. -/
 theorem oneF32_isFinite : oneF32.isFinite = true := by
   have hz : (FloatV.ofPat (f := Format.binary64) 0x3FF0000000000000).isZero = false := by decide

@@ -5,7 +5,7 @@ import TVA.Proof
 # The softplus, in the reals
 
 The kernel computes `S = tl.where (1*xf <= 20) (1*log(1 + exp(1*xf))) xf` lane by lane.  These two
-lemmas bound `|S - spRef x0|` by `52*2^-23*spRef x0 + 2^-24*(1 + 2^-19)` in each branch, where `x0`
+lemmas bound `|S - spRefP x0|` by `52*2^-23*spRefP x0 + 2^-24*(1 + 2^-19)` in each branch, where `x0`
 is the exact sum `a + dt_bias` in the reals and the hypotheses are the rounding errors of the
 steps that produced `xf = fl(x0)`, `t1 = fl(1*xf)`, `t2 = fl(1*xf)`, `e ~ exp t2`, `s = fl(1 + e)`,
 `l ~ log s`, `l2 = fl(1*l)`.
@@ -18,16 +18,16 @@ namespace Claims.GdnGating
 
 open TVA
 
-/-- On the log branch `spRef` is the logarithm. -/
-lemma spRef_eq_log {x : ℝ} (h : x ≤ 20) : spRef x = Real.log (1 + Real.exp x) := by
-  simp only [spRef, ite_eq_left h]
+/-- On the log branch `spRefP` is the logarithm. -/
+lemma spRef_eq_log {x : ℝ} (h : x ≤ 20) : spRefP x = Real.log (1 + Real.exp x) := by
+  simp only [spRefP, spRef, ite_eq_left h]
 
-/-- On the identity branch `spRef x = x`. -/
-lemma spRef_eq_self {x : ℝ} (h : 20 < x) : spRef x = x := by
-  simp only [spRef, ite_eq_right (not_le.mpr h)]
+/-- On the identity branch `spRefP x = x`. -/
+lemma spRef_eq_self {x : ℝ} (h : 20 < x) : spRefP x = x := by
+  simp only [spRefP, spRef, ite_eq_right (not_le.mpr h)]
 
-/-- `spRef x` is positive. -/
-lemma spRef_pos (x : ℝ) : 0 < spRef x := by
+/-- `spRefP x` is positive. -/
+lemma spRef_pos (x : ℝ) : 0 < spRefP x := by
   rcases le_or_gt x 20 with h | h
   · rw [spRef_eq_log h]
     apply Real.log_pos
@@ -47,8 +47,8 @@ lemma log_one_add_exp_eq (x : ℝ) :
     ring
   rw [hfac, Real.log_mul hx (ne_of_gt h1), Real.log_exp]
 
-/-- `log (1 + exp x)` dominates `spRef x`. -/
-lemma spRef_le_log (x : ℝ) : spRef x ≤ Real.log (1 + Real.exp x) := by
+/-- `log (1 + exp x)` dominates `spRefP x`. -/
+lemma spRef_le_log (x : ℝ) : spRefP x ≤ Real.log (1 + Real.exp x) := by
   rcases le_or_gt x 20 with h | h
   · rw [spRef_eq_log h]
   · rw [spRef_eq_self h, log_one_add_exp_eq]
@@ -81,7 +81,7 @@ lemma exp_neg20_le : Real.exp (-20) ≤ (2 : ℝ) ^ (-20 : ℤ) := by
   exact (inv_le_inv₀ hpos hp2).mpr hpow'
 
 /-- The gap between the two softplus forms is at most `2^(-20)`. -/
-lemma log_sub_spRef_le (x : ℝ) : Real.log (1 + Real.exp x) - spRef x ≤ 2 ^ (-20 : ℤ) := by
+lemma log_sub_spRef_le (x : ℝ) : Real.log (1 + Real.exp x) - spRefP x ≤ 2 ^ (-20 : ℤ) := by
   have h0 : (0 : ℝ) ≤ 2 ^ (-20 : ℤ) := by norm_num
   rcases le_or_gt x 20 with h | h
   · rw [spRef_eq_log h]
@@ -1334,7 +1334,7 @@ lemma sp_core_neg {u L A1 A2 A3 A4 A5 S labs c46 c149 c150 c43 X : ℝ}
     mul_le_mul_of_nonneg_right (by nlinarith only [hu0]) hL0
   linarith only [hA12'', hA3, h5, h6, h7, hconst]
 
-/-- **Softplus when `xf ≤ 20`**: the value `l2` of the `log(1 + exp(·))` branch is within `52 · 2^-23 · spRef x0 + 2^-24 (1 + 2^-19)` of `spRef x0`. -/
+/-- **Softplus when `xf ≤ 20`**: the value `l2` of the `log(1 + exp(·))` branch is within `52 · 2^-23 · spRefP x0 + 2^-24 (1 + 2^-19)` of `spRefP x0`. -/
 theorem softplus_true {x0 xf t1 t2 e s l l2 : ℝ}
     (hxf : |xf - x0| ≤ 2 ^ (-24 : ℤ) * |x0| + 2 ^ (-150 : ℤ))
     (ht1 : |t1 - xf| ≤ 2 ^ (-24 : ℤ) * |xf| + 2 ^ (-150 : ℤ))
@@ -1345,7 +1345,7 @@ theorem softplus_true {x0 xf t1 t2 e s l l2 : ℝ}
     (hs : |s - (1 + e)| ≤ 2 ^ (-24 : ℤ) * (1 + e) + 2 ^ (-150 : ℤ))
     (hl : |l - Real.log s| ≤ 2 ^ (-22 : ℤ) * |Real.log s| + 2 ^ (-149 : ℤ))
     (hl2 : |l2 - l| ≤ 2 ^ (-24 : ℤ) * |l| + 2 ^ (-150 : ℤ)) :
-    |l2 - spRef x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRef x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
+    |l2 - spRefP x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRefP x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
   set u : ℝ := (2 : ℝ) ^ (-24 : ℤ) with hu_def
   set c14 : ℝ := (2 : ℝ) ^ (-14 : ℤ) with hc14
   set c19 : ℝ := (2 : ℝ) ^ (-19 : ℤ) with hc19

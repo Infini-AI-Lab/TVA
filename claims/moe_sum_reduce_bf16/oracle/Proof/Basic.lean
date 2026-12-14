@@ -1,4 +1,4 @@
-import Claim
+import Proof.Defs
 import TVA.Proof
 
 /-!
@@ -47,7 +47,7 @@ theorem block_d_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK_DIM := by
 /-- The token grid is non-empty. -/
 theorem gT_pos {d : Inst} (hd : d.ok) : 0 < gT d := by
   have h1 := block_m_pos hd
-  have h2 := hd.T_pos
+  have h2 := hd.T_pos'
   refine Nat.div_pos ?_ h1
   omega
 
@@ -110,18 +110,7 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   have h6 : (launch d).pdl = false := rfl
   refine ⟨h1, h2, h3, h4, h5, h6, rfl, ?_⟩
   intro s hs
-  have hbM := hd.bm_pow2
-  have hbD := hd.bd_pow2
-  have hle := hd.block_le
-  simp only [launch, List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl
-  · exact tritonOk_one hbM (block_m_le hd)
-  · exact tritonOk_one hbD (block_d_le hd)
-  · refine tritonOk_two hbM ⟨0, rfl⟩ ?_
-    simpa using block_m_le hd
-  · refine tritonOk_two ⟨0, rfl⟩ hbD ?_
-    simpa using block_d_le hd
-  · exact tritonOk_two hbM hbD hle
+  exact hd.blocks s hs
 
 /-- Program `i` has token block `i % gT`. -/
 theorem launch_pid0 (d : Inst) (i : Nat) :

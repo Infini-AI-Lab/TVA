@@ -1,0 +1,34 @@
+{
+ "claim": "moe_sum_reduce_bf16",
+ "differences": [
+  {
+   "what": "the scale `routed_scaling_factor` is a `double` param; no blanket finiteness condition any more: Inst.ok has no finiteness field and the generated comparisons carry `routed_scaling_factor.isFinite = true` guards at use (premise of the ensure has hostF32 finite, conclusion states the double finite).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old Inst carried the input contents (`inVal`) and `sbits`; the generated Inst has the F64 scale and the contents are read from the initial memory (Post's existential values)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "output / input disjointness: old whole-buffer `Disjoint output.bytes input.bytes`; generated per element `output_input_disj`",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "old input_len/output_len (`T*K*D <= len`, `T*D <= len`) = generated `input_fits/output_fits` (the view)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "NUM_STAGE = 1 passed as a literal and USE_GDC = False: `launch` passes `0` for USE_GDC in the model (the translator prunes the branch), the python call line gives `USE_GDC = False`; the spec language has no `false` literal in launch arguments, and a `bool` param makes the translator fail on the pdl branch",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "InRange: old (inputs finite, \u03c3 finite, \u03c332 finite, A <= 2^126, |\u03c332| A <= 2^126); the spec's premise is (inputs finite, A <= 2^126, \u03c332 finite via f32 guard, |\u03c332| A <= 2^126) and \u03c3 finite comes from Inst.ok; same tolerance formula (in \u211d)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "model scale argument: old `FloatV.litF32 \u03c3` (+0 for a zero), generated `FloatV.hostF32 \u03c3` (keeps -0); the claim reads values only",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU check: setup_1_8_7168, setup_300_3_100, setup_1_1_1, setup_7_9_4096 pass (tightest 0.99 of tolerance)."
+}

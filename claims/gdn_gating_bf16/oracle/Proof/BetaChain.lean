@@ -6,8 +6,8 @@ import TVA.Proof
 
 `nb = -b0` (the negation is exact), `eb ~ exp nb`, `den = fl(1 + eb)`, `q ~ 1 / den` (the `/` of
 `tl.sigmoid`, `Num.DivFull`), then the `bfloat16` rounding `q16 ~ q` and the exact widening back
-to `float32`.  The stored value is bounded against `sigRef b0 = 1/(1 + e^-b0)` by
-`bTol b0 = 2^-7*|sigRef b0| + 2^-133`.
+to `float32`.  The stored value is bounded against `sigRefP b0 = 1/(1 + e^-b0)` by
+`bTolP b0 = 2^-7*|sigRefP b0| + 2^-133`.
 
 `hnb_ub : nb <= 90` is what `ArgRoom`-style finiteness of `exp nb` gives us: `e^nb` must fit in
 `float32`, so `nb` is at most `128*log 2 < 89`.  (For `nb <= 0` the relative error of `exp` is
@@ -30,7 +30,7 @@ lemma abs_inv_sub_inv_le {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) (h : |a - b| �
   rw [show c / (a * b) * (a * b) = c from by rw [div_mul_cancel₀ c (ne_of_gt hpos)]]
   exact h
 
-/-- **The sigmoid chain**: from the bounds on `tl.exp(-b)`, the sum `1 + ·`, the full-range division of `1` and the `bfloat16` rounding, the stored `q16` is within `bTol b0` of `sigRef b0`. -/
+/-- **The sigmoid chain**: from the bounds on `tl.exp(-b)`, the sum `1 + ·`, the full-range division of `1` and the `bfloat16` rounding, the stored `q16` is within `bTolP b0` of `sigRefP b0`. -/
 theorem beta_bound {b0 eb nb den q q16 : ℝ}
     (hnb : nb = -b0)
     (hnb_ub : nb ≤ 90)
@@ -39,7 +39,7 @@ theorem beta_bound {b0 eb nb den q q16 : ℝ}
     (hden : |den - (1 + eb)| ≤ 2 ^ (-24 : ℤ) * (1 + eb) + 2 ^ (-150 : ℤ))
     (hq : |q - 1 / den| ≤ 2 ^ (-22 : ℤ) * |1 / den| + 2 ^ (-148 : ℤ))
     (hq16 : |q16 - q| ≤ 2 ^ (-8 : ℤ) * |q| + 2 ^ (-134 : ℤ)) :
-    |q16 - sigRef b0| ≤ bTol b0 := by
+    |q16 - sigRefP b0| ≤ bTolP b0 := by
   have hb0 : b0 = -nb := by linarith
   set e : ℝ := Real.exp nb with hedef
   have hepos : 0 < e := by rw [hedef]; exact Real.exp_pos nb
@@ -64,8 +64,8 @@ theorem beta_bound {b0 eb nb den q q16 : ℝ}
   have hden1half : (1:ℝ) / 2 ≤ 1 + e := by linarith
   have hσpos : 0 < σ := one_div_pos.mpr hden1
   have hσnonneg : 0 ≤ σ := le_of_lt hσpos
-  have hs : sigRef b0 = σ := by
-    unfold sigRef
+  have hs : sigRefP b0 = σ := by
+    simp only [sigRefP, sigRef]
     rw [hb0, neg_neg, ← hedef]
   have hkey : nb ≤ 0 → |nb| * e ≤ 1 := by
     intro h
@@ -322,8 +322,9 @@ theorem beta_bound {b0 eb nb den q q16 : ℝ}
   rw [hexp] at hsum
   have hfin : |q16 - σ| ≤ c7 * σ + c133 := by
     exact le_trans hsum (by linarith [hKσ, hA])
-  unfold bTol
-  rw [← hc7def, ← hc133def, hs, abs_of_pos hσpos]
+  have hs' : sigRef d0 b0 = σ := hs
+  simp only [bTolP, bTol]
+  rw [← hc7def, ← hc133def, hs', hs, abs_of_pos hσpos]
   exact hfin
 
 end Claims.GdnGating

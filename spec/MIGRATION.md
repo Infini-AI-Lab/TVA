@@ -70,3 +70,4 @@ host-computed metadata, a hidden-state existential, a spectral norm).
 - scaled_mm_int8: restore the 6 bias instances (scratchpad sp_smm/spec_with_bias_instances.tvs) once base(t) instance proofs are fixed.
 - kv_indices_i32: same base(t) instance-proof bug.
 - fused_moe_bf16: proof keeps tripBody/tailOf (generated text restated, linked by body_eq rfl) — cleanup pass; ensure out NOT TESTED on GPU.
+- mean_pooling_fwd_bf16: proof keeps a restated body_eq (Basic.lean) — cleanup pass. matmul_e5m2: GPU test only on small shapes (evaluator ~0.2 s/element).

@@ -14,6 +14,12 @@ namespace Claims.LogsumexpFwd
 
 open TVA
 
+/-- The tolerance per unit of the block's largest `|y_j|`, as a rational (the claim's `tolM d` is its cast). -/
+def zTolM : ℚ := 2 ^ (-20 : ℤ)
+
+/-- The absolute tolerance, as a rational (the claim's `tol0 d` is its cast). -/
+def zTol0 : ℚ := 2 ^ (-16 : ℤ)
+
 /-- `-float('inf')`: the Python double `-∞` (pattern `0xFFF0000000000000`) as the `float32`
 constant Triton builds for it (`litF32`, pattern `0xFF800000`). -/
 def negInfC : F32 := FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000)

@@ -30,7 +30,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     le_trans (Nat.mul_le_mul_right _ hn.le) hNDb
   cases hs : d.hasScale
   · simp only [model, hs, Translated.Claims.LogsumexpFwd.logsumexp_fwd_kernel,
-      Translated.Claims.LogsumexpFwd.gen_logsumexp_fwd_kernel_noscale]
+      Translated.Claims.LogsumexpFwd.gen_logsumexp_fwd_kernel_no_hasScale, Bool.false_eq_true, if_false, pure_bind]
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun r0 hr0 => ?_
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun r1 hr1 => ?_
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun o_a hoa => ?_
@@ -54,7 +54,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
       rintro k ⟨l, hl, rfl⟩
       have hl' := of_decide_eq_true hl
       refine ⟨pi d p * d.BD + l.1.val, ?_, rfl⟩
-      simp only [blk, Finset.mem_Ico]
+      simp only [blk, Finset.mem_Ico, lo, Claims.LogsumexpFwd.hi]
       have := l.1.isLt
       have h2 : (pi d p + 1) * d.BD = pi d p * d.BD + d.BD := Nat.succ_mul _ _
       omega
@@ -68,7 +68,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     rw [hpz]
     exact tail_noscale hP hd hs hpre hn hi hmd hbx' rfl
   · simp only [model, hs, Translated.Claims.LogsumexpFwd.logsumexp_fwd_kernel,
-      Translated.Claims.LogsumexpFwd.gen_logsumexp_fwd_kernel_scale]
+      Translated.Claims.LogsumexpFwd.gen_logsumexp_fwd_kernel_hasScale, ite_true, bind_assoc]
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun r0 hr0 => ?_
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun r1 hr1 => ?_
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun o_a hoa => ?_
@@ -92,7 +92,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
       rintro k ⟨l, hl, rfl⟩
       have hl' := of_decide_eq_true hl
       refine ⟨pi d p * d.BD + l.1.val, ?_, rfl⟩
-      simp only [blk, Finset.mem_Ico]
+      simp only [blk, Finset.mem_Ico, lo, Claims.LogsumexpFwd.hi]
       have := l.1.isLt
       have h2 : (pi d p + 1) * d.BD = pi d p * d.BD + d.BD := Nat.succ_mul _ _
       omega

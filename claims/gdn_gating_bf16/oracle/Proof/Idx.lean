@@ -123,13 +123,24 @@ theorem batch_pos {d : Inst} (i : Fin (launch d).size) : 0 < d.batch := by
     exact Nat.not_lt_zero _ hi
   · exact h
 
+/-- The `int32` limit on the row offsets of `a` and `b`, in `Nat` (the grid is non-empty, so `batch ≥ 1`). -/
+theorem row_nat {d : Inst} (i : Fin (launch d).size) {stride : Nat}
+    (h : (((d.batch : ℤ) - 1) * (stride : ℤ)) + (d.H : ℤ) ≤ ((2 ^ 31 : ℕ) : ℤ)) :
+    (d.batch - 1) * stride + d.H ≤ 2 ^ 31 := by
+  have h1 : 1 ≤ d.batch := batch_pos i
+  have e : (((d.batch - 1 : Nat) : ℤ)) = (d.batch : ℤ) - 1 := by omega
+  have h2 : (((d.batch - 1) * stride + d.H : Nat) : ℤ) ≤ ((2 ^ 31 : Nat) : ℤ) := by
+    push_cast [e] at h ⊢
+    exact h
+  exact_mod_cast h2
+
 /-- The token of a program is a token of the batch. -/
 theorem tok_lt {d : Inst} (i : Fin (launch d).size) : tok d i.val < d.batch :=
   Nat.mod_lt _ (batch_pos i)
 
 /-- `i_b` is below `2^31`. -/
 theorem tok_lt_int {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : tok d i.val < 2 ^ 31 :=
-  lt_trans (tok_lt i) hd.batch_lt
+  lt_trans (tok_lt i) hd.grid_x
 
 /-- The head block of a program is a block of the grid. -/
 theorem blk_lt {d : Inst} (i : Fin (launch d).size) : blk d i.val < Bn d := by
@@ -319,7 +330,7 @@ theorem ptr_a {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
     ((d.a.ptr 0 + (iB d i * IntV.ofNat d.stride_a)) + headOff d i).get (lane l) =
       d.a.ptr (gR d i.val d.stride_a (lane l)) := by
   rw [Tensor.get_ptrAdd, Ptr.add_int, Ptr.offset_offset, Buf.ptr_offset, Int.zero_add,
-    iB_stride_toInt hd i d.stride_a hd.stride_a_lt hd.arow_le l h,
+    iB_stride_toInt hd i d.stride_a hd.stride_a_int32 (row_nat i hd.arow_le) l h,
     headOff_toInt hd i (lane l)]
   congr 1
 
@@ -329,7 +340,7 @@ theorem ptr_b {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
     ((d.b.ptr 0 + (iB d i * IntV.ofNat d.stride_b)) + headOff d i).get (lane l) =
       d.b.ptr (gR d i.val d.stride_b (lane l)) := by
   rw [Tensor.get_ptrAdd, Ptr.add_int, Ptr.offset_offset, Buf.ptr_offset, Int.zero_add,
-    iB_stride_toInt hd i d.stride_b hd.stride_b_lt hd.brow_le l h,
+    iB_stride_toInt hd i d.stride_b hd.stride_b_int32 (row_nat i hd.brow_le) l h,
     headOff_toInt hd i (lane l)]
   congr 1
 
@@ -356,46 +367,32 @@ theorem ptr_bout {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
 /-- The head of an enabled lane is an element of `A_log`. -/
 theorem gH_len_A {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
     (h : hidx d i.val l.val < d.H) : gH d i.val (lane l) < d.A_log.len :=
-  lt_of_lt_of_le h hd.A_len
+  hd.A_log_fits _ h
 
 /-- The head of an enabled lane is an element of `dt_bias`. -/
 theorem gH_len_bias {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
     (h : hidx d i.val l.val < d.H) : gH d i.val (lane l) < d.dt_bias.len :=
-  lt_of_lt_of_le h hd.bias_len
+  hd.dt_bias_fits _ h
 
 /-- The element of `a` read by an enabled lane is an element of `a`. -/
 theorem gR_len_a {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
-    (h : hidx d i.val l.val < d.H) : gR d i.val d.stride_a (lane l) < d.a.len := by
-  have hrow := hd.a_len (tok d i.val) (tok_lt i)
-  simp only [gR, hidx] at hrow h ⊢
-  omega
+    (h : hidx d i.val l.val < d.H) : gR d i.val d.stride_a (lane l) < d.a.len :=
+  hd.a_fits _ _ (tok_lt i) h
 
 /-- The element of `b` read by an enabled lane is an element of `b`. -/
 theorem gR_len_b {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
-    (h : hidx d i.val l.val < d.H) : gR d i.val d.stride_b (lane l) < d.b.len := by
-  have hrow := hd.b_len (tok d i.val) (tok_lt i)
-  simp only [gR, hidx] at hrow h ⊢
-  omega
+    (h : hidx d i.val l.val < d.H) : gR d i.val d.stride_b (lane l) < d.b.len :=
+  hd.b_fits _ _ (tok_lt i) h
 
 /-- The element of `g` written by an enabled lane is an element of `g`. -/
 theorem gO_len_g {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
-    (h : hidx d i.val l.val < d.H) : gO d i.val (lane l) < d.g.len := by
-  have hlen := hd.g_len
-  have ht : tok d i.val + 1 ≤ d.batch := by have := tok_lt i; omega
-  have heq : (tok d i.val + 1) * d.H = tok d i.val * d.H + d.H := by ring
-  have h3 : (tok d i.val + 1) * d.H ≤ d.batch * d.H := Nat.mul_le_mul_right _ ht
-  simp only [gO, hidx] at h ⊢
-  omega
+    (h : hidx d i.val l.val < d.H) : gO d i.val (lane l) < d.g.len :=
+  hd.g_fits _ _ (tok_lt i) h
 
 /-- The element of `beta_output` written by an enabled lane is an element of it. -/
 theorem gO_len_bout {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)
-    (h : hidx d i.val l.val < d.H) : gO d i.val (lane l) < d.bout.len := by
-  have hlen := hd.bout_len
-  have ht : tok d i.val + 1 ≤ d.batch := by have := tok_lt i; omega
-  have heq : (tok d i.val + 1) * d.H = tok d i.val * d.H + d.H := by ring
-  have h3 : (tok d i.val + 1) * d.H ≤ d.batch * d.H := Nat.mul_le_mul_right _ ht
-  simp only [gO, hidx] at h ⊢
-  omega
+    (h : hidx d i.val l.val < d.H) : gO d i.val (lane l) < d.bout.len :=
+  hd.bout_fits _ _ (tok_lt i) h
 
 /-! ## Addresses -/
 

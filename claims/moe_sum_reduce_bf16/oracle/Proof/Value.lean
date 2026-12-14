@@ -14,9 +14,9 @@ namespace Claims.MoeSumReduce
 open TVA
 
 /-- A `bfloat16` element widened to `float32` keeps its value: `bfloat16 → float32` is exact. -/
-theorem cvt_widen {d : Inst} {t k j : Nat} (h : (xv d t k j).isFinite = true) :
-    (FloatV.cvt (xv d t k j) : F32).isFinite = true ∧
-      (FloatV.cvt (xv d t k j) : F32).toRat = (xv d t k j).toRat := by
+theorem cvt_widen {d : Inst} {t k j : Nat} (h : (xv d m t k j).isFinite = true) :
+    (FloatV.cvt (xv d m t k j) : F32).isFinite = true ∧
+      (FloatV.cvt (xv d m t k j) : F32).toRat = (xv d m t k j).toRat := by
   have hh := FloatV.toRat_cvt_of_wider (f := Format.bfloat16) (g := Format.binary32)
     Format.bfloat16_regular Format.binary32_regular Format.wider_bfloat16_binary32 .rn h
   simpa only [FloatV.cvtWith_rn] using hh
@@ -24,24 +24,24 @@ theorem cvt_widen {d : Inst} {t k j : Nat} (h : (xv d t k j).isFinite = true) :
 /-- Every initial segment of the sum of magnitudes is at most the whole sum. -/
 theorem absSum_partial (d : Inst) (t j : Nat) :
     ∀ t', t' ≤ d.K →
-      |∑ k ∈ Finset.range t', (xv d t k j).toRat| ≤ absSum d t j := by
+      |∑ k ∈ Finset.range t', (xv d m t k j).toRat| ≤ absSum d m t j := by
   intro t' ht'
-  calc |∑ k ∈ Finset.range t', (xv d t k j).toRat|
-      ≤ ∑ k ∈ Finset.range t', |(xv d t k j).toRat| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ k ∈ Finset.range d.K, |(xv d t k j).toRat| := by
+  calc |∑ k ∈ Finset.range t', (xv d m t k j).toRat|
+      ≤ ∑ k ∈ Finset.range t', |(xv d m t k j).toRat| := Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ k ∈ Finset.range d.K, |(xv d m t k j).toRat| := by
         refine Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono ht') ?_
         intro i _ _
         exact abs_nonneg _
-    _ = absSum d t j := rfl
+    _ = absSum d m t j := rfl
 
 /-- In-range inputs leave room: the accumulation, scaled, stays inside `bfloat16`'s range. -/
-theorem room (d : Inst) (hd : d.ok) {t j : Nat} (h : InRange d t j) :
-    (absSum d t j + E1 d.K (absSum d t j)) * (|(sigma32 d).toRat| + 1) * (1 + u32) + eta32
+theorem room (d : Inst) (hd : d.ok) {t j : Nat} (h : InRange d m t j) :
+    (absSum d m t j + E1 d.K (absSum d m t j)) * (|(sigma32 d).toRat| + 1) * (1 + u32) + eta32
       ≤ Format.bfloat16.maxVal := by
   obtain ⟨_, _, hσ32, hA2, hσA⟩ := h
   have hu0 : (0 : ℚ) ≤ u32 := by rw [u32_eq]; exact Format.u_nonneg
   have he0 : (0 : ℚ) ≤ eta32 := by rw [eta32_eq]; exact Format.eta_nonneg
-  have hA0 : (0 : ℚ) ≤ absSum d t j := by
+  have hA0 : (0 : ℚ) ≤ absSum d m t j := by
     unfold absSum
     exact Finset.sum_nonneg (fun k _ => abs_nonneg _)
   have hs0 : (0 : ℚ) ≤ |(sigma32 d).toRat| := abs_nonneg _
@@ -55,10 +55,10 @@ theorem room (d : Inst) (hd : d.ok) {t j : Nat} (h : InRange d t j) :
         ≤ (2 : ℚ) ^ 20 * (2 : ℚ) ^ (-24 : ℤ) :=
           mul_le_mul_of_nonneg_right hKq (by norm_num)
       _ = 1 / 16 := h2
-  have hE1le : E1 d.K (absSum d t j)
-      ≤ (16 / 15 : ℚ) * (d.K : ℚ) * u32 * absSum d t j + 2 * eta32 * (d.K : ℚ) :=
-    E1_le d.K (absSum d t j) hd.K_le hA0
-  have h1 : (16 / 15 : ℚ) * (d.K : ℚ) * u32 * absSum d t j ≤ absSum d t j / 15 := by
+  have hE1le : E1 d.K (absSum d m t j)
+      ≤ (16 / 15 : ℚ) * (d.K : ℚ) * u32 * absSum d m t j + 2 * eta32 * (d.K : ℚ) :=
+    E1_le d.K (absSum d m t j) hd.K_le hA0
+  have h1 : (16 / 15 : ℚ) * (d.K : ℚ) * u32 * absSum d m t j ≤ absSum d m t j / 15 := by
     have hh := mul_le_mul_of_nonneg_right hKu hA0
     nlinarith
   have h2 : 2 * eta32 * (d.K : ℚ) ≤ (1 / 2 : ℚ) ^ 129 := by
@@ -70,8 +70,8 @@ theorem room (d : Inst) (hd : d.ok) {t j : Nat} (h : InRange d t j) :
           apply mul_le_mul_of_nonneg_left hKq
           norm_num
       _ = (1 / 2 : ℚ) ^ 129 := h3
-  have hAE : absSum d t j + E1 d.K (absSum d t j)
-      ≤ (16 / 15 : ℚ) * absSum d t j + (1 / 2 : ℚ) ^ 129 := by
+  have hAE : absSum d m t j + E1 d.K (absSum d m t j)
+      ≤ (16 / 15 : ℚ) * absSum d m t j + (1 / 2 : ℚ) ^ 129 := by
     nlinarith [hE1le, h1, h2]
   have hsmax : |(sigma32 d).toRat| ≤ (2 ^ 24 - 1) * 2 ^ 104 := by
     have hh := FloatV.abs_toRat_le_maxVal (f := Format.binary32) Format.binary32_regular hσ32
@@ -83,18 +83,18 @@ theorem room (d : Inst) (hd : d.ok) {t j : Nat} (h : InRange d t j) :
     have h2 : (1 / 2 : ℚ) ^ 129 * (((2 : ℚ) ^ 24 - 1) * (2 : ℚ) ^ 104) ≤ 1 / 2 := by
       norm_num
     linarith
-  have ha1 : (16 / 15 : ℚ) * (absSum d t j) * |(sigma32 d).toRat| ≤ (16 / 15 : ℚ) * (2 : ℚ) ^ 126 := by
+  have ha1 : (16 / 15 : ℚ) * (absSum d m t j) * |(sigma32 d).toRat| ≤ (16 / 15 : ℚ) * (2 : ℚ) ^ 126 := by
     have hh := mul_le_mul_of_nonneg_left hσA (show (0 : ℚ) ≤ 16 / 15 by norm_num)
     nlinarith [hh]
-  have ha2 : (16 / 15 : ℚ) * (absSum d t j) ≤ (16 / 15 : ℚ) * (2 : ℚ) ^ 126 := by
+  have ha2 : (16 / 15 : ℚ) * (absSum d m t j) ≤ (16 / 15 : ℚ) * (2 : ℚ) ^ 126 := by
     have hh := mul_le_mul_of_nonneg_left hA2 (show (0 : ℚ) ≤ 16 / 15 by norm_num)
     linarith
-  have hX1 : ((16 / 15 : ℚ) * absSum d t j + (1 / 2 : ℚ) ^ 129)
+  have hX1 : ((16 / 15 : ℚ) * absSum d m t j + (1 / 2 : ℚ) ^ 129)
         * (|(sigma32 d).toRat| + 1)
       ≤ (32 / 15 : ℚ) * (2 : ℚ) ^ 126 + 1 / 2 + (1 / 2 : ℚ) ^ 129 := by
     nlinarith [ha1, ha2, hs2]
   have hm := mul_le_mul_of_nonneg_right hAE (by linarith : (0 : ℚ) ≤ |(sigma32 d).toRat| + 1)
-  have hX2 : (absSum d t j + E1 d.K (absSum d t j)) * (|(sigma32 d).toRat| + 1) * (1 + u32)
+  have hX2 : (absSum d m t j + E1 d.K (absSum d m t j)) * (|(sigma32 d).toRat| + 1) * (1 + u32)
       ≤ ((32 / 15 : ℚ) * (2 : ℚ) ^ 126 + 1 / 2 + (1 / 2 : ℚ) ^ 129) * (1 + u32) := by
     apply mul_le_mul_of_nonneg_right _ (by linarith : (0 : ℚ) ≤ 1 + u32)
     linarith
@@ -121,7 +121,7 @@ theorem value_bound (K : Nat) (S A σ σ32 : ℚ)
       ∀ (σ32v : F32), σ32v.toRat = σ32 → σ32v.isFinite = true →
         (FloatV.mul (foldF x K) σ32v).isFinite = true ∧
           ∀ out : BF16, FloatV.NaNEq (FloatV.cvt (FloatV.mul (foldF x K) σ32v)) out →
-            out.isFinite = true ∧ |out.toRat - σ * S| ≤ tol K S A σ := by
+            out.isFinite = true ∧ |out.toRat - σ * S| ≤ tolQ K S A σ := by
   have hu0 : (0 : ℚ) ≤ u32 := by rw [u32_eq]; exact Format.u_nonneg
   have he0 : (0 : ℚ) ≤ eta32 := by rw [eta32_eq]; exact Format.eta_nonneg
   have hv0 : (0 : ℚ) ≤ ubf := by rw [ubf_eq]; exact Format.u_nonneg

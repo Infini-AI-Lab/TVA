@@ -1,0 +1,4 @@
+{"claim":"logsumexp_fwd_f32_v2","differences":[
+{"what":"same differences as logsumexp_fwd_f32 (see its note); the mutation is `omit x_fits` (the old claim dropped x_len)","effect":"same meaning, different form"},
+{"what":"with the generated z_fits kept, z must hold every element of [N,ND] (as the old z_len); the old claim also lacked nothing else","effect":"same meaning, different form"}],
+"notes":"refute: N=D=BD=1, no scale, x = <2^34, 0> (no element), z = <2^35,1>; the kernel's masked load of x[0] is undefined behaviour. Counterexample proof reused, bad_ok adapted to the generated fields."}

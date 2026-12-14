@@ -1,0 +1,34 @@
+{
+ "claim": "logsumexp_fwd_f32",
+ "differences": [
+  {
+   "what": "x holds exactly the view: per-element x_fits (xIdx < len for every element of [N,D]) instead of N*D <= x.len; z likewise (z_fits instead of N*ND <= len)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "disjointness stated between z's elements of the [N,ND] view and x's elements of the [N,D] view (zElems/xElems) instead of the sets {k<N*ND}/{k<N*D}",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`scale : double`: no blanket finiteness condition; comparisons using the scale carry the generated `sig_ok` / `scale_ok` guards at use (only when hasScale), as the old claim required finiteness only with a scale",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "`scale : double`: no blanket finiteness condition; comparisons using the scale carry the generated `sig_ok` / `scale_ok` guards at use (only when hasScale), as the old claim required finiteness only with a scale",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "generated conditions grid_x (N<2^31), grid_y (ND<2^16), grid_size (N*ND<2^31) and blocks (BD pow2, <=2^20 elements) replace nd_lt, grid_lt; translated adds range assumptions on constexpr D,BD (implied by the explicit d_lt, bd_pow2, bd_le, d_pos)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "tolerances zTolM, zTol0 (rationals) are now reals 2^-20, 2^-16 (let tolM, tol0); BlockOk and lse read the F32 x as a function of (n, j); Post carries values as functions with read clauses, z reads for every n<N,i<ND as before",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the finiteness rule adds a conjunct 'finite(x)' to the bound clause under the premise BlockOk (which already gives it); the 'M' quantifier premise also requires finite x",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU test of the spec: the ensure `lse_ok` quantifies forall M in real with M on the right of a comparison inside a nested forall, which tvaspec test reports NOT TESTED. The same spec with the bound written at M = max_j |x*sig| (equivalent by monotonicity of the tolerance) was run in the scratch dir: PASS 13/13, tightest bound used 0.042 of the tolerance. Proof is walked on the translator's output with style other_conv=fold (same form as the old corpus), hasScale a symbolic Bool, cases on it in safe_program."
+}

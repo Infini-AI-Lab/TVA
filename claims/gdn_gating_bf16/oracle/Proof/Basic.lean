@@ -12,9 +12,12 @@ namespace Claims.GdnGating
 
 open TVA
 
+/-- The number of head blocks, `cdiv(num_heads, 8)`, the grid's third axis. -/
+abbrev Bn (d : Inst) : Nat := (d.H + 8 - 1) / 8
+
 /-- The launch has `batch * Bn d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = d.batch * Bn d := by
-  simp [Launch.size, launch]
+  simp [Launch.size, launch, Bn]
 
 /-- Program `i` of the grid: `pid 0 = i % batch`. -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
@@ -48,14 +51,8 @@ theorem bn_le_one {d : Inst} (h : d.H ≤ 1) : Bn d ≤ 1 := by
 /-- The grid has fewer than `2^31` programs. -/
 theorem launch_size_lt {d : Inst} (hd : d.ok) : (launch d).size < 2 ^ 31 := by
   rw [launch_size]
-  rcases Nat.eq_zero_or_pos d.batch with hb | hb
-  · rw [hb]; simp
-  rcases Nat.lt_or_ge 1 d.H with hH | hH
-  · exact lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_left (bn_lt hH) hb) hd.flat_le
-  · have h1 : Bn d ≤ 1 := bn_le_one hH
-    calc d.batch * Bn d ≤ d.batch * 1 := Nat.mul_le_mul_left _ h1
-      _ = d.batch := Nat.mul_one _
-      _ < 2 ^ 31 := hd.batch_lt
+  have h := hd.grid_size
+  simpa [Bn] using h
 
 /-- The block shape `[8]` is one Triton accepts. -/
 theorem block_ok : TVA.Shape.TritonOk ([8] : Shape) := by
@@ -68,11 +65,8 @@ theorem block_ok : TVA.Shape.TritonOk ([8] : Shape) := by
 
 /-- Every covered launch is valid. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine ⟨hd.batch_lt, by simp [launch], hd.grid_z, launch_size_lt hd, rfl, rfl, rfl, ?_⟩
-  intro s hs
-  simp only [launch, List.mem_singleton] at hs
-  subst hs
-  exact block_ok
+  refine ⟨hd.grid_x, by simp [launch], hd.grid_z, launch_size_lt hd, rfl, rfl, rfl, ?_⟩
+  exact hd.blocks
 
 /-- Every covered launch has `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl

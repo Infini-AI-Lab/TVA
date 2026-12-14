@@ -498,40 +498,26 @@ theorem load_ptrs_bounded (d : Inst) (hd : d.ok) {p0 p1 : Nat} (hp0 : p0 < gT d)
 
 /-! ## Indices are inside the buffers -/
 
+/-- The lane's element of `input` in the claim's indexing (`t·(K·D) + k·D + j`). -/
+theorem inIdx_eq_inputIdx (d : Inst) (p0 p1 k : Nat) (i : Lane d) :
+    inIdx d p0 p1 k i = inputIdx d (laneT d p0 i) k (laneJ d p1 i) := by
+  unfold inIdx inputIdx
+  ring
+
 /-- An enabled lane reads an element inside the input buffer. -/
 theorem inIdx_lt {d : Inst} (hd : d.ok) {p0 p1 : Nat} (i : Lane d) {k : Nat}
     (hen : enLane d p0 p1 i = true) (hk : k < d.K) : inIdx d p0 p1 k i < d.input.len := by
   have hT := laneT_lt_T hen
   have hJ := laneJ_lt_D hen
-  have hD := hd.D_pos
-  have h1 : laneT d p0 i * d.K * d.D + d.K * d.D ≤ d.T * d.K * d.D := by
-    have h2 : laneT d p0 i + 1 ≤ d.T := by omega
-    have e : laneT d p0 i * d.K * d.D + d.K * d.D = (laneT d p0 i + 1) * (d.K * d.D) := by ring
-    rw [e]
-    calc (laneT d p0 i + 1) * (d.K * d.D) = (laneT d p0 i + 1) * d.K * d.D := by ring
-      _ ≤ d.T * d.K * d.D := Nat.mul_le_mul_right d.D (Nat.mul_le_mul_right d.K h2)
-  have h3 : k * d.D + d.D ≤ d.K * d.D := by
-    have h4 : k + 1 ≤ d.K := by omega
-    calc k * d.D + d.D = (k + 1) * d.D := by ring
-      _ ≤ d.K * d.D := Nat.mul_le_mul_right d.D h4
-  have h5 : laneJ d p1 i + 1 ≤ d.D := by omega
-  have hlen := hd.input_len
-  rw [inIdx_eq]
-  omega
+  rw [inIdx_eq_inputIdx]
+  exact hd.input_fits _ _ _ hT hk hJ
 
 /-- An enabled lane writes an element inside the output buffer. -/
 theorem outIdx_lt {d : Inst} (hd : d.ok) {p0 p1 : Nat} (i : Lane d)
     (hen : enLane d p0 p1 i = true) : outIdx d p0 p1 i < d.output.len := by
   have hT := laneT_lt_T hen
   have hJ := laneJ_lt_D hen
-  have hD := hd.D_pos
-  have h1 : laneT d p0 i * d.D + d.D ≤ d.T * d.D := by
-    calc laneT d p0 i * d.D + d.D = (laneT d p0 i + 1) * d.D := by ring
-      _ ≤ d.T * d.D := Nat.mul_le_mul_right d.D (by omega)
-  have h2 : laneJ d p1 i + 1 ≤ d.D := by omega
-  have hlen := hd.output_len
-  rw [outIdx_eq]
-  omega
+  exact hd.output_fits _ _ hT hJ
 
 /-- `(p * BM + a) / BM = p` for `a < BM`. -/
 theorem tile_div {p q a a' BM : Nat} (ha : a < BM) (ha' : a' < BM)

@@ -254,7 +254,7 @@ theorem b32_one_le_maxVal : (1:ℝ) ≤ (2:ℝ)^(-24:ℤ) * ((Format.binary32.ma
 
 /-- **One lane's `beta_output`.** -/
 theorem lane_beta {P : Platform} (hexp : Device.ExpF32 P) (hfull : Device.DivFull P)
-    {bv : BF16} (hbv : bv.isFinite = true) (hroom : ExpRoom (-bv.toReal))
+    {bv : BF16} (hbv : bv.isFinite = true) (hroom : ExpRoomP (-bv.toReal))
     {b32 nb eb den q : F32} {b16 : BF16} {r : F32}
     (hb32 : FloatV.NaNEq (FloatV.cvt (g := Format.binary32) bv) b32)
     (hnb : FloatV.NaNEq (FloatV.neg b32) nb)
@@ -263,7 +263,7 @@ theorem lane_beta {P : Platform} (hexp : Device.ExpF32 P) (hfull : Device.DivFul
     (hq : P.div .binary32 oneF32 den q)
     (hb16 : FloatV.NaNEq (FloatV.cvtWith RoundMode.rn (g := Format.bfloat16) q) b16)
     (hr : FloatV.NaNEq (FloatV.cvt (g := Format.binary32) b16) r) :
-    r.isFinite = true ∧ |r.toReal - sigRef bv.toReal| ≤ bTol bv.toReal := by
+    r.isFinite = true ∧ |r.toReal - sigRefP bv.toReal| ≤ bTolP bv.toReal := by
   -- 1. the widening of `bv` is exact
   obtain ⟨hcvt_fin, hcvt_val⟩ := cvt_up hbv
   have hb32eq : b32 = FloatV.cvt (g := Format.binary32) bv := FloatV.NaNEq.eq_of_isFinite hb32 hcvt_fin
@@ -273,11 +273,11 @@ theorem lane_beta {P : Platform} (hexp : Device.ExpF32 P) (hfull : Device.DivFul
   obtain ⟨hnbfin, hnbval⟩ := neg_exact hb32fin hnb
   have hnbv : nb.toReal = -bv.toReal := by rw [hnbval, hb32val]
   -- 3. `tl.exp`
-  have hroom_nb : ExpRoom nb.toReal := by rw [hnbv]; exact hroom
+  have hroom_nb : ExpRoomP nb.toReal := by rw [hnbv]; exact hroom
   obtain ⟨hebfin, heberr⟩ := exp_apply hexp heb hnbfin hroom_nb
   have hnb_ub : nb.toReal ≤ 90 := by
     have h := hroom_nb
-    simp only [ExpRoom] at h
+    simp only [ExpRoomP, ExpRoom] at h
     set E : ℝ := Real.exp nb.toReal with hE
     set C : ℝ := 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |nb.toReal| with hC
     have hCnn : (0:ℝ) ≤ C := by rw [hC]; positivity

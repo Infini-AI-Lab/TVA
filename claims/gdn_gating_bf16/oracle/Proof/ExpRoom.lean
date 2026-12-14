@@ -4,16 +4,16 @@ import TVA.Proof
 /-!
 # Room for `tl.exp`
 
-`ExpRoom t` holds for every `t` between `-10^40` and `21`: the exponential's error bound at `|t|` fits `float32`. It is used for the softplus's exponential, whose argument is at most about `20`.
+`ExpRoomP t` holds for every `t` between `-10^40` and `21`: the exponential's error bound at `|t|` fits `float32`. It is used for the softplus's exponential, whose argument is at most about `20`.
 -/
 
 namespace Claims.GdnGating
 
 open TVA
 
-/-- `ExpRoom` holds well below `float32`'s exponential ceiling. -/
-theorem expRoom_of_bounds {t : ℝ} (hlo : -((10 : ℝ) ^ 40) ≤ t) (hhi : t ≤ 21) : ExpRoom t := by
-  unfold ExpRoom
+/-- `ExpRoomP` holds well below `float32`'s exponential ceiling. -/
+theorem expRoom_of_bounds {t : ℝ} (hlo : -((10 : ℝ) ^ 40) ≤ t) (hhi : t ≤ 21) : ExpRoomP t := by
+  simp only [ExpRoomP, ExpRoom]
   have hmax : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (10:ℝ)^40)) * 1 + 2 ^ (-140 : ℤ) ≤
       (Format.binary32.maxVal : ℝ) := by
     rw [Format.binary32_maxVal]
@@ -63,11 +63,11 @@ theorem expRoom_of_bounds {t : ℝ} (hlo : -((10 : ℝ) ^ 40) ≤ t) (hhi : t �
           add_le_add hprod (le_refl _)
       _ ≤ (Format.binary32.maxVal : ℝ) := hnum
 
-/-- `ExpRoom` forces its argument below 89. -/
-theorem expRoom_le {t : ℝ} (h : ExpRoom t) : t ≤ 89 := by
+/-- `ExpRoomP` forces its argument below 89. -/
+theorem expRoom_le {t : ℝ} (h : ExpRoomP t) : t ≤ 89 := by
   by_contra hc
   push Not at hc
-  unfold ExpRoom at h
+  simp only [ExpRoomP, ExpRoom] at h
   have hlog : (128:ℝ) * Real.log 2 < 89 := by nlinarith [Real.log_two_lt_d9]
   have hexp2 : Real.exp (128 * Real.log 2) = (2:ℝ)^128 := by
     rw [show (128:ℝ) = ((128:ℕ):ℝ) by norm_num, Real.exp_nat_mul,

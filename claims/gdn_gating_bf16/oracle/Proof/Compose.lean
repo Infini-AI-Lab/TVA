@@ -23,7 +23,7 @@ theorem correct {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Me
     (hpre : Pre d init) : Correct ((launch d).env P) (model d) (launch d) init (Post d init) :=
   correct_of_safe (fun i => Rset d i) (fun i => Wset d i) (fun i m => Q d init i m)
     (launch_valid hd) (fun i => safe_program hP hd hpre i) (fun _ _ hij => hdisj_spec hd hij)
-    (fun i => hRW_spec hd i) (fun _ hloc hfr => hpost_spec hloc hfr)
+    (fun i => hRW_spec hd i) (fun _ hloc hfr => hpost_spec hpre hloc hfr)
 
 /-- The launch is correct, in the words of `claim.Holds`. -/
 theorem correct_claim {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}

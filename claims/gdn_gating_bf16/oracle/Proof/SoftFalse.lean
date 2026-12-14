@@ -11,17 +11,17 @@ namespace Claims.GdnGating
 
 open TVA
 
-/-- `spRef x` is at least `x`. -/
-lemma le_spRef (x : ℝ) : x ≤ spRef x := by
+/-- `spRefP x` is at least `x`. -/
+lemma le_spRef (x : ℝ) : x ≤ spRefP x := by
   rcases le_or_gt x 20 with h | h
-  · have hsp : spRef x = Real.log (1 + Real.exp x) := by simp [spRef, h]
+  · have hsp : spRefP x = Real.log (1 + Real.exp x) := by simp [spRefP, spRef, h]
     rw [hsp]
     have hlog : Real.log (Real.exp x) ≤ Real.log (1 + Real.exp x) := by
       apply Real.log_le_log (Real.exp_pos x)
       linarith [Real.exp_pos x]
     calc x = Real.log (Real.exp x) := (Real.log_exp x).symm
       _ ≤ Real.log (1 + Real.exp x) := hlog
-  · have hsp : spRef x = x := by simp [spRef, not_le.mpr h]
+  · have hsp : spRefP x = x := by simp [spRefP, spRef, not_le.mpr h]
     rw [hsp]
 
 /-- A numerical bound: `e^{-18} ≤ 2^{-14}`. -/
@@ -44,11 +44,11 @@ lemma exp_neg18_le : Real.exp (-(18 : ℝ)) ≤ (2 : ℝ) ^ (-14 : ℤ) := by
     _ ≤ ((2 : ℝ) ^ 14)⁻¹ := h3
     _ = (2 : ℝ) ^ (-14 : ℤ) := by norm_num
 
-/-- For `x ≥ 18`, `spRef x` exceeds `x` by at most `2^-14` (it is `x` above `20`, and
+/-- For `x ≥ 18`, `spRefP x` exceeds `x` by at most `2^-14` (it is `x` above `20`, and
 `log (1 + e^x) = x + log (1 + e^{-x}) ≤ x + e^{-x}` below). -/
-lemma spRef_sub_le {x : ℝ} (h : 18 ≤ x) : spRef x - x ≤ (2 : ℝ) ^ (-14 : ℤ) := by
+lemma spRef_sub_le {x : ℝ} (h : 18 ≤ x) : spRefP x - x ≤ (2 : ℝ) ^ (-14 : ℤ) := by
   rcases le_or_gt x 20 with hx | hx
-  · have hsp : spRef x = Real.log (1 + Real.exp x) := by simp [spRef, hx]
+  · have hsp : spRefP x = Real.log (1 + Real.exp x) := by simp [spRefP, spRef, hx]
     rw [hsp]
     have hmul : Real.exp x * Real.exp (-x) = 1 := by
       rw [← Real.exp_add]
@@ -69,17 +69,17 @@ lemma spRef_sub_le {x : ℝ} (h : 18 ≤ x) : spRef x - x ≤ (2 : ℝ) ^ (-14 :
         linarith
       linarith [exp_neg18_le]
     linarith
-  · have hsp : spRef x = x := by simp [spRef, not_le.mpr hx]
+  · have hsp : spRefP x = x := by simp [spRefP, spRef, not_le.mpr hx]
     rw [hsp]
     norm_num
 
-/-- **The `x` branch** (`t1 = fl(1*xf) > 20`): the model keeps `xf` itself, and `spRef x0 = x0`
+/-- **The `x` branch** (`t1 = fl(1*xf) > 20`): the model keeps `xf` itself, and `spRefP x0 = x0`
 (up to `e^-20`) because `t1 > 20` forces `x0 > 20 - 2^-20`. -/
 theorem softplus_false {x0 xf t1 : ℝ}
     (hxf : |xf - x0| ≤ 2 ^ (-24 : ℤ) * |x0| + 2 ^ (-150 : ℤ))
     (ht1 : |t1 - xf| ≤ 2 ^ (-24 : ℤ) * |xf| + 2 ^ (-150 : ℤ))
     (hgt : 20 < t1) :
-    |xf - spRef x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRef x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
+    |xf - spRefP x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRefP x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
   have hu : (2 : ℝ) ^ (-24 : ℤ) = ((2 : ℝ) ^ 24)⁻¹ := by norm_num
   have hU : (2 : ℝ) ^ (-23 : ℤ) = ((2 : ℝ) ^ 23)⁻¹ := by norm_num
   have he : (2 : ℝ) ^ (-150 : ℤ) = ((2 : ℝ) ^ 150)⁻¹ := by norm_num
@@ -127,42 +127,42 @@ theorem softplus_false {x0 xf t1 : ℝ}
   have hux0 : ((2 : ℝ) ^ 24)⁻¹ * x0 ≤ (1 / 100) * x0 :=
     mul_le_mul_of_nonneg_right hu100 hx0_nonneg
   have hx0_18 : 18 ≤ x0 := by linarith
-  -- Step 3: `spRef x0` is above `x0` and within `2^-14` of it.
-  have hsp_ge : x0 ≤ spRef x0 := le_spRef x0
-  have hsp18 : 18 ≤ spRef x0 := le_trans hx0_18 hsp_ge
-  have hsp_le : spRef x0 - x0 ≤ ((2 : ℝ) ^ 14)⁻¹ := by
+  -- Step 3: `spRefP x0` is above `x0` and within `2^-14` of it.
+  have hsp_ge : x0 ≤ spRefP x0 := le_spRef x0
+  have hsp18 : 18 ≤ spRefP x0 := le_trans hx0_18 hsp_ge
+  have hsp_le : spRefP x0 - x0 ≤ ((2 : ℝ) ^ 14)⁻¹ := by
     have h := spRef_sub_le hx0_18
     rw [h14] at h
     exact h
-  have htri : |xf - spRef x0| ≤ |xf - x0| + (spRef x0 - x0) := by
-    have h := abs_sub_le xf x0 (spRef x0)
-    rw [abs_sub_comm x0 (spRef x0),
-      abs_of_nonneg (by linarith : (0 : ℝ) ≤ spRef x0 - x0)] at h
+  have htri : |xf - spRefP x0| ≤ |xf - x0| + (spRefP x0 - x0) := by
+    have h := abs_sub_le xf x0 (spRefP x0)
+    rw [abs_sub_comm x0 (spRefP x0),
+      abs_of_nonneg (by linarith : (0 : ℝ) ≤ spRefP x0 - x0)] at h
     exact h
-  have hstep1 : |xf - spRef x0| ≤
-      ((2 : ℝ) ^ 24)⁻¹ * spRef x0 + ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ := by
-    have hux : ((2 : ℝ) ^ 24)⁻¹ * x0 ≤ ((2 : ℝ) ^ 24)⁻¹ * spRef x0 :=
+  have hstep1 : |xf - spRefP x0| ≤
+      ((2 : ℝ) ^ 24)⁻¹ * spRefP x0 + ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ := by
+    have hux : ((2 : ℝ) ^ 24)⁻¹ * x0 ≤ ((2 : ℝ) ^ 24)⁻¹ * spRefP x0 :=
       mul_le_mul_of_nonneg_left hsp_ge (le_of_lt hu_pos)
     linarith
   -- Step 4: the numerical constant comparison.
   have hc : (0 : ℝ) ≤ 52 * ((2 : ℝ) ^ 23)⁻¹ - ((2 : ℝ) ^ 24)⁻¹ := by norm_num
   have hkey : 927 * ((2 : ℝ) ^ 23)⁻¹ ≤
-      (52 * ((2 : ℝ) ^ 23)⁻¹ - ((2 : ℝ) ^ 24)⁻¹) * spRef x0 := by
+      (52 * ((2 : ℝ) ^ 23)⁻¹ - ((2 : ℝ) ^ 24)⁻¹) * spRefP x0 := by
     have h := mul_le_mul_of_nonneg_left hsp18 hc
     have hnum : (52 * ((2 : ℝ) ^ 23)⁻¹ - ((2 : ℝ) ^ 24)⁻¹) * 18 =
         927 * ((2 : ℝ) ^ 23)⁻¹ := by norm_num
     linarith
   have hnum2 : ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ ≤ 927 * ((2 : ℝ) ^ 23)⁻¹ := by
     norm_num
-  have h1 : ((2 : ℝ) ^ 24)⁻¹ * spRef x0 + ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ ≤
-      52 * ((2 : ℝ) ^ 23)⁻¹ * spRef x0 := by
-    have h2 : 52 * ((2 : ℝ) ^ 23)⁻¹ * spRef x0 =
-        ((2 : ℝ) ^ 24)⁻¹ * spRef x0 +
-          (52 * ((2 : ℝ) ^ 23)⁻¹ - ((2 : ℝ) ^ 24)⁻¹) * spRef x0 := by
+  have h1 : ((2 : ℝ) ^ 24)⁻¹ * spRefP x0 + ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ ≤
+      52 * ((2 : ℝ) ^ 23)⁻¹ * spRefP x0 := by
+    have h2 : 52 * ((2 : ℝ) ^ 23)⁻¹ * spRefP x0 =
+        ((2 : ℝ) ^ 24)⁻¹ * spRefP x0 +
+          (52 * ((2 : ℝ) ^ 23)⁻¹ - ((2 : ℝ) ^ 24)⁻¹) * spRefP x0 := by
       ring
     linarith
-  have hfin : ((2 : ℝ) ^ 24)⁻¹ * spRef x0 + ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ ≤
-      52 * ((2 : ℝ) ^ 23)⁻¹ * spRef x0 +
+  have hfin : ((2 : ℝ) ^ 24)⁻¹ * spRefP x0 + ((2 : ℝ) ^ 150)⁻¹ + ((2 : ℝ) ^ 14)⁻¹ ≤
+      52 * ((2 : ℝ) ^ 23)⁻¹ * spRefP x0 +
         ((2 : ℝ) ^ 24)⁻¹ * (1 + ((2 : ℝ) ^ 19)⁻¹) := by
     have hsplit : ((2 : ℝ) ^ 24)⁻¹ * (1 + ((2 : ℝ) ^ 19)⁻¹) =
         ((2 : ℝ) ^ 24)⁻¹ + ((2 : ℝ) ^ 24)⁻¹ * ((2 : ℝ) ^ 19)⁻¹ := by ring

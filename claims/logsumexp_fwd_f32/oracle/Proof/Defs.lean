@@ -13,6 +13,67 @@ namespace Claims.LogsumexpFwd
 
 open TVA
 
+/-- `ND = triton.cdiv(D, BD)`, the blocks of a row (the grid's axis 1): the claim writes it out. -/
+abbrev ND (d : Inst) : Nat := (d.D + d.BD - 1) / d.BD
+
+/-- The columns of block `i`: `[i·BD, min(D, (i+1)·BD))`. -/
+def blk (d : Inst) (i : Nat) : Finset Nat := Finset.Ico (lo d i) (hi d i)
+
+/-- The exact log-sum-exp of block `i` of a row `xs`, as the claim's `lse` states it. -/
+noncomputable def lseRef (d : Inst) (xs : Nat → F32) (i : Nat) : ℝ :=
+  Real.log (∑ j ∈ blk d i, Real.exp ((xs j).toReal * sig d))
+
+/-- The claim's `BlockOk` on a row, in the shape the walk uses. -/
+def BlockOkR (d : Inst) (xs : Nat → F32) (i : Nat) : Prop :=
+  ∀ j ∈ blk d i, (xs j).isFinite = true ∧ |(xs j).toReal * sig d| ≤ yMax d
+
+/-- Fewer than `2^16` blocks (the claim's `grid_y`). -/
+theorem Inst.ok.nd_lt {d : Inst} (hd : d.ok) : ND d < 2 ^ 16 := hd.grid_y
+
+/-- Fewer than `2^31` programs (the claim's `grid_size`). -/
+theorem Inst.ok.grid_lt {d : Inst} (hd : d.ok) : d.N * ND d < 2 ^ 31 := by
+  have := hd.grid_size
+  simpa [ND] using this
+
+/-- `ND ≥ 1`. -/
+theorem nd_pos {d : Inst} (hd : d.ok) : 1 ≤ ND d := by
+  have hbd : 0 < d.BD := by
+    obtain ⟨e, he⟩ := hd.bd_pow2
+    rw [he]; exact Nat.two_pow_pos e
+  unfold ND
+  rw [Nat.le_div_iff_mul_le hbd]
+  have := hd.d_pos
+  omega
+
+/-- `(a - 1) * b + (b - 1) + 1 = a * b` for positive `a`, `b`. -/
+theorem last_idx {a b : Nat} (ha : 0 < a) (hb : 0 < b) : (a - 1) * b + (b - 1) + 1 = a * b := by
+  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]
+  ring
+
+/-- `x` holds `N·D` elements (the claim gives every element's index `< len`; the last one). -/
+theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : d.N * d.D ≤ d.x.len := by
+  rcases Nat.eq_zero_or_pos d.N with h | h
+  · simp [h]
+  · have hD := hd.d_pos
+    have := hd.x_fits (d.N - 1) (d.D - 1) (by omega) (by omega)
+    simp only [xIdx] at this
+    have h1 := last_idx h hD
+    omega
+
+/-- `z` holds `N·ND` elements. -/
+theorem Inst.ok.z_len {d : Inst} (hd : d.ok) : d.N * ND d ≤ d.z.len := by
+  have hnd := nd_pos hd
+  rcases Nat.eq_zero_or_pos d.N with h | h
+  · simp [h]
+  · have := hd.z_fits (d.N - 1) (ND d - 1) (by omega) (by have := nd_pos hd; show ND d - 1 < ND d; omega)
+    simp only [zIdx] at this
+    have h1 := last_idx h hnd
+    have e : (d.D + d.BD - 1) / d.BD = ND d := rfl
+    rw [e] at this
+    omega
+
 /-- `BD` is positive. -/
 theorem bd_pos {d : Inst} (hd : d.ok) : 0 < d.BD := by
   obtain ⟨e, he⟩ := hd.bd_pow2
@@ -81,33 +142,10 @@ theorem pid_of {d : Inst} {n i : Nat} (hn : n < d.N) (hi : i < ND d) :
 
 /-- The launch is valid. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  have hN : d.N < 2 ^ 31 := by
-    have h := hd.grid_lt
-    have hND : 0 < ND d ∨ ND d = 0 := by omega
-    rcases hND with h1 | h1
-    · have : d.N ≤ d.N * ND d := Nat.le_mul_of_pos_right _ h1
-      omega
-    · -- `ND ≥ 1` since `D ≥ 1`
-      exfalso
-      have hbd := bd_pos hd
-      have : 1 ≤ ND d := by
-        unfold ND
-        rw [Nat.le_div_iff_mul_le hbd]
-        have := hd.d_pos
-        omega
-      omega
+  have hN : d.N < 2 ^ 31 := hd.grid_x
   refine ⟨by simpa [launch] using hN, by simpa [launch] using hd.nd_lt, by simp [launch],
     by rw [launch_size]; exact hd.grid_lt, rfl, rfl, rfl, ?_⟩
-  intro s hs
-  simp only [launch, List.mem_singleton] at hs
-  subst hs
-  obtain ⟨e, he⟩ := hd.bd_pow2
-  refine ⟨fun k hk => ⟨e, ?_⟩, ?_⟩
-  · simp only [List.mem_singleton] at hk
-    rw [hk, he]
-  · have := hd.bd_le
-    simp only [List.prod_cons, List.prod_nil, Nat.mul_one]
-    omega
+  exact hd.blocks
 
 /-! ## Footprints -/
 
@@ -127,16 +165,16 @@ def xsOf (d : Inst) (init : Mem) (n j : Nat) : F32 :=
 /-- What row `n`, block `i` leaves in `z`: the value `Post` asks for. -/
 def Qf (d : Inst) (init : Mem) (n i : Nat) (m : Mem) : Prop :=
   ∃ c : F32, m.read .f32 (d.z.ptr (zIdx d n i)).addr = some c ∧
-    (BlockOk d (xsOf d init n) i → c.isFinite = true ∧
+    (BlockOkR d (xsOf d init n) i → c.isFinite = true ∧
       ∀ M : ℝ, (∀ j ∈ blk d i, |(xsOf d init n j).toReal * sig d| ≤ M) →
         |c.toReal - lseRef d (xsOf d init n) i| ≤ (zTolM : ℝ) * M + (zTol0 : ℝ))
 
 /-- The block's columns are below `D`. -/
 theorem blk_lt {d : Inst} {i j : Nat} (hj : j ∈ blk d i) : j < d.D := by
-  simp only [blk, Finset.mem_Ico] at hj
+  simp only [blk, Finset.mem_Ico, lo, hi] at hj
   omega
 
-/-- `x`'s elements read are among the first `N·D`. -/
+/-- `x`'s elements read are among the first `N·D` (kept for the walk). -/
 theorem xIdx_lt {d : Inst} {n j : Nat} (hn : n < d.N) (hj : j < d.D) : xIdx d n j < d.N * d.D := by
   unfold xIdx
   have : (n + 1) * d.D ≤ d.N * d.D := Nat.mul_le_mul_right _ hn
@@ -145,21 +183,22 @@ theorem xIdx_lt {d : Inst} {n j : Nat} (hn : n < d.N) (hj : j < d.D) : xIdx d n 
 
 /-- `z`'s elements written are among the first `N·ND`. -/
 theorem zIdx_lt {d : Inst} {n i : Nat} (hn : n < d.N) (hi : i < ND d) : zIdx d n i < d.N * ND d := by
-  unfold zIdx
+  have e : zIdx d n i = n * ND d + i := rfl
+  rw [e]
   have : (n + 1) * ND d ≤ d.N * ND d := Nat.mul_le_mul_right _ hn
   rw [Nat.succ_mul] at this
   omega
 
 /-- The read elements are among `xSet`. -/
-theorem xBlk_sub {d : Inst} {n i : Nat} (hn : n < d.N) : xBlk d n i ⊆ xSet d := by
+theorem xBlk_sub {d : Inst} {n i : Nat} (hn : n < d.N) : xBlk d n i ⊆ xElems d := by
   rintro k ⟨j, hj, rfl⟩
-  exact xIdx_lt hn (blk_lt hj)
+  exact ⟨n, j, hn, blk_lt hj, rfl⟩
 
 /-- The written element is in `zSet`. -/
 theorem zBlk_sub {d : Inst} {n i : Nat} (hn : n < d.N) (hi : i < ND d) :
-    ({zIdx d n i} : Set Nat) ⊆ zSet d := by
+    ({zIdx d n i} : Set Nat) ⊆ zElems d := by
   rintro k rfl
-  exact zIdx_lt hn hi
+  exact ⟨n, i, hn, hi, rfl⟩
 
 /-- `zIdx` is injective on the grid. -/
 theorem zIdx_inj {d : Inst} {n i n' i' : Nat} (hi : i < ND d) (hi' : i' < ND d)

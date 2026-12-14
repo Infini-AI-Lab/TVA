@@ -53,7 +53,7 @@ theorem body_eq (d : Inst) (ctx : Ctx) :
       let xb ← tl.cvt (g := .binary32) blk_bias
       let x ← tl.add xa xb
       let t1 ← tl.mul (bc oneF32) x
-      let cond := t1.fle (bc twentyF32)
+      let cond := t1.fle (bc (twentyF32 : F32))
       let t2 ← tl.mul (bc oneF32) x
       let e ← tl.exp t2
       let s ← tl.add (bc oneF32) e
@@ -78,7 +78,7 @@ theorem safe_body {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     (hdtot : Device.DivTotal E.P .binary32) (hninf : Device.ExpF32NegInf E.P) (i : Fin (launch d).size) :
     Safe E (Rset d i) (Wset d i) (fun _ m => Q d init i m) init
       ((model d).body ((launch d).ctx i)) := by
-  obtain ⟨hAlv, halv, hblv, hbiaslv, hglv, hboutlv, hIn⟩ := hpre
+  obtain ⟨hAlv, halv, hblv, hbiaslv, hglv, hboutlv, -⟩ := id hpre
   rw [body_eq]
   -- the four masked loads
   refine safe_load_buf d.A_log (addrs_A_log hd i)
@@ -172,9 +172,9 @@ theorem safe_body {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     refine ⟨?_, ?_⟩
     · -- the element of `g`
       intro l hen
-      obtain ⟨A, hArd, hAfin, hroomA⟩ := hIn.1 (hidx d i.val l.val) (hidx_of_en hen)
+      obtain ⟨A, hArd, hAfin, hroomA⟩ := pre_A hpre (hidx_of_en hen)
       obtain ⟨av, bv, havd, hbvd, havfin, hbvfin, hxub⟩ :=
-        hIn.2.1 (tok d i.val) (tok_lt i) (hidx d i.val l.val) (hidx_of_en hen)
+        pre_ab hpre (tok_lt i) (hidx_of_en hen)
       have hAeq : vA.get (lane l) = A :=
         Option.some.inj ((hvA (lane l) hen).symm.trans
           (show init.read .f32 (d.A_log.ptr (gH d i.val (lane l))).addr = some A from hArd))
@@ -200,9 +200,9 @@ theorem safe_body {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         (xa := xa.get (lane l)) (xb := xb.get (lane l)) (x := x.get (lane l))
         (t1 := t1.get (lane l)) (t2 := t2.get (lane l)) (e := e.get (lane l))
         (s := s.get (lane l)) (l := logv.get (lane l)) (l2 := l2.get (lane l))
-        (sp := (tl.where (t1.fle (bc twentyF32)) l2 x).get (lane l))
+        (sp := (tl.where (t1.fle (bc (twentyF32 : F32))) l2 x).get (lane l))
         (eA := eA.get (lane l)) (neA := neA.get (lane l)) (gg := gg.get (lane l))
-        (cond := (t1.fle (bc twentyF32)).get (lane l))
+        (cond := (t1.fle (bc (twentyF32 : F32))).get (lane l))
         hexp hlog hninf hAfin hroomA havfin hbvfin (by simpa using hxub)
         (by rw [← haeq]; exact hxa (lane l)) (by rw [← hbeq]; exact hxb (lane l))
         (hx (lane l)) (ht1 (lane l)) rfl (ht2 (lane l)) (he (lane l)) (hsn (lane l))
@@ -211,7 +211,7 @@ theorem safe_body {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     · -- the element of `beta_output`
       intro l hen
       obtain ⟨bb, hbbd, hbbfin, hroomb⟩ :=
-        hIn.2.2 (tok d i.val) (tok_lt i) (hidx d i.val l.val) (hidx_of_en hen)
+        pre_b hpre (tok_lt i) (hidx_of_en hen)
       have hbb_eq : vb.get (lane l) = bb :=
         Option.some.inj ((hvb (lane l) hen).symm.trans
           (show init.read .bf16 (d.b.ptr (gR d i.val d.stride_b (lane l))).addr = some bb

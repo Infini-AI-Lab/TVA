@@ -4,7 +4,7 @@ import TVA.Proof
 /-!
 # Softplus for a very negative input
 
-For `x0 ≤ -20` and a computed value `l2` of size at most `2^-140`, `|l2 - spRef x0|` is within the softplus tolerance.
+For `x0 ≤ -20` and a computed value `l2` of size at most `2^-140`, `|l2 - spRefP x0|` is within the softplus tolerance.
 -/
 
 namespace Claims.GdnGating
@@ -13,16 +13,16 @@ open TVA
 
 /-- For a very negative exact input, a softplus value near zero is within the softplus tolerance. -/
 theorem softplus_neg {x0 l2 : ℝ} (hx0 : x0 ≤ -20) (hl2 : |l2| ≤ (2 : ℝ) ^ (-140 : ℤ)) :
-    |l2 - spRef x0| ≤
-      52 * (2 : ℝ) ^ (-23 : ℤ) * spRef x0 + (2 : ℝ) ^ (-24 : ℤ) * (1 + (2 : ℝ) ^ (-19 : ℤ)) := by
+    |l2 - spRefP x0| ≤
+      52 * (2 : ℝ) ^ (-23 : ℤ) * spRefP x0 + (2 : ℝ) ^ (-24 : ℤ) * (1 + (2 : ℝ) ^ (-19 : ℤ)) := by
   have hx20 : x0 ≤ 20 := by linarith
-  have hsp : spRef x0 = Real.log (1 + Real.exp x0) := by
-    simp only [spRef]
+  have hsp : spRefP x0 = Real.log (1 + Real.exp x0) := by
+    simp only [spRefP, spRef]
     exact ite_eq_left hx20
-  have hS_nonneg : 0 ≤ spRef x0 := by
+  have hS_nonneg : 0 ≤ spRefP x0 := by
     rw [hsp]
     exact Real.log_nonneg (by linarith [Real.exp_pos x0])
-  have hS_le : spRef x0 ≤ Real.exp x0 := by
+  have hS_le : spRefP x0 ≤ Real.exp x0 := by
     rw [hsp]
     have hpos : 0 < 1 + Real.exp x0 := by linarith [Real.exp_pos x0]
     have h := Real.log_le_sub_one_of_pos hpos
@@ -48,14 +48,14 @@ theorem softplus_neg {x0 l2 : ℝ} (hx0 : x0 ≤ -20) (hl2 : |l2| ≤ (2 : ℝ) 
       _ = (2 : ℝ) ^ (-24 : ℤ) * (2 : ℝ) ^ (-19 : ℤ) := by
           rw [← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
           norm_num
-  have hc : (0 : ℝ) ≤ 52 * (2 : ℝ) ^ (-23 : ℤ) * spRef x0 := by positivity
-  have hS2 : spRef x0 ≤ (2 : ℝ) ^ (-24 : ℤ) := hS_le.trans hexp_le
-  calc |l2 - spRef x0| ≤ |l2| + |spRef x0| := abs_sub l2 (spRef x0)
-    _ = |l2| + spRef x0 := by rw [abs_of_nonneg hS_nonneg]
+  have hc : (0 : ℝ) ≤ 52 * (2 : ℝ) ^ (-23 : ℤ) * spRefP x0 := by positivity
+  have hS2 : spRefP x0 ≤ (2 : ℝ) ^ (-24 : ℤ) := hS_le.trans hexp_le
+  calc |l2 - spRefP x0| ≤ |l2| + |spRefP x0| := abs_sub l2 (spRefP x0)
+    _ = |l2| + spRefP x0 := by rw [abs_of_nonneg hS_nonneg]
     _ ≤ (2 : ℝ) ^ (-140 : ℤ) + (2 : ℝ) ^ (-24 : ℤ) := by linarith
     _ ≤ (2 : ℝ) ^ (-24 : ℤ) * (2 : ℝ) ^ (-19 : ℤ) + (2 : ℝ) ^ (-24 : ℤ) := by linarith
     _ = (2 : ℝ) ^ (-24 : ℤ) * (1 + (2 : ℝ) ^ (-19 : ℤ)) := by ring
-    _ ≤ 52 * (2 : ℝ) ^ (-23 : ℤ) * spRef x0 +
+    _ ≤ 52 * (2 : ℝ) ^ (-23 : ℤ) * spRefP x0 +
         (2 : ℝ) ^ (-24 : ℤ) * (1 + (2 : ℝ) ^ (-19 : ℤ)) := by linarith
 
 end Claims.GdnGating

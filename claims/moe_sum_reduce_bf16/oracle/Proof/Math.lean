@@ -280,7 +280,7 @@ theorem Fx_le_tol (K : Nat) (S A σ σ32 s : ℚ)
     (hA0 : 0 ≤ A) (hS : |S| ≤ A) (hs0 : 0 ≤ s)
     (hs : s ≤ (1 + u32) * |σ| + eta32)
     (hσ : |σ - σ32| ≤ u32 * |σ| + eta32) :
-    Fx s S (E1 K A) σ σ32 ≤ tol K S A σ := by
+    Fx s S (E1 K A) σ σ32 ≤ tolQ K S A σ := by
   have hu0 : (0:ℚ) ≤ u32 := by rw [u32_eq]; exact Format.u_nonneg
   have he0 : (0:ℚ) ≤ eta32 := by rw [eta32_eq]; exact Format.eta_nonneg
   have hv0 : (0:ℚ) ≤ ubf := by rw [ubf_eq]; exact Format.u_nonneg
@@ -354,7 +354,7 @@ theorem Fx_le_tol (K : Nat) (S A σ σ32 s : ℚ)
   have e_v : ubf = (1/2:ℚ)^8 := by norm_num [ubf]
   have e_eb : etabf = (1/2:ℚ)^134 := by norm_num [etabf]
   have e_m : mu32 = (1/2:ℚ)^126 := by norm_num [mu32]
-  unfold Fx tol
+  unfold Fx tolQ
   rw [abs_mul]
   simp only [h8, h126, h22, h133, e_u, e_e, e_v, e_eb, e_m] at *
   linarith [hm1, hm2, hm3, h4, habA, hS, hAA, hAA_A, hAA_a, hconst, hKq0]
@@ -411,23 +411,12 @@ theorem sigma32_rel (d : Inst) (h64 : (sigma d).isFinite = true)
     (h32 : (sigma32 d).isFinite = true) :
     |(sigma d).toRat - (sigma32 d).toRat| ≤ u32 * |(sigma32 d).toRat| + eta32 := by
   have hnan64 : (sigma d).isNaN = false := (FloatV.isFinite_iff.mp h64).1
-  by_cases hz : (sigma d).isZero = true
-  · have hA : (sigma d).toRat = 0 := FloatV.toRat_of_isZero hz
-    have hB : (sigma32 d).toRat = 0 := by
-      unfold sigma32 FloatV.litF32
-      rw [ite_eq_left hz]
-      rw [toRat_ofPat' Format.binary32 0]
-      exact Format.toRat_of_isZero (by simp [Format.isZero, Format.mag])
-    rw [hA, hB]
-    have he : (0:ℚ) ≤ eta32 := by rw [eta32_eq]; exact Format.eta_nonneg
-    simp [he]
   · have hreg : Format.binary32.Regular := by decide
     have hspec : Format.binary32.specials ≠ Format.Specials.finite := by decide
     have hs32 : sigma32 d = (FloatV.ofPat (Format.binary32.roundRat .rn false
         (Format.binary64.sign (sigma d).pat) (Format.binary64.toRat (sigma d).pat))
         : F32) := by
-      unfold sigma32 FloatV.litF32
-      rw [ite_eq_right hz]
+      unfold sigma32
       unfold FloatV.hostF32
       rw [ite_eq_right (by simp [hnan64])]
       unfold FloatV.cvt
@@ -449,7 +438,7 @@ theorem Fx_le_tol_weak (K : Nat) (S A σ σ32 : ℚ)
     (hK1 : 1 ≤ K) (hKle : K ≤ 2 ^ 20)
     (hA0 : 0 ≤ A) (hS : |S| ≤ A)
     (hσ : |σ - σ32| ≤ u32 * |σ32| + eta32) :
-    Fx |σ32| S (E1 K A) σ σ32 ≤ tol K S A σ := by
+    Fx |σ32| S (E1 K A) σ σ32 ≤ tolQ K S A σ := by
   have hu0 : (0:ℚ) ≤ u32 := by rw [u32_eq]; exact Format.u_nonneg
   have he0 : (0:ℚ) ≤ eta32 := by rw [eta32_eq]; exact Format.eta_nonneg
   have hv0 : (0:ℚ) ≤ ubf := by rw [ubf_eq]; exact Format.u_nonneg
@@ -580,7 +569,7 @@ theorem Fx_le_tol_weak (K : Nat) (S A σ σ32 : ℚ)
   have h8 : (2:ℚ)^(-8:ℤ) = ubf := rfl
   have h22 : (2:ℚ)^(-22:ℤ) = 4 * u32 := by norm_num [u32]
   have h126 : (2:ℚ)^(-126:ℤ) = mu32 := rfl
-  unfold tol
+  unfold tolQ
   rw [abs_mul]
   simp only [h8, h22, h126]
   linear_combination hFx + hAA + hAAS + hAAS2 + hAA_a + hAA_A + hconst

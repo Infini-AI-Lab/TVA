@@ -138,9 +138,9 @@ theorem E_abs_ge_of_big {E S : ℝ} (hS : |S| ≤ (2 : ℝ) ^ 130)
     norm_num
   linarith only [h4, h5]
 
-/-- `spRef` stays below `2^129` below `2^129`. -/
-theorem spRef_le {x : ℝ} (h : x ≤ (2 : ℝ) ^ 129) : spRef x ≤ (2 : ℝ) ^ 129 := by
-  unfold spRef
+/-- `spRefP` stays below `2^129` below `2^129`. -/
+theorem spRef_le {x : ℝ} (h : x ≤ (2 : ℝ) ^ 129) : spRefP x ≤ (2 : ℝ) ^ 129 := by
+  simp only [spRefP, spRef]
   by_cases hx : x ≤ 20
   · rw [ite_eq_left hx]
     have h1 : 1 + Real.exp x ≤ Real.exp 21 := by
@@ -239,32 +239,32 @@ theorem eq_negInf_naneq {z r : F32} (hz : z = (FloatV.negInf : F32))
 
 
 
-/-- **The tail of the `g` lane**: given the exponential `E` of `A_log` within its device bound and a softplus value `sp` within the softplus tolerance, the product `-E · sp` is a finite value within `gTol`, or `-∞` where `maxVal ≤ |gRef| + gTol`. -/
+/-- **The tail of the `g` lane**: given the exponential `E` of `A_log` within its device bound and a softplus value `sp` within the softplus tolerance, the product `-E · sp` is a finite value within `gTolP`, or `-∞` where `maxVal ≤ |gRefP| + gTolP`. -/
 theorem lane_tail {A x0 E : ℝ} {neA sp gg : F32}
-    (hroomA : ExpRoom A)
+    (hroomA : ExpRoomP A)
     (hE : |E - Real.exp A| ≤
       (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |A|) * Real.exp A + 2 ^ (-140 : ℤ))
     (hneAfin : neA.isFinite = true) (hneA : neA.toReal = -E)
     (hspfin : sp.isFinite = true)
-    (hS : |sp.toReal - spRef x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRef x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)))
+    (hS : |sp.toReal - spRefP x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRefP x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)))
     (hx0 : |x0| ≤ (2 : ℝ) ^ 129)
     (hgg : FloatV.NaNEq (FloatV.mul neA sp) gg) :
-    (gg.isFinite = true ∧ |gg.toReal - gRef A x0| ≤ gTol A x0) ∨
+    (gg.isFinite = true ∧ |gg.toReal - gRefP A x0| ≤ gTolP A x0) ∨
       (gg = (FloatV.negInf : F32) ∧
-        (Format.binary32.maxVal : ℝ) ≤ |gRef A x0| + gTol A x0) := by
+        (Format.binary32.maxVal : ℝ) ≤ |gRefP A x0| + gTolP A x0) := by
   have hA89 : A ≤ 89 := expRoom_le hroomA
   have hSle : |sp.toReal| ≤ (2 : ℝ) ^ 130 := by
-    have h1 : |sp.toReal| ≤ |sp.toReal - spRef x0| + spRef x0 := by
-      have h : |sp.toReal| = |(sp.toReal - spRef x0) + spRef x0| := congrArg abs (by ring)
+    have h1 : |sp.toReal| ≤ |sp.toReal - spRefP x0| + spRefP x0 := by
+      have h : |sp.toReal| = |(sp.toReal - spRefP x0) + spRefP x0| := congrArg abs (by ring)
       rw [h]
-      have h2 := abs_add_le (sp.toReal - spRef x0) (spRef x0)
+      have h2 := abs_add_le (sp.toReal - spRefP x0) (spRefP x0)
       rwa [abs_of_pos (spRef_pos x0)] at h2
-    have h4 : spRef x0 ≤ (2 : ℝ) ^ 129 := spRef_le (le_trans (le_abs_self x0) hx0)
-    have h2 : |sp.toReal - spRef x0| + spRef x0 ≤
-        52 * 2 ^ (-23 : ℤ) * spRef x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) + (2 : ℝ) ^ 129 := by
+    have h4 : spRefP x0 ≤ (2 : ℝ) ^ 129 := spRef_le (le_trans (le_abs_self x0) hx0)
+    have h2 : |sp.toReal - spRefP x0| + spRefP x0 ≤
+        52 * 2 ^ (-23 : ℤ) * spRefP x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) + (2 : ℝ) ^ 129 := by
       linarith only [hS, h4]
     have h7 : (0:ℝ) ≤ 52 * 2 ^ (-23 : ℤ) := by norm_num
-    have h5 : 52 * 2 ^ (-23 : ℤ) * spRef x0 ≤ 52 * 2 ^ (-23 : ℤ) * (2 : ℝ) ^ 129 :=
+    have h5 : 52 * 2 ^ (-23 : ℤ) * spRefP x0 ≤ 52 * 2 ^ (-23 : ℤ) * (2 : ℝ) ^ 129 :=
       mul_le_mul_of_nonneg_left h4 h7
     have h8 : 52 * 2 ^ (-23 : ℤ) * (2 : ℝ) ^ 129 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) +
         (2 : ℝ) ^ 129 ≤ (2 : ℝ) ^ 130 := by norm_num
@@ -315,7 +315,7 @@ theorem lane_tail {A x0 E : ℝ} {neA sp gg : F32}
       have hEpos : 0 < E := E_pos_of_abs_ge hAabs hE habs
       have hEM : E ≤ (Format.binary32.maxVal : ℝ) := by
         have hroom := hroomA
-        unfold ExpRoom at hroom
+        simp only [ExpRoomP, ExpRoom] at hroom
         have h1 := (abs_le.mp hE).2
         have h3 : Real.exp A + ((2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |A|) * Real.exp A +
             2 ^ (-140 : ℤ)) ≤ (Format.binary32.maxVal : ℝ) := by
@@ -342,7 +342,7 @@ theorem lane_tail {A x0 E : ℝ} {neA sp gg : F32}
 
 /-- **One lane of `g`**: for finite inputs `A_log`, `a`, `dt_bias` meeting `Pre`, every value the chain `add, mul, exp, add, log, mul, where, exp, neg, mul` can produce satisfies the `g` clause of `Post`. -/
 theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) (hninf : Device.ExpF32NegInf P)
-    {A : F32} {av bv : BF16} (hAfin : A.isFinite = true) (hroomA : ExpRoom A.toReal)
+    {A : F32} {av bv : BF16} (hAfin : A.isFinite = true) (hroomA : ExpRoomP A.toReal)
     (hav : av.isFinite = true) (hbv : bv.isFinite = true)
     (hxub : av.toReal + bv.toReal < (2 : ℝ) ^ (128 : ℤ) - (2 : ℝ) ^ (103 : ℤ))
     {xa xb x t1 t2 e s l l2 sp eA neA gg : F32} {cond : Bool}
@@ -361,11 +361,11 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
     (hneA : FloatV.NaNEq (FloatV.neg eA) neA)
     (hgg : FloatV.NaNEq (FloatV.mul neA sp) gg) :
     (gg.isFinite = true ∧
-        |gg.toReal - gRef A.toReal (av.toReal + bv.toReal)| ≤
-          gTol A.toReal (av.toReal + bv.toReal)) ∨
+        |gg.toReal - gRefP A.toReal (av.toReal + bv.toReal)| ≤
+          gTolP A.toReal (av.toReal + bv.toReal)) ∨
       (gg = (FloatV.negInf : F32) ∧
         (Format.binary32.maxVal : ℝ) ≤
-          |gRef A.toReal (av.toReal + bv.toReal)| + gTol A.toReal (av.toReal + bv.toReal)) := by
+          |gRefP A.toReal (av.toReal + bv.toReal)| + gTolP A.toReal (av.toReal + bv.toReal)) := by
   -- the widening of the two `bfloat16` inputs is exact
   obtain ⟨hxafin0, hxaval0⟩ := cvt_up hav
   obtain ⟨hxbfin0, hxbval0⟩ := cvt_up hbv
@@ -421,7 +421,7 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
           linarith only [h3, ht2absb]
         have h2 : (2 : ℝ) ^ 130 ≤ (10 : ℝ) ^ 40 := by norm_num
         linarith only [h1, h2]
-      have ht2room : ExpRoom t2.toReal := expRoom_of_bounds hlo ht2_21
+      have ht2room : ExpRoomP t2.toReal := expRoom_of_bounds hlo ht2_21
       obtain ⟨hefin, heerr⟩ := exp_apply hexp he ht2fin ht2room
       have hge : (1 : ℝ) / 2 ≤ 1 + e.toReal := by
         by_cases h0 : t2.toReal ≤ 0
@@ -469,26 +469,26 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
         have h2 : |l.toReal| * 2 ^ (-24 : ℤ) = 2 ^ (-24 : ℤ) * |l.toReal| := by ring
         rw [h2] at h
         exact h
-      have hSp : |l2.toReal - spRef (av.toReal + bv.toReal)| ≤
-          52 * 2 ^ (-23 : ℤ) * spRef (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=
+      have hSp : |l2.toReal - spRefP (av.toReal + bv.toReal)| ≤
+          52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=
         softplus_true (x0 := av.toReal + bv.toReal) (xf := x.toReal)
           hxf ht1xf ht2xf hle20 heerr hsb2 hlerr hl2xf
       have hspval : sp = l2 := by rw [hsp, hcond]; rfl
       have hspfin : sp.isFinite = true := by rw [hspval]; exact hl2fin
-      have hS : |sp.toReal - spRef (av.toReal + bv.toReal)| ≤
-          52 * 2 ^ (-23 : ℤ) * spRef (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
+      have hS : |sp.toReal - spRefP (av.toReal + bv.toReal)| ≤
+          52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
         rw [hspval]; exact hSp
       exact lane_tail hroomA heAerr hneAfin hneAval hspfin hS hx0abs hgg
     | false =>
       have hcond : cond = false := by rw [hc]; exact hb
       have hgt : 20 < t1.toReal := le_cond_false ht1fin hb
-      have hSp : |x.toReal - spRef (av.toReal + bv.toReal)| ≤
-          52 * 2 ^ (-23 : ℤ) * spRef (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=
+      have hSp : |x.toReal - spRefP (av.toReal + bv.toReal)| ≤
+          52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=
         softplus_false (x0 := av.toReal + bv.toReal) (xf := x.toReal) hxf ht1xf hgt
       have hspval : sp = x := by rw [hsp, hcond]; rfl
       have hspfin : sp.isFinite = true := by rw [hspval]; exact hxfin
-      have hS : |sp.toReal - spRef (av.toReal + bv.toReal)| ≤
-          52 * 2 ^ (-23 : ℤ) * spRef (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
+      have hS : |sp.toReal - spRefP (av.toReal + bv.toReal)| ≤
+          52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
         rw [hspval]; exact hSp
       exact lane_tail hroomA heAerr hneAfin hneAval hspfin hS hx0abs hgg
   · -- ============ `x` not finite ============
@@ -543,13 +543,13 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
       have hM : (20 : ℝ) ≤ (Format.binary32.maxVal : ℝ) := by
         rw [binary32_maxVal_real]; norm_num
       linarith only [hxbig, hM]
-    have hSp : |l2.toReal - spRef (av.toReal + bv.toReal)| ≤
-        52 * 2 ^ (-23 : ℤ) * spRef (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=
+    have hSp : |l2.toReal - spRefP (av.toReal + bv.toReal)| ≤
+        52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=
       softplus_neg hx20 hl2abs
     have hspval : sp = l2 := by rw [hsp, hcond]; rfl
     have hspfin : sp.isFinite = true := by rw [hspval]; exact hl2fin
-    have hS : |sp.toReal - spRef (av.toReal + bv.toReal)| ≤
-        52 * 2 ^ (-23 : ℤ) * spRef (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
+    have hS : |sp.toReal - spRefP (av.toReal + bv.toReal)| ≤
+        52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) := by
       rw [hspval]; exact hSp
     exact lane_tail hroomA heAerr hneAfin hneAval hspfin hS hx0abs hgg
 

@@ -47,9 +47,9 @@ abbrev Wset (d : Inst) (i : Fin (launch d).size) : Set Int :=
 /-! ## What one program leaves -/
 
 /-- **The local postcondition.** Every enabled lane of the program finds `A`, `av`, `bv`, `bb`
-in the initial memory and leaves in its element of `g` a `float32` within `gTol` of
-`gRef A (av + bv)` (or `-∞` when the exact value is at the edge of `float32`), and in its element
-of `beta_output` a `float32` within `bTol` of `sigRef bb`. -/
+in the initial memory and leaves in its element of `g` a `float32` within `gTolP` of
+`gRefP A (av + bv)` (or `-∞` when the exact value is at the edge of `float32`), and in its element
+of `beta_output` a `float32` within `bTolP` of `sigRefP bb`. -/
 def Q (d : Inst) (init : Mem) (i : Fin (launch d).size) (m : Mem) : Prop :=
   (∀ l : Fin 8, en d i.val l.val = true →
     ∃ A : F32, init.read .f32 (d.A_log.ptr (gH d i.val (lane l))).addr = some A ∧
@@ -57,82 +57,47 @@ def Q (d : Inst) (init : Mem) (i : Fin (launch d).size) (m : Mem) : Prop :=
     ∃ bv : BF16, init.read .bf16 (d.dt_bias.ptr (gH d i.val (lane l))).addr = some bv ∧
     ∃ c : F32, m.read .f32 (d.g.ptr (gO d i.val (lane l))).addr = some c ∧
       ((c.isFinite = true ∧
-          |c.toReal - gRef A.toReal (av.toReal + bv.toReal)| ≤
-            gTol A.toReal (av.toReal + bv.toReal)) ∨
+          |c.toReal - gRefP A.toReal (av.toReal + bv.toReal)| ≤
+            gTolP A.toReal (av.toReal + bv.toReal)) ∨
         (c = FloatV.negInf ∧
           (Format.binary32.maxVal : ℝ) ≤
-            |gRef A.toReal (av.toReal + bv.toReal)| + gTol A.toReal (av.toReal + bv.toReal)))) ∧
+            |gRefP A.toReal (av.toReal + bv.toReal)| + gTolP A.toReal (av.toReal + bv.toReal)))) ∧
   (∀ l : Fin 8, en d i.val l.val = true →
     ∃ bb : BF16, init.read .bf16 (d.b.ptr (gR d i.val d.stride_b (lane l))).addr = some bb ∧
     ∃ c : F32, m.read .f32 (d.bout.ptr (gO d i.val (lane l))).addr = some c ∧
-      c.isFinite = true ∧ |c.toReal - sigRef bb.toReal| ≤ bTol bb.toReal)
+      c.isFinite = true ∧ |c.toReal - sigRefP bb.toReal| ≤ bTolP bb.toReal)
 
-/-! ## The bytes of the buffers are disjoint -/
+/-! ## The footprints lie in the tensors' element sets -/
 
-theorem g_bytes_disj {d : Inst} (hd : d.ok) :
-    Disjoint d.g.bytes d.A_log.bytes ∧ Disjoint d.g.bytes d.a.bytes ∧
-    Disjoint d.g.bytes d.b.bytes ∧ Disjoint d.g.bytes d.dt_bias.bytes ∧
-    Disjoint d.g.bytes d.bout.bytes := by
-  have h := hd.g_disj
-  rw [Set.disjoint_union_right] at h
-  obtain ⟨h1, h5⟩ := h
-  rw [Set.disjoint_union_right] at h1
-  obtain ⟨h1, h4⟩ := h1
-  rw [Set.disjoint_union_right] at h1
-  obtain ⟨h1, h3⟩ := h1
-  rw [Set.disjoint_union_right] at h1
-  obtain ⟨h1, h2⟩ := h1
-  exact ⟨h1, h2, h3, h4, h5⟩
-
-/-- `beta_output` shares no byte with the inputs. -/
-theorem bout_bytes_disj {d : Inst} (hd : d.ok) :
-    Disjoint d.bout.bytes d.A_log.bytes ∧ Disjoint d.bout.bytes d.a.bytes ∧
-    Disjoint d.bout.bytes d.b.bytes ∧ Disjoint d.bout.bytes d.dt_bias.bytes := by
-  have h := hd.bout_disj
-  rw [Set.disjoint_union_right] at h
-  obtain ⟨h1, h4⟩ := h
-  rw [Set.disjoint_union_right] at h1
-  obtain ⟨h1, h3⟩ := h1
-  rw [Set.disjoint_union_right] at h1
-  obtain ⟨h1, h2⟩ := h1
-  exact ⟨h1, h2, h3, h4⟩
-
-/-! ## The elements of the lanes are inside their buffers -/
-
-theorem len_g {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    ∀ j ∈ oSet d i, j < d.g.len := by
+/-- The `A_log` elements of a program's lanes are elements of the tensor. -/
+theorem HSet_sub_A {d : Inst} (i : Fin (launch d).size) : HSet d i ⊆ A_logElems d := by
   rintro j ⟨p, hp, rfl⟩
-  exact gO_len_g hd i p.1 (hidx_of_en hp)
+  exact ⟨_, hidx_of_en hp, rfl⟩
 
-/-- A program's elements of `beta_output` are inside the buffer. -/
-theorem len_bout {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    ∀ j ∈ oSet d i, j < d.bout.len := by
+/-- The `dt_bias` elements of a program's lanes are elements of the tensor. -/
+theorem HSet_sub_bias {d : Inst} (i : Fin (launch d).size) : HSet d i ⊆ dt_biasElems d := by
   rintro j ⟨p, hp, rfl⟩
-  exact gO_len_bout hd i p.1 (hidx_of_en hp)
+  exact ⟨_, hidx_of_en hp, rfl⟩
 
-/-- A program's elements of `A_log` are inside the buffer. -/
-theorem len_A {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    ∀ j ∈ HSet d i, j < d.A_log.len := by
+/-- The `a` elements of a program's lanes are elements of the tensor. -/
+theorem aSet_sub {d : Inst} (i : Fin (launch d).size) : aSet d i ⊆ aElems d := by
   rintro j ⟨p, hp, rfl⟩
-  exact gH_len_A hd i p.1 (hidx_of_en hp)
+  exact ⟨tok d i.val, _, tok_lt i, hidx_of_en hp, rfl⟩
 
-/-- A program's elements of `dt_bias` are inside the buffer. -/
-theorem len_bias {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    ∀ j ∈ HSet d i, j < d.dt_bias.len := by
+/-- The `b` elements of a program's lanes are elements of the tensor. -/
+theorem bSet_sub {d : Inst} (i : Fin (launch d).size) : bSet d i ⊆ bElems d := by
   rintro j ⟨p, hp, rfl⟩
-  exact gH_len_bias hd i p.1 (hidx_of_en hp)
+  exact ⟨tok d i.val, _, tok_lt i, hidx_of_en hp, rfl⟩
 
-/-- A program's elements of `a` are inside the buffer. -/
-theorem len_a {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    ∀ j ∈ aSet d i, j < d.a.len := by
+/-- The `g` elements of a program's lanes are elements of the tensor. -/
+theorem oSet_sub_g {d : Inst} (i : Fin (launch d).size) : oSet d i ⊆ gElems d := by
   rintro j ⟨p, hp, rfl⟩
-  exact gR_len_a hd i p.1 (hidx_of_en hp)
+  exact ⟨tok d i.val, _, tok_lt i, hidx_of_en hp, rfl⟩
 
-/-- A program's elements of `b` are inside the buffer. -/
-theorem len_b {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    ∀ j ∈ bSet d i, j < d.b.len := by
+/-- The `beta_output` elements of a program's lanes are elements of the tensor. -/
+theorem oSet_sub_bout {d : Inst} (i : Fin (launch d).size) : oSet d i ⊆ boutElems d := by
   rintro j ⟨p, hp, rfl⟩
-  exact gR_len_b hd i p.1 (hidx_of_en hp)
+  exact ⟨tok d i.val, _, tok_lt i, hidx_of_en hp, rfl⟩
 
 /-! ## The write elements of two programs are disjoint -/
 
@@ -177,48 +142,48 @@ theorem img_gO_disj {d : Inst} {i j : Fin (launch d).size} (hij : i ≠ j) :
 
 theorem disj_g_A {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.g.elems (oSet d i)) (d.A_log.elems (HSet d j)) :=
-  Buf.elems_disjoint_of d.g d.A_log (g_bytes_disj hd).1 (len_g hd i) (len_A hd j)
+  hd.g_A_log_disj.mono (d.g.elems_mono (oSet_sub_g i)) (d.A_log.elems_mono (HSet_sub_A j))
 
 /-- No program's `g` elements meet any program's `a` elements. -/
 theorem disj_g_a {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.g.elems (oSet d i)) (d.a.elems (aSet d j)) :=
-  Buf.elems_disjoint_of d.g d.a (g_bytes_disj hd).2.1 (len_g hd i) (len_a hd j)
+  hd.g_a_disj.mono (d.g.elems_mono (oSet_sub_g i)) (d.a.elems_mono (aSet_sub j))
 
 /-- No program's `g` elements meet any program's `b` elements. -/
 theorem disj_g_b {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.g.elems (oSet d i)) (d.b.elems (bSet d j)) :=
-  Buf.elems_disjoint_of d.g d.b (g_bytes_disj hd).2.2.1 (len_g hd i) (len_b hd j)
+  hd.g_b_disj.mono (d.g.elems_mono (oSet_sub_g i)) (d.b.elems_mono (bSet_sub j))
 
 /-- No program's `g` elements meet any program's `dt_bias` elements. -/
 theorem disj_g_dt {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.g.elems (oSet d i)) (d.dt_bias.elems (HSet d j)) :=
-  Buf.elems_disjoint_of d.g d.dt_bias (g_bytes_disj hd).2.2.2.1 (len_g hd i) (len_bias hd j)
+  hd.g_dt_bias_disj.mono (d.g.elems_mono (oSet_sub_g i)) (d.dt_bias.elems_mono (HSet_sub_bias j))
 
 /-- No program's `g` elements meet any program's `beta_output` elements. -/
 theorem disj_g_bout {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.g.elems (oSet d i)) (d.bout.elems (oSet d j)) :=
-  Buf.elems_disjoint_of d.g d.bout (g_bytes_disj hd).2.2.2.2 (len_g hd i) (len_bout hd j)
+  hd.g_bout_disj.mono (d.g.elems_mono (oSet_sub_g i)) (d.bout.elems_mono (oSet_sub_bout j))
 
 /-- No program's `beta_output` elements meet any program's `A_log` elements. -/
 theorem disj_bout_A {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.bout.elems (oSet d i)) (d.A_log.elems (HSet d j)) :=
-  Buf.elems_disjoint_of d.bout d.A_log (bout_bytes_disj hd).1 (len_bout hd i) (len_A hd j)
+  hd.bout_A_log_disj.mono (d.bout.elems_mono (oSet_sub_bout i)) (d.A_log.elems_mono (HSet_sub_A j))
 
 /-- No program's `beta_output` elements meet any program's `a` elements. -/
 theorem disj_bout_a {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.bout.elems (oSet d i)) (d.a.elems (aSet d j)) :=
-  Buf.elems_disjoint_of d.bout d.a (bout_bytes_disj hd).2.1 (len_bout hd i) (len_a hd j)
+  hd.bout_a_disj.mono (d.bout.elems_mono (oSet_sub_bout i)) (d.a.elems_mono (aSet_sub j))
 
 /-- No program's `beta_output` elements meet any program's `b` elements. -/
 theorem disj_bout_b {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.bout.elems (oSet d i)) (d.b.elems (bSet d j)) :=
-  Buf.elems_disjoint_of d.bout d.b (bout_bytes_disj hd).2.2.1 (len_bout hd i) (len_b hd j)
+  hd.bout_b_disj.mono (d.bout.elems_mono (oSet_sub_bout i)) (d.b.elems_mono (bSet_sub j))
 
 /-- No program's `beta_output` elements meet any program's `dt_bias` elements. -/
 theorem disj_bout_dt {d : Inst} (hd : d.ok) (i j : Fin (launch d).size) :
     Disjoint (d.bout.elems (oSet d i)) (d.dt_bias.elems (HSet d j)) :=
-  Buf.elems_disjoint_of d.bout d.dt_bias (bout_bytes_disj hd).2.2.2 (len_bout hd i)
-    (len_bias hd j)
+  hd.bout_dt_bias_disj.mono (d.bout.elems_mono (oSet_sub_bout i))
+    (d.dt_bias.elems_mono (HSet_sub_bias j))
 
 /-- No program writes another program's footprint. -/
 theorem hdisj_spec {d : Inst} (hd : d.ok) {i j : Fin (launch d).size} (hij : i ≠ j) :
@@ -309,11 +274,11 @@ theorem post_head {d : Inst} {init fin : Mem} {t h : Nat} (ht : t < d.batch) (hh
     ∃ bv : BF16, init.read .bf16 (d.dt_bias.ptr h).addr = some bv ∧
     ∃ c : F32, fin.read .f32 (d.g.ptr (t * d.H + h)).addr = some c ∧
       ((c.isFinite = true ∧
-          |c.toReal - gRef A.toReal (av.toReal + bv.toReal)| ≤
-            gTol A.toReal (av.toReal + bv.toReal)) ∨
+          |c.toReal - gRefP A.toReal (av.toReal + bv.toReal)| ≤
+            gTolP A.toReal (av.toReal + bv.toReal)) ∨
         (c = FloatV.negInf ∧
           (Format.binary32.maxVal : ℝ) ≤
-            |gRef A.toReal (av.toReal + bv.toReal)| + gTol A.toReal (av.toReal + bv.toReal))) := by
+            |gRefP A.toReal (av.toReal + bv.toReal)| + gTolP A.toReal (av.toReal + bv.toReal))) := by
   have hb : 0 < d.batch := by omega
   let p : Fin (launch d).size := ⟨d.batch * (h / 8) + t, post_prog ht hh⟩
   let l : Fin 8 := ⟨h % 8, by omega⟩
@@ -353,7 +318,7 @@ theorem post_beta {d : Inst} {init fin : Mem} {t h : Nat} (ht : t < d.batch) (hh
       Q d init i m ∧ ∀ x ∈ Rset d i ∪ Wset d i, fin x = m x) :
     ∃ bb : BF16, init.read .bf16 (d.b.ptr (t * d.stride_b + h)).addr = some bb ∧
     ∃ c : F32, fin.read .f32 (d.bout.ptr (t * d.H + h)).addr = some c ∧
-      c.isFinite = true ∧ |c.toReal - sigRef bb.toReal| ≤ bTol bb.toReal := by
+      c.isFinite = true ∧ |c.toReal - sigRefP bb.toReal| ≤ bTolP bb.toReal := by
   have hb : 0 < d.batch := by omega
   let p : Fin (launch d).size := ⟨d.batch * (h / 8) + t, post_prog ht hh⟩
   let l : Fin 8 := ⟨h % 8, by omega⟩
@@ -382,23 +347,87 @@ theorem post_beta {d : Inst} {init fin : Mem} {t h : Nat} (ht : t < d.batch) (hh
           (j := gO d p.val (lane l)) ⟨lane l, hev, rfl⟩ hx))))
     exact hread.trans hc
 
+/-! ## `Pre` in the form the walk uses -/
+
+/-- The initial `A_log[h]` is a finite `float32` with room for `tl.exp`. -/
+theorem pre_A {d : Inst} {init : Mem} (hpre : Pre d init) {h : Nat} (hh : h < d.H) :
+    ∃ A : F32, init.read .f32 (d.A_log.ptr h).addr = some A ∧ A.isFinite = true ∧
+      ExpRoomP A.toReal := by
+  obtain ⟨-, -, -, -, -, -, A_log, a, dt_bias, b, hA, ha, hbias, hb, hass⟩ := hpre
+  exact ⟨A_log h, hA h hh, (hass.A_ok h hh).1, (hass.A_ok h hh).2.2⟩
+
+/-- The initial `a[t, h]` and `dt_bias[h]` are finite `bfloat16`s whose sum is below `2^128 - 2^103`. -/
+theorem pre_ab {d : Inst} {init : Mem} (hpre : Pre d init) {t h : Nat} (ht : t < d.batch)
+    (hh : h < d.H) :
+    ∃ av bv : BF16, init.read .bf16 (d.a.ptr (t * d.stride_a + h)).addr = some av ∧
+      init.read .bf16 (d.dt_bias.ptr h).addr = some bv ∧
+      av.isFinite = true ∧ bv.isFinite = true ∧
+      av.toReal + bv.toReal < (2 : ℝ) ^ (128 : ℤ) - (2 : ℝ) ^ (103 : ℤ) := by
+  obtain ⟨-, -, -, -, -, -, A_log, a, dt_bias, b, hA, ha, hbias, hb, hass⟩ := hpre
+  obtain ⟨⟨h1, h2⟩, -, -, h3⟩ := hass.ab_ok t ht h hh
+  refine ⟨a t h, dt_bias h, ha t h ht hh, hbias h hh, h1, h2, ?_⟩
+  have := h3
+  push_cast at this
+  norm_num at this ⊢
+  linarith
+
+/-- The initial `b[t, h]` is a finite `bfloat16` with room for `tl.exp (-b)`. -/
+theorem pre_b {d : Inst} {init : Mem} (hpre : Pre d init) {t h : Nat} (ht : t < d.batch)
+    (hh : h < d.H) :
+    ∃ bb : BF16, init.read .bf16 (d.b.ptr (t * d.stride_b + h)).addr = some bb ∧
+      bb.isFinite = true ∧ ExpRoomP (-bb.toReal) := by
+  obtain ⟨-, -, -, -, -, -, A_log, a, dt_bias, b, hA, ha, hbias, hb, hass⟩ := hpre
+  exact ⟨b t h, hb t h ht hh, (hass.b_ok t ht h hh).1, (hass.b_ok t ht h hh).2.2⟩
+
 /-- **From the local postconditions to `Post`.** -/
-theorem hpost_spec {d : Inst} {init fin : Mem}
+theorem hpost_spec {d : Inst} {init fin : Mem} (hpre : Pre d init)
     (hloc : ∀ i : Fin (launch d).size, ∃ m,
       Q d init i m ∧ ∀ x ∈ Rset d i ∪ Wset d i, fin x = m x)
     (hfr : ∀ x, (∀ i, x ∉ Wset d i) → fin x = init x) :
     Post d init fin := by
-  refine ⟨?_, ?_, ?_⟩
+  obtain ⟨-, -, -, -, -, -, A_log, a, dt_bias, b, hA, ha, hbias, hb, hass⟩ := hpre
+  let gv : Nat → Nat → F32 := fun t h => (fin.read .f32 (d.g.ptr (gIdx d t h)).addr).getD default
+  let bv : Nat → Nat → F32 := fun t h => (fin.read .f32 (d.bout.ptr (boutIdx d t h)).addr).getD default
+  -- the reads of `g` and `beta_output`
+  have hgr : ∀ t h, t < d.batch → h < d.H →
+      fin.read .f32 (d.g.ptr (gIdx d t h)).addr = some (gv t h) := by
+    intro t h ht hh
+    obtain ⟨A, -, av, -, bv, -, c, hc, -⟩ := post_head ht hh hloc
+    have hc' : fin.read .f32 (d.g.ptr ↑(gIdx d t h)).addr = some c := by simpa [gIdx] using hc
+    simp only [gv]
+    rw [hc', Option.getD_some]
+  have hbr : ∀ t h, t < d.batch → h < d.H →
+      fin.read .f32 (d.bout.ptr (boutIdx d t h)).addr = some (bv t h) := by
+    intro t h ht hh
+    obtain ⟨bb, -, c, hc, -⟩ := post_beta ht hh hloc
+    have hc' : fin.read .f32 (d.bout.ptr ↑(boutIdx d t h)).addr = some c := by simpa [boutIdx] using hc
+    simp only [bv]
+    rw [hc', Option.getD_some]
+  refine ⟨A_log, a, b, dt_bias, gv, bv, hA, ha, hb, hbias, hgr, hbr, ⟨?_, ?_⟩, ?_⟩
   · intro t ht h hh
-    exact post_head ht hh hloc
+    obtain ⟨A, hAr, av, havr, bv', hbvr, c, hc, hcl⟩ := post_head ht hh hloc
+    have hAe : A = A_log h := Option.some.inj (hAr.symm.trans (hA h hh))
+    have hae : av = a t h := Option.some.inj (havr.symm.trans (ha t h ht hh))
+    have hbe : bv' = dt_bias h := Option.some.inj (hbvr.symm.trans (hbias h hh))
+    have hce : c = gv t h := Option.some.inj (hc.symm.trans (hgr t h ht hh))
+    subst hAe hae hbe hce
+    have hAfin := (hass.A_ok h hh).1
+    obtain ⟨⟨havfin, hbvfin⟩, -⟩ := hass.ab_ok t ht h hh
+    rcases hcl with ⟨hf, hb⟩ | ⟨hn, hb⟩
+    · exact Or.inl ⟨hf, hAfin, havfin, hbvfin, hb⟩
+    · exact Or.inr ⟨hn, hAfin, havfin, hbvfin, hb⟩
   · intro t ht h hh
-    exact post_beta ht hh hloc
+    obtain ⟨bb, hbbr, c, hc, hfin, hcl⟩ := post_beta ht hh hloc
+    have hbe : bb = b t h := Option.some.inj (hbbr.symm.trans (hb t h ht hh))
+    have hce : c = bv t h := Option.some.inj (hc.symm.trans (hbr t h ht hh))
+    subst hbe hce
+    exact ⟨hfin, (hass.b_ok t ht h hh).1, hcl⟩
   · intro z hz
     apply hfr
     intro i hzi
     apply hz
     rcases hzi with h | h
-    · exact Or.inl (Buf.elems_mono d.g (elems_mono_flat i) h)
-    · exact Or.inr (Buf.elems_mono d.bout (elems_mono_flat i) h)
+    · exact Or.inl (Buf.elems_mono d.g (oSet_sub_g i) h)
+    · exact Or.inr (Buf.elems_mono d.bout (oSet_sub_bout i) h)
 
 end Claims.GdnGating

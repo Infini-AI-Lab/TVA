@@ -33,23 +33,23 @@ theorem img_rset (d : Inst) {p0 p1 : Nat} {k : Nat} (hk : k < d.K) :
   exact ⟨k, hk, i, hi, hie⟩
 
 /-- The value of the input one lane reads at iteration `k`, widened to `f32`. -/
-def laneX (d : Inst) (p0 p1 : Nat) (i : Lane d) (k : Nat) : F32 :=
-  FloatV.cvt (xv d (laneT d p0 i) k (laneJ d p1 i))
+def laneX (d : Inst) (m : Mem) (p0 p1 : Nat) (i : Lane d) (k : Nat) : F32 :=
+  FloatV.cvt (xv d m (laneT d p0 i) k (laneJ d p1 i))
 
 /-- What the store of a block must achieve: each element of its output tile holds a value within
 the claim's bound of `sigma * refSum`. -/
-def Qout (d : Inst) (p0 p1 : Nat) (m : Mem) : Prop :=
+def Qout (d : Inst) (init : Mem) (p0 p1 : Nat) (m : Mem) : Prop :=
   ∀ t j, t < d.T → j < d.D → t / d.BLOCK_M = p0 → j / d.BLOCK_DIM = p1 →
     ∃ c : BF16, m.read .bf16 (d.output.ptr ((t * d.D + j : Nat) : Int)).addr = some c ∧
-      (InRange d t j → c.isFinite = true ∧
-        |c.toRat - (sigma d).toRat * refSum d t j| ≤
-          tol d.K (refSum d t j) (absSum d t j) (sigma d).toRat)
+      (InRange d init t j → c.isFinite = true ∧
+        |c.toRat - (sigma d).toRat * refSum d init t j| ≤
+          tolQ d.K (refSum d init t j) (absSum d init t j) (sigma d).toRat)
 
 /-- The loop invariant: the accumulator of each enabled lane is `foldF` at the current trip. -/
 def loopI (d : Inst) (p0 p1 : Nat) (m : Mem) (t : Nat)
     (acc : Tensor [d.BLOCK_M, d.BLOCK_DIM] F32) (m' : Mem) : Prop :=
   m' = m ∧ ∀ i : Lane d, enLane d p0 p1 i = true →
-    FloatV.NaNEq (foldF (laneX d p0 p1 i) t) (acc.get i)
+    FloatV.NaNEq (foldF (laneX d m p0 p1 i) t) (acc.get i)
 
 /-- One trip of the accumulation loop is safe: it loads the plane, widens it and adds it. -/
 theorem safe_step (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
@@ -64,9 +64,9 @@ theorem safe_step (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
     (hR : d.input.elems (rset d p0 p1) ⊆ R)
     {acc : Tensor [d.BLOCK_M, d.BLOCK_DIM] F32}
     (hacc : ∀ i : Lane d, enLane d p0 p1 i = true →
-      FloatV.NaNEq (foldF (laneX d p0 p1 i) k) (acc.get i)) :
+      FloatV.NaNEq (foldF (laneX d m p0 p1 i) k) (acc.get i)) :
     Safe E R W (fun r m' => m' = m ∧ ∀ i : Lane d, enLane d p0 p1 i = true →
-      FloatV.NaNEq (foldF (laneX d p0 p1 i) (k + 1)) (r.get i)) m
+      FloatV.NaNEq (foldF (laneX d m p0 p1 i) (k + 1)) (r.get i)) m
       (stepBody d base_ptrs s1 mt md (IntV.ofInt (k : Int)) acc) := by
   have hk31 : (k : Int) < (2 : Int) ^ 31 := by
     have h1 : (k : Int) < (d.K : Int) := by exact_mod_cast hk
@@ -123,14 +123,15 @@ theorem safe_step (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
         intro i he
         refine FloatV.NaNEq.trans ?_ (ha i)
         refine Or.inl ?_
-        calc FloatV.add (foldF (laneX d p0 p1 i) k) (laneX d p0 p1 i k)
-            = FloatV.add (acc.get i) (laneX d p0 p1 i k) := add_congr_left (hacc i he)
+        calc FloatV.add (foldF (laneX d m p0 p1 i) k) (laneX d m p0 p1 i k)
+            = FloatV.add (acc.get i) (laneX d m p0 p1 i k) := add_congr_left (hacc i he)
           _ = FloatV.add (acc.get i) (t32.get i) := by
               refine add_congr_right ?_
               have h1 := hv1 i he
-              rw [hpre.2.2 (inIdx d p0 p1 k i) (inIdx_lt hd (k := k) i he hk)] at h1
-              have hxv : v.get i = xv d (laneT d p0 i) k (laneJ d p1 i) :=
-                (Option.some.inj h1).symm
+              have hxv : v.get i = xv d m (laneT d p0 i) k (laneJ d p1 i) := by
+                unfold xv
+                rw [← inIdx_eq_inputIdx, h1]
+                rfl
               have h := ht32 i
               rw [hxv] at h
               exact h
@@ -148,9 +149,9 @@ theorem safe_loop (d : Inst) (hd : d.ok) {E : Env} {R : Set Int} {m : Mem}
     (hR : d.input.elems (rset d p0 p1) ⊆ R)
     (acc : Tensor [d.BLOCK_M, d.BLOCK_DIM] F32)
     (hacc0 : ∀ i : Lane d, enLane d p0 p1 i = true →
-      FloatV.NaNEq (foldF (laneX d p0 p1 i) 0) (acc.get i)) :
+      FloatV.NaNEq (foldF (laneX d m p0 p1 i) 0) (acc.get i)) :
     Safe E R ∅ (fun acc' m' => m' = m ∧ ∀ i : Lane d, enLane d p0 p1 i = true →
-      FloatV.NaNEq (foldF (laneX d p0 p1 i) d.K) (acc'.get i)) m
+      FloatV.NaNEq (foldF (laneX d m p0 p1 i) d.K) (acc'.get i)) m
       (tl.forN d.K (fun t => stepBody d base_ptrs s1 mt md (IntV.ofInt (t : Int))) acc) := by
   have hWt : ∀ t u, t < u → u < d.K → Disjoint (∅ : Set Int) ∅ := by
     intro t u _ _
@@ -210,13 +211,13 @@ theorem safe_out (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
     (hW : Wout d p0 p1 ⊆ W)
     {acc : Tensor [d.BLOCK_M, d.BLOCK_DIM] F32}
     (hacc : ∀ i : Lane d, enLane d p0 p1 i = true →
-      FloatV.NaNEq (foldF (laneX d p0 p1 i) d.K) (acc.get i)) :
-    Safe E R W (fun _ => Qout d p0 p1) m
+      FloatV.NaNEq (foldF (laneX d m p0 p1 i) d.K) (acc.get i)) :
+    Safe E R W (fun _ => Qout d m p0 p1) m
       (tl.mul acc (bc (sigma32 d)) >>= fun acc2 =>
         tl.convert .i32 .i64 src >>= fun o0s =>
         tl.cvt (g := .bfloat16) acc2 >>= fun out =>
           tl.store (ptrsF o0s) out (some ((mt.col d.BLOCK_DIM).and (md.row d.BLOCK_M)))) := by
-  have hvout : d.output.Valid m := hpre.2.1
+  have hvout : d.output.Valid m := hpre.2
   refine safe_mul (x := acc) (y := bc (sigma32 d)) (f := .binary32) ?_
   intro acc2 hacc2
   refine safe_convert ?_ ?_
@@ -260,51 +261,51 @@ theorem safe_out (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
     · have h := hread i0 hen
       rwa [hout0] at h
     · intro hIR
-      have hφ : ∀ k, k < d.K → (xv d t k j).isFinite = true := hIR.1
+      have hφ : ∀ k, k < d.K → (xv d m t k j).isFinite = true := hIR.1
       have hσ64 : (sigma d).isFinite = true := hIR.2.1
       have hσ32 : (sigma32 d).isFinite = true := hIR.2.2.1
-      have hA0 : (0 : ℚ) ≤ absSum d t j := by
+      have hA0 : (0 : ℚ) ≤ absSum d m t j := by
         unfold absSum
         exact Finset.sum_nonneg (fun k _ => abs_nonneg _)
-      have hS : |refSum d t j| ≤ absSum d t j := by
+      have hS : |refSum d m t j| ≤ absSum d m t j := by
         unfold refSum
         exact absSum_partial d t j d.K le_rfl
       have hσrel := sigma32_rel d hσ64 hσ32
-      have hxf : ∀ k, k < d.K → (laneX d p0 p1 i0 k).isFinite = true := by
+      have hxf : ∀ k, k < d.K → (laneX d m p0 p1 i0 k).isFinite = true := by
         intro k hk
         simpa only [laneX, hT0, hJ0] using (cvt_widen (hφ k hk)).1
       have hsum : ∀ t', t' ≤ d.K →
-          (∑ k ∈ Finset.range t', (laneX d p0 p1 i0 k).toRat)
-            = ∑ k ∈ Finset.range t', (xv d t k j).toRat := by
+          (∑ k ∈ Finset.range t', (laneX d m p0 p1 i0 k).toRat)
+            = ∑ k ∈ Finset.range t', (xv d m t k j).toRat := by
         intro t' ht'
         refine Finset.sum_congr rfl ?_
         intro k hk
         have hk' : k < d.K := lt_of_lt_of_le (Finset.mem_range.mp hk) ht'
         have h := (cvt_widen (d := d) (t := t) (k := k) (j := j) (hφ k hk')).2
-        show (laneX d p0 p1 i0 k).toRat = (xv d t k j).toRat
+        show (laneX d m p0 p1 i0 k).toRat = (xv d m t k j).toRat
         rw [← h]
         simp only [laneX, hT0, hJ0]
-      have hSe : refSum d t j = ∑ k ∈ Finset.range d.K, (laneX d p0 p1 i0 k).toRat := by
+      have hSe : refSum d m t j = ∑ k ∈ Finset.range d.K, (laneX d m p0 p1 i0 k).toRat := by
         unfold refSum
         exact (hsum d.K le_rfl).symm
       have hxS : ∀ t', t' ≤ d.K →
-          |∑ k ∈ Finset.range t', (laneX d p0 p1 i0 k).toRat| ≤ absSum d t j := by
+          |∑ k ∈ Finset.range t', (laneX d m p0 p1 i0 k).toRat| ≤ absSum d m t j := by
         intro t' ht'
         rw [hsum t' ht']
         exact absSum_partial d t j t' ht'
-      have hvb := value_bound d.K (refSum d t j) (absSum d t j) ((sigma d).toRat)
-        ((sigma32 d).toRat) hd.K_pos hd.K_le hA0 hS hσrel (laneX d p0 p1 i0) hxf hSe hxS
+      have hvb := value_bound d.K (refSum d m t j) (absSum d m t j) ((sigma d).toRat)
+        ((sigma32 d).toRat) hd.K_pos hd.K_le hA0 hS hσrel (laneX d m p0 p1 i0) hxf hSe hxS
         (room d hd hIR)
-      have hmul : FloatV.mul (foldF (laneX d p0 p1 i0) d.K) (sigma32 d)
+      have hmul : FloatV.mul (foldF (laneX d m p0 p1 i0) d.K) (sigma32 d)
           = FloatV.mul (acc.get i0) (sigma32 d) := by
         simpa only [Tensor.get_full] using
           mul_congr_left (f := .binary32) (hacc i0 hen)
-      have h2 : FloatV.NaNEq (FloatV.mul (foldF (laneX d p0 p1 i0) d.K) (sigma32 d))
+      have h2 : FloatV.NaNEq (FloatV.mul (foldF (laneX d m p0 p1 i0) d.K) (sigma32 d))
           (acc2.get i0) := by
         rw [hmul]
         simpa only [Tensor.get_full] using hacc2 i0
       have h3 : FloatV.NaNEq
-          (FloatV.cvt (FloatV.mul (foldF (laneX d p0 p1 i0) d.K) (sigma32 d)))
+          (FloatV.cvt (FloatV.mul (foldF (laneX d m p0 p1 i0) d.K) (sigma32 d)))
           (out.get i0) := by
         rw [cvt_congr (f := .binary32) (g := .bfloat16) h2]
         exact hout i0
@@ -315,7 +316,7 @@ set_option maxHeartbeats 1000000 in
 theorem safe_prog (d : Inst) (hd : d.ok) {E : Env} {m : Mem} (hpre : Pre d m) (c : Ctx)
     (hp0 : c.pid 0 < gT d) (hp1 : c.pid 1 < gD d) :
     Safe E (Rin d (c.pid 0) (c.pid 1)) (Wout d (c.pid 0) (c.pid 1))
-      (fun _ => Qout d (c.pid 0) (c.pid 1)) m (progBody d c) := by
+      (fun _ => Qout d m (c.pid 0) (c.pid 1)) m (progBody d c) := by
   unfold progBody
   -- `s0`: the row stride `K * D`, as an `int64`
   refine safe_convert ?_ ?_
@@ -413,7 +414,7 @@ theorem safe_prog (d : Inst) (hd : d.ok) {E : Env} {m : Mem} (hpre : Pre d m) (c
     exact offsJ_toInt d hd c hp1 (⟨0, block_m_pos hd⟩, b, ())
   -- the accumulation loop reads the input tile
   have hzeros : ∀ i : Lane d, enLane d (c.pid 0) (c.pid 1) i = true →
-      FloatV.NaNEq (foldF (laneX d (c.pid 0) (c.pid 1) i) 0)
+      FloatV.NaNEq (foldF (laneX d m (c.pid 0) (c.pid 1) i) 0)
         ((tl.zeros [d.BLOCK_M, d.BLOCK_DIM] .f32).get i) := by
     intro i _
     exact FloatV.NaNEq.refl _

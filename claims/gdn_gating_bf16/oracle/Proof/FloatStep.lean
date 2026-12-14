@@ -366,7 +366,7 @@ theorem neg_exact {x r : F32} (hx : x.isFinite = true)
 
 /-- `tl.exp` on a finite input with room. -/
 theorem exp_apply {P : Platform} (hacc : Device.ExpF32 P) {x r : F32}
-    (hm : P.math .exp .binary32 x r) (hx : x.isFinite = true) (hroom : ExpRoom x.toReal) :
+    (hm : P.math .exp .binary32 x r) (hx : x.isFinite = true) (hroom : ExpRoomP x.toReal) :
     r.isFinite = true ∧
       |r.toReal - Real.exp x.toReal| ≤
         (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |x.toReal|) * Real.exp x.toReal + 2 ^ (-140 : ℤ) := by

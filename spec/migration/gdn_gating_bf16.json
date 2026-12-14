@@ -1,0 +1,34 @@
+{
+ "claim": "gdn_gating_bf16",
+ "differences": [
+  {
+   "what": "Disjointness: the outputs g and beta_output share no byte with the inputs or each other. Old: whole buffers (Buf.bytes) of A_log, a, b, dt_bias, g, bout; generated: the tensors' own elements (a's view [batch, H] at row stride stride_a, etc.).",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "Storage lengths: old `H <= len` for A_log/dt_bias, `i*stride + H <= len` for every row of a and b, `batch*H <= len` for g and bout; generated: every element of each view lies below the storage length (`*_fits`). Identical sets of launches.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The int32 limits: old `batch < 2^31`, `Bn < 2^16`, flat_le, `stride < 2^31`, `(batch-1)*stride + H <= 2^31` (Nat); generated `grid_x`, `grid_z` (cdiv(H,8) < 2^16), `flat_le`, `stride_*_int32`, and `arow_le`/`brow_le` stated over the integers. Added generated fields `grid_y` (1 < 2^16), `grid_size` (batch*1*cdiv(H,8) < 2^31, implied by batch<2^31/flat_le, as the old launch_valid proof showed) and `translated` (NUM_HEADS < 2^31, implied by grid_z). For batch = 0 the integer form `-stride_a + H <= 2^31` differs from the Nat-truncated old one, but a launch with no programs writes nothing.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "The translation differs from the old hand-adopted one in form: seq_len = 1 is a launch literal (Triton specialises the integer 1 to a constexpr; the model has `i_b * 1`); beta = 1.0 and threshold = 20.0 are now float launch literals, so the model uses float32 constants (`FloatV.litF32`) exactly as the old hand model did (ttir_check says same).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Pre: the old InOk (finite A_log/a/dt_bias/b, ExpRoom bounds, a + dt_bias < 2^128 - 2^103) is now the three `assume`s over value functions read from init; ExpRoom is the spec def with maxval(f32) (same real inequality). Finiteness is stated both as a conjunct and inside the comparison (the generated finiteness rule), so some conjuncts are duplicated.",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post: g/bout/A_log/a/b/dt_bias are value functions; the g clause carries finite(A_log[h]), finite(a), finite(dt_bias) in both disjuncts (implied by Pre); the frame is `z` outside g's and bout's own elements (identical sets: contiguous [batch, H] views).",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Instances: the split setups (a and b views of one [batch, 2H] projection, row stride 2H) are instances with stride 2H on separate storages, not one shared buffer with a starting H elements after b; the claim itself allows any placement of the inputs.",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "No gap: float literals are launch args now. GPU test: 15 of 15 instances pass; the `-inf` disjunct of g_ok is never exercised by the generated data (the old check_gpu.py exercised it with A_log up to 89)."
+}

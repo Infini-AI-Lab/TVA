@@ -45,16 +45,24 @@ theorem bad_ok : bad.ok where
   d_lt := by decide
   bd_pow2 := ⟨0, rfl⟩
   bd_le := by decide
-  nd_lt := by decide
-  grid_lt := by decide
-  z_len := by decide
-  z_x := by
-    rw [Set.disjoint_left]
-    intro w hw hw'
-    simp only [Buf.elems, Buf.ptr, Mem.span, bad, zSet, xSet, ND, Set.mem_ofPred_eq,
-      DType.bytes] at hw hw'
-    omega
   scale_ok := fun h => absurd h (by decide)
+  translated := by
+    norm_num [bad, Translated.Claims.LogsumexpFwdV2.logsumexp_fwd_kernel_ok,
+      Translated.Claims.LogsumexpFwdV2.gen_logsumexp_fwd_kernel_no_hasScale_ok]
+  z_fits := by intros; simp only [zIdx, bad] at *; omega
+  z_x_disj := by
+    rw [Set.disjoint_left]
+    rintro w ⟨j, ⟨i0, i1, h0, h1, rfl⟩, hw⟩ ⟨k, ⟨i0', i1', h0', h1', rfl⟩, hw'⟩
+    simp only [Buf.ptr, Mem.span, bad, zIdx, xIdx, Set.mem_ofPred_eq, DType.bytes] at hw hw' h0 h1 h0' h1'
+    omega
+  grid_x := by decide
+  grid_y := by decide
+  grid_size := by decide
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    exact ⟨fun k hk => ⟨0, by simpa [bad] using hk⟩, by simp [bad]⟩
 
 /-- The initial memory: exactly `z`'s four bytes are present. -/
 def mem : Mem := fun a => if 2 ^ 35 ≤ a ∧ a < 2 ^ 35 + 4 then some 0 else none

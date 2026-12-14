@@ -8,7 +8,7 @@ set_option maxHeartbeats 4000000
 # The value stored in `g`, in the reals (`A_log` very negative)
 
 The same two bounds as `Proof/GMain.lean`, for `A ≤ -89`, where the group
-`2^-23*(64 + 128) * 2^-121 * (spRef x0 + 2^-6)` of `gTol` dominates everything (`(54 + |A|)*e^A`
+`2^-23*(64 + 128) * 2^-121 * (spRefP x0 + 2^-6)` of `gTolP` dominates everything (`(54 + |A|)*e^A`
 decreases in `A` on that range, and `e^-89 * 143 < 2^-121 * 192`).
 -/
 
@@ -24,7 +24,7 @@ theorem glow_exp_le_pow {A : ℝ} {k : ℤ} (h : A ≤ (k:ℝ) * Real.log 2) :
   rw [Real.log_zpow]
   exact h
 
-/-- For `A ≤ -89`, `(2 + |A|) · exp A` is below the floor term `(64 + min |A| 128) · 2^-121 / 64` of `gTol`. -/
+/-- For `A ≤ -89`, `(2 + |A|) · exp A` is below the floor term `(64 + min |A| 128) · 2^-121 / 64` of `gTolP`. -/
 theorem glow_key2 {A : ℝ} (hA : A ≤ -89) :
     (2 + |A|) * Real.exp A ≤ (64 + min |A| 128) * (2:ℝ)^(-121:ℤ) / 64 := by
   have ha0 : (0:ℝ) ≤ |A| := abs_nonneg A
@@ -81,7 +81,7 @@ theorem glow_key2 {A : ℝ} (hA : A ≤ -89) :
       _ ≤ 130 * Real.exp (-128:ℝ) := hAA
       _ ≤ (64 + 128) * (2:ℝ)^(-121:ℤ) / 64 := le_trans hexp130 hnum
 
-/-- **The arithmetic of `g` for `A ≤ -89`**: with `e = exp A` below `2^-121 / 128` and the exponential's error `de`, the collected error of the product `-E · S` (rounded) is at most `2^-23 · c · (e + 2^-121) · (p + 2^-6)`, the `gTol` shape, for `c ≥ 153`. -/
+/-- **The arithmetic of `g` for `A ≤ -89`**: with `e = exp A` below `2^-121 / 128` and the exponential's error `de`, the collected error of the product `-E · S` (rounded) is at most `2^-23 · c · (e + 2^-121) · (p + 2^-6)`, the `gTolP` shape, for `c ≥ 153`. -/
 theorem glow_arith_bound {e p de c : ℝ}
     (he : 0 < e) (hp : 0 < p) (hc : 153 ≤ c)
     (_hde0 : 0 ≤ de)
@@ -159,7 +159,7 @@ theorem glow_arith_bound {e p de c : ℝ}
     _ ≤ (2:ℝ)^(-23:ℤ)*c*(2:ℝ)^(-121:ℤ)*p + (2:ℝ)^(-23:ℤ)*c*(2:ℝ)^(-121:ℤ)/64 := hstep2
     _ ≤ (2:ℝ)^(-23:ℤ)*c*(e + (2:ℝ)^(-121:ℤ))*(p + (2:ℝ)^(-6:ℤ)) := hfinal
 
-/-- **The same arithmetic when the product overflows**: the exact `E · S` exceeds `|gRef|` by at most `gTol`'s shape (with the `1 + 2^-21` factor of the overflow clause). -/
+/-- **The same arithmetic when the product overflows**: the exact `E · S` exceeds `|gRefP|` by at most `gTolP`'s shape (with the `1 + 2^-21` factor of the overflow clause). -/
 theorem glow_arith_bound_inf {e p de c : ℝ}
     (he : 0 < e) (hp : 0 < p) (hc : 153 ≤ c)
     (hde : de ≤ (2:ℝ)^(-23:ℤ)*c*(2:ℝ)^(-121:ℤ)/64 + (2:ℝ)^(-140:ℤ))
@@ -255,9 +255,9 @@ theorem g_bound_low {A x0 E S gv : ℝ}
     (hA : A ≤ -89)
     (hE : |E - Real.exp A| ≤
       (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |A|) * Real.exp A + 2 ^ (-140 : ℤ))
-    (hS : |S - spRef x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRef x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)))
+    (hS : |S - spRefP x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRefP x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)))
     (hgv : |gv + E * S| ≤ 2 ^ (-24 : ℤ) * |E * S| + 2 ^ (-150 : ℤ)) :
-    |gv - gRef A x0| ≤ gTol A x0 := by
+    |gv - gRefP A x0| ≤ gTolP A x0 := by
   have hAneg : A < 0 := by linarith
   have ha89 : (89:ℝ) ≤ |A| := by
     have h := abs_of_neg hAneg
@@ -266,8 +266,8 @@ theorem g_bound_low {A x0 E S gv : ℝ}
     have h1 : (89:ℝ) ≤ min |A| 128 := le_min ha89 (by norm_num)
     linarith
   have hepos : 0 < Real.exp A := Real.exp_pos A
-  have hppos : 0 < spRef x0 := spRef_pos x0
-  set dp := 52*(2:ℝ)^(-23:ℤ)*spRef x0 + (2:ℝ)^(-24:ℤ)*(1+(2:ℝ)^(-19:ℤ)) with hdp_def
+  have hppos : 0 < spRefP x0 := spRef_pos x0
+  set dp := 52*(2:ℝ)^(-23:ℤ)*spRefP x0 + (2:ℝ)^(-24:ℤ)*(1+(2:ℝ)^(-19:ℤ)) with hdp_def
   set de := Real.exp A*(2*(2:ℝ)^(-23:ℤ) + (2:ℝ)^(-23:ℤ)*|A|) + (2:ℝ)^(-140:ℤ) with hde_def
   have hEe : |E - Real.exp A| ≤ de := by
     rw [hde_def]
@@ -285,16 +285,16 @@ theorem g_bound_low {A x0 E S gv : ℝ}
       linarith
     · have h2 := (abs_le.mp hEe).2
       linarith
-  have hSp : |S - spRef x0| ≤ dp := by
+  have hSp : |S - spRefP x0| ≤ dp := by
     rw [hdp_def]
     exact hS
-  have hSabs : |S| ≤ spRef x0 + dp := by
-    have h2 : |S| = |spRef x0 + (S - spRef x0)| :=
-      congrArg abs (by ring : S = spRef x0 + (S - spRef x0))
+  have hSabs : |S| ≤ spRefP x0 + dp := by
+    have h2 : |S| = |spRefP x0 + (S - spRefP x0)| :=
+      congrArg abs (by ring : S = spRefP x0 + (S - spRefP x0))
     rw [h2]
-    calc |spRef x0 + (S - spRef x0)| ≤ |spRef x0| + |S - spRef x0| := abs_add_le _ _
-      _ = spRef x0 + |S - spRef x0| := by rw [abs_of_pos hppos]
-      _ ≤ spRef x0 + dp := by linarith [hSp]
+    calc |spRefP x0 + (S - spRefP x0)| ≤ |spRefP x0| + |S - spRefP x0| := abs_add_le _ _
+      _ = spRefP x0 + |S - spRefP x0| := by rw [abs_of_pos hppos]
+      _ ≤ spRefP x0 + dp := by linarith [hSp]
   have hde0 : (0:ℝ) ≤ de := by rw [hde_def]; positivity
   have hde : de ≤ (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(2:ℝ)^(-121:ℤ)/64 + (2:ℝ)^(-140:ℤ) := by
     rw [hde_def]
@@ -317,19 +317,19 @@ theorem g_bound_low {A x0 E S gv : ℝ}
     have h3 : (2:ℝ)^(-121:ℤ)/128 = (2:ℝ)^(-128:ℤ) := by norm_num
     rw [h3]
     exact h
-  have htri : |gv - gRef A x0| ≤
+  have htri : |gv - gRefP A x0| ≤
       (2:ℝ)^(-24:ℤ) * |E| * |S| + (2:ℝ)^(-150:ℤ)
-        + |E| * |S - spRef x0| + |E - Real.exp A| * spRef x0 := by
-    have habs : gv - gRef A x0 = gv + Real.exp A * spRef x0 := by unfold gRef; ring
+        + |E| * |S - spRefP x0| + |E - Real.exp A| * spRefP x0 := by
+    have habs : gv - gRefP A x0 = gv + Real.exp A * spRefP x0 := by simp only [gRefP, gRef]; ring
     rw [habs]
-    have h1 : |gv + Real.exp A * spRef x0| ≤ |gv + E*S| + |E*S - Real.exp A*spRef x0| := by
-      have h : gv + Real.exp A * spRef x0 = (gv + E*S) - (E*S - Real.exp A*spRef x0) := by ring
+    have h1 : |gv + Real.exp A * spRefP x0| ≤ |gv + E*S| + |E*S - Real.exp A*spRefP x0| := by
+      have h : gv + Real.exp A * spRefP x0 = (gv + E*S) - (E*S - Real.exp A*spRefP x0) := by ring
       rw [h]; exact abs_sub _ _
     have h2 : |gv + E*S| ≤ (2:ℝ)^(-24:ℤ) * |E*S| + (2:ℝ)^(-150:ℤ) := hgv
-    have h3 : |E*S - Real.exp A*spRef x0| ≤ |E| * |S - spRef x0| + |E - Real.exp A| * spRef x0 := by
-      have h : E*S - Real.exp A*spRef x0 = E*(S - spRef x0) + (E - Real.exp A)*spRef x0 := by ring
+    have h3 : |E*S - Real.exp A*spRefP x0| ≤ |E| * |S - spRefP x0| + |E - Real.exp A| * spRefP x0 := by
+      have h : E*S - Real.exp A*spRefP x0 = E*(S - spRefP x0) + (E - Real.exp A)*spRefP x0 := by ring
       rw [h]
-      have h4 := abs_add_le (E*(S - spRef x0)) ((E - Real.exp A)*spRef x0)
+      have h4 := abs_add_le (E*(S - spRefP x0)) ((E - Real.exp A)*spRefP x0)
       rw [abs_mul, abs_mul, abs_of_nonneg hppos.le] at h4
       exact h4
     have h5 : |E*S| = |E| * |S| := abs_mul E S
@@ -337,25 +337,25 @@ theorem g_bound_low {A x0 E S gv : ℝ}
     linarith [h1, h2, h3]
   have hde0 : (0:ℝ) ≤ de := by rw [hde_def]; positivity
   have hK1 : (0:ℝ) ≤ Real.exp A + de := by linarith
-  have hp1 : |E| * |S| ≤ (Real.exp A + de) * (spRef x0 + dp) :=
+  have hp1 : |E| * |S| ≤ (Real.exp A + de) * (spRefP x0 + dp) :=
     mul_le_mul hEabs hSabs (abs_nonneg S) hK1
-  have e1 : (2:ℝ)^(-24:ℤ) * |E| * |S| ≤ (2:ℝ)^(-24:ℤ) * (Real.exp A + de) * (spRef x0 + dp) := by
+  have e1 : (2:ℝ)^(-24:ℤ) * |E| * |S| ≤ (2:ℝ)^(-24:ℤ) * (Real.exp A + de) * (spRefP x0 + dp) := by
     calc (2:ℝ)^(-24:ℤ) * |E| * |S| = (2:ℝ)^(-24:ℤ) * (|E| * |S|) := by ring
-      _ ≤ (2:ℝ)^(-24:ℤ) * ((Real.exp A + de) * (spRef x0 + dp)) :=
+      _ ≤ (2:ℝ)^(-24:ℤ) * ((Real.exp A + de) * (spRefP x0 + dp)) :=
             mul_le_mul_of_nonneg_left hp1 (by norm_num)
-      _ = (2:ℝ)^(-24:ℤ) * (Real.exp A + de) * (spRef x0 + dp) := by ring
-  have e2 : |E| * |S - spRef x0| ≤ (Real.exp A + de) * dp :=
+      _ = (2:ℝ)^(-24:ℤ) * (Real.exp A + de) * (spRefP x0 + dp) := by ring
+  have e2 : |E| * |S - spRefP x0| ≤ (Real.exp A + de) * dp :=
     mul_le_mul hEabs hSp (abs_nonneg _) hK1
-  have e3 : |E - Real.exp A| * spRef x0 ≤ de * spRef x0 :=
+  have e3 : |E - Real.exp A| * spRefP x0 ≤ de * spRefP x0 :=
     mul_le_mul hEe le_rfl hppos.le hde0
   have harith := glow_arith_bound hepos hppos hc hde0 hde heE
-  have harith' : (2:ℝ)^(-24:ℤ)*(Real.exp A + de)*(spRef x0 + dp)
-      + (Real.exp A + de)*dp + de*spRef x0 + (2:ℝ)^(-150:ℤ)
-      ≤ (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRef x0 + (2:ℝ)^(-6:ℤ)) := by
+  have harith' : (2:ℝ)^(-24:ℤ)*(Real.exp A + de)*(spRefP x0 + dp)
+      + (Real.exp A + de)*dp + de*spRefP x0 + (2:ℝ)^(-150:ℤ)
+      ≤ (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRefP x0 + (2:ℝ)^(-6:ℤ)) := by
     rw [hdp_def]
     exact harith
-  have hgoal : gTol A x0 = (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRef x0 + (2:ℝ)^(-6:ℤ)) := by
-    unfold gTol gMag gEps
+  have hgoal : gTolP A x0 = (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRefP x0 + (2:ℝ)^(-6:ℤ)) := by
+    simp only [gTolP, gTol, gMagP, gMag, gEpsP, gEps]
     ring
   rw [hgoal]
   linarith only [htri, e1, e2, e3, harith']
@@ -365,9 +365,9 @@ theorem g_inf_low {A x0 E S : ℝ}
     (hA : A ≤ -89)
     (hE : |E - Real.exp A| ≤
       (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |A|) * Real.exp A + 2 ^ (-140 : ℤ))
-    (hS : |S - spRef x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRef x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)))
+    (hS : |S - spRefP x0| ≤ 52 * 2 ^ (-23 : ℤ) * spRefP x0 + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)))
     (hbig : (1 - 2 ^ (-22 : ℤ)) * (Format.binary32.maxVal : ℝ) ≤ |E * S|) :
-    (Format.binary32.maxVal : ℝ) ≤ |gRef A x0| + gTol A x0 := by
+    (Format.binary32.maxVal : ℝ) ≤ |gRefP A x0| + gTolP A x0 := by
   have hAneg : A < 0 := by linarith
   have ha89 : (89:ℝ) ≤ |A| := by
     have h := abs_of_neg hAneg
@@ -376,8 +376,8 @@ theorem g_inf_low {A x0 E S : ℝ}
     have h1 : (89:ℝ) ≤ min |A| 128 := le_min ha89 (by norm_num)
     linarith
   have hepos : 0 < Real.exp A := Real.exp_pos A
-  have hppos : 0 < spRef x0 := spRef_pos x0
-  set dp := 52*(2:ℝ)^(-23:ℤ)*spRef x0 + (2:ℝ)^(-24:ℤ)*(1+(2:ℝ)^(-19:ℤ)) with hdp_def
+  have hppos : 0 < spRefP x0 := spRef_pos x0
+  set dp := 52*(2:ℝ)^(-23:ℤ)*spRefP x0 + (2:ℝ)^(-24:ℤ)*(1+(2:ℝ)^(-19:ℤ)) with hdp_def
   set de := Real.exp A*(2*(2:ℝ)^(-23:ℤ) + (2:ℝ)^(-23:ℤ)*|A|) + (2:ℝ)^(-140:ℤ) with hde_def
   have hEe : |E - Real.exp A| ≤ de := by
     rw [hde_def]
@@ -395,16 +395,16 @@ theorem g_inf_low {A x0 E S : ℝ}
       linarith
     · have h2 := (abs_le.mp hEe).2
       linarith
-  have hSp : |S - spRef x0| ≤ dp := by
+  have hSp : |S - spRefP x0| ≤ dp := by
     rw [hdp_def]
     exact hS
-  have hSabs : |S| ≤ spRef x0 + dp := by
-    have h2 : |S| = |spRef x0 + (S - spRef x0)| :=
-      congrArg abs (by ring : S = spRef x0 + (S - spRef x0))
+  have hSabs : |S| ≤ spRefP x0 + dp := by
+    have h2 : |S| = |spRefP x0 + (S - spRefP x0)| :=
+      congrArg abs (by ring : S = spRefP x0 + (S - spRefP x0))
     rw [h2]
-    calc |spRef x0 + (S - spRef x0)| ≤ |spRef x0| + |S - spRef x0| := abs_add_le _ _
-      _ = spRef x0 + |S - spRef x0| := by rw [abs_of_pos hppos]
-      _ ≤ spRef x0 + dp := by linarith [hSp]
+    calc |spRefP x0 + (S - spRefP x0)| ≤ |spRefP x0| + |S - spRefP x0| := abs_add_le _ _
+      _ = spRefP x0 + |S - spRefP x0| := by rw [abs_of_pos hppos]
+      _ ≤ spRefP x0 + dp := by linarith [hSp]
   have hde : de ≤ (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(2:ℝ)^(-121:ℤ)/64 + (2:ℝ)^(-140:ℤ) := by
     rw [hde_def]
     have hkey := glow_key2 hA
@@ -428,26 +428,26 @@ theorem g_inf_low {A x0 E S : ℝ}
     exact h
   have hde0 : (0:ℝ) ≤ de := by rw [hde_def]; positivity
   have hK1 : (0:ℝ) ≤ Real.exp A + de := by linarith
-  have hp1 : |E| * |S| ≤ (Real.exp A + de) * (spRef x0 + dp) :=
+  have hp1 : |E| * |S| ≤ (Real.exp A + de) * (spRefP x0 + dp) :=
     mul_le_mul hEabs hSabs (abs_nonneg S) hK1
-  have hgr : |gRef A x0| = Real.exp A * spRef x0 := by
-    unfold gRef
+  have hgr : |gRefP A x0| = Real.exp A * spRefP x0 := by
+    simp only [gRefP, gRef]
     rw [abs_neg, abs_of_pos (mul_pos hepos hppos)]
-  have hgoal : gTol A x0 = (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRef x0 + (2:ℝ)^(-6:ℤ)) := by
-    unfold gTol gMag gEps
+  have hgoal : gTolP A x0 = (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRefP x0 + (2:ℝ)^(-6:ℤ)) := by
+    simp only [gTolP, gTol, gMagP, gMag, gEpsP, gEps]
     ring
   rw [hgr, hgoal]
   set M := (Format.binary32.maxVal : ℝ) with hM_def
-  have h1 : (1 - (2:ℝ)^(-22:ℤ)) * M ≤ (Real.exp A + de) * (spRef x0 + dp) := by
+  have h1 : (1 - (2:ℝ)^(-22:ℤ)) * M ≤ (Real.exp A + de) * (spRefP x0 + dp) := by
     have h2 : |E*S| = |E| * |S| := abs_mul E S
     have hb := hbig
     rw [h2] at hb
     exact le_trans hb hp1
   have hr : (0:ℝ) < (2:ℝ)^(-21:ℤ) := by norm_num
-  have hX : (Real.exp A + de) * (spRef x0 + dp)
-      = Real.exp A * spRef x0 + ((Real.exp A + de)*dp + de*spRef x0) := by ring
+  have hX : (Real.exp A + de) * (spRefP x0 + dp)
+      = Real.exp A * spRefP x0 + ((Real.exp A + de)*dp + de*spRefP x0) := by ring
   have hmul : (1 + (2:ℝ)^(-21:ℤ))*((1 - (2:ℝ)^(-22:ℤ))*M)
-      ≤ (1 + (2:ℝ)^(-21:ℤ))*(Real.exp A * spRef x0 + ((Real.exp A + de)*dp + de*spRef x0)) := by
+      ≤ (1 + (2:ℝ)^(-21:ℤ))*(Real.exp A * spRefP x0 + ((Real.exp A + de)*dp + de*spRefP x0)) := by
     have h2 := h1
     rw [hX] at h2
     exact mul_le_mul_of_nonneg_left h2 (by linarith [hr])
@@ -463,14 +463,14 @@ theorem g_inf_low {A x0 E S : ℝ}
       _ ≤ ((1 + (2:ℝ)^(-21:ℤ))*(1 - (2:ℝ)^(-22:ℤ)))*M := h2
       _ = (1 + (2:ℝ)^(-21:ℤ))*((1 - (2:ℝ)^(-22:ℤ))*M) := by ring
   have harith := glow_arith_bound_inf hepos hppos hc hde heE
-  have harith' : (1 + (2:ℝ)^(-21:ℤ))*((Real.exp A + de)*dp + de*spRef x0) + (2:ℝ)^(-21:ℤ)*Real.exp A*spRef x0
-      ≤ (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRef x0 + (2:ℝ)^(-6:ℤ)) := by
+  have harith' : (1 + (2:ℝ)^(-21:ℤ))*((Real.exp A + de)*dp + de*spRefP x0) + (2:ℝ)^(-21:ℤ)*Real.exp A*spRefP x0
+      ≤ (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRefP x0 + (2:ℝ)^(-6:ℤ)) := by
     rw [hdp_def]
     exact harith
-  have hfin : (1 + (2:ℝ)^(-21:ℤ))*(Real.exp A * spRef x0 + ((Real.exp A + de)*dp + de*spRef x0))
-      ≤ Real.exp A * spRef x0 + (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRef x0 + (2:ℝ)^(-6:ℤ)) := by
-    have hid : (1 + (2:ℝ)^(-21:ℤ))*(Real.exp A * spRef x0 + ((Real.exp A + de)*dp + de*spRef x0))
-        = Real.exp A * spRef x0 + ((1 + (2:ℝ)^(-21:ℤ))*((Real.exp A + de)*dp + de*spRef x0) + (2:ℝ)^(-21:ℤ)*Real.exp A*spRef x0) := by ring
+  have hfin : (1 + (2:ℝ)^(-21:ℤ))*(Real.exp A * spRefP x0 + ((Real.exp A + de)*dp + de*spRefP x0))
+      ≤ Real.exp A * spRefP x0 + (2:ℝ)^(-23:ℤ)*(64 + min |A| 128)*(Real.exp A + (2:ℝ)^(-121:ℤ))*(spRefP x0 + (2:ℝ)^(-6:ℤ)) := by
+    have hid : (1 + (2:ℝ)^(-21:ℤ))*(Real.exp A * spRefP x0 + ((Real.exp A + de)*dp + de*spRefP x0))
+        = Real.exp A * spRefP x0 + ((1 + (2:ℝ)^(-21:ℤ))*((Real.exp A + de)*dp + de*spRefP x0) + (2:ℝ)^(-21:ℤ)*Real.exp A*spRefP x0) := by ring
     rw [hid]
     linarith only [harith']
   linarith only [hMle, hmul, hfin]

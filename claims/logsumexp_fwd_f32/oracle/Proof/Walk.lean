@@ -43,7 +43,7 @@ theorem lt_nb_iff {d : Inst} {i l : Nat} (hl : l < d.BD) : l < nb d i ↔ i * d.
 /-- The block's columns are `i·BD + l`, `l < nb`. -/
 theorem sum_blk {d : Inst} (i : Nat) (f : Nat → ℝ) :
     ∑ j ∈ blk d i, f j = ∑ l ∈ Finset.range (nb d i), f (i * d.BD + l) := by
-  unfold blk nb
+  unfold blk nb lo hi
   rw [Finset.sum_Ico_eq_sum_range]
 
 /-- A bound on the block's columns is a bound on its lanes. -/
@@ -52,10 +52,10 @@ theorem forall_blk {d : Inst} {i : Nat} {q : Nat → Prop} :
   constructor
   · intro h l hl
     refine h _ ?_
-    simp only [blk, Finset.mem_Ico]
+    simp only [blk, Finset.mem_Ico, lo, hi]
     unfold nb at hl; omega
   · intro h j hj
-    simp only [blk, Finset.mem_Ico] at hj
+    simp only [blk, Finset.mem_Ico, lo, hi] at hj
     have := h (j - i * d.BD) (by unfold nb; omega)
     rwa [show i * d.BD + (j - i * d.BD) = j by omega] at this
 
@@ -124,7 +124,7 @@ theorem tail_noscale {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) (hs :
       hL ()⟩
     rw [hvx l hl hln, forall_blk.mp (fun j hj => (hok j hj).1) l hln]
   have hsig : sig d = 1 := by simp [sig, hs]
-  have hymax : yMax d = 2 ^ 126 := by simp [yMax, hs]
+  have hymax : yMax d = 2 ^ 126 := by simp [yMax, hs]; norm_num
   obtain ⟨hcf, hcb⟩ := final_noscale hP hrel
     (fun l hl hln => by
       have := (forall_blk.mp (fun j hj => (hok j hj).2) l hln)
@@ -184,11 +184,12 @@ theorem tail_scale {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) (hs : d
   rw [hpz]
   refine safe_store1 (Buf.writable d.z hpre.2 hzlen) (fun x hx => ⟨_, rfl, hx⟩) fun m' hm' _ => ?_
   refine safe_ret ⟨c.item, hm', fun hok => ?_⟩
-  obtain ⟨hsf, hsQ⟩ := hd.scale_ok hs
-  have hsig : sig d = d.scale.toReal := by simp [sig, hs, FloatV.toReal_eq]
-  have hymax : yMax d = 2 ^ 20 := by simp [yMax, hs]
+  have hsf := (hd.scale_ok hs).1
+  have hsig : sig d = d.scale.toReal := by simp [sig, hs]
+  have hymax : yMax d = 2 ^ 20 := by simp [yMax, hs]; norm_num
   have hs126 : |d.scale.toReal| ≤ 2 ^ 126 := by
-    rw [FloatV.toReal_eq, ← Rat.cast_abs]; exact_mod_cast hsQ
+    have := (hd.scale_ok hs).2
+    exact_mod_cast this
   obtain ⟨hw1, hw2⟩ := where_lane (b := b_y) hmd
   set v := tl.where m_d b_y (bc negInfC) with hvdef
   set y : Nat → ℝ := fun l => (xsOf d init n (i * d.BD + l)).toReal * d.scale.toReal with hydef

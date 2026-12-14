@@ -1,0 +1,76 @@
+{
+ "claim": "compute_position_i64",
+ "source": "source/position.py",
+ "namespace": "Claims.ComputePosition",
+ "kernels": [
+  {
+   "py": "compute_position_kernel",
+   "hand": "compute_position_kernel",
+   "binders": "(positions : Ptr .i64) (extend_start_loc : Ptr .i32) (extend_prefix_lens : Ptr .i32) (extend_seq_lens : Ptr .i32) (has_prefix : Bool)",
+   "specs": [
+    {
+     "def": "compute_position_kernel_hasPrefix",
+     "params": [
+      [
+       "positions",
+       "positions",
+       "ptr i64"
+      ],
+      [
+       "extend_start_loc",
+       "extend_start_loc",
+       "ptr i32"
+      ],
+      [
+       "extend_prefix_lens",
+       "extend_prefix_lens",
+       "ptr i32"
+      ],
+      [
+       "extend_seq_lens",
+       "extend_seq_lens",
+       "ptr i32"
+      ],
+      [
+       "has_prefix",
+       "has_prefix",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.ComputePosition.compute_position_kernel positions extend_start_loc extend_prefix_lens extend_seq_lens true"
+    },
+    {
+     "def": "compute_position_kernel_no_hasPrefix",
+     "params": [
+      [
+       "positions",
+       "positions",
+       "ptr i64"
+      ],
+      [
+       "extend_start_loc",
+       "extend_start_loc",
+       "ptr i32"
+      ],
+      [
+       "extend_prefix_lens",
+       "extend_prefix_lens",
+       "ptr i32"
+      ],
+      [
+       "extend_seq_lens",
+       "extend_seq_lens",
+       "ptr i32"
+      ],
+      [
+       "has_prefix",
+       "has_prefix",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ComputePosition.compute_position_kernel positions extend_start_loc extend_prefix_lens extend_seq_lens false"
+    }
+   ]
+  }
+ ]
+}

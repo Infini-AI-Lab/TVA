@@ -1,0 +1,30 @@
+{
+ "claim": "compute_position_i64",
+ "differences": [
+  {
+   "what": "disjointness of positions and extend_start_loc from each other and from the inputs is per tensor element (positions: `total` elements, extend_start_loc and the inputs: bs elements) instead of whole buffers; the prefix tensor's conditions (fits, disjointness) hold only when hasPrefix, as before",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "`positions` has a length parameter `total` (storage holds at least `total` elements); the assumption is start(bs) <= total (old: start(bs) <= positions.len); taking total = the buffer's length gives the old condition",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "extend_prefix_lens is `i32[bs] when hasPrefix` and is always passed to the kernel (the model's argument is the pointer, never read without prefixes), matching the old Inst; the optional-pointer form `if hasPrefix then some(t) else none` cannot be used because the translator does not translate the `none` signature of this kernel (`tl.load(extend_prefix_lens + pid) if has_prefix else 0`: operand Py(none))",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the frame and the writes: `writes positions[j] for j < total if j < start(bs)` and the whole of extend_start_loc, as the old frame (outside the first start(bs) elements of positions and the first bs elements of extend_start_loc)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "values are existentially quantified functions pinned by reads (positions and extend_start_loc in the final memory, the inputs in the initial one), with Nat indices `nat(start(b) + j)`; under the assumptions every such index is nonnegative",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "named setups: the nine setup_* launches as instances; the general mk_ok (every bs < 2^31 with or without prefixes) is not restated",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "The GPU test passes on all nine instances (the `else` branch of pre(b) is never exercised on instances with prefixes, and the `then` branch only on the no-prefix instance, as it should)."
+}

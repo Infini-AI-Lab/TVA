@@ -1,0 +1,109 @@
+{
+ "claim": "logsumexp_fwd_f32",
+ "source": "source/ops.py",
+ "namespace": "Claims.LogsumexpFwd",
+ "kernels": [
+  {
+   "py": "logsumexp_fwd_kernel",
+   "hand": "logsumexp_fwd_kernel",
+   "binders": "(x : Ptr .f32) (z : Ptr .f32) (scale : F32) (D : Nat) (BD : Nat) (HAS_SCALE : Bool)",
+   "specs": [
+    {
+     "def": "logsumexp_fwd_kernel_hasScale",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr f32"
+      ],
+      [
+       "z",
+       "z",
+       "ptr f32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "softcapping",
+       "softcapping",
+       "none"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= True"
+      ],
+      [
+       "HAS_SOFTCAPPING",
+       "HAS_SOFTCAPPING",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LogsumexpFwd.logsumexp_fwd_kernel x z scale D BD true"
+    },
+    {
+     "def": "logsumexp_fwd_kernel_no_hasScale",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr f32"
+      ],
+      [
+       "z",
+       "z",
+       "ptr f32"
+      ],
+      [
+       "scale",
+       "scale",
+       "f32"
+      ],
+      [
+       "softcapping",
+       "softcapping",
+       "none"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "HAS_SCALE",
+       "HAS_SCALE",
+       "= False"
+      ],
+      [
+       "HAS_SOFTCAPPING",
+       "HAS_SOFTCAPPING",
+       "= 0"
+      ]
+     ],
+     "hand_call": "Claims.LogsumexpFwd.logsumexp_fwd_kernel x z scale D BD false"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}
