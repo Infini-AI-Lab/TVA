@@ -3,8 +3,8 @@ import TVA.Site
 /-!
 # The `tl.*` vocabulary: conventions, program ids, creation, shapes, hints
 
-A claim's model transcribes a Triton kernel into Lean with the definitions of `TVA.Triton`,
-named as in `triton.language` (`tl.load`, `tl.dot`, `tl.where`), so that the model reads like
+A claim's model is a Triton kernel translated into Lean (by `translate/`) with the definitions of
+`TVA.Triton`, named as in `triton.language` (`tl.load`, `tl.dot`, `tl.where`), so that the model reads like
 the source, line by line, in `do` notation over `Prog` (`TVA.Program`). This file holds the
 operations every model uses (program ids, `tl.arange`, `tl.full`, `tl.where`, shape changes) and
 the compiler hints; the other families are in `TVA.Triton.Arith`, `Convert`, `Promote`, `Memory`,

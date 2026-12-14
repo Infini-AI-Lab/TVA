@@ -112,7 +112,7 @@ double rounded to nearest (`FloatV.hostF32`). `None` is a compile-time value.
 ## How the front end reads the source
 
 Triton's front end walks the kernel's Python source and emits one operation for each operation it
-evaluates; what runs on the device is what it evaluated. The facts a transcriber most needs:
+evaluates; what runs on the device is what it evaluated. The facts a reader of a model most needs:
 
 - **Helpers are inlined.** A call of a `@triton.jit` function means its body, with the call's
   arguments bound as Python binds them (by position, by keyword, then the defaults). A Python

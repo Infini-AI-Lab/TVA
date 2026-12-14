@@ -35,7 +35,7 @@ instructions Triton emits and the bound.
 
 **Why they are trusted.** A fact is not proved: it is a statement about hardware, which Lean
 cannot see. It is part of what a reader of a claim must trust (`TVA.Claim`), with Lean, Mathlib,
-the claim's transcription of the kernel and the compiler. Each fact is kept as narrow as the
+the translation of the kernel (the claim's model) and the compiler. Each fact is kept as narrow as the
 claims need, and each is stated with slack over what was observed (typically a factor of 2 on
 each constant), so that it is not an exact model of one instruction sequence but a bound that
 the instructions Triton may choose all meet.

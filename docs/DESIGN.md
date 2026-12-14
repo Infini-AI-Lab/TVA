@@ -1,18 +1,19 @@
 # TVA: design
 
-TVA is a Lean 4 library for proving that Triton kernels do what a fixed claim says. A claim is
-written by hand once: it transcribes the kernel into TVA's `tl.*` vocabulary (the *model*), and
-states which launches it covers and what the launch leaves in memory. A prover then proves the
-claim. Lean checks the proof; nobody reviews it.
+TVA is a Lean 4 library for proving that Triton kernels do what a fixed claim says. The author
+writes the kernel and its claim (which launches it covers and what the launch leaves in memory,
+usually in the spec language, `spec/`); the translator (`translate/`) turns the kernel into TVA's
+`tl.*` vocabulary (the *model*) and checks it against Triton's TTIR. A prover then proves the claim
+(or refutes it). Lean checks the proof; nobody reviews it (`docs/WORKFLOW.md`).
 
-There is no review process and no transcription tool: the claims are fixed and checked by hand
-once, the proofs by Lean. Every part should be understandable by reading it.
+There is no review process: the claims are fixed, the models generated and checked by machine, the
+proofs checked by Lean. Every part should be understandable by reading it.
 
 ## Principles
 
 1. **Small trusted base, stated in one place.** What a claim's reader must trust is listed in
-   `TVA/Claim.lean` and nowhere else: Lean and Mathlib; that the model is the kernel (the claim's
-   author transcribed it); that Triton compiles the kernel as the model says (the compiler is
+   `TVA/Claim.lean` and nowhere else: Lean and Mathlib; that the model is the kernel (the
+   translator generated it, checked against Triton's TTIR); that Triton compiles the kernel as the model says (the compiler is
    trusted, outside the exclusions of `docs/EXCLUSIONS.md`); and the device facts in `TVA/Device` (each with TVA's own evidence in `evidence/`).
 2. **A claim is about the model.** Because the compiler is trusted, a claim does not mention the
    compiled kernel: it says that the model's launch is well behaved and that every way it can end
