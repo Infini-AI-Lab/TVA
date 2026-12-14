@@ -1,0 +1,501 @@
+{
+ "claim": "scaled_mm_int8",
+ "source": "source/triton_scaled_mm.py",
+ "namespace": "Claims.ScaledMmInt8",
+ "kernels": [
+  {
+   "py": "scaled_mm_kernel",
+   "hand": "scaled_mm_kernel",
+   "binders": "{dt_od : DType} {dt_acc : DType} (a_ptr : Ptr .i8) (b_ptr : Ptr .i8) (scale_a_ptr : Ptr .f32) (scale_b_ptr : Ptr .f32) (c_ptr : Ptr dt_od) (bias_ptr : Option (Ptr dt_od)) (M : I32) (N : I32) (K : I32) (stride_am : I32) (stride_ak : I32) (stride_bk : I32) (stride_bn : I32) (stride_cm : I32) (stride_cn : I32) (BLOCK_SIZE_M : Nat) (BLOCK_SIZE_N : Nat) (BLOCK_SIZE_K : Nat) (BLOCK_SIZE_SCALE_A : Nat) (BLOCK_SIZE_SCALE_B : Nat)",
+   "specs": [
+    {
+     "def": "scaled_mm_kernel_bf16_bf16",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr i8"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr i8"
+      ],
+      [
+       "scale_a_ptr",
+       "scale_a_ptr",
+       "ptr f32"
+      ],
+      [
+       "scale_b_ptr",
+       "scale_b_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr bf16"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "i32"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "i32"
+      ],
+      [
+       "ACCUMULATOR_DTYPE",
+       "ACCUMULATOR_DTYPE",
+       "dtype i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_A",
+       "BLOCK_SIZE_SCALE_A",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_B",
+       "BLOCK_SIZE_SCALE_B",
+       "nat"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ],
+      [
+       "B_T",
+       "B_T",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ScaledMmInt8.scaled_mm_kernel (dt_od := .bf16) (dt_acc := .i32) a_ptr b_ptr scale_a_ptr scale_b_ptr c_ptr (some bias_ptr) M N K stride_am stride_ak stride_bk stride_bn stride_cm stride_cn BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K BLOCK_SIZE_SCALE_A BLOCK_SIZE_SCALE_B"
+    },
+    {
+     "def": "scaled_mm_kernel_bf16_none",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr i8"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr i8"
+      ],
+      [
+       "scale_a_ptr",
+       "scale_a_ptr",
+       "ptr f32"
+      ],
+      [
+       "scale_b_ptr",
+       "scale_b_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr bf16"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "i32"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "i32"
+      ],
+      [
+       "ACCUMULATOR_DTYPE",
+       "ACCUMULATOR_DTYPE",
+       "dtype i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_A",
+       "BLOCK_SIZE_SCALE_A",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_B",
+       "BLOCK_SIZE_SCALE_B",
+       "nat"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ],
+      [
+       "B_T",
+       "B_T",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ScaledMmInt8.scaled_mm_kernel (dt_od := .bf16) (dt_acc := .i32) a_ptr b_ptr scale_a_ptr scale_b_ptr c_ptr none M N K stride_am stride_ak stride_bk stride_bn stride_cm stride_cn BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K BLOCK_SIZE_SCALE_A BLOCK_SIZE_SCALE_B"
+    },
+    {
+     "def": "scaled_mm_kernel_f16_f16",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr i8"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr i8"
+      ],
+      [
+       "scale_a_ptr",
+       "scale_a_ptr",
+       "ptr f32"
+      ],
+      [
+       "scale_b_ptr",
+       "scale_b_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f16"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "i32"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "i32"
+      ],
+      [
+       "ACCUMULATOR_DTYPE",
+       "ACCUMULATOR_DTYPE",
+       "dtype i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_A",
+       "BLOCK_SIZE_SCALE_A",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_B",
+       "BLOCK_SIZE_SCALE_B",
+       "nat"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ],
+      [
+       "B_T",
+       "B_T",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ScaledMmInt8.scaled_mm_kernel (dt_od := .f16) (dt_acc := .i32) a_ptr b_ptr scale_a_ptr scale_b_ptr c_ptr (some bias_ptr) M N K stride_am stride_ak stride_bk stride_bn stride_cm stride_cn BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K BLOCK_SIZE_SCALE_A BLOCK_SIZE_SCALE_B"
+    },
+    {
+     "def": "scaled_mm_kernel_f16_none",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr i8"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr i8"
+      ],
+      [
+       "scale_a_ptr",
+       "scale_a_ptr",
+       "ptr f32"
+      ],
+      [
+       "scale_b_ptr",
+       "scale_b_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f16"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "stride_am",
+       "stride_am",
+       "i32"
+      ],
+      [
+       "stride_ak",
+       "stride_ak",
+       "i32"
+      ],
+      [
+       "stride_bk",
+       "stride_bk",
+       "i32"
+      ],
+      [
+       "stride_bn",
+       "stride_bn",
+       "i32"
+      ],
+      [
+       "stride_cm",
+       "stride_cm",
+       "i32"
+      ],
+      [
+       "stride_cn",
+       "stride_cn",
+       "i32"
+      ],
+      [
+       "ACCUMULATOR_DTYPE",
+       "ACCUMULATOR_DTYPE",
+       "dtype i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_A",
+       "BLOCK_SIZE_SCALE_A",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE_SCALE_B",
+       "BLOCK_SIZE_SCALE_B",
+       "nat"
+      ],
+      [
+       "USE_TD",
+       "USE_TD",
+       "= False"
+      ],
+      [
+       "B_T",
+       "B_T",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.ScaledMmInt8.scaled_mm_kernel (dt_od := .f16) (dt_acc := .i32) a_ptr b_ptr scale_a_ptr scale_b_ptr c_ptr none M N K stride_am stride_ak stride_bk stride_bn stride_cm stride_cn BLOCK_SIZE_M BLOCK_SIZE_N BLOCK_SIZE_K BLOCK_SIZE_SCALE_A BLOCK_SIZE_SCALE_B"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "float_conv": "convert"
+ }
+}

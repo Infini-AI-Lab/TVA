@@ -6,13 +6,61 @@ import TVA.Proof
 
 The `float32` chain of the epilogue: the conversion of the exact integer accumulator, the two
 scale products, the optional bias, and the rounding to the output format; and its relaxation to
-`tol` and `outTol`.
+`tol` and `outTol`. The chain is bounded over `ℚ` (the exact values of the floats read off as
+rationals), with its own scalar quantities in `Num`; `Proof.Bridge` turns the result into the
+statement about the generated `ℝ` quantities of the claim.
 -/
 
 namespace Claims.ScaledMmInt8
 
 open TVA
 
+namespace Num
+
+/-- The exact dot product of row values `va` and column values `vb` over `k < K`, an integer. -/
+def dotSum (va vb : Nat → I8) (K : Nat) : ℤ := ∑ k ∈ Finset.range K, (va k).toInt * (vb k).toInt
+
+/-- `float32`'s unit roundoff, `2^-24`. -/
+def u32 : ℚ := Format.binary32.u
+
+/-- `float32`'s absolute rounding constant, `2^-150`. -/
+def eta32 : ℚ := Format.binary32.eta
+
+/-- The largest `float32`. -/
+def max32 : ℚ := Format.binary32.maxVal
+
+/-- Error after `accumulator.to(tl.float32)` of the exact integer `S`: one rounding. -/
+def e1 (S : ℚ) : ℚ := |S| * u32 + eta32
+
+/-- Error of `scale_a * x` against `sa·S`. -/
+def e2 (sa S : ℚ) : ℚ := |sa| * e1 S + (|sa * S| + |sa| * e1 S) * u32 + eta32
+
+/-- Error of `scale_b.T * y` against `sa·sb·S`. -/
+def e3 (sa sb S : ℚ) : ℚ := |sb| * e2 sa S + (|sa * sb * S| + |sb| * e2 sa S) * u32 + eta32
+
+/-- The magnitude of the terms of `R = sa·sb·S + β`. -/
+def mag (sa sb S β : ℚ) : ℚ := |sa * sb| * (|S| + 1) + |β|
+
+/-- The `float32` tolerance before the output's rounding. -/
+def tol (sa sb S β : ℚ) : ℚ := 2 ^ (-21 : ℤ) * mag sa sb S β + 2 ^ (-21 : ℤ)
+
+/-- Room in `float32` for every intermediate value. -/
+def Room32 (sa sb S β : ℚ) : Prop :=
+  |sa| * (|S| + e1 S) ≤ max32 ∧ |sb| * (|sa * S| + e2 sa S) ≤ max32 ∧
+    |sa * sb * S| + e3 sa sb S + |β| ≤ max32 / 2 - 2 * eta32
+
+/-- The output format's unit roundoff. -/
+def outU : DType → ℚ
+  | .f16 => Format.binary16.u
+  | _ => Format.bfloat16.u
+
+/-- The output format's largest value. -/
+def outMax : DType → ℚ
+  | .f16 => Format.binary16.maxVal
+  | _ => Format.bfloat16.maxVal
+
+/-- The output's tolerance. -/
+def outTol (od : DType) (sa sb S β : ℚ) : ℚ := 2 * outU od * mag sa sb S β + 2 ^ (-20 : ℤ)
 
 /-- `e3` is at most the linear bound in `|sa·sb·S|`. -/
 theorem e3_le (sa sb S : ℚ) :
@@ -181,13 +229,59 @@ theorem out_concl_aux {g : Format} (hg : g.Regular) {c : FloatV g} {x3 : F32}
   have hc2 : (2:ℚ)^(-21:ℤ) * u0 + e0 + (2:ℚ)^(-21:ℤ) ≤ (2:ℚ)^(-20:ℤ) := hnum2
   linarith
 
-/-- The final conversion to `bfloat16` or `float16` gives the `OutSpec` conclusion. -/
+/-- A conversion of a finite value into a format with infinities is not NaN: it is a finite value
+or an infinity. -/
+theorem cvt_not_nan {f g : Format} (hg : g.Regular) (hs : g.specials = .ieee) (x : FloatV f)
+    (hx : x.isFinite = true) : (FloatV.cvt x : FloatV g).isNaN = false := by
+  unfold FloatV.cvt
+  rw [Format.cvt_of_finite g .rn false hx]
+  by_cases hq0 : f.toRat x.pat = 0
+  · rw [hq0]
+    obtain ⟨h1, h2, -⟩ := Format.roundRat_zero_spec (f := g) hg (rnd := .rn) (sat := false)
+      (zs := f.sign x.pat)
+    rw [FloatV.isNaN_ofPat h1]
+    exact ((Format.isFinite_iff _).mp h2).1
+  have ha : 0 < |f.toRat x.pat| := abs_pos.mpr hq0
+  by_cases hno : (Format.roundSig .rn |f.toRat x.pat| (g.qexp |f.toRat x.pat|) : ℚ) *
+      (2 : ℚ) ^ (g.qexp |f.toRat x.pat|) ≤ g.maxVal
+  · obtain ⟨hN, hQ, hsub⟩ := Format.roundSig_bounds (f := g) .rn ha
+    have hmag : g.roundMag .rn false |f.toRat x.pat| =
+        g.pack (Format.roundSig .rn |f.toRat x.pat| (g.qexp |f.toRat x.pat|))
+          (g.qexp |f.toRat x.pat|) := by
+      unfold Format.roundMag Format.encode; rw [Format.pow2_eq, ite_eq_left hno]
+    have hle := Format.pack_le_maxMag hg hN hQ hsub hno
+    have hlt := hle.trans_lt (Format.maxMag_lt hg)
+    rw [Format.roundRat_of_ne hq0, hmag,
+      show (if f.toRat x.pat < 0 then g.signBit else 0) =
+        if decide (f.toRat x.pat < 0) then g.signBit else 0 by simp,
+      ← Format.setSign_of_lt hlt, FloatV.isNaN_ofPat (Format.setSign_lt _ _),
+      Format.isNaN_setSign]
+    have hf : g.isFinite (g.pack (Format.roundSig .rn |f.toRat x.pat| (g.qexp |f.toRat x.pat|))
+        (g.qexp |f.toRat x.pat|)) = true :=
+      Format.isFinite_of_mag_le hg (by rw [Format.mag_of_lt hlt]; exact hle)
+    exact ((Format.isFinite_iff _).mp hf).1
+  · obtain ⟨hlt, -⟩ := Format.roundMag_rn_of_over hg (by rw [hs]; decide) hno
+    have hm : g.roundMag .rn false |f.toRat x.pat| = g.infMag := by
+      unfold Format.roundMag Format.encode
+      rw [Format.pow2_eq, ite_eq_right hno]
+      simp [hs]
+    rw [hm] at hlt
+    rw [Format.roundRat_of_ne hq0, hm,
+      show (if f.toRat x.pat < 0 then g.signBit else 0) =
+        if decide (f.toRat x.pat < 0) then g.signBit else 0 by simp,
+      ← Format.setSign_of_lt hlt, FloatV.isNaN_ofPat (Format.setSign_lt _ _),
+      Format.isNaN_setSign]
+    have hi := Format.isInf_infMag hs
+    simp only [Format.isInf, hs, Bool.and_eq_true, beq_iff_eq] at hi
+    simp [Format.isNaN, hs, hi.2]
+
+/-- The final conversion to `bfloat16` or `float16`: the stored value is the conversion, and within `outTol` of `R` when in range. -/
 theorem out_conclusion (P : Platform) {od : DType} (hod : od = .bf16 ∨ od = .f16)
     {sa sb S β : ℚ} {x3 : F32} {c : od.Val}
     (hfin : x3.isFinite = true)
     (hx3 : |x3.toRat - (sa * sb * S + β)| ≤ tol sa sb S β)
     (hc : ConvRel P .f32 od x3 c) :
-    OutIs od x3 c ∧
+    c = odCvt od x3 ∧
       (|sa * sb * S + β| + tol sa sb S β ≤ outMax od →
         ∃ q : ℚ, od.val? c = some q ∧ |q - (sa * sb * S + β)| ≤ outTol od sa sb S β) := by
   have h1 : ¬ (Format.binary32 = Format.bfloat16) := by decide
@@ -208,7 +302,9 @@ theorem out_conclusion (P : Platform) {od : DType} (hod : od = .bf16 ∨ od = .f
       simp only [ofFloatRel, FloatRel] at h
       simp only [h1, h3, h4, ite_false, false_and, and_false, or_false] at h
       exact h.2.2
-    refine ⟨hne, ?_⟩
+    have hceq : c = (FloatV.cvt x3 : BF16) :=
+      FloatV.NaNEq.eq hne (cvt_not_nan Format.bfloat16_regular rfl x3 hfin)
+    refine ⟨hceq, ?_⟩
     intro hmax
     have hu : Format.bfloat16.u = 1/256 := by rw [Format.bfloat16_u]; norm_num
     have he : Format.bfloat16.eta ≤ 1/33554432 := by rw [Format.bfloat16_eta]; norm_num
@@ -227,7 +323,9 @@ theorem out_conclusion (P : Platform) {od : DType} (hod : od = .bf16 ∨ od = .f
       simp only [ofFloatRel, FloatRel] at h
       simp only [h2, h3, h5, ite_false, false_and, and_false, or_false] at h
       exact h.2.2
-    refine ⟨hne, ?_⟩
+    have hceq : c = (FloatV.cvt x3 : F16) :=
+      FloatV.NaNEq.eq hne (cvt_not_nan Format.binary16_regular rfl x3 hfin)
+    refine ⟨hceq, ?_⟩
     intro hmax
     have hu : Format.binary16.u = 1/2048 := by rw [Format.binary16_u]; norm_num
     have he : Format.binary16.eta ≤ 1/33554432 := by rw [Format.binary16_eta]; norm_num
@@ -536,7 +634,7 @@ theorem value_nobias (P : Platform) {od : DType} (hod : od = .bf16 ∨ od = .f16
     ∃ v : F32, v.isFinite = true ∧
       |v.toRat - (sa.toRat * sb.toRat * ((S : ℚ)) + 0)| ≤
         tol sa.toRat sb.toRat ((S : ℚ)) 0 ∧
-      OutIs od v c ∧
+      c = odCvt od v ∧
       (|sa.toRat * sb.toRat * ((S : ℚ)) + 0| + tol sa.toRat sb.toRat ((S : ℚ)) 0 ≤ outMax od →
         ∃ q : ℚ, od.val? c = some q ∧
           |q - (sa.toRat * sb.toRat * ((S : ℚ)) + 0)| ≤
@@ -560,7 +658,7 @@ theorem value_bias (P : Platform) {od : DType} (hod : od = .bf16 ∨ od = .f16)
     ∃ v : F32, v.isFinite = true ∧
       |v.toRat - (sa.toRat * sb.toRat * ((S : ℚ)) + β)| ≤
         tol sa.toRat sb.toRat ((S : ℚ)) β ∧
-      OutIs od v c ∧
+      c = odCvt od v ∧
       (|sa.toRat * sb.toRat * ((S : ℚ)) + β| + tol sa.toRat sb.toRat ((S : ℚ)) β ≤ outMax od →
         ∃ q : ℚ, od.val? c = some q ∧
           |q - (sa.toRat * sb.toRat * ((S : ℚ)) + β)| ≤
@@ -568,5 +666,7 @@ theorem value_bias (P : Platform) {od : DType} (hod : od = .bf16 ∨ od = .f16)
   obtain ⟨hfin, htol⟩ := tol_of_bias hS h0 h1 h2 hbv hbvq h3 hsa hsb hroom
   obtain ⟨his, hout⟩ := out_conclusion P hod hfin htol hc
   exact ⟨x3, hfin, htol, his, hout⟩
+
+end Num
 
 end Claims.ScaledMmInt8

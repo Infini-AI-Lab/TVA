@@ -9,6 +9,7 @@ import Proof.ValConsts
 import Proof.TolY
 import Proof.YBound
 import Proof.YProd
+import Proof.Oks
 
 namespace Claims.LayerNormFwd
 
@@ -81,7 +82,10 @@ theorem body_eq (d : Inst) (c : Ctx) :
 /-! ## The launch -/
 
 /-- The grid has `⌈T / 32⌉` programs. -/
-theorem launch_size (d : Inst) : (launch d).size = (d.T + 31) / 32 := Launch.size_grid1 _ _ _
+theorem launch_size (d : Inst) : (launch d).size = (d.T + 31) / 32 := by
+  unfold launch
+  rw [Launch.size_grid1]
+  omega
 
 /-- In the launch, the program id of instance `i` along axis 0 is `i`. -/
 theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
@@ -111,76 +115,34 @@ theorem bd_le {d : Inst} (hd : d.ok) : d.BD ≤ 1024 := by
   have h2 := hd.d_le
   omega
 
-/-- The shape `[32]` satisfies the Triton shape constraints. -/
-theorem tritonOk32 : Shape.TritonOk ([32] : Shape) := by
-  refine ⟨fun k hk => ?_, by norm_num⟩
-  simp only [List.mem_singleton] at hk
-  subst hk
-  exact ⟨5, rfl⟩
-
-/-- The block shape `[BD]` is one Triton accepts. -/
-theorem tritonOk_bd {d : Inst} (hd : d.ok) : Shape.TritonOk ([d.BD] : Shape) := by
-  refine ⟨fun k hk => ?_, ?_⟩
-  · simp only [List.mem_singleton] at hk
-    subst hk
-    exact hd.bd_pow2
-  · have h := bd_le hd
-    simp only [List.prod_cons, List.prod_nil, Nat.mul_one]
-    omega
-
-/-- The shape `[32, BD]` satisfies the Triton shape constraints for an accepted instance. -/
-theorem tritonOk_32_bd {d : Inst} (hd : d.ok) : Shape.TritonOk ([32, d.BD] : Shape) := by
-  refine ⟨fun k hk => ?_, by
-    have h := bd_le hd
-    simp only [List.prod_cons, List.prod_nil, Nat.mul_one]
-    omega⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl
-  · exact ⟨5, rfl⟩
-  · exact hd.bd_pow2
-
-/-- The shape `[32, 1]` satisfies the Triton shape constraints. -/
-theorem tritonOk_32_1 : Shape.TritonOk ([32, 1] : Shape) := by
-  refine ⟨fun k hk => ?_, by norm_num⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl
-  · exact ⟨5, rfl⟩
-  · exact ⟨0, rfl⟩
-
-/-- The shape `[1, BD]` satisfies the Triton shape constraints for an accepted instance. -/
-theorem tritonOk_1_bd {d : Inst} (hd : d.ok) : Shape.TritonOk ([1, d.BD] : Shape) := by
-  refine ⟨fun k hk => ?_, by
-    have h := bd_le hd
-    simp only [List.prod_cons, List.prod_nil, Nat.mul_one]
-    omega⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl
-  · exact ⟨0, rfl⟩
-  · exact hd.bd_pow2
-
 /-- The launch is valid: a one-dimensional grid under `2^31` whose block shapes Triton accepts. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 (grid_lt hd) fun s hs => ?_
-  simp only [List.mem_cons, List.not_mem_nil,
-    or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl
-  · exact tritonOk32
-  · exact tritonOk_bd hd
-  · exact tritonOk_32_1
-  · exact tritonOk_1_bd hd
-  · exact tritonOk_32_bd hd
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-! ## The proof -/
 
 set_option maxHeartbeats 1000000 in
 /-- **One program is safe.** Program `i` run alone from `init` cannot fault, hang or race, stays inside `R` and `W`, and ends in a memory satisfying `Q`: the walk of the kernel body, line by line, with the device facts for `/`, `sqrt` and the depth of `tl.sum`. -/
-theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P : Platform)
+theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
+    {xf rf : Nat → Nat → BF16} {wf bf : Nat → BF16}
+    (hvx : d.x.Valid init) (hvres : d.hasRes = true → d.res.Valid init)
+    (hvw : d.w.Valid init) (hvb : d.b.Valid init) (hvy : d.y.Valid init)
+    (hvresout : d.hasRes = true → d.res_out.Valid init) (hvmean : d.mean.Valid init)
+    (hvrstd : d.rstd.Valid init)
+    (hxrd : ∀ i0 i1, i0 < d.T → i1 < d.D → init.read .bf16 (d.x.ptr (xIdx d i0 i1)).addr = some (xf i0 i1))
+    (hrrd : d.hasRes = true → ∀ i0 i1, i0 < d.T → i1 < d.D →
+      init.read .bf16 (d.res.ptr (resIdx d i0 i1)).addr = some (rf i0 i1))
+    (hwrd : ∀ i0, i0 < (d.G * d.D) → init.read .bf16 (d.w.ptr (wIdx d i0)).addr = some (wf i0))
+    (hbrd : ∀ i0, i0 < (d.G * d.D) → init.read .bf16 (d.b.ptr (bIdx d i0)).addr = some (bf i0))
+    (hass : Assumes d xf rf wf bf) (P : Platform)
     (hdivt : Device.DivTotal P .binary32) (hsqrt_t : Device.MathTotal P .sqrt .binary32)
     (hsqrt : Device.SqrtF32 P) (hdivf : Device.DivFull P) (hsumD : Device.SumDepth P)
     (i : Fin (launch d).size) :
-    Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d init i m) init
+    Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d xf rf wf bf i m) init
       ((model d).body ((launch d).ctx i)) := by
-  obtain ⟨hvx, hvres, hvw, hvb, hvy, hvresout, hvmean, hvrstd, hInOk, hWB⟩ := hpre
+  have hInOk := inOk_all hass
+  have hWB := inOkW_all hass
+  have hokc : ∀ t, t < d.T → cond_ok d xf rf t := fun t ht => ok_cond hass ht hd
   have hp : (i : Nat) < 2 ^ 31 := by
     have h1 : (i : Nat) < (launch d).size := i.isLt
     have h2 : (launch d).size = (d.T + 31) / 32 := launch_size d
@@ -443,16 +405,16 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           = some (brstd.get (r, ())) :=
                         row_read htp ht hld4
                       have hsum57 : ∀ j, j < d.D →
-                          |(xv d init t j).toRat| + |(rv d init t j).toRat| ≤ (2 : ℚ) ^ 57 := by
+                          |(xf t j).toRat| + |(rf t j).toRat| ≤ (2 : ℚ) ^ 57 := by
                         intro j hj
                         have h2 : (2 : ℚ) ^ 57 = 2 ^ 56 + 2 ^ 56 := by norm_num
                         linarith [(hInOk t ht j hj).1.2, ((hInOk t ht j hj).2 hres).2]
-                      have hbdd : ∀ j, j < d.D → |sR d init t j| ≤ (2 : ℝ) ^ 57 := by
+                      have hbdd : ∀ j, j < d.D → |sv d xf rf t j| ≤ (2 : ℝ) ^ 57 := by
                         intro j hj
-                        have h := add_cvt_abs_le (a := xv d init t j) (b := rv d init t j)
+                        have h := add_cvt_abs_le (a := xf t j) (b := rf t j)
                           (hInOk t ht j hj).1.1 ((hInOk t ht j hj).2 hres).1 (hsum57 j hj)
-                        unfold sR sv FloatV.toReal
-                        rw [ite_eq_left hres]
+                        rw [sv_of_res hres]
+                        unfold FloatV.toReal
                         exact_mod_cast h
                       have hdec_all : ∀ j, j < d.BD → ¬ j < d.D →
                           decide (32 * (i : Nat) + (r : Nat) < d.T ∧ j < d.D) = false := by
@@ -476,15 +438,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                         intro j hjBD
                         rw [dite_eq_left hjBD]
                         by_cases hj : j < d.D
-                        · have hxvj : xv d init t j = v.get (r, ⟨j, hjBD⟩, ()) := by
-                            have h : v.get2 r ⟨j, hjBD⟩ = xv d init t j := by
-                              simpa only [xv, Tensor.get2] using
-                                (rval_of_read (mat_read htp ht hj hjBD hld)).symm
+                        · have hxvj : xf t j = v.get (r, ⟨j, hjBD⟩, ()) := by
+                            have h : v.get2 r ⟨j, hjBD⟩ = xf t j := by
+                              simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld).symm.trans (hxrd t j ht hj)))
                             simpa only [Tensor.get2] using h.symm
-                          have hrvj : rv d init t j = v2.get (r, ⟨j, hjBD⟩, ()) := by
-                            have h : v2.get2 r ⟨j, hjBD⟩ = rv d init t j := by
-                              simpa only [rv, Tensor.get2] using
-                                (rval_of_read (mat_read htp ht hj hjBD hld2r)).symm
+                          have hrvj : rf t j = v2.get (r, ⟨j, hjBD⟩, ()) := by
+                            have h : v2.get2 r ⟨j, hjBD⟩ = rf t j := by
+                              simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld2r).symm.trans (hrrd hres t j ht hj)))
                             simpa only [Tensor.get2] using h.symm
                           have ha : (v.get (r, ⟨j, hjBD⟩, ())).isFinite = true := by
                             rw [← hxvj]; exact (hInOk t ht j hj).1.1
@@ -518,19 +480,19 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                             (hbx (r, ⟨j, hjBD⟩, ()))).1
                       have hval : ∀ j, j < d.D →
                           (if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default).toReal
-                            = sR d init t j := by
+                            = sv d xf rf t j := by
                         intro j hj
                         have hjBD : j < d.BD := lt_of_lt_of_le hj hd.d_le_bd
                         rw [dite_eq_left hjBD]
-                        have hxvj : xv d init t j = v.get (r, ⟨j, hjBD⟩, ()) := by
-                          have h : v.get2 r ⟨j, hjBD⟩ = xv d init t j := by
-                            simpa only [xv, Tensor.get2] using
-                              (rval_of_read (mat_read htp ht hj hjBD hld)).symm
+                        have hxvj : xf t j = v.get (r, ⟨j, hjBD⟩, ()) := by
+                          have h : v.get2 r ⟨j, hjBD⟩ = xf t j := by
+                            simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld).symm.trans (hxrd t j ht hj)))
                           simpa only [Tensor.get2] using h.symm
-                        have hrvj : rv d init t j = v2.get (r, ⟨j, hjBD⟩, ()) := by
-                          have h : v2.get2 r ⟨j, hjBD⟩ = rv d init t j := by
-                            simpa only [rv, Tensor.get2] using
-                              (rval_of_read (mat_read htp ht hj hjBD hld2r)).symm
+                        have hrvj : rf t j = v2.get (r, ⟨j, hjBD⟩, ()) := by
+                          have h : v2.get2 r ⟨j, hjBD⟩ = rf t j := by
+                            simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld2r).symm.trans (hrrd hres t j ht hj)))
                           simpa only [Tensor.get2] using h.symm
                         have ha : (v.get (r, ⟨j, hjBD⟩, ())).isFinite = true := by
                           rw [← hxvj]; exact (hInOk t ht j hj).1.1
@@ -546,9 +508,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           (bx := bx.get (r, ⟨j, hjBD⟩, ())) ha hb hab
                           (hbx0 (r, ⟨j, hjBD⟩, ())) (hbr (r, ⟨j, hjBD⟩, ()))
                           (hbx (r, ⟨j, hjBD⟩, ()))).1
-                        rw [hbl, ← hxvj, ← hrvj]
-                        unfold sR sv
-                        rw [ite_eq_left hres]
+                        rw [hbl, ← hxvj, ← hrvj, sv_of_res hres]
                       have hzero : ∀ j, j < d.BD → d.D ≤ j →
                           (if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default).toReal
                             = 0 := by
@@ -585,7 +545,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           (r, ())).isFinite = true := by
                         show FloatV.isFinite (FloatV.litF32 (FloatV.ofRat (d.D : ℚ))) = true
                         exact dv_isFinite hd
-                      have hm := mean_tol (d := d) (init := init) (t := t) (P := P) hd hdivf
+                      have hm := mean_tol (d := d) (xs := xf) (rs := rf) (t := t) (P := P) hd hdivf
                         (bx := fun j => if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default)
                         (dv := ((bc (FloatV.litF32 (FloatV.ofRat (d.D : ℚ))) : Tensor [32] F32).get (r, ())))
                         (bsum := bsum.get (r, ())) (bmean := bmean.get (r, ()))
@@ -593,10 +553,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       have hbmfin : (bmean.get (r, ())).isFinite = true := hm.1
                       have hbm58 : |(bmean.get (r, ())).toReal| ≤ (2 : ℝ) ^ 58 := by
                         have h2 := rstd_tol_meanTol_le (d := d) hd hbdd
-                        have h3 := rstd_tol_absMean_le (d := d) (init := init) (t := t) hbdd hd.d_pos
-                        have h4 := abs_meanRef_le_absMean (d := d) (init := init) (t := t) hd.d_pos
-                        nlinarith [abs_nonneg (meanRef d init t), hm.2,
-                          abs_sub_abs_le_abs_sub (bmean.get (r, ())).toReal (meanRef d init t)]
+                        have h3 := rstd_tol_absMean_le (d := d) (xs := xf) (rs := rf) (t := t) hbdd hd.d_pos
+                        have h4 := abs_meanRef_le_absMean (d := d) (xs := xf) (rs := rf) (t := t) hd.d_pos
+                        nlinarith [abs_nonneg (meanRef d xf rf t), hm.2,
+                          abs_sub_abs_le_abs_sub (bmean.get (r, ())).toReal (meanRef d xf rf t)]
                       have hbm58q : |(bmean.get (r, ())).toRat| ≤ (2 : ℚ) ^ 58 := by
                         have h := hbm58
                         unfold FloatV.toReal at h
@@ -758,7 +718,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                         obtain ⟨tr, hcov, hdep, hev⟩ := hbvar r
                         exact ⟨tr, hcov, hdep.trans (max_le (hsumD _) le_rfl),
                           Tree.Eval.mono (fun a b c h => AddRel.of_true h) hev⟩
-                      have hrt := rstd_tol (d := d) (init := init) (t := t) (P := P)
+                      have hrt := rstd_tol (hok := hokc t ht) (d := d) (xs := xf) (rs := rf) (t := t) (P := P)
                         (hdivf := hdivf) (hsqrt := hsqrt)
                         (bx := fun j => if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default)
                         (bmean := bmean.get (r, ()))
@@ -812,30 +772,30 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                         have hrd3 : m2.read .bf16 (d.res_out.ptr (idx d t j : Int)).addr
                             = some (bx16.get2 r jj) :=
                           mat_read htp ht hj hjBD hld2
-                        have hxv : xv d init t j = v.get (r, jj, ()) := by
-                          have h : v.get (r, jj, ()) = xv d init t j := by
-                            simpa only [xv, Tensor.get2] using
-                              (rval_of_read (mat_read htp ht hj hjBD hld)).symm
+                        have hxv : xf t j = v.get (r, jj, ()) := by
+                          have h : v.get (r, jj, ()) = xf t j := by
+                            simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld).symm.trans (hxrd t j ht hj)))
                           exact h.symm
-                        have hrv : rv d init t j = v2.get (r, jj, ()) := by
-                          have h : v2.get (r, jj, ()) = rv d init t j := by
-                            simpa only [rv, Tensor.get2] using
-                              (rval_of_read (mat_read htp ht hj hjBD hld2r)).symm
+                        have hrv : rf t j = v2.get (r, jj, ()) := by
+                          have h : v2.get (r, jj, ()) = rf t j := by
+                            simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld2r).symm.trans (hrrd hres t j ht hj)))
                           exact h.symm
                         have hxvok := (hInOk t ht j hj).1
                         have hrvok := (hInOk t ht j hj).2 hres
-                        have hsum57 : |(xv d init t j).toRat| + |(rv d init t j).toRat|
+                        have hsum57 : |(xf t j).toRat| + |(rf t j).toRat|
                             ≤ (2 : ℚ) ^ 57 := by
                           have h2 : (2 : ℚ) ^ 57 = 2 ^ 56 + 2 ^ 56 := by norm_num
                           linarith [hxvok.2, hrvok.2]
-                        have hbx0l : bx0.get (r, jj, ()) = FloatV.cvt (xv d init t j) := by
+                        have hbx0l : bx0.get (r, jj, ()) = FloatV.cvt (xf t j) := by
                           have hvfin : (v.get (r, jj, ())).isFinite = true := by
                             rw [← hxv]; exact hxvok.1
                           have hcvt : (FloatV.cvtWith .rn (v.get (r, jj, ())) : F32).isFinite = true := by
                             rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
                           have h := naneq_eq_of_isFinite (hbx0 (r, jj, ())) hcvt
                           rw [h, FloatV.cvtWith_rn, ← hxv]
-                        have hbrl : br.get (r, jj, ()) = FloatV.cvt (rv d init t j) := by
+                        have hbrl : br.get (r, jj, ()) = FloatV.cvt (rf t j) := by
                           have hvfin : (v2.get (r, jj, ())).isFinite = true := by
                             rw [← hrv]; exact hrvok.1
                           have hcvt : (FloatV.cvtWith .rn (v2.get (r, jj, ())) : F32).isFinite = true := by
@@ -843,7 +803,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           have h := naneq_eq_of_isFinite (hbr (r, jj, ())) hcvt
                           rw [h, FloatV.cvtWith_rn, ← hrv]
                         have hbxl : bx.get (r, jj, ())
-                            = FloatV.add (FloatV.cvt (xv d init t j)) (FloatV.cvt (rv d init t j)) := by
+                            = FloatV.add (FloatV.cvt (xf t j)) (FloatV.cvt (rf t j)) := by
                           have hfin : (FloatV.add (bx0.get (r, jj, ())) (br.get (r, jj, ()))).isFinite = true := by
                             rw [hbx0l, hbrl]
                             exact add_cvt_isFinite hxvok.1 hrvok.1 hsum57
@@ -859,14 +819,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                             exact cvt_f32_bf16_fin hbxfin hbx57
                           have h := naneq_eq_of_isFinite (hbx16 (r, jj, ())) hc
                           rw [h, FloatV.cvtWith_rn]
-                        have hsv : bx16.get (r, jj, ()) = FloatV.cvt (sv d init t j) := by
-                          rw [hbxl16, hbxl, sv, ite_eq_left hres]
+                        have hsv : bx16.get (r, jj, ()) = FloatV.cvt (FloatV.add ((xf t j).cvt : F32) ((rf t j).cvt : F32)) := by
+                          rw [hbxl16, hbxl]
                         calc mF.read .bf16 (d.res_out.ptr (idx d t j : Int)).addr
                             = m4.read .bf16 (d.res_out.ptr (idx d t j : Int)).addr := hrd0
                           _ = m3.read .bf16 (d.res_out.ptr (idx d t j : Int)).addr := hrd1
                           _ = m2.read .bf16 (d.res_out.ptr (idx d t j : Int)).addr := hrd2
                           _ = some (bx16.get (r, jj, ())) := hrd3
-                          _ = some (FloatV.cvt (sv d init t j)) := by rw [hsv]
+                          _ = some (FloatV.cvt (FloatV.add ((xf t j).cvt : F32) ((rf t j).cvt : F32))) := by rw [hsv]
                       · -- (b) the row's mean
                         exact ⟨bmean.get (r, ()), by rw [hrdm0, hrdm1]; exact hrdm2, hm.1, hm.2⟩
                       · -- (c) the inverse standard deviation
@@ -938,17 +898,17 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                             = some (vw.get (r, jj, ())) := by
                           rw [← h32]
                           exact hw3.symm.trans (hw2.symm.trans (hw1.symm.trans hw4))
-                        have hwv : vw.get (r, jj, ()) = wv d init t j := by
-                          have h : wv d init t j = vw.get (r, jj, ()) := by
-                            simpa only [wv] using rval_of_read (p := d.w) hwread
+                        have hwv : vw.get (r, jj, ()) = (wf (gidx d t j)) := by
+                          have h : (wf (gidx d t j)) = vw.get (r, jj, ()) := by
+                            exact (Option.some.inj (hwread.symm.trans (hwrd _ (gidx_lt_GD hd hj)))).symm
                           exact h.symm
                         have hwmemt : gidx d t j ∈ wRows d i := by
                           rw [← h32]
                           exact hwmem
-                        have hwok : InOkW (wv d init t j) :=
+                        have hwok : InOkW ((wf (gidx d t j))) :=
                           (hWB (gidx d t j) (wRows_subset_vecSet hd i hwmemt)).1
-                        have hwvfin : (wv d init t j).isFinite = true := hwok.1
-                        have hbwl : bw.get (r, jj, ()) = FloatV.cvt (wv d init t j) := by
+                        have hwvfin : ((wf (gidx d t j))).isFinite = true := hwok.1
+                        have hbwl : bw.get (r, jj, ()) = FloatV.cvt ((wf (gidx d t j))) := by
                           have hvfin : (vw.get (r, jj, ())).isFinite = true := by
                             rw [hwv]; exact hwvfin
                           have hcvt : (FloatV.cvtWith .rn (vw.get (r, jj, ())) : F32).isFinite
@@ -958,12 +918,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           rw [h, FloatV.cvtWith_rn, hwv]
                         have hbwfin : (bw.get (r, jj, ())).isFinite = true := by
                           rw [hbwl]; exact (cvt_bf16_f32_spec hwvfin).1
-                        have hbwv : (bw.get (r, jj, ())).toReal = (wv d init t j).toReal := by
+                        have hbwv : (bw.get (r, jj, ())).toReal = wv d wf t j := by
+                          show _ = ((wf (gidx d t j)) : BF16).toReal
                           rw [hbwl]
                           unfold FloatV.toReal
                           exact_mod_cast (cvt_bf16_f32_spec hwvfin).2
                         have hbwbd : |(bw.get (r, jj, ())).toReal| ≤ (2 : ℝ) ^ 16 := by
                           rw [hbwv]
+                          show |((wf (gidx d t j)) : BF16).toReal| ≤ _
                           have h := hwok.2
                           unfold FloatV.toReal
                           exact_mod_cast h
@@ -999,14 +961,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                             = some (vb.get (r, jj, ())) := by
                           rw [← h32]
                           exact hb3.symm.trans (hb2.symm.trans (hb1.symm.trans hb4))
-                        have hbv : vb.get (r, jj, ()) = bv d init t j := by
-                          have h : bv d init t j = vb.get (r, jj, ()) := by
-                            simpa only [bv] using rval_of_read (p := d.b) hbread
+                        have hbv : vb.get (r, jj, ()) = (bf (gidx d t j)) := by
+                          have h : (bf (gidx d t j)) = vb.get (r, jj, ()) := by
+                            exact (Option.some.inj (hbread.symm.trans (hbrd _ (gidx_lt_GD hd hj)))).symm
                           exact h.symm
-                        have hbok : InOkW (bv d init t j) :=
+                        have hbok : InOkW ((bf (gidx d t j))) :=
                           (hWB (gidx d t j) (wRows_subset_vecSet hd i hwmemt)).2
-                        have hbvfin : (bv d init t j).isFinite = true := hbok.1
-                        have hbbl : bb.get (r, jj, ()) = FloatV.cvt (bv d init t j) := by
+                        have hbvfin : ((bf (gidx d t j))).isFinite = true := hbok.1
+                        have hbbl : bb.get (r, jj, ()) = FloatV.cvt ((bf (gidx d t j))) := by
                           have hvfin : (vb.get (r, jj, ())).isFinite = true := by
                             rw [hbv]; exact hbvfin
                           have hcvt : (FloatV.cvtWith .rn (vb.get (r, jj, ())) : F32).isFinite
@@ -1016,12 +978,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           rw [h, FloatV.cvtWith_rn, hbv]
                         have hbbfin : (bb.get (r, jj, ())).isFinite = true := by
                           rw [hbbl]; exact (cvt_bf16_f32_spec hbvfin).1
-                        have hbbv : (bb.get (r, jj, ())).toReal = (bv d init t j).toReal := by
+                        have hbbv : (bb.get (r, jj, ())).toReal = bv d bf t j := by
+                          show _ = ((bf (gidx d t j)) : BF16).toReal
                           rw [hbbl]
                           unfold FloatV.toReal
                           exact_mod_cast (cvt_bf16_f32_spec hbvfin).2
                         have hbbbd : |(bb.get (r, jj, ())).toReal| ≤ (2 : ℝ) ^ 16 := by
                           rw [hbbv]
+                          show |((bf (gidx d t j)) : BF16).toReal| ≤ _
                           have h := hbok.2
                           unfold FloatV.toReal
                           exact_mod_cast h
@@ -1053,7 +1017,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           have h := hbx2 (r, jj, ())
                           simp only [Tensor.get_col] at h
                           exact AddRel.of_true h
-                        have hvalj : (bx.get (r, jj, ())).toReal = sR d init t j := by
+                        have hvalj : (bx.get (r, jj, ())).toReal = sv d xf rf t j := by
                           have h := hval j hj
                           rw [dite_eq_left hjBD] at h
                           exact h
@@ -1062,7 +1026,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                           have h := hhat (r, jj, ())
                           simpa only [Tensor.get_col] using h
                         obtain ⟨hbhatfin, hby0fin, hbhatbd, hby0bd⟩ :=
-                          y_hat_by0_bd (d := d) hd (init := init) (t := t) (j := j) hj
+                          y_hat_by0_bd (hok := hokc t ht) (d := d) hd (xs := xf) (rs := rf) (t := t) (j := j) hj
                             (bx0 := bx.get (r, jj, ())) (bmean := bmean.get (r, ()))
                             (bx := bx2.get (r, jj, ())) (brstd := brstd.get (r, ()))
                             (bw := bw.get (r, jj, ())) (bhat := bhat.get (r, jj, ()))
@@ -1071,7 +1035,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                             hhat1 hbwfin hbwbd (hy0 (r, jj, ()))
                         have hyy1 : AddRel true (by0.get (r, jj, ())) (bb.get (r, jj, ()))
                             (byy.get (r, jj, ())) := AddRel.of_true (hyy (r, jj, ()))
-                        have hyt := y_tol (d := d) hd (init := init) (t := t) (j := j) hj
+                        have hyt := y_tol (hok := hokc t ht) (ws := wf) (bs := bf) (d := d) hd (xs := xf) (rs := rf) (t := t) (j := j) hj
                           (bx0 := bx.get (r, jj, ())) (bmean := bmean.get (r, ()))
                           (bx := bx2.get (r, jj, ())) (brstd := brstd.get (r, ()))
                           (bw := bw.get (r, jj, ())) (bb := bb.get (r, jj, ()))
@@ -1296,20 +1260,19 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       = some (brstd.get (r, ())) :=
                     row_read htp ht hld3
                   have hxvjv : ∀ j (hj : j < d.D) (hjBD : j < d.BD),
-                      xv d init t j = v.get (r, ⟨j, hjBD⟩, ()) := by
+                      xf t j = v.get (r, ⟨j, hjBD⟩, ()) := by
                     intro j hj hjBD
-                    have h : v.get2 r ⟨j, hjBD⟩ = xv d init t j := by
-                      simpa only [xv, Tensor.get2] using
-                        (rval_of_read (mat_read htp ht hj hjBD hld)).symm
+                    have h : v.get2 r ⟨j, hjBD⟩ = xf t j := by
+                      simpa only [Tensor.get2] using
+                                (Option.some.inj ((mat_read htp ht hj hjBD hld).symm.trans (hxrd t j ht hj)))
                     simpa only [Tensor.get2] using h.symm
-                  have hbdd : ∀ j, j < d.D → |sR d init t j| ≤ (2 : ℝ) ^ 57 := by
+                  have hbdd : ∀ j, j < d.D → |sv d xf rf t j| ≤ (2 : ℝ) ^ 57 := by
                     intro j hj
                     have hok := (hInOk t ht j hj).1
-                    have h1 : |(xv d init t j).toReal| ≤ (2 : ℝ) ^ 56 := by
+                    have h1 : |(xf t j).toReal| ≤ (2 : ℝ) ^ 56 := by
                       unfold FloatV.toReal
                       exact_mod_cast hok.2
-                    unfold sR sv
-                    rw [ite_eq_right (by simp [hres]), cvt_toReal hok.1]
+                    rw [sv_of_nores (by simp [hres]), cvt_toReal hok.1]
                     have h2 : (2 : ℝ) ^ (56 : ℕ) ≤ (2 : ℝ) ^ 57 := by norm_num
                     linarith
                   have hdec_all : ∀ j, j < d.BD → ¬ j < d.D →
@@ -1348,7 +1311,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       exact cvt_isFinite hzf
                   have hval : ∀ j, j < d.D →
                       (if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default).toReal
-                        = sR d init t j := by
+                        = sv d xf rf t j := by
                     intro j hj
                     have hjBD : j < d.BD := lt_of_lt_of_le hj hd.d_le_bd
                     rw [dite_eq_left hjBD]
@@ -1356,8 +1319,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       rw [← hxvjv j hj hjBD]; exact (hInOk t ht j hj).1.1
                     rw [naneq_cvt_eq (hbx0 (r, ⟨j, hjBD⟩, ())) hf, cvt_toReal hf,
                       ← hxvjv j hj hjBD]
-                    unfold sR sv
-                    rw [ite_eq_right (by simp [hres]), cvt_toReal ((hInOk t ht j hj).1.1)]
+                    rw [sv_of_nores (by simp [hres]), cvt_toReal ((hInOk t ht j hj).1.1)]
                   have hzero : ∀ j, j < d.BD → d.D ≤ j →
                       (if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default).toReal
                         = 0 := by
@@ -1386,7 +1348,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       (r, ())).isFinite = true := by
                     show FloatV.isFinite (FloatV.litF32 (FloatV.ofRat (d.D : ℚ))) = true
                     exact dv_isFinite hd
-                  have hm := mean_tol (d := d) (init := init) (t := t) (P := P) hd hdivf
+                  have hm := mean_tol (d := d) (xs := xf) (rs := rf) (t := t) (P := P) hd hdivf
                     (bx := fun j => if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default)
                     (dv := ((bc (FloatV.litF32 (FloatV.ofRat (d.D : ℚ))) : Tensor [32] F32).get (r, ())))
                     (bsum := bsum.get (r, ())) (bmean := bmean.get (r, ()))
@@ -1394,10 +1356,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                   have hbmfin : (bmean.get (r, ())).isFinite = true := hm.1
                   have hbm58 : |(bmean.get (r, ())).toReal| ≤ (2 : ℝ) ^ 58 := by
                     have h2 := rstd_tol_meanTol_le (d := d) hd hbdd
-                    have h3 := rstd_tol_absMean_le (d := d) (init := init) (t := t) hbdd hd.d_pos
-                    have h4 := abs_meanRef_le_absMean (d := d) (init := init) (t := t) hd.d_pos
-                    nlinarith [abs_nonneg (meanRef d init t), hm.2,
-                      abs_sub_abs_le_abs_sub (bmean.get (r, ())).toReal (meanRef d init t)]
+                    have h3 := rstd_tol_absMean_le (d := d) (xs := xf) (rs := rf) (t := t) hbdd hd.d_pos
+                    have h4 := abs_meanRef_le_absMean (d := d) (xs := xf) (rs := rf) (t := t) hd.d_pos
+                    nlinarith [abs_nonneg (meanRef d xf rf t), hm.2,
+                      abs_sub_abs_le_abs_sub (bmean.get (r, ())).toReal (meanRef d xf rf t)]
                   have hbm58q : |(bmean.get (r, ())).toRat| ≤ (2 : ℚ) ^ 58 := by
                     have h := hbm58
                     unfold FloatV.toReal at h
@@ -1559,7 +1521,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                     obtain ⟨tr, hcov, hdep, hev⟩ := hbvar r
                     exact ⟨tr, hcov, hdep.trans (max_le (hsumD _) le_rfl),
                       Tree.Eval.mono (fun a b c h => AddRel.of_true h) hev⟩
-                  have hrt := rstd_tol (d := d) (init := init) (t := t) (P := P)
+                  have hrt := rstd_tol (hok := hokc t ht) (d := d) (xs := xf) (rs := rf) (t := t) (P := P)
                     (hdivf := hdivf) (hsqrt := hsqrt)
                     (bx := fun j => if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default)
                     (bmean := bmean.get (r, ()))
@@ -1643,17 +1605,17 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                         = some (vb.get (r, jj, ())) := by
                       rw [← h32]
                       exact hbM.symm.trans (hbR.symm.trans hbL)
-                    have hwv : vw.get (r, jj, ()) = wv d init t j := by
-                      have h : wv d init t j = vw.get (r, jj, ()) := by
-                        simpa only [wv] using rval_of_read (p := d.w) hwread
+                    have hwv : vw.get (r, jj, ()) = (wf (gidx d t j)) := by
+                      have h : (wf (gidx d t j)) = vw.get (r, jj, ()) := by
+                        exact (Option.some.inj (hwread.symm.trans (hwrd _ (gidx_lt_GD hd hj)))).symm
                       exact h.symm
                     have hwmemt : gidx d t j ∈ wRows d i := by
                       rw [← h32]
                       exact hwmem
-                    have hwok : InOkW (wv d init t j) :=
+                    have hwok : InOkW ((wf (gidx d t j))) :=
                       (hWB (gidx d t j) (wRows_subset_vecSet hd i hwmemt)).1
-                    have hwvfin : (wv d init t j).isFinite = true := hwok.1
-                    have hbwl : bw.get (r, jj, ()) = FloatV.cvt (wv d init t j) := by
+                    have hwvfin : ((wf (gidx d t j))).isFinite = true := hwok.1
+                    have hbwl : bw.get (r, jj, ()) = FloatV.cvt ((wf (gidx d t j))) := by
                       have hvfin : (vw.get (r, jj, ())).isFinite = true := by
                         rw [hwv]; exact hwvfin
                       have hcvt : (FloatV.cvtWith .rn (vw.get (r, jj, ())) : F32).isFinite
@@ -1663,23 +1625,25 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       rw [h, FloatV.cvtWith_rn, hwv]
                     have hbwfin : (bw.get (r, jj, ())).isFinite = true := by
                       rw [hbwl]; exact (cvt_bf16_f32_spec hwvfin).1
-                    have hbwv : (bw.get (r, jj, ())).toReal = (wv d init t j).toReal := by
+                    have hbwv : (bw.get (r, jj, ())).toReal = wv d wf t j := by
+                      show _ = ((wf (gidx d t j)) : BF16).toReal
                       rw [hbwl]
                       unfold FloatV.toReal
                       exact_mod_cast (cvt_bf16_f32_spec hwvfin).2
                     have hbwbd : |(bw.get (r, jj, ())).toReal| ≤ (2 : ℝ) ^ 16 := by
                       rw [hbwv]
+                      show |((wf (gidx d t j)) : BF16).toReal| ≤ _
                       have h := hwok.2
                       unfold FloatV.toReal
                       exact_mod_cast h
-                    have hbv : vb.get (r, jj, ()) = bv d init t j := by
-                      have h : bv d init t j = vb.get (r, jj, ()) := by
-                        simpa only [bv] using rval_of_read (p := d.b) hbread
+                    have hbv : vb.get (r, jj, ()) = (bf (gidx d t j)) := by
+                      have h : (bf (gidx d t j)) = vb.get (r, jj, ()) := by
+                        exact (Option.some.inj (hbread.symm.trans (hbrd _ (gidx_lt_GD hd hj)))).symm
                       exact h.symm
-                    have hbok : InOkW (bv d init t j) :=
+                    have hbok : InOkW ((bf (gidx d t j))) :=
                       (hWB (gidx d t j) (wRows_subset_vecSet hd i hwmemt)).2
-                    have hbvfin : (bv d init t j).isFinite = true := hbok.1
-                    have hbbl : bb.get (r, jj, ()) = FloatV.cvt (bv d init t j) := by
+                    have hbvfin : ((bf (gidx d t j))).isFinite = true := hbok.1
+                    have hbbl : bb.get (r, jj, ()) = FloatV.cvt ((bf (gidx d t j))) := by
                       have hvfin : (vb.get (r, jj, ())).isFinite = true := by
                         rw [hbv]; exact hbvfin
                       have hcvt : (FloatV.cvtWith .rn (vb.get (r, jj, ())) : F32).isFinite
@@ -1689,12 +1653,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       rw [h, FloatV.cvtWith_rn, hbv]
                     have hbbfin : (bb.get (r, jj, ())).isFinite = true := by
                       rw [hbbl]; exact (cvt_bf16_f32_spec hbvfin).1
-                    have hbbv : (bb.get (r, jj, ())).toReal = (bv d init t j).toReal := by
+                    have hbbv : (bb.get (r, jj, ())).toReal = bv d bf t j := by
+                      show _ = ((bf (gidx d t j)) : BF16).toReal
                       rw [hbbl]
                       unfold FloatV.toReal
                       exact_mod_cast (cvt_bf16_f32_spec hbvfin).2
                     have hbbbd : |(bb.get (r, jj, ())).toReal| ≤ (2 : ℝ) ^ 16 := by
                       rw [hbbv]
+                      show |((bf (gidx d t j)) : BF16).toReal| ≤ _
                       have h := hbok.2
                       unfold FloatV.toReal
                       exact_mod_cast h
@@ -1726,7 +1692,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       have h := hbx2 (r, jj, ())
                       simp only [Tensor.get_col] at h
                       exact AddRel.of_true h
-                    have hvalj : (bx0.get (r, jj, ())).toReal = sR d init t j := by
+                    have hvalj : (bx0.get (r, jj, ())).toReal = sv d xf rf t j := by
                       have h := hval j hj
                       rw [dite_eq_left hjBD] at h
                       exact h
@@ -1735,7 +1701,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                       have h := hhat (r, jj, ())
                       simpa only [Tensor.get_col] using h
                     obtain ⟨hbhatfin, hby0fin, hbhatbd, hby0bd⟩ :=
-                      y_hat_by0_bd (d := d) hd (init := init) (t := t) (j := j) hj
+                      y_hat_by0_bd (hok := hokc t ht) (d := d) hd (xs := xf) (rs := rf) (t := t) (j := j) hj
                         (bx0 := bx0.get (r, jj, ())) (bmean := bmean.get (r, ()))
                         (bx := bx2.get (r, jj, ())) (brstd := brstd.get (r, ()))
                         (bw := bw.get (r, jj, ())) (bhat := bhat.get (r, jj, ()))
@@ -1744,7 +1710,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
                         hhat1 hbwfin hbwbd (hy0 (r, jj, ()))
                     have hyy1 : AddRel true (by0.get (r, jj, ())) (bb.get (r, jj, ()))
                         (byy.get (r, jj, ())) := AddRel.of_true (hyy (r, jj, ()))
-                    have hyt := y_tol (d := d) hd (init := init) (t := t) (j := j) hj
+                    have hyt := y_tol (hok := hokc t ht) (ws := wf) (bs := bf) (d := d) hd (xs := xf) (rs := rf) (t := t) (j := j) hj
                       (bx0 := bx0.get (r, jj, ())) (bmean := bmean.get (r, ()))
                       (bx := bx2.get (r, jj, ())) (brstd := brstd.get (r, ()))
                       (bw := bw.get (r, jj, ())) (bb := bb.get (r, jj, ()))

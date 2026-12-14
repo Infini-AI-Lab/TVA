@@ -15,14 +15,14 @@ set_option maxHeartbeats 1000000
 
 /-- **The output chain's magnitudes**: the two products are finite, `bhat` is below `2^111` and
 `by0` is below `2^127 - 2^110`, which leaves the bias addition inside the `float32` range. -/
-theorem y_hat_by0_bd {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
+theorem y_hat_by0_bd {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : Nat} (hok : cond_ok d xs rs t) (hj : j < d.D)
     {bx0 bmean bx brstd bw bhat by0 : F32}
-    (hval : bx0.toReal = sR d init t j) (hbx0fin : bx0.isFinite = true)
-    (hbdd : |sR d init t j| ≤ 2 ^ 57)
+    (hval : bx0.toReal = sv d xs rs t j) (hbx0fin : bx0.isFinite = true)
+    (hbdd : |sv d xs rs t j| ≤ 2 ^ 57)
     (hmeanfin : bmean.isFinite = true)
-    (hmean : |bmean.toReal - meanRef d init t| ≤ meanTol d init t)
+    (hmean : |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t)
     (hrstdfin : brstd.isFinite = true)
-    (hrstd : |brstd.toReal - rstdRef d init t| ≤ rstdTol d init t)
+    (hrstd : |brstd.toReal - rstdRef d xs rs t| ≤ rstdTol d xs rs t)
     (hdev : AddRel true bx0 (FloatV.neg bmean) bx) (hbxfin : bx.isFinite = true)
     (hmul1 : FloatV.NaNEq (FloatV.mul bx brstd) bhat)
     (hbwfin : bw.isFinite = true) (hbwbd : |bw.toReal| ≤ 2 ^ 16)
@@ -30,7 +30,7 @@ theorem y_hat_by0_bd {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d
     bhat.isFinite = true ∧ by0.isFinite = true ∧
       |bhat.toReal| ≤ 2 ^ 111 ∧ |by0.toReal| ≤ 2 ^ 127 - 2 ^ 110 := by
   obtain ⟨hbhatmulfin, hbmag⟩ :=
-    y_bhat_bd hd hj hval hbx0fin hbdd hmeanfin hmean hrstdfin hrstd hdev hbxfin
+    y_bhat_bd hd hok hj hval hbx0fin hbdd hmeanfin hmean hrstdfin hrstd hdev hbxfin
   -- the first product is exactly the rounded deviation times the stored reciprocal std
   have hbhat_eq : bhat = FloatV.mul bx brstd :=
     hmul1.eq (FloatV.isFinite_iff.mp hbhatmulfin).1

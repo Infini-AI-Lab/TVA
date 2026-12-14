@@ -1,4 +1,5 @@
 import Claim
+import Proof.Bridge
 import Proof.Tail
 import Proof.Zero
 import Proof.Loop
@@ -19,12 +20,14 @@ open TVA
 
 set_option maxHeartbeats 2000000
 /-- The `scale_a` block `[BLOCK_SIZE_SCALE_A, 1]` broadcasts to `[BLOCK_SIZE_M, 1]` on every covered launch. -/
-theorem h_sa_bcast_ok {d : Inst} : Shape.bcastOk [BSA d, 1] [d.BM, 1] = true := by
-  cases hs : d.saVec <;> simp [Shape.bcastOk, BSA, hs]
+theorem h_sa_bcast_ok {d : Inst} (hd : d.ok) : Shape.bcastOk [d.BSA, 1] [d.BM, 1] = true := by
+  have h := hd.bsa
+  cases hs : d.saVec <;> simp [hs] at h <;> simp [Shape.bcastOk, h]
 
 /-- The `scale_b` block `[BLOCK_SIZE_SCALE_B, 1]` broadcasts to `[BLOCK_SIZE_N, 1]` on every covered launch. -/
-theorem h_sb_bcast_ok {d : Inst} : Shape.bcastOk [BSB d, 1] [d.BN, 1] = true := by
-  cases hs : d.sbVec <;> simp [Shape.bcastOk, BSB, hs]
+theorem h_sb_bcast_ok {d : Inst} (hd : d.ok) : Shape.bcastOk [d.BSB, 1] [d.BN, 1] = true := by
+  have h := hd.bsb
+  cases hs : d.sbVec <;> simp [hs] at h <;> simp [Shape.bcastOk, h]
 
 /-- `tl.arange 0 1 < 1` in its only lane. -/
 theorem h_arange_lt_one (k : Fin 1) :
@@ -39,20 +42,20 @@ theorem h_arange_lt_one (k : Fin 1) :
 /-- The full `A` scale mask in lane `i`. -/
 theorem h_mask_sa_full (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
     (pmT : Tensor [] I32) (hpm : pmT.item.toInt = (pm d p : ℤ)) :
-    ∀ i : Idx [BSA d, 1],
-      ((((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+    ∀ i : Idx [d.BSA, 1],
+      ((((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).ltS (IntV.ofNat d.M : I32)).col 1).and
-        ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).col 1).bcastRows (BSA d))).get i
+        ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).col 1).bcastRows (d.BSA))).get i
       = decide (saOff d p i.1.1 < d.M) := by
   intro i
-  have hb : ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).col 1).bcastRows (BSA d)).get i
+  have hb : ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).col 1).bcastRows (d.BSA)).get i
       = ((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).get1 (⟨0, Nat.zero_lt_one⟩ : Fin 1) := rfl
-  have ha : (((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+  have ha : (((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).ltS (IntV.ofNat d.M : I32)).col 1).get i
-      = ((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+      = ((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).ltS (IntV.ofNat d.M : I32)).get (i.1, ()) := rfl
   rw [Tensor.get_and, hb, ha,
     show ((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).get1
@@ -62,251 +65,221 @@ theorem h_mask_sa_full (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
 /-- The full `B` scale mask in lane `i`. -/
 theorem h_mask_sb_full (d : Inst) (hd : d.ok) (p : Nat)
     (pnT : Tensor [] I32) (hpn : pnT.item.toInt = (pn d p : ℤ)) :
-    ∀ i : Idx [BSB d, 1],
-      ((((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+    ∀ i : Idx [d.BSB, 1],
+      ((((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).ltS (IntV.ofNat d.N : I32)).col 1).and
-        ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).row 1).bcastRows (BSB d))).get i
+        ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).row 1).bcastRows (d.BSB))).get i
       = decide (sbOff d p i.1.1 < d.N) := by
   intro i
-  have hb : ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).row 1).bcastRows (BSB d)).get i
+  have hb : ((((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).row 1).bcastRows (d.BSB)).get i
       = ((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).get1 i.2.1 := rfl
-  have ha : (((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+  have ha : (((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).ltS (IntV.ofNat d.N : I32)).col 1).get i
-      = ((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+      = ((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).ltS (IntV.ofNat d.N : I32)).get (i.1, ()) := rfl
   rw [Tensor.get_and, hb, ha,
     show ((tl.arange 0 1).ltS (IntV.ofInt 1 : I32)).get1 i.2.1 = true from
       h_arange_lt_one i.2.1,
     Bool.and_true, mask_sb d hd p pnT hpn (i.1, ())]
 
-/-- `saIdx` of an `saOff` of a lane in `[0, BSA)`. -/
-theorem h_saIdx_saOff (d : Inst) (hd : d.ok) (p j : Nat) :
-    saIdx d (saOff d p j) = if d.saVec then saOff d p j else 0 := by
-  by_cases hs : d.saVec = true
-  · rw [saIdx, ite_eq_left hs, hd.scales_contig.1 hs, Nat.mul_one, ite_eq_left hs]
-  · rw [saIdx, ite_eq_right hs, ite_eq_right hs]
-
-/-- `sbIdx` of an `sbOff` of a lane in `[0, BSB)`. -/
-theorem h_sbIdx_sbOff (d : Inst) (hd : d.ok) (p j : Nat) :
-    sbIdx d (sbOff d p j) = if d.sbVec then sbOff d p j else 0 := by
-  by_cases hs : d.sbVec = true
-  · rw [sbIdx, ite_eq_left hs, hd.scales_contig.2.1 hs, Nat.mul_one, ite_eq_left hs]
-  · rw [sbIdx, ite_eq_right hs, ite_eq_right hs]
-
 /-- The pointer of a lane of the `A` scale load. -/
 theorem h_sa_ptr_get (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
     (pmT : Tensor [] I32) (hpm : pmT.item.toInt = (pm d p : ℤ)) :
-    ∀ a : Idx [BSA d, 1],
-      ((d.sa.ptr 0 + (tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+    ∀ a : Idx [d.BSA, 1],
+      ((d.sa.ptr 0 + (tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).col 1).get a)
       = d.sa.ptr (saIdx d (saOff d p a.1.1) : Int) := by
   intro a
   apply Ptr.eq_of_addr
-  have h0 : ((d.sa.ptr 0 + (tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+  have h0 : ((d.sa.ptr 0 + (tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).col 1).get a).addr
-      = ((d.sa.ptr 0 + (tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+      = ((d.sa.ptr 0 + (tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32))).get (a.1, ())).addr := rfl
-  have h1 : ((d.sa.ptr 0 + (tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+  have h1 : ((d.sa.ptr 0 + (tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32))).get (a.1, ())).addr
-      = (d.sa.ptr 0).addr + (((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+      = (d.sa.ptr 0).addr + (((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32))).get (a.1, ())).toInt * DType.f32.bytes := rfl
   rw [h0, h1, Buf.ptr_addr, Buf.ptr_addr]
-  rw [offs_sa_toInt d hd p hp pmT hpm (a.1, ()),
-    h_saIdx_saOff d hd p a.1.1]
-  by_cases hs : d.saVec
-  · rw [ite_eq_left hs]; ring
-  · rw [ite_eq_right hs, saOff_eq hd p a.1.1, ite_eq_right hs]
-    have h0 : (a.1.1 : Nat) = 0 := by
-      have hBSA : BSA d = 1 := by simp [BSA, hs]
-      have := a.1.2
-      omega
-    rw [h0]; ring
+  rw [offs_sa_toInt d hd p hp pmT hpm (a.1, ())]
+  simp [saIdx]
 
 /-- The pointer of a lane of the `B` scale load. -/
 theorem h_sb_ptr_get (d : Inst) (hd : d.ok) (p : Nat)
     (pnT : Tensor [] I32) (hpn : pnT.item.toInt = (pn d p : ℤ)) :
-    ∀ a : Idx [BSB d, 1],
-      ((d.sb.ptr 0 + (tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+    ∀ a : Idx [d.BSB, 1],
+      ((d.sb.ptr 0 + (tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).col 1).get a)
       = d.sb.ptr (sbIdx d (sbOff d p a.1.1) : Int) := by
   intro a
   apply Ptr.eq_of_addr
-  have h0 : ((d.sb.ptr 0 + (tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+  have h0 : ((d.sb.ptr 0 + (tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).col 1).get a).addr
-      = ((d.sb.ptr 0 + (tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+      = ((d.sb.ptr 0 + (tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32))).get (a.1, ())).addr := rfl
-  have h1 : ((d.sb.ptr 0 + (tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+  have h1 : ((d.sb.ptr 0 + (tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32))).get (a.1, ())).addr
-      = (d.sb.ptr 0).addr + (((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+      = (d.sb.ptr 0).addr + (((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32))).get (a.1, ())).toInt * DType.f32.bytes := rfl
   rw [h0, h1, Buf.ptr_addr, Buf.ptr_addr]
-  rw [offs_sb_toInt d hd p pnT hpn (a.1, ()),
-    h_sbIdx_sbOff d hd p a.1.1]
-  by_cases hs : d.sbVec
-  · rw [ite_eq_left hs]; ring
-  · rw [ite_eq_right hs, sbOff_eq hd p a.1.1, ite_eq_right hs]
-    have h0 : (a.1.1 : Nat) = 0 := by
-      have hBSB : BSB d = 1 := by simp [BSB, hs]
-      have := a.1.2
-      omega
-    rw [h0]; ring
+  rw [offs_sb_toInt d hd p pnT hpn (a.1, ())]
+  simp [sbIdx]
 
 /-- The lane of the `A` scale that the broadcast gives row `i`. -/
-def saLane (d : Inst) (i : Fin d.BM) : Fin (BSA d) :=
-  if h : BSA d = 1 then ⟨0, by omega⟩ else ⟨i.1, by
-    have hBSA : BSA d = d.BM := by
+def saLane (d : Inst) (hd : d.ok) (i : Fin d.BM) : Fin (d.BSA) :=
+  if h : d.BSA = 1 then ⟨0, by omega⟩ else ⟨i.1, by
+    have hb := hd.bsa
+    have hBSA : d.BSA = d.BM := by
       cases hs : d.saVec
-      · simp [BSA, hs] at h
-      · simp [BSA, hs]
+      · simp [hs] at hb; omega
+      · simp [hs] at hb; exact hb
     have := i.2
     omega⟩
 
 /-- The lane of the `B` scale that the broadcast gives column `j`. -/
-def sbLane (d : Inst) (j : Fin d.BN) : Fin (BSB d) :=
-  if h : BSB d = 1 then ⟨0, by omega⟩ else ⟨j.1, by
-    have hBSB : BSB d = d.BN := by
+def sbLane (d : Inst) (hd : d.ok) (j : Fin d.BN) : Fin (d.BSB) :=
+  if h : d.BSB = 1 then ⟨0, by omega⟩ else ⟨j.1, by
+    have hb := hd.bsb
+    have hBSB : d.BSB = d.BN := by
       cases hs : d.sbVec
-      · simp [BSB, hs] at h
-      · simp [BSB, hs]
+      · simp [hs] at hb; omega
+      · simp [hs] at hb; exact hb
     have := j.2
     omega⟩
 
 /-- The `scale_a` lane that tile row `i` reads: `0` for a per-tensor scale, `i` for a per-token one. -/
-theorem h_saLane_val (d : Inst) (i : Fin d.BM) :
-    (saLane d i).1 = if BSA d = 1 then 0 else i.1 := by
+theorem h_saLane_val (d : Inst) (hd : d.ok) (i : Fin d.BM) :
+    (saLane d hd i).1 = if d.BSA = 1 then 0 else i.1 := by
   unfold saLane
   split <;> rfl
 
 /-- The `scale_b` lane that tile column `j` reads: `0` for a per-tensor scale, `j` for a per-channel one. -/
-theorem h_sbLane_val (d : Inst) (j : Fin d.BN) :
-    (sbLane d j).1 = if BSB d = 1 then 0 else j.1 := by
+theorem h_sbLane_val (d : Inst) (hd : d.ok) (j : Fin d.BN) :
+    (sbLane d hd j).1 = if d.BSB = 1 then 0 else j.1 := by
   unfold sbLane
   split <;> rfl
 
 /-- A row inside `M` reads a `scale_a` element inside the scale vector. -/
 theorem h_saLane_off_lt (d : Inst) (hd : d.ok) (p : Nat) {i : Fin d.BM}
-    (hiM : pm d p * d.BM + i.1 < d.M) : saOff d p (saLane d i).1 < d.M := by
+    (hiM : pm d p * d.BM + i.1 < d.M) : saOff d p (saLane d hd i).1 < d.M := by
+  have hb := hd.bsa
   cases hs : d.saVec
-  · have hBSA : BSA d = 1 := by simp [BSA, hs]
-    rw [saOff_eq hd, ite_eq_right (by simp [hs]), h_saLane_val, ite_eq_left hBSA]
+  · have hBSA : d.BSA = 1 := by simpa [hs] using hb
+    rw [saOff_eq hd, ite_eq_right (by simp [hs]), h_saLane_val d hd, ite_eq_left hBSA]
     exact hd.M_pos
-  · have hBSA : BSA d = d.BM := by simp [BSA, hs]
-    have hne : ¬ (BSA d = 1) := by rw [hBSA]; have := BM_ge2 hd; omega
-    rw [saOff_eq hd, ite_eq_left hs, h_saLane_val, ite_eq_right hne]
+  · have hBSA : d.BSA = d.BM := by simpa [hs] using hb
+    have hne : ¬ (d.BSA = 1) := by rw [hBSA]; have := BM_ge2 hd; omega
+    rw [saOff_eq hd, ite_eq_left hs, h_saLane_val d hd, ite_eq_right hne]
     omega
 
 /-- A column inside `N` reads a `scale_b` element inside the scale vector. -/
 theorem h_sbLane_off_lt (d : Inst) (hd : d.ok) (p : Nat) {j : Fin d.BN}
-    (hjN : pn d p * d.BN + j.1 < d.N) : sbOff d p (sbLane d j).1 < d.N := by
+    (hjN : pn d p * d.BN + j.1 < d.N) : sbOff d p (sbLane d hd j).1 < d.N := by
+  have hb := hd.bsb
   cases hs : d.sbVec
-  · have hBSB : BSB d = 1 := by simp [BSB, hs]
-    rw [sbOff_eq hd, ite_eq_right (by simp [hs]), h_sbLane_val, ite_eq_left hBSB]
+  · have hBSB : d.BSB = 1 := by simpa [hs] using hb
+    rw [sbOff_eq hd, ite_eq_right (by simp [hs]), h_sbLane_val d hd, ite_eq_left hBSB]
     exact hd.N_pos
-  · have hBSB : BSB d = d.BN := by simp [BSB, hs]
-    have hne : ¬ (BSB d = 1) := by rw [hBSB]; have := BN_ge2 hd; omega
-    rw [sbOff_eq hd, ite_eq_left hs, h_sbLane_val, ite_eq_right hne]
+  · have hBSB : d.BSB = d.BN := by simpa [hs] using hb
+    have hne : ¬ (d.BSB = 1) := by rw [hBSB]; have := BN_ge2 hd; omega
+    rw [sbOff_eq hd, ite_eq_left hs, h_sbLane_val d hd, ite_eq_right hne]
     omega
 
-/-- The memory address of the broadcast `A` scale lane. -/
+/-- The memory address of the broadcast `A` scale lane: the element row `i`'s scale is. -/
 theorem h_saIdx_saLane (d : Inst) (hd : d.ok) (p : Nat) (i : Fin d.BM) :
-    saIdx d (saOff d p (saLane d i).1) = saIdx d (pm d p * d.BM + i.1) := by
+    saIdx d (saOff d p (saLane d hd i).1) = saSel d (pm d p * d.BM + i.1) := by
+  have hb := hd.bsa
   cases hs : d.saVec
-  · rw [saIdx, ite_eq_right (by simpa using hs), saIdx, ite_eq_right (by simpa using hs)]
-  · have hL : saIdx d (saOff d p (saLane d i).1) = saOff d p (saLane d i).1 := by
-      rw [saIdx, ite_eq_left hs, hd.scales_contig.1 hs, Nat.mul_one]
-    have hR : saIdx d (pm d p * d.BM + i.1) = pm d p * d.BM + i.1 := by
-      rw [saIdx, ite_eq_left hs, hd.scales_contig.1 hs, Nat.mul_one]
-    rw [hL, hR, saOff_eq hd, ite_eq_left hs]
-    have hne : ¬ (BSA d = 1) := by
-      have hBSA : BSA d = d.BM := by simp [BSA, hs]
-      rw [hBSA]; have := BM_ge2 hd; omega
-    rw [h_saLane_val, ite_eq_right hne]
+  · have hBSA : d.BSA = 1 := by simpa [hs] using hb
+    rw [saSel, saIdx, saOff_eq hd, h_saLane_val d hd, ite_eq_right (by simpa using hs),
+      ite_eq_left hBSA, ite_eq_right (by simpa using hs)]
+  · have hBSA : d.BSA = d.BM := by simpa [hs] using hb
+    have hne : ¬ (d.BSA = 1) := by rw [hBSA]; have := BM_ge2 hd; omega
+    rw [saSel, saIdx, saOff_eq hd, h_saLane_val d hd, ite_eq_left hs, ite_eq_right hne,
+      ite_eq_left hs]
     omega
 
 /-- The memory address of the broadcast `B` scale lane. -/
 theorem h_sbIdx_sbLane (d : Inst) (hd : d.ok) (p : Nat) (j : Fin d.BN) :
-    sbIdx d (sbOff d p (sbLane d j).1) = sbIdx d (pn d p * d.BN + j.1) := by
+    sbIdx d (sbOff d p (sbLane d hd j).1) = sbSel d (pn d p * d.BN + j.1) := by
+  have hb := hd.bsb
   cases hs : d.sbVec
-  · rw [sbIdx, ite_eq_right (by simpa using hs), sbIdx, ite_eq_right (by simpa using hs)]
-  · have hL : sbIdx d (sbOff d p (sbLane d j).1) = sbOff d p (sbLane d j).1 := by
-      rw [sbIdx, ite_eq_left hs, hd.scales_contig.2.1 hs, Nat.mul_one]
-    have hR : sbIdx d (pn d p * d.BN + j.1) = pn d p * d.BN + j.1 := by
-      rw [sbIdx, ite_eq_left hs, hd.scales_contig.2.1 hs, Nat.mul_one]
-    rw [hL, hR, sbOff_eq hd, ite_eq_left hs]
-    have hne : ¬ (BSB d = 1) := by
-      have hBSB : BSB d = d.BN := by simp [BSB, hs]
-      rw [hBSB]; have := BN_ge2 hd; omega
-    rw [h_sbLane_val, ite_eq_right hne]
+  · have hBSB : d.BSB = 1 := by simpa [hs] using hb
+    rw [sbSel, sbIdx, sbOff_eq hd, h_sbLane_val d hd, ite_eq_right (by simpa using hs),
+      ite_eq_left hBSB, ite_eq_right (by simpa using hs)]
+  · have hBSB : d.BSB = d.BN := by simpa [hs] using hb
+    have hne : ¬ (d.BSB = 1) := by rw [hBSB]; have := BN_ge2 hd; omega
+    rw [sbSel, sbIdx, sbOff_eq hd, h_sbLane_val d hd, ite_eq_left hs, ite_eq_right hne,
+      ite_eq_left hs]
     omega
 
 /-- What the broadcast `A` scale gives row `i` is what the load put in `saLane d i`. -/
-theorem h_sa_bcast_get {d : Inst} {p : Nat} {init : Mem} {sa : Tensor [BSA d, 1] F32}
-    (hd : d.ok) (hbc : Shape.bcastOk [BSA d, 1] [d.BM, 1] = true)
-    (hload : ∀ a : Idx [BSA d, 1], decide (saOff d p a.1.1 < d.M) = true →
+theorem h_sa_bcast_get {d : Inst} {p : Nat} {init : Mem} {sa : Tensor [d.BSA, 1] F32}
+    (hd : d.ok) (hbc : Shape.bcastOk [d.BSA, 1] [d.BM, 1] = true)
+    (hload : ∀ a : Idx [d.BSA, 1], decide (saOff d p a.1.1 < d.M) = true →
       init.read .f32 (d.sa.ptr (saIdx d (saOff d p a.1.1) : Int)).addr = some (sa.get a))
     (i : Fin d.BM) (j : Fin d.BN) (hiM : pm d p * d.BM + i.1 < d.M) {saL : F32}
-    (hL : init.read .f32 (d.sa.ptr (saIdx d (pm d p * d.BM + i.1) : Int)).addr = some saL) :
+    (hL : init.read .f32 (d.sa.ptr (saSel d (pm d p * d.BM + i.1) : Int)).addr = some saL) :
     ((sa.broadcastTo [d.BM, 1] hbc).bcastCols d.BN).get2 i j = saL := by
   have h1 : ((sa.broadcastTo [d.BM, 1] hbc).bcastCols d.BN).get2 i j
-      = sa.get2 (saLane d i) ⟨0, Nat.zero_lt_one⟩ := by
+      = sa.get2 (saLane d hd i) ⟨0, Nat.zero_lt_one⟩ := by
     have h2 : (sa.broadcastTo [d.BM, 1] hbc).get
         ((i, (⟨0, Nat.zero_lt_one⟩ : Fin 1), ()) : Idx [d.BM, 1])
-        = sa.get ((saLane d i, (⟨0, Nat.zero_lt_one⟩ : Fin 1), ()) : Idx [BSA d, 1]) := by
+        = sa.get ((saLane d hd i, (⟨0, Nat.zero_lt_one⟩ : Fin 1), ()) : Idx [d.BSA, 1]) := by
       rw [Tensor.get_broadcastTo sa [d.BM, 1] hbc (i, ⟨0, Nat.zero_lt_one⟩, ())
-        (saLane d i, ⟨0, Nat.zero_lt_one⟩, ()) ?_]
+        (saLane d hd i, ⟨0, Nat.zero_lt_one⟩, ()) ?_]
       intro k hk
       match k, hk with
       | 0, _ =>
-        show (saLane d i).1 = if Shape.dim [BSA d, 1] 0 = 1 then 0 else i.1
-        rw [h_saLane_val]
+        show (saLane d hd i).1 = if Shape.dim [d.BSA, 1] 0 = 1 then 0 else i.1
+        rw [h_saLane_val d hd]
         rfl
       | 1, _ => rfl
     exact h2
   rw [h1]
-  have h2 := hload ((saLane d i, ⟨0, Nat.zero_lt_one⟩, ()) : Idx [BSA d, 1])
+  have h2 := hload ((saLane d hd i, ⟨0, Nat.zero_lt_one⟩, ()) : Idx [d.BSA, 1])
     (by simpa using h_saLane_off_lt d hd p hiM)
   rw [h_saIdx_saLane d hd p i] at h2
   rw [h2] at hL
   exact Option.some.inj hL
 
 /-- What the broadcast `B` scale gives column `j` is what the load put in `sbLane d j`. -/
-theorem h_sb_bcast_get {d : Inst} {p : Nat} {init : Mem} {sb : Tensor [BSB d, 1] F32}
-    (hd : d.ok) (hbc : Shape.bcastOk [BSB d, 1] [d.BN, 1] = true)
-    (hload : ∀ a : Idx [BSB d, 1], decide (sbOff d p a.1.1 < d.N) = true →
+theorem h_sb_bcast_get {d : Inst} {p : Nat} {init : Mem} {sb : Tensor [d.BSB, 1] F32}
+    (hd : d.ok) (hbc : Shape.bcastOk [d.BSB, 1] [d.BN, 1] = true)
+    (hload : ∀ a : Idx [d.BSB, 1], decide (sbOff d p a.1.1 < d.N) = true →
       init.read .f32 (d.sb.ptr (sbIdx d (sbOff d p a.1.1) : Int)).addr = some (sb.get a))
     (i : Fin d.BM) (j : Fin d.BN) (hjN : pn d p * d.BN + j.1 < d.N) {sbL : F32}
-    (hL : init.read .f32 (d.sb.ptr (sbIdx d (pn d p * d.BN + j.1) : Int)).addr = some sbL) :
+    (hL : init.read .f32 (d.sb.ptr (sbSel d (pn d p * d.BN + j.1) : Int)).addr = some sbL) :
     ((sb.broadcastTo [d.BN, 1] hbc).trans.bcastRows d.BM).get2 i j = sbL := by
   have h1 : ((sb.broadcastTo [d.BN, 1] hbc).trans.bcastRows d.BM).get2 i j
-      = sb.get2 (sbLane d j) ⟨0, Nat.zero_lt_one⟩ := by
+      = sb.get2 (sbLane d hd j) ⟨0, Nat.zero_lt_one⟩ := by
     have h2 : (sb.broadcastTo [d.BN, 1] hbc).get
         ((j, (⟨0, Nat.zero_lt_one⟩ : Fin 1), ()) : Idx [d.BN, 1])
-        = sb.get ((sbLane d j, (⟨0, Nat.zero_lt_one⟩ : Fin 1), ()) : Idx [BSB d, 1]) := by
+        = sb.get ((sbLane d hd j, (⟨0, Nat.zero_lt_one⟩ : Fin 1), ()) : Idx [d.BSB, 1]) := by
       rw [Tensor.get_broadcastTo sb [d.BN, 1] hbc (j, ⟨0, Nat.zero_lt_one⟩, ())
-        (sbLane d j, ⟨0, Nat.zero_lt_one⟩, ()) ?_]
+        (sbLane d hd j, ⟨0, Nat.zero_lt_one⟩, ()) ?_]
       intro k hk
       match k, hk with
       | 0, _ =>
-        show (sbLane d j).1 = if Shape.dim [BSB d, 1] 0 = 1 then 0 else j.1
-        rw [h_sbLane_val]
+        show (sbLane d hd j).1 = if Shape.dim [d.BSB, 1] 0 = 1 then 0 else j.1
+        rw [h_sbLane_val d hd]
         rfl
       | 1, _ => rfl
     exact h2
   rw [h1]
-  have h2 := hload ((sbLane d j, ⟨0, Nat.zero_lt_one⟩, ()) : Idx [BSB d, 1])
+  have h2 := hload ((sbLane d hd j, ⟨0, Nat.zero_lt_one⟩, ()) : Idx [d.BSB, 1])
     (by simpa using h_sbLane_off_lt d hd p hjN)
   rw [h_sbIdx_sbLane d hd p j] at h2
   rw [h2] at hL
@@ -475,7 +448,7 @@ macro "tail_cov " pmT:term:max pnT:term:max acc:term:max hpm:term:max hpn:term:m
                         simp only [Bool.and_eq_true, decide_eq_true_eq]
                         exact ⟨by simpa using hiM, by simpa using hjN⟩
                       have := hread _ hen
-                      simpa using this
+                      simpa [cIdx] using this
  ))
 
 /-! ### The bias value in `float32` -/
@@ -545,16 +518,16 @@ theorem bias_f32_toRat {P : Platform} {od : DType} (hod : od = .bf16 ∨ od = .f
 
 /-- The `scale_a` elements the kernel loads lie in `saTile`. -/
 theorem h_sa_img_sub (d : Inst) (p : Nat) :
-    Buf.img (fun a : Idx [BSA d, 1] => saIdx d (saOff d p a.1.1))
-      (fun a : Idx [BSA d, 1] => decide (saOff d p a.1.1 < d.M)) ⊆ saTile d p := by
+    Buf.img (fun a : Idx [d.BSA, 1] => saIdx d (saOff d p a.1.1))
+      (fun a : Idx [d.BSA, 1] => decide (saOff d p a.1.1 < d.M)) ⊆ saTile d p := by
   rintro e ⟨a, ha, rfl⟩
   simp only [decide_eq_true_eq] at ha
   exact ⟨a.1.1, a.1.2, ha, rfl⟩
 
 /-- Their bytes lie in the read footprint. -/
 theorem h_sa_elems_sub (d : Inst) (p : Nat) :
-    d.sa.elems (Buf.img (fun a : Idx [BSA d, 1] => saIdx d (saOff d p a.1.1))
-      (fun a : Idx [BSA d, 1] => decide (saOff d p a.1.1 < d.M))) ⊆ Rfp d p := by
+    d.sa.elems (Buf.img (fun a : Idx [d.BSA, 1] => saIdx d (saOff d p a.1.1))
+      (fun a : Idx [d.BSA, 1] => decide (saOff d p a.1.1 < d.M))) ⊆ Rfp d p := by
   refine Set.Subset.trans (Buf.elems_mono d.sa (h_sa_img_sub d p)) ?_
   intro e he
   simp only [Rfp]
@@ -562,16 +535,16 @@ theorem h_sa_elems_sub (d : Inst) (p : Nat) :
 
 /-- The `scale_b` elements the kernel loads lie in `sbTile`. -/
 theorem h_sb_img_sub (d : Inst) (p : Nat) :
-    Buf.img (fun a : Idx [BSB d, 1] => sbIdx d (sbOff d p a.1.1))
-      (fun a : Idx [BSB d, 1] => decide (sbOff d p a.1.1 < d.N)) ⊆ sbTile d p := by
+    Buf.img (fun a : Idx [d.BSB, 1] => sbIdx d (sbOff d p a.1.1))
+      (fun a : Idx [d.BSB, 1] => decide (sbOff d p a.1.1 < d.N)) ⊆ sbTile d p := by
   rintro e ⟨a, ha, rfl⟩
   simp only [decide_eq_true_eq] at ha
   exact ⟨a.1.1, a.1.2, ha, rfl⟩
 
 /-- Their bytes lie in the read footprint. -/
 theorem h_sb_elems_sub (d : Inst) (p : Nat) :
-    d.sb.elems (Buf.img (fun a : Idx [BSB d, 1] => sbIdx d (sbOff d p a.1.1))
-      (fun a : Idx [BSB d, 1] => decide (sbOff d p a.1.1 < d.N))) ⊆ Rfp d p := by
+    d.sb.elems (Buf.img (fun a : Idx [d.BSB, 1] => sbIdx d (sbOff d p a.1.1))
+      (fun a : Idx [d.BSB, 1] => decide (sbOff d p a.1.1 < d.N))) ⊆ Rfp d p := by
   refine Set.Subset.trans (Buf.elems_mono d.sb (h_sb_img_sub d p)) ?_
   intro e he
   simp only [Rfp]
@@ -621,7 +594,7 @@ theorem h_bias_ptr_get (d : Inst) (hd : d.ok) (p : Nat)
 theorem hkmulBK (d : Inst) (hd : d.ok) : d.K / d.BK * d.BK = d.K :=
   Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hd.K_div)
 
-/-- After all trips, an accumulator element that holds the sum over the first `K` terms is `dotSum` of the row of `A` and the column of `B`. -/
+/-- After all trips, an accumulator element that holds the sum over the first `K` terms is `Num.dotSum` of the row of `A` and the column of `B`. -/
 theorem acc_dotSum {d : Inst} {init : Mem} {p : Nat} {acc : Tensor [d.BM, d.BN] I32}
     {va vb : Nat → I8} {i : Fin d.BM} {j : Fin d.BN}
     (hA : ∀ k, k < d.K → init.read .i8
@@ -632,7 +605,7 @@ theorem acc_dotSum {d : Inst} {init : Mem} {p : Nat} {acc : Tensor [d.BM, d.BN] 
       ∑ k ∈ Finset.range (d.K / d.BK * d.BK),
         rA init d (pm d p * d.BM + i.1) k * rB init d k (pn d p * d.BN + j.1))
     (hK : d.K / d.BK * d.BK = d.K) :
-    (acc.get2 i j).toInt = dotSum va vb d.K := by
+    (acc.get2 i j).toInt = Num.dotSum va vb d.K := by
   rw [hacc, hK]
   show (∑ k ∈ Finset.range d.K,
       rA init d (pm d p * d.BM + i.1) k * rB init d k (pn d p * d.BN + j.1))
@@ -644,8 +617,23 @@ theorem acc_dotSum {d : Inst} {init : Mem} {p : Nat} {acc : Tensor [d.BM, d.BN] 
 
 /-! ### The lane specification from the epilogue's values -/
 
+/-- A finite bias value converts to `float32` exactly. -/
+theorem bias_f32_odRat {P : Platform} {od : DType} (hod : od = .bf16 ∨ od = .f16)
+    {x : od.Val} {r : F32} (hf : odFin x = true) (hc : ConvRel P od .f32 x r) :
+    r.isFinite = true ∧ r.toRat = odRat x := by
+  have hv : DType.val? od x = some (odRat x) := by
+    rcases hod with rfl | rfl
+    · have h : x.isFinite = true := hf
+      show (if x.isFinite = true then some x.toRat else none) = some x.toRat
+      rw [ite_eq_left h]
+    · have h : x.isFinite = true := hf
+      show (if x.isFinite = true then some x.toRat else none) = some x.toRat
+      rw [ite_eq_left h]
+  exact bias_f32_toRat hod hv hc
+
 /-- Without a bias, the epilogue chain leaves `LaneQ` in the lane. -/
-theorem laneQ_nobias (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (p : Nat)
+theorem laneQ_nobias (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre d init)
+    (p : Nat)
     {acc : Tensor [d.BM, d.BN] I32} {accf acc1 acc2 : Tensor [d.BM, d.BN] F32}
     {bca bcb : Tensor [d.BM, d.BN] F32} {cc : Tensor [d.BM, d.BN] d.od.Val}
     (hb : d.hasBias = false)
@@ -661,45 +649,58 @@ theorem laneQ_nobias (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (p : Nat
       FloatV.NaNEq (FloatV.mul (bcb.get x) (acc1.get x)) (acc2.get x))
     (hcc : ∀ x : Idx [d.BM, d.BN], ConvRel P .f32 d.od (acc2.get x) (cc.get x))
     (hbca : ∀ (i : Fin d.BM) (j : Fin d.BN), pm d p * d.BM + i.1 < d.M → ∀ {saL : F32},
-      init.read .f32 (d.sa.ptr (saIdx d (pm d p * d.BM + i.1) : Int)).addr = some saL →
+      init.read .f32 (d.sa.ptr (saSel d (pm d p * d.BM + i.1) : Int)).addr = some saL →
       bca.get2 i j = saL)
     (hbcb : ∀ (i : Fin d.BM) (j : Fin d.BN), pn d p * d.BN + j.1 < d.N → ∀ {sbL : F32},
-      init.read .f32 (d.sb.ptr (sbIdx d (pn d p * d.BN + j.1) : Int)).addr = some sbL →
+      init.read .f32 (d.sb.ptr (sbSel d (pn d p * d.BN + j.1) : Int)).addr = some sbL →
       bcb.get2 i j = sbL) :
     ∀ (i : Idx [d.BM, d.BN]), pm d p * d.BM + i.1 < d.M → pn d p * d.BN + i.2.1 < d.N →
-      LaneQ d init (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i) := by
+      LaneQ d (vA init d) (vB init d) (vSA init d) (vSB init d) (vBias init d)
+        (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i) := by
   intro i hiM hjN
   obtain ⟨i1, j1, u⟩ := i
   cases u
-  intro va vb sa sb β hA hB hsaR hsaF hsbR hsbF hBias hRoom
-  have hβ : β = 0 := by
-    have h := hBias
-    rw [BiasIs, ite_eq_right (by simpa using hb)] at h
-    exact h
-  subst hβ
+  have hA : ∀ k, k < d.K → init.read .i8
+      (d.a.ptr (((pm d p * d.BM + i1.1) * d.stride_am + k * d.stride_ak : Nat) : ℤ)).addr =
+        some (vA init d (pm d p * d.BM + i1.1) k) := fun k hk => read_vA hd hpre hiM hk
+  have hB : ∀ k, k < d.K → init.read .i8
+      (d.b.ptr (((k * d.stride_bk + (pn d p * d.BN + j1.1) * d.stride_bn : Nat) : ℤ))).addr =
+        some (vB init d k (pn d p * d.BN + j1.1)) := fun k hk => read_vB hd hpre hk hjN
   have hsum := acc_dotSum (d := d) (init := init) (p := p) (acc := acc)
-    (va := va) (vb := vb) (i := i1) (j := j1) hA hB (hacc i1 j1 hiM hjN) (hkmulBK d hd)
-  have h0 : tl.ItofRel .binary32 (dotSum va vb d.K) (accf.get2 i1 j1) := by
+    (va := fun k => vA init d (pm d p * d.BM + i1.1) k)
+    (vb := fun k => vB init d k (pn d p * d.BN + j1.1)) (i := i1) (j := j1) hA hB
+    (hacc i1 j1 hiM hjN) (hkmulBK d hd)
+  refine lane_of_value d hd init _ _ _ rfl 0 (by simp [beta, hb]) _ ?_
+  intro _ hroom hsaF hsbF
+  have h0 : tl.ItofRel .binary32
+      (Num.dotSum (fun k => vA init d (pm d p * d.BM + i1.1) k)
+        (fun k => vB init d k (pn d p * d.BN + j1.1)) d.K) (accf.get2 i1 j1) := by
     have h := haccf ((i1, j1, ()) : Idx [d.BM, d.BN])
     rw [show acc.get ((i1, j1, ()) : Idx [d.BM, d.BN]) = acc.get2 i1 j1 from rfl] at h
     rw [hsum] at h
     exact h
-  have h1 : FloatV.NaNEq (FloatV.mul sa (accf.get2 i1 j1)) (acc1.get2 i1 j1) := by
+  have h1 : FloatV.NaNEq (FloatV.mul (vSA init d (saSel d (pm d p * d.BM + i1.1)))
+      (accf.get2 i1 j1)) (acc1.get2 i1 j1) := by
     have h := hacc1 ((i1, j1, ()) : Idx [d.BM, d.BN])
-    have hbc := hbca i1 j1 hiM hsaR
+    have hbc := hbca i1 j1 hiM (read_vSA hd hpre hiM)
     exact hbc ▸ h
-  have h2 : FloatV.NaNEq (FloatV.mul sb (acc1.get2 i1 j1)) (acc2.get2 i1 j1) := by
+  have h2 : FloatV.NaNEq (FloatV.mul (vSB init d (sbSel d (pn d p * d.BN + j1.1)))
+      (acc1.get2 i1 j1)) (acc2.get2 i1 j1) := by
     have h := hacc2 ((i1, j1, ()) : Idx [d.BM, d.BN])
-    have hbc := hbcb i1 j1 hjN hsbR
+    have hbc := hbcb i1 j1 hjN (read_vSB hd hpre hjN)
     exact hbc ▸ h
-  exact value_nobias P hd.od_ok (S := dotSum va vb d.K) (dotSum_bound hd va vb)
-    h0 h1 h2 (hcc ((i1, j1, ()) : Idx [d.BM, d.BN])) hsaF hsbF hRoom
+  exact Num.value_nobias P hd.od_ok
+    (dotSum_bound hd (fun k => vA init d (pm d p * d.BM + i1.1) k)
+      (fun k => vB init d k (pn d p * d.BN + j1.1)))
+    h0 h1 h2 (hcc ((i1, j1, ()) : Idx [d.BM, d.BN])) hsaF hsbF hroom
 
 /-- With a bias, the epilogue chain leaves `LaneQ` in the lane. -/
-theorem laneQ_bias (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (p : Nat)
+theorem laneQ_bias (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre d init)
+    (p : Nat)
     {acc : Tensor [d.BM, d.BN] I32} {accf acc1 acc2 acc3 : Tensor [d.BM, d.BN] F32}
     {bca bcb : Tensor [d.BM, d.BN] F32} {bv32 : Tensor [d.BN] F32}
     {cc : Tensor [d.BM, d.BN] d.od.Val}
+    (hb : d.hasBias = true)
     (hacc : ∀ (i : Fin d.BM) (j : Fin d.BN), pm d p * d.BM + i.1 < d.M →
       pn d p * d.BN + j.1 < d.N →
       (acc.get2 i j).toInt =
@@ -712,42 +713,59 @@ theorem laneQ_bias (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (p : Nat)
       FloatV.NaNEq (FloatV.mul (bcb.get x) (acc1.get x)) (acc2.get x))
     (haddc : ∀ x : Idx [d.BM, d.BN],
       AddRel true (acc2.get x) ((bv32.row d.BM).get x) (acc3.get x))
-    (hbvalue : ∀ (j : Fin d.BN), pn d p * d.BN + j.1 < d.N → ∀ (β : ℚ),
-      BiasIs d init (pn d p * d.BN + j.1) β →
-      (bv32.get1 j).isFinite = true ∧ (bv32.get1 j).toRat = β)
+    (hbvalue : ∀ (j : Fin d.BN), pn d p * d.BN + j.1 < d.N →
+      odFin (vBias init d (pn d p * d.BN + j.1)) = true →
+      (bv32.get1 j).isFinite = true ∧ (bv32.get1 j).toRat = odRat (vBias init d (pn d p * d.BN + j.1)))
     (hcc : ∀ x : Idx [d.BM, d.BN], ConvRel P .f32 d.od (acc3.get x) (cc.get x))
     (hbca : ∀ (i : Fin d.BM) (j : Fin d.BN), pm d p * d.BM + i.1 < d.M → ∀ {saL : F32},
-      init.read .f32 (d.sa.ptr (saIdx d (pm d p * d.BM + i.1) : Int)).addr = some saL →
+      init.read .f32 (d.sa.ptr (saSel d (pm d p * d.BM + i.1) : Int)).addr = some saL →
       bca.get2 i j = saL)
     (hbcb : ∀ (i : Fin d.BM) (j : Fin d.BN), pn d p * d.BN + j.1 < d.N → ∀ {sbL : F32},
-      init.read .f32 (d.sb.ptr (sbIdx d (pn d p * d.BN + j.1) : Int)).addr = some sbL →
+      init.read .f32 (d.sb.ptr (sbSel d (pn d p * d.BN + j.1) : Int)).addr = some sbL →
       bcb.get2 i j = sbL) :
     ∀ (i : Idx [d.BM, d.BN]), pm d p * d.BM + i.1 < d.M → pn d p * d.BN + i.2.1 < d.N →
-      LaneQ d init (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i) := by
+      LaneQ d (vA init d) (vB init d) (vSA init d) (vSB init d) (vBias init d)
+        (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i) := by
   intro i hiM hjN
   obtain ⟨i1, j1, u⟩ := i
   cases u
-  intro va vb sa sb β hA hB hsaR hsaF hsbR hsbF hBias hRoom
+  have hA : ∀ k, k < d.K → init.read .i8
+      (d.a.ptr (((pm d p * d.BM + i1.1) * d.stride_am + k * d.stride_ak : Nat) : ℤ)).addr =
+        some (vA init d (pm d p * d.BM + i1.1) k) := fun k hk => read_vA hd hpre hiM hk
+  have hB : ∀ k, k < d.K → init.read .i8
+      (d.b.ptr (((k * d.stride_bk + (pn d p * d.BN + j1.1) * d.stride_bn : Nat) : ℤ))).addr =
+        some (vB init d k (pn d p * d.BN + j1.1)) := fun k hk => read_vB hd hpre hk hjN
   have hsum := acc_dotSum (d := d) (init := init) (p := p) (acc := acc)
-    (va := va) (vb := vb) (i := i1) (j := j1) hA hB (hacc i1 j1 hiM hjN) (hkmulBK d hd)
-  have h0 : tl.ItofRel .binary32 (dotSum va vb d.K) (accf.get2 i1 j1) := by
+    (va := fun k => vA init d (pm d p * d.BM + i1.1) k)
+    (vb := fun k => vB init d k (pn d p * d.BN + j1.1)) (i := i1) (j := j1) hA hB
+    (hacc i1 j1 hiM hjN) (hkmulBK d hd)
+  refine lane_of_value d hd init _ _ _ rfl (odRat (vBias init d (pn d p * d.BN + j1.1)))
+    (by simp [beta, hb, odReal_eq]) _ ?_
+  intro hbF hroom hsaF hsbF
+  have h0 : tl.ItofRel .binary32
+      (Num.dotSum (fun k => vA init d (pm d p * d.BM + i1.1) k)
+        (fun k => vB init d k (pn d p * d.BN + j1.1)) d.K) (accf.get2 i1 j1) := by
     have h := haccf ((i1, j1, ()) : Idx [d.BM, d.BN])
     rw [show acc.get ((i1, j1, ()) : Idx [d.BM, d.BN]) = acc.get2 i1 j1 from rfl] at h
     rw [hsum] at h
     exact h
-  have h1 : FloatV.NaNEq (FloatV.mul sa (accf.get2 i1 j1)) (acc1.get2 i1 j1) := by
+  have h1 : FloatV.NaNEq (FloatV.mul (vSA init d (saSel d (pm d p * d.BM + i1.1)))
+      (accf.get2 i1 j1)) (acc1.get2 i1 j1) := by
     have h := hacc1 ((i1, j1, ()) : Idx [d.BM, d.BN])
-    have hbc := hbca i1 j1 hiM hsaR
+    have hbc := hbca i1 j1 hiM (read_vSA hd hpre hiM)
     exact hbc ▸ h
-  have h2 : FloatV.NaNEq (FloatV.mul sb (acc1.get2 i1 j1)) (acc2.get2 i1 j1) := by
+  have h2 : FloatV.NaNEq (FloatV.mul (vSB init d (sbSel d (pn d p * d.BN + j1.1)))
+      (acc1.get2 i1 j1)) (acc2.get2 i1 j1) := by
     have h := hacc2 ((i1, j1, ()) : Idx [d.BM, d.BN])
-    have hbc := hbcb i1 j1 hjN hsbR
+    have hbc := hbcb i1 j1 hjN (read_vSB hd hpre hjN)
     exact hbc ▸ h
-  obtain ⟨hbfin, hbrat⟩ := hbvalue j1 hjN β hBias
+  obtain ⟨hbfin, hbrat⟩ := hbvalue j1 hjN (hbF hb)
   have h3 : AddRel true (acc2.get2 i1 j1) (bv32.get1 j1) (acc3.get2 i1 j1) :=
     haddc ((i1, j1, ()) : Idx [d.BM, d.BN])
-  exact value_bias P hd.od_ok (S := dotSum va vb d.K) (dotSum_bound hd va vb)
-    h0 h1 h2 hbfin hbrat h3 (hcc ((i1, j1, ()) : Idx [d.BM, d.BN])) hsaF hsbF hRoom
+  exact Num.value_bias P hd.od_ok
+    (dotSum_bound hd (fun k => vA init d (pm d p * d.BM + i1.1) k)
+      (fun k => vB init d k (pn d p * d.BN + j1.1)))
+    h0 h1 h2 hbfin hbrat h3 (hcc ((i1, j1, ()) : Idx [d.BM, d.BN])) hsaF hsbF hroom
 
 
 /-- A `bf16`/`f16` value converted back to `f32` has a `ConvRel` result. -/
@@ -800,7 +818,8 @@ def TailVal (P : Platform) (d : Inst) (init : Mem) (p : Nat) (acc : Tensor [d.BM
   ∀ (cc : Tensor [d.BM, d.BN] d.od.Val),
     (∀ i, ConvRel P .f32 d.od (acc.get i) (cc.get i)) →
     ∀ (i : Idx [d.BM, d.BN]), pm d p * d.BM + i.1 < d.M → pn d p * d.BN + i.2.1 < d.N →
-      LaneQ d init (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i)
+      LaneQ d (vA init d) (vB init d) (vSA init d) (vSB init d) (vBias init d)
+        (pm d p * d.BM + i.1) (pn d p * d.BN + i.2.1) (cc.get i)
 
 /-- **One program is safe**: from `init`, program `p` of the grid runs without undefined behaviour or race inside its footprints and ends with `Qfp`. The walk is over the translation's own code (`model`, the dispatcher, `gen_scaled_mm_kernel_<dtype>_<bias>`, and its loop body `…_L151`), at each of the four signatures at once. -/
 theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre d init)
@@ -809,13 +828,15 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
       { a := .i8, b := .i8, acc := .i32, precision := .tf32, maxImpreciseAcc := 0 })
     (c : Ctx) (p : Nat) (hc : c.pid 0 = p) (hp : p < grid d) :
     Safe ⟨P, true⟩ (Rfp d p) (Wfp d p) (fun _ m => Qfp d init p m) init ((model d).body c) := by
-  rcases d with ⟨M, N, K, sam, sak, sbk, sbn, scm, scn, BM, BN, BK, saVec, sbVec, od, hasBias,
-    a, b, sa, sb, cb, bias, ssa, ssb, sbias⟩
+  rcases d with ⟨M, N, K, sam, sak, sbk, sbn, scm, scn, BM, BN, BK, BSA, BSB, saVec, sbVec, od, hasBias,
+    acc, a, b, sa, sb, cb, bias⟩
   have hod : od = .bf16 ∨ od = .f16 := hd.od_ok
+  have hacc : acc = DType.i32 := hd.acc_dtype
+  subst hacc
   rcases hod with rfl | rfl
   all_goals
-    let d : Inst := ⟨M, N, K, sam, sak, sbk, sbn, scm, scn, BM, BN, BK, saVec, sbVec, _, hasBias,
-      a, b, sa, sb, cb, bias, ssa, ssb, sbias⟩
+    let d : Inst := ⟨M, N, K, sam, sak, sbk, sbn, scm, scn, BM, BN, BK, BSA, BSB, saVec, sbVec, _,
+      hasBias, DType.i32, a, b, sa, sb, cb, bias⟩
     have hd : d.ok := hd
     have hpre : Pre d init := hpre
     have hp : p < grid d := hp
@@ -830,10 +851,10 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
       | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_3]
       | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_4]
     first
-      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bias
-      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_nobias
-      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_bias
-      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_nobias
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16
+      | unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none
     dsimp only
     simp only [tl.program_id, hc]
     refine safe_idiv1 (x := IntV.ofNat d.N + (IntV.ofNat (d.BN - 1) : I32))
@@ -1023,8 +1044,8 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                       exact Int.toNat_natCast _
                                     rw [htK] at hInv
                                     refine safe_load_buf (b := d.sa)
-                                      (g := fun i : Idx [BSA d, 1] => saIdx d (saOff d p (i.1 : Nat)))
-                                      (en := fun i : Idx [BSA d, 1] => decide (saOff d p (i.1 : Nat) < d.M)) ?_ ?_ ?_ ?_ ?_
+                                      (g := fun i : Idx [d.BSA, 1] => saIdx d (saOff d p (i.1 : Nat)))
+                                      (en := fun i : Idx [d.BSA, 1] => decide (saOff d p (i.1 : Nat) < d.M)) ?_ ?_ ?_ ?_ ?_
                                     · refine Buf.addrs_of_get d.sa ?_ ?_
                                       · intro i
                                         rw [cond_one]; exact h_mask_sa_full d hd p hp r2 h2v i
@@ -1032,11 +1053,11 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                         rw [cond_one]; exact h_sa_ptr_get d hd p hp r2 h2v i
                                     · intro i hi
                                       simp only [decide_eq_true_eq] at hi
-                                      exact Nat.lt_of_lt_of_le (saTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sa_len
+                                      exact saTile_lt_len hd p ⟨i.1.1, i.1.2, hi, rfl⟩
                                     · exact hpre.2.2.1
                                     · exact h_sa_elems_sub d p
                                     · intro sa hsa hsaO
-                                      rw [dite_eq_left (h_sa_bcast_ok (d := d))]
+                                      rw [dite_eq_left (h_sa_bcast_ok hd)]
                                       simp only [Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
                                       refine safe_itof (f := .binary32) ?_ ?_
                                       · exact Or.inr (Or.inr (Or.inl rfl))
@@ -1044,8 +1065,8 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                         refine safe_mul ?_
                                         intro acc1 hacc1
                                         refine safe_load_buf (b := d.sb)
-                                          (g := fun i : Idx [BSB d, 1] => sbIdx d (sbOff d p (i.1 : Nat)))
-                                          (en := fun i : Idx [BSB d, 1] => decide (sbOff d p (i.1 : Nat) < d.N)) ?_ ?_ ?_ ?_ ?_
+                                          (g := fun i : Idx [d.BSB, 1] => sbIdx d (sbOff d p (i.1 : Nat)))
+                                          (en := fun i : Idx [d.BSB, 1] => decide (sbOff d p (i.1 : Nat) < d.N)) ?_ ?_ ?_ ?_ ?_
                                         · refine Buf.addrs_of_get d.sb ?_ ?_
                                           · intro i
                                             rw [cond_one]; exact h_mask_sb_full d hd p r3 h3v i
@@ -1053,11 +1074,11 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                             rw [cond_one]; exact h_sb_ptr_get d hd p r3 h3v i
                                         · intro i hi
                                           simp only [decide_eq_true_eq] at hi
-                                          exact Nat.lt_of_lt_of_le (sbTile_sub hd p ⟨i.1.1, i.1.2, hi, rfl⟩) hd.sb_len
+                                          exact sbTile_lt_len hd p ⟨i.1.1, i.1.2, hi, rfl⟩
                                         · exact hpre.2.2.2.1
                                         · exact h_sb_elems_sub d p
                                         · intro sb hsb hsbO
-                                          rw [dite_eq_left (h_sb_bcast_ok (d := d))]
+                                          rw [dite_eq_left (h_sb_bcast_ok hd)]
                                           refine safe_mul ?_
                                           intro acc2 hacc2
                                           first
@@ -1081,7 +1102,7 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                                      exact h_bias_ptr_get d hd p r7 r8 h7v h8v i
                                                  · intro i hi
                                                    simp only [decide_eq_true_eq] at hi
-                                                   exact Nat.lt_of_lt_of_le hi (hd.bias_len hb)
+                                                   exact hd.bias_fits hb _ hi
                                                  · exact hpre.2.2.2.2.2 hb
                                                  · exact h_bias_elems_sub d p hb
                                                  · intro bv hbv hbvO
@@ -1095,34 +1116,29 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                                        intro cc hcc i hiM hjN
                                                        obtain ⟨i1, j1, u⟩ := i
                                                        cases u
-                                                       exact laneQ_bias P d hd init p
+                                                       exact laneQ_bias P d hd init hpre p hb
                                                          (fun i j hiM hjN => hInv.acc i j hiM hjN)
                                                          haccf hacc1 hacc2 hacc3
                                                          (by
-                                                           intro j hjN β hB
-                                                           rw [BiasIs, ite_eq_left hb] at hB
-                                                           obtain ⟨x, hxread, hxv⟩ := hB
-                                                           have hstride : d.stride_bias = 1 := hd.scales_contig.2.2 hb
-                                                           have h1 : init.read d.od (d.bias.ptr
-                                                               (((pn d p * d.BN + (j.1 : Nat)) * d.stride_bias : Nat) : Int)).addr
-                                                               = some (bv.get1 j) := by
-                                                             have hread := hbv ((j, ()) : Idx [d.BN]) (by
-                                                               simp only [decide_eq_true_eq]
-                                                               exact hjN)
-                                                             rw [hstride, Nat.mul_one]
-                                                             exact hread
-                                                           have h2 : init.read d.od (d.bias.ptr
-                                                               (((pn d p * d.BN + (j.1 : Nat)) * d.stride_bias : Nat) : Int)).addr
-                                                               = some x := hxread
-                                                           have hxj : x = bv.get1 j := Option.some.inj (h2.symm.trans h1)
-                                                           rw [hxj] at hxv
-                                                           exact bias_f32_toRat hd.od_ok hxv
+                                                           intro j hjN hF
+                                                           have hread := hbv ((j, ()) : Idx [d.BN]) (by
+                                                             simp only [decide_eq_true_eq]
+                                                             exact hjN)
+                                                           have hv : vBias init d (pn d p * d.BN + (j.1 : Nat)) =
+                                                               bv.get1 j := by
+                                                             simp only [vBias, biasIdx]
+                                                             rw [show (init.read d.od (d.bias.ptr
+                                                               (((pn d p * d.BN + (j.1 : Nat) : Nat) : ℤ))).addr)
+                                                               = some (bv.get1 j) from hread]
+                                                             rfl
+                                                           rw [hv] at hF ⊢
+                                                           exact bias_f32_odRat hd.od_ok hF
                                                              (hbv32 ((j, ()) : Idx [d.BN])))
                                                          hcc
                                                          (fun i j hiM saL hL =>
-                                                           h_sa_bcast_get hd (h_sa_bcast_ok (d := d)) hsa i j hiM hL)
+                                                           h_sa_bcast_get hd (h_sa_bcast_ok hd) hsa i j hiM hL)
                                                          (fun i j hjN sbL hL =>
-                                                           h_sb_bcast_get hd (h_sb_bcast_ok (d := d)) hsb i j hjN hL)
+                                                           h_sb_bcast_get hd (h_sb_bcast_ok hd) hsb i j hjN hL)
                                                          ((i1, j1, ()) : Idx [d.BM, d.BN]) hiM hjN
                                                      tail_cov r2.item r3.item acc3 (by simpa using h2v) (by simpa using h3v) hval)
                                             | (have hbf : d.hasBias = false := by simpa using hb
@@ -1130,13 +1146,13 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
                                                  intro cc hcc i hiM hjN
                                                  obtain ⟨i1, j1, u⟩ := i
                                                  cases u
-                                                 exact laneQ_nobias P d hd init p hbf
+                                                 exact laneQ_nobias P d hd init hpre p hbf
                                                    (fun i j hiM hjN => hInv.acc i j hiM hjN)
                                                    haccf hacc1 hacc2 hcc
                                                    (fun i j hiM saL hL =>
-                                                     h_sa_bcast_get hd (h_sa_bcast_ok (d := d)) hsa i j hiM hL)
+                                                     h_sa_bcast_get hd (h_sa_bcast_ok hd) hsa i j hiM hL)
                                                    (fun i j hjN sbL hL =>
-                                                     h_sb_bcast_get hd (h_sb_bcast_ok (d := d)) hsb i j hjN hL)
+                                                     h_sb_bcast_get hd (h_sb_bcast_ok hd) hsb i j hjN hL)
                                                    ((i1, j1, ()) : Idx [d.BM, d.BN]) hiM hjN
                                                tail_cov r2.item r3.item acc2 (by simpa using h2v) (by simpa using h3v) hval)
 

@@ -1,0 +1,38 @@
+{
+ "claim": "num_kv_splits_i32",
+ "differences": [
+  {
+   "what": "maxLen/minLen0: old foldl over the memory-read lengths; new recursive spec defs `maxTo`/`minTo` (the same folds, start 0 and start maxLen) because the language's `max(k<n: e)` is real-valued",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "tokenGrid: old Int division; new Nat division and Nat subtraction inside cdiv (`H + min(16, H/Hkv) - 1`); equal under Inst.ok (Hkv <= H, so min >= 1)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "CoreOk is inlined in the ensure (`C <= E`, `E <= coreExact + C*2^-17`, `coreExact - C*2^-17 < E + 1`), `exists E in int`; the GPU test cannot evaluate it (tool crash in evalnp on cdiv with an existential E: 'Affine object has no attribute a'): tool gap, spec test NOT run",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "seq/out/uneven storage: old `seq_len`, `out_len`, `uneven_len` are generated per-element `*_fits`; old whole-buffer disjointness (`out_seq`, `uneven_seq`, `uneven_out`) is element-level `*_disj` over the views",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "old MAX_pow2, MAX_le: generated `blocks` (pow2, <= 2^20)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "int32 arguments S,G,H,Hkv,K,C are `int32` params (generated `*_int32`), implied by the old bounds",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Post reads out elements as value functions and uneven only when hasUneven; frame is `out.elems \u222a (uneven.elems if hasUneven)`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "translation: kernel-order signature (`get_num_kv_splits_triton_i64_some` ...), same program",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "Style other_conv=fold, int_conv=cast kept."
+}

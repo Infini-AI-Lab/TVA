@@ -16,37 +16,83 @@ namespace Claims.LayerNormFwd
 
 open TVA
 
-/-- Program `i` is safe alone, with footprints `R`, `W` and post-condition `Q`. -/
-theorem program_safe {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) (i : Fin (launch d).size) :
-    Safe ((launch d).env P) (R d i) (W d i) (fun _ m => Q d init i m) init
-      ((model d).body ((launch d).ctx i)) :=
-  safe_program hd hpre _ (hP.divTotal _) (hP.mathTotal _ _) hP.sqrtF32 hP.divFull hP.sumDepth i
-
-/-- The programs' results give `Post`. -/
-theorem post_of_programs {d : Inst} (hd : d.ok) {init : Mem} (fin : Mem)
-    (hloc : ∀ i : Fin (launch d).size, ∃ m, Q d init i m ∧ ∀ x ∈ R d i ∪ W d i, fin x = m x)
-    (hfr : ∀ x, (∀ i : Fin (launch d).size, x ∉ W d i) → fin x = init x) : Post d init fin := by
-  refine ⟨fun t ht => ?_, fun z hz => hfr z fun i hzi => hz ?_⟩
-  · have hp : t / 32 < (launch d).size := by
+/-- **The claim.** Each program is safe on its own rows (`safe_program`); the footprints of distinct
+programs are disjoint, and the rows' results give `Post`. -/
+theorem main : claim.Holds := by
+  intro P hP d hd init hpre
+  show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
+  obtain ⟨hvx, hvres, hvw, hvb, hvy, hvresout, hvmean, hvrstd, xf, rf, wf, bf, hxr, hrr, hwr, hbr,
+    hass⟩ := hpre
+  refine correct_of_safe (fun i => R d i) (fun i => W d i) (fun i m => Q d xf rf wf bf i m)
+    (launch_valid hd)
+    (fun i => safe_program hd hvx hvres hvw hvb hvy hvresout hvmean hvrstd hxr hrr hwr hbr hass P
+      (hP.divTotal _) (hP.mathTotal _ _) hP.sqrtF32 hP.divFull hP.sumDepth i)
+    (fun i j hij => Disjoint.union_right (Disjoint.symm (R_disjoint_W hd j i))
+      (W_disjoint_W hd (fun h => hij (Fin.ext h))))
+    (fun i => R_disjoint_W hd i i) ?_
+  intro fin hloc hfr
+  have hrow : ∀ t, t < d.T → RowDone d xf rf wf bf fin t := by
+    intro t ht
+    have hp : t / 32 < (launch d).size := by
       rw [launch_size d]
       exact div32_lt hd ht
     obtain ⟨m, hQ, hagree⟩ := hloc ⟨t / 32, hp⟩
     exact rowDone_congr ht rfl hagree (hQ t ht rfl)
-  · exact W_subset_outBytes d i hzi
-
-/-- Each program is safe alone, the footprints are disjoint, and together the programs' rows give
-`Post`. -/
-theorem correct_launch {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
-    (hpre : Pre d init) : Correct ((launch d).env P) (model d) (launch d) init (Post d init) :=
-  correct_of_safe (fun i => R d i) (fun i => W d i) (fun i m => Q d init i m) (launch_valid hd)
-    (program_safe hP hd hpre)
-    (fun i j hij => Disjoint.union_right (Disjoint.symm (R_disjoint_W hd j i))
-      (W_disjoint_W hd (fun h => hij (Fin.ext h))))
-    (fun i => R_disjoint_W hd i i)
-    (fun fin hloc hfr => post_of_programs hd fin hloc hfr)
-
-/-- **The claim.** -/
-theorem main : claim.Holds := fun _ hP _ hd _ hpre => correct_launch hP hd hpre
+  -- the final values of the outputs, read from `fin`
+  let yv : Nat → Nat → BF16 := fun t j =>
+    (fin.read .bf16 (d.y.ptr (yIdx d t j)).addr).getD (FloatV.ofPat 0)
+  let ov : Nat → Nat → BF16 := fun t j =>
+    (fin.read .bf16 (d.res_out.ptr (res_outIdx d t j)).addr).getD (FloatV.ofPat 0)
+  let mv : Nat → F32 := fun t => (fin.read .f32 (d.mean.ptr (meanIdx d t)).addr).getD (FloatV.ofPat 0)
+  let rv : Nat → F32 := fun t => (fin.read .f32 (d.rstd.ptr (rstdIdx d t)).addr).getD (FloatV.ofPat 0)
+  have hov : d.hasRes = true → ∀ t, t < d.T → ∀ j, j < d.D →
+      fin.read .bf16 (d.res_out.ptr (res_outIdx d t j)).addr = some (ov t j) ∧
+      ov t j = ((FloatV.add ((xf t j).cvt : F32) ((rf t j).cvt : F32)).cvt : BF16) := by
+    intro hr t ht j hj
+    have h1 : fin.read .bf16 (d.res_out.ptr (res_outIdx d t j)).addr
+        = some ((FloatV.add ((xf t j).cvt : F32) ((rf t j).cvt : F32)).cvt : BF16) :=
+      (hrow t ht).1 hr j hj
+    have h2 : ov t j = ((FloatV.add ((xf t j).cvt : F32) ((rf t j).cvt : F32)).cvt : BF16) := by
+      show (fin.read .bf16 (d.res_out.ptr (res_outIdx d t j)).addr).getD _ = _
+      rw [h1]; rfl
+    exact ⟨by rw [h1, h2], h2⟩
+  have hmv : ∀ t, t < d.T → fin.read .f32 (d.mean.ptr (meanIdx d t)).addr = some (mv t) ∧
+      (mv t).isFinite = true ∧ |(mv t).toReal - meanRef d xf rf t| ≤ meanTol d xf rf t := by
+    intro t ht
+    obtain ⟨c, hc, hf, hb⟩ := (hrow t ht).2.1
+    have h1 : fin.read .f32 (d.mean.ptr (meanIdx d t)).addr = some c := hc
+    have h2 : mv t = c := by
+      show (fin.read .f32 (d.mean.ptr (meanIdx d t)).addr).getD _ = c
+      rw [h1]; rfl
+    rw [h2]; exact ⟨h1, hf, hb⟩
+  have hrv : ∀ t, t < d.T → fin.read .f32 (d.rstd.ptr (rstdIdx d t)).addr = some (rv t) ∧
+      (rv t).isFinite = true ∧ |(rv t).toReal - rstdRef d xf rf t| ≤ rstdTol d xf rf t := by
+    intro t ht
+    obtain ⟨c, hc, hf, hb⟩ := (hrow t ht).2.2.1
+    have h1 : fin.read .f32 (d.rstd.ptr (rstdIdx d t)).addr = some c := hc
+    have h2 : rv t = c := by
+      show (fin.read .f32 (d.rstd.ptr (rstdIdx d t)).addr).getD _ = c
+      rw [h1]; rfl
+    rw [h2]; exact ⟨h1, hf, hb⟩
+  have hyv : ∀ t, t < d.T → ∀ j, j < d.D →
+      fin.read .bf16 (d.y.ptr (yIdx d t j)).addr = some (yv t j) ∧
+      (yv t j).isFinite = true ∧
+        |(yv t j).toReal - yRef d xf rf wf bf t j| ≤ yTol d xf rf wf bf t j := by
+    intro t ht j hj
+    obtain ⟨c, hc, hf, hb⟩ := (hrow t ht).2.2.2 j hj
+    have h1 : fin.read .bf16 (d.y.ptr (yIdx d t j)).addr = some c := hc
+    have h2 : yv t j = c := by
+      show (fin.read .bf16 (d.y.ptr (yIdx d t j)).addr).getD _ = c
+      rw [h1]; rfl
+    rw [h2]; exact ⟨h1, hf, hb⟩
+  refine ⟨xf, rf, wf, bf, yv, ov, mv, rv, hxr, hrr, hwr, hbr,
+    fun t j ht hj => (hyv t ht j hj).1, fun hr t j ht hj => (hov hr t ht j hj).1,
+    fun t ht => (hmv t ht).1, fun t ht => (hrv t ht).1,
+    ⟨fun hr t ht j hj => (hov hr t ht j hj).2, fun t ht => ?_, fun t ht => ?_,
+      fun t ht j hj => ?_⟩,
+    fun z hz => hfr z fun i hzi => hz (W_sub_out d i hzi)⟩
+  · exact ⟨(hmv t ht).2.1, ok_meanRef hass ht, ok_meanTol hass ht, (hmv t ht).2.2⟩
+  · exact ⟨(hrv t ht).2.1, ok_rstdRef hass ht hd, ok_rstdTol hass ht hd, (hrv t ht).2.2⟩
+  · exact ⟨(hyv t ht j hj).2.1, ok_yRef hass ht hj hd, ok_yTol hass ht hj hd, (hyv t ht j hj).2.2⟩
 
 end Claims.LayerNormFwd

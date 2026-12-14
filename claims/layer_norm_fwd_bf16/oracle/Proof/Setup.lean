@@ -148,9 +148,26 @@ def W (d : Inst) (p : Nat) : Set Int :=
   d.y.elems (yRows d p) ∪ d.res_out.elems (resRows d p) ∪ d.mean.elems (mRows d p) ∪
     d.rstd.elems (mRows d p)
 
+/-- What the launch leaves in row `t`'s outputs, as program `t / 32` establishes it, in memory `m`,
+about the values `x`, `res`, `w`, `b` of the inputs:
+* with a residual, `res_out[t, j]` is the `bfloat16` rounding of the `float32` sum, bit for bit;
+* `mean[t]` is a finite `float32` within `meanTol` of `meanRef`;
+* `rstd[t]` is a finite `float32` within `rstdTol` of `rstdRef`;
+* `y[t, j]` is a finite `bfloat16` within `yTol` of `yRef`. -/
+def RowDone (d : Inst) (x res : Nat → Nat → BF16) (w b : Nat → BF16) (m : Mem) (t : Nat) : Prop :=
+  (d.hasRes = true → ∀ j, j < d.D →
+    m.read .bf16 (d.res_out.ptr (idx d t j : Int)).addr =
+      some ((FloatV.add ((x t j).cvt : F32) ((res t j).cvt : F32)).cvt : BF16)) ∧
+  (∃ c : F32, m.read .f32 (d.mean.ptr (t : Int)).addr = some c ∧ c.isFinite = true ∧
+    |c.toReal - meanRef d x res t| ≤ meanTol d x res t) ∧
+  (∃ c : F32, m.read .f32 (d.rstd.ptr (t : Int)).addr = some c ∧ c.isFinite = true ∧
+    |c.toReal - rstdRef d x res t| ≤ rstdTol d x res t) ∧
+  (∀ j, j < d.D → ∃ c : BF16, m.read .bf16 (d.y.ptr (idx d t j : Int)).addr = some c ∧
+    c.isFinite = true ∧ |c.toReal - yRef d x res w b t j| ≤ yTol d x res w b t j)
+
 /-- What program `p` leaves behind: its own rows are done. -/
-def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
-  ∀ t, t < d.T → t / 32 = p → RowDone d init m t
+def Q (d : Inst) (x res : Nat → Nat → BF16) (w b : Nat → BF16) (p : Nat) (m : Mem) : Prop :=
+  ∀ t, t < d.T → t / 32 = p → RowDone d x res w b m t
 
 /-- Program `p`'s `T×D` rows lie in the whole matrix. -/
 theorem yRows_subset_matSet (d : Inst) (p : Nat) : yRows d p ⊆ matSet d := by
@@ -183,27 +200,64 @@ theorem wRows_subset_vecSet {d : Inst} (hd : d.ok) (p : Nat) : wRows d p ⊆ vec
   have h4 : ((32 * p + r) % d.G + 1) * d.D ≤ d.G * d.D := Nat.mul_le_mul_right _ hm
   omega
 
-/-- Program `p` reads only input bytes. -/
-theorem R_subset_inBytes {d : Inst} (hd : d.ok) (p : Nat) : R d p ⊆ inBytes d := by
-  refine Set.union_subset (Set.union_subset (Set.union_subset ?_ ?_) ?_) ?_
-  · exact (d.x.elems_mono (yRows_subset_matSet d p)).trans
-      (Set.subset_union_left.trans (Set.subset_union_left.trans Set.subset_union_left))
-  · exact (d.res.elems_mono (resRows_subset_resSet d p)).trans
-      (Set.subset_union_right.trans (Set.subset_union_left.trans Set.subset_union_left))
-  · exact (d.w.elems_mono (wRows_subset_vecSet hd p)).trans
-      (Set.subset_union_right.trans Set.subset_union_left)
-  · exact (d.b.elems_mono (wRows_subset_vecSet hd p)).trans Set.subset_union_right
+/-! ### Footprints inside the generated element sets -/
 
-/-- Program `p` writes only output bytes. -/
-theorem W_subset_outBytes (d : Inst) (p : Nat) : W d p ⊆ outBytes d := by
+theorem yRows_sub_xElems (d : Inst) (p : Nat) : yRows d p ⊆ xElems d := by
+  rintro k ⟨t, ht, _, j, hj, rfl⟩
+  exact ⟨t, j, ht, hj, rfl⟩
+
+theorem yRows_sub_yElems (d : Inst) (p : Nat) : yRows d p ⊆ yElems d := by
+  rintro k ⟨t, ht, _, j, hj, rfl⟩
+  exact ⟨t, j, ht, hj, rfl⟩
+
+theorem yRows_sub_resElems (d : Inst) (p : Nat) : yRows d p ⊆ resElems d := by
+  rintro k ⟨t, ht, _, j, hj, rfl⟩
+  exact ⟨t, j, ht, hj, rfl⟩
+
+theorem yRows_sub_res_outElems (d : Inst) (p : Nat) : yRows d p ⊆ res_outElems d := by
+  rintro k ⟨t, ht, _, j, hj, rfl⟩
+  exact ⟨t, j, ht, hj, rfl⟩
+
+theorem mRows_sub_meanElems (d : Inst) (p : Nat) : mRows d p ⊆ meanElems d :=
+  fun t ht => ⟨t, ht.1, rfl⟩
+
+theorem mRows_sub_rstdElems (d : Inst) (p : Nat) : mRows d p ⊆ rstdElems d :=
+  fun t ht => ⟨t, ht.1, rfl⟩
+
+theorem wRows_sub_wElems {d : Inst} (hd : d.ok) (p : Nat) : wRows d p ⊆ wElems d :=
+  fun k hk => ⟨k, wRows_subset_vecSet hd p hk, rfl⟩
+
+theorem wRows_sub_bElems {d : Inst} (hd : d.ok) (p : Nat) : wRows d p ⊆ bElems d :=
+  fun k hk => ⟨k, wRows_subset_vecSet hd p hk, rfl⟩
+
+/-- Element sets of two buffers that are disjoint stay so on subsets. -/
+theorem dj_sub {dt dt' : DType} {A : Buf dt} {B : Buf dt'} {SA SB S S' : Set Nat}
+    (h : Disjoint (A.elems SA) (B.elems SB)) (h1 : S ⊆ SA) (h2 : S' ⊆ SB) :
+    Disjoint (A.elems S) (B.elems S') :=
+  Disjoint.mono (A.elems_mono h1) (B.elems_mono h2) h
+
+/-- Without a residual the residual rows are empty. -/
+theorem resRows_empty {d : Inst} (p : Nat) (h : ¬ d.hasRes = true) : resRows d p = ∅ := by
+  ext k
+  simp only [resRows, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+  exact fun hk => h hk.1
+
+/-- Program `p` writes only output bytes (the generated frame). -/
+theorem W_sub_out (d : Inst) (p : Nat) :
+    W d p ⊆ d.y.elems (yElems d) ∪ (if d.hasRes = true then d.res_out.elems (res_outElems d) else ∅) ∪
+      d.mean.elems (meanElems d) ∪ d.rstd.elems (rstdElems d) := by
   refine Set.union_subset (Set.union_subset (Set.union_subset ?_ ?_) ?_) ?_
-  · exact (d.y.elems_mono (yRows_subset_matSet d p)).trans
+  · exact (d.y.elems_mono (yRows_sub_yElems d p)).trans
       (Set.subset_union_left.trans (Set.subset_union_left.trans Set.subset_union_left))
-  · exact (d.res_out.elems_mono (resRows_subset_resSet d p)).trans
-      (Set.subset_union_right.trans (Set.subset_union_left.trans Set.subset_union_left))
-  · exact (d.mean.elems_mono (mRows_subset_rowSet d p)).trans
+  · by_cases h : d.hasRes = true
+    · rw [if_pos h]
+      exact (d.res_out.elems_mono (resRows_sub_yRows d p |>.trans (yRows_sub_res_outElems d p))).trans
+        (Set.subset_union_right.trans (Set.subset_union_left.trans Set.subset_union_left))
+    · rw [resRows_empty p h, Buf.elems_empty]
+      exact Set.empty_subset _
+  · exact (d.mean.elems_mono (mRows_sub_meanElems d p)).trans
       (Set.subset_union_right.trans Set.subset_union_left)
-  · exact (d.rstd.elems_mono (mRows_subset_rowSet d p)).trans Set.subset_union_right
+  · exact (d.rstd.elems_mono (mRows_sub_rstdElems d p)).trans Set.subset_union_right
 
 /-- Element positions of a `[T, D]` tensor are one-to-one. -/
 theorem idx_inj {d : Inst} (hD : 0 < d.D) {t j t' j' : Nat} (hj : j < d.D) (hj' : j' < d.D)
@@ -251,8 +305,50 @@ theorem resRows_disjoint {d : Inst} (hD : 0 < d.D) {p q : Nat} (hpq : p ≠ q) :
 /-! ## Footprint disjointness -/
 
 /-- Read and write footprints never overlap. -/
-theorem R_disjoint_W {d : Inst} (hd : d.ok) (i j : Nat) : Disjoint (R d i) (W d j) :=
-  disj_sub hd.out_in.symm (R_subset_inBytes hd i) (W_subset_outBytes d j)
+theorem R_disjoint_W {d : Inst} (hd : d.ok) (i j : Nat) : Disjoint (R d i) (W d j) := by
+  simp only [R, W]
+  by_cases hr : d.hasRes = true
+  · refine Disjoint.union_left (Disjoint.union_left (Disjoint.union_left ?_ ?_) ?_) ?_ <;>
+      refine Disjoint.union_right (Disjoint.union_right (Disjoint.union_right ?_ ?_) ?_) ?_
+    · exact dj_sub hd.y_x_disj.symm (yRows_sub_xElems d i) (yRows_sub_yElems d j)
+    · exact dj_sub (hd.res_out_x_disj hr).symm (yRows_sub_xElems d i)
+        ((resRows_sub_yRows d j).trans (yRows_sub_res_outElems d j))
+    · exact dj_sub hd.mean_x_disj.symm (yRows_sub_xElems d i) (mRows_sub_meanElems d j)
+    · exact dj_sub hd.rstd_x_disj.symm (yRows_sub_xElems d i) (mRows_sub_rstdElems d j)
+    · exact dj_sub (hd.y_res_disj hr).symm
+        ((resRows_sub_yRows d i).trans (yRows_sub_resElems d i)) (yRows_sub_yElems d j)
+    · exact dj_sub (hd.res_out_res_disj hr hr).symm
+        ((resRows_sub_yRows d i).trans (yRows_sub_resElems d i))
+        ((resRows_sub_yRows d j).trans (yRows_sub_res_outElems d j))
+    · exact dj_sub (hd.mean_res_disj hr).symm
+        ((resRows_sub_yRows d i).trans (yRows_sub_resElems d i)) (mRows_sub_meanElems d j)
+    · exact dj_sub (hd.rstd_res_disj hr).symm
+        ((resRows_sub_yRows d i).trans (yRows_sub_resElems d i)) (mRows_sub_rstdElems d j)
+    · exact dj_sub hd.y_w_disj.symm (wRows_sub_wElems hd i) (yRows_sub_yElems d j)
+    · exact dj_sub (hd.res_out_w_disj hr).symm (wRows_sub_wElems hd i)
+        ((resRows_sub_yRows d j).trans (yRows_sub_res_outElems d j))
+    · exact dj_sub hd.mean_w_disj.symm (wRows_sub_wElems hd i) (mRows_sub_meanElems d j)
+    · exact dj_sub hd.rstd_w_disj.symm (wRows_sub_wElems hd i) (mRows_sub_rstdElems d j)
+    · exact dj_sub hd.y_b_disj.symm (wRows_sub_bElems hd i) (yRows_sub_yElems d j)
+    · exact dj_sub (hd.res_out_b_disj hr).symm (wRows_sub_bElems hd i)
+        ((resRows_sub_yRows d j).trans (yRows_sub_res_outElems d j))
+    · exact dj_sub hd.mean_b_disj.symm (wRows_sub_bElems hd i) (mRows_sub_meanElems d j)
+    · exact dj_sub hd.rstd_b_disj.symm (wRows_sub_bElems hd i) (mRows_sub_rstdElems d j)
+  · rw [resRows_empty i hr, resRows_empty j hr, Buf.elems_empty, Buf.elems_empty]
+    refine Disjoint.union_left (Disjoint.union_left (Disjoint.union_left ?_ ?_) ?_) ?_ <;>
+      refine Disjoint.union_right (Disjoint.union_right (Disjoint.union_right ?_ ?_) ?_) ?_
+    all_goals first
+      | exact disjoint_bot_left | exact disjoint_bot_right
+      | skip
+    · exact dj_sub hd.y_x_disj.symm (yRows_sub_xElems d i) (yRows_sub_yElems d j)
+    · exact dj_sub hd.mean_x_disj.symm (yRows_sub_xElems d i) (mRows_sub_meanElems d j)
+    · exact dj_sub hd.rstd_x_disj.symm (yRows_sub_xElems d i) (mRows_sub_rstdElems d j)
+    · exact dj_sub hd.y_w_disj.symm (wRows_sub_wElems hd i) (yRows_sub_yElems d j)
+    · exact dj_sub hd.mean_w_disj.symm (wRows_sub_wElems hd i) (mRows_sub_meanElems d j)
+    · exact dj_sub hd.rstd_w_disj.symm (wRows_sub_wElems hd i) (mRows_sub_rstdElems d j)
+    · exact dj_sub hd.y_b_disj.symm (wRows_sub_bElems hd i) (yRows_sub_yElems d j)
+    · exact dj_sub hd.mean_b_disj.symm (wRows_sub_bElems hd i) (mRows_sub_meanElems d j)
+    · exact dj_sub hd.rstd_b_disj.symm (wRows_sub_bElems hd i) (mRows_sub_rstdElems d j)
 
 /-- Two different programs write disjoint bytes. -/
 theorem W_disjoint_W {d : Inst} (hd : d.ok) {i j : Nat} (hij : i ≠ j) :
@@ -333,9 +429,9 @@ theorem rstd_elems_sub_W (d : Inst) (p : Nat) : d.rstd.elems (mRows d p) ⊆ W d
   Set.subset_union_right
 
 /-- A row's result survives any other program's writes. -/
-theorem rowDone_congr {d : Inst} {init m fin : Mem} {t p : Nat} (ht : t < d.T)
-    (hp : t / 32 = p) (hagree : ∀ x ∈ R d p ∪ W d p, fin x = m x) (h : RowDone d init m t) :
-    RowDone d init fin t := by
+theorem rowDone_congr {d : Inst} {x res : Nat → Nat → BF16} {w b : Nat → BF16} {m fin : Mem} {t p : Nat} (ht : t < d.T)
+    (hp : t / 32 = p) (hagree : ∀ x ∈ R d p ∪ W d p, fin x = m x) (h : RowDone d x res w b m t) :
+    RowDone d x res w b fin t := by
   obtain ⟨h1, h2, h3, h4⟩ := h
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hres j hj

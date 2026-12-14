@@ -4,7 +4,7 @@ import Proof.Value
 /-!
 # `scaled_mm_int8`: shared definitions
 
-The lane specification `LaneQ` (the conclusion of `OutSpec` for one lane), the conversions
+The conversions
 between the formats of the tail, and the rule for a read-only `for` loop.
 -/
 
@@ -59,25 +59,6 @@ theorem convRel_i32_i64 {P : Platform} {x : I32} {r : I64} (h : ConvRel P .i32 .
   have hx := IntV.sfits_toInt x
   simp only [IntV.SFits] at hx ⊢
   omega
-
-/-- The inner conclusion of `OutSpec` for one lane, with the stored value still a variable. -/
-def LaneQ (d : Inst) (init : Mem) (i j : Nat) (c : d.od.Val) : Prop :=
-  ∀ (va vb : Nat → I8) (sa sb : F32) (β : ℚ),
-    (∀ k, k < d.K → init.read .i8 (d.a.ptr ↑(i * d.stride_am + k * d.stride_ak)).addr = some (va k)) →
-    (∀ k, k < d.K → init.read .i8 (d.b.ptr ↑(k * d.stride_bk + j * d.stride_bn)).addr = some (vb k)) →
-    init.read .f32 (d.sa.ptr ↑(saIdx d i)).addr = some sa → sa.isFinite = true →
-    init.read .f32 (d.sb.ptr ↑(sbIdx d j)).addr = some sb → sb.isFinite = true →
-    BiasIs d init j β →
-    Room32 sa.toRat sb.toRat (dotSum va vb d.K) β →
-      ∃ v : F32, v.isFinite = true ∧
-        |v.toRat - (sa.toRat * sb.toRat * dotSum va vb d.K + β)| ≤
-          tol sa.toRat sb.toRat (dotSum va vb d.K) β ∧
-        OutIs d.od v c ∧
-        (|sa.toRat * sb.toRat * dotSum va vb d.K + β| + tol sa.toRat sb.toRat (dotSum va vb d.K) β ≤
-            outMax d.od →
-          ∃ q : ℚ, d.od.val? c = some q ∧
-            |q - (sa.toRat * sb.toRat * dotSum va vb d.K + β)| ≤
-              outTol d.od sa.toRat sb.toRat (dotSum va vb d.K) β)
 
 /-- The program of `scaled_mm_kernel` on the parameters of `d` (statement only, for the walk). -/
 abbrev St (d : Inst) : Type :=

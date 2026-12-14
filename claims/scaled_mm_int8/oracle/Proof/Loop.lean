@@ -128,10 +128,10 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
     (ht : t * d.BK + d.BK ≤ d.K)
     (hInv : Inv d init p t (accumulator, offsets_k, a_ptrs, b_ptrs)) :
     Safe ⟨P, true⟩ (Rfp d p) ∅ (fun st' m₂ => m₂ = init ∧ Inv d init p (t + 1) st') init
-      (Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bias_L151 (IntV.ofNat d.K)
+      (Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_L151 (IntV.ofNat d.K)
         (IntV.ofNat d.stride_ak) (IntV.ofNat d.stride_bk) d.BM d.BN d.BK masks_am masks_bn kt
         (accumulator, offsets_k, a_ptrs, b_ptrs)) := by
-  unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bias_L151
+  unfold Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_L151
   dsimp only
   obtain ⟨h1, h2, h3, h4⟩ := hInv
   have hBKpos : 0 < d.BK := BK_pos hd

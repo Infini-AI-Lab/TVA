@@ -66,18 +66,18 @@ lemma mean_tol_final (Q m b A L : ℝ) (hA0 : 0 ≤ A)
 
 set_option maxHeartbeats 800000 in
 /-- **The `mean` tolerance**: the stored mean is within `meanTol` of `meanRef`, from the tree sum and the device fact for `/`. -/
-theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
+theorem mean_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     {P : Platform} (hdivf : Device.DivFull P)
     {bx : Nat → F32} {dv bsum bmean : F32}
     (hdv : dv.toReal = (d.D : ℝ)) (hdvfin : dv.isFinite = true)
     (hfin : ∀ j, j < d.BD → (bx j).isFinite = true)
-    (hval : ∀ j, j < d.D → (bx j).toReal = sR d init t j)
+    (hval : ∀ j, j < d.D → (bx j).toReal = sv d xs rs t j)
     (hzero : ∀ j, j < d.BD → d.D ≤ j → (bx j).toReal = 0)
-    (hbdd : ∀ j, j < d.D → |sR d init t j| ≤ 2 ^ 57)
+    (hbdd : ∀ j, j < d.D → |sv d xs rs t j| ≤ 2 ^ 57)
     (hcover : ∃ tr : Tree, Tree.Covers d.BD tr ∧ tr.depth ≤ Nat.clog 2 d.BD ∧
       Tree.Eval (AddRel false) bx tr bsum)
     (hdiv : P.div .binary32 bsum dv bmean) :
-    bmean.isFinite = true ∧ |bmean.toReal - meanRef d init t| ≤ meanTol d init t := by
+    bmean.isFinite = true ∧ |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t := by
   -- basic facts about the instance
   have hDpos : 0 < d.D := hd.d_pos
   have hBDpos : 0 < d.BD := lt_of_lt_of_le hDpos hd.d_le_bd
@@ -135,24 +135,24 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     rw [Finset.sum_eq_zero h0, add_zero]
   -- the real value of the two sums
   have hT_cast : (((List.range d.BD).map fun i => (bx i).toRat).sum : ℝ)
-      = ∑ j ∈ Finset.range d.D, sR d init t j := by
+      = ∑ j ∈ Finset.range d.D, sv d xs rs t j := by
     rw [hTq_range, hsplitT]
     push_cast
     exact Finset.sum_congr rfl (fun j hj => by
       rw [Finset.mem_range] at hj
       exact hval j hj)
   have hS_cast : (((List.range d.BD).map fun i => |(bx i).toRat|).sum : ℝ)
-      = ∑ j ∈ Finset.range d.D, |sR d init t j| := by
+      = ∑ j ∈ Finset.range d.D, |sv d xs rs t j| := by
     rw [hSq_range, hsplitS]
     push_cast
     refine Finset.sum_congr rfl (fun j hj => ?_)
     rw [Finset.mem_range] at hj
-    rw [show ((bx j).toRat : ℝ) = sR d init t j from hval j hj]
+    rw [show ((bx j).toRat : ℝ) = sv d xs rs t j from hval j hj]
 
   -- the magnitude bounds
   have htermQ : ∀ j, j < d.D → |(bx j).toRat| ≤ (2:ℚ)^57 := by
     intro j hj
-    have h1 : ((bx j).toRat : ℝ) = sR d init t j := hval j hj
+    have h1 : ((bx j).toRat : ℝ) = sv d xs rs t j := hval j hj
     have h2 : |((bx j).toRat : ℝ)| ≤ (2:ℝ)^57 := by rw [h1]; exact hbdd j hj
     have h3 : ((|(bx j).toRat| : ℚ) : ℝ) ≤ ((2:ℚ)^57 : ℝ) := by
       rw [Rat.cast_abs]; push_cast; exact h2
@@ -293,12 +293,12 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     rw [hηval]; norm_num
   have hD0R : (0:ℝ) < (d.D : ℝ) := by exact_mod_cast hDpos
   have hSqR : (((List.range d.BD).map fun i => |(bx i).toRat|).sum : ℝ)
-      = (d.D : ℝ) * absMean d init t := by
+      = (d.D : ℝ) * absMean d xs rs t := by
     rw [hS_cast]
     unfold absMean
     have hDne : (d.D : ℝ) ≠ 0 := ne_of_gt hD0R
     field_simp
-  have hA0 : 0 ≤ absMean d init t := by
+  have hA0 : 0 ≤ absMean d xs rs t := by
     unfold absMean
     apply div_nonneg
     · exact Finset.sum_nonneg (fun j hj => abs_nonneg _)
@@ -307,7 +307,7 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
   have herrD : ((Tree.errBound Format.binary32.u Format.binary32.eta
       (Nat.clog 2 d.BD) (d.BD - 1)
       ((List.range d.BD).map fun i => |(bx i).toRat|).sum : ℚ) : ℝ) / (d.D : ℝ)
-      ≤ (Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) * absMean d init t + (2:ℝ)^(-148:ℤ) := by
+      ≤ (Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) * absMean d xs rs t + (2:ℝ)^(-148:ℤ) := by
     set p : ℝ := (1 + (2:ℝ)^(-24:ℤ)) ^ (Nat.clog 2 d.BD) with hpdef
     have hp1 : 1 ≤ p := by
       rw [hpdef]
@@ -343,7 +343,7 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     have hcast : ((Tree.errBound Format.binary32.u Format.binary32.eta
         (Nat.clog 2 d.BD) (d.BD - 1)
         ((List.range d.BD).map fun i => |(bx i).toRat|).sum : ℚ) : ℝ)
-        = (p - 1) * ((d.D:ℝ) * absMean d init t)
+        = (p - 1) * ((d.D:ℝ) * absMean d xs rs t)
           + (2:ℝ)^(-150:ℤ) * ((d.BD - 1 : ℕ) : ℝ) * p := by
       unfold Tree.errBound
       push_cast
@@ -352,8 +352,8 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     have hbd1 : ((d.BD - 1 : ℕ) : ℝ) ≤ 2 * (d.D:ℝ) := by
       have hnat : d.BD - 1 ≤ 2 * d.D := by have := hd.bd_lt; omega
       exact_mod_cast hnat
-    have hstep1 : (p - 1) * ((d.D:ℝ) * absMean d init t) / (d.D:ℝ)
-        = (p - 1) * absMean d init t := by
+    have hstep1 : (p - 1) * ((d.D:ℝ) * absMean d xs rs t) / (d.D:ℝ)
+        = (p - 1) * absMean d xs rs t := by
       have hDne : (d.D:ℝ) ≠ 0 := ne_of_gt hD0R
       field_simp
     have hstep2 : (2:ℝ)^(-150:ℤ) * ((d.BD - 1 : ℕ) : ℝ) * p / (d.D:ℝ)
@@ -375,19 +375,19 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       have h23 : (2:ℝ)^(-23:ℤ) = 2 * (2:ℝ)^(-24:ℤ) := by norm_num
       rw [h23]
       nlinarith [hE0]
-    have hsplit : ((p - 1) * ((d.D:ℝ) * absMean d init t)
+    have hsplit : ((p - 1) * ((d.D:ℝ) * absMean d xs rs t)
           + (2:ℝ)^(-150:ℤ) * ((d.BD - 1 : ℕ) : ℝ) * p) / (d.D:ℝ)
-        = (p - 1) * absMean d init t
+        = (p - 1) * absMean d xs rs t
           + (2:ℝ)^(-150:ℤ) * ((d.BD - 1 : ℕ) : ℝ) * p / (d.D:ℝ) := by
       rw [add_div, hstep1]
     rw [hsplit]
     exact add_le_add (mul_le_mul_of_nonneg_right hcoef hA0) hstep2
   -- the quotient's error against the exact mean
-  have hQm : |bsum.toReal / dv.toReal - meanRef d init t| ≤
-      (Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) * absMean d init t + (2:ℝ)^(-148:ℤ) := by
-    have hdiff : bsum.toReal / dv.toReal - meanRef d init t
+  have hQm : |bsum.toReal / dv.toReal - meanRef d xs rs t| ≤
+      (Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) * absMean d xs rs t + (2:ℝ)^(-148:ℤ) := by
+    have hdiff : bsum.toReal / dv.toReal - meanRef d xs rs t
         = (bsum.toReal - (((List.range d.BD).map fun i => (bx i).toRat).sum : ℝ)) / (d.D:ℝ) := by
-      have hmr : meanRef d init t = (∑ j ∈ Finset.range d.D, sR d init t j) / (d.D:ℝ) := rfl
+      have hmr : meanRef d xs rs t = (∑ j ∈ Finset.range d.D, sv d xs rs t j) / (d.D:ℝ) := rfl
       rw [hmr, hdv, ← hT_cast]
       have hDne : (d.D:ℝ) ≠ 0 := ne_of_gt hD0R
       field_simp
@@ -406,13 +406,13 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     exact le_trans (div_le_div_of_nonneg_right hB (le_of_lt hD0R)) herrD
   -- the quotient's magnitude
   have hQ_abs : |bsum.toReal / dv.toReal| ≤
-      absMean d init t
-        + ((Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) * absMean d init t + (2:ℝ)^(-148:ℤ)) := by
+      absMean d xs rs t
+        + ((Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) * absMean d xs rs t + (2:ℝ)^(-148:ℤ)) := by
     have h1 : |bsum.toReal / dv.toReal| ≤
-        |bsum.toReal / dv.toReal - meanRef d init t| + |meanRef d init t| := by
-      have h := abs_add_le (bsum.toReal / dv.toReal - meanRef d init t) (meanRef d init t)
+        |bsum.toReal / dv.toReal - meanRef d xs rs t| + |meanRef d xs rs t| := by
+      have h := abs_add_le (bsum.toReal / dv.toReal - meanRef d xs rs t) (meanRef d xs rs t)
       rwa [sub_add_cancel] at h
-    have h2 : |meanRef d init t| ≤ absMean d init t := abs_meanRef_le_absMean hDpos
+    have h2 : |meanRef d xs rs t| ≤ absMean d xs rs t := abs_meanRef_le_absMean hDpos
     linarith [h1, h2, hQm]
   -- the division error, cast to the reals
   have hbmerrR : |bmean.toReal - bsum.toReal / dv.toReal| ≤
@@ -424,16 +424,16 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     simpa [FloatV.toReal] using h'
   -- the triangle inequality and the final arithmetic
   apply And.intro hbmfin
-  have htri : |bmean.toReal - meanRef d init t| ≤
+  have htri : |bmean.toReal - meanRef d xs rs t| ≤
       |bmean.toReal - bsum.toReal / dv.toReal|
-        + |bsum.toReal / dv.toReal - meanRef d init t| := by
+        + |bsum.toReal / dv.toReal - meanRef d xs rs t| := by
     have h := abs_add_le (bmean.toReal - bsum.toReal / dv.toReal)
-      (bsum.toReal / dv.toReal - meanRef d init t)
+      (bsum.toReal / dv.toReal - meanRef d xs rs t)
     have he : (bmean.toReal - bsum.toReal / dv.toReal)
-        + (bsum.toReal / dv.toReal - meanRef d init t) = bmean.toReal - meanRef d init t := by ring
+        + (bsum.toReal / dv.toReal - meanRef d xs rs t) = bmean.toReal - meanRef d xs rs t := by ring
     rwa [he] at h
-  have hmain : |bmean.toReal - meanRef d init t| ≤
-      ((Nat.clog 2 d.BD : ℝ) + 4) * (2:ℝ)^(-23:ℤ) * absMean d init t + (2:ℝ)^(-140:ℤ) := by
+  have hmain : |bmean.toReal - meanRef d xs rs t| ≤
+      ((Nat.clog 2 d.BD : ℝ) + 4) * (2:ℝ)^(-23:ℤ) * absMean d xs rs t + (2:ℝ)^(-140:ℤ) := by
     have hk : (0:ℝ) < (2:ℝ)^(-23:ℤ) := by norm_num
     have hL9 : (Nat.clog 2 d.BD : ℝ) ≤ 9 := by exact_mod_cast hdepth_le
     have hLk : (Nat.clog 2 d.BD : ℝ) * (2:ℝ)^(-23:ℤ) ≤ 1 := by
@@ -441,8 +441,8 @@ theorem mean_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
         mul_le_mul_of_nonneg_right hL9 (le_of_lt hk)
       have h2 : (9:ℝ) * (2:ℝ)^(-23:ℤ) ≤ 1 := by norm_num
       linarith
-    exact mean_tol_final (bsum.toReal / dv.toReal) (meanRef d init t) bmean.toReal
-      (absMean d init t) ((Nat.clog 2 d.BD : ℝ)) hA0 hLk hQm hQ_abs hbmerrR htri
+    exact mean_tol_final (bsum.toReal / dv.toReal) (meanRef d xs rs t) bmean.toReal
+      (absMean d xs rs t) ((Nat.clog 2 d.BD : ℝ)) hA0 hLk hQm hQ_abs hbmerrR htri
   simpa [meanTol, depth] using hmain
 
 end

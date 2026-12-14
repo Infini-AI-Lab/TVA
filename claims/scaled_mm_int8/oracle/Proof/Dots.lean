@@ -26,11 +26,11 @@ theorem I8.abs_mul_le (x y : I8) : |x.toInt * y.toInt| ≤ 16384 := by
 
 /-- The exact dot of two rows of `int8` values is at most `2^31` in magnitude. -/
 theorem dotSum_bound {d : Inst} (hd : d.ok) (va vb : Nat → I8) :
-    |((dotSum va vb d.K : ℤ) : ℚ)| ≤ 2 ^ 31 := by
+    |((Num.dotSum va vb d.K : ℤ) : ℚ)| ≤ 2 ^ 31 := by
   have hterm : ∀ k ∈ Finset.range d.K, |(va k).toInt * (vb k).toInt| ≤ (16384 : ℤ) :=
     fun k _ => I8.abs_mul_le (va k) (vb k)
-  have h1 : |dotSum va vb d.K| ≤ (d.K : ℤ) * 16384 := by
-    rw [dotSum]
+  have h1 : |Num.dotSum va vb d.K| ≤ (d.K : ℤ) * 16384 := by
+    rw [Num.dotSum]
     calc |∑ k ∈ Finset.range d.K, (va k).toInt * (vb k).toInt|
         ≤ ∑ k ∈ Finset.range d.K, |(va k).toInt * (vb k).toInt| :=
           Finset.abs_sum_le_sum_abs _ _
@@ -38,7 +38,7 @@ theorem dotSum_bound {d : Inst} (hd : d.ok) (va vb : Nat → I8) :
       _ = (d.K : ℤ) * 16384 := by
           rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
   rw [← Int.cast_abs]
-  have h2 : ((|dotSum va vb d.K| : ℤ) : ℚ) ≤ (((d.K : ℤ) * 16384 : ℤ) : ℚ) := by
+  have h2 : ((|Num.dotSum va vb d.K| : ℤ) : ℚ) ≤ (((d.K : ℤ) * 16384 : ℤ) : ℚ) := by
     exact_mod_cast h1
   have hk : (d.K : ℚ) < 2 ^ 17 := by
     have := hd.K_lt

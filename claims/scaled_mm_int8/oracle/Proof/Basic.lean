@@ -11,29 +11,31 @@ namespace Claims.ScaledMmInt8
 
 open TVA
 
-/-- The block shapes of a `TritonOk` proof: every entry of `s` is a power of two. -/
-def pow2s : List Nat := [1, 2, 4, 8, 16, 32, 64, 128, 256]
+/-- Every stride is an `int32` argument (the generated `*_int32` conditions). -/
+theorem Inst.ok.strides {d : Inst} (hd : d.ok) :
+    d.stride_am < 2 ^ 31 ∧ d.stride_ak < 2 ^ 31 ∧ d.stride_bk < 2 ^ 31 ∧ d.stride_bn < 2 ^ 31 ∧
+      d.stride_cm < 2 ^ 31 ∧ d.stride_cn < 2 ^ 31 :=
+  ⟨hd.stride_am_int32, hd.stride_ak_int32, hd.stride_bk_int32, hd.stride_bn_int32,
+    hd.stride_cm_int32, hd.stride_cn_int32⟩
 
-/-- Every entry of `pow2s` is a power of two. -/
-theorem pow2_of_mem : ∀ k ∈ pow2s, ∃ e, k = 2 ^ e := by
-  intro k hk
-  simp only [pow2s, List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩, ⟨3, rfl⟩, ⟨4, rfl⟩, ⟨5, rfl⟩, ⟨6, rfl⟩, ⟨7, rfl⟩,
-    ⟨8, rfl⟩]
+/-- The output dtype is `bfloat16` or `float16`. -/
+theorem Inst.ok.od_ok {d : Inst} (hd : d.ok) : d.od = .bf16 ∨ d.od = .f16 := hd.od_dtype
 
-/-- A boolean check that every shape of `L` has power-of-two entries and at most `2^20` elements gives `TritonOk` for each. -/
-theorem tOk_all {L : List Shape}
-    (h : L.all (fun s => s.all (fun k => decide (k ∈ pow2s)) && decide (s.prod ≤ 2 ^ 20)) = true) :
-    ∀ s ∈ L, s.TritonOk := by
-  intro s hs
-  have h1 := (List.all_eq_true.mp h) s hs
-  rw [Bool.and_eq_true] at h1
-  obtain ⟨h1l, h1r⟩ := h1
-  refine ⟨fun k hk => pow2_of_mem k ?_, ?_⟩
-  · have := (List.all_eq_true.mp h1l) k hk
-    simpa using this
-  · simpa using h1r
+/-- The grid has fewer than `2^31` programs. -/
+theorem Inst.ok.grid_lt {d : Inst} (hd : d.ok) :
+    (d.M + d.BM - 1) / d.BM * ((d.N + d.BN - 1) / d.BN) < 2 ^ 31 := hd.grid_x
+
+/-- `a`'s storage holds every element of `A`. -/
+theorem Inst.ok.a_len {d : Inst} (hd : d.ok) : ∀ i k, i < d.M → k < d.K →
+    i * d.stride_am + k * d.stride_ak < d.a.len := hd.a_fits
+
+/-- `b`'s storage holds every element of `B`. -/
+theorem Inst.ok.b_len {d : Inst} (hd : d.ok) : ∀ k j, k < d.K → j < d.N →
+    k * d.stride_bk + j * d.stride_bn < d.b.len := hd.b_fits
+
+/-- `c`'s storage holds every element of `C`. -/
+theorem Inst.ok.c_len {d : Inst} (hd : d.ok) : ∀ i j, i < d.M → j < d.N →
+    i * d.stride_cm + j * d.stride_cn < d.c.len := hd.c_fits
 
 /-- The number of column tiles, `cdiv(N, BLOCK_SIZE_N)`. -/
 abbrev gridN (d : Inst) : Nat := (d.N + d.BN - 1) / d.BN
@@ -52,17 +54,9 @@ theorem tile_cases {d : Inst} (hd : d.ok) :
     (d.BM, d.BN, d.BK) = (64, 64, 256) ∨ (d.BM, d.BN, d.BK) = (64, 128, 256) ∨
       (d.BM, d.BN, d.BK) = (64, 128, 128) ∨ (d.BM, d.BN, d.BK) = (128, 128, 128) ∨
       (d.BM, d.BN, d.BK) = (32, 32, 32) := by
-  rcases hd.tile_ok with h | h
-  · have h1 : d.BM = (heurTile d.M d.N).1 := congrArg Prod.fst h
-    have h2 : d.BN = (heurTile d.M d.N).2.1 :=
-      congrArg (fun p : Nat × Nat × Nat => p.2.1) h
-    have h3 : d.BK = (heurTile d.M d.N).2.2 :=
-      congrArg (fun p : Nat × Nat × Nat => p.2.2) h
-    clear h
-    rw [h1, h2, h3]
-    unfold heurTile
-    split_ifs <;> simp
-  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  have h := hd.tile_ok
+  simp only [Prod.mk.injEq]
+  omega
 
 /-- The tile has at least one column. -/
 theorem BN_pos {d : Inst} (hd : d.ok) : 0 < d.BN := by
@@ -106,18 +100,9 @@ theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid
 /-- The launch does not set `debug`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 
-/-- The launch is valid: fewer than `2^31` programs and Triton-acceptable block shapes (every tile of the four heuristic sizes, with either scale layout). -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 (by simpa [launch, grid, Launch.grid1] using hd.grid_lt) ?_
-  intro s hs
-  rcases tile_cases hd with h | h | h | h | h
-  all_goals
-    simp only [Prod.mk.injEq] at h
-    obtain ⟨h1, h2, h3⟩ := h
-    simp only [h1, h2, h3] at hs ⊢
-    cases hsa : d.saVec <;> cases hsb : d.sbVec <;>
-      simp only [hsa, hsb, BSA, BSB, ite_true, h1, h2] at hs <;>
-      exact tOk_all (by decide) s hs
+/-- The launch is valid: fewer than `2^31` programs (`grid_x`) and Triton-acceptable block shapes (`blocks`). -/
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 hd.grid_x hd.blocks
 
 /-- The reduction tile is at most `256`. -/
 theorem BK_le {d : Inst} (hd : d.ok) : d.BK ≤ 256 := by

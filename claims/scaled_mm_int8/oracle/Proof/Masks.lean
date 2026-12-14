@@ -127,9 +127,9 @@ theorem offs_bn_toInt (d : Inst) (hd : d.ok) (p : Nat)
 /-- The `int32` offsets of the `A` scale, as `saOff`. -/
 theorem offs_sa_toInt (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
     (pmT : Tensor [] I32) (hpm : pmT.item.toInt = (pm d p : ℤ)) :
-    ∀ i : Idx [BSA d],
-      ((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+    ∀ i : Idx [d.BSA],
+      ((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).get i).toInt = ((saOff d p i.1 : Nat) : ℤ) := by
   intro i
   obtain ⟨a, u⟩ := i
@@ -141,11 +141,11 @@ theorem offs_sa_toInt (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
   have hpmBM : pm d p * d.BM < 2 ^ 31 := by
     have := m_pmBM_add_lt hd hp (i := 0) (by exact BM_pos hd); omega
   cases hs : d.saVec
-  · have hBSA : BSA d = 1 := by simp [BSA, hs]
-    have hcv : (if 1 < BSA d then 1 else 0) = 0 := by rw [hBSA]; norm_num
+  · have hBSA : d.BSA = 1 := by have h := hd.bsa; simpa [hs] using h
+    have hcv : (if 1 < d.BSA then 1 else 0) = 0 := by rw [hBSA]; norm_num
     have ha0 : (a.1 : Nat) = 0 := by have h := a.2; omega
-    have har : ((tl.arange 0 (BSA d)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
-      m_arange_toInt (n := BSA d) (by rw [hBSA]; norm_num) a
+    have har : ((tl.arange 0 (d.BSA)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
+      m_arange_toInt (n := d.BSA) (by rw [hBSA]; norm_num) a
     have h1 : ((IntV.ofNat 0 : I32) * pmT.item).toInt = (0 : ℤ) := by
       rw [IntV.toInt_mul rfl rfl (by
             rw [IntV.I32.toInt_ofNat (by norm_num), hpm]
@@ -159,7 +159,7 @@ theorem offs_sa_toInt (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
             simp only [IntV.SFits, zero_mul]; norm_num), h1, hBMv]
       simp
     rw [hcv]
-    show (((tl.arange 0 (BSA d)).get (a, ())) +
+    show (((tl.arange 0 (d.BSA)).get (a, ())) +
         ((IntV.ofNat 0 : I32) * pmT.item) * (IntV.ofNat d.BM : I32)).toInt
       = ((saOff d p a.1 : Nat) : ℤ)
     rw [IntV.toInt_add rfl rfl (by
@@ -168,12 +168,12 @@ theorem offs_sa_toInt (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
           rw [hz]; norm_num [IntV.SFits]), har, hprod]
     rw [saOff_eq hd p a.1, hs]
     norm_num
-  · have hBSA : BSA d = d.BM := by simp [BSA, hs]
-    have hcv : (if 1 < BSA d then 1 else 0) = 1 := by
+  · have hBSA : d.BSA = d.BM := by have h := hd.bsa; simpa [hs] using h
+    have hcv : (if 1 < d.BSA then 1 else 0) = 1 := by
       rw [hBSA]; simp [show 1 < d.BM by have := BM_ge2 hd; omega]
     have ha : (a.1 : Nat) < d.BM := by have h := a.2; omega
-    have har : ((tl.arange 0 (BSA d)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
-      m_arange_toInt (n := BSA d) (by rw [hBSA]; omega) a
+    have har : ((tl.arange 0 (d.BSA)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
+      m_arange_toInt (n := d.BSA) (by rw [hBSA]; omega) a
     have h1 : ((IntV.ofNat 1 : I32) * pmT.item).toInt = ((pm d p : Nat) : ℤ) := by
       rw [IntV.toInt_mul rfl rfl (by
             rw [IntV.I32.toInt_ofNat (by norm_num), hpm]
@@ -189,7 +189,7 @@ theorem offs_sa_toInt (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
             exact m_sfits_mul32 hpmBM), h1, hBMv]
       push_cast; ring
     rw [hcv]
-    show (((tl.arange 0 (BSA d)).get (a, ())) +
+    show (((tl.arange 0 (d.BSA)).get (a, ())) +
         ((IntV.ofNat 1 : I32) * pmT.item) * (IntV.ofNat d.BM : I32)).toInt
       = ((saOff d p a.1 : Nat) : ℤ)
     rw [IntV.toInt_add rfl rfl (by
@@ -202,17 +202,17 @@ theorem offs_sa_toInt (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d)
 /-- The mask of the `A` scale (`masks_scale_am`). -/
 theorem mask_sa (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d) (pmT : Tensor [] I32)
     (hpm : pmT.item.toInt = (pm d p : ℤ)) :
-    ∀ i : Idx [BSA d],
-      ((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+    ∀ i : Idx [d.BSA],
+      ((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).ltS (IntV.ofNat d.M : I32)).get i
       = decide (saOff d p i.1 < d.M) := by
   intro i
   obtain ⟨a, u⟩ := i
   cases u
   have hM31 : d.M < 2 ^ 31 := by have := hd.M_le; have := BM_pos hd; omega
-  show IntV.lt ((tl.arange 0 (BSA d) +
-        (IntV.ofNat (if 1 < BSA d then 1 else 0) : I32) * pmT.item *
+  show IntV.lt ((tl.arange 0 (d.BSA) +
+        (IntV.ofNat (if 1 < d.BSA then 1 else 0) : I32) * pmT.item *
           (IntV.ofNat d.BM : I32)).get (a, ())) (IntV.ofNat d.M) = _
   rw [IntV.lt_eq, offs_sa_toInt d hd p hp pmT hpm (a, ()), IntV.I32.toInt_ofNat hM31]
   simp only [decide_eq_decide]; norm_cast
@@ -220,9 +220,9 @@ theorem mask_sa (d : Inst) (hd : d.ok) (p : Nat) (hp : p < grid d) (pmT : Tensor
 /-- The `int32` offsets of the `B` scale, as `sbOff`. -/
 theorem offs_sb_toInt (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
     (hpn : pnT.item.toInt = (pn d p : ℤ)) :
-    ∀ i : Idx [BSB d],
-      ((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+    ∀ i : Idx [d.BSB],
+      ((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).get i).toInt = ((sbOff d p i.1 : Nat) : ℤ) := by
   intro i
   obtain ⟨a, u⟩ := i
@@ -233,11 +233,11 @@ theorem offs_sb_toInt (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
     IntV.I32.toInt_ofNat hBN31
   have hpnBN : pn d p * d.BN < 2 ^ 31 := pnBN_lt31 hd p
   cases hs : d.sbVec
-  · have hBSB : BSB d = 1 := by simp [BSB, hs]
-    have hcv : (if 1 < BSB d then 1 else 0) = 0 := by rw [hBSB]; norm_num
+  · have hBSB : d.BSB = 1 := by have h := hd.bsb; simpa [hs] using h
+    have hcv : (if 1 < d.BSB then 1 else 0) = 0 := by rw [hBSB]; norm_num
     have ha0 : (a.1 : Nat) = 0 := by have h := a.2; omega
-    have har : ((tl.arange 0 (BSB d)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
-      m_arange_toInt (n := BSB d) (by rw [hBSB]; norm_num) a
+    have har : ((tl.arange 0 (d.BSB)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
+      m_arange_toInt (n := d.BSB) (by rw [hBSB]; norm_num) a
     have h1 : ((IntV.ofNat 0 : I32) * pnT.item).toInt = (0 : ℤ) := by
       rw [IntV.toInt_mul rfl rfl (by
             rw [IntV.I32.toInt_ofNat (by norm_num), hpn]
@@ -251,7 +251,7 @@ theorem offs_sb_toInt (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
             simp only [IntV.SFits, zero_mul]; norm_num), h1, hBNv]
       simp
     rw [hcv]
-    show (((tl.arange 0 (BSB d)).get (a, ())) +
+    show (((tl.arange 0 (d.BSB)).get (a, ())) +
         ((IntV.ofNat 0 : I32) * pnT.item) * (IntV.ofNat d.BN : I32)).toInt
       = ((sbOff d p a.1 : Nat) : ℤ)
     rw [IntV.toInt_add rfl rfl (by
@@ -260,12 +260,12 @@ theorem offs_sb_toInt (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
           rw [hz]; norm_num [IntV.SFits]), har, hprod]
     rw [sbOff_eq hd p a.1, hs]
     norm_num
-  · have hBSB : BSB d = d.BN := by simp [BSB, hs]
-    have hcv : (if 1 < BSB d then 1 else 0) = 1 := by
+  · have hBSB : d.BSB = d.BN := by have h := hd.bsb; simpa [hs] using h
+    have hcv : (if 1 < d.BSB then 1 else 0) = 1 := by
       rw [hBSB]; simp [show 1 < d.BN by have := BN_ge2 hd; omega]
     have ha : (a.1 : Nat) < d.BN := by have h := a.2; omega
-    have har : ((tl.arange 0 (BSB d)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
-      m_arange_toInt (n := BSB d) (by rw [hBSB]; omega) a
+    have har : ((tl.arange 0 (d.BSB)).get (a, ())).toInt = ((a.1 : Nat) : ℤ) :=
+      m_arange_toInt (n := d.BSB) (by rw [hBSB]; omega) a
     have h1 : ((IntV.ofNat 1 : I32) * pnT.item).toInt = ((pn d p : Nat) : ℤ) := by
       rw [IntV.toInt_mul rfl rfl (by
             rw [IntV.I32.toInt_ofNat (by norm_num), hpn]
@@ -281,7 +281,7 @@ theorem offs_sb_toInt (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
             exact m_sfits_mul32 hpnBN), h1, hBNv]
       push_cast; ring
     rw [hcv]
-    show (((tl.arange 0 (BSB d)).get (a, ())) +
+    show (((tl.arange 0 (d.BSB)).get (a, ())) +
         ((IntV.ofNat 1 : I32) * pnT.item) * (IntV.ofNat d.BN : I32)).toInt
       = ((sbOff d p a.1 : Nat) : ℤ)
     rw [IntV.toInt_add rfl rfl (by
@@ -294,17 +294,17 @@ theorem offs_sb_toInt (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
 /-- The mask of the `B` scale (`masks_scale_bn`). -/
 theorem mask_sb (d : Inst) (hd : d.ok) (p : Nat) (pnT : Tensor [] I32)
     (hpn : pnT.item.toInt = (pn d p : ℤ)) :
-    ∀ i : Idx [BSB d],
-      ((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+    ∀ i : Idx [d.BSB],
+      ((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).ltS (IntV.ofNat d.N : I32)).get i
       = decide (sbOff d p i.1 < d.N) := by
   intro i
   obtain ⟨a, u⟩ := i
   cases u
   have hN31 : d.N < 2 ^ 31 := by have := hd.N_le; have := BN_pos hd; omega
-  show IntV.lt ((tl.arange 0 (BSB d) +
-        (IntV.ofNat (if 1 < BSB d then 1 else 0) : I32) * pnT.item *
+  show IntV.lt ((tl.arange 0 (d.BSB) +
+        (IntV.ofNat (if 1 < d.BSB then 1 else 0) : I32) * pnT.item *
           (IntV.ofNat d.BN : I32)).get (a, ())) (IntV.ofNat d.N) = _
   rw [IntV.lt_eq, offs_sb_toInt d hd p pnT hpn (a, ()), IntV.I32.toInt_ofNat hN31]
   simp only [decide_eq_decide]; norm_cast

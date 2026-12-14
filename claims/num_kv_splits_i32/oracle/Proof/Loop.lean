@@ -23,7 +23,7 @@ def doneS (d : Inst) (t : Nat) : Set Nat := {j | j < d.S * d.G ∧ j % d.G < t}
 theorem G_le {d : Inst} (hd : d.ok) : d.G ≤ 2 ^ 30 := by
   have := hd.grid_le
   have : d.G ≤ d.S * d.G * d.H := by
-    have := Nat.mul_pos hd.S_pos (le_trans hd.Hkv_pos hd.Hkv_le)
+    have := Nat.mul_pos hd.s_pos (le_trans hd.hkv_pos hd.hkv_le)
     nlinarith
   omega
 
@@ -35,7 +35,7 @@ theorem G_val {d : Inst} (hd : d.ok) : (IntV.ofNat d.G : I32).toInt = d.G :=
 theorem SG_val {d : Inst} (hd : d.ok) :
     (IntV.ofNat d.S * IntV.ofNat d.G : I32).toInt = ((d.S * d.G : ℕ) : ℤ) := by
   have h1 : d.S * d.G ≤ d.S * d.G * d.H :=
-    Nat.le_mul_of_pos_right _ (le_trans hd.Hkv_pos hd.Hkv_le)
+    Nat.le_mul_of_pos_right _ (le_trans hd.hkv_pos hd.hkv_le)
   have := hd.grid_le
   exact IntV.I32.mul_nat (S_val hd) (G_val hd) (by omega)
 
@@ -45,8 +45,8 @@ theorem offs_val {d : Inst} (hd : d.ok) (i : Idx [d.MAX - 0]) :
   rw [Tensor.get_muls]
   have hi : i.1.val < d.MAX := by have := i.1.isLt; omega
   have : i.1.val * d.G < 2 ^ 31 := by
-    have := hd.MAX_G
-    have : i.1.val * d.G < d.MAX * d.G := Nat.mul_lt_mul_of_pos_right hi hd.G_pos
+    have := hd.max_g
+    have : i.1.val * d.G < d.MAX * d.G := Nat.mul_lt_mul_of_pos_right hi hd.g_pos
     omega
   exact IntV.I32.mul_nat (arange_val hd i) (G_val hd) this
 
@@ -64,7 +64,7 @@ theorem out_addrs {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.G) :
   refine Buf.addrs_of_get d.out (fun i => ?_) (fun i _ => ?_)
   · rw [Tensor.get_ltS, IntV.lt_eq, offs_val hd i, SG_val hd]
     simp only [Nat.cast_lt, decide_eq_decide]
-    exact Nat.mul_lt_mul_right hd.G_pos
+    exact Nat.mul_lt_mul_right hd.g_pos
   · show ((d.out.ptr 0).offset (IntV.ofInt (0 + (t : ℤ) * 1) : I32).toInt).offset _ = _
     rw [htv, offs_val hd i, Buf.ptr_offset, Buf.ptr_offset]
     congr 1; push_cast; ring
@@ -72,7 +72,7 @@ theorem out_addrs {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.G) :
 /-- Element `j` is lane `j / num_group`'s in trip `j % num_group`. -/
 theorem split_j {d : Inst} (hd : d.ok) {j : Nat} (hj : j < d.S * d.G) :
     j / d.G < d.S ∧ j / d.G * d.G + j % d.G = j := by
-  have hG := hd.G_pos
+  have hG := hd.g_pos
   refine ⟨?_, Nat.div_add_mod' j d.G⟩
   exact (Nat.div_lt_iff_lt_mul hG).mpr hj
 
@@ -86,23 +86,23 @@ theorem cast_val' {x : IntV true 64} (h1 : 1 ≤ x.toInt) (h2 : x.toInt ≤ 2 ^ 
     (IntV.cast x : I32).toInt = x.toInt :=
   IntV.toInt_cast_of_sfits x (by norm_num) (by rw [IntV.I32.sfits_iff]; constructor <;> omega)
 
-/-- **The store loop** (lines 107-108, `gen_get_num_kv_splits_i32_u_L107`): from a memory `m1` with a valid output, the loop writes
+/-- **The store loop** (lines 107-108, `gen_get_num_kv_splits_triton_i32_some_L107`): from a memory `m1` with a valid output, the loop writes
 `Wout`, and ends with every element `j < num_seq·num_group` holding `numSplits Ev (j / G)`, and
 every other byte as in `m1`. -/
-theorem safe_loop32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : Env} {R : Set Int}
+theorem safe_loop32 {d : Inst} (hd : d.ok) {sq : Nat → d.dL.Val} (hass : Assumes d sq) {E : Env} {R : Set Int}
     {m1 : Mem} (hv : d.out.Valid m1) {Ev : ℤ} (hE : 1 ≤ Ev)
     {nks : Tensor [d.MAX - 0] I32}
-    (hn : ∀ i : Idx [d.MAX - 0], i.1.val < d.S → (nks.get i).toInt = numSplits d init Ev i.1.val)
+    (hn : ∀ i : Idx [d.MAX - 0], i.1.val < d.S → (nks.get i).toInt = numSplits d sq Ev i.1.val)
     {offs : Tensor [d.MAX - 0] I32} (hoff : offs = tl.arange 0 d.MAX * (IntV.ofNat d.G : I32))
     {mask : Tensor [d.MAX - 0] Bool}
     (hmask : mask = (tl.arange 0 d.MAX * (IntV.ofNat d.G : I32)).ltS (IntV.ofNat d.S * IntV.ofNat d.G)) :
     Safe E R (Wout d) (fun _ m => (∀ j : Nat, j < d.S * d.G → ∃ v : I32,
-        m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d init Ev (j / d.G)) ∧
+        m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d sq Ev (j / d.G)) ∧
         ∀ x, x ∉ Wout d → m x = m1 x) m1
       (tl.forRange (0 : I32) (IntV.ofNat d.G) (1 : I32) ()
-        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_i32_u_L107 d.MAX (d.out.ptr 0) nks offs mask)) := by
+        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_triton_i32_some_L107 (d.out.ptr 0) d.MAX nks offs mask)) := by
   subst hoff hmask
-  have hG := hd.G_pos
+  have hG := hd.g_pos
   have hGv := G_val hd
   have h0 : (0 : I32).toInt = 0 := rfl
   have h1 : (1 : I32).toInt = 1 := rfl
@@ -116,16 +116,16 @@ theorem safe_loop32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
     · rw [h0]; simp [IntV.maxInt]
     · rw [h1]; simp [IntV.maxInt]
   -- the values stored
-  have hval : ∀ i : Idx [d.MAX - 0], i.1.val < d.S → (nks.get i).toInt = numSplits d init Ev i.1.val := hn
+  have hval : ∀ i : Idx [d.MAX - 0], i.1.val < d.S → (nks.get i).toInt = numSplits d sq Ev i.1.val := hn
   let I : Nat → Unit → Mem → Prop := fun t _ m =>
     (∀ j : Nat, j ∈ doneS d t → ∃ v : I32,
-      m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d init Ev (j / d.G)) ∧
+      m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d sq Ev (j / d.G)) ∧
     (∀ x, x ∉ d.out.elems (doneS d t) → m x = m1 x) ∧ d.out.Valid m
   have hmain : Safe E R (iterW (fun t => d.out.elems (tripS d t))
       (tl.tripCount (0 : I32).toInt (IntV.ofNat d.G : I32).toInt (1 : I32).toInt) ∪ ∅)
       (fun _ m => I d.G () m) m1
       (tl.forRange (0 : I32) (IntV.ofNat d.G) (1 : I32) ()
-        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_i32_u_L107 d.MAX (d.out.ptr 0) nks
+        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_triton_i32_some_L107 (d.out.ptr 0) d.MAX nks
           (tl.arange 0 d.MAX * (IntV.ofNat d.G : I32))
           ((tl.arange 0 d.MAX * (IntV.ofNat d.G : I32)).ltS (IntV.ofNat d.S * IntV.ofNat d.G))) >>= pure) := by
     refine safe_forRange hrange I (fun t => d.out.elems (tripS d t)) (Wk := ∅) ?_ ?_ ?_ ?_ ?_
@@ -136,12 +136,12 @@ theorem safe_loop32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
     · refine ⟨fun j ⟨_, hj⟩ => absurd hj (by omega), fun x _ => rfl, hv⟩
     · intro t ht _ m₁ ⟨hI1, hI2, hI3⟩
       rw [htc] at ht
-      simp only [Translated.Claims.NumKvSplits.gen_get_num_kv_splits_i32_u_L107]
+      simp only [Translated.Claims.NumKvSplits.gen_get_num_kv_splits_triton_i32_some_L107]
       refine safe_last ?_
       refine safe_store_buf d.out (out_addrs hd ht) (fun i hi => ?_) (fun i j hi hj hij => ?_)
         hI3 ?_ fun m' hrd hfr hpres => safe_ret ?_
       · simp only [decide_eq_true_eq] at hi
-        have := hd.out_len
+        have := out_len' hd
         have : (i.1.val + 1) * d.G ≤ d.S * d.G := Nat.mul_le_mul_right _ hi
         show i.1.val * d.G + t < d.out.len
         nlinarith
@@ -163,7 +163,7 @@ theorem safe_loop32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
         refine ⟨fun j ⟨hj, hjt⟩ => ?_, fun x hx => ?_, ?_⟩
         · obtain ⟨hjS, hjd⟩ := split_j hd hj
           by_cases hjt' : j % d.G = t
-          · have hjM : j / d.G < d.MAX - 0 := by have := hd.S_MAX; omega
+          · have hjM : j / d.G < d.MAX - 0 := by have := hd.s_max; omega
             have := hrd (⟨j / d.G, hjM⟩, ()) (by simpa using hjS)
             refine ⟨_, ?_, hval (⟨j / d.G, hjM⟩, ()) hjS⟩
             have e : ((⟨j / d.G, hjM⟩, ()) : Idx [d.MAX - 0]).1.val * d.G + t = j := by
@@ -197,29 +197,29 @@ theorem safe_loop32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
       exact safe_ret hI
   rw [htc] at hmain
   refine safe_last ((hmain.mono (fun _ m hI => ⟨fun j hj => hI.1 j ⟨hj, Nat.mod_lt _ hG⟩,
-    fun x hx => hI.2.1 x fun hx' => hx (d.out.elems_mono (fun j hj => hj.1) hx')⟩) ?_))
+    fun x hx => hI.2.1 x fun hx' => hx (d.out.elems_mono (fun j hj => mem_outElems hj.1) hx')⟩) ?_))
   rintro x (⟨t, -, ⟨j, ⟨hj, -⟩, hx⟩⟩ | hx)
-  · exact ⟨j, hj, hx⟩
+  · exact ⟨j, mem_outElems hj, hx⟩
   · exact absurd hx (Set.notMem_empty x)
 
 
-/-- **The store loop** (lines 107-108, `gen_get_num_kv_splits_i64_u_L107`): from a memory `m1` with a valid output, the loop writes
+/-- **The store loop** (lines 107-108, `gen_get_num_kv_splits_triton_i64_some_L107`): from a memory `m1` with a valid output, the loop writes
 `Wout`, and ends with every element `j < num_seq·num_group` holding `numSplits Ev (j / G)`, and
 every other byte as in `m1`. -/
-theorem safe_loop64 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E : Env} {R : Set Int}
+theorem safe_loop64 {d : Inst} (hd : d.ok) {sq : Nat → d.dL.Val} (hass : Assumes d sq) {E : Env} {R : Set Int}
     {m1 : Mem} (hv : d.out.Valid m1) {Ev : ℤ} (hE : 1 ≤ Ev)
     {nks : Tensor [d.MAX - 0] I64}
-    (hn : ∀ i : Idx [d.MAX - 0], i.1.val < d.S → (nks.get i).toInt = numSplits d init Ev i.1.val)
+    (hn : ∀ i : Idx [d.MAX - 0], i.1.val < d.S → (nks.get i).toInt = numSplits d sq Ev i.1.val)
     {offs : Tensor [d.MAX - 0] I32} (hoff : offs = tl.arange 0 d.MAX * (IntV.ofNat d.G : I32))
     {mask : Tensor [d.MAX - 0] Bool}
     (hmask : mask = (tl.arange 0 d.MAX * (IntV.ofNat d.G : I32)).ltS (IntV.ofNat d.S * IntV.ofNat d.G)) :
     Safe E R (Wout d) (fun _ m => (∀ j : Nat, j < d.S * d.G → ∃ v : I32,
-        m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d init Ev (j / d.G)) ∧
+        m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d sq Ev (j / d.G)) ∧
         ∀ x, x ∉ Wout d → m x = m1 x) m1
       (tl.forRange (0 : I32) (IntV.ofNat d.G) (1 : I32) ()
-        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_i64_u_L107 d.MAX (d.out.ptr 0) nks offs mask)) := by
+        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_triton_i64_some_L107 (d.out.ptr 0) d.MAX nks offs mask)) := by
   subst hoff hmask
-  have hG := hd.G_pos
+  have hG := hd.g_pos
   have hGv := G_val hd
   have h0 : (0 : I32).toInt = 0 := rfl
   have h1 : (1 : I32).toInt = 1 := rfl
@@ -234,19 +234,19 @@ theorem safe_loop64 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
     · rw [h1]; simp [IntV.maxInt]
   -- the values stored
   have hval : ∀ i : Idx [d.MAX - 0], i.1.val < d.S →
-      ((Tensor.castInt nks : Tensor [d.MAX - 0] I32).get i).toInt = numSplits d init Ev i.1.val := by
+      ((Tensor.castInt nks : Tensor [d.MAX - 0] I32).get i).toInt = numSplits d sq Ev i.1.val := by
     intro i hi
-    obtain ⟨a, b⟩ := numSplits_bounds hd hpre hE hi
+    obtain ⟨a, b⟩ := numSplits_bounds hd hass hE hi
     rw [Tensor.get_castInt, cast_val' (by rw [hn i hi]; exact a) (by rw [hn i hi]; exact b), hn i hi]
   let I : Nat → Unit → Mem → Prop := fun t _ m =>
     (∀ j : Nat, j ∈ doneS d t → ∃ v : I32,
-      m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d init Ev (j / d.G)) ∧
+      m.read .i32 (d.out.ptr (j : ℤ)).addr = some v ∧ v.toInt = numSplits d sq Ev (j / d.G)) ∧
     (∀ x, x ∉ d.out.elems (doneS d t) → m x = m1 x) ∧ d.out.Valid m
   have hmain : Safe E R (iterW (fun t => d.out.elems (tripS d t))
       (tl.tripCount (0 : I32).toInt (IntV.ofNat d.G : I32).toInt (1 : I32).toInt) ∪ ∅)
       (fun _ m => I d.G () m) m1
       (tl.forRange (0 : I32) (IntV.ofNat d.G) (1 : I32) ()
-        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_i64_u_L107 d.MAX (d.out.ptr 0) nks
+        (Translated.Claims.NumKvSplits.gen_get_num_kv_splits_triton_i64_some_L107 (d.out.ptr 0) d.MAX nks
           (tl.arange 0 d.MAX * (IntV.ofNat d.G : I32))
           ((tl.arange 0 d.MAX * (IntV.ofNat d.G : I32)).ltS (IntV.ofNat d.S * IntV.ofNat d.G))) >>= pure) := by
     refine safe_forRange hrange I (fun t => d.out.elems (tripS d t)) (Wk := ∅) ?_ ?_ ?_ ?_ ?_
@@ -257,12 +257,12 @@ theorem safe_loop64 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
     · refine ⟨fun j ⟨_, hj⟩ => absurd hj (by omega), fun x _ => rfl, hv⟩
     · intro t ht _ m₁ ⟨hI1, hI2, hI3⟩
       rw [htc] at ht
-      simp only [Translated.Claims.NumKvSplits.gen_get_num_kv_splits_i64_u_L107]
+      simp only [Translated.Claims.NumKvSplits.gen_get_num_kv_splits_triton_i64_some_L107]
       refine safe_last ?_
       refine safe_store_buf d.out (out_addrs hd ht) (fun i hi => ?_) (fun i j hi hj hij => ?_)
         hI3 ?_ fun m' hrd hfr hpres => safe_ret ?_
       · simp only [decide_eq_true_eq] at hi
-        have := hd.out_len
+        have := out_len' hd
         have : (i.1.val + 1) * d.G ≤ d.S * d.G := Nat.mul_le_mul_right _ hi
         show i.1.val * d.G + t < d.out.len
         nlinarith
@@ -284,7 +284,7 @@ theorem safe_loop64 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
         refine ⟨fun j ⟨hj, hjt⟩ => ?_, fun x hx => ?_, ?_⟩
         · obtain ⟨hjS, hjd⟩ := split_j hd hj
           by_cases hjt' : j % d.G = t
-          · have hjM : j / d.G < d.MAX - 0 := by have := hd.S_MAX; omega
+          · have hjM : j / d.G < d.MAX - 0 := by have := hd.s_max; omega
             have := hrd (⟨j / d.G, hjM⟩, ()) (by simpa using hjS)
             refine ⟨_, ?_, hval (⟨j / d.G, hjM⟩, ()) hjS⟩
             have e : ((⟨j / d.G, hjM⟩, ()) : Idx [d.MAX - 0]).1.val * d.G + t = j := by
@@ -318,9 +318,9 @@ theorem safe_loop64 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
       exact safe_ret hI
   rw [htc] at hmain
   refine safe_last ((hmain.mono (fun _ m hI => ⟨fun j hj => hI.1 j ⟨hj, Nat.mod_lt _ hG⟩,
-    fun x hx => hI.2.1 x fun hx' => hx (d.out.elems_mono (fun j hj => hj.1) hx')⟩) ?_))
+    fun x hx => hI.2.1 x fun hx' => hx (d.out.elems_mono (fun j hj => mem_outElems hj.1) hx')⟩) ?_))
   rintro x (⟨t, -, ⟨j, ⟨hj, -⟩, hx⟩⟩ | hx)
-  · exact ⟨j, hj, hx⟩
+  · exact ⟨j, mem_outElems hj, hx⟩
   · exact absurd hx (Set.notMem_empty x)
 
 

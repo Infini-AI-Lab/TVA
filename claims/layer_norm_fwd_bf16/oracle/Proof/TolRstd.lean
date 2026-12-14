@@ -184,13 +184,13 @@ theorem rstd_tol_depth_le {d : Inst} (hd : d.ok) : depth d ≤ 10 := by
     _ = 2 ^ 10 := by norm_num
 
 /-- The mean of absolute values is at most the bound `2^57` on each value. -/
-theorem rstd_tol_absMean_le {d : Inst} {init : Mem} {t : Nat}
-    (hbdd : ∀ j, j < d.D → |sR d init t j| ≤ 2 ^ 57) (hD : 0 < d.D) :
-    absMean d init t ≤ 2 ^ 57 := by
+theorem rstd_tol_absMean_le {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat}
+    (hbdd : ∀ j, j < d.D → |sv d xs rs t j| ≤ 2 ^ 57) (hD : 0 < d.D) :
+    absMean d xs rs t ≤ 2 ^ 57 := by
   have hD' : (0 : ℝ) < d.D := by exact_mod_cast hD
   unfold absMean
   rw [div_le_iff₀ hD']
-  have h1 : (∑ j ∈ Finset.range d.D, |sR d init t j|)
+  have h1 : (∑ j ∈ Finset.range d.D, |sv d xs rs t j|)
       ≤ ∑ _j ∈ Finset.range d.D, (2 ^ 57 : ℝ) := by
     refine Finset.sum_le_sum fun j hj => ?_
     exact hbdd j (Finset.mem_range.mp hj)
@@ -200,16 +200,16 @@ theorem rstd_tol_absMean_le {d : Inst} {init : Mem} {t : Nat}
   linarith
 
 /-- `meanTol` is at most `2^38`. -/
-theorem rstd_tol_meanTol_le {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
-    (hbdd : ∀ j, j < d.D → |sR d init t j| ≤ 2 ^ 57) :
-    meanTol d init t ≤ 2 ^ 38 := by
+theorem rstd_tol_meanTol_le {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
+    (hbdd : ∀ j, j < d.D → |sv d xs rs t j| ≤ 2 ^ 57) :
+    meanTol d xs rs t ≤ 2 ^ 38 := by
   have hD : 0 < d.D := hd.d_pos
   have hA := rstd_tol_absMean_le hbdd hD
   have hL := rstd_tol_depth_le hd
-  have hA0 : 0 ≤ absMean d init t := by
+  have hA0 : 0 ≤ absMean d xs rs t := by
     unfold absMean
     positivity
-  have h1 : ((depth d : ℝ) + 4) * 2 ^ (-23 : ℤ) * absMean d init t
+  have h1 : ((depth d : ℝ) + 4) * 2 ^ (-23 : ℤ) * absMean d xs rs t
       ≤ (10 + 4) * 2 ^ (-23 : ℤ) * 2 ^ 57 := by
     have h23 : (0 : ℝ) < 2 ^ (-23 : ℤ) := by norm_num
     have h2 : (depth d : ℝ) + 4 ≤ 10 + 4 := by
@@ -220,30 +220,30 @@ theorem rstd_tol_meanTol_le {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     exact mul_le_mul h3 hA hA0 (by positivity)
   have h5 : (14 : ℝ) * 2 ^ (-23 : ℤ) * 2 ^ 57 + 2 ^ (-140 : ℤ) ≤ 2 ^ 38 := by
     norm_num
-  unfold meanTol
+  rw [meanTol_def]
   linarith [h1]
 
 /-- The lane mean error: `x j` is `(d j + ε j)·(1 + c j)` with `|c j| ≤ 2u` and `ε j` the lane's
 mean error, at most `meanTol` plus the subtraction's own rounding. -/
-theorem rstd_tol_dev {d : Inst} {init : Mem} {t j : Nat} (_hj : j < d.D)
+theorem rstd_tol_dev {d : Inst} {xs rs : Nat → Nat → BF16} {t j : Nat} (_hj : j < d.D)
     {bx bmean x : F32}
     (hbxfin : bx.isFinite = true) (hbmfin : bmean.isFinite = true)
-    (hval : bx.toReal = sR d init t j)
-    (hmean : |bmean.toReal - meanRef d init t| ≤ meanTol d init t)
-    (hbddj : |sR d init t j| ≤ 2 ^ 57)
-    (habsMean : absMean d init t ≤ 2 ^ 57)
-    (hmeanTol : meanTol d init t ≤ 2 ^ 38)
-    (hmeanRef : |meanRef d init t| ≤ absMean d init t)
+    (hval : bx.toReal = sv d xs rs t j)
+    (hmean : |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t)
+    (hbddj : |sv d xs rs t j| ≤ 2 ^ 57)
+    (habsMean : absMean d xs rs t ≤ 2 ^ 57)
+    (hmeanTol : meanTol d xs rs t ≤ 2 ^ 38)
+    (hmeanRef : |meanRef d xs rs t| ≤ absMean d xs rs t)
     (hdev : AddRel true bx (FloatV.neg bmean) x) :
     x.isFinite = true ∧ ∃ c ε : ℝ, |c| ≤ 2 * u32 ∧
-      |ε| ≤ meanTol d init t + u32 * (|sR d init t j| + absMean d init t + meanTol d init t)
+      |ε| ≤ meanTol d xs rs t + u32 * (|sv d xs rs t j| + absMean d xs rs t + meanTol d xs rs t)
         + 4 * eta32 ∧
-      x.toReal = (sR d init t j - meanRef d init t + ε) * (1 + c) := by
+      x.toReal = (sv d xs rs t j - meanRef d xs rs t + ε) * (1 + c) := by
   -- the magnitude of `bmean`
-  have hβ : |bmean.toReal| ≤ absMean d init t + meanTol d init t := by
-    have h1 : |bmean.toReal| ≤ |bmean.toReal - meanRef d init t| + |meanRef d init t| := by
-      have h2 := abs_add_le (bmean.toReal - meanRef d init t) (meanRef d init t)
-      have e : bmean.toReal - meanRef d init t + meanRef d init t = bmean.toReal := by ring
+  have hβ : |bmean.toReal| ≤ absMean d xs rs t + meanTol d xs rs t := by
+    have h1 : |bmean.toReal| ≤ |bmean.toReal - meanRef d xs rs t| + |meanRef d xs rs t| := by
+      have h2 := abs_add_le (bmean.toReal - meanRef d xs rs t) (meanRef d xs rs t)
+      have e : bmean.toReal - meanRef d xs rs t + meanRef d xs rs t = bmean.toReal := by ring
       rwa [e] at h2
     linarith
   -- the premise of the split, in `ℚ`
@@ -270,26 +270,26 @@ theorem rstd_tol_dev {d : Inst} {init : Mem} {t j : Nat} (_hj : j < d.D)
   obtain ⟨hxfin, c, e, hc, he, hxeq⟩ := rstd_tol_addrel_split_real hdev hbxfin hnegfin hM
   have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := by
     simp [FloatV.toReal, FloatV.toRat_neg]
-  refine ⟨hxfin, c, (meanRef d init t - bmean.toReal) + e, hc, ?_, ?_⟩
+  refine ⟨hxfin, c, (meanRef d xs rs t - bmean.toReal) + e, hc, ?_, ?_⟩
   · -- size of the lane mean error
-    have h1 : |(meanRef d init t - bmean.toReal) + e|
-        ≤ meanTol d init t + (u32 * max |bx.toReal| |(FloatV.neg bmean).toReal| + 4 * eta32) := by
-      have h2 : |meanRef d init t - bmean.toReal| ≤ meanTol d init t := by
+    have h1 : |(meanRef d xs rs t - bmean.toReal) + e|
+        ≤ meanTol d xs rs t + (u32 * max |bx.toReal| |(FloatV.neg bmean).toReal| + 4 * eta32) := by
+      have h2 : |meanRef d xs rs t - bmean.toReal| ≤ meanTol d xs rs t := by
         rw [abs_sub_comm]; exact hmean
-      calc |(meanRef d init t - bmean.toReal) + e|
-          ≤ |meanRef d init t - bmean.toReal| + |e| := abs_add_le _ _
-        _ ≤ meanTol d init t + (u32 * max |bx.toReal| |(FloatV.neg bmean).toReal| + 4 * eta32) := by
+      calc |(meanRef d xs rs t - bmean.toReal) + e|
+          ≤ |meanRef d xs rs t - bmean.toReal| + |e| := abs_add_le _ _
+        _ ≤ meanTol d xs rs t + (u32 * max |bx.toReal| |(FloatV.neg bmean).toReal| + 4 * eta32) := by
             linarith
     have h2 : max |bx.toReal| |(FloatV.neg bmean).toReal| ≤
-        |sR d init t j| + (absMean d init t + meanTol d init t) := by
+        |sv d xs rs t j| + (absMean d xs rs t + meanTol d xs rs t) := by
       rw [hneg, abs_neg, hval]
-      have := le_abs_self (sR d init t j)
-      have h3 : max |sR d init t j| |bmean.toReal| ≤ |sR d init t j| + |bmean.toReal| :=
+      have := le_abs_self (sv d xs rs t j)
+      have h3 : max |sv d xs rs t j| |bmean.toReal| ≤ |sv d xs rs t j| + |bmean.toReal| :=
         max_le (le_add_of_nonneg_right (abs_nonneg _)) (le_add_of_nonneg_left (abs_nonneg _))
       linarith
     have hu0 : (0 : ℝ) ≤ u32 := le_of_lt u32_pos
     have h4 : u32 * max |bx.toReal| |(FloatV.neg bmean).toReal|
-        ≤ u32 * (|sR d init t j| + (absMean d init t + meanTol d init t)) :=
+        ≤ u32 * (|sv d xs rs t j| + (absMean d xs rs t + meanTol d xs rs t)) :=
       mul_le_mul_of_nonneg_left h2 hu0
     linarith
   · rw [hxeq, hneg, hval]
@@ -343,20 +343,20 @@ theorem rstd_tol_sq_zero {x sq : F32} (hxfin : x.isFinite = true) (hx0 : x.toRea
   simpa using h
 
 /-- The reference variance of a row is nonnegative. -/
-theorem rstd_tol_varRef_nonneg {d : Inst} {init : Mem} {t : Nat} : 0 ≤ varRef d init t := by
+theorem rstd_tol_varRef_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} : 0 ≤ varRef d xs rs t := by
   unfold varRef; positivity
 
 /-- The reference root-mean-square of a row is nonnegative. -/
-theorem rstd_tol_rmsS_nonneg {d : Inst} {init : Mem} {t : Nat} : 0 ≤ rmsS d init t := by
+theorem rstd_tol_rmsS_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} : 0 ≤ rmsS d xs rs t := by
   unfold rmsS; positivity
 
 /-- The mean absolute value of a row is nonnegative. -/
-theorem rstd_tol_absMean_nonneg {d : Inst} {init : Mem} {t : Nat} : 0 ≤ absMean d init t := by
+theorem rstd_tol_absMean_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} : 0 ≤ absMean d xs rs t := by
   unfold absMean; positivity
 
 /-- The mean tolerance of a row is nonnegative. -/
-theorem rstd_tol_meanTol_nonneg {d : Inst} {init : Mem} {t : Nat} : 0 ≤ meanTol d init t := by
-  have h1 : (0 : ℝ) ≤ absMean d init t := rstd_tol_absMean_nonneg
+theorem rstd_tol_meanTol_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} : 0 ≤ meanTol d xs rs t := by
+  have h1 : (0 : ℝ) ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
   have h2 : (0 : ℝ) ≤ ((depth d : ℝ) + 4) := by positivity
   have h3 : (0 : ℝ) ≤ (2 : ℝ) ^ (-23 : ℤ) := by norm_num
   have h4 : (0 : ℝ) ≤ (2 : ℝ) ^ (-140 : ℤ) := by norm_num
@@ -364,116 +364,116 @@ theorem rstd_tol_meanTol_nonneg {d : Inst} {init : Mem} {t : Nat} : 0 ≤ meanTo
   nlinarith [mul_nonneg h2 h3, mul_nonneg (mul_nonneg h2 h3) h1]
 
 /-- The mean's magnitude `A` is at most the root mean square. -/
-theorem rstd_tol_absMean_le_rmsS {d : Inst} {init : Mem} {t : Nat} (hD : 0 < d.D) :
-    absMean d init t ≤ rmsS d init t := by
+theorem rstd_tol_absMean_le_rmsS {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} (hD : 0 < d.D) :
+    absMean d xs rs t ≤ rmsS d xs rs t := by
   have hD' : (0 : ℝ) < (d.D : ℝ) := by exact_mod_cast hD
-  have hA0 : 0 ≤ absMean d init t := rstd_tol_absMean_nonneg
-  have hsum : (∑ j ∈ Finset.range d.D, |sR d init t j|)
-      = (d.D : ℝ) * absMean d init t := by
+  have hA0 : 0 ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+  have hsum : (∑ j ∈ Finset.range d.D, |sv d xs rs t j|)
+      = (d.D : ℝ) * absMean d xs rs t := by
     unfold absMean
     field_simp
-  have hkey : (d.D : ℝ) * absMean d init t ^ 2
-      ≤ ∑ j ∈ Finset.range d.D, sR d init t j ^ 2 := by
+  have hkey : (d.D : ℝ) * absMean d xs rs t ^ 2
+      ≤ ∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2 := by
     have hnn : 0 ≤ ∑ j ∈ Finset.range d.D,
-        (|sR d init t j| - absMean d init t) ^ 2 :=
+        (|sv d xs rs t j| - absMean d xs rs t) ^ 2 :=
       Finset.sum_nonneg fun j _ => sq_nonneg _
-    have hexp : (∑ j ∈ Finset.range d.D, (|sR d init t j| - absMean d init t) ^ 2)
-        = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2)
-          - (d.D : ℝ) * absMean d init t ^ 2 := by
-      have h1 : ∀ j, (|sR d init t j| - absMean d init t) ^ 2
-          = sR d init t j ^ 2 - 2 * absMean d init t * |sR d init t j|
-            + absMean d init t ^ 2 := by
+    have hexp : (∑ j ∈ Finset.range d.D, (|sv d xs rs t j| - absMean d xs rs t) ^ 2)
+        = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2)
+          - (d.D : ℝ) * absMean d xs rs t ^ 2 := by
+      have h1 : ∀ j, (|sv d xs rs t j| - absMean d xs rs t) ^ 2
+          = sv d xs rs t j ^ 2 - 2 * absMean d xs rs t * |sv d xs rs t j|
+            + absMean d xs rs t ^ 2 := by
         intro j; rw [sub_sq, sq_abs]; ring
-      calc (∑ j ∈ Finset.range d.D, (|sR d init t j| - absMean d init t) ^ 2)
-          = ∑ j ∈ Finset.range d.D, (sR d init t j ^ 2 - 2 * absMean d init t * |sR d init t j|
-              + absMean d init t ^ 2) := Finset.sum_congr rfl fun j _ => h1 j
-        _ = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2)
-              - 2 * absMean d init t * (∑ j ∈ Finset.range d.D, |sR d init t j|)
-              + (d.D : ℝ) * absMean d init t ^ 2 := by
+      calc (∑ j ∈ Finset.range d.D, (|sv d xs rs t j| - absMean d xs rs t) ^ 2)
+          = ∑ j ∈ Finset.range d.D, (sv d xs rs t j ^ 2 - 2 * absMean d xs rs t * |sv d xs rs t j|
+              + absMean d xs rs t ^ 2) := Finset.sum_congr rfl fun j _ => h1 j
+        _ = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2)
+              - 2 * absMean d xs rs t * (∑ j ∈ Finset.range d.D, |sv d xs rs t j|)
+              + (d.D : ℝ) * absMean d xs rs t ^ 2 := by
             rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.mul_sum,
               Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-        _ = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2) - (d.D : ℝ) * absMean d init t ^ 2 := by
+        _ = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2) - (d.D : ℝ) * absMean d xs rs t ^ 2 := by
             rw [hsum]; ring
     linarith
-  have h4 : absMean d init t ^ 2 ≤ (∑ j ∈ Finset.range d.D, sR d init t j ^ 2) / (d.D : ℝ) := by
+  have h4 : absMean d xs rs t ^ 2 ≤ (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2) / (d.D : ℝ) := by
     rw [le_div_iff₀ hD']; linarith
   unfold rmsS
   exact Real.le_sqrt_of_sq_le h4
 
 /-- The square of the row root-mean-square is the average of the squared entries. -/
-theorem rstd_tol_rmsS_sq {d : Inst} {init : Mem} {t : Nat} (hD : 0 < d.D) :
-    rmsS d init t ^ 2 = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2) / (d.D : ℝ) := by
+theorem rstd_tol_rmsS_sq {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} (hD : 0 < d.D) :
+    rmsS d xs rs t ^ 2 = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2) / (d.D : ℝ) := by
   have hD' : (0 : ℝ) < (d.D : ℝ) := by exact_mod_cast hD
   unfold rmsS
   exact Real.sq_sqrt (by positivity)
 
 /-- The sum of squared entries of a row equals `D` times the squared root-mean-square. -/
-theorem rstd_tol_sum_sq_eq {d : Inst} {init : Mem} {t : Nat} (hD : 0 < d.D) :
-    (∑ j ∈ Finset.range d.D, sR d init t j ^ 2)
-      = (d.D : ℝ) * rmsS d init t ^ 2 := by
+theorem rstd_tol_sum_sq_eq {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} (hD : 0 < d.D) :
+    (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2)
+      = (d.D : ℝ) * rmsS d xs rs t ^ 2 := by
   rw [rstd_tol_rmsS_sq hD]; field_simp
 
 /-- The sum of absolute entries of a row equals `D` times the mean absolute value. -/
-theorem rstd_tol_sum_abs_eq {d : Inst} {init : Mem} {t : Nat} (hD : (d.D : ℝ) ≠ 0) :
-    (∑ j ∈ Finset.range d.D, |sR d init t j|) = (d.D : ℝ) * absMean d init t := by
+theorem rstd_tol_sum_abs_eq {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} (hD : (d.D : ℝ) ≠ 0) :
+    (∑ j ∈ Finset.range d.D, |sv d xs rs t j|) = (d.D : ℝ) * absMean d xs rs t := by
   unfold absMean
   field_simp
 
 /-- For an accepted instance, reference variance plus `epsR` is positive. -/
-theorem rstd_tol_Ws_pos {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    (0 : ℝ) < varRef d init t + epsR d := by
-  have h1 := rstd_tol_varRef_nonneg (d := d) (init := init) (t := t)
+theorem rstd_tol_Ws_pos {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} :
+    (0 : ℝ) < varRef d xs rs t + epsR d := by
+  have h1 := rstd_tol_varRef_nonneg (d := d) (xs := xs) (rs := rs) (t := t)
   have h2 := epsR_pos hd
   linarith
 
 /-- For an accepted instance the reference rstd of a row is positive. -/
-theorem rstd_tol_R_pos {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    0 < rstdRef d init t := by
+theorem rstd_tol_R_pos {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} :
+    0 < rstdRef d xs rs t := by
   unfold rstdRef
-  exact one_div_pos.mpr (Real.sqrt_pos.mpr (rstd_tol_Ws_pos (init := init) (t := t) hd))
+  exact one_div_pos.mpr (Real.sqrt_pos.mpr (rstd_tol_Ws_pos (xs := xs) (rs := rs) (t := t) hd))
 
 /-- `rstdRef` is at most `2^63` (`eps ≥ 2^-125`). -/
-theorem rstd_tol_R_le {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    rstdRef d init t ≤ 2 ^ (63 : ℤ) := by
-  have hW := rstd_tol_Ws_pos (init := init) (t := t) hd
+theorem rstd_tol_R_le {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} :
+    rstdRef d xs rs t ≤ 2 ^ (63 : ℤ) := by
+  have hW := rstd_tol_Ws_pos (xs := xs) (rs := rs) (t := t) hd
   have heps := epsR_ge hd
-  have h1 : ((2 : ℝ) ^ (-63 : ℤ)) ^ 2 ≤ varRef d init t + epsR d := by
+  have h1 : ((2 : ℝ) ^ (-63 : ℤ)) ^ 2 ≤ varRef d xs rs t + epsR d := by
     have h2 : ((2 : ℝ) ^ (-63 : ℤ)) ^ 2 = (2 : ℝ) ^ (-126 : ℤ) := by
       rw [pow_two, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]; norm_num
     have h3 : (2 : ℝ) ^ (-126 : ℤ) ≤ (2 : ℝ) ^ (-125 : ℤ) := by norm_num
-    have h4 : 0 ≤ varRef d init t := rstd_tol_varRef_nonneg
+    have h4 : 0 ≤ varRef d xs rs t := rstd_tol_varRef_nonneg
     linarith
-  have h5 : (2 : ℝ) ^ (-63 : ℤ) ≤ Real.sqrt (varRef d init t + epsR d) :=
+  have h5 : (2 : ℝ) ^ (-63 : ℤ) ≤ Real.sqrt (varRef d xs rs t + epsR d) :=
     Real.le_sqrt_of_sq_le h1
   unfold rstdRef
   rw [one_div]
   have h6 : (0 : ℝ) < (2 : ℝ) ^ (-63 : ℤ) := by norm_num
-  calc (Real.sqrt (varRef d init t + epsR d))⁻¹ ≤ ((2 : ℝ) ^ (-63 : ℤ))⁻¹ := by
+  calc (Real.sqrt (varRef d xs rs t + epsR d))⁻¹ ≤ ((2 : ℝ) ^ (-63 : ℤ))⁻¹ := by
         simpa [one_div] using one_div_le_one_div_of_le h6 h5
     _ = 2 ^ (63 : ℤ) := by
         rw [← zpow_neg]
         norm_num
 
 /-- `rstdRef · (varRef + epsR) = sqrt (varRef + epsR)`. -/
-theorem rstd_tol_R_mul {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    rstdRef d init t * (varRef d init t + epsR d)
-      = Real.sqrt (varRef d init t + epsR d) := by
-  have hW := rstd_tol_Ws_pos (init := init) (t := t) hd
-  have hsq : Real.sqrt (varRef d init t + epsR d) ^ 2 = varRef d init t + epsR d :=
+theorem rstd_tol_R_mul {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} :
+    rstdRef d xs rs t * (varRef d xs rs t + epsR d)
+      = Real.sqrt (varRef d xs rs t + epsR d) := by
+  have hW := rstd_tol_Ws_pos (xs := xs) (rs := rs) (t := t) hd
+  have hsq : Real.sqrt (varRef d xs rs t + epsR d) ^ 2 = varRef d xs rs t + epsR d :=
     Real.sq_sqrt (le_of_lt hW)
   unfold rstdRef
   rw [one_div]
-  have hs : Real.sqrt (varRef d init t + epsR d) ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr hW)
+  have hs : Real.sqrt (varRef d xs rs t + epsR d) ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr hW)
   field_simp
   linarith [hsq]
 
 /-- `1 ≤ rstdRef · sqrt (varRef + epsR)` and similar; we record the product form. -/
-theorem rstd_tol_R_sq_mul {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    rstdRef d init t ^ 2 * (varRef d init t + epsR d) = 1 := by
-  have hW := rstd_tol_Ws_pos (init := init) (t := t) hd
-  have hsq : Real.sqrt (varRef d init t + epsR d) ^ 2 = varRef d init t + epsR d :=
+theorem rstd_tol_R_sq_mul {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} :
+    rstdRef d xs rs t ^ 2 * (varRef d xs rs t + epsR d) = 1 := by
+  have hW := rstd_tol_Ws_pos (xs := xs) (rs := rs) (t := t) hd
+  have hsq : Real.sqrt (varRef d xs rs t + epsR d) ^ 2 = varRef d xs rs t + epsR d :=
     Real.sq_sqrt (le_of_lt hW)
-  have hs : Real.sqrt (varRef d init t + epsR d) ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr hW)
+  have hs : Real.sqrt (varRef d xs rs t + epsR d) ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr hW)
   unfold rstdRef
   rw [one_div]
   field_simp
@@ -808,13 +808,13 @@ theorem rstd_tol_sq_bd {x sq : F32} (hxfin : x.isFinite = true)
     simpa [FloatV.toReal, pow_two, mul_comm] using h1
 
 /-- Every masked or unmasked lane of `x` is finite and at most `2^58 + 2^40`. -/
-theorem rstd_tol_x_bd {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
+theorem rstd_tol_x_bd {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     {bx : Nat → F32} {bmean : F32} {x : Nat → F32}
     (hmeanfin : bmean.isFinite = true)
-    (hmean : |bmean.toReal - meanRef d init t| ≤ meanTol d init t)
+    (hmean : |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t)
     (hfinbx : ∀ j, j < d.D → (bx j).isFinite = true)
-    (hval : ∀ j, j < d.D → (bx j).toReal = sR d init t j)
-    (hbdd : ∀ j, j < d.D → |sR d init t j| ≤ 2 ^ 57)
+    (hval : ∀ j, j < d.D → (bx j).toReal = sv d xs rs t j)
+    (hbdd : ∀ j, j < d.D → |sv d xs rs t j| ≤ 2 ^ 57)
     (hfinx : ∀ j, j < d.BD → (x j).isFinite = true)
     (hdev : ∀ j, j < d.D → AddRel true (bx j) (FloatV.neg bmean) (x j))
     (hzero : ∀ j, j < d.BD → d.D ≤ j → (x j).toReal = 0) :
@@ -823,39 +823,39 @@ theorem rstd_tol_x_bd {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
   by_cases hjD : j < d.D
   · have hA := rstd_tol_absMean_le hbdd hd.d_pos
     have hM := rstd_tol_meanTol_le hd hbdd
-    have hA0 : 0 ≤ absMean d init t := rstd_tol_absMean_nonneg
-    have hM0 : 0 ≤ meanTol d init t := rstd_tol_meanTol_nonneg
-    have hmeanRef := abs_meanRef_le_absMean (d := d) (init := init) (t := t) hd.d_pos
+    have hA0 : 0 ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+    have hM0 : 0 ≤ meanTol d xs rs t := rstd_tol_meanTol_nonneg
+    have hmeanRef := abs_meanRef_le_absMean (d := d) (xs := xs) (rs := rs) (t := t) hd.d_pos
     obtain ⟨hfin, c, e, hc, he, hxeq⟩ :=
       rstd_tol_dev hjD (hfinbx j hjD) hmeanfin (hval j hjD) hmean (hbdd j hjD) hA hM hmeanRef
         (hdev j hjD)
     refine ⟨hfin, ?_⟩
-    have hd_bd : |sR d init t j - meanRef d init t| ≤ 2 ^ 58 := by
-      have h1 : |sR d init t j - meanRef d init t|
-          ≤ |sR d init t j| + |meanRef d init t| := by
-        simpa [sub_eq_add_neg] using abs_add_le (sR d init t j) (-(meanRef d init t))
+    have hd_bd : |sv d xs rs t j - meanRef d xs rs t| ≤ 2 ^ 58 := by
+      have h1 : |sv d xs rs t j - meanRef d xs rs t|
+          ≤ |sv d xs rs t j| + |meanRef d xs rs t| := by
+        simpa [sub_eq_add_neg] using abs_add_le (sv d xs rs t j) (-(meanRef d xs rs t))
       have h2 := hbdd j hjD
-      have h3 : |meanRef d init t| ≤ absMean d init t := hmeanRef
+      have h3 : |meanRef d xs rs t| ≤ absMean d xs rs t := hmeanRef
       linarith
     have he_bd : |e| ≤ 2 ^ 39 := by
       have hs := hbdd j hjD
       have hu : 0 < u32 := u32_pos
-      have h1 : u32 * (|sR d init t j| + absMean d init t + meanTol d init t)
+      have h1 : u32 * (|sv d xs rs t j| + absMean d xs rs t + meanTol d xs rs t)
           ≤ u32 * (2 ^ 57 + 2 ^ 57 + 2 ^ 38) := by
         apply mul_le_mul_of_nonneg_left _ (le_of_lt hu)
         linarith
       have h2 : u32 * (2 ^ 57 + 2 ^ 57 + 2 ^ 38) + 4 * eta32 ≤ 2 ^ 39 - 2 ^ 38 := by
         unfold u32 eta32; norm_num
       linarith [he]
-    have hb1 : 0 ≤ |sR d init t j - meanRef d init t| + |e| := by positivity
+    have hb1 : 0 ≤ |sv d xs rs t j - meanRef d xs rs t| + |e| := by positivity
     have hc1 : |1 + c| ≤ 1 + 2 * u32 := by
       have h := abs_add_le (1 : ℝ) c
       have h1 : |(1 : ℝ)| = 1 := abs_one
       have h2 : |c| ≤ 2 * u32 := hc
       linarith
-    calc |(x j).toReal| = |(sR d init t j - meanRef d init t + e) * (1 + c)| := by rw [hxeq]
-      _ = |sR d init t j - meanRef d init t + e| * |1 + c| := abs_mul _ _
-      _ ≤ (|sR d init t j - meanRef d init t| + |e|) * (1 + 2 * u32) := by
+    calc |(x j).toReal| = |(sv d xs rs t j - meanRef d xs rs t + e) * (1 + c)| := by rw [hxeq]
+      _ = |sv d xs rs t j - meanRef d xs rs t + e| * |1 + c| := abs_mul _ _
+      _ ≤ (|sv d xs rs t j - meanRef d xs rs t| + |e|) * (1 + 2 * u32) := by
           apply mul_le_mul (abs_add_le _ _) hc1 (abs_nonneg _) hb1
       _ ≤ (2 ^ 58 + 2 ^ 39) * (1 + 2 * u32) := by
           apply mul_le_mul_of_nonneg_right _ (by have hp := u32_pos; linarith)
@@ -867,7 +867,7 @@ theorem rstd_tol_x_bd {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     norm_num
 
 /-- Sum of the rounded squares over the padded block against the true sum of squares. -/
-theorem rstd_tol_sq_sum {d : Inst} (hd : d.ok) {_init : Mem} {_t : Nat}
+theorem rstd_tol_sq_sum {d : Inst} (hd : d.ok) {_t : Nat}
     {x sq : Nat → F32}
     (hx : ∀ j, j < d.BD → (x j).isFinite = true ∧ |(x j).toReal| ≤ 2 ^ 58 + 2 ^ 40)
     (hzero : ∀ j, j < d.BD → d.D ≤ j → (x j).toReal = 0)
@@ -997,7 +997,7 @@ theorem rstd_tol_BD_le {d : Inst} (hd : d.ok) : d.BD ≤ 512 := by
     _ = 512 := by norm_num
 
 /-- The float sum of the rounded squares, against the true sum of squares. -/
-theorem rstd_tol_bvar {d : Inst} (hd : d.ok) {_init : Mem} {_t : Nat}
+theorem rstd_tol_bvar {d : Inst} (hd : d.ok) {_t : Nat}
     {x sq : Nat → F32} {bvar : F32} {tr : Tree}
     (hx : ∀ j, j < d.BD → (x j).isFinite = true ∧ |(x j).toReal| ≤ 2 ^ 58 + 2 ^ 40)
     (hzero : ∀ j, j < d.BD → d.D ≤ j → (x j).toReal = 0)
@@ -1263,7 +1263,7 @@ theorem rstd_tol_bva_fin {uu vv mm cc dd ee ff tt : ℝ}
 
 /-- The float variance `bvar`, divided by `D`, is within `(3.1·L + 5)u` of the true mean square
 `Σ x²/D`, plus `2^-137`. -/
-theorem rstd_tol_bva {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
+theorem rstd_tol_bva {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     {P : Platform} (hdivf : Device.DivFull P)
     {x sq : Nat → F32} {bvar bva dv : F32} {tr : Tree}
     (hx : ∀ j, j < d.BD → (x j).isFinite = true ∧ |(x j).toReal| ≤ 2 ^ 58 + 2 ^ 40)
@@ -1304,8 +1304,8 @@ theorem rstd_tol_bva {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       _ ≤ (d.D : ℝ) * 2 ^ 117 := mul_le_mul_of_nonneg_left hsqbd (le_of_lt hDR)
       _ = 2 ^ 117 * (d.D : ℝ) := by ring
   -- the sum of the rounded squares and its error
-  obtain ⟨hbvarfin, hbvarbd⟩ := rstd_tol_bvar (_init := init) (_t := t) hd hx hzero hfsq hsq hcov hdepth heval
-  have hsqsum := rstd_tol_sq_sum (_init := init) (_t := t) hd hx hzero hsq hfsq
+  obtain ⟨hbvarfin, hbvarbd⟩ := rstd_tol_bvar (_t := t) hd hx hzero hfsq hsq hcov hdepth heval
+  have hsqsum := rstd_tol_sq_sum (_t := t) hd hx hzero hsq hfsq
   have hstep1 : |bvar.toReal - XR| ≤ (3.1 * (depth d : ℝ) + 1) * u32 * XR
       + ((2 : ℝ) ^ (-138 : ℤ) + (d.BD : ℝ) * eta32) := by
     have h1 : |bvar.toReal - XR| ≤ |bvar.toReal - (∑ j ∈ Finset.range d.BD, (sq j).toReal)|
@@ -1674,30 +1674,30 @@ theorem rstd_tol_sqrt_sum_sub {n : ℕ} (hn : 0 < n) {x d : ℕ → ℝ} :
 
 /-- The root-mean-square distance between the computed deviation lanes `x` and the exact ones
 `sR - meanRef`, from the per-lane decomposition of `rstd_tol_dev`. -/
-theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
+theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     {x : Nat → F32}
     (hdecomp : ∀ j, j < d.D → ∃ c ε : ℝ, |c| ≤ 2 * u32 ∧
-      |ε| ≤ meanTol d init t + u32 * (|sR d init t j| + absMean d init t + meanTol d init t)
+      |ε| ≤ meanTol d xs rs t + u32 * (|sv d xs rs t j| + absMean d xs rs t + meanTol d xs rs t)
         + 4 * eta32 ∧
-      (x j).toReal = (sR d init t j - meanRef d init t + ε) * (1 + c)) :
+      (x j).toReal = (sv d xs rs t j - meanRef d xs rs t + ε) * (1 + c)) :
     |Real.sqrt ((∑ j ∈ Finset.range d.D, (x j).toReal ^ 2) / (d.D : ℝ))
-      - Real.sqrt (varRef d init t)|
-      ≤ 2 * u32 * Real.sqrt (varRef d init t)
-        + (1 + 2 * u32) * (meanTol d init t
-            + u32 * (rmsS d init t + absMean d init t + meanTol d init t) + 4 * eta32) := by
+      - Real.sqrt (varRef d xs rs t)|
+      ≤ 2 * u32 * Real.sqrt (varRef d xs rs t)
+        + (1 + 2 * u32) * (meanTol d xs rs t
+            + u32 * (rmsS d xs rs t + absMean d xs rs t + meanTol d xs rs t) + 4 * eta32) := by
   have hu : 0 ≤ u32 := le_of_lt u32_pos
   have hη : 0 ≤ eta32 := le_of_lt eta32_pos
   have hD0 : 0 < d.D := hd.d_pos
-  set EB : ℝ := meanTol d init t + u32 * (rmsS d init t + absMean d init t + meanTol d init t)
+  set EB : ℝ := meanTol d xs rs t + u32 * (rmsS d xs rs t + absMean d xs rs t + meanTol d xs rs t)
     + 4 * eta32 with hEB
-  set EBj : ℕ → ℝ := fun j => meanTol d init t
-    + u32 * (|sR d init t j| + absMean d init t + meanTol d init t) + 4 * eta32 with hEBj
-  have hmT0 : 0 ≤ meanTol d init t := rstd_tol_meanTol_nonneg
-  have haM0 : 0 ≤ absMean d init t := rstd_tol_absMean_nonneg
-  have hrms0 : 0 ≤ rmsS d init t := rstd_tol_rmsS_nonneg
+  set EBj : ℕ → ℝ := fun j => meanTol d xs rs t
+    + u32 * (|sv d xs rs t j| + absMean d xs rs t + meanTol d xs rs t) + 4 * eta32 with hEBj
+  have hmT0 : 0 ≤ meanTol d xs rs t := rstd_tol_meanTol_nonneg
+  have haM0 : 0 ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+  have hrms0 : 0 ≤ rmsS d xs rs t := rstd_tol_rmsS_nonneg
   have hEBj0 : ∀ j, 0 ≤ EBj j := by
     intro j
-    have h1 : (0:ℝ) ≤ |sR d init t j| := abs_nonneg _
+    have h1 : (0:ℝ) ≤ |sv d xs rs t j| := abs_nonneg _
     rw [hEBj]; nlinarith [hu, hη, hmT0, haM0, h1]
   have hEB0 : 0 ≤ EB := by
     rw [hEB]; nlinarith [hu, hη, hmT0, haM0, hrms0]
@@ -1712,12 +1712,12 @@ theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       exact Finset.sum_congr rfl fun j _ => by ring
     rw [hsum, mul_div_assoc, Real.sqrt_mul (by positivity), Real.sqrt_sq hc]
   have hddef : Real.sqrt ((∑ j ∈ Finset.range d.D,
-      (sR d init t j - meanRef d init t) ^ 2) / (d.D : ℝ))
-      = Real.sqrt (varRef d init t) := by
-    simp only [varRef]
+      (sv d xs rs t j - meanRef d xs rs t) ^ 2) / (d.D : ℝ))
+      = Real.sqrt (varRef d xs rs t) := by
+    rw [varRef_def]
   -- the per-lane bound
-  have hpt : ∀ j, j < d.D → |(x j).toReal - (sR d init t j - meanRef d init t)|
-      ≤ 2 * u32 * |sR d init t j - meanRef d init t| + (1 + 2 * u32) * EBj j := by
+  have hpt : ∀ j, j < d.D → |(x j).toReal - (sv d xs rs t j - meanRef d xs rs t)|
+      ≤ 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + (1 + 2 * u32) * EBj j := by
     intro j hj
     obtain ⟨c, ε, hc, hε, hxeq⟩ := hdecomp j hj
     have h1c : |1 + c| ≤ 1 + 2 * u32 := by
@@ -1727,57 +1727,57 @@ theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     have hε' : |ε| ≤ EBj j := by
       rw [hEBj]
       exact hε
-    have e : (x j).toReal - (sR d init t j - meanRef d init t)
-        = c * (sR d init t j - meanRef d init t) + ε * (1 + c) := by
+    have e : (x j).toReal - (sv d xs rs t j - meanRef d xs rs t)
+        = c * (sv d xs rs t j - meanRef d xs rs t) + ε * (1 + c) := by
       rw [hxeq]; ring
     rw [e]
-    have h1 : |c * (sR d init t j - meanRef d init t)|
-        ≤ 2 * u32 * |sR d init t j - meanRef d init t| := by
+    have h1 : |c * (sv d xs rs t j - meanRef d xs rs t)|
+        ≤ 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| := by
       rw [abs_mul]
       exact mul_le_mul_of_nonneg_right hc (abs_nonneg _)
     have h2 : |ε * (1 + c)| ≤ EBj j * (1 + 2 * u32) := by
       rw [abs_mul]
       exact mul_le_mul hε' h1c (abs_nonneg _) (by nlinarith [hu, hEBj0 j])
-    calc |c * (sR d init t j - meanRef d init t) + ε * (1 + c)|
-        ≤ |c * (sR d init t j - meanRef d init t)| + |ε * (1 + c)| := abs_add_le _ _
-      _ ≤ 2 * u32 * |sR d init t j - meanRef d init t| + EBj j * (1 + 2 * u32) := by linarith
-      _ = 2 * u32 * |sR d init t j - meanRef d init t| + (1 + 2 * u32) * EBj j := by ring
+    calc |c * (sv d xs rs t j - meanRef d xs rs t) + ε * (1 + c)|
+        ≤ |c * (sv d xs rs t j - meanRef d xs rs t)| + |ε * (1 + c)| := abs_add_le _ _
+      _ ≤ 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + EBj j * (1 + 2 * u32) := by linarith
+      _ = 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + (1 + 2 * u32) * EBj j := by ring
   -- monotonicity in the lanes
   have hmono : Real.sqrt ((∑ j ∈ Finset.range d.D,
-        ((x j).toReal - (sR d init t j - meanRef d init t)) ^ 2) / (d.D : ℝ))
+        ((x j).toReal - (sv d xs rs t j - meanRef d xs rs t)) ^ 2) / (d.D : ℝ))
       ≤ Real.sqrt ((∑ j ∈ Finset.range d.D,
-        (2 * u32 * |sR d init t j - meanRef d init t| + (1 + 2 * u32) * EBj j) ^ 2)
+        (2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + (1 + 2 * u32) * EBj j) ^ 2)
           / (d.D : ℝ)) := by
     apply Real.sqrt_le_sqrt
     apply div_le_div_of_nonneg_right _ (by positivity)
     apply Finset.sum_le_sum
     intro j hj
     have hj' : j < d.D := Finset.mem_range.mp hj
-    have h1 : |(x j).toReal - (sR d init t j - meanRef d init t)|
-        ≤ 2 * u32 * |sR d init t j - meanRef d init t| + (1 + 2 * u32) * EBj j := hpt j hj'
-    have h2 : (0:ℝ) ≤ 2 * u32 * |sR d init t j - meanRef d init t| + (1 + 2 * u32) * EBj j := by
-      have h3 : (0:ℝ) ≤ 2 * u32 * |sR d init t j - meanRef d init t| := by positivity
+    have h1 : |(x j).toReal - (sv d xs rs t j - meanRef d xs rs t)|
+        ≤ 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + (1 + 2 * u32) * EBj j := hpt j hj'
+    have h2 : (0:ℝ) ≤ 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + (1 + 2 * u32) * EBj j := by
+      have h3 : (0:ℝ) ≤ 2 * u32 * |sv d xs rs t j - meanRef d xs rs t| := by positivity
       have h4 : (0:ℝ) ≤ (1 + 2 * u32) * EBj j := by nlinarith [hu, hEBj0 j]
       linarith
-    rw [show ((x j).toReal - (sR d init t j - meanRef d init t)) ^ 2
-        = |(x j).toReal - (sR d init t j - meanRef d init t)| ^ 2 from by rw [sq_abs]]
+    rw [show ((x j).toReal - (sv d xs rs t j - meanRef d xs rs t)) ^ 2
+        = |(x j).toReal - (sv d xs rs t j - meanRef d xs rs t)| ^ 2 from by rw [sq_abs]]
     exact pow_le_pow_left₀ (abs_nonneg _) h1 2
   -- split into the two error sources
   have hB : Real.sqrt ((∑ j ∈ Finset.range d.D,
-        (2 * u32 * |sR d init t j - meanRef d init t| + (1 + 2 * u32) * EBj j) ^ 2)
+        (2 * u32 * |sv d xs rs t j - meanRef d xs rs t| + (1 + 2 * u32) * EBj j) ^ 2)
           / (d.D : ℝ))
-      ≤ 2 * u32 * Real.sqrt (varRef d init t)
+      ≤ 2 * u32 * Real.sqrt (varRef d xs rs t)
         + (1 + 2 * u32) * Real.sqrt ((∑ j ∈ Finset.range d.D, (EBj j) ^ 2)
             / (d.D : ℝ)) := by
     have hsa := rstd_tol_sqrt_sum_add (n := d.D) hD0
-      (a := fun j => 2 * u32 * |sR d init t j - meanRef d init t|)
+      (a := fun j => 2 * u32 * |sv d xs rs t j - meanRef d xs rs t|)
       (b := fun j => (1 + 2 * u32) * EBj j)
       (fun j _ => by positivity) (fun j _ => by nlinarith [hu, hEBj0 j])
     have eA := hscale (2 * u32) (by positivity)
-      (fun j => |sR d init t j - meanRef d init t|)
+      (fun j => |sv d xs rs t j - meanRef d xs rs t|)
     have eA' : Real.sqrt ((∑ j ∈ Finset.range d.D,
-        (|sR d init t j - meanRef d init t|) ^ 2) / (d.D : ℝ))
-        = Real.sqrt (varRef d init t) := by
+        (|sv d xs rs t j - meanRef d xs rs t|) ^ 2) / (d.D : ℝ))
+        = Real.sqrt (varRef d xs rs t) := by
       rw [← hddef]
       congr 1
       congr 1
@@ -1787,36 +1787,36 @@ theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     rw [eA, eA', eB]
   -- the `EBj` root mean square is at most `EB`
   have hEBS : Real.sqrt ((∑ j ∈ Finset.range d.D, (EBj j) ^ 2) / (d.D : ℝ)) ≤ EB := by
-    set c1 : ℝ := u32 * (absMean d init t + meanTol d init t) + 4 * eta32 with hc1
+    set c1 : ℝ := u32 * (absMean d xs rs t + meanTol d xs rs t) + 4 * eta32 with hc1
     have hc10 : 0 ≤ c1 := by rw [hc1]; nlinarith [hu, hη, hmT0, haM0]
     have hsa1 := rstd_tol_sqrt_sum_add (n := d.D) hD0
-      (a := fun j => meanTol d init t + u32 * |sR d init t j|)
+      (a := fun j => meanTol d xs rs t + u32 * |sv d xs rs t j|)
       (b := fun _ => c1)
       (fun j _ => by
-        have h1 : (0:ℝ) ≤ |sR d init t j| := abs_nonneg _
+        have h1 : (0:ℝ) ≤ |sv d xs rs t j| := abs_nonneg _
         nlinarith [hu, hmT0, h1]) (fun j _ => hc10)
     have e1 : (∑ j ∈ Finset.range d.D, (EBj j) ^ 2)
         = ∑ j ∈ Finset.range d.D,
-            ((meanTol d init t + u32 * |sR d init t j|) + c1) ^ 2 := by
+            ((meanTol d xs rs t + u32 * |sv d xs rs t j|) + c1) ^ 2 := by
       apply Finset.sum_congr rfl
       intro j hj
       rw [hEBj, hc1]; ring
     have e2 : Real.sqrt ((∑ j ∈ Finset.range d.D,
-        (meanTol d init t + u32 * |sR d init t j|) ^ 2) / (d.D : ℝ))
-        ≤ meanTol d init t + u32 * rmsS d init t := by
+        (meanTol d xs rs t + u32 * |sv d xs rs t j|) ^ 2) / (d.D : ℝ))
+        ≤ meanTol d xs rs t + u32 * rmsS d xs rs t := by
       have hsa2 := rstd_tol_sqrt_sum_add (n := d.D) hD0
-        (a := fun _ => meanTol d init t) (b := fun j => u32 * |sR d init t j|)
+        (a := fun _ => meanTol d xs rs t) (b := fun j => u32 * |sv d xs rs t j|)
         (fun j _ => hmT0) (fun j _ => by positivity)
-      have e2a : Real.sqrt ((∑ j ∈ Finset.range d.D, (meanTol d init t) ^ 2) / (d.D : ℝ))
-          = meanTol d init t := by
+      have e2a : Real.sqrt ((∑ j ∈ Finset.range d.D, (meanTol d xs rs t) ^ 2) / (d.D : ℝ))
+          = meanTol d xs rs t := by
         rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-        rw [show ((d.D : ℝ) * meanTol d init t ^ 2) / (d.D : ℝ)
-            = meanTol d init t ^ 2 from by field_simp]
+        rw [show ((d.D : ℝ) * meanTol d xs rs t ^ 2) / (d.D : ℝ)
+            = meanTol d xs rs t ^ 2 from by field_simp]
         exact Real.sqrt_sq hmT0
-      have e2b := hscale u32 hu (fun j => |sR d init t j|)
-      have e2c : Real.sqrt ((∑ j ∈ Finset.range d.D, (|sR d init t j|) ^ 2) / (d.D : ℝ))
-          = rmsS d init t := by
-        rw [rmsS]
+      have e2b := hscale u32 hu (fun j => |sv d xs rs t j|)
+      have e2c : Real.sqrt ((∑ j ∈ Finset.range d.D, (|sv d xs rs t j|) ^ 2) / (d.D : ℝ))
+          = rmsS d xs rs t := by
+        rw [rmsS_def]
         congr 1
         congr 1
         exact Finset.sum_congr rfl fun j _ => by rw [sq_abs]
@@ -1827,8 +1827,8 @@ theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       rw [show ((d.D : ℝ) * c1 ^ 2) / (d.D : ℝ) = c1 ^ 2 from by field_simp]
       exact Real.sqrt_sq hc10
     have h2 : Real.sqrt ((∑ j ∈ Finset.range d.D,
-        ((meanTol d init t + u32 * |sR d init t j|) + c1) ^ 2) / (d.D : ℝ))
-        ≤ (meanTol d init t + u32 * rmsS d init t) + c1 := by
+        ((meanTol d xs rs t + u32 * |sv d xs rs t j|) + c1) ^ 2) / (d.D : ℝ))
+        ≤ (meanTol d xs rs t + u32 * rmsS d xs rs t) + c1 := by
       refine hsa1.trans ?_
       linarith [e2, e3]
     rw [e1]
@@ -1838,7 +1838,7 @@ theorem rstd_tol_rms_dev {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     exact le_refl _
   -- assemble
   have hsub := rstd_tol_sqrt_sum_sub (n := d.D) hD0
-    (x := fun j => (x j).toReal) (d := fun j => sR d init t j - meanRef d init t)
+    (x := fun j => (x j).toReal) (d := fun j => sv d xs rs t j - meanRef d xs rs t)
   rw [hddef] at hsub
   refine hsub.trans ?_
   refine hmono.trans ?_
@@ -2611,17 +2611,17 @@ theorem rstd_tol_sqrt_ratio_le {sW s0 y : ℝ} (hs0 : 0 < s0)
   linarith [h1, h2, e]
 
 /-- **The `rstd` tolerance**: the stored `rstd = 1/√(var + eps)` is within `rstdTol` of `rstdRef`, from the mean, the variance sum and the device facts for `/` and `sqrt`. -/
-theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
-    {P : Platform} (hdivf : Device.DivFull P) (hsqrt : Device.SqrtF32 P)
+theorem rstd_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
+    (hok : cond_ok d xs rs t) {P : Platform} (hdivf : Device.DivFull P) (hsqrt : Device.SqrtF32 P)
     {bx : Nat → F32} {bmean dv epsV one : F32}
     {x sq : Nat → F32} {bvar bva be bsq brstd : F32}
     (hdv : dv.toReal = (d.D : ℝ)) (hdvfin : dv.isFinite = true)
     (hone : one.toReal = 1) (honefin : one.isFinite = true)
     (hmeanfin : bmean.isFinite = true)
-    (hmean : |bmean.toReal - meanRef d init t| ≤ meanTol d init t)
+    (hmean : |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t)
     (hfinbx : ∀ j, j < d.D → (bx j).isFinite = true)
-    (hval : ∀ j, j < d.D → (bx j).toReal = sR d init t j)
-    (hbdd : ∀ j, j < d.D → |sR d init t j| ≤ 2 ^ 57)
+    (hval : ∀ j, j < d.D → (bx j).toReal = sv d xs rs t j)
+    (hbdd : ∀ j, j < d.D → |sv d xs rs t j| ≤ 2 ^ 57)
     (hfinx : ∀ j, j < d.BD → (x j).isFinite = true)
     (hdev : ∀ j, j < d.D → AddRel true (bx j) (FloatV.neg bmean) (x j))
     (hzero : ∀ j, j < d.BD → d.D ≤ j → (x j).toReal = 0)
@@ -2637,7 +2637,7 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     (heps : |epsV.toReal - epsR d| ≤ u32 * epsR d + eta32)
     (hmath : P.math .sqrt .binary32 be bsq)
     (hdivr : P.div .binary32 one bsq brstd) :
-    brstd.isFinite = true ∧ |brstd.toReal - rstdRef d init t| ≤ rstdTol d init t := by
+    brstd.isFinite = true ∧ |brstd.toReal - rstdRef d xs rs t| ≤ rstdTol d xs rs t := by
   -- ## numeric facts about the format constants
   have hu32 : u32 = 1/16777216 := by unfold u32; norm_num
   have hu_pos : (0:ℝ) < u32 := u32_pos
@@ -2652,16 +2652,16 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
   have hDR : (0:ℝ) < (d.D:ℝ) := rstd_tol_D_pos hd
   have hL0 : (0:ℝ) ≤ (depth d:ℝ) := by positivity
   have hL10 : (depth d:ℝ) ≤ 10 := by exact_mod_cast rstd_tol_depth_le hd
-  have hmT0 : 0 ≤ meanTol d init t := rstd_tol_meanTol_nonneg
-  have haM0 : 0 ≤ absMean d init t := rstd_tol_absMean_nonneg
-  have hrms0 : 0 ≤ rmsS d init t := rstd_tol_rmsS_nonneg
-  have hV0 : 0 ≤ varRef d init t := rstd_tol_varRef_nonneg
+  have hmT0 : 0 ≤ meanTol d xs rs t := rstd_tol_meanTol_nonneg
+  have haM0 : 0 ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+  have hrms0 : 0 ≤ rmsS d xs rs t := rstd_tol_rmsS_nonneg
+  have hV0 : 0 ≤ varRef d xs rs t := rstd_tol_varRef_nonneg
   have heps0 : 0 < epsR d := epsR_pos hd
   have hepsgeR : (2:ℝ)^(-125:ℤ) ≤ epsR d := epsR_ge hd
   have hepsleR : epsR d ≤ (2:ℝ)^(126:ℤ) := epsR_le hd
-  have hR0 : 0 < rstdRef d init t := rstd_tol_R_pos hd
-  have hRW : rstdRef d init t ^ 2 * (varRef d init t + epsR d) = 1 := rstd_tol_R_sq_mul hd
-  have hWpos : 0 < varRef d init t + epsR d := rstd_tol_Ws_pos hd
+  have hR0 : 0 < rstdRef d xs rs t := rstd_tol_R_pos hd
+  have hRW : rstdRef d xs rs t ^ 2 * (varRef d xs rs t + epsR d) = 1 := rstd_tol_R_sq_mul hd
+  have hWpos : 0 < varRef d xs rs t + epsR d := rstd_tol_Ws_pos hd
   have hepsV0 : 0 ≤ epsV.toReal := le_trans (by norm_num : (0:ℝ) ≤ (2:ℝ)^(-125:ℤ)) hepsge
   have hepsVpos : 0 < epsV.toReal := lt_of_lt_of_le (by norm_num : (0:ℝ) < (2:ℝ)^(-125:ℤ)) hepsge
   -- ## the per-lane bound on `x`
@@ -2685,9 +2685,9 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
   -- ## the tree sum
   obtain ⟨tr, hcov, hdepth0, heval⟩ := hcover
   have hdepth : tr.depth ≤ depth d := by simpa [depth] using hdepth0
-  have hbvar := rstd_tol_bvar (_init := init) (_t := t) hd hxbd hzero hfsq hsq hcov hdepth heval
+  have hbvar := rstd_tol_bvar (_t := t) hd hxbd hzero hfsq hsq hcov hdepth heval
   -- ## the division
-  have hbva := rstd_tol_bva (init := init) (t := t) hd hdivf hxbd hzero hfsq hsq hcov hdepth heval hdv hdvfin hdivvar
+  have hbva := rstd_tol_bva (xs := xs) (rs := rs) (t := t) hd hdivf hxbd hzero hfsq hsq hcov hdepth heval hdv hdvfin hdivvar
   have hbva' : |bva.toReal - V0| ≤ (3.1 * (depth d : ℝ) + 6) * u32 * V0 + (2 : ℝ) ^ (-136 : ℤ) := by
     simpa [hXdef, hV0def] using hbva.2
   have hcoef3 : (3.1*(depth d:ℝ)+6)*u32 ≤ 1/1000 := by
@@ -2853,22 +2853,22 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       _ ≤ (2:ℚ)^(126:ℤ) := h3
   have hbrstd_acc := rstd_tol_div_acc hdivf honefin honeRat hbsq_acc.1 hbsqRat_ne hq hdivr
   refine ⟨hbrstd_acc.1, ?_⟩
-  by_cases hgood : 4 * cond d init t ≤ 1
+  by_cases hgood : 4 * cond d xs rs t ≤ 1
   · -- ### the well-conditioned branch
     have hdecomp : ∀ j, j < d.D → ∃ c ε : ℝ, |c| ≤ 2 * u32 ∧
-        |ε| ≤ meanTol d init t + u32 * (|sR d init t j| + absMean d init t + meanTol d init t)
+        |ε| ≤ meanTol d xs rs t + u32 * (|sv d xs rs t j| + absMean d xs rs t + meanTol d xs rs t)
           + 4 * eta32 ∧
-        (x j).toReal = (sR d init t j - meanRef d init t + ε) * (1 + c) := by
+        (x j).toReal = (sv d xs rs t j - meanRef d xs rs t + ε) * (1 + c) := by
       intro j hj
       exact (rstd_tol_dev hj (hfinbx j hj) hmeanfin (hval j hj) hmean (hbdd j hj)
         (rstd_tol_absMean_le hbdd hD0) (rstd_tol_meanTol_le hd hbdd)
         (abs_meanRef_le_absMean hD0) (hdev j hj)).2
     have hEabs0 := rstd_tol_rms_dev hd hdecomp
-    obtain ⟨E, hEdef⟩ : ∃ E : ℝ, E = 2 * u32 * Real.sqrt (varRef d init t)
-        + (1 + 2 * u32) * (meanTol d init t
-            + u32 * (rmsS d init t + absMean d init t + meanTol d init t) + 4 * eta32) :=
+    obtain ⟨E, hEdef⟩ : ∃ E : ℝ, E = 2 * u32 * Real.sqrt (varRef d xs rs t)
+        + (1 + 2 * u32) * (meanTol d xs rs t
+            + u32 * (rmsS d xs rs t + absMean d xs rs t + meanTol d xs rs t) + 4 * eta32) :=
       ⟨_, rfl⟩
-    have hEabs : |Real.sqrt V0 - Real.sqrt (varRef d init t)| ≤ E := by
+    have hEabs : |Real.sqrt V0 - Real.sqrt (varRef d xs rs t)| ≤ E := by
       rw [hEdef]
       have e : Real.sqrt V0
           = Real.sqrt ((∑ j ∈ Finset.range d.D, (x j).toReal ^ 2) / (d.D : ℝ)) := by
@@ -2878,49 +2878,49 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     have hE0 : 0 ≤ E := by
       rw [hEdef]
       exact rstd_tol_E_nonneg hu0 hmT0 haM0 hrms0 hη0 (Real.sqrt_nonneg _)
-    obtain ⟨y, hydef⟩ : ∃ y : ℝ, y = E * rstdRef d init t := ⟨_, rfl⟩
+    obtain ⟨y, hydef⟩ : ∃ y : ℝ, y = E * rstdRef d xs rs t := ⟨_, rfl⟩
     have hy0 : 0 ≤ y := by
       rw [hydef]
       exact mul_nonneg hE0 (le_of_lt hR0)
     -- ## the condition number
-    have hcdef : cond d init t
-        = (meanTol d init t + 2*u32*(absMean d init t + rmsS d init t)) * rstdRef d init t := by
+    have hcdef : cond d xs rs t
+        = (meanTol d xs rs t + 2*u32*(absMean d xs rs t + rmsS d xs rs t)) * rstdRef d xs rs t := by
       unfold cond
       rw [h23]
-    have hcond0 : 0 ≤ cond d init t := by
+    have hcond0 : 0 ≤ cond d xs rs t := by
       rw [hcdef]
-      have h1 : 0 ≤ meanTol d init t + 2*u32*(absMean d init t + rmsS d init t) := by
-        have h2 : 0 ≤ 2*u32*(absMean d init t + rmsS d init t) := by
-          have h3 : 0 ≤ absMean d init t + rmsS d init t := by linarith
+      have h1 : 0 ≤ meanTol d xs rs t + 2*u32*(absMean d xs rs t + rmsS d xs rs t) := by
+        have h2 : 0 ≤ 2*u32*(absMean d xs rs t + rmsS d xs rs t) := by
+          have h3 : 0 ≤ absMean d xs rs t + rmsS d xs rs t := by linarith
           exact mul_nonneg (by linarith) h3
         linarith
       exact mul_nonneg h1 (le_of_lt hR0)
-    have hsvR : Real.sqrt (varRef d init t) * rstdRef d init t ≤ 1 := by
-      have h1 : Real.sqrt (varRef d init t)
-          ≤ Real.sqrt (varRef d init t + epsR d) :=
+    have hsvR : Real.sqrt (varRef d xs rs t) * rstdRef d xs rs t ≤ 1 := by
+      have h1 : Real.sqrt (varRef d xs rs t)
+          ≤ Real.sqrt (varRef d xs rs t + epsR d) :=
         Real.sqrt_le_sqrt (by linarith)
-      have h2 : 0 < Real.sqrt (varRef d init t + epsR d) := Real.sqrt_pos.2 hWpos
-      have h3 : Real.sqrt (varRef d init t) * rstdRef d init t
-          = Real.sqrt (varRef d init t) / Real.sqrt (varRef d init t + epsR d) := by
+      have h2 : 0 < Real.sqrt (varRef d xs rs t + epsR d) := Real.sqrt_pos.2 hWpos
+      have h3 : Real.sqrt (varRef d xs rs t) * rstdRef d xs rs t
+          = Real.sqrt (varRef d xs rs t) / Real.sqrt (varRef d xs rs t + epsR d) := by
         unfold rstdRef
         rw [mul_one_div]
       rw [h3, div_le_one h2]
       exact h1
-    have hetaR : 5 * eta32 * rstdRef d init t ≤ u32 / 8 := by
-      have hRle63 := rstd_tol_R_le (init := init) (t := t) hd
+    have hetaR : 5 * eta32 * rstdRef d xs rs t ≤ u32 / 8 := by
+      have hRle63 := rstd_tol_R_le (xs := xs) (rs := rs) (t := t) hd
       have hnn : 0 ≤ 5 * eta32 := by linarith
-      have h1 : 5 * eta32 * rstdRef d init t ≤ 5 * eta32 * (2:ℝ)^(63:ℤ) :=
+      have h1 : 5 * eta32 * rstdRef d xs rs t ≤ 5 * eta32 * (2:ℝ)^(63:ℤ) :=
         mul_le_mul_of_nonneg_left hRle63 hnn
       have h2 : 5 * eta32 * (2:ℝ)^(63:ℤ) ≤ u32 / 8 := by
         unfold eta32 u32
         norm_num
       linarith
     have hu6 : u32 ≤ 1/1000000 := by rw [hu32]; norm_num
-    have hy_le : y ≤ cond d init t + 3 * u32 := by
+    have hy_le : y ≤ cond d xs rs t + 3 * u32 := by
       rw [hydef, hEdef]
-      exact rstd_tol_y_le (u := u32) (mT := meanTol d init t) (rms := rmsS d init t)
-        (aM := absMean d init t) (sqrtV := Real.sqrt (varRef d init t))
-        (R := rstdRef d init t) (c := cond d init t) (η := eta32)
+      exact rstd_tol_y_le (u := u32) (mT := meanTol d xs rs t) (rms := rmsS d xs rs t)
+        (aM := absMean d xs rs t) (sqrtV := Real.sqrt (varRef d xs rs t))
+        (R := rstdRef d xs rs t) (c := cond d xs rs t) (η := eta32)
         hu0 hu16 hmT0 hrms0 haM0 (Real.sqrt_nonneg _) hη0 (le_of_lt hR0) hsvR hcdef hetaR hgood
     have hy_quarter : y ≤ 1/4 + 3*u32 := by linarith [hy_le, hgood]
     have h3u8 : 3*u32 ≤ 1/8 := by rw [hu32]; norm_num
@@ -2940,13 +2940,13 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       rw [h5]
       linarith [h6, h7, h8, h34]
     -- ## the two variances `W0` and `W`
-    set W : ℝ := varRef d init t + epsR d with hWdef
+    set W : ℝ := varRef d xs rs t + epsR d with hWdef
     have hW0lo : W * (1 - 2*y) ≤ W0 := by
-      have h := rstd_tol_V_lo (V0 := V0) (V := varRef d init t) (eps := epsR d)
-        (E := E) (R := rstdRef d init t) hV0nn hV0 heps0 hE0 hR0 hRW hEabs
+      have h := rstd_tol_V_lo (V0 := V0) (V := varRef d xs rs t) (eps := epsR d)
+        (E := E) (R := rstdRef d xs rs t) hV0nn hV0 heps0 hE0 hR0 hRW hEabs
       have e : W * (1 - 2*y)
-          = (varRef d init t + epsR d)
-            - 2 * (E * rstdRef d init t) * (varRef d init t + epsR d) := by
+          = (varRef d xs rs t + epsR d)
+            - 2 * (E * rstdRef d xs rs t) * (varRef d xs rs t + epsR d) := by
         rw [hWdef, hydef]
         ring
       linarith [h, e, hW0def]
@@ -2985,26 +2985,26 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
       have h1 : (1 / Real.sqrt W0)^2 = 1/W0 := by
         rw [div_pow, one_pow, Real.sq_sqrt (le_of_lt hW0pos)]
       rw [h1, one_div, inv_mul_cancel₀ (ne_of_gt hW0pos)]
-    have hRinv : rstdRef d init t = 1 / Real.sqrt W := by
+    have hRinv : rstdRef d xs rs t = 1 / Real.sqrt W := by
       unfold rstdRef
       rfl
-    have hRsRel : Rs = rstdRef d init t * (sW / s0) := by
+    have hRsRel : Rs = rstdRef d xs rs t * (sW / s0) := by
       rw [hRsdef, hRinv, hsWdef, hs0def]
       have hne : Real.sqrt W ≠ 0 := ne_of_gt (Real.sqrt_pos.2 hWpos)
       rw [div_eq_mul_inv, div_eq_mul_inv, div_eq_mul_inv]
       simp only [one_mul]
       rw [← mul_assoc, inv_mul_cancel₀ hne, one_mul]
-    have hRs_le : Rs ≤ rstdRef d init t * (1 + 2*y) := by
+    have hRs_le : Rs ≤ rstdRef d xs rs t * (1 + 2*y) := by
       rw [hRsRel]
       exact mul_le_mul_of_nonneg_left hsq_le (le_of_lt hR0)
-    have hdiff : |Rs - rstdRef d init t| ≤ 2*y*rstdRef d init t := by
+    have hdiff : |Rs - rstdRef d xs rs t| ≤ 2*y*rstdRef d xs rs t := by
       rw [hRsRel]
-      have e : rstdRef d init t * (sW / s0) - rstdRef d init t
-          = rstdRef d init t * (sW / s0 - 1) := by ring
+      have e : rstdRef d xs rs t * (sW / s0) - rstdRef d xs rs t
+          = rstdRef d xs rs t * (sW / s0 - 1) := by ring
       rw [e, abs_mul, abs_of_pos hR0]
-      calc rstdRef d init t * |sW / s0 - 1| ≤ rstdRef d init t * (2*y) :=
+      calc rstdRef d xs rs t * |sW / s0 - 1| ≤ rstdRef d xs rs t * (2*y) :=
             mul_le_mul_of_nonneg_left hq_abs (le_of_lt hR0)
-        _ = 2*y*rstdRef d init t := by ring
+        _ = 2*y*rstdRef d xs rs t := by ring
     -- ## `epsV` against `epsR`
     have hη2 : eta32 ≤ (1/2)*(u32*epsR d) := by
       have h1 : (1/2)*u32*(2:ℝ)^(-125:ℤ) ≤ (1/2)*(u32*epsR d) := by
@@ -3102,48 +3102,47 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
     have hchain := rstd_tol_chain13 (W := W0) (R := Rs) (Th := Θ)
       (e149 := (2:ℝ)^(-149:ℤ)) (e148 := (2:ℝ)^(-148:ℤ)) rfl rfl
       hW0pos hRs0 hRsW hΘ0 hΘhalf hbeΘ hbsq_acc.2 hbrstd_acc.2 hs63 hj2
-    have hfin : |brstd.toReal - rstdRef d init t|
-        ≤ rstdRef d init t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32)) := by
-      have hab : |brstd.toReal - rstdRef d init t|
-          ≤ |brstd.toReal - Rs| + |Rs - rstdRef d init t| := by
-        have h := abs_add_le (brstd.toReal - Rs) (Rs - rstdRef d init t)
-        have e : (brstd.toReal - Rs) + (Rs - rstdRef d init t)
-            = brstd.toReal - rstdRef d init t := by ring
+    have hfin : |brstd.toReal - rstdRef d xs rs t|
+        ≤ rstdRef d xs rs t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32)) := by
+      have hab : |brstd.toReal - rstdRef d xs rs t|
+          ≤ |brstd.toReal - Rs| + |Rs - rstdRef d xs rs t| := by
+        have h := abs_add_le (brstd.toReal - Rs) (Rs - rstdRef d xs rs t)
+        have e : (brstd.toReal - Rs) + (Rs - rstdRef d xs rs t)
+            = brstd.toReal - rstdRef d xs rs t := by ring
         rwa [e] at h
       have h2 : Rs * (Θ/2+Θ^2+13*u32)
-          ≤ rstdRef d init t * (1+2*y) * (Θ/2+Θ^2+13*u32) :=
+          ≤ rstdRef d xs rs t * (1+2*y) * (Θ/2+Θ^2+13*u32) :=
         mul_le_mul_of_nonneg_right hRs_le hρ0
-      have e : rstdRef d init t * (1+2*y) * (Θ/2+Θ^2+13*u32) + 2*y*rstdRef d init t
-          = rstdRef d init t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32)) := by ring
+      have e : rstdRef d xs rs t * (1+2*y) * (Θ/2+Θ^2+13*u32) + 2*y*rstdRef d xs rs t
+          = rstdRef d xs rs t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32)) := by ring
       linarith [hab, hchain, h2, hdiff, e]
-    have hfin2 : rstdRef d init t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32))
-        ≤ rstdRef d init t * (2*(cond d init t + gam d)) := by
+    have hfin2 : rstdRef d xs rs t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32))
+        ≤ rstdRef d xs rs t * (2*(cond d xs rs t + gam d)) := by
       apply mul_le_mul_of_nonneg_left _ (le_of_lt hR0)
-      have hcc : 2*y ≤ 2*cond d init t + 6*u32 := by linarith [hy_le]
-      have hu2 : 1 + 2*y ≤ 1 + (2*cond d init t + 6*u32) := by linarith [hy_le]
+      have hcc : 2*y ≤ 2*cond d xs rs t + 6*u32 := by linarith [hy_le]
+      have hu2 : 1 + 2*y ≤ 1 + (2*cond d xs rs t + 6*u32) := by linarith [hy_le]
       have h3 : (1+2*y)*(Θ/2+Θ^2+13*u32)
-          ≤ (1 + (2*cond d init t + 6*u32))*(Θ/2+Θ^2+13*u32) :=
+          ≤ (1 + (2*cond d xs rs t + 6*u32))*(Θ/2+Θ^2+13*u32) :=
         mul_le_mul_of_nonneg_right hu2 hρ0
       have hgam : gam d = (2*(depth d:ℝ)+20)*u32 + g2 := by
-        unfold gam
+        rw [gam_def]
         rw [hg2def, h23]
         ring
       have hnum := rstd_tol_final_num (L := (depth d:ℝ)) (u := u32) (g2 := g2)
-        (c := cond d init t) (Θ := Θ) (ρ := Θ/2+Θ^2+13*u32)
+        (c := cond d xs rs t) (Θ := Θ) (ρ := Θ/2+Θ^2+13*u32)
         hL0 hL10 hu0 hu6 hg2nn hg2le hΘ0 (le_of_eq hΘdef) rfl hcond0 hgood
       rw [hgam]
       linarith [hcc, h3, hnum]
-    have hTol : rstdTol d init t = 2*(cond d init t + gam d)*rstdRef d init t := by
-      unfold rstdTol
-      rw [ite_eq_left hgood]
+    have hTol : rstdTol d xs rs t = 2*(cond d xs rs t + gam d)*rstdRef d xs rs t := by
+      exact rstdTol_of_good hok hgood
     rw [hTol]
-    calc |brstd.toReal - rstdRef d init t|
-        ≤ rstdRef d init t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32)) := hfin
-      _ ≤ rstdRef d init t * (2*(cond d init t + gam d)) := hfin2
-      _ = 2*(cond d init t + gam d)*rstdRef d init t := by ring
+    calc |brstd.toReal - rstdRef d xs rs t|
+        ≤ rstdRef d xs rs t * (2*y + (1+2*y)*(Θ/2+Θ^2+13*u32)) := hfin
+      _ ≤ rstdRef d xs rs t * (2*(cond d xs rs t + gam d)) := hfin2
+      _ = 2*(cond d xs rs t + gam d)*rstdRef d xs rs t := by ring
   · -- ### the ill-conditioned branch
-    have hRle : rstdRef d init t ≤ 2 / Real.sqrt (epsR d) := by
-      have h1 : rstdRef d init t ≤ 1 / Real.sqrt (epsR d) := by
+    have hRle : rstdRef d xs rs t ≤ 2 / Real.sqrt (epsR d) := by
+      have h1 : rstdRef d xs rs t ≤ 1 / Real.sqrt (epsR d) := by
         rw [rstd_tol_R_eq hWpos hR0 hRW]
         apply one_div_le_one_div_of_le (Real.sqrt_pos.2 heps0)
         exact Real.sqrt_le_sqrt (by linarith [hV0])
@@ -3153,11 +3152,10 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
         linarith
       linarith
     have hbad := rstd_tol_bad (be := be.toReal) (bsq := bsq.toReal)
-      (brstd := brstd.toReal) (R := rstdRef d init t) (eps := epsR d)
+      (brstd := brstd.toReal) (R := rstdRef d xs rs t) (eps := epsR d)
       heps0 hepsgeR hepsleR hbe_lo hbe_hi hbsq_acc.2 hbrstd_acc.2 hR0 hRle
-    have hTol : rstdTol d init t = 2 / Real.sqrt (epsR d) := by
-      unfold rstdTol
-      rw [ite_eq_right hgood]
+    have hTol : rstdTol d xs rs t = 2 / Real.sqrt (epsR d) := by
+      exact rstdTol_of_bad hgood
     rw [hTol]
     exact hbad
 

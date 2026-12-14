@@ -1,4 +1,4 @@
-import Proof.Basic
+import Proof.Lane
 
 /-!
 # `scaled_mm_int8`: the footprint of one program
@@ -28,25 +28,27 @@ theorem BN_ge2 {d : Inst} (hd : d.ok) : 2 ≤ d.BN := by
         | exact Or.inr (Or.inr (congrArg (fun q : Nat × Nat × Nat => q.2.1) h))
      rcases h1 with h1 | h1 | h1 <;> omega)
 
-/-- `(BLOCK_SIZE_SCALE_A > 1)` is `scale_a` being per row: `1 < BSA d ↔ d.saVec`. -/
+/-- `(BLOCK_SIZE_SCALE_A > 1)` is `scale_a` being per row: `1 < d.BSA ↔ d.saVec`. -/
 theorem oneLtBSA {d : Inst} (hd : d.ok) :
-    (if 1 < BSA d then 1 else 0) = if d.saVec then 1 else 0 := by
+    (if 1 < d.BSA then 1 else 0) = if d.saVec then 1 else 0 := by
   have hB := BM_ge2 hd
-  cases hs : d.saVec <;> simp [BSA, hs, show 1 < d.BM by omega]
+  have h := hd.bsa
+  cases hs : d.saVec <;> simp [hs] at h <;> simp [h, show 1 < d.BM by omega]
 
 /-- `1 < BSB` exactly when the `scale_b` is per-channel. -/
 theorem oneLtBSB {d : Inst} (hd : d.ok) :
-    (if 1 < BSB d then 1 else 0) = if d.sbVec then 1 else 0 := by
+    (if 1 < d.BSB then 1 else 0) = if d.sbVec then 1 else 0 := by
   have hB := BN_ge2 hd
-  cases hs : d.sbVec <;> simp [BSB, hs, show 1 < d.BN by omega]
+  have h := hd.bsb
+  cases hs : d.sbVec <;> simp [hs] at h <;> simp [h, show 1 < d.BN by omega]
 
 /-- The element of `scale_a`'s storage that lane `j` of program `p` loads (lines 109–112). -/
 def saOff (d : Inst) (p j : Nat) : Nat :=
-  j + (if 1 < BSA d then 1 else 0) * (pm d p * d.BM)
+  j + (if 1 < d.BSA then 1 else 0) * (pm d p * d.BM)
 
 /-- The element of `scale_b`'s storage that lane `j` of program `p` loads (lines 115–118). -/
 def sbOff (d : Inst) (p j : Nat) : Nat :=
-  j + (if 1 < BSB d then 1 else 0) * (pn d p * d.BN)
+  j + (if 1 < d.BSB then 1 else 0) * (pn d p * d.BN)
 
 /-- The `scale_a` element index of lane `j` of program `p`. -/
 theorem saOff_eq {d : Inst} (hd : d.ok) (p j : Nat) :
@@ -74,11 +76,11 @@ def bTile (d : Inst) (p : Nat) : Set Nat :=
 
 /-- The elements of `scale_a`'s storage that program `p` loads. -/
 def saTile (d : Inst) (p : Nat) : Set Nat :=
-  {e | ∃ j, j < BSA d ∧ saOff d p j < d.M ∧ e = saIdx d (saOff d p j)}
+  {e | ∃ j, j < d.BSA ∧ saOff d p j < d.M ∧ e = saIdx d (saOff d p j)}
 
 /-- The elements of `scale_b`'s storage that program `p` loads. -/
 def sbTile (d : Inst) (p : Nat) : Set Nat :=
-  {e | ∃ j, j < BSB d ∧ sbOff d p j < d.N ∧ e = sbIdx d (sbOff d p j)}
+  {e | ∃ j, j < d.BSB ∧ sbOff d p j < d.N ∧ e = sbIdx d (sbOff d p j)}
 
 /-- The elements of the bias's storage that program `p` loads (none without a bias). -/
 def biasTile (d : Inst) (p : Nat) : Set Nat :=
@@ -99,57 +101,77 @@ def Rfp (d : Inst) (p : Nat) : Set Int :=
 /-- The write footprint of program `p`. -/
 def Wfp (d : Inst) (p : Nat) : Set Int := d.c.elems (cTile d p)
 
-/-- What program `p` leaves in its tile of `C`: every covered element is `OutSpec`. -/
+/-- What program `p` leaves in its tile of `C`: every covered element holds a value that is `LaneQ`
+for the values the inputs hold. -/
 def Qfp (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
   ∀ i j, i < d.BM → j < d.BN → pm d p * d.BM + i < d.M → pn d p * d.BN + j < d.N →
-    OutSpec d init m (pm d p * d.BM + i) (pn d p * d.BN + j)
+    ∃ c : d.od.Val,
+      m.read d.od (d.c.ptr (cIdx d (pm d p * d.BM + i) (pn d p * d.BN + j))).addr = some c ∧
+        LaneQ d (vA init d) (vB init d) (vSA init d) (vSB init d) (vBias init d)
+          (pm d p * d.BM + i) (pn d p * d.BN + j) c
 
 /-- The `A` tile lies in the matrix `A`. -/
-theorem aTile_sub (d : Inst) (p : Nat) : aTile d p ⊆ aIdx d := by
+theorem aTile_sub (d : Inst) (p : Nat) : aTile d p ⊆ aElems d := by
   rintro e ⟨i, k, hi, hk, hm, rfl⟩
   exact ⟨_, _, hm, hk, rfl⟩
 
 /-- The `B` tile lies in the matrix `B`. -/
-theorem bTile_sub (d : Inst) (p : Nat) : bTile d p ⊆ bIdx d := by
+theorem bTile_sub (d : Inst) (p : Nat) : bTile d p ⊆ bElems d := by
   rintro e ⟨k, j, hk, hj, hn, rfl⟩
   exact ⟨_, _, hk, hn, rfl⟩
 
 /-- The `C` tile lies in the matrix `C`. -/
-theorem cTile_sub (d : Inst) (p : Nat) : cTile d p ⊆ cIdx d := by
+theorem cTile_sub (d : Inst) (p : Nat) : cTile d p ⊆ cElems d := by
   rintro e ⟨i, j, hi, hj, hm, hn, rfl⟩
   exact ⟨_, _, hm, hn, rfl⟩
 
 /-- The `scale_a` tile lies in the scale vector. -/
-theorem saTile_sub {d : Inst} (hd : d.ok) (p : Nat) : saTile d p ⊆ {e | e < saN d} := by
+theorem saTile_sub {d : Inst} (hd : d.ok) (p : Nat) : saTile d p ⊆ saElems d := by
   rintro e ⟨j, hj, hm, rfl⟩
+  refine ⟨saOff d p j, ?_, rfl⟩
   by_cases hs : d.saVec = true
-  · rw [saOff_eq hd, ite_eq_left hs] at hm
-    rw [saOff_eq hd, ite_eq_left hs, saIdx, ite_eq_left hs, saN, ite_eq_left hs, hd.scales_contig.1 hs,
-      Nat.mul_one]
-    exact hm
-  · rw [saOff_eq hd, ite_eq_right hs] at hm
-    rw [saOff_eq hd, ite_eq_right hs, saIdx, ite_eq_right hs, saN, ite_eq_right hs]
-    exact Nat.zero_lt_one
+  · rw [ite_eq_left hs]; exact hm
+  · rw [ite_eq_right hs]
+    have h := hd.bsa
+    rw [ite_eq_right hs] at h
+    have e := saOff_eq hd p j
+    rw [ite_eq_right hs] at e
+    omega
 
 /-- The `scale_b` tile lies in the scale vector. -/
-theorem sbTile_sub {d : Inst} (hd : d.ok) (p : Nat) : sbTile d p ⊆ {e | e < sbN d} := by
+theorem sbTile_sub {d : Inst} (hd : d.ok) (p : Nat) : sbTile d p ⊆ sbElems d := by
   rintro e ⟨j, hj, hm, rfl⟩
+  refine ⟨sbOff d p j, ?_, rfl⟩
   by_cases hs : d.sbVec = true
-  · rw [sbOff_eq hd, ite_eq_left hs] at hm
-    rw [sbOff_eq hd, ite_eq_left hs, sbIdx, ite_eq_left hs, sbN, ite_eq_left hs,
-      hd.scales_contig.2.1 hs, Nat.mul_one]
-    exact hm
-  · rw [sbOff_eq hd, ite_eq_right hs] at hm
-    rw [sbOff_eq hd, ite_eq_right hs, sbIdx, ite_eq_right hs, sbN, ite_eq_right hs]
-    exact Nat.zero_lt_one
+  · rw [ite_eq_left hs]; exact hm
+  · rw [ite_eq_right hs]
+    have h := hd.bsb
+    rw [ite_eq_right hs] at h
+    have e := sbOff_eq hd p j
+    rw [ite_eq_right hs] at e
+    omega
+
+/-- The `scale_a` elements program `p` loads are inside the storage. -/
+theorem saTile_lt_len {d : Inst} (hd : d.ok) (p : Nat) {e : Nat} (he : e ∈ saTile d p) :
+    e < d.sa.len := by
+  obtain ⟨i0, hlt, he'⟩ := saTile_sub hd p he
+  rw [he']
+  exact hd.sa_fits i0 hlt
+
+/-- The `scale_b` elements program `p` loads are inside the storage. -/
+theorem sbTile_lt_len {d : Inst} (hd : d.ok) (p : Nat) {e : Nat} (he : e ∈ sbTile d p) :
+    e < d.sb.len := by
+  obtain ⟨i0, hlt, he'⟩ := sbTile_sub hd p he
+  rw [he']
+  exact hd.sb_fits i0 hlt
 
 /-- The bias tile lies in the bias vector. -/
-theorem biasTile_sub (d : Inst) (p : Nat) : biasTile d p ⊆ {e | e < d.N} := by
+theorem biasTile_sub (d : Inst) (p : Nat) : biasTile d p ⊆ biasElems d := by
   unfold biasTile
   by_cases hb : d.hasBias = true
   · rw [ite_eq_left hb]
     rintro e ⟨j, hj, hn, rfl⟩
-    exact hn
+    exact ⟨_, hn, rfl⟩
   · rw [ite_eq_right hb]
     exact Set.empty_subset _
 

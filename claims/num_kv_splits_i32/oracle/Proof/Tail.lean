@@ -16,7 +16,7 @@ open TVA
 variable {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem → Prop} {m : Mem}
 
 /-- The lengths' width is at least `2`. -/
-theorem w_two {d : Inst} (hd : d.ok) : 2 ≤ wOf d.dL := by have := w_ge hd.dL_ok; omega
+theorem w_two {d : Inst} (hd : d.ok) : 2 ≤ wOf d.dL := by have := w_ge hd.dL_dtype; omega
 
 /-- An `int32` argument below `2^31` has its value. -/
 theorem ofNat_val {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = n :=
@@ -25,7 +25,7 @@ theorem ofNat_val {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = n :=
 /-- `max_kv_splits` promoted to the lengths' width. -/
 theorem K_cast_val {d : Inst} (hd : d.ok) :
     (IntV.cast (IntV.ofNat d.K : I32) : IntV true (wOf d.dL)).toInt = d.K := by
-  rw [IntV.toInt_cast _ (w_ge hd.dL_ok), ofNat_val (by have := hd.K_le; omega)]
+  rw [IntV.toInt_cast _ (w_ge hd.dL_dtype), ofNat_val (by have := hd.k_le; omega)]
 
 /-- `num_head // num_kv_head` as an `int32` and the condition of line 90. -/
 theorem group_val {d : Inst} (hd : d.ok) {g : I32}
@@ -34,11 +34,11 @@ theorem group_val {d : Inst} (hd : d.ok) {g : I32}
   have hH : d.H < 2 ^ 31 := by
     have := hd.grid_le
     have h1 : d.H ≤ d.S * d.G * d.H :=
-      Nat.le_mul_of_pos_left _ (Nat.mul_pos hd.S_pos hd.G_pos)
+      Nat.le_mul_of_pos_left _ (Nat.mul_pos hd.s_pos hd.g_pos)
     omega
-  have hHkv : d.Hkv < 2 ^ 31 := by have := hd.Hkv_le; omega
+  have hHkv : d.Hkv < 2 ^ 31 := by have := hd.hkv_le; omega
   rw [IntV.toInt_of_div? hg (by rw [ofNat_val hH]; positivity)
-    (by rw [ofNat_val hHkv]; exact_mod_cast hd.Hkv_pos), ofNat_val hH, ofNat_val hHkv]
+    (by rw [ofNat_val hHkv]; exact_mod_cast hd.hkv_pos), ofNat_val hH, ofNat_val hHkv]
 
 
 /-- A monadic `if` of two `pure`s is one `pure`. -/
@@ -82,13 +82,13 @@ theorem load_b {d : Inst} (hd : d.ok) {w : Tensor [d.MAX - 0] d.dL.Val} {o : d.d
 theorem load_in {d : Inst} (hd : d.ok) {i : Idx [d.MAX - 0]} (hi : decide (i.1.val < d.S) = true) :
     i.1.val < d.seq.len := by
   simp only [decide_eq_true_eq] at hi
-  exact lt_of_lt_of_le hi hd.seq_len
+  exact lt_of_lt_of_le hi (seq_len' hd)
 
 theorem load_sub {d : Inst} (hd : d.ok) :
     d.seq.elems (Buf.img (fun i : Idx [d.MAX - 0] => i.1.val) (fun i => decide (i.1.val < d.S))) ⊆
       Rd d := by
   rintro x ⟨j, ⟨i, hi, rfl⟩, hx⟩
   simp only [decide_eq_true_eq] at hi
-  exact ⟨i.1.val, hi, hx⟩
+  exact ⟨i.1.val, mem_seqElems hi, hx⟩
 
 end Claims.NumKvSplits

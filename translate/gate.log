@@ -467,3 +467,6 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-14 15:25:03 matmul_e5m2: PASS (87s)
 2026-12-14 15:26:09 mean_pooling_fwd_bf16: PASS (64s)
 2026-12-14 15:26:51 kv_cache_write_bf16_v2: PASS (21s)
+2026-12-14 15:28:43 num_kv_splits_i32: PASS (260s)
+2026-12-14 15:30:41 scaled_mm_int8: PASS (116s)
+2026-12-14 15:31:38 layer_norm_fwd_bf16: PASS (270s)

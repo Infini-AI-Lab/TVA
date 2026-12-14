@@ -96,12 +96,6 @@ theorem FloatV.toReal_add_of_zero {f : Format} (hf : f.Regular) {x y : FloatV f}
   rw [FloatV.toRat_add_of_zero hf hxfin hyfin hx hy]
   norm_num
 
-/-- **Reading through the model of a read**: the `rval` of a present word is that word. -/
-theorem rval_of_read {m : Mem} {p : Buf .bf16} {i : Nat} {v : BF16}
-    (h : m.read .bf16 (p.ptr (i : Int)).addr = some v) : rval m p i = v := by
-  unfold rval
-  rw [h]
-
 /-- A buffer word's own address is in the set of its elements. -/
 theorem addr_mem_elems {dty : DType} {b : Buf dty} {S : Set Nat} {j : Nat} (hj : j ∈ S) :
     (b.ptr (j : Int)).addr ∈ b.elems S := by

@@ -1,0 +1,226 @@
+{
+ "claim": "layer_norm_fwd_bf16",
+ "source": "source/layernorm.py",
+ "namespace": "Claims.LayerNormFwd",
+ "kernels": [
+  {
+   "py": "layer_norm_fwd_kernel",
+   "hand": "layer_norm_fwd_kernel",
+   "binders": "(x : Ptr .bf16) (y : Ptr .bf16) (w : Ptr .bf16) (b : Ptr .bf16) (res : Ptr .bf16) (res_out : Ptr .bf16) (mean : Ptr .f32) (rstd : Ptr .f32) (eps : F32) (T : I32) (G : Nat) (D : Nat) (BD : Nat) (HAS_RESIDUAL : Bool) (STORE_RESIDUAL_OUT : Bool)",
+   "specs": [
+    {
+     "def": "layer_norm_fwd_kernel_hasRes",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "ptr bf16"
+      ],
+      [
+       "res",
+       "res",
+       "ptr bf16"
+      ],
+      [
+       "res_out",
+       "res_out",
+       "ptr bf16"
+      ],
+      [
+       "mean",
+       "mean",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "G",
+       "G",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 32"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "= 1"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= 0"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "= True"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "= True"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= 1"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormFwd.layer_norm_fwd_kernel x y w b res res_out mean rstd eps T G D BD true true"
+    },
+    {
+     "def": "layer_norm_fwd_kernel_no_hasRes",
+     "params": [
+      [
+       "x",
+       "x",
+       "ptr bf16"
+      ],
+      [
+       "y",
+       "y",
+       "ptr bf16"
+      ],
+      [
+       "w",
+       "w",
+       "ptr bf16"
+      ],
+      [
+       "b",
+       "b",
+       "ptr bf16"
+      ],
+      [
+       "res",
+       "res",
+       "ptr bf16"
+      ],
+      [
+       "res_out",
+       "res_out",
+       "ptr bf16"
+      ],
+      [
+       "mean",
+       "mean",
+       "ptr f32"
+      ],
+      [
+       "rstd",
+       "rstd",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "G",
+       "G",
+       "nat"
+      ],
+      [
+       "D",
+       "D",
+       "nat"
+      ],
+      [
+       "BT",
+       "BT",
+       "= 32"
+      ],
+      [
+       "BD",
+       "BD",
+       "nat"
+      ],
+      [
+       "NB",
+       "NB",
+       "= 1"
+      ],
+      [
+       "IS_RMS_NORM",
+       "IS_RMS_NORM",
+       "= 0"
+      ],
+      [
+       "HAS_RESIDUAL",
+       "HAS_RESIDUAL",
+       "= False"
+      ],
+      [
+       "STORE_RESIDUAL_OUT",
+       "STORE_RESIDUAL_OUT",
+       "= False"
+      ],
+      [
+       "HAS_WEIGHT",
+       "HAS_WEIGHT",
+       "= 1"
+      ],
+      [
+       "HAS_BIAS",
+       "HAS_BIAS",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Claims.LayerNormFwd.layer_norm_fwd_kernel x y w b res res_out mean rstd eps T G D BD false false"
+    }
+   ]
+  }
+ ]
+}

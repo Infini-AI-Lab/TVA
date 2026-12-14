@@ -63,60 +63,110 @@ theorem cdivZ_le {a b : ℤ} (ha : 1 ≤ a) (hb : 1 ≤ b) : cdivZ a b ≤ a := 
 theorem cdivZ_nonneg {a b : ℤ} (ha : 0 ≤ a) (hb : 1 ≤ b) : 0 ≤ cdivZ a b := by
   unfold cdivZ; exact Int.ediv_nonneg (by omega) (by omega)
 
-/-! ## The kernel's integers -/
+/-! ## The kernel's integers (the spec's defs, as `cdivZ` writes them) -/
+
+theorem chunk1_eq (d : Inst) (sq : Nat → d.dL.Val) :
+    chunk1 d sq = cdivZ (maxLen d sq) (min (cdivZ (maxLen d sq) (minLen d sq)) d.K) := rfl
+
+theorem chunk2_eq (d : Inst) (sq : Nat → d.dL.Val) (E : ℤ) :
+    chunk2 d sq E = cdivZ (maxLen d sq) (min (cdivZ E (tokenGrid d)) d.K) := rfl
+
+theorem numSplits_eq (d : Inst) (sq : Nat → d.dL.Val) (E : ℤ) (s : Nat) :
+    numSplits d sq E s = max (cdivZ (dLInt (sq s)) (chunk1 d sq)) (cdivZ (dLInt (sq s)) (chunk2 d sq E)) := rfl
 
 /-- `kv_chunk_size_1` is in `[1, maxLen]`. -/
-theorem chunk1_bounds {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m) :
-    1 ≤ chunk1 d m ∧ chunk1 d m ≤ maxLen d m := by
-  obtain ⟨hM1, -, -⟩ := maxLen_bounds hd hpre
-  obtain ⟨hm1, -⟩ := minLen_bounds hd hpre
-  have hK := hd.K_pos
-  have h1 : 1 ≤ min (cdivZ (maxLen d m) (minLen d m)) (d.K : ℤ) :=
+theorem chunk1_bounds {d : Inst} (hd : d.ok) {sq : Nat → d.dL.Val} (hass : Assumes d sq) :
+    1 ≤ chunk1 d sq ∧ chunk1 d sq ≤ maxLen d sq := by
+  obtain ⟨hM1, -, -⟩ := maxLen_bounds hd hass
+  obtain ⟨hm1, -⟩ := minLen_bounds hd hass
+  have hK := hd.k_pos
+  have h1 : 1 ≤ min (cdivZ (maxLen d sq) (minLen d sq)) (d.K : ℤ) :=
     le_min (cdivZ_pos hM1 hm1) (by exact_mod_cast hK)
+  rw [chunk1_eq]
   exact ⟨cdivZ_pos hM1 h1, cdivZ_le hM1 h1⟩
+
+/-- `token_grid`, with the integer division of the kernel's `int32` values. -/
+theorem tokenGrid_eq' {d : Inst} (hd : d.ok) :
+    tokenGrid d = if (d.H : ℤ) / d.Hkv = 1 then (d.S : ℤ) * d.G * d.H
+      else (d.S : ℤ) * d.G * cdivZ d.H (min 16 ((d.H : ℤ) / d.Hkv)) := by
+  have hH : 1 ≤ d.H := le_trans hd.hkv_pos hd.hkv_le
+  have hdiv : ((d.H / d.Hkv : ℕ) : ℤ) = (d.H : ℤ) / d.Hkv := by push_cast; rfl
+  have hg1 : 1 ≤ d.H / d.Hkv := by
+    rw [Nat.le_div_iff_mul_le hd.hkv_pos]
+    have := hd.hkv_le; omega
+  have hb : 1 ≤ min 16 (d.H / d.Hkv) := le_min (by norm_num) hg1
+  have hbZ : ((min 16 (d.H / d.Hkv) : ℕ) : ℤ) = min 16 ((d.H : ℤ) / d.Hkv) := by
+    push_cast; rfl
+  have hcz : (((d.H + min 16 (d.H / d.Hkv) - 1) / min 16 (d.H / d.Hkv) : ℕ) : ℤ) =
+      cdivZ (d.H : ℤ) (min 16 ((d.H : ℤ) / d.Hkv)) := by
+    rw [← hbZ]
+    unfold cdivZ
+    have : 1 ≤ d.H + min 16 (d.H / d.Hkv) := by omega
+    push_cast [Nat.cast_sub this]
+    rfl
+  unfold tokenGrid
+  by_cases h : d.H / d.Hkv = 1
+  · have h' : (d.H : ℤ) / d.Hkv = 1 := by rw [← hdiv, h]; rfl
+    rw [if_pos h, if_pos h']; push_cast; rfl
+  · have h' : ¬ (d.H : ℤ) / d.Hkv = 1 := by
+      intro e; apply h; rw [← hdiv] at e; exact_mod_cast e
+    rw [if_neg h, if_neg h', ← hcz]; push_cast; rfl
 
 /-- `token_grid` is in `[1, num_seq · num_group · num_head]`. -/
 theorem tokenGrid_bounds {d : Inst} (hd : d.ok) :
     1 ≤ tokenGrid d ∧ tokenGrid d ≤ (d.S : ℤ) * d.G * d.H := by
-  have hS := hd.S_pos
-  have hG := hd.G_pos
-  have hH : 1 ≤ d.H := le_trans hd.Hkv_pos hd.Hkv_le
+  have hS := hd.s_pos
+  have hG := hd.g_pos
+  have hH : 1 ≤ d.H := le_trans hd.hkv_pos hd.hkv_le
   have hSG : (1 : ℤ) ≤ (d.S : ℤ) * d.G := by
     have : 1 ≤ d.S * d.G := Nat.one_le_iff_ne_zero.mpr (by positivity)
     exact_mod_cast this
   unfold tokenGrid
   split_ifs with hg
-  · refine ⟨?_, le_rfl⟩
+  · refine ⟨?_, by push_cast; exact le_rfl⟩
     have : (1 : ℤ) ≤ (d.S : ℤ) * d.G * d.H := by
       have : 1 ≤ d.S * d.G * d.H := Nat.one_le_iff_ne_zero.mpr (by positivity)
       exact_mod_cast this
-    exact this
-  · have hg1 : (1 : ℤ) ≤ (d.H : ℤ) / d.Hkv := by
-      rw [Int.le_ediv_iff_mul_le (by exact_mod_cast hd.Hkv_pos)]
-      have := hd.Hkv_le; omega
-    have hb : 1 ≤ min 16 ((d.H : ℤ) / d.Hkv) := le_min (by norm_num) hg1
-    have hc1 := cdivZ_pos (a := (d.H : ℤ)) (by exact_mod_cast hH) hb
-    have hc2 := cdivZ_le (a := (d.H : ℤ)) (by exact_mod_cast hH) hb
+    push_cast; exact this
+  · have hg1 : 1 ≤ d.H / d.Hkv := by
+      rw [Nat.le_div_iff_mul_le hd.hkv_pos]
+      have := hd.hkv_le; omega
+    have hb : 1 ≤ min 16 (d.H / d.Hkv) := le_min (by norm_num) hg1
+    have hbZ : ((min 16 (d.H / d.Hkv) : ℕ) : ℤ) = min 16 ((d.H : ℤ) / d.Hkv) := by
+      push_cast; rfl
+    have hc1 := cdivZ_pos (a := (d.H : ℤ)) (by exact_mod_cast hH) (b := ((min 16 (d.H / d.Hkv) : ℕ) : ℤ)) (by exact_mod_cast hb)
+    have hc2 := cdivZ_le (a := (d.H : ℤ)) (by exact_mod_cast hH) (b := ((min 16 (d.H / d.Hkv) : ℕ) : ℤ)) (by exact_mod_cast hb)
+    rw [hbZ] at hc1 hc2
+    have hcz : (((d.H + min 16 (d.H / d.Hkv) - 1) / min 16 (d.H / d.Hkv) : ℕ) : ℤ) =
+        cdivZ (d.H : ℤ) (min 16 ((d.H : ℤ) / d.Hkv)) := by
+      rw [← hbZ]
+      unfold cdivZ
+      have : 1 ≤ d.H + min 16 (d.H / d.Hkv) := by omega
+      push_cast [Nat.cast_sub this]
+      rfl
+    push_cast [hcz]
     constructor
     · nlinarith
     · exact mul_le_mul_of_nonneg_left hc2 (by positivity)
 
 /-- `kv_chunk_size_2` is in `[1, maxLen]` for `E ≥ 1`. -/
-theorem chunk2_bounds {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m) {E : ℤ} (hE : 1 ≤ E) :
-    1 ≤ chunk2 d m E ∧ chunk2 d m E ≤ maxLen d m := by
-  obtain ⟨hM1, -, -⟩ := maxLen_bounds hd hpre
+theorem chunk2_bounds {d : Inst} (hd : d.ok) {sq : Nat → d.dL.Val} (hass : Assumes d sq) {E : ℤ}
+    (hE : 1 ≤ E) : 1 ≤ chunk2 d sq E ∧ chunk2 d sq E ≤ maxLen d sq := by
+  obtain ⟨hM1, -, -⟩ := maxLen_bounds hd hass
   obtain ⟨hT, -⟩ := tokenGrid_bounds hd
   have h1 : 1 ≤ min (cdivZ E (tokenGrid d)) (d.K : ℤ) :=
-    le_min (cdivZ_pos hE hT) (by exact_mod_cast hd.K_pos)
+    le_min (cdivZ_pos hE hT) (by exact_mod_cast hd.k_pos)
+  rw [chunk2_eq]
   exact ⟨cdivZ_pos hM1 h1, cdivZ_le hM1 h1⟩
 
 /-- A request's split count is in `[1, len]`. -/
-theorem numSplits_bounds {d : Inst} (hd : d.ok) {m : Mem} (hpre : Pre d m) {E : ℤ} (hE : 1 ≤ E)
-    {s : Nat} (hs : s < d.S) : 1 ≤ numSplits d m E s ∧ numSplits d m E s ≤ 2 ^ 22 := by
-  obtain ⟨hl1, hl2⟩ := hpre.2.2.2 s hs
-  obtain ⟨hc1, -⟩ := chunk1_bounds hd hpre
-  obtain ⟨hc2, -⟩ := chunk2_bounds hd hpre hE
-  unfold numSplits
+theorem numSplits_bounds {d : Inst} (hd : d.ok) {sq : Nat → d.dL.Val} (hass : Assumes d sq) {E : ℤ}
+    (hE : 1 ≤ E) {s : Nat} (hs : s < d.S) : 1 ≤ numSplits d sq E s ∧ numSplits d sq E s ≤ 2 ^ 22 := by
+  obtain ⟨hl1, hl2⟩ := hass.lens s hs
+  have hl2 : dLInt (sq s) ≤ 2 ^ 22 := by exact_mod_cast hl2
+  obtain ⟨hc1, -⟩ := chunk1_bounds hd hass
+  obtain ⟨hc2, -⟩ := chunk2_bounds hd hass hE
+  rw [numSplits_eq]
   refine ⟨le_trans (cdivZ_pos hl1 hc1) (le_max_left _ _), max_le ?_ ?_⟩
   · exact le_trans (cdivZ_le hl1 hc1) hl2
   · exact le_trans (cdivZ_le hl1 hc2) hl2

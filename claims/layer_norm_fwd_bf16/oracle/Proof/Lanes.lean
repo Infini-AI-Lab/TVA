@@ -1,5 +1,4 @@
-import Claim
-import TVA.Proof
+import Proof.Compat
 
 namespace Claims.LayerNormFwd
 

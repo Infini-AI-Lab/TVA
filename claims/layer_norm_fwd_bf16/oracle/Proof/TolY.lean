@@ -304,85 +304,85 @@ lemma y_tol_addrel_rel {a c res : F32} (ha : a.isFinite = true) (hc : c.isFinite
     · exfalso; rw [(FloatV.isFinite_iff.mp ha).2] at hxi; cases hxi
 
 /-- The sum of squared deviations is `Σ s² - D·mean²`. -/
-theorem y_tol_sum_dev_sq {d : Inst} {init : Mem} {t : Nat} (hD : 0 < d.D) :
-    (∑ j ∈ Finset.range d.D, (sR d init t j - meanRef d init t) ^ 2)
-      = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2) - (d.D : ℝ) * meanRef d init t ^ 2 := by
+theorem y_tol_sum_dev_sq {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} (hD : 0 < d.D) :
+    (∑ j ∈ Finset.range d.D, (sv d xs rs t j - meanRef d xs rs t) ^ 2)
+      = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2) - (d.D : ℝ) * meanRef d xs rs t ^ 2 := by
   have hD' : (d.D : ℝ) ≠ 0 := by
     have : (0 : ℝ) < d.D := by exact_mod_cast hD
     exact ne_of_gt this
-  have hsq : ∀ j : Nat, (sR d init t j - meanRef d init t) ^ 2
-      = sR d init t j ^ 2 - 2 * meanRef d init t * sR d init t j + meanRef d init t ^ 2 := by
+  have hsq : ∀ j : Nat, (sv d xs rs t j - meanRef d xs rs t) ^ 2
+      = sv d xs rs t j ^ 2 - 2 * meanRef d xs rs t * sv d xs rs t j + meanRef d xs rs t ^ 2 := by
     intro j; ring
-  calc (∑ j ∈ Finset.range d.D, (sR d init t j - meanRef d init t) ^ 2)
-      = ∑ j ∈ Finset.range d.D, (sR d init t j ^ 2 - 2 * meanRef d init t * sR d init t j
-          + meanRef d init t ^ 2) := Finset.sum_congr rfl (fun j _ => hsq j)
-    _ = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2)
-          - 2 * meanRef d init t * (∑ j ∈ Finset.range d.D, sR d init t j)
-          + (d.D : ℝ) * meanRef d init t ^ 2 := by
+  calc (∑ j ∈ Finset.range d.D, (sv d xs rs t j - meanRef d xs rs t) ^ 2)
+      = ∑ j ∈ Finset.range d.D, (sv d xs rs t j ^ 2 - 2 * meanRef d xs rs t * sv d xs rs t j
+          + meanRef d xs rs t ^ 2) := Finset.sum_congr rfl (fun j _ => hsq j)
+    _ = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2)
+          - 2 * meanRef d xs rs t * (∑ j ∈ Finset.range d.D, sv d xs rs t j)
+          + (d.D : ℝ) * meanRef d xs rs t ^ 2 := by
         rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.mul_sum,
           Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-    _ = (∑ j ∈ Finset.range d.D, sR d init t j ^ 2) - (d.D : ℝ) * meanRef d init t ^ 2 := by
-        have hm : meanRef d init t = (∑ j ∈ Finset.range d.D, sR d init t j) / (d.D : ℝ) := rfl
+    _ = (∑ j ∈ Finset.range d.D, sv d xs rs t j ^ 2) - (d.D : ℝ) * meanRef d xs rs t ^ 2 := by
+        have hm : meanRef d xs rs t = (∑ j ∈ Finset.range d.D, sv d xs rs t j) / (d.D : ℝ) := rfl
         rw [hm]
         field_simp
         ring
 
 /-- The squared root-mean-square equals the reference variance plus the squared reference mean. -/
-theorem y_tol_rmsS_sq_add {d : Inst} {init : Mem} {t : Nat} (hD : 0 < d.D) :
-    rmsS d init t ^ 2 = varRef d init t + meanRef d init t ^ 2 := by
+theorem y_tol_rmsS_sq_add {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} (hD : 0 < d.D) :
+    rmsS d xs rs t ^ 2 = varRef d xs rs t + meanRef d xs rs t ^ 2 := by
   have hD' : (d.D : ℝ) ≠ 0 := by
     have : (0 : ℝ) < d.D := by exact_mod_cast hD
     exact ne_of_gt this
   rw [rstd_tol_rmsS_sq hD]
-  unfold varRef
+  rw [varRef_def]
   rw [y_tol_sum_dev_sq hD]
   field_simp
   ring
 
 /-- One squared deviation is at most `D·varRef`. -/
-theorem y_tol_dj_sq_le {d : Inst} {init : Mem} {t j : Nat} (hD : 0 < d.D) (hj : j < d.D) :
-    (sR d init t j - meanRef d init t) ^ 2 ≤ (d.D : ℝ) * varRef d init t := by
+theorem y_tol_dj_sq_le {d : Inst} {xs rs : Nat → Nat → BF16} {t j : Nat} (hD : 0 < d.D) (hj : j < d.D) :
+    (sv d xs rs t j - meanRef d xs rs t) ^ 2 ≤ (d.D : ℝ) * varRef d xs rs t := by
   have hD' : (d.D : ℝ) ≠ 0 := by
     have : (0 : ℝ) < d.D := by exact_mod_cast hD
     exact ne_of_gt this
   have hmem : j ∈ Finset.range d.D := Finset.mem_range.mpr hj
-  have h1 : (sR d init t j - meanRef d init t) ^ 2
-      ≤ ∑ k ∈ Finset.range d.D, (sR d init t k - meanRef d init t) ^ 2 :=
-    Finset.single_le_sum (f := fun k => (sR d init t k - meanRef d init t) ^ 2)
+  have h1 : (sv d xs rs t j - meanRef d xs rs t) ^ 2
+      ≤ ∑ k ∈ Finset.range d.D, (sv d xs rs t k - meanRef d xs rs t) ^ 2 :=
+    Finset.single_le_sum (f := fun k => (sv d xs rs t k - meanRef d xs rs t) ^ 2)
       (fun k _ => sq_nonneg _) hmem
-  have h2 : (d.D : ℝ) * varRef d init t
-      = ∑ k ∈ Finset.range d.D, (sR d init t k - meanRef d init t) ^ 2 := by
-    unfold varRef
+  have h2 : (d.D : ℝ) * varRef d xs rs t
+      = ∑ k ∈ Finset.range d.D, (sv d xs rs t k - meanRef d xs rs t) ^ 2 := by
+    rw [varRef_def]
     field_simp
   rw [h2]
   exact h1
 
 /-- The normalised value `zRef` is at most `23` in magnitude. -/
-theorem y_tol_zRef_abs_le {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D) :
-    |zRef d init t j| ≤ 23 := by
+theorem y_tol_zRef_abs_le {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : Nat} (hj : j < d.D) :
+    |zRef d xs rs t j| ≤ 23 := by
   have hD := rstd_tol_D_pos hd
   have hDn : (0 : ℕ) < d.D := by exact_mod_cast hD
-  have h1 : (sR d init t j - meanRef d init t) ^ 2 ≤ (d.D : ℝ) * varRef d init t :=
+  have h1 : (sv d xs rs t j - meanRef d xs rs t) ^ 2 ≤ (d.D : ℝ) * varRef d xs rs t :=
     y_tol_dj_sq_le hDn hj
-  have h2 : rstdRef d init t ^ 2 * (varRef d init t + epsR d) = 1 := rstd_tol_R_sq_mul hd
-  have hV0 : 0 ≤ varRef d init t := rstd_tol_varRef_nonneg
+  have h2 : rstdRef d xs rs t ^ 2 * (varRef d xs rs t + epsR d) = 1 := rstd_tol_R_sq_mul hd
+  have hV0 : 0 ≤ varRef d xs rs t := rstd_tol_varRef_nonneg
   have heps0 : 0 ≤ epsR d := le_of_lt (epsR_pos hd)
-  have h3 : zRef d init t j ^ 2 ≤ (d.D : ℝ) := by
-    have h4 : zRef d init t j ^ 2
-        = (sR d init t j - meanRef d init t) ^ 2 * rstdRef d init t ^ 2 := by
+  have h3 : zRef d xs rs t j ^ 2 ≤ (d.D : ℝ) := by
+    have h4 : zRef d xs rs t j ^ 2
+        = (sv d xs rs t j - meanRef d xs rs t) ^ 2 * rstdRef d xs rs t ^ 2 := by
       unfold zRef; ring
     rw [h4]
-    have h5 : (sR d init t j - meanRef d init t) ^ 2 * rstdRef d init t ^ 2
-        ≤ ((d.D : ℝ) * varRef d init t) * rstdRef d init t ^ 2 :=
+    have h5 : (sv d xs rs t j - meanRef d xs rs t) ^ 2 * rstdRef d xs rs t ^ 2
+        ≤ ((d.D : ℝ) * varRef d xs rs t) * rstdRef d xs rs t ^ 2 :=
       mul_le_mul_of_nonneg_right h1 (sq_nonneg _)
-    have h7 : varRef d init t * rstdRef d init t ^ 2 ≤ 1 := by
-      nlinarith [h2, hV0, heps0, sq_nonneg (rstdRef d init t)]
+    have h7 : varRef d xs rs t * rstdRef d xs rs t ^ 2 ≤ 1 := by
+      nlinarith [h2, hV0, heps0, sq_nonneg (rstdRef d xs rs t)]
     have hD0 : (0 : ℝ) ≤ d.D := le_of_lt hD
     nlinarith [h5, h7, hD0]
-  have h8 : |zRef d init t j| = Real.sqrt (zRef d init t j ^ 2) :=
+  have h8 : |zRef d xs rs t j| = Real.sqrt (zRef d xs rs t j ^ 2) :=
     (Real.sqrt_sq_eq_abs _).symm
   rw [h8]
-  have h9 : Real.sqrt (zRef d init t j ^ 2) ≤ Real.sqrt (d.D : ℝ) := Real.sqrt_le_sqrt h3
+  have h9 : Real.sqrt (zRef d xs rs t j ^ 2) ≤ Real.sqrt (d.D : ℝ) := Real.sqrt_le_sqrt h3
   have h10 : Real.sqrt (d.D : ℝ) ≤ 23 := by
     have h512 : (d.D : ℝ) ≤ 512 := by exact_mod_cast hd.d_le
     calc Real.sqrt (d.D : ℝ) ≤ Real.sqrt 512 := Real.sqrt_le_sqrt h512
@@ -407,7 +407,7 @@ theorem y_tol_gam_le {d : Inst} (hd : d.ok) : gam d ≤ 2 ^ (-10 : ℤ) := by
   have h3 : (2 : ℝ) ^ (-136 : ℤ) / (2 : ℝ) ^ (-125 : ℤ) = (2 : ℝ) ^ (-11 : ℤ) := by
     rw [← zpow_sub₀ (by norm_num : (2 : ℝ) ≠ 0)]
     norm_num
-  unfold gam
+  rw [gam_def]
   linarith [h1, h2, h3]
 
 /-- For an accepted instance the constant `gam` is nonnegative. -/
@@ -416,41 +416,41 @@ theorem y_tol_gam_nonneg {d : Inst} (hd : d.ok) : 0 ≤ gam d := by
   have h1 : (0 : ℝ) ≤ ((depth d : ℝ) + 10) * 2 ^ (-23 : ℤ) := by positivity
   have h2 : (0 : ℝ) ≤ (2 : ℝ) ^ (-136 : ℤ) / epsR d :=
     div_nonneg (by norm_num) (le_of_lt hpos)
-  unfold gam
+  rw [gam_def]
   linarith
 
 /-- The condition number is nonnegative. -/
-theorem y_tol_cond_nonneg {d : Inst} {init : Mem} {t : Nat} : 0 ≤ cond d init t := by
-  have h1 : (0 : ℝ) ≤ meanTol d init t := rstd_tol_meanTol_nonneg
-  have h2 : (0 : ℝ) ≤ absMean d init t := rstd_tol_absMean_nonneg
-  have h3 : (0 : ℝ) ≤ rmsS d init t := rstd_tol_rmsS_nonneg
+theorem y_tol_cond_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} : 0 ≤ cond d xs rs t := by
+  have h1 : (0 : ℝ) ≤ meanTol d xs rs t := rstd_tol_meanTol_nonneg
+  have h2 : (0 : ℝ) ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+  have h3 : (0 : ℝ) ≤ rmsS d xs rs t := rstd_tol_rmsS_nonneg
   unfold cond
-  have hR : 0 ≤ rstdRef d init t := by
+  have hR : 0 ≤ rstdRef d xs rs t := by
     unfold rstdRef; positivity
-  have h4 : (0 : ℝ) ≤ meanTol d init t + 2 ^ (-23 : ℤ) * (absMean d init t + rmsS d init t) := by
+  have h4 : (0 : ℝ) ≤ meanTol d xs rs t + 2 ^ (-23 : ℤ) * (absMean d xs rs t + rmsS d xs rs t) := by
     have : (0 : ℝ) ≤ 2 ^ (-23 : ℤ) := by norm_num
     nlinarith
   exact mul_nonneg h4 hR
 
 /-- `rstdTol ≤ 2^64`. -/
-theorem y_tol_rstdTol_le {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    rstdTol d init t ≤ 2 ^ (64 : ℤ) := by
-  have hR := rstd_tol_R_le (init := init) (t := t) hd
-  have hR0 := rstd_tol_R_pos (init := init) (t := t) hd
+theorem y_tol_rstdTol_le {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} (hok : cond_ok d xs rs t) :
+    rstdTol d xs rs t ≤ 2 ^ (64 : ℤ) := by
+  have hR := rstd_tol_R_le (xs := xs) (rs := rs) (t := t) hd
+  have hR0 := rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd
   have hspos := epsR_pos hd
-  by_cases h : 4 * cond d init t ≤ 1
-  · rw [rstdTol, ite_eq_left h]
+  by_cases h : 4 * cond d xs rs t ≤ 1
+  · rw [rstdTol_of_good hok h]
     have hg := y_tol_gam_le hd
     have hg0 := y_tol_gam_nonneg hd
     have hgv : (2 : ℝ) ^ (-10 : ℤ) = 1 / 1024 := by norm_num
     have hg' : gam d ≤ 1 / 1024 := le_trans hg (le_of_eq hgv)
-    have h1 : 2 * (cond d init t + gam d) ≤ 1 := by linarith
-    have h2 : 2 * (cond d init t + gam d) * rstdRef d init t ≤ 1 * rstdRef d init t :=
+    have h1 : 2 * (cond d xs rs t + gam d) ≤ 1 := by linarith
+    have h2 : 2 * (cond d xs rs t + gam d) * rstdRef d xs rs t ≤ 1 * rstdRef d xs rs t :=
       mul_le_mul_of_nonneg_right h1 (le_of_lt hR0)
-    have h3 : (1 : ℝ) * rstdRef d init t ≤ 2 ^ (63 : ℤ) := by rw [one_mul]; exact hR
+    have h3 : (1 : ℝ) * rstdRef d xs rs t ≤ 2 ^ (63 : ℤ) := by rw [one_mul]; exact hR
     have h4 : (2 : ℝ) ^ (63 : ℤ) ≤ 2 ^ (64 : ℤ) := by norm_num
     linarith
-  · rw [rstdTol, ite_eq_right h]
+  · rw [rstdTol_of_bad h]
     have hge := epsR_ge hd
     have hspos' : 0 < Real.sqrt (epsR d) := Real.sqrt_pos.mpr hspos
     rw [div_le_iff₀ hspos']
@@ -468,59 +468,59 @@ theorem y_tol_rstdTol_le {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
     linarith
 
 /-- When `4·cond ≤ 1`, `rstdTol ≤ rstdRef`. -/
-theorem y_tol_RT_le_R {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
-    (h : 4 * cond d init t ≤ 1) : rstdTol d init t ≤ rstdRef d init t := by
-  rw [rstdTol, ite_eq_left h]
+theorem y_tol_RT_le_R {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} (hok : cond_ok d xs rs t)
+    (h : 4 * cond d xs rs t ≤ 1) : rstdTol d xs rs t ≤ rstdRef d xs rs t := by
+  rw [rstdTol_of_good hok h]
   have hg := y_tol_gam_le hd
   have hg0 := y_tol_gam_nonneg hd
-  have hR0 := rstd_tol_R_pos (init := init) (t := t) hd
+  have hR0 := rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd
   have hgv : (2 : ℝ) ^ (-10 : ℤ) = 1 / 1024 := by norm_num
   have hg' : gam d ≤ 1 / 1024 := le_trans hg (le_of_eq hgv)
-  have h1 : 2 * (cond d init t + gam d) ≤ 1 := by linarith
-  calc 2 * (cond d init t + gam d) * rstdRef d init t
-      = (2 * (cond d init t + gam d)) * rstdRef d init t := by ring
-    _ ≤ 1 * rstdRef d init t := mul_le_mul_of_nonneg_right h1 (le_of_lt hR0)
-    _ = rstdRef d init t := one_mul _
+  have h1 : 2 * (cond d xs rs t + gam d) ≤ 1 := by linarith
+  calc 2 * (cond d xs rs t + gam d) * rstdRef d xs rs t
+      = (2 * (cond d xs rs t + gam d)) * rstdRef d xs rs t := by ring
+    _ ≤ 1 * rstdRef d xs rs t := mul_le_mul_of_nonneg_right h1 (le_of_lt hR0)
+    _ = rstdRef d xs rs t := one_mul _
 
 /-- `rstdTol` is at least `20u·rstdRef`. -/
-theorem y_tol_rstdTol_low {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    20 * u32 * rstdRef d init t ≤ rstdTol d init t := by
-  have hR0 := rstd_tol_R_pos (init := init) (t := t) hd
+theorem y_tol_rstdTol_low {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} (hok : cond_ok d xs rs t) :
+    20 * u32 * rstdRef d xs rs t ≤ rstdTol d xs rs t := by
+  have hR0 := rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd
   have hpos := epsR_pos hd
   have hspos : 0 < Real.sqrt (epsR d) := Real.sqrt_pos.mpr hpos
-  by_cases h : 4 * cond d init t ≤ 1
-  · rw [rstdTol, ite_eq_left h]
+  by_cases h : 4 * cond d xs rs t ≤ 1
+  · rw [rstdTol_of_good hok h]
     have hg : 10 * (2 : ℝ) ^ (-23 : ℤ) ≤ gam d := by
-      unfold gam
+      rw [gam_def]
       have h1 : (10 : ℝ) * 2 ^ (-23 : ℤ) ≤ ((depth d : ℝ) + 10) * 2 ^ (-23 : ℤ) := by
         have h0 : (0 : ℝ) ≤ (depth d : ℝ) := by positivity
         nlinarith [show (0 : ℝ) < 2 ^ (-23 : ℤ) by norm_num]
       have h2 : (0 : ℝ) ≤ (2 : ℝ) ^ (-136 : ℤ) / epsR d :=
         div_nonneg (by norm_num) (le_of_lt hpos)
       linarith
-    have h2 : 20 * u32 * rstdRef d init t ≤ 2 * gam d * rstdRef d init t := by
+    have h2 : 20 * u32 * rstdRef d xs rs t ≤ 2 * gam d * rstdRef d xs rs t := by
       have h20 : 20 * u32 = 10 * (2 : ℝ) ^ (-23 : ℤ) := by unfold u32; norm_num
-      have hgR : 10 * (2 : ℝ) ^ (-23 : ℤ) * rstdRef d init t ≤ gam d * rstdRef d init t :=
+      have hgR : 10 * (2 : ℝ) ^ (-23 : ℤ) * rstdRef d xs rs t ≤ gam d * rstdRef d xs rs t :=
         mul_le_mul_of_nonneg_right hg (le_of_lt hR0)
       have hg0 := y_tol_gam_nonneg hd
-      have hgg : gam d * rstdRef d init t ≤ 2 * gam d * rstdRef d init t := by
+      have hgg : gam d * rstdRef d xs rs t ≤ 2 * gam d * rstdRef d xs rs t := by
         nlinarith [hg0, hR0]
       rw [h20]
       linarith [hgR, hgg]
-    have h3 : 2 * gam d * rstdRef d init t
-        ≤ 2 * (cond d init t + gam d) * rstdRef d init t := by
-      have hc := y_tol_cond_nonneg (d := d) (init := init) (t := t)
+    have h3 : 2 * gam d * rstdRef d xs rs t
+        ≤ 2 * (cond d xs rs t + gam d) * rstdRef d xs rs t := by
+      have hc := y_tol_cond_nonneg (d := d) (xs := xs) (rs := rs) (t := t)
       nlinarith [hR0]
     linarith
-  · rw [rstdTol, ite_eq_right h]
-    have hV := rstd_tol_varRef_nonneg (d := d) (init := init) (t := t)
-    have hRle : rstdRef d init t ≤ 1 / Real.sqrt (epsR d) := by
+  · rw [rstdTol_of_bad h]
+    have hV := rstd_tol_varRef_nonneg (d := d) (xs := xs) (rs := rs) (t := t)
+    have hRle : rstdRef d xs rs t ≤ 1 / Real.sqrt (epsR d) := by
       unfold rstdRef
       apply one_div_le_one_div_of_le (a := Real.sqrt (epsR d))
-        (b := Real.sqrt (varRef d init t + epsR d)) hspos
+        (b := Real.sqrt (varRef d xs rs t + epsR d)) hspos
       exact Real.sqrt_le_sqrt (by linarith)
     have h20 : 20 * u32 ≤ 2 := by unfold u32; norm_num
-    have h2 : 20 * u32 * rstdRef d init t ≤ 20 * u32 * (1 / Real.sqrt (epsR d)) := by
+    have h2 : 20 * u32 * rstdRef d xs rs t ≤ 20 * u32 * (1 / Real.sqrt (epsR d)) := by
       have h0 : (0 : ℝ) ≤ 20 * u32 := by unfold u32; norm_num
       exact mul_le_mul_of_nonneg_left hRle h0
     have h3 : 20 * u32 * (1 / Real.sqrt (epsR d)) ≤ 2 * (1 / Real.sqrt (epsR d)) := by
@@ -571,59 +571,59 @@ lemma y_tol_cvt_res {x : F32} {r : BF16} (h : FloatV.NaNEq (FloatV.cvtWith .rn x
 
 /-! ### Nonnegativity of the tolerances -/
 
-lemma y_tol_eTol_nonneg {d : Inst} {init : Mem} {t j : Nat} : 0 ≤ eTol d init t j := by
-  have h1 : (0 : ℝ) ≤ meanTol d init t := rstd_tol_meanTol_nonneg
+lemma y_tol_eTol_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t j : Nat} : 0 ≤ eTol d xs rs t j := by
+  have h1 : (0 : ℝ) ≤ meanTol d xs rs t := rstd_tol_meanTol_nonneg
   have h2 : (0 : ℝ) ≤ 2 ^ (-23 : ℤ) := by norm_num
-  have h3 : (0 : ℝ) ≤ |sR d init t j| + absMean d init t := by
-    have := rstd_tol_absMean_nonneg (d := d) (init := init) (t := t)
-    have := abs_nonneg (sR d init t j)
+  have h3 : (0 : ℝ) ≤ |sv d xs rs t j| + absMean d xs rs t := by
+    have := rstd_tol_absMean_nonneg (d := d) (xs := xs) (rs := rs) (t := t)
+    have := abs_nonneg (sv d xs rs t j)
     linarith
   unfold eTol
   positivity
 
 /-- For an accepted instance the rstd tolerance of a row is positive. -/
-lemma y_tol_rstdTol_pos {d : Inst} (hd : d.ok) {init : Mem} {t : Nat} :
-    0 < rstdTol d init t := by
-  have hR := rstd_tol_R_pos (init := init) (t := t) hd
-  have h := y_tol_rstdTol_low (d := d) (init := init) (t := t) hd
+lemma y_tol_rstdTol_pos {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat} (hok : cond_ok d xs rs t) :
+    0 < rstdTol d xs rs t := by
+  have hR := rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd
+  have h := y_tol_rstdTol_low (hok := hok) (d := d) (xs := xs) (rs := rs) (t := t) hd
   have h0 : (0 : ℝ) < 20 * u32 := by unfold u32; norm_num
   nlinarith
 
 /-- `zTol ≥ 0`. -/
-lemma y_tol_zTol_nonneg {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} :
-    0 ≤ zTol d init t j := by
-  have h1 : (0 : ℝ) ≤ |sR d init t j - meanRef d init t| := abs_nonneg _
-  have h2 : (0 : ℝ) ≤ rstdTol d init t := le_of_lt (y_tol_rstdTol_pos hd)
-  have h3 : (0 : ℝ) ≤ eTol d init t j := y_tol_eTol_nonneg
-  have h4 : (0 : ℝ) ≤ rstdRef d init t := le_of_lt (rstd_tol_R_pos (init := init) (t := t) hd)
+lemma y_tol_zTol_nonneg {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : Nat} (hok : cond_ok d xs rs t) :
+    0 ≤ zTol d xs rs t j := by
+  have h1 : (0 : ℝ) ≤ |sv d xs rs t j - meanRef d xs rs t| := abs_nonneg _
+  have h2 : (0 : ℝ) ≤ rstdTol d xs rs t := le_of_lt (y_tol_rstdTol_pos (hok := hok) hd)
+  have h3 : (0 : ℝ) ≤ eTol d xs rs t j := y_tol_eTol_nonneg
+  have h4 : (0 : ℝ) ≤ rstdRef d xs rs t := le_of_lt (rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd)
   unfold zTol
-  have h5 : (0 : ℝ) ≤ |sR d init t j - meanRef d init t| * rstdTol d init t :=
+  have h5 : (0 : ℝ) ≤ |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t :=
     mul_nonneg h1 h2
-  have h6 : (0 : ℝ) ≤ eTol d init t j * (rstdRef d init t + rstdTol d init t) :=
+  have h6 : (0 : ℝ) ≤ eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) :=
     mul_nonneg h3 (by linarith)
   linarith
 
 /-! ### Elementary bounds on the row's constants -/
 
 /-- `meanTol` in terms of `absMean`. -/
-lemma y_tol_meanTol_le {d : Inst} (hd : d.ok) {init : Mem} {t : Nat}
-    (_hbdd : ∀ j, j < d.D → |sR d init t j| ≤ 2 ^ 57) :
-    meanTol d init t ≤ 28 * u32 * absMean d init t + eta32 * 2 ^ 10 := by
+lemma y_tol_meanTol_le {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
+    (_hbdd : ∀ j, j < d.D → |sv d xs rs t j| ≤ 2 ^ 57) :
+    meanTol d xs rs t ≤ 28 * u32 * absMean d xs rs t + eta32 * 2 ^ 10 := by
   have hL := rstd_tol_depth_le hd
-  have hA0 : (0 : ℝ) ≤ absMean d init t := rstd_tol_absMean_nonneg
+  have hA0 : (0 : ℝ) ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
   have h14 : ((depth d : ℝ) + 4) ≤ 14 := by
     have : (depth d : ℝ) ≤ 10 := by exact_mod_cast hL
     linarith
   have h23 : (0 : ℝ) < 2 ^ (-23 : ℤ) := by norm_num
   have h28 : (14 : ℝ) * 2 ^ (-23 : ℤ) = 28 * u32 := by unfold u32; norm_num
   have h140 : (2 : ℝ) ^ (-140 : ℤ) = eta32 * 2 ^ 10 := by unfold eta32; norm_num
-  unfold meanTol
+  rw [meanTol_def]
   rw [← h140]
-  have h1 : ((depth d : ℝ) + 4) * 2 ^ (-23 : ℤ) * absMean d init t
-      ≤ 14 * 2 ^ (-23 : ℤ) * absMean d init t := by
+  have h1 : ((depth d : ℝ) + 4) * 2 ^ (-23 : ℤ) * absMean d xs rs t
+      ≤ 14 * 2 ^ (-23 : ℤ) * absMean d xs rs t := by
     have := mul_le_mul_of_nonneg_right h14 (le_of_lt h23)
     exact mul_le_mul_of_nonneg_right this hA0
-  have h28' : (14 : ℝ) * 2 ^ (-23 : ℤ) * absMean d init t = 28 * u32 * absMean d init t := by
+  have h28' : (14 : ℝ) * 2 ^ (-23 : ℤ) * absMean d xs rs t = 28 * u32 * absMean d xs rs t := by
     rw [h28]
   linarith [h1, h28']
 
@@ -645,76 +645,76 @@ theorem y_tol_neg_fin {x : F32} (h : x.isFinite = true) : (FloatV.neg x).isFinit
 /-! ### The deviation of `bx` from `sR j - meanRef` -/
 
 /-- The `float32` deviation `x - mean` is within `2·eTol` of the exact deviation. -/
-theorem y_tol_ebx {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat}
+theorem y_tol_ebx {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : Nat}
     {bx0 bmean bx : F32}
-    (hval : bx0.toReal = sR d init t j) (hbx0fin : bx0.isFinite = true)
+    (hval : bx0.toReal = sv d xs rs t j) (hbx0fin : bx0.isFinite = true)
     (hmeanfin : bmean.isFinite = true)
-    (hmean : |bmean.toReal - meanRef d init t| ≤ meanTol d init t)
+    (hmean : |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t)
     (hdev : AddRel true bx0 (FloatV.neg bmean) bx) (hbxfin : bx.isFinite = true) :
-    |bx.toReal - (sR d init t j - meanRef d init t)| ≤ 2 * eTol d init t j := by
+    |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| ≤ 2 * eTol d xs rs t j := by
   have hD := rstd_tol_D_pos hd
   have hDn : 0 < d.D := by exact_mod_cast hD
   have hneg : (FloatV.neg bmean).isFinite = true := y_tol_neg_fin hmeanfin
   have hnegR : (FloatV.neg bmean).toReal = -bmean.toReal := y_tol_neg_toReal bmean
   have hadd_err := y_tol_addrel_rel hbx0fin hneg hdev hbxfin
-  have h1 : |bx.toReal - (sR d init t j - bmean.toReal)| ≤
-      4 * u32 * (|sR d init t j| + |bmean.toReal|) + 8 * eta32 := by
+  have h1 : |bx.toReal - (sv d xs rs t j - bmean.toReal)| ≤
+      4 * u32 * (|sv d xs rs t j| + |bmean.toReal|) + 8 * eta32 := by
     have hsub : bx0.toReal + (FloatV.neg bmean).toReal
-        = sR d init t j - bmean.toReal := by
+        = sv d xs rs t j - bmean.toReal := by
       rw [hnegR, hval]; ring
     simpa only [u32, eta32, hsub, hval, hnegR, abs_neg, sub_eq_add_neg] using hadd_err
-  have hmeanbd : |bmean.toReal| ≤ absMean d init t + meanTol d init t := by
-    have hA := abs_meanRef_le_absMean (d := d) (init := init) (t := t) hDn
-    have h2 : |bmean.toReal| ≤ |meanRef d init t| + meanTol d init t := by
-      have h3 := abs_sub_abs_le_abs_sub bmean.toReal (meanRef d init t)
+  have hmeanbd : |bmean.toReal| ≤ absMean d xs rs t + meanTol d xs rs t := by
+    have hA := abs_meanRef_le_absMean (d := d) (xs := xs) (rs := rs) (t := t) hDn
+    have h2 : |bmean.toReal| ≤ |meanRef d xs rs t| + meanTol d xs rs t := by
+      have h3 := abs_sub_abs_le_abs_sub bmean.toReal (meanRef d xs rs t)
       linarith [hmean]
     linarith [hA]
-  have hMT0 : (0 : ℝ) ≤ meanTol d init t := rstd_tol_meanTol_nonneg
-  have hA0 : (0 : ℝ) ≤ absMean d init t := rstd_tol_absMean_nonneg
-  have hs0 : (0 : ℝ) ≤ |sR d init t j| := abs_nonneg _
-  have hMTge : (2 : ℝ) ^ (-140 : ℤ) ≤ meanTol d init t := by
-    have h0 : (0 : ℝ) ≤ ((depth d : ℝ) + 4) * 2 ^ (-23 : ℤ) * absMean d init t := by
+  have hMT0 : (0 : ℝ) ≤ meanTol d xs rs t := rstd_tol_meanTol_nonneg
+  have hA0 : (0 : ℝ) ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+  have hs0 : (0 : ℝ) ≤ |sv d xs rs t j| := abs_nonneg _
+  have hMTge : (2 : ℝ) ^ (-140 : ℤ) ≤ meanTol d xs rs t := by
+    have h0 : (0 : ℝ) ≤ ((depth d : ℝ) + 4) * 2 ^ (-23 : ℤ) * absMean d xs rs t := by
       have hd0 : (0 : ℝ) ≤ (depth d : ℝ) := by positivity
       have h23 : (0 : ℝ) ≤ 2 ^ (-23 : ℤ) := by norm_num
       exact mul_nonneg (mul_nonneg (by linarith) h23) hA0
-    unfold meanTol
+    rw [meanTol_def]
     linarith
   have h4u : (4 : ℝ) * u32 = 2 * 2 ^ (-23 : ℤ) := by unfold u32; norm_num
-  have hstep : |bx.toReal - (sR d init t j - meanRef d init t)| ≤
-      4 * u32 * (|sR d init t j| + absMean d init t) + 4 * u32 * meanTol d init t
-        + 8 * eta32 + meanTol d init t := by
-    have h2 : |sR d init t j| + |bmean.toReal|
-        ≤ |sR d init t j| + (absMean d init t + meanTol d init t) := by linarith
+  have hstep : |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| ≤
+      4 * u32 * (|sv d xs rs t j| + absMean d xs rs t) + 4 * u32 * meanTol d xs rs t
+        + 8 * eta32 + meanTol d xs rs t := by
+    have h2 : |sv d xs rs t j| + |bmean.toReal|
+        ≤ |sv d xs rs t j| + (absMean d xs rs t + meanTol d xs rs t) := by linarith
     have h3 : (0 : ℝ) ≤ 4 * u32 := by unfold u32; norm_num
     have h4 := mul_le_mul_of_nonneg_left h2 h3
-    have hm' : |meanRef d init t - bmean.toReal| ≤ meanTol d init t := by
+    have hm' : |meanRef d xs rs t - bmean.toReal| ≤ meanTol d xs rs t := by
       rw [abs_sub_comm]; exact hmean
-    have h5 : |bx.toReal - (sR d init t j - meanRef d init t)| ≤
-        |bx.toReal - (sR d init t j - bmean.toReal)| + |meanRef d init t - bmean.toReal| := by
-      have he : bx.toReal - (sR d init t j - meanRef d init t)
-          = (bx.toReal - (sR d init t j - bmean.toReal)) + (meanRef d init t - bmean.toReal) := by
+    have h5 : |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| ≤
+        |bx.toReal - (sv d xs rs t j - bmean.toReal)| + |meanRef d xs rs t - bmean.toReal| := by
+      have he : bx.toReal - (sv d xs rs t j - meanRef d xs rs t)
+          = (bx.toReal - (sv d xs rs t j - bmean.toReal)) + (meanRef d xs rs t - bmean.toReal) := by
         ring
       rw [he]
       exact abs_add_le _ _
     nlinarith [h1, h4, h5, hm', hMT0]
-  have hstep2 : 4 * u32 * (|sR d init t j| + absMean d init t)
-      + 4 * u32 * meanTol d init t + 8 * eta32 + meanTol d init t
-      ≤ 2 * eTol d init t j := by
-    have h4 : 4 * u32 * (|sR d init t j| + absMean d init t)
-        = 2 * (2 ^ (-23 : ℤ) * (|sR d init t j| + absMean d init t)) := by
+  have hstep2 : 4 * u32 * (|sv d xs rs t j| + absMean d xs rs t)
+      + 4 * u32 * meanTol d xs rs t + 8 * eta32 + meanTol d xs rs t
+      ≤ 2 * eTol d xs rs t j := by
+    have h4 : 4 * u32 * (|sv d xs rs t j| + absMean d xs rs t)
+        = 2 * (2 ^ (-23 : ℤ) * (|sv d xs rs t j| + absMean d xs rs t)) := by
       rw [show (4 : ℝ) * u32 = 2 * 2 ^ (-23 : ℤ) by unfold u32; norm_num]
       ring
-    have h5 : 4 * u32 * meanTol d init t ≤ 2 ^ (-21 : ℤ) * meanTol d init t := by
+    have h5 : 4 * u32 * meanTol d xs rs t ≤ 2 ^ (-21 : ℤ) * meanTol d xs rs t := by
       have h : (4 : ℝ) * u32 ≤ 2 ^ (-21 : ℤ) := by unfold u32; norm_num
       exact mul_le_mul_of_nonneg_right h hMT0
-    have h6 : 8 * eta32 ≤ 2 ^ (-7 : ℤ) * meanTol d init t := by
+    have h6 : 8 * eta32 ≤ 2 ^ (-7 : ℤ) * meanTol d xs rs t := by
       have h : (8 : ℝ) * eta32 = 2 ^ (-7 : ℤ) * 2 ^ (-140 : ℤ) := by unfold eta32; norm_num
       rw [h]
       exact mul_le_mul_of_nonneg_left hMTge (by norm_num)
     have h7 : (2 : ℝ) ^ (-21 : ℤ) + 2 ^ (-7 : ℤ) + 1 ≤ 2 := by norm_num
     have h8 := mul_le_mul_of_nonneg_right h7 hMT0
-    have hev : eTol d init t j
-        = meanTol d init t + 2 ^ (-23 : ℤ) * (|sR d init t j| + absMean d init t) := rfl
+    have hev : eTol d xs rs t j
+        = meanTol d xs rs t + 2 ^ (-23 : ℤ) * (|sv d xs rs t j| + absMean d xs rs t) := rfl
     rw [hev]
     nlinarith [h4, h5, h6, h8]
   linarith [hstep, hstep2]
@@ -722,204 +722,204 @@ theorem y_tol_ebx {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat}
 /-! ### The deviation of `bhat` from `zRef` -/
 
 /-- The `float32` normalised value `(x - mean)·rstd` is within `7/2·zTol` (plus a tiny term) of `zRef`. -/
-theorem y_tol_bhat_delta {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (_hj : j < d.D)
+theorem y_tol_bhat_delta {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : Nat} (hok : cond_ok d xs rs t) (_hj : j < d.D)
     {bx brstd bhat : F32}
     (hbxfin : bx.isFinite = true)
-    (hebx : |bx.toReal - (sR d init t j - meanRef d init t)| ≤ 2 * eTol d init t j)
+    (hebx : |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| ≤ 2 * eTol d xs rs t j)
     (hrstdfin : brstd.isFinite = true)
-    (hrstd : |brstd.toReal - rstdRef d init t| ≤ rstdTol d init t)
+    (hrstd : |brstd.toReal - rstdRef d xs rs t| ≤ rstdTol d xs rs t)
     (hmul1 : FloatV.NaNEq (FloatV.mul bx brstd) bhat) (hbhatfin : bhat.isFinite = true) :
-    |bhat.toReal - zRef d init t j| ≤ 7 / 2 * zTol d init t j + 1024 * eta32 := by
+    |bhat.toReal - zRef d xs rs t j| ≤ 7 / 2 * zTol d xs rs t j + 1024 * eta32 := by
   have hmul := y_tol_mul_rel hbxfin hrstdfin hmul1 hbhatfin
   have hmul' : |bhat.toReal - bx.toReal * brstd.toReal| ≤
       2 * u32 * |bx.toReal * brstd.toReal| + 2 * eta32 := by
     simpa only [u32, eta32] using hmul
-  have hR0 : 0 < rstdRef d init t := rstd_tol_R_pos (init := init) (t := t) hd
-  have hRT0 : 0 ≤ rstdTol d init t := le_of_lt (y_tol_rstdTol_pos hd)
-  have hE0 : 0 ≤ eTol d init t j := y_tol_eTol_nonneg
+  have hR0 : 0 < rstdRef d xs rs t := rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd
+  have hRT0 : 0 ≤ rstdTol d xs rs t := le_of_lt (y_tol_rstdTol_pos (hok := hok) hd)
+  have hE0 : 0 ≤ eTol d xs rs t j := y_tol_eTol_nonneg
   have heta : 2 * eta32 ≤ 1024 * eta32 := by unfold eta32; norm_num
-  have hzR : zRef d init t j = (sR d init t j - meanRef d init t) * rstdRef d init t := rfl
+  have hzR : zRef d xs rs t j = (sv d xs rs t j - meanRef d xs rs t) * rstdRef d xs rs t := rfl
   -- absolute-value bounds on the operands
   have hbx_abs : |bx.toReal|
-      ≤ |sR d init t j - meanRef d init t| + 2 * eTol d init t j := by
-    have he : bx.toReal = (bx.toReal - (sR d init t j - meanRef d init t))
-        + (sR d init t j - meanRef d init t) := by ring
-    have h := abs_add_le (bx.toReal - (sR d init t j - meanRef d init t))
-      (sR d init t j - meanRef d init t)
+      ≤ |sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j := by
+    have he : bx.toReal = (bx.toReal - (sv d xs rs t j - meanRef d xs rs t))
+        + (sv d xs rs t j - meanRef d xs rs t) := by ring
+    have h := abs_add_le (bx.toReal - (sv d xs rs t j - meanRef d xs rs t))
+      (sv d xs rs t j - meanRef d xs rs t)
     rw [he]
     linarith [h, hebx]
-  have hRabs : |rstdRef d init t| = rstdRef d init t := abs_of_nonneg (le_of_lt hR0)
-  have hrstd_abs : |brstd.toReal| ≤ rstdRef d init t + rstdTol d init t := by
-    have he : brstd.toReal = (brstd.toReal - rstdRef d init t) + rstdRef d init t := by ring
-    have h := abs_add_le (brstd.toReal - rstdRef d init t) (rstdRef d init t)
+  have hRabs : |rstdRef d xs rs t| = rstdRef d xs rs t := abs_of_nonneg (le_of_lt hR0)
+  have hrstd_abs : |brstd.toReal| ≤ rstdRef d xs rs t + rstdTol d xs rs t := by
+    have he : brstd.toReal = (brstd.toReal - rstdRef d xs rs t) + rstdRef d xs rs t := by ring
+    have h := abs_add_le (brstd.toReal - rstdRef d xs rs t) (rstdRef d xs rs t)
     rw [hRabs] at h
     rw [he]
     linarith [h, hrstd]
   -- decomposition
-  have hdecomp : bhat.toReal - zRef d init t j
-      = (bhat.toReal - bx.toReal * brstd.toReal) + bx.toReal * (brstd.toReal - rstdRef d init t)
-        + (bx.toReal - (sR d init t j - meanRef d init t)) * rstdRef d init t := by
+  have hdecomp : bhat.toReal - zRef d xs rs t j
+      = (bhat.toReal - bx.toReal * brstd.toReal) + bx.toReal * (brstd.toReal - rstdRef d xs rs t)
+        + (bx.toReal - (sv d xs rs t j - meanRef d xs rs t)) * rstdRef d xs rs t := by
     rw [hzR]; ring
-  have htri : |bhat.toReal - zRef d init t j| ≤
+  have htri : |bhat.toReal - zRef d xs rs t j| ≤
       (2 * u32 * |bx.toReal * brstd.toReal| + 2 * eta32)
-        + |bx.toReal| * |brstd.toReal - rstdRef d init t|
-        + |bx.toReal - (sR d init t j - meanRef d init t)| * rstdRef d init t := by
+        + |bx.toReal| * |brstd.toReal - rstdRef d xs rs t|
+        + |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| * rstdRef d xs rs t := by
     rw [hdecomp]
     have h1 : |(bhat.toReal - bx.toReal * brstd.toReal)
-        + bx.toReal * (brstd.toReal - rstdRef d init t)|
+        + bx.toReal * (brstd.toReal - rstdRef d xs rs t)|
         ≤ |bhat.toReal - bx.toReal * brstd.toReal|
-          + |bx.toReal| * |brstd.toReal - rstdRef d init t| := by
+          + |bx.toReal| * |brstd.toReal - rstdRef d xs rs t| := by
       have h := abs_add_le (bhat.toReal - bx.toReal * brstd.toReal)
-        (bx.toReal * (brstd.toReal - rstdRef d init t))
+        (bx.toReal * (brstd.toReal - rstdRef d xs rs t))
       rw [abs_mul] at h
       linarith [h]
     have h2 : |((bhat.toReal - bx.toReal * brstd.toReal)
-        + bx.toReal * (brstd.toReal - rstdRef d init t))
-        + (bx.toReal - (sR d init t j - meanRef d init t)) * rstdRef d init t|
+        + bx.toReal * (brstd.toReal - rstdRef d xs rs t))
+        + (bx.toReal - (sv d xs rs t j - meanRef d xs rs t)) * rstdRef d xs rs t|
         ≤ (|bhat.toReal - bx.toReal * brstd.toReal|
-          + |bx.toReal| * |brstd.toReal - rstdRef d init t|)
-          + |bx.toReal - (sR d init t j - meanRef d init t)| * rstdRef d init t := by
+          + |bx.toReal| * |brstd.toReal - rstdRef d xs rs t|)
+          + |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| * rstdRef d xs rs t := by
       have h := abs_add_le ((bhat.toReal - bx.toReal * brstd.toReal)
-        + bx.toReal * (brstd.toReal - rstdRef d init t))
-        ((bx.toReal - (sR d init t j - meanRef d init t)) * rstdRef d init t)
-      have h3 : |(bx.toReal - (sR d init t j - meanRef d init t)) * rstdRef d init t|
-          = |bx.toReal - (sR d init t j - meanRef d init t)| * rstdRef d init t := by
+        + bx.toReal * (brstd.toReal - rstdRef d xs rs t))
+        ((bx.toReal - (sv d xs rs t j - meanRef d xs rs t)) * rstdRef d xs rs t)
+      have h3 : |(bx.toReal - (sv d xs rs t j - meanRef d xs rs t)) * rstdRef d xs rs t|
+          = |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| * rstdRef d xs rs t := by
         rw [abs_mul, abs_of_nonneg (le_of_lt hR0)]
       rw [h3] at h
       linarith [h]
     linarith [h1, h2, hmul']
   -- the four products
   have hprod : |bx.toReal * brstd.toReal|
-      ≤ (|sR d init t j - meanRef d init t| + 2 * eTol d init t j)
-        * (rstdRef d init t + rstdTol d init t) := by
+      ≤ (|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j)
+        * (rstdRef d xs rs t + rstdTol d xs rs t) := by
     rw [abs_mul]
-    have h0 : (0 : ℝ) ≤ |sR d init t j - meanRef d init t| + 2 * eTol d init t j := by
-      linarith [abs_nonneg (sR d init t j - meanRef d init t), hE0]
+    have h0 : (0 : ℝ) ≤ |sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j := by
+      linarith [abs_nonneg (sv d xs rs t j - meanRef d xs rs t), hE0]
     exact mul_le_mul hbx_abs hrstd_abs (abs_nonneg _) h0
-  have hDv0 : (0 : ℝ) ≤ |sR d init t j - meanRef d init t| := abs_nonneg _
-  have hDvle : |sR d init t j - meanRef d init t| ≤ 2 ^ (23 : ℤ) * eTol d init t j := by
-    have hA0 : (0 : ℝ) ≤ absMean d init t := rstd_tol_absMean_nonneg
-    have h1 : |sR d init t j - meanRef d init t| ≤ |sR d init t j| + absMean d init t := by
-      have h2 : |sR d init t j - meanRef d init t|
-          ≤ |sR d init t j| + |meanRef d init t| := by
-        have := abs_add_le (sR d init t j) (-meanRef d init t)
+  have hDv0 : (0 : ℝ) ≤ |sv d xs rs t j - meanRef d xs rs t| := abs_nonneg _
+  have hDvle : |sv d xs rs t j - meanRef d xs rs t| ≤ 2 ^ (23 : ℤ) * eTol d xs rs t j := by
+    have hA0 : (0 : ℝ) ≤ absMean d xs rs t := rstd_tol_absMean_nonneg
+    have h1 : |sv d xs rs t j - meanRef d xs rs t| ≤ |sv d xs rs t j| + absMean d xs rs t := by
+      have h2 : |sv d xs rs t j - meanRef d xs rs t|
+          ≤ |sv d xs rs t j| + |meanRef d xs rs t| := by
+        have := abs_add_le (sv d xs rs t j) (-meanRef d xs rs t)
         simpa only [sub_eq_add_neg, abs_neg] using this
       have hDn : 0 < d.D := by
         have h := rstd_tol_D_pos hd
         exact_mod_cast h
-      have h3 := abs_meanRef_le_absMean (d := d) (init := init) (t := t) hDn
+      have h3 := abs_meanRef_le_absMean (d := d) (xs := xs) (rs := rs) (t := t) hDn
       linarith
-    have h4 : 2 ^ (-23 : ℤ) * (|sR d init t j| + absMean d init t)
-        ≤ eTol d init t j := by
-      have hev : eTol d init t j
-          = meanTol d init t + 2 ^ (-23 : ℤ) * (|sR d init t j| + absMean d init t) := rfl
+    have h4 : 2 ^ (-23 : ℤ) * (|sv d xs rs t j| + absMean d xs rs t)
+        ≤ eTol d xs rs t j := by
+      have hev : eTol d xs rs t j
+          = meanTol d xs rs t + 2 ^ (-23 : ℤ) * (|sv d xs rs t j| + absMean d xs rs t) := rfl
       rw [hev]
-      have := rstd_tol_meanTol_nonneg (d := d) (init := init) (t := t)
+      have := rstd_tol_meanTol_nonneg (d := d) (xs := xs) (rs := rs) (t := t)
       linarith
-    have h4' : |sR d init t j| + absMean d init t
-        ≤ 2 ^ (23 : ℤ) * eTol d init t j := by
+    have h4' : |sv d xs rs t j| + absMean d xs rs t
+        ≤ 2 ^ (23 : ℤ) * eTol d xs rs t j := by
       have hpos : (0 : ℝ) ≤ 2 ^ (23 : ℤ) := by norm_num
       have hm := mul_le_mul_of_nonneg_left h4 hpos
-      have he : (2 : ℝ) ^ (23 : ℤ) * (2 ^ (-23 : ℤ) * (|sR d init t j| + absMean d init t))
-          = |sR d init t j| + absMean d init t := by
+      have he : (2 : ℝ) ^ (23 : ℤ) * (2 ^ (-23 : ℤ) * (|sv d xs rs t j| + absMean d xs rs t))
+          = |sv d xs rs t j| + absMean d xs rs t := by
         rw [← mul_assoc, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
         norm_num
       linarith [hm, he]
     linarith [h1, h4']
-  have hz20 : 20 * u32 * |zRef d init t j| ≤ zTol d init t j := by
-    have hlow := y_tol_rstdTol_low (d := d) (init := init) (t := t) hd
-    have h1 : 20 * u32 * rstdRef d init t * |sR d init t j - meanRef d init t|
-        ≤ rstdTol d init t * |sR d init t j - meanRef d init t| :=
+  have hz20 : 20 * u32 * |zRef d xs rs t j| ≤ zTol d xs rs t j := by
+    have hlow := y_tol_rstdTol_low (hok := hok) (d := d) (xs := xs) (rs := rs) (t := t) hd
+    have h1 : 20 * u32 * rstdRef d xs rs t * |sv d xs rs t j - meanRef d xs rs t|
+        ≤ rstdTol d xs rs t * |sv d xs rs t j - meanRef d xs rs t| :=
       mul_le_mul_of_nonneg_right hlow hDv0
-    have h2 : zTol d init t j = |sR d init t j - meanRef d init t| * rstdTol d init t
-        + eTol d init t j * (rstdRef d init t + rstdTol d init t) := rfl
-    have h3 : 20 * u32 * |zRef d init t j|
-        = 20 * u32 * rstdRef d init t * |sR d init t j - meanRef d init t| := by
+    have h2 : zTol d xs rs t j = |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t
+        + eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) := rfl
+    have h3 : 20 * u32 * |zRef d xs rs t j|
+        = 20 * u32 * rstdRef d xs rs t * |sv d xs rs t j - meanRef d xs rs t| := by
       rw [hzR, abs_mul, abs_of_nonneg (le_of_lt hR0)]
       ring
-    have h4 : |sR d init t j - meanRef d init t| * rstdTol d init t
-        ≤ zTol d init t j := by
+    have h4 : |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t
+        ≤ zTol d xs rs t j := by
       rw [h2]
-      have h5 : (0 : ℝ) ≤ eTol d init t j * (rstdRef d init t + rstdTol d init t) :=
+      have h5 : (0 : ℝ) ≤ eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) :=
         mul_nonneg hE0 (by linarith)
       linarith
     linarith [h1, h3, h4]
-  have hztol_def : zTol d init t j = |sR d init t j - meanRef d init t| * rstdTol d init t
-      + eTol d init t j * (rstdRef d init t + rstdTol d init t) := rfl
-  have hDvRT : |sR d init t j - meanRef d init t| * rstdTol d init t ≤ zTol d init t j := by
+  have hztol_def : zTol d xs rs t j = |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t
+      + eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) := rfl
+  have hDvRT : |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t ≤ zTol d xs rs t j := by
     rw [hztol_def]
-    have h5 : (0 : ℝ) ≤ eTol d init t j * (rstdRef d init t + rstdTol d init t) :=
+    have h5 : (0 : ℝ) ≤ eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) :=
       mul_nonneg hE0 (by linarith)
     linarith
   -- now assemble
   have hb1 : 2 * u32 * |bx.toReal * brstd.toReal|
-      ≤ 2 * u32 * ((|sR d init t j - meanRef d init t| + 2 * eTol d init t j)
-        * (rstdRef d init t + rstdTol d init t)) :=
+      ≤ 2 * u32 * ((|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j)
+        * (rstdRef d xs rs t + rstdTol d xs rs t)) :=
     mul_le_mul_of_nonneg_left hprod (by unfold u32; norm_num)
-  have hb2 : |bx.toReal| * |brstd.toReal - rstdRef d init t|
-      ≤ (|sR d init t j - meanRef d init t| + 2 * eTol d init t j) * rstdTol d init t := by
-    have h0 : (0 : ℝ) ≤ |sR d init t j - meanRef d init t| + 2 * eTol d init t j := by
-      linarith [abs_nonneg (sR d init t j - meanRef d init t), hE0]
+  have hb2 : |bx.toReal| * |brstd.toReal - rstdRef d xs rs t|
+      ≤ (|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j) * rstdTol d xs rs t := by
+    have h0 : (0 : ℝ) ≤ |sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j := by
+      linarith [abs_nonneg (sv d xs rs t j - meanRef d xs rs t), hE0]
     exact mul_le_mul hbx_abs hrstd (abs_nonneg _) h0
-  have hb3 : |bx.toReal - (sR d init t j - meanRef d init t)| * rstdRef d init t
-      ≤ 2 * eTol d init t j * rstdRef d init t :=
+  have hb3 : |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| * rstdRef d xs rs t
+      ≤ 2 * eTol d xs rs t j * rstdRef d xs rs t :=
     mul_le_mul_of_nonneg_right hebx (le_of_lt hR0)
   -- coefficient arithmetic
-  have hcoef : 2 * u32 * ((|sR d init t j - meanRef d init t| + 2 * eTol d init t j)
-        * (rstdRef d init t + rstdTol d init t))
-      + (|sR d init t j - meanRef d init t| + 2 * eTol d init t j) * rstdTol d init t
-      + 2 * eTol d init t j * rstdRef d init t + 2 * eta32
-      ≤ 7 / 2 * zTol d init t j + 1024 * eta32 := by
+  have hcoef : 2 * u32 * ((|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j)
+        * (rstdRef d xs rs t + rstdTol d xs rs t))
+      + (|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j) * rstdTol d xs rs t
+      + 2 * eTol d xs rs t j * rstdRef d xs rs t + 2 * eta32
+      ≤ 7 / 2 * zTol d xs rs t j + 1024 * eta32 := by
     -- split into the terms of zTol
     have hu0 : (0 : ℝ) ≤ u32 := le_of_lt u32_pos
-    have hz0 : (0 : ℝ) ≤ zTol d init t j := y_tol_zTol_nonneg hd
+    have hz0 : (0 : ℝ) ≤ zTol d xs rs t j := y_tol_zTol_nonneg (hok := hok) hd
     -- u * |Dv| * R = u * |zRef|
-    have hzRabs : |zRef d init t j| = |sR d init t j - meanRef d init t| * rstdRef d init t := by
+    have hzRabs : |zRef d xs rs t j| = |sv d xs rs t j - meanRef d xs rs t| * rstdRef d xs rs t := by
       rw [hzR, abs_mul, abs_of_nonneg (le_of_lt hR0)]
     -- components
-    have hc1 : 2 * u32 * (|sR d init t j - meanRef d init t| * rstdRef d init t)
-        ≤ (1 / 10) * zTol d init t j := by
+    have hc1 : 2 * u32 * (|sv d xs rs t j - meanRef d xs rs t| * rstdRef d xs rs t)
+        ≤ (1 / 10) * zTol d xs rs t j := by
       have h := hz20
       rw [hzRabs] at h
       nlinarith [h]
-    have hc2 : 2 * u32 * (|sR d init t j - meanRef d init t| * rstdTol d init t)
-        ≤ 2 * u32 * zTol d init t j :=
+    have hc2 : 2 * u32 * (|sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t)
+        ≤ 2 * u32 * zTol d xs rs t j :=
       mul_le_mul_of_nonneg_left hDvRT (by unfold u32; norm_num)
-    have hc3 : 2 * u32 * (2 * eTol d init t j * (rstdRef d init t + rstdTol d init t))
-        ≤ 4 * u32 * zTol d init t j := by
-      have h1 : eTol d init t j * (rstdRef d init t + rstdTol d init t) ≤ zTol d init t j := by
+    have hc3 : 2 * u32 * (2 * eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t))
+        ≤ 4 * u32 * zTol d xs rs t j := by
+      have h1 : eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) ≤ zTol d xs rs t j := by
         rw [hztol_def]
         nlinarith [hDvRT]
-      have h2 : 2 * u32 * (2 * (eTol d init t j * (rstdRef d init t + rstdTol d init t)))
-          ≤ 2 * u32 * (2 * zTol d init t j) :=
+      have h2 : 2 * u32 * (2 * (eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t)))
+          ≤ 2 * u32 * (2 * zTol d xs rs t j) :=
         mul_le_mul_of_nonneg_left (by linarith) (by unfold u32; norm_num)
       nlinarith [h2]
-    have hc4 : (|sR d init t j - meanRef d init t|) * rstdTol d init t
-        ≤ zTol d init t j := hDvRT
-    have hc5 : 2 * eTol d init t j * rstdTol d init t ≤ 2 * eTol d init t j * (rstdRef d init t + rstdTol d init t) := by
-      have h : rstdTol d init t ≤ rstdRef d init t + rstdTol d init t := by linarith
+    have hc4 : (|sv d xs rs t j - meanRef d xs rs t|) * rstdTol d xs rs t
+        ≤ zTol d xs rs t j := hDvRT
+    have hc5 : 2 * eTol d xs rs t j * rstdTol d xs rs t ≤ 2 * eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) := by
+      have h : rstdTol d xs rs t ≤ rstdRef d xs rs t + rstdTol d xs rs t := by linarith
       nlinarith [hE0, h]
-    have hc6 : 2 * eTol d init t j * (rstdRef d init t + rstdTol d init t) ≤ 2 * zTol d init t j := by
-      have h1 : eTol d init t j * (rstdRef d init t + rstdTol d init t) ≤ zTol d init t j := by
+    have hc6 : 2 * eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) ≤ 2 * zTol d xs rs t j := by
+      have h1 : eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) ≤ zTol d xs rs t j := by
         rw [hztol_def]
         nlinarith [hDvRT]
       nlinarith [h1]
-    have hexp : 2 * u32 * ((|sR d init t j - meanRef d init t| + 2 * eTol d init t j)
-          * (rstdRef d init t + rstdTol d init t))
-        = 2 * u32 * (|sR d init t j - meanRef d init t| * rstdRef d init t)
-          + 2 * u32 * (|sR d init t j - meanRef d init t| * rstdTol d init t)
-          + 2 * u32 * (2 * eTol d init t j * (rstdRef d init t + rstdTol d init t)) := by
+    have hexp : 2 * u32 * ((|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j)
+          * (rstdRef d xs rs t + rstdTol d xs rs t))
+        = 2 * u32 * (|sv d xs rs t j - meanRef d xs rs t| * rstdRef d xs rs t)
+          + 2 * u32 * (|sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t)
+          + 2 * u32 * (2 * eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t)) := by
       ring
-    have hexp2 : (|sR d init t j - meanRef d init t| + 2 * eTol d init t j) * rstdTol d init t
-        = |sR d init t j - meanRef d init t| * rstdTol d init t
-          + 2 * eTol d init t j * rstdTol d init t := by
+    have hexp2 : (|sv d xs rs t j - meanRef d xs rs t| + 2 * eTol d xs rs t j) * rstdTol d xs rs t
+        = |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t
+          + 2 * eTol d xs rs t j * rstdTol d xs rs t := by
       ring
     rw [hexp, hexp2]
     have hu_small : 6 * u32 ≤ 4 / 10 := by unfold u32; norm_num
-    have hcu : 6 * u32 * zTol d init t j ≤ 4 / 10 * zTol d init t j :=
+    have hcu : 6 * u32 * zTol d xs rs t j ≤ 4 / 10 * zTol d xs rs t j :=
       mul_le_mul_of_nonneg_right hu_small hz0
-    have hc23 : 2 * u32 * zTol d init t j + 4 * u32 * zTol d init t j
-        ≤ 4 / 10 * zTol d init t j := by linarith [hcu]
+    have hc23 : 2 * u32 * zTol d xs rs t j + 4 * u32 * zTol d xs rs t j
+        ≤ 4 / 10 * zTol d xs rs t j := by linarith [hcu]
     linarith [hc1, hc2, hc3, hc4, hc5, hc6, heta, hc23]
   linarith [htri, hb1, hb2, hb3, hcoef]
 
@@ -927,25 +927,25 @@ theorem y_tol_bhat_delta {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (_hj : 
 /-! ### The output's tolerances -/
 
 /-- `zTol` is at least `20u·|zRef|`. -/
-lemma y_tol_zTol_low {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} :
-    20 * u32 * |zRef d init t j| ≤ zTol d init t j := by
-  have hR0 : 0 < rstdRef d init t := rstd_tol_R_pos (init := init) (t := t) hd
-  have hE0 : 0 ≤ eTol d init t j := y_tol_eTol_nonneg
-  have hDv0 : (0:ℝ) ≤ |sR d init t j - meanRef d init t| := abs_nonneg _
-  have hlow := y_tol_rstdTol_low (d := d) (init := init) (t := t) hd
-  have h1 : 20 * u32 * rstdRef d init t * |sR d init t j - meanRef d init t|
-      ≤ rstdTol d init t * |sR d init t j - meanRef d init t| :=
+lemma y_tol_zTol_low {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : Nat} (hok : cond_ok d xs rs t) :
+    20 * u32 * |zRef d xs rs t j| ≤ zTol d xs rs t j := by
+  have hR0 : 0 < rstdRef d xs rs t := rstd_tol_R_pos (xs := xs) (rs := rs) (t := t) hd
+  have hE0 : 0 ≤ eTol d xs rs t j := y_tol_eTol_nonneg
+  have hDv0 : (0:ℝ) ≤ |sv d xs rs t j - meanRef d xs rs t| := abs_nonneg _
+  have hlow := y_tol_rstdTol_low (hok := hok) (d := d) (xs := xs) (rs := rs) (t := t) hd
+  have h1 : 20 * u32 * rstdRef d xs rs t * |sv d xs rs t j - meanRef d xs rs t|
+      ≤ rstdTol d xs rs t * |sv d xs rs t j - meanRef d xs rs t| :=
     mul_le_mul_of_nonneg_right hlow hDv0
-  have h3 : 20 * u32 * |zRef d init t j|
-      = 20 * u32 * rstdRef d init t * |sR d init t j - meanRef d init t| := by
-    rw [show zRef d init t j = (sR d init t j - meanRef d init t) * rstdRef d init t from rfl,
+  have h3 : 20 * u32 * |zRef d xs rs t j|
+      = 20 * u32 * rstdRef d xs rs t * |sv d xs rs t j - meanRef d xs rs t| := by
+    rw [show zRef d xs rs t j = (sv d xs rs t j - meanRef d xs rs t) * rstdRef d xs rs t from rfl,
         abs_mul, abs_of_nonneg (le_of_lt hR0)]
     ring
-  have h4 : |sR d init t j - meanRef d init t| * rstdTol d init t ≤ zTol d init t j := by
-    have h2 : zTol d init t j = |sR d init t j - meanRef d init t| * rstdTol d init t
-        + eTol d init t j * (rstdRef d init t + rstdTol d init t) := rfl
-    have hRT0 : (0:ℝ) ≤ rstdTol d init t := le_of_lt (y_tol_rstdTol_pos hd)
-    have h5 : (0:ℝ) ≤ eTol d init t j * (rstdRef d init t + rstdTol d init t) :=
+  have h4 : |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t ≤ zTol d xs rs t j := by
+    have h2 : zTol d xs rs t j = |sv d xs rs t j - meanRef d xs rs t| * rstdTol d xs rs t
+        + eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) := rfl
+    have hRT0 : (0:ℝ) ≤ rstdTol d xs rs t := le_of_lt (y_tol_rstdTol_pos (hok := hok) hd)
+    have h5 : (0:ℝ) ≤ eTol d xs rs t j * (rstdRef d xs rs t + rstdTol d xs rs t) :=
       mul_nonneg hE0 (by linarith)
     rw [h2]; linarith
   linarith [h1, h3, h4]
@@ -999,34 +999,34 @@ lemma y_tol_byy {by0 bb byy : F32}
 
 
 /-- The final chain: `byy`'s addition, its conversion, and the comparison with `yRef`. -/
-lemma y_tol {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
+lemma y_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {ws bs : Nat → BF16} {t j : Nat} (hok : cond_ok d xs rs t) (hj : j < d.D)
     {bx0 bmean bx brstd bw bb bhat by0 byy : F32} {by16 : BF16}
-    (hval : bx0.toReal = sR d init t j) (hbx0fin : bx0.isFinite = true)
-    (_hbdd : |sR d init t j| ≤ 2 ^ 57)
+    (hval : bx0.toReal = sv d xs rs t j) (hbx0fin : bx0.isFinite = true)
+    (_hbdd : |sv d xs rs t j| ≤ 2 ^ 57)
     (hmeanfin : bmean.isFinite = true)
-    (hmean : |bmean.toReal - meanRef d init t| ≤ meanTol d init t)
+    (hmean : |bmean.toReal - meanRef d xs rs t| ≤ meanTol d xs rs t)
     (hrstdfin : brstd.isFinite = true)
-    (hrstd : |brstd.toReal - rstdRef d init t| ≤ rstdTol d init t)
+    (hrstd : |brstd.toReal - rstdRef d xs rs t| ≤ rstdTol d xs rs t)
     (hdev : AddRel true bx0 (FloatV.neg bmean) bx) (hbxfin : bx.isFinite = true)
     (hmul1 : FloatV.NaNEq (FloatV.mul bx brstd) bhat) (hbhatfin : bhat.isFinite = true)
     (_hbhatbd : |bhat.toReal| ≤ 2 ^ 111)
     (hmul2 : FloatV.NaNEq (FloatV.mul bhat bw) by0) (hby0fin : by0.isFinite = true)
     (hby0bd : |by0.toReal| ≤ 2 ^ 127 - 2 ^ 110)
-    (hbwfin : bw.isFinite = true) (hbw : bw.toReal = (wv d init t j).toReal)
+    (hbwfin : bw.isFinite = true) (hbw : bw.toReal = wv d ws t j)
     (hbwbd : |bw.toReal| ≤ 2 ^ 16)
-    (hbbfin : bb.isFinite = true) (hbb : bb.toReal = (bv d init t j).toReal)
+    (hbbfin : bb.isFinite = true) (hbb : bb.toReal = bv d bs t j)
     (hbbbd : |bb.toReal| ≤ 2 ^ 16)
     (hadd : AddRel true by0 bb byy)
     (hcvt : FloatV.NaNEq (FloatV.cvtWith .rn byy) by16) :
-    by16.isFinite = true ∧ |by16.toReal - yRef d init t j| ≤ yTol d init t j := by
+    by16.isFinite = true ∧ |by16.toReal - yRef d xs rs ws bs t j| ≤ yTol d xs rs ws bs t j := by
   have hu : (0:ℝ) < u32 := u32_pos
   have hu16 : (0:ℝ) < u16 := u16_pos
   have heta : (0:ℝ) < eta32 := eta32_pos
   -- 1. `bx` against the deviation
-  have heBx := y_tol_ebx (d := d) hd (init := init) (t := t) (j := j)
+  have heBx := y_tol_ebx (d := d) hd (xs := xs) (rs := rs) (t := t) (j := j)
     hval hbx0fin hmeanfin hmean hdev hbxfin
   -- 2. `bhat` against `zRef`
-  have hDel := y_tol_bhat_delta (d := d) hd (init := init) (t := t) (j := j) hj
+  have hDel := y_tol_bhat_delta (hok := hok) (d := d) hd (xs := xs) (rs := rs) (t := t) (j := j) hj
     hbxfin heBx hrstdfin hrstd hmul1 hbhatfin
   -- 3. the fused addition
   obtain ⟨hbyyfin, hbyyerr⟩ := y_tol_byy hby0fin hbbfin hby0bd hbbbd hadd
@@ -1072,8 +1072,8 @@ lemma y_tol {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
     unfold u32 eta32
     exact h
   -- 7. `yTol` in the shapes the arithmetic uses
-  have hyTol : yTol d init t j = 131072 * u32 * |yRef d init t j|
-      + 4 * |bw.toReal| * zTol d init t j + 8 * u32 * |bb.toReal|
+  have hyTol : yTol d xs rs ws bs t j = 131072 * u32 * |yRef d xs rs ws bs t j|
+      + 4 * |bw.toReal| * zTol d xs rs t j + 8 * u32 * |bb.toReal|
       + 1073741824 * eta32 := by
     have h1 : (2:ℝ) ^ (-7:ℤ) = 131072 * u32 := by unfold u32; norm_num
     have h2 : (2:ℝ) ^ (-21:ℤ) = 8 * u32 := by unfold u32; norm_num
@@ -1082,32 +1082,32 @@ lemma y_tol {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
     rw [h1, h2, h3, ← hbw, ← hbb]
   rw [hyTol]
   -- naming the pieces
-  have hQ0 : (0:ℝ) ≤ |yRef d init t j| := abs_nonneg _
-  have hT0 : (0:ℝ) ≤ zTol d init t j * |bw.toReal| :=
-    mul_nonneg (y_tol_zTol_nonneg hd) (abs_nonneg _)
+  have hQ0 : (0:ℝ) ≤ |yRef d xs rs ws bs t j| := abs_nonneg _
+  have hT0 : (0:ℝ) ≤ zTol d xs rs t j * |bw.toReal| :=
+    mul_nonneg (y_tol_zTol_nonneg (hok := hok) hd) (abs_nonneg _)
   have hBt0 : (0:ℝ) ≤ |bb.toReal| := abs_nonneg _
   -- the deviation of `byy` from `yRef`
-  have hC : |bhat.toReal * bw.toReal + bb.toReal - yRef d init t j|
-      ≤ |bhat.toReal - zRef d init t j| * |bw.toReal| := by
-    have he : bhat.toReal * bw.toReal + bb.toReal - yRef d init t j
-        = (bhat.toReal - zRef d init t j) * bw.toReal := by
+  have hC : |bhat.toReal * bw.toReal + bb.toReal - yRef d xs rs ws bs t j|
+      ≤ |bhat.toReal - zRef d xs rs t j| * |bw.toReal| := by
+    have he : bhat.toReal * bw.toReal + bb.toReal - yRef d xs rs ws bs t j
+        = (bhat.toReal - zRef d xs rs t j) * bw.toReal := by
       unfold yRef
       rw [← hbw, ← hbb]
       ring
     rw [he, abs_mul]
-  have hE : |byy.toReal - yRef d init t j|
+  have hE : |byy.toReal - yRef d xs rs ws bs t j|
       ≤ (3 * u32 * (|by0.toReal| + |bb.toReal|) + 4 * eta32)
         + (2 * u32 * (|bhat.toReal| * |bw.toReal|) + 2 * eta32)
-        + |bhat.toReal - zRef d init t j| * |bw.toReal| := by
-    have he : byy.toReal - yRef d init t j
+        + |bhat.toReal - zRef d xs rs t j| * |bw.toReal| := by
+    have he : byy.toReal - yRef d xs rs ws bs t j
         = (byy.toReal - (by0.toReal + bb.toReal))
           + (by0.toReal - bhat.toReal * bw.toReal)
-          + (bhat.toReal * bw.toReal + bb.toReal - yRef d init t j) := by ring
+          + (bhat.toReal * bw.toReal + bb.toReal - yRef d xs rs ws bs t j) := by ring
     have h1 := abs_add_le (byy.toReal - (by0.toReal + bb.toReal))
       (by0.toReal - bhat.toReal * bw.toReal)
     have h2 := abs_add_le ((byy.toReal - (by0.toReal + bb.toReal))
       + (by0.toReal - bhat.toReal * bw.toReal))
-      (bhat.toReal * bw.toReal + bb.toReal - yRef d init t j)
+      (bhat.toReal * bw.toReal + bb.toReal - yRef d xs rs ws bs t j)
     rw [he]
     linarith [h1, h2, hbyyerr, hby0err, hC]
   -- `by0`'s size
@@ -1121,49 +1121,49 @@ lemma y_tol {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
     rw [he]
     linarith [h1, hby0err, h2]
   -- `bhat * bw` in terms of the tolerance
-  have hPW : |bhat.toReal| * |bw.toReal| ≤ |bhat.toReal - zRef d init t j| * |bw.toReal|
-      + |yRef d init t j| + |bb.toReal| := by
-    have h1 : |bhat.toReal| ≤ |bhat.toReal - zRef d init t j| + |zRef d init t j| := by
-      have he : bhat.toReal = (bhat.toReal - zRef d init t j) + zRef d init t j := by ring
-      calc |bhat.toReal| = |(bhat.toReal - zRef d init t j) + zRef d init t j|
+  have hPW : |bhat.toReal| * |bw.toReal| ≤ |bhat.toReal - zRef d xs rs t j| * |bw.toReal|
+      + |yRef d xs rs ws bs t j| + |bb.toReal| := by
+    have h1 : |bhat.toReal| ≤ |bhat.toReal - zRef d xs rs t j| + |zRef d xs rs t j| := by
+      have he : bhat.toReal = (bhat.toReal - zRef d xs rs t j) + zRef d xs rs t j := by ring
+      calc |bhat.toReal| = |(bhat.toReal - zRef d xs rs t j) + zRef d xs rs t j|
             := congrArg abs he
         _ ≤ _ := abs_add_le _ _
     have h2 := mul_le_mul_of_nonneg_right h1 (abs_nonneg (bw.toReal))
-    have h3 : |zRef d init t j| * |bw.toReal| ≤ |yRef d init t j| + |bb.toReal| := by
-      have he : zRef d init t j * (wv d init t j).toReal
-          = yRef d init t j - (bv d init t j).toReal := by unfold yRef; ring
-      have h4 : |zRef d init t j * (wv d init t j).toReal|
-          ≤ |yRef d init t j| + |(bv d init t j).toReal| := by
+    have h3 : |zRef d xs rs t j| * |bw.toReal| ≤ |yRef d xs rs ws bs t j| + |bb.toReal| := by
+      have he : zRef d xs rs t j * wv d ws t j
+          = yRef d xs rs ws bs t j - bv d bs t j := by unfold yRef; ring
+      have h4 : |zRef d xs rs t j * wv d ws t j|
+          ≤ |yRef d xs rs ws bs t j| + |bv d bs t j| := by
         rw [he]
-        have h := abs_add_le (yRef d init t j) (-(bv d init t j).toReal)
+        have h := abs_add_le (yRef d xs rs ws bs t j) (-bv d bs t j)
         simpa only [sub_eq_add_neg, abs_neg] using h
-      calc |zRef d init t j| * |bw.toReal|
-          = |zRef d init t j * (wv d init t j).toReal| := by rw [hbw, abs_mul]
-        _ ≤ |yRef d init t j| + |(bv d init t j).toReal| := h4
-        _ = |yRef d init t j| + |bb.toReal| := by rw [← hbb]
+      calc |zRef d xs rs t j| * |bw.toReal|
+          = |zRef d xs rs t j * wv d ws t j| := by rw [hbw, abs_mul]
+        _ ≤ |yRef d xs rs ws bs t j| + |bv d bs t j| := h4
+        _ = |yRef d xs rs ws bs t j| + |bb.toReal| := by rw [← hbb]
     linarith [h2, h3]
   -- the trade on `|bb|`
-  have hZWT : |zRef d init t j| * |bw.toReal|
-      ≤ (zTol d init t j * |bw.toReal|) / (20 * u32) := by
-    have hZ := y_tol_zTol_low (d := d) (init := init) (t := t) (j := j) hd
+  have hZWT : |zRef d xs rs t j| * |bw.toReal|
+      ≤ (zTol d xs rs t j * |bw.toReal|) / (20 * u32) := by
+    have hZ := y_tol_zTol_low (hok := hok) (d := d) (xs := xs) (rs := rs) (t := t) (j := j) hd
     have h20 : (0:ℝ) < 20 * u32 := by linarith
     rw [le_div_iff₀ h20]
     have h := mul_le_mul_of_nonneg_right hZ (abs_nonneg (bw.toReal))
     linarith [h]
-  have hBQ : |bb.toReal| ≤ |yRef d init t j| + |zRef d init t j| * |bw.toReal| := by
-    have he : (bv d init t j).toReal
-        = yRef d init t j - zRef d init t j * (wv d init t j).toReal := by
+  have hBQ : |bb.toReal| ≤ |yRef d xs rs ws bs t j| + |zRef d xs rs t j| * |bw.toReal| := by
+    have he : bv d bs t j
+        = yRef d xs rs ws bs t j - zRef d xs rs t j * wv d ws t j := by
       unfold yRef; ring
-    have h1 : |(bv d init t j).toReal|
-        ≤ |yRef d init t j| + |zRef d init t j * (wv d init t j).toReal| := by
+    have h1 : |bv d bs t j|
+        ≤ |yRef d xs rs ws bs t j| + |zRef d xs rs t j * wv d ws t j| := by
       rw [he]
-      have h := abs_add_le (yRef d init t j) (-(zRef d init t j * (wv d init t j).toReal))
+      have h := abs_add_le (yRef d xs rs ws bs t j) (-(zRef d xs rs t j * wv d ws t j))
       simpa only [sub_eq_add_neg, abs_neg] using h
-    have h2 : |zRef d init t j * (wv d init t j).toReal|
-        = |zRef d init t j| * |(wv d init t j).toReal| := abs_mul _ _
+    have h2 : |zRef d xs rs t j * wv d ws t j|
+        = |zRef d xs rs t j| * |wv d ws t j| := abs_mul _ _
     rw [h2, ← hbw, ← hbb] at h1
     exact h1
-  have hB : |bb.toReal| ≤ |yRef d init t j| + (zTol d init t j * |bw.toReal|) / (20 * u32) := by
+  have hB : |bb.toReal| ≤ |yRef d xs rs ws bs t j| + (zTol d xs rs t j * |bw.toReal|) / (20 * u32) := by
     linarith [hBQ, hZWT]
   -- combining the deviation with the elementary bounds
   have hc5 : (0:ℝ) ≤ 1 + 5 * u32 + 6 * u32 ^ 2 := by nlinarith [hu]
@@ -1177,13 +1177,13 @@ lemma y_tol {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
       (by linarith : (0:ℝ) ≤ 3 * u32)
     linarith [h]
   have h2 := mul_le_mul_of_nonneg_left hPW hc6
-  have hEf : |byy.toReal - yRef d init t j|
-      ≤ (1 + 5 * u32 + 6 * u32 ^ 2) * (|bhat.toReal - zRef d init t j| * |bw.toReal|)
-        + (5 * u32 + 6 * u32 ^ 2) * |yRef d init t j|
+  have hEf : |byy.toReal - yRef d xs rs ws bs t j|
+      ≤ (1 + 5 * u32 + 6 * u32 ^ 2) * (|bhat.toReal - zRef d xs rs t j| * |bw.toReal|)
+        + (5 * u32 + 6 * u32 ^ 2) * |yRef d xs rs ws bs t j|
         + (8 * u32 + 6 * u32 ^ 2) * |bb.toReal| + 6 * u32 * eta32 + 6 * eta32 := by
     linarith [hE, h1, h2]
-  have hDelW : |bhat.toReal - zRef d init t j| * |bw.toReal|
-      ≤ 7 / 2 * (zTol d init t j * |bw.toReal|) + 2 ^ 26 * eta32 := by
+  have hDelW : |bhat.toReal - zRef d xs rs t j| * |bw.toReal|
+      ≤ 7 / 2 * (zTol d xs rs t j * |bw.toReal|) + 2 ^ 26 * eta32 := by
     have h1 := mul_le_mul_of_nonneg_right hDel (abs_nonneg (bw.toReal))
     have h2 : eta32 * |bw.toReal| ≤ 2 ^ 16 * eta32 := by
       have h := mul_le_mul_of_nonneg_left hbwbd (le_of_lt heta)
@@ -1191,39 +1191,39 @@ lemma y_tol {d : Inst} (hd : d.ok) {init : Mem} {t j : Nat} (hj : j < d.D)
     nlinarith [h1, h2, hbwbd]
   have hDelW' := mul_le_mul_of_nonneg_left hDelW hc5
   have hBtT : (8 * u32 + 6 * u32 ^ 2) * |bb.toReal|
-      ≤ (8 * u32 + 6 * u32 ^ 2) * |yRef d init t j|
-        + (2/5 + 3 * u32 / 10) * (zTol d init t j * |bw.toReal|) := by
+      ≤ (8 * u32 + 6 * u32 ^ 2) * |yRef d xs rs ws bs t j|
+        + (2/5 + 3 * u32 / 10) * (zTol d xs rs t j * |bw.toReal|) := by
     have h1 := mul_le_mul_of_nonneg_left hB hc8
     have h2 : (8 * u32 + 6 * u32 ^ 2)
-        * (|yRef d init t j| + (zTol d init t j * |bw.toReal|) / (20 * u32))
-        = (8 * u32 + 6 * u32 ^ 2) * |yRef d init t j|
-          + (2/5 + 3 * u32 / 10) * (zTol d init t j * |bw.toReal|) := by
+        * (|yRef d xs rs ws bs t j| + (zTol d xs rs t j * |bw.toReal|) / (20 * u32))
+        = (8 * u32 + 6 * u32 ^ 2) * |yRef d xs rs ws bs t j|
+          + (2/5 + 3 * u32 / 10) * (zTol d xs rs t j * |bw.toReal|) := by
       have hne : u32 ≠ 0 := ne_of_gt hu
       field_simp
       ring
     linarith [h1, h2]
-  have hEf2 : |byy.toReal - yRef d init t j|
-      ≤ (1 + 5 * u32 + 6 * u32 ^ 2) * (7 / 2 * (zTol d init t j * |bw.toReal|)
+  have hEf2 : |byy.toReal - yRef d xs rs ws bs t j|
+      ≤ (1 + 5 * u32 + 6 * u32 ^ 2) * (7 / 2 * (zTol d xs rs t j * |bw.toReal|)
           + 2 ^ 26 * eta32)
-        + (5 * u32 + 6 * u32 ^ 2) * |yRef d init t j|
-        + ((8 * u32 + 6 * u32 ^ 2) * |yRef d init t j|
-          + (2/5 + 3 * u32 / 10) * (zTol d init t j * |bw.toReal|))
+        + (5 * u32 + 6 * u32 ^ 2) * |yRef d xs rs ws bs t j|
+        + ((8 * u32 + 6 * u32 ^ 2) * |yRef d xs rs ws bs t j|
+          + (2/5 + 3 * u32 / 10) * (zTol d xs rs t j * |bw.toReal|))
         + 6 * u32 * eta32 + 6 * eta32 := by
     linarith [hEf, hDelW', hBtT]
   -- the split of `by16` against `byy`
-  have hA1 : |by16.toReal - yRef d init t j|
-      ≤ u16 * |byy.toReal| + eta16 + |byy.toReal - yRef d init t j| := by
-    have he : by16.toReal - yRef d init t j
-        = (by16.toReal - byy.toReal) + (byy.toReal - yRef d init t j) := by ring
+  have hA1 : |by16.toReal - yRef d xs rs ws bs t j|
+      ≤ u16 * |byy.toReal| + eta16 + |byy.toReal - yRef d xs rs ws bs t j| := by
+    have he : by16.toReal - yRef d xs rs ws bs t j
+        = (by16.toReal - byy.toReal) + (byy.toReal - yRef d xs rs ws bs t j) := by ring
     rw [he]
-    linarith [abs_add_le (by16.toReal - byy.toReal) (byy.toReal - yRef d init t j),
+    linarith [abs_add_le (by16.toReal - byy.toReal) (byy.toReal - yRef d xs rs ws bs t j),
       hby16err]
-  have hsplit : |byy.toReal| ≤ |yRef d init t j| + |byy.toReal - yRef d init t j| := by
-    have he : byy.toReal = yRef d init t j + (byy.toReal - yRef d init t j) := by ring
-    calc |byy.toReal| = |yRef d init t j + (byy.toReal - yRef d init t j)| := congrArg abs he
+  have hsplit : |byy.toReal| ≤ |yRef d xs rs ws bs t j| + |byy.toReal - yRef d xs rs ws bs t j| := by
+    have he : byy.toReal = yRef d xs rs ws bs t j + (byy.toReal - yRef d xs rs ws bs t j) := by ring
+    calc |byy.toReal| = |yRef d xs rs ws bs t j + (byy.toReal - yRef d xs rs ws bs t j)| := congrArg abs he
       _ ≤ _ := abs_add_le _ _
-  have hS2 : |by16.toReal - yRef d init t j|
-      ≤ u16 * |yRef d init t j| + (1 + u16) * |byy.toReal - yRef d init t j| + eta16 := by
+  have hS2 : |by16.toReal - yRef d xs rs ws bs t j|
+      ≤ u16 * |yRef d xs rs ws bs t j| + (1 + u16) * |byy.toReal - yRef d xs rs ws bs t j| + eta16 := by
     have h1 := mul_le_mul_of_nonneg_left hsplit (le_of_lt hu16)
     nlinarith [hA1, h1]
   have hEf3 := mul_le_mul_of_nonneg_left hEf2 (by linarith : (0:ℝ) ≤ 1 + u16)
