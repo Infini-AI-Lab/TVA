@@ -13,7 +13,7 @@ open TVA
 
 `rho` and `alpha` are the per-step constants of `Device.DotF16` with `64` products. This file
 bounds them, gives the closed form of the error recursion `E` and relaxes its value after
-`steps K ≤ 128` steps to the claim's tolerance `2^-15·pathMag + 2^-112`.
+`steps K ≤ 128` steps to the claim's tolerance `2^-15·qPath + 2^-112`.
 -/
 
 
@@ -58,7 +58,7 @@ theorem one_add_rho_pow_le {n : Nat} (hn : n ≤ 128) : (1 + rho) ^ n ≤ 1 + 2 
 
 /-- The lifted magnitude of the first `t` steps is nonnegative. -/
 theorem lSum_nonneg (d : Inst) (init : Mem) (i j t : Nat) : 0 ≤ lSum d init i j t := by
-  unfold lSum stepMag liftV
+  unfold lSum qStep qLift
   apply Finset.sum_nonneg
   intro k _
   split_ifs with h
@@ -72,11 +72,11 @@ theorem abs_add_nonneg (d : Inst) (init : Mem) (i j t : Nat) :
 
 /-- The path magnitude is a sum of nonnegative terms. -/
 theorem dPath_nonneg (d : Inst) (init : Mem) (i j : Nat) : 0 ≤ dPath d init i j := by
-  unfold dPath pathMag
+  unfold dPath qPath
   apply Finset.sum_nonneg
   intro t _
   apply add_nonneg (abs_nonneg _)
-  unfold stepMag liftV
+  unfold qStep qLift
   apply Finset.sum_nonneg
   intro k _
   split_ifs with h
@@ -112,9 +112,9 @@ theorem E_closed (d : Inst) (init : Mem) (i j T : Nat) :
     ring
 
 /-- The error after `T ≤ steps K` steps is at most `(1+rho)^(T-1)` times the sum of the step
-terms, and that sum is bounded by `rho·pathMag + T·alpha`. -/
+terms, and that sum is bounded by `rho·qPath + T·alpha`. -/
 theorem E_le_bound {d : Inst} (_hd : d.ok) (init : Mem) (i j T : Nat) (hT0 : 0 < T)
-    (hT : T ≤ steps d.K) :
+    (hT : T ≤ steps d) :
     E d init i j T ≤ (1 + rho) ^ (T - 1) * (rho * dPath d init i j + T * alpha) := by
   rw [E_closed]
   have hc0 : ∀ t, 0 ≤ rho * (|pSum d init i j t| + lSum d init i j t) + alpha := by
@@ -137,11 +137,13 @@ theorem E_le_bound {d : Inst} (_hd : d.ok) (init : Mem) (i j T : Nat) (hT0 : 0 <
       = rho * (∑ t ∈ Finset.range T, (|pSum d init i j t| + lSum d init i j t)) + T * alpha := by
     rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
   have hS : ∑ t ∈ Finset.range T, (|pSum d init i j t| + lSum d init i j t) ≤ dPath d init i j := by
-    have hsub : Finset.range T ⊆ Finset.range (steps d.K) := Finset.range_subset_range.mpr hT
+    have hsub : Finset.range T ⊆ Finset.range (steps d) := Finset.range_subset_range.mpr hT
     have h := Finset.sum_le_sum_of_subset_of_nonneg
       (f := fun t => |pSum d init i j t| + lSum d init i j t) hsub
       (fun x _ _ => abs_add_nonneg d init i j x)
-    simpa [dPath, pathMag, pSum, lSum] using h
+    have hst : steps d = (d.K + 63) / 64 := by simp only [steps]; omega
+    rw [hst] at h
+    simpa [dPath, qPath, pSum, lSum] using h
   calc ∑ t ∈ Finset.range T,
         (1 + rho) ^ (T - 1 - t) * (rho * (|pSum d init i j t| + lSum d init i j t) + alpha)
       ≤ ∑ t ∈ Finset.range T,
@@ -162,26 +164,26 @@ theorem E_le_bound {d : Inst} (_hd : d.ok) (init : Mem) (i j T : Nat) (hT0 : 0 <
 /-- **The tolerance.** After all `steps K ≤ 128` steps the accumulated error is within the
 claim's tolerance. -/
 theorem E_le_dTol {d : Inst} (hd : d.ok) (init : Mem) (i j : Nat) :
-    E d init i j (steps d.K) ≤ dTol d init i j := by
-  have hK0 : 0 < d.K := hd.pos.2.2
-  have hT0 : 0 < steps d.K := steps_pos hK0
-  have hTle : steps d.K ≤ 128 := steps_le hd.K_le
-  have hP0 : 0 ≤ (1 + rho) ^ (steps d.K - 1) := by
+    E d init i j (steps d) ≤ dTol d init i j := by
+  have hK0 : 0 < d.K := hd.pos.2
+  have hT0 : 0 < steps d := steps_pos hK0
+  have hTle : steps d ≤ 128 := steps_le hd.K_le
+  have hP0 : 0 ≤ (1 + rho) ^ (steps d - 1) := by
     have h1 : (0 : ℚ) ≤ 1 + rho := by linarith [rho_pos]
     exact pow_nonneg h1 _
-  have hPle : (1 + rho) ^ (steps d.K - 1) ≤ 1 + 254 * rho := by
-    have h1 := one_add_rho_pow_le (n := steps d.K - 1) (by omega)
-    have hTq : ((steps d.K - 1 : Nat) : ℚ) ≤ 127 := by
-      have h2 : steps d.K - 1 ≤ 127 := by omega
+  have hPle : (1 + rho) ^ (steps d - 1) ≤ 1 + 254 * rho := by
+    have h1 := one_add_rho_pow_le (n := steps d - 1) (by omega)
+    have hTq : ((steps d - 1 : Nat) : ℚ) ≤ 127 := by
+      have h2 : steps d - 1 ≤ 127 := by omega
       exact_mod_cast h2
-    have h2 : (2 : ℚ) * ((steps d.K - 1 : Nat) : ℚ) * rho ≤ 254 * rho := by
-      have h2' : (2 : ℚ) * ((steps d.K - 1 : Nat) : ℚ) ≤ 254 := by linarith
-      calc (2 : ℚ) * ((steps d.K - 1 : Nat) : ℚ) * rho
-          = ((2 : ℚ) * ((steps d.K - 1 : Nat) : ℚ)) * rho := by ring
+    have h2 : (2 : ℚ) * ((steps d - 1 : Nat) : ℚ) * rho ≤ 254 * rho := by
+      have h2' : (2 : ℚ) * ((steps d - 1 : Nat) : ℚ) ≤ 254 := by linarith
+      calc (2 : ℚ) * ((steps d - 1 : Nat) : ℚ) * rho
+          = ((2 : ℚ) * ((steps d - 1 : Nat) : ℚ)) * rho := by ring
         _ ≤ 254 * rho := mul_le_mul_of_nonneg_right h2' rho_pos.le
     linarith
-  have hA : (1 + rho) ^ (steps d.K - 1) * rho ≤ 2 ^ (-15 : ℤ) := by
-    have h1 : (1 + rho) ^ (steps d.K - 1) * rho ≤ (1 + 254 * rho) * rho :=
+  have hA : (1 + rho) ^ (steps d - 1) * rho ≤ 2 ^ (-15 : ℤ) := by
+    have h1 : (1 + rho) ^ (steps d - 1) * rho ≤ (1 + 254 * rho) * rho :=
       mul_le_mul_of_nonneg_right hPle rho_pos.le
     have h2 : (1 + 254 * rho) * rho ≤ 2 ^ (-15 : ℤ) := by
       have h22 : (2 : ℚ) ^ (-22 : ℤ) = 1 / 4194304 := by norm_num
@@ -196,8 +198,8 @@ theorem E_le_dTol {d : Inst} (hd : d.ok) (init : Mem) (i j : Nat) :
         mul_le_mul hrle hrle rho_pos.le (by norm_num)
       nlinarith
     linarith
-  have hB : (1 + rho) ^ (steps d.K - 1) * ((steps d.K : ℚ) * alpha) ≤ 2 ^ (-112 : ℤ) := by
-    have h1 : (1 + rho) ^ (steps d.K - 1) * ((steps d.K : ℚ) * alpha)
+  have hB : (1 + rho) ^ (steps d - 1) * ((steps d : ℚ) * alpha) ≤ 2 ^ (-112 : ℤ) := by
+    have h1 : (1 + rho) ^ (steps d - 1) * ((steps d : ℚ) * alpha)
         ≤ (1 + 254 * rho) * (128 * (67 * 2 ^ (-126 : ℤ))) := by
       apply mul_le_mul hPle _ _ _
       · apply mul_le_mul _ alpha_le alpha_nonneg (by norm_num)
@@ -219,17 +221,17 @@ theorem E_le_dTol {d : Inst} (hd : d.ok) (init : Mem) (i j : Nat) :
       nlinarith
     linarith
   have hdP : 0 ≤ dPath d init i j := dPath_nonneg d init i j
-  have hmain := E_le_bound hd init i j (steps d.K) hT0 le_rfl
-  calc E d init i j (steps d.K)
-      ≤ (1 + rho) ^ (steps d.K - 1) *
-          (rho * dPath d init i j + steps d.K * alpha) := hmain
-    _ = ((1 + rho) ^ (steps d.K - 1) * rho) * dPath d init i j
-          + (1 + rho) ^ (steps d.K - 1) * ((steps d.K : ℚ) * alpha) := by ring
+  have hmain := E_le_bound hd init i j (steps d) hT0 le_rfl
+  calc E d init i j (steps d)
+      ≤ (1 + rho) ^ (steps d - 1) *
+          (rho * dPath d init i j + steps d * alpha) := hmain
+    _ = ((1 + rho) ^ (steps d - 1) * rho) * dPath d init i j
+          + (1 + rho) ^ (steps d - 1) * ((steps d : ℚ) * alpha) := by ring
     _ ≤ 2 ^ (-15 : ℤ) * dPath d init i j + 2 ^ (-112 : ℤ) := by
-        have e1 : ((1 + rho) ^ (steps d.K - 1) * rho) * dPath d init i j
+        have e1 : ((1 + rho) ^ (steps d - 1) * rho) * dPath d init i j
             ≤ 2 ^ (-15 : ℤ) * dPath d init i j := mul_le_mul_of_nonneg_right hA hdP
         linarith
-    _ = dTol d init i j := by simp only [dTol, tol, dPath]
+    _ = dTol d init i j := by simp only [dTol, qTol, dPath]
 
 /-!
 ## One step of the reduction
@@ -246,7 +248,7 @@ theorem pSum_succ {d : Inst} {init : Mem} {I J q : Nat} (hK : 64 * (q + 1) ≤ d
     pSum d init I J (q + 1) = pSum d init I J q
       + ∑ k : Fin 64, (aGet d init I (64 * q + k.val)).toRat
           * (bGet d init J (64 * q + k.val)).toRat := by
-  unfold pSum partSum prodV
+  unfold pSum qPart qProd
   rw [show 64 * (q + 1) = 64 * q + 64 by ring, Finset.sum_range_add]
   have hB : (∑ x ∈ Finset.range 64,
         (if 64 * q + x < d.K then
@@ -265,7 +267,7 @@ theorem lSum_eq {d : Inst} {init : Mem} {I J q : Nat} (hK : 64 * (q + 1) ≤ d.K
     lSum d init I J q = ∑ k : Fin 64,
       Device.liftMag .f16 (aGet d init I (64 * q + k.val)).toRat
         * Device.liftMag .f16 (bGet d init J (64 * q + k.val)).toRat := by
-  unfold lSum stepMag liftV
+  unfold lSum qStep qLift
   exact Finset.sum_congr rfl fun k _ => by
     have hk : 64 * q + k.val < d.K := by
       have := k.isLt
@@ -303,7 +305,7 @@ theorem E_mono {d : Inst} {init : Mem} {i j t u : Nat} (h : t ≤ u) :
   exact ih.trans (hstep n)
 
 /-- Its value at any step of the inner loop is within the tolerance. -/
-theorem E_le_dTol_q {d : Inst} (hd : d.ok) (init : Mem) (i j q : Nat) (hq : q ≤ steps d.K) :
+theorem E_le_dTol_q {d : Inst} (hd : d.ok) (init : Mem) (i j q : Nat) (hq : q ≤ steps d) :
     E d init i j q ≤ dTol d init i j := by
   exact le_trans (E_mono hq) (E_le_dTol hd init i j)
 
@@ -389,15 +391,15 @@ theorem partSum_abs_le {d : Inst} (init : Mem) (I J q : Nat)
     (hI : RowFin d init I) (hJ : ColFin d init J) (hq : 64 * q ≤ d.K) :
     |pSum d init I J q| ≤ 64 * (q : ℚ) * (65504 * 65504) := by
   have hterm : ∀ e ∈ Finset.range (64 * q),
-      |prodV (aGet d init I) (bGet d init J) d.K e| ≤ 65504 * 65504 := by
+      |qProd (aGet d init I) (bGet d init J) d.K e| ≤ 65504 * 65504 := by
     intro e he
     have heK : e < d.K := lt_of_lt_of_le (Finset.mem_range.mp he) hq
-    rw [prodV]; simp only [heK, ↓reduceIte, abs_mul]
+    rw [qProd]; simp only [heK, ↓reduceIte, abs_mul]
     exact mul_le_mul (aGet_abs_le (hI e heK)) (bGet_abs_le (hJ e heK))
       (abs_nonneg _) (by norm_num)
   calc |pSum d init I J q|
-      = |∑ e ∈ Finset.range (64 * q), prodV (aGet d init I) (bGet d init J) d.K e| := rfl
-    _ ≤ ∑ e ∈ Finset.range (64 * q), |prodV (aGet d init I) (bGet d init J) d.K e| :=
+      = |∑ e ∈ Finset.range (64 * q), qProd (aGet d init I) (bGet d init J) d.K e| := rfl
+    _ ≤ ∑ e ∈ Finset.range (64 * q), |qProd (aGet d init I) (bGet d init J) d.K e| :=
         Finset.abs_sum_le_sum_abs _ _
     _ ≤ ∑ e ∈ Finset.range (64 * q), (65504 * 65504 : ℚ) := Finset.sum_le_sum hterm
     _ = ((64 * q : ℕ) : ℚ) * (65504 * 65504) := by
@@ -406,10 +408,10 @@ theorem partSum_abs_le {d : Inst} (init : Mem) (I J q : Nat)
 
 /-- The partial sums are small. -/
 theorem pSum_abs_le {d : Inst} (hd : d.ok) (init : Mem) (I J q : Nat)
-    (hI : RowFin d init I) (hJ : ColFin d init J) (hq : q ≤ steps d.K) :
+    (hI : RowFin d init I) (hJ : ColFin d init J) (hq : q ≤ steps d) :
     |pSum d init I J q| ≤ 2 ^ (45 : ℤ) := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
-  have hKm : 64 * steps d.K = d.K := steps_mul hKdvd
+  have hKm : 64 * steps d = d.K := steps_mul hKdvd
   have hq64 : 64 * q ≤ d.K := by
     have h := Nat.mul_le_mul_left 64 hq
     omega
@@ -429,17 +431,17 @@ theorem stepMag_le {d : Inst} (init : Mem) (I J q : Nat)
     (hI : RowFin d init I) (hJ : ColFin d init J) (hq : 64 * (q + 1) ≤ d.K) :
     lSum d init I J q ≤ 64 * (65504 * 65504) := by
   have hterm : ∀ k : Fin 64,
-      liftV (aGet d init I) (bGet d init J) d.K (64 * q + k.val) ≤ 65504 * 65504 := by
+      qLift (aGet d init I) (bGet d init J) d.K (64 * q + k.val) ≤ 65504 * 65504 := by
     intro k
     have heK : 64 * q + k.val < d.K := by
       have hk : (k : Nat) < 64 := k.isLt
       have h1 : 64 * (q + 1) = 64 * q + 64 := by ring
       omega
-    rw [liftV]; simp only [heK, ↓reduceIte]
+    rw [qLift]; simp only [heK, ↓reduceIte]
     exact mul_le_mul (liftMag_le (aGet_abs_le (hI _ heK)))
       (liftMag_le (bGet_abs_le (hJ _ heK))) (Device.liftMag_nonneg _ _) (by norm_num)
   calc lSum d init I J q
-      = ∑ k : Fin 64, liftV (aGet d init I) (bGet d init J) d.K (64 * q + k.val) := rfl
+      = ∑ k : Fin 64, qLift (aGet d init I) (bGet d init J) d.K (64 * q + k.val) := rfl
     _ ≤ ∑ _k : Fin 64, (65504 * 65504 : ℚ) := Finset.sum_le_sum (fun k _ => hterm k)
     _ = 64 * (65504 * 65504) := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
@@ -447,12 +449,12 @@ theorem stepMag_le {d : Inst} (init : Mem) (I J q : Nat)
 
 /-- The step's lifted magnitude is small. -/
 theorem lSum_le {d : Inst} (hd : d.ok) (init : Mem) (I J q : Nat)
-    (hI : RowFin d init I) (hJ : ColFin d init J) (hq : q < steps d.K) :
+    (hI : RowFin d init I) (hJ : ColFin d init J) (hq : q < steps d) :
     lSum d init I J q ≤ 2 ^ (38 : ℤ) := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
-  have hKm : 64 * steps d.K = d.K := steps_mul hKdvd
+  have hKm : 64 * steps d = d.K := steps_mul hKdvd
   have hq64 : 64 * (q + 1) ≤ d.K := by
-    have h : q + 1 ≤ steps d.K := hq
+    have h : q + 1 ≤ steps d := hq
     have h' := Nat.mul_le_mul_left 64 h
     omega
   have h1 := stepMag_le init I J q hI hJ hq64
@@ -464,46 +466,46 @@ theorem dPath_le {d : Inst} (hd : d.ok) (init : Mem) (I J : Nat)
     (hI : RowFin d init I) (hJ : ColFin d init J) :
     dPath d init I J ≤ 2 ^ (52 : ℤ) := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
-  have hKm : 64 * steps d.K = d.K := steps_mul hKdvd
-  have hNle : steps d.K ≤ 128 := steps_le hd.K_le
-  have hN0 : 0 < steps d.K := steps_pos hd.pos.2.2
+  have hKm : 64 * steps d = d.K := steps_mul hKdvd
+  have hNle : steps d ≤ 128 := steps_le hd.K_le
+  have hN0 : 0 < steps d := steps_pos hd.pos.2
   have hC0 : (0 : ℚ) ≤ 65504 * 65504 := by norm_num
-  have hterm : ∀ t ∈ Finset.range (steps d.K),
-      |partSum (prodV (aGet d init I) (bGet d init J) d.K) t|
-        + stepMag (liftV (aGet d init I) (bGet d init J) d.K) t
-      ≤ 64 * (steps d.K : ℚ) * (65504 * 65504) := by
+  have hterm : ∀ t ∈ Finset.range (steps d),
+      |qPart (qProd (aGet d init I) (bGet d init J) d.K) t|
+        + qStep (qLift (aGet d init I) (bGet d init J) d.K) t
+      ≤ 64 * (steps d : ℚ) * (65504 * 65504) := by
     intro t ht
-    have htN : t < steps d.K := Finset.mem_range.mp ht
+    have htN : t < steps d := Finset.mem_range.mp ht
     have htK : 64 * t ≤ d.K := by omega
-    have h1 : |partSum (prodV (aGet d init I) (bGet d init J) d.K) t|
+    have h1 : |qPart (qProd (aGet d init I) (bGet d init J) d.K) t|
         ≤ 64 * (t : ℚ) * (65504 * 65504) := partSum_abs_le init I J t hI hJ htK
-    have h2 : stepMag (liftV (aGet d init I) (bGet d init J) d.K) t ≤ 64 * (65504 * 65504) := by
+    have h2 : qStep (qLift (aGet d init I) (bGet d init J) d.K) t ≤ 64 * (65504 * 65504) := by
       apply stepMag_le init I J t hI hJ
       omega
-    have ht1 : (t : ℚ) + 1 ≤ (steps d.K : ℚ) := by
-      have h : ((t + 1 : ℕ) : ℚ) ≤ (steps d.K : ℚ) := by exact_mod_cast htN
+    have ht1 : (t : ℚ) + 1 ≤ (steps d : ℚ) := by
+      have h : ((t + 1 : ℕ) : ℚ) ≤ (steps d : ℚ) := by exact_mod_cast htN
       push_cast at h
       exact h
     have hCa : 64 * (t : ℚ) * (65504 * 65504) + 64 * (65504 * 65504)
-        ≤ 64 * (steps d.K : ℚ) * (65504 * 65504) := by
-      have h : 64 * ((t : ℚ) + 1) ≤ 64 * (steps d.K : ℚ) := by linarith
+        ≤ 64 * (steps d : ℚ) * (65504 * 65504) := by
+      have h : 64 * ((t : ℚ) + 1) ≤ 64 * (steps d : ℚ) := by linarith
       have h' := mul_le_mul_of_nonneg_right h hC0
       calc 64 * (t : ℚ) * (65504 * 65504) + 64 * (65504 * 65504)
           = 64 * ((t : ℚ) + 1) * (65504 * 65504) := by ring
-        _ ≤ 64 * (steps d.K : ℚ) * (65504 * 65504) := h'
+        _ ≤ 64 * (steps d : ℚ) * (65504 * 65504) := h'
     linarith
   calc dPath d init I J
-      = ∑ t ∈ Finset.range (steps d.K),
-          (|partSum (prodV (aGet d init I) (bGet d init J) d.K) t|
-            + stepMag (liftV (aGet d init I) (bGet d init J) d.K) t) := rfl
-    _ ≤ ∑ _t ∈ Finset.range (steps d.K), (64 * (steps d.K : ℚ) * (65504 * 65504)) :=
+      = ∑ t ∈ Finset.range (steps d),
+          (|qPart (qProd (aGet d init I) (bGet d init J) d.K) t|
+            + qStep (qLift (aGet d init I) (bGet d init J) d.K) t) := rfl
+    _ ≤ ∑ _t ∈ Finset.range (steps d), (64 * (steps d : ℚ) * (65504 * 65504)) :=
         Finset.sum_le_sum hterm
-    _ = ((steps d.K : ℕ) : ℚ) * (64 * (steps d.K : ℚ) * (65504 * 65504)) := by
+    _ = ((steps d : ℕ) : ℚ) * (64 * (steps d : ℚ) * (65504 * 65504)) := by
         rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
     _ ≤ 2 ^ (52 : ℤ) := by
-        have hNq : (steps d.K : ℚ) ≤ 128 := by exact_mod_cast hNle
-        have hNq0 : (0 : ℚ) ≤ (steps d.K : ℚ) := by positivity
-        have hsq : (steps d.K : ℚ) * (steps d.K : ℚ) ≤ 128 * 128 := by nlinarith
+        have hNq : (steps d : ℚ) ≤ 128 := by exact_mod_cast hNle
+        have hNq0 : (0 : ℚ) ≤ (steps d : ℚ) := by positivity
+        have hsq : (steps d : ℚ) * (steps d : ℚ) ≤ 128 * 128 := by nlinarith
         nlinarith [hC0]
 
 /-- The tolerance is below `2^38`. -/
@@ -512,8 +514,8 @@ theorem dTol_le {d : Inst} (hd : d.ok) (init : Mem) (I J : Nat)
     dTol d init I J ≤ 2 ^ (38 : ℤ) := by
   have hP : dPath d init I J ≤ 2 ^ (52 : ℤ) := dPath_le hd init I J hI hJ
   have hP0 : 0 ≤ dPath d init I J := dPath_nonneg d init I J
-  simp only [dTol, tol, dPath] at hP hP0 ⊢
-  have h1 : (2 : ℚ) ^ (-15 : ℤ) * pathMag (aGet d init I) (bGet d init J) d.K
+  simp only [dTol, qTol, dPath] at hP hP0 ⊢
+  have h1 : (2 : ℚ) ^ (-15 : ℤ) * qPath (aGet d init I) (bGet d init J) d.K
       ≤ (2 : ℚ) ^ (-15 : ℤ) * 2 ^ (52 : ℤ) :=
     mul_le_mul_of_nonneg_left hP (by norm_num)
   have h2 : (2 : ℚ) ^ (-15 : ℤ) * 2 ^ (52 : ℤ) = 2 ^ (37 : ℤ) := by norm_num

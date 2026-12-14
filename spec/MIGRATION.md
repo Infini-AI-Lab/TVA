@@ -75,3 +75,4 @@ host-computed metadata, a hidden-state existential, a spectral norm).
 - chunk_fwd_o_bf16: spec ready (scratchpad sp_cfo/blocked_work); proof needs a script-generated 24-signature walk (as chunk_bwd_dv_local). Dropped instances setup_qwen3next_1m(_bk128) until instances allow >= 2^34-byte storages.
 - claim_satisfiable: not generated for specs with an assume (says less than the old claims) — tool item.
 - GPU test: PASS printed with a bound at 110x tolerance (chunk_fwd_o setup_det_varlen) — tool owner investigating.
+- Central pass at the end: regenerate each claim folder's README.md / claim.json (claim_sha256) / check_gpu.py from its spec (old READMEs describe hand Inst fields and family coverage theorems like canon_ok that no longer exist).

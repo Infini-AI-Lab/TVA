@@ -55,7 +55,7 @@ theorem safe_epi {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} {T : Nat}
     (hG : num_pid_in_group.toInt = ((8 * numPidN d : Nat) : Int))
     (hM : num_pid_m.toInt = ((numPidM d : Nat) : Int))
     (hT : T < tiles d)
-    (hinv : AccInv d init T (steps d.K) acc)
+    (hinv : AccInv d init T (steps d) acc)
     (hvc : d.c.Valid m) :
     Safe E (R d) (d.c.elems (tileIdx d T))
       (fun a m' => a.toInt = (T : Int) ∧ Qfact d init T m' ∧ d.c.Valid m' ∧
@@ -341,11 +341,11 @@ theorem safe_one_tile {d : Inst} (hd : d.ok) {E : Env}
     (htid : tid.toInt = (T : Int))
     (hG : num_pid_in_group.toInt = ((8 * numPidN d : Nat) : Int))
     (hM : num_pid_m.toInt = ((numPidM d : Nat) : Int))
-    (hkt : k_tiles.toInt = ((steps d.K : Nat) : Int))
+    (hkt : k_tiles.toInt = ((steps d : Nat) : Int))
     {st : I32} (hst : (st + (IntV.ofNat d.NUM_SMS : I32)).toInt = (T : Int))
     {m : Mem} (hva : d.a.Valid m) (hvb : d.b.Valid m) (hvc : d.c.Valid m)
-    (hRA : ∀ x ∈ d.a.elems (aIdx d), m x = init x)
-    (hRB : ∀ x ∈ d.b.elems (bIdx d), m x = init x) :
+    (hRA : ∀ x ∈ d.a.elems (aElems d), m x = init x)
+    (hRB : ∀ x ∈ d.b.elems (bElems d), m x = init x) :
     Safe E (R d) (d.c.elems (tileIdx d T))
       (fun st' m' => st'.toInt = (T : Int) ∧ d.a.Valid m' ∧ d.b.Valid m' ∧ d.c.Valid m' ∧
         Qfact d init T m' ∧
@@ -515,7 +515,7 @@ theorem safe_body {d : Inst} (hd : d.ok) {P : Platform}
       · rw [hKv]; push_cast; omega
       · rw [h64v]; norm_num
       · intro r3 h3
-        have h3K : r3.item.toInt = ((steps d.K : Nat) : Int) := by
+        have h3K : r3.item.toInt = ((steps d : Nat) : Int) := by
           rw [h3, hKv, h64v, ← Int.natCast_ediv]
           rfl
         have hnt : (r1.item * r2.item).toInt = ((tiles d : Nat) : Int) := by
@@ -569,8 +569,8 @@ theorem safe_body {d : Inst} (hd : d.ok) {P : Platform}
           (fun t st m₁ => st.toInt = ((i : Nat) : Int) + (t : Int) * (d.NUM_SMS : Int)
               - (d.NUM_SMS : Int) ∧
             d.a.Valid m₁ ∧ d.b.Valid m₁ ∧ d.c.Valid m₁ ∧
-            (∀ x ∈ d.a.elems (aIdx d), m₁ x = init x) ∧
-            (∀ x ∈ d.b.elems (bIdx d), m₁ x = init x) ∧
+            (∀ x ∈ d.a.elems (aElems d), m₁ x = init x) ∧
+            (∀ x ∈ d.b.elems (bElems d), m₁ x = init x) ∧
             (∀ u, u < t → Qfact d init (i + u * d.NUM_SMS) m₁))
           (fun t => d.c.elems (tileIdx d (i + t * d.NUM_SMS))) (Wk := ∅) ?_ ?_ ?_ ?_ ?_
         simpa only [Set.union_empty, hiter] using hmain
@@ -648,13 +648,13 @@ theorem safe_body {d : Inst} (hd : d.ok) {P : Platform}
             · rw [hstT]; push_cast; ring
             · intro x hx
               have hfx : m' x = m₁ x := hfr x fun hximg =>
-                (Set.disjoint_left.mp hd.c_a
+                (Set.disjoint_left.mp hd.c_a_disj
                   (Buf.elems_mono d.c (tileIdx_subset_cIdx d (i + t * d.NUM_SMS)) hximg)) hx
               rw [hfx]
               exact hRAM x hx
             · intro x hx
               have hfx : m' x = m₁ x := hfr x fun hximg =>
-                (Set.disjoint_left.mp hd.c_b
+                (Set.disjoint_left.mp hd.c_b_disj
                   (Buf.elems_mono d.c (tileIdx_subset_cIdx d (i + t * d.NUM_SMS)) hximg)) hx
               rw [hfx]
               exact hRBM x hx
@@ -694,6 +694,6 @@ theorem launch_correct {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
   · intro i
     exact reads_disjoint_W hd i
   · intro fin hloc hfr
-    exact post_of_locs hd hloc fun x hx => hfr x fun i => hx (i : Nat)
+    exact post_of_locs hd hPre hloc fun x hx => hfr x fun i => hx (i : Nat)
 
 end Claims.TmaPersistentMatmul

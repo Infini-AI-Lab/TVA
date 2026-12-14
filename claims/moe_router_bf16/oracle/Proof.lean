@@ -19,10 +19,10 @@ programs are disjoint (`Proof.Setup`) and `correct_of_safe` composes the program
    among the others;
 5. `Proof.Topsum`, `Proof.WeightDen`, `Proof.Weight`, `Proof.Final`: the softmax weights within
    their tolerance of the exact ones;
-6. `Proof.Spine.safe_program`: one program, walked line by line, ends in the per-token
-   postcondition `Q`;
-7. `Proof.Main`, `main`: the launch is valid, the footprints are disjoint, and the `Q`s give `Post`.
-   `Proof.Setup` has the footprints and that composition step.
+6. `Proof.Spine.safe_program`: one program, the generated translation walked line by line, ends in
+   the per-token invariant `Q` (`Proof.Setup`);
+7. `Proof.Main`, `main`: the launch is valid, the footprints are disjoint, and the `Q`s give the
+   generated `Post` (`post_of_q`, `Proof.Setup`: the output values are read back from the final memory).
 -/
 
 namespace Claims.MoeRouter

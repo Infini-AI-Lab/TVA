@@ -53,32 +53,21 @@ theorem launch_size (d : Inst) : (launch d).size = min d.NUM_SMS (tiles d) :=
 /-- Program `i` of the grid has `program_id(0) = i`. -/
 theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
   have hi : (i : Nat) < min d.NUM_SMS (tiles d) := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
-/-- Every dimension of the tutorial's blocks is a power of two. -/
-theorem pow_two_of_mem : ∀ k, k ∈ ([128, 256, 64, 2] : Shape) → ∃ e, k = 2 ^ e := by
-  intro k hk
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl | rfl | rfl
-  · exact ⟨7, by norm_num⟩
-  · exact ⟨8, by norm_num⟩
-  · exact ⟨6, by norm_num⟩
-  · exact ⟨1, by norm_num⟩
-
-/-- Every block shape of the kernel is accepted by Triton. -/
-theorem block_ok {s : Shape}
-    (hs : s ∈ [[128, 256], [128, 64], [256, 64], [64, 256], [128, 2, 128], [128, 128, 2], [128, 128]]) :
-    Shape.TritonOk s := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals
-    exact ⟨fun k hk => pow_two_of_mem k (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hk ⊢; tauto), by norm_num⟩
+  simp [Launch.ctx, launch, Launch.grid1]
+  exact Nat.mod_eq_of_lt (by simpa [tiles] using hi)
 
 /-- Every covered launch is valid. -/
-theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
-  refine Launch.valid_grid1 ?_ fun s hs => block_ok hs
-  exact lt_of_le_of_lt (Nat.min_le_left _ _) hd.sms.2
+theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
+  Launch.valid_grid1 (lt_of_le_of_lt (Nat.min_le_left _ _) hd.sms.2) hd.blocks
+
+/-- The host descriptor of `a`, as the model's arguments spell it (the proof's name for that term). -/
+def aDesc (d : Inst) : TensorDesc .f16 := ⟨d.a.ptr 0, [d.M, d.K], [d.lda, 1], [128, 64], .zero⟩
+
+/-- The host descriptor of `b`. -/
+def bDesc (d : Inst) : TensorDesc .f16 := ⟨d.b.ptr 0, [d.N, d.K], [d.ldb, 1], [256, 64], .zero⟩
+
+/-- The host descriptor of `c`. -/
+def cDesc (d : Inst) : TensorDesc .f16 := ⟨d.c.ptr 0, [d.M, d.N], [d.ldc, 1], [128, 128], .zero⟩
 
 /-! ## The tile count and the inner loop's length -/
 
@@ -87,24 +76,58 @@ theorem tiles_eq (d : Inst) : tiles d = (d.M + 127) / 128 * ((d.N + 255) / 256) 
   simp only [tiles]
   norm_num
 
-/-- `steps K` is `cdiv(K, 64)`. -/
-theorem steps_eq (K : Nat) : steps K = (K + 63) / 64 := rfl
+/-- `steps d` is `cdiv(K, 64)`. -/
+theorem steps_eq (d : Inst) : steps d = (d.K + 63) / 64 := by
+  simp only [steps]; omega
 
 /-- A positive `K` has at least one step. -/
-theorem steps_pos {K : Nat} (hK : 0 < K) : 0 < steps K := by
+theorem steps_pos {d : Inst} (hK : 0 < d.K) : 0 < steps d := by
   simp only [steps]; omega
 
 /-- With `128 ∣ K` every inner step covers a full block of `64` columns. -/
-theorem steps_mul {K : Nat} (hK : 128 ∣ K) : 64 * steps K = K := by
-  obtain ⟨a, rfl⟩ := hK
+theorem steps_mul {d : Inst} (hK : 128 ∣ d.K) : 64 * steps d = d.K := by
+  obtain ⟨a, ha⟩ := hK
   simp only [steps]
-  rw [show 128 * a + 63 = 64 * (2 * a) + 63 by ring]
+  rw [ha, show 128 * a + 64 - 1 = 64 * (2 * a) + 63 by omega]
   rw [Nat.mul_add_div (by norm_num : 0 < 64)]
-  ring
+  ring_nf
 
 /-- `K ≤ 2^13` has at most `128` steps. -/
-theorem steps_le {K : Nat} (hK : K ≤ 2 ^ 13) : steps K ≤ 128 := by
+theorem steps_le {d : Inst} (hK : d.K ≤ 2 ^ 13) : steps d ≤ 128 := by
   simp only [steps]; omega
+
+/-!
+## The arithmetic of the reduction in `ℚ`
+
+The proof carries the error recursion of the inner loop in `ℚ` (where the device facts live): the
+products of two rows of values, their lifted magnitudes, the exact partial sums before each step, and
+the path magnitude the tolerance is built from. `Proof.Epilogue` relates them to the claim's real
+numbers (`part`, `pathmag`, `tol`, ...) on the rows read from memory.
+-/
+
+/-- The exact dot product of row values `va`, `vb` over `k < K`. -/
+def qDot (va vb : Nat → F16) (K : Nat) : ℚ := ∑ k ∈ Finset.range K, (va k).toRat * (vb k).toRat
+
+/-- Product `e` of the reduction (`0` from `K` on). -/
+def qProd (va vb : Nat → F16) (K e : Nat) : ℚ := if e < K then (va e).toRat * (vb e).toRat else 0
+
+/-- The lifted magnitude of product `e` (`0` from `K` on). -/
+def qLift (va vb : Nat → F16) (K e : Nat) : ℚ :=
+  if e < K then Device.liftMag .f16 (va e).toRat * Device.liftMag .f16 (vb e).toRat else 0
+
+/-- The exact partial sum before step `t` of products `p`. -/
+def qPart (p : Nat → ℚ) (t : Nat) : ℚ := ∑ e ∈ Finset.range (64 * t), p e
+
+/-- The lifted magnitude of step `t`. -/
+def qStep (q : Nat → ℚ) (t : Nat) : ℚ := ∑ k : Fin 64, q (64 * t + k)
+
+/-- The path magnitude: over the `cdiv(K, 64)` steps, the exact partial sum before the step plus the
+step's lifted magnitude. -/
+def qPath (va vb : Nat → F16) (K : Nat) : ℚ :=
+  ∑ t ∈ Finset.range ((K + 63) / 64), (|qPart (qProd va vb K) t| + qStep (qLift va vb K) t)
+
+/-- The tolerance, `2^-15·path + 2^-112`. -/
+def qTol (va vb : Nat → F16) (K : Nat) : ℚ := 2 ^ (-15 : ℤ) * qPath va vb K + 2 ^ (-112 : ℤ)
 
 /-!
 ## `tma_persistent_matmul_f16`: the objects of the proof
@@ -206,23 +229,23 @@ def ColFin (d : Inst) (init : Mem) (j : Nat) : Prop :=
 
 /-- The exact partial sum of the products of row `i` of `a` and row `j` of `b` before step `t`. -/
 noncomputable def pSum (d : Inst) (init : Mem) (i j t : Nat) : ℚ :=
-  partSum (prodV (aGet d init i) (bGet d init j) d.K) t
+  qPart (qProd (aGet d init i) (bGet d init j) d.K) t
 
 /-- The lifted magnitude of step `t` of row `i` and row `j`. -/
 noncomputable def lSum (d : Inst) (init : Mem) (i j t : Nat) : ℚ :=
-  stepMag (liftV (aGet d init i) (bGet d init j) d.K) t
+  qStep (qLift (aGet d init i) (bGet d init j) d.K) t
 
 /-- The exact sum of the products of row `i` of `a` and row `j` of `b`. -/
 noncomputable def dSum (d : Inst) (init : Mem) (i j : Nat) : ℚ :=
-  dotSum (aGet d init i) (bGet d init j) d.K
+  qDot (aGet d init i) (bGet d init j) d.K
 
 /-- The tolerance of `Post` for row `i` of `a` and row `j` of `b`. -/
 noncomputable def dTol (d : Inst) (init : Mem) (i j : Nat) : ℚ :=
-  tol (aGet d init i) (bGet d init j) d.K
+  qTol (aGet d init i) (bGet d init j) d.K
 
 /-- The path magnitude of `Post` for row `i` of `a` and row `j` of `b`. -/
 noncomputable def dPath (d : Inst) (init : Mem) (i j : Nat) : ℚ :=
-  pathMag (aGet d init i) (bGet d init j) d.K
+  qPath (aGet d init i) (bGet d init j) d.K
 
 /-! ## The error recursion of the reduction -/
 
@@ -256,7 +279,7 @@ def Wset (d : Inst) (i : Nat) : Set Nat := {e | ∃ t ∈ progTiles d i, e ∈ t
 def W (d : Inst) (i : Nat) : Set Int := d.c.elems (Wset d i)
 
 /-- The read footprint: the elements of `a`'s and `b`'s matrices. -/
-def R (d : Inst) : Set Int := d.a.elems (aIdx d) ∪ d.b.elems (bIdx d)
+def R (d : Inst) : Set Int := d.a.elems (aElems d) ∪ d.b.elems (bElems d)
 
 /-! ## What one program leaves -/
 
@@ -292,13 +315,13 @@ tiles of different trips of one program, and of different programs, are disjoint
 /-- There is at least one row block. -/
 theorem numPidM_pos {d : Inst} (hd : d.ok) : 0 < numPidM d := by
   simp only [numPidM]
-  have := hd.pos.1
+  have := hd.pos.1.1
   omega
 
 /-- There is at least one column block. -/
 theorem numPidN_pos {d : Inst} (hd : d.ok) : 0 < numPidN d := by
   simp only [numPidN]
-  have := hd.pos.2.1
+  have := hd.pos.1.2
   omega
 
 /-- There is at least one tile. -/
@@ -529,7 +552,7 @@ theorem elem_inj {d : Inst} (hd : d.ok) {i j i' j' : Nat} (_hi : i < d.M) (hj : 
     (_hi' : i' < d.M) (hj' : j' < d.N) (h : i * d.ldc + j = i' * d.ldc + j') :
     i = i' ∧ j = j' := by
   have hldc : 0 < d.ldc := by
-    have h1 := hd.pos.2.1
+    have h1 := hd.pos.1.2
     have h2 := hd.N_ldc
     omega
   have hjlt : j < d.ldc := by
@@ -575,12 +598,12 @@ theorem tileIdx_disjoint {d : Inst} (hd : d.ok) {t t' : Nat} (ht : t < tiles d) 
   exact h (pid_inj hd ht ht' hpidM hpidN)
 
 /-- A tile's elements are elements of the matrix `c`. -/
-theorem tileIdx_subset_cIdx (d : Inst) (t : Nat) : tileIdx d t ⊆ cIdx d := by
+theorem tileIdx_subset_cIdx (d : Inst) (t : Nat) : tileIdx d t ⊆ cElems d := by
   rintro e ⟨r, n, hr, hn, hrM, hnN, he⟩
   exact ⟨128 * pidM d t + r, 256 * pidN d t + n, hrM, hnN, he⟩
 
 /-- A program's elements are elements of the matrix `c`. -/
-theorem Wset_subset_cIdx (d : Inst) (i : Nat) : Wset d i ⊆ cIdx d := by
+theorem Wset_subset_cIdx (d : Inst) (i : Nat) : Wset d i ⊆ cElems d := by
   rintro e ⟨t, ht, he⟩
   exact tileIdx_subset_cIdx d t he
 
@@ -597,7 +620,7 @@ theorem Wset_disjoint {d : Inst} (hd : d.ok) {i j : Nat} (h : i ≠ j) :
   exact h (by rw [← ht2, htt', ht2'])
 
 /-- A program writes only elements of the matrix `c`. -/
-theorem W_subset_c {d : Inst} (i : Nat) : W d i ⊆ d.c.elems (cIdx d) := by
+theorem W_subset_c {d : Inst} (i : Nat) : W d i ⊆ d.c.elems (cElems d) := by
   exact Buf.elems_mono d.c (Wset_subset_cIdx d i)
 
 /-- Different programs write disjoint memory. -/
@@ -606,9 +629,9 @@ theorem W_disjoint_W {d : Inst} (hd : d.ok) {i j : Nat} (h : i ≠ j) : Disjoint
 
 /-- A program's writes stay off the input matrices. -/
 theorem W_disjoint_reads {d : Inst} (hd : d.ok) (i : Nat) : Disjoint (W d i) (R d) := by
-  have hR : Disjoint (d.c.elems (cIdx d)) (R d) := by
-    show Disjoint (d.c.elems (cIdx d)) (d.a.elems (aIdx d) ∪ d.b.elems (bIdx d))
-    exact Disjoint.union_right hd.c_a hd.c_b
+  have hR : Disjoint (d.c.elems (cElems d)) (R d) := by
+    show Disjoint (d.c.elems (cElems d)) (d.a.elems (aElems d) ∪ d.b.elems (bElems d))
+    exact Disjoint.union_right hd.c_a_disj hd.c_b_disj
   exact Disjoint.mono_left (W_subset_c i) hR
 
 /-- A program's writes are disjoint from the reads of every program. -/

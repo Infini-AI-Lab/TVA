@@ -19,7 +19,7 @@ The program computes, per expert `e`,
 
 while the reference is `capRef μ = 30·tanh(μ/30) = 30·(e^{2μ/30} − 1)/(e^{2μ/30} + 1)`.
 
-Write `S = absS init d t e`, `μ = mu init d t e`, `τ = tolL d S / 15 + 2^-21·(|μ| + tolL d S)/15 +
+Write `S = absS d x w t e`, `μ = mu d x w t e`, `τ = tolL d S / 15 + 2^-21·(|μ| + tolL d S)/15 +
 2^-146`, so that `|d2 − 2μ/30| ≤ τ`: `l/30` (`DivFull`, `2^-22·|l/30| + 2^-148`), then `2·s`
 (`u·|2s| + η`). The map `t ↦ 30·tanh(t/2)` is `15`-Lipschitz (`capRef_lipschitz`, scaled), so the
 input error contributes `15·τ = (1 + 2^-21)·tolL + 2^-21·|μ| + 2^-145`.
@@ -57,12 +57,13 @@ variable {d : Inst}
 
 /-! ## The magnitude of the exact logit -/
 
-private theorem absS_nonneg (m : Mem) (d : Inst) (t e : Nat) : 0 ≤ absS m d t e := by
+private theorem absS_nonneg (d : Inst) (x : Nat → Nat → BF16) (w : Nat → Nat → F32) (t e : Nat) :
+    0 ≤ absS d x w t e := by
   unfold absS
   exact Finset.sum_nonneg (fun h _ => abs_nonneg _)
 
-private theorem abs_mu_le_absS (m : Mem) (d : Inst) (t e : Nat) :
-    |mu m d t e| ≤ absS m d t e := by
+private theorem abs_mu_le_absS (d : Inst) (x : Nat → Nat → BF16) (w : Nat → Nat → F32) (t e : Nat) :
+    |mu d x w t e| ≤ absS d x w t e := by
   unfold mu absS
   exact Finset.abs_sum_le_sum_abs _ _
 
@@ -166,17 +167,18 @@ private theorem cap_abs_budget :
   norm_num
 
 /-- **The cap bound.** Each computed capped logit is finite, bounded by `30(1+2^-20)`, and within `capEps` of the exact soft cap `capRef (μ_e)`. -/
-theorem cap_bound {d : Inst} (hd : d.ok) {init : Mem} {P : Platform}
+theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat → Nat → F32}
+    {P : Platform}
     (_hexp : Device.MathTotal P MathFn.exp Format.binary32)
     (hexpacc : Device.ExpF32 P)
     (_hdiv : Device.DivTotal P Format.binary32)
     (hdivfull : Device.DivFull P)
     (t : Nat) (e : Fin (8 - 0))
-    (hcap : mu init d t e + capTol d (mu init d t e) (absS init d t e) ≤ 1320)
-    (hS : absS init d t e ≤ (2 : ℝ) ^ (120 : ℕ))
+    (hcap : mu d x w t e + capTol d (mu d x w t e) (absS d x w t e) ≤ 1320)
+    (hS : absS d x w t e ≤ (2 : ℝ) ^ (120 : ℕ))
     {logits lsc doubled exped top bottom q capped : Tensor [8 - 0] (FloatV Format.binary32)}
     (hlogit : (logits.get1 e).isFinite = true ∧
-      |(logits.get1 e).toReal - mu init d t e| ≤ tolL d (absS init d t e))
+      |(logits.get1 e).toReal - mu d x w t e| ≤ tolL d (absS d x w t e))
     (hls : ∀ (j : Idx [8 - 0]),
       P.div Format.binary32 (logits.get j) ((bc (c32 0x403E000000000000)).get j) (lsc.get j))
     (hdoubled : ∀ (j : Idx [8 - 0]),
@@ -192,14 +194,14 @@ theorem cap_bound {d : Inst} (hd : d.ok) {init : Mem} {P : Platform}
     (hcapped : ∀ (j : Idx [8 - 0]),
       ((q.get j).mul ((bc (c32 0x403E000000000000)).get j)).NaNEq (capped.get j)) :
     (capped.get1 e).isFinite = true ∧
-      |(capped.get1 e).toReal - capRef (mu init d t e)| ≤ capEps (absS init d t e) ∧
+      |(capped.get1 e).toReal - capRef d (mu d x w t e)| ≤ capEps d (absS d x w t e) ∧
       |(capped.get1 e).toReal| ≤ 30 * (1 + 2 ^ (-20 : ℤ)) := by
   -- ## The exact logit and the tolerances
-  set M : ℝ := mu init d t e with hM
-  set S : ℝ := absS init d t e with hSdef
+  set M : ℝ := mu d x w t e with hM
+  set S : ℝ := absS d x w t e with hSdef
   set L : ℝ := tolL d S with hLdef
-  have hS0 : 0 ≤ S := by rw [hSdef]; exact absS_nonneg init d t e
-  have hMS : |M| ≤ S := by rw [hM, hSdef]; exact abs_mu_le_absS init d t e
+  have hS0 : 0 ≤ S := by rw [hSdef]; exact absS_nonneg d x w t e
+  have hMS : |M| ≤ S := by rw [hM, hSdef]; exact abs_mu_le_absS d x w t e
   have hS120 : S ≤ (2 : ℝ) ^ (120 : ℕ) := by rw [hSdef]; exact hS
   have hLle : L ≤ 40.0002 * u32 * S + (2 : ℝ) ^ (-127 : ℤ) := by
     rw [hLdef]; exact tolL_le d hd hS0
@@ -208,7 +210,7 @@ theorem cap_bound {d : Inst} (hd : d.ok) {init : Mem} {P : Platform}
     have hcap' : M + capTol d M S ≤ 1320 := by rw [hM, hSdef]; exact hcap
     have hcapT : capTol d M S =
         (1 + (2 : ℝ) ^ (-21 : ℤ)) * L + (2 : ℝ) ^ (-21 : ℤ) * |M| + (2 : ℝ) ^ (-14 : ℤ) := by
-      rw [hLdef]; unfold capTol; rfl
+      rw [hLdef]; unfold capTol; ring
     have hb : M + ((1 + (2 : ℝ) ^ (-21 : ℤ)) * L + (2 : ℝ) ^ (-21 : ℤ) * |M| +
         (2 : ℝ) ^ (-14 : ℤ)) ≤ 1320 := by
       rw [← hcapT]; exact hcap'
@@ -627,9 +629,9 @@ theorem cap_bound {d : Inst} (hd : d.ok) {init : Mem} {P : Platform}
       norm_num
     rw [h1]
     exact mul_le_mul_of_nonneg_left hratioe (by norm_num)
-  have hT5 : |30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) - capRef M| ≤
+  have hT5 : |30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) - capRef d M| ≤
       (2 : ℝ) ^ (-18 : ℤ) * S + (2 : ℝ) ^ (-20 : ℤ) := by
-    have hratio_eq : (30 : ℝ) * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) = capRef (15 * d2) := by
+    have hratio_eq : (30 : ℝ) * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) = capRef d (15 * d2) := by
       have h2 : Real.tanh ((15 * d2) / 30) = (Real.exp d2 - 1) / (Real.exp d2 + 1) := by
         have h := tanh_eq_ratio ((15 * d2) / 30)
         rw [show 2 * ((15 * d2) / 30) = d2 by ring] at h
@@ -637,7 +639,7 @@ theorem cap_bound {d : Inst} (hd : d.ok) {init : Mem} {P : Platform}
       show 30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) = 30 * Real.tanh ((15 * d2) / 30)
       rw [h2]
     rw [hratio_eq]
-    have h1 := capRef_lipschitz (15 * d2) M
+    have h1 := capRef_lipschitz d (15 * d2) M
     have h2 : |15 * d2 - M| = 15 * |d2 - M / 15| := by
       rw [show (15 : ℝ) * d2 - M = 15 * (d2 - M / 15) by ring, abs_mul]
       norm_num
@@ -645,20 +647,20 @@ theorem cap_bound {d : Inst} (hd : d.ok) {init : Mem} {P : Platform}
     exact le_trans h1 hM15
   -- ## Assembling
   have hsum := abs_sub_le_sum5 C (30 * Q) (30 * (T / B)) (30 * ((Et - 1) / (Et + 1)))
-    (30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1))) (capRef M)
+    (30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1))) (capRef d M)
   refine ⟨hCfin, ?_, ?_⟩
-  · show |C - capRef M| ≤ (2 : ℝ) ^ (-18 : ℤ) * S + (2 : ℝ) ^ (-14 : ℤ)
-    have hmain : |C - capRef M| ≤
+  · show |C - capRef d M| ≤ (2 : ℝ) ^ (-18 : ℤ) * S + (2 : ℝ) ^ (-14 : ℤ)
+    have hmain : |C - capRef d M| ≤
         30 * (1 + 5 * u32 + (2 : ℝ) ^ (-136 : ℤ)) * (1 + (2 : ℝ) ^ (-22 : ℤ)) * u32
           + 30 * (2 : ℝ) ^ (-148 : ℤ) * u32 + eta32
           + (30 * ((2 : ℝ) ^ (-22 : ℤ) * (1 + 5 * u32 + (2 : ℝ) ^ (-136 : ℤ)) +
             (2 : ℝ) ^ (-148 : ℤ)))
           + 30 * (5 * u32) + 30 * ((2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-39 : ℤ))
           + ((2 : ℝ) ^ (-18 : ℤ) * S + (2 : ℝ) ^ (-20 : ℤ)) := by
-      calc |C - capRef M| ≤ |C - 30 * Q| + |30 * Q - 30 * (T / B)| +
+      calc |C - capRef d M| ≤ |C - 30 * Q| + |30 * Q - 30 * (T / B)| +
           |30 * (T / B) - 30 * ((Et - 1) / (Et + 1))| +
           |30 * ((Et - 1) / (Et + 1)) - 30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1))| +
-          |30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) - capRef M| := hsum
+          |30 * ((Real.exp d2 - 1) / (Real.exp d2 + 1)) - capRef d M| := hsum
         _ ≤ _ := add_le_add (add_le_add (add_le_add (add_le_add hT1 hT2) hT3) hT4) hT5
     refine le_trans hmain ?_
     linarith only [cap_budget]

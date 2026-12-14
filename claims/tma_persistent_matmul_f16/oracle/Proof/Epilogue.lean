@@ -104,19 +104,19 @@ theorem aDesc_valid {d : Inst} (hd : d.ok) : (aDesc d).Valid := by
     simp only [TensorDesc.rank, aDesc, List.length_cons, List.length_nil] at hk
     interval_cases k
     · simp only [aDesc, List.getD_cons_zero]
-      exact ⟨hd.pos.1, by have := hd.M_le; omega⟩
+      exact ⟨hd.pos.1.1, by have := hd.M_le; omega⟩
     · simp only [aDesc, List.getD_cons_zero, List.getD_cons_succ]
-      refine ⟨hd.pos.2.2, ?_⟩
+      refine ⟨hd.pos.2, ?_⟩
       have hp : (2 : Nat) ^ 13 < 2 ^ 31 := by norm_num
       have := hd.K_le
       omega
   · simp only [aDesc, Buf.ptr_addr]
-    simpa using hd.base_al.1
+    simpa using hd.base_al.1.1
   · intro k hk
     simp only [TensorDesc.rank, aDesc, List.length_cons, List.length_nil] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hd.ld8.1
+    obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hd.ld8.1.1
     simp only [aDesc, List.getD_cons_zero, DType.bytes]
     rw [hq]
     omega
@@ -151,12 +151,12 @@ theorem aDesc_len {d : Inst} (hd : d.ok) (o0 o1 : Int) (i : Idx [128, 64])
   have h := (inbAt_two (aDesc d) rfl o0 o1 i).mp hinb
   obtain ⟨h0, h1, h2, h3⟩ := h
   rw [elemAt_toNat_two (aDesc d) rfl rfl o0 o1 i h0 h2]
-  exact hd.a_len _ _ (by rw [Int.toNat_lt h0]; exact h1) (by rw [Int.toNat_lt h2]; exact h3)
+  exact hd.a_fits _ _ (by rw [Int.toNat_lt h0]; exact h1) (by rw [Int.toNat_lt h2]; exact h3)
 
 /-- The elements a block of `a` touches lie among the elements of `a`'s matrix. -/
 theorem aDesc_img_subset (d : Inst) (o0 o1 : Int) :
     Buf.img (fun i : Idx [128, 64] => ((aDesc d).elemAt (TensorDesc.coord [o0, o1] i)).toNat)
-      (fun i => (aDesc d).inbAt (TensorDesc.coord [o0, o1] i)) ⊆ aIdx d := by
+      (fun i => (aDesc d).inbAt (TensorDesc.coord [o0, o1] i)) ⊆ aElems d := by
   rintro e ⟨i, hinb, rfl⟩
   have h := (inbAt_two (aDesc d) rfl o0 o1 i).mp hinb
   obtain ⟨h0, h1, h2, h3⟩ := h
@@ -178,19 +178,19 @@ theorem bDesc_valid {d : Inst} (hd : d.ok) : (bDesc d).Valid := by
     simp only [TensorDesc.rank, bDesc, List.length_cons, List.length_nil] at hk
     interval_cases k
     · simp only [bDesc, List.getD_cons_zero]
-      exact ⟨hd.pos.2.1, by have := hd.N_le; omega⟩
+      exact ⟨hd.pos.1.2, by have := hd.N_le; omega⟩
     · simp only [bDesc, List.getD_cons_zero, List.getD_cons_succ]
-      refine ⟨hd.pos.2.2, ?_⟩
+      refine ⟨hd.pos.2, ?_⟩
       have hp : (2 : Nat) ^ 13 < 2 ^ 31 := by norm_num
       have := hd.K_le
       omega
   · simp only [bDesc, Buf.ptr_addr]
-    simpa using hd.base_al.2.1
+    simpa using hd.base_al.1.2
   · intro k hk
     simp only [TensorDesc.rank, bDesc, List.length_cons, List.length_nil] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hd.ld8.2.1
+    obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hd.ld8.1.2
     simp only [bDesc, List.getD_cons_zero, DType.bytes]
     rw [hq]
     omega
@@ -225,12 +225,12 @@ theorem bDesc_len {d : Inst} (hd : d.ok) (o0 o1 : Int) (i : Idx [256, 64])
   have h := (inbAt_two (bDesc d) rfl o0 o1 i).mp hinb
   obtain ⟨h0, h1, h2, h3⟩ := h
   rw [elemAt_toNat_two (bDesc d) rfl rfl o0 o1 i h0 h2]
-  exact hd.b_len _ _ (by rw [Int.toNat_lt h0]; exact h1) (by rw [Int.toNat_lt h2]; exact h3)
+  exact hd.b_fits _ _ (by rw [Int.toNat_lt h0]; exact h1) (by rw [Int.toNat_lt h2]; exact h3)
 
 /-- The elements a block of `b` touches lie among the elements of `b`'s matrix. -/
 theorem bDesc_img_subset (d : Inst) (o0 o1 : Int) :
     Buf.img (fun i : Idx [256, 64] => ((bDesc d).elemAt (TensorDesc.coord [o0, o1] i)).toNat)
-      (fun i => (bDesc d).inbAt (TensorDesc.coord [o0, o1] i)) ⊆ bIdx d := by
+      (fun i => (bDesc d).inbAt (TensorDesc.coord [o0, o1] i)) ⊆ bElems d := by
   rintro e ⟨i, hinb, rfl⟩
   have h := (inbAt_two (bDesc d) rfl o0 o1 i).mp hinb
   obtain ⟨h0, h1, h2, h3⟩ := h
@@ -252,16 +252,16 @@ theorem cDesc_valid {d : Inst} (hd : d.ok) : (cDesc d).Valid := by
     simp only [TensorDesc.rank, cDesc, List.length_cons, List.length_nil] at hk
     interval_cases k
     · simp only [cDesc, List.getD_cons_zero]
-      exact ⟨hd.pos.1, by have := hd.M_le; omega⟩
+      exact ⟨hd.pos.1.1, by have := hd.M_le; omega⟩
     · simp only [cDesc, List.getD_cons_zero, List.getD_cons_succ]
-      refine ⟨hd.pos.2.1, by have := hd.N_le; omega⟩
+      refine ⟨hd.pos.1.2, by have := hd.N_le; omega⟩
   · simp only [cDesc, Buf.ptr_addr]
-    simpa using hd.base_al.2.2
+    simpa using hd.base_al.2
   · intro k hk
     simp only [TensorDesc.rank, cDesc, List.length_cons, List.length_nil] at hk
     have hk0 : k = 0 := by omega
     subst hk0
-    obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hd.ld8.2.2
+    obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero hd.ld8.2
     simp only [cDesc, List.getD_cons_zero, DType.bytes]
     rw [hq]
     omega
@@ -296,7 +296,7 @@ theorem cDesc_len {d : Inst} (hd : d.ok) (o0 o1 : Int) (i : Idx [128, 128])
   have h := (inbAt_two (cDesc d) rfl o0 o1 i).mp hinb
   obtain ⟨h0, h1, h2, h3⟩ := h
   rw [elemAt_toNat_two (cDesc d) rfl rfl o0 o1 i h0 h2]
-  exact hd.c_len _ _ (by rw [Int.toNat_lt h0]; exact h1) (by rw [Int.toNat_lt h2]; exact h3)
+  exact hd.c_fits _ _ (by rw [Int.toNat_lt h0]; exact h1) (by rw [Int.toNat_lt h2]; exact h3)
 
 /-- Distinct in-bounds lanes of one block of `c` have distinct storage indices. -/
 theorem cDesc_toNat_inj (d : Inst) (hd : d.ok) (o0 o1 : Int) (i j : Idx [128, 128])
@@ -396,17 +396,17 @@ theorem cDesc_img_tile2 (d : Inst) (t : Nat) :
   dsimp only
   rw [hInt, Int.toNat_natCast]
 
-/-- The indices `aIdx d` are inside the buffer `a`. -/
-theorem aIdx_subset_bytes {d : Inst} (hd : d.ok) : d.a.elems (aIdx d) ⊆ d.a.bytes := by
+/-- The indices `aElems d` are inside the buffer `a`. -/
+theorem aIdx_subset_bytes {d : Inst} (hd : d.ok) : d.a.elems (aElems d) ⊆ d.a.bytes := by
   apply Buf.elems_sub_bytes
   rintro j ⟨i, k, hi, hk, rfl⟩
-  exact hd.a_len i k hi hk
+  exact hd.a_fits i k hi hk
 
-/-- The indices `bIdx d` are inside the buffer `b`. -/
-theorem bIdx_subset_bytes {d : Inst} (hd : d.ok) : d.b.elems (bIdx d) ⊆ d.b.bytes := by
+/-- The indices `bElems d` are inside the buffer `b`. -/
+theorem bIdx_subset_bytes {d : Inst} (hd : d.ok) : d.b.elems (bElems d) ⊆ d.b.bytes := by
   apply Buf.elems_sub_bytes
   rintro j ⟨i, k, hi, hk, rfl⟩
-  exact hd.b_len i k hi hk
+  exact hd.b_fits i k hi hk
 
 /-!
 ## The two halves of a tile are disjoint, and facts survive a later store
@@ -533,132 +533,88 @@ theorem cvt_f16_finite {x : F32} (hx : x.isFinite = true)
 /-!
 ## From the per-tile facts to the postcondition
 
-The program facts `Q` are stated over the values the initial memory holds (`aGet`, `bGet`,
-`dSum`, `dTol`), while `Post` quantifies over any row and column values present in `init`. This
-file converts between the two: functions that agree on `[0, K)` give the same `dotSum`, `pathMag`
-and `tol`, and each element of `c` in the matrix gets its `OutSpec` from the tile fact that wrote
-it.
+The program facts `Q` are stated over the values the initial memory holds (`aGet`, `bGet`, `dSum`,
+`dTol`, in `ℚ`). This file reads those values off as the claim's functions `a`, `b`, `c` and turns the
+`ℚ` facts about them into the real-valued `Ensures` of the generated claim.
 -/
 
 
-/-! ## The numeric quantities depend on the row and column values only below `K` -/
+/-! ## The real quantities of the claim on the rows read from memory -/
 
-/-- The products of two pairs of rows that agree below `K` agree. -/
-theorem prodV_congr {va va' vb vb' : Nat → F16} {K : Nat}
-    (ha : ∀ k, k < K → va k = va' k) (hb : ∀ k, k < K → vb k = vb' k) :
-    ∀ e, prodV va vb K e = prodV va' vb' K e := by
-  intro e
-  unfold prodV
-  by_cases h : e < K
-  · simp only [h, ↓reduceIte, ha e h, hb e h]
-  · simp only [h, ↓reduceIte]
+theorem ratCast_ite {p : Prop} [Decidable p] (x y : ℚ) :
+    ((if p then x else y : ℚ) : ℝ) = if p then (x : ℝ) else (y : ℝ) := by
+  split_ifs <;> rfl
 
-/-- The lifted products of two pairs of rows that agree below `K` agree. -/
-theorem liftV_congr {va va' vb vb' : Nat → F16} {K : Nat}
-    (ha : ∀ k, k < K → va k = va' k) (hb : ∀ k, k < K → vb k = vb' k) :
-    ∀ e, liftV va vb K e = liftV va' vb' K e := by
-  intro e
-  unfold liftV
-  by_cases h : e < K
-  · simp only [h, ↓reduceIte, ha e h, hb e h]
-  · simp only [h, ↓reduceIte]
+theorem S_eq (d : Inst) (init : Mem) (i j : Nat) :
+    S d (aGet d init) (bGet d init) i j = ((dSum d init i j : ℚ) : ℝ) := by
+  simp only [S, dSum, qDot, FloatV.toReal_eq, Rat.cast_sum, Rat.cast_mul]
 
-/-- The path magnitude depends only on the rows below `K`. -/
-theorem pathMag_congr {va va' vb vb' : Nat → F16} {K : Nat}
-    (ha : ∀ k, k < K → va k = va' k) (hb : ∀ k, k < K → vb k = vb' k) :
-    pathMag va vb K = pathMag va' vb' K := by
-  unfold pathMag
-  refine Finset.sum_congr rfl fun t _ => ?_
-  have h1 : partSum (prodV va vb K) t = partSum (prodV va' vb' K) t := by
-    unfold partSum
-    exact Finset.sum_congr rfl fun e _ => prodV_congr ha hb e
-  have h2 : stepMag (liftV va vb K) t = stepMag (liftV va' vb' K) t := by
-    unfold stepMag
-    exact Finset.sum_congr rfl fun k _ => liftV_congr ha hb (64 * t + k)
-  rw [h1, h2]
+theorem tol_eq (d : Inst) (init : Mem) (i j : Nat) :
+    tol d (aGet d init) (bGet d init) i j = ((dTol d init i j : ℚ) : ℝ) := by
+  have hst : steps d = (d.K + 63) / 64 := by simp only [steps]; omega
+  have hstep : ∀ t, stepmag d (aGet d init) (bGet d init) i j t
+      = ((qStep (qLift (aGet d init i) (bGet d init j) d.K) t : ℚ) : ℝ) := by
+    intro t
+    simp only [stepmag, qStep, qLift, lift, Rat.cast_sum, ratCast_ite, Rat.cast_mul, Rat.cast_zero]
+    rw [Finset.sum_range (fun k => if 64 * t + k < d.K then
+      ((Device.liftMag .f16 (aGet d init i (64 * t + k)).toRat : ℚ) : ℝ) *
+        ((Device.liftMag .f16 (bGet d init j (64 * t + k)).toRat : ℚ) : ℝ) else 0)]
+  have hpart : ∀ t, part d (aGet d init) (bGet d init) i j t
+      = ((qPart (qProd (aGet d init i) (bGet d init j) d.K) t : ℚ) : ℝ) := by
+    intro t
+    simp only [part, qPart, prod, qProd, FloatV.toReal_eq, Rat.cast_sum, ratCast_ite, Rat.cast_mul,
+      Rat.cast_zero]
+  simp only [tol, dTol, qTol, qPath, pathmag, hst, hstep, hpart, Rat.cast_add, Rat.cast_mul,
+    Rat.cast_sum, Rat.cast_abs, Rat.cast_zpow, Rat.cast_ofNat]
 
-/-- The exact dot product `dSum` of the proof is the claim's `dotSum` of any rows that agree with
-the loaded ones. -/
-theorem dSum_congr {d : Inst} {init : Mem} {i j : Nat} {va vb : Nat → F16}
-    (ha : ∀ k, k < d.K → aGet d init i k = va k)
-    (hb : ∀ k, k < d.K → bGet d init j k = vb k) :
-    dSum d init i j = dotSum va vb d.K := by
-  unfold dSum dotSum
-  refine Finset.sum_congr rfl fun k hk => ?_
-  rw [Finset.mem_range] at hk
-  rw [ha k hk, hb k hk]
-
-/-- The tolerance `dTol` of the proof is the claim's `tol` of any rows that agree with the loaded
-ones. -/
-theorem dTol_congr {d : Inst} {init : Mem} {i j : Nat} {va vb : Nat → F16}
-    (ha : ∀ k, k < d.K → aGet d init i k = va k)
-    (hb : ∀ k, k < d.K → bGet d init j k = vb k) :
-    dTol d init i j = tol va vb d.K := by
-  unfold dTol tol
-  rw [pathMag_congr ha hb]
+/-- The finiteness the claim's `S` and `tol` need, from finite rows. -/
+theorem ok_of_fin {d : Inst} {a b : Nat → Nat → F16} {i j : Nat}
+    (hfin : ∀ k, k < d.K → (a i k).isFinite = true ∧ (b j k).isFinite = true) :
+    S_ok d a b i j ∧ tol_ok d a b i j :=
+  ⟨hfin, fun _ _ => ⟨fun e _ he => hfin e he, fun k _ he => hfin _ he⟩⟩
 
 /-! ## One element of `c` -/
 
-/-- A lane fact in the program's memory gives the `OutSpec` of the element in the final memory, as
-long as the final memory agrees with the program's on the bytes the element occupies. -/
-theorem outSpec_of_laneSpec {d : Inst} {init fin m : Mem} {i0 : Fin (launch d).size}
+/-- A lane fact in the program's memory gives the element in the final memory: it holds a value, and
+(for finite rows) a finite `float32` within `dTol` of `dSum` whose rounding it is, as long as the final
+memory agrees with the program's on the bytes the element occupies. -/
+theorem lane_of_program {d : Inst} {init fin m : Mem} {i0 : Fin (launch d).size}
     {i j : Nat} {c : F16}
     (hspan : Mem.span .f16 (d.c.ptr (↑(i * d.ldc + j))).addr ⊆ R d ∪ W d i0)
     (hfin : ∀ x ∈ R d ∪ W d i0, fin x = m x)
     (hread : m.read .f16 (d.c.ptr (↑(i * d.ldc + j))).addr = some c)
     (hls : RowFin d init i → ColFin d init j → LaneSpec d init i j m) :
-    OutSpec d init fin i j := by
-  refine ⟨c, ?_, ?_⟩
+    fin.read .f16 (d.c.ptr (↑(i * d.ldc + j))).addr = some c ∧
+    (RowFin d init i → ColFin d init j →
+      ∃ v : F32, v.isFinite = true ∧ |v.toRat - dSum d init i j| ≤ dTol d init i j ∧
+        FloatV.NaNEq (FloatV.cvt v) c ∧
+        (|dSum d init i j| + dTol d init i j ≤ Format.binary16.maxVal → c.isFinite = true)) := by
+  refine ⟨?_, fun hr hc => ?_⟩
   · rw [Mem.read_congr (m₁ := fin) (m₂ := m) fun x hx => hfin x (hspan hx)]
     exact hread
-  · intro va vb hva hvb
-    have ha : ∀ k, k < d.K → aGet d init i k = va k := by
-      intro k hk
-      obtain ⟨hr, -⟩ := hva k hk
-      simp only [aGet]
-      rw [hr]
-      rfl
-    have hb : ∀ k, k < d.K → bGet d init j k = vb k := by
-      intro k hk
-      obtain ⟨hr, -⟩ := hvb k hk
-      simp only [bGet]
-      rw [hr]
-      rfl
-    have hrow : RowFin d init i := by
-      intro k hk
-      obtain ⟨hr, hf⟩ := hva k hk
-      simp only [aGet]
-      rw [hr]
-      simpa using hf
-    have hcol : ColFin d init j := by
-      intro k hk
-      obtain ⟨hr, hf⟩ := hvb k hk
-      simp only [bGet]
-      rw [hr]
-      simpa using hf
-    obtain ⟨v, hv, herr, c', hread', hnae, hcfin⟩ := hls hrow hcol
+  · obtain ⟨v, hv, herr, c', hread', hnae, hcfin⟩ := hls hr hc
     have hcc' : c' = c := by
       rw [hread] at hread'
       exact (Option.some.inj hread').symm
-    have hs := dSum_congr ha hb
-    have ht := dTol_congr ha hb
-    refine ⟨v, hv, ?_, ?_, ?_⟩
-    · rw [← hs, ← ht]; exact herr
-    · simpa only [hcc'] using hnae
-    · intro hroom
-      rw [← hs, ← ht] at hroom
-      simpa only [hcc'] using hcfin hroom
+    exact ⟨v, hv, herr, by simpa only [hcc'] using hnae, by simpa only [hcc'] using hcfin⟩
 
 /-! ## Every element of `c`, and the bytes outside it -/
 
 /-- **`Post` from the programs' facts**: if each program's final memory satisfies its tile facts
 on its own footprint and the other bytes are unchanged, the final memory satisfies `Post`. -/
-theorem post_of_locs {d : Inst} (hd : d.ok) {init fin : Mem}
+theorem post_of_locs {d : Inst} (hd : d.ok) {init fin : Mem} (hPre : Pre d init)
     (hloc : ∀ i : Fin (launch d).size, ∃ m, Q d init i m ∧ ∀ x ∈ R d ∪ W d i, fin x = m x)
     (hfr : ∀ x, (∀ i, x ∉ W d i) → fin x = init x) :
     Post d init fin := by
-  refine ⟨?_, ?_⟩
-  · intro I J hI hJ
+  obtain ⟨hva, hvb, -⟩ := hPre
+  -- every element of the matrix `c`: its value and, for finite rows, the lane fact
+  have key : ∀ I J, I < d.M → J < d.N →
+      ∃ c : F16, fin.read .f16 (d.c.ptr (↑(I * d.ldc + J))).addr = some c ∧
+        (RowFin d init I → ColFin d init J →
+          ∃ v : F32, v.isFinite = true ∧ |v.toRat - dSum d init I J| ≤ dTol d init I J ∧
+            FloatV.NaNEq (FloatV.cvt v) c ∧
+            (|dSum d init I J| + dTol d init I J ≤ Format.binary16.maxVal → c.isFinite = true)) := by
+    intro I J hI hJ
     obtain ⟨t, ht, hIeq, hJeq⟩ := pid_surj' hd hI hJ
     rw [← hIeq, ← hJeq]
     have hS : 0 < d.NUM_SMS := hd.sms.1
@@ -680,7 +636,38 @@ theorem post_of_locs {d : Inst} (hd : d.ok) {init fin : Mem}
     have hspan : Mem.span .f16 (d.c.ptr (↑((128 * pidM d t + I % 128) * d.ldc
         + (256 * pidN d t + J % 256)))).addr ⊆ R d ∪ W d i0 :=
       fun x hx => Or.inr (Buf.span_sub_elems d.c hmem hx)
-    exact outSpec_of_laneSpec (i0 := i0) hspan hfin hread hls
+    obtain ⟨hc, hl⟩ := lane_of_program (i0 := i0) hspan hfin hread hls
+    exact ⟨c, hc, hl⟩
+  refine ⟨aGet d init, bGet d init,
+    fun I J => (fin.read .f16 (d.c.ptr (↑(cIdx d I J))).addr).getD default, ?_, ?_, ?_, ⟨?_⟩, ?_⟩
+  · intro i k hi hk
+    obtain ⟨v, hv⟩ := Buf.read_some d.a hva (i := aIdx d i k) (hd.a_fits i k hi hk)
+    simp only [aGet, aIdx] at hv ⊢
+    rw [hv]; rfl
+  · intro i k hi hk
+    obtain ⟨v, hv⟩ := Buf.read_some d.b hvb (i := bIdx d i k) (hd.b_fits i k hi hk)
+    simp only [bGet, bIdx] at hv ⊢
+    rw [hv]; rfl
+  · intro I J hI hJ
+    obtain ⟨c, hc, -⟩ := key I J hI hJ
+    simp only [cIdx]
+    rw [hc]; rfl
+  · intro I hI J hJ hfin
+    obtain ⟨c, hc, hl⟩ := key I J hI hJ
+    have hrow : RowFin d init I := fun k hk => (hfin k hk).1
+    have hcol : ColFin d init J := fun k hk => (hfin k hk).2
+    obtain ⟨v, hv, herr, hnae, hroom⟩ := hl hrow hcol
+    have hcval : (fin.read .f16 (d.c.ptr (↑(cIdx d I J))).addr).getD default = c := by
+      simp only [cIdx]; rw [hc]; rfl
+    obtain ⟨hS, hT⟩ := ok_of_fin (a := aGet d init) (b := bGet d init) (i := I) (j := J) hfin
+    have hSe := S_eq d init I J
+    have hTe := tol_eq d init I J
+    simp only [hcval]
+    refine ⟨v, ⟨⟨hv, hv, hS, hT, ?_⟩, hnae.symm⟩, fun ⟨_, _, hr⟩ => ?_⟩
+    · rw [hSe, hTe, FloatV.toReal_eq, ← Rat.cast_sub, ← Rat.cast_abs]
+      exact_mod_cast herr
+    · rw [hSe, hTe] at hr
+      exact hroom (by exact_mod_cast hr)
   · intro z hz
     exact hfr z fun i hzi => hz (W_subset_c i hzi)
 

@@ -9,7 +9,7 @@ import Proof.Weight
 import Proof.Ids
 
 /-!
-# The last step: `TokenPost` from the walk's state
+# The last step: `Q` from the walk's state
 
 `safe_program` ends with the last store; what is left is to read the four output elements back
 out of the final memory and to compare them with the reference.  This module assembles that:
@@ -27,17 +27,18 @@ open Block
 variable {d : Inst}
 
 
-/-- One element's span in one buffer avoids the elements of another buffer. -/
-theorem span_not_elems {d₁ d₂ : DType} {b : Buf d₁} {c : Buf d₂}
-    (hbc : Disjoint b.bytes c.bytes) {j : Nat} (hj : j < b.len) {S : Set Nat}
-    (hS : ∀ k ∈ S, k < c.len) :
+/-- One element's span in one buffer avoids the elements of another buffer, given that the
+element and those are disjoint. -/
+theorem span_not_elems {d₁ d₂ : DType} {b : Buf d₁} {c : Buf d₂} {j : Nat} {S : Set Nat}
+    (hbc : Disjoint (b.elems {j}) (c.elems S)) :
     ∀ x ∈ Mem.span d₁ (b.ptr (j : Int)).addr, x ∉ c.elems S := by
-  have hT : ∀ k ∈ ({j} : Set Nat), k < b.len := by
-    intro k hk; rw [Set.mem_singleton_iff] at hk; subst hk; exact hj
   have hsub : Mem.span d₁ (b.ptr (j : Int)).addr ⊆ b.elems {j} :=
     Buf.span_sub_elems b (S := {j}) (j := j) rfl
-  exact fun x hx hx' =>
-    Set.disjoint_left.mp (Buf.elems_disjoint_of b c hbc hT hS) (hsub hx) hx'
+  exact fun x hx hx' => Set.disjoint_left.mp hbc (hsub hx) hx'
+
+/-- A single element is below `n` when it is. -/
+theorem sing_lt {j n : Nat} (h : j < n) : ∀ k ∈ ({j} : Set Nat), k < n := by
+  intro k hk; rw [Set.mem_singleton_iff] at hk; omega
 
 /-- One element's span in a buffer avoids another set of that buffer's elements. -/
 theorem span_not_elems_same {d₁ : DType} {b : Buf d₁} {j : Nat} (_hj : j < b.len)
@@ -60,15 +61,16 @@ theorem wC_eq {capped : Tensor [8 - 0] F32} {e : Nat} (he : e < 8 - 0) :
   rw [dite_eq_left he]
 
 set_option maxHeartbeats 4000000 in
-/-- **The last step.** From the state the walk reaches after the final store, the postcondition
-`TokenPost` holds. -/
+/-- **The last step.** From the state the walk reaches after the final store, the invariant
+`Q` holds. -/
 theorem token_post_final {d : Inst} (hd : d.ok) {P : Platform}
     (hexp : Device.MathTotal P MathFn.exp Format.binary32)
     (hexpacc : Device.ExpF32 P)
     (hdiv : Device.DivTotal P Format.binary32)
     (hdivfull : Device.DivFull P)
     (hsum : Device.SumDepth P)
-    {init : Mem} (hpre : Pre d init) (i : Fin (launch d).size)
+    {init : Mem} {xs : Nat → Nat → BF16} {ws : Nat → Nat → F32} (hxr : XReads d init xs)
+    (hwr : WReads d init ws) (hA : Assumes d xs ws) (i : Fin (launch d).size)
     (hbs : (i : Nat) < d.bs) (hl2 : 2 * (i : Nat) + 1 < 2 * d.bs)
     {wv : Tensor [8 - 0, d.BLOCK] DType.f32.Val}
     (hwrd : ∀ (j : Idx [8 - 0, d.BLOCK]), decide (↑j.2.1 < d.hidden) = true →
@@ -192,18 +194,17 @@ theorem token_post_final {d : Inst} (hd : d.ok) {P : Platform}
         some ((Tensor.scalar w1v.item).get i_1))
     (hfr4 : ∀ x ∉ d.outw.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat) + 1) (fun _ => true)),
       m4 x = m3 x) :
-    TokenPost d init m4 (i : Nat) := by
+    Q d xs ws (i : Nat) m4 := by
   -- the per-expert bounds on the computed capped logits
   have hcapE : ∀ e : Fin (8 - 0),
       ((capped.get1 e).isFinite = true ∧
-       |(capped.get1 e).toReal - capRef (mu init d (i : Nat) e)| ≤
-         capEps (absS init d (i : Nat) e) ∧
+       |(capped.get1 e).toReal - capRef d (mu d xs ws (i : Nat) e)| ≤
+         capEps d (absS d xs ws (i : Nat) e) ∧
        |(capped.get1 e).toReal| ≤ 30 * (1 + 2 ^ (-20 : ℤ))) := by
     intro e
     exact cap_bound hd hexp hexpacc hdiv hdivfull (i : Nat) e
-      (hpre.2.2.2.2.2.2 _ _ hbs e.isLt).2
-      (hpre.2.2.2.2.2.2 _ _ hbs e.isLt).1
-      (logit_bound hd hpre hsum i hwrd hwpad hxrd hxpad hx32 hprod hlogits e)
+      (hA.cap_le hbs e.isLt) (hA.absS_le hbs e.isLt)
+      (logit_bound hd hxr hwr hA hsum i hwrd hwpad hxrd hxpad hx32 hprod hlogits e)
       hls hdoubled hexped htop hbottom hq hcapped
   have hfin : ∀ e : Fin (8 - 0), (capped.get1 e).isFinite = true := fun e => (hcapE e).1
   have hsmall : ∀ e : Fin (8 - 0), |(capped.get1 e).toReal| ≤ 30 * (1 + 2 ^ (-20 : ℤ)) :=
@@ -238,7 +239,7 @@ theorem token_post_final {d : Inst} (hd : d.ok) {P : Platform}
     unfold wD
     rw [← h0]
     exact h
-  have hsoft : softRef (wC capped) i0.val i0.val = 1 / wD capped i0.val := by
+  have hsoft : softRef d (wC capped) i0.val i0.val = 1 / wD capped i0.val := by
     have : Real.exp (wC capped i0.val - wC capped i0.val) = 1 := by
       rw [sub_self, Real.exp_zero]
     unfold softRef wD
@@ -251,8 +252,8 @@ theorem token_post_final {d : Inst} (hd : d.ok) {P : Platform}
     unfold wFloor
     rw [zpow_neg, show (130 : ℤ) = ((130 : ℕ) : ℤ) by norm_num, zpow_natCast]
     positivity
-  have hb0 : |qinv.item.toReal - softRef (wC capped) i0.val i0.val| ≤
-      wRel0 * softRef (wC capped) i0.val i0.val + wFloor := by
+  have hb0 : |qinv.item.toReal - softRef d (wC capped) i0.val i0.val| ≤
+      wRel0 * softRef d (wC capped) i0.val i0.val + wFloor := by
     rw [hsoft]
     have hkey : qinv.item.toReal - 1 / wD capped i0.val
         = (qinv.item.toReal * wD capped i0.val - 1) / wD capped i0.val := by
@@ -266,40 +267,34 @@ theorem token_post_final {d : Inst} (hd : d.ok) {P : Platform}
       _ = wRel0 * (1 / wD capped i0.val) := by ring
       _ ≤ wRel0 * (1 / wD capped i0.val) + wFloor := by linarith
   -- the four output reads
-  have hoi2 : 2 * (i : Nat) < d.outi.len := by
-    have := hd.outi_len; omega
-  have hoi2' : 2 * (i : Nat) + 1 < d.outi.len := Nat.lt_of_lt_of_le hl2 hd.outi_len
-  have how2 : 2 * (i : Nat) < d.outw.len := by
-    have := hd.outw_len; omega
-  have how2' : 2 * (i : Nat) + 1 < d.outw.len := Nat.lt_of_lt_of_le hl2 hd.outw_len
+  have hoi2 : 2 * (i : Nat) < 2 * d.bs := by omega
+  have how2 : 2 * (i : Nat) < 2 * d.bs := by omega
+  have hoi2l : 2 * (i : Nat) < d.outi.len := by have := hd.outi_len; omega
+  have how2l : 2 * (i : Nat) < d.outw.len := by have := hd.outw_len; omega
   have hnotOI0 : ∀ x ∈ Mem.span DType.i32
       (d.outi.ptr ((2 * (i : Nat) : Nat) : Int)).addr,
       x ∉ d.outw.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat)) (fun _ => true)) :=
-    span_not_elems (b := d.outi) (c := d.outw) hd.outw_outi.symm hoi2
-      (img0_lt how2')
+    span_not_elems (hd.outi_outw_el (sing_lt hoi2) (img0_lt hl2))
   have hnotOI1 : ∀ x ∈ Mem.span DType.i32
       (d.outi.ptr ((2 * (i : Nat) : Nat) : Int)).addr,
       x ∉ d.outi.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat) + 1) (fun _ => true)) :=
-    span_not_elems_same (b := d.outi) hoi2 (by rintro ⟨u, -, h⟩; beta_reduce at h; omega)
+    span_not_elems_same (b := d.outi) hoi2l (by rintro ⟨u, -, h⟩; beta_reduce at h; omega)
   have hnotOI2 : ∀ x ∈ Mem.span DType.i32
       (d.outi.ptr ((2 * (i : Nat) + 1 : Nat) : Int)).addr,
       x ∉ d.outw.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat) + 1) (fun _ => true)) :=
-    span_not_elems (b := d.outi) (c := d.outw) hd.outw_outi.symm hoi2'
-      (img1_lt how2')
+    span_not_elems (hd.outi_outw_el (sing_lt hl2) (img1_lt hl2))
   have hnotOI3 : ∀ x ∈ Mem.span DType.i32
       (d.outi.ptr ((2 * (i : Nat) : Nat) : Int)).addr,
       x ∉ d.outw.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat) + 1) (fun _ => true)) :=
-    span_not_elems (b := d.outi) (c := d.outw) hd.outw_outi.symm hoi2
-      (img1_lt how2')
+    span_not_elems (hd.outi_outw_el (sing_lt hoi2) (img1_lt hl2))
   have hnotOW0 : ∀ x ∈ Mem.span DType.f32
       (d.outw.ptr ((2 * (i : Nat) : Nat) : Int)).addr,
       x ∉ d.outi.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat) + 1) (fun _ => true)) :=
-    span_not_elems (b := d.outw) (c := d.outi) hd.outw_outi how2
-      (img1_lt hoi2')
+    span_not_elems (hd.outw_outi_el (sing_lt how2) (img1_lt hl2))
   have hnotOW1 : ∀ x ∈ Mem.span DType.f32
       (d.outw.ptr ((2 * (i : Nat) : Nat) : Int)).addr,
       x ∉ d.outw.elems (Buf.img (fun (_ : Idx []) => 2 * (i : Nat) + 1) (fun _ => true)) :=
-    span_not_elems_same (b := d.outw) how2 (by rintro ⟨u, -, h⟩; beta_reduce at h; omega)
+    span_not_elems_same (b := d.outw) how2l (by rintro ⟨u, -, h⟩; beta_reduce at h; omega)
   have hA0 : m1.read DType.i32 (d.outi.ptr ((2 * (i : Nat) : Nat) : Int)).addr =
       some (IntV.ofNat i0.val) := by
     have h := hrd1 () rfl

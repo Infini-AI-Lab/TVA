@@ -12,12 +12,12 @@ The block computes, with `t1 = top1v`, `t2 = top2v` and `inv = qinv.item`,
 
   `w = tl.sub (scalar t2) (scalar t1)`, `e = exp w`, `w1 = e * inv`
 
-and the claim is `|w1 - softRef (wC capped) i0 i1| <= wRel1 * softRef ... + wFloor`.
+and the claim is `|w1 - softRef d (wC capped) i0 i1| <= wRel1 * softRef ... + wFloor`.
 
 ## Numbers
 
 `c0 = wC capped i0`, `c1 = wC capped i1`, `d1 = c1 - c0 <= 0` (`hle1`), `|c0|, |c1| <= 30.00003`
-(`hsmall`), `D = wD capped i0` with `1 <= D <= 8`, and `softRef (wC capped) i0 i1` is
+(`hsmall`), `D = wD capped i0` with `1 <= D <= 8`, and `softRef d (wC capped) i0 i1` is
 definitionally `exp d1 / D`.
 
 1. `|t2 - c1| <= 2^-15` (`htop2val`), `t1 = c0` (`htopval`), so `|t2 - t1 - d1| <= 2^-15` and
@@ -103,8 +103,8 @@ theorem weight_second {d : Inst} {P : Platform} {t : Nat} (ht : t < d.bs)
     (hw1v : ∀ i : Idx [], FloatV.NaNEq
       (FloatV.mul (w2e.get i) ((Tensor.scalar qinv.item).get i)) (w1v.get i)) :
     w1v.item.isFinite = true ∧
-      |w1v.item.toReal - softRef (wC capped) i0 i1| ≤
-        wRel1 * softRef (wC capped) i0 i1 + wFloor := by
+      |w1v.item.toReal - softRef d (wC capped) i0 i1| ≤
+        wRel1 * softRef d (wC capped) i0 i1 + wFloor := by
   -- ## 0. the denominator / inverse pipeline
   obtain ⟨hdenfin, hdenne, hqinvfin, hqinvD⟩ :=
     den_qinv_bound ht hfin hsmall hsum hexpacc hdivfull hi0 hle0 htopfin htopval
@@ -333,7 +333,7 @@ theorem weight_second {d : Inst} {P : Platform} {t : Nat} (ht : t < d.bs)
     rw [hDdef]
     unfold wD
     rw [hwC i0 hi0, ← hc0]
-  have hsoft : softRef (wC capped) i0 i1 = S := by
+  have hsoft : softRef d (wC capped) i0 i1 = S := by
     rw [hSdef, hDc]
     unfold softRef
     rw [hwC i1 hi1, hwC i0 hi0, ← hc1, ← hc0]

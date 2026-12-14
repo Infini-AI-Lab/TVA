@@ -14,7 +14,7 @@ factor is `+0`. So
 
   `|logits[e] − μ| ≤ (u·S + hidden·η) + errBound (3u) (4η) D (BLOCK−1) S'`,
 
-with `S = absS init d t e`, `S' = Σ_j |prod[j]| ≤ (1+u)·S + hidden·η`, and `D ≤ ⌈log₂ BLOCK⌉`.
+with `S = absS d xs ws t e`, `S' = Σ_j |prod[j]| ≤ (1+u)·S + hidden·η`, and `D ≤ ⌈log₂ BLOCK⌉`.
 The first bracketed term is the product rounding, the second the summation; together they are
 exactly `tolL d S`.
 -/
@@ -24,11 +24,6 @@ open TVA
 open Block
 
 variable {d : Inst}
-
-private theorem wVal_eq {m : Mem} {d : Inst} {e h : Nat} {v : F32}
-    (hr : m.read .f32 (d.w.ptr ((e * d.hidden + h : Nat) : Int)).addr = some v) :
-    wVal m d e h = v.toReal := by
-  unfold wVal; rw [hr]
 
 private theorem c32_zero_rat : (c32 0).toRat = 0 := by decide +kernel
 private theorem c32_zero_fin : (c32 0).isFinite = true := by decide +kernel
@@ -97,7 +92,9 @@ private theorem errBound_cast (δ η : ℚ) (d N : Nat) (A : ℚ) :
 
 set_option maxHeartbeats 2000000 in
 /-- **The logit bound.** Each of the 8 logits the row sum returns is finite and within `tolL` of the exact `μ_e`. -/
-theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P : Platform}
+theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF16}
+    {ws : Nat → Nat → F32} (hxr : XReads d init xs) (hwr : WReads d init ws)
+    (hA : Assumes d xs ws) {P : Platform}
     (hsum : Device.SumDepth P) (i : Fin (launch d).size)
     {wv : Tensor [8 - 0, d.BLOCK] DType.f32.Val}
     (hwrd : ∀ (j : Idx [8 - 0, d.BLOCK]), decide (↑j.2.1 < d.hidden) = true →
@@ -123,7 +120,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
             (fun j => if h : j < d.BLOCK then prod.get2 e ⟨j, h⟩ else default) t (logits.get1 e))
     (e : Fin (8 - 0)) :
     (logits.get1 e).isFinite = true ∧
-      |(logits.get1 e).toReal - mu init d (i : Nat) e| ≤ tolL d (absS init d (i : Nat) e) := by
+      |(logits.get1 e).toReal - mu d xs ws (i : Nat) e| ≤ tolL d (absS d xs ws (i : Nat) e) := by
   classical
   obtain ⟨t, hcov, hdepth, hev⟩ := hlogits e
   have hbs : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
@@ -174,7 +171,9 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
       have hr : init.read DType.bf16 (d.x.ptr ((↑i * d.hidden + k : Nat) : Int)).addr
           = some (xv.get ((⟨k, hk⟩, ()) : Idx [d.BLOCK])) :=
         hxrd ((⟨k, hk⟩, ()) : Idx [d.BLOCK - 0]) hdec
-      obtain ⟨v, hv, hvf⟩ := hpre.2.2.2.2.1 (i : Nat) k hbs hkl
+      obtain ⟨v, hv, hvf⟩ : ∃ v, init.read DType.bf16 (d.x.ptr ((↑i * d.hidden + k : Nat) : Int)).addr
+          = some v ∧ v.isFinite = true :=
+        ⟨xs (i : Nat) k, hxr (i : Nat) k hbs hkl, hA.x_fin (i : Nat) hbs k hkl⟩
       rw [hv] at hr
       exact (Option.some.inj hr) ▸ hvf
     · have hkL : d.hidden ≤ k := by omega
@@ -191,7 +190,9 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
       have hr : init.read DType.f32 (d.w.ptr ((↑e * d.hidden + k : Nat) : Int)).addr
           = some (wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])) :=
         hwrd ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]) hdec
-      obtain ⟨v, hv, hvf⟩ := hpre.2.2.2.2.2.1 (e : Nat) k he8 hkl
+      obtain ⟨v, hv, hvf⟩ : ∃ v, init.read DType.f32 (d.w.ptr ((↑e * d.hidden + k : Nat) : Int)).addr
+          = some v ∧ v.isFinite = true :=
+        ⟨ws (e : Nat) k, hwr (e : Nat) k he8 hkl, hA.w_fin (e : Nat) he8 k hkl⟩
       rw [hv] at hr
       exact (Option.some.inj hr) ▸ hvf
     · have hkL : d.hidden ≤ k := by omega
@@ -245,7 +246,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
     exact zero_bf16_rat
   -- the `x` value matches `bf`
   have hxval : ∀ (k : Nat) (hk : k < d.BLOCK), k < d.hidden →
-      xVal init d (i : Nat) k = ((bf k).toRat : ℝ) := by
+      (xs (i : Nat) k).toReal = ((bf k).toRat : ℝ) := by
     intro k hk hkl
     have hdec : decide (↑((⟨k, hk⟩, ()) : Idx [d.BLOCK - 0]).1 < d.hidden) = true := by
       show decide (k < d.hidden) = true
@@ -260,10 +261,13 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
       Format.binary32_regular Format.wider_bfloat16_binary32
       RoundMode.rn (hxvfin k hk)
     rw [hbfk, hx32eq k hk, hcvt.2]
-    exact xVal_eq hr
+    have hx : xs (i : Nat) k = xv.get ((⟨k, hk⟩, ()) : Idx [d.BLOCK]) :=
+      Option.some.inj ((hxr (i : Nat) k hbs hkl).symm.trans hr)
+    rw [hx]
+    rfl
   -- the `w` value matches `af`
   have hwval : ∀ (k : Nat) (hk : k < d.BLOCK), k < d.hidden →
-      wVal init d (e : Nat) k = ((af k).toRat : ℝ) := by
+      (ws (e : Nat) k).toReal = ((af k).toRat : ℝ) := by
     intro k hk hkl
     have hdec : decide (↑((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]).2.1 < d.hidden) = true := by
       show decide (k < d.hidden) = true
@@ -274,7 +278,10 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
     have hafk : af k = wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]) := by
       simp only [af, dite_eq_left hk]
     rw [hafk]
-    exact wVal_eq hr
+    have hw : ws (e : Nat) k = wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]) :=
+      Option.some.inj ((hwr (e : Nat) k he8 hkl).symm.trans hr)
+    rw [hw]
+    rfl
   -- ## Stage C: the reduction's error
   have hu_pos : (0 : ℚ) < u := by
     show (0 : ℚ) < Format.binary32.u
@@ -291,26 +298,25 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
   have heta150 : η ≤ (2 : ℚ) ^ (-150 : ℤ) := by
     show Format.binary32.eta ≤ (2 : ℚ) ^ (-150 : ℤ)
     rw [Format.binary32_eta]
-  have hSle : absS init d (i : Nat) (e : Nat) ≤ (2 : ℝ) ^ 120 :=
-    (hpre.2.2.2.2.2.2 (i : Nat) (e : Nat) hbs he8).1
+  have hSle : absS d xs ws (i : Nat) (e : Nat) ≤ (2 : ℝ) ^ 120 := hA.absS_le hbs he8
   -- every lane's product is below `binary32`'s largest value
   have hprod_mag : ∀ (k : Nat) (hk : k < d.BLOCK),
       |(af k).toRat * (bf k).toRat| ≤ Format.binary32.maxVal := by
     intro k hk
     by_cases hkl : k < d.hidden
     · have hcast : ((|(af k).toRat * (bf k).toRat| : ℚ) : ℝ)
-          = |xVal init d (i : Nat) k * wVal init d (e : Nat) k| := by
+          = |(xs (i : Nat) k).toReal * (ws (e : Nat) k).toReal| := by
         rw [Rat.cast_abs, Rat.cast_mul, ← hwval k hk hkl, ← hxval k hk hkl, mul_comm]
-      have hsingle : |xVal init d (i : Nat) k * wVal init d (e : Nat) k|
-          ≤ absS init d (i : Nat) (e : Nat) := by
+      have hsingle : |(xs (i : Nat) k).toReal * (ws (e : Nat) k).toReal|
+          ≤ absS d xs ws (i : Nat) (e : Nat) := by
         unfold absS
         exact Finset.single_le_sum
-          (f := fun h => |xVal init d (i : Nat) h * wVal init d (e : Nat) h|)
+          (f := fun h => |(xs (i : Nat) h).toReal * (ws (e : Nat) h).toReal|)
           (fun h _ => abs_nonneg _) (Finset.mem_range.mpr hkl)
       refine Rat.cast_le (K := ℝ).mp ?_
       rw [hcast]
-      calc |xVal init d (i : Nat) k * wVal init d (e : Nat) k|
-          ≤ absS init d (i : Nat) (e : Nat) := hsingle
+      calc |(xs (i : Nat) k).toReal * (ws (e : Nat) k).toReal|
+          ≤ absS d xs ws (i : Nat) (e : Nat) := hsingle
         _ ≤ (2 : ℝ) ^ 120 := hSle
         _ ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
             have h := Rat.cast_le (K := ℝ).mpr maxVal_ge_120
@@ -462,7 +468,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
             nsmul_eq_mul]
   -- the aggregates, cast to `ℝ`
   have hBLcast : ((∑ k ∈ Finset.range d.hidden, |(af k).toRat * (bf k).toRat| : ℚ) : ℝ)
-      = absS init d (i : Nat) (e : Nat) := by
+      = absS d xs ws (i : Nat) (e : Nat) := by
     unfold absS
     rw [Rat.cast_sum]
     refine Finset.sum_congr rfl ?_
@@ -471,7 +477,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
     have hk' : k < d.BLOCK := lt_of_lt_of_le hkl hd.hidden_le
     rw [Rat.cast_abs, Rat.cast_mul, ← hwval k hk' hkl, ← hxval k hk' hkl, mul_comm]
   have hSlcast : ((∑ k ∈ Finset.range d.hidden, (af k).toRat * (bf k).toRat : ℚ) : ℝ)
-      = mu init d (i : Nat) (e : Nat) := by
+      = mu d xs ws (i : Nat) (e : Nat) := by
     unfold mu
     rw [Rat.cast_sum]
     refine Finset.sum_congr rfl ?_
@@ -572,13 +578,13 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
       rfl
     rw [← hc]
     exact Rat.cast_le (K := ℝ).mpr hres2
-  have h2 : |(Ps : ℝ) - mu init d (i : Nat) (e : Nat)| ≤
+  have h2 : |(Ps : ℝ) - mu d xs ws (i : Nat) (e : Nat)| ≤
       ((u * BL + ((d.hidden : ℕ) : ℚ) * η : ℚ) : ℝ) := by
     have h := Rat.cast_le (K := ℝ).mpr hPle
     have hc : ((|Ps - Sl| : ℚ) : ℝ) = |(Ps : ℝ) - (Sl : ℝ)| := by
       simp only [Rat.cast_abs, Rat.cast_sub]
     rw [hc] at h
-    have hsl : ((Sl : ℚ) : ℝ) = mu init d (i : Nat) (e : Nat) := by
+    have hsl : ((Sl : ℚ) : ℝ) = mu d xs ws (i : Nat) (e : Nat) := by
       show ((∑ k ∈ Finset.range d.hidden, (af k).toRat * (bf k).toRat : ℚ) : ℝ) = _
       exact hSlcast
     rw [hsl] at h
@@ -591,27 +597,27 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P :
       (by linarith) (by linarith) (le_refl _) (le_refl _) hAPnn hAPle)
   have h4 : ((Tree.errBound (3 * u) (4 * η) (Nat.clog 2 d.BLOCK) (d.BLOCK - 1) A' : ℚ) : ℝ) +
       ((u * BL + ((d.hidden : ℕ) : ℚ) * η : ℚ) : ℝ) =
-      tolL d (absS init d (i : Nat) (e : Nat)) := by
+      tolL d (absS d xs ws (i : Nat) (e : Nat)) := by
     rw [errBound_cast]
     simp only [A', BL, u, η]
     push_cast
     have hBLR : (∑ k ∈ Finset.range d.hidden,
         |((af k).toRat : ℝ) * ((bf k).toRat : ℝ)|)
-        = absS init d (i : Nat) (e : Nat) := by
+        = absS d xs ws (i : Nat) (e : Nat) := by
       rw [← hBLcast, Rat.cast_sum]
       refine Finset.sum_congr rfl ?_
       intro k hk
       rw [Rat.cast_abs, Rat.cast_mul]
     rw [hBLR, u32_eq, eta32_eq]
-    unfold tolL
+    rw [tolL_eq]
     push_cast
     ring
-  have htri : |(logits.get1 e).toReal - mu init d (i : Nat) (e : Nat)| ≤
-      |(logits.get1 e).toReal - (Ps : ℝ)| + |(Ps : ℝ) - mu init d (i : Nat) (e : Nat)| := by
+  have htri : |(logits.get1 e).toReal - mu d xs ws (i : Nat) (e : Nat)| ≤
+      |(logits.get1 e).toReal - (Ps : ℝ)| + |(Ps : ℝ) - mu d xs ws (i : Nat) (e : Nat)| := by
     have hab := abs_add_le ((logits.get1 e).toReal - (Ps : ℝ))
-      ((Ps : ℝ) - mu init d (i : Nat) (e : Nat))
-    rwa [show (logits.get1 e).toReal - (Ps : ℝ) + ((Ps : ℝ) - mu init d (i : Nat) (e : Nat))
-        = (logits.get1 e).toReal - mu init d (i : Nat) (e : Nat) from by ring] at hab
+      ((Ps : ℝ) - mu d xs ws (i : Nat) (e : Nat))
+    rwa [show (logits.get1 e).toReal - (Ps : ℝ) + ((Ps : ℝ) - mu d xs ws (i : Nat) (e : Nat))
+        = (logits.get1 e).toReal - mu d xs ws (i : Nat) (e : Nat) from by ring] at hab
   linarith [h1, h2, h3, h4, htri]
 
 end Claims.MoeRouter

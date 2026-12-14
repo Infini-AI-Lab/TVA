@@ -50,13 +50,13 @@ theorem AccInv_zero (d : Inst) (init : Mem) (T : Nat) :
   · rw [hz]; exact hfin
   · rw [hz, hrat]
     have hp : pSum d init (128 * pidM d T + r.val) (256 * pidN d T + n.val) 0 = 0 := by
-      simp [pSum, partSum]
+      simp [pSum, qPart]
     rw [hp, E.eq_1]
     simp
 
 /-- The room condition `DotLift.dotAdd_step` asks for, in the form the accumulator meets it. -/
 theorem dot_room {d : Inst} (hd : d.ok) {init : Mem} {I J q : Nat}
-    (hI : RowFin d init I) (hJ : ColFin d init J) (hq : q < steps d.K) {c : ℚ}
+    (hI : RowFin d init I) (hJ : ColFin d init J) (hq : q < steps d) {c : ℚ}
     (hc : |c| ≤ E d init I J q + |pSum d init I J q|) :
     2 * ((1 + Device.relDot16 64)
           * (|c| + ∑ k : Fin 64,
@@ -66,9 +66,9 @@ theorem dot_room {d : Inst} (hd : d.ok) {init : Mem} {I J q : Nat}
       ≤ Format.binary32.maxVal := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
   have hK : 64 * (q + 1) ≤ d.K := by
-    have h1 : q + 1 ≤ steps d.K := hq
+    have h1 : q + 1 ≤ steps d := hq
     have h2 := Nat.mul_le_mul_left 64 h1
-    have h3 : 64 * steps d.K = d.K := steps_mul hKdvd
+    have h3 : 64 * steps d = d.K := steps_mul hKdvd
     omega
   have hl0 : 0 ≤ ∑ k : Fin 64,
       Device.liftMag .f16 (aGet d init I (64 * q + k.val)).toRat
@@ -93,7 +93,7 @@ theorem dot_step_lane {d : Inst} (hd : d.ok) {P : Platform} {pr : InputPrecision
     (hacc : Device.DotLiftAcc P ⟨.f16, .f16, .f32, pr, 0⟩
       Device.relDot16 Device.absDot16)
     {init : Mem} {I J q : Nat} (hI : RowFin d init I) (hJ : ColFin d init J)
-    (hq : q < steps d.K)
+    (hq : q < steps d)
     {acc r : Tensor [128, 256] F32} {a : Tensor [128, 64] F16} {b : Tensor [64, 256] F16}
     (i : Fin 128) (n : Fin 256)
     (hva : ∀ k : Fin 64,
@@ -107,9 +107,9 @@ theorem dot_step_lane {d : Inst} (hd : d.ok) {P : Platform} {pr : InputPrecision
       |(r.get2 i n).toRat - pSum d init I J (q + 1)| ≤ E d init I J (q + 1) := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
   have hK : 64 * (q + 1) ≤ d.K := by
-    have h1 : q + 1 ≤ steps d.K := hq
+    have h1 : q + 1 ≤ steps d := hq
     have h2 := Nat.mul_le_mul_left 64 h1
-    have h3 : 64 * steps d.K = d.K := steps_mul hKdvd
+    have h3 : 64 * steps d = d.K := steps_mul hKdvd
     omega
   have hcabs : |(acc.get2 i n).toRat| ≤ E d init I J q + |pSum d init I J q| := by
     have h1 : |(acc.get2 i n).toRat|
@@ -147,7 +147,7 @@ theorem dot_step_lane {d : Inst} (hd : d.ok) {P : Platform} {pr : InputPrecision
 theorem AccInv_step {d : Inst} (hd : d.ok) {P : Platform} {pr : InputPrecision}
     (hacc : Device.DotLiftAcc P ⟨.f16, .f16, .f32, pr, 0⟩
       Device.relDot16 Device.absDot16)
-    {init : Mem} {T q : Nat} (hq : q < steps d.K)
+    {init : Mem} {T q : Nat} (hq : q < steps d)
     {acc r : Tensor [128, 256] F32} (hinv : AccInv d init T q acc)
     {a : Tensor [128, 64] F16} {b : Tensor [64, 256] F16}
     (hva : ∀ (i : Fin 128) (k : Fin 64), 128 * pidM d T + i.val < d.M →
@@ -170,17 +170,17 @@ theorem AccInv_step {d : Inst} (hd : d.ok) {P : Platform} {pr : InputPrecision}
 /-- A read of `a` in the covered footprint gives the same bytes in the current memory as in the
 initial one. -/
 theorem aGet_read {d : Inst} {init m : Mem} {I kk : Nat} (hI : I < d.M) (hk : kk < d.K)
-    (hR : ∀ x ∈ d.a.elems (aIdx d), m x = init x) :
+    (hR : ∀ x ∈ d.a.elems (aElems d), m x = init x) :
     m.read .f16 (d.a.ptr (↑(I * d.lda + kk))).addr
       = init.read .f16 (d.a.ptr (↑(I * d.lda + kk))).addr := by
   apply Mem.read_congr
   intro x hx
-  exact hR x (Buf.span_sub_elems d.a (S := aIdx d) (j := I * d.lda + kk)
+  exact hR x (Buf.span_sub_elems d.a (S := aElems d) (j := I * d.lda + kk)
     ⟨I, kk, hI, hk, rfl⟩ hx)
 
 /-- A finite loaded element of `a` has the value of the corresponding initial element. -/
 theorem aVal {d : Inst} {init m : Mem} {I kk : Nat} (hI : I < d.M) (hk : kk < d.K)
-    (hR : ∀ x ∈ d.a.elems (aIdx d), m x = init x) {v : F16}
+    (hR : ∀ x ∈ d.a.elems (aElems d), m x = init x) {v : F16}
     (hread : m.read .f16 (d.a.ptr (↑(I * d.lda + kk))).addr = some v)
     (hfin : v.isFinite = true) :
     DType.val? .f16 v = some (aGet d init I kk).toRat := by
@@ -195,17 +195,17 @@ theorem aVal {d : Inst} {init m : Mem} {I kk : Nat} (hI : I < d.M) (hk : kk < d.
 /-- A read of `b` in the covered footprint gives the same bytes in the current memory as in the
 initial one. -/
 theorem bGet_read {d : Inst} {init m : Mem} {J kk : Nat} (hJ : J < d.N) (hk : kk < d.K)
-    (hR : ∀ x ∈ d.b.elems (bIdx d), m x = init x) :
+    (hR : ∀ x ∈ d.b.elems (bElems d), m x = init x) :
     m.read .f16 (d.b.ptr (↑(J * d.ldb + kk))).addr
       = init.read .f16 (d.b.ptr (↑(J * d.ldb + kk))).addr := by
   apply Mem.read_congr
   intro x hx
-  exact hR x (Buf.span_sub_elems d.b (S := bIdx d) (j := J * d.ldb + kk)
+  exact hR x (Buf.span_sub_elems d.b (S := bElems d) (j := J * d.ldb + kk)
     ⟨J, kk, hJ, hk, rfl⟩ hx)
 
 /-- A finite loaded element of `b` has the value of the corresponding initial element. -/
 theorem bVal {d : Inst} {init m : Mem} {J kk : Nat} (hJ : J < d.N) (hk : kk < d.K)
-    (hR : ∀ x ∈ d.b.elems (bIdx d), m x = init x) {v : F16}
+    (hR : ∀ x ∈ d.b.elems (bElems d), m x = init x) {v : F16}
     (hread : m.read .f16 (d.b.ptr (↑(J * d.ldb + kk))).addr = some v)
     (hfin : v.isFinite = true) :
     DType.val? .f16 v = some (bGet d init J kk).toRat := by
@@ -221,10 +221,10 @@ theorem bVal {d : Inst} {init m : Mem} {J kk : Nat} (hJ : J < d.N) (hk : kk < d.
 
 /-- After all `steps K` inner steps the partial sum is the whole dot product. -/
 theorem pSum_steps {d : Inst} (hd : d.ok) (init : Mem) (I J : Nat) :
-    pSum d init I J (steps d.K) = dSum d init I J := by
+    pSum d init I J (steps d) = dSum d init I J := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
-  have hKm : 64 * steps d.K = d.K := steps_mul hKdvd
-  simp only [pSum, partSum, dSum, dotSum, prodV]
+  have hKm : 64 * steps d = d.K := steps_mul hKdvd
+  simp only [pSum, qPart, dSum, qDot, qProd]
   rw [hKm]
   exact Finset.sum_congr rfl fun e he => by
     have heK : e < d.K := Finset.mem_range.mp he
@@ -232,7 +232,7 @@ theorem pSum_steps {d : Inst} (hd : d.ok) (init : Mem) (I J : Nat) :
 
 /-- The invariant at the end of the reduction gives the lane specification. -/
 theorem AccInv_final {d : Inst} (hd : d.ok) {init : Mem} {T : Nat}
-    {acc : Tensor [128, 256] F32} (hinv : AccInv d init T (steps d.K) acc)
+    {acc : Tensor [128, 256] F32} (hinv : AccInv d init T (steps d) acc)
     (r : Fin 128) (n : Fin 256) (hrM : 128 * pidM d T + r.val < d.M)
     (hnN : 256 * pidN d T + n.val < d.N)
     (hR : RowFin d init (128 * pidM d T + r.val))
@@ -245,7 +245,7 @@ theorem AccInv_final {d : Inst} (hd : d.ok) {init : Mem} {T : Nat}
   refine ⟨hfin, ?_⟩
   rw [← pSum_steps hd init]
   exact herr.trans (E_le_dTol_q hd init (128 * pidM d T + r.val) (256 * pidN d T + n.val)
-    (steps d.K) (le_refl _))
+    (steps d) (le_refl _))
 
 /-!
 ## The inner reduction loop is `Safe`
@@ -265,13 +265,13 @@ theorem safe_step {d : Inst} (hd : d.ok) {E : Env} {pr : InputPrecision}
     (htot : Device.DotTotal E.P ⟨.f16, .f16, .f32, pr, 0⟩)
     {init : Mem} {T q : Nat} {m : Mem} {acc : Tensor [128, 256] F32}
     {ki offs_am offs_bn : I32}
-    (hq : q < steps d.K) (hki : ki.toInt = (q : Int))
+    (hq : q < steps d) (hki : ki.toInt = (q : Int))
     (hvaM : offs_am.toInt = ((128 * pidM d T : Nat) : Int))
     (hvbN : offs_bn.toInt = ((256 * pidN d T : Nat) : Int))
     (hinv : AccInv d init T q acc)
     (hvA : d.a.Valid m) (hvB : d.b.Valid m)
-    (hRA : ∀ x ∈ d.a.elems (aIdx d), m x = init x)
-    (hRB : ∀ x ∈ d.b.elems (bIdx d), m x = init x) :
+    (hRA : ∀ x ∈ d.a.elems (aElems d), m x = init x)
+    (hRB : ∀ x ∈ d.b.elems (bElems d), m x = init x) :
     Safe E (R d) ∅ (fun a m' => AccInv d init T (q + 1) a ∧ m' = m) m
       (do
         let offs_k := ki * (IntV.ofNat 64 : I32)
@@ -280,7 +280,7 @@ theorem safe_step {d : Inst} (hd : d.ok) {E : Env} {pr : InputPrecision}
         tl.dot { a := .f16, b := .f16, acc := .f32, precision := pr, maxImpreciseAcc := 0 }
           a b.trans acc) := by
   have hKdvd : 128 ∣ d.K := Nat.dvd_of_mod_eq_zero hd.K_dim.1
-  have hKm : 64 * steps d.K = d.K := steps_mul hKdvd
+  have hKm : 64 * steps d = d.K := steps_mul hKdvd
   have hq128 : q < 128 := lt_of_lt_of_le hq (steps_le hd.K_le)
   have hok : (ki * (IntV.ofNat 64 : I32)).toInt = ((64 * q : Nat) : Int) := by
     have h64 : ((IntV.ofNat 64 : I32)).toInt = ((64 : Nat) : Int) :=
@@ -432,14 +432,14 @@ theorem safe_inner {d : Inst} (hd : d.ok) {E : Env}
     (htot : Device.DotTotal E.P ⟨.f16, .f16, .f32, .tf32, 0⟩)
     {init : Mem} {T : Nat} {m : Mem} {acc : Tensor [128, 256] F32}
     {kt offs_am offs_bn : I32}
-    (hkt : kt.toInt = (steps d.K : Int))
+    (hkt : kt.toInt = (steps d : Int))
     (hvaM : offs_am.toInt = ((128 * pidM d T : Nat) : Int))
     (hvbN : offs_bn.toInt = ((256 * pidN d T : Nat) : Int))
     (hinv : AccInv d init T 0 acc)
     (hvA : d.a.Valid m) (hvB : d.b.Valid m)
-    (hRA : ∀ x ∈ d.a.elems (aIdx d), m x = init x)
-    (hRB : ∀ x ∈ d.b.elems (bIdx d), m x = init x) :
-    Safe E (R d) ∅ (fun a m' => AccInv d init T (steps d.K) a ∧ m' = m) m
+    (hRA : ∀ x ∈ d.a.elems (aElems d), m x = init x)
+    (hRB : ∀ x ∈ d.b.elems (bElems d), m x = init x) :
+    Safe E (R d) ∅ (fun a m' => AccInv d init T (steps d) a ∧ m' = m) m
       (tl.forRange (IntV.ofInt 0 : I32) kt (IntV.ofInt 1 : I32) acc
         (fun ki acc => do
           let offs_k := ki * (IntV.ofNat 64 : I32)
@@ -451,16 +451,16 @@ theorem safe_inner {d : Inst} (hd : d.ok) {E : Env}
     IntV.I32.toInt_ofInt (by norm_num)
   have h1 : (IntV.ofInt 1 : I32).toInt = 1 :=
     IntV.I32.toInt_ofInt (by norm_num)
-  have hKle : steps d.K ≤ 2 ^ 13 := (steps_le hd.K_le).trans (by norm_num)
-  have hKint : (steps d.K : Int) ≤ 2 ^ 31 - 1 := by
-    have h1 : (steps d.K : Int) ≤ 2 ^ 13 := by exact_mod_cast hKle
+  have hKle : steps d ≤ 2 ^ 13 := (steps_le hd.K_le).trans (by norm_num)
+  have hKint : (steps d : Int) ≤ 2 ^ 31 - 1 := by
+    have h1 : (steps d : Int) ≤ 2 ^ 13 := by exact_mod_cast hKle
     have h2 : (2 : Int) ^ 13 ≤ 2 ^ 31 - 1 := by norm_num
     omega
   have htc : tl.tripCount (IntV.ofInt 0 : I32).toInt kt.toInt
-      (IntV.ofInt 1 : I32).toInt = steps d.K := by
+      (IntV.ofInt 1 : I32).toInt = steps d := by
     rw [h0, h1, hkt]
     simp only [tl.tripCount]
-    rw [show ((steps d.K : Int) - 0 + 1 - 1) = (steps d.K : Int) by ring]
+    rw [show ((steps d : Int) - 0 + 1 - 1) = (steps d : Int) by ring]
     simp
   have hrange : tl.RangeOk (IntV.ofInt 0 : I32) kt (IntV.ofInt 1 : I32) := by
     unfold tl.RangeOk
@@ -470,7 +470,7 @@ theorem safe_inner {d : Inst} (hd : d.ok) {E : Env}
     rw [hint]
     refine ⟨by norm_num, by omega, by omega, by omega⟩
   have hmain := safe_forRange (E := E) (R := R d) (m := m)
-    (Q := fun a m' => AccInv d init T (steps d.K) a ∧ m' = m)
+    (Q := fun a m' => AccInv d init T (steps d) a ∧ m' = m)
     (lo := (IntV.ofInt 0 : I32)) (hi := kt)
     (step := (IntV.ofInt 1 : I32))
     (init := acc)

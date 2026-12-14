@@ -1,0 +1,90 @@
+{
+ "claim": "tma_persistent_matmul_f16",
+ "source": "source/09-persistent-matmul.py",
+ "namespace": "Claims.TmaPersistentMatmul",
+ "kernels": [
+  {
+   "py": "matmul_kernel_tma_persistent",
+   "hand": "matmul_kernel_tma_persistent",
+   "binders": "(a_desc : TensorDesc .f16) (b_desc : TensorDesc .f16) (c_desc : TensorDesc .f16) (M : I32) (N : I32) (K : I32) (NUM_SMS : Nat)",
+   "specs": [
+    {
+     "def": "matmul_kernel_tma_persistent",
+     "params": [
+      [
+       "a_desc",
+       "a_desc",
+       "desc f16 [128, 64]"
+      ],
+      [
+       "b_desc",
+       "b_desc",
+       "desc f16 [256, 64]"
+      ],
+      [
+       "c_desc",
+       "c_desc",
+       "desc f16 [128, 128]"
+      ],
+      [
+       "M",
+       "M",
+       "i32"
+      ],
+      [
+       "N",
+       "N",
+       "i32"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE_M",
+       "BLOCK_SIZE_M",
+       "= 128"
+      ],
+      [
+       "BLOCK_SIZE_N",
+       "BLOCK_SIZE_N",
+       "= 256"
+      ],
+      [
+       "BLOCK_SIZE_K",
+       "BLOCK_SIZE_K",
+       "= 64"
+      ],
+      [
+       "GROUP_SIZE_M",
+       "GROUP_SIZE_M",
+       "= 8"
+      ],
+      [
+       "FP8_OUTPUT",
+       "FP8_OUTPUT",
+       "= False"
+      ],
+      [
+       "EPILOGUE_SUBTILE",
+       "EPILOGUE_SUBTILE",
+       "= True"
+      ],
+      [
+       "NUM_SMS",
+       "NUM_SMS",
+       "nat"
+      ],
+      [
+       "WARP_SPECIALIZE",
+       "WARP_SPECIALIZE",
+       "= False"
+      ]
+     ],
+     "hand_call": "Claims.TmaPersistentMatmul.matmul_kernel_tma_persistent a_desc b_desc c_desc M N K NUM_SMS"
+    }
+   ]
+  }
+ ]
+}

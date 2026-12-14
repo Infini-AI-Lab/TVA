@@ -1,0 +1,83 @@
+{
+ "claim": "moe_router_bf16",
+ "source": "source/moe_router.py",
+ "namespace": "Claims.MoeRouter",
+ "kernels": [
+  {
+   "py": "fused_moe_router_cudacore_kernel",
+   "hand": "fused_moe_router_cudacore_kernel",
+   "binders": "(input_ptr : Ptr .bf16) (moe_router_weight_ptr : Ptr .f32) (topk_weights_ptr : Ptr .f32) (topk_ids_ptr : Ptr .i32) (hidden_dim : Nat) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "fused_moe_router_cudacore_kernel",
+     "params": [
+      [
+       "input_ptr",
+       "input_ptr",
+       "ptr bf16"
+      ],
+      [
+       "moe_router_weight_ptr",
+       "moe_router_weight_ptr",
+       "ptr f32"
+      ],
+      [
+       "topk_weights_ptr",
+       "topk_weights_ptr",
+       "ptr f32"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "correction_bias_ptr",
+       "correction_bias_ptr",
+       "none"
+      ],
+      [
+       "is_correction_bias",
+       "is_correction_bias",
+       "= False"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "= 8"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 2"
+      ],
+      [
+       "moe_softcapping",
+       "moe_softcapping",
+       "= 30.0"
+      ],
+      [
+       "moe_renormalize",
+       "moe_renormalize",
+       "= False"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.MoeRouter.fused_moe_router_cudacore_kernel input_ptr moe_router_weight_ptr topk_weights_ptr topk_ids_ptr hidden_dim BLOCK_SIZE"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}

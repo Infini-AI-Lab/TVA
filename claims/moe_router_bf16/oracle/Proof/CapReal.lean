@@ -329,7 +329,7 @@ theorem tolL_le (d : Inst) (hd : d.ok) {S : ℝ} (hS : 0 ≤ S) :
     exact_mod_cast (by have := hd.block_le; omega : d.BLOCK - 1 ≤ 8192)
   have hh' : (d.hidden : ℝ) ≤ 131072 := by
     exact_mod_cast (by have := hd.hidden_le17; omega : d.hidden ≤ 131072)
-  unfold tolL
+  rw [tolL_eq]
   generalize hGdef : (1 + 3 * u32) ^ Nat.clog 2 d.BLOCK = G at hG ⊢
   have hG1 : 1 ≤ G := hGdef ▸ one_le_pow₀ (by linarith : (1:ℝ) ≤ 1 + 3*u32)
   have hhη : (d.hidden : ℝ) * eta32 ≤ 2 ^ (-130 : ℤ) := by

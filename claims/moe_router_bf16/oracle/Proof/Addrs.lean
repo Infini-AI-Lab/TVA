@@ -131,7 +131,7 @@ theorem x_addrs (hd : d.ok) (pid : I32) (p : Nat) (hp : pid.toInt = (p : Int))
         have hpl : p ≤ d.bs - 1 := by omega
         have hbig : (p : Int) * (d.hidden : Int) < 2 ^ 31 := by
           have h1 : p * d.hidden ≤ (d.bs - 1) * d.hidden := Nat.mul_le_mul_right _ hpl
-          have h2 : p * d.hidden < 2 ^ 31 := lt_of_le_of_lt h1 hd.x_off
+          have h2 : p * d.hidden < 2 ^ 31 := lt_of_le_of_lt h1 hd.x_offN
           exact_mod_cast h2
         have hlow : -(2 : Int) ^ 31 ≤ (p : Int) * (d.hidden : Int) := by
           have := mul_nonneg h0p h0h; omega

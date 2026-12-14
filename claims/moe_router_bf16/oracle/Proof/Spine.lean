@@ -7,8 +7,8 @@ import Proof.Final
 /-!
 # `moe_router_bf16`: one program's body, and its `Safe` walk
 
-`body_eq` unfolds the model's body; `safe_program` walks it, load by load and operation by
-operation, to the postcondition `TokenPost`.
+`safe_program` unfolds the model's body (the generated translation) and walks it, load by load and
+operation by operation, to the invariant `Q`.
 -/
 
 namespace Claims.MoeRouter
@@ -18,63 +18,6 @@ open TVA
 open Block
 
 variable {d : Inst}
-
-/-- Program `p`'s body, spelled out (the model's body is its `rfl` unfold). -/
-theorem body_eq (d : Inst) (c : Ctx) :
-    (model d).body c =
-      (do
-        let pid : I32 := tl.program_id c 0
-        let offsets : Tensor [d.BLOCK] I32 := tl.arange 0 d.BLOCK
-        let mask : Tensor [d.BLOCK] Bool :=
-          Tensor.lt offsets (bc (IntV.ofNat d.hidden : I32) : Tensor [d.BLOCK] I32)
-        let expert_offsets : Tensor [8, 1] I32 := Tensor.unsqueeze1 (tl.arange 0 8)
-        let router_mask : Tensor [1, d.BLOCK] Bool := Tensor.unsqueeze0 mask
-        let w_router : Tensor [8, d.BLOCK] F32 ← tl.load
-          ((Tensor.bcastCols (d.w.ptr 0 + (expert_offsets *
-              (bc (IntV.ofNat d.hidden : I32) : Tensor [8, 1] I32))) d.BLOCK) +
-            (Tensor.bcastRows (Tensor.unsqueeze0 offsets) 8))
-          (some (Tensor.bcastRows router_mask 8))
-          (some (bc (c32 0) : Tensor [8, d.BLOCK] F32))
-        let x : Tensor [d.BLOCK] BF16 ← tl.load
-          ((d.x.ptr 0 + (pid * (IntV.ofNat d.hidden : I32))) + offsets) (some mask)
-          (some (bc (FloatV.litBF16 (FloatV.ofPat 0)) : Tensor [d.BLOCK] BF16))
-        let x32 : Tensor [1, d.BLOCK] F32 ← tl.cvt (Tensor.unsqueeze0 x)
-        let prod : Tensor [8, d.BLOCK] F32 ← tl.mul w_router (Tensor.bcastRows x32 8)
-        let logits : Tensor [8] F32 ← tl.sum1c prod
-        let logits_scaled : Tensor [8] F32 ← tl.div logits
-          (bc (c32 0x403E000000000000 : F32) : Tensor [8] F32)
-        let doubled : Tensor [8] F32 ← tl.mul
-          (bc (c32 0x4000000000000000 : F32) : Tensor [8] F32) logits_scaled
-        let exped : Tensor [8] F32 ← tl.exp doubled
-        let top : Tensor [8] F32 ← tl.sub exped (bc (c32 0x3FF0000000000000 : F32) : Tensor [8] F32)
-        let bottom : Tensor [8] F32 ← tl.add exped (bc (c32 0x3FF0000000000000 : F32) : Tensor [8] F32)
-        let quot : Tensor [8] F32 ← tl.div top bottom
-        let logits_softcapped : Tensor [8] F32 ← tl.mul quot
-          (bc (c32 0x403E000000000000 : F32) : Tensor [8] F32)
-        let pair1 : F32 × I32 ← tl.argmaxAll true true logits_softcapped
-        let top1 : I32 := pair1.2
-        tl.store1 ((d.outi.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 0 : I32)) top1
-        let top1_v : F32 ← tl.maxAll true logits_softcapped
-        let diffs : Tensor [8] F32 ← tl.subc logits_softcapped (bc top1_v : Tensor [8] F32)
-        let exps : Tensor [8] F32 ← tl.exp diffs
-        let den : F32 ← tl.sum exps
-        let invq : Tensor [] F32 ← tl.div (Tensor.scalar (c32 0x3FF0000000000000 : F32))
-          (Tensor.scalar den)
-        let invsumexp : F32 := invq.item
-        tl.store1 ((d.outw.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 0 : I32)) invsumexp
-        let pair2 : F32 × I32 ← tl.argmaxAll true true
-          (tl.where ((Tensor.eq (tl.arange 0 8) (bc top1 : Tensor [8] I32)).not) logits_softcapped
-            (bc (c32 0xFFF0000000000000 : F32) : Tensor [8] F32))
-        let top2 : I32 := pair2.2
-        tl.store1 ((d.outi.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 1 : I32)) top2
-        let onehot32 : Tensor [8] F32 ← tl.convert .i1 .f32
-          (Tensor.eq (tl.arange 0 8) (bc top2 : Tensor [8] I32))
-        let prod2 : Tensor [8] F32 ← tl.mul logits_softcapped onehot32
-        let top2_v : F32 ← tl.sumc prod2
-        let wdiff : Tensor [] F32 ← tl.sub (Tensor.scalar top2_v) (Tensor.scalar top1_v)
-        let w2e : Tensor [] F32 ← tl.exp wdiff
-        let w1v : Tensor [] F32 ← tl.mul w2e (Tensor.scalar invsumexp)
-        tl.store1 ((d.outw.ptr 0 + (pid * (IntV.ofInt 2 : I32))) + (IntV.ofInt 1 : I32)) w1v.item) := rfl
 
 /-- The address of the store of `outi[t, 0]` (or `outw[t, 0]`): `buf.ptr (2 t)`. -/
 theorem ptr0 {dt : DType} (b : Buf dt) (p : Nat) (hp : p < 2 ^ 30) :
@@ -150,8 +93,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
     (hdiv : Device.DivTotal P .binary32)
     (hdivfull : Device.DivFull P)
     (hsum : Device.SumDepth P)
-    {init : Mem} (hpre : Pre d init) (i : Fin (launch d).size) :
-    Safe ((launch d).env P) (R d init i) (W d init i) (fun _ m => Q d init i m) init
+    {init : Mem} {xs : Nat → Nat → BF16} {ws : Nat → Nat → F32}
+    (hvx : d.x.Valid init) (hvw : d.w.Valid init) (hvo : d.outw.Valid init)
+    (hvi : d.outi.Valid init) (hxr : XReads d init xs) (hwr : WReads d init ws)
+    (hA : Assumes d xs ws) (i : Fin (launch d).size) :
+    Safe ((launch d).env P) (R d init i) (W d init i) (fun _ m => Q d xs ws i m) init
       ((model d).body ((launch d).ctx i)) := by
   have hpv : ((launch d).ctx i).pid 0 = (i : Nat) := launch_pid d i
   have hbs : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
@@ -161,14 +107,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
   have hBLOCK : 0 < d.BLOCK := lt_of_lt_of_le hd.hidden_pos hd.hidden_le
   have hx_len := hd.x_len
   have hw_len := hd.w_len
-  have hvx := hpre.1
-  have hvw := hpre.2.1
-  have hvo := hpre.2.2.1
-  have hvi := hpre.2.2.2.1
-  rw [body_eq]
-  simp only [tl.program_id, hpv]
+  simp only [model, Translated.Claims.MoeRouter.fused_moe_router_cudacore_kernel,
+    Translated.Claims.MoeRouter.gen_fused_moe_router_cudacore_kernel, tl.program_id, hpv]
   -- the `w` tile load
-  refine safe_load_buf d.w (w_addrs hd) ?_ hpre.2.1 ?_ ?_
+  refine safe_load_buf d.w (w_addrs hd) ?_ hvw ?_ ?_
   · intro j he
     have h1 : j.1.val < 8 := j.1.isLt
     have h2 : j.2.1.val < d.hidden := of_decide_eq_true he
@@ -188,7 +130,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
   · intro wv hwrd hwpad
     -- the `x` row load
     refine safe_load_buf (other := some (bc (FloatV.litBF16 (FloatV.ofPat 0)))) d.x
-      (x_addrs hd (IntV.ofNat (i : Nat)) (i : Nat) ?_ hbs) ?_ hpre.1 ?_ ?_
+      (x_addrs hd (IntV.ofNat (i : Nat)) (i : Nat) ?_ hbs) ?_ hvx ?_ ?_
     · rw [IntV.I32.toInt_ofNat hpidlt]
     · intro j he
       have h1 : j.1.val < d.hidden := of_decide_eq_true he
@@ -289,9 +231,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
           · intro x hx
             refine ⟨Or.inl (Buf.elems_mono d.outw (img_two (i : Nat)) hx), ?_⟩
             exact fun hx' => Set.disjoint_left.mp
-              (Buf.elems_disjoint_of d.outw d.outi hd.outw_outi
-                (img0_lt (Nat.lt_of_lt_of_le hl2 hd.outw_len))
-                (img0_lt (Nat.lt_of_lt_of_le hl2 hd.outi_len))) hx hx'
+              (hd.outw_outi_el (img0_lt hl2) (img0_lt hl2)) hx hx'
           · intro m2 hrd2 hfr2 hpr2
             have hvI2 : d.outi.Valid m2 :=
               Buf.valid_of_agree hv1 (fun x hx => hpr2 x (hv1.2.2.2 x hx))
@@ -313,9 +253,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
               · exact fun h => Set.disjoint_left.mp
                   (Buf.elems_disjoint d.outi (img_disj (i : Nat))) hx h
               · exact fun h => Set.disjoint_left.mp
-                  (Buf.elems_disjoint_of d.outw d.outi hd.outw_outi
-                    (img0_lt (Nat.lt_of_lt_of_le hl2 hd.outw_len))
-                    (img1_lt (Nat.lt_of_lt_of_le hl2 hd.outi_len))) h hx
+                  (hd.outw_outi_el (img0_lt hl2) (img1_lt hl2)) h hx
             · intro m3 hrd3 hfr3 hpr3
               have hv3 : d.outi.Valid m3 :=
                 Buf.valid_of_agree hvI2 (fun x hx => hpr3 x (hvI2.2.2.2 x hx))
@@ -355,22 +293,18 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
                 · intro x hx
                   refine ⟨⟨⟨Or.inl (Buf.elems_mono d.outw (img_two1 (i : Nat)) hx), ?_⟩, ?_⟩, ?_⟩
                   · exact fun h => Set.disjoint_left.mp
-                      (Buf.elems_disjoint_of d.outw d.outi hd.outw_outi
-                        (img1_lt (Nat.lt_of_lt_of_le hl2 hd.outw_len))
-                        (img0_lt (Nat.lt_of_lt_of_le hl2 hd.outi_len))) hx h
+                      (hd.outw_outi_el (img1_lt hl2) (img0_lt hl2)) hx h
                   · exact fun h => Set.disjoint_left.mp
                       (Buf.elems_disjoint d.outw (img_disj (i : Nat))) hx h
                   · exact fun h => Set.disjoint_left.mp
-                      (Buf.elems_disjoint_of d.outw d.outi hd.outw_outi
-                        (img1_lt (Nat.lt_of_lt_of_le hl2 hd.outw_len))
-                        (img1_lt (Nat.lt_of_lt_of_le hl2 hd.outi_len))) hx h
+                      (hd.outw_outi_el (img1_lt hl2) (img1_lt hl2)) hx h
                 · intro m4 hrd4 hfr4 hpr4
                   -- the widening is of `[1, BLOCK]`; the proof reads it as the row `x32'`
                   have hx32' : ∀ j : Idx [d.BLOCK],
                       (FloatV.cvtWith RoundMode.rn (xv.get j)).NaNEq
                         ((Tensor.of1 (fun k : Fin d.BLOCK => x32.get2 0 k)).get j) :=
                     fun j => hx32 ((0 : Fin 1), j.1, ())
-                  exact safe_ret (token_post_final hd hexp hexpacc hdiv hdivfull hsum hpre i
+                  exact safe_ret (token_post_final hd hexp hexpacc hdiv hdivfull hsum hxr hwr hA i
                     hbs hl2 hwrd hwpad hxrd hxpad hx32' (fun j => hprod j) hlogits hls hdoubled hexped htop
                     hbottom hq hcapped hpair1 hrd1 hfr1 htop1v hdiffs hexps hden hinv hrd2 hfr2
                     hpair2 hrd3 hfr3 honehot hprod2 htop2v hwdiff hw2e hw1v hrd4 hfr4)

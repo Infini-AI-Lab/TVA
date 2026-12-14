@@ -24,12 +24,12 @@ theorem tanh_eq_ratio (x : ℝ) :
   field_simp
 
 /-- The exact soft cap `capRef` is `1`-Lipschitz. -/
-theorem capRef_lipschitz (a b : ℝ) : |capRef a - capRef b| ≤ |a - b| := by
+theorem capRef_lipschitz (d : Inst) (a b : ℝ) : |capRef d a - capRef d b| ≤ |a - b| := by
   have h30 : (0 : ℝ) < 30 := by norm_num
   have h := tanh_lipschitz (a / 30) (b / 30)
   have hdiff : a / 30 - b / 30 = (a - b) / 30 := by ring
   rw [hdiff, abs_div, abs_of_pos h30] at h
-  calc |capRef a - capRef b|
+  calc |capRef d a - capRef d b|
       = 30 * |Real.tanh (a / 30) - Real.tanh (b / 30)| := by
         unfold capRef
         rw [show (30 : ℝ) * Real.tanh (a / 30) - 30 * Real.tanh (b / 30)
