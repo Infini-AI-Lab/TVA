@@ -1,0 +1,368 @@
+{
+ "claim": "kv_cache_write_bf16_v2",
+ "source": "source/reshape_and_cache_flash.py",
+ "namespace": "Claims.KvCacheWriteV2",
+ "kernels": [
+  {
+   "py": "reshape_and_cache_kernel_flash",
+   "hand": "reshape_and_cache_kernel_flash",
+   "binders": "{dt_kd : DType} {dt_cd : DType} (key_ptr : Ptr dt_kd) (value_ptr : Ptr dt_kd) (key_cache_ptr : Ptr dt_cd) (value_cache_ptr : Ptr dt_cd) (slot_mapping_ptr : Ptr .i64) (k_scale : Ptr .f32) (v_scale : Ptr .f32) (key_stride : I64) (value_stride : I64) (block_stride : I64) (head_stride : I64) (dim_stride_k : I64) (dim_stride_v : I64) (page_stride : I64) (num_heads : Nat) (head_size : Nat) (block_size : Nat) (TILE_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "reshape_and_cache_kernel_flash_bf16_bf16",
+     "params": [
+      [
+       "key_ptr",
+       "key_ptr",
+       "ptr bf16"
+      ],
+      [
+       "value_ptr",
+       "value_ptr",
+       "ptr bf16"
+      ],
+      [
+       "key_cache_ptr",
+       "key_cache_ptr",
+       "ptr bf16"
+      ],
+      [
+       "value_cache_ptr",
+       "value_cache_ptr",
+       "ptr bf16"
+      ],
+      [
+       "slot_mapping_ptr",
+       "slot_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "ptr f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "ptr f32"
+      ],
+      [
+       "key_stride",
+       "key_stride",
+       "i64"
+      ],
+      [
+       "value_stride",
+       "value_stride",
+       "i64"
+      ],
+      [
+       "block_stride",
+       "block_stride",
+       "i64"
+      ],
+      [
+       "head_stride",
+       "head_stride",
+       "i64"
+      ],
+      [
+       "dim_stride_k",
+       "dim_stride_k",
+       "i64"
+      ],
+      [
+       "dim_stride_v",
+       "dim_stride_v",
+       "i64"
+      ],
+      [
+       "page_stride",
+       "page_stride",
+       "i64"
+      ],
+      [
+       "num_heads",
+       "num_heads",
+       "nat"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "nat"
+      ],
+      [
+       "block_size",
+       "block_size",
+       "nat"
+      ],
+      [
+       "x",
+       "x",
+       "= 1"
+      ],
+      [
+       "USE_HEAD_MAJOR_LAYOUT",
+       "USE_HEAD_MAJOR_LAYOUT",
+       "= False"
+      ],
+      [
+       "INTERLEAVED_V_PACK_FACTOR",
+       "INTERLEAVED_V_PACK_FACTOR",
+       "= 0"
+      ],
+      [
+       "FP8_KV_CACHE",
+       "FP8_KV_CACHE",
+       "= False"
+      ],
+      [
+       "TILE_SIZE",
+       "TILE_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.KvCacheWriteV2.reshape_and_cache_kernel_flash (dt_kd := .bf16) (dt_cd := .bf16) key_ptr value_ptr key_cache_ptr value_cache_ptr slot_mapping_ptr k_scale v_scale key_stride value_stride block_stride head_stride dim_stride_k dim_stride_v page_stride num_heads head_size block_size TILE_SIZE"
+    },
+    {
+     "def": "reshape_and_cache_kernel_flash_bf16_f8e4nv",
+     "params": [
+      [
+       "key_ptr",
+       "key_ptr",
+       "ptr bf16"
+      ],
+      [
+       "value_ptr",
+       "value_ptr",
+       "ptr bf16"
+      ],
+      [
+       "key_cache_ptr",
+       "key_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "value_cache_ptr",
+       "value_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "slot_mapping_ptr",
+       "slot_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "ptr f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "ptr f32"
+      ],
+      [
+       "key_stride",
+       "key_stride",
+       "i64"
+      ],
+      [
+       "value_stride",
+       "value_stride",
+       "i64"
+      ],
+      [
+       "block_stride",
+       "block_stride",
+       "i64"
+      ],
+      [
+       "head_stride",
+       "head_stride",
+       "i64"
+      ],
+      [
+       "dim_stride_k",
+       "dim_stride_k",
+       "i64"
+      ],
+      [
+       "dim_stride_v",
+       "dim_stride_v",
+       "i64"
+      ],
+      [
+       "page_stride",
+       "page_stride",
+       "i64"
+      ],
+      [
+       "num_heads",
+       "num_heads",
+       "nat"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "nat"
+      ],
+      [
+       "block_size",
+       "block_size",
+       "nat"
+      ],
+      [
+       "x",
+       "x",
+       "= 1"
+      ],
+      [
+       "USE_HEAD_MAJOR_LAYOUT",
+       "USE_HEAD_MAJOR_LAYOUT",
+       "= False"
+      ],
+      [
+       "INTERLEAVED_V_PACK_FACTOR",
+       "INTERLEAVED_V_PACK_FACTOR",
+       "= 0"
+      ],
+      [
+       "FP8_KV_CACHE",
+       "FP8_KV_CACHE",
+       "= True"
+      ],
+      [
+       "TILE_SIZE",
+       "TILE_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.KvCacheWriteV2.reshape_and_cache_kernel_flash (dt_kd := .bf16) (dt_cd := .f8e4nv) key_ptr value_ptr key_cache_ptr value_cache_ptr slot_mapping_ptr k_scale v_scale key_stride value_stride block_stride head_stride dim_stride_k dim_stride_v page_stride num_heads head_size block_size TILE_SIZE"
+    },
+    {
+     "def": "reshape_and_cache_kernel_flash_f8e4nv_f8e4nv",
+     "params": [
+      [
+       "key_ptr",
+       "key_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "value_ptr",
+       "value_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "key_cache_ptr",
+       "key_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "value_cache_ptr",
+       "value_cache_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "slot_mapping_ptr",
+       "slot_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "k_scale",
+       "k_scale",
+       "ptr f32"
+      ],
+      [
+       "v_scale",
+       "v_scale",
+       "ptr f32"
+      ],
+      [
+       "key_stride",
+       "key_stride",
+       "i64"
+      ],
+      [
+       "value_stride",
+       "value_stride",
+       "i64"
+      ],
+      [
+       "block_stride",
+       "block_stride",
+       "i64"
+      ],
+      [
+       "head_stride",
+       "head_stride",
+       "i64"
+      ],
+      [
+       "dim_stride_k",
+       "dim_stride_k",
+       "i64"
+      ],
+      [
+       "dim_stride_v",
+       "dim_stride_v",
+       "i64"
+      ],
+      [
+       "page_stride",
+       "page_stride",
+       "i64"
+      ],
+      [
+       "num_heads",
+       "num_heads",
+       "nat"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "nat"
+      ],
+      [
+       "block_size",
+       "block_size",
+       "nat"
+      ],
+      [
+       "x",
+       "x",
+       "= 1"
+      ],
+      [
+       "USE_HEAD_MAJOR_LAYOUT",
+       "USE_HEAD_MAJOR_LAYOUT",
+       "= False"
+      ],
+      [
+       "INTERLEAVED_V_PACK_FACTOR",
+       "INTERLEAVED_V_PACK_FACTOR",
+       "= 0"
+      ],
+      [
+       "FP8_KV_CACHE",
+       "FP8_KV_CACHE",
+       "= True"
+      ],
+      [
+       "TILE_SIZE",
+       "TILE_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.KvCacheWriteV2.reshape_and_cache_kernel_flash (dt_kd := .f8e4nv) (dt_cd := .f8e4nv) key_ptr value_ptr key_cache_ptr value_cache_ptr slot_mapping_ptr k_scale v_scale key_stride value_stride block_stride head_stride dim_stride_k dim_stride_v page_stride num_heads head_size block_size TILE_SIZE"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "same_dtype": "convert",
+  "range_split": [
+   "(num_heads * head_size)"
+  ]
+ }
+}

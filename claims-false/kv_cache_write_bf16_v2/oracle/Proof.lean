@@ -6,16 +6,18 @@ import TVA.Proof
 
 Nothing bounds `num_heads * head_size` below `2^31`, yet the tile positions
 `tile_i * TILE_SIZE + arange(TILE_SIZE)` are `int32`. Counterexample: one token, 2 heads of
-`2^30 + 1` (so `n = 2^31 + 2`), `TILE_SIZE = 2^16`
-(`2^15 + 1` tiles; Triton types the constant `n` by its value, here `uint32`, and compares the
-`int32` tile positions converted to `uint32`). In program `(0, 2^15, 0)` the tile positions `2^31 + k` wrap to `-2^31 + k`;
-lanes `0` and `1` pass the mask (`2^31 + k < 2^31 + 2` unsigned), and lane 0's load of `key` reads the
-element `-2^31`, at the negative address `2^20 - 2^32`: undefined behaviour.
+`2^30 + 1` (so `n = 2^31 + 2`), `TILE_SIZE = 2^16` (`2^15 + 1` tiles). The translation splits on the
+constant `n = num_heads * head_size` as Triton types it by its value: here a `uint32`, and the
+`int32` tile positions are compared after a conversion to `uint32`. In program `(0, 2^15, 0)` the
+tile positions `2^31 + k` wrap to `-2^31 + k`; lanes `0` and `1` pass the mask
+(`2^31 + k < 2^31 + 2` unsigned), and lane 0's load of `key` reads the element `-2^31`, at the
+negative address `2^20 - 2^32`: undefined behaviour.
 
-Before that load the program takes 19 steps: the load of its slot (`0`, in the all-zero memory),
-the slot's conversion, the conversion of the constant `0` for the comparison, `//` and `%` by `block_size`, the two conversions of `token_idx`, `//` and
-`%` of the tile positions by `head_size`, and their two conversions, then the conversion of the tile positions to `uint32` for the mask. The step lemmas are stated on
-`bind`s so that the kernel matches each step syntactically.
+Before that load the program takes 17 steps (the load of its slot, `0` in the all-zero memory, its
+conversions, `//` and `%` by `block_size`, the two conversions of `token_idx`, `//` and `%` of the
+tile positions by `head_size`, their two conversions, and the conversion of the tile positions to
+`uint32` for the mask). The step lemmas are stated on `bind`s so that the translation's kernel
+matches each step syntactically.
 -/
 
 namespace Claims.KvCacheWriteV2
@@ -25,9 +27,11 @@ open TVA
 /-- `num_heads * head_size = 2^31 + 2`. -/
 def n : Nat := 2 * (2 ^ 30 + 1)
 
-/-- The counterexample: one token, 2 heads of `2^30 + 1`, one block of one slot, tiles of `2^16`. -/
+/-- The counterexample: one token, 2 heads of `2^30 + 1`, one block of one slot, tiles of `2^16`,
+`bfloat16` inputs and caches. -/
 def bad : Inst where
-  mode := .bf16
+  kd := DType.bf16
+  cd := DType.bf16
   num_tokens := 1
   num_heads := 2
   head_size := 2 ^ 30 + 1
@@ -40,52 +44,122 @@ def bad : Inst where
   page_stride := n
   head_stride := 2 ^ 30 + 1
   key := ⟨2 ^ 20, n⟩
-  value := ⟨2 ^ 40, n⟩
-  key_cache := ⟨2 ^ 41, n⟩
-  value_cache := ⟨2 ^ 42, n⟩
-  slot_mapping := ⟨2 ^ 43, 1⟩
-  k_scale := ⟨2 ^ 44, 1⟩
-  v_scale := ⟨2 ^ 44 + 4, 1⟩
+  value := ⟨2 * 2 ^ 34, n⟩
+  key_cache := ⟨3 * 2 ^ 34, n⟩
+  value_cache := ⟨4 * 2 ^ 34, n⟩
+  slot_mapping := ⟨5 * 2 ^ 34, 1⟩
+  k_scale := ⟨6 * 2 ^ 34, 1⟩
+  v_scale := ⟨7 * 2 ^ 34, 1⟩
 
-theorem bad_ok : bad.ok := by
-  have hb : (DType.bf16.bytes : Int) = 2 := rfl
-  refine ⟨⟨16, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_⟩
-  all_goals try (simp only [bad, numTiles, numVals, n]; norm_num; done)
-  · intro t p ht hp
-    simp only [bad, keyIdx, numVals, n] at ht hp ⊢
-    omega
-  · intro t p ht hp
-    simp only [bad, valueIdx, numVals, n] at ht hp ⊢
-    omega
-  · intro b r h e hb hr hh he
-    simp only [bad, kvIdx, n] at hb hr hh he ⊢
-    omega
-  · intro b r h e b' r' h' e' hb hr hh he hb' hr' hh' he' heq
-    simp only [bad, kvIdx, n] at hb hr hh he hb' hr' hh' he' heq
-    omega
-  all_goals try (first
-    | (refine bytes_disjoint_of_ge ?_; simp only [bad, n, DType.bytes]; omega)
-    | (refine bytes_disjoint_of_le ?_; simp only [bad, n, DType.bytes]; omega))
-  · intro b r h e b' r' h' e' hb hr hh he hb' hr' hh' he'
-    refine Set.disjoint_left.mpr fun x hx hx' => ?_
-    simp only [bad, kvIdx, n, Mem.span, Buf.ptr_addr, DType.bytes, Set.mem_ofPred_eq] at hx hx' hb hr hh he hb' hr' hh' he'
-    push_cast at hx hx'
-    omega
+/-- `bad` is covered (the fields are proved as `tva-spec` proves an instance's). -/
+theorem bad_ok : bad.ok where
+  kd_dtype := by decide
+  cd_dtype := by decide
+  key_stride_int64 := by norm_num [bad, n]
+  value_stride_int64 := by norm_num [bad, n]
+  block_stride_int64 := by norm_num [bad, n]
+  page_stride_int64 := by norm_num [bad, n]
+  head_stride_int64 := by norm_num [bad, n]
+  tokens_ctx := by norm_num [bad, n]
+  hs_lt := by norm_num [bad, n]
+  block_size_lt := by norm_num [bad, n]
+  key_ext := by norm_num [bad, n]
+  value_ext := by norm_num [bad, n]
+  cache_ext := by norm_num [bad, n]
+  translated := by norm_num [bad, Translated.Claims.KvCacheWriteV2.reshape_and_cache_kernel_flash_ok, Translated.Claims.KvCacheWriteV2.gen_reshape_and_cache_kernel_flash_bf16_bf16_ok, Translated.Claims.KvCacheWriteV2.gen_reshape_and_cache_kernel_flash_bf16_f8e4nv_ok, Translated.Claims.KvCacheWriteV2.gen_reshape_and_cache_kernel_flash_f8e4nv_f8e4nv_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [bad, n] <;> norm_num [Translated.Claims.KvCacheWriteV2.reshape_and_cache_kernel_flash_ok, Translated.Claims.KvCacheWriteV2.gen_reshape_and_cache_kernel_flash_bf16_bf16_ok, Translated.Claims.KvCacheWriteV2.gen_reshape_and_cache_kernel_flash_bf16_f8e4nv_ok, Translated.Claims.KvCacheWriteV2.gen_reshape_and_cache_kernel_flash_f8e4nv_f8e4nv_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  key_fits := by intros; simp only [keyIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  value_fits := by intros; simp only [valueIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  key_cache_fits := by intros; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  value_cache_fits := by intros; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  slot_mapping_fits := by intros; simp only [slot_mappingIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  k_scale_fits := by intros; simp only [k_scaleIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  v_scale_fits := by intros; simp only [v_scaleIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  key_cache_inj := by intros; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  value_cache_inj := by intros; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  key_cache_key_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [keyIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  key_cache_value_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [valueIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  key_cache_value_cache_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  key_cache_slot_mapping_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [slot_mappingIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  key_cache_k_scale_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [k_scaleIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  key_cache_v_scale_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [key_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [v_scaleIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  value_cache_key_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [keyIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  value_cache_value_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, i2, h0, h1, h2, rfl⟩; simp only [valueIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  value_cache_slot_mapping_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [slot_mappingIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  value_cache_k_scale_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [k_scaleIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  value_cache_v_scale_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, bad, n, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, i2, i3, h0, h1, h2, h3, rfl⟩; simp only [value_cacheIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [v_scaleIdx, bad, n, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [bad, n]
+  grid_y := by norm_num [bad, n]
+  grid_size := by norm_num [bad, n]
+  dtypes := by decide
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    all_goals exact tritonOk_of (by decide) (by decide)
 
-theorem bad_pre : Pre bad zeroMem := by
-  refine ⟨⟨?_, ?_, ?_, fun _ _ => by simp [zeroMem]⟩, ⟨?_, ?_, ?_, fun _ _ => by simp [zeroMem]⟩,
-    ⟨?_, ?_, ?_, fun _ _ => by simp [zeroMem]⟩, ⟨?_, ?_, ?_, fun _ _ => by simp [zeroMem]⟩,
-    ⟨?_, ?_, ?_, fun _ _ => by simp [zeroMem]⟩, ?_, ?_, ?_⟩
+/-- The memory every byte of which is present and `0` (`testMem`) reads `0` at an aligned address. -/
+theorem readBytes_testMem : ∀ (n : Nat) (a : Int),
+    testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, readBytes_testMem, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+theorem bad_pre : Pre bad testMem := by
+  refine ⟨⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩, ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩,
+    ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩, ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩,
+    ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩, fun h => absurd rfl h, fun h => absurd rfl h,
+    fun _ => DType.ofBits .i64 0, ?_, ?_, ?_⟩
   rotate_left 15
+  · intro i0 hi0
+    simp only [slot_mappingIdx]
+    have h0 : i0 = 0 := by simp only [bad] at hi0; omega
+    subst h0
+    exact testMem_read (by simp only [bad, Buf.ptr_addr, DType.bytes]; norm_num [Mem.Aligned]; decide)
   · intro t _
-    rw [slotAt_zeroMem]
-    simp [numSlots, bad]
-  · intro t t' ht ht' _ _
-    simp only [bad] at ht ht'
+    have h0 : (DType.ofBits .i64 0).toInt = 0 := by decide +kernel
+    rw [h0]; simp [bad]
+  · intro t ht u hu _
+    simp only [bad] at ht hu
     omega
-  · intro h
-    exact absurd h (by decide)
   all_goals (simp only [bad, n, DType.bytes]; norm_num)
 
 theorem reach_snoc {E : Env} {N : Nat} {c₀ : Config N} {tr : List (Fin N × Event)} {m : Mem}
@@ -172,13 +246,13 @@ theorem step_load_ub {E : Env} {m : Mem} {s : Shape} {d : DType} {β : Type}
   Step.loadUB h
 
 theorem bad_ub (P : Platform) :
-    Outcomes ((launch bad).env P) (model bad) (launch bad) zeroMem .ub := by
-  have r0 : Reach ((launch bad).env P) (Config.start (model bad) (launch bad) zeroMem) []
-      ⟨zeroMem, Function.update (Config.start (model bad) (launch bad) zeroMem).progs
+    Outcomes ((launch bad).env P) (model bad) (launch bad) testMem .ub := by
+  have r0 : Reach ((launch bad).env P) (Config.start (model bad) (launch bad) testMem) []
+      ⟨testMem, Function.update (Config.start (model bad) (launch bad) testMem).progs
         ⟨2 ^ 15, by decide⟩
-        ((Config.start (model bad) (launch bad) zeroMem).progs ⟨2 ^ 15, by decide⟩)⟩ := by
+        ((Config.start (model bad) (launch bad) testMem).progs ⟨2 ^ 15, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := reach_snoc r0 (step_load1 _ (DType.ofBits .i64 0) (zeroMem_read (by decide)) _)
+  have r1 := reach_snoc r0 (step_load1 _ (DType.ofBits .i64 0) (testMem_read (by decide)) _)
   have r2 := reach_snoc r1 (step_cvt_env _ _)
   have r3 := reach_snoc r2 (step_cvt_i64 _ _)
   have r3a := reach_snoc r3 (step_cvt_env _ _)
@@ -204,7 +278,7 @@ theorem bad_ub (P : Platform) :
 
 theorem refute : ¬ claim.Holds := by
   intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok zeroMem bad_pre
+  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok testMem bad_pre
   obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
   cases hfin
 

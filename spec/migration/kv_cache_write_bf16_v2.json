@@ -1,0 +1,42 @@
+{
+ "claim": "kv_cache_write_bf16_v2",
+ "differences": [
+  {
+   "what": "Inst: the `mode` (bf16 / fp8 / fp8in) becomes two dtype params kd, cd with `only (kd, cd) in {(bf16,bf16),(bf16,f8e4nv),(f8e4nv,f8e4nv)}`; the old `FP8_KV_CACHE` is passed as `cd == f8e4nv`. The old Inst field names num_tokens, num_heads, head_size, block_size, num_blocks, TILE_SIZE, key_stride, value_stride, block_stride, page_stride, head_stride, key, value, key_cache, value_cache, slot_mapping, k_scale, v_scale are kept (the true claim's spec by another agent uses T, NB, nh, hs, bs, TILE, slot)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "MUTATION kept by the translator option `range_split = [\"(num_heads * head_size)\"]` (as the old corpus style): without it the generated `translated` condition carries `num_heads * head_size < 2^31` and the mutant would be true. The spec has no `vals_lt`; `translated` then asks only `< 2^63`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "lens_lt (`len < 2^63` for key, value and both caches) is not expressible (the language has no storage length); replaced by `require key_ext/value_ext/cache_ext`: the views' maximal element index + 1 is at most 2^63 (so the int64 offsets do not wrap); the true claim's spec uses the same three requires",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "whole-storage disjointness (disj_kc_key, disj_kc_value, disj_kc_slot, disj_vc_*) -> the tensors' elements (generated `<t>_<u>_disj`); the key/value cache element disjointness (`disj_caches`) is the generated key_cache_value_cache_disj; storages may share bytes outside the views",
+   "effect": "covers more launches"
+  },
+  {
+   "what": "scales: the old Pre/ok asked for the scales (valid, length 1, disjoint from the caches) only in `Mode.fp8`; now `tensor k_scale/v_scale ... when kd != cd` (same), generated k_scale_fits, disjointness and validity under `kd != cd`",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "Stored for the fp8 cache: `s.toRat \u2260 0` is `k_scale[0] != 0` (a real comparison: finite and nonzero, so -0 is excluded as before); `x`, `s` finite and `|x/s| <= 2^126` as before; `exists r in f32` finite, within 2^-22*|x/s| + 2^-148, and the cache element is `cvtsat(cd, r)` bit for bit (`identical`); the same-dtype case is `bits(cache) == bits(input)`; \u211a -> \u211d",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "the old Post read slots from memory via `slotAt` (0 when absent); now Pre/Post read the slot values (`slot_mapping`) and the `writes ... if slot_mapping[t] >= 0` clause gives the frame",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "slot assumptions: `slot_mapping[t] < num_blocks * block_size` and distinct non-negative slots (an `assume`, as the old Pre)",
+   "effect": "same meaning, different form"
+  },
+  {
+   "what": "per-element fits (key_fits, ...), key/value cache injectivity (generated *_cache_inj, as old kv_inj), strides < 2^63 (generated *_int64), tokens < 2^31 / tiles < 2^16 / programs < 2^31 (generated grid_x, grid_y, grid_size), TILE pow2 <= 2^20 (generated `blocks`), `tokens_ctx`, `hs_lt`, `block_size_lt` as `require`s",
+   "effect": "same meaning, different form"
+  }
+ ],
+ "notes": "GPU test: 8 instances (bf16 flash/triton layouts, fp8 cache, fp8 input) pass for the ensures `key_same`, `value_same` and the frame; the `key_quant`/`value_quant` ensures crash the test evaluator (`exists r in f32` with `cvtsat(cd, r)` inside `identical`: AttributeError tuple has no attribute 'a'), so they are NOT TESTED on the GPU (the true claim's spec has the same ensures). The counterexample is not an `instance` (its storages are 4 GB each and the launch is undefined behaviour); its `ok` is proved in oracle/Proof.lean field by field with the generated instance tactics. Proof: the old refutation's 17-step trace, unchanged (the translator's model has the same shape), against the generated claim. The first draft named a `writes` binder `e`, which the generator captured (frame made vacuous); renamed to `c` after the tool began rejecting reserved names."
+}
