@@ -44,9 +44,9 @@ compile the kernel as the model says (`lean/TVA/Claim.lean`).
 
 ```
 cd spec
-python -m tvaspec lean examples/vec_add_f32/spec.tvs -o examples/vec_add_f32/Claim.lean
-(cd ../lean && lake env lean ../spec/examples/vec_add_f32/Claim.lean)       # the claim builds
-CUDA_VISIBLE_DEVICES=1 python -m tvaspec test examples/vec_add_f32/spec.tvs  # the kernel meets it
+python -m tvaspec lean ../claims/vec_add_f32/spec.tvs -o ../claims/vec_add_f32/Claim.lean
+(cd ../lean && lake env lean ../claims/vec_add_f32/Claim.lean)              # the claim builds
+CUDA_VISIBLE_DEVICES=1 python -m tvaspec test ../claims/vec_add_f32/spec.tvs  # the kernel meets it
 ```
 
 (`python` is `~/fpv/tva/.venv/bin/python`: numpy, torch, Triton 3.8.0.)
@@ -75,9 +75,8 @@ ensure sum : forall j < n: output[j] == fadd(x[j], y[j])
 instance test { n = 98432, BLOCK_SIZE = 1024 }
 ```
 
-Its claim is proved equivalent to the hand-written `claims/vec_add_f32/Claim.lean`
-(`examples/vec_add_f32/EquivProof.lean`): the 25-line spec means exactly what the 215-line claim
-says.
+Every claim in `claims/` and `claims-false/` is written this way: its `spec.tvs` is the source, and its
+`Claim.lean` and `translate.json` are the tool's output (`check.sh` regenerates all of them and compares).
 
 ## What the tool adds for you
 
@@ -267,7 +266,7 @@ Generated-text changes of this batch (an old spec regenerates differently): no `
 
 ## What each construct means
 
-The generated `Claim.lean`, section by section (`examples/*/Claim.lean` are complete instances):
+The generated `Claim.lean`, section by section (`claims/*/Claim.lean` are complete instances):
 
 | Spec | `Claim.lean` |
 |---|---|
@@ -321,7 +320,7 @@ not been tested (a small instance may miss a branch by chance; the instances tog
 (`sandbox/README.md`): give it the folder instead of a kernel name.
 
 ```
-python3 sandbox/make_task.py spec/examples/rejection_greedy_i32 --out <tasks> --runs <runs> [--harness ds ...]
+python3 sandbox/make_task.py claims/rejection_greedy_i32 --out <tasks> --runs <runs> [--harness ds ...]
 ```
 
 writes `<tasks>/tva3-spec-rejection_greedy_i32/`: the claim is the `Claim.lean` that `tva-spec lean`
@@ -329,7 +328,7 @@ generates from `spec.tvs` (a `Claim.lean` already in the folder must be that fil
 "Your claim" section is the spec itself with how to read it, and `claim.json` records the spec's
 sha256. The prover proves `main` or `refute` as for any claim, and `tva-check` grades it. A spec
 folder with `oracle/Proof.lean` (a proof of its claim, `import Claim`) can be run with `--oracle`
-(`examples/vec_add_f32/oracle/`: the hand-written claim, its oracle proof and the equivalence).
+(`claims/vec_add_f32/oracle/`).
 
 ## Writing a spec (for an agent that writes a kernel)
 
@@ -367,15 +366,12 @@ spec/
   README.md            this file
   tvaspec/             the tool: syntax.py (parser), lean.py (the meaning), evalnp.py (evaluation),
                        gpu.py (the test), __main__.py (`python -m tvaspec lean|test`)
-  examples/<k>/        spec.tvs, source/, the generated Claim.lean and translate.json
   tvaspec/translated.py  the spec's signature for the translator
-  equiv/               assemble.py and Common.lean: proofs that a spec's claim equals a
-                       hand-written claim (examples/<k>/EquivProof.lean)
   tests/constructs/    a spec using every construct (and source/noop.py, the kernel it launches), and
                        Meaning.lean: its Lean, checked by `rfl` against the tables above
   tests/test_eval.py   the test's evaluation of the same constructs, against the same meaning
-  check.sh             regenerate and build every example, the equivalences, the construct
-                       checks (`GPU=<n>`: and the GPU tests)
+  check.sh             regenerate every committed spec (claims/, claims-false/) and compare, build
+                       a few small claims, the construct checks (`GPU=<n>`: and their GPU tests)
 ```
 
 ## Batch 3

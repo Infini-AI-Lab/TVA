@@ -4,13 +4,13 @@ import TVA.Proof
 /-!
 # A refutation: `theorem refute : ¬ claim.Holds`
 
-The claim leaves out that `x` holds `n` elements. The counterexample: `n = 2`, `BLOCK_SIZE = 2` (one
-program), and an `x` of **one** element, in a memory holding exactly the three buffers' bytes. The
-program's first action is the masked load of `x`; its lane 1 is enabled (`1 < n`) and reads element
-`1` of `x`, the four bytes after `x`'s end, which the launch was not given. That load is undefined
-behaviour (`Step.loadUB`), so the launch has the outcome `ub` (`Outcomes … .ub`: no step taken,
-`Reach.refl`, then a program stuck on undefined behaviour), and `Correct` says every outcome is a
-normal end: a contradiction.
+The claim gives `x` its own length `m`, tied to nothing, so it covers launches whose `x` is shorter
+than `n`. The counterexample: `n = 2`, `BLOCK_SIZE = 2` (one program), and an `x` of `m = 1` element,
+in a memory holding exactly the three buffers' bytes. The program's first action is the masked load
+of `x`; its lane 1 is enabled (`1 < n`) and reads element `1` of `x`, the four bytes after `x`'s end,
+which the launch was not given. That load is undefined behaviour (`Step.loadUB`), so the launch has
+the outcome `ub` (`Outcomes … .ub`: no step taken, `Reach.refl`, then a program stuck on undefined
+behaviour), and `Correct` says every outcome is a normal end: a contradiction.
 
 The shape carries over to other refutations: pick the platform (`Device.refPlatform`, with
 `Device.ref_ok`), a covered instance and initial memory, and refute one part of `Correct` there:
@@ -22,9 +22,10 @@ namespace Claims.VecAddShortX
 
 open TVA
 
-/-- The counterexample: `n = 2` elements and `BLOCK_SIZE = 2`, with an `x` of one element. -/
+/-- The counterexample: `n = 2` elements and `BLOCK_SIZE = 2`, with an `x` of `m = 1` element. -/
 def bad : Inst where
   n := 2
+  m := 1
   BLOCK_SIZE := 2
   x := ⟨2 ^ 34, 1⟩
   y := ⟨2 * 2 ^ 34, 2⟩
@@ -32,21 +33,32 @@ def bad : Inst where
 
 /-- It is covered: every condition of the claim holds (none says `x` has `n` elements). -/
 theorem bad_ok : bad.ok where
-  block_pow2 := ⟨1, rfl⟩
-  block_le := by norm_num [bad]
-  n_lt := by norm_num [bad]
-  y_len := le_refl _
-  output_len := le_refl _
-  output_x := by
+  n_int32 := by norm_num [bad]
+  translated := by
+    simp only [Translated.Claims.VecAddShortX.add_kernel_ok,
+      Translated.Claims.VecAddShortX.gen_add_kernel_ok, bad]
+    norm_num
+  x_fits := by simp [bad, xIdx]
+  y_fits := by simp [bad, yIdx]
+  output_fits := by simp [bad, outputIdx]
+  output_x_disj := by
     rw [Set.disjoint_left]
     intro z hz hz'
-    simp only [Buf.elems, Buf.ptr, Mem.span, bad, Set.mem_ofPred_eq, DType.bytes] at hz hz'
+    simp only [Buf.elems, Buf.ptr, Mem.span, bad, xElems, xIdx, outputElems, outputIdx,
+      Set.mem_ofPred_eq, DType.bytes] at hz hz'
     omega
-  output_y := by
+  output_y_disj := by
     rw [Set.disjoint_left]
     intro z hz hz'
-    simp only [Buf.elems, Buf.ptr, Mem.span, bad, Set.mem_ofPred_eq, DType.bytes] at hz hz'
+    simp only [Buf.elems, Buf.ptr, Mem.span, bad, yElems, yIdx, outputElems, outputIdx,
+      Set.mem_ofPred_eq, DType.bytes] at hz hz'
     omega
+  grid_x := by norm_num [bad]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, bad, List.mem_singleton] at hs
+    subst hs
+    exact ⟨by simpa using ⟨1, rfl⟩, by norm_num⟩
 
 /-- The initial memory: exactly the bytes of the three buffers are present (all `0`). -/
 def mem : Mem := fun a =>

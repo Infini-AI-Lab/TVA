@@ -13,7 +13,7 @@
 ## 1. The kernel and its spec
 
 The source file holds the `@triton.jit` kernel, the `@triton.jit` helpers it calls, and the host code that launches
-it. The spec (`spec/README.md`, examples in `spec/examples/`) names the source and the kernel, the host's choices
+it. The spec (`spec/README.md`, every claim's `claims/<k>/spec.tvs` is one) names the source and the kernel, the host's choices
 (`param`: `int32` / `int64` arguments, `const` `tl.constexpr`s, `bool` flags, ...), the tensors (dtype, shape,
 strides, role), the launch (`launch k(args…) grid (…) blocks […]`), the conditions (`require`), what the inputs
 satisfy (`assume`), and what the launch leaves (`ensure`, `writes`). `tva-spec test` runs the kernel on the GPU on

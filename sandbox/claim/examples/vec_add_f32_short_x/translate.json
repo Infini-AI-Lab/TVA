@@ -1,7 +1,7 @@
 {
- "claim": "vec_add_f32",
+ "claim": "vec_add_f32_short_x",
  "source": "source/01-vector-add.py",
- "namespace": "Spec.VecAdd",
+ "namespace": "Claims.VecAddShortX",
  "kernels": [
   {
    "py": "add_kernel",
@@ -37,7 +37,7 @@
        "nat"
       ]
      ],
-     "hand_call": "Spec.VecAdd.add_kernel x_ptr y_ptr output_ptr n_elements BLOCK_SIZE"
+     "hand_call": "Claims.VecAddShortX.add_kernel x_ptr y_ptr output_ptr n_elements BLOCK_SIZE"
     }
    ]
   }

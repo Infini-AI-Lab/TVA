@@ -14,7 +14,7 @@ proof, and nobody else reads it: a verdict without a checked proof scores 0.
 |---|---|
 | `/app/claim/` | the fixed claim (`Claim.lean`, `claim.json`, `README.md`, `SETUP.md`, `source/`: never change them) and your proof (`Proof.lean`, `Proof/`) |
 | `/app/examples/vec_add_f32/` | a worked example: another fixed claim with its complete proof (`Proof.lean`). Read it; it is not built here (its modules have the same names as yours) |
-| `/app/examples/vec_add_f32_short_x/` | a worked refutation: a false claim (the example's, with the condition on `x`'s length left out) and its `theorem refute : ¬ claim.Holds` (`Proof.lean`); not built here either |
+| `/app/examples/vec_add_f32_short_x/` | a worked refutation: a false claim (`Claim.lean`, generated from its `spec.tvs`: the example's, with `x` given its own length `m`) and its `theorem refute : ¬ claim.Holds` (`Proof.lean`); not built here either |
 | `/app/lean/` | the TVA library with Mathlib, built: `TVA/Claim.lean` (what `claim.Holds` means), the `tl.*` semantics (`TVA/Triton`, `TVA/Launch`), and the proof kit `TVA/Proof` |
 | `/app/docs/` | TVA's docs: `INDEX.md` (where each lemma is: start there; `index/NAMES.tsv` lists every declaration, one per line, for `grep`), `PROVING.md` (how proofs go, which kit module to use), `SEMANTICS.md`, `LIBRARY.md` (a map of the library), `DESIGN.md` |
 | `/tmp/` | your scratch files |

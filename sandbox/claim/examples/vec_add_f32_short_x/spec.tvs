@@ -1,0 +1,23 @@
+spec vec_add_f32_short_x
+  "This claim is FALSE on purpose: it is the worked refutation example. It is the claim of
+   `vec_add_f32` with the condition that `x` holds `n` elements left out (`x` has its own length `m`,
+   any `m`, even `m < n`). A launch with `m < n` is covered, and there the masked load of `x` reads
+   past `x`'s end, which is undefined behaviour, so the launch does not end normally."
+title "A false claim, refuted: vector addition (Triton tutorial 01) with the condition on `x`'s length left out"
+namespace Claims.VecAddShortX
+source "source/01-vector-add.py" lines "29-54"
+
+param n : int32            "`n_elements` (the host passes `output.numel()`)"
+param m : nat              "the number of elements of `x`: nothing ties it to `n`"
+param BLOCK_SIZE : const   "the host passes `1024`"
+
+tensor x : f32[m] in       "`x_ptr`"
+tensor y : f32[n] in       "`y_ptr`"
+tensor output : f32[n] out "`output_ptr`"
+
+launch add_kernel(x, y, output, n, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
+
+ensure sum : forall j < n: output[j] == fadd(x[j], y[j])
+  "the IEEE `float32` sum, round to nearest even, up to NaN payload"
