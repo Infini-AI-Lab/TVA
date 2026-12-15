@@ -43,9 +43,8 @@ another `tl.dot`), and those launches are not part of this setup.
 
 ## Checked on the GPU
 
-`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 33 instances (none is
-`notest`: the tutorial's test, the 31 benchmark sizes `256` to `4096`, and a padded launch with
-`stride_am = 300`), checks `Post`'s clauses on the results and the frame (sentinel guards around
-every tensor, bit for bit). At the port it passed on `padded` (tightest bound 0.713 of the
-tolerance) and on `setup_bench_256` (0.705); the large instances were not run, since the numpy
-evaluation of the spec on `4096 x 4096 x 4096` is too slow (they are covered in Lean only).
+`tva-spec test spec.tvs` launches the kernel directly on the spec's instances (the tutorial's test, the
+benchmark sizes `256` to `1152`, and a padded launch with `stride_am = 300`), checks the `ensure` clauses on
+the results and the frame (sentinel guards around every tensor, bit for bit). The benchmark sizes from
+`1280` on are `notest` (too slow for the test's numpy evaluation; covered in Lean only). At the port it
+passed on `padded` (tightest bound 0.713 of the tolerance) and on `setup_bench_256` (0.705).

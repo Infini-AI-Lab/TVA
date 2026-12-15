@@ -217,7 +217,9 @@ class Evaluator:
         if isinstance(e, Bin):
             return self.arith(e, env)
         if isinstance(e, If):
+            mc = len(self.pend)
             c = self.prop(e.cond, env)
+            del self.pend[mc:]             # a condition's comparisons choose a branch: they are not bounds the clause tests
             if isinstance(c, Interval):
                 raise Unsupported("`if` on the real variable")
             self.note_branch(e.line, "then", c)
@@ -741,8 +743,11 @@ class Evaluator:
     def prop(self, e: Expr, env):
         """A bool array, or an `Interval` of the real variable."""
         if isinstance(e, Bin) and e.op in ("and", "or", "->", "<->"):
+            mp = len(self.pend)
             a = self.prop(e.a, env)
             if e.op == "->" and not isinstance(a, (Interval, Contain)):
+                del self.pend[mp:]         # a premise's comparisons are not bounds the clause tests: where it fails, the
+                                           # clause holds whatever its value (e.g. `|R| + tol <= outMax -> ...` on an overflow)
                 self.note_branch(e.line, "premise", a)
                 mark = len(self.pend)
                 b = self.prop(e.b, env)
@@ -779,7 +784,9 @@ class Evaluator:
         if isinstance(e, Quant) and e.kind in ("forall", "exists"):
             return self.quant(e.kind, e.binders, e.body, env)
         if isinstance(e, If):
+            mc = len(self.pend)
             c = self.prop(e.cond, env)
+            del self.pend[mc:]             # a condition's comparisons choose a branch: they are not bounds the clause tests
             m0 = len(self.pend)
             a = self.prop(e.then, env)
             m1 = len(self.pend)

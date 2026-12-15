@@ -106,4 +106,16 @@ instance setup_llama128_k640 { M = 70, N = 5120, K = 640, stride_am = 640, strid
 
 instance setup_vllm_plain_64_4096_4096 { M = 64, N = 4096, K = 4096, stride_am = 4096, stride_ak = 1, stride_bk = 1, stride_bn = 4096, stride_cm = 4096, stride_cn = 1, BM = 64, BN = 64, BK = 256, BSA = 64, BSB = 64, saVec = true, sbVec = true, od = bf16, hasBias = false, acc = i32 }
   "vLLM's descriptor test, plain path: `(M, N, K) = (64, 4096, 4096)`"
+instance setup_llama_m16_bias { M = 16, N = 2048, K = 256, stride_am = 256, stride_ak = 1, stride_bk = 1, stride_bn = 256, stride_cm = 2048, stride_cn = 1, BM = 64, BN = 64, BK = 256, BSA = 64, BSB = 64, saVec = true, sbVec = true, od = bf16, hasBias = true, acc = i32 }
+  "Llama-class layer `(256, 2048)`, `M = 16`, per-token and per-channel scales, a bias"
+instance setup_llama_m100 { M = 100, N = 2048, K = 512, stride_am = 512, stride_ak = 1, stride_bk = 1, stride_bn = 512, stride_cm = 2048, stride_cn = 1, BM = 64, BN = 128, BK = 128, BSA = 64, BSB = 128, saVec = true, sbVec = true, od = f16, hasBias = true, acc = i32 }
+  "Llama-class layer `(512, 2048)`, `M = 100`: the tile `(64, 128, 128)`"
+instance setup_llama_m300 { M = 300, N = 2048, K = 256, stride_am = 256, stride_ak = 1, stride_bk = 2048, stride_bn = 1, stride_cm = 2048, stride_cn = 1, BM = 128, BN = 128, BK = 128, BSA = 1, BSB = 1, saVec = false, sbVec = false, od = bf16, hasBias = true, acc = i32 }
+  "Llama-class layer `(256, 2048)`, `M = 300`: the tile `(128, 128, 128)`, per-tensor scales"
+instance setup_vllm_test_64_971_1024 { M = 64, N = 971, K = 1024, stride_am = 1024, stride_ak = 1, stride_bk = 1, stride_bn = 1024, stride_cm = 971, stride_cn = 1, BM = 64, BN = 64, BK = 256, BSA = 64, BSB = 64, saVec = true, sbVec = true, od = f16, hasBias = true, acc = i32 }
+  "vLLM's test shape `(M, N, K) = (64, 971, 1024)`, with a bias"
+instance setup_vllm_test_512_20486_1024 { M = 512, N = 20486, K = 1024, stride_am = 1024, stride_ak = 1, stride_bk = 1, stride_bn = 1024, stride_cm = 20486, stride_cn = 1, BM = 128, BN = 128, BK = 128, BSA = 128, BSB = 128, saVec = true, sbVec = true, od = bf16, hasBias = true, acc = i32 } notest
+  "vLLM's test shape `(512, 20486, 1024)`, with a bias"
+instance setup_default_tile { M = 33, N = 64, K = 128, stride_am = 128, stride_ak = 1, stride_bk = 64, stride_bn = 1, stride_cm = 64, stride_cn = 1, BM = 32, BN = 32, BK = 32, BSA = 32, BSB = 32, saVec = true, sbVec = true, od = bf16, hasBias = true, acc = i32 }
+  "the host's default block sizes `(32, 32, 32)` (`use_heuristic=False`)"
 

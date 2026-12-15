@@ -102,29 +102,29 @@ instance setup_bench_768 { M = 768, N = 768, K = 768, stride_am = 768, stride_ak
 instance setup_bench_896 { M = 896, N = 896, K = 896, stride_am = 896, stride_ak = 1, stride_bk = 896, stride_bn = 1, stride_cm = 896, stride_cn = 1 }
 instance setup_bench_1024 { M = 1024, N = 1024, K = 1024, stride_am = 1024, stride_ak = 1, stride_bk = 1024, stride_bn = 1, stride_cm = 1024, stride_cn = 1 }
 instance setup_bench_1152 { M = 1152, N = 1152, K = 1152, stride_am = 1152, stride_ak = 1, stride_bk = 1152, stride_bn = 1, stride_cm = 1152, stride_cn = 1 }
-instance setup_bench_1280 { M = 1280, N = 1280, K = 1280, stride_am = 1280, stride_ak = 1, stride_bk = 1280, stride_bn = 1, stride_cm = 1280, stride_cn = 1 }
-instance setup_bench_1408 { M = 1408, N = 1408, K = 1408, stride_am = 1408, stride_ak = 1, stride_bk = 1408, stride_bn = 1, stride_cm = 1408, stride_cn = 1 }
-instance setup_bench_1536 { M = 1536, N = 1536, K = 1536, stride_am = 1536, stride_ak = 1, stride_bk = 1536, stride_bn = 1, stride_cm = 1536, stride_cn = 1 }
-instance setup_bench_1664 { M = 1664, N = 1664, K = 1664, stride_am = 1664, stride_ak = 1, stride_bk = 1664, stride_bn = 1, stride_cm = 1664, stride_cn = 1 }
-instance setup_bench_1792 { M = 1792, N = 1792, K = 1792, stride_am = 1792, stride_ak = 1, stride_bk = 1792, stride_bn = 1, stride_cm = 1792, stride_cn = 1 }
-instance setup_bench_1920 { M = 1920, N = 1920, K = 1920, stride_am = 1920, stride_ak = 1, stride_bk = 1920, stride_bn = 1, stride_cm = 1920, stride_cn = 1 }
-instance setup_bench_2048 { M = 2048, N = 2048, K = 2048, stride_am = 2048, stride_ak = 1, stride_bk = 2048, stride_bn = 1, stride_cm = 2048, stride_cn = 1 }
-instance setup_bench_2176 { M = 2176, N = 2176, K = 2176, stride_am = 2176, stride_ak = 1, stride_bk = 2176, stride_bn = 1, stride_cm = 2176, stride_cn = 1 }
-instance setup_bench_2304 { M = 2304, N = 2304, K = 2304, stride_am = 2304, stride_ak = 1, stride_bk = 2304, stride_bn = 1, stride_cm = 2304, stride_cn = 1 }
-instance setup_bench_2432 { M = 2432, N = 2432, K = 2432, stride_am = 2432, stride_ak = 1, stride_bk = 2432, stride_bn = 1, stride_cm = 2432, stride_cn = 1 }
-instance setup_bench_2560 { M = 2560, N = 2560, K = 2560, stride_am = 2560, stride_ak = 1, stride_bk = 2560, stride_bn = 1, stride_cm = 2560, stride_cn = 1 }
-instance setup_bench_2688 { M = 2688, N = 2688, K = 2688, stride_am = 2688, stride_ak = 1, stride_bk = 2688, stride_bn = 1, stride_cm = 2688, stride_cn = 1 }
-instance setup_bench_2816 { M = 2816, N = 2816, K = 2816, stride_am = 2816, stride_ak = 1, stride_bk = 2816, stride_bn = 1, stride_cm = 2816, stride_cn = 1 }
-instance setup_bench_2944 { M = 2944, N = 2944, K = 2944, stride_am = 2944, stride_ak = 1, stride_bk = 2944, stride_bn = 1, stride_cm = 2944, stride_cn = 1 }
-instance setup_bench_3072 { M = 3072, N = 3072, K = 3072, stride_am = 3072, stride_ak = 1, stride_bk = 3072, stride_bn = 1, stride_cm = 3072, stride_cn = 1 }
-instance setup_bench_3200 { M = 3200, N = 3200, K = 3200, stride_am = 3200, stride_ak = 1, stride_bk = 3200, stride_bn = 1, stride_cm = 3200, stride_cn = 1 }
-instance setup_bench_3328 { M = 3328, N = 3328, K = 3328, stride_am = 3328, stride_ak = 1, stride_bk = 3328, stride_bn = 1, stride_cm = 3328, stride_cn = 1 }
-instance setup_bench_3456 { M = 3456, N = 3456, K = 3456, stride_am = 3456, stride_ak = 1, stride_bk = 3456, stride_bn = 1, stride_cm = 3456, stride_cn = 1 }
-instance setup_bench_3584 { M = 3584, N = 3584, K = 3584, stride_am = 3584, stride_ak = 1, stride_bk = 3584, stride_bn = 1, stride_cm = 3584, stride_cn = 1 }
-instance setup_bench_3712 { M = 3712, N = 3712, K = 3712, stride_am = 3712, stride_ak = 1, stride_bk = 3712, stride_bn = 1, stride_cm = 3712, stride_cn = 1 }
-instance setup_bench_3840 { M = 3840, N = 3840, K = 3840, stride_am = 3840, stride_ak = 1, stride_bk = 3840, stride_bn = 1, stride_cm = 3840, stride_cn = 1 }
-instance setup_bench_3968 { M = 3968, N = 3968, K = 3968, stride_am = 3968, stride_ak = 1, stride_bk = 3968, stride_bn = 1, stride_cm = 3968, stride_cn = 1 }
-instance setup_bench_4096 { M = 4096, N = 4096, K = 4096, stride_am = 4096, stride_ak = 1, stride_bk = 4096, stride_bn = 1, stride_cm = 4096, stride_cn = 1 }
+instance setup_bench_1280 { M = 1280, N = 1280, K = 1280, stride_am = 1280, stride_ak = 1, stride_bk = 1280, stride_bn = 1, stride_cm = 1280, stride_cn = 1 } notest
+instance setup_bench_1408 { M = 1408, N = 1408, K = 1408, stride_am = 1408, stride_ak = 1, stride_bk = 1408, stride_bn = 1, stride_cm = 1408, stride_cn = 1 } notest
+instance setup_bench_1536 { M = 1536, N = 1536, K = 1536, stride_am = 1536, stride_ak = 1, stride_bk = 1536, stride_bn = 1, stride_cm = 1536, stride_cn = 1 } notest
+instance setup_bench_1664 { M = 1664, N = 1664, K = 1664, stride_am = 1664, stride_ak = 1, stride_bk = 1664, stride_bn = 1, stride_cm = 1664, stride_cn = 1 } notest
+instance setup_bench_1792 { M = 1792, N = 1792, K = 1792, stride_am = 1792, stride_ak = 1, stride_bk = 1792, stride_bn = 1, stride_cm = 1792, stride_cn = 1 } notest
+instance setup_bench_1920 { M = 1920, N = 1920, K = 1920, stride_am = 1920, stride_ak = 1, stride_bk = 1920, stride_bn = 1, stride_cm = 1920, stride_cn = 1 } notest
+instance setup_bench_2048 { M = 2048, N = 2048, K = 2048, stride_am = 2048, stride_ak = 1, stride_bk = 2048, stride_bn = 1, stride_cm = 2048, stride_cn = 1 } notest
+instance setup_bench_2176 { M = 2176, N = 2176, K = 2176, stride_am = 2176, stride_ak = 1, stride_bk = 2176, stride_bn = 1, stride_cm = 2176, stride_cn = 1 } notest
+instance setup_bench_2304 { M = 2304, N = 2304, K = 2304, stride_am = 2304, stride_ak = 1, stride_bk = 2304, stride_bn = 1, stride_cm = 2304, stride_cn = 1 } notest
+instance setup_bench_2432 { M = 2432, N = 2432, K = 2432, stride_am = 2432, stride_ak = 1, stride_bk = 2432, stride_bn = 1, stride_cm = 2432, stride_cn = 1 } notest
+instance setup_bench_2560 { M = 2560, N = 2560, K = 2560, stride_am = 2560, stride_ak = 1, stride_bk = 2560, stride_bn = 1, stride_cm = 2560, stride_cn = 1 } notest
+instance setup_bench_2688 { M = 2688, N = 2688, K = 2688, stride_am = 2688, stride_ak = 1, stride_bk = 2688, stride_bn = 1, stride_cm = 2688, stride_cn = 1 } notest
+instance setup_bench_2816 { M = 2816, N = 2816, K = 2816, stride_am = 2816, stride_ak = 1, stride_bk = 2816, stride_bn = 1, stride_cm = 2816, stride_cn = 1 } notest
+instance setup_bench_2944 { M = 2944, N = 2944, K = 2944, stride_am = 2944, stride_ak = 1, stride_bk = 2944, stride_bn = 1, stride_cm = 2944, stride_cn = 1 } notest
+instance setup_bench_3072 { M = 3072, N = 3072, K = 3072, stride_am = 3072, stride_ak = 1, stride_bk = 3072, stride_bn = 1, stride_cm = 3072, stride_cn = 1 } notest
+instance setup_bench_3200 { M = 3200, N = 3200, K = 3200, stride_am = 3200, stride_ak = 1, stride_bk = 3200, stride_bn = 1, stride_cm = 3200, stride_cn = 1 } notest
+instance setup_bench_3328 { M = 3328, N = 3328, K = 3328, stride_am = 3328, stride_ak = 1, stride_bk = 3328, stride_bn = 1, stride_cm = 3328, stride_cn = 1 } notest
+instance setup_bench_3456 { M = 3456, N = 3456, K = 3456, stride_am = 3456, stride_ak = 1, stride_bk = 3456, stride_bn = 1, stride_cm = 3456, stride_cn = 1 } notest
+instance setup_bench_3584 { M = 3584, N = 3584, K = 3584, stride_am = 3584, stride_ak = 1, stride_bk = 3584, stride_bn = 1, stride_cm = 3584, stride_cn = 1 } notest
+instance setup_bench_3712 { M = 3712, N = 3712, K = 3712, stride_am = 3712, stride_ak = 1, stride_bk = 3712, stride_bn = 1, stride_cm = 3712, stride_cn = 1 } notest
+instance setup_bench_3840 { M = 3840, N = 3840, K = 3840, stride_am = 3840, stride_ak = 1, stride_bk = 3840, stride_bn = 1, stride_cm = 3840, stride_cn = 1 } notest
+instance setup_bench_3968 { M = 3968, N = 3968, K = 3968, stride_am = 3968, stride_ak = 1, stride_bk = 3968, stride_bn = 1, stride_cm = 3968, stride_cn = 1 } notest
+instance setup_bench_4096 { M = 4096, N = 4096, K = 4096, stride_am = 4096, stride_ak = 1, stride_bk = 4096, stride_bn = 1, stride_cm = 4096, stride_cn = 1 } notest
 instance padded { M = 100, N = 256, K = 256, stride_am = 300, stride_ak = 1, stride_bk = 1,
                   stride_bn = 256, stride_cm = 1, stride_cn = 100 }
   "padded rows of `a`, column-major `b` and `c`"

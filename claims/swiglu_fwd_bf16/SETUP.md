@@ -69,5 +69,6 @@ of a `(4, 1024, 1376)` projection, row stride `2·D`), `setup_mlp2048_train`, `s
 (other `B`) and `setup_t64` (`T = 2^32`, the `int64` class), each as `inst_<name>_ok` in `Claim.lean`.
 In the instances `x` and `y` are separate storages (the chunk case too); the claim does not relate
 them, so overlapping `x` and `y` are covered. `tva-spec test spec.tvs` launches the kernel on the
-instances (none is `notest`) and checks `out` on the results and the frame (every byte outside `z`
+instances but `setup_t64` (`notest`: `2^32` elements are too many for the test's numpy evaluation; covered
+in Lean only; `setup_mlp4096_train` took 96 s on 2026-12-15) and checks `out` on the results and the frame (every byte outside `z`
 unchanged, sentinel-guarded).

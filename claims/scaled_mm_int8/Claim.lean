@@ -1183,6 +1183,516 @@ theorem inst_setup_vllm_plain_64_4096_4096_ok : inst_setup_vllm_plain_64_4096_40
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
+/-- Llama-class layer `(256, 2048)`, `M = 16`, per-token and per-channel scales, a bias: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_llama_m16_bias : Inst where
+  M := 16
+  N := 2048
+  K := 256
+  stride_am := 256
+  stride_ak := 1
+  stride_bk := 1
+  stride_bn := 256
+  stride_cm := 2048
+  stride_cn := 1
+  BM := 64
+  BN := 64
+  BK := 256
+  BSA := 64
+  BSB := 64
+  saVec := true
+  sbVec := true
+  od := DType.bf16
+  hasBias := true
+  acc := DType.i32
+  a := ⟨1 * 2 ^ 34, 4096⟩
+  b := ⟨2 * 2 ^ 34, 524288⟩
+  sa := ⟨3 * 2 ^ 34, 16⟩
+  sb := ⟨4 * 2 ^ 34, 2048⟩
+  c := ⟨5 * 2 ^ 34, 32768⟩
+  bias := ⟨6 * 2 ^ 34, 2048⟩
+
+/-- `inst_setup_llama_m16_bias` is covered. -/
+theorem inst_setup_llama_m16_bias_ok : inst_setup_llama_m16_bias.ok where
+  M_int32 := by norm_num [inst_setup_llama_m16_bias]
+  N_int32 := by norm_num [inst_setup_llama_m16_bias]
+  K_int32 := by norm_num [inst_setup_llama_m16_bias]
+  stride_am_int32 := by norm_num [inst_setup_llama_m16_bias]
+  stride_ak_int32 := by norm_num [inst_setup_llama_m16_bias]
+  stride_bk_int32 := by norm_num [inst_setup_llama_m16_bias]
+  stride_bn_int32 := by norm_num [inst_setup_llama_m16_bias]
+  stride_cm_int32 := by norm_num [inst_setup_llama_m16_bias]
+  stride_cn_int32 := by norm_num [inst_setup_llama_m16_bias]
+  od_dtype := by decide
+  acc_dtype := by decide
+  tile_ok := by norm_num [inst_setup_llama_m16_bias]
+  bsa := by norm_num [inst_setup_llama_m16_bias]
+  bsb := by norm_num [inst_setup_llama_m16_bias]
+  M_pos := by norm_num [inst_setup_llama_m16_bias]
+  N_pos := by norm_num [inst_setup_llama_m16_bias]
+  K_pos := by norm_num [inst_setup_llama_m16_bias]
+  K_div := by norm_num [inst_setup_llama_m16_bias]
+  K_lt := by norm_num [inst_setup_llama_m16_bias]
+  K_dim := by norm_num [inst_setup_llama_m16_bias]
+  M_ctx := by norm_num [inst_setup_llama_m16_bias]
+  M_le := by norm_num [inst_setup_llama_m16_bias]
+  N_le := by norm_num [inst_setup_llama_m16_bias]
+  steps := by norm_num [inst_setup_llama_m16_bias]
+  bias_nz := by first | (norm_num [inst_setup_llama_m16_bias]; done) | (simp [inst_setup_llama_m16_bias]; done) | decide +kernel
+  translated := by norm_num [inst_setup_llama_m16_bias, Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_llama_m16_bias] <;> norm_num [Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sa_fits := by intros; simp only [saIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sb_fits := by intros; simp only [sbIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m16_bias, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m16_bias, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sa_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m16_bias, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [saIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sb_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m16_bias, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [sbIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m16_bias, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_setup_llama_m16_bias, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_llama_m16_bias]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- Llama-class layer `(512, 2048)`, `M = 100`: the tile `(64, 128, 128)`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_llama_m100 : Inst where
+  M := 100
+  N := 2048
+  K := 512
+  stride_am := 512
+  stride_ak := 1
+  stride_bk := 1
+  stride_bn := 512
+  stride_cm := 2048
+  stride_cn := 1
+  BM := 64
+  BN := 128
+  BK := 128
+  BSA := 64
+  BSB := 128
+  saVec := true
+  sbVec := true
+  od := DType.f16
+  hasBias := true
+  acc := DType.i32
+  a := ⟨1 * 2 ^ 34, 51200⟩
+  b := ⟨2 * 2 ^ 34, 1048576⟩
+  sa := ⟨3 * 2 ^ 34, 100⟩
+  sb := ⟨4 * 2 ^ 34, 2048⟩
+  c := ⟨5 * 2 ^ 34, 204800⟩
+  bias := ⟨6 * 2 ^ 34, 2048⟩
+
+/-- `inst_setup_llama_m100` is covered. -/
+theorem inst_setup_llama_m100_ok : inst_setup_llama_m100.ok where
+  M_int32 := by norm_num [inst_setup_llama_m100]
+  N_int32 := by norm_num [inst_setup_llama_m100]
+  K_int32 := by norm_num [inst_setup_llama_m100]
+  stride_am_int32 := by norm_num [inst_setup_llama_m100]
+  stride_ak_int32 := by norm_num [inst_setup_llama_m100]
+  stride_bk_int32 := by norm_num [inst_setup_llama_m100]
+  stride_bn_int32 := by norm_num [inst_setup_llama_m100]
+  stride_cm_int32 := by norm_num [inst_setup_llama_m100]
+  stride_cn_int32 := by norm_num [inst_setup_llama_m100]
+  od_dtype := by decide
+  acc_dtype := by decide
+  tile_ok := by norm_num [inst_setup_llama_m100]
+  bsa := by norm_num [inst_setup_llama_m100]
+  bsb := by norm_num [inst_setup_llama_m100]
+  M_pos := by norm_num [inst_setup_llama_m100]
+  N_pos := by norm_num [inst_setup_llama_m100]
+  K_pos := by norm_num [inst_setup_llama_m100]
+  K_div := by norm_num [inst_setup_llama_m100]
+  K_lt := by norm_num [inst_setup_llama_m100]
+  K_dim := by norm_num [inst_setup_llama_m100]
+  M_ctx := by norm_num [inst_setup_llama_m100]
+  M_le := by norm_num [inst_setup_llama_m100]
+  N_le := by norm_num [inst_setup_llama_m100]
+  steps := by norm_num [inst_setup_llama_m100]
+  bias_nz := by first | (norm_num [inst_setup_llama_m100]; done) | (simp [inst_setup_llama_m100]; done) | decide +kernel
+  translated := by norm_num [inst_setup_llama_m100, Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_llama_m100] <;> norm_num [Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sa_fits := by intros; simp only [saIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sb_fits := by intros; simp only [sbIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m100, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m100, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sa_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m100, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [saIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sb_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m100, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [sbIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m100, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_setup_llama_m100, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_llama_m100]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- Llama-class layer `(256, 2048)`, `M = 300`: the tile `(128, 128, 128)`, per-tensor scales: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_llama_m300 : Inst where
+  M := 300
+  N := 2048
+  K := 256
+  stride_am := 256
+  stride_ak := 1
+  stride_bk := 2048
+  stride_bn := 1
+  stride_cm := 2048
+  stride_cn := 1
+  BM := 128
+  BN := 128
+  BK := 128
+  BSA := 1
+  BSB := 1
+  saVec := false
+  sbVec := false
+  od := DType.bf16
+  hasBias := true
+  acc := DType.i32
+  a := ⟨1 * 2 ^ 34, 76800⟩
+  b := ⟨2 * 2 ^ 34, 524288⟩
+  sa := ⟨3 * 2 ^ 34, 1⟩
+  sb := ⟨4 * 2 ^ 34, 1⟩
+  c := ⟨5 * 2 ^ 34, 614400⟩
+  bias := ⟨6 * 2 ^ 34, 2048⟩
+
+/-- `inst_setup_llama_m300` is covered. -/
+theorem inst_setup_llama_m300_ok : inst_setup_llama_m300.ok where
+  M_int32 := by norm_num [inst_setup_llama_m300]
+  N_int32 := by norm_num [inst_setup_llama_m300]
+  K_int32 := by norm_num [inst_setup_llama_m300]
+  stride_am_int32 := by norm_num [inst_setup_llama_m300]
+  stride_ak_int32 := by norm_num [inst_setup_llama_m300]
+  stride_bk_int32 := by norm_num [inst_setup_llama_m300]
+  stride_bn_int32 := by norm_num [inst_setup_llama_m300]
+  stride_cm_int32 := by norm_num [inst_setup_llama_m300]
+  stride_cn_int32 := by norm_num [inst_setup_llama_m300]
+  od_dtype := by decide
+  acc_dtype := by decide
+  tile_ok := by norm_num [inst_setup_llama_m300]
+  bsa := by norm_num [inst_setup_llama_m300]
+  bsb := by norm_num [inst_setup_llama_m300]
+  M_pos := by norm_num [inst_setup_llama_m300]
+  N_pos := by norm_num [inst_setup_llama_m300]
+  K_pos := by norm_num [inst_setup_llama_m300]
+  K_div := by norm_num [inst_setup_llama_m300]
+  K_lt := by norm_num [inst_setup_llama_m300]
+  K_dim := by norm_num [inst_setup_llama_m300]
+  M_ctx := by norm_num [inst_setup_llama_m300]
+  M_le := by norm_num [inst_setup_llama_m300]
+  N_le := by norm_num [inst_setup_llama_m300]
+  steps := by norm_num [inst_setup_llama_m300]
+  bias_nz := by first | (norm_num [inst_setup_llama_m300]; done) | (simp [inst_setup_llama_m300]; done) | decide +kernel
+  translated := by norm_num [inst_setup_llama_m300, Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_llama_m300] <;> norm_num [Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sa_fits := by intros; simp only [saIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sb_fits := by intros; simp only [sbIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m300, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m300, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sa_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m300, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [saIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sb_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m300, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [sbIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_llama_m300, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_setup_llama_m300, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_llama_m300]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- vLLM's test shape `(M, N, K) = (64, 971, 1024)`, with a bias: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_vllm_test_64_971_1024 : Inst where
+  M := 64
+  N := 971
+  K := 1024
+  stride_am := 1024
+  stride_ak := 1
+  stride_bk := 1
+  stride_bn := 1024
+  stride_cm := 971
+  stride_cn := 1
+  BM := 64
+  BN := 64
+  BK := 256
+  BSA := 64
+  BSB := 64
+  saVec := true
+  sbVec := true
+  od := DType.f16
+  hasBias := true
+  acc := DType.i32
+  a := ⟨1 * 2 ^ 34, 65536⟩
+  b := ⟨2 * 2 ^ 34, 994304⟩
+  sa := ⟨3 * 2 ^ 34, 64⟩
+  sb := ⟨4 * 2 ^ 34, 971⟩
+  c := ⟨5 * 2 ^ 34, 62144⟩
+  bias := ⟨6 * 2 ^ 34, 971⟩
+
+/-- `inst_setup_vllm_test_64_971_1024` is covered. -/
+theorem inst_setup_vllm_test_64_971_1024_ok : inst_setup_vllm_test_64_971_1024.ok where
+  M_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  N_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  K_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  stride_am_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  stride_ak_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  stride_bk_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  stride_bn_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  stride_cm_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  stride_cn_int32 := by norm_num [inst_setup_vllm_test_64_971_1024]
+  od_dtype := by decide
+  acc_dtype := by decide
+  tile_ok := by norm_num [inst_setup_vllm_test_64_971_1024]
+  bsa := by norm_num [inst_setup_vllm_test_64_971_1024]
+  bsb := by norm_num [inst_setup_vllm_test_64_971_1024]
+  M_pos := by norm_num [inst_setup_vllm_test_64_971_1024]
+  N_pos := by norm_num [inst_setup_vllm_test_64_971_1024]
+  K_pos := by norm_num [inst_setup_vllm_test_64_971_1024]
+  K_div := by norm_num [inst_setup_vllm_test_64_971_1024]
+  K_lt := by norm_num [inst_setup_vllm_test_64_971_1024]
+  K_dim := by norm_num [inst_setup_vllm_test_64_971_1024]
+  M_ctx := by norm_num [inst_setup_vllm_test_64_971_1024]
+  M_le := by norm_num [inst_setup_vllm_test_64_971_1024]
+  N_le := by norm_num [inst_setup_vllm_test_64_971_1024]
+  steps := by norm_num [inst_setup_vllm_test_64_971_1024]
+  bias_nz := by first | (norm_num [inst_setup_vllm_test_64_971_1024]; done) | (simp [inst_setup_vllm_test_64_971_1024]; done) | decide +kernel
+  translated := by norm_num [inst_setup_vllm_test_64_971_1024, Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_vllm_test_64_971_1024] <;> norm_num [Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sa_fits := by intros; simp only [saIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sb_fits := by intros; simp only [sbIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_64_971_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_64_971_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sa_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_64_971_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [saIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sb_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_64_971_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [sbIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_64_971_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_setup_vllm_test_64_971_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_vllm_test_64_971_1024]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- vLLM's test shape `(512, 20486, 1024)`, with a bias: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_vllm_test_512_20486_1024 : Inst where
+  M := 512
+  N := 20486
+  K := 1024
+  stride_am := 1024
+  stride_ak := 1
+  stride_bk := 1
+  stride_bn := 1024
+  stride_cm := 20486
+  stride_cn := 1
+  BM := 128
+  BN := 128
+  BK := 128
+  BSA := 128
+  BSB := 128
+  saVec := true
+  sbVec := true
+  od := DType.bf16
+  hasBias := true
+  acc := DType.i32
+  a := ⟨1 * 2 ^ 34, 524288⟩
+  b := ⟨2 * 2 ^ 34, 20977664⟩
+  sa := ⟨3 * 2 ^ 34, 512⟩
+  sb := ⟨4 * 2 ^ 34, 20486⟩
+  c := ⟨5 * 2 ^ 34, 10488832⟩
+  bias := ⟨6 * 2 ^ 34, 20486⟩
+
+/-- `inst_setup_vllm_test_512_20486_1024` is covered. -/
+theorem inst_setup_vllm_test_512_20486_1024_ok : inst_setup_vllm_test_512_20486_1024.ok where
+  M_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  N_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  K_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  stride_am_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  stride_ak_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  stride_bk_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  stride_bn_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  stride_cm_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  stride_cn_int32 := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  od_dtype := by decide
+  acc_dtype := by decide
+  tile_ok := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  bsa := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  bsb := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  M_pos := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  N_pos := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  K_pos := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  K_div := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  K_lt := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  K_dim := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  M_ctx := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  M_le := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  N_le := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  steps := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  bias_nz := by first | (norm_num [inst_setup_vllm_test_512_20486_1024]; done) | (simp [inst_setup_vllm_test_512_20486_1024]; done) | decide +kernel
+  translated := by norm_num [inst_setup_vllm_test_512_20486_1024, Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_vllm_test_512_20486_1024] <;> norm_num [Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sa_fits := by intros; simp only [saIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sb_fits := by intros; simp only [sbIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_512_20486_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_512_20486_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sa_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_512_20486_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [saIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sb_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_512_20486_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [sbIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_vllm_test_512_20486_1024, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_setup_vllm_test_512_20486_1024, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_vllm_test_512_20486_1024]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- the host's default block sizes `(32, 32, 32)` (`use_heuristic=False`): each storage at its own address, holding exactly its tensor. -/
+def inst_setup_default_tile : Inst where
+  M := 33
+  N := 64
+  K := 128
+  stride_am := 128
+  stride_ak := 1
+  stride_bk := 64
+  stride_bn := 1
+  stride_cm := 64
+  stride_cn := 1
+  BM := 32
+  BN := 32
+  BK := 32
+  BSA := 32
+  BSB := 32
+  saVec := true
+  sbVec := true
+  od := DType.bf16
+  hasBias := true
+  acc := DType.i32
+  a := ⟨1 * 2 ^ 34, 4224⟩
+  b := ⟨2 * 2 ^ 34, 8192⟩
+  sa := ⟨3 * 2 ^ 34, 33⟩
+  sb := ⟨4 * 2 ^ 34, 64⟩
+  c := ⟨5 * 2 ^ 34, 2112⟩
+  bias := ⟨6 * 2 ^ 34, 64⟩
+
+/-- `inst_setup_default_tile` is covered. -/
+theorem inst_setup_default_tile_ok : inst_setup_default_tile.ok where
+  M_int32 := by norm_num [inst_setup_default_tile]
+  N_int32 := by norm_num [inst_setup_default_tile]
+  K_int32 := by norm_num [inst_setup_default_tile]
+  stride_am_int32 := by norm_num [inst_setup_default_tile]
+  stride_ak_int32 := by norm_num [inst_setup_default_tile]
+  stride_bk_int32 := by norm_num [inst_setup_default_tile]
+  stride_bn_int32 := by norm_num [inst_setup_default_tile]
+  stride_cm_int32 := by norm_num [inst_setup_default_tile]
+  stride_cn_int32 := by norm_num [inst_setup_default_tile]
+  od_dtype := by decide
+  acc_dtype := by decide
+  tile_ok := by norm_num [inst_setup_default_tile]
+  bsa := by norm_num [inst_setup_default_tile]
+  bsb := by norm_num [inst_setup_default_tile]
+  M_pos := by norm_num [inst_setup_default_tile]
+  N_pos := by norm_num [inst_setup_default_tile]
+  K_pos := by norm_num [inst_setup_default_tile]
+  K_div := by norm_num [inst_setup_default_tile]
+  K_lt := by norm_num [inst_setup_default_tile]
+  K_dim := by norm_num [inst_setup_default_tile]
+  M_ctx := by norm_num [inst_setup_default_tile]
+  M_le := by norm_num [inst_setup_default_tile]
+  N_le := by norm_num [inst_setup_default_tile]
+  steps := by norm_num [inst_setup_default_tile]
+  bias_nz := by first | (norm_num [inst_setup_default_tile]; done) | (simp [inst_setup_default_tile]; done) | decide +kernel
+  translated := by norm_num [inst_setup_default_tile, Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv] <;> dsimp only [inst_setup_default_tile] <;> norm_num [Translated.Claims.ScaledMmInt8.scaled_mm_kernel_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_bf16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_bf16_none_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_f16_ok, Translated.Claims.ScaledMmInt8.gen_scaled_mm_kernel_f16_none_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  a_fits := by intros; simp only [aIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  b_fits := by intros; simp only [bIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sa_fits := by intros; simp only [saIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  sb_fits := by intros; simp only [sbIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_fits := by intros; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  bias_fits := by intros; simp only [biasIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_inj := by intros; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  c_a_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_default_tile, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [aIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_b_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_default_tile, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [bIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sa_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_default_tile, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [saIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_sb_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_default_tile, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [sbIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  c_bias_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_default_tile, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [cIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [biasIdx, inst_setup_default_tile, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_default_tile]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals exact tritonOk_of (by decide) (by decide)
+
 /-- **Not vacuous**: the claim covers a launch. -/
 theorem claim_satisfiable : claim.Satisfiable := by
   refine ⟨inst_setup_llama_m1_bf16, testMem, inst_setup_llama_m1_bf16_ok, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩

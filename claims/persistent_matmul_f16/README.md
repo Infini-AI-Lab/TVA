@@ -98,14 +98,14 @@ ensure out : forall i < M, j < N:
            finite(c[i, j]) and |c[i, j] - S(i, j)| <= tol(i, j) + (|S(i, j)| + tol(i, j)) * 2^-11 + 2^-25)
   "each output: the `float16` rounding of an accumulation within `tol` of the exact product"
 
-instance setup_k128 { M = 8192, N = 8192, K = 128, NUM_SMS = 132, stride_am = 128, stride_ak = 1, stride_bk = 1, stride_bn = 128, stride_cm = 8192, stride_cn = 1 }
-instance setup_k256 { M = 8192, N = 8192, K = 256, NUM_SMS = 132, stride_am = 256, stride_ak = 1, stride_bk = 1, stride_bn = 256, stride_cm = 8192, stride_cn = 1 }
-instance setup_k384 { M = 8192, N = 8192, K = 384, NUM_SMS = 132, stride_am = 384, stride_ak = 1, stride_bk = 1, stride_bn = 384, stride_cm = 8192, stride_cn = 1 }
-instance setup_k512 { M = 8192, N = 8192, K = 512, NUM_SMS = 132, stride_am = 512, stride_ak = 1, stride_bk = 1, stride_bn = 512, stride_cm = 8192, stride_cn = 1 }
-instance setup_k640 { M = 8192, N = 8192, K = 640, NUM_SMS = 132, stride_am = 640, stride_ak = 1, stride_bk = 1, stride_bn = 640, stride_cm = 8192, stride_cn = 1 }
-instance setup_k768 { M = 8192, N = 8192, K = 768, NUM_SMS = 132, stride_am = 768, stride_ak = 1, stride_bk = 1, stride_bn = 768, stride_cm = 8192, stride_cn = 1 }
-instance setup_k896 { M = 8192, N = 8192, K = 896, NUM_SMS = 132, stride_am = 896, stride_ak = 1, stride_bk = 1, stride_bn = 896, stride_cm = 8192, stride_cn = 1 }
-instance setup_k1024 { M = 8192, N = 8192, K = 1024, NUM_SMS = 132, stride_am = 1024, stride_ak = 1, stride_bk = 1, stride_bn = 1024, stride_cm = 8192, stride_cn = 1 }
+instance setup_k128 { M = 8192, N = 8192, K = 128, NUM_SMS = 132, stride_am = 128, stride_ak = 1, stride_bk = 1, stride_bn = 128, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k256 { M = 8192, N = 8192, K = 256, NUM_SMS = 132, stride_am = 256, stride_ak = 1, stride_bk = 1, stride_bn = 256, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k384 { M = 8192, N = 8192, K = 384, NUM_SMS = 132, stride_am = 384, stride_ak = 1, stride_bk = 1, stride_bn = 384, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k512 { M = 8192, N = 8192, K = 512, NUM_SMS = 132, stride_am = 512, stride_ak = 1, stride_bk = 1, stride_bn = 512, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k640 { M = 8192, N = 8192, K = 640, NUM_SMS = 132, stride_am = 640, stride_ak = 1, stride_bk = 1, stride_bn = 640, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k768 { M = 8192, N = 8192, K = 768, NUM_SMS = 132, stride_am = 768, stride_ak = 1, stride_bk = 1, stride_bn = 768, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k896 { M = 8192, N = 8192, K = 896, NUM_SMS = 132, stride_am = 896, stride_ak = 1, stride_bk = 1, stride_bn = 896, stride_cm = 8192, stride_cn = 1 } notest
+instance setup_k1024 { M = 8192, N = 8192, K = 1024, NUM_SMS = 132, stride_am = 1024, stride_ak = 1, stride_bk = 1, stride_bn = 1024, stride_cm = 8192, stride_cn = 1 } notest
 instance padded { M = 256, N = 512, K = 256, NUM_SMS = 7, stride_am = 300, stride_ak = 1, stride_bk = 1,
                   stride_bn = 256, stride_cm = 1, stride_cn = 256 }
   "padded rows of `a`, `b` transposed, column-major `c`, a small `NUM_SMS`"

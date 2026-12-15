@@ -68,11 +68,13 @@ host-computed metadata, a hidden-state existential, a spectral norm).
   compare them); check_gpu.py is removed (the GPU test is `tva-spec test spec.tvs`; the old scripts also ran each
   kernel's host code, which the generated test does not); SETUP.md and claims-false MUTATION.md were brought in line
   with the specs by hand. Left open from that pass:
-  - scaled_mm_int8 lists 5 instances; the port tested 9 shapes (m100, m300, vllm_test_64_971_1024, default_tile
-    besides) and never finished `setup_vllm_test_512_20486_1024` (its log is empty). Those launches are covered by the
-    `require`s, not named as instances: restore them as instances (`notest` for the big one).
-  - matmul_f16, persistent_matmul_f16, streamk_matmul_f16, swiglu_fwd_bf16: their large instances have no `notest`
-    although the numpy evaluator is too slow for them (the port ran only the small ones): mark them `notest`.
+  - Done 2026-12-15: scaled_mm_int8's six bias instances restored (m16_bias, m100, m300, vllm_test_64_971_1024,
+    default_tile, and vllm_test_512_20486_1024 `notest`); all ten tested pass. Two had failed the GPU test as
+    INCONSISTENT: the test counted the comparison in the premise `|R| + tol <= outMax -> ...` (false on an f16
+    overflow) as a bound used beyond its tolerance. Fixed in evalnp.py: a premise's and an `if` condition's own
+    comparisons are not tested bounds (tests/test_eval.py pins it). `notest` added where the GPU test's numpy
+    evaluation takes more than ~10 minutes (timed on an H200): matmul_f16 and matmul_f16_v2 from 1280³,
+    persistent_matmul_f16's eight 8192² setups, streamk_matmul_f16's two large setups, swiglu_fwd_bf16's setup_t64.
   - spec/migration notes predate later spec edits in places (lora_shrink's notest count; extend_attn and
     chunk_delta_h "not run" vs the instance flags); the specs are authoritative.
 - Accepted narrowing (storage holds the whole declared tensor): write_req_to_token_pool_i32 (req_to_token is

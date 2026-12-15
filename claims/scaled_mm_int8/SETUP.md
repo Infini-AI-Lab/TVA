@@ -111,11 +111,12 @@ the same kernel are not part of the setup either.
 ## Checked on the GPU
 
 The claim's launches are all those meeting the spec's `require` clauses (among them `K_div`, `K % BK = 0`);
-the spec lists five of them as instances, each with `inst_<name>_ok` in `Claim.lean`: `setup_llama_m1_bf16`,
-`setup_llama_m48_f16`, `setup_llama_wide_n`, `setup_llama128_k640` and `setup_vllm_plain_64_4096_4096`.
-The other covered launches above (vLLM's `(512, 20486, 1024)` test shape, the rounding test, the other
-layers) are not listed as instances. The GPU test `tva-spec test spec.tvs` launches the kernel directly
-on the five instances, checks the spec's `ensure` clauses on every element and the frame (inputs
-unchanged, no byte outside `C` written). At the port the numerics were within tolerance (tightest
-bounds 0.48 to 1.23 of the tolerance; ratios of 5.3 and 9.9 are premise comparisons in the `float16`
-overflow range, where the conclusion is only `c = cvt(v)`).
+the spec lists eleven of them as instances, each with `inst_<name>_ok` in `Claim.lean`: `setup_llama_m1_bf16`,
+`setup_llama_m48_f16`, `setup_llama_wide_n`, `setup_llama128_k640`, `setup_vllm_plain_64_4096_4096`, and with a
+bias `setup_llama_m16_bias`, `setup_llama_m100`, `setup_llama_m300`, `setup_vllm_test_64_971_1024`,
+`setup_vllm_test_512_20486_1024` (vLLM's test shape) and `setup_default_tile` (the host's default `(32, 32, 32)`
+tile). The rounding test and the other layers above are covered but not listed as instances. The GPU test
+`tva-spec test spec.tvs` launches the kernel directly on every instance but `setup_vllm_test_512_20486_1024`
+(`notest`: too slow for the test's numpy evaluation; covered in Lean only), checks the spec's `ensure` clauses
+on every element and the frame (inputs unchanged, no byte outside `C` written). On 2026-12-15 (H200) all ten
+passed, the tightest bound at 0.499 of the tolerance.

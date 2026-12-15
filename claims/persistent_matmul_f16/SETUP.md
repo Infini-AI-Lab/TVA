@@ -65,9 +65,9 @@ instantiation, `float8e4nv` operands and output); the file's other kernels.
 
 ## Checked on the GPU
 
-The GPU test `tva-spec test spec.tvs` launches `matmul_kernel_persistent` directly on the spec's
-instances: the eight setup sizes (`setup_k128 ... setup_k1024`, `M = N = 8192`, `NUM_SMS = 132`) and
-`padded` (`NUM_SMS = 7`, padded rows of `a`, column-major `c`; a launch the file does not make). It
-checks the spec's `ensure` clauses on every element and that no byte outside `c` is written. At the
-port it passed on `padded` (0.724 of the tolerance); the `8192 x 8192` setups are too slow for the
-test's numpy evaluation and are covered in Lean only (`inst_setup_k128_ok`, ..., `inst_setup_k1024_ok`).
+The GPU test `tva-spec test spec.tvs` launches `matmul_kernel_persistent` directly on `padded` (`NUM_SMS = 7`,
+padded rows of `a`, column-major `c`; a launch the file does not make). It checks the spec's `ensure`
+clauses on every element and that no byte outside `c` is written. It passed on `padded` (0.724 of the
+tolerance at the port; 86 s on 2026-12-15). The eight setup sizes (`setup_k128 ... setup_k1024`,
+`M = N = 8192`, `NUM_SMS = 132`) are `notest`: too slow for the test's numpy evaluation, covered in Lean
+only (`inst_setup_k128_ok`, ..., `inst_setup_k1024_ok`).

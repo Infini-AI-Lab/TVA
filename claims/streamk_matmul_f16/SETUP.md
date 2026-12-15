@@ -46,6 +46,7 @@ atomics); in `small`, 7 programs split tiles.
 ## The GPU test
 
 `tva-spec test spec.tvs` launches the kernel on the instances, checks `out` on the results and the
-frame (every byte outside `C` unchanged, sentinel-guarded). At the port, `small` and
-`setup_512_512_512_p132` pass (tightest bound `0.0026` and `0.00099` of the tolerance); the other two
-instances are too large for the test's numpy evaluation.
+frame (every byte outside `C` unchanged, sentinel-guarded). `small` and `setup_512_512_512_p132` pass
+(tightest bound `0.0026` and `0.00099` of the tolerance at the port). `setup_3072_4096_1024_p132` passed
+on 2026-12-15 in 866 s and, with `setup_8192_8192_4096_p132`, is `notest` (too slow for the test's numpy
+evaluation; covered in Lean only).

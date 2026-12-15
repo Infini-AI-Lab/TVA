@@ -431,6 +431,8 @@ ensure prem : forall i < n: i < 2 -> |a[i]| <= 1
 ensure cond : forall i < n: (if i < 2 then |a[i]| else 0) <= 1
 ensure rng : forall j < 2, i < j + 1: i < j -> |a[i]| <= 1
 ensure bad : forall i < n: |a[i]| <= 1
+ensure prem_real : forall i < n: |a[i]| <= 1 -> |a[i]| <= 2
+ensure cond_real : forall i < n: (if |a[i]| <= 1 then |a[i]| else 0) <= 1
 """
 sp7 = parse(src7)
 ev7 = Evaluator(sp7, {"n": 3}, {"a": np.array([0.5, 0.25, 100.0])}, {"a": [1]})
@@ -444,11 +446,15 @@ def verdict(name):
 
 
 vp, vc, vr, vb = verdict("prem"), verdict("cond"), verdict("rng"), verdict("bad")
+vpr, vcr = verdict("prem_real"), verdict("cond_real")
 checks += [
     ("a premise that does not hold masks the ratio (the element 100 is not tested)", vp[0] and math.isclose(vp[1], 0.5)),
     ("an `if` masks the ratio of the branch not taken", vc[0] and math.isclose(vc[1], 0.5)),
     ("a bound variable's range masks the ratio (padded values of `i` are not tested)", vr[0] and vr[1] is not None and vr[1] <= 0.5 + 1e-12),
     ("a failing clause has a ratio above 1: verdict and ratio agree", (not vb[0]) and vb[1] == 100.0),
+    ("a premise's own comparison is not a tested bound (`|a| <= 1` fails at 100: the clause holds, ratio 0.25)",
+     vpr[0] and math.isclose(vpr[1], 0.25)),
+    ("an `if` condition's own comparison is not a tested bound (ratio 0.5, not 100)", vcr[0] and math.isclose(vcr[1], 0.5)),
 ]
 
 # a bound that uses an earlier binder of the same quantifier; a recursive def applied to an empty range

@@ -44,8 +44,10 @@ another `tl.dot`), and those launches are not part of this setup.
 ## Checked on the GPU
 
 The GPU test `tva-spec test spec.tvs` launches `matmul_kernel` directly on the spec's instances: the test
-(`setup_test_512`), the benchmark sizes (`setup_bench_256 ... setup_bench_4096`) and `padded` (padded rows
+(`setup_test_512`), the benchmark sizes `setup_bench_256 ... setup_bench_1152` and `padded` (padded rows
 of `a`, column-major `b` and `c`, a launch the file's `matmul` does not make). It checks `out` on every
-element and that no byte outside `c` is written. At the port it passed on `padded` (tightest bound 0.713
-of the tolerance) and `setup_bench_256` (0.705); the large sizes are too slow for the test's numpy
-evaluation of the spec and are covered in Lean only (`inst_setup_bench_4096_ok`).
+element and that no byte outside `c` is written. The benchmark sizes from `1280` on are `notest`: the
+test's numpy evaluation of the spec grows as `M·N·K` (`1024³` took 410 s on 2026-12-15) and they are
+covered in Lean only (`inst_setup_bench_1280_ok`, ..., `inst_setup_bench_4096_ok`). At the port it passed
+on `padded` (tightest bound 0.713 of the tolerance) and `setup_bench_256` (0.705); `setup_bench_512` and
+`setup_bench_1024` passed on 2026-12-15.

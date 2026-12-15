@@ -1,4 +1,17 @@
-# Status: generated models and direct proofs (resumed 2026-12-14)
+# Status (2026-12-15)
+
+Every claim (75: claims/ and claims-false/) is written in the spec language: `spec.tvs` is the source;
+`Claim.lean`, `translate.json`, `README.md` and `claim.json` are `tva-spec folder` output (spec/README.md). The model is
+the kernel's machine translation; no hand-written claim or model remains (the old ones are in git history only).
+`translate/gate.py` gates a claim: its spec equals its approved baseline (`baseline/<k>.tvs`), the generated files are
+the tool's output, the library is unchanged, the translation matches Triton's TTIR, Claim.lean has no
+sorry/axiom/native_decide, and the oracle proof checks without keeping the old claim. Full gate 2026-12-14/15: 75/75
+PASS (translate/gate.log); the six claims changed after it (scaled_mm_int8 instances, `notest` marks) re-gated PASS.
+`spec/check.sh` is green. Meaning differences from the old claims: spec/migration/<k>.json and spec/MIGRATION.md.
+
+Everything below is the history of the earlier phase (generated models under the hand-written claims).
+
+## History: generated models and direct proofs (2026-12-14)
 
 User direction (2026-12-13): users 1. write the kernel, 2. translate it with `translate/`, 3. agents prove or refute
 against TVA. No claim is a special case; claims carry only the translator's output as their model
