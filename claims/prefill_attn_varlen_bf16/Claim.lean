@@ -2155,7 +2155,53 @@ theorem inst_setup_vit_scale1_ok : inst_setup_vit_scale1.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem inst_setup_h13_sm_scale_isFinite : ((FloatV.ofPat 0x3FD1C01AA03BE896 : F64)).isFinite = true := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_h13`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_q : inst_setup_h13.q.Valid testMem := ⟨by norm_num [inst_setup_h13], by norm_num [inst_setup_h13, DType.bytes], by norm_num [inst_setup_h13, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_k : inst_setup_h13.k.Valid testMem := ⟨by norm_num [inst_setup_h13], by norm_num [inst_setup_h13, DType.bytes], by norm_num [inst_setup_h13, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_v : inst_setup_h13.v.Valid testMem := ⟨by norm_num [inst_setup_h13], by norm_num [inst_setup_h13, DType.bytes], by norm_num [inst_setup_h13, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_o : inst_setup_h13.o.Valid testMem := ⟨by norm_num [inst_setup_h13], by norm_num [inst_setup_h13, DType.bytes], by norm_num [inst_setup_h13, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_b_seq_len : inst_setup_h13.b_seq_len.Valid testMem := ⟨by norm_num [inst_setup_h13], by norm_num [inst_setup_h13, DType.bytes], by norm_num [inst_setup_h13, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_b_start_loc : inst_setup_h13.b_start_loc.Valid testMem := ⟨by norm_num [inst_setup_h13], by norm_num [inst_setup_h13, DType.bytes], by norm_num [inst_setup_h13, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_h13_ok
+  refine ⟨inst_setup_h13, testMem, hok, hv_q, hv_k, hv_v, hv_o, hv_b_seq_len, hv_b_start_loc, (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i32) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_b_start_loc (hok.b_start_loc_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_b_seq_len (hok.b_seq_len_fits i0 h0))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_q (hok.q_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_k (hok.k_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_v (hok.v_fits i0 i1 i2 h0 h1 h2))), ⟨?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_h13]); simp_all [inst_setup_h13, DType.ofBits, inst_setup_h13_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_setup_h13_sm_scale_toReal]; done) | (intros; (try dsimp only [inst_setup_h13]); simp_all [inst_setup_h13, DType.ofBits, inst_setup_h13_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_setup_h13_sm_scale_toReal]; norm_num; done) | (intros; (try dsimp only [inst_setup_h13]); norm_num [inst_setup_h13, DType.ofBits, inst_setup_h13_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_setup_h13_sm_scale_toReal]; done)
 
 end Claims.PrefillAttnVarlen

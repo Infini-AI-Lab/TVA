@@ -863,7 +863,47 @@ theorem inst_setup_page1_ok : inst_setup_page1.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+theorem inst_setup_t2_scale_isFinite : ((FloatV.ofPat 0x3FC0000000000000 : F64)).isFinite = true := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_t2`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_q : inst_setup_t2.q.Valid testMem := ⟨by norm_num [inst_setup_t2], by norm_num [inst_setup_t2, DType.bytes], by norm_num [inst_setup_t2, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_k_cache : inst_setup_t2.k_cache.Valid testMem := ⟨by norm_num [inst_setup_t2], by norm_num [inst_setup_t2, DType.bytes], by norm_num [inst_setup_t2, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_v_cache : inst_setup_t2.v_cache.Valid testMem := ⟨by norm_num [inst_setup_t2], by norm_num [inst_setup_t2, DType.bytes], by norm_num [inst_setup_t2, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_block_tables : inst_setup_t2.block_tables.Valid testMem := ⟨by norm_num [inst_setup_t2], by norm_num [inst_setup_t2, DType.bytes], by norm_num [inst_setup_t2, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_seq_lens : inst_setup_t2.seq_lens.Valid testMem := ⟨by norm_num [inst_setup_t2], by norm_num [inst_setup_t2, DType.bytes], by norm_num [inst_setup_t2, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_out : inst_setup_t2.out.Valid testMem := ⟨by norm_num [inst_setup_t2], by norm_num [inst_setup_t2, DType.bytes], by norm_num [inst_setup_t2, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_t2_ok
+  refine ⟨inst_setup_t2, testMem, hok, hv_q, hv_k_cache, hv_v_cache, hv_block_tables, hv_seq_lens, hv_out, (fun _ => DType.ofBits (.i32) 0), (fun _ _ => DType.ofBits (.i32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_seq_lens (hok.seq_lens_fits i0 h0))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_block_tables (hok.block_tables_fits i0 i1 h0 h1))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_t2]); simp_all [inst_setup_t2, DType.ofBits, inst_setup_t2_scale_isFinite, inst_setup_t2_scale_toReal]; done) | (intros; (try dsimp only [inst_setup_t2]); simp_all [inst_setup_t2, DType.ofBits, inst_setup_t2_scale_isFinite, inst_setup_t2_scale_toReal]; norm_num; done) | (intros; (try dsimp only [inst_setup_t2]); norm_num [inst_setup_t2, DType.ofBits, inst_setup_t2_scale_isFinite, inst_setup_t2_scale_toReal]; done)
 
 end Claims.PagedAttention

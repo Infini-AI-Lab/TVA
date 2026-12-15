@@ -1088,7 +1088,51 @@ theorem inst_setup_empty_ok : inst_setup_empty.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_empty`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_cu_num_logits : inst_setup_empty.cu_num_logits.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_query_start_loc : inst_setup_empty.query_start_loc.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_idx_mapping : inst_setup_empty.idx_mapping.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_seq_lens : inst_setup_empty.seq_lens.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_prefill_len : inst_setup_empty.prefill_len.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_last_sampled : inst_setup_empty.last_sampled.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_draft_tokens : inst_setup_empty.draft_tokens.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_input_ids : inst_setup_empty.input_ids.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_logits_indices : inst_setup_empty.logits_indices.Valid testMem := ⟨by norm_num [inst_setup_empty], by norm_num [inst_setup_empty, DType.bytes], by norm_num [inst_setup_empty, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_empty_ok
+  refine ⟨inst_setup_empty, testMem, hok, hv_cu_num_logits, hv_query_start_loc, hv_idx_mapping, hv_seq_lens, hv_prefill_len, hv_last_sampled, hv_draft_tokens, hv_input_ids, hv_logits_indices, (fun _ => DType.ofBits (.i64) 0), (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_idx_mapping (hok.idx_mapping_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_seq_lens (hok.seq_lens_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_cu_num_logits (hok.cu_num_logits_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_query_start_loc (hok.query_start_loc_fits i0 h0))), ⟨?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_empty]); simp_all [inst_setup_empty, DType.ofBits]; done) | (intros; (try dsimp only [inst_setup_empty]); simp_all [inst_setup_empty, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_setup_empty]); norm_num [inst_setup_empty, DType.ofBits]; done)
 
 end Claims.CombineDraftTokens

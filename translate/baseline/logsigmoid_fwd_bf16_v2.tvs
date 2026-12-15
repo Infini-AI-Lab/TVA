@@ -53,3 +53,5 @@ instance setup_63 { N = 1, D = 63, sx = 63, sxn = 63, B = 1024, temperature = 1.
 instance setup_gla_gk { N = 8192, D = 1024, sx = 1024, sxn = 1024, B = 1024, temperature = 16.0, T = 8388608, Dr = 1024 }  "GLA's `gate_logit_normalizer = 16`"
 instance setup_gla_gate { N = 8192, D = 2048, sx = 2048, sxn = 2048, B = 1024, temperature = 1.0, T = 16777216, Dr = 2048 }  "a GLA gate"
 instance setup_long { N = 65536, D = 4096, sx = 4096, sxn = 4096, B = 1024, temperature = 1.0, T = 268435456, Dr = 4096 }  "a long input, `2^28` elements"
+
+witness setup_63

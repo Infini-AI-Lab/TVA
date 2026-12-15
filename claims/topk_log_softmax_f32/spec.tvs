@@ -78,3 +78,5 @@ instance setup_slice_qwen_k21 { batch = 256, vocab = 151936, topk = 21, logits_s
   "logits as a column slice of a wider matrix (row stride 152064), Qwen's vocabulary, `logprobs=20`, 256 requests"
 instance setup_empty { batch = 0, vocab = 151936, topk = 21, logits_stride = 151936, ids_stride = 21, TOPK_BLOCK_SIZE = 32 }
   "an empty batch: the grid `(0,)`"
+
+witness setup_spec_gpt2_k2

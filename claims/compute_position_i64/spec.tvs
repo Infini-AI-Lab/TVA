@@ -52,3 +52,5 @@ instance setup_prefill_bs4096 { bs = 4096, hasPrefix = true, total = 65536 }  "a
 instance setup_draft_extend_bs256 { bs = 256, hasPrefix = true, total = 2048 }  "speculative draft extend"
 instance setup_no_prefix_bs16 { bs = 16, hasPrefix = false, total = 4096 }  "the host without prefixes"
 instance setup_empty { bs = 0, hasPrefix = true, total = 0 }  "an empty batch"
+
+witness setup_empty

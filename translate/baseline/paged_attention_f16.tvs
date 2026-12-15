@@ -120,3 +120,5 @@ instance setup_page1 { num_seqs = 4, num_heads = 8, num_kv_heads = 2, HEAD_DIM =
 gen seq_lens := "rng.integers(1, max_pages * PAGE_SIZE + 1, shape)"
   "lengths from one token to a full table"
 gen block_tables := "rng.integers(0, num_pages, shape)"  "any page"
+
+witness setup_t2

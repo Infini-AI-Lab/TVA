@@ -2263,7 +2263,45 @@ theorem inst_setup_e7_ok : inst_setup_e7.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_e5`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_x : inst_setup_e5.x.Valid testMem := ⟨by norm_num [inst_setup_e5], by norm_num [inst_setup_e5, DType.bytes], by norm_num [inst_setup_e5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_B : inst_setup_e5.B.Valid testMem := ⟨by norm_num [inst_setup_e5], by norm_num [inst_setup_e5, DType.bytes], by norm_num [inst_setup_e5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_dt : inst_setup_e5.dt.Valid testMem := ⟨by norm_num [inst_setup_e5], by norm_num [inst_setup_e5, DType.bytes], by norm_num [inst_setup_e5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_dA : inst_setup_e5.dA.Valid testMem := ⟨by norm_num [inst_setup_e5], by norm_num [inst_setup_e5, DType.bytes], by norm_num [inst_setup_e5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_seq_idx : inst_setup_e5.seq_idx.Valid testMem := ⟨by norm_num [inst_setup_e5], by norm_num [inst_setup_e5, DType.bytes], by norm_num [inst_setup_e5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_states : inst_setup_e5.states.Valid testMem := ⟨by norm_num [inst_setup_e5], by norm_num [inst_setup_e5, DType.bytes], by norm_num [inst_setup_e5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_e5_ok
+  refine ⟨inst_setup_e5, testMem, hok, hv_x, hv_B, hv_dt, hv_dA, hv_seq_idx, hv_states, (fun _ => DType.ofBits (.i32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_seq_idx (hok.seq_idx_fits i0 h0))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_e5]); simp_all [inst_setup_e5, DType.ofBits]; done) | (intros; (try dsimp only [inst_setup_e5]); simp_all [inst_setup_e5, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_setup_e5]); norm_num [inst_setup_e5, DType.ofBits]; done)
 
 end Claims.SsdChunkState

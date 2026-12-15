@@ -133,3 +133,5 @@ instance small_init { hasInit = true, nheads = 2, dim = 1030, nchunks = 3, seqle
 instance small_noinit { hasInit = false, nheads = 2, dim = 1030, nchunks = 3, seqlen = 24, chunk = 8, nreq = 3, nmeta = 0, qsl = [0, 5, 13, 24] }
 instance small_init_long { hasInit = true, nheads = 1, dim = 1100, nchunks = 7, seqlen = 50, chunk = 8, nreq = 4, nmeta = 9, qsl = [0, 20, 29, 40, 50] }
 instance small_noinit_long { hasInit = false, nheads = 1, dim = 40, nchunks = 7, seqlen = 50, chunk = 8, nreq = 4, nmeta = 0, qsl = [0, 20, 29, 40, 50] }
+
+witness setup_10

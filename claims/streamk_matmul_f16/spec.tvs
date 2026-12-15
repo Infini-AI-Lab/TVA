@@ -83,3 +83,5 @@ instance setup_3072_4096_1024_p132 { M = 3072, N = 4096, K = 1024, num_programs 
 instance setup_8192_8192_4096_p132 { M = 8192, N = 8192, K = 4096, num_programs = 132, stride_am = 4096, stride_ak = 1, stride_bk = 8192, stride_bn = 1, stride_cm = 8192, stride_cn = 1, iters_per_program = 1986, total_iters = 262144 }
 instance small { M = 200, N = 256, K = 384, num_programs = 7, stride_am = 384, stride_ak = 1, stride_bk = 256, stride_bn = 1, stride_cm = 300, stride_cn = 1, iters_per_program = 4, total_iters = 24 }
   "a padded `c`, a program count that splits tiles"
+
+witness small

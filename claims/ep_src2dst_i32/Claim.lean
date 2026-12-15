@@ -392,7 +392,39 @@ theorem inst_decode_1x8_ok : inst_decode_1x8.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness test_1x1`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_sorted : inst_test_1x1.sorted.Valid testMem := ⟨by norm_num [inst_test_1x1], by norm_num [inst_test_1x1, DType.bytes], by norm_num [inst_test_1x1, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_reorder : inst_test_1x1.reorder.Valid testMem := ⟨by norm_num [inst_test_1x1], by norm_num [inst_test_1x1, DType.bytes], by norm_num [inst_test_1x1, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_src2dst : inst_test_1x1.src2dst.Valid testMem := ⟨by norm_num [inst_test_1x1], by norm_num [inst_test_1x1, DType.bytes], by norm_num [inst_test_1x1, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_test_1x1_ok
+  refine ⟨inst_test_1x1, testMem, hok, hv_sorted, hv_reorder, hv_src2dst, (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i64) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_sorted (hok.sorted_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_reorder (hok.reorder_fits i0 h0))), ⟨?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_test_1x1]); simp_all [inst_test_1x1, DType.ofBits]; done) | (intros; (try dsimp only [inst_test_1x1]); simp_all [inst_test_1x1, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_test_1x1]); norm_num [inst_test_1x1, DType.ofBits]; done)
 
 end Claims.EpSrc2Dst

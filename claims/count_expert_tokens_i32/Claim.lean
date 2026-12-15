@@ -2701,7 +2701,39 @@ theorem inst_setup_one_1x8_e256_ep0of8_nomap_ok : inst_setup_one_1x8_e256_ep0of8
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_numel_1x1_e32_ep0of2_map`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_ids : inst_setup_numel_1x1_e32_ep0of2_map.ids.Valid testMem := ⟨by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes], by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes],
+      by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_emap : inst_setup_numel_1x1_e32_ep0of2_map.emap.Valid testMem := ⟨by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes], by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes],
+      by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_out : inst_setup_numel_1x1_e32_ep0of2_map.out.Valid testMem := ⟨by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes], by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes],
+      by dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]; norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_numel_1x1_e32_ep0of2_map_ok
+  refine ⟨inst_setup_numel_1x1_e32_ep0of2_map, testMem, hok, hv_ids, (fun _ => hv_emap), hv_out, (fun _ => DType.ofBits (inst_setup_numel_1x1_e32_ep0of2_map.dtype) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_ids (hok.ids_fits i0 h0))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]); simp_all [inst_setup_numel_1x1_e32_ep0of2_map, DType.ofBits, dtypeInt]; done) | (intros; (try dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]); simp_all [inst_setup_numel_1x1_e32_ep0of2_map, DType.ofBits, dtypeInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_numel_1x1_e32_ep0of2_map]); norm_num [inst_setup_numel_1x1_e32_ep0of2_map, DType.ofBits, dtypeInt]; done)
 
 end Claims.CountExpertTokens

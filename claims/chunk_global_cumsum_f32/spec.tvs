@@ -154,3 +154,5 @@ instance setup_varlen_65536x32_n6_rev_noscale_i64 { varlen = true, B = 1, T = 65
 instance setup_varlen_65536x32_n6_rev_scale_i64 { varlen = true, B = 1, T = 65536, H = 32, BT = 256, reverse = true, hasScale = true, scale = 1.4426950216, idx_t = i64, N = 6 }
 instance setup_fla_varlen_32800x32_n2050_fwd_noscale_i32 { varlen = true, B = 1, T = 32800, H = 32, BT = 256, reverse = false, hasScale = false, scale = 0.0, idx_t = i32, N = 2050 }
 instance setup_fla_fixed_2050x64x32_rev_noscale { varlen = false, B = 2050, T = 64, H = 32, BT = 256, reverse = true, hasScale = false, scale = 0.0, idx_t = i32, N = 0 }
+
+witness setup_varlen_15x2_n1_fwd_noscale_i32

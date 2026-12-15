@@ -930,7 +930,39 @@ theorem inst_setup_indices_v32000_ok : inst_setup_indices_v32000.ok where
     rcases hs with rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_nosm_bs5_v16384`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_logits : inst_setup_nosm_bs5_v16384.logits.Valid testMem := ⟨by norm_num [inst_setup_nosm_bs5_v16384], by norm_num [inst_setup_nosm_bs5_v16384, DType.bytes], by norm_num [inst_setup_nosm_bs5_v16384, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_bitmask : inst_setup_nosm_bs5_v16384.bitmask.Valid testMem := ⟨by norm_num [inst_setup_nosm_bs5_v16384], by norm_num [inst_setup_nosm_bs5_v16384, DType.bytes], by norm_num [inst_setup_nosm_bs5_v16384, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_indices : inst_setup_nosm_bs5_v16384.indices.Valid testMem := ⟨by norm_num [inst_setup_nosm_bs5_v16384], by norm_num [inst_setup_nosm_bs5_v16384, DType.bytes], by norm_num [inst_setup_nosm_bs5_v16384, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_nosm_bs5_v16384_ok
+  refine ⟨inst_setup_nosm_bs5_v16384, testMem, hok, hv_logits, hv_bitmask, (fun _ => hv_indices), (fun _ => DType.ofBits (.i32) 0), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_indices (hok.indices_fits hw i0 h0))), ⟨?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_nosm_bs5_v16384]); simp_all [inst_setup_nosm_bs5_v16384, DType.ofBits]; done) | (intros; (try dsimp only [inst_setup_nosm_bs5_v16384]); simp_all [inst_setup_nosm_bs5_v16384, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_setup_nosm_bs5_v16384]); norm_num [inst_setup_nosm_bs5_v16384, DType.ofBits]; done)
 
 end Claims.TokenBitmask

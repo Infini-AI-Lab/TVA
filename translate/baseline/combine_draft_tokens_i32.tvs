@@ -97,3 +97,5 @@ instance setup_n0_s7 { B = 16, BLOCK = 8, N = 0, dstride = 7, PL = 16, LS = 16, 
   "`N = 0`, `S = 7`"
 instance setup_empty { B = 0, BLOCK = 4, N = 1, dstride = 3, PL = 4, LS = 4, D = 12, T = 16, L = 4 }
   "an empty batch"
+
+witness setup_empty

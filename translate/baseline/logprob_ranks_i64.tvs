@@ -46,3 +46,5 @@ instance setup_spec_2560x128256_f32 { dt = f32, B = 2560, V = 128256, stride = 1
 instance setup_prompt_1024x151936_bf16 { dt = bf16, B = 1024, V = 151936, stride = 151936, BLOCK = 8192 } "prompt logprobs: a chunk of 1024 prompt positions, raw `bfloat16` logits of Qwen3"
 instance setup_prompt_37x262144_f32 { dt = f32, B = 37, V = 262144, stride = 262144, BLOCK = 8192 } "prompt logprobs: the last, shorter chunk (37 positions), `float32`, Gemma-3"
 instance setup_empty_0x32000_f32 { dt = f32, B = 0, V = 32000, stride = 32000, BLOCK = 8192 } "an empty batch"
+
+witness setup_test_1024x8192_f32

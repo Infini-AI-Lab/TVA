@@ -818,7 +818,39 @@ theorem inst_setup_empty_0x32000_f32_ok : inst_setup_empty_0x32000_f32.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_test_1024x8192_f32`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_logits : inst_setup_test_1024x8192_f32.logits.Valid testMem := ⟨by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes], by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes],
+      by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_tok : inst_setup_test_1024x8192_f32.tok.Valid testMem := ⟨by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes], by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes],
+      by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_out : inst_setup_test_1024x8192_f32.out.Valid testMem := ⟨by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes], by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes],
+      by dsimp only [inst_setup_test_1024x8192_f32]; norm_num [inst_setup_test_1024x8192_f32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_test_1024x8192_f32_ok
+  refine ⟨inst_setup_test_1024x8192_f32, testMem, hok, hv_logits, hv_tok, hv_out, (fun _ => DType.ofBits (.i64) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_tok (hok.tok_fits i0 h0))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_test_1024x8192_f32]); simp_all [inst_setup_test_1024x8192_f32, DType.ofBits, dtReal, dtFin, dtBits]; done) | (intros; (try dsimp only [inst_setup_test_1024x8192_f32]); simp_all [inst_setup_test_1024x8192_f32, DType.ofBits, dtReal, dtFin, dtBits]; norm_num; done) | (intros; (try dsimp only [inst_setup_test_1024x8192_f32]); norm_num [inst_setup_test_1024x8192_f32, DType.ofBits, dtReal, dtFin, dtBits]; done)
 
 end Claims.LogprobRanks

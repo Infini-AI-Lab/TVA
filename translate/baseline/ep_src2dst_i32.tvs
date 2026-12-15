@@ -43,3 +43,5 @@ instance test_512x8 { n = 4096, m = 4096 }
 instance test_1000x8 { n = 8000, m = 8000 }
 instance test_300x4 { n = 1200, m = 1200 }
 instance decode_1x8 { n = 8, m = 8 }
+
+witness test_1x1

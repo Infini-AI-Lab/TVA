@@ -57,3 +57,5 @@ instance setup_spec_decode { N = 64, M = 1024, T = 8192, C = 1024 }
 instance setup_serving { N = 1024, M = 1024, T = 8192, C = 1024 }
 instance setup_long_prefill { N = 1, M = 256, T = 1048576, C = 256 }
 instance setup_serving_max { N = 8192, M = 8192, T = 4194304, C = 8192 }
+
+witness setup_one_request

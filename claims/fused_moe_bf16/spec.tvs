@@ -188,3 +188,5 @@ instance small_sorted { M = 2, top_k = 2, E = 8, N = 64, K = 128, EM = 64, nv = 
 instance small_sorted_rw { M = 2, top_k = 2, E = 8, N = 64, K = 128, EM = 64, nv = 4, stride_be = 8192, stride_bn = 128,
    rw = true, naive = false, ctype = bf16, BM = 16, BN = 64, BK = 128, GM = 1, elen = 4 }
   "a sorted assignment with the routing weight"
+
+witness small_naive

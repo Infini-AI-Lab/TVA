@@ -120,3 +120,5 @@ instance setup_nsa_varlen_2000x2x100_bt32_n5_i32 { varlen = true, B = 1, T = 200
 instance setup_nsa_varlen_2000x2x100_bt32_n5_i64 { varlen = true, B = 1, T = 2000, H = 2, D = 100, BT = 32, BD = 64, idxD = i64, N = 5, NT = 65 }
 instance setup_nsa_varlen_65536x4x128_bt64_n6_i32 { varlen = true, B = 1, T = 65536, H = 4, D = 128, BT = 64, BD = 64, idxD = i32, N = 6, NT = 1027 }
 instance setup_nsa_varlen_65536x4x128_bt64_n6_i64 { varlen = true, B = 1, T = 65536, H = 4, D = 128, BT = 64, BD = 64, idxD = i64, N = 6, NT = 1027 }
+
+witness setup_test_fixed_1x63x1x30_bt16

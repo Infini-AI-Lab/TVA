@@ -125,3 +125,5 @@ instance setup_nolse_t300 { outLse = false, T = 300, H = 8, head_size = 64, padd
     phs = 72, ohs = 64, plhs = 1, plts = 8, slhs = 1, slts = 8, olhs = 0, olts = 0 }
 instance setup_nolse_largest { outLse = false, T = 4096, H = 64, head_size = 256, padded = 256, ptwc = 128,
     phs = 256, ohs = 256, plhs = 4096, plts = 1, slhs = 4096, slts = 1, olhs = 0, olts = 0 }
+
+witness setup_nolse_t300

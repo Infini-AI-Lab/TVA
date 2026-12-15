@@ -4538,7 +4538,63 @@ theorem inst_setup_mom_varlen_h4_k256_v512_ok : inst_setup_mom_varlen_h4_k256_v5
     rcases hs with rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- `+0` of `f32` is finite and has the real value `0`. -/
+theorem wz_isFinite_f32 : (FloatV.ofPat 0 : F32).isFinite = true := by decide
+theorem wz_toReal_f32 : (FloatV.ofPat 0 : F32).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_edge_t1_k1_v1`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_k : inst_setup_edge_t1_k1_v1.k.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_v : inst_setup_edge_t1_k1_v1.v.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_beta : inst_setup_edge_t1_k1_v1.beta.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_A : inst_setup_edge_t1_k1_v1.A.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_g : inst_setup_edge_t1_k1_v1.g.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_w : inst_setup_edge_t1_k1_v1.w.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_u : inst_setup_edge_t1_k1_v1.u.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cu : inst_setup_edge_t1_k1_v1.cu.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_ci : inst_setup_edge_t1_k1_v1.ci.Valid testMem := ⟨by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes],
+      by dsimp only [inst_setup_edge_t1_k1_v1]; norm_num [inst_setup_edge_t1_k1_v1, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_edge_t1_k1_v1_ok
+  refine ⟨inst_setup_edge_t1_k1_v1, testMem, hok, hv_k, hv_v, hv_beta, hv_A, hv_g, hv_w, hv_u, (fun _ => hv_cu), (fun _ => hv_ci), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ => DType.ofBits (inst_setup_edge_t1_k1_v1.beta_t) 0), (fun _ _ => DType.ofBits (.f32) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ => DType.ofBits (inst_setup_edge_t1_k1_v1.idx) 0), (fun _ _ => DType.ofBits (inst_setup_edge_t1_k1_v1.idx) 0), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_k (hok.k_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_v (hok.v_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_beta (hok.beta_fits i0 i1 h0 h1))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_g (hok.g_fits i0 i1 h0 h1))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_A (hok.A_fits i0 i1 i2 h0 h1 h2))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cu (hok.cu_fits hw i0 h0))), (fun hw i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_ci (hok.ci_fits hw i0 i1 h0 h1))), ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_edge_t1_k1_v1]); simp_all [inst_setup_edge_t1_k1_v1, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, beta_tReal, beta_tFin, idxInt]; done) | (intros; (try dsimp only [inst_setup_edge_t1_k1_v1]); simp_all [inst_setup_edge_t1_k1_v1, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, beta_tReal, beta_tFin, idxInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_edge_t1_k1_v1]); norm_num [inst_setup_edge_t1_k1_v1, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, beta_tReal, beta_tFin, idxInt]; done)
 
 end Claims.RecomputeWU

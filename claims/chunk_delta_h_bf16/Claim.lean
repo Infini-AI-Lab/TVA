@@ -18725,7 +18725,53 @@ theorem inst_setup_min_ok : inst_setup_min.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_min`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_k : inst_setup_min.k.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_w : inst_setup_min.w.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_u : inst_setup_min.u.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_g : inst_setup_min.g.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_h : inst_setup_min.h.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_vn : inst_setup_min.vn.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_hin : inst_setup_min.hin.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_ht : inst_setup_min.ht.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cu : inst_setup_min.cu.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_co : inst_setup_min.co.Valid testMem := ⟨by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes],
+      by dsimp only [inst_setup_min]; norm_num [inst_setup_min, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_min_ok
+  refine ⟨inst_setup_min, testMem, hok, hv_k, hv_w, hv_u, (fun _ => hv_g), hv_h, hv_vn, (fun _ => hv_hin), (fun _ => hv_ht), (fun _ => hv_cu), (fun _ => hv_co), (fun _ => DType.ofBits (inst_setup_min.cuD) 0), (fun _ => DType.ofBits (.i64) 0), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cu (hok.cu_fits hw i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_co (hok.co_fits hw i0 h0))), ⟨?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_min]); simp_all [inst_setup_min, DType.ofBits, cuDInt]; done) | (intros; (try dsimp only [inst_setup_min]); simp_all [inst_setup_min, DType.ofBits, cuDInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_min]); norm_num [inst_setup_min, DType.ofBits, cuDInt]; done)
 
 end Claims.ChunkDeltaH

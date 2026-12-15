@@ -165,3 +165,5 @@ instance setup_gptj_padded_b4_t512_h32_d64_r64_offt_i32 { varlen = false, offT =
 instance setup_gptj_padded_b8_t1_h32_d64_r64_offt_i32 { varlen = false, offT = true, interleaved = true, idxD = i32, offD = i32, B = 8, T = 1, H = 32, D = 64, R = 32, TR = 2048, BT = 1, BD = 64, N = 8, NT = 1, off = 0 }
 instance setup_neox_padded_b2_t2048_h4_d128_r128_offt_i64 { varlen = false, offT = true, interleaved = false, idxD = i32, offD = i64, B = 2, T = 2048, H = 4, D = 128, R = 64, TR = 4096, BT = 16, BD = 128, N = 2, NT = 128, off = 0 }
 instance setup_neox_packed_b1_t777_h2_d64_r32_n3_i32_offt_i64 { varlen = true, offT = true, interleaved = false, idxD = i32, offD = i64, B = 1, T = 777, H = 2, D = 64, R = 16, TR = 1024, BT = 8, BD = 32, N = 3, NT = 98, off = 0 }
+
+witness setup_gptj_padded_b1_t1_h1_d64_r64

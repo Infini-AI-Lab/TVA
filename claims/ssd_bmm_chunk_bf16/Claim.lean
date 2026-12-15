@@ -3874,7 +3874,41 @@ theorem inst_setup_longest_g8_c256_ok : inst_setup_longest_g8_c256.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_cont_c8_g4_k5`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_a : inst_setup_cont_c8_g4_k5.a.Valid testMem := ⟨by norm_num [inst_setup_cont_c8_g4_k5], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_b : inst_setup_cont_c8_g4_k5.b.Valid testMem := ⟨by norm_num [inst_setup_cont_c8_g4_k5], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_seq_idx : inst_setup_cont_c8_g4_k5.seq_idx.Valid testMem := ⟨by norm_num [inst_setup_cont_c8_g4_k5], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_out : inst_setup_cont_c8_g4_k5.out.Valid testMem := ⟨by norm_num [inst_setup_cont_c8_g4_k5], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes], by norm_num [inst_setup_cont_c8_g4_k5, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_cont_c8_g4_k5_ok
+  refine ⟨inst_setup_cont_c8_g4_k5, testMem, hok, hv_a, hv_b, hv_seq_idx, hv_out, (fun _ => DType.ofBits (.i32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_seq_idx (hok.seq_idx_fits i0 h0))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_cont_c8_g4_k5]); simp_all [inst_setup_cont_c8_g4_k5, DType.ofBits]; done) | (intros; (try dsimp only [inst_setup_cont_c8_g4_k5]); simp_all [inst_setup_cont_c8_g4_k5, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_setup_cont_c8_g4_k5]); norm_num [inst_setup_cont_c8_g4_k5, DType.ofBits]; done)
 
 end Claims.SsdBmm

@@ -112,3 +112,5 @@ instance setup_gn_test_1024_g4 { T = 4096, D = 256, BD = 256, G = 4, hasRes = fa
 instance setup_ln_2048x50 { T = 2048, D = 50, BD = 64, G = 1, hasRes = false, eps = 1e-5 }
 instance setup_ln_2048x64 { T = 2048, D = 64, BD = 64, G = 1, hasRes = false, eps = 1e-5 }
 instance setup_ln_2048x128 { T = 2048, D = 128, BD = 128, G = 1, hasRes = false, eps = 1e-5 }
+
+witness setup_1x1

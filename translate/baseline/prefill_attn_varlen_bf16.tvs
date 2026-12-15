@@ -142,3 +142,5 @@ instance setup_vit_mimo { batch = 2, total = 5120, H = 32, HKV = 8, Lk = 64, BD 
   "MiMo-VL (32 heads, 8 KV heads, head dim 64)"
 instance setup_vit_scale1 { batch = 2, total = 1280, H = 16, HKV = 16, Lk = 64, BD = 64, maxLen = 1024, sm_scale = 1.0, causal = false, kv_group_num = 1, sqt = 1024, sqh = 64, skt = 1024, skh = 64, svt = 1024, svh = 64, sot = 1024, soh = 64 }
   "`sm_scale = 1.0`, non-causal, contiguous"
+
+witness setup_h13

@@ -92,3 +92,5 @@ instance setup_nosm_empty { num_rows = 0, vocab_size = 32000, logits_strides = 3
   "that branch with no work: an empty grid and `NUM_SMS = 0`"
 instance setup_indices_v32000 { num_rows = 3, vocab_size = 32000, logits_strides = 32000, bitmask_strides = 1000, logits_rows = 8, bitmask_rows = 8, hasIdx = true, NUM_SMS = 132, grid = 132 }
   "the host with a list of 3 of 8 rows, vocabulary 32000 (the xgrammar interface's `indices`)"
+
+witness setup_nosm_bs5_v16384

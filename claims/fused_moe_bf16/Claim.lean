@@ -1054,7 +1054,53 @@ theorem inst_small_sorted_rw_ok : inst_small_sorted_rw.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `f32` is finite and has the real value `0`. -/
+theorem wz_isFinite_f32 : (FloatV.ofPat 0 : F32).isFinite = true := by decide
+theorem wz_toReal_f32 : (FloatV.ofPat 0 : F32).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness small_naive`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_A : inst_small_naive.A.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_B : inst_small_naive.B.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_C : inst_small_naive.C.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_W : inst_small_naive.W.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_S : inst_small_naive.S.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_EID : inst_small_naive.EID.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_NTP : inst_small_naive.NTP.Valid testMem := ⟨by norm_num [inst_small_naive], by norm_num [inst_small_naive, DType.bytes], by norm_num [inst_small_naive, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_small_naive_ok
+  refine ⟨inst_small_naive, testMem, hok, hv_A, hv_B, hv_C, (fun _ => hv_W), (fun _ => hv_S), hv_EID, hv_NTP, (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.f32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_NTP (hok.NTP_fits i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_S (hok.S_fits hw i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_EID (hok.EID_fits i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_W (hok.W_fits hw i0 h0))), ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_small_naive]); simp_all [inst_small_naive, DType.ofBits, wz_isFinite_f32, wz_toReal_f32]; done) | (intros; (try dsimp only [inst_small_naive]); simp_all [inst_small_naive, DType.ofBits, wz_isFinite_f32, wz_toReal_f32]; norm_num; done) | (intros; (try dsimp only [inst_small_naive]); norm_num [inst_small_naive, DType.ofBits, wz_isFinite_f32, wz_toReal_f32]; done)
 
 end Claims.FusedMoe

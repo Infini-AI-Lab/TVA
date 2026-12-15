@@ -1702,7 +1702,57 @@ theorem inst_setup_nolse_largest_ok : inst_setup_nolse_largest.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `f32` is finite and has the real value `0`. -/
+theorem wz_isFinite_f32 : (FloatV.ofPat 0 : F32).isFinite = true := by decide
+theorem wz_toReal_f32 : (FloatV.ofPat 0 : F32).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_nolse_t300`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_output : inst_setup_nolse_t300.output.Valid testMem := ⟨by norm_num [inst_setup_nolse_t300], by norm_num [inst_setup_nolse_t300, DType.bytes], by norm_num [inst_setup_nolse_t300, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_output_lse : inst_setup_nolse_t300.output_lse.Valid testMem := ⟨by norm_num [inst_setup_nolse_t300], by norm_num [inst_setup_nolse_t300, DType.bytes], by norm_num [inst_setup_nolse_t300, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_prefix_output : inst_setup_nolse_t300.prefix_output.Valid testMem := ⟨by norm_num [inst_setup_nolse_t300], by norm_num [inst_setup_nolse_t300, DType.bytes], by norm_num [inst_setup_nolse_t300, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_prefix_lse : inst_setup_nolse_t300.prefix_lse.Valid testMem := ⟨by norm_num [inst_setup_nolse_t300], by norm_num [inst_setup_nolse_t300, DType.bytes], by norm_num [inst_setup_nolse_t300, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_suffix_output : inst_setup_nolse_t300.suffix_output.Valid testMem := ⟨by norm_num [inst_setup_nolse_t300], by norm_num [inst_setup_nolse_t300, DType.bytes], by norm_num [inst_setup_nolse_t300, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_suffix_lse : inst_setup_nolse_t300.suffix_lse.Valid testMem := ⟨by norm_num [inst_setup_nolse_t300], by norm_num [inst_setup_nolse_t300, DType.bytes], by norm_num [inst_setup_nolse_t300, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_nolse_t300_ok
+  refine ⟨inst_setup_nolse_t300, testMem, hok, hv_output, (fun _ => hv_output_lse), hv_prefix_output, hv_prefix_lse, hv_suffix_output, hv_suffix_lse, (fun _ _ => DType.ofBits (.f32) 0), (fun _ _ => DType.ofBits (.f32) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_prefix_lse (hok.prefix_lse_fits i0 i1 h0 h1))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_suffix_lse (hok.suffix_lse_fits i0 i1 h0 h1))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_prefix_output (hok.prefix_output_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_suffix_output (hok.suffix_output_fits i0 i1 i2 h0 h1 h2))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_nolse_t300]); simp_all [inst_setup_nolse_t300, DType.ofBits, wz_isFinite_f32, wz_isFinite_bf16, wz_toReal_f32, wz_toReal_bf16]; done) | (intros; (try dsimp only [inst_setup_nolse_t300]); simp_all [inst_setup_nolse_t300, DType.ofBits, wz_isFinite_f32, wz_isFinite_bf16, wz_toReal_f32, wz_toReal_bf16]; norm_num; done) | (intros; (try dsimp only [inst_setup_nolse_t300]); norm_num [inst_setup_nolse_t300, DType.ofBits, wz_isFinite_f32, wz_isFinite_bf16, wz_toReal_f32, wz_toReal_bf16]; done)
 
 end Claims.MergeAttnStates

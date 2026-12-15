@@ -221,3 +221,5 @@ instance setup_dn_11 { varlen = true, useG = false, useH0 = true, storeHt = true
 instance setup_d_gv { varlen = true, useG = false, useH0 = true, storeHt = true, vf = false, B = 1, T = 1000, H = 2, HV = 4, K = 64, V = 64, N = 3, cuD = i64, cuAt = [0, 256, 500, 1000], cb = [0, 4, 8, 16] }
 instance setup_d_vf { varlen = true, useG = false, useH0 = true, storeHt = true, vf = true, B = 1, T = 1000, H = 2, HV = 4, K = 64, V = 64, N = 3, cuD = i64, cuAt = [0, 256, 500, 1000], cb = [0, 4, 8, 16] }
 instance setup_min { varlen = false, useG = true, useH0 = false, storeHt = false, vf = false, B = 1, T = 1, H = 1, HV = 1, K = 1, V = 1, N = 1, cuD = i64, cuAt = [0], cb = [0, 1] }
+
+witness setup_min

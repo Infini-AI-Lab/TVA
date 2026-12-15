@@ -732,7 +732,43 @@ theorem inst_setup_serving_max_ok : inst_setup_serving_max.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_one_request`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_pos : inst_setup_one_request.pos.Valid testMem := ⟨by norm_num [inst_setup_one_request], by norm_num [inst_setup_one_request, DType.bytes], by norm_num [inst_setup_one_request, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_seq_lens : inst_setup_one_request.seq_lens.Valid testMem := ⟨by norm_num [inst_setup_one_request], by norm_num [inst_setup_one_request, DType.bytes], by norm_num [inst_setup_one_request, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_idx_mapping : inst_setup_one_request.idx_mapping.Valid testMem := ⟨by norm_num [inst_setup_one_request], by norm_num [inst_setup_one_request, DType.bytes], by norm_num [inst_setup_one_request, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_query_start_loc : inst_setup_one_request.query_start_loc.Valid testMem := ⟨by norm_num [inst_setup_one_request], by norm_num [inst_setup_one_request, DType.bytes], by norm_num [inst_setup_one_request, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_num_computed_tokens : inst_setup_one_request.num_computed_tokens.Valid testMem := ⟨by norm_num [inst_setup_one_request], by norm_num [inst_setup_one_request, DType.bytes], by norm_num [inst_setup_one_request, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_one_request_ok
+  refine ⟨inst_setup_one_request, testMem, hok, hv_pos, hv_seq_lens, hv_idx_mapping, hv_query_start_loc, hv_num_computed_tokens, (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i64) 0), (fun _ => DType.ofBits (.i32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_query_start_loc (hok.query_start_loc_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_idx_mapping (hok.idx_mapping_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_num_computed_tokens (hok.num_computed_tokens_fits i0 h0))), ⟨?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_one_request]); simp_all [inst_setup_one_request, DType.ofBits]; done) | (intros; (try dsimp only [inst_setup_one_request]); simp_all [inst_setup_one_request, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_setup_one_request]); norm_num [inst_setup_one_request, DType.ofBits]; done)
 
 end Claims.PreparePosSeqLens

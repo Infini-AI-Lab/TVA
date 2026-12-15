@@ -4834,7 +4834,41 @@ theorem inst_setup_fla_fixed_2050x64x32_rev_noscale_ok : inst_setup_fla_fixed_20
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+theorem inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_isFinite : ((FloatV.ofPat 0x0000000000000000 : F64)).isFinite = true := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_varlen_15x2_n1_fwd_noscale_i32`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_s : inst_setup_varlen_15x2_n1_fwd_noscale_i32.s.Valid testMem := ⟨by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes], by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes],
+      by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_o : inst_setup_varlen_15x2_n1_fwd_noscale_i32.o.Valid testMem := ⟨by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes], by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes],
+      by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cu_seqlens : inst_setup_varlen_15x2_n1_fwd_noscale_i32.cu_seqlens.Valid testMem := ⟨by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes], by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes],
+      by dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]; norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_varlen_15x2_n1_fwd_noscale_i32_ok
+  refine ⟨inst_setup_varlen_15x2_n1_fwd_noscale_i32, testMem, hok, hv_s, hv_o, (fun _ => hv_cu_seqlens), (fun _ => DType.ofBits (inst_setup_varlen_15x2_n1_fwd_noscale_i32.idx_t) 0), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cu_seqlens (hok.cu_seqlens_fits hw i0 h0))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]); simp_all [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.ofBits, inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_isFinite, inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_toReal, idx_tInt]; done) | (intros; (try dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]); simp_all [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.ofBits, inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_isFinite, inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_toReal, idx_tInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_varlen_15x2_n1_fwd_noscale_i32]); norm_num [inst_setup_varlen_15x2_n1_fwd_noscale_i32, DType.ofBits, inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_isFinite, inst_setup_varlen_15x2_n1_fwd_noscale_i32_scale_toReal, idx_tInt]; done)
 
 end Claims.ChunkGlobalCumsum

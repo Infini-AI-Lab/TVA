@@ -81,3 +81,5 @@ instance setup_b16_k2_top_p { dt = f32, B = 16, N = 32, rf = 0, rt = 0 }
 instance setup_serving_max_temperature { dt = f32, B = 1024, N = 131072, rf = 0, rt = 1 }
 instance setup_serving_max_top_k { dt = i32, B = 1024, N = 131072, rf = 0, rt = 0 }
 instance setup_serving_max_top_p { dt = f32, B = 1024, N = 131072, rf = 0, rt = 0 }
+
+witness setup_b1_k1_top_k

@@ -4646,7 +4646,53 @@ theorem inst_setup_neox_packed_b1_t777_h2_d64_r32_n3_i32_offt_i64_ok : inst_setu
     rcases hs with rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_gptj_padded_b1_t1_h1_d64_r64`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_x : inst_setup_gptj_padded_b1_t1_h1_d64_r64.x.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cos : inst_setup_gptj_padded_b1_t1_h1_d64_r64.cos.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_sin : inst_setup_gptj_padded_b1_t1_h1_d64_r64.sin.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_y : inst_setup_gptj_padded_b1_t1_h1_d64_r64.y.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cu : inst_setup_gptj_padded_b1_t1_h1_d64_r64.cu.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_ci : inst_setup_gptj_padded_b1_t1_h1_d64_r64.ci.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_offs : inst_setup_gptj_padded_b1_t1_h1_d64_r64.offs.Valid testMem := ⟨by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes],
+      by dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]; norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_gptj_padded_b1_t1_h1_d64_r64_ok
+  refine ⟨inst_setup_gptj_padded_b1_t1_h1_d64_r64, testMem, hok, hv_x, hv_cos, hv_sin, hv_y, (fun _ => hv_cu), (fun _ => hv_ci), (fun _ => hv_offs), (fun _ _ _ _ => DType.ofBits (.bf16) 0), (fun _ => DType.ofBits (inst_setup_gptj_padded_b1_t1_h1_d64_r64.idxD) 0), (fun _ => DType.ofBits (inst_setup_gptj_padded_b1_t1_h1_d64_r64.offD) 0), (fun _ _ => DType.ofBits (.bf16) 0), (fun _ _ => DType.ofBits (.bf16) 0), (fun _ _ => DType.ofBits (inst_setup_gptj_padded_b1_t1_h1_d64_r64.idxD) 0), (fun i0 i1 i2 i3 h0 h1 h2 h3 => testMem_read (Buf.aligned _ hv_x (hok.x_fits i0 i1 i2 i3 h0 h1 h2 h3))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cu (hok.cu_fits hw i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_offs (hok.offs_fits hw i0 h0))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_cos (hok.cos_fits i0 i1 h0 h1))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_sin (hok.sin_fits i0 i1 h0 h1))), (fun hw i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_ci (hok.ci_fits hw i0 i1 h0 h1))), ⟨?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]); simp_all [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.ofBits, wz_isFinite_bf16, wz_toReal_bf16, idxDInt, offDInt]; done) | (intros; (try dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]); simp_all [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.ofBits, wz_isFinite_bf16, wz_toReal_bf16, idxDInt, offDInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_gptj_padded_b1_t1_h1_d64_r64]); norm_num [inst_setup_gptj_padded_b1_t1_h1_d64_r64, DType.ofBits, wz_isFinite_bf16, wz_toReal_bf16, idxDInt, offDInt]; done)
 
 end Claims.RotaryVarlen

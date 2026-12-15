@@ -89,3 +89,5 @@ instance setup_swa_decode { max_context_len = 131072, bs = 64, dP = i64, dL = i6
     table_len = 8388608, kv_total = 262208, maxLen = 131072 }
 instance setup_start_i32 { max_context_len = 8192, bs = 32, dP = i64, dL = i32, hasStart = true, dS = i32,
     table_len = 1048576, kv_total = 262144, maxLen = 8192 }
+
+witness setup_mixed_dtypes

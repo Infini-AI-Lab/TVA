@@ -177,3 +177,5 @@ instance setup_one_1x8_e256_ep0of8_map { dtype = i32, hasMap = true, numLocal = 
     numel = 8, B = 8 }
 instance setup_one_1x8_e256_ep0of8_nomap { dtype = i32, hasMap = false, numLocal = 32, numGlobal = 256,
     numel = 8, B = 8 }
+
+witness setup_numel_1x1_e32_ep0of2_map

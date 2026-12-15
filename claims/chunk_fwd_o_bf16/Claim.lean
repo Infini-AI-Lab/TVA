@@ -5423,7 +5423,53 @@ theorem inst_setup_qwen3next_1m_bk128_ok : inst_setup_qwen3next_1m_bk128.ok wher
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+theorem inst_setup_test_g_bk32_scale_isFinite : ((FloatV.ofPat 0x3FC0000000000000 : F64)).isFinite = true := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_test_g_bk32`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_q : inst_setup_test_g_bk32.q.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_k : inst_setup_test_g_bk32.k.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_v : inst_setup_test_g_bk32.v.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_h : inst_setup_test_g_bk32.h.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_g : inst_setup_test_g_bk32.g.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_gg : inst_setup_test_g_bk32.gg.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_o : inst_setup_test_g_bk32.o.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cu : inst_setup_test_g_bk32.cu.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_ci : inst_setup_test_g_bk32.ci.Valid testMem := ⟨by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes],
+      by dsimp only [inst_setup_test_g_bk32]; norm_num [inst_setup_test_g_bk32, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_test_g_bk32_ok
+  refine ⟨inst_setup_test_g_bk32, testMem, hok, hv_q, hv_k, hv_v, hv_h, (fun _ => hv_g), (fun _ => hv_gg), hv_o, (fun _ => hv_cu), (fun _ => hv_ci), (fun _ => DType.ofBits (inst_setup_test_g_bk32.idxD) 0), (fun _ _ => DType.ofBits (inst_setup_test_g_bk32.idxD) 0), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cu (hok.cu_fits hw i0 h0))), (fun hw i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_ci (hok.ci_fits hw i0 i1 h0 h1))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_test_g_bk32]); simp_all [inst_setup_test_g_bk32, DType.ofBits, inst_setup_test_g_bk32_scale_isFinite, inst_setup_test_g_bk32_scale_toReal, idxDInt]; done) | (intros; (try dsimp only [inst_setup_test_g_bk32]); simp_all [inst_setup_test_g_bk32, DType.ofBits, inst_setup_test_g_bk32_scale_isFinite, inst_setup_test_g_bk32_scale_toReal, idxDInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_test_g_bk32]); norm_num [inst_setup_test_g_bk32, DType.ofBits, inst_setup_test_g_bk32_scale_isFinite, inst_setup_test_g_bk32_scale_toReal, idxDInt]; done)
 
 end Claims.ChunkFwdO

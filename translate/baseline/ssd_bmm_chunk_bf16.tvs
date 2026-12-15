@@ -104,3 +104,5 @@ instance setup_long_g8_c256 { T = 262144, G = 8, K = 128, C = 256, aB = 26843545
   "a long prefill (chunked prefill disabled): a.stride(0) = b.stride(0) = seqlen*conv_dim are int64 arguments"
 instance setup_longest_g8_c256 { T = 2096896, G = 8, K = 128, C = 256, aB = 21472215040, aS = 10240, aH = 128, aK = 1, bB = 21472215040, bS = 10240, bH = 128, bK = 1, oB = 4294443008, IS_CAUSAL = false, HAS_SEQ_IDX = true, dot_dtype = bf16 } notest
   "the longest prefill SGLang accepts with chunked prefill disabled (2,096,896 tokens); `a.stride(0) = b.stride(0)` are int64 arguments"
+
+witness setup_cont_c8_g4_k5

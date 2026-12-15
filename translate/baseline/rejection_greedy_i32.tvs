@@ -94,3 +94,5 @@ instance all_greedy_k3 { use_mask = false, B = 8, num_tokens = 24, S = 3 }
   "an all-greedy batch (`is_greedy = None`)"
 instance all_greedy_k8 { use_mask = false, B = 1024, num_tokens = 8192, S = 8 }
   "an all-greedy serving batch"
+
+witness single

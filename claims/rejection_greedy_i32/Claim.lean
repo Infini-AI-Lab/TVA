@@ -732,7 +732,45 @@ theorem inst_all_greedy_k8_ok : inst_all_greedy_k8.ok where
   grid_x := by norm_num [inst_all_greedy_k8]
   blocks := by intro s hs; simp [blockShapes] at hs
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness single`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_out : inst_single.out.Valid testMem := ⟨by norm_num [inst_single], by norm_num [inst_single, DType.bytes], by norm_num [inst_single, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_cu : inst_single.cu.Valid testMem := ⟨by norm_num [inst_single], by norm_num [inst_single, DType.bytes], by norm_num [inst_single, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_draft : inst_single.draft.Valid testMem := ⟨by norm_num [inst_single], by norm_num [inst_single, DType.bytes], by norm_num [inst_single, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_target : inst_single.target.Valid testMem := ⟨by norm_num [inst_single], by norm_num [inst_single, DType.bytes], by norm_num [inst_single, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_bonus : inst_single.bonus.Valid testMem := ⟨by norm_num [inst_single], by norm_num [inst_single, DType.bytes], by norm_num [inst_single, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_greedy : inst_single.greedy.Valid testMem := ⟨by norm_num [inst_single], by norm_num [inst_single, DType.bytes], by norm_num [inst_single, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_single_ok
+  refine ⟨inst_single, testMem, hok, hv_out, hv_cu, hv_draft, hv_target, hv_bonus, (fun _ => hv_greedy), (fun _ => DType.ofBits (.i32) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_cu (hok.cu_fits i0 h0))), ⟨?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_single]); simp_all [inst_single, DType.ofBits]; done) | (intros; (try dsimp only [inst_single]); simp_all [inst_single, DType.ofBits]; norm_num; done) | (intros; (try dsimp only [inst_single]); norm_num [inst_single, DType.ofBits]; done)
 
 end Claims.RejectionGreedy

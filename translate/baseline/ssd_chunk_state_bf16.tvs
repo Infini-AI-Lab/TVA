@@ -153,3 +153,5 @@ instance setup_e6 { seqlen = 257, nheads = 6, headdim = 65, dstate = 129, ngroup
   sXb = 299148, sXs = 1164, sXh = 65, sXp = 1, sBb = 299148, sBs = 1164, sBg = 129, sBn = 1 }
 instance setup_e7 { seqlen = 180000, nheads = 128, headdim = 80, dstate = 128, ngroups = 8, chunk = 256, nc = 704, nreq = 1, qsl = [0, 180000],
   sXb = 2211840000, sXs = 12288, sXh = 80, sXp = 1, sBb = 2211840000, sBs = 12288, sBg = 128, sBn = 1 } notest
+
+witness setup_e5

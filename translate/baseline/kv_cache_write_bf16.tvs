@@ -91,3 +91,5 @@ instance setup_fp8_serving_flash { num_tokens = 8192, num_blocks = 65536, num_he
 instance setup_fp8_serving_triton { num_tokens = 8192, num_blocks = 65536, num_heads = 8, head_size = 128, block_size = 16, TILE_SIZE = 1024, key_stride = 3072, value_stride = 3072, block_stride = 32768, page_stride = 256, head_stride = 4096, kd = bf16, cd = f8e4nv }
 instance setup_fp8in_flash { num_tokens = 8192, num_blocks = 65536, num_heads = 8, head_size = 128, block_size = 16, TILE_SIZE = 1024, key_stride = 3072, value_stride = 3072, block_stride = 32768, page_stride = 1024, head_stride = 128, kd = f8e4nv, cd = f8e4nv }
 instance setup_fp8in_triton { num_tokens = 256, num_blocks = 64, num_heads = 8, head_size = 128, block_size = 16, TILE_SIZE = 1024, key_stride = 3072, value_stride = 3072, block_stride = 32768, page_stride = 256, head_stride = 4096, kd = f8e4nv, cd = f8e4nv }
+
+witness setup_t1_flash
