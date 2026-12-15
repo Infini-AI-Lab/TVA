@@ -85,21 +85,10 @@ multipliers with `|m| > 64`.
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 82 launches: every `setup_*` of `Claim.lean`
-(Gemma 3n E4B and E2B shards, `d` from 1024 to 16384, one token and 8192 tokens; the source's
-test shapes; 8192 × 16384 with `mGen`), vLLM's tests' `bfloat16` shapes, inputs of three
-dimensions, and edges: gate and up scaled by `0.02`, `10`, `1000`, gate means `±100` and `3`,
-multipliers `0`, `0.1`, `±1.6448…`, `8`, `-38.5`, `±64`, `d` = 2, 3, 7, 100, 257, 32767, 32768,
-rows with a tenth of the gate within `2·cutTol` of the row's own cutoff, `|gate|, |up|` in
-`[2^31, 2^32]` (multipliers `±64` and `1.6448…`), rows of one value repeated but for its
-`bfloat16` neighbour (`d = 32768` and `4096`), and gates of scale `2^-40` and `2^-58`. On the 77
-launches inside `Pre`, every output is finite, the worst error / tolerance is `0.342` (the
-multiplier `0`, where half the gate is above the cutoff), the zero clause holds on every element
-it covers, and the direct launches into guarded outputs leave the guard bands and `x` unchanged
-and write the host's output bit for bit. The 5 launches outside `Pre` (constant gates, an
-all-zero gate, `d = 1`, gates of scale `10^-30`) are run and reported, not checked. Wrong outputs
-at the E4B shape and on rows near the cutoff (no sparsity, the cutoff without `m·std`, the cutoff
-`mean − m·std`, gate and up swapped, the output scaled by `1 + 2^-3`, the output `0`) exceed their
-tolerances by factors of 2.4 to 64. The exact (erf) GELU and the GELU without its cube term stay
-within the tolerance (at most `0.30` of it): the claim does not tell these functions apart. Peak
-device memory 1.75 GiB.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 18 `instance`s of
+the spec (none is `notest`): the Gemma 3n E4B and E2B shards (`d` from 1024 to 16384, one token and
+8192 tokens, multiplier `1.6448535919189453`), the source's test shapes, `8192 × 16384` with
+`1.6448536269514722`, and vLLM's tests' `bfloat16` shapes (`d` = 31, 128, 8192, 13824, 32768). It
+checks the `ensure` clause `out_ok` on the results and the frame (sentinel guards around every
+tensor, bit for bit). The other launches listed above (inputs of three dimensions, edge scales and
+multipliers, rows near the cutoff) are not listed as instances.

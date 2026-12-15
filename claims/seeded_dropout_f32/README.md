@@ -1,59 +1,59 @@
-# `seeded_dropout_f32`
+# `seeded_dropout_f32`: Seeded dropout, Triton tutorial 04 (`_seeded_dropout`, float32)
 
-**The kernel.** `_seeded_dropout` of Triton 3.8.0's tutorial 04, "Low-Memory Dropout"
-(`source/04-low-memory-dropout.py`, kernel lines 110–131 with the imports of lines 38–39; host
-`seeded_dropout` lines 134–140). Each program of a 1-D grid of `cdiv(n, BLOCK_SIZE)` programs loads
-a masked tile of `x`, draws `tl.rand(seed, offsets)` for each lane, keeps the lanes whose random
-number is above `p` and divides them by `1 - p`, sets the others to `0`, and stores the tile of
-`output`. The claim is `Claims.SeededDropout.claim` in `Claim.lean`.
+Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-`j < n`, with `a = x[j]` initially and `c = output[j]` finally:
-- `keep j` is `p32 < uRef seed j`, where `p32` is the `float32` the kernel receives for `p` and
-  `uRef seed j` is Triton's generator computed from the host's `seed` and the index `j`: the first
-  word of Philox 4x32-10 on the counter `(j mod 2^32, 0, 0, 0)` and the key `(seed mod 2^32, high 32
-  bits of seed mod 2^64)`, complemented when negative as an `int32`, rounded to `float32` and
-  multiplied by `Philox.scale32` (one IEEE product);
-- if `j` is not kept, `c` is `+0` exactly (bit pattern `0`);
-- if `j` is kept and `a` is finite with `|a/dRef| ≤ 2^126`, `c` is finite and
-  `|c − a/dRef| ≤ 2^-22·|a/dRef| + 2^-148`, where `dRef` is the IEEE `float32` `1 − p32`;
-- every byte outside the first `n` elements of `output` is unchanged.
+The kernel is `_seeded_dropout` of `source/04-low-memory-dropout.py` (lines 110-131); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.SeededDropout.claim` in `Claim.lean`.
 
-The keep/drop decision is exact, bit for bit. A kept element with a NaN or infinite `a`, or a larger
-quotient, need only be readable.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `BLOCK_SIZE` is a power of two at most `2^20` (every block size Triton accepts);
-- `n < 2^31` (`n_elements` is an `int32`; the `int32` offsets do not wrap); `n = 0` is covered;
-- `p32` is finite and `0 ≤ p32 ≤ 1` (`-0.0` included);
-- `-2^63 ≤ seed < 2^64` (Triton rejects other integers on the host); the model passes the seed as an
-  `int32`, `int64` or `uint64` according to its value, as Triton does;
-- `x` and `output` hold at least `n` elements each and are valid in the initial memory;
-- the first `n` elements of `output` share no byte with the first `n` elements of `x`.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-Every `float32` value of `x` is covered, NaN and infinities included.
+## The spec
 
-**The launches covered** (`SETUP.md`): the file's launches of lines 145–147 (`n = 10`, `p = 0.5`,
-`BLOCK_SIZE = 1024`, seeds `123` and `512`; `setup_*_ok`). `mk_ok` covers the host's launch with
-`p = 0.5` at every `n < 2^31`, every block size `2^e ≤ 2^20` and every seed in `[-2^63, 2^64)`.
+```
+spec seeded_dropout_f32
+  "Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged."
+title "Seeded dropout, Triton tutorial 04 (`_seeded_dropout`, float32)"
+namespace Claims.SeededDropout
+source "source/04-low-memory-dropout.py" lines "110-131" kernel "_seeded_dropout"
 
-**Device facts** the tolerance rests on (in `Device P`): `Device.DivFull` (`/` on `float32`:
-relative `2^-22`, absolute `2^-148`, for finite operands with a quotient up to `2^126`) and the
-totality of `/`. The generator is integer arithmetic; its conversion and product, and `1 − p`, are
-IEEE operations; the comparison is exact.
+param n : int32            "`n_elements` (the host passes `x.numel()`)"
+param BLOCK_SIZE : const   "`BLOCK_SIZE` (the host passes `1024`)"
+param p : double           "`p`, the Python `float` (the file passes `0.5`)"
+param seed : pyint         "`seed`, the Python `int` (the file passes `123` and `512`)"
 
-## Exclusions
+tensor x : f32[n] in       "`x_ptr`: a contiguous `float32` tensor"
+tensor output : f32[n] out "`output_ptr`: a contiguous `float32` tensor"
 
-- **`p` outside `[0, 1]`** (as its `float32`: negative, above `1`, infinite or NaN): `p` is a
-  dropout probability, and the file uses `0.5`.
-- **Kept elements with a NaN or infinite `x`, or with `|x/(1−p)| > 2^126`**: `Device.DivFull`
-  promises nothing there, so `Post` asks only that the output be readable.
-- **`n ≥ 2^31`**: at `2^31` Triton passes an `int64`, which the model does not take; beyond, the last
-  program's `int32` product `pid * BLOCK_SIZE` wraps.
-- **Seeds outside `[-2^63, 2^64)`**: rejected by Triton on the host.
-- **Dtypes other than `float32`**, **`output` overlapping `x`** (in place), **strided tensors**:
-  outside the file's launches.
-- **The baseline `_dropout`** (lines 44–63): another kernel of the file.
+launch _seeded_dropout(x, output, n, p, seed, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
 
-`check_gpu.py` (one H200) checks the generator against Philox known-answer vectors and the GPU bit
-for bit, and checks `Post` on the file's launches and on edge cases of `Inst.ok`.
+ensure dropped : 0 <= f32(p) and f32(p) <= 1 -> forall j < n: not (f32(p) < rand(seed, j)) -> output[j] == lit(f32, 0)
+  "for `p` (as the kernel's `float32`) in `[0, 1]`: an element whose random number is not above `p` is `+0`"
+ensure kept : 0 <= f32(p) and f32(p) <= 1 -> exists P in f32: f32(p) == P and
+    (forall j < n: f32(p) < rand(seed, j) -> finite(x[j]) -> |x[j] / fsub(lit(f32, 1), P)| <= 2^126 ->
+      finite(output[j]) and |output[j] - x[j] / fsub(lit(f32, 1), P)| <= 2^-22 * |x[j] / fsub(lit(f32, 1), P)| + 2^-148)
+  "for `p` (as the kernel's `float32`) in `[0, 1]`: a kept element is within the `float32` division tolerance of `x[j] / dRef`, `dRef` the IEEE `1 - p`"
+
+instance setup_seed123 { n = 10, BLOCK_SIZE = 1024, p = 0.5, seed = 123 } "the file's launches of lines 145-146"
+instance setup_seed512 { n = 10, BLOCK_SIZE = 1024, p = 0.5, seed = 512 } "the file's launch of line 147"
+```

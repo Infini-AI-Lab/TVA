@@ -1,6 +1,6 @@
 {
   "kernel": "rotary_varlen_bf16",
-  "title": "Rotary position embedding, interleaved or not, over variable-length batches (`rotary_embedding_kernel`, bfloat16), fla",
+  "title": "rotary position embedding over variable-length batches, fla",
   "namespace": "Claims.RotaryVarlen",
   "lean": "Claim.lean",
   "source": "source/rotary.py",
@@ -12,5 +12,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "94105080a194a5dd8f32637501cd26215bd01a26099f27948d264c0f32d0df27"
+  "spec": "spec.tvs",
+  "spec_sha256": "6fcedee29a0a951bcd38c9efa3bf9b196070f3ab6ce652e32f7e765a11b595a0",
+  "claim_sha256": "279bbd9c09707706d2e91ea62debbe2ab041ed5bce2bc2d0bb3c411b6fc34b5f"
 }

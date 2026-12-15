@@ -1,87 +1,89 @@
-# `logsigmoid_fwd_bf16`
+# `logsigmoid_fwd_bf16_v2`: log-sigmoid, forward (fla)
 
-**The kernel.** `logsigmoid_fwd_kernel` of fla v0.6.0 (`source/logsigmoid.py`, kernel lines
-92-103 with the helpers `exp`, `log` of lines 53-56; host `logsigmoid_fwd` lines 106-121). One
-program per `B` consecutive elements of the flattened `bfloat16` tensor `x` (`T = x.numel()`
-elements in rows of `D = x.shape[-1]`, rows at stride `stride_x_row`): element `k` is column
-`k % D` of row `k // D`; it computes `(min(0, x) - log(1 + exp(-|x|))) / temperature` in `float32`
-and stores it rounded to `bfloat16` in element `k` of a fresh contiguous `y`. The claim is
-`Claims.LogsigmoidFwdV2.claim` in `Claim.lean`.
+Every covered launch ends normally; element `[i, j]` of `y` is within `yTol` of `log_sigmoid(x[i, j]) / temperature`, with `x` possibly a strided view with row stride `sx`; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-`k < T`, with `v` the initial `bfloat16` input at row `k / D`, column `k % D` (element
-`xIdx d k = (k / D)·stride_x_row + k % D` of `x`) and `t` the host's double `temperature`:
-- `y[k]` is a finite `bfloat16` within
-  `yTol v t = (2^-8 + 2^-19)·|lsRef v / t| + 2^-23 / |t| + 2^-133` of `lsRef v / t`, where
-  `lsRef v = -log(1 + e^-v)` is the exact log-sigmoid (`log σ(v)`);
-- every byte outside the first `T` elements of `y` is unchanged.
+The kernel is `logsigmoid_fwd_kernel` of `source/logsigmoid.py` (lines 92-104); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.LogsigmoidFwdV2.claim` in `Claim.lean`.
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `B` a power of two, at most `2^20` (Triton's limits; every configuration of fla's autotune list);
-- fewer than `2^31` programs, `cdiv(T, B) < 2^31` (CUDA's grid limit; it gives `T < 2^51`);
-- `stride_x_row < 2^63` (an integer argument); `D < 2^63` (Triton builds the constexpr `D` in the
-  `int64` dtype of the offsets it meets and rejects a larger value: no launch);
-- the buffers hold every element read (rows `i < N` at `i·stride_x_row`, any stride: contiguous,
-  `chunk` halves, broadcast rows) and written (`T` elements of `y`), and are valid in the initial
-  memory;
-- `temperature` a finite double with `2^-126 ≤ |t| ≤ 2^127` (its `float32` is a normal number);
-- every input read is a finite `bfloat16` with `|v| + 1 ≤ 2^125·|t|` (the quotient stays below
-  `2^126`, where `Device.DivFull` holds; for `|t| ≥ 4` every finite `bfloat16` qualifies).
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The launches covered** (`SETUP.md`): fla's test launches and the GLA-sized and long-sequence ones
-(`setup_*_ok`). `mk_ok` covers the host's tensors, contiguous or a `chunk(2, dim=-1)` half, for
-every `N ≥ 1` rows, `N·D ≤ 2^31`, and every temperature `TOk` admits; `Inst.ok` itself covers any
-shape and stride within the conditions, `T = 0` (an empty grid) included.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**Device facts** the tolerance rests on (all in `Device P`): `Device.ExpF32` (at `X = |v|`),
-`Device.LogF32`, `Device.DivFull`, and the totality facts for `exp`, `log` and `/`.
+## The spec
 
-## Tolerances
+```
+spec logsigmoid_fwd_bf16_v2
+  "Every covered launch ends normally; element `[i, j]` of `y` is within `yTol` of `log_sigmoid(x[i, j]) / temperature`,
+   with `x` possibly a strided view with row stride `sx`; every other byte is unchanged."
+title "log-sigmoid, forward (fla)"
+namespace Claims.LogsigmoidFwdV2
+source "source/logsigmoid.py" lines "92-104" kernel "logsigmoid_fwd_kernel"
 
-Units: `u = 2^-24` (one `float32` rounding, `add_err`/`sub_err`: `u·|q| + 2^-150`), `2^-8` and
-`2^-134` for the rounding to `bfloat16` (`cvt_err`). Write `a = |v|`, `E = e^-a`,
-`ℓ = log(1 + E)`, `m = min(0, v)`; then `lsRef v = m - ℓ` (`lsRef_eq`), `ℓ ≤ |lsRef v| = ℓ - m`,
-and `E ≤ 2ℓ` (`log(1 + E) ≥ E/(1 + E)`).
+param N : nat           "the rows of `x` flattened to `[N, D]`"
+param D : const         "`x.shape[-1]`, the row length (a constexpr, and the runtime `stride_y_row`)"
+param sx : pyint        "`stride_x_row`: the row stride of `x` in elements"
+param sxn : nat         "the same stride as a natural number (the tensor `x`'s row stride)"
+param B : const         "elements per program (the host passes 1024)"
+param temperature : double  "the host's Python float"
+param T : pyint         "`x.numel()`, the kernel's `T`"
+param Dr : pyint        "`stride_y_row`, `D` (the host passes the same number)"
 
-1. `tl.exp(-a)` (`ExpF32` at `X = a`, room since `E ≤ 1`): `e` within `(2^-22 + 2^-23·a)·E +
-   2^-140`, and `a·E ≤ 1/e < 3/8`, so within `2^-22·E + 3·2^-26 + 2^-140`: relative to `ℓ`
-   `2^-21`, plus an **absolute** `3·2^-26`.
-2. `z = fl(1 + e)`: one rounding; `|log z - log(1 + e)| ≤ u·(1 + 2^-20)`, **absolute** (this is
-   the kernel's own error for large `v`, where `1 + e^-v` rounds to `1`: `log1p` would be
-   relative); `|log(1 + e) - ℓ| ≤ |e - E|·(1 + 2^-22)` (both arguments are above `1 - 2^-23`).
-3. `L = tl.log(z)` (`LogF32`, `z ∈ [1/2, 3]`): `2^-22·|log z| + 2^-149`.
-   Together (`L_err`): `|L - ℓ| ≤ 2^-20·ℓ + α₀`, `α₀ = 2^-24·113/64` (the exact sum is
-   `3·2^-22·ℓ + 1.7500005·2^-24 + 2^-138`).
-4. `s = fl(m - L)` (`m` exact: `tl.minimum` of `+0` and the exact widening of `v`; `-|x|` exact):
-   one rounding, so (`s_err`) `|s - lsRef v| ≤ (2^-20 + 2^-23)·|lsRef v| + αs`,
-   `αs = 2^-24·57/32`.
-5. `t₃₂ = float32(t)`: `|t₃₂ - t| ≤ 2^-24·|t| + 2^-150 ≤ 2^-23·|t|` (`|t| ≥ 2^-126`).
-   `q = s / t₃₂` (`DivFull`; `|s / t₃₂| ≤ 2^126` by `|v| + 1 ≤ 2^125·|t|`, `div_room`):
-   `|s/t₃₂ - lsRef v/t| ≤ ((2^-20 + 2^-22)·R + αs/|t|)·(1 + 2^-22)` with `R = |lsRef v / t|`, and
-   the division adds `2^-22·|s/t₃₂| + 2^-148`.
-6. `c = bfloat16(q)` (`|q| ≤ 2^127`, `q_room`): `2^-8·|q| + 2^-134`.
+tensor x : bf16[N, D] strides [sxn, 1] in  "the input, row `i` at `i * sx`"
+tensor y : bf16[N, D] out                      "a fresh contiguous output"
 
-Collecting (`final`): `|c - lsRef v / t| ≤ (2^-8 + 1.51·2^-20)·R + 1.789·2^-24/|t| + 2^-134 +
-2^-148·(1 + 2^-8)`, below `yTol = (2^-8 + 2^-19)·R + 2^-23/|t| + 2^-133` (margins `1.32×` on the
-`float32` part of the relative term, `1.12×` on the absolute term). The relative term is the
-`bfloat16` rounding: the GPU reaches `0.995` of `yTol`. The absolute term matters only where
-`|lsRef v|` is below about `2^-15`, that is `v > 10` (the median of `yTol/|ref|` on `randn·3`
-inputs is `2^-8`).
+launch logsigmoid_fwd_kernel(x, y, sx, Dr, temperature, T, D, B)
+  grid (cdiv(N * D, B))
+  blocks [[B]]
+  num_warps = 4
 
-## Exclusions
+require t_def : T == N * D     "`T = x.numel()`"
+require dr_def : Dr == D       "`stride_y_row = D`"
+require sx_def : sx == sxn     "a row stride, non-negative"
+require t_lo : 2^-126 <= |temperature|  "its `float32` is a normal number"
+require t_hi : |temperature| <= 2^127   "its `float32` is finite"
 
-Each is a limit of the kernel, outside real use:
-- **`|v| + 1 > 2^125·|t|`**: the quotient leaves `Device.DivFull`'s range, and near `2^128` it
-  overflows: `v = -2^127` at `t = 0.25` gives `-∞` (exact `-6.8·10^38`, beyond `bfloat16`'s
-  range anyway). For `|t| ≥ 4` no finite input is excluded.
-- **`|t| < 2^-126`** (a subnormal or zero `float32` temperature): `t = 1e-40` gives `-∞`; a zero
-  temperature divides by zero. **`|t| > 2^127`**: the `float32` may round to `±∞`.
-- **Non-finite inputs**: `-∞` gives `-∞`, `+∞` gives `0`, NaN gives NaN (each the kernel's,
-  outside the claim's finite inputs).
-- **`cdiv(T, B) ≥ 2^31`**: CUDA's grid limit.
-- **`D ≥ 2^63`**: Triton rejects the constexpr (compile error), so there is no launch.
-- **A `float32` `x`, an integer `temperature`, `FLA_USE_FAST_OPS=1`**: other compiled kernels (a
-  different pointer dtype, an `int32` scalar divided after conversion, libdevice's fast `exp` and
-  `log`), not this claim's model.
+assume x_range : forall i < N, j < D: finite(x[i, j]) and |x[i, j]| + 1 <= 2^125 * |temperature|
+  "every input is finite and the quotient by the temperature stays below `2^126`"
 
-`check_gpu.py` (one H200) checks `Post` on the setup's launches and on edge launches.
+def ls(v : real) : real := -log(1 + exp(-v))  "the exact log-sigmoid"
+
+ensure y_ok : forall i < N, j < D:
+    |y[i, j] - ls(x[i, j]) / temperature| <=
+      (2^-8 + 2^-19) * |ls(x[i, j]) / temperature| + 2^-23 / |temperature| + 2^-133
+  "`y` is finite and within the tolerance"
+
+omit y_x_disj "the mutant: `y` may share bytes with the elements of `x` the launch reads"
+
+translate style other_conv = "fold"
+
+instance setup_1_1_64 { N = 1, D = 64, sx = 64, sxn = 64, B = 1024, temperature = 1.0, T = 64, Dr = 64 }  "`(1, 1, 64)`"
+instance setup_2_500_128 { N = 1000, D = 128, sx = 128, sxn = 128, B = 1024, temperature = 0.5, T = 128000, Dr = 128 }  "`(2, 500, 128)`, temperature 0.5"
+instance setup_2_512_128 { N = 1024, D = 128, sx = 128, sxn = 128, B = 1024, temperature = 0.5, T = 131072, Dr = 128 }  "`(2, 512, 128)`"
+instance setup_3_2048_1200 { N = 6144, D = 1200, sx = 1200, sxn = 1200, B = 1024, temperature = 2.0, T = 7372800, Dr = 1200 }  "`(3, 2048, 1200)`, temperature 2"
+instance setup_2_500_128_split { N = 1000, D = 128, sx = 256, sxn = 256, B = 1024, temperature = 0.5, T = 128000, Dr = 128 }  "a `chunk(2, dim=-1)[0]` view, row stride `2 D`"
+instance setup_2_512_128_split { N = 1024, D = 128, sx = 256, sxn = 256, B = 1024, temperature = 1.0, T = 131072, Dr = 128 }  "the same at `(2, 512, 128)`"
+instance setup_3_2048_1200_split { N = 6144, D = 1200, sx = 2400, sxn = 2400, B = 1024, temperature = 2.0, T = 7372800, Dr = 1200 }  "the same at `(3, 2048, 1200)`"
+instance setup_63 { N = 1, D = 63, sx = 63, sxn = 63, B = 1024, temperature = 1.0, T = 63, Dr = 63 }  "`D = 63`, one row"
+instance setup_gla_gk { N = 8192, D = 1024, sx = 1024, sxn = 1024, B = 1024, temperature = 16.0, T = 8388608, Dr = 1024 }  "GLA's `gate_logit_normalizer = 16`"
+instance setup_gla_gate { N = 8192, D = 2048, sx = 2048, sxn = 2048, B = 1024, temperature = 1.0, T = 16777216, Dr = 2048 }  "a GLA gate"
+instance setup_long { N = 65536, D = 4096, sx = 4096, sxn = 4096, B = 1024, temperature = 1.0, T = 268435456, Dr = 4096 }  "a long input, `2^28` elements"
+
+witness setup_63
+```

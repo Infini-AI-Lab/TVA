@@ -1,76 +1,98 @@
-# `l2norm_fwd_bf16`
+# `l2norm_fwd_bf16`: L2 normalisation of rows, forward (fla)
 
-**The kernel.** `l2norm_fwd_kernel` of fla (`source/l2norm.py`, kernel lines 44–60; host
-`l2norm_fwd` lines 63–90, which launches it with `BT = 16`, `num_warps = 4` on the grid
-`(cdiv(T, 16),)`). Program `p` takes the rows `p·BT + [0, BT)` of `x` viewed as `[T, D]` (`int64`
-row offsets, masked by `T`) and the columns `[0, BD)` (masked by `D`), loads the tile with
-`other = 0`, widens it to `float32`, sums the squares of each row, adds `eps`, takes `tl.sqrt` and
-`1 / sqrt`, stores `rstd`, and stores `x·rstd` to `y` (rounded to `bfloat16`, or kept `float32`).
-The claim is `Claims.L2NormFwd.claim` in `Claim.lean`.
+Every covered launch ends normally; for each row `t`, `rstd[t]` is within a relative `2^-12` of `1 / sqrt(sum_j x[t, j]^2 + eps)` (the sum exact, `eps` the host's double) and each `y[t, j]` is within `2^-7` (`bfloat16` output) or `2^-11` (`float32` output) of `x[t, j] * rstd`, relative to `|x[t, j]| * rstd`, plus a floor; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for each
-row `t < T`, with `a_j` the row's initial `bfloat16` inputs and `rstdRef = 1 / sqrt(Σ_{j<D} a_j² +
-eps)` exact in the reals with the host's double `eps`:
-- `rstd[t]` is a finite `float32` with `|rstd[t] − rstdRef| ≤ 2^-12 · rstdRef`;
-- each `y[t, j]`, `j < D`, is a finite value of `y`'s dtype with
-  `|y[t, j] − a_j·rstdRef| ≤ 2^-7 · |a_j|·rstdRef + 2^-132` for a `bfloat16` `y`
-  (`output_dtype = None`), and `≤ 2^-11 · |a_j|·rstdRef + 2^-149` for a `float32` `y`
-  (`output_dtype = torch.float32`);
-- every byte outside the first `T·D` elements of `y` and the first `T` elements of `rstd` is
-  unchanged.
+The kernel is `l2norm_fwd_kernel` of `source/l2norm.py` (lines 44-60); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.L2NormFwd.claim` in `Claim.lean`.
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `1 ≤ D ≤ 512` (this kernel's path; the host asserts `D ≤ 512`); `BD` a power of two with
-  `D ≤ BD ≤ 512` (the host's `next_power_of_2(D)`);
-- `BT` any power of two with `BT·BD ≤ 2^20` (the host's `16`, and every `BT` of fla's autotune
-  list);
-- fewer than `2^31` programs (`cdiv(T, BT) < 2^31`); `T = 0` is covered. `T` is passed as an
-  `int32` below `2^31` and as an `int64` from `2^31`; both are covered;
-- `y` is `bfloat16` or `float32`;
-- `x` and `y` hold at least `T·D` elements, `rstd` at least `T`, all valid in the initial memory;
-  the written elements of `y` and `rstd` share no byte with each other or with the read elements of
-  `x` (the host allocates both fresh);
-- `eps` is a finite double in `[2^-125, 2^126]` (the default is `1e-6`);
-- every element read is a finite `bfloat16`, and every row has `Σ_j x[t, j]² + eps ≤ 2^126`.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The launches covered** (`SETUP.md`): the host's eight test shapes `(B, T, H, D)`, DeltaNet's 16
-heads of 128 and GatedDeltaNet's 6 heads of 256 on 4 × 4096 tokens, and PaTH attention's
-`float32` `w` (32 heads of 64, on 4 × 4096 tokens and on one decoding token of a batch of 8)
-(`setup_*_ok`). `mk_ok` covers the host's launch for every `D ≤ 512` with a power-of-two
-`BD ≥ D`, with `T ≤ 2^27` and `T·D ≤ 2^28`, and either output dtype.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**Device facts** the tolerances rest on (all in `Device P`): `Device.SqrtF32` (`tl.sqrt` on
-`float32`: `2^-22·√x + 2^-149` on `sqrtDom`), `Device.DivFull` (`/` on `float32`: relative
-`2^-22`, absolute `2^-148`, for quotients up to `2^126`), and the totality facts for `sqrt` and `/`.
+## The spec
 
-## Tolerances
+```
+spec l2norm_fwd_bf16
+  "Every covered launch ends normally; for each row `t`, `rstd[t]` is within a relative `2^-12` of
+   `1 / sqrt(sum_j x[t, j]^2 + eps)` (the sum exact, `eps` the host's double) and each `y[t, j]` is within
+   `2^-7` (`bfloat16` output) or `2^-11` (`float32` output) of `x[t, j] * rstd`, relative to
+   `|x[t, j]| * rstd`, plus a floor; every other byte is unchanged."
+title "L2 normalisation of rows, forward (fla)"
+namespace Claims.L2NormFwd
+source "source/l2norm.py" lines "44-60" kernel "l2norm_fwd_kernel"
 
-With `u = 2^-24`, `η = 2^-150` (one `float32` rounding), `S = Σ_j a_j²` and `V = S + eps`:
-- `rstd`, `2^-12` relative: the products and the fusable row sum over at most `512` lanes, along
-  any tree, are within `9.14·10^-5·S + 2^-138.99`; the fusable `+ eps` brings `s₂` within
-  `1.73·10^-4·V` of `V`, a normal number (so in `tl.sqrt`'s domain, from `eps ≥ 2^-125`);
-  `tl.sqrt` and `/` add `2^-22` each. Total below `8.8·10^-5 < 2^-12`.
-- a `bfloat16` `y`, `2^-7` relative, floor `2^-132`: `((1 + 2^-12)(1 + 2^-24)(1 + 2^-8) − 1) ≤
-  4.2·10^-3` relative and `2^-133.9` absolute. The relative part is twice the `bfloat16` rounding
-  the kernel cannot avoid.
-- a `float32` `y`, `2^-11` relative, floor `2^-149`: `((1 + 2^-12)(1 + 2^-24) − 1) ≤ 2.45·10^-4`
-  relative and `2^-150` absolute.
+param T : pyint        "the rows of `x.view(-1, D)`; Triton passes an int32 below 2^31, else an int64"
+param D : const        "`x.shape[-1]`, the row length"
+param BD : const       "the host's `min(65536 // 2, next_power_of_2(D))`"
+param NB : const       "the host's `cdiv(T, 2048 * 32)`, an autotune key the body never reads"
+param BT : const       "rows per program (the host passes 16)"
+param eps : double     "the host's Python float"
+param y_t : dtype {bf16, f32}  "the output's dtype (`output_dtype`)"
 
-## Exclusions
+tensor x : bf16[nat(T), D] in   "the input, contiguous"
+tensor y : y_t[nat(T), D] out   "a fresh output"
+tensor rstd : f32[nat(T)] out   "the factors"
 
-- **`eps < 2^-125`.** Below `2^-126` the kernel is wrong: a zero row's `sum + eps` is subnormal,
-  `tl.sqrt` flushes it to `0`, and the kernel stores `rstd = +inf`, `y = NaN` (`T = 1`, `D = 4`,
-  `x = 0`, `eps = 1e-39`). In `[2^-126, 2^-125)` the kernel is correct; the claim leaves it out
-  because the fusable addition `AddRel` admits an operand below the `float32` `eps`, and so a
-  subnormal sum. Real use has `eps ≥ 1e-12`.
-- **Rows with `Σ x² + eps > 2^126`, and `eps > 2^126`.** Near `2^128` the `float32` sum of squares
-  overflows and the kernel stores `rstd = 0`, `y = 0` (`T = 1`, `D = 1`, `x = 2^64`); between
-  `2^126` and the overflow the kernel is correct, but the sum's error bound needs room below
-  `maxVal/2`. Real row norms are far below `2^63`.
-- **Non-finite inputs** (in `x`, or `eps`): the reference is undefined.
-- **`cdiv(T, BT) ≥ 2^31`**: CUDA rejects the grid at launch.
-- **Other dtypes** of `x` or `y`, **`D > 512`** (fla launches another kernel) and **`D = 0`**:
-  outside the file's launches.
+launch l2norm_fwd_kernel(x, y, rstd, eps, T, D, BD, NB, BT)
+  grid (cdiv(nat(T), BT))
+  blocks [[BT], [BD], [BT, 1], [1, BD], [BT, BD]]
+  num_warps = 4
 
-`check_gpu.py` (one H200) checks `Post` on the `SETUP.md` launches and on the edges of `Inst.ok`,
-with both output dtypes, and runs the first launches of the exclusions.
+require rows : 0 <= T                   "a row count"
+require d_range : 1 <= D <= 512         "this kernel's path (the host asserts it)"
+require bd_range : D <= BD <= 512 and pow2(BD)  "the row fits in the block"
+require eps_range : 2^-125 <= eps <= 2^126
+  "`eps` keeps `sum + eps` normal (the float32 sqrt's domain)"
+
+assume x_finite : forall t < nat(T), j < D: finite(x[t, j])  "every input is a finite bfloat16"
+
+def row_sum(t : nat) : real := sum(j < D: x[t, j] * x[t, j])  "the row's exact sum of squares"
+
+assume row_norm : forall t < nat(T): row_sum(t) + eps <= 2^126
+  "every row has sum + eps at most 2^126 (its norm below 2^63)"
+
+def rstd_ref(t : nat) : real := 1 / sqrt(row_sum(t) + eps)    "the exact factor, with the host's double"
+
+ensure rstd_ok : forall t < nat(T):
+    |rstd[t] - rstd_ref(t)| <= 2^-12 * rstd_ref(t)
+  "`rstd` is finite and within a relative `2^-12`"
+ensure y_ok : forall t < nat(T), j < D:
+    |y[t, j] - x[t, j] * rstd_ref(t)| <=
+      (if y_t == bf16 then 2^-7 else 2^-11) * (|x[t, j]| * rstd_ref(t))
+        + (if y_t == bf16 then 2^-132 else 2^-149)
+  "`y` is finite and within the dtype's tolerance"
+
+translate style other_conv = "fold"
+
+instance setup_1_1_1_1 { T = 1, D = 1, BD = 1, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(1, 1, 1, 1)`: one row, `D = 1`"
+instance setup_1_1_1_128 { T = 1, D = 128, BD = 128, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(1, 1, 1, 128)`"
+instance setup_1_63_1_60 { T = 63, D = 60, BD = 64, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(1, 63, 1, 60)`: `BD = 64`"
+instance setup_1_65_2_512 { T = 130, D = 512, BD = 512, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(1, 65, 2, 512)`: `D = 512`, the largest on this path"
+instance setup_2_500_4_64 { T = 4000, D = 64, BD = 64, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(2, 500, 4, 64)`"
+instance setup_2_1000_2_100 { T = 4000, D = 100, BD = 128, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(2, 1000, 2, 100)`: `BD = 128`"
+instance setup_3_1024_4_128 { T = 12288, D = 128, BD = 128, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(3, 1024, 4, 128)`"
+instance setup_2_333_3_256 { T = 1998, D = 256, BD = 256, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(2, 333, 3, 256)`"
+instance setup_4_4096_16_128 { T = 262144, D = 128, BD = 128, NB = 4, BT = 16, eps = 0.000001, y_t = bf16 }  "DeltaNet's 16 heads of 128 on a training batch of 4 x 4096 tokens"
+instance setup_gdn_4_4096_6_256 { T = 98304, D = 256, BD = 256, NB = 2, BT = 16, eps = 0.000001, y_t = bf16 }  "GatedDeltaNet's 6 heads of 256 on a training batch of 4 x 4096 tokens"
+instance setup_path_4_4096_32_64_f32 { T = 524288, D = 64, BD = 64, NB = 8, BT = 16, eps = 0.000001, y_t = f32 }  "PaTH attention's `w = l2_norm(w, output_dtype=torch.float32)`: 32 heads of 64, 4 x 4096 tokens"
+instance setup_path_8_1_32_64_f32 { T = 256, D = 64, BD = 64, NB = 1, BT = 16, eps = 0.000001, y_t = f32 }  "the same on one decoding token of a batch of 8"
+
+witness setup_1_1_1_1 unfold
+```

@@ -56,24 +56,16 @@ Sizes in the code base: vocabularies of 32000 (Llama-2), 50257 (GPT-2, padded to
 vLLM's regression test of the `int64` row offset (`tests/v1/sample/test_logprobs.py:1573`) runs
 `16448` rows of `131072` (`batch_size · vocab_size > 2^31`).
 
-`Claim.lean`'s `setup_*` instances: the host's six test cases; the sampler on `1024 × 128256`
+The spec's 15 `instance`s (`inst_setup_*` in `Claim.lean`): the host's six test cases; the sampler on `1024 × 128256`
 `float32`, `256 × 151936` `bfloat16`, `256 × 32000` `float16` and the slice `64 × 50257` with stride
 `50304`; a speculative batch of `2560 × 128256`; prompt chunks `1024 × 151936` `bfloat16` and
 `37 × 262144` `float32`; vLLM's `16448 × 131072` regression shape; an empty batch.
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0) runs 42 launches: the 15 setup launches through the host (the
-`16448 × 131072` regression shape cut to `4100` rows, 2.1 GB, where the byte offsets of the last
-rows pass `2^31`), each followed by a guarded direct launch, and 27 edges: ties on a coarse
-`bfloat16` grid, the token at `0` and at `vocab_size − 1`; NaN, `±inf` and `±0` token logits and
-entries in all three dtypes, rows of `-inf` only, vocabularies with and without padding lanes
-(`8192`, `8193`, `32000`, `49153`; 12 launches); `vocab_size = 1` (the scalar arguments
-compile-time constants, twice) and `2`; strides `0` (an expanded row), `9000 < vocab_size`
-(overlapping rows) and `2^22`; `vocab_size = 2^20`; 65536 rows; direct launches with `BLOCK_SIZE`
-`1`, `2`, `16`, `1024`, `2^16`, `2^17`. The largest block tested is `2^17`: a block of `2^20`
-lanes takes too long to compile (more than 30 minutes). Every rank is exactly `Post`'s (error 0,
-tolerance 0), the inputs are unchanged bit for bit, and in each guarded launch every element
-outside the output keeps the sentinel. Each wrong output fails `Post` on some launch: a strict
-`>` (41 of 42 launches), no padding term (15), the padding term always (32), NaN entries counted
-(18), a 0-based rank (41), the first block only (30).
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 15 `instance`s of
+the spec (none is `notest`), the `16448 × 131072` regression shape included. Its data holds NaN and
+`-inf` entries, so the `-inf` branch is exercised. It checks the `ensure` clause `rank` on the
+results and the frame (sentinel guards around every tensor, bit for bit). At the port all 15 pass.
+The other launches (ties, padding lanes, other strides, other `BLOCK_SIZE`) are not listed as
+instances.

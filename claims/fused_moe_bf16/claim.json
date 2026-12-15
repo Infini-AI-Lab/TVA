@@ -1,6 +1,6 @@
 {
   "kernel": "fused_moe_bf16",
-  "title": "Fused MoE expert GEMMs (both GEMMs of `fused_experts`, tokens sorted by expert or the naive decode assignment, the H200's tuned tiles or `get_default_config`'s; `fused_moe_kernel`, bfloat16), vLLM",
+  "title": "fused mixture-of-experts GEMM, bfloat16, vLLM",
   "namespace": "Claims.FusedMoe",
   "lean": "Claim.lean",
   "source": "source/fused_moe.py",
@@ -167,5 +167,7 @@
       "sha256": "1acb50a2c3cf1d49ff2360d5dde306b67df15cec3a925d616fc2f412f46c6c45"
     }
   ],
-  "claim_sha256": "fd46c0eb02730fd8ffad36dc0c8a3a9b9af60a93d01724b0a119b0a692adc2f5"
+  "spec": "spec.tvs",
+  "spec_sha256": "d8517c8987cdfe8bd4d7cbeddc03bc1cc1c0268a565bb75724ace07a62b61c96",
+  "claim_sha256": "5c260a704da274a16ebb0c5f5a1d5f7490005c5b7f6603ae3ecefd5335f8ad26"
 }

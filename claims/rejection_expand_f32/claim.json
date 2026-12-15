@@ -1,6 +1,6 @@
 {
   "kernel": "rejection_expand_f32",
-  "title": "Per-request sampling parameters expanded to draft tokens, with a value substitution (`expand_kernel`, float32 and int32), vLLM",
+  "title": "per-request values expanded to tokens, vLLM rejection sampler",
   "namespace": "Claims.RejectionExpand",
   "lean": "Claim.lean",
   "source": "source/rejection_expand.py",
@@ -21,5 +21,7 @@
       148
     ]
   ],
-  "claim_sha256": "0b04d543f6e27f44b8eee7b78812d6923b54ee4a6a568cdb8de63e77ff45e501"
+  "spec": "spec.tvs",
+  "spec_sha256": "2c4e93ab90b32a813f53cf26ede8e0f66a7f1685f875e5d32d49ad6f5cbdc7a5",
+  "claim_sha256": "2b0f8190a51595b2a07a219e7ef0b7f1ee536ff33336d051f4ec100c5eb05d31"
 }

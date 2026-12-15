@@ -1,6 +1,6 @@
 {
   "kernel": "gelu_and_mul_sparse_bf16",
-  "title": "Gaussian-sparse GELU-and-multiply, Gemma 3n activation sparsity (`_gelu_and_mul_sparse_kernel`, bfloat16), vLLM",
+  "title": "sparse GELU and multiply, vLLM (Gemma 3n)",
   "namespace": "Claims.GeluAndMulSparse",
   "lean": "Claim.lean",
   "source": "source/activation.py",
@@ -25,5 +25,7 @@
       141
     ]
   ],
-  "claim_sha256": "cd374b379d749c12cd15e08e752024d50feb94072e1b8403086eb44652e4a1fa"
+  "spec": "spec.tvs",
+  "spec_sha256": "58d75b5dd21ff2d8598dc743eb83b62d2044ca73940660b4d4dcab9542e8f346",
+  "claim_sha256": "88300f58a19997d3e807a98253d5074348811bd2ea029a524f0fa911e63d4be0"
 }

@@ -46,18 +46,13 @@ line 747, is for `fwd` only), so it makes the same `float16` launches as `triton
 The forward admits `HEAD_DIM ∈ {16, 32, 256}` too (line 512), but on the H200 the file's own path
 never runs this kernel there: at `16` and `32` the forward kernel fails a static assertion, and at
 `256` this kernel's launch is rejected on the host (it needs more shared memory than the device
-has). They are not part of the setup (the claim still covers them: a rejected launch has no
-outcome).
+has). They are not part of the setup; the spec still lists them as the instances `hd16`, `hd32`,
+`hd256` (`Inst.ok` covers them: a rejected launch has no outcome).
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0) runs all 48 test launches and the benchmark's 20 sizes and modes (at
-`BATCH = 1`, `N_HEAD = 2`, plus one launch at `4·32` heads: the full benchmark tensors exceed the
-4 GB budget) through the host's `attention(...).backward(dout)`, and the head dims 16 and 32 through
-`_attention.backward` on host-computed forward tensors. On 411 heads (all heads of the small
-launches, four of the large ones), every output is the `float16` rounding of a value within `Post`'s
-tolerance of the exact gradient: the float32 part of the error reaches `0.73` of the tolerance at
-most, and the worst error / (tolerance plus the store's rounding) is `0.98` (outputs near zero, where
-the store's `float16` rounding, at most `2^-25`, is most of it). `HEAD_DIM = 256` is rejected on
-the host (out of shared memory). Inputs are unchanged and the bytes past `dq`, `dk`, `dv`, `delta`
-keep their sentinel.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+non-`notest` instance of the spec (`inst_<name>` in `Claim.lean`) with inputs the spec's `gen` statements draw
+(`M` the base-2 log-sum-exp of `K Qᵀ`, so `P ≤ 1`), checks `dv`, `dk`, `dq` against the `ensure`
+clauses' exact values and tolerances, and that every other byte (the sentinel around every tensor)
+is unchanged.

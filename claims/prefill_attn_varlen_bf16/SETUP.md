@@ -68,19 +68,14 @@ The claim covers the wrapper's launches, causal or not (`is_causal`), with, as v
   (`python/sglang/srt/environ.py:1599`), video frames of up to `768·28·28` pixels
   (`python/sglang/srt/multimodal/processors/qwen_vl.py:74`).
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs the host's 8 test cases (heads 4/4 with head dims 128, 96,
-80 and 13; 32/8 and 28/4 with 128; 16/16 with 80; 8/1 with 64; lengths 1 to 2048), causal and
-not; a causal fused-`qkv` strided launch and the largest causal model shape (64/8 heads, head dim
-128, prompts of 8192 and 4096); the vision encoders' non-causal launches on fused-`qkv` views
-(16 heads of 80 on one image of 5476 patches, on its 100 windows of at most 64 patches, on 16
-video frame pairs of 3072 patches, 2 heads of 80 on one image of 65536 patches, 16 heads of 72,
-32 heads of 64 on 8 KV heads) and `sm_scale = 1.0` on unit-RMS inputs; `Inst.ok` edges (head
-dims 9 and 256, 64 heads on one KV head, gaps and empty sequences, `sm_scale = 0.5`, one prompt
-of `2^17` tokens) and `Pre` edges (large scores, `|v| ≈ 10^30`, subnormal `v`, uniform
-attention), each causal and not. The worst error / tolerance is `0.434` (the uniform causal
-case; `0.40` on the host's own cases, `0.38` on the non-causal launches); every written element is finite, every input is
-unchanged, and every element of `o` outside the sequences keeps its bits. Wrong outputs (all
-zero, the other mode's output, a key block or a key left out, the wrong key/value head) are
-rejected. Head dims 1 and 8 are rejected on the host (`CompilationError`).
+The GPU test `tva-spec test spec.tvs` launches `_fwd_kernel` directly on the spec's 18 instances: the
+host's test cases and the language-model shapes (`setup_h128`, `setup_h96`, `setup_h80`, `setup_h13`,
+`setup_llama`, `setup_qwen`, `setup_vision`, `setup_h64`, `setup_large`, `setup_fused`, causal) and the
+vision encoders' non-causal launches (`setup_vit_*`, among them one image of 65536 patches and
+`sm_scale = 1.0`). It checks the spec's `ensure` clauses on every written element and that every input
+is unchanged and every element of `o` outside the sequences keeps its bits. The edges of the claim's
+conditions (head dims 9 and 256, empty sequences, one prompt of `2^17` tokens) and of its assumptions
+(large scores, huge or subnormal `v`) are not instances; they are covered by the spec's `require` and
+`assume` clauses.

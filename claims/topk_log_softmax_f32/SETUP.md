@@ -62,17 +62,17 @@ The callers of `compute_token_logprobs` in vLLM (`v1/worker/gpu/sample/sampler.p
   own ids are checked against the vocabulary (`sampling_params.py:939-1030`);
 - `TOPK_BLOCK_SIZE = min(next_power_of_2(num_logprobs), 1024)`, from `1` to `1024`.
 
-The setup instances of `Claim.lean` (`setup_*_ok`) are: sampling without logprobs (Qwen,
+The spec lists nine instances, `inst_setup_*_ok` in `Claim.lean`: sampling without logprobs (Qwen,
 `1024 × 151936`, `K = 1`), with `logprobs=20` (Llama 3, `256 × 128256`, `K = 21`), with
 `logprobs=5` (Gemma 3, `128 × 262208`, `K = 6`), custom ids (DeepSeek-V3, `64 × 129280`,
 `K = 129`), speculative decoding (GPT-2, `5120 × 50257`, `K = 2`), prompt logprobs over the whole
 vocabulary (Llama 2, `1024 × 32000`, `K = 32001`), prompt-token scoring (Qwen, `1024 × 151936`,
 `K = 8`), a column slice (Qwen, row stride `152064`) and an empty batch.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0, one H200 NVL) runs all 9 instances above through the host (the
-sampler's id matrices built by `compute_topk_scores`, the custom-id matrix as
-`_fill_logprob_token_ids_kernel` fills it), plus direct launches with other `TOPK_BLOCK_SIZE`s and
-edges of `Inst.ok` (README.md, "Checked on the H200"): `Post` holds on every row, worst error /
-tolerance `0.49`; 32 of 32 cases pass.
+`tva-spec test spec.tvs` launches the kernel on the instances (none is `notest`) and checks `logsoftmax`
+on the results and the frame (every byte outside `out` unchanged, sentinel-guarded). The nine
+instances were not run at the port: the test's numpy evaluator needs tens of gigabytes for them
+(`setup_sample_llama3_k21` was killed at 50 GB). A copy of the spec with three small instances (batch 2
+to 4, vocabulary 1025 to 3000, `TOPK_BLOCK_SIZE` 1 to 64, a column slice) passes.

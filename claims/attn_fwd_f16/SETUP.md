@@ -69,11 +69,11 @@ the kernel; README, Exclusions), `HEAD_DIM ∈ {16, 32}` (the wrapper accepts th
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0, torch, an H200) runs every test launch (48) and every `float16`
-benchmark launch with `warp_specialize = False` (20: `N_CTX = 2^10 … 2^14`, both `HEAD_DIM`, both
-modes), with the host's own input distributions, and compares `o` and `M` with the float64
-reference. All are within the claim's tolerance: the largest error / tolerance for `o` is `0.459`
-on the test's launches and `0.112` on the benchmark's, and for `M` `0.0053` (on the benchmark's
-launches); every element of `o`
-and `M` is written and finite, the guard bands around them are unchanged, the inputs are unchanged,
-and no other tensor is allocated (the allocator the host sets is never called).
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on the
+non-`notest` instances of the spec (`setup_test_small`, `setup_test_mid_causal`, `setup_test_mid`,
+`setup_bench_like_causal`, `setup_bench_like`; Lean: `inst_<name>_ok`), with host descriptors as in
+the setup. It checks `o` and `M` against the float64 reference within the `ensure` clauses'
+tolerances (`o_ok`, `M_ok`), and that every other byte (the sentinel around every tensor) is
+unchanged. The three large instances (`setup_test_large`, `setup_bench_causal`,
+`setup_bench_noncausal`) are `notest`: covered in Lean only. The other launches of the test and the
+benchmark are covered by `Inst.ok` but are not listed as instances.

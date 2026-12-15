@@ -90,15 +90,13 @@ more; tuned configurations (`VLLM_TUNED_CONFIG_FOLDER`); the batch-invariant pat
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 29 covered launches: the host test's cases 1 and
-4 to 8 (cases 5 and 6 with their two and three slices); decode and prefill launches of vLLM's layers
-with `scaling = 1.0` (`qkv_proj` with three slices at 8 tokens, `gate_up_proj` with two at 2048
-tokens, `down_proj` at 64, 1024 and 4096 tokens), on `torch.rand` and signed `torch.randn` data;
-127 and 128 tokens (the two configurations); `scaling` `0.1`, `1/3`, `2^-7` and `−3.75`; and edges
-(hidden 2, 255, 2049, 16384, 128256, `2^17` and `2^17 − 1`; 128 adapters with
-`num_active_loras = 129`; one token at rank 256 with three slices; `specialize_active_lora`). Every
-one is within the claim's tolerance: the largest error / tolerance is about `1.2·10^-2`; every element of a token with no adapter is
-`+0.0` in every slice; the guard bands around the output and every input buffer are unchanged. Wrong outputs (all zero, the last `BLOCK_K` block of `k` dropped, one of
-the `SPLIT_K` parts dropped, the scale missing, another adapter, swapped slices) are rejected. It also
-runs ranks 8, 1 and 4 (cases 2 and 3, not part of the setup) for information: error / tolerance at
-most `3.5·10^-3`.
+The spec has 14 `instance`s: the host test's cases 1 and 4 to 8 (`setup_c1`, `setup_c4` to
+`setup_c8`), decode and prefill launches of vLLM's layers with `scaling = 1.0` (`setup_decode_qkv`,
+`setup_prefill_gate_up`, `setup_layer`), hidden 2 (`setup_hidden2`), hidden 128256 with 128 adapters
+(`setup_hidden_max`), and three small ones (`t`, `t1`, `t2`). The GPU test, `tva-spec test spec.tvs`,
+launches the kernel directly on the eight not marked `notest` (`setup_c1`, `setup_c6`, `setup_c8`,
+`setup_decode_qkv`, `setup_hidden2`, `t`, `t1`, `t2`), checks the `ensure` clause `outs` on the
+results and the frame (sentinel guards around every tensor, bit for bit). The six others
+(`setup_c4`, `setup_c5`, `setup_c7`, `setup_prefill_gate_up`, `setup_layer`, `setup_hidden_max`) are
+`notest`: covered in Lean only. The other launches listed above (127 tokens, other scalings, other
+hidden sizes) are not listed as instances.

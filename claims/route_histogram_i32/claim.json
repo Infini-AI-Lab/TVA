@@ -1,6 +1,6 @@
 {
   "kernel": "route_histogram_i32",
-  "title": "LoRA route histogram, pairs per adapter and group (`_route_histogram_kernel`, `tl.histogram` and atomics, int32), SGLang",
+  "title": "LoRA route histogram, SGLang",
   "namespace": "Claims.RouteHistogram",
   "lean": "Claim.lean",
   "source": "source/route_histogram.py",
@@ -24,5 +24,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "14c4541a7128923bc2f34fa531ae48cd6797ee29be3919f210bb98f692b9db1f"
+  "spec": "spec.tvs",
+  "spec_sha256": "88dc30da007b5df8723a7007302c44e0cfa2962926c77f48b2c16e52be13cdb2",
+  "claim_sha256": "5b79cc81f812124b972f0bcf4cc70a61a276ca21dae9758000b5ea9e2daa65d1"
 }

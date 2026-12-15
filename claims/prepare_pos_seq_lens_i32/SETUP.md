@@ -59,18 +59,13 @@ prefills), contexts up to `max_model_len` (to 128K tokens and beyond). The host'
 | long prefill | 1 | 256 | `2^20` | `2^20` | `< 2^21` |
 
 and the large serving sizes `setup_serving_max`: 8192 requests, `max_num_reqs = 8192`,
-`2^22` positions. Each is a `setup_*_ok` theorem of `Claim.lean`.
+`2^22` positions. Each is a spec `instance` (`setup_decode`, ..., `setup_long_prefill`, `setup_serving_max`) with an `inst_<name>_ok` theorem in `Claim.lean`.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs 19 launches, every one with both outputs carved from
-sentinel-filled pools and initialised with random values: the 9 setup launches through the host
-(the 8 test cases, and 8192 requests with 4,190,310 tokens and computed tokens up to `2^22`),
-edges through the host (no request, with `max_num_reqs` 300 and 1; 50 empty queries; computed
-tokens `2^22` with `2^22` tokens; `max_num_reqs = 2^24`, 16384 trips of the zeroing loop; slots
-shared by several requests), and four direct launches with the host's launch line
-(`query_start_loc` starting at 777 with buffers longer than the batch; `max_num_reqs` 2500, 7, 1
-and 0, the last three below `num_reqs`). All 26,272,462 output cells are exactly as `Post`
-states; every other output element, every input and every guard is unchanged; 91 of 91 wrong
-outputs (`seq_lens` off by one, positions ignoring the computed tokens, the slot ignored,
-padding entries left unzeroed, a token dropped, a position off by one) fail `Post`.
+The GPU test `tva-spec test spec.tvs` launches `_prepare_pos_seq_lens_kernel` directly on the spec's nine
+instances above, with both outputs carved from sentinel-filled pools and initialised with random
+values. It checks the spec's `ensure` clauses on every output cell and that every other output element,
+every input and every guard is unchanged. Edge launches (no request, empty queries, `max_num_reqs`
+below `num_reqs`, slots shared by several requests) are not instances; they are covered by the spec's
+`require` and `assume` clauses.

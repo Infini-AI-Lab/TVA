@@ -49,14 +49,13 @@ The claim should cover the wrapper's launches, with shapes as variables:
 - `routed_scaling_factor` any float (1.0 when the caller passes none, `fused_moe.py:985-986`;
   DeepSeek-V3's 2.5; the benchmark's 0.3).
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 25 cases: the host's nine test launches
-(`(token_num, topk_num, hidden_dim, scale)` from `(1, 8, 7168, 2.5)` to `(8192, 8, 7168, 2.5)`,
-`(1, 1, 1, 1.0)` included) and edges: cancellation, sums near `2^126`, `bfloat16` subnormal inputs,
-scales `1e-40`, `0`, `−0`, `−7.75`, `1e30` and `1e39`, NaN and infinities in some elements, top-1 and
-top-64, hidden 1 and 2049, and `2^15` tokens; each case is also launched with other block sizes
-(`(4, 256)`, `(2, 1024)`, `(8, 64)`, `(1, 4096)`). Every element in range is finite and within the
-claim's tolerance (worst error / tolerance `0.9960`, one `bfloat16` rounding), the elements out of
-range are counted (for example 9218 in the near-overflow case with scale 3), the input is unchanged
-bit for bit, and the guard bands around the output keep their bytes.
+The GPU test `tva-spec test spec.tvs` launches the kernel directly on the spec's ten instances
+(`setup_<T>_<K>_<D>`: the host's test launches and the code base's shapes, from `(1, 8, 7168)` and
+`(1, 1, 1)` to `(65536, 9, 7168)`), checks every output element against the spec's `ensure`
+clause, and checks that the input is unchanged and every byte outside `output` keeps its sentinel. At
+the port it passed on `setup_1_8_7168`, `setup_300_3_100`, `setup_1_1_1` and `setup_7_9_4096`
+(tightest bound 0.99 of the tolerance); each instance is also proved covered in Lean
+(`inst_<name>_ok`, e.g. `inst_setup_65536_9_7168_ok`). `BLOCK_M` and `BLOCK_DIM` are fixed at 1 and
+2048 in every instance.

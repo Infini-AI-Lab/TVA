@@ -1,6 +1,6 @@
 {
   "kernel": "paged_attention_f16",
-  "title": "Paged attention, decode (`paged_attention_kernel`, float16)",
+  "title": "paged attention, decode phase",
   "namespace": "Claims.PagedAttention",
   "lean": "Claim.lean",
   "source": "source/paged_attention.py",
@@ -37,5 +37,7 @@
       155
     ]
   ],
-  "claim_sha256": "96db39456d9f2df13224ef690093aaea03029f9d4634bbc70a6e4fa9b394178f"
+  "spec": "spec.tvs",
+  "spec_sha256": "27818094ba6fa8c898babe4e89e65887d84092af79bda10aa26fc880d3f989b6",
+  "claim_sha256": "11a0623cd5c4855edaad2b4de03127b0e9f7c705cb60216fbd921f968e073521"
 }

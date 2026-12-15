@@ -88,21 +88,14 @@ tokens with chunks of 16 or 32, `nheads` 3 to 32, `headdim = dstate` 5 to 128 (l
 the `bfloat16` cases); packed batches with chunks of 8, 128 and 256 (lines 292-326, 397-405), run
 here in `bfloat16`.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0) runs 24 launches (and the negative tests' two), all holding: the source's ten test cases
-(SGLang's test shapes: one request of 112 or 128 tokens, packed batches of 2 to 4 requests with
-chunks of 8 to 256; the layer's shapes: 80 heads × 64 × 128 with one group, 128 heads × 64 × 128
-and × 80 × 128 with eight groups, 64 heads × 64 × 256, up to 8192 tokens and 41 requests), six edges
-of `Inst.ok` (32768 tokens at 128 heads; 200 one-token requests; chunks of 1 and 2; `headdim =
-dstate = 1`; `headdim` 65 and `dstate` 129), one with `x.stride(0)` and `B.stride(0)` above `2^31`
-(`int64` arguments), and seven of `Vals` (strong decay `dA × 200`, no decay,
-`dt × 1000`, a non-monotone `dA_cumsum`, values near `10^15` and near `10^-20`, and a coherent
-worst case for the `bfloat16` rounding). The worst error / tolerance is `0.977`; every element is finite, `Vals`
-holds, the byte frame holds, and the host's `seq_idx` equals the claim's `reqOf` on every launch.
-Eight negative tests are rejected: one element moved by 1.01 × its tolerance, the launch without
-`seq_idx`, `B`'s groups swapped, and the states of kernels that drop the last token of each chunk,
-decay to position `chunk_size − 2`, read `dt` one position off, drop a middle token of each chunk,
-or drop the first token of each chunk's request segment under a weak decay (`dA × 0.01`); a
-kernel that drops that token under the inputs' own decay (weight `e^-20.1` to `e^-9.5` in chunks 0
-and 1, `e^-12.8` to `e^-7.5` in chunk 2, where it is token 600 at position 88) is accepted.
+The spec lists 17 instances, `setup_1` to `setup_10` and `setup_e1` to `setup_e7` (SGLang's test
+shapes, the layer's shapes and edges of the conditions: 32768 tokens, 200 one-token requests, chunks
+of 1 and 2, `headdim = dstate = 1`, `headdim` 65 and `dstate` 129, one request of 180000 tokens),
+each as `inst_<name>_ok` in `Claim.lean`. `tva-spec test spec.tvs` launches the kernel on the instances
+that are not `notest` (all but `setup_7`, `setup_8`, `setup_9`, `setup_10`, `setup_e1` and `setup_e7`,
+too large for the test's evaluator, covered in Lean only) and checks `state` on the results and the
+frame (every byte outside `states` unchanged, sentinel-guarded). The instances allocate `x` and `B`
+as separate storages; the claim itself does not require them to be disjoint, so views of one row
+are covered.

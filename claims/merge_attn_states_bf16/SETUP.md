@@ -61,21 +61,11 @@ The claim should cover the wrapper's launches with, as variables:
   `output_lse=prefix_lse`) is not part of the setup: there each program reads and then writes the
   same bytes, and a program that reads and then writes the same bytes is out of scope.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host, each launch with `return_lse` `True` and
-`False`, on its nine test cases (1 to 4096 tokens, 4 to 64
-heads, head sizes 32 to 256, `prefill_tokens_with_context` `None`, 0, 1 and 128, padded head
-strides, transposed lse views), on vLLM's test's largest shape (4096 tokens, 64 heads of 256,
-`prefill_tokens_with_context = 128`), on four edges of the conditions (one token, one head, head size
-1, head size 3 padded by 5, 64 heads of 256 padded by 64) and on four edges of the inputs (lse of
-every bit pattern but NaN, huge, subnormal and infinite; `bfloat16` inputs of every finite pattern;
-exact cancellation; both lse at the `float32` maximum; any bits, NaN included, in the copied tokens
-and in both-empty rows). Every output is within the claim's tolerance: the worst output error /
-tolerance is `0.966` (the bound is one `bfloat16` rounding of the output plus `2^-13` of the larger
-input, margin `1.04×`), the worst lse error /
-tolerance `6.7·10^-3` (margin `149×`). On every case a both-empty pair gives lse `−∞` and output
-`+0`, the copied tokens are the suffix's bit for bit, and every input is unchanged; without `output_lse` the
-output is the same. Seven wrong outputs (all zero, the suffix's output alone, the prefix's output
-alone, an unweighted average, swapped weights, the lse's log term dropped, zeroed copied tokens)
-are rejected.
+The GPU test `tva-spec test spec.tvs` launches `merge_attn_states_kernel` directly on the spec's 14
+instances: the host's test cases and the code base's shapes above (`setup_t*`, `setup_largest`, each
+with `return_lse` true) and four with `return_lse` false (`setup_nolse_*`). It checks `merge` and
+`copy` on every element, and that the inputs are unchanged and every byte outside `output` and
+`output_lse` keeps its sentinel; at the port all 14 runs met the spec. Each instance is also proved
+covered in Lean (`inst_<name>_ok`, e.g. `inst_setup_largest_ok`).

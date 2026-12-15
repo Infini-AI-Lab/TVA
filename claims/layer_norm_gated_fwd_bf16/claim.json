@@ -1,6 +1,6 @@
 {
   "kernel": "layer_norm_gated_fwd_bf16",
-  "title": "Gated RMS norm, forward (`layer_norm_gated_fwd_kernel`, RMS norm with weight, swish or sigmoid gate, bfloat16), fla",
+  "title": "gated RMSNorm forward, flash-linear-attention",
   "namespace": "Claims.LayerNormGatedFwd",
   "lean": "Claim.lean",
   "source": "source/fused_norm_gate.py",
@@ -25,5 +25,7 @@
       200
     ]
   ],
-  "claim_sha256": "afa6747a6b0d9c59c547b20f26c42d780dcd4a2ae3f7e8a92bdc8e572297143c"
+  "spec": "spec.tvs",
+  "spec_sha256": "042d899d5ed4893f7beab816fc64f3c93b7cc40a097995f7c99f0f53e0228375",
+  "claim_sha256": "543d712636a7930a3a2129fd1b349572619949b6c61ebb95d710019fe90010dc"
 }

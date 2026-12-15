@@ -1,6 +1,6 @@
 {
   "kernel": "count_expert_tokens_i32",
-  "title": "MoE expert token counts, through an expert map (`_count_expert_num_tokens`, int32), vLLM",
+  "title": "expert token counts for MoE, vLLM",
   "namespace": "Claims.CountExpertTokens",
   "lean": "Claim.lean",
   "source": "source/count_expert_tokens.py",
@@ -40,5 +40,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "4851a9f88a993412751d93cee4e809a75dbe6b1c1668f46cef3452503c51d012"
+  "spec": "spec.tvs",
+  "spec_sha256": "cbfb016f3672c7f4d01d85b90b1cd44c83d6e83efb5e6768e1686b1805598e35",
+  "claim_sha256": "63114821aa703420e5fa541160980197faae03ec605c2336819c793c72df2d67"
 }

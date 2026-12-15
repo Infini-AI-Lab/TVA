@@ -77,19 +77,11 @@ a residual (`residual_in_fp32 = True`) are not part of the setup.
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 53 launches: the host test's nine shapes
-`(T, D)` with a residual, from `(1, 1)` to `(65536, 256)`; RWKV-7's `g_norm` on 524288 rows and on
-one token (`G = 32`, `D = 64`, `eps = 6.4e-4`), RWKV-6's on 65536 rows (`G = 4`, `D = 512`), fla's
-GroupNorm (eight shapes) and LayerNorm tests' shapes without a residual; and edges: `D` = 1, 2, 7, 257 and 512;
-constant, near-constant (also with `G = 3`) and ill-conditioned rows (`D = 3`, offset `3·10^4`,
-noise `10^-3`, `eps` `1e-5` and `2^-125`); rows of `1e-30` and subnormal rows;
-`|x| = |res| = 2^56` and `|w| = |b| = 2^16` (also without a residual, `G` 2 and 5, and on
-ill-conditioned rows); `w = b = 0`;
-`eps = 2^-125` (random, constant and tiny rows), `eps = 1` and `eps = 2^126`; `T = 33`, `T = 37`
-with `G = 7`, `T = 5` with `G = 32`, and `G = 1024` at `D = 1`. With a residual `res_out` equals
-the `float32` sum rounded to `bfloat16` bit for bit; without one `res_out` is not written; the
-guard bands around every output and the inputs are unchanged; the worst error / tolerance is
-`0.122` for `mean` and `0.500` for `rstd`, on the ill-conditioned rows with `eps = 2^-125`
-(`cond ≈ 10^17`; elsewhere at most `0.075` for `rstd`), and `0.498` for `y`. Seven wrong outputs at RWKV-7's shape (`y = 0`, group 0's weight for every row,
-no bias, `x` for `x − mean`, `mean·(1 + 2^-12)`, `rstd·(1 + 2^-14)`, `rstd` without `eps`) exceed
-their tolerances by factors of 10 to `5.0·10^4`.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 23 `instance`s of
+the spec (none is `notest`): the host test's nine shapes `(T, D)` with a residual, from `(1, 1)` to
+`(65536, 256)`; RWKV-7's `g_norm` on 524288 rows and on 32 rows (`G = 32`, `D = 64`,
+`eps = 6.4e-4`), RWKV-6's on 65536 rows (`G = 4`, `D = 512`); fla's GroupNorm (eight shapes) and
+LayerNorm tests' shapes without a residual. It checks the `ensure` clauses (`res_out_ok`, `mean_ok`,
+`rstd_ok`, `y_ok`) on the results and the frame (sentinel guards around every tensor, bit for bit).
+At the port all 23 pass. The other launches listed above (the edges, other `eps`) are not listed as
+instances.

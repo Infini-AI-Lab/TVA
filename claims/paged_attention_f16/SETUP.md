@@ -41,14 +41,12 @@ The wrapper's launches as the test makes them, with shapes as variables:
 - each sequence's pages inside the cache (`make_cache` makes them distinct; the claim allows
   shared pages too), the cache of any size, more than `2^31` elements included.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs the test's three configurations from its generator and launches
-at the edges of the claim (head dims and pages from `1` to `256`, one KV head, 200 sequences,
-shared pages, a strided `q`, sequences of `2^16` tokens with pages of 16 and of 1, sequences of 32K
-to 64K tokens, empty sequences, sharp attention, values near `2^15` and near `2^-20`). Against
-`Post`'s exact reference, every covered element is finite and within its tolerance: worst error /
-tolerance `0.85` on the test's launches and `0.89` overall (pages of 2 at head dim 64); the inputs are unchanged and the bytes past `out`
-keep their sentinel. `Post` rejects the wrong outputs it tries (all zeros, the last or first page
-dropped, the neighbouring key/value head, the scores without `scale`). A cache of more than `2^31`
-elements does not fit the check's 4 GB budget; the claim covers it (`setup_bigcache_ok`).
+The GPU test `tva-spec test spec.tvs` launches the kernel directly on the spec's five instances: the
+test's three configurations (`setup_t1`, `setup_t2`, `setup_t3`), a cache of more than `2^31` elements
+(`setup_bigcache`) and pages of one token (`setup_page1`). It checks the spec's `ensure` clauses on
+every covered element and the frame (inputs unchanged, every byte outside `out` keeps its sentinel).
+At the port all five passed (the tightest bound used 0.0105 of its tolerance). The edges of the
+claim's conditions (other head dims and page sizes, long sequences, shared pages) are not instances;
+they are covered by the spec's `require` clauses.

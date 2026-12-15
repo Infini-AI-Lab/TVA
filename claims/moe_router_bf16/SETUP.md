@@ -56,15 +56,12 @@ the CPU router's test grid; that test (`test/registered/cpu/test_topk.py:412-427
 runs 17 or 128 tokens, hidden sizes 64 and 257, 8, 16 or 32 experts, top-1, 2 or 4, caps 0 and
 30, with and without a bias.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 27 launches with Grok's compile-time values:
-the source's eight Grok test cases (`bs` 1, 7, 128 and 511, hidden 6144 and 8192), `hidden_dim` 1, 3,
-5, 64, 257, 4097, 8191 and 1024, `bs` 2048, 32,768 and 262,144, all-zero inputs (every expert tied),
-two identical gate rows, a logit near `1300` and one near `−98,000`, `x` at `2^-126` with gate
-weights near `2^120`, hidden states scaled by 64 (logits up to 86), and `bs = 511` at hidden 6144
-and 8192 with the test's data and with logits of standard deviation 3. Every launch meets the
-claim: the worst error / tolerance is `3.0·10^-2` for the capped logits, `0.017` and `0.035` for the
-two weights; the ids are the first argmaxes on every token; the inputs are unchanged and the guard
-bands around both outputs keep their bytes. On the last four launches a kernel without the soft cap
-and swapped ids fail `Post` (README, Tolerances).
+The GPU test `tva-spec test spec.tvs` launches `fused_moe_router_cudacore_kernel` directly on the
+spec's eight instances (`setup_<bs>_<hidden>`: `bs` 1, 7, 128 and 511, hidden 6144 and 8192, `BLOCK =
+8192`) and checks the frame (every byte outside `topk_weights` and `topk_ids` unchanged); all eight
+passed at the port. The `token` clause is `exists C : nat -> real`, which the test does not evaluate
+(it reports it as not tested), so the GPU test does not check the ids and weights. The claim's
+conditions are the spec's `require` and `assume` clauses (`hidden` a multiple of 128 up to `2^17`,
+`bs` up to `2^22`, `range`), not only these instances.

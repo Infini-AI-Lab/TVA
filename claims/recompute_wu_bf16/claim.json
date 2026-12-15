@@ -1,6 +1,6 @@
 {
   "kernel": "recompute_wu_bf16",
-  "title": "WY representation of the gated DeltaNet's chunks, `w` and `u` (`recompute_w_u_fwd_kernel`, bfloat16), fla",
+  "title": "the WY representation's `w` and `u` of the gated DeltaNet's chunks (bfloat16), fla",
   "namespace": "Claims.RecomputeWU",
   "lean": "Claim.lean",
   "source": "source/wy_fast.py",
@@ -45,5 +45,7 @@
       220
     ]
   ],
-  "claim_sha256": "67a4fd75de7b6230c8b88bb3528fefba18e30cd3dfc5c52f7fd5b5525f7d7c26"
+  "spec": "spec.tvs",
+  "spec_sha256": "d94d9f58972e1383eb564ec89feeb86d56fdae65dd8d11b5ae1bd1c4a2548421",
+  "claim_sha256": "93a9b785de09abfb6792d1e2f65c2d74b893fec919ca824e8f235cccbd332c6c"
 }

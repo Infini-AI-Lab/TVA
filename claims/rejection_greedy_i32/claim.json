@@ -1,6 +1,6 @@
 {
   "kernel": "rejection_greedy_i32",
-  "title": "Greedy rejection sampling for speculative decoding, all-greedy or mixed batches (`rejection_greedy_sample_kernel`, int32), vLLM",
+  "title": "greedy rejection sampling for speculative decoding, vLLM",
   "namespace": "Claims.RejectionGreedy",
   "lean": "Claim.lean",
   "source": "source/rejection_greedy.py",
@@ -21,5 +21,7 @@
       266
     ]
   ],
-  "claim_sha256": "166f380198fa04e4e767a95d3a684bbf570b29ff4936b8b5ebe0b40c175db201"
+  "spec": "spec.tvs",
+  "spec_sha256": "3252fcec60d4cddeb88c77776a301bf0a19fc212cf7afabde50f28df42fa903d",
+  "claim_sha256": "57ccfbb6a1495fee4696170cf3b2845551eb854a1991445b08d929100e8f196a"
 }

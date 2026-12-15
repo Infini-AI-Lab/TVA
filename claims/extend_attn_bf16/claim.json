@@ -1,6 +1,6 @@
 {
   "kernel": "extend_attn_bf16",
-  "title": "Extend attention over a paged KV cache, causal or with a target verification's tree mask, with or without a sliding window (`_fwd_kernel`, bfloat16), SGLang",
+  "title": "extend attention over a paged KV cache (bfloat16), SGLang",
   "namespace": "Claims.ExtendAttn",
   "lean": "Claim.lean",
   "source": "source/extend_attention.py",
@@ -361,5 +361,7 @@
       977
     ]
   ],
-  "claim_sha256": "1062a9f9de96de9e366c6cd363d71015db5115922ec34ec32217495a4d84a3e6"
+  "spec": "spec.tvs",
+  "spec_sha256": "b52da79fef6a7b3a23010490f4615d266b11a310cedb65b5ca56ba1cd7ca82fc",
+  "claim_sha256": "f3958abffcf2206efd28fb2b29d2b386f180361706f86b894d17ec1af1ee5622"
 }

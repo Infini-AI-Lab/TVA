@@ -48,17 +48,11 @@ The claim should cover the host's launches with shapes as variables:
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 230 launches: the host test's nine shapes
-`(B, T, H, D)`, from `(1, 1, 1, 1)` to `(4, 4096, 16, 128)`, GatedDeltaNet's 6 heads of 256 on
-4 × 4096 tokens, and PaTH attention's 32 heads of 64 with a `float32` `y` on 4 × 4096 tokens and on
-one token of a batch of 8; `D` in 17 classes from 1 to 512 at `T` 1, 15, 17 and 1001; `eps` from
-`2^-125` to `2^100` (and `2^126` on zero rows) with zero rows, subnormal inputs and rows scaled by
-`2^±40`; rows with `Σ x² + eps` up to `2^126`; direct launches at `BT` 1, 2, 8, 16, 32, 64 and 128
-into sentinel-filled buffers; and `T = 2^31 + 7` (the `int64` class) on the first two programs'
-rows; the edges with both output dtypes. Every output is finite and within the claim's tolerance:
-the worst error / tolerance is `8.8·10^-4` for `rstd` (margin `1136×`), `0.498` for a `bfloat16` `y`
-(margin `2.0×`) and `0.34` for a `float32` `y` (margin `2.9×`); `x` is unchanged and every sentinel
-intact. Eleven wrong outputs (`y = 0`, `y = x`, the next row's `rstd`, `rstd·(1 + 2^-11)`,
-`rstd = 1/Σ x²`, a `float32` `y` rounded to `bfloat16`) exceed their tolerances. It also shows the
-two kernel limits outside the claim: `eps = 1e-39` on a zero row gives `rstd = inf`, `y = NaN`, and
-`x = 2^64` at `D = 1` gives `rstd = 0`, `y = 0`.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 12 `instance`s of
+the spec (none is `notest`): the host test's nine shapes `(B, T, H, D)`, from `(1, 1, 1, 1)` to
+`(4, 4096, 16, 128)`, GatedDeltaNet's 6 heads of 256 on 4 × 4096 tokens, and PaTH attention's 32
+heads of 64 with a `float32` `y` on 4 × 4096 tokens and on one token of a batch of 8. It checks the
+`ensure` clauses `rstd_ok` and `y_ok` on the results and the frame (sentinel guards around every
+tensor, bit for bit). At the port all 12 pass. The other launches listed above (the other `D`
+classes, `eps` other than `1e-6`, the edge rows, other `BT`, the `int64` class of `T`) are not listed
+as instances.

@@ -72,14 +72,11 @@ The claim covers the host's launches with `SYNTHETIC_MODE = False`, with `is_gre
   `num_speculative_tokens` is typically 1 to 8 (EAGLE, MTP, n-gram), batches up to the maximum
   number of sequences (hundreds to a thousand), vocabularies of 32000 to 151936 or more.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs 34 launches: the 22 setup launches through the host (vLLM's
-hand-written cases, and random batches of 1 to 1024 requests with up to 128 drafts, accept rates 0
-to 1, each with `is_greedy = None` and with the test's mask) and edges (`S = 128` all accepted; `S`
-above every `n_r`; `int64` targets with high bits; `S = 0` with 70000 requests; `2^21` requests; a
-1024-request `S = 128` mixed batch with `is_greedy = temperature == 0` and `uniform_probs`; masks
-all true, all false and of bytes `0..255`; three guarded direct launches, one with a mask). All
-19,327,627 output cells are exactly as `Post` states, every input and guard is unchanged, and the
-host-launched cases also equal the host's `reference`; 123 of 123 wrong outputs (the mask ignored,
-a dropped bonus token, an all-zero output, a shifted packing, a missing column) fail `Post`.
+The GPU test `tva-spec test spec.tvs` launches the kernel directly on each of the spec's nine instances
+(`vllm_small`, `single`, `batch8_k3`, `batch64_k5`, `batch1024_k8`, `batch37_k128`, `no_drafts`, with
+`is_greedy` passed, and `all_greedy_k3`, `all_greedy_k8`, with `is_greedy = None`). It checks the spec's
+`ensure` clauses on every output cell and that every input and guard is unchanged. Other shapes (up to
+8192 requests, `S` above every `n_r`, `int64` targets with high bits) are not instances; the claim
+covers them through the spec's `require` and `assume` clauses.

@@ -76,6 +76,7 @@ with:
   output; `float32` `g`, or `float32` `g_gamma` with at least `HV` entries, or neither;
   contiguous tensors; `chunk_size = 64` (the default);
 - `state_v_first` either way;
+- `scale` a Python `float` in `[2^-64, 2^64]` (the spec's `scale_ok`; the default is `K ** -0.5`);
 - each of the three configurations `BK = BV = 32`, `64`, `128` ("The config": the autotuner's
   choice depends on the shape);
 - fixed length (`cu_seqlens = None`), `B ≥ 1` rows of `T` tokens, `B·HV < 65536` (README,
@@ -106,31 +107,15 @@ passes; fla tests them only in `float32` and `float16` (`tests/ops/test_gdn.py:2
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, peak device memory 2.28 GiB) passes on 52
-launches, each through the host and through a direct launch into a guarded output prefilled with
-a sentinel. They are the claim's coverage launches except the two `2^20`-token ones, which need
-more than 4 GB. At `BK = BV = 64`: fla's three `bfloat16` test cases, its packed deterministic
-test, Qwen3-Next's heads on a packed prefill of 8 × 4096 tokens with `state_v_first=True`, fla's
-gated DeltaNet defaults `K = 256`, `V = 512` with `int64` tables, the benchmark shapes with 96
-heads, 64 heads without gates and head dim 256, head dims 60/100, RetNet's `g_gamma` at fla's
-retention defaults on a fixed-length and a packed (`int64`) batch, lightning attention's
-`g_gamma` at `B1_T8192_H96_D128` and `B4_T2048_H16_D128`, and 2047 one-token rows at 32 value
-heads; and edges: `K = V = 1`, `K = 17`, `V = 200` with empty and one-token sequences, a permuted
-`chunk_indices`, tokens after `cu_seqlens[N]`, scales `2^-64` and `2^64`, fla's test gates
-`0.1·randn`, gates from `−3000` to `60`, decays `γ = 0, 1, −64, −2^-6` with `state_v_first`,
-values near `2^60`, subnormal inputs, and a NaN key, an infinite value and a NaN gate. At
-`BK = BV = 32`: fla's gated test case, the deterministic test, head dims 60/100. At
-`BK = BV = 128`: the three benchmark shapes, Qwen3-Next's 8 × 4096 prefill, the gated DeltaNet
-defaults, head dims 60/100, RetNet's fixed-length batch, lightning attention at
-`B1_T8192_H96_D128`. At both: the edges `K = V = 1`, `K = 17`/`V = 200`, the permuted table, the
-decay edges, the large gates, the large values and the subnormals. And two bases of the negative
-tests in each configuration. On every launch the host's and the direct launch's outputs agree
-bit for bit, every table is `TablesOk`, every in-range element is finite and within `tol` (worst
-error / tolerance `0.906` in each configuration; the median tolerance is `0.008` to `0.030` of
-`|ref|`), every element outside the written ones keeps the sentinel, and the inputs are
-unchanged. Nine outputs of other meanings (no causal mask, `e` for `2` in the gates, the wrong
-query head, the state read untransposed, the scale squared, the previous chunk's state, one
-element moved by twice its tolerance, the `g_gamma` gate at the global token position, and
-without its `+ 1`) are rejected in each configuration. A fixed-length batch of `B = 2048` rows
-at 32 value heads (`B·HV = 65536`) fails on the host (`Triton Error [CUDA]: invalid argument`);
-`B = 2047` runs.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec that is not `notest` (Lean: `inst_<name>_ok`): the instances cover fla's test
+cases (`setup_test_*`, `setup_det_varlen`), Qwen3-Next's heads (`setup_qwen3next*`), fla's gated
+DeltaNet defaults (`setup_gdn_default*`), the benchmark shapes (`setup_bench_*`), head dims 60 and
+100 (`setup_dims_60_100*`), the `B·HV = 65535` grid (`setup_grid_edge`), RetNet and lightning
+attention with `g_gamma` (`setup_retnet*`, `setup_lightning_*`), each at `BK = BV = 64` and, with a
+`_bk32` or `_bk128` suffix, at 32 and 128. The two `2^20`-token instances (`setup_qwen3next_1m`,
+`setup_qwen3next_1m_bk128`) are `notest`: covered in Lean only. At the port it passed on
+`setup_test_g`, `setup_test_gva`, `setup_test_nog`, `setup_test_g_bk32`, `setup_dims_60_100`,
+`setup_grid_edge` and `setup_retnet` among others (not `setup_det_varlen`). It checks every written
+element against the `out_bound` clause and that every other byte (the sentinel around every tensor)
+is unchanged. The other launches above are covered by `Inst.ok` but are not listed as instances.

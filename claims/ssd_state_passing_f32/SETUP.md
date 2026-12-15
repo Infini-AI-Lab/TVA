@@ -86,16 +86,12 @@ Granite-4.0-H and Falcon-H1, whose layers call the mixer directly (`falcon_h1.py
 `MambaMixer2.forward`, `mamba.py:616-644`). Their prefill launches, Falcon-H1's included, are
 covered.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0) runs 50 launches, all holding: the source's nine test cases
-(1 to 41 requests, 1 to 8192 tokens, 4 to 128 heads, `dim` 80 to 10240, `chunk_size` 8 to 256)
-and 16 edges (chunk sizes 1, 2 and 1024; `dim` 1, 1025, 2049; 200 one-token requests; aligned
-starts; several starts in one chunk; 4096 chunks; 32768 tokens at 128 heads × 8192; strong decay;
-no decay; values near `10^30`; a non-monotone `dA_cumsum`), each with and without initial states.
-The worst error / tolerance is `0.499` (`out`) and `0.498` (`final_states`); `out[0]` is bit-exact
-(`+0` without initial states), the frame holds, and the host's metadata equal the claim's `reqOf` /
-`hostOff` / `hostN` on every launch. Three negative tests (an output moved by twice its tolerance,
-a launch with initial states checked as one without, all-zero `chunk_offsets`) are rejected. The
-source's own test (`python -I source/ssd_state_passing.py`) passes in both modes, with relative
-errors at most `2.1·10^-7` against its `float64` reference.
+The spec lists 22 instances (`inst_<name>_ok` in `Claim.lean`): `setup_1` to `setup_9`, the source's
+nine test cases with initial states (`hasInit = true`), `setup_10` to `setup_18` the same shapes
+without, and `small_init`, `small_noinit`, `small_init_long`, `small_noinit_long`, small launches
+over `dim` 40 to 1100. `tva-spec test spec.tvs` launches the kernel on the instances that are not
+`notest` (`setup_3`, `setup_12` and the four `small_*`; the others are too large for the test's
+evaluator and covered in Lean only) and checks `out0`, `out_mid` and `final` on the results and the
+frame (every byte outside `out` and `final_states` unchanged, sentinel-guarded).

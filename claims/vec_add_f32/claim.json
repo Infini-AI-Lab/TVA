@@ -1,6 +1,6 @@
 {
   "kernel": "vec_add_f32",
-  "title": "Vector addition, Triton tutorial 01 (`add_kernel`, float32)",
+  "title": "vector addition, Triton tutorial 01",
   "namespace": "Claims.VecAdd",
   "lean": "Claim.lean",
   "source": "source/01-vector-add.py",
@@ -41,5 +41,7 @@
       135
     ]
   ],
-  "claim_sha256": "3f3c5a434c521204d42f2fd8a09a5cb9dfa8beea3e9f75573b6a1f88ba41ef63"
+  "spec": "spec.tvs",
+  "spec_sha256": "cbdcaed34afa411eda69e71bd8711b0f1a6e22fa92e5e2324344739edcfa747d",
+  "claim_sha256": "a0792866d18b458ce645b4d8b74f751342f70907294f9784d2485f0ff6bf1b4b"
 }

@@ -22,23 +22,25 @@ from the compiled kernel's registers and shared memory). No other launch option.
 
 ## The launches
 
-The claim must cover every launch the file makes, through `softmax(x)`:
-- `x` a contiguous `float32` matrix `n_rows × n_cols`, `y` fresh and contiguous;
-- the test: `1823 × 781` (`torch.randn`, seed 0), `BLOCK_SIZE = 1024`;
+The claim covers the launches the file makes through `softmax(x)` whose shapes satisfy the spec's
+`require` clauses:
+- `x` a contiguous `float32` matrix `n_rows × n_cols`, `y` fresh and contiguous; `n_cols` a
+  positive multiple of `128` at most `2^17` (`cols_dim`), `n_cols ≤ BLOCK_SIZE ≤ 2^14` (`cols_le`,
+  `block_le`);
 - the benchmark: `4096 × N` for `N = 256, 384, …, 12672` (`128·i`, `i = 2 … 99`, `torch.randn`),
-  `BLOCK_SIZE = next_power_of_2(N)` from `256` to `16384`;
-- `num_programs` as the host computes it; on the H200 (132 SMs) it is `1056` for
-  `BLOCK_SIZE ≤ 2048`, `528` for `4096`, `264` for `8192`, `132` for `16384` (the claim covers every
-  value from `1` to `n_rows`);
-- input values: any `float32` values (the file uses `torch.randn`).
+  `BLOCK_SIZE = next_power_of_2(N)` from `256` to `16384`; the spec lists these 98 launches as the
+  instances `setup_bench_4096xN` (`BLOCK_SIZE`, `num_stages = 4` and `num_programs` as the host computes
+  them on the H200: `1056` for `BLOCK_SIZE ≤ 2048`, `528` for `4096`, `264` for `8192`, `132` for
+  `16384`), each as `inst_setup_bench_4096xN_ok`;
+- the test, `1823 × 781` (`torch.randn`, seed 0), `BLOCK_SIZE = 1024`, is not covered: `781` is not a
+  multiple of `128` (`cols_dim`), and it is not listed as an instance;
+- `num_programs` as the host computes it; the claim covers every value from `1` to `n_rows`
+  (`grid_pos`, `rows_grid`);
+- input values: any `float32` values (the file uses `torch.randn`); the guarantee `rows` is claimed
+  for each row whose values are finite or `-inf` with at least one finite (`row_ok`).
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0, one H200): on the test and on all 98 benchmark shapes, every output
-is finite and `Post` holds on every row, with worst error / tolerance `0.26` (test) and `0.25`–`0.30`
-(benchmark). On the edges of `Inst.ok` (rows with `-inf`, rows near the `float32` range, gaps up
-to `1000`, subnormal inputs, rows that are not `RowOk`, `1`, `2`, `100` and `16384` columns,
-`BLOCK_SIZE` above `next_power_of_2(n_cols)`, from `1` program to `n_rows`, strided rows) the worst
-over every `RowOk` row is `0.42`, the input is unchanged and no element outside the output elements is written. The host's
-output rounded to `float16` or `bfloat16` fails `Post`, and so
-does the exact softmax with a denominator that drops the row's last column. 112 of 112 cases pass.
+`tva-spec test spec.tvs` launches the kernel on the 98 instances (none is `notest`) with inputs of
+normal values and a few `-inf`, checks `rows` on the results and the frame (every byte outside `y`
+unchanged, sentinel-guarded).

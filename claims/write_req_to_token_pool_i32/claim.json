@@ -1,6 +1,6 @@
 {
   "kernel": "write_req_to_token_pool_i32",
-  "title": "A batch's KV indices (cached prefixes and new locations) written into its rows of `req_to_token` (`write_req_to_token_pool_triton`, int32), SGLang",
+  "title": "a batch's KV indices written into `req_to_token`, SGLang",
   "namespace": "Claims.WriteReqToTokenPool",
   "lean": "Claim.lean",
   "source": "source/write_req_to_token_pool.py",
@@ -25,5 +25,7 @@
       136
     ]
   ],
-  "claim_sha256": "16dec1f8eb67922cbbfb37040529e5f9877945f689bffc42b3e85366c5f69110"
+  "spec": "spec.tvs",
+  "spec_sha256": "ed892f53356de19612f66c2ffb0c20acfdf75b8d6cb7115d27508a3092c8c89b",
+  "claim_sha256": "372fbd03e62917c17fc85f7af6e4a8fcd091d550c0537be3eed748baf351ba68"
 }

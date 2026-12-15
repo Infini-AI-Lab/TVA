@@ -1,6 +1,6 @@
 {
   "kernel": "lora_shrink_bf16",
-  "title": "Multi-LoRA shrink, tokens grouped by adapter (`_lora_shrink_kernel` with `do_shrink_kernel`, bfloat16, split-K with `float32` atomics, one to several slices), vLLM",
+  "title": "multi-LoRA shrink, vLLM",
   "namespace": "Claims.LoraShrink",
   "lean": "Claim.lean",
   "source": "source/lora_shrink.py",
@@ -21,5 +21,7 @@
       665
     ]
   ],
-  "claim_sha256": "b6249a80e5d06f3a55d0664901951ab7969953a8453e1f97d56c319a2295ec0b"
+  "spec": "spec.tvs",
+  "spec_sha256": "48e445736db0c96cd89879ff6e6f299fe1caab3d9e612e83de316296c618d373",
+  "claim_sha256": "38412e731355806347aeb321f3073c790779917c8fac6fc01004b67601048c1b"
 }

@@ -64,14 +64,10 @@ The claim should cover the host's launches as fla's callers make them, with shap
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0, torch 2.11) runs the host on fla's nine test launches, the
-three model-sized ones (up to `65536 × 4096` elements), every finite `bfloat16` input against 19
-temperatures from `±2^-126` to `±2^127` (including `0.3`, `1/3`, which `float32` rounds), empty and
-one-column shapes, a broadcast row and an evenly strided view; direct launches into a
-sentinel-filled output at `B` from `1` to `2^16` with row strides `0`, `D`, `D + 7`, `2·D`; and the
-`int64` classes of `stride_x_row` (`2^31 + 5`) and `T` (`2^31 + 7`, the first two programs). Over
-310,336,597 cells inside `Pre`, every output is a finite `bfloat16` within `yTol`; the worst error
-is `0.995` of it (the `bfloat16` rounding, `2^-8` relative, against `2^-8 + 2^-19`); `x` is
-unchanged and every sentinel intact. Of the 192,032 cells outside `Pre` (`|x| + 1 > 2^125·|t|`),
-59,607 violate `Post`. Wrong outputs (`y = 0`, no temperature, no log term, the log term's sign
-flipped, the neighbouring element, one `bfloat16` ulp off) exceed the tolerance.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 11 `instance`s of
+the spec (none is `notest`): fla's test shapes (contiguous, and the `chunk(2, dim=-1)[0]` views with
+row stride `2·D`, temperatures `0.5`, `1` and `2`), `D = 63`, GLA's two gates (temperature `16` and
+`1`), and a long input of `2^28` elements. It checks the `ensure` clause `y_ok` on the results and
+the frame (sentinel guards around every tensor, bit for bit). The other launches listed above
+(other temperatures, empty and one-column shapes, other `B` and row strides, the `int64` classes) are
+not listed as instances.

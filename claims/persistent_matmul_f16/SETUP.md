@@ -56,23 +56,18 @@ through `matmul_persistent(a, b.T)` on whole tiles:
   the benchmark's `bench(K)` for each `K` of `range(K_range[0], K_range[1] + 1, K_step)`
   (lines 769–770, the call of line 682): `M = N = 8192`, with `K = 512` by default (`-K 512`,
   line 747) and `K = 128, 256, …, 1024` with the module docstring's
-  `--K_range 128 1024 --K_step 128` (line 31). The claim covers any `K ≤ 2^13`.
+  `--K_range 128 1024 --K_step 128` (line 31). The claim covers any `K` that is a multiple of 128 up to `2^13`, with `M` a multiple of 128 and `N` of 256 (the spec's `require` clauses).
 
 Not part of the setup: the test's first call, `validate(32, 32, 32)` (line 764), whose `M = N = 32`
 are partial tiles, where the kernel's own hints of lines 334–335 are false (a kernel limit:
 undefined behaviour under the library's semantics; README.md, Exclusions); the file's `--prec fp8` run (a different
 instantiation, `float8e4nv` operands and output); the file's other kernels.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200 NVL, Triton 3.8.0, `NUM_SMS = 132`, under 1 GB of device memory) runs
-`matmul_persistent(a, b.T)` on the eight setup sizes (`M = N = 8192`, `K = 128, 256, …, 1024`, the
-file's draws and layout), plus edges (`K = 8192`; `K = 4095` with `M = 1408`, `N = 768`; one tile
-with `K = 65`; `K = 1`; `K = 0`, where `c = 0` exactly; `M = 0`; inputs scaled by 8 and by `2^-12`
-(subnormal operands); NaN and infinities in the inputs) and four direct launches with
-`NUM_SMS = 1, 7, 132, 1000` (one program looping over 9 tiles; 33 tiles over 7 programs; 220 tiles
-over 132; a grid of 40 for 40 tiles), a padded or column-major `c` inside a guarded buffer and a
-transposed `a`. Every element of `c` meets both clauses of `Post`: the largest error / tolerance is
-0.957 (subnormal operands); 0.86 down to 0.59 on the setup's sizes. Three wrong results (rounded to `bfloat16`, accumulated
-in `float16` step by step, the last step's products left out) each break `Post` at `K = 128, 512,
-1024`. The inputs are unchanged and no byte outside the matrix `c` is written.
+The GPU test `tva-spec test spec.tvs` launches `matmul_kernel_persistent` directly on the spec's
+instances: the eight setup sizes (`setup_k128 ... setup_k1024`, `M = N = 8192`, `NUM_SMS = 132`) and
+`padded` (`NUM_SMS = 7`, padded rows of `a`, column-major `c`; a launch the file does not make). It
+checks the spec's `ensure` clauses on every element and that no byte outside `c` is written. At the
+port it passed on `padded` (0.724 of the tolerance); the `8192 x 8192` setups are too slow for the
+test's numpy evaluation and are covered in Lean only (`inst_setup_k128_ok`, ..., `inst_setup_k1024_ok`).

@@ -1,63 +1,89 @@
-# `attn_bwd_pre_f16`
+# `attn_bwd_pre_f16`: attention backward preprocess, Triton tutorial 06
 
-**The kernel.** `_attn_bwd_preprocess` of Triton 3.8.0's tutorial 06, "Fused Attention"
-(`source/06-fused-attention.py`, kernel lines 248–262; host `_attention.backward` lines 582–623,
-which launches it at lines 600–607). A grid `(N_CTX // BLOCK_M, Z·H)`; program `(i, bh)` loads the
-`BLOCK_M × HEAD_DIM` tile of rows `i·BLOCK_M …` of head `bh` of `o` and `do` (`float16`), widens
-both to `float32`, multiplies them and sums each row (`tl.sum(o * do, axis=1)`, whose additions may
-be fused with the products), and stores the `BLOCK_M` sums in `delta` (`float32`). The claim is
-`Claims.AttnBwdPre.claim` in `Claim.lean`.
+Every covered launch ends normally; for each row `r` of `o` (one `(batch, head, position)`), when the row's inputs in `o` and `do` are finite, element `r` of `delta` is finite and within `2^-19 B + 2^-138` of the exact `sum_k o[r, k] * do[r, k]`, `B = sum_k |o[r, k] * do[r, k]|`; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-row `r = bh·N_CTX + m` (`bh < Z·H`, `m < N_CTX`):
-- element `r` of `delta` holds a `float32` value `c`;
-- when row `r` of `o` and of `do` holds finite values `o_k`, `do_k` (`k < HEAD_DIM`), `c` is finite
-  and `|c − Σ_k o_k·do_k| ≤ tol B = 2^-19·B + 2^-138`, `B = Σ_k |o_k·do_k|`, the sums exact;
-- every byte outside the elements `r < Z·H·N_CTX` of `delta` is unchanged.
+The kernel is `_attn_bwd_preprocess` of `source/06-fused-attention.py` (lines 248-262); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.AttnBwdPre.claim` in `Claim.lean`.
 
-The bound is relative to `Σ|o·do|`, not to `|Σ o·do|`; a row with a NaN or `∞` input only holds a
-value.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `BLOCK_M` and `HEAD_DIM` are powers of two, `HEAD_DIM ≤ 256`, `BLOCK_M·HEAD_DIM ≤ 2^20`;
-- `BLOCK_M ∣ N_CTX` (the host asserts it), `N_CTX < 2^31`, `N_CTX ≤ 2^22`, `Z ≤ 8192`;
-- the grid within CUDA's limits (`Z·H < 2^16`, fewer than `2^31` programs);
-- the kernel's `int32` products do not wrap: `(N_CTX − 1)·HEAD_DIM < 2^31` and
-  `(Z·H − 1)·HEAD_DIM·N_CTX < 2^31`;
-- each buffer holds its tensor and is valid in the initial memory; the written elements of `delta`
-  share no byte with the read elements of `o` or `do`.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-Every `float16` input is covered, NaN and infinities included.
+## The spec
 
-**The launches covered** (`SETUP.md`): all 24 shapes of the test and all 10 of the benchmark
-(`setup_test_ok`, `setup_bench_ok`), and `HEAD_DIM` 16, 32 and 256 at the two largest shapes
-(`setup_headdims_ok`). `canon_ok` covers the host's launch (`BLOCK_M = 128`, contiguous `o`, `do`,
-fresh `delta`) at every shape meeting the numeric conditions.
+```
+spec attn_bwd_pre_f16
+  "Every covered launch ends normally; for each row `r` of `o` (one `(batch, head, position)`), when the
+   row's inputs in `o` and `do` are finite, element `r` of `delta` is finite and within
+   `2^-19 B + 2^-138` of the exact `sum_k o[r, k] * do[r, k]`, `B = sum_k |o[r, k] * do[r, k]|`; every
+   other byte is unchanged."
+title "attention backward preprocess, Triton tutorial 06"
+namespace Claims.AttnBwdPre
+source "source/06-fused-attention.py" lines "248-262" kernel "_attn_bwd_preprocess"
 
-**Device facts** the tolerance rests on: `Device.SumDepth` (the tree of the float `tl.sum` over
-`HEAD_DIM` positions has depth at most `⌈log₂ HEAD_DIM⌉`). The widenings are exact, the products
-IEEE, the sum's additions IEEE or fused.
+param Z : int32          "`Z` (the host passes `BATCH = q.shape[0]`)"
+param H : int32          "`H` (the host passes `N_HEAD = q.shape[1]`)"
+param N_CTX : int32      "`N_CTX` (the host passes `q.shape[2]`)"
+param HEAD_DIM : const   "`HEAD_DIM` (the host passes `ctx.HEAD_DIM`, `q.shape[-1]`)"
+param BLOCK_M : const    "`BLOCK_M` (the host passes `PRE_BLOCK = 128`)"
 
-## Tolerances
+tensor O : f16[Z * H * N_CTX, HEAD_DIM] in
+  "`O`: the forward output `o`; row `(b * H + h) * N_CTX + m`, column `k` of the `(Z, H, N_CTX, HEAD_DIM)` tensor"
+tensor DO : f16[Z * H * N_CTX, HEAD_DIM] in      "`DO`: the gradient `do`, laid out as `O`"
+tensor Delta : f32[Z * H * N_CTX] out
+  "`Delta`: the output `delta`; element `(b * H + h) * N_CTX + m` of the `(Z, H, N_CTX)` tensor"
 
-With `u = 2^-24`, `η = 2^-150`, `D = HEAD_DIM`: each product is one `float32` rounding
-(`u·|a·b| + η`), and the fused sum along a tree of depth `⌈log₂ D⌉` with `D − 1` additions (`3u`,
-`4η` each) is within `errBound(3u, 4η, ⌈log₂ D⌉, D − 1, (1 + u)·B + D·η)` of the products' sum,
-`Tree.errBound δ η d N A = ((1 + δ)^d − 1)·A + η·N·(1 + δ)^d`. The fine bound
-`F(D, B) = errBound(…) + u·B + D·η` grows with `D`; at `D = 256` it is at most
-`25.0001·u·B + 1277·η ≤ 2^-19·B + 2^-138 = tol B` (`fine_le`). `tol/B = 2^-19 ≈ 1.9·10^-6`, at
-most `2.5×` the fine bound (at `D = 16`). A result rounded to `float16`, a missing or doubled
-column, or the wrong row of `do` fails `Post`.
+launch _attn_bwd_preprocess(O, DO, Delta, Z, H, N_CTX, BLOCK_M, HEAD_DIM)
+  grid (N_CTX // BLOCK_M, Z * H)
+  blocks [[BLOCK_M], [HEAD_DIM], [BLOCK_M, 1], [1, HEAD_DIM], [BLOCK_M, HEAD_DIM]]
 
-## Exclusions
+require head_le : HEAD_DIM <= 256
+  "the largest head dimension the host admits (line 512); the tolerance is stated up to it"
+require ctx_dvd : N_CTX % BLOCK_M == 0
+  "the host asserts `N_CTX % PRE_BLOCK == 0` (line 599), so the grid covers every position"
+require ctx_le : N_CTX <= 2^22      "`N_CTX` is a context length: at most `2^22` tokens"
+require batch_le : Z <= 8192        "`Z` is a batch size: at most `8192`"
+require row_fit : (N_CTX - 1) * HEAD_DIM < 2^31
+  "the `int32` products `off_m * HEAD_DIM` (lines 258-259) do not wrap"
+require head_fit : (Z * H - 1) * HEAD_DIM * N_CTX < 2^31
+  "the `int32` products `off_hz * HEAD_DIM * N_CTX` (lines 258-259) do not wrap"
 
-- **`int32` offsets that wrap** (`(Z·H − 1)·HEAD_DIM·N_CTX ≥ 2^31`): a kernel limit; the kernel then
-  reads the wrong rows. The file's launches are far below.
-- **`N_CTX` not a multiple of `BLOCK_M`**: the host asserts it away.
-- **`HEAD_DIM > 256`, other dtypes**: the forward rejects them.
-- **The grid beyond CUDA's limits**: no launch.
-- **`N_CTX > 2^22`, `Z > 8192`**: the claim covers real model shapes only.
-- **`delta` overlapping `o` or `do`**: the host allocates a fresh `delta`.
-- **Non-finite inputs**: covered with a weaker `Post` (the output only holds a value).
+def dotSum(r : nat) : real := sum(k < HEAD_DIM: O[r, k] * DO[r, k])
+  "the exact dot product of row `r` of `o` with row `r` of `do`"
+def dotAbs(r : nat) : real := sum(k < HEAD_DIM: |O[r, k] * DO[r, k]|)
+  "the sum of the products' magnitudes"
+def tol(B : real) : real := 2^-19 * B + 2^-138
+  "the tolerance of one output whose products have absolute sum `B`"
 
-`check_gpu.py` (one H200) checks `Post` on the script's launches.
+ensure rows : forall r < Z * H * N_CTX:
+    (forall k < HEAD_DIM: finite(O[r, k]) and finite(DO[r, k])) ->
+      |Delta[r] - dotSum(r)| <= tol(dotAbs(r))
+  "each row with finite inputs: finite, within `tol` of the exact dot product"
+
+instance test_small { Z = 1, H = 2, N_CTX = 128, HEAD_DIM = 64, BLOCK_M = 128 }
+  "the test's smallest launch"
+instance test_large { Z = 4, H = 48, N_CTX = 4096, HEAD_DIM = 128, BLOCK_M = 128 }
+  "the test's largest launch"
+instance bench_large { Z = 4, H = 32, N_CTX = 16384, HEAD_DIM = 128, BLOCK_M = 128 }
+  "the benchmark's largest launch"
+instance hd16 { Z = 4, H = 48, N_CTX = 4096, HEAD_DIM = 16, BLOCK_M = 128 }
+instance hd32 { Z = 4, H = 48, N_CTX = 4096, HEAD_DIM = 32, BLOCK_M = 128 }
+instance hd256 { Z = 4, H = 48, N_CTX = 4096, HEAD_DIM = 256, BLOCK_M = 128 }
+```

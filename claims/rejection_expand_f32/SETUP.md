@@ -69,17 +69,13 @@ With shapes as variables:
 The warm-up inputs `_expand_warmup_inputs` (`float32`, `int32` or `int64` tensors) are compiled by
 vLLM's warm-up, which is not a launch the claim covers; no caller passes an `int64` tensor.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs 48 launches: the 25 setup launches through the host (the
-docstring's example, the seven random batches with the three calls, and 1024 requests of 128 tokens
-with the three calls) and edges (8192 requests with counts `0` to `128`, zero-token requests first;
-`float32` values with NaNs of several payloads and signs, infinities, signed zeros, subnormals and
-the neighbours of `replace_from`; `replace_from`/`replace_to` at `1`, at the `int32` extremes and
-at `2^24 + 1`, which `float32` rounds; one request of 128 tokens, one of none; three guarded direct
-launches on outputs longer than the number of tokens), and one launch beyond `Inst.ok` (70000
-requests). All 5,096,617 output elements are bit for bit as `Post` states, every input, output tail
-and guard is unchanged, and the host-launched cases also equal the host's `reference`; 140 of 140
-wrong outputs (the replacement ignored, a bitwise comparison in place of the float one, `replace_to`
-left unconverted, a shifted packing, a request's last token missing, an all-zero output) fail
-`Post`.
+The GPU test `tva-spec test spec.tvs` launches the kernel directly on each of the spec's 25 instances
+(`setup_docstring`, and `setup_b<B>_k<k>_{temperature,top_k,top_p}` for the random batches, the
+1024-request batch and `setup_serving_max_*`: the three calls of `apply_sampling_constraints` at each
+shape). It checks the spec's `ensure` clauses bit for bit on every output element and that every input,
+output tail and guard is unchanged; at the port it passed on all 25. Edge launches (8192 requests,
+special `float32` values, `replace_from` / `replace_to` extremes) are not instances; the claim covers
+them through the spec's `require` clauses (`B <= 8192`, `replace_from` and `replace_to` exact in
+`float32`).

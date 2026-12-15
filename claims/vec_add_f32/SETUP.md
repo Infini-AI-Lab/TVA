@@ -18,18 +18,16 @@ the grid `(cdiv(n_elements, 1024),)`, with no launch option (Triton's defaults: 
 
 ## The launches
 
-The claim must cover every launch the file makes, through `add(x, y)`:
+The claim covers every launch the file makes, through `add(x, y)`, and every `n < 2^31` with any
+power-of-two `BLOCK_SIZE` up to `2^20` (`n_int32`, `blocks`):
 - `x`, `y` contiguous `float32` vectors of one size `n`, `output = torch.empty_like(x)` (fresh), and
   `n_elements = n`, `BLOCK_SIZE = 1024`;
-- the test: `n = 98432` (`torch.rand`, seed 0);
-- the benchmark: `n = 2^12, 2^13, …, 2^27` (`torch.rand(size, dtype=torch.float32)`);
+- the test: `n = 98432` (`torch.rand`, seed 0), the spec's instance `test` (`inst_test_ok`);
+- the benchmark: `n = 2^12, 2^13, …, 2^27` (`torch.rand(size, dtype=torch.float32)`), not listed as
+  instances;
 - input values: any `float32` values (the file uses `torch.rand`).
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0, one H200): on the test and on all sixteen benchmark sizes, `add`'s
-output equals the IEEE `float32` sum `x[j] + y[j]` bit for bit (both NaN counted equal) on every
-element; on the edges of `Inst.ok` (sizes `1, 2, 1023, 1025, 4097, 98433` with random bit patterns,
-NaN, infinities, signed zeros, subnormals, overflow and ties; `add(x, x)`; direct launches with
-`BLOCK_SIZE` `1, 16, 64, 128, 1024, 32768`) every element matches, the inputs are unchanged and no
-element outside the first `n` of a sentinel-guarded output is written: 26 of 26 cases pass.
+`tva-spec test spec.tvs` launches the kernel on the instance `test` and checks `sum` on the result
+and the frame (every byte outside `output` unchanged, sentinel-guarded).

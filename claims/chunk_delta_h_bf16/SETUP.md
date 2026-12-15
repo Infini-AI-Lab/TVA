@@ -85,7 +85,8 @@ dtype), `float32` `g` (or `None`), `h0`, `ht`, all contiguous, with shapes as va
   `int32`, as fla's layers build it) from `0` to `T`, nondecreasing (sequences of any length,
   `0` included), `N` sequences, and `chunk_offsets` as `prepare_chunk_offsets` builds it;
 - heads: `H ≥ 1` key heads, `HV` value heads a multiple of `H` (grouped value heads); `1 ≤ K ≤ 256`
-  (the host asserts `K ≤ 256`), `V ≥ 1`, `HV·V < 2^31`: fla's tests (`tests/ops/test_gdn.py:149-169, 244-253,
+  (the host asserts `K ≤ 256`), `1 ≤ V < 2^16`, `HV < 2^16`, `HV·V < 2^31`, `T ≤ 2^22`,
+  `B, N ≤ 8192` (the spec's `HV_lt`, `V_lt`, `HVV_lt`, `T_ctx`, `N_batch`): fla's tests (`tests/ops/test_gdn.py:149-169, 244-253,
   752-771, 848-863`): `D = K = V` in `{32, 60, 64, 100, 128}`, `H` 2 to 8, `HV` 3 to 8, `T` up to 2048
   per row and 8192 per packed batch (`test_chunk_state_v_first`, `test_gdn.py:414-425`, for the
   `[V, K]` layout: `(B, T, H, D)` = `(1, 63, 1, 64)`, `(2, 500, 3, 60)`, `(3, 1024, 4, 128)`,
@@ -110,30 +111,13 @@ use).
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0, peak device memory 1.8 GiB) runs 77 launches through the host, all
-holding `Post`: fla's eleven fixed-length test shapes and six variable-length ones (fla's tests run
-them in `float16`; here in the setup's `bfloat16`, with an initial and a final state), one with
-`int32` `cu_seqlens`; Qwen3-Next's heads on `2 × 4096` tokens and on a packed batch of five
-sequences (lengths 1000, 3000, 0, 1, 4096), each with the four combinations of initial and final
-state; fla's default GatedDeltaNet layer (`K = 256`, `V = 512`), fixed and packed; with
-`state_v_first=True`, the four `test_chunk_state_v_first` shapes (in `bfloat16`; the test runs
-`float16`), a packed batch with grouped value heads, the GatedDeltaNet layer packed (`int32`
-`cu_seqlens`, the four flag combinations) and fixed, Qwen3-Next's heads packed, and three edges;
-without the gate (`g = None`), fla's seven delta-rule test shapes and four variable-length ones
-(`int32` `cu_seqlens`), fla's default DeltaNet layer fixed and packed (the four flag combinations),
-grouped value heads, the `[V, K]` layout and three edges; and edges (`K = V = T = 1`; `K = 192`,
-`V = 33`; `K = 256`; only empty sequences; no decay over 4096 tokens; slow decay over 16,384
-tokens; strong decay; `β` up to 2; initial states of order `5·10^3` and `10^-30`, and with `-0` entries (both layouts); 256 sequences of
-1 to 64 tokens; a gate that is not monotone within its chunks). `Post`'s `float32` states are the
-kernel's own, read by a copy of the kernel with one more store per state block (its outputs equal
-the host's bit for bit): `Y 0` is the initial state (as a value: an initial `-0` is the state `+0`), every stored state is the `bfloat16` rounding
-of its state and `ht` the last state, bit for bit; the worst error / tolerance is `0.885` (a step)
-and `0.965` (`v_new`); every stored state is in range (`StOk`), every output is finite, `Vals`
-holds, the host's `chunk_offsets` equal `cbase`, and a direct launch with the outputs between guard
-regions leaves the guards and inputs unchanged, writes every output element and equals the host's
-outputs bit for bit. Forty-seven corrupted outputs on four launches (an element moved by 4 times
-its tolerance, two sequences' chunks exchanged, and the exact recurrence with one bug: no decay, a
-dropped chunk, no gate, the wrong key head, the first token's gate, `g_last` one token early, `ht`
-one chunk early, every state times `1 ± 2^-7` each chunk) are refuted, a changed guard element is
-rejected, and `Vals` fails on an input whose padded state rows grow past its bound (`K = 60`,
-`g = 8` over 33 chunks).
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (57, none `notest`; Lean: `inst_<name>_ok`): fla's fixed-length and
+variable-length test shapes (`setup_f*`, `setup_v*`, with `state_v_first` as `setup_vf*`),
+Qwen3-Next's heads (`setup_q*`), fla's default GatedDeltaNet layer (`setup_gdn_*`,
+`setup_vf_gdn_*`), the delta-rule shapes without the gate (`setup_d*`, `setup_dv*`, `setup_dn_*`)
+and the minimal launch `setup_min`. At the port it passed on all 57 runs, checking the `vnew` clause
+(`vnew` held on every instance; its branches and premise are only partly exercised) and that every
+other byte (the sentinel around every tensor) is unchanged; the `states` clause (an existential over
+the state function `Y`) is not tested on the GPU. The other launches above are covered by `Inst.ok`
+but are not listed as instances.

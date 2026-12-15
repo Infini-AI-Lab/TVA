@@ -66,19 +66,12 @@ The claim covers the source's launches on both paths, with shapes as variables:
 `int64` `token_slots` or `group_ids` (which the upstream routing test also passes) are not part of
 the setup.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs 30 launches: the host's 11 test launches (on the `tl.histogram`
-path: dense routes of 16384, 16385, 100000 and 32768 tokens with `BINS` 4, 8, 16, 32; MoE
-per-expert routes of 2048×8, 8193×2 and 16384×8 pairs with `BINS` 512, 128, 512; a shared-outer
-route of 3000×6 pairs, `BINS` 16; a per-head route of 1024 tokens × 32 heads, `BINS` 256; with
-`BINS == 0`: 1000 dense tokens, and 4096×8 pairs with 513 buckets), four real routes with
-`BINS == 0` (16384×8 pairs with 128 experts × 4 adapters, 513 buckets; 65536×8 pairs with
-256 × 8, 2049 buckets; 96×8 pairs with 384 × 32, 12289 buckets; a shared-outer route of 2000×6
-pairs) and 15 edges (arbitrary `int32` slots and groups on both paths, 511 buckets with
-`BINS = 512`, one group per slot with arbitrary groups, `2^26` pairs, `BINS > 0` below 16384 pairs,
-`BINS` above the host's, `BINS == 0` at `2^25` pairs and 9 buckets, `BLOCK` 128 and 2048, one pair
-and no pair on both paths). On every launch the counts are exact, a guarded relaunch with random
-initial counts (some near `2^31 − 1`, so the sum wraps) gives exactly `init + count`, the guards
-and inputs are unchanged, and four wrong outputs (nothing added, one pair in the wrong bucket, the
-last program's pairs missing, the invalid pairs not counted) fail `Post`.
+The GPU test `tva-spec test spec.tvs` launches the kernel directly on each of the spec's 16 instances
+(`setup_*`: the host's test launches on the `tl.histogram` path, the four real routes and the
+`BINS == 0` ones above), with random initial counts. It checks the spec's `ensure` clauses (every
+bucket holds exactly its initial count plus the number of pairs routed to it) and that the guards and
+inputs are unchanged; at the port it passed on all 16. The other edge launches (arbitrary `int32`
+slots and groups, `BLOCK` 128 and 2048, one pair or none) are not instances; the claim covers them
+through the spec's `require` clauses.

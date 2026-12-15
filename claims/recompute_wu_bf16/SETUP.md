@@ -82,7 +82,7 @@ shapes as variables:
   `beta` in `(0, 1)`, or `(0, 2)` with `allow_neg_eigval`, `g <= 0`, `A` the inverse of a unit
   lower-triangular matrix).
 
-The concrete launches (each a `setup_*` instance of `Claim.lean` and a case of `check_gpu.py`), with
+The concrete launches (each a `setup_*` instance of the spec, with an `inst_setup_*_ok` theorem in `Claim.lean`, and a launch of the GPU test), with
 the code base's shapes, `k`, `v`, `A` in `bfloat16`:
 - `tests/ops/test_gdn.py:157-167` (`test_chunk`, padded; the test runs `float16`, here its shapes in
   `bfloat16`, with its `float32` `beta`): `(B, T, H, HV, D)` = `(4, 1024, 4, 4, 128)`,
@@ -107,8 +107,11 @@ the code base's shapes, `k`, `v`, `A` in `bfloat16`:
   interleaved tokens), padded `B = 2` and packed `[0, 1000, 2600, 4096]`; `PrecondGatedDeltaNet`'s
   defaults, `B = 2, T = 2048`; `MoM`'s defaults (4 heads, `K = 256`, `V = 512`), its memories' tokens
   packed as `[0, 700, 1500, 2048, 2900, 4096]`;
-- edges: one token with `K = V = 1`; `B * HV = 65535` (`B = 13107`, `HV = 5`); packed with empty
-  sequences (`[0, 0, 5, 5, 70]`, `int32`); 132 one-token sequences.
+- edges, instances `setup_edge_t1_k1_v1` (one token with `K = V = 1`), `setup_edge_varlen_empty` (packed
+  with empty sequences, `int32`) and `setup_edge_varlen_132x1` (132 one-token sequences); the launch with
+  `B * HV = 65535` (`B = 13107`, `HV = 5`) is not listed as an instance.
+  The GPU test runs `setup_edge_varlen_empty` with `cu_seqlens = [0, 5, 5, 60]`, so it does not exercise a
+  zero-length first sequence.
 
 Not part of the setup: `g = None` (`USE_G = False`, which only the kernel's unit tests and a
 no-gate smoke test use, `tests/ops/test_gdn_kernels.py:165-166`, `tests/ops/test_gdn.py:1327`;
@@ -116,20 +119,11 @@ the gated DeltaNet always passes `g`), `float16` `beta`, `float16` or `float32` 
 other dtypes; this claim is the `bfloat16` kernel), and chunk sizes 16 and 32
 (`A.shape[-1] != 64`, the unfused path of `chunk_fwd.py:400-416`).
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs 47 launches through the host, all passing: the 34 launches above
-(padded and packed, `beta` `float32` and `bfloat16`, `cu_seqlens` `int32` and `int64`, up to 16384
-tokens and 32 value heads); 6 edges of `Pre`, each with a `float32` and a `bfloat16` `beta` (dense
-`A` of order 1 with `|g|` up to 30, padded and packed; equal operands whose roundings to `bfloat16`
-add up; the largest magnitudes `Pre` allows, `|A| = 2^64`, `|k| = |v| = 2^32`, `beta = 2^8`, `g = 8`,
-padded and packed; subnormal values with gates far below, where `exp2` flushes to 0); and one edge
-for a `bfloat16` `beta` whose roundings at lines 129 and 132 all go up and add up (`k = 1.15625`,
-`beta = 1.75`, `g = -0.0055`, `A` all `1`); plus a direct launch writing `w` and `u` between guard regions.
-The largest
-measured `|out - ref| / tol` is `0.9884` for `u`, and for `w` `0.4876` (`float32` `beta`) and `0.7186`
-(`bfloat16` `beta`); every output is finite, the inputs
-(and `cu_seqlens`, `chunk_indices`) are unchanged, and the guards keep their pattern. Every negative
-test is rejected (`w` without `2^g`, `A` transposed in its chunk, the wrong key head, a packed
-batch's chunks not restarted at its sequences, one `u` element off by 2%, `w` scaled by
-`1 + 2^-6`). A padded launch with `B * HV = 65536` fails (`invalid argument`), outside the claim.
+The GPU test `tva-spec test spec.tvs` launches `recompute_w_u_fwd_kernel` directly on each of the spec's
+instances above (`setup_*`), with generated `cu_seqlens`, `chunk_indices` and `g` (`g <= 0`, within the
+spec's `assume` range), checks the spec's `ensure` clauses on every output element, and checks that the
+inputs (and `cu_seqlens`, `chunk_indices`) are unchanged and every byte outside `w` and `u` keeps its
+sentinel. The edges of the spec's `assume` clauses (largest magnitudes, subnormal values, dense `A`) are
+not instances; they are covered by the spec's conditions.

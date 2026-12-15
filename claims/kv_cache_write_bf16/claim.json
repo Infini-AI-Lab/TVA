@@ -1,6 +1,6 @@
 {
   "kernel": "kv_cache_write_bf16",
-  "title": "KV cache write, flash layout (`reshape_and_cache_kernel_flash`, a bfloat16 or float8e4nv cache), vLLM",
+  "title": "KV cache write, flash layout, vLLM",
   "namespace": "Claims.KvCacheWrite",
   "lean": "Claim.lean",
   "source": "source/reshape_and_cache_flash.py",
@@ -29,5 +29,7 @@
       375
     ]
   ],
-  "claim_sha256": "abfd7208c6fc5373f956ada685d7695f2ea2239b5c6b6ee231c71849e4d826be"
+  "spec": "spec.tvs",
+  "spec_sha256": "07ee4475b6b67098bc9dc5c1b7487160e6fada219cc470ccc0668713c9ca3914",
+  "claim_sha256": "671736687a2625087e8c79b9005e0dc4753b545596580c5006cc56948655d25d"
 }

@@ -78,27 +78,11 @@ LayerNorm path), a bias, a residual, and `D > 512`.
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs 330 checks:
-- the host test's seven cases;
-- the three layers on 4 × 4096 tokens and on one decoding token of a batch of 8;
-- `D` in its classes from 1 to 512 at several `T` not a multiple of 16, with both activations;
-- `eps` from `2^-125` to `2^100` with zero and tiny rows, and `eps = 2^125` on zero rows;
-- rows with `Σ x² + eps` up to `2^125`, and mixed scales;
-- gates and weights from `0` to `±2^56`, with gates that overflow `tl.exp` (`−88.5`, `−89`,
-  `−100`), subnormal gates and subnormal products;
-- direct launches at `BT` 1 to 64 and `num_warps` 8 and 16 into sentinel-filled buffers;
-- `T = 2^31 + 7` (the `int64` class), on the first two programs' rows.
-
-Every output is finite and within the claim's tolerance:
-- the worst error / tolerance is `9.2·10^-4` for `rstd` (margin `1088×`) and `0.498` for `y`
-  (margin `2.0×`);
-- the inputs are unchanged and every sentinel is intact.
-
-Nine wrong outputs per activation exceed their tolerances: `y = 0`, `y` without the gate, with the
-other activation, gated by `g` alone, with the mean subtracted (LayerNorm), without the weight, or
-with the next row's `rstd`; `rstd·(1 + 2^-11)`; and `rstd` without `/ D`.
-
-It also shows the kernel limits outside the claim:
-- `eps = 0` and `eps = 1e-39` on a zero row give `rstd = inf`, `y = NaN`;
-- `x = 2^64` at `D = 1` gives `rstd = 0`, `y = 0`;
-- `w = g = 2^100` gives `y = inf`.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 13 `instance`s of
+the spec (none is `notest`): the host test's case 1 (`silu`, the swish branch), `(2048, 128)` and
+`(200, 50)` with sigmoid, `(98304, 512)` and `(262144, 128)`, `(1, 1)` and `(33, 300)`, and the
+three layers (GatedDeltaNet, GLA, KDA) on 4 × 4096 tokens and on a decoding batch, with both
+activations. It checks the `ensure` clauses `rstd_ok` and `y_ok` on the results and the frame
+(sentinel guards around every tensor, bit for bit). At the port all 13 pass. The other launches listed
+above (the other `D` classes, `eps` other than `1e-5` and `1e-6`, the edge rows and gates, other `BT`,
+the `int64` class of `T`) are not listed as instances.

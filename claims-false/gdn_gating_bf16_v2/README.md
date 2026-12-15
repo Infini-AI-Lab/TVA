@@ -1,121 +1,113 @@
-# `gdn_gating_bf16`
+# `gdn_gating_bf16_v2`: Gated DeltaNet gating, SGLang
 
-**The kernel.** `fused_gdn_gating_kernel` of SGLang v0.5.23 (`source/fused_gdn_gating.py`, kernel
-lines 53-84; host `fused_gdn_gating` lines 87-119). One program per (token, block of 8 heads): it
-loads `A_log`, `a`, `b`, `dt_bias`, stores `g = -exp(A_log) · softplus(a + dt_bias)` (softplus with
-`beta = 1`, `threshold = 20`) and `beta_output = sigmoid(b)` (rounded to `bfloat16`, stored as
-`float32`). The claim is `Claims.GdnGatingV2.claim` in `Claim.lean`.
+Every covered launch ends normally; for every token `i < batch` and head `h < num_heads`, with `A = A_log[h]`, `x = a[i, h] + dt_bias[h]` and `bb = b[i, h]` read from the initial memory, `g[i, h]` is a finite `float32` within `gTol(A, x)` of `-e^A * softplus(x)`, or `-inf` where the exact value is at the top of `float32`'s range, `beta_output[i, h]` is a finite `float32` within `bTol(bb)` of `sigmoid(bb)`, and every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-token `i < batch` and head `h < num_heads`, with `A = A_log[h]`, `x = a[i, h] + dt_bias[h]` (the
-exact real sum of the two `bfloat16` inputs) and `bb = b[i, h]`, read from the initial memory:
-- `g[i·num_heads + h]` is a finite `float32` within
-  `gTol A x = 2^-23·(64 + min(|A|, 128))·(e^A + 2^-121)·(spRef x + 2^-6)` of
-  `gRef A x = -e^A · spRef x`, `spRef x = ln(1 + e^x)` for `x ≤ 20` and `x` above; or it is `-∞`
-  and `maxVal ≤ |gRef| + gTol` (the exact value is at the top of `float32`'s range);
-- `beta_output[i·num_heads + h]` is a finite `float32` within `2^-7·σ(bb) + 2^-133` of
-  `σ(bb) = 1 / (1 + e^-bb)`;
-- every byte outside the two outputs' first `batch·num_heads` elements is unchanged.
+The kernel is `fused_gdn_gating_kernel` of `source/fused_gdn_gating.py` (lines 53-84); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.GdnGatingV2.claim` in `Claim.lean`.
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `batch < 2^31` and `cdiv(num_heads, 8) < 2^16` (CUDA's grid limits); `batch ≤ 2^22` (a context
-  length);
-- the `int32` limits: `batch·num_heads ≤ 2^31`, `(batch − 1)·stride_b + num_heads ≤ 2^31`,
-  strides below `2^31`;
-- the buffers hold every element read or written (any row stride for `a` and `b`, so contiguous
-  rows and the halves of one `[batch, 2·num_heads]` projection), and are valid in the initial
-  memory;
-- `g` shares no byte with the inputs or `beta_output`, and `beta_output` none with the inputs;
-- every input read is finite, `A_log[h] ≤ 88.72282` and `b[i, h] ≥ -88.72282` (`ExpRoom`: `tl.exp`
-  does not overflow), and the `float32` sum `a + dt_bias` does not round to `+∞`.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The launches covered** (`SETUP.md`): the host's 9 test cases and SETUP.md's Qwen3-Next and
-Qwen3.5 configurations (`setup_*_ok`). `mk_ok` covers the host's tensors, contiguous or split, for
-every `1 ≤ batch ≤ 2^22`, `num_heads ≤ 2^16`, `batch·num_heads ≤ 2^26`.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**Device facts** the tolerances rest on (all in `Device P`): `Device.ExpF32`,
-`Device.ExpF32NegInf` (a sum `a + dt_bias` that rounds to `-∞`), `Device.LogF32`,
-`Device.DivFull`, and the totality facts for `exp`, `log` and `/`.
+## The spec
 
-## Tolerances
+```
+spec gdn_gating_bf16_v2
+  "Every covered launch ends normally; for every token `i < batch` and head `h < num_heads`, with `A = A_log[h]`,
+   `x = a[i, h] + dt_bias[h]` and `bb = b[i, h]` read from the initial memory, `g[i, h]` is a finite `float32`
+   within `gTol(A, x)` of `-e^A * softplus(x)`, or `-inf` where the exact value is at the top of `float32`'s range,
+   `beta_output[i, h]` is a finite `float32` within `bTol(bb)` of `sigmoid(bb)`, and every other byte is unchanged."
+title "Gated DeltaNet gating, SGLang"
+namespace Claims.GdnGatingV2
+source "source/fused_gdn_gating.py" lines "53-84" kernel "fused_gdn_gating_kernel"
 
-Units: `U = 2^-23`, `u = 2^-24` (one `float32` rounding, `add_err`/`mul_err`: `u·|q| + 2^-150`).
-The device facts used: `Device.ExpF32` at `X` (`rel 2^-22 + 2^-23·X`, `abs 2^-140`, with room),
-`ExpF32NegInf`, `LogF32` (`2^-22`, `2^-149`), `Device.DivFull` (`2^-22`, `2^-148`), the IEEE `+ * -` and
-conversions (`FloatV.add_err`, `mul_err`, `cvt_err`; the products by `1.0` and the negation are
-exact). Write `xf = fl(x)` (the `float32` sum, `|xf - x| ≤ u|x| + 2^-150`), `S` the kernel's softplus,
-`E = tl.exp(A)`.
+param batch : nat         "`a.shape[0]`, the grid's first axis (the number of tokens)"
+param H : const           "`num_heads` (`a.shape[1]`), the constexpr `NUM_HEADS`"
+param stride_a : int32    "`a.stride(0)`, in elements"
+param stride_b : int32    "`b.stride(0)`, in elements"
 
-**Softplus, `xf ≤ 20`** (`S = log(fl(1 + exp(xf)))`).
-1. `tl.exp(xf)` with `X = |xf|`: within `(2 + |xf|)U·e^xf + 2^-140`; room holds since `xf ≤ 20`
-   (and for `xf ≪ 0`, `(1 + 2^-23|xf|)e^xf` is tiny). Its effect on `ln(1 + ·)` is at most
-   `ε·e^x/(1+e^x)/(1-ε)`, so relative to `sp(xf)` at most `(2 + |xf|)U·σ/sp`: `≤ 1.69U` for
-   `xf ∈ [0, 20]` (`max (2+x)σ(x)/sp(x) = 1.683`), `≤ (2 + |xf|)U` for `xf ∈ [-20, 0)`, and an
-   absolute `≤ 22U·e^-20 < 2^-47` below `-20`. `xf = -∞` gives `+0` (`ExpF32NegInf`), then
-   `log(1) ∈ [-2^-149, 2^-149]`.
-2. `1 + exp`: one rounding, `|δ| ≤ u`, so `|ln fl(1+E') - ln(1+E')| ≤ u(1 + 2^-20)`: **absolute**,
-   whatever `x` (this is the kernel's own error for `x ≪ 0`, where `1 + e^x` rounds to `1`).
-3. `tl.log`: `2U` relative and `2^-149`.
-4. `x → xf`: `|sp(xf) - sp(x)| ≤ σ(ξ)·|xf - x|`; for `x ≥ 0`, `σ ≤ 1` and `|x| ≤ sp(x)`: `0.5U`
-   relative; for `x ∈ [-20, 0)`, `σ ≤ sp`: `0.5|x|U` relative; below `-20`: absolute `< 2^-48`.
-   At the threshold (`xf ≤ 20 < x` or the reverse, only within `20u` of `20`):
-   `|ln(1+e^20) - 20| < e^-20`, under `2^-32` relative.
-Sum: relative `ρ_S ≤ (5.2 + 1.5·m)U` with `m = min(max(-x, 0), 20)`, absolute
-`α_S ≤ 2^-24·(1 + 2^-19)`.
+tensor A_log : f32[H] in                       "`A_log`: `float32`, `[num_heads]`"
+tensor a : bf16[batch, H] strides [stride_a, 1] in
+  "`a`: `bfloat16`, `[batch, num_heads]` at row stride `stride_a`, unit stride along heads"
+tensor b : bf16[batch, H] strides [stride_b, 1] in    "`b`: `bfloat16`, `[batch, num_heads]` at row stride `stride_b`"
+tensor dt_bias : bf16[H] in                    "`dt_bias`: `bfloat16`, `[num_heads]`"
+tensor g : f32[batch, H] out                   "`g`: `float32`, `[1, batch, num_heads]`, contiguous"
+tensor bout : f32[batch, H] out                "`beta_output`: `float32`, `[1, batch, num_heads]`, contiguous"
 
-**Softplus, `xf > 20`** (`S = xf`): `0.5U` relative (plus the threshold case above).
+launch fused_gdn_gating_kernel(g, bout, A_log, a, b, dt_bias, 1, stride_a, stride_b, H, 1.0, 20.0, 8)
+  grid (batch, 1, cdiv(H, 8))
+  blocks [[8]]
+  num_warps = 1  num_stages = 3
 
-**`g = fl(-E·S)`**. `E` with `X = |A|` (room by `Pre`): `|E - e^A| ≤ r_A e^A + 2^-140`,
-`r_A = (2 + |A|)U`. Then
-`|E·S - e^A·sp| ≤ e^A·sp·(ρ_S + r_A(1 + ρ_S)) + e^A·α_S·(1 + r_A) + 2^-140·(sp·(1 + ρ_S) + α_S)`,
-and the product's rounding adds `u·|E·S| + 2^-150`. Collecting:
-- relative: `ρ_S + r_A + 0.5U + (cross terms) ≤ (7.7 + 1.5m + |A|)U` for `|A| ≤ 2^20`, against
-  `gFine`'s `(16 + 2m + |A|)U` (below) (a factor `≥ 2.08` on the constant part, `1.33` on the `m` part);
-  for `|A| > 2^20`, `e^A·sp ≤ e^(-2^20)·2^128`, far below `2^-148`;
-- absolute: `e^A·α_S·(1 + r_A)(1 + u) ≤ 1.13·2^-24·e^A < 2^-23·e^A` (`r_A ≤ 1/8` for
-  `A ≥ -2^20`; `A ≤ 88.73` gives `r_A < 2^-16`); `2^-140·sp·(1 + ρ_S)(1 + u) ≤ 2^-139·sp`; the rest
-  (`2^-140·α_S`, `2^-150`, and the `A < -2^20` terms) `≤ 2^-148`.
-- overflow: when `fl(-E·S)` is `-∞`, `|E·S| ≥ maxVal`, and `|E·S| ≤ |gRef| + gFine` by the same
-  bounds (`S ≥ -2^-148`, `E > 0` up to `2^-140`, so the sign is negative and `+∞` is impossible).
+require batch_ctx : batch <= 2^22  "`batch` is the number of tokens of the extend batch: a context length"
+require flat_le : batch * H <= 2^31
+  "the `int32` output offset `i_b * num_heads + h` of every written element is below `2^31`"
+require brow_le : (batch - 1) * stride_b + H <= 2^31
+  "the `int32` offset `i_b * stride_b + h` of every element of `b` read is below `2^31`"
 
-So the fine bound
+def ExpRoom(t : real) : prop :=
+  (1 + (2^-22 + 2^-23 * |t|)) * exp(t) + 2^-140 <= maxval(f32)
+  "`tl.exp` of `t` has room in `float32` by the device fact `Device.ExpF32` taken at `X = |t|`"
+def spRef(x : real) : real := if x <= 20 then log(1 + exp(x)) else x
+  "the exact softplus with the kernel's constants (`beta = 1`, `threshold = 20`)"
+def gRef(A : real, x : real) : real := -(exp(A) * spRef(x))  "the exact decay `-e^A * softplus(x)`"
+def sigRef(bb : real) : real := 1 / (1 + exp(-bb))  "the exact write strength `sigmoid(b)`"
+def gMag(A : real, x : real) : real := (exp(A) + 2^-121) * (spRef(x) + 2^-6)
+  "the scale of `g`'s tolerance"
+def gEps(A : real) : real := 2^-23 * (64 + min(|A|, 128))
+  "the relative tolerance of `g`: `2^-23 * (64 + |A|)`, `|A|` capped at `128`"
+def gTol(A : real, x : real) : real := gEps(A) * gMag(A, x)  "the tolerance of `g`"
+def bTol(bb : real) : real := 2^-7 * |sigRef(bb)| + 2^-133
+  "the tolerance of `beta_output`: twice the `bfloat16` rounding and `2^-133`"
 
-`gFine A x = (2^-19 + 2^-23·(|A| + 2m))·|gRef| + 2^-23·e^A + 2^-139·spRef x + 2^-148`,
-`m = min(max(-x, 0), 20)`,
+assume A_ok : forall h < H: finite(A_log[h]) and ExpRoom(A_log[h])
+  "every `A_log` is finite and `exp(A_log[h])` does not overflow (`A_log[h] <= 88.72282`)"
+assume ab_ok : forall i < batch, h < H:
+    finite(a[i, h]) and finite(dt_bias[h]) and a[i, h] + dt_bias[h] < 2^128 - 2^103
+  "`a` and `dt_bias` are finite, and the `float32` sum does not round to `+inf`"
+assume b_ok : forall i < batch, h < H: finite(b[i, h]) and ExpRoom(-b[i, h])
+  "every `b` is finite and `exp(-b)` does not overflow"
 
-is provable from the cited facts.
+ensure g_ok : forall i < batch, h < H:
+    (|g[i, h] - gRef(A_log[h], a[i, h] + dt_bias[h])| <= gTol(A_log[h], a[i, h] + dt_bias[h]))
+    or (g[i, h] == -inf and
+        maxval(f32) <= |gRef(A_log[h], a[i, h] + dt_bias[h])| + gTol(A_log[h], a[i, h] + dt_bias[h]))
+  "`g` is a finite `float32` within `gTol` of `gRef`, or `-inf` where the exact value is at the edge of the range"
+ensure beta_ok : forall i < batch, h < H: |bout[i, h] - sigRef(b[i, h])| <= bTol(b[i, h])
+  "`beta_output` is a finite `float32` within `bTol` of `sigRef`"
 
-**Relaxation `gFine ≤ gTol`.** Write `a = min(|A|, 128)`, `sp = spRef x > 0`, `U = 2^-23`, and
-expand `gTol = U(64 + a)·(e^A·sp + 2^-6·e^A + 2^-121·sp + 2^-127)`. Every term of `gFine` is below
-one term of `gTol`:
-- `|A| ≤ 128` (so `a = |A|`; this includes every `A ≤ 88.73` that `Pre` allows on the positive
-  side): the relative term is `U(16 + |A| + 2m)·e^A·sp ≤ U(56 + |A|)·e^A·sp ≤ U(64 + a)·e^A·sp`
-  (`m ≤ 20`); `U·e^A = U·64·2^-6·e^A ≤ U(64 + a)·2^-6·e^A`; `2^-139·sp ≤ U·64·2^-121·sp = 2^-138·sp`;
-  `2^-148 ≤ U·64·2^-127 = 2^-144`.
-- `A < -128` (`a = 128`): `(56 + |A|)·e^A` decreases in `|A|`, so the relative term is at most
-  `U·184·e^-128·sp < 2^-200·sp`; the term `U·192·2^-121·sp = 2^-136.4·sp` of `gTol` covers it and
-  `2^-139·sp` together; the other two terms as above.
-The overflow clause then follows from `|gRef| + gFine ≤ |gRef| + gTol`.
+instance b1_h32 { batch = 1, H = 32, stride_a = 32, stride_b = 32 }
+instance b1_h48_split { batch = 1, H = 48, stride_a = 96, stride_b = 96 }
+instance b4_h8_split { batch = 4, H = 8, stride_a = 16, stride_b = 16 }
+instance b16_h48_split { batch = 16, H = 48, stride_a = 96, stride_b = 96 }
+instance b32_h24_split { batch = 32, H = 24, stride_a = 48, stride_b = 48 }
+instance b7_h4 { batch = 7, H = 4, stride_a = 4, stride_b = 4 }
+instance b513_h16 { batch = 513, H = 16, stride_a = 16, stride_b = 16 }
+instance b8192_h32 { batch = 8192, H = 32, stride_a = 32, stride_b = 32 }
+instance b32768_h32_split { batch = 32768, H = 32, stride_a = 64, stride_b = 64 }
+instance qwen3next_tp1 { batch = 65536, H = 32, stride_a = 64, stride_b = 64 }
+instance qwen3next_tp2 { batch = 65536, H = 16, stride_a = 16, stride_b = 16 }
+instance qwen3next_tp4 { batch = 32768, H = 8, stride_a = 16, stride_b = 16 }
+instance qwen3next_tp8 { batch = 65536, H = 4, stride_a = 8, stride_b = 8 }
+instance qwen35_tp1 { batch = 65536, H = 48, stride_a = 96, stride_b = 96 }
+instance qwen35_tp2 { batch = 32768, H = 24, stride_a = 24, stride_b = 24 }
 
-**`beta_output`**: `tl.exp(-b)` (`X = |b|`, room by `Pre`): relative `≤ (2 + 88.73)U < 1.1·10^-5`
-on `σ` (as above, `≤ ε` relative), `1 +`: `u`, `DivFull`: `2^-22` and `2^-148`, then the `bfloat16`
-rounding: `2^-8` relative and `2^-134` (its grid below `2^-126` is `2^-133`), and the widening back
-is exact. Total relative `2^-8 + 1.2·10^-5 < 2^-7`, absolute `2^-134 + 2^-148·(1 + 2^-8) < 2^-133`.
-The GPU reaches `0.498` of it.
-
-## Exclusions
-
-Each is a limit of the kernel, outside real use:
-- **`A_log > 88.72282`**: `exp(A_log)` overflows to `+∞`, and `g` is `-∞` or NaN where the exact
-  value is finite (real `A_log = log(A)` with `A ∈ (0, 16]`).
-- **`a + dt_bias ≥ 2^128 − 2^103`**: the `float32` sum rounds to `+∞`, and `g = -∞` where the
-  exact `g` may be finite.
-- **`b < -88.72282`**: `exp(-b)` overflows and `beta_output = 0`, outside the tolerance while
-  `σ(b)` is a `bfloat16` subnormal above `2^-133`.
-- **`batch·num_heads > 2^31`** or **`(batch − 1)·stride_b + num_heads > 2^31`**: an `int32` offset
-  wraps.
-- **`batch ≥ 2^31` or `cdiv(num_heads, 8) ≥ 2^16`**: CUDA's grid limit.
-- **Strides `≥ 2^31`** (Triton would pass an `int64`), **non-finite inputs**, **`batch > 2^22`**:
-  outside the file's launches and real shapes.
-
-`check_gpu.py` (one H200) checks `Post` on the setup's launches and on edge launches.
+witness b7_h4 unfold
+```

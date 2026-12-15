@@ -44,14 +44,11 @@ with shapes as variables:
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 23 launches: the host's six test
-cases, three serving shapes (decode `1×8`, a `16384×8` prefill on 8-way expert parallelism with
-7/8 of the slots negative, `2^22` tokens of top-8: `2^25` slots), six host edges (a single negative
-slot; 511, 512, 513, 1024, 1025 slots), and eight guarded direct launches at the edges of `Pre`
-(`n = 1`, the compile-time `num_toks`, with a negative and a non-negative id; ids that are not
-sorted after the negative prefix, with values down to `-2^31 + 1`; `reorder_ids` an injection into a
-longer output; all ids negative; the prefix ending at a block boundary; `2^24 + 3` slots, half
-negative). All 50,585,906 written elements are exact as `Post` states; every other output element,
-every input and every guard is unchanged; 66 wrong outputs (the negative prefix not removed, the
-prefix off by one, `-1` not written, the row stored at the sorted position) all fail `Post`. The
-kernel's limit `n = 2^31 - 1` is not run (its buffers exceed 4 GB).
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each of the
+six instances of the spec (`test_1x1`, `test_7x8`, `test_512x8`, `test_1000x8`, `test_300x4`,
+`decode_1x8`; none `notest`; Lean: `inst_<name>_ok`): the host's small test cases and decode. It
+checks the `packed` clause on every written element and that every other byte (the sentinel around
+every tensor) is unchanged. The serving shapes above (a `16384×8` prefill, `2^22` tokens of top-8,
+the `4096×6` test case) and the kernel's limit `n = 2^31 - 1` are not listed as instances: the GPU
+test's evaluation of the `nneg()` count is quadratic in `n` and does not finish for `n ≥ 24576`.
+They are covered by `Inst.ok`.

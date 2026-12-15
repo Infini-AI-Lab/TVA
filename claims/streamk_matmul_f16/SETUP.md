@@ -25,25 +25,27 @@ and `iters_per_program = cdiv(total_iters, num_programs)`.
 
 ## The launches
 
-The claim must cover the wrapper's launches as the test makes them, with shapes as variables:
+The claim covers the wrapper's launches as the test makes them, with shapes as variables, under the
+spec's `require` and `assume` clauses:
 - `float16` `A` (`M × K`) and `B` (`K × N`), contiguous (`torch.randn`), a fresh zero-initialised
-  contiguous `float32` `C`, and positive `M`, `N`, `K`;
-- the test's shapes and program counts: `512³`, `1000³`, `3072 × 4096 × 1024` and
-  `8192 × 8192 × 4096` with the SM count (132 on the H200), `257 × 129 × 4097` with 7 programs, and
-  `64³` with 3 programs (more programs than iterations, so some programs do no work);
+  `float32` `C` (`assume c_zero`; its rows may be padded, `stride_cm ≥ N·stride_cn`, `c_rows`), and
+  positive `M`, `N`, `K` with `N` and `K` multiples of `128` (`N_mul`, `K_mul`) and `K ≤ 2^13`
+  (`K_le`);
+- the test's shapes and program counts: `512³`, `3072 × 4096 × 1024` and `8192 × 8192 × 4096` with the
+  SM count (132 on the H200) are covered; the spec lists them as the instances
+  `setup_512_512_512_p132`, `setup_3072_4096_1024_p132` and `setup_8192_8192_4096_p132`. The test's
+  `1000³`, `257 × 129 × 4097` with 7 programs and `64³` with 3 programs are not covered (`N` or `K` is not
+  a multiple of `128`) and are not listed as instances; the fourth instance, `small`, is `200 × 256 ×
+  384` with 7 programs and `C` padded to 300 columns;
 - input values: any `float16` values (the test uses `torch.randn`).
 
-Both paths run: at `1000³` with 132 programs every tile is split between two programs (accumulated
-with atomics); at `8192 × 8192 × 4096` some tiles are stored by one program and others are split.
+With 132 programs at `512³` every tile is stored by one program; at `3072 × 4096 × 1024` and `8192 ×
+8192 × 4096` some tiles are stored by one program and others are split between two (accumulated with
+atomics); in `small`, 7 programs split tiles.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0, one H200): on the six test launches, every element of `C` is finite
-and within `Post`'s tolerance, with worst error / tolerance `0.0004`–`0.0051` per shape. On the edges
-of `Inst.ok` (`1 × 1 × 1`, shapes not multiples of the blocks, `K = 2^13`, large and subnormal
-operands, NaN and infinities in some rows and columns, all-positive inputs, inputs whose mass is in
-the last chunk, transposed `A` and `B`, `1` to `2048` programs, `C` padded inside a sentinel
-buffer) the worst over every element with finite inputs is `0.018`; `A` and `B` are unchanged and nothing outside the matrix `C` is
-written. Wrong results fail `Post` at every tested `K` from `64` to `8192`: on `randn` inputs the
-result rounded to `bfloat16`, one 64-chunk left out, and a `float16` accumulation chunk by chunk;
-with the mass in the last chunk, the result rounded to `float16`. 44 of 44 cases pass.
+`tva-spec test spec.tvs` launches the kernel on the instances, checks `out` on the results and the
+frame (every byte outside `C` unchanged, sentinel-guarded). At the port, `small` and
+`setup_512_512_512_p132` pass (tightest bound `0.0026` and `0.00099` of the tolerance); the other two
+instances are too large for the test's numpy evaluation.

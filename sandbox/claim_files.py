@@ -4,8 +4,9 @@
   claim_files.py SRC DST
 
 copies only the claim's own files, an allow list: `Claim.lean`, `claim.json`, `README.md`, `SETUP.md` and
-`source/`. Nothing else in the folder reaches a prover: not the GPU check (`check_gpu.py`; the containers have no
-GPU), and not the claim's oracle proof (`oracle/`), which make_task.py puts only in a task's `solution/`. claim.json
+`source/` (README.md holds the claim's spec verbatim). Nothing else in the folder reaches a prover: not `spec.tvs`
+and `translate.json` (the tool's inputs), and not the claim's oracle proof (`oracle/`), which make_task.py puts only
+in a task's `solution/`. claim.json
 gets Claim.lean's sha256 (`claim_sha256`), which the checker pins. The copy is checked afterwards: a file outside
 the list, a Lean file other than `Claim.lean`, or a file with the content of any claim's oracle file stops it.
 make_task.py imports `copy_claim`; claim/build.sh runs this file for the worked example. Standard library only.

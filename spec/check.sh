@@ -8,19 +8,20 @@ PY=${PY:-$HERE/../.venv/bin/python}
 LEAN_DIR=$HERE/../lean
 TMP=$(mktemp -d)
 fail=0
-# every committed spec regenerates to its committed Claim.lean and translate.json, byte for byte
+# every committed claim folder is the tool's output (`tva-spec folder`), byte for byte
 n=0
 for sp in "$HERE"/../claims/*/spec.tvs "$HERE"/../claims-false/*/spec.tvs; do
   d=$(dirname "$sp"); k=$(basename "$(dirname "$d")")/$(basename "$d"); mkdir -p "$TMP/$k"
-  cp "$sp" "$TMP/$k/spec.tvs"; [ -d "$d/source" ] && cp -r "$d/source" "$TMP/$k/"
-  if ! (cd "$HERE" && $PY -m tvaspec lean "$TMP/$k/spec.tvs" -o "$TMP/$k/Claim.lean" 2> "$TMP/$k/err.txt"); then
+  cp "$sp" "$d/claim.json" "$TMP/$k/"; [ -d "$d/source" ] && cp -r "$d/source" "$TMP/$k/"
+  if ! (cd "$HERE" && $PY -m tvaspec folder "$TMP/$k" 2> "$TMP/$k/err.txt"); then
     echo "FAIL $k: generate"; head -3 "$TMP/$k/err.txt"; fail=1; continue
   fi
   n=$((n+1))
-  cmp -s "$TMP/$k/Claim.lean" "$d/Claim.lean" || { echo "FAIL $k: Claim.lean is not the tool's output"; fail=1; }
-  cmp -s "$TMP/$k/translate.json" "$d/translate.json" || { echo "FAIL $k: translate.json is not the tool's output"; fail=1; }
+  for f in Claim.lean translate.json README.md claim.json; do
+    cmp -s "$TMP/$k/$f" "$d/$f" || { echo "FAIL $k: $f is not the tool's output"; fail=1; }
+  done
 done
-echo "ok   $n committed specs regenerate (claims/, claims-false/)"
+echo "ok   $n committed claim folders regenerate (claims/, claims-false/: Claim.lean, translate.json, README.md, claim.json)"
 # the small examples: their claims build, and the kernels meet the specs on the GPU
 for k in ${EXAMPLES:-vec_add_f32 softmax_f32 matmul_f16 rejection_greedy_i32 vocab_embedding_bf16}; do
   d=$HERE/../claims/$k

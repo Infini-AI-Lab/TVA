@@ -1,68 +1,79 @@
-# `ep_src2dst_i32`
+# `ep_src2dst_i32`: expert-parallel MoE src2dst map after sorting, SGLang
 
-**The kernel.** SGLang's `compute_src2dst_triton_kernel` (`source/ep_src2dst.py`, kernel lines
-37–59; host `cutlass_w4_run_moe_ep_preproess` lines 62–74). The host sorts the flat `int32` expert
-ids `topk_ids` stably (`sorted_topk_ids`, ascending; `reorder_ids`, the `int64` permutation) and
-launches a 1-D grid of `cdiv(n, 512)` programs, `n = topk_ids.numel()`. Every program first finds
-`first_nonnegative`, the first sorted position whose id is not negative: `0` when
-`sorted_topk_ids[0] ≥ 0`, else a binary search over the `n` sorted ids. Program `p` then handles
-the sorted positions `i = 512·p + l < n`: it stores `i − first_nonnegative`, or `−1` when
-`i < first_nonnegative`, at `src2dst[reorder_ids[i]]`. The claim is `Claims.EpSrc2Dst.claim` in
-`Claim.lean`.
+Every covered launch ends normally; for every sorted position `i < n`, element `reorder_ids[i]` of `src2dst` holds the `int32` `-1` when `sorted_topk_ids[i]` is negative and `i - nneg` otherwise (`nneg` the number of negative ids among the first `n` sorted ids); every byte outside those elements is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and:
-- for every sorted position `i < n`, element `reorder_ids[i]` of `src2dst` holds the `int32` `−1`
-  when `sorted_topk_ids[i]` is negative, and `i − nneg` otherwise, where `nneg` is the number of
-  negative ids among the first `n` sorted ids (the slot's row among the slots routed to a local
-  expert, in sorted order);
-- every byte outside the elements `reorder_ids[i]`, `i < n`, of `src2dst` is unchanged.
+The kernel is `compute_src2dst_triton_kernel` of `source/ep_src2dst.py` (lines 37-59); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.EpSrc2Dst.claim` in `Claim.lean`.
 
-It is exact: no float operation, no tolerance, no device fact.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `n < 2^31` (`num_toks` is an `int32`; at `n = 1` the compile-time constant `1`, which gives the same
-  values: `model`'s docstring);
-- `sorted_topk_ids` and `reorder_ids` hold at least `n` entries; all three buffers are valid in
-  the initial memory;
-- `src2dst` shares no byte with either input;
-- the negative ids among the first `n` sorted ids come first (an ascending sort has this; the ids
-  after them may be in any order);
-- the first `n` entries of `reorder_ids` are distinct elements of `src2dst` (a permutation of
-  `[0, n)` into the host's `src2dst` of `n` elements has this).
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-Any `int32` id values are covered, negative ids below `−1` included.
+## The spec
 
-**The launches covered** (`SETUP.md`, `setup_*_ok`): the host's test cases (1 to 24576 slots,
-from none to all of them negative), decode (one token, top-8), a 16384-token prefill chunk,
-`2^22` tokens of top-8 (`2^25` slots), and `n = 2^31 − 1`. `mk_ok` covers the host's layout for
-every `n < 2^31`; the contents are `Pre`'s.
+```
+spec ep_src2dst_i32
+  "Every covered launch ends normally; for every sorted position `i < n`, element `reorder_ids[i]` of `src2dst`
+   holds the `int32` `-1` when `sorted_topk_ids[i]` is negative and `i - nneg` otherwise (`nneg` the number of
+   negative ids among the first `n` sorted ids); every byte outside those elements is unchanged."
+title "expert-parallel MoE src2dst map after sorting, SGLang"
+namespace Claims.EpSrc2Dst
+source "source/ep_src2dst.py" lines "37-59" kernel "compute_src2dst_triton_kernel"
 
-**Device facts.** None: the kernel is integer-only.
+param n : int32   "`num_toks`: `topk_ids.numel()`, the number of routing slots"
+param m : nat     "the number of elements of `src2dst` (the host: `n`)"
 
-## Exclusions
+tensor sorted : i32[n] in      "`sorted_topk_ids`: the sorted flat ids"
+tensor reorder : i64[n] in     "`reorder_ids`: the sort's indices"
+tensor src2dst : i32[m] inout  "the output: written at the elements `reorder_ids[i]`"
 
-- **`n ≥ 2^31`**: Triton passes `num_toks` as an `int64`, which the model does not describe; the
-  `int32` positions `pid * 512 + arange` would also wrap. Real use stays far below (`2^25` slots
-  at `2^22` tokens of top-8).
-- **`int64` ids**: the caller makes `topk_ids` contiguous `int32` (`cutlass_w4a8_moe.py:131-132`);
-  `sorted_topk_ids` is then `int32`.
-- **Sorted ids whose negatives do not come first**: outside the host, which sorts them.
-- **Repeated or out-of-range entries of `reorder_ids`**: outside the host, whose `reorder_ids` is
-  the sort's permutation; two programs would store to one element (a race), or a store would leave
-  the buffer.
-- **An output overlapping an input**: outside real use (a fresh `torch.empty`).
-- **`n = 0`** is covered (an empty grid writes nothing); the host returns before launching.
+launch compute_src2dst_triton_kernel(sorted, reorder, src2dst, n, 512)
+  grid (cdiv(n, 512))
+  blocks [[512]]
 
-## Modelling decisions
+def nneg() : nat := sum(j < n: if sorted[j] < 0 then 1 else 0)
+  "the number of negative ids among the first `n` sorted ids: the slots routed to no local expert"
 
-- `first_nonnegative = 0`, `left, right = 0, num_toks` and `left = middle + 1` hold `int32`
-  values (a name assigned a Python number holds an `int32` tensor); `(right - left) // 2` is the
-  truncating `int32` `//` (`tl.idiv`) of the constant `2` built in `int32`.
-- `while left < right:` carries `(left, right)` (`tl.whileLoop`); `middle` and `expert_id` are new
-  to the body; `first_nonnegative = left` uses a name defined before the loop.
-- `dst_id >= first_nonnegative` is `Tensor.le (bc first_nonnegative) dst_id`; the `−1` of
-  `tl.where` is built in `int32`.
-- Every program reads the sorted ids it needs (only reads), so the programs share no written byte.
+assume neg_first : forall i < n, j < n: i <= j and sorted[j] < 0 -> sorted[i] < 0
+  "the negative ids come first (an ascending sort has this)"
+assume rid_range : forall i < n: 0 <= reorder[i] < m
+  "`reorder_ids` names elements of `src2dst`"
+assume rid_inj : forall i < n, j < n: reorder[i] == reorder[j] -> i == j
+  "the entries of `reorder_ids` are distinct (the host's permutation has this)"
 
-`check_gpu.py` (one H200) checks `Post` exactly on the host's launches and on edges of `Inst.ok`
-and `Pre`.
+writes src2dst[nat(reorder[i])] for i < n  "the element `reorder_ids[i]` for each sorted position `i`"
+
+ensure packed : forall i < n:
+    src2dst[nat(reorder[i])] == (if sorted[i] < 0 then -1 else i - nneg())
+  "the slot's row among the slots routed to a local expert, in sorted order, or `-1`"
+
+gen sorted := "np.sort(np.where(rng.random(shape) < rng.random(), rng.integers(-2**31, 0, shape), rng.integers(0, 160, shape)))"
+  "an ascending sort of ids: a random share of them negative (any `int32` below `0`), the others expert ids"
+gen reorder := "rng.permutation(shape[0])"  "the sort's permutation of `[0, n)`"
+
+instance test_1x1 { n = 1, m = 1 }
+instance test_7x8 { n = 56, m = 56 }
+instance test_512x8 { n = 4096, m = 4096 }
+instance test_1000x8 { n = 8000, m = 8000 }
+instance test_300x4 { n = 1200, m = 1200 }
+instance decode_1x8 { n = 8, m = 8 }
+
+witness test_1x1
+```

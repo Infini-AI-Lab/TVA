@@ -33,5 +33,7 @@
       155
     ]
   ],
-  "claim_sha256": "2824a7c563f2d72de856a4e79571d2e47c04d16cb227ee9c4c8db98207b6df64"
+  "spec": "spec.tvs",
+  "spec_sha256": "4e5d6d9406a6c0d0f7a59db5d5cc4bfb23a1f091b39a70ed00592df2e1ef46a1",
+  "claim_sha256": "aa3c7d3a41279b972c477341b4151efce844fe484b2b5bbeb9bf645fbc09e76c"
 }

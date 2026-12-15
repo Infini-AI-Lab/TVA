@@ -1,6 +1,6 @@
 {
   "kernel": "attn_bwd_f16",
-  "title": "Attention backward, tutorial 06 (`_attn_bwd` with `_attn_bwd_dkdv` and `_attn_bwd_dq`, `float16`)",
+  "title": "attention backward (float16), Triton tutorial 06",
   "namespace": "Claims.AttnBwd",
   "lean": "Claim.lean",
   "source": "source/06-fused-attention.py",
@@ -121,5 +121,7 @@
       780
     ]
   ],
-  "claim_sha256": "a6bb1790cf7ae962906c21d942f2a3d762bd9b497b4c151feab4e9437f0e108e"
+  "spec": "spec.tvs",
+  "spec_sha256": "775b4647bc490811c366a6f2ac5be7c788f333f06feef08dd2d6b40e27a27877",
+  "claim_sha256": "a53059d61e843fd54f5d1fb402b53854245f33bfa28eb558719432a643a4feb1"
 }

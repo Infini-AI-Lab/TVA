@@ -1,6 +1,6 @@
 {
   "kernel": "slot_mappings_i64",
-  "title": "KV-cache slot mappings of a batch's tokens, per KV-cache group, with decode context parallelism (`_compute_slot_mappings_kernel`, int64), vLLM",
+  "title": "the KV-cache slots of a batch's tokens, vLLM",
   "namespace": "Claims.SlotMappings",
   "lean": "Claim.lean",
   "source": "source/block_table.py",
@@ -21,5 +21,7 @@
       264
     ]
   ],
-  "claim_sha256": "3de4e88982b60876978c07507989c5cc739eaa1e25cf15acc90744b2f1301d56"
+  "spec": "spec.tvs",
+  "spec_sha256": "d469730c4f8bf880d704289c3c7d7470702cb3e2781a10a4a758b8bb03b186f9",
+  "claim_sha256": "dfe3f208d1d9fb6b51f2756f9679375a41531f13b25c480da2575f626d450c31"
 }

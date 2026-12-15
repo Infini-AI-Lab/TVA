@@ -113,21 +113,10 @@ The models that run this kernel on the H200: Mamba-2, Nemotron-H, Nemotron Nano 
 their layers calling the mixer directly (`falcon_h1.py:341-353`). Their prefill launches, Falcon-H1's
 included, are covered.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0) runs 76 covered launches, all holding: the source's eleven test
-cases (1 to 41 requests, 1 to 8192 tokens, 4 to 64 heads, `headdim` 5 to 80, `dstate` 5 to 128,
-`chunk_size` 8 to 256) and 27 edges, each with and without initial states (chunk sizes 2, 16,
-1024; `dstate` 1, 17, 100; `headdim` 1, 65, 128; one group for 128 heads; 200 one-token requests;
-chunk-aligned starts; seven starts in one chunk; contiguous `x` and `C`; a Nemotron-H and a
-Nemotron Nano 2 rank at 8192 tokens and 128 heads; 24 heads in one group at 8192 tokens; 32768
-tokens; strong and no decay; a non-monotone `dA_cumsum`; values near `10^15`; states at `2^120`;
-subnormal `x` and `C`; states whose `bfloat16` roundings all go one way; `cb` at the `float32`
-maximum and NaN above the diagonal; `dt` at the `float32` maximum where `cb` is `0`). The worst
-error / tolerance is `0.480`, a sample (the store's half-ulp allows about `0.5`); `Pre`, `Vals` and the frame hold. Eight launches outside
-`Vals` (the `float32` range: states or `cb` at the `float32` maximum, decays above `64`, a state
-read-out above the `float32` range, `x` near the `bfloat16` maximum) fail `Vals` and give
-non-finite outputs. `Post` rejects seven wrong outputs (wrong `chunk_offsets`, an output moved by
-twice its tolerance with and without initial states, and four wrong readings of the kernel). The
-source's own test passes on its eleven cases with and without initial states (largest error 0.49%
-of the largest output).
+The spec lists 26 instances, `setup_1` to `setup_26` (`inst_setup_<i>_ok` in `Claim.lean`): `setup_1` to
+`setup_11`, `setup_23` and `setup_25` with initial states (`hasInit = true`), `setup_12` to `setup_22`,
+`setup_24` and `setup_26` without. `tva-spec test spec.tvs` launches the kernel on the instances that are not `notest` (all but
+`setup_10`, `setup_21`, `setup_23` to `setup_26`, the 8192-token launches, covered in Lean only) and
+checks `out` on the results and the frame (every byte outside `out` unchanged, sentinel-guarded).

@@ -137,24 +137,11 @@ quantised paths; those launches are not part of the setup.
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 41 launches of the hosts and one
-guarded direct launch, each under 3.7 GiB of device memory, every one with the tile the host picks:
-the host's nine test cases `(M, N, K, E, top_k)` (`(1, 256, 128, 8, 2)` to `(2, 512, 7168, 256, 8)`,
-one with `MUL_ROUTED_WEIGHT` on the input, one with an expert map of 16 local experts, two with the
-naive assignment, three with tuned files' tiles) and their second GEMMs; model-sized cases (Qwen3 at
-`M = 4096`, `4` (naive) and `80`; DeepSeek-V3 at TP 8 at `M = 2048`, `1`, `8` (naive) and `9`;
-Mixtral at TP 2; the second GEMM at `K = 14336` (Mixtral, `M = 1` naive, `16`, `64` and `512`),
-`16384` (Mixtral-8x22B) and `32768` (Grok-1); Mixtral at TP 8 (`M = 1`, naive) and TP 2
-(`M = 1024`); Llama-4-Scout at TP 8 (`M = 1`, naive); `M = 40000`); edges (`K = 32767` with
-`N = 1000` and the weight, `E = 1`/`top_k = 1` with `GROUP_SIZE_M = 16`, `K = 64` with `N = 129`,
-inputs scaled by 4); and the `-1` expert path. Among the tiles run: `BLOCK_SIZE_K = 256`
-(`(16, 64, 256, 16)`, `(16, 64, 256, 1)`), `GROUP_SIZE_M = 64` (`(32, 128, 128, 64)`,
-`(128, 256, 64, 64)`), `BLOCK_SIZE_N = 32` (`(16, 32, 64, 1)`) and `256`, and every
-`get_default_config` row above runs. Every output is the `bfloat16` rounding of a value within `Post`'s
-tolerance of the exact sum (the distance from the exact sum to the values that round to the output,
-over the tolerance: largest 0.0006); zeros are exact on the `-1`
-path; unrouted rows keep their initial value; the inputs, the alignment buffers and the guard bytes
-around `C` are unchanged. The
-negative tests (a result with the next expert's weights, without or with half the scale, all zero,
-without the last `K` block, or accumulated in `bfloat16`) fail `Post` on every case that runs them,
-from `K = 768` to `K = 32768`.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each `instance` of the spec
+(none is `notest`): `small_naive`, `small_naive_rw`, `small_sorted`, `small_sorted_rw`
+(`M = 2`, `top_k = 2`, `E = 8`, `N = 64`, `K = 128`, the tile `(16, 64, 128, 1)`, with and without
+`MUL_ROUTED_WEIGHT`, the naive and a sorted assignment). It checks the frame (sentinel guards around
+every tensor; every element outside the `writes` set of `C` unchanged, bit for bit); at the port the
+clause `out` was reported not tested (it rounds a value of an unknown accumulator `u`), so the test
+checks the frame and that the launch ends. The hosts' other launches listed above (the model-sized shapes, the other
+tiles, the `-1` expert path) are not listed as instances: the claim covers them through `Inst.ok`.

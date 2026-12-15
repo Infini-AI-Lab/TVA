@@ -1,6 +1,6 @@
 {
   "kernel": "matmul_e5m2",
-  "title": "Matrix multiplication, Triton tutorial 03 (`matmul_kernel`, float8e5 operands, float16 output)",
+  "title": "matrix multiplication in float8e5, Triton tutorial 03",
   "namespace": "Claims.MatmulE5m2",
   "lean": "Claim.lean",
   "source": "source/03-matrix-multiplication.py",
@@ -65,5 +65,7 @@
       440
     ]
   ],
-  "claim_sha256": "73a67ca477ad188174cebce5eca8c591f3256a95ad567c1a4e0af8c10c458e1d"
+  "spec": "spec.tvs",
+  "spec_sha256": "bab329206785679c5f56bdac26ef15e5b7273a1254e513163256090ce241762d",
+  "claim_sha256": "6bc7a52578968745b1f5edc17bff83d696f8bb7a8495db4179b1e3c847a43f47"
 }

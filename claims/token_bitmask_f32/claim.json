@@ -1,6 +1,6 @@
 {
   "kernel": "token_bitmask_f32",
-  "title": "Grammar token bitmask applied to logits in place (`apply_token_bitmask_inplace_kernel`, float32), SGLang",
+  "title": "token bitmask applied to logits, SGLang",
   "namespace": "Claims.TokenBitmask",
   "lean": "Claim.lean",
   "source": "source/bitmask_ops.py",
@@ -29,5 +29,7 @@
       184
     ]
   ],
-  "claim_sha256": "24ff68f6c67df124f97e47f19db7be992bc0a7aea2f9964e0d02193046c7fb51"
+  "spec": "spec.tvs",
+  "spec_sha256": "560365d15fb57e25defc00570ad81ef5ae2daac154f27aa220eb90e7d4af0317",
+  "claim_sha256": "c839687baf43d8818c829781859deafdb54c94752732f2f101a5e4ba5797a63f"
 }

@@ -76,18 +76,13 @@ The claim covers the forward launches of fla's `RotaryEmbedding` on queries and 
   `TR >= T`), `N` from 1 up; with a tensor of offsets, the left-padded prefill (`B = 4`, `T = 512`,
   `H = 32`, `D = 64`, `TR = 2048`) and decoding step (`B = 8`, `T = 1`) of fla's Transformer config.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0) runs 63 launches, all passing: the host's 22 test cases (11 per
-value of `INTERLEAVED`, padded and packed, `cu_seqlens` `int32` and `int64`, up to `T = 32768`),
-the 13 other setup configurations (decoding at offset 4095, head dim 64 with 32 heads, one key head,
-partial rotary 64 of `D = 256`, one packed sequence; with a tensor of offsets, the left-padded
-prefill and decoding step in both layouts, `int64` offsets padded and packed) and 28 edges
-(`B = 65535`, `R = 1`, `R = 3`, offset `2^20`, empty sequences, 132 one-token sequences,
-`|x| = 2^125`, subnormal inputs, exact cancellation, NaN where the kernel does not read; tensor
-offsets with `BT = 128` and a whole row padded, offsets `-2^31` in `int32` and `int64`, 132
-one-token sequences; each in both layouts). The worst `|y − ref| / tol` is `0.9960`; every rotated
-value at a non-negative position is finite, the tokens at a negative position keep their bytes
-(`0` with the host's `torch.zeros_like`), and the frame holds. Five wrong outputs are rejected
-(tensor offsets ignored, `conjugate = True`, offset `1` for `0`, all zeros, left-padding tokens
-written). A padded batch of `B = 65536` fails to launch (`invalid argument`), outside the claim.
+The GPU test `tva-spec test spec.tvs` launches the kernel directly on each of the spec's 35 instances
+(`setup_*`: both layouts, padded and packed with `cu_seqlens` `int32` and `int64`, head dims 64 to 256,
+partial rotary, decoding at offset 4095, a tensor of offsets, up to `T = 32768`). It checks the spec's
+`ensure` clauses on every element and the frame (tokens at a negative position and every byte outside
+`y` keep their bytes); at the port all 35 passed, and the tensor-of-offsets instances exercise the
+first / not-first branches and the skip of negative positions. Edge launches (`R = 1`, `R = 3`, empty
+sequences, extreme values, offsets `-2^31`) are not instances; the claim covers them through the spec's
+`require` and `assume` clauses.

@@ -1,6 +1,6 @@
 {
   "kernel": "logsigmoid_fwd_bf16_v2",
-  "title": "Log-sigmoid with a temperature, forward (`logsigmoid_fwd_kernel`, bfloat16), fla",
+  "title": "log-sigmoid, forward (fla)",
   "namespace": "Claims.LogsigmoidFwdV2",
   "lean": "Claim.lean",
   "source": "source/logsigmoid.py",
@@ -29,5 +29,7 @@
       121
     ]
   ],
-  "claim_sha256": "95142f0359b73ec62ac4ca5d7b539f7768204d88275e482efd9565e51f887c61"
+  "spec": "spec.tvs",
+  "spec_sha256": "bbc5169822cff285a72a3beef3ff6619ba29214896700e43717f26f3dacc663d",
+  "claim_sha256": "9bff8524218c98872c4308135a9de00e99898b074d111629d58463a1694eebee"
 }

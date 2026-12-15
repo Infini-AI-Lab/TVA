@@ -1,6 +1,6 @@
 {
   "kernel": "softmax_f32_v2",
-  "title": "Fused softmax, Triton tutorial 02 (`softmax_kernel`, float32)",
+  "title": "fused softmax, Triton tutorial 02",
   "namespace": "Claims.SoftmaxV2",
   "lean": "Claim.lean",
   "source": "source/02-fused-softmax.py",
@@ -61,5 +61,7 @@
       229
     ]
   ],
-  "claim_sha256": "43e27a3368a183bac4199805e739f0b7b949ce12fc4c126e9a6fba497513b05d"
+  "spec": "spec.tvs",
+  "spec_sha256": "5121ed0684314e2c5f4200e91f5c87dca3d0b70d32bcecb17834900841eae7c2",
+  "claim_sha256": "d8c00f889cba233f247173f539138d74ba036a93fb0c699ecd272fafe0969f44"
 }

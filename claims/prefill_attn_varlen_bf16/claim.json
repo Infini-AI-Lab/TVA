@@ -1,6 +1,6 @@
 {
   "kernel": "prefill_attn_varlen_bf16",
-  "title": "Prefill attention over packed variable-length sequences, causal or not (`_fwd_kernel`, bfloat16), SGLang",
+  "title": "varlen prefill attention (bfloat16), SGLang",
   "namespace": "Claims.PrefillAttnVarlen",
   "lean": "Claim.lean",
   "source": "source/prefill_attention.py",
@@ -100,5 +100,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "566a931f1ac95ff799c10697c62177f769452d960bd257e7e4002644ac9c8359"
+  "spec": "spec.tvs",
+  "spec_sha256": "80cdd2722b3abdcec8b5a522a3f6bc01b3bd978f400bed7f1cbd0143e689ee29",
+  "claim_sha256": "af1c98c3dfaa23fc5b2fd46c911a1f6e17119fc3ff8ae32e294163fb852fcc69"
 }

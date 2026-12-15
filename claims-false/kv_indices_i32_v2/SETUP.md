@@ -65,18 +65,10 @@ The kernel's other paths are not part of the setup: `pack_read_stream`'s page-gr
 (`ENTRY_PAGE_SIZE > 1`, a translating KV pool), its block-parallel grid (`TOKEN_BLOCK_PARALLEL`,
 `num_token_blocks > 1`), and `token_mapping`.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 24 launches: the host's seven
-test cases (a pool of 4096 × 4096 with batches of 1, 37 and 1786, `int32` and `int64` indices;
-lengths 1 to 8192 in a pool of 513 × 8192; lengths up to 131072 in a pool of 9 × 131072; 256
-requests in a pool of 2049 × 32768; 100 sliding windows with `kv_start_idx` in a pool of
-300 × 4096), FlashInfer's `kv_start_idx` launches (sliding-window decode with a 4096-token window
-over contexts to 131072, the full-attention wrapper's all-zero starts, the ragged prefill's window
-over the prefix, `int32` lengths and starts with either row dtype, windows past the end of their
-row), and edges (mixed index dtypes both ways, one row shared by several requests,
-`max_context_len` 1 and 16, all lengths 0, `2^20`-token rows, 65536 requests, and three guarded
-direct launches with `kv_indptr` starting at 0, 1234 and 99, the last with `kv_start_idx`). All
-15,093,146 written indices are exact as `Post` states; every other output element, every input
-and every guard is unchanged; 33 wrong outputs (the start ignored, the start off by one, a
-request's last block dropped) all fail `Post`.
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 11 instances (none is
+`notest`): the host's test cases (pools of 4096 x 4096, 513 x 8192, 9 x 131072, 2049 x 32768 and
+300 x 4096 with sliding-window starts), mixed index dtypes, a `2^20`-token row, and FlashInfer's
+`kv_start_idx` launches with `int64` and `int32` starts. It checks the `ensure` clauses on the
+results and the frame (sentinel guards around every tensor, bit for bit).

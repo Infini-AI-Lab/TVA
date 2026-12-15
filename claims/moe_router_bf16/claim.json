@@ -1,6 +1,6 @@
 {
   "kernel": "moe_router_bf16",
-  "title": "MoE router, soft cap and top-k by argmax (`fused_moe_router_cudacore_kernel`, bfloat16), SGLang",
+  "title": "MoE router with soft cap and top-2, SGLang (Grok)",
   "namespace": "Claims.MoeRouter",
   "lean": "Claim.lean",
   "source": "source/moe_router.py",
@@ -21,5 +21,7 @@
       236
     ]
   ],
-  "claim_sha256": "400a70f2ed127047a180287754670b0a4080090cfa564442691149b9a9e974db"
+  "spec": "spec.tvs",
+  "spec_sha256": "2b3fa110cbea06ce4671695143230208cb5b1e01043908c8fa2504a31ebe3eb0",
+  "claim_sha256": "329ff2abfc6a0654d7ac178d00d7ccf4f5eb4192e4865949367011ade5c5c891"
 }

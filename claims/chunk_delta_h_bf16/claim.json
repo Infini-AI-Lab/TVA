@@ -1,6 +1,6 @@
 {
   "kernel": "chunk_delta_h_bf16",
-  "title": "Gated delta rule: the chunked state recurrence, forward (`chunk_gated_delta_rule_fwd_kernel_h_blockdim64`, bfloat16), fla",
+  "title": "chunked gated delta rule, state recurrence (`chunk_gated_delta_rule_fwd_kernel_h_blockdim64`)",
   "namespace": "Claims.ChunkDeltaH",
   "lean": "Claim.lean",
   "source": "source/chunk_delta_h.py",
@@ -61,5 +61,7 @@
       589
     ]
   ],
-  "claim_sha256": "108c00b271173b503dbef6324fef397f80a6ade86a1c118ff55a3040d865541e"
+  "spec": "spec.tvs",
+  "spec_sha256": "b3216b7c99a736e767081d6d8285ab35474daf7dd4985a02a4165ada6113357f",
+  "claim_sha256": "f30e1e254c857b4a6656fe9b75cc74265ce6e5cc42db0174237864eb1ca6a4e1"
 }

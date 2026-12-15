@@ -1,188 +1,274 @@
-# `ssd_chunk_scan_bf16`
+# `ssd_chunk_scan_bf16`: Mamba-2 SSD chunk scan of a packed prefill batch, SGLang
 
-**The kernel.** `_chunk_scan_fwd_kernel` of SGLang's Mamba-2 SSD (`source/ssd_chunk_scan.py`,
-kernel lines 88–89 and 92–488; host `chunk_scan_fwd` lines 491–644, with the metadata builder
-`query_start_loc_to_chunk_indices_offsets`, lines 647–679, and `make_inputs`, lines 682–732). It
-computes the output of Mamba-2's chunked scan over a packed prefill batch (`batch = 1`, several
-requests), with or without initial states, on `bfloat16` activations. A grid
-`(cdiv(chunk_size, 64)·cdiv(headdim, 64), N, nheads)`; a program owns a `64 × 64` tile (rows of one
-logical chunk, channels) of one head: it reads the entering state out through `C` and decays it,
-adds the causal intra-chunk sum over `cb·exp(ΔdA)·dt·x` (a loop of `tl.dot`s over `K = 32` tokens)
-and `D·x`, and stores `out` as `bfloat16`. The claim is `Claims.SsdChunkScan.claim` in
-`Claim.lean`; the model is `chunk_scan_kernel` (with initial states) and
-`chunk_scan_kernel_noinit` (without).
+Mamba-2 SSD chunk scan of a packed prefill batch (SGLang): each token's output is the entering state read out by `C` and decayed, plus the causal intra-chunk sum of `cb * exp(dA_t - dA_s) * dt_s * x_s`, plus `D * x`.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for each
-token `t < seqlen`, head `h < nheads`, channel `p < headdim`:
-- `out[0, t, h, p]` holds a `bfloat16` value; when the inputs' values are covered (`Vals`), it is
-  finite and `|out[0, t, h, p] − yRef| ≤ tol`;
-- every byte outside `out`'s `seqlen·nheads·headdim` elements is unchanged.
+The kernel is `_chunk_scan_fwd_kernel` of `source/ssd_chunk_scan.py` (lines 92-488); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.SsdChunkScan.claim` in `Claim.lean`.
 
-`yRef` is Mamba-2's chunked-scan output, exact in the reals, from the host's inputs alone: with
-`r` the request of token `t`, `c` its physical chunk, `l` the first token of its logical chunk
-(the later of the chunk's and the request's first tokens) and `g` its group,
-`yRef = exp(dSt)·Σ_n C[t, g, n]·S[p, n] + Σ_{s=l}^{t} cb·exp(dA_t − dA_s)·dt_s·x[s, h, p] +
-D[h]·x[t, h, p]`, where the entering state `S` is the request's initial state (`0` without initial
-states) when the request starts in chunk `c`, else `states[0, c]`. The request boundaries come from
-`query_start_loc`, not from the kernel's metadata. `tol = (nIt + 256)·2^-15·mag + 2·expErr +
-2^-110·(1 + hSt)` (Tolerances).
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-## Conditions
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-`Inst.ok`:
-- `1 ≤ nheads < 2^16`, `headdim ≥ 1`, `dstate ≥ 1`, `ngroups ≥ 1` dividing `nheads`;
-  `BLOCK_SIZE_DSTATE = max(next_power_of_2(dstate), 16) ≤ 128`; `chunk_size` a power of two at
-  most `2^14`;
-- the packed batch: `1 ≤ num_requests ≤ 8192`, `query_start_loc` from `0` to `seqlen`, each request
-  at least one token, `seqlen ≤ 2^22`; the grid's `y` the host's `N` (`nchunks` without initial
-  states), below `2^16`; fewer than `2^31` programs;
-- `x`'s and `C`'s token strides hold the heads and the groups;
-- the `int32` arguments and arithmetic: the batch strides of `x`, `C`, `out`, `cb`, `dt`,
-  `dA_cumsum`, `states` below `2^31`, the in-chunk offsets below `2^31`, and with initial states
-  `(num_requests − 1)·nheads·headdim·dstate < 2^31` (line 255's product, a kernel limit);
-- the buffers hold their tensors; `out` shares no byte with the inputs.
+## The spec
 
-`Pre`: the twelve buffers valid; the metadata the host's (`MetaOk`: `seq_idx`, and with initial
-states `chunk_indices`, `chunk_offsets` as `hostMeta` transcribes the host's loop); without initial
-states `cb` a finite zero across requests within a chunk (`CbZero`, as SGLang's `_bmm_chunk_fwd`
-writes it).
+```
+spec ssd_chunk_scan_bf16
+  "Mamba-2 SSD chunk scan of a packed prefill batch (SGLang): each token's output is the entering state read out by `C` and decayed, plus
+   the causal intra-chunk sum of `cb * exp(dA_t - dA_s) * dt_s * x_s`, plus `D * x`."
+title "Mamba-2 SSD chunk scan of a packed prefill batch, SGLang"
+namespace Claims.SsdChunkScan
+source "source/ssd_chunk_scan.py" lines "92-488" kernel "_chunk_scan_fwd_kernel"
 
-`Vals` (the hypothesis of `Post`'s numeric clause): every value the reference reads finite; every
-chunk state and initial state at most `2^120` in magnitude; every `dA_cumsum` entry `≤ 0`; and the
-kernel's `float32` range: decay exponents at most `64`, and the intermediates of Tolerances step 7
-at most `2^120`.
+param hasInit : bool    "`HAS_INITSTATES`: `initial_states` (and the metadata) given; `False` when SGLang passes `None`"
+param nheads : nat      "`x.shape[2]`: the grid's `z`"
+param headdim : int32   "`x.shape[3]` (`hdim`)"
+param dstate : int32    "`C.shape[3]`"
+param ngroups : nat     "`C.shape[2]`"
+param chunk : int32     "`chunk_size` (`dt.shape[3]`)"
+param seqlen : int32    "`x.shape[1]`, the packed tokens"
+param nc : nat          "`nchunks = cdiv(seqlen, chunk_size)` (`dt.shape[2]`)"
+param nreq : nat        "`num_requests`"
+param nmeta : nat       "the grid's `y`: `len(chunk_offsets)` with initial states, `nchunks` without"
+param BSD : const {16, 32, 64, 128}      "`BLOCK_SIZE_DSTATE = max(next_power_of_2(dstate), 16)`"
+param xT : int32        "`x.stride(1)`: the token stride of `x` (`x.stride(2) = headdim`)"
+param cT : int32        "`C.stride(1)`: the token stride of `C` (`C.stride(2) = dstate`)"
+host qsl : nat -> nat   "`query_start_loc`: request `r` holds the tokens `qsl(r) <= t < qsl(r + 1)`"
 
-**The launches covered** (`SETUP.md`): `mk_ok` covers the host's launch built by `mk` from the flag,
-the request lengths and the sizes; `setup_1 … setup_22` are the source's eleven test cases with and
-without initial states, `setup_23 … setup_26` a Nemotron-H and a Nemotron Nano 2 rank at 128 heads
-and 8192 tokens. `claim_satisfiable` uses `setup_1` in a zero memory.
+let ratio := nheads // ngroups     "`nheads // ngroups`"
 
-**Device facts** the tolerance rests on (all in `Device P`): `Device.DotBF16` (`tl.dot` of
-`bfloat16` operands into `float32`), `Device.ExpF32`, and the totality facts for `tl.dot` and
-`exp`.
+tensor cb : f32[nc, ngroups, chunk, chunk] in        "`[1, nchunks, ngroups, chunk_size, chunk_size]`, contiguous"
+tensor x : bf16[seqlen, nheads, headdim] strides [xT, headdim, 1] in    "`[1, seqlen, nheads, headdim]`: a row slice of a wider buffer"
+tensor dt : f32[nheads, nc, chunk] in                "`[1, nheads, nchunks, chunk_size]`"
+tensor dA : f32[nheads, nc, chunk] in                "`dA_cumsum`"
+tensor seq_idx : i32[seqlen] in                      "`[1, seqlen]`"
+tensor C : bf16[seqlen, ngroups, dstate] strides [cT, dstate, 1] in   "`[1, seqlen, ngroups, dstate]`: a row slice of a wider buffer"
+tensor states : f32[nc, nheads, headdim, dstate] in  "the chunk states (state passing's output)"
+tensor D : bf16[nheads] in
+tensor initst : f32[nreq, nheads, headdim, dstate] in when hasInit   "`initial_states`"
+tensor chunk_indices : i32[nmeta] in when hasInit
+tensor chunk_offsets : i32[nmeta] in when hasInit
+tensor out : bf16[seqlen, nheads, headdim] out       "`[1, seqlen, nheads, headdim]`, given by the caller"
 
-## Tolerances
+launch _chunk_scan_fwd_kernel(cb, x, none, out, none, dt, dA, seq_idx, C, states, D,
+    if hasInit then some(initst) else none, if hasInit then some(chunk_indices) else none,
+    if hasInit then some(chunk_offsets) else none, int32(if hasInit then nmeta else 0),
+    chunk, headdim, dstate, 1, seqlen, int32(ratio),
+    int32(nc * (ngroups * (chunk * chunk))), int32(ngroups * (chunk * chunk)), int32(chunk * chunk), chunk, 1,
+    int32(seqlen * xT), xT, headdim, 1,
+    0, 0, 0, 0,
+    int32(seqlen * (nheads * headdim)), int32(nheads * headdim), headdim, 1,
+    int32(nheads * (nc * chunk)), chunk, int32(nc * chunk), 1,
+    int32(nheads * (nc * chunk)), chunk, int32(nc * chunk), 1,
+    seqlen, 1,
+    int32(seqlen * cT), cT, dstate, 1,
+    int32(nc * (nheads * (headdim * dstate))), int32(nheads * (headdim * dstate)), int32(headdim * dstate), dstate, 1,
+    int32(if hasInit then nheads * (headdim * dstate) else 0), int32(if hasInit then headdim * dstate else 0),
+    int32(if hasInit then dstate else 0), int32(if hasInit then 1 else 0),
+    1,
+    True, True, False, False, True, BSD, True, if hasInit then True else False, 64, 64, 32)
+  grid (cdiv(chunk, 64) * cdiv(headdim, 64), nmeta, nheads)
+  blocks [[64], [BSD], [32], [64, BSD], [BSD, 64], [64, 64], [64, 32], [32, 64], [64, 1], [1, BSD], [1, 64], [BSD, 1], [1, 32], [32, 1]]
+  num_warps = 4 num_stages = 1
+translate style int_conv = "cast"
 
-Per output element, from the library's facts (`FloatV.sub_err`, `mul_err`, `add_err`,
-`fma_err`, `cvt_err`: `float32` `u = 2^-24`, `η = 2^-150`, `bfloat16` `u = 2^-8`, `η = 2^-134`;
-`Device.ExpF32`; `Device.DotBF16`: `relDot16 K = (K+2)·2^-22`, `absDot16 K = (K+2)·2^-126`
-of `|acc| + Σ liftMag a·liftMag b`), steps 1–7 give a fine bound, and step 8
-relaxes it to `tol`. The names `errSig`, `ewS`, `errW`, `errMA`, `errPre` are this derivation's;
-the others are `Claim.lean`'s:
+require nheads_pos : 0 < nheads
+require nc_eq : nc == cdiv(seqlen, chunk)
+require headdim_pos : 0 < headdim
+require dstate_pos : 0 < dstate
+require groups_pos : 0 < ngroups
+require groups_dvd : nheads % ngroups == 0                "asserted, line 510"
+require bsd_pow2 : pow2(BSD)
+require bsd_ge : 16 <= BSD
+require bsd_le : BSD <= 128
+require N_le : dstate <= BSD
+require bsd_min : BSD == 16 or BSD < 2 * dstate         "`BSD = max(next_power_of_2(dstate), 16)`"
+require cs_pow2 : pow2(chunk)                            "the code base asserts it"
+require cs_le : chunk <= 2^14
+require nreq_pos : 0 < nreq
+require qsl_zero : qsl(0) == 0
+require qsl_lt : forall r < nreq: qsl(r) < qsl(r + 1)    "every request has a token"
+require qsl_end : qsl(nreq) == seqlen
+require T_ctx : seqlen <= 2^22
+require nreq_batch : nreq <= 8192
+require nmeta_eq : nmeta == (if hasInit then hostN else nc)
+require xT_ge : nheads * headdim <= xT
+require cT_ge : ngroups * dstate <= cT
+require x_arg : seqlen * xT < 2^31
+require c_arg : seqlen * cT < 2^31
+require out_arg : seqlen * (nheads * headdim) < 2^31
+require x_off : (2 * chunk + 64) * xT + 64 < 2^31
+require c_off : (2 * chunk + 64) * cT + 2 * BSD < 2^31
+require out_off : (2 * chunk + 64) * (nheads * headdim) + 64 < 2^31
+require cb_i32 : nc * (ngroups * (chunk * chunk)) < 2^31
+require dt_i32 : nheads * (nc * chunk) < 2^31
+require st_i32 : nc * (nheads * (headdim * dstate)) < 2^31
+require init_i32 : hasInit -> (nreq - 1) * (nheads * (headdim * dstate)) < 2^31
 
-1. **The entering state's decay** (line 344 with initial states): the exponent
-   `dA_cs_m − dA_cs_m_boundary`; the boundary is the `+0` of line 269 when `o = 0`, so the IEEE `-`
-   is exact, and otherwise errs by at most `dErrSt = 2^-24·|dSt| + 2^-150` (`sub_err`; two finite
-   non-positive values do not overflow). Without initial states (line 340) `tl.exp(dA_cs_m)` runs
-   on every row and `tl.where` keeps it on the rows whose `seq_idx` equals the request at the
-   chunk's previous token (`0` in chunk 0): exactly the rows that do not start their request
-   (`gated` is false), where `o = 0` and the exponent `dA_cs_m = dSt` is exact; on the others it
-   keeps `0.0`. `tl.exp`: `ExpF32` at `X = |dSt| + dErrSt` gives
-   `|ẽ − e^{dSt}| ≤ errE(dSt, dErrSt) = (1 + rel)·e^{dSt + δ} − e^{dSt} + 2^-140`
-   (`rel = 2^-22 + 2^-23·X`) and `|ẽ| ≤ eHat = e^{dSt} + errE` (`eSt`, `hSt`).
-2. **The state term's `tl.dot`** (lines 355–361): `S̃ = bfloat16(S)` with `|S̃ − S| ≤ 2^-8|S| +
-   2^-134` (`cvt_err`), so `|Σ C·(S̃ − S)| ≤ 2^-8·mSig + 2^-134·cSum`; the dot over `K = BSD`
-   (padding lanes `n ≥ dstate` load `0` and add nothing; `liftMag 0 = 0`) is within
-   `relDot16 BSD·L + absDot16 BSD` of `Σ C·S̃`, with `L ≤ lSig = Σ (|C| + 2^-126)·((1 + 2^-8)|S| +
-   2^-134 + 2^-126)` (`liftMag q ≤ |q| + 2^-126`). So `|σ̃ − σ| ≤ eSig`. The product by `ẽ` (an
-   IEEE `*`): `|acc₀ − e^{dSt}·σ| ≤ (1 + 2^-24)·eSig·hSt + 2^-24·mSig·hSt + mSig·eSt + 2^-150 =
-   errSig`, and `|acc₀| ≤ aSig`. On a row whose state term line 340 zeroes, the kernel reads out
-   `states[0, c]` all the same (`SvL`, with the room `lSigL`), finite by `Vals`, and multiplies it
-   by `0.0`: `acc₀ = ±0`, the reference's state term is `0` (`S = 0`, `mSig = 0`), and
-   `errSig ≥ 2^-150` covers it.
-3. **Each intra-chunk weight** (lines 408–414, a pair `s ≤ t`): the exponent's `-` errs by
-   `dErrS = 2^-24·|dS| + 2^-150`, `tl.exp` by `errE(dS, dErrS)`; then two `float32` products and a
-   `bfloat16` rounding. With `W' = |cb|·|ẽ|·|dt| ≤ wMag`, `|w̃ − w| ≤ |cb||dt|·errE +
-   ((1 + 2^-8)(1 + 2^-24)² − 1)·W' + (abs)`, and `(1 + 2^-8)(1 + 2^-24)² − 1 ≤ 2^-8 + 3·2^-24`; the
-   absolute terms `(1 + 2^-8)(1 + 2^-24)·2^-150·|dt| + (1 + 2^-8)·2^-150 + 2^-134` are below `wAbs =
-   2^-133 + 2^-148·|dt|`. So `|w̃ − w| ≤ ewS` and `|w̃| ≤ wHat`; pairs `s > t` give `+0` (line 413),
-   whatever `cb`, `exp` or `dt` hold there. Without initial states the loop also computes the pairs
-   `c·cs ≤ s < l` of earlier requests in the chunk: `cb` is a zero there (`Pre`), `exp` finite
-   (`dS ≤ 64`), so the weight is `±0` and adds nothing to the dot (`liftMag 0 = 0`).
-4. **The loop's `tl.dot`s** (line 420, `K = 32` per trip, at most `nIt = cdiv(cs, 32)` trips:
-   `K_MAX ≤ chunk_size_limit ≤ cs`). `acc += tl.dot(cb, x)` is `tl.dot_add` (`TVA.Triton.Dot`):
-   either the dot into the accumulator, within `relDot16 32·(|acc_j| + L_j) + absDot16 32`, or the
-   dot with a zero accumulator (within `relDot16 32·L_j + absDot16 32`) followed by the fusable
-   addition, whose operands may enter unrounded (`AddRel`): that addition costs at most
-   `2.01·2^-24·(|acc_j| + (1 + relDot16 32)·L_j + absDot16 32) + 3.01·2^-150`, a few ulps. Both
-   branches are within `(relDot16 32 + 2^-21)·(|acc_j| + L_j) + absDot16 32 + 2^-140` per trip.
-   `|acc_j| + L_j ≤ aSig + lW + E` with `lW = Σ_s (wHat + 2^-126)(|x| + 2^-126)` and `E` the
-   errors so far (`|Σ_block w̃·x| ≤ L_block`); as `nIt·(relDot16 32 + 2^-21) ≤ 512·36·2^-22 ≤ 1/2`,
-   the total is `E ≤ 2·nIt·((relDot16 32 + 2^-21)·(aSig + lW) + absDot16 32 + 2^-140) = errDot`. The rows `x[s]` with `s ≥ limit`
-   load `0`; the `x` values met are exact. So `|acc − (acc₀ + Σ_s w̃·x)| ≤ errDot` and `|acc| ≤ aAcc
-   = aSig + mW + errDot`.
-5. **The `D` term** (line 442, `tl.mul_add`): either `fl(fl(x·D) + acc)` or `fma`, within
-   `(2^-23 + 2^-47)·(|x·D| + |acc|) + 3·2^-150 ≤ errMA` (room: `Vals`;
-   `errMA = (2^-23 + 2^-47)·(|x·D| + aAcc) + 3·2^-150`).
-6. **Composition and the store**: the `float32` value `r` before the store is within
-   `errPre = errSig + errW + errDot + errMA` of `yRef` (`errW = Σ_s ewS·|x_s|`), and the store's
-   `bfloat16` rounding errs by at most `2^-8·|r| + 2^-134 ≤ 2^-8·(|yRef| + errPre) + 2^-134`. So
-   `|out − yRef| ≤ fine = (1 + 2^-8)·errPre + 2^-8·|yRef| + 2^-134`.
-7. **No overflow.** Each `float32` value the kernel computes for a stored output is bounded by a
-   `Vals` quantity, `2^120` with at most a few relative errors of `2^-5` or less on top, a factor
-   about `2^8` below the largest finite `float32` and `bfloat16` values (`≈ 2^128`): line 360's
-   roundings of `|S| ≤ 2^120` are finite; line 361's dot has the room `lSigL ≤ 2^120` (on every
-   row, the state the kernel reads); the product by `ẽ` is at most `(1 + 2^-24)·hSt·(mSig + eSig)`
-   (or `0` on a zeroed row); the decays' arguments are at most `64 + 2^-17`, so `tl.exp` is below
-   `2^93`; line 408's product is at most `(1 + 2^-24)·|cb|·eHat ≤ 2^120(1 + 2^-24)` and line 410's
-   at most `(1 + 2^-24)·wMag`, on every pair `s ≤ t` the loop computes, so line 414's rounding is
-   finite; line 420's dots have the room `aSig + lW + errDot`; line 442's operands are at most
-   `|x·D| ≤ 2^120` and `aAcc ≤ 2^120`, and the store rounds `|r| ≤ 2^121`. Every other lane is
-   discarded before it meets a stored value: pairs `s > t` become `+0` at line 413 (an infinity or
-   NaN there included), rows past the logical chunk or `seqlen` are never stored, and a `tl.dot`'s
-   output row depends only on its own row of the left operand (padding lanes load `0`). The
-   launches `check_gpu.py` runs outside `Vals` show each bound is needed: the `float32` maximum in a
-   state (line 360 rounds it to infinity, and `0·∞` at line 361 gives NaN), in `cb` with `dt = 0`
-   (line 408 overflows, line 410 gives `∞·0`), a cross-request decay above `64` without initial
-   states (`exp` overflows times the zero `cb`), a decay boundary above `64`, a state read-out
-   above the `float32` range, and `x` near the `bfloat16` maximum: each gives non-finite outputs.
+let hostN := cdiv(seqlen, chunk) + sum(r in 1..nreq where qsl(r) % chunk != 0: 1)
+  "the host's `N`: `ceil(seqlen / chunk_size)` plus one per later request whose start is not a multiple of `chunk_size`"
+let uB := 2^-8        "`bfloat16`'s unit roundoff"
+let uF := 2^-24       "`float32`'s unit roundoff"
+let mB := 2^-126      "the smallest normal `bfloat16`, `liftMag`'s floor"
+let etaF := 2^-150    "one `float32` rounding's absolute term"
+let etaB := 2^-134    "one `bfloat16` rounding's absolute term"
+let nIt := cdiv(chunk, 32)    "the trips of the loop of line 397"
 
-8. **The relaxation `fine ≤ tol`**, on every covered instance and `Vals` input (`u = 2^-8`,
-   `f = 2^-24`; `BSD ≤ 128`, so `relDot16 BSD ≤ 130·2^-22` and `absDot16 BSD < 2^-118.9`;
-   `cs ≤ 2^14`, so `nIt ≤ 512`). Lifts: `lSig ≥ (1 + u)·mSig + cSum·(2^-134 + 2^-126)`, so
-   `u·mSig + 2^-134·cSum ≤ u·lSig`, and `eSig ≤ (u + relDot16 BSD)·lSig + absDot16 BSD`; `mW ≤ lW`
-   and `Σ_s wMag·|x_s| ≤ lW`; `aSig ≤ 1.00004·hSt·lSig + (1 + f)·hSt·absDot16 BSD + 2^-150`;
-   `|x·D| ≤ |yRef| + hSt·lSig + lW` (`hSt ≥ e^{dSt}`, `wHat ≥ |wTS|`).
-   - `(1 + u)·errSig ≤ 0.003953·hSt·lSig + (1 + u)·mSig·eSt + (1 + u)(1 + f)·hSt·absDot16 BSD +
-     (1 + u)·2^-150`.
-   - `(1 + u)·errW ≤ 0.003922·lW + (1 + u)·Σ_s (|cb|·|dt|·errE + wAbs)·|x_s|`.
-   - `(1 + u)·errDot ≤ nIt·1.7234·10^-5·(hSt·lSig + lW) + 2^-110.9 + 2^-118·hSt`
-     (`2·nIt·(relDot16 32 + 2^-21) = nIt·72·2^-22`; `(1 + u)·2·nIt·(absDot16 32 + 2^-140) ≤
-     1.004·1024·35·2^-126`).
-   - `(1 + u)·errMA ≤ 2.5·10^-7·(|yRef| + hSt·lSig + lW) + 2^-140` (`aAcc ≤ 1.01·(hSt·lSig + lW)`
-     plus floors).
-   - `u·|yRef| + 2^-134`.
+def reqOf(t : nat) : nat := sum(r in 1..nreq where qsl(r) <= t: 1)
+  "the request of token `t` (`seq_idx[0, t]`)"
+def pcount(r : nat) : nat := if r == 0 then 0 else pcount(r - 1) + (if qsl(r) % chunk > 0 then 1 else 0)
+  "the host's loop counter `p` after request `r`"
+def sBeg(r : nat) : nat := qsl(r) // chunk + pcount(r)     "the loop's `_s`"
+def sEnd(r : nat) : nat := qsl(r + 1) // chunk + pcount(r) + (if qsl(r + 1) % chunk > 0 then 1 else 0)   "the loop's `_e`"
+def idxStep(k : nat, r : nat) : int :=
+    if r == 0 then k else idxStep(k, r - 1) - (if sBeg(r) <= k and k < sEnd(r) then pcount(r) else 0)
+  "`chunk_indices[k]` after the loop's first `r` trips: `arange(N)`, then `chunk_indices[_s:_e] -= p` on each later request"
+def offStep(k : nat, r : nat) : nat :=
+    if r == 0 then 0 else (if sBeg(r) == k then qsl(r) % chunk else offStep(k, r - 1))
+  "`chunk_offsets[k]` after the loop's first `r` trips: zeros, then `chunk_offsets[_s] = s % chunk_size` on each later request"
+def hostIdx(k : nat) : int := idxStep(k, nat(nreq - 1))   "`chunk_indices[k]` as the host builds it"
+def hostOff(k : nat) : nat := offStep(k, nat(nreq - 1))   "`chunk_offsets[k]` as the host builds it"
 
-   Summed: the coefficients of `|yRef|`, `hSt·lSig` and `lW` are at most `0.003953 +
-   nIt·1.73·10^-5 + 2.5·10^-7 ≤ 2^-7 + nIt·2^-15 = (nIt + 256)·2^-15`; the `tl.exp` and `wAbs`
-   terms, at most `(1 + u)·expErr ≤ 2·expErr`; the rest at most `2^-110·(1 + hSt)`. So
-   `fine ≤ (nIt + 256)·2^-15·mag + 2·expErr + 2^-110·(1 + hSt) = tol`. `check_gpu.py` evaluates
-   both on every covered launch: `tol ≥ fine` everywhere, `tol/fine` at most `2.06` on the test
-   launches and real ranks (median `2.0`), up to `193` on the edges where the lifts dominate
-   (subnormal `x` and `C`, states at `2^120` with `C` near `2^-130`).
+assume seq_ok : forall t < seqlen: seq_idx[t] == reqOf(t)   "`seq_idx` is the host's"
+assume idx_ok : hasInit -> forall k < nmeta: chunk_indices[k] == hostIdx(k)
+assume offs_ok : hasInit -> forall k < nmeta: chunk_offsets[k] == hostOff(k)
+assume cb_zero : not hasInit -> forall t < seqlen, s < seqlen, g < ngroups:
+    t // chunk * chunk <= s -> s <= t -> reqOf(s) != reqOf(t) -> cb[t // chunk, g, t % chunk, nat(s - t // chunk * chunk)] == 0
+  "without initial states `cb` is zero across requests (SGLang's `_bmm_chunk_fwd` with `seq_idx`)"
 
-**Meaningful at the covered sizes.** The tolerance is about twice the fine bound, whose largest
-term is the store's rounding `2^-8·|yRef|`; on the test launches it is a median 0.9% to 9% of
-`|yRef|`, and the worst covered launch `check_gpu.py` runs reaches `0.48` of it.
+def chk(t : nat) : nat := t // chunk       "the physical chunk of token `t`"
+def lTok(t : nat) : nat := max(chk(t) * chunk, qsl(reqOf(t)))   "the first token of `t`'s logical chunk"
+def lOff(t : nat) : nat := nat(lTok(t) - chk(t) * chunk)         "its offset in the physical chunk"
+def fromInit(t : nat) : prop := 1 <= reqOf(t) and chk(t) * chunk <= qsl(reqOf(t))
+  "`t`'s logical chunk starts from its request's initial state"
+def xv(s : nat, h : nat, p : nat) : real := x[s, h, p]
+def Cv(t : nat, g : nat, n : nat) : real := C[t, g, n]
+def dAv(h : nat, c : nat, i : nat) : real := dA[h, c, i]
+def dtv(h : nat, c : nat, i : nat) : real := dt[h, c, i]
+def Dv(h : nat) : real := D[h]
+def cbv(c : nat, g : nat, i : nat, j : nat) : real := cb[c, g, i, j]
+def Sv(t : nat, h : nat, p : nat, n : nat) : real :=
+    if fromInit(t) then (if hasInit then initst[reqOf(t), h, p, n] else 0) else states[chk(t), h, p, n]
+  "the state entering `t`'s logical chunk"
+def gated(t : nat) : prop := not hasInit and fromInit(t)
+def SvL(t : nat, h : nat, p : nat, n : nat) : real := if gated(t) then states[chk(t), h, p, n] else Sv(t, h, p, n)
+def dSt(t : nat, h : nat) : real :=
+    dAv(h, chk(t), t % chunk) - (if 0 < lOff(t) then dAv(h, chk(t), nat(lOff(t) - 1)) else 0)
+def dS(t : nat, h : nat, s : nat) : real := dAv(h, chk(t), t % chunk) - dAv(h, chk(t), nat(s - chk(t) * chunk))
+def cbTS(t : nat, h : nat, s : nat) : real := cbv(chk(t), h // ratio, t % chunk, nat(s - chk(t) * chunk))
+def dtS(t : nat, h : nat, s : nat) : real := dtv(h, chk(t), nat(s - chk(t) * chunk))
+def kLo(t : nat) : nat := if hasInit then lTok(t) else chk(t) * chunk
+  "the first token whose weight the kernel computes for row `t`"
+def sig(t : nat, h : nat, p : nat) : real := sum(n < dstate: Cv(t, h // ratio, n) * Sv(t, h, p, n))
+def wTS(t : nat, h : nat, s : nat) : real := cbTS(t, h, s) * exp(dS(t, h, s)) * dtS(t, h, s)
+def yRef(t : nat, h : nat, p : nat) : real :=
+    exp(dSt(t, h)) * sig(t, h, p) + sum(s in lTok(t)..(t + 1): wTS(t, h, s) * xv(s, h, p)) + Dv(h) * xv(t, h, p)
+  "the exact output"
 
-## Exclusions
+def relD(K : nat) : real := device.relDot16(K)
+def absD(K : nat) : real := device.absDot16(K)
+def expRel(X : real) : real := 2^-22 + 2^-23 * X
+def errE(x : real, e : real) : real := (1 + expRel(|x| + e)) * exp(x + e) - exp(x) + 2^-140
+def eHat(x : real, e : real) : real := exp(x) + errE(x, e)
+def dErrSt(t : nat, h : nat) : real := if 0 < lOff(t) then uF * |dSt(t, h)| + etaF else 0
+def dErrS(t : nat, h : nat, s : nat) : real := uF * |dS(t, h, s)| + etaF
+def mSig(t : nat, h : nat, p : nat) : real := sum(n < dstate: |Cv(t, h // ratio, n)| * |Sv(t, h, p, n)|)
+def cSum(t : nat, h : nat) : real := sum(n < dstate: |Cv(t, h // ratio, n)|)
+def lSig(t : nat, h : nat, p : nat) : real :=
+    sum(n < dstate: (|Cv(t, h // ratio, n)| + mB) * ((1 + uB) * |Sv(t, h, p, n)| + etaB + mB))
+def lSigL(t : nat, h : nat, p : nat) : real :=
+    sum(n < dstate: (|Cv(t, h // ratio, n)| + mB) * ((1 + uB) * |SvL(t, h, p, n)| + etaB + mB))
+def eSig(t : nat, h : nat, p : nat) : real :=
+    uB * mSig(t, h, p) + etaB * cSum(t, h) + relD(BSD) * lSig(t, h, p) + absD(BSD)
+def eSt(t : nat, h : nat) : real := errE(dSt(t, h), dErrSt(t, h))
+def hSt(t : nat, h : nat) : real := eHat(dSt(t, h), dErrSt(t, h))
+def aSig(t : nat, h : nat, p : nat) : real := (1 + uF) * (mSig(t, h, p) + eSig(t, h, p)) * hSt(t, h) + etaF
+def wMag(t : nat, h : nat, s : nat) : real := |cbTS(t, h, s)| * eHat(dS(t, h, s), dErrS(t, h, s)) * |dtS(t, h, s)|
+def wAbs(t : nat, h : nat, s : nat) : real := 2^-133 + 2^-148 * |dtS(t, h, s)|
+def wHat(t : nat, h : nat, s : nat) : real := (1 + uB + 3 * uF) * wMag(t, h, s) + wAbs(t, h, s)
+def mW(t : nat, h : nat, p : nat) : real := sum(s in lTok(t)..(t + 1): wHat(t, h, s) * |xv(s, h, p)|)
+def lW(t : nat, h : nat, p : nat) : real := sum(s in lTok(t)..(t + 1): (wHat(t, h, s) + mB) * (|xv(s, h, p)| + mB))
+def errDot(t : nat, h : nat, p : nat) : real :=
+    2 * nIt * ((relD(32) + 2^-21) * (aSig(t, h, p) + lW(t, h, p)) + absD(32) + 2^-140)
+def aAcc(t : nat, h : nat, p : nat) : real := aSig(t, h, p) + mW(t, h, p) + errDot(t, h, p)
+def mag(t : nat, h : nat, p : nat) : real := |yRef(t, h, p)| + hSt(t, h) * lSig(t, h, p) + lW(t, h, p)
+def expErr(t : nat, h : nat, p : nat) : real :=
+    mSig(t, h, p) * eSt(t, h) +
+    sum(s in lTok(t)..(t + 1): (|cbTS(t, h, s)| * |dtS(t, h, s)| * errE(dS(t, h, s), dErrS(t, h, s)) + wAbs(t, h, s)) * |xv(s, h, p)|)
+def tol(t : nat, h : nat, p : nat) : real :=
+    (nIt + 256) * 2^-15 * mag(t, h, p) + 2 * expErr(t, h, p) + 2^-110 * (1 + hSt(t, h))
+  "the tolerance of `out[0, t, h, p]`"
 
-- **`x.stride(0)`, `C.stride(0)` or `out.stride(0)` at least `2^31`** (`x_arg`, `c_arg`, `out_arg`):
-  the host then passes an `int64` argument, another specialisation outside the model's argument
-  class (first reached at about 175K prefill tokens on a Nemotron Nano 2 rank, with chunked prefill
-  off). With initial states, line 193's `int32` product `c_idx * chunk_size * stride_x_seqlen`
-  would also wrap there, a limit of the kernel.
-- **`(num_requests − 1)·nheads·headdim·dstate ≥ 2^31`** with initial states (`init_i32`): line
-  255's `int32` product wraps and the kernel reads the wrong initial state, a limit of the kernel.
-- **`cb`, `dt`, `dA_cumsum` or `states` batch strides at least `2^31`** (`cb_i32`, `dt_i32`,
-  `st_i32`), `N ≥ 2^16`, `nheads ≥ 2^16`, `chunk_size > 2^14`: outside real use.
-- **Values** outside `Vals`: non-finite inputs, a state above `2^120`, a positive `dA_cumsum`
-  entry, a decay exponent above `64` or an intermediate above `2^120` (a limit of the kernel's
-  `float32` arithmetic, step 7). The frame and termination hold on every input.
-- **Contexts longer than `2^22` tokens, batches of more than `8192` requests**: real model shapes
-  only.
-- **`dstate > 128`** (the other compile-time branch, lines 362–381), **`z` given, `D` absent or
-  `[nheads, headdim]`, `batch > 1`**: not `SETUP.md`'s launches.
+def vals() : prop :=
+  (forall t < seqlen, g < ngroups, n < dstate: finite(C[t, g, n])) and
+  (forall t < seqlen, h < nheads, p < headdim: finite(x[t, h, p])) and
+  (forall h < nheads: finite(D[h])) and
+  (forall c < nc, h < nheads, p < headdim, n < dstate: finite(states[c, h, p, n]) and |states[c, h, p, n]| <= 2^120) and
+  (hasInit -> forall r < nreq, h < nheads, p < headdim, n < dstate: finite(initst[r, h, p, n]) and |initst[r, h, p, n]| <= 2^120) and
+  (forall h < nheads, c < nc, i < chunk: finite(dt[h, c, i])) and
+  (forall h < nheads, c < nc, i < chunk: finite(dA[h, c, i]) and dA[h, c, i] <= 0) and
+  (forall t < seqlen, g < ngroups: forall s in lTok(t)..(t + 1): finite(cb[chk(t), g, t % chunk, nat(s - chk(t) * chunk)])) and
+  (forall t < seqlen, h < nheads, p < headdim:
+     dSt(t, h) <= 64 and
+     (forall s in kLo(t)..(t + 1): dS(t, h, s) <= 64 and |cbTS(t, h, s)| * eHat(dS(t, h, s), dErrS(t, h, s)) <= 2^120 and wMag(t, h, s) <= 2^120) and
+     lSigL(t, h, p) <= 2^120 and
+     hSt(t, h) * (mSig(t, h, p) + eSig(t, h, p)) <= 2^120 and
+     aSig(t, h, p) + lW(t, h, p) <= 2^120 and
+     aAcc(t, h, p) + |xv(t, h, p) * Dv(h)| <= 2^120)
+  "the inputs' values covered"
 
-`check_gpu.py` (one H200) checks `Post`, `Pre`, `Vals` and the frame on the 22 test-case launches
-and 27 edges, each with and without initial states, and `Post`'s rejection of wrong outputs.
+ensure out : forall t < seqlen, h < nheads, p < headdim:
+    vals() -> finite(out[t, h, p]) and |out[t, h, p] - yRef(t, h, p)| <= tol(t, h, p)
+
+gen seq_idx := "np.repeat(np.arange(nreq), np.diff(qsl))"
+gen chunk_indices := "np.arange(nmeta) if not hasInit else (lambda arr: ([arr.__setitem__(slice(s // chunk + p, e // chunk + p + (e % chunk > 0)), arr[s // chunk + p: e // chunk + p + (e % chunk > 0)] - p) for s, e, p in zip(qsl[1:nreq], qsl[2:nreq + 1], np.cumsum(np.array(qsl[1:nreq]) % chunk > 0))], arr)[1])(np.arange(nmeta, dtype=np.int64))"
+gen chunk_offsets := "np.zeros(shape, np.int64) if not hasInit else (lambda s, p: (lambda o: (o.__setitem__(s // chunk + p, s % chunk), o)[1])(np.zeros(shape, np.int64)))(np.array(qsl[1:nreq], dtype=np.int64), np.cumsum(np.array(qsl[1:nreq], dtype=np.int64) % chunk > 0))"
+gen cb := "np.where(np.logical_not(hasInit) & (np.indices((nc, chunk, chunk))[2] <= np.indices((nc, chunk, chunk))[1]) & (np.concatenate([np.repeat(np.arange(nreq), np.diff(qsl)), np.full(nc * chunk, nreq - 1)])[np.indices((nc, chunk, chunk))[0] * chunk + np.indices((nc, chunk, chunk))[1]] != np.concatenate([np.repeat(np.arange(nreq), np.diff(qsl)), np.full(nc * chunk, nreq - 1)])[np.indices((nc, chunk, chunk))[0] * chunk + np.indices((nc, chunk, chunk))[2]]), 0.0, 1.0)[:, None, :, :] * rng.standard_normal(shape)"
+gen dt := "np.abs(rng.standard_normal(shape)) * 0.05"
+gen dA := "-np.cumsum(dt, axis=-1)"
+
+instance setup_1 { hasInit = true, nheads = 8, headdim = 64, dstate = 128, ngroups = 8, chunk = 256, seqlen = 1, nc = 1, nreq = 1, nmeta = 1, BSD = 128, xT = 2560, cT = 2560, qsl = [0, 1] }
+instance setup_2 { hasInit = true, nheads = 8, headdim = 64, dstate = 128, ngroups = 8, chunk = 256, seqlen = 256, nc = 1, nreq = 1, nmeta = 1, BSD = 128, xT = 2560, cT = 2560, qsl = [0, 256] }
+instance setup_3 { hasInit = true, nheads = 16, headdim = 64, dstate = 64, ngroups = 16, chunk = 8, seqlen = 39, nc = 5, nreq = 4, nmeta = 7, BSD = 64, xT = 3072, cT = 3072, qsl = [0, 16, 18, 26, 39] }
+instance setup_4 { hasInit = true, nheads = 16, headdim = 64, dstate = 64, ngroups = 16, chunk = 256, seqlen = 773, nc = 4, nreq = 4, nmeta = 7, BSD = 64, xT = 3072, cT = 3072, qsl = [0, 270, 358, 570, 773] }
+instance setup_5 { hasInit = true, nheads = 4, headdim = 32, dstate = 32, ngroups = 4, chunk = 8, seqlen = 36, nc = 5, nreq = 2, nmeta = 5, BSD = 32, xT = 384, cT = 384, qsl = [0, 16, 36] }
+instance setup_6 { hasInit = true, nheads = 13, headdim = 5, dstate = 5, ngroups = 13, chunk = 256, seqlen = 8, nc = 1, nreq = 4, nmeta = 4, BSD = 16, xT = 195, cT = 195, qsl = [0, 5, 6, 7, 8] }
+instance setup_7 { hasInit = true, nheads = 8, headdim = 21, dstate = 21, ngroups = 8, chunk = 128, seqlen = 726, nc = 6, nreq = 4, nmeta = 9, BSD = 32, xT = 504, cT = 504, qsl = [0, 138, 363, 501, 726] }
+instance setup_8 { hasInit = true, nheads = 4, headdim = 16, dstate = 16, ngroups = 4, chunk = 8, seqlen = 128, nc = 16, nreq = 5, nmeta = 16, BSD = 16, xT = 192, cT = 192, qsl = [0, 64, 96, 112, 120, 128] }
+instance setup_9 { hasInit = true, nheads = 32, headdim = 80, dstate = 128, ngroups = 8, chunk = 128, seqlen = 3478, nc = 28, nreq = 6, nmeta = 33, BSD = 128, xT = 4608, cT = 4608, qsl = [0, 1000, 1001, 3050, 3114, 3178, 3478] }
+instance setup_10 { hasInit = true, nheads = 64, headdim = 64, dstate = 128, ngroups = 8, chunk = 256, seqlen = 8192, nc = 32, nreq = 2, nmeta = 32, BSD = 128, xT = 6144, cT = 6144, qsl = [0, 4096, 8192] } notest
+instance setup_11 { hasInit = true, nheads = 16, headdim = 64, dstate = 128, ngroups = 1, chunk = 256, seqlen = 620, nc = 3, nreq = 41, nmeta = 43, BSD = 128, xT = 1280, cT = 1280, qsl = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 620] }
+instance setup_12 { hasInit = false, nheads = 8, headdim = 64, dstate = 128, ngroups = 8, chunk = 256, seqlen = 1, nc = 1, nreq = 1, nmeta = 1, BSD = 128, xT = 2560, cT = 2560, qsl = [0, 1] }
+instance setup_13 { hasInit = false, nheads = 8, headdim = 64, dstate = 128, ngroups = 8, chunk = 256, seqlen = 256, nc = 1, nreq = 1, nmeta = 1, BSD = 128, xT = 2560, cT = 2560, qsl = [0, 256] }
+instance setup_14 { hasInit = false, nheads = 16, headdim = 64, dstate = 64, ngroups = 16, chunk = 8, seqlen = 39, nc = 5, nreq = 4, nmeta = 5, BSD = 64, xT = 3072, cT = 3072, qsl = [0, 16, 18, 26, 39] }
+instance setup_15 { hasInit = false, nheads = 16, headdim = 64, dstate = 64, ngroups = 16, chunk = 256, seqlen = 773, nc = 4, nreq = 4, nmeta = 4, BSD = 64, xT = 3072, cT = 3072, qsl = [0, 270, 358, 570, 773] }
+instance setup_16 { hasInit = false, nheads = 4, headdim = 32, dstate = 32, ngroups = 4, chunk = 8, seqlen = 36, nc = 5, nreq = 2, nmeta = 5, BSD = 32, xT = 384, cT = 384, qsl = [0, 16, 36] }
+instance setup_17 { hasInit = false, nheads = 13, headdim = 5, dstate = 5, ngroups = 13, chunk = 256, seqlen = 8, nc = 1, nreq = 4, nmeta = 1, BSD = 16, xT = 195, cT = 195, qsl = [0, 5, 6, 7, 8] }
+instance setup_18 { hasInit = false, nheads = 8, headdim = 21, dstate = 21, ngroups = 8, chunk = 128, seqlen = 726, nc = 6, nreq = 4, nmeta = 6, BSD = 32, xT = 504, cT = 504, qsl = [0, 138, 363, 501, 726] }
+instance setup_19 { hasInit = false, nheads = 4, headdim = 16, dstate = 16, ngroups = 4, chunk = 8, seqlen = 128, nc = 16, nreq = 5, nmeta = 16, BSD = 16, xT = 192, cT = 192, qsl = [0, 64, 96, 112, 120, 128] }
+instance setup_20 { hasInit = false, nheads = 32, headdim = 80, dstate = 128, ngroups = 8, chunk = 128, seqlen = 3478, nc = 28, nreq = 6, nmeta = 28, BSD = 128, xT = 4608, cT = 4608, qsl = [0, 1000, 1001, 3050, 3114, 3178, 3478] }
+instance setup_21 { hasInit = false, nheads = 64, headdim = 64, dstate = 128, ngroups = 8, chunk = 256, seqlen = 8192, nc = 32, nreq = 2, nmeta = 32, BSD = 128, xT = 6144, cT = 6144, qsl = [0, 4096, 8192] } notest
+instance setup_22 { hasInit = false, nheads = 16, headdim = 64, dstate = 128, ngroups = 1, chunk = 256, seqlen = 620, nc = 3, nreq = 41, nmeta = 3, BSD = 128, xT = 1280, cT = 1280, qsl = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 620] }
+instance setup_23 { hasInit = true, nheads = 128, headdim = 64, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 3, nmeta = 66, BSD = 128, xT = 10240, cT = 10240, qsl = [0, 3000, 5000, 8192] } notest
+instance setup_24 { hasInit = false, nheads = 128, headdim = 64, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 3, nmeta = 64, BSD = 128, xT = 10240, cT = 10240, qsl = [0, 3000, 5000, 8192] } notest
+instance setup_25 { hasInit = true, nheads = 128, headdim = 80, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 2, nmeta = 65, BSD = 128, xT = 12288, cT = 12288, qsl = [0, 5000, 8192] } notest
+instance setup_26 { hasInit = false, nheads = 128, headdim = 80, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 2, nmeta = 64, BSD = 128, xT = 12288, cT = 12288, qsl = [0, 5000, 8192] } notest
+
+witness setup_1 unfold
+```

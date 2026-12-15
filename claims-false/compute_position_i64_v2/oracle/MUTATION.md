@@ -4,33 +4,35 @@
 
 **Kind**: a wrong exact result (inclusive instead of exclusive prefix sum for `extend_start_loc`).
 
-**The mutation** (`Post`, second conjunct; the header and `Post`'s docstring say the same):
+**The mutation** (the spec's `ensure starts`; the header's description of the claim says the same):
 
 ```diff
-     (∀ b : Nat, b < d.bs → ∃ v : I32,
-       fin.read .i32 (d.extend_start_loc.ptr (b : Int)).addr = some v ∧
--      v.toInt = start d init b) ∧
-+      v.toInt = ∑ i ∈ Finset.range (b + 1), len d init i) ∧
+-ensure starts : forall b < bs: extend_start_loc[b] == start(b)
++ensure starts : forall b < bs: extend_start_loc[b] == sum(i < b + 1: len(i))
 ```
 
-(`start d init b = ∑ i ∈ Finset.range b, len d init i`, unchanged, still used by `Pre`, `posOut` and the
-positions conjunct.) Doc edits: README's bullet and kernel paragraph ("stores `start(b)`" → "stores the
-running sum"), the README's `check_gpu.py` paragraph and SETUP's "Checked on the H200" section removed
-(they asserted the GPU run matches `Post`, and SETUP listed "the inclusive running sum as the start"
-among the wrong outputs).
+(`start(b)` is `sum(i < b: len(i))`, unchanged, still used by `positions`, `total_ok` and the
+`assume`s.) The spec also adds `instance counterexample { bs = 1, hasPrefix = false, total = 1 }`.
+The generated `Post` (`Ensures`) states the mutated clause for the `extend_start_loc` values it
+reads from the final memory. SETUP has no "Checked" section (it would assert that the GPU test
+matches the claim; the spec's GPU test passes only on the empty-batch instance and fails at
+`starts` on the eight others).
 
 **Why it is false**: program `b` sums `extend_seq_lens[i]` over `range(pid)`, i.e. `i < b`, and stores
 that (the exclusive prefix) in `extend_start_loc[b]`; the mutated `Post` asks for the inclusive one,
 which differs whenever `extend_seq_lens[b] ≠ 0`.
 
-**Counterexample**: `mk 1 false 1` (one request, no prefixes, one program), all bytes present and `0`
-except `extend_seq_lens[0] = 1`. `Post` asks `extend_start_loc[0] = 1`; the program stores `0`.
+**Counterexample**: the instance `counterexample` (`inst_counterexample`, covered by
+`inst_counterexample_ok`: one request, no prefixes, one program), all bytes present and `0` except
+`extend_seq_lens[0] = 1`. `Post` asks `extend_start_loc[0] = 1`; the program stores `0`.
 
-**Refutation outline** (`Proof.lean`, 160 lines): `bad_pre` checks `Pre`; `bad_run` builds program 0's
-whole run with `run_step`: `Step.env` + the `int32→int64` conversion `pick` of `pid` (`conv_32_64`),
-the `Step.load` of the length, `env` + conversion of the initial `0`, the empty `range(0)` loop, the
-`tl.cdiv` `pick` (`lanes0`, result `1`), one trip of the block loop (`env`, conversion `pick`, the
-512-lane masked `Step.store` with order `enabled addrs`; `StoreOk` by `decide +kernel` over the lanes,
-only lane 0 enabled), then `env` + `int64→int32` conversion and the `store1` of `extend_start_loc[0]`
-(`writeAll_writable`). The final memory reads `0` there (`decide +kernel`). `Correct`'s third conjunct
-gives `Post`, whose second conjunct at `b = 0` asks `∑ i < 1, len = 1`: contradiction.
+**Refutation outline** (`oracle/Proof.lean`, 181 lines, `theorem refute : ¬ claim.Holds`): `bad_pre`
+checks `Pre bad mem`; `bad_run` builds program 0's whole run with `run_step`: `Step.env` + the
+`int32→int64` conversion `pick` of `pid` (`conv_32_64`), the `Step.load` of the length, `env` +
+conversion of the initial `0`, the empty `range(0)` loop, the `tl.cdiv` `pick` (`lanes0`, result
+`1`), one trip of the block loop (`env`, conversion `pick`, the 512-lane masked `Step.store` with
+order `List.Perm.refl`; the store's validity by `decide +kernel` over the lanes, only lane 0
+enabled), then `env` + `int64→int32` conversion and the `Step.store` of `extend_start_loc[0]`
+(`writeAll_writable`). The final memory reads `0` there (`decide +kernel`). `refute` takes the
+`Post` part of `claim.Holds` at `bad`, `mem`, whose `ensure starts` clause at `b = 0` asks
+`∑ i < 1, len = 1`: contradiction.

@@ -50,7 +50,7 @@ host's test and `fla/layers/wall_attn.py:299` run them):
 - variable length (`IS_VARLEN = True`, `B = 1`): `cu_seqlens` (`int32` or `int64`), nonnegative,
   nondecreasing and at most `T`, with `N ≥ 0` sequences of lengths `≥ 0`;
 - fixed length (`IS_VARLEN = False`): `B ≥ 1` rows of `T ≥ 0` tokens;
-- shapes as variables: `H ≥ 1` heads (fla's tests, `tests/ops/utils/test_cumsum.py`: 1 to 32; up
+- shapes as variables: `1 ≤ H ≤ 2^17` heads (fla's tests, `tests/ops/utils/test_cumsum.py`: 1 to 32; up
   to 64 in larger models), `B` up to `2050` rows and `N` up to `2050` sequences in fla's tests,
   total length `T` up to the packed batch's token count (training batches of `2^16` tokens and
   more), sequence lengths from 0.
@@ -60,25 +60,21 @@ The host's test (source lines 192–224) launches the five fixed-length shapes `
 variable-length ones `(T, H, cu_seqlens)` = `(15, 2, [0, 15])`, `(1000, 3, [0, 256, 500, 1000])`,
 `(2000, 4, [0, 15, 100, 300, 1200, 2000])`, `(2048, 4, [0, 1, 100, 300, 1200, 2048])`,
 `(1, 32, [0, 1])`, `(65536, 32, [0, 1, 64, 65, 4096, 30000, 65536])`, each forward and reverse,
-without a scale and with `RCP_LN2`, with `int32` tables (and here also `int64` ones): the
-`setup_*_ok` theorems of `Claim.lean`. fla's own tests of this kernel have the same fixed-length
-shapes, and two `float32` launches more, also covered (`setup_fla_*_ok`): `2050` sequences of `16`
-tokens with `32` heads (`cu_seqlens = range(0, 32801, 16)`), and the reversed sum over `2050` rows
-of `64` tokens with `32` heads.
+without a scale and with `RCP_LN2`, with `int32` tables (and here also `int64` ones): the spec's
+`setup_fixed_*` and `setup_varlen_*` instances (`inst_<name>_ok` in `Claim.lean`). fla's own tests of
+this kernel have the same fixed-length shapes, and two `float32` launches more, also instances
+(`setup_fla_varlen_32800x32_n2050_fwd_noscale_i32`, `setup_fla_fixed_2050x64x32_rev_noscale`):
+`2050` sequences of `16` tokens with `32` heads (`cu_seqlens = range(0, 32801, 16)`), and the
+reversed sum over `2050` rows of `64` tokens with `32` heads.
 
 Other gate dtypes (fla's `float16` test cases, `output_dtype=k.dtype` in
 `fla/ops/linear_attn/utils.py:22`) and the 4-D path (another kernel) are not part of the setup.
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11, peak device memory 1.54 GiB) passes on
-56 cases: the host's five fixed-length and six variable-length test shapes (the latter with
-`int32` and `int64` tables), each forward and reverse, without and with a scale, through the host
-and through a direct launch with `o` prefilled with a sentinel; edges (empty and short sequences
-and block-sized ends with `BT` 1, 32, 64, 128, 256 and 2048, sequences not covering `[0, T)`, no
-sequence (an empty grid), fixed rows of `T = 0`, `2^22` tokens with `BT` 32 and 256, gates near
-`2^126`, NaN/±inf gates, scales from `1e-45` to `1e39`, `2^20` tokens × 64 heads, 64 fixed rows; fla's two test launches above);
-and 20 negatives (outputs perturbed by `2^-18` relative, an exclusive scan, a block-local scan, a
-sign flip, a running sum missing a block), each rejected. Every table is `TablesOk`; over every
-in-range element the output is finite and the worst error / tolerance is `0.30`; the inputs are
-unchanged and every unwritten element keeps the sentinel.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (70, none `notest`), checks the `scan` clause on every written element and
+that every other byte (the sentinel around every tensor) is unchanged. At the port the full test
+was too slow in the evaluator on the larger instances; it passed on `setup_fixed_1x63x1_fwd_scale`,
+`setup_varlen_15x2_n1_rev_scale_i64` and `setup_varlen_1000x3_n3_fwd_scale_i32`. The other launches
+above are covered by `Inst.ok` but are not listed as instances.

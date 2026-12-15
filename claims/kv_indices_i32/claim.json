@@ -1,6 +1,6 @@
 {
   "kernel": "kv_indices_i32",
-  "title": "KV indices for FlashInfer, gathered from `req_to_token`, with or without per-request start offsets (`create_flashinfer_kv_indices_triton`, int32), SGLang",
+  "title": "FlashInfer KV-indices gather, SGLang",
   "namespace": "Claims.KvIndices",
   "lean": "Claim.lean",
   "source": "source/kv_indices.py",
@@ -21,5 +21,7 @@
       236
     ]
   ],
-  "claim_sha256": "5ebf24b90fe2e5f2c72140fdb6420163549eb6f544824fcb353066f8bd5443be"
+  "spec": "spec.tvs",
+  "spec_sha256": "eb691ddb5572ea1834fc67ff227eaf2e5dd72ad0a86486c983341bd85c916be7",
+  "claim_sha256": "7c781df915218ea65c3238e2ca1caf4a3946b299b96afa19aa23dcc3a4c8db01"
 }

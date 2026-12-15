@@ -3,5 +3,15 @@
   "title": "A false claim, refuted: vector addition (Triton tutorial 01) with the condition on `x`'s length left out",
   "namespace": "Claims.VecAddShortX",
   "lean": "Claim.lean",
+  "source": "source/01-vector-add.py",
+  "source_sha256": "842430949e0ccde4fbce07606cce3ac4bac36bf21b2b12619a31b795ca4029b3",
+  "kernel_lines": [
+    [
+      29,
+      54
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "df20f84de85f5db2d0f977193bf3ec4627c04de63506f357f96eaa018f56d449",
   "claim_sha256": "2382d7280953246300d0229f59f64de65fdd192060f927b7f46f8fa9e480d470"
 }

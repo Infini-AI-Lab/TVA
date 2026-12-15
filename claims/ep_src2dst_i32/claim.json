@@ -1,6 +1,6 @@
 {
   "kernel": "ep_src2dst_i32",
-  "title": "Expert-parallel MoE `src2dst` map after sorting the routed expert ids, with the binary search for the first non-negative id (`compute_src2dst_triton_kernel`, int32), SGLang",
+  "title": "expert-parallel MoE src2dst map after sorting, SGLang",
   "namespace": "Claims.EpSrc2Dst",
   "lean": "Claim.lean",
   "source": "source/ep_src2dst.py",
@@ -21,5 +21,7 @@
       110
     ]
   ],
-  "claim_sha256": "1fae8912ce93b38e900f0ab883a8d0ce98873784de9ed7c3e4e876f2b6df1043"
+  "spec": "spec.tvs",
+  "spec_sha256": "d18660908cc1578296bb0302a29f5407bac4c5ecf0dc3dc9e121fffa87be0ddc",
+  "claim_sha256": "9a408c0a72947695ae67877f619a400ecdf84d8f0e9d7e2840b78b80b675f831"
 }

@@ -1,6 +1,6 @@
 {
   "kernel": "merge_attn_states_bf16",
-  "title": "Merge of two attention states by their lse, with or without the merged lse (`merge_attn_states_kernel`, bfloat16), vLLM",
+  "title": "merging attention states, vLLM",
   "namespace": "Claims.MergeAttnStates",
   "lean": "Claim.lean",
   "source": "source/merge_attn_states.py",
@@ -84,5 +84,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "24b643560803c5faa89e90d594c82912b4172a6cebc4d4fc7b40b74b9d157d23"
+  "spec": "spec.tvs",
+  "spec_sha256": "fb974eea1c7a53648bb068b441752554706118cfa10f8646dac01703c8d34665",
+  "claim_sha256": "626bedb2897d40bbd788a82370a8684b90d6e1ff2c6b84eac720efd9e766ebfd"
 }

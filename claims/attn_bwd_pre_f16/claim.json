@@ -1,6 +1,6 @@
 {
   "kernel": "attn_bwd_pre_f16",
-  "title": "Attention backward preprocess, tutorial 06 (`_attn_bwd_preprocess`, `float16` inputs, `float32` output)",
+  "title": "attention backward preprocess, Triton tutorial 06",
   "namespace": "Claims.AttnBwdPre",
   "lean": "Claim.lean",
   "source": "source/06-fused-attention.py",
@@ -121,5 +121,7 @@
       780
     ]
   ],
-  "claim_sha256": "7ab1e39e622973ad7f357ebea718357905bd02441ea5553eb1b1755989e0eb8d"
+  "spec": "spec.tvs",
+  "spec_sha256": "407ab3ed7657d4b6575abb2bb79f106dac3182ca2b83f28dc86a2334b33e61a0",
+  "claim_sha256": "681023bd43ba3930815360a25258016477d5d6bbabc59f763743f71a01dfa307"
 }

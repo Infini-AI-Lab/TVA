@@ -64,7 +64,17 @@ host-computed metadata, a hidden-state existential, a spectral norm).
   spec with an assume except gelu_and_mul_sparse_bf16: its RowOk bounds a sum over 4096 elements under a sqrt, which no
   generic tactic proves at an instance. That claim says less than the old one on this point (no satisfiability theorem).
 - GPU test: PASS printed with a bound at 110x tolerance (chunk_fwd_o setup_det_varlen) — tool owner investigating.
-- Central pass at the end: regenerate each claim folder's README.md / claim.json (claim_sha256) / check_gpu.py from its spec (old READMEs describe hand Inst fields and family coverage theorems like canon_ok that no longer exist).
+- Central pass: done 2026-12-14. README.md and claim.json are generated (`tva-spec folder`; the gate and check.sh
+  compare them); check_gpu.py is removed (the GPU test is `tva-spec test spec.tvs`; the old scripts also ran each
+  kernel's host code, which the generated test does not); SETUP.md and claims-false MUTATION.md were brought in line
+  with the specs by hand. Left open from that pass:
+  - scaled_mm_int8 lists 5 instances; the port tested 9 shapes (m100, m300, vllm_test_64_971_1024, default_tile
+    besides) and never finished `setup_vllm_test_512_20486_1024` (its log is empty). Those launches are covered by the
+    `require`s, not named as instances: restore them as instances (`notest` for the big one).
+  - matmul_f16, persistent_matmul_f16, streamk_matmul_f16, swiglu_fwd_bf16: their large instances have no `notest`
+    although the numpy evaluator is too slow for them (the port ran only the small ones): mark them `notest`.
+  - spec/migration notes predate later spec edits in places (lora_shrink's notest count; extend_attn and
+    chunk_delta_h "not run" vs the instance flags); the specs are authoritative.
 - Accepted narrowing (storage holds the whole declared tensor): write_req_to_token_pool_i32 (req_to_token is
   rows × max_context_len) and slot_mappings_i64 (each block table rows × cols(g)). The old claims required only the
   elements read/written. Every real launch passes a torch tensor whose storage holds its whole view, so no real

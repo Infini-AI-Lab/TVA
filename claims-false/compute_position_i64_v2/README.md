@@ -1,57 +1,90 @@
-# `compute_position_i64`
+# `compute_position_i64_v2`: SGLang `compute_position_kernel`
 
-**The kernel.** SGLang's `compute_position_kernel` (`source/position.py`, kernel lines 64–91;
-host `compute_position_triton` lines 38–61). A 1-D grid of `bs` programs, one per request of an
-extend batch; program `b` reads its prefix `extend_prefix_lens[b]` (when the host passes one per
-request, `has_prefix`) and its length `extend_seq_lens[b]`, sums the lengths of the requests
-before it in a loop (`start(b)`, an `int64`), writes the `int64` positions
-`p(b), p(b) + 1, …, p(b) + extend_seq_lens[b] − 1` to `positions[start(b) …]` in blocks of `512`,
-and stores the running sum in `extend_start_loc[b]` (`int32`). The claim is
-`Claims.ComputePosition.claim` in `Claim.lean`.
+Every covered launch ends normally; with `start(b)` the sum of the lengths of the requests before `b` and `p(b)` the request's prefix (`0` without prefixes), element `start(b) + j` of `positions` holds `p(b) + j` for each `j < extend_seq_lens[b]`, element `b` of `extend_start_loc` holds `len(0) + ... + len(b)`, and every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and, with
-`start(b) = extend_seq_lens[0] + … + extend_seq_lens[b − 1]` and `p(b)` the prefix
-`extend_prefix_lens[b]` (`0` without prefixes):
-- for every request `b < bs` and position `j < extend_seq_lens[b]`, element `start(b) + j` of
-  `positions` holds the `int64` value `p(b) + j`;
-- for every request `b < bs`, element `b` of `extend_start_loc` holds the `int32` value
-  `extend_seq_lens[0] + … + extend_seq_lens[b]`;
-- every byte outside the first `start(bs)` elements of `positions` and the first `bs` elements of
-  `extend_start_loc` is unchanged.
+The kernel is `compute_position_kernel` of `source/position.py` (lines 64-91); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.ComputePositionV2.claim` in `Claim.lean`.
 
-It is exact: no float operation, no tolerance, no device fact.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `extend_prefix_lens` and `extend_seq_lens` are `int32` (every caller's);
-- `bs < 2^31` (the grid); `extend_seq_lens` and `extend_start_loc` have `bs` elements, and
-  `extend_prefix_lens` too with prefixes; all buffers are valid in the initial memory;
-- `positions` and `extend_start_loc` share no byte with each other or with an input;
-- every length is nonnegative with `extend_seq_lens[b] + 511 < 2^31`; with prefixes,
-  `p(b) + extend_seq_lens[b] ≤ 2^31`; every `start(b) < 2^31` (`ReqOk`);
-- `positions` holds at least `start(bs)` elements (the host's `extend_seq_lens_sum`).
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-Any `int32` prefix within that bound is covered, negative ones included, and any initial contents
-of the outputs.
+## The spec
 
-**The launches covered** (`SETUP.md`): the code base's test (`bs` 1, 3 and 129), prefill batches
-(64 requests in an 8192-token budget, one request of `2^20` tokens, 4096 requests), speculative
-draft extends (256 requests of 8 tokens), the host without prefixes, and an empty batch
-(`setup_*_ok`). `mk_ok` covers the host's layout for every `bs < 2^31` with or without prefixes;
-the lengths and prefixes are `Pre`'s.
+```
+spec compute_position_i64_v2
+  "Every covered launch ends normally; with `start(b)` the sum of the lengths of the requests before `b` and `p(b)`
+   the request's prefix (`0` without prefixes), element `start(b) + j` of `positions` holds `p(b) + j` for each
+   `j < extend_seq_lens[b]`, element `b` of `extend_start_loc` holds `len(0) + ... + len(b)`, and every other byte is unchanged."
+title "SGLang `compute_position_kernel`"
+namespace Claims.ComputePositionV2
+source "source/position.py" lines "64-91" kernel "compute_position_kernel"
 
-**Device facts.** None: the kernel has no float operation.
+param bs : nat          "the batch size `extend_seq_lens.shape[0]`: the grid"
+param hasPrefix : bool  "`has_prefix = extend_prefix_lens.shape[0] == bs`"
+param total : nat       "the length of `positions` (the host's `extend_seq_lens_sum`)"
 
-## Exclusions
+tensor positions : i64[total] inout       "`positions`: written at the first `start(bs)` elements"
+tensor extend_start_loc : i32[bs] out     "`extend_start_loc`: one start per request"
+tensor extend_prefix_lens : i32[bs] in when hasPrefix  "`extend_prefix_lens` (never read without prefixes)"
+tensor extend_seq_lens : i32[bs] in       "`extend_seq_lens`"
 
-- **`extend_seq_lens[b] + 511 ≥ 2^31`: a limit of the kernel.** The `int32` `tl.cdiv` wraps to a
-  negative trip count and the program writes none of its positions.
-- **With prefixes, `p(b) + extend_seq_lens[b] > 2^31`: a limit of the kernel.** The `int32` sum
-  `prefix_len + offset` wraps before it is widened to `int64`.
-- **`start(b) ≥ 2^31`: a limit of the kernel.** The `int32` `extend_start_loc[b]` wraps. Such a
-  batch has at least `2^31` tokens (a `positions` of 16 GiB).
-- **`int64` lengths or prefixes**: no caller passes them (`ForwardBatch.init_new`, the speculative
-  workers and the code base's test build both as `int32`); the model reads `int32` elements.
-- **Negative lengths, a `positions` shorter than the sum of the lengths, an output overlapping an
-  input**: outside the host's use (lengths of new tokens, `extend_seq_lens_sum` their sum, fresh
-  `torch.empty` outputs).
-- **`bs ≥ 2^31`**: beyond CUDA's grid.
+launch compute_position_kernel(positions, extend_start_loc,
+    extend_prefix_lens, extend_seq_lens, hasPrefix)
+  grid (bs)
+  blocks [[512]]
+  python (positions, extend_start_loc, if hasPrefix then extend_prefix_lens else None, extend_seq_lens, hasPrefix)
+
+def len(b : nat) : int := extend_seq_lens[b]  "request `b`'s new tokens"
+def pre(b : nat) : int := if hasPrefix then extend_prefix_lens[b] else 0
+  "request `b`'s prefix, `0` without prefixes"
+def start(b : nat) : int := sum(i < b: len(i))
+  "request `b`'s first position in the flat output: the sum of the lengths of the requests before it"
+
+assume req : forall b < bs:
+    0 <= len(b) and len(b) + 511 < 2^31 and pre(b) + len(b) <= 2^31 and start(b) < 2^31
+  "every length is nonnegative with its `int32` ceiling not wrapping; with prefixes the `int32` sum with each position does not wrap; every start fits `int32`"
+assume total_ok : start(bs) <= total  "`positions` holds the sum of the lengths"
+
+writes positions[j] for j < total if j < start(bs)  "the first `start(bs)` positions"
+
+ensure positions : forall b < bs: forall j < nat(len(b)): positions[nat(start(b) + j)] == pre(b) + j
+  "each token's position"
+ensure starts : forall b < bs: extend_start_loc[b] == sum(i < b + 1: len(i))  "the running sum of the lengths through request `b`"
+
+gen extend_seq_lens := "rng.integers(0, total // max(bs, 1) + 1, shape)"  "lengths whose sum fits `positions`"
+gen extend_prefix_lens := "rng.integers(-100, 2**20, shape)"  "any `int32` prefix within the bound, negative ones included"
+gen positions := "np.full(shape, -5)"
+gen extend_start_loc := "np.full(shape, -7)"
+
+instance setup_test_bs1 { bs = 1, hasPrefix = true, total = 7 }  "the code base's test, 1 request"
+instance setup_test_bs3 { bs = 3, hasPrefix = true, total = 12 }  "the code base's test, 3 requests"
+instance setup_test_bs129 { bs = 129, hasPrefix = true, total = 903 }  "the code base's test, 129 requests"
+instance setup_prefill_bs64 { bs = 64, hasPrefix = true, total = 8192 }  "a prefill batch"
+instance setup_prefill_long { bs = 1, hasPrefix = true, total = 1048576 }  "a single long prefill"
+instance setup_prefill_bs4096 { bs = 4096, hasPrefix = true, total = 65536 }  "a large mixed batch"
+instance setup_draft_extend_bs256 { bs = 256, hasPrefix = true, total = 2048 }  "speculative draft extend"
+instance setup_no_prefix_bs16 { bs = 16, hasPrefix = false, total = 4096 }  "the host without prefixes"
+instance setup_empty { bs = 0, hasPrefix = true, total = 0 }  "an empty batch"
+instance counterexample { bs = 1, hasPrefix = false, total = 1 }
+  "the counterexample of `oracle/Proof.lean`: one request without prefixes, of length `1`"
+
+witness setup_empty
+```

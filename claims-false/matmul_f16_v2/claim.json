@@ -1,6 +1,6 @@
 {
   "kernel": "matmul_f16_v2",
-  "title": "Matrix multiplication, Triton tutorial 03 (`matmul_kernel`, float16)",
+  "title": "matrix multiplication, Triton tutorial 03 (float16)",
   "namespace": "Claims.MatmulV2",
   "lean": "Claim.lean",
   "source": "source/03-matrix-multiplication.py",
@@ -65,5 +65,7 @@
       440
     ]
   ],
-  "claim_sha256": "ce1a052de9261669ce3f9032840fc47f9ca734f4b6f257cac15607c51ada2055"
+  "spec": "spec.tvs",
+  "spec_sha256": "b1d25150206fc2821dc9a2e3b7e75ba9de632a269b7453fbff24dcac30cd56a9",
+  "claim_sha256": "01974318d1452484c083fb11112f2922e03a610ef2be04f535048f427a202477"
 }

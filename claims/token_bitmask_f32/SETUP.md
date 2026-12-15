@@ -51,17 +51,15 @@ The host's interface also accepts (and the claim covers): a logits row wider tha
 bitmask, `indices` (a list or tensor of distinct rows, made `int32` by the host), and its branch
 for a device without multiprocessors.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0) runs 33 launches: the setup's SGLang calls through the host
-(vocabularies 32000 to 262144, batches 1 to 1024, a sparse grammar-like mask; the setup's 8192 rows
-at vocabularies 129280 and 262144 cut to 2048 and 1024 rows to stay under 4 GB), a padded row,
-indices, and edges (every token masked, none masked, 1-D tensors, vocabularies 0, 1, 31, 4096 and
-4097, a bitmask narrower than the row, batch 0, 1000 rows of one token, 8192 rows of 64 tokens,
-reversed and empty indices) and six direct launches with the host's launch line inside guarded
-buffers (`NUM_SMS` 1, 7, 132 and 200, the no-multiprocessor branch's `grid = items < NUM_SMS`,
-`vocab_size` below both strides, indices). The logits hold random bit patterns and the bitmasks
-random words. All 825,223,555 processed logits are bit-exact as `Post` states, and every other
-byte (the rest of the logits, the bitmask, the indices, the guards) is unchanged; 39 of 39 wrong
-outputs (bits read most significant first, the polarity inverted, the next word's bits, tokens past
-`vocab_size` written, `+inf` stored, another row's bits) fail `Post`.
+The spec lists 13 instances (`inst_<name>_ok` in `Claim.lean`): the vocabularies above at batches 1 to
+8192 (`setup_bs1_v32000`, `setup_bs64_v128256`, `setup_bs256_v129280`, `setup_bs1024_v151936`,
+`setup_bs37_v152064`, `setup_bs16_v202048`, `setup_bs8_v262144`, `setup_spec_bs8192_v129280`,
+`setup_bs8192_v262144`), a padded row (`setup_padded_v32000`), the no-multiprocessor branch
+(`setup_nosm_bs5_v16384`, `setup_nosm_empty`) and `indices` (`setup_indices_v32000`).
+`tva-spec test spec.tvs` launches the kernel on them and checks `masked` on the results and the frame
+(every byte outside the cleared logits unchanged, sentinel-guarded). At the port six instances pass
+(`setup_bs1_v32000`, `setup_padded_v32000`, `setup_nosm_bs5_v16384`, `setup_nosm_empty`,
+`setup_indices_v32000`, `setup_bs8_v262144`); the larger ones were not run (the test's numpy
+evaluator needs hours and gigabytes for them).

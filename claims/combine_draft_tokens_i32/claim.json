@@ -1,6 +1,6 @@
 {
   "kernel": "combine_draft_tokens_i32",
-  "title": "Input ids and logits indices for speculative decoding (`_combine_sampled_and_draft_tokens_kernel`, int32), vLLM",
+  "title": "vLLM `_combine_sampled_and_draft_tokens_kernel`",
   "namespace": "Claims.CombineDraftTokens",
   "lean": "Claim.lean",
   "source": "source/combine_draft_tokens.py",
@@ -17,5 +17,7 @@
       159
     ]
   ],
-  "claim_sha256": "bea9141c7ddee9264cefe9ae1b8bda537bc78d59ab450ad6f90726bb73716a3f"
+  "spec": "spec.tvs",
+  "spec_sha256": "20afa5beee24b160563ce8d3a47b70379012cf386632345ee983d5fc24caf6fb",
+  "claim_sha256": "efd23b973b7738457b7eeae79cb20eefb6fdd42bc8bdcd7f965a6df62270fb49"
 }

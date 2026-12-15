@@ -53,7 +53,7 @@ to at most `next_power_of_2(device_core_count)` (`:83-90`), or `⌈context_len /
 with a split tile (`:369-372`); `device_core_count` is the device's SM count (`132` on the H200),
 and the kernel is launched only when it is positive.
 
-The setup theorems (`setup_*_ok`) cover: eager decode for Llama-3-8B (32/8 heads) at batches 1 and
+The covered launches (`inst_setup_*_ok`, one per spec `instance`) are: eager decode for Llama-3-8B (32/8 heads) at batches 1 and
 7, Llama-3-70B at TP 8 (8/1) at batch 256, DeepSeek-V3 MLA at TP 8 (16/1) with 256 splits at batch
 300, Qwen2.5-7B (28/4) at batch 8192, a split tile of 256 over 131072 tokens (512 splits) at batch
 64; eager sliding-window lengths at batch 100; `int32` draft window lengths at batch 33; decode and
@@ -64,16 +64,11 @@ cores.
 Not covered: the backend's branches that do not launch the kernel, and the AMD Wave backend's
 launches (`srt/layers/attention/wave_backend.py:146`), whose target is not the H200.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 54 launches: the call sites
-above at model shapes (10, through the host), the source's five test cases, and 39 direct launches
-of the host's launch line on outputs carved from random-filled pools with guards: `L = 64·2^k` for
-`k = 0 … 15` (where `v` is an integer), `L` around `64` and `128` and at `2^22 − 1`, `2^22`, the
-80 % rule on both sides, every integer argument `1`, `device_core_count = 1` and `2^16`,
-`max_kv_splits = 1` and `2^22`, grouped heads (`128/2`, `20/2`, `3/2`), `num_seq = 8192`,
-`MAX_NUM_SEQ = 2^16` with `MAX_NUM_SEQ · num_group = 2^31`, `num_seq · num_group · num_head = 2^30`,
-and an uneven batch. Every output is the one `Post` requires for some `E` of `CoreOk` (in every
-launch the `E` whose outputs match is `⌊v⌋`), the flag is exact, and every input, guard and other
-output element is unchanged; 87 wrong outputs (every split count plus one, the 80 % rule ignored, a
-floor in place of a ceiling, `E` far above the set) all fail `Post`.
+The GPU test `tva-spec test spec.tvs` launches `get_num_kv_splits_triton` directly on each of the 17
+instances above, checks `splits` (some integer `E`, the kernel's `ext_device_core_count`, for which
+every element is as stated) and `uneven_flag`, and checks that every input and every other output
+element is unchanged (sentinel guards around every tensor). Launches off the instances (other
+`device_core_count`, `max_kv_splits` or batch sizes within the spec's `require` clauses) are covered by
+the claim's conditions but are not run.

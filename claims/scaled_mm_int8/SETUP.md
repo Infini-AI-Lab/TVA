@@ -108,22 +108,14 @@ projection at TP4 and TP8, `K = 2752`, `1376`, Llama-2-13B's at TP8, `K = 1728`,
 library leaves unspecified (a kernel limit, README, Exclusions). The tensor-descriptor path (`use_td=True`, XPU's default) and the `fp8` path of
 the same kernel are not part of the setup either.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) runs the host on 94 covered launches and
-two guarded direct launches: vLLM's two covered test shapes with every flag and both output dtypes
-(32 launches, the test's draws), the three plain descriptor-test launches (12), the rounding test
-with `use_heuristic=False` (the bias added before the rounding: `1 + 2^-7` exactly), eight
-Llama-class layers with the full `int8` range, four flag sets each (32: Llama-3-8B's four layers,
-its down projection at TP8, Llama-3.2-1B's gate-up, Llama-2-70B's down, Llama-3.1-405B's down at TP8;
-`M` from 1 to 4096; `bfloat16` and `float16`), Llama-2-7B's down at TP2 (`K = 5504`, `M = 128`,
-`2000`), the largest `K` and `N` (Llama-3.1-405B's down at TP1, `K = 53248`; its gate-up at TP2,
-`N = 53248`), and edges (`K = 2^17 − 256` with every value `−128`, the largest accumulator;
-`M = N = 1`; `M`, `N` not multiples of the tile; the scales multiplied by `2^20` and `2^10`, or `scale_a` by `2^-60`; a bias
-cancelling the product). Every element meets both clauses of `Post`: the largest error / tolerance
-is 0.4998 (vLLM's test, `M = 512`, `N = 20486`, `float16`). Four wrong results (the scaled product rounded before the bias
-is added, on the rounding test's data; the last `BLOCK_SIZE_K` products left out; the next row's
-scale; the bias left out) each break `Post`. The inputs are unchanged and, in the two direct
-launches (padded rows, column-major), no byte outside the matrix `C` is written. Outside the
-claim, the three kernel-test shapes with a partial last `K` block also match the reference on the
-device (largest relative error `0.0039`), where Triton 3.8.0 happens to load `0` on the masked lanes. The peak device memory of the run is 2.5 GiB.
+The claim's launches are all those meeting the spec's `require` clauses (among them `K_div`, `K % BK = 0`);
+the spec lists five of them as instances, each with `inst_<name>_ok` in `Claim.lean`: `setup_llama_m1_bf16`,
+`setup_llama_m48_f16`, `setup_llama_wide_n`, `setup_llama128_k640` and `setup_vllm_plain_64_4096_4096`.
+The other covered launches above (vLLM's `(512, 20486, 1024)` test shape, the rounding test, the other
+layers) are not listed as instances. The GPU test `tva-spec test spec.tvs` launches the kernel directly
+on the five instances, checks the spec's `ensure` clauses on every element and the frame (inputs
+unchanged, no byte outside `C` written). At the port the numerics were within tolerance (tightest
+bounds 0.48 to 1.23 of the tolerance; ratios of 5.3 and 9.9 are premise comparisons in the `float16`
+overflow range, where the conclusion is only `c = cvt(v)`).

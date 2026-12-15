@@ -1,38 +1,56 @@
-# `vec_add_f32`
+# `vec_add_f32`: vector addition, Triton tutorial 01
 
-**The kernel.** `add_kernel` of Triton 3.8.0's tutorial 01, "Vector Addition"
-(`source/01-vector-add.py`, kernel lines 29–54; host `add` lines 62–78). Each program of a 1-D grid
-of `cdiv(n, BLOCK_SIZE)` programs loads a masked tile of `x` and `y`, adds them and stores the tile
-of `output`. The claim is `Claims.VecAdd.claim` in `Claim.lean`.
+Every covered launch ends normally, element `j < n` of `output` is the IEEE `float32` sum `x[j] + y[j]` (round to nearest even, up to NaN payload), and every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and in the
-final memory element `j < n` of `output` is the IEEE `float32` sum `x[j] + y[j]` of the initial
-inputs, rounded to nearest even, up to NaN payload (`FloatV.add`, `FloatV.NaNEq`). It is exact:
-there is no tolerance. Every byte outside the first `n` elements of `output` is unchanged.
+The kernel is `add_kernel` of `source/01-vector-add.py` (lines 29-54); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.VecAdd.claim` in `Claim.lean`.
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `BLOCK_SIZE` is a power of two at most `2^20` (every block size Triton accepts, not only the
-  host's `1024`);
-- `n < 2^31`: `n_elements` is an `int32` argument, and the `int32` offsets
-  `pid * BLOCK_SIZE + arange` do not wrap;
-- `x`, `y` and `output` each hold at least `n` elements, and are valid in the initial memory
-  (aligned, every byte present);
-- the first `n` elements of `output` share no byte with the first `n` elements of `x` or of `y`
-  (the host's `output` is fresh). `x` and `y` may overlap (`add(x, x)` is covered); `n = 0` is
-  covered.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-Every `float32` input value is covered, NaN and infinities included.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**The launches covered** (`SETUP.md`): the test (`n = 98432`) and the benchmark
-(`n = 2^12 … 2^27`), all with `BLOCK_SIZE = 1024` (`setup_*_ok`); `mk_ok` covers the host's launch
-at every `n < 2^31` and every block size `2^e ≤ 2^20`.
+## The spec
 
-**Device facts.** None: the only float operation is an IEEE `+`.
+```
+spec vec_add_f32
+  "Every covered launch ends normally, element `j < n` of `output` is the IEEE `float32` sum
+   `x[j] + y[j]` (round to nearest even, up to NaN payload), and every other byte is unchanged."
+title "vector addition, Triton tutorial 01"
+namespace Claims.VecAdd
+source "source/01-vector-add.py" lines "29-54"
 
-**Not covered.** `n ≥ 2^31` (then `n_elements` is an `int64` argument, and the last program's
-`int32` product `pid * BLOCK_SIZE` wraps); dtypes other than `float32`; an `output` overlapping the
-first `n` elements of `x` or `y` (an in-place `add`); strided tensors (the kernel ignores strides).
-None of these is among the file's launches.
+param n : int32            "`n_elements` (the host passes `output.numel()`)"
+param BLOCK_SIZE : const   "the host passes `1024`"
 
-`check_gpu.py` (one H200) checks `Post` bit for bit on the script's launches and on the edges of
-`Inst.ok`.
+tensor x : f32[n] in       "`x_ptr`"
+tensor y : f32[n] in       "`y_ptr`"
+tensor output : f32[n] out "`output_ptr`"
+
+launch add_kernel(x, y, output, n, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
+
+
+
+ensure sum : forall j < n: output[j] == fadd(x[j], y[j])
+  "the IEEE `float32` sum, round to nearest even, up to NaN payload"
+
+instance test { n = 98432, BLOCK_SIZE = 1024 }  "the tutorial's test (source line 85)"
+```

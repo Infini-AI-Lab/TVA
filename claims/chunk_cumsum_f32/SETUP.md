@@ -70,12 +70,10 @@ as the host's test runs them):
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11, peak device memory 2.09 GiB) passes on
-30 cases, each forward and reverse, without and with a scale, through the host and through a
-direct launch with `o` prefilled with a sentinel: the host's five fixed-length and seven
-variable-length test shapes (the latter with `int32` and `int64` tables, up to a packed batch of
-65,536 tokens with 32 heads), and edges (empty and short sequences, sequences not covering
-`[0, T)`, a permuted `chunk_indices`, `BT` 512 and 2048, gates near `2^126`, NaN/±inf gates,
-scales from `1e-45` to `1e39`, `2^20` tokens × 64 heads, 64 fixed rows). Every table is
-`TablesOk`; over every in-range element the output is finite and the worst error / tolerance is
-`0.506`; the inputs are unchanged and every unwritten element keeps the sentinel.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (none is `notest`; Lean: `inst_<name>_ok`): the fixed-length shapes
+`1×63×1`, `2×500×4`, `2×1000×5`, `3×1024×6` and `4×2048×8` and the variable-length ones (`15×2`,
+`1000×3`, `2000×4`, `2048×4`, `1×32`, `65536×32` tokens×heads, with `BT` 16 to 128 and `int32` and
+`int64` tables), each forward and reverse, without and with a scale. It checks the `scan` clause on
+every written element and that every other byte (the sentinel around every tensor) is unchanged.
+The other launches above are covered by `Inst.ok` but are not listed as instances.

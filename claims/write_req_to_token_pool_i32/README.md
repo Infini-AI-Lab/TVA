@@ -1,66 +1,93 @@
-# `write_req_to_token_pool_i32`
+# `write_req_to_token_pool_i32`: a batch's KV indices written into `req_to_token`, SGLang
 
-**The kernel.** SGLang's `write_req_to_token_pool_triton` (`source/write_req_to_token_pool.py`,
-kernel lines 56–104; host `write_cache_indices` lines 107–136), which the scheduler runs when it
-allocates an extend (prefill) batch. A 1-D grid of `bs` programs, one per request; program `b`
-reads its row `req_pool_indices[b]`, its prefix length `prefix_lens[b]`, its length `seq_lens[b]`
-and the data pointer of its prefix tensor (from the `uint64` tensor `prefix_pointers`), then, in
-blocks of `512`:
-- copies its prefix tensor's first `prefix_lens[b]` `int64` locations to positions
-  `0 … prefix_lens[b] − 1` of its row of the `int32` table `req_to_token`;
-- sums `extend_lens[0 … b − 1]` into `c[b]` (an `int64` loop over the preceding requests), and
-  copies `out_cache_loc[c[b] …]` to positions `prefix_lens[b] … seq_lens[b] − 1` of its row.
+SGLang's extend step: each request `b` writes its first `prefix_lens[b]` cached locations (from its own prefix tensor, found through a table of data pointers) and then its `seq_lens[b] - prefix_lens[b]` new locations into its row of `req_to_token`.
 
-Each `int64` location is stored as an `int32` (`tl.store` converts: the low 32 bits). The row
-stride `max_context_len` is a compile-time argument. The claim is
-`Claims.WriteReqToTokenPool.claim` in `Claim.lean`.
+The kernel is `write_req_to_token_pool_triton` of `source/write_req_to_token_pool.py` (lines 56-104); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.WriteReqToTokenPool.claim` in `Claim.lean`.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and, with
-`r[b] = req_pool_indices[b] · max_context_len` (the row's first element of the contiguous table):
-- for every request `b < bs` and `j < prefix_lens[b]`, element `r[b] + j` of the table holds the
-  `int32` cast of the initial `prefix_b[j]`;
-- for every request `b < bs` and `prefix_lens[b] ≤ j < seq_lens[b]`, element `r[b] + j` holds the
-  `int32` cast of the initial `out_cache_loc[c[b] + j − prefix_lens[b]]`;
-- every byte outside those elements is unchanged: the rest of the table, and every input.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-It is exact: no float operation, no tolerance, no device fact. Any `int64` locations are covered
-(the cast keeps the low 32 bits, exactly as stated).
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `bs < 2^31`, `bs ≤ 8192`; `max_context_len ≤ 2^22`;
-- `req_pool_indices`, `prefix_pointers`, `prefix_lens`, `seq_lens`, `extend_lens` have at least `bs`
-  elements; all buffers are valid in the initial memory;
-- the table shares no byte with any input buffer, nor with any request's prefix tensor;
-- every request has `0 ≤ prefix_lens[b] ≤ seq_lens[b] ≤ max_context_len`, a nonnegative row, and
-  its row's first `seq_lens[b]` elements in the table's storage (`ReqOk`);
-- a request with a prefix (`prefix_lens[b] > 0`) has its pointer `prefix_pointers[b]` at its prefix
-  tensor, which is valid and holds at least `prefix_lens[b]` elements (`PrefixOk`); the pointer of
-  a request without a prefix is never followed, and any value is covered;
-- every `extend_lens[b]` is in `[0, 2^22]`, and each request's window
-  `c[b] … c[b] + seq_lens[b] − prefix_lens[b] − 1` lies in `out_cache_loc`; `extend_lens` need not
-  equal `seq_lens − prefix_lens` (the kernel reads `c[b]` from `extend_lens` only);
-- two requests that write (`seq_lens[b] > 0`) have distinct rows.
+## The spec
 
-`Inst` gives each request's prefix tensor as a buffer (`prefixT b`); for a request without a
-prefix it may be any buffer (for instance an empty one), and `Post` says nothing about it.
+```
+spec write_req_to_token_pool_i32
+  "SGLang's extend step: each request `b` writes its first `prefix_lens[b]` cached locations (from its own prefix tensor, found
+   through a table of data pointers) and then its `seq_lens[b] - prefix_lens[b]` new locations into its row of `req_to_token`."
+title "a batch's KV indices written into `req_to_token`, SGLang"
+namespace Claims.WriteReqToTokenPool
+source "source/write_req_to_token_pool.py" lines "56-104" kernel "write_req_to_token_pool_triton"
 
-**The launches covered** (`SETUP.md`): the host test's five cases and four serving shapes
-(`setup_*_ok`): pools of 64, 256 and 4096 requests at a 4096-token context, a 32768-token context,
-a 131072-token context, a chunked prefill over 1024 requests of a 128K-context pool, a 1M-token
-context, 8192 requests, and the row length of speculative decoding. `mk_ok` covers the host's
-layout for every batch and table shape; the lengths, rows and pointers are `Pre`'s.
+param bs : nat                "the batch size: the grid's `x`"
+param rows : nat              "the rows of `req_to_token` (`size + 1`)"
+param max_context_len : const "`req_to_token.shape[1]`, the compile-time `req_to_token_ptr_stride`"
+param nout : nat              "the entries of `out_cache_loc`: `sum(extend_lens)`"
+host plen : nat -> nat        "request `b`'s prefix length: the host's `len(prefix_tensors[b])`, the elements the kernel reads"
 
-## Exclusions
+tensor req_to_token : i32[rows, max_context_len] inout  "the table: row `req_pool_indices[b]` receives request `b`'s locations"
+tensor req_pool_indices : i64[bs] in
+tensor prefix_pointers : u64[bs] in   "the prefix tensors' data pointers"
+tensor prefix_lens : i64[bs] in       "the kernel's `pre_lens`"
+tensor seq_lens : i64[bs] in
+tensor extend_lens : i64[bs] in
+tensor out_cache_loc : i64[nout] in   "the new locations"
+family prefixT : i64[plen(g)] for g < bs via prefix_pointers when plen(g) > 0
+  "request `g`'s prefix tensor (`int64`): any buffer for a request without a prefix, whose pointer the kernel never follows"
 
-- **`bs > 8192`, `max_context_len > 2^22`, an `extend_lens[b]` above `2^22`**: the claim covers
-  real batch and context sizes only (they also keep every `int64` index far from wrapping).
-- **`seq_lens[b] > max_context_len`**: the window would run into the next row; a request's tokens
-  fit its row.
-- **`prefix_lens[b] > seq_lens[b]`, negative lengths**: not made by the host.
-- **Two writing requests on one row**: both programs write the row's first elements, a race; the
-  scheduler gives each request its own row.
-- **A table overlapping an input or a prefix tensor**: outside real use (separate allocations; a
-  request's own row is copied to a new `int64` tensor before it is passed as its prefix).
-- **`bs ≥ 2^31`**: beyond CUDA's grid.
+launch write_req_to_token_pool_triton(req_to_token, req_pool_indices, prefix_pointers, prefix_lens, seq_lens, extend_lens,
+                                      out_cache_loc, max_context_len)
+  grid (bs) blocks [[512]] num_warps = 4 num_stages = 3
 
-`check_gpu.py` (one H200) checks `Post` on the setup's launches.
+require bs_le : bs <= 8192             "`bs` is a batch size"
+require mcl_le : max_context_len <= 2^22  "`max_context_len` is a context length"
+
+def cum(b : nat) : int := sum(i < b: extend_lens[i])   "request `b`'s first element of `out_cache_loc`: `extend_lens[0] + ... + extend_lens[b - 1]`"
+
+assume prefix_host : forall b < bs: prefix_lens[b] == plen(b)  "the prefix tensors hold the prefix lengths"
+assume req_ok : forall b < bs: 0 <= prefix_lens[b] and prefix_lens[b] <= seq_lens[b] and seq_lens[b] <= max_context_len
+                and (0 < seq_lens[b] -> 0 <= req_pool_indices[b] and req_pool_indices[b] < rows)
+  "every request's lengths are in range, and the requests that write have a row of the table"
+assume ext_ok : forall b < bs: 0 <= extend_lens[b] and extend_lens[b] <= 2^22   "a request's new tokens"
+assume window : forall b < bs: cum(b) + (seq_lens[b] - prefix_lens[b]) <= nout    "each request's window of `out_cache_loc`"
+assume rows_distinct : forall b < bs, c < bs: b != c -> 0 < seq_lens[b] -> 0 < seq_lens[c] -> req_pool_indices[b] != req_pool_indices[c]
+  "the requests that write have distinct rows"
+
+writes req_to_token[nat(req_pool_indices[b]), j] for b < bs, j < max_context_len if j < seq_lens[b]
+  "positions `0 ... seq_lens[b] - 1` of row `req_pool_indices[b]`, for every request"
+
+ensure prefix_part : forall b < bs, j < max_context_len: j < prefix_lens[b] ->
+    req_to_token[nat(req_pool_indices[b]), j] == wrap(i32, prefixT[b][j])
+  "the first `prefix_lens[b]` elements of the row are the low 32 bits of the prefix tensor's elements"
+ensure new_part : forall b < bs, j < max_context_len: prefix_lens[b] <= j -> j < seq_lens[b] ->
+    req_to_token[nat(req_pool_indices[b]), j] == wrap(i32, out_cache_loc[nat(cum(b) + (j - prefix_lens[b]))])
+  "positions `prefix_lens[b] ... seq_lens[b] - 1` hold the low 32 bits of `out_cache_loc[cum(b) + j - prefix_lens[b]]`"
+
+gen req_pool_indices := "rng.permutation(rows)[:bs].astype(np.int64)"
+gen prefix_lens := "np.array(plen, dtype=np.int64)"
+gen seq_lens := "prefix_lens + np.array([4, 0, 70, 20, 2])"
+gen extend_lens := "seq_lens - prefix_lens"
+gen out_cache_loc := "rng.integers(-2**40, 2**40, shape)"
+gen prefixT := "rng.integers(-2**40, 2**40, shape)"
+
+instance t { bs = 5, rows = 64, max_context_len = 1024, nout = 96, plen = [0, 3, 130, 1000, 7] }
+
+witness t unfold { prefix_lens = [0, 3, 130, 1000, 7], seq_lens = [0, 3, 130, 1000, 7], req_pool_indices = [0, 1, 2, 3, 4] }
+```

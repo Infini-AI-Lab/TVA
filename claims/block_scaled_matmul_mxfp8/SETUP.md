@@ -70,19 +70,10 @@ shared memory), the other output dtypes and the AMD kernel are not part of the s
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0, at most 2.9 GiB of device memory) runs the host's
-`block_scaled_matmul` for both formats on the test's launch (`8192³`, inputs drawn from the test's
-distribution, not its seed-42 bytes) and the benchmark's `K = 512` (inputs from the host's own
-`initialize_block_scaled`), for `mxfp8` also at `K = 16384`, and on edges of the claim's conditions
-and inputs, and checks every element of `c` against the claim's float64 reference and tolerance.
-At `8192³` and `K = 16384` the inputs are built by the host builder's steps in slices of rows (same
-distributions, layout and descriptors), since the host's builder alone needs more than 4 GB there.
-Worst error / bound: `0.220` (test), `0.692` (`K = 512`), `0.135` (`K = 16384`); `0.809` over all
-cases (`M = N = K = 128`). On the host's data the two formats give the same values (the
-host draws the same `e2m1` values for `b` and casts them exactly to `e4m3` for `mxfp8`), and the
-results are the same. The claim's float64 reference matches the host's own reference
-(`compute_reference=True`) to `5·10^-8` for both formats. Wrong outputs (all zero, a group of 32
-products left out, one group's scale doubled, a wrong scale layout, the nibbles of `mixed`'s `b`
-swapped, the neighbouring column) each break `Post` on `77%` to `100%` of the elements at
-`1024 × 1024 × 512` and `× 8192`. Every input stays unchanged byte for byte, every element of `c`
-is written, and the bytes around `c` keep their values.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on the two
+instances that are not `notest`, `tiny_mxfp8` and `tiny_mixed` (`M = N = 128`, `K = 256`), and passes
+on both (tightest bound `0.78` to `0.80` of the tolerance). It checks every element of `c` against
+the `out` clause's float64 reference and tolerance, and that every other byte (the sentinel around
+every tensor) is unchanged. The other instances (the test's `8192³`, the benchmark's `K` values
+including `2^17`, both formats, and `small_mxfp8`, `small_mixed`) are `notest`: covered in Lean
+only. The other launches of the setup are covered by `Inst.ok` but are not listed as instances.

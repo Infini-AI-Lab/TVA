@@ -80,19 +80,13 @@ kernel).
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 33 launches through the host,
-each with the caches carved from one random-bit allocation between guard regions. With a
-`bfloat16` cache (19 launches, random 16-bit patterns, NaN payloads included): the host's 8 test
-shapes in their layouts (1 to 4096 tokens, up to 100 padding slots, 4 to 32 heads, head sizes 64 to
-256, blocks of 8 to 64, one and two tiles) and 11 edges (two and four tiles in both layouts,
-`n = 400`, one head of size 1, block size 1, every slot used, only padding, one block, a token
-stride `2n`, 4096 tokens in the Triton backend's layout); every written element is bit-exact.
-With a `float8e4nv` cache (14 launches): vLLM's fp8 test shapes (21 tokens, 8 heads of 64, 80 and
-256) and 256 and 4096 tokens in both layouts with the test's scales `amax / 64`; inputs with NaN,
-infinities, saturating and fp8-subnormal values; other scales (`1`, `0.0137`, `−3.5`, `10^-30`,
-`2^-126`, `0`, `∞`); and `float8e4nv` inputs (random bytes), stored bit for bit. Every constrained
-element is one of the fp8 values `Post` allows (the allowed deviation from the clamped quotient is
-`0.021` of the output at the median and at most `0.0625` in fp8's normal range). Every other
-element of each allocation, every guard, every input and the scales are unchanged. Four wrong fp8
-caches (the scale left out, the scale multiplied, rounding toward zero, the value cache divided
-by `k_scale`) are rejected on two launches.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 18 `instance`s of
+the spec (none is `notest`): the source test's `bfloat16` shapes in the flash and Triton layouts
+(1 to 8192 tokens, 4 to 32 heads, head sizes 64 to 256, blocks of 8 to 64), the `float8e4nv` cache
+(vLLM's fp8 test shapes and the serving shape, in both layouts) and `float8e4nv` inputs into a
+`float8e4nv` cache. It checks the `ensure` clauses and the frame (sentinel guards around every
+tensor, and every element outside the `writes` sets unchanged, bit for bit). At the port the
+`bfloat16`-cache clauses `key_same` and `value_same` passed on every instance; the fp8-cache clauses
+`key_quant` and `value_quant` could not be evaluated by the test (it crashed on their existential
+`r in f32`). The launches listed above that are not instances (4 to 32 heads in other layouts, the
+edge cases, other scales) are covered by `Inst.ok` only.

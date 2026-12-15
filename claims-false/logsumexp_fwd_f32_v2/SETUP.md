@@ -42,19 +42,10 @@ The claim should cover the host's launches with shapes as variables:
 - `D` from 1 up; fla's test uses `2 × 1025`, and common vocabularies give `D = 32000, 50257, 128256, 151936, 262144` (`ND` from 1 to 4);
 - `N` from 0 up (the tokens of a chunk, thousands).
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 16 launches: the host test's nine shapes
-from `1 × 1` to `8 × 262144` (scales `None`, `0`, `0.5`, `1`, `30`), logits chunks of
-`2048 × 32000`, `1024 × 128256`, `512 × 151936` and `256 × 262144`, fla's test input (zeros,
-`2 × 1025`), a 3-D input and `N = 0`. It runs 46 direct launches into sentinel-filled buffers:
-`(D, BD)` from `(1, 1)` to `(2^20, 2^16)` with and without a scale, `2^20` rows, `|x| = 2^126`
-without a scale, `|y| ≈ 2^20` with scales `1`, `−1`, `2^-10`, scales `2^-126`, `2^126`, `−2^126`,
-`2^-140` (subnormal in `float32`) and `10^-300` (`0` in `float32`), subnormal inputs, constant
-rows, one dominant column and gaps up to `2000`. Every block is finite and within the tolerance:
-the worst error / tolerance is `0.051` on the host's launches and `0.069` on direct launches;
-`x` is unchanged and every sentinel intact. 21 wrong outputs (without `+ m`, the block's largest
-column left out, the whole row instead of the block, base 2, without the scale, rounded to
-`bfloat16` or `float16`, the next block's value) exceed the tolerance, the closest by `152×`. On
-blocks that are not `BlockOk` the kernel stores NaN for a NaN, `+inf` or all-`−inf` row, `2^127`
-for a row of `2^127`, and accurate values near `1.7·10^8` for `|y| ≈ 2^26` with a scale.
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 13 instances (none is
+`notest`): the host test's shapes from `1 x 1` to `8 x 262144` (scales none, `0`, `0.5`, `1`, `30`),
+fla's test input `2 x 1025`, and logits chunks of `2048 x 32000`, `1024 x 128256`, `512 x 151936`
+and `256 x 262144`. It checks the frame (sentinel guards around every tensor, bit for bit); at the
+port it did not evaluate `lse_ok`, which quantifies over a real bound `M` inside a nested `forall`.

@@ -59,4 +59,4 @@ prefills), contexts up to `max_model_len` (to 128K tokens and beyond). The host'
 | long prefill | 1 | 256 | `2^20` | `2^20` | `< 2^21` |
 
 and the large serving sizes `setup_serving_max`: 8192 requests, `max_num_reqs = 8192`,
-`2^22` positions. Each is a `setup_*_ok` theorem of `Claim.lean`.
+`2^22` positions. Each is a spec `instance` (`inst_<name>`, covered by `inst_<name>_ok` in `Claim.lean`) and is run by the GPU test `tva-spec test spec.tvs`.

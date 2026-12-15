@@ -21,7 +21,7 @@ verifier checks the proof in another.
 | `claim/process_safety.md` | what the prover must never kill |
 | `claim/lake` | the build lock in front of the toolchain's `lake` (one build at a time; readers share) |
 | `claim/oracle.py` | writes a claim's oracle proof (`claims/<kernel>/oracle/`) where it is used: a task's `solution/` (`make_task.py --oracle`), and the worked example `vec_add_f32` in the claim image |
-| `claim_files.py` | the allow list of a claim's files that reach a prover: `Claim.lean`, `claim.json`, `README.md`, `SETUP.md`, `source/` (never `oracle/` or `check_gpu.py`) |
+| `claim_files.py` | the allow list of a claim's files that reach a prover: `Claim.lean`, `claim.json`, `README.md`, `SETUP.md`, `source/` (the spec reaches the prover inside `README.md`; never `oracle/`) |
 | `make_task.py` | writes the Harbor task `tva3-claim-<kernel>/` and a script that runs it once |
 | `harness/cc_agent.py` | the Harbor agent `ClaudeCodeClaim`: Claude Code, resumed after an error exit |
 | `meter_relay.py` | the prover's only way out: a TCP relay from the task's sealed network to the meter, one port |

@@ -1,101 +1,102 @@
-# `swiglu_fwd_bf16`
+# `swiglu_fwd_bf16_v2`: SwiGLU forward, flash-linear-attention
 
-**The kernel.** `swiglu_fwd_kernel` of flash-linear-attention (fla) v0.6.0
-(`source/swiglu.py`, kernel lines 92-102; host `swiglu_fwd` lines 105-124). The SwiGLU
-activation, elementwise: `z = x · sigmoid(x) · y`, computed in `float32` from two `bfloat16`
-inputs of one shape and rounded to `bfloat16`. The kernel walks the `T = x.numel()` elements as a
-flat array, `B` per program; flat element `k` is column `k % D` of row `k // D` (`D =
-x.shape[-1]`), read at `row · stride + col` in each input (so one half of a `chunk(2, dim=-1)` is
-read in place) and written at `row · D + col` in the fresh contiguous `z`. The claim is
-`Claims.SwigluFwdV2.claim` in `Claim.lean`.
+Every covered launch ends normally; for each row `r < N` and column `c < D`, with `a = x[r, c]` and `b = y[r, c]` read from the initial memory, `z[r, c]` is a finite `bfloat16`, `0` when `a <= -89` (where `tl.exp(-a)` overflows), and otherwise within `(2^-8 + 2^-13) * |zRef| + 2^-133` of `zRef = a * b / (1 + e^-a)`; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-row `r < N` (`N = T / D`) and column `c < D`, with `a = x[r, c]` and `b = y[r, c]` read from the
-initial memory, `z[r, c]` is a finite `bfloat16` and
-- for `a > -89`: `|z[r, c] − zRef| ≤ zTol = (2^-8 + 2^-13)·|zRef| + 2^-133`, where
-  `zRef = a · b / (1 + e^-a)` is the exact value;
-- for `a ≤ -89`: `z[r, c] = 0` (`tl.exp(-a)` overflows to `+∞`, so the kernel's sigmoid is `+0`);
+The kernel is `swiglu_fwd_kernel` of `source/swiglu.py` (lines 92-102); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.SwigluFwdV2.claim` in `Claim.lean`.
 
-and every byte outside the first `N·D` elements of `z` is unchanged (so `x` and `y` are
-unchanged).
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `1 ≤ D < 2^31` (`D` is the kernel's divisor; real row lengths are below `2^17`);
-- `B` a power of two, at most `2^20` (Triton's block limit; fla's autotune list is `512` to `8192`,
-  the host here passes `4096`);
-- fewer than `2^31` programs, `cdiv(N·D, B) < 2^31` (CUDA's grid limit); it gives `T < 2^51`, so
-  the `int64` index arithmetic does not wrap;
-- the row strides of `x` and `y` below `2^63` (`int32` or `int64` arguments); any strides (rows
-  apart, overlapping or broadcast with stride `0`);
-- the inputs hold every element read (`r·stride + D ≤ len` for each row), the buffers are valid,
-  and the written elements of `z` share no byte with the elements of `x` and `y` read (the host
-  allocates `z`; `x` and `y` may overlap each other);
-- every input element read is a finite `bfloat16`, and every exact result has `|zRef| ≤ 2^127`
-  (half of `bfloat16`'s largest value; beyond, the `float32` product or the rounding may overflow
-  to `±∞`).
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**The launches covered** (`SETUP.md`): the source's test shapes (contiguous and both halves of a
-`chunk`), fla's `GatedMLP` at hidden sizes 2048 and 4096 on training batches and one token, every
-`B` of fla's autotune list, and a batch of `2^32` elements (`T` an `int64` argument)
-(`setup_*_ok`). `mk_ok` covers the host's tensors, contiguous or split, for every `N`, `1 ≤ D <
-2^31` with `N·D ≤ 2^39`, and `B = 2^9 … 2^20`.
+## The spec
 
-**Device facts** the tolerance rests on (all in `Device P`): `Device.ExpF32` (taken at
-`X = |a|`), `Device.ExpF32Overflow`, `Device.DivFull`, `Device.DivF32InfDivisor`, and the totality
-facts for `exp` and `/` on `float32`.
+```
+spec swiglu_fwd_bf16_v2
+  "Every covered launch ends normally; for each row `r < N` and column `c < D`, with `a = x[r, c]` and
+   `b = y[r, c]` read from the initial memory, `z[r, c]` is a finite `bfloat16`, `0` when `a <= -89`
+   (where `tl.exp(-a)` overflows), and otherwise within `(2^-8 + 2^-13) * |zRef| + 2^-133` of
+   `zRef = a * b / (1 + e^-a)`; every other byte is unchanged."
+title "SwiGLU forward, flash-linear-attention"
+namespace Claims.SwigluFwdV2
+source "source/swiglu.py" lines "92-102" kernel "swiglu_fwd_kernel"
 
-## Tolerances
+param N : nat      "the rows, `x.numel() / D` (the product of the leading dimensions)"
+param D : const    "`x.shape[-1]`, the row length; the constexpr `D` and the argument `stride_z_row`"
+param B : const    "the elements per program (the host passes `4096`; fla's autotune list holds `512` to `8192`)"
+param sx : nat     "the row stride of `x`, in elements (`prepare_input`)"
+param sy : nat     "the row stride of `y`, in elements"
+param sx_arg : pyint  "`stride_x_row` as the host passes it (an `int32` below `2^31`, else an `int64`)"
+param sy_arg : pyint  "`stride_y_row` as the host passes it"
+param T : pyint    "`T = x.numel()` (`do_not_specialize`: an `int32` below `2^31`, else an `int64`)"
 
-Units: one `float32` rounding is `2^-24` relative and `2^-150` absolute (`FloatV.add_err`,
-`mul_err`); the rounding to `bfloat16` `2^-8` and `2^-134` (`cvt_err`); the widenings
-`bfloat16 → float32` and the negation are exact. Write `a`, `b` for the inputs, `e = e^-a`,
-`σ = 1/(1 + e)`, so `zRef = a·σ·b`.
+tensor x : bf16[N, D] strides [sx, 1] in   "`x`: `x[r, c]` is element `r * sx + c`"
+tensor y : bf16[N, D] strides [sy, 1] in   "`y`: `y[r, c]` is element `r * sy + c`"
+tensor z : bf16[N, D] out                  "`z`, fresh and contiguous: `z[r, c]` is element `r * D + c`"
 
-**`a > -89`.** The `bfloat16` values in `[64, 128)` are `1/2` apart, so `a ≥ -88.5`.
-1. `E = tl.exp(-a)`, `Device.ExpF32` at `X = |a|`: room holds (`e ≤ e^88.5 ≤ 0.82·2^128`), and
-   `|E − e| ≤ (2^-22 + 2^-23·|a|)·e + 2^-140 ≤ 3·2^-18·(1 + e) + 2^-140`: for `a < 0`,
-   `|a| ≤ 88.5` gives `90.5·2^-23·e`; for `a ≥ 0`, `e ≤ 1` and `a·e ≤ 1`.
-2. `D = fl(1 + E)`: one rounding, `|D − (1 + e)| ≤ 0.8·2^-16·(1 + e)`.
-3. `S = 1 / D`, `Device.DivFull` (`2^-22` relative, `2^-148` absolute; `1/D < 2`): since
-   `1 + e ≤ 1 + e^88.5 ≤ 2^128`, `σ ≥ 2^-128` and the absolute term is at most `2^-20·σ`; with step
-   2, `|S − σ| ≤ ((2^-22 + c)/(1 − c) + 2^-20)·σ ≤ 2^-16·σ`, `c = 0.8·2^-16`.
-4. `P = fl(a·S)`: for `a ≠ 0`, `|a| ≥ 2^-133` (the smallest `bfloat16` subnormal) and `|a|·σ ≥
-   2^-135` (`σ ≥ 1/4` when `|a| ≤ 1`; `|a|·σ ≥ σ ≥ 2^-128` otherwise), so the absolute `2^-150` is
-   at most `2^-15·|a|σ`, and `|P − aσ| ≤ (2^-16 + 2^-24(1 + 2^-16) + 2^-15)·|aσ| ≤ 2^-14·|aσ|`.
-   For `a = 0`, `P`, the next product and the output are zeros, and `zRef = 0`.
-5. `Z = fl(P·b)`: `|Z − zRef| ≤ (2^-14 + 2^-24(1 + 2^-14))·|zRef| + 2^-150`.
-6. `O = bfloat16(Z)`: `|O − zRef| ≤ (2^-8 + (2^-14 + 2^-24(1 + 2^-14))(1 + 2^-8))·|zRef| + 2^-134 +
-   2^-150(1 + 2^-8) ≤ (2^-8 + 2^-13)·|zRef| + 2^-133`.
+launch swiglu_fwd_kernel(x, y, z, sx_arg, sy_arg, int32(D), T, D, B)
+  grid (cdiv(N * D, B))
+  blocks [[B]]
+  num_warps = 8
 
-Room in each format: `|a·S| ≤ 255·2^120·(1 + 2^-16) ≤` `float32`'s `maxVal`; `|P·b| ≤
-(1 + 2^-14)·2^127 ≤ maxVal`; `|Z| ≤ (1 + 2^-13)·2^127 + 2^-150 ≤ 255·2^120`, `bfloat16`'s `maxVal`
-(by `Pre`'s `|zRef| ≤ 2^127`). So every result is finite.
+omit z_fits "mutation: `z` need not hold the `N * D` elements the launch writes (the out-of-bounds store)"
 
-**`a ≤ -89`.** `-a ≥ 89` is past `88.72283935546875`, so `tl.exp(-a) = +∞`
-(`Device.ExpF32Overflow`); `1 + ∞ = +∞` (IEEE); `1 / +∞ = +0` (`Device.DivF32InfDivisor`); the
-exact products `a·0` and `0·b` are `0`, so each rounds to a zero (within `2^-150` of `0`, below the
-smallest subnormal), and so does the `bfloat16` rounding: `z = ±0`. The exact value is not zero:
-`|zRef| ≤ 89·e^-89·|b| < 2^-121.9·|b|`; that is the kernel's own limit (the sigmoid
-`1/(1 + e^-a)` underflows), and the claim states what the kernel gives.
+translate style other_conv = "fold"
 
-The relative tolerance is the `bfloat16` rounding (`2^-8`) and `2^-13` for the `float32` steps;
-the GPU reaches `0.966` of it (a rounding to nearest at the bottom of a binade). Rounding toward
-zero, or a `bfloat16` rounding of `x·sigmoid(x)` before the second product, exceeds it.
+require d_pos : 0 < D  "`D >= 1`: a tensor's last dimension (the kernel divides by it)"
+require d_lt : D < 2^31
+  "`D` and the argument `stride_z_row = D` are `int32`-sized (real row lengths are below `2^17`)"
+require t_eq : T == N * D  "`T` is the number of elements"
+require sx_eq : sx_arg == sx  "the argument is the stride (the row strides are non-negative: `prepare_input`)"
+require sy_eq : sy_arg == sy
 
-## Exclusions
+def zref(r : nat, c : nat) : real := x[r, c] * y[r, c] / (1 + exp(-x[r, c]))
+  "the exact output `a * sigmoid(a) * b = a * b / (1 + e^-a)`"
+def ztol(v : real) : real := (2^-8 + 2^-13) * |v| + 2^-133
+  "the tolerance of an output whose exact value is `v`: the `bfloat16` rounding and the `float32` steps before it"
 
-Each is a limit of the kernel or outside the real launches:
-- **`|zRef| > 2^127`**: the `float32` product `P·b` or the rounding to `bfloat16` may overflow to
-  `±∞` (the rounding of an exact value beyond `bfloat16`'s range, or near it); real activations
-  are far below.
-- **Non-finite inputs**: outside the real launches; the kernel then propagates NaN or `±∞`.
-- **`D = 0`** (an empty last dimension): the kernel's constexpr divisor is `0`; no program runs.
-- **`cdiv(T, B) ≥ 2^31`**: CUDA's grid limit.
-- **Other dtypes**: `float16` or `float32` inputs, or `x` and `y` of different dtypes (each its own
-  compiled kernel), are not part of this claim.
-- The backward kernel (`swiglu_fwdbwd_kernel`) and fla's Ascend backend (`triton_ascend.py`) are
-  other kernels.
+assume inputs : forall r < N, c < D:
+    finite(x[r, c]) and finite(y[r, c]) and |zref(r, c)| <= 2^127
+  "every element read is a finite `bfloat16`, and every exact result is at most `2^127` in magnitude"
 
-The kernel uses no feature outside the library's subset: no reduction, no atomics, no loop.
+ensure out : forall r < N, c < D:
+    finite(z[r, c]) and (x[r, c] <= -89 -> |z[r, c]| <= 0) and
+    (-89 < x[r, c] -> |z[r, c] - zref(r, c)| <= ztol(zref(r, c)))
+  "a finite output, zero for `a <= -89`, within the tolerance of the exact value otherwise"
 
-`check_gpu.py` (one H200) checks `Post` on the setup's launches and on edge launches.
+gen x := "np.where(rng.random(shape) < 0.05, -95.0, rng.standard_normal(shape) * 4)"
+  "normal values, some below `-89` (where `tl.exp(-a)` overflows)"
+
+instance setup_test_1_1 { N = 1, D = 1, B = 4096, sx = 1, sy = 1, sx_arg = 1, sy_arg = 1, T = 1 }
+instance setup_test_7_33 { N = 7, D = 33, B = 4096, sx = 33, sy = 33, sx_arg = 33, sy_arg = 33, T = 231 }
+instance setup_test_4_1024_512 { N = 4096, D = 512, B = 4096, sx = 512, sy = 512, sx_arg = 512, sy_arg = 512, T = 2097152 }
+instance setup_test_2_2048_2752 { N = 4096, D = 2752, B = 4096, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
+instance setup_test_chunk_4_1024_688 { N = 4096, D = 688, B = 4096, sx = 1376, sy = 1376, sx_arg = 1376, sy_arg = 1376, T = 2818048 }
+instance setup_mlp2048_train { N = 16384, D = 5632, B = 4096, sx = 5632, sy = 5632, sx_arg = 5632, sy_arg = 5632, T = 92274688 }
+instance setup_mlp2048_decode { N = 1, D = 5632, B = 4096, sx = 5632, sy = 5632, sx_arg = 5632, sy_arg = 5632, T = 5632 }
+instance setup_mlp4096_train { N = 16384, D = 11008, B = 4096, sx = 11008, sy = 11008, sx_arg = 11008, sy_arg = 11008, T = 180355072 }
+instance setup_b512 { N = 4096, D = 2752, B = 512, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
+instance setup_b1024 { N = 4096, D = 2752, B = 1024, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
+instance setup_b2048 { N = 4096, D = 2752, B = 2048, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
+instance setup_b8192 { N = 4096, D = 2752, B = 8192, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
+instance setup_t64 { N = 524288, D = 8192, B = 4096, sx = 8192, sy = 8192, sx_arg = 8192, sy_arg = 8192, T = 4294967296 }
+
+witness setup_test_1_1 unfold
+```

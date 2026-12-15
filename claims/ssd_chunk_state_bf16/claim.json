@@ -1,6 +1,6 @@
 {
   "kernel": "ssd_chunk_state_bf16",
-  "title": "Mamba-2 SSD chunk states of a packed prefill batch (`_chunk_state_fwd_kernel`, bfloat16 x and B, float32 states), SGLang",
+  "title": "Mamba-2 SSD chunk states of a packed prefill batch, SGLang",
   "namespace": "Claims.SsdChunkState",
   "lean": "Claim.lean",
   "source": "source/ssd_chunk_state.py",
@@ -21,5 +21,7 @@
       386
     ]
   ],
-  "claim_sha256": "c5384889c0f16e4267093cf552e6a70f22fe894ac8015b05adb3acb0547058e9"
+  "spec": "spec.tvs",
+  "spec_sha256": "b22a780921287b1b70cc2aeddf0441908e75e2a02735a68d0304ee6ab2732fb1",
+  "claim_sha256": "fa0ce805567b62167f5b4ecf2a8d75532d735b638e57e21d4b8002c84c39270b"
 }

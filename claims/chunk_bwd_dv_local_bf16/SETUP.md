@@ -66,7 +66,8 @@ scale=RCP_LN2)`, `chunk.py:63-69`; `fla/ops/delta_rule/chunk.py:98-106`, DeltaNe
 `fla/ops/comba/chunk.py:124` and `fla/ops/precond_gated_delta_rule/chunk.py:185`, with `g`), with:
 - `bfloat16` `q`, `k` (`[B, T, H, K]`), `do` and `dv` (`[B, T, HV, V]`), contiguous; `float32` `g`
   (`[B, T, HV]`) or none; `HV` a multiple of `H` (grouped value heads, `chunk.py:526-531`);
-- `scale` a Python `float` (the callers' default `K ** -0.5`; fla's tests use `0.1` and `1`);
+- `scale` a Python `float` (the callers' default `K ** -0.5`; fla's tests use `0.1` and `1`), in
+  `[2^-32, 2^32]` (the spec's `scale_ok`);
 - `chunk_size` 64 (the callers' default), and 16 and 32 (`tests/ops/test_gdn.py:244-251`);
 - fixed-length rows (`cu_seqlens = None`) with `B·HV < 65536` (a kernel limit: README,
   Exclusions), or a packed variable-length batch (`B = 1`), `cu_seqlens` `int64` (fla's tests) or
@@ -74,7 +75,7 @@ scale=RCP_LN2)`, `chunk.py:63-69`; `fla/ops/delta_rule/chunk.py:98-106`, DeltaNe
   sequences of any length from 0, and `chunk_indices` as `prepare_chunk_indices` builds it (or the
   same table in any row order);
 - head dims `1 ≤ K ≤ 256` (the chunked forward asserts `K ≤ 256`,
-  `fla/ops/common/chunk_delta_h.py:716`) and any `V ≥ 1`.
+  `fla/ops/common/chunk_delta_h.py:716`) and `1 ≤ V ≤ 2^16` (the spec's `V_le`).
 
 The concrete launches:
 - the host's test cases (source lines 278–290), each without and with a gate: the shapes of
@@ -100,17 +101,13 @@ compile-time constant, another specialisation), chunk sizes other than 16, 32 an
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0, `CUDA_VISIBLE_DEVICES=3`, peak device memory 2.17 GiB) passes
-all 46 checks: the host's 13 test cases, the six benchmark shapes, gated DeltaNet's default layer,
-the `2^16`-token packed batch with `int32` and `int64` tables and the `B·HV = 65535` grid, each
-without and with a gate; `Inst.ok` edges (head dims 1, 15/17 and 256/1000, eight value heads per key
-head, empty and short sequences, chunk sizes 16 and 32 on packed batches, sequences not covering
-`[0, T)`, a permuted `chunk_indices`, direct launches with a sentinel-filled `dv`); `Pre` edges
-(inputs scaled to `kqMag` near `2^47` and `|do|` near `2^40`, subnormal `do`, all-positive inputs,
-strong decays with gate differences far below `−126`, gates rising by up to 63 within a chunk,
-`scale` `2^-32` and `2^32`). Every written element is finite and within `tol` of `ref`; the worst
-error / tolerance is `0.934`; `ValsOk` and `TablesOk` hold on every input, the inputs are unchanged, and
-every element of `dv` outside the sequences keeps its sentinel. The four negative tests are rejected
-(one element moved, the ungated output against the gated specification, chunk size 32 against 64, an
-unwritten element changed), and a launch with `B·HV = 65536` (`B = 4096`, `HV = 16`) fails on the
-host with `Triton Error [CUDA]: invalid argument`.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (46: the 23 setups above, each `_g` with a gate and `_nog` without; none is
+`notest`; Lean: `inst_<name>_ok`). At the port it passed on `setup_t63_g`, `setup_t63_nog`,
+`setup_bt16_g`, `setup_var1_g` and `setup_var1_nog` (tightest bound `0.54` to `0.78` of the
+tolerance); the larger instances were not run then. It checks every written element of `dv` against
+the `dv_bound` clause (finite, within the tolerance of the reference) on inputs the spec's `gen`
+statements draw, and that every other byte (the sentinel around every tensor, so every element of
+`dv` outside the sequences) is unchanged. The other launches above are covered by `Inst.ok` but are
+not listed as instances; `Pre` holds the spec's `assume` clauses (`tables`, `vals_tok`, `vals_pair`,
+`vals_out`).

@@ -51,15 +51,9 @@ The file's `float16` run (lines 359-370 and the benchmark's `fp16` line) launche
 
 ## Checked on the H200
 
-`check_gpu.py` (H200 NVL, Triton 3.8.0) runs `matmul` on the test and on the 15 benchmark sizes
-`256 … 2048` with the file's draws, plus edges (`K = 2047`, `K = 2000`, `M = 4096` with `K = 2048`,
-`M = N = 1`, `K = 1`, inputs scaled by 16), two direct launches (a padded and a column-major `c`
-inside a guarded buffer, a row-major `b`) and coherent data at `K = 512, 1024, 2048`. Every element
-of `c` is within `Post`'s bound: on the file's draws the largest error / tolerance is `0.045`
-(`K = 256`), `0.023` on the test and `0.010` at `K = 2048`; on coherent data `0.458`, where the
-device's own error is `5–18%` of the output. The tolerance itself is loose next to the outputs on
-the file's data: its median over `|S|` is `0.095` at `K = 512` and `0.44` at `K = 2048` (README,
-Tolerances). Wrong results (all zero, a step or a product left out, `0.9` times the exact result,
-another column, `b` shifted along `K`) each break `Post` at `K = 512, 1024, 2048`, at `2048` some
-on only about `0.01–0.02%` of the elements. The inputs are unchanged and no byte outside the matrix `c` is
-written.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 16 `instance`s of
+the spec (none is `notest`): the test's `M = N = K = 512` (`setup_test_512`) and the 15 benchmark
+sizes `256 … 2048` (`setup_bench_<n>`), `a` contiguous, `b` with strides `(1, K)`, `c` contiguous.
+It checks the `ensure` clause `out` on the results and the frame (sentinel guards around every
+tensor, bit for bit). The edge launches (`K = 2047`, `M = N = 1`, scaled inputs, a padded or
+column-major `c`, a row-major `b`) are not listed as instances.

@@ -44,17 +44,13 @@ The claim should cover the host's launches with shapes as variables:
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs the host on 16 launches: the host test's nine shapes
-from `1 × 1` to `8 × 262144` (scales `None`, `0`, `0.5`, `1`, `30`), logits chunks of
-`2048 × 32000`, `1024 × 128256`, `512 × 151936` and `256 × 262144`, fla's test input (zeros,
-`2 × 1025`), a 3-D input and `N = 0`. It runs 46 direct launches into sentinel-filled buffers:
-`(D, BD)` from `(1, 1)` to `(2^20, 2^16)` with and without a scale, `2^20` rows, `|x| = 2^126`
-without a scale, `|y| ≈ 2^20` with scales `1`, `−1`, `2^-10`, scales `2^-126`, `2^126`, `−2^126`,
-`2^-140` (subnormal in `float32`) and `10^-300` (`0` in `float32`), subnormal inputs, constant
-rows, one dominant column and gaps up to `2000`. Every block is finite and within the tolerance:
-the worst error / tolerance is `0.051` on the host's launches and `0.069` on direct launches;
-`x` is unchanged and every sentinel intact. 21 wrong outputs (without `+ m`, the block's largest
-column left out, the whole row instead of the block, base 2, without the scale, rounded to
-`bfloat16` or `float16`, the next block's value) exceed the tolerance, the closest by `152×`. On
-blocks that are not `BlockOk` the kernel stores NaN for a NaN, `+inf` or all-`−inf` row, `2^127`
-for a row of `2^127`, and accurate values near `1.7·10^8` for `|y| ≈ 2^26` with a scale.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 13 `instance`s of
+the spec (none is `notest`): `1 × 1`, fla's `2 × 1025` input with no scale, scale `1` and scale `0`,
+`63 × 50257`, `64 × 65536`, and the logits chunks `32 × 128256`, `16 × 151936`, `8 × 262144`
+(scale `30`), `2048 × 32000`, `1024 × 128256`, `512 × 151936` and `256 × 262144`. It checks the
+`ensure` clause `lse_ok` on the results and the frame (sentinel guards around every tensor, bit for
+bit). At the port the test reported `lse_ok` not tested (it quantifies over `M` on the right of a
+comparison inside a nested `forall`); the same spec with the bound written at
+`M = max_j |x·sig|` passed all 13 instances, tightest bound used `0.042` of the tolerance. The other
+launches listed above (the host's other shapes, the edge scales, 3-D inputs, `N = 0`) are not
+listed as instances.

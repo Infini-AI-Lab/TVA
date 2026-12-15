@@ -41,14 +41,11 @@ The file's `float8e5` test (lines 372-388) and the benchmark's `fp8` line launch
 with `float8e5` operands: that is a different instantiation of the kernel (other pointer dtypes and
 another `tl.dot`), and those launches are not part of this setup.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200 NVL, Triton 3.8.0) runs `matmul` on the test and on all 31 benchmark sizes with
-the file's draws, plus edges (`K = 8192`, `K = 4095`, `M = N = 1`, `K = 1`, `K = 0`, `M = 0`, inputs
-scaled by 8 and by `2^-12` (subnormal operands), NaN and infinities in the inputs) and two direct
-launches (a padded and a column-major `c` inside a guarded buffer, `b` with strides `(1, K)`). Every
-element of `c` meets both clauses of `Post`: the largest error / tolerance is 0.722 on the
-covered launches (0.61 on the test, 0.72 down to 0.33 on the benchmark, 0.49 with subnormal
-operands) and 0.931 over all launches (`K = 1`). Three wrong results (rounded to `bfloat16`, accumulated in `float16` step by step, the
-last step's products left out) each break `Post` on the test's and the benchmark's data. The inputs
-are unchanged and no byte outside the matrix `c` is written.
+The GPU test `tva-spec test spec.tvs` launches `matmul_kernel` directly on the spec's instances: the test
+(`setup_test_512`), the benchmark sizes (`setup_bench_256 ... setup_bench_4096`) and `padded` (padded rows
+of `a`, column-major `b` and `c`, a launch the file's `matmul` does not make). It checks `out` on every
+element and that no byte outside `c` is written. At the port it passed on `padded` (tightest bound 0.713
+of the tolerance) and `setup_bench_256` (0.705); the large sizes are too slow for the test's numpy
+evaluation of the spec and are covered in Lean only (`inst_setup_bench_4096_ok`).

@@ -57,7 +57,7 @@ default; `fla/ops/nsa/naive.py:383`), and fla's tests call the entry point direc
   two (`tl.arange`; NSA's `block_size`: 16 to 64 in fla's tests, 64 by default; fla's pooling test:
   16 to 128), total length `T` up to the packed batch's token count (fla's tests: up to 2048).
 
-The covered instances (`setup_*_ok` in `Claim.lean`, all `bfloat16`, `BD = 64`):
+The covered instances (`inst_setup_*_ok` in `Claim.lean`, one per spec `instance`, all `bfloat16`, `BD = 64`):
 - fla's pooling test (`tests/ops/utils/test_pooling.py`, run there in `float32`/`float16`):
   fixed `(B, T, H, chunk, D)` = `(1, 63, 1, 16, 30)`, `(2, 500, 4, 32, 60)`,
   `(2, 1000, 5, 64, 128)`, `(3, 1024, 6, 64, 500)`, `(4, 2048, 8, 128, 1024)`; variable
@@ -75,14 +75,11 @@ The covered instances (`setup_*_ok` in `Claim.lean`, all `bfloat16`, `BD = 64`):
 
 The backward (`mean_pooling_bwd_kernel`) and other dtypes are not part of the setup.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11, peak device memory 1.27 GiB) passes on
-50 cases, through the host and through a direct launch with `o` inside a sentinel-filled buffer:
-every launch above, and edges (`BT = 1`, empty and one-token sequences, sequences not covering
-`[0, T)`, a reversed and a repeated `chunk_indices`, all sequences empty, `T = 0`, `BT` 1024 and
-4096, `BD` 16, 32 and 128 with other `num_warps`, inputs near `2^125` and subnormal, NaN/±inf
-inputs, `2^22` tokens, 8192 fixed rows, `D = 2^17`). Every table is `TablesOk`; over every in-range
-element the output is finite and the worst error / tolerance is `0.996`; the inputs are unchanged
-and every byte outside `o` keeps the sentinel. Three wrong outputs (the sum divided by `BT` in place
-of `L`, the output times `1 + 2^-6`, chunks shifted by one position) fail the tolerance.
+The GPU test `tva-spec test spec.tvs` launches `mean_pooling_fwd_kernel` directly on each of the 30
+instances above (`setup_*`), checks the `out` clause of `Ensures` on every element, and checks that
+the inputs are unchanged and every byte outside `o` keeps its sentinel; it passed on all 30 at the
+port. The edge launches fla's entry point could make (`BT = 1`, empty sequences, other `BD`, extreme
+inputs) are not instances: the spec's conditions (`inrange`, `tables`, `blocks`, the `require`s) are
+what the claim covers.

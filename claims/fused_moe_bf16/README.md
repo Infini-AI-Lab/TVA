@@ -1,101 +1,224 @@
-# `fused_moe_bf16`
+# `fused_moe_bf16`: fused mixture-of-experts GEMM, bfloat16, vLLM
 
-**The kernel.** vLLM's `fused_moe_kernel` (`source/fused_moe.py`, lines 109–420, with the helper
-`write_zeros_to_output`, lines 89–106) on the unquantised `bfloat16` path. Its hosts are vLLM's two
-expert GEMMs, `fused_moe_gemm1` (lines 704–766) and `fused_moe_gemm2` (lines 769–833), through
-`invoke_fused_moe_triton_kernel` (lines 609–690), with the expert assignment of
-`_prepare_expert_assignment` (lines 573–606: `moe_align_block_size`, or the naive assignment for
-decode-sized batches) and the tile `try_get_optimal_moe_config` picks on an H200 (vLLM's tuned
-files in `source/configs/`, else `get_default_config`). A 1-D grid of
-`cdiv(EM, BLOCK_SIZE_M)·cdiv(N, BLOCK_SIZE_N)` programs; each maps to a block of `BLOCK_SIZE_M`
-positions of the assignment and a tile of columns (grouped ordering), returns if the block is past
-the padded total, stores zeros if the block's expert is `-1`, and otherwise accumulates
-`tl.dot`s of `bfloat16` tiles of `A` and the expert's `B` into `float32` over `cdiv(K, BLOCK_SIZE_K)`
-trips, multiplies by the routing weight with `MUL_ROUTED_WEIGHT`, rounds to `bfloat16` and stores
-the rows of `C`. The claim is `Claims.FusedMoe.claim` in `Claim.lean`.
+Every covered launch ends normally; for every flat index `f < M * top_k` and column `c < N`, element `(f, c)` of `C` is unchanged when no position below the padded total holds `f`, is the `bfloat16` `+0.0` when the block's expert is `-1`, and otherwise (finite row of `A`, finite column of the expert's `B`, `dotMag <= 2^120`) the `bfloat16` rounding of a finite `float32` value within `2^-12 * pathMag + 2^-133` of the exact dot product (times the routing weight with `MUL_ROUTED_WEIGHT`); every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race). Write `ntp`
-for the padded total in `num_tokens_post_padded`, and `entryOf pos` for the flat index at position
-`pos` (entry `pos` of `sorted_token_ids`; with the naive assignment `pos / BLOCK_SIZE_M` in a block's
-first lane and `M·top_k`, masked, in the others). For every flat index `f < M·top_k` and column
-`c < N`, the element `f·N + c` of `C`:
-- **not routed** (no position below `ntp` holds `f`): unchanged;
-- **routed, the block's expert `-1`**: the `bfloat16` `+0.0` (up to NaN payload);
-- **routed, the block's expert `e ∈ [0, E)`**: when row `f / top_k` of `A` and column `(e, c)` of
-  `B` hold finite values and `dotMag ≤ 2^120`, the element is the `bfloat16` rounding of a finite
-  `float32` value `u` (of the `float32` product of `u` with the finite routing weight at `f`, with
-  `MUL_ROUTED_WEIGHT`), with `|u − S| ≤ T = 2^-12·pathMag + 2^-133`, `S` the exact dot product;
-  with room (`|S| + T` within the `bfloat16` range, or `(|S| + T)·|w| ≤ 2^126` with the weight) the
-  output is finite. Otherwise it only holds some `bfloat16`;
-- every byte outside the matrix `C` is unchanged.
+The kernel is `fused_moe_kernel` of `source/fused_moe.py` (lines 109-420); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.FusedMoe.claim` in `Claim.lean`.
 
-`pathMag` sums, over the chunks of 64 positions the loop's `tl.dot`s cover, the largest of the
-exact partial sum before the chunk, the exact partial sum before the chunk's trip, and the chunk's
-lifted magnitude (`Device.liftMag .bf16`: `|q|`, a nonzero subnormal counted as `2^-126`);
-`pathMag ≥ dotMag ≥ |S|`.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- the tile `(BM, BN, BK, GM)` is one of the 56 tiles of vLLM's tuned `bfloat16` H200 files, which
-  include `get_default_config`'s (`cfgs`);
-- `top_k`, `E`, `N`, `K` positive; `K ≤ 2^15`, `N ≤ 2^17`; `K + BK`, `N + BN`, `EM + BM ≤ 2^31`,
-  `cdiv(N, BN)·GM < 2^31`, fewer than `2^31` programs, `M·top_k < 2^31`, `B`'s strides and `N`
-  below `2^31`, and the `int64` offsets of `B` below `2^63` (the kernel's integer arithmetic does
-  not wrap);
-- the buffers hold the matrices; `topk_weights` is contiguous (`stride(0) = size(1)`); the matrix
-  `C` shares no byte with the other six buffers; the seven buffers are valid;
-- the expert assignment is as the host builds it: `ntp` a multiple of `BLOCK_SIZE_M`, at most `EM`;
-  the entries below `ntp` nonnegative and the valid ones pairwise distinct; `expert_ids` covering
-  the blocks below `ntp`, each `-1` or in `[0, E)`; with `MUL_ROUTED_WEIGHT`, the weights of the
-  valid flat indices finite.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-Any `bfloat16` values in `A` and `B` are covered, NaN and infinities included.
+## The spec
 
-**The launches covered** (`SETUP.md`): 64 `setup_*_ok`, both GEMMs: the host's nine test cases
-(source lines 865–873) and model layers (Mixtral-8x7B at TP1/2/8, Mixtral-8x22B, Grok-1,
-DeepSeek-V3, Qwen3-30B-A3B, Llama-4-Scout at TP8; decode with the naive assignment, batches,
-prefill up to `M = 40000`, the weight on the input), and an edge (one expert, `top_k = 1`,
-`GROUP_SIZE_M = 16`). `hostInst_ok` covers the host's instance for any sizes within the bounds.
+```
+spec fused_moe_bf16
+  "Every covered launch ends normally; for every flat index `f < M * top_k` and column `c < N`, element `(f, c)`
+   of `C` is unchanged when no position below the padded total holds `f`, is the `bfloat16` `+0.0` when the
+   block's expert is `-1`, and otherwise (finite row of `A`, finite column of the expert's `B`, `dotMag <= 2^120`)
+   the `bfloat16` rounding of a finite `float32` value within `2^-12 * pathMag + 2^-133` of the exact dot
+   product (times the routing weight with `MUL_ROUTED_WEIGHT`); every other byte is unchanged."
+title "fused mixture-of-experts GEMM, bfloat16, vLLM"
+namespace Claims.FusedMoe
+source "source/fused_moe.py" lines "109-420" kernel "fused_moe_kernel"
 
-**Device facts** the tolerance uses (all in `Device P`): `Device.DotBF16Chunk` (a `bfloat16`
-`tl.dot` into `float32`, chunk by chunk of 64 products: chunk `j` within
-`min (2^-13·Mj) (2·A_j + 2^-22·Mj) + 2^-20·|s_j + c_j| + 2^-143` of `s_j + c_j`, with room), and the
-totality fact for `tl.dot`. The weight's product, the conversions and the integer arithmetic are
-exact or IEEE.
+param M : nat           "`A.shape[0]`: the tokens, or `M_tok * top_k_ids` for the second GEMM"
+param top_k : const     "the kernel's constexpr `top_k`"
+param E : nat           "the local experts (`B.shape[0]`)"
+param N : int32         "the output features (`B.shape[1]`)"
+param K : int32         "the hidden size (`A.shape[1]`, `B.shape[2]`)"
+param EM : int32        "the launch's `EM` (`sorted_token_ids.size(0)`, possibly `min`'d)"
+param nv : int32        "`num_valid_tokens` (`A.size(0) * top_k`)"
+param stride_be : int32 "`B.stride(0)`, in elements"
+param stride_bn : int32 "`B.stride(1)`, in elements"
+param rw : bool         "`MUL_ROUTED_WEIGHT`"
+param naive : bool      "`naive_block_assignment` (`sorted_token_ids is None`)"
+param BM : const        "`BLOCK_SIZE_M`"
+param BN : const        "`BLOCK_SIZE_N`"
+param BK : const        "`BLOCK_SIZE_K`"
+param GM : const        "`GROUP_SIZE_M`"
+param ctype : dtype {bf16}    "`compute_type`"
+param elen : nat        "the number of entries of `expert_ids`"
 
-## Tolerances
+tensor A : bf16[M, K] in          "`a_ptr`: contiguous, `stride_am = K`, `stride_ak = 1`"
+tensor B : bf16[E, N, K] strides [stride_be, stride_bn, 1] in  "`b_ptr`: `stride_bk = 1`"
+tensor C : bf16[nv, N] inout
+  "`c_ptr`: a contiguous `[M, top_k, N]`, element `(f, c)` at `f * N + c`; only the routed rows are written"
+tensor W : f32[nv] in when rw      "`topk_weights_ptr`, indexed flat by the entries of `sorted_token_ids` (read, so passed, only with `MUL_ROUTED_WEIGHT`)"
+tensor S : i32[EM] in when not naive  "`sorted_token_ids_ptr` (with `naive` the host passes `None`)"
+tensor EID : i32[elen] in          "`expert_ids_ptr`"
+tensor NTP : i32[1] in             "`num_tokens_post_padded_ptr`"
 
-Position `k` holds `p_k = va k · vb k` (`0` past `K`: the last trip's lanes load `+0`); chunk `g` is
-the 64 positions from `64·g`, `c_g` its exact sum, `m_g` its lifted magnitude, `P_g` the exact
-partial sum before it; trip `t` holds chunks `t·q … t·q + q − 1`, `q = BK/64 ≤ 4`; there are at
-most `G = 512` chunks (`K ≤ 2^15`).
-- **One chunk step** (`DotBF16Chunk`, with `ρ = 2^-13`, `σ = 2^-20`, `α = 2^-143`): from a value
-  within `e` of `P_g`, the next is within `(1 + ρ + σ)·e + ρ·max(|P_g|, m_g) + σ·|P_{g+1}| + α` of
-  `P_{g+1}`.
-- **One trip** (`tl.dot_add`, line 373): either `tl.dot(a, b, acc)` (the accumulator's chain
-  continues) or `tl.dot(a, b)` followed by a `float32` addition (`3u·(|d| + |acc|) + 4η`); the trip's
-  error is the larger.
-- **Relaxation.** With `A_g = max(|P_g|, |P_{tq}|, m_g)` (`pathMag = Σ_g A_g`), both forms give
-  `tripErr(e) ≤ γ·e + γ·(1.7763·ρ·M_t + q·α) + 4η`, `γ = (1 + 3u)·(1 + ρ + σ)^q`; over the trips
-  `γ^T ≤ 1.0651`, so the error is at most `1.892·2^-13·pathMag + 2^-133 ≤ 2^-12·pathMag + 2^-133`.
+launch fused_moe_kernel(A, B, C, none, none, none, if rw then some(W) else none, if not naive then some(S) else none, EID, NTP, N, K, EM, nv,
+    K, 1, stride_be, 1, stride_bn, N, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, naive, BM, BN, BK, GM, 1, rw, top_k, ctype)
+  grid (cdiv(EM, BM) * cdiv(N, BN))
+  blocks [[BM], [BN], [BK], [BM, BK], [BK, BN], [BM, BN]]
+  python (A, B, C, None, None, None, W, S, EID, NTP, N, K, EM, nv, K, 1, stride_be, 1,
+    stride_bn, N, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, naive, BM, BN, BK, GM, 1, rw, top_k, ctype,
+    False, False, False, False, False, False, False)
 
-The weight's product and the `bfloat16` rounding are stated exactly in `Post` (`FloatV.mul`,
-`FloatV.cvt`, up to NaN payload). The bound grows with `K` (median `T/|S|` `0.0026` at `K = 128`,
-`0.094` at `K = 2^15` on `check_gpu.py`'s data), about twice the fine bound everywhere; it rejects
-the next expert's weights, a wrong scale, a dropped `K` block and a `bfloat16` accumulator.
+require cfg : (BM == 16 and BN == 32 and BK == 64 and GM == 1) or
+    (BM == 16 and BN == 32 and BK == 128 and GM == 1) or
+    (BM == 16 and BN == 32 and BK == 128 and GM == 64) or
+    (BM == 16 and BN == 64 and BK == 64 and GM == 1) or
+    (BM == 16 and BN == 64 and BK == 64 and GM == 16) or
+    (BM == 16 and BN == 64 and BK == 64 and GM == 32) or
+    (BM == 16 and BN == 64 and BK == 64 and GM == 64) or
+    (BM == 16 and BN == 64 and BK == 128 and GM == 1) or
+    (BM == 16 and BN == 64 and BK == 128 and GM == 16) or
+    (BM == 16 and BN == 64 and BK == 128 and GM == 32) or
+    (BM == 16 and BN == 64 and BK == 128 and GM == 64) or
+    (BM == 16 and BN == 64 and BK == 256 and GM == 1) or
+    (BM == 16 and BN == 64 and BK == 256 and GM == 16) or
+    (BM == 16 and BN == 128 and BK == 64 and GM == 1) or
+    (BM == 16 and BN == 128 and BK == 64 and GM == 16) or
+    (BM == 16 and BN == 128 and BK == 64 and GM == 32) or
+    (BM == 16 and BN == 128 and BK == 64 and GM == 64) or
+    (BM == 16 and BN == 128 and BK == 128 and GM == 1) or
+    (BM == 16 and BN == 128 and BK == 128 and GM == 16) or
+    (BM == 16 and BN == 128 and BK == 128 and GM == 32) or
+    (BM == 16 and BN == 128 and BK == 128 and GM == 64) or
+    (BM == 16 and BN == 128 and BK == 256 and GM == 1) or
+    (BM == 16 and BN == 128 and BK == 256 and GM == 16) or
+    (BM == 16 and BN == 128 and BK == 256 and GM == 32) or
+    (BM == 16 and BN == 256 and BK == 128 and GM == 1) or
+    (BM == 16 and BN == 256 and BK == 128 and GM == 16) or
+    (BM == 32 and BN == 64 and BK == 64 and GM == 1) or
+    (BM == 32 and BN == 64 and BK == 64 and GM == 32) or
+    (BM == 32 and BN == 64 and BK == 128 and GM == 1) or
+    (BM == 32 and BN == 128 and BK == 64 and GM == 1) or
+    (BM == 32 and BN == 128 and BK == 64 and GM == 16) or
+    (BM == 32 and BN == 128 and BK == 64 and GM == 64) or
+    (BM == 32 and BN == 128 and BK == 128 and GM == 1) or
+    (BM == 32 and BN == 128 and BK == 128 and GM == 16) or
+    (BM == 32 and BN == 128 and BK == 128 and GM == 32) or
+    (BM == 32 and BN == 128 and BK == 128 and GM == 64) or
+    (BM == 32 and BN == 256 and BK == 64 and GM == 1) or
+    (BM == 32 and BN == 256 and BK == 64 and GM == 32) or
+    (BM == 32 and BN == 256 and BK == 128 and GM == 1) or
+    (BM == 32 and BN == 256 and BK == 128 and GM == 16) or
+    (BM == 32 and BN == 256 and BK == 128 and GM == 64) or
+    (BM == 64 and BN == 64 and BK == 64 and GM == 1) or
+    (BM == 64 and BN == 64 and BK == 64 and GM == 64) or
+    (BM == 64 and BN == 128 and BK == 64 and GM == 1) or
+    (BM == 64 and BN == 128 and BK == 64 and GM == 16) or
+    (BM == 64 and BN == 128 and BK == 64 and GM == 32) or
+    (BM == 64 and BN == 128 and BK == 64 and GM == 64) or
+    (BM == 64 and BN == 128 and BK == 128 and GM == 1) or
+    (BM == 128 and BN == 128 and BK == 64 and GM == 1) or
+    (BM == 128 and BN == 128 and BK == 64 and GM == 16) or
+    (BM == 128 and BN == 128 and BK == 64 and GM == 32) or
+    (BM == 128 and BN == 128 and BK == 64 and GM == 64) or
+    (BM == 128 and BN == 256 and BK == 64 and GM == 1) or
+    (BM == 128 and BN == 256 and BK == 64 and GM == 16) or
+    (BM == 128 and BN == 256 and BK == 64 and GM == 32) or
+    (BM == 128 and BN == 256 and BK == 64 and GM == 64)
+  "the tile is one of the 56 tiles of vLLM's tuned `bfloat16` H200 files, which include `get_default_config`'s"
+require topk_pos : 0 < top_k  "the kernel divides by it"
+require E_pos : 0 < E
+require N_pos : 0 < N
+require K_pos : 0 < K
+require K_le : K + BK <= 2^31  "`tl.cdiv(K, BLOCK_SIZE_K)` computes `K + BK - 1` in `int32`"
+require K_le15 : K <= 2^15  "the largest `K` of real use; the tolerance grows with `K`"
+require N_le17 : N <= 2^17  "`N` is a model dimension"
+require N_le : N + BN <= 2^31  "`tl.cdiv(N, BLOCK_SIZE_N)` computes `N + BN - 1` in `int32`"
+require N_group : cdiv(N, BN) * GM < 2^31  "`num_pid_in_group` does not wrap"
+require EM_le : EM + BM <= 2^31  "`tl.cdiv(EM, BLOCK_SIZE_M)` computes `EM + BM - 1` in `int32`"
+require nv_def : nv == M * top_k  "`num_valid_tokens`"
+require b_off : (E - 1) * stride_be + (N - 1) * stride_bn + (K + BK - 1) < 2^63
+  "the `int64` offsets of `B` (also those of the loop's masked last trips) do not wrap"
 
-## Exclusions
+def ntp() : nat := nat(NTP[0])  "the value the kernel loads from `num_tokens_post_padded` (line 215)"
+def entry(pos : nat) : int :=
+  if naive then (if pos % BM == 0 then pos // BM else nv) else (if pos < EM then S[pos] else nv)
+  "the flat index of position `pos`: `sorted_token_ids[pos]`, or with `naive` the block's index in its first lane and `num_valid_tokens` in the others"
 
-- **Real shapes only**: `N > 2^17` (`N_le17`) and `K > 2^15` (`K_le15`; the largest real `K` is
-  `32768`, and the tolerance grows with `K`). `N` and `K` need not be multiples of `128`.
-- **`int32` limits**: `EM + BM`, `N + BN` or `K + BK` above `2^31` (`tl.cdiv` wraps), `M·top_k ≥
-  2^31`, `stride_be = N·K ≥ 2^31`: not reached by real use.
-- **A non-contiguous `topk_weights`** with `MUL_ROUTED_WEIGHT` (a kernel limit): the kernel's flat
-  read (line 404) takes other pairs' weights; `w_contig` excludes it. vLLM's routers return a
-  contiguous `[M, top_k]` tensor.
-- **Non-finite routing weights** with `MUL_ROUTED_WEIGHT`: outside real use (softmax probabilities).
-- **Not among the launches**: the batch-invariant tile, other devices' or user tuned files, an
-  override configuration, `int64` `topk_ids` with the naive assignment, quantised paths, bias,
-  `SWAP_AB`, `USE_TD`.
+assume ntp_nonneg : 0 <= NTP[0]  "the padded total is nonnegative"
+assume ntp_bm : ntp() % BM == 0  "the padded total is a multiple of the block size"
+assume ntp_em : ntp() <= EM  "the padded total is at most `EM`"
+assume elen_ok : ntp() <= elen * BM  "`expert_ids` holds the entries of every block below the padded total"
+assume s1 : forall pos < ntp(): 0 <= entry(pos)  "the entries below the padded total are nonnegative"
+assume s2 : forall pos < ntp(), pos2 < ntp(): entry(pos) < nv and entry(pos2) == entry(pos) -> pos2 == pos
+  "the valid entries below the padded total are pairwise distinct"
+assume erange : forall pid_m < elen: pid_m * BM < ntp() -> (EID[pid_m] == -1 or (0 <= EID[pid_m] and EID[pid_m] < E))
+  "the expert of every block below the padded total is `-1` or a local expert"
+assume wfin : rw -> forall f < nv: finite(W[f])  "with `MUL_ROUTED_WEIGHT` the routing weights are finite"
 
-`check_gpu.py` (one H200) checks `Post` on 41 host launches and a direct launch with a guarded `C`,
-the `-1` expert path, and negative tests.
+def dotMag(f : nat, e : nat, c : nat) : real :=
+  sum(k < K: liftmag(bf16, A[f // top_k, k]) * liftmag(bf16, B[e, c, k]))
+  "the sum of the products' lifted magnitudes"
+def dsum(f : nat, e : nat, c : nat) : real := sum(k < K: A[f // top_k, k] * B[e, c, k])  "the exact dot product"
+def prodAt(f : nat, e : nat, c : nat, k : nat) : real := if k < K then A[f // top_k, k] * B[e, c, k] else 0
+  "the product of position `k` (`0` past `K`)"
+def liftAt(f : nat, e : nat, c : nat, k : nat) : real :=
+  if k < K then liftmag(bf16, A[f // top_k, k]) * liftmag(bf16, B[e, c, k]) else 0
+  "the lifted product of position `k`"
+def chunkSum(f : nat, e : nat, c : nat, g : nat) : real := sum(i < 64: prodAt(f, e, c, 64 * g + i))
+  "the exact sum of chunk `g`"
+def chunkLift(f : nat, e : nat, c : nat, g : nat) : real := sum(i < 64: liftAt(f, e, c, 64 * g + i))
+  "the sum of the lifted products of chunk `g`"
+def preSum(f : nat, e : nat, c : nat, g : nat) : real := sum(h < g: chunkSum(f, e, c, h))
+  "the exact partial sum of the first `g` chunks"
+def pathMag(f : nat, e : nat, c : nat) : real :=
+  sum(g < cdiv(K, BK) * (BK // 64): max(max(|preSum(f, e, c, g)|, |preSum(f, e, c, nat(g - g % (BK // 64)))|),
+    chunkLift(f, e, c, g)))
+  "the magnitude the chunked accumulation carries"
+def tol(f : nat, e : nat, c : nat) : real := 2^-12 * pathMag(f, e, c) + 2^-133  "the accumulation's tolerance"
+
+writes C[f, c] for f < nv, c < N if exists pos < ntp(): entry(pos) == f
+  "the elements of `C` of the routed flat indices"
+
+ensure out : forall f < nv, c < N, pos < ntp():
+    entry(pos) == f ->
+      (if EID[pos // BM] == -1 then C[f, c] == lit(bf16, 0)
+       else ((forall k < K: finite(A[f // top_k, k])) ->
+             (forall k < K: finite(B[nat(EID[pos // BM]), c, k])) ->
+             dotMag(f, nat(EID[pos // BM]), c) <= 2^120 ->
+             exists u in f32: finite(u) and
+               |u - dsum(f, nat(EID[pos // BM]), c)| <= tol(f, nat(EID[pos // BM]), c) and
+               (if rw then (C[f, c] == cvt(bf16, fmul(u, W[f])) and
+                  ((|dsum(f, nat(EID[pos // BM]), c)| + tol(f, nat(EID[pos // BM]), c)) * |W[f]| <= 2^126 ->
+                     finite(fmul(u, W[f])) and finite(C[f, c])))
+                else (C[f, c] == cvt(bf16, u) and
+                  (|dsum(f, nat(EID[pos // BM]), c)| + tol(f, nat(EID[pos // BM]), c) <= maxval(bf16) ->
+                     finite(C[f, c]))))))
+  "unrouted rows are unchanged (the frame); an expert `-1` writes `+0`; otherwise the rounding of the accumulator"
+
+gen NTP := "np.array([nv * BM if naive else (EM // BM) * BM])"
+  "the naive assignment's `M * top_k * BLOCK_SIZE_M`, else every block of `EM`"
+gen EID := "rng.integers(-1, E, shape)"  "`topk_ids.view(-1)`: the expert of each flat index (`-1`: not local)"
+gen S := "(lambda q: np.where(q < nv, q, nv))(rng.permutation(EM))"
+  "the sorted flat indices, each valid one once, the rest padding (unused with the naive assignment)"
+gen W := "rng.random(shape)"  "routing weights"
+
+instance small_naive { M = 2, top_k = 2, E = 8, N = 64, K = 128, EM = 64, nv = 4, stride_be = 8192, stride_bn = 128,
+   rw = false, naive = true, ctype = bf16, BM = 16, BN = 64, BK = 128, GM = 1, elen = 4 }
+instance small_naive_rw { M = 2, top_k = 2, E = 8, N = 64, K = 128, EM = 64, nv = 4, stride_be = 8192, stride_bn = 128,
+   rw = true, naive = true, ctype = bf16, BM = 16, BN = 64, BK = 128, GM = 1, elen = 4 }
+  "the naive assignment with the routing weight"
+instance small_sorted { M = 2, top_k = 2, E = 8, N = 64, K = 128, EM = 64, nv = 4, stride_be = 8192, stride_bn = 128,
+   rw = false, naive = false, ctype = bf16, BM = 16, BN = 64, BK = 128, GM = 1, elen = 4 }
+  "a sorted assignment (`sorted_token_ids` passed)"
+instance small_sorted_rw { M = 2, top_k = 2, E = 8, N = 64, K = 128, EM = 64, nv = 4, stride_be = 8192, stride_bn = 128,
+   rw = true, naive = false, ctype = bf16, BM = 16, BN = 64, BK = 128, GM = 1, elen = 4 }
+  "a sorted assignment with the routing weight"
+
+witness small_naive
+```

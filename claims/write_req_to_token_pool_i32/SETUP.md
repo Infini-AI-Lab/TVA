@@ -52,26 +52,18 @@ The claim covers the host's launches with shapes as variables:
 - batch sizes from 1 to the scheduler's running requests, prefixes up to the context, extends up
   to the chunked-prefill size.
 
-The `setup_*_ok` theorems of `Claim.lean` cover:
+The claim covers `bs ≤ 8192` and `max_context_len ≤ 2^22` (`bs_le`, `mcl_le`), among them the launches below. The
+spec lists one instance, `t` (`inst_t_ok`: 5 requests, a 64-row pool, `max_context_len = 1024`, prefixes
+`0, 3, 130, 1000, 7`); the launches below are not listed as instances:
 - the host test's five cases (`source/write_req_to_token_pool.py:158-184`): pools of 64, 256 and
   4096 requests with a 4096-token context and batches of 1, 37 and 512; a 32768-token context
-  with 8 requests; a 131072-token context with 4 requests (`setup_test_*`);
-- serving shapes: a chunked prefill over 1024 requests of a 128K-context pool of 2048
-  (`setup_serve_ctx128k_bs1024`), a 1M-token context (`setup_serve_ctx1m`), 8192 requests in one
-  batch (`setup_serve_bs8192`), and the row length of speculative decoding with 8 draft tokens
-  (`setup_spec_ctx32k`).
+  with 8 requests; a 131072-token context with 4 requests;
+- serving shapes: a chunked prefill over 1024 requests of a 128K-context pool of 2048,
+  a 1M-token context, 8192 requests in one batch, and the row length of speculative decoding with 8
+  draft tokens.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 19 launches: the host's five
-test cases; the four serving shapes (the 128K pool's prefixes cut to 16384 tokens to keep the case
-under 4 GB); edges (every pair of prefix and extend lengths among `0, 1, 511, 512, 513, 1023,
-1024, 1025, 1536, 2047`, no prefixes, no new tokens, whole rows on the first and last rows,
-`max_context_len = 1`, requests that write nothing sharing a row, one request); and three direct
-launches with the host's launch line (`extend_lens` larger than the extends with a longer
-`out_cache_loc`, empty device prefixes whose pointer is `0`, the empty batch). The table starts
-from random contents inside random guards, and the locations are random `int64` values over the
-whole range. All 16,580,926 written elements are exact as `Post` states; every other element of
-the table, the guards and every input are unchanged; 65 wrong outputs (the prefix not written,
-the new locations one element late, every request reading `out_cache_loc` from `0`, a request's
-last block dropped) all fail `Post`.
+`tva-spec test spec.tvs` launches the kernel on the instance `t` and checks `prefix_part` and `new_part` on
+the result and the frame (every byte outside the written elements of `req_to_token` unchanged,
+sentinel-guarded).

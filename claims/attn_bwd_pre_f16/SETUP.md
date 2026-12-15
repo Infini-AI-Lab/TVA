@@ -47,15 +47,13 @@ line 747, is for `fwd` only), so it makes the same `float16` launches as `triton
   dim 128 the first `N_CTX` left out is `87,936`; the file's largest is `16,384`.
 
 The forward admits `HEAD_DIM ∈ {16, 32}` too, but there its kernel fails a static assertion and the
-file's path never reaches this kernel: those are not part of the setup (the claim still covers
-them).
+file's path never reaches this kernel: those are not part of the setup (the spec lists `hd16` and
+`hd32` as instances all the same).
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0) runs the 48 test launches through the host's
-`attention(...).backward(dout)`, and the benchmark's 10 sizes, the head dims 16, 32 and 256 and the
-edges of the claim through the launch line of lines 600–607. Against `Post`'s exact reference, the
-worst error / tolerance is `0.053` on the test's launches, `0.065` on the benchmark's sizes and
-`0.063` at `HEAD_DIM = 16`; every row with finite inputs is finite, and the inputs and the
-bytes past `delta` are unchanged. Wrong outputs (`delta` rounded to `float16`, a column dropped or
-doubled, the next row of `do`) fail `Post`.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (`test_small`, `test_large`, `bench_large`, `hd16`, `hd32`, `hd256`; the
+Lean names are `inst_<name>_ok`) and passes on all six, the tightest bound used being `0.07` of
+the tolerance. It checks the `rows` clause (`delta` within `2^-19 B + 2^-138` of the exact
+`Σ o·do`) and that every other byte (the sentinel around every tensor) is unchanged.

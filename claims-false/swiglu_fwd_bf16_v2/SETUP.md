@@ -62,17 +62,9 @@ The claim should cover the host's launches as fla's modules make them, with shap
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11; each case under 4 GB) passes: the
-source's four test shapes and its `chunk` of a `(4, 1024, 1376)` projection read in place;
-`GatedMLP` shapes `(8, 2048, 5632)`, `(1, 1, 5632)` and `(4, 4096, 11008)`, and `SwiGLULinear`'s
-call; every `B` of the autotune list with `num_warps` 1, 4 and 32; every finite `bfloat16` `x`
-against eight values of `y` from `2^-133` to `-2^127`, and every finite `y` against eleven values of
-`x` around the overflow of `tl.exp(-x)` (`-88`, `-88.5`, `-89`, `-90`, `-1e30`) and at `0`,
-`±2^-133`, `1e-3`, `88.5`, `1e30`; exact results up to `|zRef| = 2^127`; `D = 1`, a 1-D input, broadcast rows,
-a transposed `y`, a 3-D `chunk`, an empty input; direct launches with `B` from 1 to `2^15`, row
-strides `0` and larger than `D`, into a sentinel-filled buffer; and `T = 2^31 + 6144` (the `int64`
-class) on the first two programs. On every element inside `Pre`, `Post` holds: the worst error /
-tolerance is `0.966` (margin `1.04×`, the `bfloat16` rounding itself), every output for
-`x ≤ -89` is a zero, the inputs are unchanged and every sentinel is kept. The negative tests
-(`sigmoid(x)·y`, `x·y`, rounding toward zero, `x·sigmoid(x)` rounded to `bfloat16` first, the
-sigmoid with `e^x`, `z = 0`) exceed the tolerance, by `1.6×` and more.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each `instance` of the spec
+(none is `notest`), checks the `ensure` clause `out` on the results, and checks the frame (the
+sentinel guards around every tensor, bit for bit). The instances are the source's four test shapes
+and its `chunk` of a `(4, 1024, 1376)` projection read in place (row stride `2·D`, as two separate
+storages), `GatedMLP` shapes `(16384, 5632)`, `(1, 5632)` and `(16384, 11008)`, `B` of `512`, `1024`,
+`2048`, `8192`, and `T = 2^32` (the `int64` class).

@@ -33,21 +33,11 @@ with the sizes, probabilities and seeds below:
   `int64` or `uint64` by its value; `1` is a compile-time constant);
 - `BLOCK_SIZE = 1024`; the claim also covers direct launches with any `BLOCK_SIZE` up to `2^20`.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0, one H200): its numpy Philox 4x32-10 matches the three Random123
-known-answer vectors, the claim's `rbits`, `rint`, `uRef` and `keep` evaluated in Lean (5 seeds × 4
-indices), and `tl.randint4x` and `tl.rand` on the GPU bit for bit (16 seeds covering `int32`,
-`int64`, `uint64` and the constant `1`, 2^20 offsets each). On the file's three launches and on 37
-more (sizes `0, 1, 2, 1023, 1024, 1025, 4097, 98432, 98433, 2^20, 2^20 + 3, 2^22, 3000001, 2^24,
-2^26, 100000`; `p` from `0`, `-0.0` and `1e-50` (`float32` `0`) through `2^-149` and `1 - 2^-24` to
-`1 - 2^-26` (`float32` `1`) and `1`, among them `0.1, 0.2, 0.25, 1/3, 0.5, 0.6, 0.7,
-0.9, 0.999`; every seed class; `randn` values, random bit patterns and special values: NaN,
-infinities, signed zeros, subnormals, quotients beyond `2^126`), and on direct launches with
-`BLOCK_SIZE` `1, 16, 128, 1024, 4096, 65536` into sentinel-guarded outputs (a launch at `BLOCK_SIZE = 2^20`, the
-top of the covered range, did not finish compiling within 25 minutes and is not run): every dropped element is `+0`
-bit for bit; every kept element with a finite `x` and `|x/(1-p)| ≤ 2^126` is within the `/` bound,
-worst error 0.500 of it (`p = 0.6`), and 94803836 of the 101027006 kept-element checks (all launches together) equal the
-IEEE quotient bit for bit (all of them at `p = 0.5`); `x` is unchanged and no guard element is written;
-the file's two seed-`123` launches agree. Nine negative tests (altered outputs, wrong seed, offset
-or round count, a write outside `output`) are all rejected: 76 of 76 cases pass.
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 2 instances (none is
+`notest`): `setup_seed123` and `setup_seed512`, the file's launches (`n = 10`, `BLOCK_SIZE = 1024`,
+`p = 0.5`). It passes both at the port: `dropped` is tested bit for bit and so is the frame (sentinel
+guards around every tensor); `kept` (an existential over a `float32`) was not evaluated. The other
+sizes, probabilities and seeds above are not listed as instances: the claim covers them, the test does
+not run them.

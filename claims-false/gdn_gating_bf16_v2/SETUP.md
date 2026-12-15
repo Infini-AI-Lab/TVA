@@ -50,15 +50,10 @@ as variables:
 - `A_log`, `dt_bias` of `num_heads` elements; any finite values of `a`, `b`, `dt_bias` and
   `A_log`.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes: the host's nine test launches
-(`(batch, num_heads)` from (1, 32) to (32768, 32), contiguous and split `a`/`b`) and six
-model-sized ones (up to 65,536 tokens with 4 to 48 heads), edge launches (every finite `bfloat16`
-`a` against 16 values of `A_log` from `-3e38` to `89`, with `dt_bias` zero, random and huge, and
-every finite `b`; sums near the threshold `20`), and two direct launches into a guarded random
-pool. Over 11,068,444 cells inside `Pre`, `Post` holds on every one: `g` at worst 0.4995 of
-`gTol`, `beta_output` at worst 0.498 of its
-bound, 245,348 cells `-∞` by the overflow clause; every input and guard is unchanged. Of the
-1,050,128 cells outside `Pre`, 132,826 violate `Post` (`A_log ≥ 88.72284`, sums rounding to `+∞`,
-`b < -88.72`).
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 15 instances (none is
+`notest`: the host's test launches, model-sized ones up to 65,536 tokens with 4 to 48 heads, contiguous
+and split `a`/`b`), checks `g_ok` and `beta_ok` on the results and the frame (sentinel guards around
+every tensor, bit for bit). It passes on all 15 at the port. The `-inf` disjunct of `g_ok` is not
+exercised by the generated data. The test cannot reach the bug of this folder (it needs a 4 GB `a`).

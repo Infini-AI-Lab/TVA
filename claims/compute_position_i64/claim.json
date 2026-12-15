@@ -1,6 +1,6 @@
 {
   "kernel": "compute_position_i64",
-  "title": "Positions of an extend batch, each request's prefix plus token offset at its running start, with or without prefixes (`compute_position_kernel`, int64), SGLang",
+  "title": "SGLang `compute_position_kernel`",
   "namespace": "Claims.ComputePosition",
   "lean": "Claim.lean",
   "source": "source/position.py",
@@ -25,5 +25,7 @@
       61
     ]
   ],
-  "claim_sha256": "8b4fe179c50e8169e95acfa89dfd560dd5c97398845aa61536acfe1952b0245f"
+  "spec": "spec.tvs",
+  "spec_sha256": "fef27d588c06083fc2bf16aa25a7fc3b8bd9cdbacd8c4f251dd303c3af31014d",
+  "claim_sha256": "14c88c40ba400d878759bce7e600f8de4b2d9bd992ffac3bd0a2df7b1a87fd10"
 }

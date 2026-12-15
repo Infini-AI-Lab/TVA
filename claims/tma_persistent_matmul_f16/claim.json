@@ -1,6 +1,6 @@
 {
   "kernel": "tma_persistent_matmul_f16",
-  "title": "Persistent matrix multiplication with host TMA descriptors, Triton tutorial 09 (`matmul_kernel_tma_persistent`, float16)",
+  "title": "persistent matmul with host TMA descriptors, Triton tutorial 09 (float16)",
   "namespace": "Claims.TmaPersistentMatmul",
   "lean": "Claim.lean",
   "source": "source/09-persistent-matmul.py",
@@ -37,5 +37,7 @@
       778
     ]
   ],
-  "claim_sha256": "8b0bce9d8b79de074c8635486434f3865209f31a0483dda8ab57d7a855532b99"
+  "spec": "spec.tvs",
+  "spec_sha256": "0b56edd40c03e3900355329b1516e12f2907f8eb3fb69d8c165a3595df93f85d",
+  "claim_sha256": "95c5a18153452846f200b74b9898f9ac5af2dda7449de46ff58e019c815ad245"
 }

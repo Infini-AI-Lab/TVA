@@ -1,6 +1,6 @@
 {
   "kernel": "logprob_ranks_i64",
-  "title": "Ranks of the sampled tokens over the vocabulary (`_ranks_kernel`, int64), vLLM",
+  "title": "Token ranks, vLLM `_ranks_kernel` (int64 output)",
   "namespace": "Claims.LogprobRanks",
   "lean": "Claim.lean",
   "source": "source/logprob_ranks.py",
@@ -21,5 +21,7 @@
       85
     ]
   ],
-  "claim_sha256": "ff3a512c9727f02675f955879eedadfa1cd922a1c2092664b68ee651c8f6c331"
+  "spec": "spec.tvs",
+  "spec_sha256": "c659d9030ecfe6aae2b1db1d81a043884bd963ec642136c9b9e926c4e7d3fa5a",
+  "claim_sha256": "1fcf9e8dd1ac539779273fba14066fd55d75159a30153bf82d665902ef3b1278"
 }

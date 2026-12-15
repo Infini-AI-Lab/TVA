@@ -1,56 +1,87 @@
-# `moe_sum_reduce_bf16`
+# `moe_sum_reduce_bf16`: MoE sum-reduce, the top-k combine (bfloat16), SGLang
 
-**The kernel.** SGLang's `_moe_sum_reduce_kernel` (`source/moe_sum_reduce.py`, kernel lines 50–104;
-host `moe_sum_reduce` lines 107–146). A 2-D grid `(cdiv(token_num, BLOCK_M), cdiv(hidden_dim,
-BLOCK_DIM))`; each program sums, in `float32`, the `topk_num` expert rows of its tile of the input
-`[token_num, topk_num, hidden_dim]`, multiplies by the constexpr `routed_scaling_factor` (a `float32`
-constant) and stores the `bfloat16` rounding into the output `[token_num, hidden_dim]`. The claim is
-`Claims.MoeSumReduce.claim` in `Claim.lean`.
+Every covered launch ends normally; each output element whose inputs and scale are in range is a finite `bfloat16` within `tol` of `sigma` times the exact sum of its `topk_num` input rows; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-output element `(t, j)`:
-- it holds a `bfloat16` value `c`;
-- if the element is `InRange` (its `topk_num` inputs `x_k` finite, the scale finite as a double `σ`
-  and as its `float32` constant `σ₃₂`, `A = Σ|x_k| ≤ 2^126`, `|σ₃₂|·A ≤ 2^126`), `c` is finite and
-  `|c − σ·S| ≤ 2^-8·|σ·S| + K·2^-22·(|σ| + 2^-126)·(A + 2^-126) + 2^-133` (`tol`), with
-  `S = Σ_k x_k` exact and `K = topk_num`;
-- every byte outside the output's `token_num·hidden_dim` elements is unchanged.
+The kernel is `_moe_sum_reduce_kernel` of `source/moe_sum_reduce.py` (lines 50-104); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.MoeSumReduce.claim` in `Claim.lean`.
 
-**The conditions** (`Inst.ok`, `Pre`): `BLOCK_M`, `BLOCK_DIM` powers of two with
-`BLOCK_M·BLOCK_DIM ≤ 2^20`; `1 ≤ token_num, topk_num, hidden_dim < 2^31`; `topk_num ≤ 2^20`;
-`hidden_dim ≤ 2^17`; `token_num ≤ 2^22`; `topk_num·hidden_dim < 2^31`; `cdiv(hidden_dim, BLOCK_DIM)
-< 2^16` and fewer than `2^31` programs; the buffers hold the tensors, are valid, and the output
-shares no byte with the input. The model passes the host's contiguous strides. Every `bfloat16` input
-and every scale is covered.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The launches covered** (`SETUP.md`): the host's nine test launches and `(65536, 9, 7168, 2.5)`
-for the Marlin/LoRA runners, with `BLOCK_M = 1`, `BLOCK_DIM = 2048` (`setup_*_ok`). `mk_ok` covers
-the host's contiguous launch at every shape and block size `Inst.ok` allows.
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-**Device facts.** None: the float operations are IEEE `+`, `*` and `bf16 ↔ f32` conversions.
+## The spec
 
-## Tolerances
+```
+spec moe_sum_reduce_bf16
+  "Every covered launch ends normally; each output element whose inputs and scale are in range is a
+   finite `bfloat16` within `tol` of `sigma` times the exact sum of its `topk_num` input rows; every
+   other byte is unchanged."
+title "MoE sum-reduce, the top-k combine (bfloat16), SGLang"
+namespace Claims.MoeSumReduce
+source "source/moe_sum_reduce.py" lines "50-104" kernel "_moe_sum_reduce_kernel"
 
-With `u = 2^-24`, `η = 2^-150` (`float32`), `u_bf = 2^-8`, `η_bf = 2^-134` (`bfloat16`) and
-`s = |σ₃₂|`: the accumulation from `+0` is a chain of `K` IEEE additions, within
-`E1 = ((1+u)^K − 1)·A + η·K·(1+u)^K` of `S`; the product with `σ₃₂` adds `u·s·(|S| + E1) + η`; the
-rounding to `bfloat16` adds `u_bf·Q + η_bf` (`Q` the product's magnitude bound); the scale's own
-conversion adds `|σ − σ₃₂|·|S| ≤ (u·|σ| + η)·|S|`. With `|S| ≤ A` and `K ≤ 2^20`
-(`(1+u)^K ≤ 1.0645`), the sum is at most `tol`: the dominant term is one `bfloat16` rounding of the
-result, `2^-8·|σ·S|`; the terms in `|σ|·A` have coefficient at most `4·K·u = K·2^-22`; the floors
-`2^-126` absorb the absolute parts in `|σ|` and in `A`; the remaining absolute terms are below
-`2^-133`.
+param T, K, D : int32  "`token_num`, `topk_num`, `hidden_dim` (`input.shape`)"
+param BLOCK_M, BLOCK_DIM : const  "the host passes `1` and `2048`"
+param routed_scaling_factor : double  "the Python float the host passes (a compile-time value)"
 
-## Exclusions
+tensor input : bf16[T, K, D] in
+tensor output : bf16[T, D] out
 
-- `hidden_dim > 2^17` and `token_num > 2^22`: the claim covers real model shapes only (any
-  `hidden_dim` up to `2^17` is covered, a multiple of `128` or not, e.g. gpt-oss's `2880`).
-- `cdiv(hidden_dim, BLOCK_DIM) ≥ 2^16`, or `2^31` programs or more: launch limits.
-- Elements not `InRange`: a non-finite input or scale, or magnitudes near `float32`/`bfloat16`
-  overflow; only that the output holds a value is claimed.
-- `topk_num > 2^20`: outside real use (`≤ 9`); keeps the accumulation bound within `float32`.
-- `topk_num·hidden_dim ≥ 2^31`: `input.stride(0)` would be an `int64` argument.
-- `token_num`, `topk_num` or `hidden_dim` `= 0` or `≥ 2^31`: outside real use.
-- `USE_GDC = True` / `launch_pdl`: not covered.
+launch moe_sum_reduce_kernel(input, int32(K * D), int32(D), int32(1), output, int32(D), int32(1), T, K, D,
+    routed_scaling_factor,
+    BLOCK_M, BLOCK_DIM, 1, 0)
+  grid (cdiv(T, BLOCK_M), cdiv(D, BLOCK_DIM))
+  blocks [[BLOCK_M], [BLOCK_DIM], [BLOCK_M, 1], [1, BLOCK_DIM], [BLOCK_M, BLOCK_DIM]]
+  python (input, K * D, D, 1, output, D, 1, T, K, D, routed_scaling_factor, BLOCK_M, BLOCK_DIM, NUM_STAGE = 1,
+    USE_GDC = False)
+  num_stages = 3  num_warps = 16
 
-`check_gpu.py` (one H200) checks `Post` on the host's launches and on edge cases.
+require T_pos : 0 < T and 0 < K and 0 < D  "at least one token, expert row and column"
+require K_le : K <= 2^20  "keeps `(1+2^-24)^K` below `2` (real use: at most 9)"
+require D_dim : D <= 2^17  "`hidden_dim` is a model dimension"
+require T_ctx : T <= 2^22  "`token_num` is a context length"
+require stride_lt : K * D < 2^31  "`input.stride(0) = topk_num * hidden_dim` is passed as an `int32`"
+
+def S(t : nat, j : nat) : real := sum(k < K: input[t, k, j])
+  "the exact sum over the token's expert rows"
+def A(t : nat, j : nat) : real := sum(k < K: |input[t, k, j]|)
+  "the sum of their magnitudes"
+def tol(t : nat, j : nat) : real :=
+  2^-8 * |routed_scaling_factor * S(t, j)| +
+    K * 2^-22 * ((|routed_scaling_factor| + 2^-126) * (A(t, j) + 2^-126)) + 2^-133
+  "one `bfloat16` rounding of the result, plus `K 2^-22` of the magnitudes floored at `2^-126`"
+
+ensure out : forall t < T, j < D:
+    ((forall k < K: finite(input[t, k, j])) and A(t, j) <= 2^126 and
+      |f32(routed_scaling_factor)| * A(t, j) <= 2^126) ->
+      finite(output[t, j]) and |output[t, j] - routed_scaling_factor * S(t, j)| <= tol(t, j)
+  "each in-range output: finite and within `tol` of `sigma * sum`"
+
+instance setup_1_8_7168 { T = 1, K = 8, D = 7168, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 2.5 }
+instance setup_7_9_4096 { T = 7, K = 9, D = 4096, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 0.3 }
+instance setup_32_8_2048 { T = 32, K = 8, D = 2048, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 1.0 }
+instance setup_33_6_5120 { T = 33, K = 6, D = 5120, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 1.0 }
+instance setup_17_8_2880 { T = 17, K = 8, D = 2880, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 1.0 }
+instance setup_1_1_1 { T = 1, K = 1, D = 1, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 1.0 }
+instance setup_300_3_100 { T = 300, K = 3, D = 100, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 2.5 }
+instance setup_1024_9_4096 { T = 1024, K = 9, D = 4096, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 0.3 }
+instance setup_8192_8_7168 { T = 8192, K = 8, D = 7168, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 2.5 }
+instance setup_65536_9_7168 { T = 65536, K = 9, D = 7168, BLOCK_M = 1, BLOCK_DIM = 2048, routed_scaling_factor = 2.5 }
+```

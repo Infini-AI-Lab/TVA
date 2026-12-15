@@ -1,6 +1,6 @@
 {
   "kernel": "topk_log_softmax_f32",
-  "title": "Log-softmax at selected token ids (`_topk_log_softmax_kernel`, float32), vLLM",
+  "title": "log-softmax at selected token ids, vLLM, float32",
   "namespace": "Claims.TopkLogSoftmax",
   "lean": "Claim.lean",
   "source": "source/logprob.py",
@@ -25,5 +25,7 @@
       116
     ]
   ],
-  "claim_sha256": "598fae08cd4d557cbb3c6ff652784f6163f9dafb16aedbbbd5b8fb57bbee394d"
+  "spec": "spec.tvs",
+  "spec_sha256": "197070b3838694423ebfaab11cc3dda20bfd73e4d91ca12229209894e02c2805",
+  "claim_sha256": "b16ef65a9f576a73727a3745eb34bc0e001d676c39380353938d0b0d17f33d7c"
 }

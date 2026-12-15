@@ -1,6 +1,6 @@
 {
   "kernel": "chunk_cumsum_f32",
-  "title": "Chunk-local cumulative sum (`chunk_local_cumsum_scalar_kernel`, float32), fla",
+  "title": "chunk-local cumulative sum, fla",
   "namespace": "Claims.ChunkCumsum",
   "lean": "Claim.lean",
   "source": "source/chunk_cumsum.py",
@@ -24,5 +24,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "aec798bd3633b485f709e35e86d103d9db49ca1d3762abc5e2d88d95b8b30c48"
+  "spec": "spec.tvs",
+  "spec_sha256": "b0136fac2bdbe1e8d9b7ba1f14453d3fa6286087bcff70e62e771e2b0dd924ad",
+  "claim_sha256": "3fad3df89bf665ee7152d4671606bbf0910c50265f2f0f4bd592d61080cd1df0"
 }

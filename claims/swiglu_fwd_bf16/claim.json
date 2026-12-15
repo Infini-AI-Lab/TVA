@@ -1,6 +1,6 @@
 {
   "kernel": "swiglu_fwd_bf16",
-  "title": "SwiGLU forward, `x * sigmoid(x) * y` (`swiglu_fwd_kernel`, bfloat16), fla",
+  "title": "SwiGLU forward, flash-linear-attention",
   "namespace": "Claims.SwigluFwd",
   "lean": "Claim.lean",
   "source": "source/swiglu.py",
@@ -21,5 +21,7 @@
       174
     ]
   ],
-  "claim_sha256": "7d071c38a43c7af4d3cb37ff2782e44d47584d0f8087e9f4c807df20b37ca281"
+  "spec": "spec.tvs",
+  "spec_sha256": "ffa6d7ee3f23899fdecc4682dba361551709ead6f19c03f9d26fccac3b37fb53",
+  "claim_sha256": "51a4dfdc7d9e4cc3b5527aac7e382580aabc93325aacf6c85ee5f5ccd03fef41"
 }

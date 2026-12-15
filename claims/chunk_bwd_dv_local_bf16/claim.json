@@ -1,6 +1,6 @@
 {
   "kernel": "chunk_bwd_dv_local_bf16",
-  "title": "Intra-chunk value gradient of chunked (gated) linear attention (`chunk_bwd_kernel_dv_local`, bfloat16), fla",
+  "title": "intra-chunk value gradient (bfloat16), fla",
   "namespace": "Claims.ChunkBwdDvLocal",
   "lean": "Claim.lean",
   "source": "source/chunk_o.py",
@@ -69,5 +69,7 @@
       318
     ]
   ],
-  "claim_sha256": "a480c491240fd2bb343911550fb9ee84baa7b15b04e37d43c16c2c95b2c837dc"
+  "spec": "spec.tvs",
+  "spec_sha256": "55add310e3111aa282abcc9e12b522e8ff941d29e899ab9f4054e47aef66cce4",
+  "claim_sha256": "4b4195baa242931ab67a349f8b5b2c2e4858b9949c999200625358057883317f"
 }

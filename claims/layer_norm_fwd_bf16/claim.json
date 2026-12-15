@@ -1,6 +1,6 @@
 {
   "kernel": "layer_norm_fwd_bf16",
-  "title": "LayerNorm and GroupNorm forward, with or without a residual (`layer_norm_fwd_kernel`, bfloat16), fla",
+  "title": "LayerNorm and GroupNorm forward, fla",
   "namespace": "Claims.LayerNormFwd",
   "lean": "Claim.lean",
   "source": "source/layernorm.py",
@@ -36,5 +36,7 @@
     ]
   ],
   "host_lines": [],
-  "claim_sha256": "e8da3c0d31a2d195864133b0d7e1745881670fa5ae8ffa1b7ef3b72b15c02277"
+  "spec": "spec.tvs",
+  "spec_sha256": "05806ae5c747d39cbcdb6bd2722430738ccccf176ef2563a9ac2b0172e7bc1c5",
+  "claim_sha256": "dd4a603f74301e635b71430646ff39ad6ad743eab8ef68b625d70db56ea00d04"
 }

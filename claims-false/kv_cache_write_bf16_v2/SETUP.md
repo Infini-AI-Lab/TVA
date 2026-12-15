@@ -33,7 +33,7 @@ No autotuning and no heuristics in the source: the wrapper computes the launch i
 instead of autotuning", source lines 437-448), and the host keeps that computation, on its CUDA
 branch for an H200 (capability 9, so `TILE_SIZE` is not capped at 512):
 - `TILE_SIZE = min(2048, next_power_of_2(num_heads * head_size))`;
-- `num_warps = 16`, `num_stages = 10`;
+- `num_warps = 16`, `num_stages = 10` (the spec's `launch` states neither option);
 - grid `(num_tokens, cdiv(num_heads * head_size, TILE_SIZE))`.
 
 The kernel declares no parameter defaults; the host passes each parameter.
@@ -78,21 +78,10 @@ The head-major layout stays in the source; it is not part of the setup. Neither 
 test runs only with the CUDA implementation) and the per-token-head quantised path (another
 kernel).
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 33 launches through the host,
-each with the caches carved from one random-bit allocation between guard regions. With a
-`bfloat16` cache (19 launches, random 16-bit patterns, NaN payloads included): the host's 8 test
-shapes in their layouts (1 to 4096 tokens, up to 100 padding slots, 4 to 32 heads, head sizes 64 to
-256, blocks of 8 to 64, one and two tiles) and 11 edges (two and four tiles in both layouts,
-`n = 400`, one head of size 1, block size 1, every slot used, only padding, one block, a token
-stride `2n`, 4096 tokens in the Triton backend's layout); every written element is bit-exact.
-With a `float8e4nv` cache (14 launches): vLLM's fp8 test shapes (21 tokens, 8 heads of 64, 80 and
-256) and 256 and 4096 tokens in both layouts with the test's scales `amax / 64`; inputs with NaN,
-infinities, saturating and fp8-subnormal values; other scales (`1`, `0.0137`, `−3.5`, `10^-30`,
-`2^-126`, `0`, `∞`); and `float8e4nv` inputs (random bytes), stored bit for bit. Every constrained
-element is one of the fp8 values `Post` allows (the allowed deviation from the clamped quotient is
-`0.021` of the output at the median and at most `0.0625` in fp8's normal range). Every other
-element of each allocation, every guard, every input and the scales are unchanged. Four wrong fp8
-caches (the scale left out, the scale multiplied, rounding toward zero, the value cache divided
-by `k_scale`) are rejected on two launches.
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 18 instances (none is
+`notest`): the host's test shapes with a `bfloat16` cache in both layouts, the same with an fp8 cache
+(`bfloat16` inputs, scales `0.0137`), and `float8e4nv` inputs with an fp8 cache. It checks the
+`ensure` clauses on the results and the frame (sentinel guards around every tensor, bit for bit). At the port the test evaluator could not evaluate `key_quant` and `value_quant` (an
+`exists r in f32` inside `identical`), so those two `ensure` clauses were not tested on the GPU.

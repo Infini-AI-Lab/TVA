@@ -46,11 +46,10 @@ counts locally when the dispatch did not supply the counts.
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 126 launches: the host's 112
-(vLLM's test shapes with `int64` ids, 64 experts, `ep_size` 1/2/4, 1 to 7317 tokens; its `numel`
-cases from 1 to 8191; `int32` model configurations up to 16384 tokens with 8, 128 and 256 experts,
-`ep_size` up to 16, linear and round-robin maps, an uneven split of 128 experts on 3 ranks, each
-with and without the expert map) and 14 edges (arbitrary `int32`/`int64` values without a map,
-arbitrary map entries, `numel = 1`, one expert, `2^26` entries, 4096 programs). Every count equals
-the reference exactly, the inputs are unchanged, and in a guarded relaunch every byte outside the
-counts is unchanged.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (68, none `notest`; Lean: `inst_<name>_ok`): vLLM's test shapes
+(`setup_vllm_<num_tokens>x<topk>_e64_ep0of<ep_size>_{map,nomap}`: 1 to 7317 tokens, topk 2, 6, 8,
+64 global experts, `ep_size` 1, 2, 4, each with and without the expert map). It checks every count
+against the `count` clause (the number of entries routed to the expert) and that every other byte
+(the sentinel around every tensor) is unchanged. The other launches above (the `numel` cases, the
+model configurations, `int32` ids) are covered by `Inst.ok` but are not listed as instances.

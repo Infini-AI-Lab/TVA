@@ -74,36 +74,26 @@ through `matmul_tma_persistent(a, b, False)`:
   `TensorDescriptor.from_tensor(x, [1, 1])` (lines 481–483, the tensor's shape and strides, the
   default padding `"zero"`), with the block shapes of the pre-hook; `a`, `b` drawn as
   `torch.randn(…, dtype=torch.float16)`;
-- the test's first call, `validate(32, 32, 32)` (line 770, the call of line 735): `M = N = K = 32`,
-  one partial tile in every dimension (the descriptors' loads pad with zeros and their stores drop
-  the lanes outside `c`);
+- the test's first call, `validate(32, 32, 32)` (line 770, the call of line 735): `M = N = K = 32` is
+  not covered, since `N` and `K` must be positive multiples of `128` (`N_dim`, `K_dim`), and it is not
+  listed as an instance;
 - the test's second call, `validate(8192, 8192, K_range[0])` (line 771), and the benchmark's
   `bench(K)` for each `K` of `range(K_range[0], K_range[1] + 1, K_step)` (lines 775–776, the call of
   line 694): `M = N = 8192`, with `K = 512` by default (`-K 512`, line 753) and
-  `K = 128, 256, …, 1024` with the module docstring's `--K_range 128 1024 --K_step 128` (line 35).
-  The claim covers any `M, N ≥ 1`, `1 ≤ K ≤ 2^13`, partial tiles included, and row strides that are
-  multiples of `8` elements.
+  `K = 128, 256, …, 1024` with the module docstring's `--K_range 128 1024 --K_step 128` (line 35);
+  the spec lists these as the instances `setup_k128`, …, `setup_k1024` (`NUM_SMS = 132`,
+  `lda = ldb = K`, `ldc = 8192`; `inst_setup_k<K>_ok`). The claim covers `1 ≤ M ≤ 2^22` (partial row
+  tiles included), `N` and `K` positive multiples of `128` with `N ≤ 2^17`, `K ≤ 2^13`, row strides
+  that are multiples of `8` elements (`ld8`) with `N ≤ ldc` (`N_ldc`), and base addresses that are
+  multiples of `16` (`base_al`); the instance `padded` (`M = 300`, `N = 384`, `K = 256`, `NUM_SMS =
+  7`, `lda = 264`, `ldc = 392`) has partial row tiles and padded rows.
 
 Not part of the setup: `matmul_tma_persistent(a, b, True)` (warp specialization, which the file
 does not run on the H200); the file's `--prec fp8` run (`float8e4nv` operands and output, a
 different instantiation, outside this `float16` claim's scope); the file's other kernels.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (H200 NVL, Triton 3.8.0, `NUM_SMS = 132`, under 2 GB of device memory) runs
-`matmul_tma_persistent(a, b, False)` on the nine setup sizes (`M = N = K = 32`; `M = N = 8192`,
-`K = 128, 256, …, 1024`, the file's draws and layout), plus edges (`K = 8192`; `M = 1`, `N = K = 8`;
-partial tiles `M = N = K = 1000`; `N = 96`, where each tile's second `128`-column half lies wholly
-past `N`; `M = 129`, `N = 136`, `K = 72`; inputs scaled by 8 and by `2^-12`, the last with
-subnormal operands; NaN and infinities in the inputs) and four direct launches with
-`NUM_SMS = 1, 7, 132, 1000` (one program looping over 9 tiles; 33 tiles over 7 programs; 220 tiles
-over 132; a grid of 40 for 40 tiles), with `a` and `c` in buffers with padded rows (row strides
-above `K` and `N`, `c` inside a guarded buffer). Every element of `c` meets both clauses of `Post`:
-the largest error / tolerance is 0.0042 (`K = 1024`); 0.0035 to 0.0042 on the setup's `8192` sizes
-and 0.0019 with subnormal operands. Four wrong results each break `Post` at `K = 32, 128, 512, 1024` and on the partial
-tiles of `M = N = K = 1000`: the exact result rounded to `bfloat16`, the last
-`K` block of 64 products left out, and, from the kernel's own output, two row
-blocks of 128 swapped and the two `128`-column halves of each tile swapped (these two need `M`, `N > 128`, so they are not run at `32`). The inputs are unchanged and no byte
-outside the matrix `c` is written. The host's own check, `validate`'s `torch.allclose` against the
-naive `matmul` with `atol = 1` (lines 701–709), passes at `M = N = K = 32` and at `M = N = 8192`,
-`K = 128, 512, 1024` (largest difference `0`).
+`tva-spec test spec.tvs` launches the kernel on the instances that are not `notest` (only `padded`;
+the eight `setup_k<K>` instances, `M = N = 8192`, are covered in Lean only) and checks `out` on the
+result and the frame (every byte outside the matrix `c` unchanged, sentinel-guarded).

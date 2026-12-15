@@ -1,93 +1,156 @@
-# `mean_pooling_fwd_bf16`
+# `mean_pooling_fwd_bf16`: the mean over each chunk of tokens (bfloat16), fla
 
-**The kernel.** `mean_pooling_fwd_kernel` of flash-linear-attention (fla) v0.6.0
-(`source/pooling.py`, kernel lines 81–117 with the helper `unflatten_program_id` 71–78; entry point
-`mean_pooling` 191–211, which launches it through `mean_pooling_fwd` 159–188). A 2-D grid
-`(cdiv(D, BD)·NT, B·H)`, one program per (feature block, chunk) and (batch row, head); each loads a
-masked `[BT, BD]` tile of `x` (the chunk's positions, `BD` features of one head), sums it along the
-chunk in `float32` (`tl.sum`), divides by the chunk's length `L = min(BT, T − c·BT)` and stores the
-`bfloat16` rounding into one row of `o`. The claim is `Claims.MeanPoolingFwd.claim` in `Claim.lean`.
+Every covered launch ends normally; for every output row `g` (chunk `c` of row `b`, `g = b * cdiv(T, BT) + c`, on a fixed-length launch; the chunk named by row `g` of `chunk_indices` on a variable-length one), every head `h` and every feature `j < D`, `o[g, h, j]` is a `bfloat16` value which, when the chunk's inputs are finite and their magnitudes leave room (`inrange`), is finite and within `tol` of the exact mean over the chunk's positions; every other byte is unchanged.
 
-**What is claimed.** Every covered launch ends normally (no fault, no hang, no race), and for every
-output row `g` (chunk `c` of row `b`, `g = b·cdiv(T, BT) + c`, on a fixed-length launch; on a
-variable-length one the chunk `c = chunk_indices[g, 1]` of sequence `n = chunk_indices[g, 0]`),
-every head `h` and every feature `j < D`:
-- `o[g, h, j]` holds a `bfloat16` value `v`;
-- if the element is `InRange` (the chunk's `L` inputs `x[p, h, j]` finite, `A = Σ|x| ≤ 2^125`), `v`
-  is finite and `|v − μ| ≤ tol = 2^-8·|μ| + (log₂ BT + 5)·2^-24·A/L + 2^-132`, where
-  `μ = (1/L)·Σ x[p, h, j]` is the exact mean over the chunk's positions `p`
-  (`[start, start + L)`, `start = b·T + c·BT` or `cu_seqlens[n] + c·BT`);
-- every byte outside the output's `nRows·H·D` elements is unchanged (`x` and the tables included).
+The kernel is `mean_pooling_fwd_kernel` of `source/pooling.py` (lines 71-117); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.MeanPoolingFwd.claim` in `Claim.lean`.
 
-The reference is computed from `x`, `cu_seqlens` and the row's own entry of `chunk_indices` only:
-output row `g` is the chunk that row `g` of `chunk_indices` names, as the kernel writes it. With the
-table `prepare_chunk_indices` builds (the entry point's), that is the `g`-th chunk of the batch in
-order, sequence by sequence.
+`Claim.lean` is generated from the spec below by TVA's spec tool (`tva-spec lean`; `spec/README.md` of
+TVA) and is its meaning: where the spec and `Claim.lean` seem to disagree, `Claim.lean` is the claim. How the
+one maps to the other:
 
-**The conditions** (`Inst.ok`, `Pre`):
-- `BT` is a power of two; `BD` is a power of two in `[16, 128]` (the values of the source's autotune
-  list; the host passes `64`); `BT·BD ≤ 2^20` (so `BT ≤ 2^16`);
-- `B, H, D ≥ 1`; `T < 2^31` and `T ≤ 2^22`; `B ≤ 8192`; `D ≤ 2^17`; `B·H < 2^16`; the grid
-  `cdiv(D, BD)·NT·B·H` has fewer than `2^31` programs (`NT = cdiv(T, BT)` on fixed length,
-  `len(chunk_indices)` on variable length);
-- `x` holds `B·T·H·D` elements and `o` the `nRows·H·D` of the output (`nRows = B·cdiv(T, BT)` or
-  `NT`); both are valid and `o` shares no byte with `x`;
-- on a variable-length launch: `B = 1`; the tables are `int32` or `int64`; `N < 2^31` and
-  `N ≤ 8192` sequences; the tables are long enough, valid, and share no byte with `o`; and they are
-  `TablesOk`: `cu_seqlens` nonnegative, nondecreasing and at most `T`, and each row of
-  `chunk_indices` names a sequence `n < N` and a chunk `c ≥ 0` that starts inside it
-  (`c·BT < cu_seqlens[n+1] − cu_seqlens[n]`). Rows may come in any order or repeat; the table
-  `prepare_chunk_indices` builds is such a table;
-- on a fixed-length launch the unread tables' dtype `idxD` is `int32` or `int64` (pinned to a
-  translated signature).
+- the model is the kernel's machine translation (`## The translation` in `Claim.lean`), at the signature the
+  `launch` gives;
+- each `param` and `tensor` is a field of `Inst` (a tensor is its storage, a `Buf`); element `t[i, j]` of a
+  tensor is element `tIdx d i j` of its storage (strides as declared, contiguous by default);
+- `Inst.ok` holds the spec's `require` clauses and the conditions every launch needs, marked "(auto)": each
+  `int32`/`int64` param's range, each storage holding its tensor (`_fits`), distinct output elements at distinct
+  storage elements (`_inj`), outputs sharing no byte with other tensors (`_disj`), the grid within CUDA's
+  limits, Triton's block shapes (`blocks`), the translation's own side conditions (`translated`);
+- `Pre`: every storage valid, and the `assume` clauses (`Assumes`) on the initial values;
+- `Post`: the tensors' values, as functions (`x : Nat → Nat → F32`): an input's initial values, an output's
+  final ones (an `inout`'s initial ones are `t_init`); they satisfy the `ensure` clauses (`Ensures`); every
+  byte outside the elements the launch writes is unchanged;
+- a comparison that uses a float element as a number holds only where that element is finite (`isFinite`
+  conjuncts, and `<def>_ok` for a `def` whose value uses elements); `==` between float elements is
+  `FloatV.NaNEq`, `identical` is equality of the bits; `a - b` of naturals is an integer subtraction;
+- each `instance` is a covered launch (`inst_<name>`, `inst_<name>_ok`); `claim_satisfiable` shows the
+  conditions can hold together (at the `witness` instance when the spec has an `assume`).
 
-Every `bfloat16` input is covered. `T = 0` (fixed length) and a batch of empty sequences (`NT = 0`)
-are covered: the grid is empty.
+## The spec
 
-**The launches covered** (`SETUP.md`): 30 instances `setup_*_ok`: fla's pooling test (five
-fixed-length and five variable-length shapes, the latter with `int32` and `int64` tables), the
-pooling of the keys and values in fla's NSA tests (five fixed-length and four variable-length
-shapes, both table dtypes) and a packed NSA batch of 65,536 tokens, all in `bfloat16` with the
-host's `BD = 64`. `mk_ok` covers the host's launch at every shape `Inst.ok` allows. `TablesOk` is
-about contents, so `check_gpu.py` checks it on the host's tables.
+```
+spec mean_pooling_fwd_bf16
+  "Every covered launch ends normally; for every output row `g` (chunk `c` of row `b`, `g = b * cdiv(T, BT) + c`, on a
+   fixed-length launch; the chunk named by row `g` of `chunk_indices` on a variable-length one), every head `h` and
+   every feature `j < D`, `o[g, h, j]` is a `bfloat16` value which, when the chunk's inputs are finite and their
+   magnitudes leave room (`inrange`), is finite and within `tol` of the exact mean over the chunk's positions; every
+   other byte is unchanged."
+title "the mean over each chunk of tokens (bfloat16), fla"
+namespace Claims.MeanPoolingFwd
+source "source/pooling.py" lines "71-117" kernel "mean_pooling_fwd_kernel"
 
-**Device facts.** `Device.SumDepth` (the tree of a `tl.sum` over `BT` lanes has depth at most
-`log₂ BT`) and `Device.DivFull` (`/` on `float32`: within `2^-22·|q| + 2^-148` of the quotient `q`
-for `|q| ≤ 2^126`); the rest is IEEE arithmetic (the tree's additions, the exact widening of
-`bfloat16`, the exact conversion of the integer `L`, the rounding to `bfloat16`).
+param varlen : bool    "`IS_VARLEN = cu_seqlens is not None`"
+param B : nat          "`B = x.shape[0]` (`1` on a variable-length launch)"
+param T : int32        "`T = x.shape[1]` (`do_not_specialize`: a runtime `int32`)"
+param H : const        "`H = x.shape[2]`"
+param D : const        "`D = x.shape[3]`"
+param BT : const       "`BT = chunk_size`"
+param BD : const       "the feature block (the host's `64`, one configuration of the source's autotune list)"
+param idxD : dtype {i32, i64}  "variable length: the tables' dtype (`cu_seqlens`'s; `chunk_indices` carries it)"
+param N : nat          "variable length: the number of sequences (`cu_seqlens` has `N + 1` entries)"
+param NT : nat         "variable length: the number of rows `NT = len(chunk_indices)`"
 
-## Tolerances
+let nt := if varlen then NT else cdiv(T, BT)
+  "the chunks per program row: `NT` (variable length) or `triton.cdiv(T, BT)` (fixed length)"
+let nrows := if varlen then NT else B * cdiv(T, BT)
+  "the number of output rows (`B * NT`, the output's first two axes)"
 
-With `u = 2^-24`, `η = 2^-150` (`float32`), `u_bf = 2^-8`, `η_bf = 2^-134` (`bfloat16`),
-`e = log₂ BT ≤ 16`, `S = Σ x` and `A = Σ|x|` over the chunk (`|S| ≤ A`):
-- the column sum `s` runs along a tree of depth at most `e` over the `BT` lanes (the `BT − L` lanes
-  past the chunk hold `+0`), within `E = ((1+u)^e − 1)·A + η·(BT − 1)·(1+u)^e` of `S`
-  (`sum_err_depth`); `(1+u)^e ≤ 1 + e·u·(1 + 2^-10)`, so `E ≤ e·u·(1 + 2^-10)·A + 2^-134·(1 + 2^-10)`;
-- `L` converts to `float32` exactly, and the division gives `q` within `2^-22·|s/L| + 2^-148` of
-  `s/L` (`Device.DivFull`; `|s/L| ≤ |s| ≤ A + E ≤ 2^126` since `A ≤ 2^125`);
-- the rounding to `bfloat16` gives `v` within `u_bf·|q| + η_bf` of `q` (`|q|` is within the format).
+tensor x : bf16[B, T, H, D] in "`x`, contiguous `[B, T, H, D]`"
+tensor o : bf16[if varlen then NT else B * cdiv(T, BT), H, D] out "`o`, fresh, contiguous `[B, NT, H, D]` (flattened to `[B * NT, H, D]`)"
+tensor cu : idxD[N + 1] in when varlen "`cu_seqlens` (variable length only)"
+tensor ci : idxD[NT, 2] in when varlen "`chunk_indices`: `[NT, 2]`, contiguous (variable length only)"
 
-Adding up, with `|q| ≤ |s/L| + 2^-22·|s/L| + 2^-148` and `|s/L| ≤ |μ| + E/L`:
-`|v − μ| ≤ 2^-8·|μ| + (1 + 2^-8)·((1 + 2^-22)·E/L + 2^-22·A/L + 2^-148) + 2^-134`. The
-coefficient of `A/L` is at most `(1 + 2^-8)·((1 + 2^-22)(1 + 2^-10)·e + 4)·u ≤ (e + 5)·u` for
-`e ≤ 16`, and the absolute terms are below `2^-132` (`L ≥ 1`). The dominant term is the one rounding
-to `bfloat16`, `2^-8·|μ|`; the `float32` terms matter only where the chunk's values cancel.
-`Num.mean_err` proves the bound; `check_gpu.py` measures a worst error / tolerance of `0.996`.
+launch mean_pooling_fwd_kernel(x, o, cu, ci, T, H, D, BT, BD, varlen)
+  grid (cdiv(D, BD) * nt, B * H)
+  blocks [[BT], [BD], [BT, 1], [1, BD], [BT, BD]]
+  num_warps = 2  num_stages = 3
 
-## Exclusions
+translate style same_dtype = "convert"
 
-- **Contexts longer than `2^22` tokens, batches of more than `8192` rows or sequences, and heads of
-  more than `2^17` features**: the claim covers real model shapes only. Every launch of `SETUP.md`
-  meets them.
-- **`B·H ≥ 2^16`**: CUDA's limit on the grid's axis 1 (`B * H`); such a launch fails on the host.
-  **A grid of `2^31` programs or more**: a limit of the launch. Real use does not reach either.
-- **`BD` outside the autotune list's `16 … 128`**, and the autotuner itself: the claim fixes the
-  configuration the host passes, and covers every `BD` of the list.
-- **Elements not `InRange`**: a limit of `float32` (non-finite inputs, or `Σ|x|` near overflow); only
-  that the output holds a value is claimed.
-- **Tables not `TablesOk`** (a row naming a chunk outside its sequence, `cu_seqlens` decreasing or
-  past `T`), and **`B > 1` with `cu_seqlens`** (the entry point raises on it).
-- **Other dtypes** (`float16`, `float32` inputs) and the backward kernel `mean_pooling_bwd_kernel`:
-  other claims.
+require bd_ge : 16 <= BD  "`BD` is at least `16` (the source's autotune list)"
+require bd_le : BD <= 128  "`BD` is at most `128`; a power of two (`blocks`): the values of the source's autotune list"
+require B_pos : 0 < B  "at least one batch row"
+require H_pos : 0 < H  "at least one head"
+require D_pos : 0 < D  "at least one feature"
+require T_le : T <= 2^22  "`T` is a context length (the tokens of a row, or of the packed batch)"
+require B_le : B <= 8192  "`B`, the batch rows, is a batch size"
+require D_le : D <= 2^17  "`D`, the features of a head, is a model dimension"
+require BH_lt : B * H < 2^16  "CUDA's limit on the grid's axis 1, `B * H`"
+require varlen_B : varlen -> B == 1  "variable length: `B = 1` (the entry point checks it)"
+require N_lt : varlen -> N < 2^31  "variable length: a sequence index is an `int32` (after line 99's `.to(tl.int32)`)"
+require N_le : varlen -> N <= 8192  "variable length: `N`, the number of sequences, is a batch size"
 
-`check_gpu.py` (one H200) checks `Post` on the host's launches and on edge cases.
+def seqn(r : nat) : int := ci[r, 0]  "`chunk_indices[r, 0]`: the sequence of row `r`"
+def chk(r : nat) : int := ci[r, 1]   "`chunk_indices[r, 1]`: the chunk within it"
+def start(g : nat) : nat :=
+    if varlen then nat(cu[nat(seqn(g))]) + nat(chk(g)) * BT
+    else g // nt * T + g % nt * BT
+  "the first position of output row `g` on the flat time axis"
+def stop(g : nat) : nat :=
+    if varlen then min(start(g) + BT, nat(cu[nat(seqn(g)) + 1]))
+    else min(start(g) + BT, g // nt * T + T)
+  "one past the last position of output row `g`"
+def len(g : nat) : nat := nat(stop(g) - start(g))  "the number of positions of row `g`, `L`"
+def xat(p : nat, h : nat, j : nat) : real := x[p // T, p % T, h, j]
+  "`x[p, h, j]`, `p` on the flat time axis"
+def refsum(g : nat, h : nat, j : nat) : real := sum(p in start(g)..stop(g): xat(p, h, j))
+  "the exact sum over row `g`'s positions at `(h, j)`"
+def abssum(g : nat, h : nat, j : nat) : real := sum(p in start(g)..stop(g): |xat(p, h, j)|)
+  "the sum of the magnitudes"
+def mean(g : nat, h : nat, j : nat) : real := refsum(g, h, j) / len(g)  "the exact mean"
+def absmean(g : nat, h : nat, j : nat) : real := abssum(g, h, j) / len(g)  "the mean magnitude"
+def inrange(g : nat, h : nat, j : nat) : prop :=
+    (forall p in start(g)..stop(g): finite(x[p // T, p % T, h, j])) and abssum(g, h, j) <= 2^125
+  "the element is in range: its terms are finite and `sum |x| <= 2^125`"
+def tol(g : nat, h : nat, j : nat) : real :=
+    2^-8 * |mean(g, h, j)| + (flog2(BT) + 5) * 2^-24 * absmean(g, h, j) + 2^-132
+  "one `bfloat16` rounding of the result, `(log2 BT + 5) 2^-24 A / L` for the `float32` sum, the division and their effect, `2^-132` for the subnormal roundings"
+
+assume tables : varlen ->
+    (0 <= cu[0] and (forall i < N: cu[i] <= cu[i + 1]) and cu[N] <= T and
+     forall r < NT: 0 <= ci[r, 0] and ci[r, 0] < N and 0 <= ci[r, 1] and
+       ci[r, 1] * BT < cu[nat(ci[r, 0]) + 1] - cu[nat(ci[r, 0])])
+  "`cu_seqlens` nonnegative, nondecreasing and at most `T`; each row of `chunk_indices` names a sequence `n < N` and a chunk `c >= 0` that starts inside it (`prepare_chunk_indices` builds such a table, rows in order; any such table is covered)"
+
+ensure out : forall g < nrows, h < H, j < D:
+    inrange(g, h, j) -> finite(o[g, h, j]) and |o[g, h, j] - mean(g, h, j)| <= tol(g, h, j)
+  "a finite `bfloat16` value within `tol` of the exact mean, wherever the chunk is in range"
+
+gen cu := "(lambda m: (lambda e: np.concatenate([[0], np.cumsum((m - 1) * BT + 1 + np.minimum(e, np.maximum(0, T - ((NT - N) * BT + N) - np.concatenate([[0], np.cumsum(e)[:-1]]))))]))(rng.integers(0, BT, N)))(np.diff(np.concatenate([[0], np.sort(rng.choice(np.arange(1, NT), N - 1, replace=False)), [NT]]))) if varlen else np.zeros(shape)"
+  "a table of `N` sequences with `NT` chunks in all"
+gen ci := "np.array([(n, c) for n in range(N) for c in range(-(-int(cu[n + 1] - cu[n]) // BT))]).reshape(shape) if varlen else np.zeros(shape)"
+  "`prepare_chunk_indices`: one row `(sequence, chunk)` per chunk, in order"
+
+instance setup_test_fixed_1x63x1x30_bt16 { varlen = false, B = 1, T = 63, H = 1, D = 30, BT = 16, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_test_fixed_2x500x4x60_bt32 { varlen = false, B = 2, T = 500, H = 4, D = 60, BT = 32, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_test_fixed_2x1000x5x128_bt64 { varlen = false, B = 2, T = 1000, H = 5, D = 128, BT = 64, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_test_fixed_3x1024x6x500_bt64 { varlen = false, B = 3, T = 1024, H = 6, D = 500, BT = 64, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_test_fixed_4x2048x8x1024_bt128 { varlen = false, B = 4, T = 2048, H = 8, D = 1024, BT = 128, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_test_varlen_15x2x60_bt32_n1_i32 { varlen = true, B = 1, T = 15, H = 2, D = 60, BT = 32, BD = 64, idxD = i32, N = 1, NT = 1 }
+instance setup_test_varlen_15x2x60_bt32_n1_i64 { varlen = true, B = 1, T = 15, H = 2, D = 60, BT = 32, BD = 64, idxD = i64, N = 1, NT = 1 }
+instance setup_test_varlen_1000x3x100_bt64_n3_i32 { varlen = true, B = 1, T = 1000, H = 3, D = 100, BT = 64, BD = 64, idxD = i32, N = 3, NT = 16 }
+instance setup_test_varlen_1000x3x100_bt64_n3_i64 { varlen = true, B = 1, T = 1000, H = 3, D = 100, BT = 64, BD = 64, idxD = i64, N = 3, NT = 16 }
+instance setup_test_varlen_2000x4x256_bt64_n5_i32 { varlen = true, B = 1, T = 2000, H = 4, D = 256, BT = 64, BD = 64, idxD = i32, N = 5, NT = 35 }
+instance setup_test_varlen_2000x4x256_bt64_n5_i64 { varlen = true, B = 1, T = 2000, H = 4, D = 256, BT = 64, BD = 64, idxD = i64, N = 5, NT = 35 }
+instance setup_test_varlen_2048x4x500_bt128_n5_i32 { varlen = true, B = 1, T = 2048, H = 4, D = 500, BT = 128, BD = 64, idxD = i32, N = 5, NT = 19 }
+instance setup_test_varlen_2048x4x500_bt128_n5_i64 { varlen = true, B = 1, T = 2048, H = 4, D = 500, BT = 128, BD = 64, idxD = i64, N = 5, NT = 19 }
+instance setup_test_varlen_2048x2x1024_bt128_n4_i32 { varlen = true, B = 1, T = 2048, H = 2, D = 1024, BT = 128, BD = 64, idxD = i32, N = 4, NT = 18 }
+instance setup_test_varlen_2048x2x1024_bt128_n4_i64 { varlen = true, B = 1, T = 2048, H = 2, D = 1024, BT = 128, BD = 64, idxD = i64, N = 4, NT = 18 }
+instance setup_nsa_fixed_1x63x1x64_bt32 { varlen = false, B = 1, T = 63, H = 1, D = 64, BT = 32, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_nsa_fixed_3x111x1x100_bt32 { varlen = false, B = 3, T = 111, H = 1, D = 100, BT = 32, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_nsa_fixed_3x1024x2x60_bt32 { varlen = false, B = 3, T = 1024, H = 2, D = 60, BT = 32, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_nsa_fixed_3x1024x2x128_bt32 { varlen = false, B = 3, T = 1024, H = 2, D = 128, BT = 32, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_nsa_fixed_4x2048x2x64_bt32 { varlen = false, B = 4, T = 2048, H = 2, D = 64, BT = 32, BD = 64, idxD = i32, N = 0, NT = 0 }
+instance setup_nsa_varlen_15x1x64_bt32_n1_i32 { varlen = true, B = 1, T = 15, H = 1, D = 64, BT = 32, BD = 64, idxD = i32, N = 1, NT = 1 }
+instance setup_nsa_varlen_15x1x64_bt32_n1_i64 { varlen = true, B = 1, T = 15, H = 1, D = 64, BT = 32, BD = 64, idxD = i64, N = 1, NT = 1 }
+instance setup_nsa_varlen_800x1x64_bt16_n4_i32 { varlen = true, B = 1, T = 800, H = 1, D = 64, BT = 16, BD = 64, idxD = i32, N = 4, NT = 51 }
+instance setup_nsa_varlen_800x1x64_bt16_n4_i64 { varlen = true, B = 1, T = 800, H = 1, D = 64, BT = 16, BD = 64, idxD = i64, N = 4, NT = 51 }
+instance setup_nsa_varlen_1000x2x64_bt32_n3_i32 { varlen = true, B = 1, T = 1000, H = 2, D = 64, BT = 32, BD = 64, idxD = i32, N = 3, NT = 32 }
+instance setup_nsa_varlen_1000x2x64_bt32_n3_i64 { varlen = true, B = 1, T = 1000, H = 2, D = 64, BT = 32, BD = 64, idxD = i64, N = 3, NT = 32 }
+instance setup_nsa_varlen_2000x2x100_bt32_n5_i32 { varlen = true, B = 1, T = 2000, H = 2, D = 100, BT = 32, BD = 64, idxD = i32, N = 5, NT = 65 }
+instance setup_nsa_varlen_2000x2x100_bt32_n5_i64 { varlen = true, B = 1, T = 2000, H = 2, D = 100, BT = 32, BD = 64, idxD = i64, N = 5, NT = 65 }
+instance setup_nsa_varlen_65536x4x128_bt64_n6_i32 { varlen = true, B = 1, T = 65536, H = 4, D = 128, BT = 64, BD = 64, idxD = i32, N = 6, NT = 1027 }
+instance setup_nsa_varlen_65536x4x128_bt64_n6_i64 { varlen = true, B = 1, T = 65536, H = 4, D = 128, BT = 64, BD = 64, idxD = i64, N = 6, NT = 1027 }
+
+witness setup_test_fixed_1x63x1x30_bt16
+```

@@ -133,29 +133,14 @@ head dims 192/288/576, `Lq != Lv`), and the deterministic mode's other kernel
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0) runs the code base's test at its full size for each of its head dims
-(19 requests, 12/4 heads, lengths up to about 6100; the backend's index dtypes), SETUP.md's model shapes
-(Llama-3-8B 32/8 and Qwen2.5-7B 28/4 at head dim 128, Qwen2.5-0.5B 14/2 at 64, Gemma 3 16/8 at 256,
-8/1 heads; requests with prefix 0 and extend 1 included; prefix slots scattered through the cache), a
-strided `q_extend` (a view of a fused projection), long requests (a 128K context, `2^17 - 8192` cached
-and 8192 new tokens, and the longest covered, `2^18 - 2048` and 2048, also with the prefix's first
-quarter of values shifted), sliding-window layers (the window test's shape at window 127 with the
-whole prefix, Gemma 3's local layers with window 1023 over window prefixes and an 8K chunk, windows
-64, 1 and 4096), target verifications (`int32` `qo_indptr`, random tree masks of 64, 4 and 8 draft
-tokens, head dims 128 and 256, with window 1023 and window 60 and their mask offsets), `Inst.ok`
-edges (head dims 9 and 200, `sm_scale = 0.5`, requests with no new tokens, a grid longer than the
-longest request) and `Pre` edges (large scores, `|v| ≈ 10^30`, `|v| ≈ 10^-20`, subnormal `v`,
-uniform attention, and an input on which every `bfloat16` rounding pushes the same way, at head dim
-128 and at head dim 16 with one trip). The worst error / tolerance is `0.980` (margin `1.02`; the
-second adversarial input; `0.802` on random inputs (window 1), `0.784` on a target verification,
-`0.461` on the code base's test); every written element is finite, every input is unchanged, and
-every element of `o_extend` outside the requests' new tokens keeps its bits. Head dims 1 and 8 are
-rejected on the host (`CompilationError`). Wrong outputs are rejected: no prefix, not causal, heads
-swapped, one element off by `0.25`, a NaN, a write outside the requests; with a window, the output
-without it; with the custom mask, the causal output, the output without the prefix, and with a
-window the output without it or with the mask read without the window offset; the all-zero output
-at 128K (`2.6` times the bound) and at `2^18` (`1.3`, only by the tail: `524,125` of its `524,288`
-elements are within the bound, so the shifted-prefix test, `6.0`–`6.6`, is the real check there);
-the output without the prefix's first quarter at 128K (`1.5`) and, on the shifted input, at `2^18`
-(`6.0`). On random values at `2^18` that output is within the bound (`0.83`), as dropping a quarter
-of so many independent positions changes the exact attention by about `attnAbs/sqrt(n)`.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (22; Lean: `inst_<name>_ok`): the setup shapes above (`setup_test256`,
+`setup_test128`, `setup_test96`, `setup_test80`, `setup_test13`, `setup_llama`, `setup_qwen`,
+`setup_h64`, `setup_gemma`, `setup_mqa`, `setup_long`, `setup_long256`, `setup_test_swa`,
+`setup_gemma_local`, `setup_verify`, `setup_verify_chain`, `setup_verify_swa`) and five small ones
+(`small_extend`, `small_swa` with window 9, `small_d13` with head dim 13 and two blocks per request,
+`small_verify`, `small_verify_swa`). It checks every written element of `o_extend` against the
+`attn` clause and that every other byte (the sentinel around every tensor) is unchanged. At the
+port the five `small_*` instances passed (3 trials each, tightest bound `0.56` of the tolerance);
+the setup instances were not run then (the GPU test's evaluator cannot compute the reference at
+those sizes). The other launches above are covered by `Inst.ok` but are not listed as instances.

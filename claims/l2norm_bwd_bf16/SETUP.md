@@ -56,20 +56,10 @@ delta-rule variants), on the normalised queries and keys and their gradients:
 
 ## Checked on the H200
 
-`check_gpu.py` (H200, Triton 3.8.0) runs 188 launches: the host test's nine shapes
-`(B, T, H, D)`, from `(1, 1, 1, 1)` to `(4, 4096, 16, 128)`, GatedDeltaNet's 6 heads of 256 on
-4 × 4096 tokens, PaTH attention's 32 heads of 64 in `float32` on 4 × 4096 tokens, a `float32` `dy`
-into a `bfloat16` `y` and a `bfloat16` `dy` into a `float32` `y`; `D` in 17 classes from 1 to 512
-at `T` 1, 15, 17 and 1001, with the four dtype pairs of `y` and `dy` at `T = 17`; rows with `dy`
-along `y` (`dx ≈ 0`, the cancellation the tolerance's `M` covers), zero, scaled by `2^±40` and
-subnormal gradients, zero rows with `rstd = 2^60`, `rstd = 2^-60`, subnormal `y`, and rows near
-the room bound `2^124`; direct launches at `BT` 1, 2, 8, 16, 32, 64 and 128 into sentinel-filled
-buffers, with a `dx` of either dtype; and `T = 2^31 + 7` (the `int64` class) on the first two
-programs' rows. Every input satisfies `Pre`, every output is finite and within the claim's
-tolerance: the worst error / tolerance is `0.994` for a `bfloat16` `dx` (the `2^-8·|ref|`
-rounding term is the exact half-ulp bound, so a correctly rounded value can come close to it)
-and `0.034` for a `float32` `dx` (margin `29×`); `y`, `dy`, `rstd` are unchanged and every
-sentinel intact. Eleven wrong outputs (`dx = 0`, `dx = dy·rstd`, the projection added, the next
-row's `rstd`, `dx·(1 + 2^-6)`, a `float32` `dx` rounded to `bfloat16`) exceed their tolerances,
-by 5× at least. It also shows the kernel limit outside the claim: `rstd = 2^100`, `dy = 2^40`,
-`y = 0.5` on a row of 4 gives `dx = −inf` (exact value `0`). Peak device memory is 2.7 GiB.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 12 `instance`s of
+the spec (none is `notest`): the host test's nine shapes `(B, T, H, D)`, from `(1, 1, 1, 1)` to
+`(3, 1024, 4, 128)`, the `(4, 4096, 16, 128)` shape, GatedDeltaNet's 6 heads of 256 on 4 × 4096
+tokens, PaTH attention's 32 heads of 64 in `float32` on 4 × 4096 tokens, and a `float32` `dy` into a
+`bfloat16` `y`. It checks the `ensure` clause `dx_ok` on the results and the frame (sentinel guards
+around every tensor, bit for bit). The other launches listed above (the other `D` classes and dtype
+pairs, the edge rows, other `BT`, the `int64` class of `T`) are not listed as instances.

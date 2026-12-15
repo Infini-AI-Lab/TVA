@@ -1,6 +1,6 @@
 {
   "kernel": "mean_pooling_fwd_bf16",
-  "title": "Mean pooling over chunks of tokens (`mean_pooling_fwd_kernel`, bfloat16), fla",
+  "title": "the mean over each chunk of tokens (bfloat16), fla",
   "namespace": "Claims.MeanPoolingFwd",
   "lean": "Claim.lean",
   "source": "source/pooling.py",
@@ -45,5 +45,7 @@
       211
     ]
   ],
-  "claim_sha256": "fd4d40e0146610242d440af68e999ee12e4b949e3aae086735bbc6a0bb3794d3"
+  "spec": "spec.tvs",
+  "spec_sha256": "3ff6aa3620a712597e2f18b8aa9d32d2923ae52b162abc5f0d0a1dbab19499f1",
+  "claim_sha256": "97939bf5147644695c3e31c0f9ecd30f4d354906a666aa1ae04545a69f27dd7e"
 }

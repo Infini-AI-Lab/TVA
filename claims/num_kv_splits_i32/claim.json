@@ -1,6 +1,6 @@
 {
   "kernel": "num_kv_splits_i32",
-  "title": "Number of KV splits per request for split-K decode attention, from the batch's lengths, with a float32 core-count term (`get_num_kv_splits_triton`, int32), SGLang",
+  "title": "number of KV splits for split-K decode attention, SGLang",
   "namespace": "Claims.NumKvSplits",
   "lean": "Claim.lean",
   "source": "source/metadata.py",
@@ -21,5 +21,7 @@
       149
     ]
   ],
-  "claim_sha256": "3c64c3e81457dac410d2717ef835016f661289a87914f86d828b34e1ec1c6adf"
+  "spec": "spec.tvs",
+  "spec_sha256": "65e264afaee87fb3ea8249bf930f907a2d4f2b47c5b3e37254919d19fa282890",
+  "claim_sha256": "992fd109c15991a36c132a831e62824889208d882a329cd6c1a850a75bcf2a5e"
 }

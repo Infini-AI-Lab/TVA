@@ -41,14 +41,11 @@ The file's `float8e5` test (lines 372-388) and the benchmark's `fp8` line launch
 with `float8e5` operands: that is a different instantiation of the kernel (other pointer dtypes and
 another `tl.dot`), and those launches are not part of this setup.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (H200 NVL, Triton 3.8.0) runs `matmul` on the test and on all 31 benchmark sizes with
-the file's draws, plus edges (`K = 8192`, `K = 4095`, `M = N = 1`, `K = 1`, `K = 0`, `M = 0`, inputs
-scaled by 8 and by `2^-12` (subnormal operands), NaN and infinities in the inputs) and two direct
-launches (a padded and a column-major `c` inside a guarded buffer, `b` with strides `(1, K)`). Every
-element of `c` meets both clauses of `Post`: the largest error / tolerance is 0.722 on the
-covered launches (0.61 on the test, 0.72 down to 0.33 on the benchmark, 0.49 with subnormal
-operands) and 0.931 over all launches (`K = 1`). Three wrong results (rounded to `bfloat16`, accumulated in `float16` step by step, the
-last step's products left out) each break `Post` on the test's and the benchmark's data. The inputs
-are unchanged and no byte outside the matrix `c` is written.
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 33 instances (none is
+`notest`: the tutorial's test, the 31 benchmark sizes `256` to `4096`, and a padded launch with
+`stride_am = 300`), checks `Post`'s clauses on the results and the frame (sentinel guards around
+every tensor, bit for bit). At the port it passed on `padded` (tightest bound 0.713 of the
+tolerance) and on `setup_bench_256` (0.705); the large instances were not run, since the numpy
+evaluation of the spec on `4096 x 4096 x 4096` is too slow (they are covered in Lean only).

@@ -1,6 +1,6 @@
 {
   "kernel": "chunk_fwd_o_bf16",
-  "title": "Chunked linear-attention output (`chunk_fwd_kernel_o`, bfloat16, BK = BV of 32, 64 or 128), fla",
+  "title": "chunked linear-attention output (bfloat16), fla",
   "namespace": "Claims.ChunkFwdO",
   "lean": "Claim.lean",
   "source": "source/chunk_o.py",
@@ -81,5 +81,7 @@
       355
     ]
   ],
-  "claim_sha256": "7b74a0d0cd9f5fe028642fbaa724d4d8b41c8aae29ba91e67909ff94bb6a0550"
+  "spec": "spec.tvs",
+  "spec_sha256": "991541f4508853d56d936d2660da36f610281870ee9428f8279e3b924c24fb45",
+  "claim_sha256": "e3f40e5aa4429a67c1957d0be4b5b58bbb8373b4fb711d5742554dde679cf7c3"
 }

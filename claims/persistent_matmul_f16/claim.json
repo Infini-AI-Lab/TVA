@@ -1,6 +1,6 @@
 {
   "kernel": "persistent_matmul_f16",
-  "title": "Persistent matrix multiplication, Triton tutorial 09 (`matmul_kernel_persistent`, float16)",
+  "title": "persistent matrix multiplication, Triton tutorial 09 (float16)",
   "namespace": "Claims.PersistentMatmul",
   "lean": "Claim.lean",
   "source": "source/09-persistent-matmul.py",
@@ -185,5 +185,7 @@
       772
     ]
   ],
-  "claim_sha256": "ea8e6a238e637e667a46fb757ef9755e53fa3deb9aaa35c4f360f2af63ce78a2"
+  "spec": "spec.tvs",
+  "spec_sha256": "93a581318a193f317cdaf2a6042a5fcd28aac1794a329c63c70cc6e48b853c37",
+  "claim_sha256": "3c73199440875208fefa7e94455af1da03baadea3e5c8097d8c0cc52efadb57c"
 }

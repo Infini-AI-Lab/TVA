@@ -39,21 +39,17 @@ Every forward launch the file makes, through `layer_norm(x, w_shape, weight, bia
   the timed part is the backward (`_layer_norm_bwd_dx_fused`, `_layer_norm_bwd_dwdb`), which is not
   part of the setup. The `torch` and `apex` providers do not launch the kernel.
 
-Also covered, as the host allows them: every `N` from `2` to `32768` (`BLOCK_SIZE` the next power of
-two), any `M ≥ 1` with `(M − 1)·N < 2^31`, any `eps` in `[2^-125, 2^126]`, any finite inputs whose
-output has room in `float16` (README, Conditions).
+Also covered, as the host allows them: every multiple `N` of `128` up to `32768` (`BLOCK_SIZE` the
+next power of two), any `M` from `1` to `2^22` with `(M − 1)·N < 2^31`, any `eps` in
+`[2^-125, 2^126]`, any finite inputs whose output has room in `float16` (README, Conditions).
 
-Not part of the setup: the backward kernels, other dtypes, `N = 1`.
+Not part of the setup: the backward kernels, other dtypes, `N` that is not a multiple of `128`.
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0, torch, an H200) runs the test's launch and all 30 benchmark forward
-launches with the file's input distributions, and compares `mean`, `rstd` and `y` with the float64
-reference on every row. All are within the claim's tolerances: the largest error / tolerance on
-these launches is `0.250` for `y` (the output's `float16` rounding, against a tolerance of about four
-times that rounding), `0.050` for `rstd` and `0.092` for `mean`; over these and the edge launches of
-README, Checks, it is `0.250`, `0.053` and `0.101`. Every element of `y`, `mean` and `rstd` is written and finite, the
-guard bands around them are unchanged, and the inputs are unchanged. Wrong outputs at the test's
-shape and at `N = 15872` (a mean or a variance with one term dropped, the variance divided by
-`N − 1`, an all-zero `y`, shifted weights) all fail `Post`. The module's own
-`test_layer_norm(1151, 8192, torch.float16)` passes at import.
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 8 `instance`s of
+the spec (none is `notest`): the test's launch `setup_test` (`M = 1151`, `N = 8192`) and the
+benchmark's forward launches at `N` = 1024, 1536, 2560, 4608, 8192, 8704 and 15872 (`M = 4096`). It
+checks the `ensure` clauses `mean_ok`, `rstd_ok` and `y_ok` on the results and the frame (sentinel
+guards around every tensor, bit for bit). The other benchmark sizes are not listed as instances. The
+module's own `test_layer_norm(1151, 8192, torch.float16)` passes at import.

@@ -1,6 +1,6 @@
 {
   "kernel": "ssd_state_passing_f32",
-  "title": "Mamba-2 SSD state passing across chunks of a packed prefill batch, with or without initial states (`_state_passing_fwd_kernel`, float32), SGLang",
+  "title": "Mamba-2 SSD state passing, SGLang",
   "namespace": "Claims.SsdStatePassing",
   "lean": "Claim.lean",
   "source": "source/ssd_state_passing.py",
@@ -21,5 +21,7 @@
       464
     ]
   ],
-  "claim_sha256": "d2acf86e7cd56cd7f5f18b737de0b506fcce3e7e17b77840ed906d8e3dec7e87"
+  "spec": "spec.tvs",
+  "spec_sha256": "581191e30b8b8f2d546be4577896334b0b4d611d400c5f564b386da130ba7550",
+  "claim_sha256": "ddb69bcb007452a040370b7fa1411b2afc71871ee18eae9aa14f7d8da041cfbe"
 }

@@ -38,8 +38,11 @@ when the attention backend supports Triton), with `extend_seq_lens_sum` the sum 
   `bs` in `{1, 3, 129}`, every length the width in `{1, 4, 7}`, every prefix the value in
   `{0, 1, 131000}`, `int32`.
 
-The claim covers these with shapes as variables (`mk_ok`: every `bs < 2^31`, with or without
-prefixes); the setup theorems are the test's three batch sizes, a 64-request prefill in an
-8192-token budget, one `2^20`-token request, 4096 requests in 65536 tokens, 256 draft extends of 8
-tokens, the host without prefixes (`extend_prefix_lens` of another length, which no caller passes
-but the host accepts), and an empty batch (`bs = 0`, no program).
+The claim covers these with shapes as variables (`Inst.ok`, over every `bs` with or without
+prefixes); the spec's instances (`inst_<name>_ok`) are the test's three batch sizes
+(`setup_test_bs1`, `setup_test_bs3`, `setup_test_bs129`), a 64-request prefill in an 8192-token
+budget (`setup_prefill_bs64`), one `2^20`-token request (`setup_prefill_long`), 4096 requests in
+65536 tokens (`setup_prefill_bs4096`), 256 draft extends of 8 tokens (`setup_draft_extend_bs256`),
+the host without prefixes (`setup_no_prefix_bs16`; `extend_prefix_lens` of another length, which no
+caller passes but the host accepts), an empty batch (`setup_empty`, `bs = 0`, no program), and
+`counterexample` (one request of length `1`, no prefixes).

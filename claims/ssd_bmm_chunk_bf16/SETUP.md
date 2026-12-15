@@ -95,16 +95,13 @@ Not part of the setup: `causal=True`; `seq_idx=None`, which SGLang's single-exam
 intermediate-states tests use (`test_mamba_ssm_ssd.py:262, 661`) and serving never does; 3-D
 `a`/`b` (no groups), `batch > 1`, `float16`/`float32` inputs and other output dtypes.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` (Triton 3.8.0) runs 38 launches, all holding: the tests' 17 patterns, five Mamba-2
-mixer launches with `C`, `B` as views of a packed `xBC` tensor (`ngroups` 8, 4, 1; `dstate` 128 and
-256; chunks of 128 and 256; up to 32768 tokens), and 16 edges (`dstate` 1, 33 and 1024; chunks of 2
-and 2048; one token; 200 one-token requests; 2^20 tokens; a grid `z` of 65535; a random
-non-monotone `seq_idx`; token-major `a`, `b`; `a.stride(0) = b.stride(0)` of `2^31 + 7` and
-`262144·10240`, `int64` arguments; values near 2^54; subnormal operands; NaN and infinities). The worst error / tolerance is `0.0087`; every element outside a same-request pair is
-`+0.0` bit for bit, the inputs are unchanged and the guard bands around `out` hold. Four wrong
-outputs are rejected: the exact result rounded to `bfloat16`, the result
-missing the last `tl.dot` step, a launch without the cross-request zeroing, and the causal launch,
-which leaves tiles unwritten. The source's own test (`python -I source/ssd_bmm.py`) passes on its
-nine cases (largest absolute error `3.9e-5`).
+The spec lists 15 instances, the launches above (`setup_single_g3_k5`, `setup_single_g32_k128`,
+`setup_single_g11_k19_c32`, `setup_inter_g16_k64_c64`, `setup_cont_c8_g4_k5`, `setup_cont_c256_g13_k32`,
+`setup_cont_c128_g13_k32`, `setup_chunking_c8`, `setup_chunking_c256`, the packed-view
+`setup_mamba2_g8_c256` and `setup_mamba2_g8_c128`, `setup_g1_k128`, `setup_g1_k256`, and the long
+`setup_long_g8_c256` and `setup_longest_g8_c256`), each as `inst_<name>_ok` in `Claim.lean`.
+`tva-spec test spec.tvs` launches the kernel on the instances that are not `notest` (all but one,
+`setup_longest_g8_c256`, covered in Lean only) and checks `out` on the results and the frame
+(every byte outside `out` unchanged, sentinel-guarded).

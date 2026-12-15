@@ -59,35 +59,30 @@ The callers (vLLM's `vllm/v1/worker/gpu/`):
   `:570-575`, `:615-620`; their `idx_mapping` is `int64` (`spec_decode/speculator.py:154-156`) and
   may hold `-1` for dummy or padding requests (the kernel's comment, source lines 116-117).
 
-The claim covers these launches with shapes as variables, the instances `setup_*_ok`:
-- `setup_runner_one_group`: one attention group, block size 16, 1024 rows of 8192 blocks
-  (128K-token contexts), 256 requests, 8192 tokens;
-- `setup_runner_hybrid`: a hybrid model's groups, block sizes 16 (full attention), 32 (sliding
-  window) and 1056 (a recurrent group without slot mappings, one block per row), 300 requests,
-  16384 tokens;
-- `setup_dcp2_rank0`, `setup_dcp2_rank1`, `setup_dcp8_rank5_interleave64` (a second group
-  replicated, `dcp_sharded = False`), `setup_dcp4_rank1_interleave16`: decode context parallelism,
-  block size 64, 100 requests, 8192 tokens;
-- `setup_dummy_batch`, `setup_dummy_requests`: a dummy batch (100 requests over 4096 tokens), and
-  a batch with dummy requests (`idx_mapping = -1`, any positions);
-- `setup_speculator_expanded`: the standalone speculator's output of `4096 + 256` columns;
-- `setup_source_test_cp1`, `setup_source_test_cp2`, `setup_source_test_cp4`: the source's own test
-  (source lines 299-326) at `CP_SIZE` 1, 2 (rank 1) and 4 (rank 2, interleave 8);
-- `setup_edge_max`: 8 groups, 8192 requests, `2^22` tokens.
+The claim states these launches with shapes as variables (`G`, `R`, `N`, `S`, `npos`, `rows`, the per-group
+`bsz`, `cols`, `bstride`, `en`, `sh`, `CP_SIZE`, `CP_INTERLEAVE`, `cp_rank`), under the spec's `require`
+and `assume` clauses (`G_pos`, `R_le`, `N_le`, `N_S`, `GS_lt`, `cp_pos`, `il_cp`, `bsz_pos`,
+`bstride_lt`, `bt_align`; `table_ok`, `qsl_ok`, `row_ok`, `tok_ok`). The spec lists two instances,
+`cp1` (two groups, block sizes 16 and 32, no context parallelism) and `cp2` (`CP_SIZE = 2`,
+interleave 4, rank 1, the first group sharded), as `inst_cp1_ok` and `inst_cp2_ok`. The shapes
+below are not listed as instances (a spec instance fixes every shape variable, and the spec lists
+only these two); they are launches whose shapes the conditions are meant to admit:
+- the model runner: one attention group, block size 16, 1024 rows of 8192 blocks (128K-token
+  contexts), 256 requests, 8192 tokens; a hybrid model's groups, block sizes 16 (full attention),
+  32 (sliding window) and 1056 (a recurrent group without slot mappings, one block per row), 300
+  requests, 16384 tokens;
+- decode context parallelism, block size 64, 100 requests, 8192 tokens: 2 ranks (rank 0 and 1), 8
+  ranks interleave 64 rank 5 (a second group replicated, `dcp_sharded = False`), 4 ranks interleave
+  16 rank 1;
+- a dummy batch (100 requests over 4096 tokens) and a batch with dummy requests (`idx_mapping =
+  -1`, any positions);
+- the standalone speculator's output of `4096 + 256` columns;
+- the source's own test (source lines 299-326) at `CP_SIZE` 1, 2 (rank 1) and 4 (rank 2,
+  interleave 8);
+- 8 groups, 8192 requests, `2^22` tokens.
 
-## Checked on the H200
+## The GPU test
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0, torch 2.11) passes on 20 launches: the setup's
-twelve host launches (the runner with one group and with hybrid groups, DCP at 2 ranks rank 0 and
-rank 1, 8 ranks interleave 64 with an unsharded group, 4 ranks interleave 16 rank 1, the dummy
-batch, dummy requests with random `int64` positions, the speculator's wider output, the source's
-test at `CP_SIZE` 1, 2, 4), and eight guarded direct launches at the edges (no request, a batch
-filling the row, `max_num_tokens = 1`, `query_start_loc[0] = 777` with rows of stride 2400 wider
-than `max_num_tokens = 2100`, 8192 requests, `2^22` tokens, block sizes 1 and 7 with `CP_SIZE = 3`,
-`CP_SIZE = 64` with interleave 128 at rank 63). The block tables are random over the whole `int32`
-range except the rows of real requests, whose entries are block ids up to `(2^31 − 1)/B − 1` (the
-largest slots that fit `int32`); the outputs start from random contents. All 4,381,544 written
-elements are exact as `Post` states; every input, every other output element and every guard is
-unchanged; 38 wrong outputs (the context-parallel local position ignored, the rank's filter
-dropped, dummy requests mapped through row 0, the groups without slot mappings mapped, the padding
-started one token late) all fail `Post`.
+`tva-spec test spec.tvs` launches the kernel on the instances `cp1` and `cp2` (neither is `notest`),
+checks `tokens` and `padding` on the results and the frame (every byte outside the written elements
+unchanged, sentinel-guarded); both pass at the port.

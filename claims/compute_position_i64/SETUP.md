@@ -38,21 +38,17 @@ when the attention backend supports Triton), with `extend_seq_lens_sum` the sum 
   `bs` in `{1, 3, 129}`, every length the width in `{1, 4, 7}`, every prefix the value in
   `{0, 1, 131000}`, `int32`.
 
-The claim covers these with shapes as variables (`mk_ok`: every `bs < 2^31`, with or without
-prefixes); the setup theorems are the test's three batch sizes, a 64-request prefill in an
-8192-token budget, one `2^20`-token request, 4096 requests in 65536 tokens, 256 draft extends of 8
-tokens, the host without prefixes (`extend_prefix_lens` of another length, which no caller passes
-but the host accepts), and an empty batch (`bs = 0`, no program).
+The claim covers these with shapes as variables (`Inst.ok`, over every `bs` with or without
+prefixes); the spec's instances (`inst_<name>_ok`) are the test's three batch sizes
+(`setup_test_bs1`, `setup_test_bs3`, `setup_test_bs129`), a 64-request prefill in an 8192-token
+budget (`setup_prefill_bs64`), one `2^20`-token request (`setup_prefill_long`), 4096 requests in
+65536 tokens (`setup_prefill_bs4096`), 256 draft extends of 8 tokens (`setup_draft_extend_bs256`),
+the host without prefixes (`setup_no_prefix_bs16`; `extend_prefix_lens` of another length, which no
+caller passes but the host accepts), and an empty batch (`setup_empty`, `bs = 0`, no program).
 
 ## Checked on the H200
 
-`check_gpu.py` on an H200 NVL (Triton 3.8.0) passes on 41 launches: the code base's 27 test cases
-(three batch sizes, three widths, three prefix values), prefill batches (64 random requests, one
-request of `2^20` tokens after a `2^20` prefix, 4096 requests with zero lengths among them, lengths
-at the block edges 0 to 8192), 256 draft extends of 8 tokens, the host without prefixes (an empty
-`extend_prefix_lens`, and one of another length), an empty batch, and edges (a prefix with
-`p(b) + extend_seq_lens[b] = 2^31`, negative prefixes down to `-2^31`, 8192 requests, and three
-guarded direct launches with random initial contents). All 1,445,877 written positions and every
-start are exact as `Post` states; every other output element, every input and every guard is
-unchanged; 112 wrong outputs (the prefix ignored, the inclusive running sum as the start, a
-request's last block dropped, positions off by one) all fail `Post`.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each of
+the nine instances (none `notest`) and passes on all nine. It checks the `positions` and `starts`
+clauses on every written position and start, and that every other byte (the sentinel around every
+tensor) is unchanged.

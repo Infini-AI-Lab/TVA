@@ -105,5 +105,7 @@
       765
     ]
   ],
-  "claim_sha256": "eecb85789c983e99d6899766450aed17f370fb15fdd3a9c8e77f0ee513d3e5f4"
+  "spec": "spec.tvs",
+  "spec_sha256": "63d7882989c4edc31b2cfc22eff57874f7d82e70bc7cc8dd1196d52616577e63",
+  "claim_sha256": "14d04db0f3b867c641428b9016b89e5124dc8f07d6bfb8b1a08625584aa85f6d"
 }

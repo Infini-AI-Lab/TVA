@@ -1,6 +1,6 @@
 {
   "kernel": "chunk_global_cumsum_f32",
-  "title": "Global cumulative sum (`chunk_global_cumsum_scalar_kernel`, float32), fla",
+  "title": "global (whole-sequence) cumulative sum, fla",
   "namespace": "Claims.ChunkGlobalCumsum",
   "lean": "Claim.lean",
   "source": "source/chunk_global_cumsum.py",
@@ -25,5 +25,7 @@
       173
     ]
   ],
-  "claim_sha256": "ec3e6038c1f8054abe78a604c3b957149c84fa2c39e8b83a7aa8afb63c6b19ef"
+  "spec": "spec.tvs",
+  "spec_sha256": "e56a815eafbaf44ecb5e6b3ff86138162e3a4d32848f40ddfafcf0fd4aecb9f8",
+  "claim_sha256": "85cfb926c3316eabfb7debfb89071e4d1427d4845119396e8a45874b34828c99"
 }

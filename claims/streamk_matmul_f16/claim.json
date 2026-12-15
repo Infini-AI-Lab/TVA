@@ -1,6 +1,6 @@
 {
   "kernel": "streamk_matmul_f16",
-  "title": "Stream-K matrix multiplication (`streamk_matmul_kernel`, float16 into float32 with atomic adds)",
+  "title": "Stream-K matrix multiplication (float16 into float32 with atomic adds)",
   "namespace": "Claims.StreamKMatmul",
   "lean": "Claim.lean",
   "source": "source/streamk_matmul.py",
@@ -33,5 +33,7 @@
       114
     ]
   ],
-  "claim_sha256": "d87465e206b4b5a38d2028b86bfe7d01ab640e7f5651628d9b63d6d70b671c17"
+  "spec": "spec.tvs",
+  "spec_sha256": "6a35351ad3af646524269d22132688f6b03d683ae37736c2728ecf59ffb168b3",
+  "claim_sha256": "97466f90566a44984e688b0d7b9a0ffca1f5c292da8ae11e78da0f78d5d70d93"
 }

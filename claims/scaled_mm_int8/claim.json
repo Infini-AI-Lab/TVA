@@ -1,6 +1,6 @@
 {
   "kernel": "scaled_mm_int8",
-  "title": "Scaled int8 GEMM, int32 accumulation, per-token/per-tensor and per-channel/per-tensor float32 scales, optional bias, bfloat16 or float16 output (`scaled_mm_kernel`), vLLM",
+  "title": "scaled int8 GEMM, vLLM",
   "namespace": "Claims.ScaledMmInt8",
   "lean": "Claim.lean",
   "source": "source/triton_scaled_mm.py",
@@ -37,5 +37,7 @@
       356
     ]
   ],
-  "claim_sha256": "e199469d351e5a87a993d0be7398f76486ec7128bd217c58c9616e10ce597dbb"
+  "spec": "spec.tvs",
+  "spec_sha256": "d68156b57d65fe883f3f1c54ded3154713ef283bfb64db1f6e10e972d554bf1a",
+  "claim_sha256": "f2ca05ff01d3e5261cac8b0178658130576553a1894c8b4ed14df83c95818d1f"
 }

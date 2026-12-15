@@ -64,21 +64,16 @@ query rows than logits. The sizes: `num_speculative_steps` `0` (no speculative d
 (MTP), `3` to `7` (EAGLE), up to `8` or more (n-gram); `num_reqs` up to `max_num_seqs` (256 to
 1024 by default); `max_num_batched_tokens` from 2048 to 16384 and beyond.
 
-The claim's `setup_*` instances: `setup_decode_b256`, `setup_decode_b1024`, `setup_single`
-(`S = 0`, `N = 1`, `BLOCK_SIZE = 1`), `setup_mtp1` (`S = 1`, `BLOCK_SIZE = 2`), `setup_eagle3`
-(`S = 3`, `4`), `setup_eagle7` (`S = 7`, `8`), `setup_ngram8` (`S = 8`, `16`), `setup_spec128`
-(`S = 128`, `256`), `setup_n0_s4` (`N = 0`, `S = 4`, `4`), `setup_n0_s7` (`N = 0`, `S = 7`, `8`),
-`setup_large` (8192 requests, `S = 3`, a `2^20`-token budget) and `setup_empty` (`num_reqs = 0`).
+The spec's instances (`inst_<name>_ok`): `setup_single` (`S = 0`, `N = 1`, `BLOCK_SIZE = 1`),
+`setup_decode_b256`, `setup_mtp1` (`S = 1`, `BLOCK_SIZE = 2`), `setup_eagle3` (`S = 3`, `4`),
+`setup_ngram8` (`S = 8`, `16`), `setup_spec128` (`S = 128`, `256`), `setup_n0_s7` (`N = 0`, `S = 7`,
+`8`) and `setup_empty` (`num_reqs = 0`). The other launches above (`setup_decode_b1024`, `S = 7`
+with `N = 1`, `S = 4` with `N = 0`, the 8192-request launch with a `2^20`-token budget) are covered
+by `Inst.ok` (the spec's `require`s and the generated conditions) but are not listed as instances.
 
 ## Checked on the H200
 
-`check_gpu.py` (Triton 3.8.0) runs 21 launches: the 12 setup launches through the host, on
-batches mixing decoding requests, prefill chunks, prompt-tail chunks and padded query slots, with
-`int64` tokens carrying high bits; and 9 guarded direct launches at the edges (`BLOCK_SIZE = 64`
-above `next_power_of_2(S + N)`, `nl = BLOCK_SIZE` for every request, repeated request-state rows,
-`N = 0` with requests of no logit, stride `1` (`S = 1`), `S = 0`, negative and maximal
-`prefill_len` entries with `seq_lens` near `2^31`, `seq_lens = 0`, an empty batch). All 1,844,783
-output cells are exactly as `Post` states, every input and every guard byte is unchanged, and 84
-of 84 wrong outputs (prefill requests treated as decoding, the prompt-tail test ignored, the last
-sampled token dropped, logits indices shifted by one, the tokens not truncated, drafts read from
-another row) fail `Post`.
+The GPU test, `tva-spec test spec.tvs` (Triton 3.8.0), launches the kernel directly on each
+instance of the spec (8, none `notest`) and passes on all 8. It checks the `logits`, `last` and
+`drafts` clauses on every written cell and that every other byte (the sentinel around every tensor)
+is unchanged; the premises of `last` and `drafts` never hold in the empty-batch instance.

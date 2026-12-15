@@ -45,15 +45,9 @@ output has room in `float16` (README, Conditions).
 
 Not part of the setup: the backward kernels, other dtypes, `N = 1`.
 
-## Checked on the H200
+## Checked on the GPU
 
-`check_gpu.py` (Triton 3.8.0, torch, an H200) runs the test's launch and all 30 benchmark forward
-launches with the file's input distributions, and compares `mean`, `rstd` and `y` with the float64
-reference on every row. All are within the claim's tolerances: the largest error / tolerance on
-these launches is `0.250` for `y` (the output's `float16` rounding, against a tolerance of about four
-times that rounding), `0.050` for `rstd` and `0.092` for `mean`; over these and the edge launches of
-README, Checks, it is `0.250`, `0.053` and `0.101`. Every element of `y`, `mean` and `rstd` is written and finite, the
-guard bands around them are unchanged, and the inputs are unchanged. Wrong outputs at the test's
-shape and at `N = 15872` (a mean or a variance with one term dropped, the variance divided by
-`N − 1`, an all-zero `y`, shifted weights) all fail `Post`. The module's own
-`test_layer_norm(1151, 8192, torch.float16)` passes at import.
+`tva-spec test spec.tvs` launches the kernel directly on each of the spec's 8 instances (none is
+`notest`): the test's launch `(1151, 8192)` and seven of the file's benchmark shapes (`M = 4096`,
+`N` from 1024 to 15872). It checks the `ensure` clauses on the results and the frame (sentinel guards
+around every tensor, bit for bit).
