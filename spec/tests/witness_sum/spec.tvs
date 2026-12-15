@@ -1,0 +1,30 @@
+spec witness_sum
+  "`witness <instance> unfold { ... }` for an `assume` about a sum over a small range under a square root (a row's spread, as
+   `gelu_and_mul_sparse_bf16`'s `RowOk`): the case split on the bounded variable, the spec's defs unfolded, each `Finset.range`
+   sum written out term by term (`Finset.sum_range_succ`) and the given values by `norm_num`."
+title "witness of a sum"
+namespace Spec.WitnessSum
+source "source/01-vector-add.py" lines "29-54"
+
+param n : int32
+param BLOCK_SIZE : const
+
+tensor x : f32[n] in
+tensor y : f32[n] in
+tensor output : f32[n] out
+
+launch add_kernel(x, y, output, n, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
+
+def mean(r : nat) : real := sum(j < n: x[j]) / n  "the mean of `x` (`r` is the row, here unused)"
+def spread(r : nat) : real := sqrt(sum(j < n: (x[j] - mean(r))^2) / n)  "the standard deviation of `x`"
+
+assume x_fin : forall j < n: finite(x[j])
+assume spread_ok : forall r < 1: 2^-18 * mean(r) + 2^-62 <= spread(r)  "`x` is not constant"
+
+ensure sum : forall j < n: output[j] == fadd(x[j], y[j])
+
+instance four { n = 4, BLOCK_SIZE = 4 }
+
+witness four unfold { x = [1, 3, 1, 3] }

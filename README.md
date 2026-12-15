@@ -9,10 +9,11 @@ A claim is written once. Its *model*, the kernel in TVA's `tl.*` vocabulary, is 
 the translator (`translate/`) generates it from the kernel's Triton source and checks it against
 Triton's own TTIR. The claim says which launches it covers and states what every covered launch
 leaves in memory. A prover then proves `theorem main : claim.Holds` (or refutes the claim), and Lean
-checks the proof: [docs/WORKFLOW.md](docs/WORKFLOW.md) is the path from a kernel to a checked claim. A claim can be written
-by hand in Lean, or as a short **spec** in TVA's spec language ([spec/README.md](spec/README.md)),
-from which `tva-spec` generates the claim and a GPU test of the kernel against it: the way for
-whoever writes a kernel to state its promise once, precisely, for others to prove or test. What a reader of a
+checks the proof: [docs/WORKFLOW.md](docs/WORKFLOW.md) is the path from a kernel to a checked claim. A claim is
+written as a short **spec** in TVA's spec language ([spec/README.md](spec/README.md)), from which `tva-spec`
+generates the claim (`Claim.lean`, with the translated model) and a GPU test of the kernel against it: the way for
+whoever writes a kernel to state its promise once, precisely, for others to prove or test. Every claim in `claims/`
+and `claims-false/` is a spec. What a reader of a
 proved claim trusts is listed in one place, the module docstring of `lean/TVA/Claim.lean`: Lean and
 Mathlib, the model (now the translator's output, checked against Triton's TTIR), the compiler, and the device facts (each measured in `evidence/`).
 
@@ -21,7 +22,8 @@ Mathlib, the model (now the translator's output, checked against Triton's TTIR),
 | Path | What |
 |---|---|
 | `lean/` | the library. `import TVA` is the trusted part: values, tensors, memory, the `tl.*` operations, launches, the device facts and what a claim means. `import TVA.Proof` is the proof kit, which is proved, not trusted. |
-| `claims/` | 60 fixed claims, one folder per kernel, each with its oracle proof (`oracle/`, kept from provers); [claims/README.md](claims/README.md) says what a folder holds |
+| `claims/` | 60 fixed claims, one folder per kernel: the spec (`spec.tvs`), the files `tva-spec` generates from it (`Claim.lean`, `translate.json`, `README.md`, `claim.json`), the kernel's source, and its oracle proof (`oracle/`, kept from provers); [claims/README.md](claims/README.md) says what a folder holds |
+| `claims-false/` | 15 false claims, each a true claim with one mutation (a dropped condition or a changed guarantee), with its oracle refutation; [claims-false/README.md](claims-false/README.md) lists the mutations |
 | `sandbox/` | the container a prover works in, and the tool that grades a proof; see [sandbox/README.md](sandbox/README.md) |
 | `translate/` | the translator (`tvatrans`): the Lean model of a kernel from its Triton source, checked against Triton's TTIR, and the gate that checks a claim end to end; see [translate/README.md](translate/README.md) |
 | `spec/` | the spec language: a kernel's conditions and guarantees in a short `.tvs` file, its meaning (the claim `tva-spec lean` generates), and `tva-spec test` (the kernel on the GPU against the spec); see [spec/README.md](spec/README.md) |
@@ -43,16 +45,28 @@ lake build TVA.Proof      # the proof kit, which proofs and sandbox/claim/build.
 
 When several agents share the machine, serialise builds as [DESIGN.md](docs/DESIGN.md) says.
 
-## Checking one claim
+## Usage
 
-A claim file must elaborate against the built library, including its `claim_satisfiable` proof:
+The Python tools run from the repository's virtual environment (`.venv`, Triton 3.8.0; `pyproject.toml`).
 
 ```bash
-cd lean && lake env lean ../claims/<kernel>/Claim.lean
-```
+# 1. write a claim: a folder with the kernel's source (source/) and its spec (spec.tvs; spec/README.md)
+cd spec
+../.venv/bin/python -m tvaspec folder ../claims/<kernel>        # Claim.lean, translate.json, README.md, claim.json
+CUDA_VISIBLE_DEVICES=1 ../.venv/bin/python -m tvaspec test ../claims/<kernel>/spec.tvs   # the kernel on the GPU
+../.venv/bin/python ../translate/ttir_check.py ../claims/<kernel>/translate.json        # the model against Triton's TTIR
 
-A proof of a claim is checked by `sandbox/claim/tva-check` (the claim file unchanged, the proof
-builds, `main : claim.Holds` has exactly that type, and only the standard axioms are used).
+# 2. the claim elaborates against the built library, with its own proofs: every instance is covered
+#    (`inst_*_ok`), and `claim_satisfiable` (at the spec's `witness` when it has an `assume`)
+cd ../lean && lake env lean ../claims/<kernel>/Claim.lean
+
+# 3. a proof (`main : claim.Holds`, or `refute : ¬ claim.Holds`); from the repository root:
+cd ..
+tva-check check                               # in a prover's container (sandbox/README.md): the claim file unchanged, the proof builds,
+                                              #   exactly one of main / refute with exactly its type, standard axioms only
+.venv/bin/python translate/gate.py <kernel>   # a committed claim end to end (translate/gate.py's docstring)
+spec/check.sh                                 # the spec tool: every committed folder is its output, and its own tests
+```
 
 ## The claims
 

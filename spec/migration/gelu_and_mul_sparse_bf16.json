@@ -42,5 +42,5 @@
    "effect": "same meaning, different form"
   }
  ],
- "notes": "translate style other_conv = \"fold\" (old corpus style) keeps the generated code in the form the old walk used. Proof re-ported: numerics unchanged except the proof-local real function `geluF` (the old name `geluRef` is now the spec's), Geom/Walk/Defs/Proof.lean changed; the last step builds Post directly."
+ "notes": "translate style other_conv = \"fold\" (old corpus style) keeps the generated code in the form the old walk used. Proof re-ported: numerics unchanged except the proof-local real function `geluF` (the old name `geluRef` is now the spec's), Geom/Walk/Defs/Proof.lean changed; the last step builds Post directly. 2026-12-15: instance setup_witness_1x2 (T=1, d=2, B=2) and `witness setup_witness_1x2 unfold { x = [1, -1, 0, 0] }` added: claim_satisfiable is generated (the assumes hold together); the conditions and the guarantee are unchanged."
 }

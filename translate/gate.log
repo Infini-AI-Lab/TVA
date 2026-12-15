@@ -636,3 +636,8 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-15 01:28:02 streamk_matmul_f16: PASS (73s)
 2026-12-15 01:28:45 swiglu_fwd_bf16: PASS (42s)
 2026-12-15 01:29:04 matmul_f16_v2: PASS (19s)
+2026-12-15 10:54:30 gelu_and_mul_sparse_bf16: PASS (444s)
+2026-12-15 10:55:31 write_req_to_token_pool_i32: PASS (60s)
+2026-12-15 10:56:50 slot_mappings_i64: PASS (79s)
+2026-12-15 10:58:53 block_scaled_matmul_mxfp8: PASS (122s)
+2026-12-15 11:08:18 lora_shrink_bf16: PASS (565s)

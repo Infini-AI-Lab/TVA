@@ -74,6 +74,13 @@ if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tes
 else
   echo "FAIL witness values: tests/witness_values"; echo "$out" | head -20; fail=1
 fi
+# `witness <instance> unfold { ... }` of an `assume` about a sum under a square root: each range sum written out term by term
+(cd "$HERE" && $PY -m tvaspec lean tests/witness_sum/spec.tvs -o tests/witness_sum/Claim.lean)
+if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tests/witness_sum/Claim.lean" 2>&1) && [ -z "$out" ]; then
+  echo "ok   witness sum: claim_satisfiable of a spread over a small range, sums written out (tests/witness_sum)"
+else
+  echo "FAIL witness sum: tests/witness_sum"; echo "$out" | head -20; fail=1
+fi
 if (cd "$HERE" && $PY -I tests/test_eval.py > "$TMP/eval.txt"); then
   echo "ok   constructs: $(tail -1 "$TMP/eval.txt")"
 else

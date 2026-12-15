@@ -45,15 +45,18 @@ prints the Lean definition of the model of `KERNEL` at that signature.
 ## The translation as the claim's model
 
 A claim's `Claim.lean` holds the translation in its section `namespace Translated.<ns>` (docs/WORKFLOW.md):
-`gen_<sig>` for each signature of `corpus/<claim>.json`, its range assumptions `gen_<sig>_ok`, and the dispatcher
-`<kernel>` / `<kernel>_ok` (binders: the corpus's `"binders"`; the undefined program on arguments no signature
-covers). The section is the translator's output, never edited by hand:
+`gen_<sig>` for each signature the spec's `launch` selects (listed in the claim's `translate.json`), its range
+assumptions `gen_<sig>_ok`, and the dispatcher `<kernel>` / `<kernel>_ok` (the undefined program on arguments no
+signature covers). `tva-spec` (spec/) calls the translator and writes the whole file; nothing in it is edited by hand:
 
 ```
-~/fpv/tva/.venv/bin/python adopt.py --regen CLAIM…   # write it (after a translator change)
-~/fpv/tva/.venv/bin/python adopt.py --check CLAIM…   # is it the translator's output now?
-~/fpv/tva/.venv/bin/python gate.py CLAIM…            # the whole claim (gate.py's docstring)
+cd ../spec && ~/fpv/tva/.venv/bin/python -m tvaspec folder ../claims/CLAIM   # write it (after a translator change)
+~/fpv/tva/.venv/bin/python gate.py CLAIM…                                    # the whole claim (gate.py's docstring)
 ```
+
+`corpus/<claim>.json` keeps each claim's signatures for the translator's own regression checks over all claims
+(`pieces_check.py`, `ttir_check.py` with no argument); `adopt.py`, `check.py` and `migrate.py` are the tools of the
+history below.
 
 **Named pieces.** Each loop body is its own definition, `gen_<sig>_L<source line>` (`tvatrans/pieces.py`: lambda
 lifting; the loop's induction variable, carried names and the names it reads from its scope are its arguments), so a

@@ -85,10 +85,12 @@ multipliers with `|m| > 64`.
 
 ## Checked on the H200
 
-The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 18 `instance`s of
+The GPU test, `tva-spec test spec.tvs`, launches the kernel directly on each of the 19 `instance`s of
 the spec (none is `notest`): the Gemma 3n E4B and E2B shards (`d` from 1024 to 16384, one token and
 8192 tokens, multiplier `1.6448535919189453`), the source's test shapes, `8192 × 16384` with
-`1.6448536269514722`, and vLLM's tests' `bfloat16` shapes (`d` = 31, 128, 8192, 13824, 32768). It
+`1.6448536269514722`, vLLM's tests' `bfloat16` shapes (`d` = 31, 128, 8192, 13824, 32768), and
+`setup_witness_1x2` (one row of two, the instance of the spec's `witness`: at gate row `[1, -1]` the
+`assume` clauses hold, so `claim_satisfiable` is proved in `Claim.lean`). It
 checks the `ensure` clause `out_ok` on the results and the frame (sentinel guards around every
 tensor, bit for bit). The other launches listed above (inputs of three dimensions, edge scales and
 multipliers, rows near the cutoff) are not listed as instances.

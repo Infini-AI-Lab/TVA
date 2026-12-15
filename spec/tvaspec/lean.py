@@ -2336,6 +2336,15 @@ class Emitter:
                 su_ = ", ".join([sl] + self.unfold_names(True))
                 tacs.append(f"(intro {bs}; (try dsimp only [{inst}] at {hs}); {cs} <;> (intros; first | (simp_all [{su_}]; done) | "
                             f"(simp_all [{su_}]; decide) | decide +kernel))")
+            # a sum over a small range (a row's mean and deviation at the given values): the same case split, then the spec's defs
+            # unfolded and each `Finset.range` sum written out term by term, the values by `norm_num`, what is left by `decide`
+            sd = ", ".join([sl] + self.unfold_names(False, False) + ["Finset.sum_range_succ", "Finset.sum_range_zero"])
+            for k in (1, 2, 3):
+                bs = " ".join(f"b{i} h{i}" for i in range(1, k + 1))
+                hs = " ".join(f"h{i}" for i in range(1, k + 1))
+                cs = " <;> ".join(f"interval_cases b{i}" for i in range(1, k + 1))
+                tacs.append(f"(intro {bs}; (try dsimp only [{inst}] at {hs}); {cs} <;> (intros; simp only [{sd}]; "
+                            f"all_goals (try norm_num [{sl}]); all_goals decide))")
         lines.append("  all_goals first | " + " | ".join(tacs))
         self.w("\n".join(lines) + "\n")
 

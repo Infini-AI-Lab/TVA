@@ -35,8 +35,7 @@ not weakened to fit a proof: it stays unproved.
 - **`claim_satisfiable : claim.Satisfiable`**: some instance and some initial memory satisfy the
   conditions (`Inst.ok` and `Pre`). Without it, a claim covering nothing (`ok := fun _ => False`)
   would hold of every kernel. For a spec with an `assume`, it is proved at the spec's `witness`
-  instance. (`gelu_and_mul_sparse_bf16` has none: its row condition is not provable by a generic
-  tactic at an instance.) Its device-side counterpart is `Device.ref_ok` in the library: some
+  instance (every claim here with an `assume` has one). Its device-side counterpart is `Device.ref_ok` in the library: some
   platform satisfies all the device facts, so assuming them is not a contradiction.
 - **`inst_<name>_ok : inst_<name>.ok`**, one per `instance` of the spec: that launch (one the
   source makes, `SETUP.md`) is covered.

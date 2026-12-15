@@ -73,3 +73,6 @@ instance setup_vtest_64x32768 { T = 64, d = 32768, B = 32768, m = 1.644853626951
 instance setup_vtest_32x8192 { T = 32, d = 8192, B = 8192, m = 1.6448536269514722 }
 instance setup_vtest_5x31 { T = 5, d = 31, B = 32, m = 1.6448536269514722 }
 instance setup_vtest_5x128 { T = 5, d = 128, B = 128, m = 1.6448536269514722 }
+instance setup_witness_1x2 { T = 1, d = 2, B = 2, m = 1.6448536269514722 }
+
+witness setup_witness_1x2 unfold { x = [1, -1, 0, 0] }

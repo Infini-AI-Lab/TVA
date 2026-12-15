@@ -3,7 +3,7 @@
 1. **Write the kernel and its spec**: the Triton 3.8.0 `@triton.jit` kernel (a Python file, with the host code that
    launches it), and its claim in TVA's spec language: a short `spec.tvs` that says which launches it covers, what
    it may assume about its inputs, and what every covered launch must leave in memory (`spec/README.md`).
-2. **Translate**: `tva-spec lean spec.tvs` writes the claim (`Claim.lean`). Its model is not written by anyone: the
+2. **Translate**: `tva-spec folder <dir>` (or `tva-spec lean spec.tvs`) writes the claim (`Claim.lean`). Its model is not written by anyone: the
    translator (`translate/`, `tvatrans`) generates it from the kernel's source at the signature the spec's `launch`
    gives, and `translate/ttir_check.py translate.json` checks it against Triton's own TTIR.
 3. **Prove or refute**: an agent (or a person) proves `theorem main : claim.Holds` with TVA's library and proof
@@ -16,15 +16,18 @@ The source file holds the `@triton.jit` kernel, the `@triton.jit` helpers it cal
 it. The spec (`spec/README.md`, every claim's `claims/<k>/spec.tvs` is one) names the source and the kernel, the host's choices
 (`param`: `int32` / `int64` arguments, `const` `tl.constexpr`s, `bool` flags, ...), the tensors (dtype, shape,
 strides, role), the launch (`launch k(args…) grid (…) blocks […]`), the conditions (`require`), what the inputs
-satisfy (`assume`), and what the launch leaves (`ensure`, `writes`). `tva-spec test` runs the kernel on the GPU on
-the spec's instances and checks the same spec on what it leaves, before anyone proves anything.
+satisfy (`assume`), and what the launch leaves (`ensure`, `writes`), with `instance`s (launches the source makes,
+each proved covered) and, for a spec with `assume`, a `witness`: an instance and input values at which the assumptions
+hold together (`claim_satisfiable`; the all-zero memory, or values the spec gives). `tva-spec test` runs the kernel
+on the GPU on the spec's instances and checks the same spec on what it leaves, before anyone proves anything.
 `docs/EXCLUSIONS.md` lists the features no claim covers.
 
 ## 2. The claim and its model
 
 ```bash
 cd spec
-~/fpv/tva/.venv/bin/python -m tvaspec lean path/to/spec.tvs -o path/to/Claim.lean   # writes translate.json too
+~/fpv/tva/.venv/bin/python -m tvaspec folder path/to/claim                          # Claim.lean, translate.json, README.md, claim.json
+~/fpv/tva/.venv/bin/python -m tvaspec lean path/to/spec.tvs -o path/to/Claim.lean   # (only Claim.lean and translate.json)
 ~/fpv/tva/.venv/bin/python ../translate/ttir_check.py path/to/translate.json          # the model against TTIR
 (cd ../lean && lake env lean path/to/Claim.lean)                                     # the claim builds
 CUDA_VISIBLE_DEVICES=1 ~/fpv/tva/.venv/bin/python -m tvaspec test path/to/spec.tvs   # the kernel meets the spec
@@ -47,9 +50,9 @@ What a reader trusts about the model is the translator (which follows Triton's f
 `semantic.py`) and its check against Triton's TTIR (every load, store, conversion, rounding operation, reduction and
 dot, in order, with its dtypes and shapes), not a hand transcription.
 
-The claims in `claims/` and `claims-false/` were written in Lean before the spec language and the translator; their
-models are now the translator's output too (a corpus file `translate/corpus/<claim>.json` gives each one's
-signatures, and `translate/adopt.py --regen` rewrites the translation section of its `Claim.lean`).
+Every claim in `claims/` and `claims-false/` is a spec folder made this way (`claims/README.md`). They were first
+written in Lean, before the spec language and the translator, and then re-written as specs; what each spec says
+differently from its old claim is in `spec/migration/<claim>.json` and `spec/MIGRATION.md`.
 
 ## 3. The proof
 
@@ -64,12 +67,14 @@ prove it equal to the generated code; that restatement is part of the proof, not
 
 ## The gate (the claims of `claims/`, `claims-false/`)
 
-`translate/gate.py CLAIM` checks a claim end to end: its text outside the translation section is its recorded
-baseline (a change of meaning is approved and logged in `translate/meaning_changes.json`, then recorded with
-`gate.py --baseline`); the library is unchanged; the translation section is the translator's output now; the
-translation matches the TTIR; `Claim.lean` has no `sorry`, `native_decide`, `axiom` or hand-written model; and the
-oracle proof checks with the standard axioms only.
+`translate/gate.py CLAIM` checks a claim end to end: its `spec.tvs` is its recorded baseline
+(`translate/baseline/<claim>.tvs`; a changed spec is reviewed, its change of meaning logged in
+`spec/migration/<claim>.json`, and then recorded with `gate.py --baseline`); `Claim.lean`, `translate.json`,
+`README.md` and `claim.json` are what `tva-spec` writes from the spec now; the library is unchanged; the translation
+matches the TTIR; `Claim.lean` has no `sorry`, `native_decide` or `axiom`; and the oracle proof checks with the
+standard axioms only and keeps no old claim.
 
-When the translator changes: `translate/pieces_check.py` (the lifted loop bodies are the inline translation, by
-`rfl`), `ttir_check.py` (all claims), `adopt.py --regen` (all claims), `spec/check.sh` (the spec examples), then the
-gate.
+When the translator or the spec tool changes: `spec/check.sh` (every committed folder is still the tool's output; the
+tool's tests), `translate/pieces_check.py` (the lifted loop bodies are the inline translation, by `rfl`),
+`ttir_check.py` (all claims), then the gate of every claim whose generated files changed (`tva-spec folder` rewrites
+them).

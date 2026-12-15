@@ -7,7 +7,9 @@ the kernel's machine translation; no hand-written claim or model remains (the ol
 the tool's output, the library is unchanged, the translation matches Triton's TTIR, Claim.lean has no
 sorry/axiom/native_decide, and the oracle proof checks without keeping the old claim. Full gate 2026-12-14/15: 75/75
 PASS (translate/gate.log); the six claims changed after it (scaled_mm_int8 instances, `notest` marks) re-gated PASS.
-`spec/check.sh` is green. Meaning differences from the old claims: spec/migration/<k>.json and spec/MIGRATION.md.
+gelu_and_mul_sparse_bf16 has a witness since 2026-12-15 (instance `setup_witness_1x2`, values given; a new last
+alternative of the `witness … unfold` proof writes small range sums out), so every true claim with an `assume` has
+`claim_satisfiable`; it and the four other `unfold { … }` claims re-gated PASS. `spec/check.sh` is green. Meaning differences from the old claims: spec/migration/<k>.json and spec/MIGRATION.md.
 
 Everything below is the history of the earlier phase (generated models under the hand-written claims).
 

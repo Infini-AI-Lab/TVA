@@ -961,7 +961,130 @@ theorem inst_setup_vtest_5x128_ok : inst_setup_vtest_5x128.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- The launch `setup_witness_1x2`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_witness_1x2 : Inst where
+  T := 1
+  d := 2
+  B := 2
+  m := FloatV.ofPat 0x3FFA515209676ABB
+  x := ⟨1 * 2 ^ 34, 4⟩
+  out := ⟨2 * 2 ^ 34, 2⟩
+
+/-- The value of the double `m` of `inst_setup_witness_1x2`, exactly. -/
+theorem inst_setup_witness_1x2_m_toReal : ((FloatV.ofPat 0x3FFA515209676ABB : F64).toReal : ℝ) = (7407762181417659 : ℝ) / 4503599627370496 := by
+  have h : (FloatV.ofPat 0x3FFA515209676ABB : F64).toRat = (7407762181417659 : ℚ) / 4503599627370496 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- `inst_setup_witness_1x2` is covered. -/
+theorem inst_setup_witness_1x2_ok : inst_setup_witness_1x2.ok where
+  d_range := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal]
+  b_pow2 := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal, pow2_small] <;> decide +kernel
+  d_le_b := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal]
+  b_lt := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal]
+  t_pos := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal]
+  m_le := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal] <;> decide +kernel
+  translated := by norm_num [inst_setup_witness_1x2, Translated.Claims.GeluAndMulSparse._gelu_and_mul_sparse_kernel_ok, Translated.Claims.GeluAndMulSparse.gen__gelu_and_mul_sparse_kernel_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  x_fits := by intros; simp only [xIdx, inst_setup_witness_1x2, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  out_fits := by intros; simp only [outIdx, inst_setup_witness_1x2, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  out_x_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_witness_1x2, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [outIdx, inst_setup_witness_1x2, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, i1, h0, h1, rfl⟩; simp only [xIdx, inst_setup_witness_1x2, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_witness_1x2, inst_setup_witness_1x2_m_toReal]
+  blocks := by
+    intro s hs
+    simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs
+    subst hs
+    all_goals exact tritonOk_of (by decide) (by decide)
+
+/-- The byte `k` of the pattern `v` (least significant first). -/
+def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩
+
+theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by
+  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+/-- The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them. -/
+theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),
+    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by
+  intro n
+  induction n with
+  | zero => intro a v _; rfl
+  | succ n ih =>
+    intro a v h
+    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)
+    have h1 := ih (a + 1) (v / 256) (fun k hk => by
+      have := h (k + 1) (by omega)
+      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)
+    show (match m a, m.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [h0, h1]
+    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]
+
+/-- An aligned read of an element whose bytes the memory holds is the element of that pattern. -/
+theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by
+  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,
+    Nat.mod_eq_of_lt hv]
+
+/-- `+0` has the value `0` in every format. -/
+theorem wz_toRat (f : Format) : f.toRat 0 = 0 := by
+  simp [Format.toRat, Format.sign, Format.mag, Format.magVal, Format.signBit]
+
+theorem wz_fin_binary16 : ({ e := 5, m := 10, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_bfloat16 : ({ e := 8, m := 7, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary32 : ({ e := 8, m := 23, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary64 : ({ e := 11, m := 52, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e5m2 : ({ e := 5, m := 2, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e4m3 : ({ e := 4, m := 3, specials := Format.Specials.nanOnly } : Format).isFinite 0 = true := by decide
+
+/-- The pattern of element `j` of `x` in the witness memory. -/
+def wf_x (j : Nat) : Nat := (List.getD [16256, 49024, 0, 0] j 0) % 256 ^ 2
+
+theorem wv_isFinite_bf16_0 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wv_toReal_bf16_0 : (FloatV.ofPat 0 : BF16).toReal = (0 : ℝ) / 1 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = (0 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem wv_isFinite_bf16_16256 : (FloatV.ofPat 16256 : BF16).isFinite = true := by decide
+theorem wv_toReal_bf16_16256 : (FloatV.ofPat 16256 : BF16).toReal = (1 : ℝ) / 1 := by
+  have h : (FloatV.ofPat 16256 : BF16).toRat = (1 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+theorem wv_isFinite_bf16_49024 : (FloatV.ofPat 49024 : BF16).isFinite = true := by decide
+theorem wv_toReal_bf16_49024 : (FloatV.ofPat 49024 : BF16).toReal = (-1 : ℝ) / 1 := by
+  have h : (FloatV.ofPat 49024 : BF16).toRat = (-1 : ℚ) / 1 := by decide +kernel
+  rw [FloatV.toReal, h]; norm_num
+
+/-- The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns (`wf_<tensor>`), every other byte is `0`. -/
+def wMem : Mem := fun a => some (
+    if (inst_setup_witness_1x2.x.base ≤ a ∧ a < inst_setup_witness_1x2.x.base + (inst_setup_witness_1x2.x.len : Int) * 2) then
+      wByte (wf_x ((a - inst_setup_witness_1x2.x.base).toNat / 2)) ((a - inst_setup_witness_1x2.x.base).toNat % 2)
+    else wByte 0 0)
+
+/-- Element `j` of `x` reads as its pattern `wf_x j`. -/
+theorem wMem_read_x (j : Nat) (hj : j < inst_setup_witness_1x2.x.len) (hal : Mem.Aligned .bf16 (inst_setup_witness_1x2.x.ptr (j : Int)).addr) :
+    wMem.read .bf16 (inst_setup_witness_1x2.x.ptr (j : Int)).addr = some (DType.ofBits .bf16 (wf_x j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .bf16 = 2 := by first | rfl | (dsimp only [inst_setup_witness_1x2]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_witness_1x2.x.base + (j : Int) * ((2 : Nat) : Int) + k - inst_setup_witness_1x2.x.base).toNat / 2 = j) := by omega
+  have e2 : ((inst_setup_witness_1x2.x.base + (j : Int) * ((2 : Nat) : Int) + k - inst_setup_witness_1x2.x.base).toNat % 2 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_witness_1x2] at *; omega)
+
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+/-- **Not vacuous**: the claim covers a launch, at a memory holding the given values (`witness setup_witness_1x2`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_x : inst_setup_witness_1x2.x.Valid wMem := ⟨by dsimp only [inst_setup_witness_1x2]; norm_num [inst_setup_witness_1x2, DType.bytes], by dsimp only [inst_setup_witness_1x2]; norm_num [inst_setup_witness_1x2, DType.bytes],
+      by dsimp only [inst_setup_witness_1x2]; norm_num [inst_setup_witness_1x2, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_out : inst_setup_witness_1x2.out.Valid wMem := ⟨by dsimp only [inst_setup_witness_1x2]; norm_num [inst_setup_witness_1x2, DType.bytes], by dsimp only [inst_setup_witness_1x2]; norm_num [inst_setup_witness_1x2, DType.bytes],
+      by dsimp only [inst_setup_witness_1x2]; norm_num [inst_setup_witness_1x2, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hok := inst_setup_witness_1x2_ok
+  refine ⟨inst_setup_witness_1x2, wMem, hok, hv_x, hv_out, (fun i0 i1 => DType.ofBits (.bf16) (wf_x (xIdx inst_setup_witness_1x2 i0 i1))), (fun i0 i1 h0 h1 => wMem_read_x _ (hok.x_fits i0 i1 h0 h1) (Buf.aligned _ hv_x (hok.x_fits i0 i1 h0 h1))), ⟨?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_witness_1x2]); simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024]; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024]; norm_num; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); norm_num [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024]; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); norm_num [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_setup_witness_1x2]); norm_num [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intro b1 h1; (try dsimp only [inst_setup_witness_1x2] at h1); interval_cases b1 <;> (intros; first | (simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2; (try dsimp only [inst_setup_witness_1x2] at h1 h2); interval_cases b1 <;> interval_cases b2 <;> (intros; first | (simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2 b3 h3; (try dsimp only [inst_setup_witness_1x2] at h1 h2 h3); interval_cases b1 <;> interval_cases b2 <;> interval_cases b3 <;> (intros; first | (simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1; (try dsimp only [inst_setup_witness_1x2] at h1); interval_cases b1 <;> (intros; simp only [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero, Finset.sum_range_succ, Finset.sum_range_zero]; all_goals (try norm_num [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024]); all_goals decide)) | (intro b1 h1 b2 h2; (try dsimp only [inst_setup_witness_1x2] at h1 h2); interval_cases b1 <;> interval_cases b2 <;> (intros; simp only [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero, Finset.sum_range_succ, Finset.sum_range_zero]; all_goals (try norm_num [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024]); all_goals decide)) | (intro b1 h1 b2 h2 b3 h3; (try dsimp only [inst_setup_witness_1x2] at h1 h2 h3); interval_cases b1 <;> interval_cases b2 <;> interval_cases b3 <;> (intros; simp only [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024, gv, gv_ok, uv, uv_ok, meanRef, meanRef_ok, absMean, absMean_ok, stdRef, stdRef_ok, RowOk, cutRef, cutRef_ok, cutTol, cutTol_ok, geluRef, sRef, sRef_ok, yRef, yRef_ok, yTol, yTol_ok, xIdx, xElems, outIdx, outElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero, Finset.sum_range_succ, Finset.sum_range_zero]; all_goals (try norm_num [inst_setup_witness_1x2, DType.ofBits, wf_x, wv_isFinite_bf16_0, wv_toReal_bf16_0, wv_isFinite_bf16_16256, wv_toReal_bf16_16256, wv_isFinite_bf16_49024, wv_toReal_bf16_49024]); all_goals decide))
 
 end Claims.GeluAndMulSparse
