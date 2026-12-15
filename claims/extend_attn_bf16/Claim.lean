@@ -4635,7 +4635,67 @@ theorem inst_small_verify_swa_ok : inst_small_verify_swa.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem wz_toRat_bf16 : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+
+theorem inst_small_extend_sm_scale_isFinite : ((FloatV.ofPat 0x3FD0000000000000 : F64)).isFinite = true := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness small_extend`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_q : inst_small_extend.q.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_k : inst_small_extend.k.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_v : inst_small_extend.v.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_o : inst_small_extend.o.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_kb : inst_small_extend.kb.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_vb : inst_small_extend.vb.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_qo : inst_small_extend.qo.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_kvp : inst_small_extend.kvp.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_kvi : inst_small_extend.kvi.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_wko : inst_small_extend.wko.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_mip : inst_small_extend.mip.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cmask : inst_small_extend.cmask.Valid testMem := ⟨by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes],
+      by dsimp only [inst_small_extend]; norm_num [inst_small_extend, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_small_extend_ok
+  refine ⟨inst_small_extend, testMem, hok, hv_q, hv_k, hv_v, hv_o, hv_kb, hv_vb, hv_qo, hv_kvp, hv_kvi, (fun _ => hv_wko), (fun _ => hv_mip), (fun _ => hv_cmask), (fun _ => DType.ofBits (inst_small_extend.qo_t) 0), (fun _ => DType.ofBits (.i32) 0), (fun _ => DType.ofBits (.i64) 0), (fun _ => DType.ofBits (.i64) 0), (fun _ => DType.ofBits (.i64) 0), (fun _ => DType.ofBits (.i1) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun i0 h0 => testMem_read (Buf.aligned _ hv_qo (hok.qo_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_kvp (hok.kvp_fits i0 h0))), (fun i0 h0 => testMem_read (Buf.aligned _ hv_kvi (hok.kvi_fits i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_mip (hok.mip_fits hw i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_wko (hok.wko_fits hw i0 h0))), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cmask (hok.cmask_fits hw i0 h0))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_q (hok.q_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_k (hok.k_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_v (hok.v_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_kb (hok.kb_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_vb (hok.vb_fits i0 i1 i2 h0 h1 h2))), ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_small_extend]); simp_all [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt]; done) | (intros; (try dsimp only [inst_small_extend]); simp_all [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt]; norm_num; done) | (intros; (try dsimp only [inst_small_extend]); norm_num [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt]; done) | (intros; (try dsimp only [inst_small_extend]); simp_all [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt, Device.liftMag, wz_toRat_bf16, qs, ext, ks, pre, slot, mstart, woff, maskidx, attends, kvh, keyk, keyk_ok, keyv, keyv_ok, score, score_ok, scoremag, scoremag_ok, xrow, xrow_ok, attnref, attnref_ok, attnabs, attnabs_ok, vsum, vsum_ok, trips_pre, trips_ext, dlt, rho, gam, errE, tolrel, tolabs, qIdx, qElems, kIdx, kElems, vIdx, vElems, oIdx, oElems, kbIdx, kbElems, vbIdx, vbElems, qoIdx, qoElems, kvpIdx, kvpElems, kviIdx, kviElems, wkoIdx, wkoElems, mipIdx, mipElems, cmaskIdx, cmaskElems, blockShapes, model, modelOk, launch, Pre, oWrites, Post, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_small_extend]); simp_all [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt, Device.liftMag, wz_toRat_bf16, qs, ext, ks, pre, slot, mstart, woff, maskidx, attends, kvh, keyk, keyk_ok, keyv, keyv_ok, score, score_ok, scoremag, scoremag_ok, xrow, xrow_ok, attnref, attnref_ok, attnabs, attnabs_ok, vsum, vsum_ok, trips_pre, trips_ext, dlt, rho, gam, errE, tolrel, tolabs, qIdx, qElems, kIdx, kElems, vIdx, vElems, oIdx, oElems, kbIdx, kbElems, vbIdx, vbElems, qoIdx, qoElems, kvpIdx, kvpElems, kviIdx, kviElems, wkoIdx, wkoElems, mipIdx, mipElems, cmaskIdx, cmaskElems, blockShapes, model, modelOk, launch, Pre, oWrites, Post, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_small_extend]); norm_num [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt, Device.liftMag, wz_toRat_bf16, qs, ext, ks, pre, slot, mstart, woff, maskidx, attends, kvh, keyk, keyk_ok, keyv, keyv_ok, score, score_ok, scoremag, scoremag_ok, xrow, xrow_ok, attnref, attnref_ok, attnabs, attnabs_ok, vsum, vsum_ok, trips_pre, trips_ext, dlt, rho, gam, errE, tolrel, tolabs, qIdx, qElems, kIdx, kElems, vIdx, vElems, oIdx, oElems, kbIdx, kbElems, vbIdx, vbElems, qoIdx, qoElems, kvpIdx, kvpElems, kviIdx, kviElems, wkoIdx, wkoElems, mipIdx, mipElems, cmaskIdx, cmaskElems, blockShapes, model, modelOk, launch, Pre, oWrites, Post, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_small_extend]); simp_all [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt, Device.liftMag, wz_toRat_bf16, qs, ext, ks, pre, slot, mstart, woff, maskidx, attends, kvh, keyk, keyk_ok, keyv, keyv_ok, score, score_ok, scoremag, scoremag_ok, xrow, xrow_ok, attnref, attnref_ok, attnabs, attnabs_ok, vsum, vsum_ok, trips_pre, trips_ext, dlt, rho, gam, errE, tolrel, tolabs, qIdx, qElems, kIdx, kElems, vIdx, vElems, oIdx, oElems, kbIdx, kbElems, vbIdx, vbElems, qoIdx, qoElems, kvpIdx, kvpElems, kviIdx, kviElems, wkoIdx, wkoElems, mipIdx, mipElems, cmaskIdx, cmaskElems, blockShapes, model, modelOk, launch, Pre, oWrites, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_small_extend]); simp_all [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt, Device.liftMag, wz_toRat_bf16, qs, ext, ks, pre, slot, mstart, woff, maskidx, attends, kvh, keyk, keyk_ok, keyv, keyv_ok, score, score_ok, scoremag, scoremag_ok, xrow, xrow_ok, attnref, attnref_ok, attnabs, attnabs_ok, vsum, vsum_ok, trips_pre, trips_ext, dlt, rho, gam, errE, tolrel, tolabs, qIdx, qElems, kIdx, kElems, vIdx, vElems, oIdx, oElems, kbIdx, kbElems, vbIdx, vbElems, qoIdx, qoElems, kvpIdx, kvpElems, kviIdx, kviElems, wkoIdx, wkoElems, mipIdx, mipElems, cmaskIdx, cmaskElems, blockShapes, model, modelOk, launch, Pre, oWrites, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_small_extend]); norm_num [inst_small_extend, DType.ofBits, inst_small_extend_sm_scale_isFinite, wz_isFinite_bf16, wz_toReal_bf16, inst_small_extend_sm_scale_toReal, qo_tInt, Device.liftMag, wz_toRat_bf16, qs, ext, ks, pre, slot, mstart, woff, maskidx, attends, kvh, keyk, keyk_ok, keyv, keyv_ok, score, score_ok, scoremag, scoremag_ok, xrow, xrow_ok, attnref, attnref_ok, attnabs, attnabs_ok, vsum, vsum_ok, trips_pre, trips_ext, dlt, rho, gam, errE, tolrel, tolabs, qIdx, qElems, kIdx, kElems, vIdx, vElems, oIdx, oElems, kbIdx, kbElems, vbIdx, vbElems, qoIdx, qoElems, kvpIdx, kvpElems, kviIdx, kviElems, wkoIdx, wkoElems, mipIdx, mipElems, cmaskIdx, cmaskElems, blockShapes, model, modelOk, launch, Pre, oWrites, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done)
 
 end Claims.ExtendAttn

@@ -1473,7 +1473,71 @@ theorem inst_setup_test_5_ok : inst_setup_test_5.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- The byte `k` of the pattern `v` (least significant first). -/
+def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩
+
+theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by
+  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+/-- The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them. -/
+theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),
+    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by
+  intro n
+  induction n with
+  | zero => intro a v _; rfl
+  | succ n ih =>
+    intro a v h
+    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)
+    have h1 := ih (a + 1) (v / 256) (fun k hk => by
+      have := h (k + 1) (by omega)
+      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)
+    show (match m a, m.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [h0, h1]
+    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]
+
+/-- An aligned read of an element whose bytes the memory holds is the element of that pattern. -/
+theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by
+  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,
+    Nat.mod_eq_of_lt hv]
+
+/-- The pattern of element `j` of `seq` in the witness memory. -/
+def wf_seq (j : Nat) : Nat := 1 % 256 ^ 8
+
+/-- The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns (`wf_<tensor>`), every other byte is `0`. -/
+def wMem : Mem := fun a => some (
+    if (inst_setup_test_1.seq.base ≤ a ∧ a < inst_setup_test_1.seq.base + (inst_setup_test_1.seq.len : Int) * 8) then
+      wByte (wf_seq ((a - inst_setup_test_1.seq.base).toNat / 8)) ((a - inst_setup_test_1.seq.base).toNat % 8)
+    else wByte 0 0)
+
+/-- Element `j` of `seq` reads as its pattern `wf_seq j`. -/
+theorem wMem_read_seq (j : Nat) (hj : j < inst_setup_test_1.seq.len) (hal : Mem.Aligned inst_setup_test_1.dL (inst_setup_test_1.seq.ptr (j : Int)).addr) :
+    wMem.read inst_setup_test_1.dL (inst_setup_test_1.seq.ptr (j : Int)).addr = some (DType.ofBits inst_setup_test_1.dL (wf_seq j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes inst_setup_test_1.dL = 8 := by first | rfl | (dsimp only [inst_setup_test_1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_test_1.seq.base + (j : Int) * ((8 : Nat) : Int) + k - inst_setup_test_1.seq.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_setup_test_1.seq.base + (j : Int) * ((8 : Nat) : Int) + k - inst_setup_test_1.seq.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_test_1] at *; omega)
+
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+/-- **Not vacuous**: the claim covers a launch, at a memory holding the given values (`witness setup_test_1`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_seq : inst_setup_test_1.seq.Valid wMem := ⟨by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes], by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes],
+      by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_out : inst_setup_test_1.out.Valid wMem := ⟨by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes], by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes],
+      by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_uneven : inst_setup_test_1.uneven.Valid wMem := ⟨by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes], by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes],
+      by dsimp only [inst_setup_test_1]; norm_num [inst_setup_test_1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hok := inst_setup_test_1_ok
+  refine ⟨inst_setup_test_1, wMem, hok, hv_seq, hv_out, (fun _ => hv_uneven), (fun i0 => DType.ofBits (inst_setup_test_1.dL) (wf_seq (seqIdx inst_setup_test_1 i0))), (fun i0 h0 => wMem_read_seq _ (hok.seq_fits i0 h0) (Buf.aligned _ hv_seq (hok.seq_fits i0 h0))), ⟨?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_test_1]); simp_all [inst_setup_test_1, DType.ofBits, wf_seq]; done) | (intros; (try dsimp only [inst_setup_test_1]); simp_all [inst_setup_test_1, DType.ofBits, wf_seq]; norm_num; done) | (intros; (try dsimp only [inst_setup_test_1]); norm_num [inst_setup_test_1, DType.ofBits, wf_seq]; done)
 
 end Claims.NumKvSplits

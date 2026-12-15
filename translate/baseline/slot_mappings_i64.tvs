@@ -99,3 +99,5 @@ instance cp1 { G = 2, R = 3, N = 24, S = 30, npos = 24, rows = 6, CP_SIZE = 1, C
                bsz = [16, 32], cols = [8, 4], bstride = [10, 6], en = [1, 1], sh = [0, 0] }
 instance cp2 { G = 2, R = 3, N = 24, S = 24, npos = 24, rows = 6, CP_SIZE = 2, CP_INTERLEAVE = 4, cp_rank = 1,
                bsz = [16, 32], cols = [8, 4], bstride = [8, 4], en = [1, 1], sh = [1, 0] }
+
+witness cp1 unfold { idx_mapping = [-1, -1, -1], query_start_loc = [0, 0, 0, 0], block_table_strides = [10, 6], block_sizes = [16, 32], slot_mapping_enabled = [1, 1] }

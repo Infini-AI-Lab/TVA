@@ -13,7 +13,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from tvaspec.evalnp import Evaluator, Unsupported, V      # noqa: E402
-from tvaspec.syntax import Call, Name, Num, parse       # noqa: E402
+from tvaspec.syntax import Call, Name, Num, SpecError, parse       # noqa: E402
 from fractions import Fraction                    # noqa: E402
 
 spec = parse(open(os.path.join(HERE, "constructs", "spec.tvs")).read())
@@ -543,6 +543,44 @@ checks += [
     ("a spec with assume and no witness says why claim_satisfiable is missing",
      "does not construct" in emit(parse(src14.replace("witness t\n", "")), "", "spec.tvs",
                                    Translated(parse(src14.replace("witness t\n", "")), os.path.join(HERE, "witness")))),
+]
+
+# `witness <instance> unfold`, `witness <instance> { tensor = value, ... }`: the witness memory (`wMem`), a family's table and members
+src14v = open(os.path.join(HERE, "witness_values", "spec.tvs")).read()
+sp14v = parse(src14v)
+text14v = emit(sp14v, "", "spec.tvs", Translated(sp14v, os.path.join(HERE, "witness_values")))
+def _wv(line):
+    src_ = src14v.replace("witness small unfold { x = 1.5, z = 3 }", line)
+    sp_ = parse(src_)
+    return emit(sp_, "", "spec.tvs", Translated(sp_, os.path.join(HERE, "witness_values")))
+def _wv_err(line):
+    try:
+        _wv(line)
+    except SpecError as e_:
+        return str(e_)
+    return ""
+_sp14u = parse(src14.replace("witness t\n", "witness t unfold\n"))
+text14u = emit(_sp14u, "", "spec.tvs", Translated(_sp14u, os.path.join(HERE, "witness")))
+checks += [
+    ("witness values: the memory `wMem`, its reading lemmas and the values are generated, with no sorry",
+     all(k_ in text14v for k_ in ("def wMem : Mem", "theorem wRead ", "theorem wMem_read_x ", "theorem wMem_read_z ", "def wf_z (j : Nat) : Nat := 3 % 256 ^ 8",
+                                  "theorem wMem_read_fam_fam ")) and "sorry" not in text14v),
+    ("witness values: a family's table holds the members' base addresses (`wf_tab`), the members `0`",
+     "def wf_tab (j : Nat) : Nat := ((inst_small.fam j).base).toNat % 256 ^ 8" in text14v),
+    ("witness values: a float literal is its exact pattern (1.5 in f32 is 1069547520), with its value fact",
+     "def wf_x (j : Nat) : Nat := 1069547520 % 256 ^ 4" in text14v and "wv_toReal_f32_1069547520" in text14v and "= (3 : ℝ) / 2" in text14v),
+    ("witness values: a list, rep(n, [...]) and a formula of the element index are Lean functions of it",
+     "(List.getD [1, 2, 3] j 0)" in _wv("witness small { z = [1, 2, 3], x = 1.5 }")
+     and "(List.getD [0, 7] (j % 4) 0)" in _wv("witness small { z = rep(4, [0, 7]), x = 1.5 }")
+     and "(((e : Nat) : Int) % (2 : Int))" in _wv("witness small { z = (e => e % 2), x = 1.5 }")
+     and "(if (((e : Nat) : Int) < (2 : Int)) then 1065353216 else 0)" in _wv("witness small { z = 3, x = (e => if e < 2 then 1.0 else 0.0) }")),
+    ("witness values: a value that is not exactly representable, a table with a value and an output are rejected",
+     "not exactly" in _wv_err("witness small { z = 3, x = 0.1 }")
+     and "table of the family" in _wv_err("witness small { z = 3, x = 1.5, tab = [1] }")
+     and "is an output" in _wv_err("witness small { z = 3, x = 1.5, y = 1.0 }")),
+    ("witness unfold: the plain `witness` text is unchanged; `unfold` adds alternatives after it",
+     text14u.split("theorem wz_")[0] == text14.split("theorem wz_")[0]
+     and len(text14u) > len(text14) and "Finset.sum_const_zero" in text14u and "Finset.sum_const_zero" not in text14),
 ]
 
 # more than MANY_SIGNATURES signatures: lemmas `<dispatcher> args = gen_<sig> args` and an unfold-first `translated` proof

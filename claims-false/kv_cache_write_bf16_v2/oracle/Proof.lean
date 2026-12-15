@@ -133,7 +133,7 @@ theorem readBytes_testMem : ∀ (n : Nat) (a : Int),
     rw [ih (a + 1)]
     rfl
 
-theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+theorem oracleMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
     testMem.read d a = some (DType.ofBits d 0) := by
   simp only [Mem.read, h, ↓reduceIte, readBytes_testMem, Option.map_some]
   have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
@@ -153,7 +153,7 @@ theorem bad_pre : Pre bad testMem := by
     simp only [slot_mappingIdx]
     have h0 : i0 = 0 := by simp only [bad] at hi0; omega
     subst h0
-    exact testMem_read (by simp only [bad, Buf.ptr_addr, DType.bytes]; norm_num [Mem.Aligned]; decide)
+    exact oracleMem_read (by simp only [bad, Buf.ptr_addr, DType.bytes]; norm_num [Mem.Aligned]; decide)
   · intro t _
     have h0 : (DType.ofBits .i64 0).toInt = 0 := by decide +kernel
     rw [h0]; simp [bad]
@@ -252,7 +252,7 @@ theorem bad_ub (P : Platform) :
         ⟨2 ^ 15, by decide⟩
         ((Config.start (model bad) (launch bad) testMem).progs ⟨2 ^ 15, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := reach_snoc r0 (step_load1 _ (DType.ofBits .i64 0) (testMem_read (by decide)) _)
+  have r1 := reach_snoc r0 (step_load1 _ (DType.ofBits .i64 0) (oracleMem_read (by decide)) _)
   have r2 := reach_snoc r1 (step_cvt_env _ _)
   have r3 := reach_snoc r2 (step_cvt_i64 _ _)
   have r3a := reach_snoc r3 (step_cvt_env _ _)

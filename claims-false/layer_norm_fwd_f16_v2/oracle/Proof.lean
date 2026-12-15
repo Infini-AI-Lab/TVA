@@ -103,7 +103,7 @@ theorem bad_ok : bad.ok where
     all_goals exact tritonOk_of (by decide) (by decide)
 
 /-- Every aligned `float16` read of `testMem` gives `+0`. -/
-theorem testMem_read {p : Buf .f16} {i : Nat} (h1 : 0 ≤ (p.ptr (i : Int)).addr)
+theorem oracleMem_read {p : Buf .f16} {i : Nat} (h1 : 0 ≤ (p.ptr (i : Int)).addr)
     (h2 : (p.ptr (i : Int)).addr + 2 ≤ 2 ^ 64) (h3 : (p.ptr (i : Int)).addr % 2 = 0) :
     testMem.read .f16 (p.ptr (i : Int)).addr = some (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0])) := by
   have hb : testMem.readBytes (p.ptr (i : Int)).addr 2 = some [0, 0] := by
@@ -135,13 +135,13 @@ theorem bad_pre : Pre bad testMem := by
   · intro i0 i1 h0 h1
     change i0 < 2 ^ 21 + 1 at h0
     change i1 < 1024 at h1
-    apply testMem_read <;> simp only [Buf.ptr, xIdx, bad, DType.bytes] <;> push_cast <;> omega
+    apply oracleMem_read <;> simp only [Buf.ptr, xIdx, bad, DType.bytes] <;> push_cast <;> omega
   · intro i0 h0
     change i0 < 1024 at h0
-    apply testMem_read <;> simp only [Buf.ptr, wIdx, bad, DType.bytes] <;> push_cast <;> omega
+    apply oracleMem_read <;> simp only [Buf.ptr, wIdx, bad, DType.bytes] <;> push_cast <;> omega
   · intro i0 h0
     change i0 < 1024 at h0
-    apply testMem_read <;> simp only [Buf.ptr, bIdx, bad, DType.bytes] <;> push_cast <;> omega
+    apply oracleMem_read <;> simp only [Buf.ptr, bIdx, bad, DType.bytes] <;> push_cast <;> omega
   · obtain ⟨hf, hr⟩ := zero16_facts
     refine ⟨fun _ _ _ _ => hf, fun _ _ => ⟨hf, hf⟩, fun t ht => ?_⟩
     intro j hj

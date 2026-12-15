@@ -238,3 +238,5 @@ instance setup_23 { hasInit = true, nheads = 128, headdim = 64, dstate = 128, ng
 instance setup_24 { hasInit = false, nheads = 128, headdim = 64, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 3, nmeta = 64, BSD = 128, xT = 10240, cT = 10240, qsl = [0, 3000, 5000, 8192] } notest
 instance setup_25 { hasInit = true, nheads = 128, headdim = 80, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 2, nmeta = 65, BSD = 128, xT = 12288, cT = 12288, qsl = [0, 5000, 8192] } notest
 instance setup_26 { hasInit = false, nheads = 128, headdim = 80, dstate = 128, ngroups = 8, chunk = 128, seqlen = 8192, nc = 64, nreq = 2, nmeta = 64, BSD = 128, xT = 12288, cT = 12288, qsl = [0, 5000, 8192] } notest
+
+witness setup_1 unfold

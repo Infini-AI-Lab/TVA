@@ -225,3 +225,5 @@ instance small_verify { cm = true, qo_t = i32, sw = 0, batch = 3, T = 24, S = 64
   "a small target verification for the GPU test (8 draft tokens)"
 instance small_verify_swa { cm = true, qo_t = i32, sw = 9, batch = 3, T = 24, S = 128, NI = 111, NM = 1104, NW = 3, H = 4, HKV = 2, D = 16, BD = 16, BM = 128, maxExt = 8, sm_scale = 0.25, kv_group_num = 2, sqt = 64, sqh = 16, skt = 32, skh = 16, svt = 32, svh = 16, sot = 64, soh = 16, sbkt = 32, sbkh = 16, sbvt = 32, sbvh = 16 }
   "a small target verification with a window of 9"
+
+witness small_extend unfold

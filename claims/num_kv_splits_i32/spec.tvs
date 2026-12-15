@@ -95,3 +95,5 @@ instance setup_test_2 { dL = i64, S = 8, G = 1, H = 32, Hkv = 32, K = 8, C = 132
 instance setup_test_3 { dL = i64, S = 64, G = 1, H = 128, Hkv = 1, K = 8, C = 132, MAX = 256, hasUneven = true }
 instance setup_test_4 { dL = i64, S = 300, G = 1, H = 64, Hkv = 8, K = 16, C = 132, MAX = 512, hasUneven = false }
 instance setup_test_5 { dL = i32, S = 7, G = 4, H = 32, Hkv = 8, K = 8, C = 132, MAX = 256, hasUneven = false }
+
+witness setup_test_1 { seq = 1 }

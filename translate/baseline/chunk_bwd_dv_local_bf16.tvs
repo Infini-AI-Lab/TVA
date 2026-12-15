@@ -176,3 +176,5 @@ instance setup_train_i32_g { varlen = true, useG = true, B = 1, T = 65536, H = 1
 instance setup_train_i32_nog { varlen = true, useG = false, B = 1, T = 65536, H = 16, HV = 32, K = 128, V = 128, BT = 64, BK = 128, BV = 128, scale = 0.08838834764831845, idx_t = i32, N = 6, NT = 1027 }
 instance setup_train_i64_g { varlen = true, useG = true, B = 1, T = 65536, H = 16, HV = 32, K = 128, V = 128, BT = 64, BK = 128, BV = 128, scale = 0.08838834764831845, idx_t = i64, N = 6, NT = 1027 }
 instance setup_train_i64_nog { varlen = true, useG = false, B = 1, T = 65536, H = 16, HV = 32, K = 128, V = 128, BT = 64, BK = 128, BV = 128, scale = 0.08838834764831845, idx_t = i64, N = 6, NT = 1027 }
+
+witness setup_bt16_g unfold

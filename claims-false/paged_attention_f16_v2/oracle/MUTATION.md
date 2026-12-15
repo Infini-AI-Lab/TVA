@@ -27,7 +27,7 @@ contiguous buffers; memory `testMem` (every byte `0`, so `seq_lens[0] = 0`).
 
 **Refutation outline** (`oracle/Proof.lean`, ~55 lines): `bad_ok` by the claim's `canon_ok` with
 `norm_num` side goals; `bad_pre` as the claim's `claim_satisfiable` (buffers valid in `testMem`,
-`SeqOk` from `testMem_read`); `bad_invalid`: `Valid`'s second conjunct, `simp`; `refute`:
+`SeqOk` from `oracleMem_read`); `bad_invalid`: `Valid`'s second conjunct, `simp`; `refute`:
 `Correct`'s first conjunct.
 
 ## The diffs (base → this folder)

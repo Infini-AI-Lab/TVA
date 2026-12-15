@@ -79,3 +79,5 @@ instance setup_128_6144 { bs = 128, hidden = 6144, BLOCK = 8192 }
 instance setup_128_8192 { bs = 128, hidden = 8192, BLOCK = 8192 }
 instance setup_511_6144 { bs = 511, hidden = 6144, BLOCK = 8192 }
 instance setup_511_8192 { bs = 511, hidden = 8192, BLOCK = 8192 }
+
+witness setup_1_6144 unfold

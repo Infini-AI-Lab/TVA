@@ -208,3 +208,5 @@ instance t1 { M = 6, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 512, R = 
              tIdx = [2, 0, 3, 1, 4, 5] }
 instance t2 { M = 128, BLOCK_M = 32, BLOCK_N = 16, GROUP_SIZE_M = 8, K = 256, R = 16, maxL = 2, S = 2, n = 2, G = 3, BLOCK_K = 32, SPLIT_K = 8, EVEN_K = true, scaling = 1.0,
              adapter = (i => 1 - 2 * min(max(40 - i, 0), 1)), groupId = [-1, 1], groupCnt = [40, 88], groupStart = [0, 40, 128], tIdx = identity }
+
+witness setup_c1 unfold { cntBuf = [1, 0, 0, 0, 0], idBuf = [0, -1, -1, -1, -1], startBuf = [0, 1, 0, 0, 0], tIdxBuf = [0] }

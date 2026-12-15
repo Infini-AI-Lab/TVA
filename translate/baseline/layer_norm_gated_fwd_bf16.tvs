@@ -73,3 +73,5 @@ instance setup_gla_train { T = 65536, D = 512, BT = 16, BD = 512, NB = 1, eps = 
 instance setup_gla_decode { T = 32, D = 512, BT = 16, BD = 512, NB = 1, eps = 0.000001, swish = true }
 instance setup_kda_train { T = 262144, D = 128, BT = 16, BD = 128, NB = 4, eps = 0.000001, swish = false }  "KDA: 16 heads of 128, sigmoid"
 instance setup_kda_decode { T = 128, D = 128, BT = 16, BD = 128, NB = 1, eps = 0.000001, swish = false }
+
+witness setup_1x1_swish unfold

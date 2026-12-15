@@ -1,0 +1,1139 @@
+{
+ "claim": "witness_values",
+ "source": "source/noop3.py",
+ "namespace": "Spec.WitnessValues",
+ "kernels": [
+  {
+   "py": "noop3_kernel",
+   "hand": "noop3_kernel",
+   "binders": "{dt_od : DType} (x_ptr : Ptr .f32) (y_ptr : Ptr .f32) (n : I32) (eps : F32) (T : Sum I32 (Sum I64 U64)) (tab_ptr : Ptr .u64) (bias_ptr : Option (Ptr dt_od)) (S : I32) (W : I64) (SL : Nat)",
+   "specs": [
+    {
+     "def": "noop3_kernel_i32_bf16_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .bf16) x_ptr y_ptr n eps (.inl T) tab_ptr (some bias_ptr) S W 1"
+    },
+    {
+     "def": "noop3_kernel_i32_bf16_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .bf16) x_ptr y_ptr n eps (.inl T) tab_ptr (some bias_ptr) S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_i32_f16_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .f16) x_ptr y_ptr n eps (.inl T) tab_ptr (some bias_ptr) S W 1"
+    },
+    {
+     "def": "noop3_kernel_i32_f16_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .f16) x_ptr y_ptr n eps (.inl T) tab_ptr (some bias_ptr) S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_i32_none_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel x_ptr y_ptr n eps (.inl T) tab_ptr none S W 1"
+    },
+    {
+     "def": "noop3_kernel_i32_none_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i32"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel x_ptr y_ptr n eps (.inl T) tab_ptr none S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_i64_bf16_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .bf16) x_ptr y_ptr n eps (.inr (.inl T)) tab_ptr (some bias_ptr) S W 1"
+    },
+    {
+     "def": "noop3_kernel_i64_bf16_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .bf16) x_ptr y_ptr n eps (.inr (.inl T)) tab_ptr (some bias_ptr) S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_i64_f16_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .f16) x_ptr y_ptr n eps (.inr (.inl T)) tab_ptr (some bias_ptr) S W 1"
+    },
+    {
+     "def": "noop3_kernel_i64_f16_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .f16) x_ptr y_ptr n eps (.inr (.inl T)) tab_ptr (some bias_ptr) S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_i64_none_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel x_ptr y_ptr n eps (.inr (.inl T)) tab_ptr none S W 1"
+    },
+    {
+     "def": "noop3_kernel_i64_none_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "i64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel x_ptr y_ptr n eps (.inr (.inl T)) tab_ptr none S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_u64_bf16_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "u64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .bf16) x_ptr y_ptr n eps (.inr (.inr T)) tab_ptr (some bias_ptr) S W 1"
+    },
+    {
+     "def": "noop3_kernel_u64_bf16_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "u64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr bf16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .bf16) x_ptr y_ptr n eps (.inr (.inr T)) tab_ptr (some bias_ptr) S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_u64_f16_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "u64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .f16) x_ptr y_ptr n eps (.inr (.inr T)) tab_ptr (some bias_ptr) S W 1"
+    },
+    {
+     "def": "noop3_kernel_u64_f16_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "u64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f16"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel (dt_od := .f16) x_ptr y_ptr n eps (.inr (.inr T)) tab_ptr (some bias_ptr) S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    },
+    {
+     "def": "noop3_kernel_u64_none_one",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "u64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "= 1"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel x_ptr y_ptr n eps (.inr (.inr T)) tab_ptr none S W 1"
+    },
+    {
+     "def": "noop3_kernel_u64_none_sym",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "T",
+       "T",
+       "u64"
+      ],
+      [
+       "tab_ptr",
+       "tab_ptr",
+       "ptr u64"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "none"
+      ],
+      [
+       "S",
+       "S",
+       "i32"
+      ],
+      [
+       "W",
+       "W",
+       "i64"
+      ],
+      [
+       "NEG",
+       "NEG",
+       "= -1"
+      ],
+      [
+       "SL",
+       "SL",
+       "nat"
+      ]
+     ],
+     "hand_call": "Spec.WitnessValues.noop3_kernel x_ptr y_ptr n eps (.inr (.inr T)) tab_ptr none S W (SL + 2)",
+     "facts": {
+      "SL": 2
+     }
+    }
+   ]
+  }
+ ]
+}

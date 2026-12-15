@@ -66,3 +66,5 @@ instance setup_4_4096_16_128 { T = 262144, D = 128, BD = 128, NB = 4, BT = 16, e
 instance setup_gdn_4_4096_6_256 { T = 98304, D = 256, BD = 256, NB = 2, BT = 16, eps = 0.000001, y_t = bf16, dy_t = bf16, dx_t = bf16 }  "GatedDeltaNet's 6 heads of 256 on 4 x 4096 tokens"
 instance setup_path_4_4096_32_64_f32 { T = 524288, D = 64, BD = 64, NB = 8, BT = 16, eps = 0.000001, y_t = f32, dy_t = f32, dx_t = f32 }  "PaTH attention's `w = l2_norm(w, output_dtype=torch.float32)`: 32 heads of 64 on 4 x 4096 tokens, `y`, `dy` and `dx` of float32"
 instance setup_4_4096_16_128_dyf32 { T = 262144, D = 128, BD = 128, NB = 4, BT = 16, eps = 0.000001, y_t = bf16, dy_t = f32, dx_t = bf16 }  "a float32 gradient into a bfloat16 `y`: 16 heads of 128 on 4 x 4096 tokens, `dx` of bfloat16"
+
+witness setup_1_1_1_1 unfold

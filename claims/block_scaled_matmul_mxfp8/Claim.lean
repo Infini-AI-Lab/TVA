@@ -1230,7 +1230,146 @@ theorem inst_tiny_mixed_ok : inst_tiny_mixed.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- The byte `k` of the pattern `v` (least significant first). -/
+def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩
+
+theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by
+  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+/-- The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them. -/
+theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),
+    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by
+  intro n
+  induction n with
+  | zero => intro a v _; rfl
+  | succ n ih =>
+    intro a v h
+    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)
+    have h1 := ih (a + 1) (v / 256) (fun k hk => by
+      have := h (k + 1) (by omega)
+      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)
+    show (match m a, m.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [h0, h1]
+    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]
+
+/-- An aligned read of an element whose bytes the memory holds is the element of that pattern. -/
+theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by
+  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,
+    Nat.mod_eq_of_lt hv]
+
+/-- `+0` has the value `0` in every format. -/
+theorem wz_toRat (f : Format) : f.toRat 0 = 0 := by
+  simp [Format.toRat, Format.sign, Format.mag, Format.magVal, Format.signBit]
+
+theorem wz_fin_binary16 : ({ e := 5, m := 10, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_bfloat16 : ({ e := 8, m := 7, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary32 : ({ e := 8, m := 23, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary64 : ({ e := 11, m := 52, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e5m2 : ({ e := 5, m := 2, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e4m3 : ({ e := 4, m := 3, specials := Format.Specials.nanOnly } : Format).isFinite 0 = true := by decide
+
+/-- The pattern of element `j` of `a` in the witness memory. -/
+def wf_a (j : Nat) : Nat := 0 % 256 ^ 1
+
+/-- The pattern of element `j` of `b` in the witness memory. -/
+def wf_b (j : Nat) : Nat := 0 % 256 ^ 1
+
+/-- The pattern of element `j` of `a_scale` in the witness memory. -/
+def wf_a_scale (j : Nat) : Nat := 127 % 256 ^ 1
+
+/-- The pattern of element `j` of `b_scale` in the witness memory. -/
+def wf_b_scale (j : Nat) : Nat := 127 % 256 ^ 1
+
+/-- `+0` of `f8e4nv` is finite and has the real value `0`. -/
+theorem wz_isFinite_f8e4nv : (FloatV.ofPat 0 : F8E4).isFinite = true := by decide
+theorem wz_toReal_f8e4nv : (FloatV.ofPat 0 : F8E4).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F8E4).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns (`wf_<tensor>`), every other byte is `0`. -/
+def wMem : Mem := fun a => some (
+    if (inst_tiny_mxfp8.a.base ≤ a ∧ a < inst_tiny_mxfp8.a.base + (inst_tiny_mxfp8.a.len : Int) * 1) then
+      wByte (wf_a ((a - inst_tiny_mxfp8.a.base).toNat / 1)) ((a - inst_tiny_mxfp8.a.base).toNat % 1)
+    else if (inst_tiny_mxfp8.b.base ≤ a ∧ a < inst_tiny_mxfp8.b.base + (inst_tiny_mxfp8.b.len : Int) * 1) then
+      wByte (wf_b ((a - inst_tiny_mxfp8.b.base).toNat / 1)) ((a - inst_tiny_mxfp8.b.base).toNat % 1)
+    else if (inst_tiny_mxfp8.a_scale.base ≤ a ∧ a < inst_tiny_mxfp8.a_scale.base + (inst_tiny_mxfp8.a_scale.len : Int) * 1) then
+      wByte (wf_a_scale ((a - inst_tiny_mxfp8.a_scale.base).toNat / 1)) ((a - inst_tiny_mxfp8.a_scale.base).toNat % 1)
+    else if (inst_tiny_mxfp8.b_scale.base ≤ a ∧ a < inst_tiny_mxfp8.b_scale.base + (inst_tiny_mxfp8.b_scale.len : Int) * 1) then
+      wByte (wf_b_scale ((a - inst_tiny_mxfp8.b_scale.base).toNat / 1)) ((a - inst_tiny_mxfp8.b_scale.base).toNat % 1)
+    else wByte 0 0)
+
+/-- Element `j` of `a` reads as its pattern `wf_a j`. -/
+theorem wMem_read_a (j : Nat) (hj : j < inst_tiny_mxfp8.a.len) (hal : Mem.Aligned .f8e4nv (inst_tiny_mxfp8.a.ptr (j : Int)).addr) :
+    wMem.read .f8e4nv (inst_tiny_mxfp8.a.ptr (j : Int)).addr = some (DType.ofBits .f8e4nv (wf_a j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .f8e4nv = 1 := by first | rfl | (dsimp only [inst_tiny_mxfp8]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_tiny_mxfp8.a.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.a.base).toNat / 1 = j) := by omega
+  have e2 : ((inst_tiny_mxfp8.a.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.a.base).toNat % 1 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_tiny_mxfp8] at *; omega)
+
+/-- Element `j` of `b` reads as its pattern `wf_b j`. -/
+theorem wMem_read_b (j : Nat) (hj : j < inst_tiny_mxfp8.b.len) (hal : Mem.Aligned inst_tiny_mxfp8.bdt (inst_tiny_mxfp8.b.ptr (j : Int)).addr) :
+    wMem.read inst_tiny_mxfp8.bdt (inst_tiny_mxfp8.b.ptr (j : Int)).addr = some (DType.ofBits inst_tiny_mxfp8.bdt (wf_b j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes inst_tiny_mxfp8.bdt = 1 := by first | rfl | (dsimp only [inst_tiny_mxfp8]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_tiny_mxfp8.b.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.b.base).toNat / 1 = j) := by omega
+  have e2 : ((inst_tiny_mxfp8.b.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.b.base).toNat % 1 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_tiny_mxfp8] at *; omega)
+
+/-- Element `j` of `a_scale` reads as its pattern `wf_a_scale j`. -/
+theorem wMem_read_a_scale (j : Nat) (hj : j < inst_tiny_mxfp8.a_scale.len) (hal : Mem.Aligned .u8 (inst_tiny_mxfp8.a_scale.ptr (j : Int)).addr) :
+    wMem.read .u8 (inst_tiny_mxfp8.a_scale.ptr (j : Int)).addr = some (DType.ofBits .u8 (wf_a_scale j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .u8 = 1 := by first | rfl | (dsimp only [inst_tiny_mxfp8]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_tiny_mxfp8.a_scale.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.a_scale.base).toNat / 1 = j) := by omega
+  have e2 : ((inst_tiny_mxfp8.a_scale.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.a_scale.base).toNat % 1 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_tiny_mxfp8] at *; omega)
+
+/-- Element `j` of `b_scale` reads as its pattern `wf_b_scale j`. -/
+theorem wMem_read_b_scale (j : Nat) (hj : j < inst_tiny_mxfp8.b_scale.len) (hal : Mem.Aligned .u8 (inst_tiny_mxfp8.b_scale.ptr (j : Int)).addr) :
+    wMem.read .u8 (inst_tiny_mxfp8.b_scale.ptr (j : Int)).addr = some (DType.ofBits .u8 (wf_b_scale j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .u8 = 1 := by first | rfl | (dsimp only [inst_tiny_mxfp8]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_tiny_mxfp8.b_scale.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.b_scale.base).toNat / 1 = j) := by omega
+  have e2 : ((inst_tiny_mxfp8.b_scale.base + (j : Int) * ((1 : Nat) : Int) + k - inst_tiny_mxfp8.b_scale.base).toNat % 1 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_tiny_mxfp8] at *; omega)
+
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+/-- **Not vacuous**: the claim covers a launch, at a memory holding the given values (`witness tiny_mxfp8`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_a : inst_tiny_mxfp8.a.Valid wMem := ⟨by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes],
+      by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_b : inst_tiny_mxfp8.b.Valid wMem := ⟨by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes],
+      by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_a_scale : inst_tiny_mxfp8.a_scale.Valid wMem := ⟨by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes],
+      by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_b_scale : inst_tiny_mxfp8.b_scale.Valid wMem := ⟨by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes],
+      by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_c : inst_tiny_mxfp8.c.Valid wMem := ⟨by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes],
+      by dsimp only [inst_tiny_mxfp8]; norm_num [inst_tiny_mxfp8, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hok := inst_tiny_mxfp8_ok
+  refine ⟨inst_tiny_mxfp8, wMem, hok, hv_a, hv_b, hv_a_scale, hv_b_scale, hv_c, (fun i0 i1 => DType.ofBits (.f8e4nv) (wf_a (aIdx inst_tiny_mxfp8 i0 i1))), (fun i0 i1 i2 i3 i4 => DType.ofBits (.u8) (wf_a_scale (a_scaleIdx inst_tiny_mxfp8 i0 i1 i2 i3 i4))), (fun i0 i1 => DType.ofBits (inst_tiny_mxfp8.bdt) (wf_b (bIdx inst_tiny_mxfp8 i0 i1))), (fun i0 i1 i2 i3 i4 => DType.ofBits (.u8) (wf_b_scale (b_scaleIdx inst_tiny_mxfp8 i0 i1 i2 i3 i4))), (fun i0 i1 h0 h1 => wMem_read_a _ (hok.a_fits i0 i1 h0 h1) (Buf.aligned _ hv_a (hok.a_fits i0 i1 h0 h1))), (fun i0 i1 i2 i3 i4 h0 h1 h2 h3 h4 => wMem_read_a_scale _ (hok.a_scale_fits i0 i1 i2 i3 i4 h0 h1 h2 h3 h4) (Buf.aligned _ hv_a_scale (hok.a_scale_fits i0 i1 i2 i3 i4 h0 h1 h2 h3 h4))), (fun i0 i1 h0 h1 => wMem_read_b _ (hok.b_fits i0 i1 h0 h1) (Buf.aligned _ hv_b (hok.b_fits i0 i1 h0 h1))), (fun i0 i1 i2 i3 i4 h0 h1 h2 h3 h4 => wMem_read_b_scale _ (hok.b_scale_fits i0 i1 i2 i3 i4 h0 h1 h2 h3 h4) (Buf.aligned _ hv_b_scale (hok.b_scale_fits i0 i1 i2 i3 i4 h0 h1 h2 h3 h4))), ⟨?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_tiny_mxfp8]); simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv]; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv]; norm_num; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); norm_num [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv]; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); norm_num [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_tiny_mxfp8]); norm_num [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intro b1 h1; (try dsimp only [inst_tiny_mxfp8] at h1); interval_cases b1 <;> (intros; first | (simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2; (try dsimp only [inst_tiny_mxfp8] at h1 h2); interval_cases b1 <;> interval_cases b2 <;> (intros; first | (simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2 b3 h3; (try dsimp only [inst_tiny_mxfp8] at h1 h2 h3); interval_cases b1 <;> interval_cases b2 <;> interval_cases b3 <;> (intros; first | (simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_tiny_mxfp8, DType.ofBits, wf_a, wf_b, wf_a_scale, wf_b_scale, wz_isFinite_f8e4nv, wz_toReal_f8e4nv, mixed, scaleV, sIdx, saB, sbB, xbBits, bFin, bVal, aVal, aFin, prodV, rho, alpha, ref, dotAbs, partSum, chunkAbs, tol, tolOut, magOut, vTol, cTol, aIdx, aElems, bIdx, bElems, a_scaleIdx, a_scaleElems, b_scaleIdx, b_scaleElems, cIdx, cElems, blockShapes, model, modelOk, launch, bdtReal, bdtFin, bdtBits, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel))
 
 end Claims.BlockScaledMxfp8

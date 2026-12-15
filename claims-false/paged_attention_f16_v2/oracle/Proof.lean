@@ -105,7 +105,7 @@ theorem bad_ok : bad.ok where
 
 
 /-- Every aligned `int32` read of `testMem` gives `0`. -/
-theorem testMem_read {a : Int} (ha : Mem.Aligned .i32 a) :
+theorem oracleMem_read {a : Int} (ha : Mem.Aligned .i32 a) :
     ∃ v : I32, testMem.read .i32 a = some v ∧ v.toInt = 0 := by
   have hb : testMem.readBytes a 4 = some [0, 0, 0, 0] := by
     simp [Mem.readBytes, testMem]
@@ -120,10 +120,10 @@ theorem bad_pre : Pre bad testMem := by
       b.base % dt.bytes = 0 → b.Valid testMem := fun b h1 h2 h3 => ⟨h1, h2, h3, fun _ _ => by simp [testMem]⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try exact hv _ (by simp [bad]) (by simp [bad, DType.bytes]) (by simp [bad, DType.bytes])
-  obtain ⟨v, hrd, hv0⟩ := testMem_read (a := (bad.seq_lens.ptr ((seq_lensIdx bad 0 : ℕ) : ℤ)).addr)
+  obtain ⟨v, hrd, hv0⟩ := oracleMem_read (a := (bad.seq_lens.ptr ((seq_lensIdx bad 0 : ℕ) : ℤ)).addr)
     ⟨by simp [bad, seq_lensIdx, Buf.ptr, DType.bytes], by simp [bad, seq_lensIdx, Buf.ptr, DType.bytes],
       by simp [bad, seq_lensIdx, Buf.ptr, DType.bytes]⟩
-  obtain ⟨vb, hrb, -⟩ := testMem_read (a := (bad.block_tables.ptr ((block_tablesIdx bad 0 0 : ℕ) : ℤ)).addr)
+  obtain ⟨vb, hrb, -⟩ := oracleMem_read (a := (bad.block_tables.ptr ((block_tablesIdx bad 0 0 : ℕ) : ℤ)).addr)
     ⟨by simp [bad, block_tablesIdx, Buf.ptr, DType.bytes], by simp [bad, block_tablesIdx, Buf.ptr, DType.bytes],
       by simp [bad, block_tablesIdx, Buf.ptr, DType.bytes]⟩
   refine ⟨fun _ => v, fun _ _ => vb, ?_, ?_, ?_⟩

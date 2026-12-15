@@ -57,3 +57,5 @@ gen out_cache_loc := "rng.integers(-2**40, 2**40, shape)"
 gen prefixT := "rng.integers(-2**40, 2**40, shape)"
 
 instance t { bs = 5, rows = 64, max_context_len = 1024, nout = 96, plen = [0, 3, 130, 1000, 7] }
+
+witness t unfold { prefix_lens = [0, 3, 130, 1000, 7], seq_lens = [0, 3, 130, 1000, 7], req_pool_indices = [0, 1, 2, 3, 4] }

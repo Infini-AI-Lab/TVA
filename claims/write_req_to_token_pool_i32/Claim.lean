@@ -381,7 +381,167 @@ theorem inst_t_ok : inst_t.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- The byte `k` of the pattern `v` (least significant first). -/
+def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩
+
+theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by
+  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+/-- The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them. -/
+theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),
+    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by
+  intro n
+  induction n with
+  | zero => intro a v _; rfl
+  | succ n ih =>
+    intro a v h
+    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)
+    have h1 := ih (a + 1) (v / 256) (fun k hk => by
+      have := h (k + 1) (by omega)
+      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)
+    show (match m a, m.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [h0, h1]
+    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]
+
+/-- An aligned read of an element whose bytes the memory holds is the element of that pattern. -/
+theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by
+  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,
+    Nat.mod_eq_of_lt hv]
+
+/-- `+0` has the value `0` in every format. -/
+theorem wz_toRat (f : Format) : f.toRat 0 = 0 := by
+  simp [Format.toRat, Format.sign, Format.mag, Format.magVal, Format.signBit]
+
+theorem wz_fin_binary16 : ({ e := 5, m := 10, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_bfloat16 : ({ e := 8, m := 7, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary32 : ({ e := 8, m := 23, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary64 : ({ e := 11, m := 52, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e5m2 : ({ e := 5, m := 2, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e4m3 : ({ e := 4, m := 3, specials := Format.Specials.nanOnly } : Format).isFinite 0 = true := by decide
+
+/-- The pattern of element `j` of `req_pool_indices` in the witness memory. -/
+def wf_req_pool_indices (j : Nat) : Nat := (List.getD [0, 1, 2, 3, 4] j 0) % 256 ^ 8
+
+/-- The pattern of element `j` of `prefix_pointers` in the witness memory. -/
+def wf_prefix_pointers (j : Nat) : Nat := ((inst_t.prefixT j).base).toNat % 256 ^ 8
+
+/-- The pattern of element `j` of `prefix_lens` in the witness memory. -/
+def wf_prefix_lens (j : Nat) : Nat := (List.getD [0, 3, 130, 1000, 7] j 0) % 256 ^ 8
+
+/-- The pattern of element `j` of `seq_lens` in the witness memory. -/
+def wf_seq_lens (j : Nat) : Nat := (List.getD [0, 3, 130, 1000, 7] j 0) % 256 ^ 8
+
+/-- The pattern of element `j` of `extend_lens` in the witness memory. -/
+def wf_extend_lens (j : Nat) : Nat := 0 % 256 ^ 8
+
+/-- The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns (`wf_<tensor>`), every other byte is `0`. -/
+def wMem : Mem := fun a => some (
+    if (inst_t.req_pool_indices.base ≤ a ∧ a < inst_t.req_pool_indices.base + (inst_t.req_pool_indices.len : Int) * 8) then
+      wByte (wf_req_pool_indices ((a - inst_t.req_pool_indices.base).toNat / 8)) ((a - inst_t.req_pool_indices.base).toNat % 8)
+    else if (inst_t.prefix_pointers.base ≤ a ∧ a < inst_t.prefix_pointers.base + (inst_t.prefix_pointers.len : Int) * 8) then
+      wByte (wf_prefix_pointers ((a - inst_t.prefix_pointers.base).toNat / 8)) ((a - inst_t.prefix_pointers.base).toNat % 8)
+    else if (inst_t.prefix_lens.base ≤ a ∧ a < inst_t.prefix_lens.base + (inst_t.prefix_lens.len : Int) * 8) then
+      wByte (wf_prefix_lens ((a - inst_t.prefix_lens.base).toNat / 8)) ((a - inst_t.prefix_lens.base).toNat % 8)
+    else if (inst_t.seq_lens.base ≤ a ∧ a < inst_t.seq_lens.base + (inst_t.seq_lens.len : Int) * 8) then
+      wByte (wf_seq_lens ((a - inst_t.seq_lens.base).toNat / 8)) ((a - inst_t.seq_lens.base).toNat % 8)
+    else if (inst_t.extend_lens.base ≤ a ∧ a < inst_t.extend_lens.base + (inst_t.extend_lens.len : Int) * 8) then
+      wByte (wf_extend_lens ((a - inst_t.extend_lens.base).toNat / 8)) ((a - inst_t.extend_lens.base).toNat % 8)
+    else wByte 0 0)
+
+/-- Element `j` of `req_pool_indices` reads as its pattern `wf_req_pool_indices j`. -/
+theorem wMem_read_req_pool_indices (j : Nat) (hj : j < inst_t.req_pool_indices.len) (hal : Mem.Aligned .i64 (inst_t.req_pool_indices.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_t.req_pool_indices.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_req_pool_indices j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_t]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_t.req_pool_indices.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.req_pool_indices.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_t.req_pool_indices.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.req_pool_indices.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_t] at *; omega)
+
+/-- Element `j` of `prefix_pointers` reads as its pattern `wf_prefix_pointers j`. -/
+theorem wMem_read_prefix_pointers (j : Nat) (hj : j < inst_t.prefix_pointers.len) (hal : Mem.Aligned .u64 (inst_t.prefix_pointers.ptr (j : Int)).addr) :
+    wMem.read .u64 (inst_t.prefix_pointers.ptr (j : Int)).addr = some (DType.ofBits .u64 (wf_prefix_pointers j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .u64 = 8 := by first | rfl | (dsimp only [inst_t]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_t.prefix_pointers.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.prefix_pointers.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_t.prefix_pointers.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.prefix_pointers.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_t] at *; omega)
+
+/-- Element `j` of `prefix_lens` reads as its pattern `wf_prefix_lens j`. -/
+theorem wMem_read_prefix_lens (j : Nat) (hj : j < inst_t.prefix_lens.len) (hal : Mem.Aligned .i64 (inst_t.prefix_lens.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_t.prefix_lens.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_prefix_lens j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_t]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_t.prefix_lens.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.prefix_lens.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_t.prefix_lens.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.prefix_lens.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_t] at *; omega)
+
+/-- Element `j` of `seq_lens` reads as its pattern `wf_seq_lens j`. -/
+theorem wMem_read_seq_lens (j : Nat) (hj : j < inst_t.seq_lens.len) (hal : Mem.Aligned .i64 (inst_t.seq_lens.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_t.seq_lens.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_seq_lens j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_t]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_t.seq_lens.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.seq_lens.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_t.seq_lens.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.seq_lens.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_t] at *; omega)
+
+/-- Element `j` of `extend_lens` reads as its pattern `wf_extend_lens j`. -/
+theorem wMem_read_extend_lens (j : Nat) (hj : j < inst_t.extend_lens.len) (hal : Mem.Aligned .i64 (inst_t.extend_lens.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_t.extend_lens.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_extend_lens j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_t]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_t.extend_lens.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.extend_lens.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_t.extend_lens.base + (j : Int) * ((8 : Nat) : Int) + k - inst_t.extend_lens.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_t] at *; omega)
+
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+/-- **Not vacuous**: the claim covers a launch, at a memory holding the given values (`witness t`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_req_to_token : inst_t.req_to_token.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_req_pool_indices : inst_t.req_pool_indices.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_prefix_pointers : inst_t.prefix_pointers.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_prefix_lens : inst_t.prefix_lens.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_seq_lens : inst_t.seq_lens.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_extend_lens : inst_t.extend_lens.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_out_cache_loc : inst_t.out_cache_loc.Valid wMem := ⟨by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], by dsimp only [inst_t]; norm_num [inst_t, DType.bytes],
+      by dsimp only [inst_t]; norm_num [inst_t, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hm_prefixT : ∀ g, g < inst_t.bs → inst_t.plen g > 0 → (inst_t.prefixT g).Valid wMem := fun g hb0 hf => ⟨by (try dsimp only [inst_t] at hb0 ⊢); first | (exfalso; (try dsimp only [inst_t] at hf); omega) | (interval_cases g <;> norm_num [inst_t, DType.bytes]) | (simp [DType.bytes]; omega),
+      by (try dsimp only [inst_t] at hb0 ⊢); first | (exfalso; (try dsimp only [inst_t] at hf); omega) | (interval_cases g <;> norm_num [inst_t, DType.bytes]) | (simp [DType.bytes]; omega),
+      by (try dsimp only [inst_t] at hb0 ⊢); first | (exfalso; (try dsimp only [inst_t] at hf); omega) | (interval_cases g <;> norm_num [inst_t, DType.bytes]) | (simp [DType.bytes]; omega),
+      fun _ _ => by simp [wMem]⟩
+  have hok := inst_t_ok
+  refine ⟨inst_t, wMem, hok, hv_req_to_token, hv_req_pool_indices, hv_prefix_pointers, hv_prefix_lens, hv_seq_lens, hv_extend_lens, hv_out_cache_loc, hm_prefixT, (fun g hb0 hf => (wMem_read_prefix_pointers _ (hok.prefix_pointers_fits g hb0) (Buf.aligned _ hv_prefix_pointers (hok.prefix_pointers_fits g hb0))).trans (by
+      (try dsimp only [inst_t] at hb0); interval_cases g <;> decide +kernel)), (fun i0 => DType.ofBits (.i64) (wf_prefix_lens (prefix_lensIdx inst_t i0))), (fun i0 => DType.ofBits (.i64) (wf_seq_lens (seq_lensIdx inst_t i0))), (fun i0 => DType.ofBits (.i64) (wf_req_pool_indices (req_pool_indicesIdx inst_t i0))), (fun i0 => DType.ofBits (.i64) (wf_extend_lens (extend_lensIdx inst_t i0))), (fun i0 h0 => wMem_read_prefix_lens _ (hok.prefix_lens_fits i0 h0) (Buf.aligned _ hv_prefix_lens (hok.prefix_lens_fits i0 h0))), (fun i0 h0 => wMem_read_seq_lens _ (hok.seq_lens_fits i0 h0) (Buf.aligned _ hv_seq_lens (hok.seq_lens_fits i0 h0))), (fun i0 h0 => wMem_read_req_pool_indices _ (hok.req_pool_indices_fits i0 h0) (Buf.aligned _ hv_req_pool_indices (hok.req_pool_indices_fits i0 h0))), (fun i0 h0 => wMem_read_extend_lens _ (hok.extend_lens_fits i0 h0) (Buf.aligned _ hv_extend_lens (hok.extend_lens_fits i0 h0))), ⟨?_, ?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_t]); simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens]; done) | (intros; (try dsimp only [inst_t]); simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens]; norm_num; done) | (intros; (try dsimp only [inst_t]); norm_num [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens]; done) | (intros; (try dsimp only [inst_t]); simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_t]); simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_t]); norm_num [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_t]); simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_t]); simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_t]); norm_num [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intro b1 h1; (try dsimp only [inst_t] at h1); interval_cases b1 <;> (intros; first | (simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2; (try dsimp only [inst_t] at h1 h2); interval_cases b1 <;> interval_cases b2 <;> (intros; first | (simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2 b3 h3; (try dsimp only [inst_t] at h1 h2 h3); interval_cases b1 <;> interval_cases b2 <;> interval_cases b3 <;> (intros; first | (simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_t, DType.ofBits, wf_req_pool_indices, wf_prefix_pointers, wf_prefix_lens, wf_seq_lens, wf_extend_lens, cum, req_to_tokenIdx, req_to_tokenElems, req_pool_indicesIdx, req_pool_indicesElems, prefix_pointersIdx, prefix_pointersElems, prefix_lensIdx, prefix_lensElems, seq_lensIdx, seq_lensElems, extend_lensIdx, extend_lensElems, out_cache_locIdx, out_cache_locElems, prefixTIdx, prefixTElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel))
 
 end Claims.WriteReqToTokenPool

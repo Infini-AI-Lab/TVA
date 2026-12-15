@@ -1986,7 +1986,10 @@ class Emitter:
                 raise SpecError("`witness`: the spec has no `assume`, so `claim_satisfiable` is generated without it", s.witness[1])
             if s.witness[0] not in {i.name for i in s.instances}:
                 raise SpecError(f"`witness {s.witness[0]}`: no such instance", s.witness[1])
-            self.witness_zero(f"inst_{s.witness[0]}", assumes)
+            if s.witness[3] is not None or any(isinstance(t, Family) for t in s.tensors):
+                self.witness_values(f"inst_{s.witness[0]}", assumes)
+            else:
+                self.witness_zero(f"inst_{s.witness[0]}", assumes)
             return
         if assumes:
             self.w("-- The spec has `assume` clauses: `claim_satisfiable` needs initial values that\n"
@@ -2004,6 +2007,35 @@ class Emitter:
                + (f"  all_goals first | exact {valid} | exact fun _ => {valid}\n" if any(t.when for t in s.tensors)
                   else f"  all_goals exact {valid}\n"))
         del parts
+
+    def unfold_names(self, more: bool = False, fmt: bool = True) -> list[str]:
+        """The names `witness <inst> unfold` hands to `simp`: the spec's own defs (with their `_ok` guards), `Finset.sum_const_zero`
+        and the float formats' limits."""
+        import re as _re
+        dn: list[str] = []
+        for chunk in self.out:
+            for m in _re.finditer(r"^(?:noncomputable )?def (\w+) \(d : Inst\)", chunk, _re.M):
+                n = m.group(1)
+                if not n.startswith("gen_") and n not in dn:
+                    dn.append(n)
+        if more:         # `witness <inst> unfold { ... }`: every def of the spec, the device's scale facts, and the zero element's facts
+            dn = []
+            on = False
+            for chunk in self.out:
+                if chunk.startswith("structure Inst where"):
+                    on = True
+                if chunk.startswith("def Pre ") or chunk.startswith("structure Assumes"):
+                    break
+                for m in _re.finditer(r"^(?:noncomputable )?def (\w+)\b", chunk, _re.M):
+                    if on and m.group(1) not in dn and not m.group(1).startswith("gen_"):
+                        dn.append(m.group(1))
+            for name, kind in DYN.items():       # the helper defs of a tensor whose dtype is a param
+                dn += [f"{name}Int"] if kind == "int" else [f"{name}Real", f"{name}Fin"]
+                dn += [f"{name}Bits"] if "bits" in used_calls(self.spec) else []
+            dn += ["Device.liftMag", "Device.e8m0Dom", "Device.scaledDomBF16", "Device.relDot16", "Device.absDot16", "IntV.ofNat", "BitVec.toNat_ofNat",
+                   "FloatV.ofPat", "IntV.toInt", "wz_toRat"] + [f"wz_fin_{k}" for k in FORMAT_NAME.values()]
+        return dn + ["Finset.sum_const_zero"] + (["Format.maxVal", "Format.topSig", "Format.topExp", "Format.bias", "Format.pow2",
+                     "Format.binary16", "Format.bfloat16", "Format.binary32", "Format.binary64", "Format.e5m2", "Format.e4m3"] if fmt else [])
 
     def witness_zero(self, inst: str, assumes):
         """`witness <instance>`: `claim_satisfiable` of a spec with `assume`, at the all-zero memory (`testMem`): every
@@ -2040,6 +2072,8 @@ class Emitter:
                    f"theorem wz_toReal_{dt} : (FloatV.ofPat 0 : {VAL_TY[dt]}).toReal = 0 := by\n"
                    f"  have h : (FloatV.ofPat 0 : {VAL_TY[dt]}).toRat = 0 := by decide +kernel\n"
                    f"  simp [FloatV.toReal, h]\n")
+            if s.witness[2]:
+                self.w(f"theorem wz_toRat_{dt} : (FloatV.ofPat 0 : {VAL_TY[dt]}).toRat = 0 := by decide +kernel\n")
         for p in s.params:       # a finite host double (`finite(eps)` in an `assume`): its pattern is a finite float64
             if p.type == "double":
                 import numpy as _np
@@ -2081,8 +2115,228 @@ class Emitter:
         lines.append(f"  have hok := {inst}_ok")
         lines.append(f"  refine ⟨{inst}, testMem, hok, {', '.join(refs + vals + reads)}, ⟨{ac}⟩⟩")
         sl = ", ".join([inst, "DType.ofBits"] + zl)
+        if s.witness[2]:         # `witness <inst> unfold`: the spec's own defs and `_ok` guards are unfolded as well (after the plain forms)
+            dn = self.unfold_names()
+            alts = ["decide +kernel"]
+            ex_ = ["Device.liftMag"] + [f"wz_toRat_{dt}" for dt in zdts]
+            for lst in (sl, ", ".join([sl] + ex_ + self.unfold_names(False, False)), ", ".join([sl] + ex_ + dn)):
+                alts += [f"(intros; (try dsimp only [{inst}]); simp_all [{lst}]; done)",
+                         f"(intros; (try dsimp only [{inst}]); simp_all [{lst}]; norm_num; done)",
+                         f"(intros; (try dsimp only [{inst}]); norm_num [{lst}]; done)"]
+            lines.append("  all_goals first | " + " | ".join(alts))
+            self.w("\n".join(lines) + "\n")
+            return
         lines.append(f"  all_goals first | decide +kernel | (intros; (try dsimp only [{inst}]); simp_all [{sl}]; done) | "
                      f"(intros; (try dsimp only [{inst}]); simp_all [{sl}]; norm_num; done) | (intros; (try dsimp only [{inst}]); norm_num [{sl}]; done)")
+        self.w("\n".join(lines) + "\n")
+
+    def witness_values(self, inst: str, assumes):
+        """`witness <instance> { tensor = value, ... }` (and a spec with a `family`): `claim_satisfiable` at a memory built from
+        the given element values (`wMem`: every byte of a listed tensor's storage is a byte of its elements' patterns, every
+        other byte is `0`; a family's table holds its members' base addresses). The memory construction is proved in Lean
+        (`wReadBytes`, `wRead`, `wMem_read_<tensor>`), with no axiom."""
+        from .evalnp import instance_params
+        from . import witnessvals as wv
+        s, el = self.spec, self.el
+        ins = next(i for i in s.instances if f"inst_{i.name}" == inst)
+        penv = instance_params(s, ins)
+        vals = dict(s.witness[3] or {})
+        line = s.witness[1]
+        for k in vals:
+            if k not in el.tensors or isinstance(el.tensors[k], Family):
+                raise SpecError(f"`witness`: `{k}` is not a tensor of the spec", line)
+            if el.tensors[k].role == "out":
+                raise SpecError(f"`witness`: `{k}` is an output: its initial contents are not covered", line)
+        names: list[str] = []
+        for c in assumes:
+            tensors_used(c.body, el, names)
+        fams = [t for t in s.tensors if isinstance(t, Family)]
+        reg: list[str] = []          # the tensors whose storage the memory fills (spec order)
+        base_of = lambda n: n[:-5] if n.endswith("_init") and n[:-5] in el.tensors else n
+        want = {base_of(n) for n in names} | set(vals) | {f.via for f in fams}
+        for t in s.tensors:
+            if t.name in want and not isinstance(t, Family):
+                reg.append(t.name)
+        self.w(doc("The byte `k` of the pattern `v` (least significant first)."))
+        self.w("def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩\n")
+        self.w("theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by\n"
+               "  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]\n")
+        self.w(doc("The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them."))
+        self.w("theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),\n"
+               "    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by\n"
+               "  intro n\n  induction n with\n  | zero => intro a v _; rfl\n  | succ n ih =>\n    intro a v h\n"
+               "    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)\n"
+               "    have h1 := ih (a + 1) (v / 256) (fun k hk => by\n"
+               "      have := h (k + 1) (by omega)\n"
+               "      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)\n"
+               "    show (match m a, m.readBytes (a + 1) n with\n      | some b, some bs => some (b :: bs)\n"
+               "      | _, _ => none) = _\n    rw [h0, h1]\n    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]\n")
+        self.w(doc("An aligned read of an element whose bytes the memory holds is the element of that pattern."))
+        self.w("theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)\n"
+               "    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by\n"
+               "  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,\n"
+               "    Nat.mod_eq_of_lt hv]\n")
+        if s.witness[2]:
+            self.w(doc("`+0` has the value `0` in every format."))
+            self.w("theorem wz_toRat (f : Format) : f.toRat 0 = 0 := by\n  simp [Format.toRat, Format.sign, Format.mag, Format.magVal, Format.signBit]\n")
+            for k, fm in FORMAT_NAME.items():
+                e_, m_, nan_ = wv.FMT[k]
+                self.w(f"theorem wz_fin_{fm} : ({{ e := {e_}, m := {m_}, specials := Format.Specials.{'nanOnly' if nan_ else 'ieee'} }} : Format).isFinite 0 = true := by decide")
+            self.w("")
+        # element values
+        pats: dict[str, set] = {}
+        wfs: list[str] = []
+        info: dict[str, tuple] = {}
+        for n in reg:
+            t = el.tensors[n]
+            dt = t.dtype if t.dtype in DTYPES else penv.get(t.dtype)
+            w = DTYPE_BYTES.get(dt, 1)
+            dtl = self.dt_ref(t).replace("d.", inst + ".")
+            info[n] = (dt, w, dtl)
+            ft = next((f for f in fams if f.via == n), None)
+            if ft is not None:       # a family's table: member `j`'s base address
+                if n in vals:
+                    raise SpecError(f"`witness`: `{n}` is the table of the family `{ft.name}`: its entries are the members' base addresses", line)
+                body, bind, ps = f"(({inst}.{ft.name} j).base).toNat", "j", []
+            elif n in vals:
+                body, bind, ps = wv.wf_body(dt, vals[n], penv, line)
+            else:
+                body, bind, ps = "0", "j", []
+            for q in ps:
+                pats.setdefault(dt, set()).add(q)
+            self.w(doc(f"The pattern of element `j` of `{n}` in the witness memory."))
+            self.w(f"def wf_{n} ({bind} : Nat) : Nat := {body} % 256 ^ {w}\n")
+            wfs.append(f"wf_{n}")
+        zdts = []            # the float dtypes of the elements that hold `+0` (a tensor with no given value, a family's members)
+        for n in names:
+            t = el.tensors[base_of(n)]
+            dt = t.dtype if t.dtype in DTYPES else penv.get(t.dtype)
+            if dt in FLOAT_DTYPES and dt not in zdts and (isinstance(t, Family) or base_of(n) not in vals):
+                zdts.append(dt)
+        for dt in zdts:
+            self.w(doc(f"`+0` of `{dt}` is finite and has the real value `0`."))
+            self.w(f"theorem wz_isFinite_{dt} : (FloatV.ofPat 0 : {VAL_TY[dt]}).isFinite = true := by decide\n"
+                   f"theorem wz_toReal_{dt} : (FloatV.ofPat 0 : {VAL_TY[dt]}).toReal = 0 := by\n"
+                   f"  have h : (FloatV.ofPat 0 : {VAL_TY[dt]}).toRat = 0 := by decide +kernel\n"
+                   f"  simp [FloatV.toReal, h]\n")
+            wfs += [f"wz_isFinite_{dt}", f"wz_toReal_{dt}"]
+        for dt, ps in pats.items():
+            for q in sorted(ps):
+                v = wv.decode(dt, q)
+                if v is None:
+                    raise SpecError(f"`witness`: pattern {q} of `{dt}` is not finite", line)
+                self.w(f"theorem wv_isFinite_{dt}_{q} : (FloatV.ofPat {q} : {VAL_TY[dt]}).isFinite = true := by decide")
+                self.w(f"theorem wv_toReal_{dt}_{q} : (FloatV.ofPat {q} : {VAL_TY[dt]}).toReal = ({v.numerator} : ℝ) / {v.denominator} := by\n"
+                       f"  have h : (FloatV.ofPat {q} : {VAL_TY[dt]}).toRat = ({v.numerator} : ℚ) / {v.denominator} := by decide +kernel\n"
+                       f"  rw [FloatV.toReal, h]; norm_num\n")
+                wfs += [f"wv_isFinite_{dt}_{q}", f"wv_toReal_{dt}_{q}"]
+        conds = []
+        for n in reg:
+            dt, w, dtl = info[n]
+            b = f"{inst}.{n}.base"
+            conds.append(f"if ({b} ≤ a ∧ a < {b} + ({inst}.{n}.len : Int) * {w}) then\n"
+                         f"      wByte (wf_{n} ((a - {b}).toNat / {w})) ((a - {b}).toNat % {w})")
+        self.w(doc("The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns "
+                   "(`wf_<tensor>`), every other byte is `0`."))
+        self.w("def wMem : Mem := fun a => some (\n    " + "\n    else ".join(conds + ["wByte 0 0"]) + ")\n")
+        for n in reg:
+            dt, w, dtl = info[n]
+            b = f"{inst}.{n}.base"
+            self.w(doc(f"Element `j` of `{n}` reads as its pattern `wf_{n} j`."))
+            self.w(f"theorem wMem_read_{n} (j : Nat) (hj : j < {inst}.{n}.len) (hal : Mem.Aligned {dtl} ({inst}.{n}.ptr (j : Int)).addr) :\n"
+                   f"    wMem.read {dtl} ({inst}.{n}.ptr (j : Int)).addr = some (DType.ofBits {dtl} (wf_{n} j)) := by\n"
+                   f"  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_\n"
+                   f"  intro k hk\n"
+                   f"  have hw : DType.bytes {dtl} = {w} := by first | rfl | (dsimp only [{inst}]; rfl)\n"
+                   f"  rw [hw] at hk\n"
+                   f"  simp only [Buf.ptr_addr, hw]\n"
+                   f"  have e1 : (({inst}.{n}.base + (j : Int) * (({w} : Nat) : Int) + k - {inst}.{n}.base).toNat / {w} = j) := by omega\n"
+                   f"  have e2 : (({inst}.{n}.base + (j : Int) * (({w} : Nat) : Int) + k - {inst}.{n}.base).toNat % {w} = k) := by omega\n"
+                   f"  simp only [wMem]\n"
+                   f"  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [{inst}] at *; omega)\n")
+        self.w("")
+        # the proof
+        zl = []
+        for n in reg:
+            zl.append(f"wf_{n}")
+        valid = ("⟨by dsimp only [{i}]; norm_num [{i}, DType.bytes], by dsimp only [{i}]; norm_num [{i}, DType.bytes],\n"
+                 "      by dsimp only [{i}]; norm_num [{i}, DType.bytes], fun _ _ => by simp [wMem]⟩").format(i=inst)
+        for t in fams:
+            if t.name in names or any(base_of(n) == t.name for n in names):
+                dtl = self.dt_ref(t).replace("d.", inst + ".")
+                w = DTYPE_BYTES.get(t.dtype if t.dtype in DTYPES else penv.get(t.dtype), 1)
+                cnt = re.sub(r"\bd\.", inst + ".", self.el.emit(t.shape[0], NAT, Scope()))
+                self.w(doc(f"Every element of a member of the family `{t.name}` reads as `0` (nothing else is in its storage)."))
+                self.w(f"theorem wMem_read_fam_{t.name} (g j : Nat) (hg : g < {cnt}) (hv : ({inst}.{t.name} g).Valid wMem) (hj : j < ({inst}.{t.name} g).len) :\n"
+                       f"    wMem.read {dtl} (({inst}.{t.name} g).ptr (j : Int)).addr = some (DType.ofBits {dtl} 0) := by\n"
+                       f"  refine wRead _ _ _ _ (Buf.aligned _ hv hj) (by positivity) ?_\n"
+                       f"  intro k hk\n"
+                       f"  have hw : DType.bytes {dtl} = {w} := by first | rfl | (dsimp only [{inst}]; rfl)\n"
+                       f"  rw [hw] at hk\n"
+                       f"  simp only [Buf.ptr_addr, hw, wMem]\n"
+                       f"  split_ifs <;> first | (simp [wByte]; done) | (exfalso; dsimp only [{inst}] at *; interval_cases g <;> omega)\n")
+        dc = doc("**Not vacuous**: the claim covers a launch, at a memory holding the given values " + f"(`witness {s.witness[0]}`).")
+        lines = ["set_option maxHeartbeats 4000000 in\nset_option maxRecDepth 100000 in\n" + dc.rstrip("\n") +
+                 "\ntheorem claim_satisfiable : claim.Satisfiable := by"]
+        for t in s.tensors:
+            if not isinstance(t, Family):
+                lines.append(f"  have hv_{t.name} : {inst}.{t.name}.Valid wMem := {valid}")
+        refs = [f"(fun _ => hv_{t.name})" if t.when else f"hv_{t.name}" for t in s.tensors if not isinstance(t, Family)]
+        for t in fams:
+            via = el.tensors[t.via]
+            hb = ["g", "hb0"] + (["hf"] if t.fwhen is not None else [])
+            absent = "(exfalso; (try dsimp only [{i}] at hf); omega) | ".format(i=inst) if t.fwhen is not None else ""
+            one = ("by (try dsimp only [{i}] at hb0 ⊢); first | " + absent + "(interval_cases g <;> norm_num [{i}, DType.bytes]) | "
+                   "(simp [DType.bytes]; omega)").format(i=inst)
+            mem_ok = ("fun " + " ".join(hb) + " => ⟨" + one + ",\n      " + one + ",\n      " + one +
+                      ",\n      fun _ _ => by simp [wMem]⟩")
+            head = " → ".join(self.bounds(t, self.ivars(t))[:1 + (t.fwhen is not None)])
+            head = re.sub(r"\bd\.", inst + ".", head)
+            lines.append(f"  have hm_{t.name} : ∀ {t.var}, {head} → ({inst}.{t.name} {t.var}).Valid wMem := {mem_ok}")
+            hp = hb + (["hw"] if via.when else [])
+            fits = f"hok.{via.name}_fits " + ("hw " if via.when else "") + "g hb0"
+            pin = (f"(fun {' '.join(hp)} => (wMem_read_{via.name} _ ({fits}) (Buf.aligned _ hv_{via.name} ({fits}))).trans (by\n"
+                   f"      (try dsimp only [{inst}] at hb0); interval_cases g <;> decide +kernel))")
+            refs += [f"hm_{t.name}", pin]
+        vals_t, reads = [], []
+        for n in names:
+            base = base_of(n)
+            t = el.tensors[base]
+            if isinstance(t, Family):      # a family's members hold `0` (their elements are `DType.ofBits dt 0`)
+                dtl = self.dt_ref(t).replace("d.", inst + ".")
+                iv = self.ivars(t)
+                hs = [f"h{k}" for k in range(len(self.bounds(t, iv)))]
+                vals_t.append("(fun " + " ".join(iv) + f" => DType.ofBits ({dtl}) 0)")
+                fits = f"hok.{t.name}_fits {' '.join(iv + hs)}"
+                reads.append(f"(fun {' '.join(iv + hs)} => wMem_read_fam_{t.name} {iv[0]} _ h0 (hm_{t.name} {iv[0]} {' '.join(hs[:1 + (t.fwhen is not None)])}) ({fits}))")
+                continue
+            dt, w, dtl = info[base]
+            iv = self.ivars(t)
+            hs = [f"h{k}" for k in range(len(self.bounds(t, iv)))]
+            hw_ = ["hw"] if t.when else []
+            args = " ".join(hw_ + iv + hs)
+            idx = f"({base}Idx {inst} {' '.join(iv)})" if iv else f"({base}Idx {inst})"
+            vals_t.append("(fun " + " ".join(iv) + (" " if iv else "") + f"=> DType.ofBits ({dtl}) (wf_{base} {idx}))")
+            fits = f"hok.{t.name}_fits {args}"
+            reads.append(f"(fun {args} => wMem_read_{base} _ ({fits}) (Buf.aligned _ hv_{t.name} ({fits})))".replace("(fun  =>", "(fun =>"))
+        ac = ", ".join(["?_"] * len(assumes))
+        lines.append(f"  have hok := {inst}_ok")
+        lines.append(f"  refine ⟨{inst}, wMem, hok, {', '.join(refs + vals_t + reads)}, ⟨{ac}⟩⟩")
+        sl = ", ".join([inst, "DType.ofBits"] + wfs)
+        tacs = ["decide +kernel"]
+        for lst in ([sl] + ([", ".join([sl] + self.unfold_names(True, False)), ", ".join([sl] + self.unfold_names(True))] if s.witness[2] else [])):
+            tacs += [f"(intros; (try dsimp only [{inst}]); simp_all [{lst}]; done)",
+                     f"(intros; (try dsimp only [{inst}]); simp_all [{lst}]; norm_num; done)",
+                     f"(intros; (try dsimp only [{inst}]); norm_num [{lst}]; done)"]
+        if s.witness[2]:     # a few small bounded quantifiers (a table with one entry per request): case split on the indices
+            for k in (1, 2, 3):
+                bs = " ".join(f"b{i} h{i}" for i in range(1, k + 1))
+                hs = " ".join(f"h{i}" for i in range(1, k + 1))
+                cs = " <;> ".join(f"interval_cases b{i}" for i in range(1, k + 1))
+                su_ = ", ".join([sl] + self.unfold_names(True))
+                tacs.append(f"(intro {bs}; (try dsimp only [{inst}] at {hs}); {cs} <;> (intros; first | (simp_all [{su_}]; done) | "
+                            f"(simp_all [{su_}]; decide) | decide +kernel))")
+        lines.append("  all_goals first | " + " | ".join(tacs))
         self.w("\n".join(lines) + "\n")
 
     def family_instance(self, t: Family, env: dict, slot0: int) -> str:

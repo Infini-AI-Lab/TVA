@@ -77,3 +77,5 @@ instance qwen3next_tp4 { batch = 32768, H = 8, stride_a = 16, stride_b = 16 }
 instance qwen3next_tp8 { batch = 65536, H = 4, stride_a = 8, stride_b = 8 }
 instance qwen35_tp1 { batch = 65536, H = 48, stride_a = 96, stride_b = 96 }
 instance qwen35_tp2 { batch = 32768, H = 24, stride_a = 24, stride_b = 24 }
+
+witness b7_h4 unfold

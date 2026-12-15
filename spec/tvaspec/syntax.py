@@ -996,7 +996,41 @@ def parse(src: str) -> Spec:
         elif kw == "witness":
             if spec.witness is not None:
                 raise SpecError("one `witness` per spec", line)
-            spec.witness = (p.ident(), line)
+            wname = p.ident()
+            wunfold = p.eat("unfold")
+            wvals = None
+            if p.eat("{"):       # `witness t { x = 3, tab = [1, 2], v = rep(8, [1.0]), w = (e => if e % 4 == 0 then 1 else 0) }`
+                wvals = {}
+                while not p.at("}"):
+                    k = p.ident()
+                    if k in wvals:
+                        raise SpecError(f"`witness`: `{k}` is given twice", line)
+                    p.expect("=")
+                    if p.at("["):
+                        p.i += 1
+                        wvals[k] = ListLit(p.exprlist("]"), line=line)
+                        p.expect("]")
+                    elif p.at("rep") and p.toks[p.i + 1].text == "(":
+                        p.i += 2
+                        n = p.arith()
+                        p.expect(",")
+                        p.expect("[")
+                        items = ListLit(p.exprlist("]"), line=line)
+                        p.expect("]")
+                        p.expect(")")
+                        wvals[k] = Call("rep", [n, items], line=line)
+                    elif p.at("(") and p.toks[p.i + 1].kind == "name" and p.toks[p.i + 2].text == "=>":
+                        p.i += 1
+                        var = p.ident()
+                        p.expect("=>")
+                        wvals[k] = HostFn(var, p.arith(), line=line)
+                        p.expect(")")
+                    else:
+                        wvals[k] = p.arith()
+                    if not p.eat(","):
+                        break
+                p.expect("}")
+            spec.witness = (wname, line, wunfold, wvals)
             p.doc()
         elif kw == "omit":
             spec.omits.append(Omit(p.label(), "", line))

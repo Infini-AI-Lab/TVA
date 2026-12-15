@@ -1,45 +1,36 @@
 #!/bin/bash
-# Regenerate every example's Claim.lean, build it, re-check the equivalence proofs, and (with
-# GPU=<n>) run the GPU tests. Usage: spec/check.sh [GPU=1]
+# Regenerate every committed claim's spec (claims/, claims-false/) and compare with its Claim.lean and
+# translate.json; build the claims of a few small examples (and, with GPU=<n>, run their GPU tests); check
+# the construct tests. Usage: spec/check.sh [GPU=1]. The full Lean build of every claim is translate/gate.py's.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=${PY:-$HERE/../.venv/bin/python}
 LEAN_DIR=$HERE/../lean
 TMP=$(mktemp -d)
 fail=0
-for d in "$HERE"/examples/*/; do
-  k=$(basename "$d")
-  [ -f "$d/spec.tvs" ] || continue
-  (cd "$HERE" && $PY -m tvaspec lean "examples/$k/spec.tvs" -o "examples/$k/Claim.lean") || { echo "FAIL $k: generate"; fail=1; continue; }
+# every committed spec regenerates to its committed Claim.lean and translate.json, byte for byte
+n=0
+for sp in "$HERE"/../claims/*/spec.tvs "$HERE"/../claims-false/*/spec.tvs; do
+  d=$(dirname "$sp"); k=$(basename "$(dirname "$d")")/$(basename "$d"); mkdir -p "$TMP/$k"
+  cp "$sp" "$TMP/$k/spec.tvs"; [ -d "$d/source" ] && cp -r "$d/source" "$TMP/$k/"
+  if ! (cd "$HERE" && $PY -m tvaspec lean "$TMP/$k/spec.tvs" -o "$TMP/$k/Claim.lean" 2> "$TMP/$k/err.txt"); then
+    echo "FAIL $k: generate"; head -3 "$TMP/$k/err.txt"; fail=1; continue
+  fi
+  n=$((n+1))
+  cmp -s "$TMP/$k/Claim.lean" "$d/Claim.lean" || { echo "FAIL $k: Claim.lean is not the tool's output"; fail=1; }
+  cmp -s "$TMP/$k/translate.json" "$d/translate.json" || { echo "FAIL $k: translate.json is not the tool's output"; fail=1; }
+done
+echo "ok   $n committed specs regenerate (claims/, claims-false/)"
+# the small examples: their claims build, and the kernels meet the specs on the GPU
+for k in ${EXAMPLES:-vec_add_f32 softmax_f32 matmul_f16 rejection_greedy_i32 vocab_embedding_bf16}; do
+  d=$HERE/../claims/$k
   if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$d/Claim.lean" 2>&1) && [ -z "$out" ]; then
     echo "ok   $k: Claim.lean builds"
   else
     echo "FAIL $k: Claim.lean"; echo "$out" | head -20; fail=1
   fi
-  if [ -f "$d/EquivProof.lean" ]; then
-    python3 "$HERE/equiv/assemble.py" "$HERE/../claims/$k/Claim.lean" "$d/Claim.lean" \
-      "$HERE/equiv/Common.lean" "$d/EquivProof.lean" -o "$TMP/Equiv_$k.lean"
-    echo "#print axioms Spec.${k}" > /dev/null
-    if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$TMP/Equiv_$k.lean" 2>&1) && [ -z "$out" ]; then
-      echo "ok   $k: equivalent to claims/$k/Claim.lean"
-    else
-      echo "FAIL $k: equivalence"; echo "$out" | head -20; fail=1
-    fi
-  fi
-  if [ -f "$d/Main.lean" ]; then
-    python3 "$HERE/equiv/assemble.py" "$HERE/../claims/$k/Claim.lean" "$d/Claim.lean" \
-      "$HERE/equiv/Common.lean" "$HERE/../claims/$k/oracle/Proof.lean" "$d/EquivProof.lean" \
-      "$d/Main.lean" -o "$TMP/Main_$k.lean"
-    out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$TMP/Main_$k.lean" 2>&1)
-    if echo "$out" | grep -q "depends on axioms: \[propext, Classical.choice, Quot.sound\]" && \
-       [ "$(echo "$out" | wc -l)" = 1 ]; then
-      echo "ok   $k: the spec's claim is proved (oracle proof + equivalence)"
-    else
-      echo "FAIL $k: proof"; echo "$out" | head -20; fail=1
-    fi
-  fi
   if [ -n "${GPU:-}" ]; then
-    if (cd "$HERE" && CUDA_VISIBLE_DEVICES=$GPU $PY -m tvaspec test "examples/$k/spec.tvs" 2>&1 | grep -v "^tensor(\|^The maximum" | tail -1 | grep -q "^PASS"); then
+    if (cd "$HERE" && CUDA_VISIBLE_DEVICES=$GPU $PY -m tvaspec test "$d/spec.tvs" 2>&1 | grep -v "^tensor(\|^The maximum" | tail -1 | grep -q "^PASS"); then
       echo "ok   $k: GPU test"
     else
       echo "FAIL $k: GPU test"; fail=1
@@ -74,6 +65,13 @@ if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tes
   echo "ok   witness: tdesc of a dtype-param tensor, claim_satisfiable by witness (tests/witness)"
 else
   echo "FAIL witness: tests/witness"; echo "$out" | head -20; fail=1
+fi
+# `witness <instance> unfold { tensor = value, ... }`: the witness memory built from given values, a family's table and members
+(cd "$HERE" && $PY -m tvaspec lean tests/witness_values/spec.tvs -o tests/witness_values/Claim.lean)
+if out=$(cd "$LEAN_DIR" && flock /var/tmp/tva-lake.lock lake env lean "$HERE/tests/witness_values/Claim.lean" 2>&1) && [ -z "$out" ]; then
+  echo "ok   witness values: claim_satisfiable at a memory of given values, a family's table (tests/witness_values)"
+else
+  echo "FAIL witness values: tests/witness_values"; echo "$out" | head -20; fail=1
 fi
 if (cd "$HERE" && $PY -I tests/test_eval.py > "$TMP/eval.txt"); then
   echo "ok   constructs: $(tail -1 "$TMP/eval.txt")"

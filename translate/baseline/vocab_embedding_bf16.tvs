@@ -100,3 +100,5 @@ instance setup_serving_h8192 { idx_t = i64, n_tokens = 65536, hidden_dim = 8192,
     weight_rows = 75968, org_vocab_start_index = 0, org_vocab_end_index = 75968,
     num_org_vocab_padding = 0, added_vocab_start_index = 151936, added_vocab_end_index = 151936 }
   "Serving: hidden 8192, vocabulary 151936 over TP 2, 65536 `int64` ids."
+
+witness setup_v129280_tp8 unfold

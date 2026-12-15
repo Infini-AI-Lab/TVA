@@ -2621,7 +2621,193 @@ theorem inst_t2_ok : inst_t2.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- The byte `k` of the pattern `v` (least significant first). -/
+def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩
+
+theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by
+  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+/-- The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them. -/
+theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),
+    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by
+  intro n
+  induction n with
+  | zero => intro a v _; rfl
+  | succ n ih =>
+    intro a v h
+    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)
+    have h1 := ih (a + 1) (v / 256) (fun k hk => by
+      have := h (k + 1) (by omega)
+      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)
+    show (match m a, m.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [h0, h1]
+    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]
+
+/-- An aligned read of an element whose bytes the memory holds is the element of that pattern. -/
+theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by
+  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,
+    Nat.mod_eq_of_lt hv]
+
+/-- `+0` has the value `0` in every format. -/
+theorem wz_toRat (f : Format) : f.toRat 0 = 0 := by
+  simp [Format.toRat, Format.sign, Format.mag, Format.magVal, Format.signBit]
+
+theorem wz_fin_binary16 : ({ e := 5, m := 10, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_bfloat16 : ({ e := 8, m := 7, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary32 : ({ e := 8, m := 23, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary64 : ({ e := 11, m := 52, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e5m2 : ({ e := 5, m := 2, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e4m3 : ({ e := 4, m := 3, specials := Format.Specials.nanOnly } : Format).isFinite 0 = true := by decide
+
+/-- The pattern of element `j` of `tab` in the witness memory. -/
+def wf_tab (j : Nat) : Nat := ((inst_setup_c1.lora j).base).toNat % 256 ^ 8
+
+/-- The pattern of element `j` of `out` in the witness memory. -/
+def wf_out (j : Nat) : Nat := 0 % 256 ^ 4
+
+/-- The pattern of element `j` of `tIdxBuf` in the witness memory. -/
+def wf_tIdxBuf (j : Nat) : Nat := (List.getD [0] j 0) % 256 ^ 4
+
+/-- The pattern of element `j` of `cntBuf` in the witness memory. -/
+def wf_cntBuf (j : Nat) : Nat := (List.getD [1, 0, 0, 0, 0] j 0) % 256 ^ 4
+
+/-- The pattern of element `j` of `startBuf` in the witness memory. -/
+def wf_startBuf (j : Nat) : Nat := (List.getD [0, 1, 0, 0, 0] j 0) % 256 ^ 4
+
+/-- The pattern of element `j` of `idBuf` in the witness memory. -/
+def wf_idBuf (j : Nat) : Nat := (List.getD [0, 4294967295, 4294967295, 4294967295, 4294967295] j 0) % 256 ^ 4
+
+/-- `+0` of `f32` is finite and has the real value `0`. -/
+theorem wz_isFinite_f32 : (FloatV.ofPat 0 : F32).isFinite = true := by decide
+theorem wz_toReal_f32 : (FloatV.ofPat 0 : F32).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+/-- The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns (`wf_<tensor>`), every other byte is `0`. -/
+def wMem : Mem := fun a => some (
+    if (inst_setup_c1.tab.base ≤ a ∧ a < inst_setup_c1.tab.base + (inst_setup_c1.tab.len : Int) * 8) then
+      wByte (wf_tab ((a - inst_setup_c1.tab.base).toNat / 8)) ((a - inst_setup_c1.tab.base).toNat % 8)
+    else if (inst_setup_c1.out.base ≤ a ∧ a < inst_setup_c1.out.base + (inst_setup_c1.out.len : Int) * 4) then
+      wByte (wf_out ((a - inst_setup_c1.out.base).toNat / 4)) ((a - inst_setup_c1.out.base).toNat % 4)
+    else if (inst_setup_c1.tIdxBuf.base ≤ a ∧ a < inst_setup_c1.tIdxBuf.base + (inst_setup_c1.tIdxBuf.len : Int) * 4) then
+      wByte (wf_tIdxBuf ((a - inst_setup_c1.tIdxBuf.base).toNat / 4)) ((a - inst_setup_c1.tIdxBuf.base).toNat % 4)
+    else if (inst_setup_c1.cntBuf.base ≤ a ∧ a < inst_setup_c1.cntBuf.base + (inst_setup_c1.cntBuf.len : Int) * 4) then
+      wByte (wf_cntBuf ((a - inst_setup_c1.cntBuf.base).toNat / 4)) ((a - inst_setup_c1.cntBuf.base).toNat % 4)
+    else if (inst_setup_c1.startBuf.base ≤ a ∧ a < inst_setup_c1.startBuf.base + (inst_setup_c1.startBuf.len : Int) * 4) then
+      wByte (wf_startBuf ((a - inst_setup_c1.startBuf.base).toNat / 4)) ((a - inst_setup_c1.startBuf.base).toNat % 4)
+    else if (inst_setup_c1.idBuf.base ≤ a ∧ a < inst_setup_c1.idBuf.base + (inst_setup_c1.idBuf.len : Int) * 4) then
+      wByte (wf_idBuf ((a - inst_setup_c1.idBuf.base).toNat / 4)) ((a - inst_setup_c1.idBuf.base).toNat % 4)
+    else wByte 0 0)
+
+/-- Element `j` of `tab` reads as its pattern `wf_tab j`. -/
+theorem wMem_read_tab (j : Nat) (hj : j < inst_setup_c1.tab.len) (hal : Mem.Aligned .u64 (inst_setup_c1.tab.ptr (j : Int)).addr) :
+    wMem.read .u64 (inst_setup_c1.tab.ptr (j : Int)).addr = some (DType.ofBits .u64 (wf_tab j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .u64 = 8 := by first | rfl | (dsimp only [inst_setup_c1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_c1.tab.base + (j : Int) * ((8 : Nat) : Int) + k - inst_setup_c1.tab.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_setup_c1.tab.base + (j : Int) * ((8 : Nat) : Int) + k - inst_setup_c1.tab.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_c1] at *; omega)
+
+/-- Element `j` of `out` reads as its pattern `wf_out j`. -/
+theorem wMem_read_out (j : Nat) (hj : j < inst_setup_c1.out.len) (hal : Mem.Aligned .f32 (inst_setup_c1.out.ptr (j : Int)).addr) :
+    wMem.read .f32 (inst_setup_c1.out.ptr (j : Int)).addr = some (DType.ofBits .f32 (wf_out j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .f32 = 4 := by first | rfl | (dsimp only [inst_setup_c1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_c1.out.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.out.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_setup_c1.out.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.out.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_c1] at *; omega)
+
+/-- Element `j` of `tIdxBuf` reads as its pattern `wf_tIdxBuf j`. -/
+theorem wMem_read_tIdxBuf (j : Nat) (hj : j < inst_setup_c1.tIdxBuf.len) (hal : Mem.Aligned .i32 (inst_setup_c1.tIdxBuf.ptr (j : Int)).addr) :
+    wMem.read .i32 (inst_setup_c1.tIdxBuf.ptr (j : Int)).addr = some (DType.ofBits .i32 (wf_tIdxBuf j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_setup_c1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_c1.tIdxBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.tIdxBuf.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_setup_c1.tIdxBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.tIdxBuf.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_c1] at *; omega)
+
+/-- Element `j` of `cntBuf` reads as its pattern `wf_cntBuf j`. -/
+theorem wMem_read_cntBuf (j : Nat) (hj : j < inst_setup_c1.cntBuf.len) (hal : Mem.Aligned .i32 (inst_setup_c1.cntBuf.ptr (j : Int)).addr) :
+    wMem.read .i32 (inst_setup_c1.cntBuf.ptr (j : Int)).addr = some (DType.ofBits .i32 (wf_cntBuf j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_setup_c1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_c1.cntBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.cntBuf.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_setup_c1.cntBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.cntBuf.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_c1] at *; omega)
+
+/-- Element `j` of `startBuf` reads as its pattern `wf_startBuf j`. -/
+theorem wMem_read_startBuf (j : Nat) (hj : j < inst_setup_c1.startBuf.len) (hal : Mem.Aligned .i32 (inst_setup_c1.startBuf.ptr (j : Int)).addr) :
+    wMem.read .i32 (inst_setup_c1.startBuf.ptr (j : Int)).addr = some (DType.ofBits .i32 (wf_startBuf j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_setup_c1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_c1.startBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.startBuf.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_setup_c1.startBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.startBuf.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_c1] at *; omega)
+
+/-- Element `j` of `idBuf` reads as its pattern `wf_idBuf j`. -/
+theorem wMem_read_idBuf (j : Nat) (hj : j < inst_setup_c1.idBuf.len) (hal : Mem.Aligned .i32 (inst_setup_c1.idBuf.ptr (j : Int)).addr) :
+    wMem.read .i32 (inst_setup_c1.idBuf.ptr (j : Int)).addr = some (DType.ofBits .i32 (wf_idBuf j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_setup_c1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_setup_c1.idBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.idBuf.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_setup_c1.idBuf.base + (j : Int) * ((4 : Nat) : Int) + k - inst_setup_c1.idBuf.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_setup_c1] at *; omega)
+
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+/-- **Not vacuous**: the claim covers a launch, at a memory holding the given values (`witness setup_c1`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_inp : inst_setup_c1.inp.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_lora1 : inst_setup_c1.lora1.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_tab : inst_setup_c1.tab.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_out : inst_setup_c1.out.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_tIdxBuf : inst_setup_c1.tIdxBuf.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_cntBuf : inst_setup_c1.cntBuf.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_startBuf : inst_setup_c1.startBuf.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_idBuf : inst_setup_c1.idBuf.Valid wMem := ⟨by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes],
+      by dsimp only [inst_setup_c1]; norm_num [inst_setup_c1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hm_lora : ∀ s, s < inst_setup_c1.S → 2 ≤ inst_setup_c1.S → (inst_setup_c1.lora s).Valid wMem := fun g hb0 hf => ⟨by (try dsimp only [inst_setup_c1] at hb0 ⊢); first | (exfalso; (try dsimp only [inst_setup_c1] at hf); omega) | (interval_cases g <;> norm_num [inst_setup_c1, DType.bytes]) | (simp [DType.bytes]; omega),
+      by (try dsimp only [inst_setup_c1] at hb0 ⊢); first | (exfalso; (try dsimp only [inst_setup_c1] at hf); omega) | (interval_cases g <;> norm_num [inst_setup_c1, DType.bytes]) | (simp [DType.bytes]; omega),
+      by (try dsimp only [inst_setup_c1] at hb0 ⊢); first | (exfalso; (try dsimp only [inst_setup_c1] at hf); omega) | (interval_cases g <;> norm_num [inst_setup_c1, DType.bytes]) | (simp [DType.bytes]; omega),
+      fun _ _ => by simp [wMem]⟩
+  have hok := inst_setup_c1_ok
+  refine ⟨inst_setup_c1, wMem, hok, hv_inp, (fun _ => hv_lora1), (fun _ => hv_tab), hv_out, hv_tIdxBuf, hv_cntBuf, hv_startBuf, hv_idBuf, hm_lora, (fun g hb0 hf hw => (wMem_read_tab _ (hok.tab_fits hw g hb0) (Buf.aligned _ hv_tab (hok.tab_fits hw g hb0))).trans (by
+      (try dsimp only [inst_setup_c1] at hb0); interval_cases g <;> decide +kernel)), (fun i0 => DType.ofBits (.i32) (wf_cntBuf (cntBufIdx inst_setup_c1 i0))), (fun i0 => DType.ofBits (.i32) (wf_idBuf (idBufIdx inst_setup_c1 i0))), (fun i0 => DType.ofBits (.i32) (wf_startBuf (startBufIdx inst_setup_c1 i0))), (fun i0 => DType.ofBits (.i32) (wf_tIdxBuf (tIdxBufIdx inst_setup_c1 i0))), (fun i0 i1 i2 => DType.ofBits (.f32) (wf_out (outIdx inst_setup_c1 i0 i1 i2))), (fun i0 h0 => wMem_read_cntBuf _ (hok.cntBuf_fits i0 h0) (Buf.aligned _ hv_cntBuf (hok.cntBuf_fits i0 h0))), (fun i0 h0 => wMem_read_idBuf _ (hok.idBuf_fits i0 h0) (Buf.aligned _ hv_idBuf (hok.idBuf_fits i0 h0))), (fun i0 h0 => wMem_read_startBuf _ (hok.startBuf_fits i0 h0) (Buf.aligned _ hv_startBuf (hok.startBuf_fits i0 h0))), (fun i0 h0 => wMem_read_tIdxBuf _ (hok.tIdxBuf_fits i0 h0) (Buf.aligned _ hv_tIdxBuf (hok.tIdxBuf_fits i0 h0))), (fun i0 i1 i2 h0 h1 h2 => wMem_read_out _ (hok.out_fits i0 i1 i2 h0 h1 h2) (Buf.aligned _ hv_out (hok.out_fits i0 i1 i2 h0 h1 h2))), ⟨?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_c1]); simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32]; done) | (intros; (try dsimp only [inst_setup_c1]); simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32]; norm_num; done) | (intros; (try dsimp only [inst_setup_c1]); norm_num [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32]; done) | (intros; (try dsimp only [inst_setup_c1]); simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_c1]); simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_setup_c1]); norm_num [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_c1]); simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_setup_c1]); simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_setup_c1]); norm_num [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intro b1 h1; (try dsimp only [inst_setup_c1] at h1); interval_cases b1 <;> (intros; first | (simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2; (try dsimp only [inst_setup_c1] at h1 h2); interval_cases b1 <;> interval_cases b2 <;> (intros; first | (simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2 b3 h3; (try dsimp only [inst_setup_c1] at h1 h2 h3); interval_cases b1 <;> interval_cases b2 <;> interval_cases b3 <;> (intros; first | (simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_setup_c1, DType.ofBits, wf_tab, wf_out, wf_tIdxBuf, wf_cntBuf, wf_startBuf, wf_idBuf, wz_isFinite_f32, wz_toReal_f32, idAt, cntAt, startAt, wv, wv_ok, wfin, wlift, wlift_ok, blocks, stepsOf, cw, cpb, rho, alpha, nChunks, inChunk, cSum, cSum_ok, cLift, cLift_ok, partSum, partSum_ok, partLift, partLift_ok, pSum, pSum_ok, cStep, cChain, cChain_ok, tripL, tripL_ok, tripErr, tripErr_ok, accErr, accErr_ok, errChunk, errChunk_ok, errStep, errStep_ok, errPart, errPart_ok, dotSum, dotSum_ok, dotMag, dotMag_ok, partMag, partMag_ok, mulTol, mulTol_ok, vMag, vMag_ok, atomTol, atomTol_ok, partLen, tol, tol_ok, inpIdx, inpElems, lora1Idx, lora1Elems, tabIdx, tabElems, loraIdx, loraElems, outIdx, outElems, tIdxBufIdx, tIdxBufElems, cntBufIdx, cntBufElems, startBufIdx, startBufElems, idBufIdx, idBufElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel))
 
 end Claims.LoraShrink

@@ -117,3 +117,5 @@ instance tiny_mixed { M = 128, N = 128, K = 256, bdt = u8, EB = 2 }
 
 gen a_scale := "rng.integers(100, 127, shape).astype(np.uint8)"
 gen b_scale := "rng.integers(100, 127, shape).astype(np.uint8)"
+
+witness tiny_mxfp8 unfold { a_scale = 127, b_scale = 127 }

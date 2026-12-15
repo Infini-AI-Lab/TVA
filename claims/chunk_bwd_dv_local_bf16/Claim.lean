@@ -4846,7 +4846,65 @@ theorem inst_setup_train_i64_nog_ok : inst_setup_train_i64_nog.ok where
     rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem wz_toRat_bf16 : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+
+/-- `+0` of `f32` is finite and has the real value `0`. -/
+theorem wz_isFinite_f32 : (FloatV.ofPat 0 : F32).isFinite = true := by decide
+theorem wz_toReal_f32 : (FloatV.ofPat 0 : F32).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem wz_toRat_f32 : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+
+theorem inst_setup_bt16_g_scale_isFinite : ((FloatV.ofPat 0x3FC6A09E667F3BCD : F64)).isFinite = true := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_bt16_g`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_q : inst_setup_bt16_g.q.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_k : inst_setup_bt16_g.k.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_g : inst_setup_bt16_g.g.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_dO : inst_setup_bt16_g.dO.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_dv : inst_setup_bt16_g.dv.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_cu_seqlens : inst_setup_bt16_g.cu_seqlens.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hv_chunk_indices : inst_setup_bt16_g.chunk_indices.Valid testMem := ⟨by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes],
+      by dsimp only [inst_setup_bt16_g]; norm_num [inst_setup_bt16_g, DType.bytes], fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_bt16_g_ok
+  refine ⟨inst_setup_bt16_g, testMem, hok, hv_q, hv_k, (fun _ => hv_g), hv_dO, hv_dv, (fun _ => hv_cu_seqlens), (fun _ => hv_chunk_indices), (fun _ => DType.ofBits (inst_setup_bt16_g.idx_t) 0), (fun _ _ => DType.ofBits (inst_setup_bt16_g.idx_t) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ _ => DType.ofBits (.bf16) 0), (fun _ _ => DType.ofBits (.f32) 0), (fun hw i0 h0 => testMem_read (Buf.aligned _ hv_cu_seqlens (hok.cu_seqlens_fits hw i0 h0))), (fun hw i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_chunk_indices (hok.chunk_indices_fits hw i0 i1 h0 h1))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_q (hok.q_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_k (hok.k_fits i0 i1 i2 h0 h1 h2))), (fun i0 i1 i2 h0 h1 h2 => testMem_read (Buf.aligned _ hv_dO (hok.dO_fits i0 i1 i2 h0 h1 h2))), (fun hw i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_g (hok.g_fits hw i0 i1 h0 h1))), ⟨?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_bt16_g]); simp_all [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt]; done) | (intros; (try dsimp only [inst_setup_bt16_g]); simp_all [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt]; norm_num; done) | (intros; (try dsimp only [inst_setup_bt16_g]); norm_num [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt]; done) | (intros; (try dsimp only [inst_setup_bt16_g]); simp_all [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, nchunks, nseq, cu, seqat, chkat, lo, hi, cstart, cend, hk, sig, sig_ok, u, kq, kq_ok, kqmag, kqmag_ok, dg, dg_ok, wt, wt_ok, aex, aex_ok, dov, dov_ok, domag, domag_ok, ref, ref_ok, werr, werr_ok, wup, wup_ok, amag, amag_ok, tol, tol_ok, qIdx, qElems, kIdx, kElems, gIdx, gElems, dOIdx, dOElems, dvIdx, dvElems, cu_seqlensIdx, cu_seqlensElems, chunk_indicesIdx, chunk_indicesElems, blockShapes, model, modelOk, launch, Pre, dvWrites, Post, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_bt16_g]); simp_all [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, nchunks, nseq, cu, seqat, chkat, lo, hi, cstart, cend, hk, sig, sig_ok, u, kq, kq_ok, kqmag, kqmag_ok, dg, dg_ok, wt, wt_ok, aex, aex_ok, dov, dov_ok, domag, domag_ok, ref, ref_ok, werr, werr_ok, wup, wup_ok, amag, amag_ok, tol, tol_ok, qIdx, qElems, kIdx, kElems, gIdx, gElems, dOIdx, dOElems, dvIdx, dvElems, cu_seqlensIdx, cu_seqlensElems, chunk_indicesIdx, chunk_indicesElems, blockShapes, model, modelOk, launch, Pre, dvWrites, Post, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_setup_bt16_g]); norm_num [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, nchunks, nseq, cu, seqat, chkat, lo, hi, cstart, cend, hk, sig, sig_ok, u, kq, kq_ok, kqmag, kqmag_ok, dg, dg_ok, wt, wt_ok, aex, aex_ok, dov, dov_ok, domag, domag_ok, ref, ref_ok, werr, werr_ok, wup, wup_ok, amag, amag_ok, tol, tol_ok, qIdx, qElems, kIdx, kElems, gIdx, gElems, dOIdx, dOElems, dvIdx, dvElems, cu_seqlensIdx, cu_seqlensElems, chunk_indicesIdx, chunk_indicesElems, blockShapes, model, modelOk, launch, Pre, dvWrites, Post, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_bt16_g]); simp_all [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, nchunks, nseq, cu, seqat, chkat, lo, hi, cstart, cend, hk, sig, sig_ok, u, kq, kq_ok, kqmag, kqmag_ok, dg, dg_ok, wt, wt_ok, aex, aex_ok, dov, dov_ok, domag, domag_ok, ref, ref_ok, werr, werr_ok, wup, wup_ok, amag, amag_ok, tol, tol_ok, qIdx, qElems, kIdx, kElems, gIdx, gElems, dOIdx, dOElems, dvIdx, dvElems, cu_seqlensIdx, cu_seqlensElems, chunk_indicesIdx, chunk_indicesElems, blockShapes, model, modelOk, launch, Pre, dvWrites, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_setup_bt16_g]); simp_all [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, nchunks, nseq, cu, seqat, chkat, lo, hi, cstart, cend, hk, sig, sig_ok, u, kq, kq_ok, kqmag, kqmag_ok, dg, dg_ok, wt, wt_ok, aex, aex_ok, dov, dov_ok, domag, domag_ok, ref, ref_ok, werr, werr_ok, wup, wup_ok, amag, amag_ok, tol, tol_ok, qIdx, qElems, kIdx, kElems, gIdx, gElems, dOIdx, dOElems, dvIdx, dvElems, cu_seqlensIdx, cu_seqlensElems, chunk_indicesIdx, chunk_indicesElems, blockShapes, model, modelOk, launch, Pre, dvWrites, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_setup_bt16_g]); norm_num [inst_setup_bt16_g, DType.ofBits, inst_setup_bt16_g_scale_isFinite, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, inst_setup_bt16_g_scale_toReal, idx_tInt, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, nchunks, nseq, cu, seqat, chkat, lo, hi, cstart, cend, hk, sig, sig_ok, u, kq, kq_ok, kqmag, kqmag_ok, dg, dg_ok, wt, wt_ok, aex, aex_ok, dov, dov_ok, domag, domag_ok, ref, ref_ok, werr, werr_ok, wup, wup_ok, amag, amag_ok, tol, tol_ok, qIdx, qElems, kIdx, kElems, gIdx, gElems, dOIdx, dOElems, dvIdx, dvElems, cu_seqlensIdx, cu_seqlensElems, chunk_indicesIdx, chunk_indicesElems, blockShapes, model, modelOk, launch, Pre, dvWrites, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done)
 
 end Claims.ChunkBwdDvLocal

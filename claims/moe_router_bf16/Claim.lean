@@ -698,7 +698,57 @@ theorem inst_setup_511_8192_ok : inst_setup_511_8192.ok where
     rcases hs with rfl | rfl | rfl
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- Reading an all-zero memory: every byte is `0`, so an aligned read of any dtype is `DType.ofBits d 0`. -/
+theorem testMem_readBytes : ∀ (n : Nat) (a : Int), testMem.readBytes a n = some (List.replicate n 0) := by
+  intro n
+  induction n with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    show (match testMem a, testMem.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [ih (a + 1)]
+    rfl
+
+theorem testMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
+    testMem.read d a = some (DType.ofBits d 0) := by
+  simp only [Mem.read, h, ↓reduceIte, testMem_readBytes, Option.map_some]
+  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
+  rw [hlv]
+
+/-- `+0` of `bf16` is finite and has the real value `0`. -/
+theorem wz_isFinite_bf16 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+theorem wz_toReal_bf16 : (FloatV.ofPat 0 : BF16).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem wz_toRat_bf16 : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
+
+/-- `+0` of `f32` is finite and has the real value `0`. -/
+theorem wz_isFinite_f32 : (FloatV.ofPat 0 : F32).isFinite = true := by decide
+theorem wz_toReal_f32 : (FloatV.ofPat 0 : F32).toReal = 0 := by
+  have h : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+  simp [FloatV.toReal, h]
+
+theorem wz_toRat_f32 : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
+
+/-- **Not vacuous**: the claim covers a launch, at the all-zero memory (`witness setup_1_6144`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_x : inst_setup_1_6144.x.Valid testMem := ⟨by norm_num [inst_setup_1_6144], by norm_num [inst_setup_1_6144, DType.bytes], by norm_num [inst_setup_1_6144, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_w : inst_setup_1_6144.w.Valid testMem := ⟨by norm_num [inst_setup_1_6144], by norm_num [inst_setup_1_6144, DType.bytes], by norm_num [inst_setup_1_6144, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_outw : inst_setup_1_6144.outw.Valid testMem := ⟨by norm_num [inst_setup_1_6144], by norm_num [inst_setup_1_6144, DType.bytes], by norm_num [inst_setup_1_6144, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hv_outi : inst_setup_1_6144.outi.Valid testMem := ⟨by norm_num [inst_setup_1_6144], by norm_num [inst_setup_1_6144, DType.bytes], by norm_num [inst_setup_1_6144, DType.bytes],
+      fun _ _ => by simp [testMem]⟩
+  have hok := inst_setup_1_6144_ok
+  refine ⟨inst_setup_1_6144, testMem, hok, hv_x, hv_w, hv_outw, hv_outi, (fun _ _ => DType.ofBits (.bf16) 0), (fun _ _ => DType.ofBits (.f32) 0), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_x (hok.x_fits i0 i1 h0 h1))), (fun i0 i1 h0 h1 => testMem_read (Buf.aligned _ hv_w (hok.w_fits i0 i1 h0 h1))), ⟨?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_setup_1_6144]); simp_all [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32]; done) | (intros; (try dsimp only [inst_setup_1_6144]); simp_all [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32]; norm_num; done) | (intros; (try dsimp only [inst_setup_1_6144]); norm_num [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32]; done) | (intros; (try dsimp only [inst_setup_1_6144]); simp_all [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, mu, mu_ok, absS, absS_ok, capRef, tolL, capTol, capEps, softRef, xIdx, xElems, wIdx, wElems, outwIdx, outwElems, outiIdx, outiElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_1_6144]); simp_all [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, mu, mu_ok, absS, absS_ok, capRef, tolL, capTol, capEps, softRef, xIdx, xElems, wIdx, wElems, outwIdx, outwElems, outiIdx, outiElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_setup_1_6144]); norm_num [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, mu, mu_ok, absS, absS_ok, capRef, tolL, capTol, capEps, softRef, xIdx, xElems, wIdx, wElems, outwIdx, outwElems, outiIdx, outiElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_setup_1_6144]); simp_all [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, mu, mu_ok, absS, absS_ok, capRef, tolL, capTol, capEps, softRef, xIdx, xElems, wIdx, wElems, outwIdx, outwElems, outiIdx, outiElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_setup_1_6144]); simp_all [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, mu, mu_ok, absS, absS_ok, capRef, tolL, capTol, capEps, softRef, xIdx, xElems, wIdx, wElems, outwIdx, outwElems, outiIdx, outiElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_setup_1_6144]); norm_num [inst_setup_1_6144, DType.ofBits, wz_isFinite_bf16, wz_isFinite_f32, wz_toReal_bf16, wz_toReal_f32, Device.liftMag, wz_toRat_bf16, wz_toRat_f32, mu, mu_ok, absS, absS_ok, capRef, tolL, capTol, capEps, softRef, xIdx, xElems, wIdx, wElems, outwIdx, outwElems, outiIdx, outiElems, blockShapes, model, modelOk, launch, Pre, Post, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done)
 
 end Claims.MoeRouter

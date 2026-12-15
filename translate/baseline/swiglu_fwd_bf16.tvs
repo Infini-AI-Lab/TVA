@@ -62,3 +62,5 @@ instance setup_b1024 { N = 4096, D = 2752, B = 1024, sx = 2752, sy = 2752, sx_ar
 instance setup_b2048 { N = 4096, D = 2752, B = 2048, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
 instance setup_b8192 { N = 4096, D = 2752, B = 8192, sx = 2752, sy = 2752, sx_arg = 2752, sy_arg = 2752, T = 11272192 }
 instance setup_t64 { N = 524288, D = 8192, B = 4096, sx = 8192, sy = 8192, sx_arg = 8192, sy_arg = 8192, T = 4294967296 }
+
+witness setup_test_1_1 unfold

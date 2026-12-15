@@ -93,3 +93,5 @@ instance setup_bench_9 { M = 4096, N = 4608, BLOCK = 8192, eps = 1e-5 }
 instance setup_bench_16 { M = 4096, N = 8192, BLOCK = 8192, eps = 1e-5 }
 instance setup_bench_17 { M = 4096, N = 8704, BLOCK = 16384, eps = 1e-5 }
 instance setup_bench_31 { M = 4096, N = 15872, BLOCK = 16384, eps = 1e-5 }
+
+witness setup_bench_2 unfold

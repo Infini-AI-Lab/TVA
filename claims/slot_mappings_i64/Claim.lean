@@ -633,7 +633,235 @@ theorem inst_cp2_ok : inst_cp2.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
--- The spec has `assume` clauses: `claim_satisfiable` needs initial values that
--- meet them, which `tva-spec` does not construct.
+/-- The byte `k` of the pattern `v` (least significant first). -/
+def wByte (v k : Nat) : Bytes.Byte := ⟨v / 256 ^ k % 256, Nat.mod_lt _ (by norm_num)⟩
+
+theorem wByte_succ (v k : Nat) : wByte (v / 256) k = wByte v (k + 1) := by
+  simp only [wByte, Nat.div_div_eq_div_mul, pow_succ, mul_comm]
+
+/-- The `n` bytes at `a` are the bytes of the pattern `v` when the memory holds them. -/
+theorem wReadBytes (m : Mem) : ∀ (n : Nat) (a : Int) (v : Nat),
+    (∀ k : Nat, k < n → m (a + k) = some (wByte v k)) → m.readBytes a n = some (Bytes.leBytes n v) := by
+  intro n
+  induction n with
+  | zero => intro a v _; rfl
+  | succ n ih =>
+    intro a v h
+    have h0 : m a = some (wByte v 0) := by simpa using h 0 (by omega)
+    have h1 := ih (a + 1) (v / 256) (fun k hk => by
+      have := h (k + 1) (by omega)
+      rw [wByte_succ, show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring]; exact this)
+    show (match m a, m.readBytes (a + 1) n with
+      | some b, some bs => some (b :: bs)
+      | _, _ => none) = _
+    rw [h0, h1]
+    simp only [Bytes.leBytes, wByte, pow_zero, Nat.div_one]
+
+/-- An aligned read of an element whose bytes the memory holds is the element of that pattern. -/
+theorem wRead (m : Mem) (d : DType) (a : Int) (v : Nat) (hal : Mem.Aligned d a) (hv : v < 256 ^ d.bytes)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some (wByte v k)) : m.read d a = some (DType.ofBits d v) := by
+  simp only [Mem.read, hal, ↓reduceIte, wReadBytes m d.bytes a v h, Option.map_some, Bytes.leValue_leBytes,
+    Nat.mod_eq_of_lt hv]
+
+/-- `+0` has the value `0` in every format. -/
+theorem wz_toRat (f : Format) : f.toRat 0 = 0 := by
+  simp [Format.toRat, Format.sign, Format.mag, Format.magVal, Format.signBit]
+
+theorem wz_fin_binary16 : ({ e := 5, m := 10, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_bfloat16 : ({ e := 8, m := 7, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary32 : ({ e := 8, m := 23, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_binary64 : ({ e := 11, m := 52, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e5m2 : ({ e := 5, m := 2, specials := Format.Specials.ieee } : Format).isFinite 0 = true := by decide
+theorem wz_fin_e4m3 : ({ e := 4, m := 3, specials := Format.Specials.nanOnly } : Format).isFinite 0 = true := by decide
+
+/-- The pattern of element `j` of `idx_mapping` in the witness memory. -/
+def wf_idx_mapping (j : Nat) : Nat := (List.getD [18446744073709551615, 18446744073709551615, 18446744073709551615] j 0) % 256 ^ 8
+
+/-- The pattern of element `j` of `query_start_loc` in the witness memory. -/
+def wf_query_start_loc (j : Nat) : Nat := (List.getD [0, 0, 0, 0] j 0) % 256 ^ 4
+
+/-- The pattern of element `j` of `positions` in the witness memory. -/
+def wf_positions (j : Nat) : Nat := 0 % 256 ^ 8
+
+/-- The pattern of element `j` of `block_table_ptrs` in the witness memory. -/
+def wf_block_table_ptrs (j : Nat) : Nat := ((inst_cp1.bt j).base).toNat % 256 ^ 8
+
+/-- The pattern of element `j` of `block_table_strides` in the witness memory. -/
+def wf_block_table_strides (j : Nat) : Nat := (List.getD [10, 6] j 0) % 256 ^ 8
+
+/-- The pattern of element `j` of `block_sizes` in the witness memory. -/
+def wf_block_sizes (j : Nat) : Nat := (List.getD [16, 32] j 0) % 256 ^ 4
+
+/-- The pattern of element `j` of `slot_mapping_enabled` in the witness memory. -/
+def wf_slot_mapping_enabled (j : Nat) : Nat := (List.getD [1, 1] j 0) % 256 ^ 1
+
+/-- The pattern of element `j` of `dcp_sharded` in the witness memory. -/
+def wf_dcp_sharded (j : Nat) : Nat := 0 % 256 ^ 1
+
+/-- The witness memory: every byte is present; the bytes of each listed tensor's storage are the bytes of its elements' patterns (`wf_<tensor>`), every other byte is `0`. -/
+def wMem : Mem := fun a => some (
+    if (inst_cp1.idx_mapping.base ≤ a ∧ a < inst_cp1.idx_mapping.base + (inst_cp1.idx_mapping.len : Int) * 8) then
+      wByte (wf_idx_mapping ((a - inst_cp1.idx_mapping.base).toNat / 8)) ((a - inst_cp1.idx_mapping.base).toNat % 8)
+    else if (inst_cp1.query_start_loc.base ≤ a ∧ a < inst_cp1.query_start_loc.base + (inst_cp1.query_start_loc.len : Int) * 4) then
+      wByte (wf_query_start_loc ((a - inst_cp1.query_start_loc.base).toNat / 4)) ((a - inst_cp1.query_start_loc.base).toNat % 4)
+    else if (inst_cp1.positions.base ≤ a ∧ a < inst_cp1.positions.base + (inst_cp1.positions.len : Int) * 8) then
+      wByte (wf_positions ((a - inst_cp1.positions.base).toNat / 8)) ((a - inst_cp1.positions.base).toNat % 8)
+    else if (inst_cp1.block_table_ptrs.base ≤ a ∧ a < inst_cp1.block_table_ptrs.base + (inst_cp1.block_table_ptrs.len : Int) * 8) then
+      wByte (wf_block_table_ptrs ((a - inst_cp1.block_table_ptrs.base).toNat / 8)) ((a - inst_cp1.block_table_ptrs.base).toNat % 8)
+    else if (inst_cp1.block_table_strides.base ≤ a ∧ a < inst_cp1.block_table_strides.base + (inst_cp1.block_table_strides.len : Int) * 8) then
+      wByte (wf_block_table_strides ((a - inst_cp1.block_table_strides.base).toNat / 8)) ((a - inst_cp1.block_table_strides.base).toNat % 8)
+    else if (inst_cp1.block_sizes.base ≤ a ∧ a < inst_cp1.block_sizes.base + (inst_cp1.block_sizes.len : Int) * 4) then
+      wByte (wf_block_sizes ((a - inst_cp1.block_sizes.base).toNat / 4)) ((a - inst_cp1.block_sizes.base).toNat % 4)
+    else if (inst_cp1.slot_mapping_enabled.base ≤ a ∧ a < inst_cp1.slot_mapping_enabled.base + (inst_cp1.slot_mapping_enabled.len : Int) * 1) then
+      wByte (wf_slot_mapping_enabled ((a - inst_cp1.slot_mapping_enabled.base).toNat / 1)) ((a - inst_cp1.slot_mapping_enabled.base).toNat % 1)
+    else if (inst_cp1.dcp_sharded.base ≤ a ∧ a < inst_cp1.dcp_sharded.base + (inst_cp1.dcp_sharded.len : Int) * 1) then
+      wByte (wf_dcp_sharded ((a - inst_cp1.dcp_sharded.base).toNat / 1)) ((a - inst_cp1.dcp_sharded.base).toNat % 1)
+    else wByte 0 0)
+
+/-- Element `j` of `idx_mapping` reads as its pattern `wf_idx_mapping j`. -/
+theorem wMem_read_idx_mapping (j : Nat) (hj : j < inst_cp1.idx_mapping.len) (hal : Mem.Aligned .i64 (inst_cp1.idx_mapping.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_cp1.idx_mapping.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_idx_mapping j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.idx_mapping.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.idx_mapping.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_cp1.idx_mapping.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.idx_mapping.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `query_start_loc` reads as its pattern `wf_query_start_loc j`. -/
+theorem wMem_read_query_start_loc (j : Nat) (hj : j < inst_cp1.query_start_loc.len) (hal : Mem.Aligned .i32 (inst_cp1.query_start_loc.ptr (j : Int)).addr) :
+    wMem.read .i32 (inst_cp1.query_start_loc.ptr (j : Int)).addr = some (DType.ofBits .i32 (wf_query_start_loc j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.query_start_loc.base + (j : Int) * ((4 : Nat) : Int) + k - inst_cp1.query_start_loc.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_cp1.query_start_loc.base + (j : Int) * ((4 : Nat) : Int) + k - inst_cp1.query_start_loc.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `positions` reads as its pattern `wf_positions j`. -/
+theorem wMem_read_positions (j : Nat) (hj : j < inst_cp1.positions.len) (hal : Mem.Aligned .i64 (inst_cp1.positions.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_cp1.positions.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_positions j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.positions.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.positions.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_cp1.positions.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.positions.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `block_table_ptrs` reads as its pattern `wf_block_table_ptrs j`. -/
+theorem wMem_read_block_table_ptrs (j : Nat) (hj : j < inst_cp1.block_table_ptrs.len) (hal : Mem.Aligned .u64 (inst_cp1.block_table_ptrs.ptr (j : Int)).addr) :
+    wMem.read .u64 (inst_cp1.block_table_ptrs.ptr (j : Int)).addr = some (DType.ofBits .u64 (wf_block_table_ptrs j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .u64 = 8 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.block_table_ptrs.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.block_table_ptrs.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_cp1.block_table_ptrs.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.block_table_ptrs.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `block_table_strides` reads as its pattern `wf_block_table_strides j`. -/
+theorem wMem_read_block_table_strides (j : Nat) (hj : j < inst_cp1.block_table_strides.len) (hal : Mem.Aligned .i64 (inst_cp1.block_table_strides.ptr (j : Int)).addr) :
+    wMem.read .i64 (inst_cp1.block_table_strides.ptr (j : Int)).addr = some (DType.ofBits .i64 (wf_block_table_strides j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i64 = 8 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.block_table_strides.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.block_table_strides.base).toNat / 8 = j) := by omega
+  have e2 : ((inst_cp1.block_table_strides.base + (j : Int) * ((8 : Nat) : Int) + k - inst_cp1.block_table_strides.base).toNat % 8 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `block_sizes` reads as its pattern `wf_block_sizes j`. -/
+theorem wMem_read_block_sizes (j : Nat) (hj : j < inst_cp1.block_sizes.len) (hal : Mem.Aligned .i32 (inst_cp1.block_sizes.ptr (j : Int)).addr) :
+    wMem.read .i32 (inst_cp1.block_sizes.ptr (j : Int)).addr = some (DType.ofBits .i32 (wf_block_sizes j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.block_sizes.base + (j : Int) * ((4 : Nat) : Int) + k - inst_cp1.block_sizes.base).toNat / 4 = j) := by omega
+  have e2 : ((inst_cp1.block_sizes.base + (j : Int) * ((4 : Nat) : Int) + k - inst_cp1.block_sizes.base).toNat % 4 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `slot_mapping_enabled` reads as its pattern `wf_slot_mapping_enabled j`. -/
+theorem wMem_read_slot_mapping_enabled (j : Nat) (hj : j < inst_cp1.slot_mapping_enabled.len) (hal : Mem.Aligned .i1 (inst_cp1.slot_mapping_enabled.ptr (j : Int)).addr) :
+    wMem.read .i1 (inst_cp1.slot_mapping_enabled.ptr (j : Int)).addr = some (DType.ofBits .i1 (wf_slot_mapping_enabled j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i1 = 1 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.slot_mapping_enabled.base + (j : Int) * ((1 : Nat) : Int) + k - inst_cp1.slot_mapping_enabled.base).toNat / 1 = j) := by omega
+  have e2 : ((inst_cp1.slot_mapping_enabled.base + (j : Int) * ((1 : Nat) : Int) + k - inst_cp1.slot_mapping_enabled.base).toNat % 1 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+/-- Element `j` of `dcp_sharded` reads as its pattern `wf_dcp_sharded j`. -/
+theorem wMem_read_dcp_sharded (j : Nat) (hj : j < inst_cp1.dcp_sharded.len) (hal : Mem.Aligned .i1 (inst_cp1.dcp_sharded.ptr (j : Int)).addr) :
+    wMem.read .i1 (inst_cp1.dcp_sharded.ptr (j : Int)).addr = some (DType.ofBits .i1 (wf_dcp_sharded j)) := by
+  refine wRead _ _ _ _ hal (Nat.mod_lt _ (by positivity)) ?_
+  intro k hk
+  have hw : DType.bytes .i1 = 1 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw]
+  have e1 : ((inst_cp1.dcp_sharded.base + (j : Int) * ((1 : Nat) : Int) + k - inst_cp1.dcp_sharded.base).toNat / 1 = j) := by omega
+  have e2 : ((inst_cp1.dcp_sharded.base + (j : Int) * ((1 : Nat) : Int) + k - inst_cp1.dcp_sharded.base).toNat % 1 = k) := by omega
+  simp only [wMem]
+  split_ifs <;> first | (simp only [e1, e2]; done) | (exfalso; dsimp only [inst_cp1] at *; omega)
+
+
+/-- Every element of a member of the family `bt` reads as `0` (nothing else is in its storage). -/
+theorem wMem_read_fam_bt (g j : Nat) (hg : g < inst_cp1.G) (hv : (inst_cp1.bt g).Valid wMem) (hj : j < (inst_cp1.bt g).len) :
+    wMem.read .i32 ((inst_cp1.bt g).ptr (j : Int)).addr = some (DType.ofBits .i32 0) := by
+  refine wRead _ _ _ _ (Buf.aligned _ hv hj) (by positivity) ?_
+  intro k hk
+  have hw : DType.bytes .i32 = 4 := by first | rfl | (dsimp only [inst_cp1]; rfl)
+  rw [hw] at hk
+  simp only [Buf.ptr_addr, hw, wMem]
+  split_ifs <;> first | (simp [wByte]; done) | (exfalso; dsimp only [inst_cp1] at *; interval_cases g <;> omega)
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+/-- **Not vacuous**: the claim covers a launch, at a memory holding the given values (`witness cp1`). -/
+theorem claim_satisfiable : claim.Satisfiable := by
+  have hv_idx_mapping : inst_cp1.idx_mapping.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_query_start_loc : inst_cp1.query_start_loc.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_positions : inst_cp1.positions.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_block_table_ptrs : inst_cp1.block_table_ptrs.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_block_table_strides : inst_cp1.block_table_strides.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_block_sizes : inst_cp1.block_sizes.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_slot_mapping_enabled : inst_cp1.slot_mapping_enabled.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_dcp_sharded : inst_cp1.dcp_sharded.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hv_slot_mappings : inst_cp1.slot_mappings.Valid wMem := ⟨by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes],
+      by dsimp only [inst_cp1]; norm_num [inst_cp1, DType.bytes], fun _ _ => by simp [wMem]⟩
+  have hm_bt : ∀ g, g < inst_cp1.G → (inst_cp1.bt g).Valid wMem := fun g hb0 => ⟨by (try dsimp only [inst_cp1] at hb0 ⊢); first | (interval_cases g <;> norm_num [inst_cp1, DType.bytes]) | (simp [DType.bytes]; omega),
+      by (try dsimp only [inst_cp1] at hb0 ⊢); first | (interval_cases g <;> norm_num [inst_cp1, DType.bytes]) | (simp [DType.bytes]; omega),
+      by (try dsimp only [inst_cp1] at hb0 ⊢); first | (interval_cases g <;> norm_num [inst_cp1, DType.bytes]) | (simp [DType.bytes]; omega),
+      fun _ _ => by simp [wMem]⟩
+  have hok := inst_cp1_ok
+  refine ⟨inst_cp1, wMem, hok, hv_idx_mapping, hv_query_start_loc, hv_positions, hv_block_table_ptrs, hv_block_table_strides, hv_block_sizes, hv_slot_mapping_enabled, hv_dcp_sharded, hv_slot_mappings, hm_bt, (fun g hb0 => (wMem_read_block_table_ptrs _ (hok.block_table_ptrs_fits g hb0) (Buf.aligned _ hv_block_table_ptrs (hok.block_table_ptrs_fits g hb0))).trans (by
+      (try dsimp only [inst_cp1] at hb0); interval_cases g <;> decide +kernel)), (fun i0 => DType.ofBits (.i64) (wf_block_table_strides (block_table_stridesIdx inst_cp1 i0))), (fun i0 => DType.ofBits (.i32) (wf_block_sizes (block_sizesIdx inst_cp1 i0))), (fun i0 => DType.ofBits (.i1) (wf_slot_mapping_enabled (slot_mapping_enabledIdx inst_cp1 i0))), (fun i0 => DType.ofBits (.i1) (wf_dcp_sharded (dcp_shardedIdx inst_cp1 i0))), (fun i0 => DType.ofBits (.i32) (wf_query_start_loc (query_start_locIdx inst_cp1 i0))), (fun i0 => DType.ofBits (.i64) (wf_idx_mapping (idx_mappingIdx inst_cp1 i0))), (fun i0 => DType.ofBits (.i64) (wf_positions (positionsIdx inst_cp1 i0))), (fun g i1 i2 => DType.ofBits (.i32) 0), (fun i0 h0 => wMem_read_block_table_strides _ (hok.block_table_strides_fits i0 h0) (Buf.aligned _ hv_block_table_strides (hok.block_table_strides_fits i0 h0))), (fun i0 h0 => wMem_read_block_sizes _ (hok.block_sizes_fits i0 h0) (Buf.aligned _ hv_block_sizes (hok.block_sizes_fits i0 h0))), (fun i0 h0 => wMem_read_slot_mapping_enabled _ (hok.slot_mapping_enabled_fits i0 h0) (Buf.aligned _ hv_slot_mapping_enabled (hok.slot_mapping_enabled_fits i0 h0))), (fun i0 h0 => wMem_read_dcp_sharded _ (hok.dcp_sharded_fits i0 h0) (Buf.aligned _ hv_dcp_sharded (hok.dcp_sharded_fits i0 h0))), (fun i0 h0 => wMem_read_query_start_loc _ (hok.query_start_loc_fits i0 h0) (Buf.aligned _ hv_query_start_loc (hok.query_start_loc_fits i0 h0))), (fun i0 h0 => wMem_read_idx_mapping _ (hok.idx_mapping_fits i0 h0) (Buf.aligned _ hv_idx_mapping (hok.idx_mapping_fits i0 h0))), (fun i0 h0 => wMem_read_positions _ (hok.positions_fits i0 h0) (Buf.aligned _ hv_positions (hok.positions_fits i0 h0))), (fun g i1 i2 h0 h1 h2 => wMem_read_fam_bt g _ h0 (hm_bt g h0) (hok.bt_fits g i1 i2 h0 h1 h2)), ⟨?_, ?_, ?_, ?_⟩⟩
+  all_goals first | decide +kernel | (intros; (try dsimp only [inst_cp1]); simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded]; done) | (intros; (try dsimp only [inst_cp1]); simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded]; norm_num; done) | (intros; (try dsimp only [inst_cp1]); norm_num [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded]; done) | (intros; (try dsimp only [inst_cp1]); simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_cp1]); simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; norm_num; done) | (intros; (try dsimp only [inst_cp1]); norm_num [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero]; done) | (intros; (try dsimp only [inst_cp1]); simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intros; (try dsimp only [inst_cp1]); simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; norm_num; done) | (intros; (try dsimp only [inst_cp1]); norm_num [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (intro b1 h1; (try dsimp only [inst_cp1] at h1); interval_cases b1 <;> (intros; first | (simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2; (try dsimp only [inst_cp1] at h1 h2); interval_cases b1 <;> interval_cases b2 <;> (intros; first | (simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel)) | (intro b1 h1 b2 h2 b3 h3; (try dsimp only [inst_cp1] at h1 h2 h3); interval_cases b1 <;> interval_cases b2 <;> interval_cases b3 <;> (intros; first | (simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; done) | (simp_all [inst_cp1, DType.ofBits, wf_idx_mapping, wf_query_start_loc, wf_positions, wf_block_table_ptrs, wf_block_table_strides, wf_block_sizes, wf_slot_mapping_enabled, wf_dcp_sharded, cpLocal, cpPos, hasSlot, slot, idx_mappingIdx, idx_mappingElems, query_start_locIdx, query_start_locElems, positionsIdx, positionsElems, block_table_ptrsIdx, block_table_ptrsElems, block_table_stridesIdx, block_table_stridesElems, block_sizesIdx, block_sizesElems, slot_mapping_enabledIdx, slot_mapping_enabledElems, dcp_shardedIdx, dcp_shardedElems, slot_mappingsIdx, slot_mappingsElems, btIdx, btElems, blockShapes, model, modelOk, launch, Device.liftMag, Device.e8m0Dom, Device.scaledDomBF16, Device.relDot16, Device.absDot16, IntV.ofNat, BitVec.toNat_ofNat, FloatV.ofPat, IntV.toInt, wz_toRat, wz_fin_binary16, wz_fin_bfloat16, wz_fin_binary32, wz_fin_binary64, wz_fin_e5m2, wz_fin_e4m3, Finset.sum_const_zero, Format.maxVal, Format.topSig, Format.topExp, Format.bias, Format.pow2, Format.binary16, Format.bfloat16, Format.binary32, Format.binary64, Format.e5m2, Format.e4m3]; decide) | decide +kernel))
 
 end Claims.SlotMappings
