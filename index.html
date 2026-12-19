@@ -256,14 +256,20 @@ Tests sample shapes; a proof covers every launch. Hand-written proofs cost too m
     atomics.
   </li>
   <li>
+    <strong>A spec language and a translator</strong>: a claim is a short spec; the tool generates the
+    Lean claim from it, translating the kernel's Triton source into the model and checking the
+    translation against Triton's own TTIR. The same spec drives a GPU test of the kernel.
+  </li>
+  <li>
     <strong>A sandbox</strong>: a container with the library, docs and grader.
   </li>
 </ol>
 
 <h3>Stating a claim</h3>
 <p>
-A claim transcribes a kernel line by line, states the covered launches (<code>ok</code>) and the
-required final memory (<code>Post</code>), and is pinned by its SHA-256:
+A claim states the covered launches (<code>ok</code>), what the inputs may be assumed to satisfy
+(<code>Pre</code>) and the required final memory (<code>Post</code>), about a model of the kernel,
+and is pinned by its SHA-256:
 </p>
 <pre><code><span class="k">def</span> Claim.Holds (c : Claim) : Prop :=
   ∀ P, Device P →                    <span class="c">-- every platform with the H200's device facts</span>
@@ -272,38 +278,63 @@ required final memory (<code>Post</code>), and is pinned by its SHA-256:
     Correct (c.kernel d) (c.launch d) init (c.Post d init)
 <span class="c">-- Correct: no undefined behaviour, no race between programs, and every way the launch can end
 -- is a normal end (no fault, no hang) whose final memory satisfies Post.</span></code></pre>
-<p>Triton's vector-addition tutorial:</p>
-<pre><code><span class="k">def</span> add_kernel (x_ptr y_ptr output_ptr : Ptr .f32) (n_elements : I32) (BLOCK_SIZE : Nat) : Kernel <span class="k">where</span>
+<p>
+Nobody writes the claim in Lean. Whoever writes the kernel writes its <em>spec</em>; for Triton's
+vector-addition tutorial:
+</p>
+<pre><code><span class="k">param</span> n : int32
+<span class="k">param</span> BLOCK_SIZE : const
+<span class="k">tensor</span> x : f32[n] in
+<span class="k">tensor</span> y : f32[n] in
+<span class="k">tensor</span> output : f32[n] out
+<span class="k">launch</span> add_kernel(x, y, output, n, BLOCK_SIZE)
+  grid (cdiv(n, BLOCK_SIZE))
+  blocks [[BLOCK_SIZE]]
+<span class="k">ensure</span> sum : forall j &lt; n: output[j] == fadd(x[j], y[j])
+<span class="k">instance</span> test { n = 98432, BLOCK_SIZE = 1024 }</code></pre>
+<p>
+<code>tva-spec</code> turns it into the Lean claim. The model is the translator's output, generated from the
+kernel's source as Triton 3.8.0's front end reads it, and checked against the TTIR Triton itself emits
+(every load, store, conversion, rounding operation, reduction and dot, in order):
+</p>
+<pre><code><span class="k">def</span> gen_add_kernel (x_ptr y_ptr output_ptr : Ptr .f32) (n_elements : I32) (BLOCK_SIZE : Nat) : Kernel <span class="k">where</span>
   body ctx := <span class="k">do</span>
-    <span class="k">let</span> pid := tl.program_id ctx 0
+    <span class="k">let</span> pid : I32 := tl.program_id ctx 0
     <span class="c">-- `pid * BLOCK_SIZE` is computed in int32, and wraps</span>
-    <span class="k">let</span> block_start := pid * (IntV.ofNat BLOCK_SIZE : I32)
-    <span class="k">let</span> offsets := block_start + tl.arange 0 BLOCK_SIZE
-    <span class="k">let</span> mask := offsets.ltS n_elements
-    <span class="k">let</span> x ← tl.load (x_ptr + offsets) (some mask)
-    <span class="k">let</span> y ← tl.load (y_ptr + offsets) (some mask)
-    <span class="k">let</span> output ← tl.add x y
+    <span class="k">let</span> block_start : I32 := pid * (IntV.ofNat BLOCK_SIZE : I32)
+    <span class="k">let</span> offsets : Tensor [BLOCK_SIZE] I32 := (bc block_start) + (tl.arange 0 BLOCK_SIZE)
+    <span class="k">let</span> mask : Tensor [BLOCK_SIZE] Bool := Tensor.lt offsets (bc n_elements)
+    <span class="k">let</span> x : Tensor [BLOCK_SIZE] F32 ← tl.load (x_ptr + offsets) (some mask)
+    <span class="k">let</span> y : Tensor [BLOCK_SIZE] F32 ← tl.load (y_ptr + offsets) (some mask)
+    <span class="k">let</span> output : Tensor [BLOCK_SIZE] F32 ← tl.add x y
     tl.store (output_ptr + offsets) output (some mask)</code></pre>
 <p>
 Its <code>Post</code>: output <code>j</code> is the IEEE sum of inputs <code>j</code>, and
 <strong>every other byte is unchanged</strong>. Every claim has this last clause.
 </p>
 <p>
-Production kernels need conditions their source never states. SGLang's 50-line embedding lookup needs eleven, among them: <code>BLOCK_H</code> is a power of two, the <code>int32</code>
-column index cannot wrap, and the output does not alias the inputs. For float outputs,
-<code>Post</code> bounds the error against the exact result; the device facts set the tolerance.
+Production kernels need conditions their source never states. For SGLang's 50-line embedding lookup the
+spec states eight, among them that the <code>int32</code> column index cannot wrap; the tool adds the ones
+every launch needs: each tensor fits its storage, the output does not alias the inputs, the grid and blocks
+are ones Triton accepts (<code>BLOCK_H</code> a power of two), and the translation's own range conditions.
+For float outputs, <code>Post</code> bounds the error against the exact result; the device facts set the
+tolerance. The tool also proves in the claim that each listed <code>instance</code> (a launch the host
+code makes) is covered, and that the conditions can hold together, so the claim is not vacuous.
+Before anyone proves anything, <code>tva-spec test</code> runs the kernel on the GPU at those instances
+and checks the same spec on what it leaves.
 </p>
 
 <h3>What you trust</h3>
 <p>
-Lean and Mathlib; the transcription; Triton 3.8.0 compiling as modeled, outside 56 listed
-exclusions; and the measured device facts. Lean checks the rest, including every proof.
+Lean and Mathlib; the translator, which is checked against Triton's TTIR on every claim but not
+proved; Triton 3.8.0 compiling as modeled, outside 56 listed exclusions; and the measured device facts.
+The spec is what a reader checks: it is the promise. Lean checks the rest, including every proof.
 </p>
 
 <h2>Agents prove, a machine grades</h2>
 
 <figure>
-<svg viewBox="0 0 760 250" width="100%" role="img" aria-label="TVA pipeline: a kernel and its host code become a fixed claim, an agent proves it in a sandbox, and tva-check grades the proof">
+<svg viewBox="0 0 760 250" width="100%" role="img" aria-label="TVA pipeline: a kernel and its spec become a fixed claim with a translated model, an agent proves it in a sandbox, and tva-check grades the proof">
   <defs>
     <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
       <stop offset="0" stop-color="#f7b7d6"/><stop offset="0.5" stop-color="#d96fae"/><stop offset="1" stop-color="#b76cd9"/>
@@ -321,11 +352,11 @@ exclusions; and the measured device facts. Lean checks the rest, including every
     <text x="86" y="162" text-anchor="middle" fill="#7a6f88" font-size="12">host really makes</text>
 
     <rect x="200" y="40" width="160" height="150" rx="12" fill="#fdf7fb" stroke="#ebe2ee"/>
-    <text x="280" y="66" text-anchor="middle" font-weight="600">Fixed claim</text>
-    <text x="280" y="92" text-anchor="middle" fill="#4a3f55">model · conditions</text>
-    <text x="280" y="110" text-anchor="middle" fill="#4a3f55">Pre · Post</text>
-    <text x="280" y="146" text-anchor="middle" fill="#7a6f88" font-size="12">written once by hand,</text>
-    <text x="280" y="162" text-anchor="middle" fill="#7a6f88" font-size="12">pinned by SHA-256</text>
+    <text x="280" y="66" text-anchor="middle" font-weight="600">Spec → fixed claim</text>
+    <text x="280" y="92" text-anchor="middle" fill="#4a3f55">conditions · Pre · Post</text>
+    <text x="280" y="110" text-anchor="middle" fill="#4a3f55">model: translated</text>
+    <text x="280" y="146" text-anchor="middle" fill="#7a6f88" font-size="12">spec written once,</text>
+    <text x="280" y="162" text-anchor="middle" fill="#7a6f88" font-size="12">claim pinned by SHA-256</text>
 
     <rect x="394" y="22" width="180" height="186" rx="12" fill="white" stroke="url(#g)" stroke-width="2"/>
     <text x="484" y="48" text-anchor="middle" font-weight="600">Agent in a sandbox</text>
@@ -375,33 +406,34 @@ The reward is 1 or 0. Agents never see reference proofs: a task holds only the c
 <h2>Results: agents proved all 60 claims</h2>
 
 <p>
-We wrote fixed claims for 60 kernels: 14 Triton tutorial and library kernels (fp16, fp8 and
+We wrote specs for 60 kernels: 14 Triton tutorial and library kernels (fp16, fp8 and
 mxfp8 GEMMs, stream-K, FlashAttention forward and backward, paged attention, …) and 46 production
 kernels from SGLang (17), vLLM (14) and flash-linear-attention (15): paged and varlen
 attention, fused MoE, LoRA, int8 GEMM, rejection sampling, speculative-decoding bookkeeping,
 norms, activations, cumulative sums, and Mamba-2 and gated DeltaNet recurrences.
 </p>
 <p>
-Claude Sonnet 5.5 and Opus 5.5 agents proved 59 of them; the 60th is the vector-addition example. Every proof
-passes the grader in a fresh container.
+Claude Sonnet 5.5 and Opus 5.5 agents proved 59 of them; the 60th is the vector-addition example. The
+claims first carried hand-transcribed models; when the translator replaced them, Sonnet 5.5 agents moved
+every proof and refutation onto the generated models. Each still checks with the standard axioms only.
 </p>
 
 <div class="stats">
   <div class="stat"><div class="n">60 / 60</div><div class="l">claims proved</div></div>
   <div class="stat"><div class="n">46</div><div class="l">production kernels from SGLang, vLLM and flash-linear-attention</div></div>
-  <div class="stat"><div class="n">200k</div><div class="l">lines of agent-written Lean</div></div>
+  <div class="stat"><div class="n">234k</div><div class="l">lines of agent-written Lean</div></div>
   <div class="stat"><div class="n">0</div><div class="l">claims found false</div></div>
 </div>
 
 <figure>
 <div class="bars" id="bars"></div>
-<figcaption>Lines of Lean per proof: 210 (vector addition) to 9,900 (fla LayerNorm); median 3,000.</figcaption>
+<figcaption>Lines of Lean per proof: 248 (vector addition) to 13,298 (SGLang's Mamba-2 chunk scan); median 3,300.</figcaption>
 </figure>
 
 <p>
 Proof size tracks reasoning, not code length. GEMMs need <code>tl.dot</code> error bounds, attention
 an online-softmax invariant, linear attention a state invariant across chunks. SGLang's extend
-attention took 49 modules.
+attention took 55 modules.
 </p>
 
 <h2>False claims: agents refute them</h2>
@@ -421,6 +453,7 @@ checks it like a proof. Every false claim has a reference refutation that passes
 <p>
 We ran Claude Haiku 5.5 on all 74 claims (59 true claims, without the worked example, and the 15
 false ones), one 6-hour attempt per claim, in Claude Code. It does not know which claims are false.
+These runs (late November 2026) used the claims' hand-transcribed models, before the translator replaced them.
 We tried two harnesses; the second caps the context at 256k tokens, so long sessions are
 summarized sooner and each request carries less context.
 </p>
@@ -459,14 +492,14 @@ have fix pull requests from other contributors.
 <div class="table-wrap">
 <table>
   <thead>
-    <tr><th>Issue</th><th>Kernel and bug</th><th>Status (7 December 2026)</th></tr>
+    <tr><th>Issue</th><th>Kernel and bug</th><th>Status (19 December 2026)</th></tr>
   </thead>
   <tbody>
     <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70420" target="_blank" rel="noopener">#70420</a></td><td>TRITON_MLA returns its decode log-sum-exp in bf16, so the decode-context-parallel combine loses precision (up to 2.5% output error)</td><td class="tva">fixed: <a href="https://github.com/vllm-project/vllm/pull/70435" target="_blank" rel="noopener">#70435</a> merged</td></tr>
     <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53615" target="_blank" rel="noopener">#53615</a></td><td>Jet-Nemotron with unified memory never writes back its linear-attention state</td><td class="tva">fixed: <a href="https://github.com/sgl-project/sglang/pull/53630" target="_blank" rel="noopener">#53630</a> merged</td></tr>
     <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70415" target="_blank" rel="noopener">#70415</a></td><td>Model Runner V2 logit bias: a missing barrier can set an allowed token to −∞</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70462" target="_blank" rel="noopener">#70462</a> open</td></tr>
-    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70417" target="_blank" rel="noopener">#70417</a></td><td>multi-module MTP draft-input shift kernels race between warps</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70439" target="_blank" rel="noopener">#70439</a> open; reproduced on an H200</td></tr>
-    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70419" target="_blank" rel="noopener">#70419</a></td><td>the INT4 KV cache path of Triton unified attention ignores chunked-local and sliding-window masks</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70460" target="_blank" rel="noopener">#70460</a> open</td></tr>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70417" target="_blank" rel="noopener">#70417</a></td><td>multi-module MTP draft-input shift kernels race between warps</td><td>fix <a href="https://github.com/vllm-project/vllm/pull/70439" target="_blank" rel="noopener">#70439</a> approved, open; reproduced on an H200</td></tr>
+    <tr><td>vLLM <a href="https://github.com/vllm-project/vllm/issues/70419" target="_blank" rel="noopener">#70419</a></td><td>the INT4 KV cache path of Triton unified attention ignores chunked-local and sliding-window masks</td><td>fixes <a href="https://github.com/vllm-project/vllm/pull/70460" target="_blank" rel="noopener">#70460</a> and <a href="https://github.com/vllm-project/vllm/pull/73848" target="_blank" rel="noopener">#73848</a> open</td></tr>
     <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53616" target="_blank" rel="noopener">#53616</a></td><td>MiniMax lightning-attention prefill applies one decay step too few to the carried state</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53641" target="_blank" rel="noopener">#53641</a> open</td></tr>
     <tr><td>SGLang <a href="https://github.com/sgl-project/sglang/issues/53618" target="_blank" rel="noopener">#53618</a></td><td>TRT-LLM dense LoRA returns NaN for adapters below the maximum rank</td><td>fix <a href="https://github.com/sgl-project/sglang/pull/53644" target="_blank" rel="noopener">#53644</a> open</td></tr>
   </tbody>
@@ -512,8 +545,8 @@ TVA trades PTX-level depth for coverage: it trusts the Triton compiler and handl
 <h2>Limits</h2>
 <ul>
   <li>TVA trusts Triton 3.8.0, minus the listed exclusions, and targets the H200.</li>
-  <li>Claims are hand-written; readers must check each transcription.</li>
-  <li>A proof guarantees only its claim; each claim lists the launches it excludes.</li>
+  <li>Specs are hand-written; a reader checks each spec, the promise. The translator is checked against Triton's TTIR on every claim, not proved.</li>
+  <li>A proof guarantees only its claim; each claim lists the launches it excludes. Some <code>ensure</code> clauses and very large instances are not covered by the GPU test (the proof covers them).</li>
   <li>Proofs are long and costly to generate.</li>
 </ul>
 
@@ -551,32 +584,32 @@ document.getElementById('year').textContent = new Date().getFullYear();
 // Lines of Lean in each claim's machine-checked proof (Proof.lean and Proof/**.lean).
 const PROOFS = [
   ["Triton tutorials and library kernels", [
-    ["vec_add_f32", 210], ["seeded_dropout_f32", 777], ["attn_bwd_pre_f16", 1252], ["softmax_f32", 2894],
-    ["persistent_matmul_f16", 3064], ["matmul_f16", 3192], ["matmul_e5m2", 3241],
-    ["tma_persistent_matmul_f16", 3271], ["attn_bwd_f16", 3403], ["layer_norm_fwd_f16", 3444],
-    ["paged_attention_f16", 3986], ["block_scaled_matmul_mxfp8", 4458], ["attn_fwd_f16", 6103],
-    ["streamk_matmul_f16", 6740]]],
+    ["vec_add_f32", 248], ["seeded_dropout_f32", 925], ["attn_bwd_pre_f16", 1477], ["softmax_f32", 2981],
+    ["tma_persistent_matmul_f16", 3310], ["persistent_matmul_f16", 3324], ["matmul_f16", 3418],
+    ["matmul_e5m2", 3608], ["layer_norm_fwd_f16", 3638], ["attn_bwd_f16", 4361],
+    ["paged_attention_f16", 4413], ["block_scaled_matmul_mxfp8", 4996], ["attn_fwd_f16", 6236],
+    ["streamk_matmul_f16", 7010]]],
   ["SGLang", [
-    ["ep_src2dst_i32", 428], ["compute_position_i64", 698], ["token_bitmask_f32", 909],
-    ["write_req_to_token_pool_i32", 962], ["vocab_embedding_bf16", 1031], ["kv_indices_i32", 1136],
-    ["num_kv_splits_i32", 1659], ["route_histogram_i32", 2100], ["moe_sum_reduce_bf16", 2542],
-    ["ssd_state_passing_f32", 3180], ["ssd_bmm_chunk_bf16", 3444], ["prefill_attn_varlen_bf16", 6434],
-    ["moe_router_bf16", 6593], ["gdn_gating_bf16", 6672], ["ssd_chunk_scan_bf16", 7047],
-    ["ssd_chunk_state_bf16", 7340], ["extend_attn_bf16", 9388]]],
+    ["ep_src2dst_i32", 562], ["compute_position_i64", 993], ["token_bitmask_f32", 1071],
+    ["vocab_embedding_bf16", 1222], ["write_req_to_token_pool_i32", 1301], ["kv_indices_i32", 1501],
+    ["num_kv_splits_i32", 2017], ["route_histogram_i32", 2346], ["moe_sum_reduce_bf16", 2671],
+    ["ssd_state_passing_f32", 3216], ["ssd_bmm_chunk_bf16", 3793], ["moe_router_bf16", 6750],
+    ["gdn_gating_bf16", 6762], ["prefill_attn_varlen_bf16", 6775], ["ssd_chunk_state_bf16", 7732],
+    ["extend_attn_bf16", 10391], ["ssd_chunk_scan_bf16", 13298]]],
   ["vLLM", [
-    ["rejection_expand_f32", 403], ["logprob_ranks_i64", 636], ["prepare_pos_seq_lens_i32", 860],
-    ["combine_draft_tokens_i32", 942], ["count_expert_tokens_i32", 1322], ["slot_mappings_i64", 1392],
-    ["rejection_greedy_i32", 1447], ["kv_cache_write_bf16", 2346], ["topk_log_softmax_f32", 2686],
-    ["fused_moe_bf16", 3015], ["scaled_mm_int8", 3727], ["gelu_and_mul_sparse_bf16", 4140],
-    ["lora_shrink_bf16", 4522], ["merge_attn_states_bf16", 5110]]],
+    ["rejection_expand_f32", 627], ["logprob_ranks_i64", 823], ["prepare_pos_seq_lens_i32", 1195],
+    ["combine_draft_tokens_i32", 1473], ["count_expert_tokens_i32", 1495], ["rejection_greedy_i32", 1789],
+    ["slot_mappings_i64", 1923], ["kv_cache_write_bf16", 2710], ["topk_log_softmax_f32", 2799],
+    ["fused_moe_bf16", 3578], ["scaled_mm_int8", 4013], ["gelu_and_mul_sparse_bf16", 4245],
+    ["merge_attn_states_bf16", 5395], ["lora_shrink_bf16", 5469]]],
   ["flash-linear-attention", [
-    ["logsigmoid_fwd_bf16", 983], ["swiglu_fwd_bf16", 1093], ["l2norm_bwd_bf16", 1794],
-    ["mean_pooling_fwd_bf16", 1905], ["chunk_global_cumsum_f32", 2037], ["logsumexp_fwd_f32", 2120],
-    ["chunk_cumsum_f32", 2854], ["recompute_wu_bf16", 3823], ["layer_norm_gated_fwd_bf16", 4244],
-    ["l2norm_fwd_bf16", 4248], ["chunk_bwd_dv_local_bf16", 4953], ["chunk_fwd_o_bf16", 5262],
-    ["rotary_varlen_bf16", 5925], ["chunk_delta_h_bf16", 8553], ["layer_norm_fwd_bf16", 9924]]],
+    ["logsigmoid_fwd_bf16", 1208], ["swiglu_fwd_bf16", 1237], ["l2norm_bwd_bf16", 2064],
+    ["logsumexp_fwd_f32", 2247], ["chunk_global_cumsum_f32", 2296], ["mean_pooling_fwd_bf16", 2318],
+    ["chunk_cumsum_f32", 3227], ["layer_norm_gated_fwd_bf16", 4343], ["l2norm_fwd_bf16", 4365],
+    ["recompute_wu_bf16", 5311], ["chunk_bwd_dv_local_bf16", 6288], ["rotary_varlen_bf16", 6880],
+    ["chunk_fwd_o_bf16", 9673], ["layer_norm_fwd_bf16", 10428], ["chunk_delta_h_bf16", 12335]]],
 ];
-const MAX = 10000;
+const MAX = 14000;
 document.getElementById('bars').innerHTML = PROOFS.map(([grp, rows]) =>
   `<div class="grp">${grp}</div>` + rows.map(([k, n]) =>
     `<div class="name">${k}</div>` +
