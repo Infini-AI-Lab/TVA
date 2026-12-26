@@ -1,6 +1,7 @@
 import TVA.Proof.Softmax.Exp
 import TVA.Proof.Softmax.Exact
 import TVA.Proof.Softmax.Error
+import TVA.Proof.Softmax.TwoRate
 
 /-!
 # Online softmax
@@ -24,6 +25,10 @@ float error lemmas and the device facts (`tl.math.exp2`, `tl.dot`, `tl.sum`).
   invariant (`l_eq`, `acc_eq`, `ratio_eq`) and keys in blocks (`wavg_blocks`).
 * `TVA.Proof.Softmax.Error`: the running error bound (`accum`, `l_err`, `acc_err`), one trip from
   its parts (`step_err`, `l_trip`) and the output's error (`err_final`, `err_final_mono`).
+* `TVA.Proof.Softmax.TwoRate`: the same with two rates per trip, a carried rate on the rescaled state
+  (compounded) and a block rate on the new block (charged once): `accum2`, `l_err2`, `acc_err2`,
+  `step_err2`, `l_trip2`, `err_final_mono2`. Use it when the block's weights or `tl.dot` are much
+  less precise than the rescaling, as in attention with `bfloat16`/`float16` weights.
 
 Everything is in the namespace `TVA.Softmax`.
 -/

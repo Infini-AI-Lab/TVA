@@ -223,6 +223,17 @@ Nothing about floats is trusted beyond `TVA.Base.Float` and the device facts; th
   `Softmax.ratio_eq`, `Softmax.wavg_blocks`), and with rounding the running bound (`Softmax.l_err`,
   `Softmax.acc_err`, one trip by `Softmax.step_err`) and the output (`Softmax.err_final_mono`).
   `Softmax.two_rpow_eq_exp` turns `exp2` into `exp`.
+  **Two rates.** `l_err`/`acc_err` charge one rate to a whole trip, so a block's error (weights rounded
+  to `bfloat16`/`float16`, a `tl.dot`) is compounded over every later trip: about `n·ε·M` after `n`
+  trips, often looser than an attention claim's tolerance. `Softmax.l_err2`, `Softmax.acc_err2` and
+  `Softmax.err_final_mono2` (`TVA.Proof.Softmax.TwoRate`) keep a carried rate `ρ t` on the rescaled
+  state (compounded, `Σ ρ`) apart from a block rate `σ t` (charged once): the output's error is
+  `4·(Σρa + σ̄a + Σρl + σ̄l)·V + …` instead of `4n·(εa + εl)·V + …`; one trip from its parts by
+  `Softmax.step_err2`, `Softmax.l_trip2`. The carried rate may vary by trip (an `α̂` whose error grows
+  with how far the maximum moved). Before stating the invariant, evaluate it at the corners that have
+  broken provers' statements: a fully masked block (`Z t = 0`, `α t = 1`), the first trip
+  (`m̂ 0 = −∞`), subnormal weights against an absolute error, a block with a single key at the
+  largest dot error, and an absolute allowance that grows with every trip.
 - **Decayed recurrences** (`TVA.Proof.Recurrence`): `S (t+1) = g t · S t + U t`; the closed form
   from a cumulative sum of gates (`Recurrence.closed_cumsum`) and the error of a computed state
   (`Recurrence.perturb_le_sum`, matrix forms `Recurrence.perturb_mat_le_sum`).

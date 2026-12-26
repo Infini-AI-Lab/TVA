@@ -56,6 +56,7 @@ Everything is in namespace `TVA`.
 | `for` loops over `range` / `tl.range`, `while` | `safe_forN`, `safe_forN_bind`, `safe_forRange`, `safe_while` | [Proof.Rules](index/Proof.Rules.md) |
 | `tl.cumsum`, `tl.associative_scan`, `tl.sort`, `tl.histogram`, `tl.rand` | `safe_cumsum`, `safe_associative_scan`, `safe_histogram`, `safe_rand` | [Proof.Math](index/Proof.Math.md) |
 | Online softmax (running max and sum) | `Softmax.err_final`, `Softmax.err_final_mono` | [Proof.Math](index/Proof.Math.md) |
+| Online softmax, block error charged once (two rates) | `Softmax.err_final_mono2`, `Softmax.l_err2`, `Softmax.acc_err2`, `Softmax.step_err2` | [Proof.Math](index/Proof.Math.md) |
 | A state carried across loop trips with a decay | `Recurrence.run`, `Recurrence.le_run`, `Recurrence.closed_cumsum` | [Proof.Math](index/Proof.Math.md) |
 | Device facts (accuracy of `exp`, `tl.dot`, …) | `Device` (its fields: `hP.<field>`), `Device.ref_ok` | [Device](index/Device.md) |
 

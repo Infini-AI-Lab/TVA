@@ -201,4 +201,5 @@ A claim's model is written with these; [SEMANTICS.md](SEMANTICS.md) explains eac
 | `TVA.Proof.Softmax.Exp` | Bounds on `exp` of a rounded argument (`abs_exp_round_le`); `exp2` as `exp` (`two_rpow_eq_exp`). |
 | `TVA.Proof.Softmax.Exact` | `softmax`, `wavg`, the exact invariant of the running maximum, sum and accumulator (`l_eq`, `acc_eq`, `ratio_eq`), keys in blocks (`wavg_blocks`). |
 | `TVA.Proof.Softmax.Error` | The same with rounding: `accum`, `l_err`, `acc_err`, one trip (`step_err`, `l_trip`), the output (`err_final_mono`). |
+| `TVA.Proof.Softmax.TwoRate` | The same with two rates per trip, the rescaled state's (compounded) and the block's (charged once): `accum2`, `bound2_le_two`, `l_err2`, `acc_err2`, `step_err2`, `l_trip2`, `err_final_mono2`. |
 | `TVA.Proof.Recurrence` | A state carried across trips with a decay, `S (t+1) = g t · S t + U t`: closed forms (`closed_cumsum`, `closed_cumsum_mat`), error bounds (`perturb_le_sum`, `perturb_mat_le_sum`). Namespace `TVA.Recurrence`. |
