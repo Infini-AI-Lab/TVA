@@ -31,6 +31,9 @@ subagents, exploring several approaches, fixing a module, refuting); claim/codex
 claim/codex/models.json (DeepSeek V4.1 Flash's catalog entry: apply_patch; its context window is --context-window,
 500k by default, compacting 40k below it) in /etc/codex; claim/codex/process_safety.md; the haiku stop policy in the
 environment. Subagents are on (harness/codex_agent.py, which Harbor runs, caps them).
+--harness opencode2-ds is the same harness on OpenCode 2.6.7 (the GitHub release binary; subagents run in the background):
+claim/opencode2/ (AGENTS.md, the skills subagents and explore-approaches, and the V2 plugin plugins/tva/index.js) over
+claim/opencode/ and the Codex skills; run with harness/opencode2_agent.py.
 --harness opencode-ds runs OpenCode (1.19.6) in place of Claude Code: claim/opencode/AGENTS.md and the Codex harness's
 skills (claim/opencode/skills/ replacing those that name agent tools or build commands) as OpenCode's global rules and
 skills of the user `prover` (~/.config/opencode/, read-only), with the plugin claim/opencode/plugin/tva.js (time
@@ -102,6 +105,16 @@ RUN chmod -R a+rX,go-w /etc/codex /.agents && chmod 444 /AGENTS.md /process_safe
 OPENCODE = """RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm ripgrep \\
     && rm -rf /var/lib/apt/lists/* \\
     && npm install -g opencode-ai@1.19.6 && npm cache clean --force && opencode --version"""
+# OpenCode 2 (--harness opencode2-ds): the release binary from GitHub (the npm package stops at 1.19.6), checked
+# against its published sha256; ripgrep as for OpenCode 1
+OPENCODE2_VERSION = "2.6.7"
+OPENCODE2_SHA256 = "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217"
+OPENCODE2 = f"""RUN apt-get update && apt-get install -y --no-install-recommends ripgrep curl ca-certificates \\
+    && rm -rf /var/lib/apt/lists/* \\
+    && curl -fsSL -o /tmp/oc.tgz https://github.com/anomalyco/opencode/releases/download/v{OPENCODE2_VERSION}/opencode-linux-x64.tar.gz \\
+    && echo "{OPENCODE2_SHA256}  /tmp/oc.tgz" | sha256sum -c - \\
+    && tar -xzf /tmp/oc.tgz -C /usr/local/bin opencode && rm /tmp/oc.tgz && chmod 755 /usr/local/bin/opencode \\
+    && opencode --version"""
 # the OpenCode harness: OpenCode's global rules and skills of the user `prover` (every OpenCode agent loads them,
 # subagents included), root's and read-only; process_safety.md for OpenCode's process tree; the stop policy, which
 # harness/opencode_agent.py applies after each run through tva-check's Stop hook
@@ -114,6 +127,9 @@ COPY harness/process_safety.md /process_safety.md
 RUN chown -R root:root /home/prover/.config && chmod -R a+rX,go-w /home/prover/.config \\
     && chmod 444 /process_safety.md && rm -rf /app/CLAUDE.md /app/.claude /app/AGENTS.md
 """
+# OpenCode 2 loads plugins from plugins/<name>/ (a directory with index.js)
+OPENCODE2_LAYER = OPENCODE_LAYER.replace("COPY harness/plugin/ /home/prover/.config/opencode/plugin/",
+                                         "COPY harness/plugins/ /home/prover/.config/opencode/plugins/")
 CHECK = "/usr/local/bin/tva-check check /app/claim"
 GRADE = "/usr/local/bin/tva-check grade /app/claim"
 TIME = "/usr/local/bin/tva-check time"
@@ -195,13 +211,13 @@ def newest_image():
 
 def instruction(k, cj, readme, a_timeout, harness="default"):
     ns = cj["namespace"]
-    md = ("/AGENTS.md" if harness == "codex-ds" else "~/.config/opencode/AGENTS.md" if harness == "opencode-ds"
+    md = ("/AGENTS.md" if harness == "codex-ds" else "~/.config/opencode/AGENTS.md" if harness in ("opencode-ds", "opencode2-ds")
           else "/etc/claude-code/CLAUDE.md" if managed(harness) else "/app/CLAUDE.md")
-    agent = "Codex" if harness == "codex-ds" else "OpenCode" if harness == "opencode-ds" else "Claude Code"
-    topics = ("paths, builds, skills, subagents, planning" if harness in ("codex-ds", "opencode-ds")
+    agent = "Codex" if harness == "codex-ds" else "OpenCode" if harness in ("opencode-ds", "opencode2-ds") else "Claude Code"
+    topics = ("paths, builds, skills, subagents, planning" if harness in ("codex-ds", "opencode-ds", "opencode2-ds")
               else "paths, builds, subagents, planning")
     bg = ("run it in the background (`setsid timeout 4000 {GRADE} > /tmp/grade.log 2>&1 &`) and read /tmp/grade.log "
-          "when it ends" if harness in ("codex-ds", "opencode-ds") else
+          "when it ends" if harness in ("codex-ds", "opencode-ds", "opencode2-ds") else
           "run it with the Bash tool's `run_in_background` and read its output when it ends, when no subagent is "
           "building").replace("{GRADE}", GRADE)
     return f"""# Prove a fixed claim about the Triton kernel `{k}`, or refute it
@@ -524,7 +540,7 @@ source = "/app/claim/Proof"
     shutil.copy(os.path.join(HERE, "meter_relay.py"), os.path.join(out, "environment", "meter_relay.py"))
     write(os.path.join(out, "environment", "Dockerfile"), f"""# The prover's image: the claim image, the agent (Claude Code, or Codex for codex-ds), and the claim in /app/claim.
 FROM {image}
-{CODEX if a.harness == "codex-ds" else OPENCODE if a.harness == "opencode-ds" else CLAUDE_CODE}
+{CODEX if a.harness == "codex-ds" else OPENCODE if a.harness == "opencode-ds" else OPENCODE2 if a.harness == "opencode2-ds" else CLAUDE_CODE}
 ENV CLAUDE_CODE_MAX_CONTEXT_TOKENS={a.context_window} CLAUDE_CODE_AUTO_COMPACT_WINDOW={a.context_window} \\
     TVA_AGENT_TIMEOUT_SEC={a.agent_timeout} TVA_VERIFIER_TIMEOUT_SEC={VERIFIER_TIMEOUT}
 # this sandbox's tva-check (the contract: `main` or `refute`; the configurable Stop hook), over the image's, and
@@ -533,7 +549,7 @@ ENV CLAUDE_CODE_MAX_CONTEXT_TOKENS={a.context_window} CLAUDE_CODE_AUTO_COMPACT_W
 COPY tva-check /usr/local/bin/tva-check
 COPY examples/vec_add_f32_short_x/ /app/examples/vec_add_f32_short_x/
 RUN chmod 755 /usr/local/bin/tva-check && chmod -R a+rX,go-w /app/examples
-{CODEX_LAYER if a.harness == "codex-ds" else OPENCODE_LAYER if a.harness == "opencode-ds" else HAIKU_LAYER.replace("AGENTS_DIR", AGENTS_DIR) if managed(a.harness) else ""}COPY claim/ /app/claim/
+{CODEX_LAYER if a.harness == "codex-ds" else OPENCODE_LAYER if a.harness == "opencode-ds" else OPENCODE2_LAYER if a.harness == "opencode2-ds" else HAIKU_LAYER.replace("AGENTS_DIR", AGENTS_DIR) if managed(a.harness) else ""}COPY claim/ /app/claim/
 COPY instruction.md /instruction.md
 # the claim and the task are root's and read-only to the prover (user `prover`); it may only add files to
 # /app/claim (sticky: its Proof.lean and Proof/, never replacing or removing the claim's)
@@ -554,6 +570,16 @@ WORKDIR /app
             m["context_window"] = m["max_context_window"] = a.context_window
             m["auto_compact_token_limit"] = a.context_window - 40000
         write(os.path.join(dst, "models.json"), json.dumps(catalog, indent=1) + "\n")
+    elif a.harness == "opencode2-ds":
+        # OpenCode 2: claim/opencode2/ (AGENTS.md, its skills, the V2 plugin) over claim/opencode/ and the Codex skills
+        dst = os.path.join(out, "environment", "harness")
+        os.makedirs(dst)
+        shutil.copy(os.path.join(HERE, "claim", "opencode2", "AGENTS.md"), os.path.join(dst, "AGENTS.md"))
+        shutil.copy(os.path.join(HERE, "claim", "opencode", "process_safety.md"), os.path.join(dst, "process_safety.md"))
+        shutil.copytree(os.path.join(HERE, "claim", "codex", "skills"), os.path.join(dst, "skills"))
+        shutil.copytree(os.path.join(HERE, "claim", "opencode", "skills"), os.path.join(dst, "skills"), dirs_exist_ok=True)
+        shutil.copytree(os.path.join(HERE, "claim", "opencode2", "skills"), os.path.join(dst, "skills"), dirs_exist_ok=True)
+        shutil.copytree(os.path.join(HERE, "claim", "opencode2", "plugins"), os.path.join(dst, "plugins"))
     elif a.harness == "opencode-ds":
         dst = os.path.join(out, "environment", "harness")
         os.makedirs(dst)
@@ -567,7 +593,7 @@ WORKDIR /app
         shutil.copytree(os.path.join(HERE, "claim", "opencode", "plugin"), os.path.join(dst, "plugin"))
     if a.lean_remote:
         # where Lean runs: a section of the rules, a note in process_safety.md, the skill lean-commands
-        if a.harness not in ("opencode-ds", "codex-ds"):
+        if a.harness not in ("opencode-ds", "opencode2-ds", "codex-ds"):
             sys.exit("--lean-remote: only with --harness opencode-ds or codex-ds (their rules and skills get the "
                      "Lean service's section)")
         lr = os.path.join(HERE, "claim", "lean-remote")
@@ -650,7 +676,7 @@ def main():
                          "TVA_LEAN_POOL_DIR and TVA_LEAN_TOKEN); the prover's own container gets --cpus (2)")
     ap.add_argument("--lean-cpus", type=int, default=8, help="the Lean sidecar's CPU limit (with --lean-remote)")
     ap.add_argument("--lean-memory-gb", type=int, default=48, help="the Lean sidecar's memory limit, GB")
-    ap.add_argument("--harness", choices=["default", "haiku", "haiku-advisor", "haiku2", "ds", "codex-ds", "opencode-ds"], default="default",
+    ap.add_argument("--harness", choices=["default", "haiku", "haiku-advisor", "haiku2", "ds", "codex-ds", "opencode-ds", "opencode2-ds"], default="default",
                     help="the prover's harness: default (/app/CLAUDE.md, /app/.claude), haiku (/etc/claude-code), "
                          "haiku-advisor (haiku with --advisor as the server-side advisor tool) or haiku2 (haiku with a "
                          "256k context window, fresh sessions for a prover that keeps stopping, claim/haiku/efficiency.md) or ds "
