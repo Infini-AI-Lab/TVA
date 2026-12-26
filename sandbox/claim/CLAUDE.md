@@ -22,7 +22,7 @@ proof, and nobody else reads it: a verdict without a checked proof scores 0.
 ## Building and checking
 
 - Run Lean from `/app/lean`: `lake build Proof` (everything `Proof.lean` imports), `lake build Proof.Lanes` (one
-  module, for `/app/claim/Proof/Lanes.lean`), `lake env lean /tmp/T.lean` (a scratch file; `import TVA.Proof` or
+  module, for `/app/claim/Proof/Lanes.lean`), `lean-check /tmp/T.lean` (a scratch file, checked like `lake env lean`, with the same output, but without importing the same modules again each time; `import TVA.Proof` or
   `import Claim`). `Claim` is built already. Proof files import `Claim` and `TVA.Proof`, the proof kit (`import TVA`, which `Claim.lean`
   uses, is only the trusted part: the semantics and what a claim means).
 - `/usr/local/bin/tva-check check /app/claim` runs the grader's five steps on the whole workspace (`Claim.lean`,

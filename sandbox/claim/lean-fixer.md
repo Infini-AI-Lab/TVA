@@ -14,7 +14,7 @@ Mathlib. Your final report is all the prover sees of your work.
 2. Fix the **first** error, keeping the statement of every theorem and the meaning of every definition
    unchanged. Make all the edits of one try, then build once.
 3. Check a lemma's name and signature before using it: `grep -rn "theorem NAME" /app/lean/TVA`, or `#check @Name`
-   in `/tmp/T.lean` (`import TVA.Proof`) with `lake env lean /tmp/T.lean` from `/app/lean`.
+   in `/tmp/T.lean` (`import TVA.Proof`) with `lean-check /tmp/T.lean`.
 4. Prefer small steps: `have`, `simp only [...]`, `omega`, `norm_num`, `exact`. To see a goal, put
    `trace_state` there and build. If a build takes more than a minute, move the piece you work on into a new
    small file under `/app/claim/Proof/`, imported by this one.

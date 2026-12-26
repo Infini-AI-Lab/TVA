@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""tva-name: find TVA library declarations by name, from /app/docs/index/NAMES.tsv.
+
+usage: tva-name NAME_OR_WORDS...   e.g.  tva-name cvt_f32_bf16    tva-name I32.toInt_ofNat    tva-name softmax err
+
+One argument: declarations whose name contains it (case-insensitive), the closest names first; a name that is not
+found exactly gets the nearest spellings, so `Unknown identifier 'TVA.I32.toInt_ofNat'` -> `TVA.IntV.I32.toInt_ofNat`.
+Several words: declarations whose name or summary contains every word. Prints the full name, its kind, file:line
+(under /app/), and the docstring's first line.
+"""
+import difflib, os, sys
+
+INDEX = os.environ.get("TVA_NAMES", "/app/docs/index/NAMES.tsv")
+LIMIT = 25
+
+
+def load():
+    rows = []
+    for line in open(INDEX, encoding="utf-8"):
+        if line.startswith("#") or not line.strip():
+            continue
+        p = line.rstrip("\n").split("\t")
+        rows.append((p[0], p[1] if len(p) > 1 else "", p[2] if len(p) > 2 else "", p[3] if len(p) > 3 else ""))
+    return rows
+
+
+def show(rows, head=""):
+    if head:
+        print(head)
+    for name, kind, where, summary in rows[:LIMIT]:
+        print(f"{name}  [{kind}]  /app/{where}\n    {summary[:160]}")
+    if len(rows) > LIMIT:
+        print(f"... {len(rows) - LIMIT} more: add a word, or grep -i in {INDEX}")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        sys.exit(__doc__)
+    rows = load()
+    if len(argv) > 1:
+        ws = [w.lower() for w in argv]
+        hit = [r for r in rows if all(w in (r[0] + " " + r[3]).lower() for w in ws)]
+        hit.sort(key=lambda r: (not all(w in r[0].lower() for w in ws), len(r[0])))
+        show(hit) if hit else print("no declaration has all of: " + " ".join(argv))
+        return
+    q = argv[0].removeprefix("@").strip("'`")
+    ql = q.lower()
+    last = ql.split(".")[-1]
+    exact = [r for r in rows if r[0] == q or r[0].endswith("." + q)]
+    sub = [r for r in rows if ql in r[0].lower() and r not in exact]
+    sub.sort(key=lambda r: (not r[0].lower().endswith(ql), len(r[0])))
+    if exact or sub:
+        show(exact + sub)
+        if exact:
+            return
+    # not found exactly: the nearest spellings, by the last component, then the whole name
+    by_last = {}
+    for r in rows:
+        by_last.setdefault(r[0].split(".")[-1].lower(), []).append(r)
+    near = []
+    for k in difflib.get_close_matches(last, list(by_last), n=12, cutoff=0.6):
+        near += by_last[k]
+    near += [r for r in rows if r[0] in difflib.get_close_matches(q, [x[0] for x in rows], n=8, cutoff=0.7)]
+    seen, out = set(), []
+    for r in near:
+        if r[0] not in seen and r not in sub:
+            seen.add(r[0]); out.append(r)
+    if out:
+        show(out, f"no declaration named {q}; the nearest:")
+    elif not sub:
+        print(f"no declaration named like {q}; try words: tva-name {' '.join(last.split('_'))}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

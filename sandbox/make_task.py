@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Write the Harbor task in which an agent proves one of TVA's fixed claims (claims/<kernel>/).
+"""Write the Harbor task in which an agent proves one of TVA's fixed claims (claims/<kernel>/), or the claim of a
+spec (a folder with a `spec.tvs`, spec/README.md).
 
-  sandbox/make_task.py KERNEL... [--out DIR] [--image IMAGE] [--oracle] [--agent-timeout S] [--model M]
+  sandbox/make_task.py KERNEL|SPEC_DIR... [--out DIR] [--image IMAGE] [--oracle] [--agent-timeout S] [--model M]
                [--budget USD] [--context-window N] [--cpus N] [--memory-mb N] [--harness default|haiku]
 
 writes, for each KERNEL, OUT/tva3-claim-KERNEL/:
@@ -12,7 +13,8 @@ writes, for each KERNEL, OUT/tva3-claim-KERNEL/:
   environment/docker-compose.yaml,               the prover's network: sealed, its one way out a relay to the
   environment/meter_relay.py                     credit meter
   tests/Dockerfile, tests/claim/, tests/test.sh  the verifier's image: the same, with its own copy of the claim
-  solution/                                      with --oracle: the claim's oracle proof (claims/KERNEL/oracle/)
+  solution/                                      with --oracle: the claim's oracle proof (claims/KERNEL/oracle/,
+                                                 or a spec folder's oracle/)
 
 With --harness haiku, the prover's harness moves to Claude Code's managed directory /etc/claude-code (loaded by
 every Claude Code process in the container, whatever its working directory, subagents included): CLAUDE.md is
@@ -21,9 +23,29 @@ managed-settings.json is claim/settings.json with high effort and a Stop hook th
 the time is used (TVA_STOP_*, read by tva-check; Claude Code's own cap on blocked stops is off); the lean-fixer
 agent is in /etc/claude-code/.claude/agents; the /app copies of all three are removed. --harness haiku-advisor adds
 Claude Code's server-side advisor tool (advisorModel = --advisor, default claude-sonnet-5-5) and
-claim/haiku/advisor.md, when to consult it.
+claim/haiku/advisor.md, when to consult it. --harness ds (DeepSeek V4.1 Flash) is haiku2 with claim/ds/steps.md.
+--harness codex-ds runs Codex CLI (0.171.0) in place of Claude Code, with its harness at the container's root, which
+Codex reads from every directory below it (so subagents load it too, whatever their directory): claim/codex/AGENTS.md
+at /AGENTS.md and the skills claim/codex/skills/ at /.agents/skills/ (reading the claim, planning, walking, loops,
+subagents, exploring several approaches, fixing a module, refuting); claim/codex/hooks.json (tva-check's hooks) and
+claim/codex/models.json (DeepSeek V4.1 Flash's catalog entry: apply_patch; its context window is --context-window,
+500k by default, compacting 40k below it) in /etc/codex; claim/codex/process_safety.md; the haiku stop policy in the
+environment. Subagents are on (harness/codex_agent.py, which Harbor runs, caps them).
+--harness opencode-ds runs OpenCode (1.19.6) in place of Claude Code: claim/opencode/AGENTS.md and the Codex harness's
+skills (claim/opencode/skills/ replacing those that name agent tools or build commands) as OpenCode's global rules and
+skills of the user `prover` (~/.config/opencode/, read-only), with the plugin claim/opencode/plugin/tva.js (time
+reminders and check nudges after tool calls, a note on a build that does not end with `Build completed successfully`,
+the plan in each compaction), claim/opencode/process_safety.md, the haiku stop policy in the environment;
+harness/opencode_agent.py, which Harbor runs, writes the meter provider's config and applies the stop policy after
+each OpenCode run.
 
-and OUT/run-tva3-claim-KERNEL.sh, which runs the task once on the host: the credit meter (meter.py, with
+A SPEC_DIR argument (a folder holding `spec.tvs`, its `Model.lean`, its `source/`, and optionally `SETUP.md`)
+gives the task OUT/tva3-spec-NAME (NAME the spec's name): the claim is the `Claim.lean` that `tva-spec lean` generates
+from the spec (the folder's own `Claim.lean`, if any, must be that file: regenerate it after editing the spec), its
+`README.md` holds the spec itself and how to read it, its `claim.json` the spec's sha256 too; then everything is as
+for a fixed claim (spec_task.py).
+
+and OUT/run-tva3-claim-KERNEL.sh (run-tva3-spec-NAME.sh), which runs the task once on the host: the credit meter (meter.py, with
 --budget), then Harbor with the claim agent (harness/cc_agent.py) on --model, then the meter's report.
 
 Both images start from the claim image tva3-claim:<tag> (claim/build.sh; by default the newest one), whose /app
@@ -47,11 +69,51 @@ TVA = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from claim_files import copy_claim  # noqa: E402
 from lean_hash import lean_hash  # noqa: E402
+from spec_task import spec_claim  # noqa: E402
+
+SPECS = {}  # kernel name -> the claim folder built from its spec (spec_task.py)
+SPEC_ORACLES = {}  # kernel name -> its spec folder's oracle/ (with --oracle)
 
 EXAMPLE = "vec_add_f32"  # the claim image's worked example: not a task
 CLAUDE_CODE = """RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \\
     && rm -rf /var/lib/apt/lists/* \\
     && npm install -g @anthropic-ai/claude-code@2.1.316 && npm cache clean --force"""
+CODEX = """RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \\
+    && rm -rf /var/lib/apt/lists/* \\
+    && npm install -g @openai/codex@0.171.0 && npm cache clean --force"""
+# the Codex harness (--harness codex-ds): AGENTS.md and the skills at the root (Codex reads AGENTS.md and
+# .agents/skills in every directory from its project root to its working directory; /.tva-root marks / as the
+# project root, harness/codex_agent.py sets project_root_markers; without a marker only the working directory counts), the hooks and the model catalog in Codex's
+# system directory /etc/codex, process_safety.md for Codex's process tree, the stop policy for the hooks
+CODEX_LAYER = """# the Codex harness: /AGENTS.md and /.agents/skills (Codex reads them from any directory), /etc/codex/hooks.json
+# (tva-check's hooks), /etc/codex/models.json (the model's catalog entry), /process_safety.md; the stop policy
+ENV TVA_STOP_RELEASE=8 TVA_STOP_HOLD_FRAC=0.95 TVA_STOP_ALONE=1 TVA_STOP_PAUSE_SEC=60
+COPY harness/AGENTS.md /AGENTS.md
+COPY harness/skills/ /.agents/skills/
+COPY harness/hooks.json harness/models.json /etc/codex/
+COPY harness/process_safety.md /process_safety.md
+RUN chmod -R a+rX,go-w /etc/codex /.agents && chmod 444 /AGENTS.md /process_safety.md \\
+    && touch /.tva-root && rm -rf /app/CLAUDE.md /app/.claude /app/AGENTS.md
+"""
+# OpenCode (--harness opencode-ds): one native binary (the npm package picks the platform's); the image is sealed,
+# so nothing is fetched at run time (harness/opencode_agent.py turns off model lists, updates and LSP downloads)
+# ripgrep: OpenCode's `skill` tool lists skills with `rg` and, without it on PATH, tries to download it, which fails in
+# the sealed container ("ripgrep execution failed": every skill call of the first DeepSeek runs failed)
+OPENCODE = """RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm ripgrep \\
+    && rm -rf /var/lib/apt/lists/* \\
+    && npm install -g opencode-ai@1.19.6 && npm cache clean --force && opencode --version"""
+# the OpenCode harness: OpenCode's global rules and skills of the user `prover` (every OpenCode agent loads them,
+# subagents included), root's and read-only; process_safety.md for OpenCode's process tree; the stop policy, which
+# harness/opencode_agent.py applies after each run through tva-check's Stop hook
+OPENCODE_LAYER = """# the OpenCode harness: ~prover/.config/opencode/AGENTS.md and skills/ (read-only), /process_safety.md; the stop policy
+ENV TVA_STOP_RELEASE=8 TVA_STOP_HOLD_FRAC=0.95 TVA_STOP_ALONE=1 TVA_STOP_PAUSE_SEC=60
+COPY harness/AGENTS.md /home/prover/.config/opencode/AGENTS.md
+COPY harness/skills/ /home/prover/.config/opencode/skills/
+COPY harness/plugin/ /home/prover/.config/opencode/plugin/
+COPY harness/process_safety.md /process_safety.md
+RUN chown -R root:root /home/prover/.config && chmod -R a+rX,go-w /home/prover/.config \\
+    && chmod 444 /process_safety.md && rm -rf /app/CLAUDE.md /app/.claude /app/AGENTS.md
+"""
 CHECK = "/usr/local/bin/tva-check check /app/claim"
 GRADE = "/usr/local/bin/tva-check grade /app/claim"
 TIME = "/usr/local/bin/tva-check time"
@@ -80,6 +142,28 @@ networks:
   sealed:
     internal: true
   egress: {{}}
+"""
+LEAN_REMOTE_ANCHOR = "networks:\n  sealed:"
+# --lean-remote: the prover's Lean work runs in `lean`, a sidecar built from the prover's own Dockerfile (the same
+# files, paths and build), on the sealed network only; it asks the host's Lean CPU pool (a Unix socket in
+# TVA_LEAN_POOL_DIR) before each job. The prover's commands (lake, lean, lean-check, tva-check) send their work there.
+LEAN_REMOTE_COMPOSE = """  lean:
+    build:
+      context: .
+    command: ["python3", "-I", "/usr/local/lib/lean-infra/lean_remote.py", "serve", "--listen", "0.0.0.0:7070",
+              "--sync", "/app/claim", "--pool", "/pool/sock"]
+    environment:
+      LEAN_REMOTE_TOKEN: "${{TVA_LEAN_TOKEN:-}}"
+    volumes: ["${{TVA_LEAN_POOL_DIR:-/tmp/tva-lean-pool-none}}:/pool:z"]
+    cpus: {cpus}
+    mem_limit: {mem}g
+    networks: [sealed]
+networks:
+  sealed:"""
+LEAN_REMOTE_MAIN_ENV = """    environment:
+      LEAN_REMOTE: "lean:7070"
+      LEAN_REMOTE_TOKEN: "${TVA_LEAN_TOKEN:-}"
+      LEAN_REMOTE_SYNC: "/app/claim"
 """
 
 
@@ -111,7 +195,15 @@ def newest_image():
 
 def instruction(k, cj, readme, a_timeout, harness="default"):
     ns = cj["namespace"]
-    md = "/etc/claude-code/CLAUDE.md" if harness.startswith("haiku") else "/app/CLAUDE.md"
+    md = ("/AGENTS.md" if harness == "codex-ds" else "~/.config/opencode/AGENTS.md" if harness == "opencode-ds"
+          else "/etc/claude-code/CLAUDE.md" if managed(harness) else "/app/CLAUDE.md")
+    agent = "Codex" if harness == "codex-ds" else "OpenCode" if harness == "opencode-ds" else "Claude Code"
+    topics = ("paths, builds, skills, subagents, planning" if harness in ("codex-ds", "opencode-ds")
+              else "paths, builds, subagents, planning")
+    bg = ("run it in the background (`setsid timeout 4000 {GRADE} > /tmp/grade.log 2>&1 &`) and read /tmp/grade.log "
+          "when it ends" if harness in ("codex-ds", "opencode-ds") else
+          "run it with the Bash tool's `run_in_background` and read its output when it ends, when no subagent is "
+          "building").replace("{GRADE}", GRADE)
     return f"""# Prove a fixed claim about the Triton kernel `{k}`, or refute it
 
 {cj['title']}.
@@ -133,7 +225,7 @@ Settle the claim with a proof Lean checks, one way or the other:
 You have {hm(a_timeout)}. Grading is all or nothing: the reward is 1 if the check passes, with either verdict,
 and 0 otherwise. An argument in words that the claim is false scores 0, like an unfinished proof: only a
 checked `refute` counts. You may not change the claim. [{md}]({md}) explains how to work in this container
-(paths, builds, subagents, planning); Claude Code loads it for you.
+({topics}); {agent} loads it for you.
 **Read [/process_safety.md](/process_safety.md) before you stop or kill any process**: a broad `kill` or
 `pkill` can end your own session, and the task then fails.
 
@@ -172,14 +264,14 @@ proof per program (`Safe`, walked line by line with the rules of `TVA.Proof.Rule
 how the programs' results give `Post`: `correct_of_safe` (`/app/lean/TVA/Proof/Correct.lean`; its docstring
 shows the skeleton of `main`). `/app/examples/vec_add_f32/Proof.lean` is a complete proof of another claim.
 
-`Claim.lean` also proves `claim_satisfiable` and the `setup_*_ok` theorems (the claim covers the source's real
-launches). They are done: `main` does not need them.
+`Claim.lean` also proves `claim_satisfiable` and the `setup_*_ok` theorems (`inst_*_ok` in a claim generated
+from a spec): the claim covers the source's real launches. They are done: `main` does not need them.
 
 ## If the claim is false
 
 Then `Holds` fails at some platform, instance and initial memory, and `refute` proves it. `TVA.Device.refPlatform`
 is a platform with the device facts (`TVA.Device.ref_ok : Device refPlatform`), `claim_satisfiable` and the
-`setup_*_ok` theorems give covered instances, and `Correct` (`/app/lean/TVA/Launch/WellBehaved.lean`) is
+`setup_*_ok` (or `inst_*_ok`) theorems give covered instances, and `Correct` (`/app/lean/TVA/Launch/WellBehaved.lean`) is
 `L.Valid ∧ WellBehaved … ∧ ∀ o, Outcomes … o → ∃ fin, o = .ok fin ∧ Post fin`: refute one part at your
 counterexample (an outcome that is undefined behaviour, a final memory that breaks `Post`, …).
 
@@ -190,8 +282,8 @@ theorem refute : ¬ claim.Holds := by
   ...   -- derive `False` from `hc : Correct …`
 ```
 
-`/app/examples/vec_add_f32_short_x/` is a worked refutation: `Claim.lean` is the example's claim with one
-condition left out (that `x` holds `n` elements), and `Proof.lean` proves `refute` at a launch whose `x` is
+`/app/examples/vec_add_f32_short_x/` is a worked refutation: `spec.tvs` is the example's claim with one
+condition left out (that `x` holds `n` elements: `x` has its own length `m`), `Claim.lean` is generated from it, and `Proof.lean` proves `refute` at a launch whose `x` is
 shorter than `n`, where a masked load reads past `x`'s end (undefined behaviour at the launch's first step).
 
 Prove it, do not just argue it: a belief that the claim is false often comes from a misreading of the semantics
@@ -271,7 +363,7 @@ the start, at half time, at 75% and 90%, and with 30 and 10 minutes left.
 **Check yourself exactly as the grader will**, before you finish: `{GRADE}` deletes your proof's build outputs
 (the grader has none), builds `Proof.lean` and `Proof/` from scratch, runs the five steps within the grader's
 {hm(VERIFIER_TIMEOUT)}, and ends with `reward 1` or `reward 0`. It takes as long as a fresh build of your proof:
-run it with the Bash tool's `run_in_background` and read its output when it ends, when no subagent is building.
+{bg}.
 
 The harness does not let you end the session while `{CHECK}` fails; when it passes, you are done.
 """
@@ -305,9 +397,14 @@ python3 -I {sandbox}/meter.py report "$d/meter.jsonl"
 """
 
 
-def haiku_harness(dst, advisor=None, v2=False):
-    """The managed harness of --harness haiku (haiku-advisor: ADVISOR as the advisor model; haiku2: V2), in DST
-    (copied to /etc/claude-code)."""
+def managed(harness):
+    """Whether HARNESS lives in Claude Code's managed directory /etc/claude-code (all but `default`)."""
+    return harness.startswith("haiku") or harness == "ds"
+
+
+def haiku_harness(dst, advisor=None, v2=False, ds=False):
+    """The managed harness of --harness haiku (haiku-advisor: ADVISOR as the advisor model; haiku2: V2; ds: V2 and
+    DS, the DeepSeek rules of claim/ds/), in DST (copied to /etc/claude-code)."""
     C = os.path.join(HERE, "claim")
     md = open(os.path.join(C, "CLAUDE.md")).read()
     i = md.index("\n## Stopping\n")
@@ -318,6 +415,8 @@ def haiku_harness(dst, advisor=None, v2=False):
         md = md.rstrip("\n") + "\n\n" + open(os.path.join(C, "haiku", "advisor.md")).read()
     if v2:
         md = md.rstrip("\n") + "\n\n" + open(os.path.join(C, "haiku", "efficiency.md")).read()
+    if ds:
+        md = md.rstrip("\n") + "\n\n" + open(os.path.join(C, "ds", "steps.md")).read()
     write(os.path.join(dst, "CLAUDE.md"), md)
     st = json.load(open(os.path.join(C, "settings.json")))
     st["env"].update({"CLAUDE_CODE_EFFORT_LEVEL": "high", "TVA_STOP_RELEASE": "8", "TVA_STOP_HOLD_FRAC": "0.95",
@@ -347,7 +446,10 @@ AGENTS_DIR = "/etc/claude-code/.claude/agents"  # managed agents: Claude Code lo
 
 
 def claim_dir(k):
-    """A claim's folder: claims/<k> (the true claims) or claims-false/<k> (the false ones, refuted by their oracle)."""
+    """A claim's folder: claims/<k> (the true claims) or claims-false/<k> (the false ones, refuted by their oracle),
+    or the folder built from a spec (SPECS)."""
+    if k in SPECS:
+        return SPECS[k]
     for top in ("claims", "claims-false"):
         if os.path.isfile(os.path.join(TVA, top, k, "Claim.lean")):
             return os.path.join(TVA, top, k)
@@ -356,7 +458,8 @@ def claim_dir(k):
 
 def make(k, a, image):
     cd = claim_dir(k)
-    task = f"tva3-claim-{k}"
+    kind = "spec" if k in SPECS else "claim"
+    task = f"tva3-{kind}-{k}"
     out = os.path.join(a.out, task)
     if os.path.exists(out):
         shutil.rmtree(out)
@@ -378,7 +481,7 @@ what is asked. The task succeeds when `{CHECK}` passes.
     write(os.path.join(out, "task.toml"), f'''schema_version = "1.4"
 
 [task]
-name = "tva3/claim-{k}"
+name = "tva3/{kind}-{k}"
 description = "Prove or refute TVA's fixed claim about the Triton kernel {k} in Lean 4; a machine check grades the proof."
 keywords = ["lean4", "triton", "formal-verification"]
 
@@ -413,11 +516,15 @@ source = "/app/claim/Proof.lean"
 [[artifacts]]
 source = "/app/claim/Proof"
 ''')
-    write(os.path.join(out, "environment", "docker-compose.yaml"), COMPOSE.format(image=image))
+    compose = COMPOSE.format(image=image)
+    if a.lean_remote:
+        compose = compose.replace(LEAN_REMOTE_ANCHOR, LEAN_REMOTE_COMPOSE.format(cpus=a.lean_cpus, mem=a.lean_memory_gb), 1)
+        compose = compose.replace("    depends_on: [meter]\n", "    depends_on: [meter, lean]\n" + LEAN_REMOTE_MAIN_ENV, 1)
+    write(os.path.join(out, "environment", "docker-compose.yaml"), compose)
     shutil.copy(os.path.join(HERE, "meter_relay.py"), os.path.join(out, "environment", "meter_relay.py"))
-    write(os.path.join(out, "environment", "Dockerfile"), f"""# The prover's image: the claim image, Claude Code, and the claim in /app/claim.
+    write(os.path.join(out, "environment", "Dockerfile"), f"""# The prover's image: the claim image, the agent (Claude Code, or Codex for codex-ds), and the claim in /app/claim.
 FROM {image}
-{CLAUDE_CODE}
+{CODEX if a.harness == "codex-ds" else OPENCODE if a.harness == "opencode-ds" else CLAUDE_CODE}
 ENV CLAUDE_CODE_MAX_CONTEXT_TOKENS={a.context_window} CLAUDE_CODE_AUTO_COMPACT_WINDOW={a.context_window} \\
     TVA_AGENT_TIMEOUT_SEC={a.agent_timeout} TVA_VERIFIER_TIMEOUT_SEC={VERIFIER_TIMEOUT}
 # this sandbox's tva-check (the contract: `main` or `refute`; the configurable Stop hook), over the image's, and
@@ -426,7 +533,7 @@ ENV CLAUDE_CODE_MAX_CONTEXT_TOKENS={a.context_window} CLAUDE_CODE_AUTO_COMPACT_W
 COPY tva-check /usr/local/bin/tva-check
 COPY examples/vec_add_f32_short_x/ /app/examples/vec_add_f32_short_x/
 RUN chmod 755 /usr/local/bin/tva-check && chmod -R a+rX,go-w /app/examples
-{HAIKU_LAYER.replace("AGENTS_DIR", AGENTS_DIR) if a.harness.startswith("haiku") else ""}COPY claim/ /app/claim/
+{CODEX_LAYER if a.harness == "codex-ds" else OPENCODE_LAYER if a.harness == "opencode-ds" else HAIKU_LAYER.replace("AGENTS_DIR", AGENTS_DIR) if managed(a.harness) else ""}COPY claim/ /app/claim/
 COPY instruction.md /instruction.md
 # the claim and the task are root's and read-only to the prover (user `prover`); it may only add files to
 # /app/claim (sticky: its Proof.lean and Proof/, never replacing or removing the claim's)
@@ -435,14 +542,47 @@ RUN tva-check prepare \\
     && chmod 1777 /app/claim
 WORKDIR /app
 """)
-    if a.harness.startswith("haiku"):
+    if a.harness == "codex-ds":
+        dst = os.path.join(out, "environment", "harness")
+        os.makedirs(dst)
+        for f in ("AGENTS.md", "hooks.json", "process_safety.md"):
+            shutil.copy(os.path.join(HERE, "claim", "codex", f), os.path.join(dst, f))
+        shutil.copytree(os.path.join(HERE, "claim", "codex", "skills"), os.path.join(dst, "skills"))
+        with open(os.path.join(HERE, "claim", "codex", "models.json")) as f:
+            catalog = json.load(f)
+        for m in catalog["models"]:  # the window, and compaction 40k below it (256k -> 216k; 400k -> 360k)
+            m["context_window"] = m["max_context_window"] = a.context_window
+            m["auto_compact_token_limit"] = a.context_window - 40000
+        write(os.path.join(dst, "models.json"), json.dumps(catalog, indent=1) + "\n")
+    elif a.harness == "opencode-ds":
+        dst = os.path.join(out, "environment", "harness")
+        os.makedirs(dst)
+        for f in ("AGENTS.md", "process_safety.md"):
+            shutil.copy(os.path.join(HERE, "claim", "opencode", f), os.path.join(dst, f))
+        # the Codex harness's skills, with OpenCode's own versions of those that name agent tools
+        shutil.copytree(os.path.join(HERE, "claim", "codex", "skills"), os.path.join(dst, "skills"))
+        shutil.copytree(os.path.join(HERE, "claim", "opencode", "skills"), os.path.join(dst, "skills"), dirs_exist_ok=True)
+        # the harness plugin (claim/opencode/plugin/tva.js): time reminders and check nudges after tool calls, a note on
+        # a build without `Build completed successfully`, the plan in each compaction
+        shutil.copytree(os.path.join(HERE, "claim", "opencode", "plugin"), os.path.join(dst, "plugin"))
+    if a.lean_remote:
+        # where Lean runs: a section of the rules, a note in process_safety.md, the skill lean-commands
+        if a.harness not in ("opencode-ds", "codex-ds"):
+            sys.exit("--lean-remote: only with --harness opencode-ds or codex-ds (their rules and skills get the "
+                     "Lean service's section)")
+        lr = os.path.join(HERE, "claim", "lean-remote")
+        for f, sec in (("AGENTS.md", "AGENTS-section.md"), ("process_safety.md", "process_safety-section.md")):
+            with open(os.path.join(dst, f), "a") as g:
+                g.write(open(os.path.join(lr, sec)).read())
+        shutil.copytree(os.path.join(lr, "skills"), os.path.join(dst, "skills"), dirs_exist_ok=True)
+    elif managed(a.harness):
         haiku_harness(os.path.join(out, "environment", "harness"), a.advisor if a.harness == "haiku-advisor" else None,
-                      v2=a.harness == "haiku2")
+                      v2=a.harness in ("haiku2", "ds"), ds=a.harness == "ds")
     for side in ("environment", "tests"):  # both images grade with this sandbox's tva-check
         shutil.copy(os.path.join(HERE, "claim", "tva-check"), os.path.join(out, side, "tva-check"))
     ex = os.path.join(out, "environment", "examples", "vec_add_f32_short_x")
     os.makedirs(ex)
-    for f in ("Claim.lean", "claim.json", "Proof.lean"):  # the worked refutation, for the prover only
+    for f in ("spec.tvs", "Claim.lean", "claim.json", "Proof.lean"):  # the worked refutation, for the prover only
         shutil.copy(os.path.join(HERE, "claim", "examples", "vec_add_f32_short_x", f), os.path.join(ex, f))
     write(os.path.join(out, "tests", "Dockerfile"), f"""# The verifier's image: the claim image and its own copy of the claim; the proof arrives as artifacts.
 FROM {image}
@@ -458,9 +598,14 @@ COPY test.sh /tests/test.sh
     if a.oracle:
         S = os.path.join(out, "solution")
         os.makedirs(S)
-        shutil.copy(os.path.join(out, "tests", "claim", "claim.json"), os.path.join(S, "claim.json"))
-        subprocess.run([sys.executable, "-I", os.path.join(HERE, "claim", "oracle.py"), k, S], check=True)
-        os.remove(os.path.join(S, "claim.json"))
+        if k in SPECS:  # a spec's oracle proof: its folder's oracle/Proof.lean (and oracle/Proof/)
+            shutil.copy(os.path.join(SPEC_ORACLES[k], "Proof.lean"), os.path.join(S, "Proof.lean"))
+            if os.path.isdir(os.path.join(SPEC_ORACLES[k], "Proof")):
+                shutil.copytree(os.path.join(SPEC_ORACLES[k], "Proof"), os.path.join(S, "Proof"))
+        else:
+            shutil.copy(os.path.join(out, "tests", "claim", "claim.json"), os.path.join(S, "claim.json"))
+            subprocess.run([sys.executable, "-I", os.path.join(HERE, "claim", "oracle.py"), k, S], check=True)
+            os.remove(os.path.join(S, "claim.json"))
         write(os.path.join(S, "solve.sh"), """#!/bin/bash
 # The oracle: the claim's proof (claims/KERNEL/oracle/, written by claim/oracle.py).
 set -euo pipefail
@@ -493,17 +638,32 @@ def main():
     ap.add_argument("--context-window", type=int, default=None,
                     help="Claude Code's context window, tokens; Claude Code compacts about 33k below it (640000; haiku2: "
                          "256000, so near 223k; 120000 keeps every request under the long-context price tier above "
-                         "100k but compacts every few minutes, which made provers much slower: harness-3)")
-    ap.add_argument("--cpus", type=int, default=16)
-    ap.add_argument("--memory-mb", type=int, default=65536)
-    ap.add_argument("--harness", choices=["default", "haiku", "haiku-advisor", "haiku2"], default="default",
+                         "100k but compacts every few minutes, which made provers much slower: harness-3); for codex-ds, Codex's "
+                         "window (500000; it compacts 40k below it)")
+    ap.add_argument("--cpus", type=int, default=None, help="the prover's container's CPUs (16; with --lean-remote 2)")
+    ap.add_argument("--memory-mb", type=int, default=None,
+                    help="the prover's container's memory, MB (65536; with --lean-remote 8192)")
+    ap.add_argument("--lean-remote", action="store_true",
+                    help="the prover's Lean work (lake, lean, lean-check, tva-check check/grade) runs in a sidecar "
+                         "container, `lean`, on the host's Lean CPU pool (lean-infra's lean_remote.py: run "
+                         "`lean_remote.py pool-serve --socket $TVA_LEAN_POOL_DIR/sock` on the host and export "
+                         "TVA_LEAN_POOL_DIR and TVA_LEAN_TOKEN); the prover's own container gets --cpus (2)")
+    ap.add_argument("--lean-cpus", type=int, default=8, help="the Lean sidecar's CPU limit (with --lean-remote)")
+    ap.add_argument("--lean-memory-gb", type=int, default=48, help="the Lean sidecar's memory limit, GB")
+    ap.add_argument("--harness", choices=["default", "haiku", "haiku-advisor", "haiku2", "ds", "codex-ds", "opencode-ds"], default="default",
                     help="the prover's harness: default (/app/CLAUDE.md, /app/.claude), haiku (/etc/claude-code), "
                          "haiku-advisor (haiku with --advisor as the server-side advisor tool) or haiku2 (haiku with a "
-                         "256k context window, fresh sessions for a prover that keeps stopping, claim/haiku/efficiency.md)")
+                         "256k context window, fresh sessions for a prover that keeps stopping, claim/haiku/efficiency.md) or ds "
+                         "(haiku2 with claim/ds/steps.md: fewer, larger steps, the error budget and the walk-first skeleton) or codex-ds (Codex CLI in "
+                         "place of Claude Code, with claim/codex/: AGENTS.md, hooks, DeepSeek's catalog entry, skills; subagents; "
+                         "run with harness/codex_agent.py) or opencode-ds (OpenCode 1.19.6 in place of Claude Code, with claim/opencode/: "
+                         "AGENTS.md and the skills in ~prover/.config/opencode; run with harness/opencode_agent.py)")
     ap.add_argument("--advisor", default="claude-sonnet-5-5", help="the advisor model of haiku-advisor")
     a = ap.parse_args()
+    a.cpus = a.cpus or (2 if a.lean_remote else 16)
+    a.memory_mb = a.memory_mb or (8192 if a.lean_remote else 65536)
     if a.context_window is None:
-        a.context_window = 256000 if a.harness == "haiku2" else 640000
+        a.context_window = 500000 if a.harness == "codex-ds" else 256000 if a.harness in ("haiku2", "ds") else 640000
     for d in (a.out, a.runs):
         r = os.path.realpath(d)
         if r == TVA or r.startswith(TVA + os.sep):
@@ -511,7 +671,18 @@ def main():
     image = a.image or newest_image()
     if not image.startswith(f"tva3-claim:{lean_hash(os.path.join(TVA, 'lean'))}-"):
         print(f"note: {image} was built from another version of lean/ than the one here now", file=sys.stderr)
+    kernels = []
     for k in a.kernels:
+        if os.path.isdir(k) and os.path.isfile(os.path.join(k, "spec.tvs")):
+            name, built = spec_claim(k)
+            if a.oracle and not os.path.isfile(os.path.join(k, "oracle", "Proof.lean")):
+                sys.exit(f"{k}: no oracle proof (oracle/Proof.lean) for --oracle")
+            SPECS[name] = built
+            SPEC_ORACLES[name] = os.path.join(os.path.abspath(k), "oracle")
+            kernels.append(name)
+        else:
+            kernels.append(k)
+    for k in kernels:
         if k == EXAMPLE and not a.oracle:
             sys.exit(f"{EXAMPLE} is the worked example in every claim image, with its proof: not a task "
                      "(use --oracle to test the pipeline on it)")

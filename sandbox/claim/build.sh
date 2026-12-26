@@ -25,9 +25,12 @@ if ! PATH="$HOME/.elan/bin:$PATH" python3 -I "$tva/tools/make_index.py" --check 
 fi
 ctx="$(mktemp -d)"
 trap 'rm -rf "$ctx"' EXIT
-cp "$here/Dockerfile" "$here/tva-check" "$here/replay.lean" "$here/lake" "$here/settings.json" "$here/lean-fixer.md" "$here/CLAUDE.md" \
+cp "$here/Dockerfile" "$here/tva-check" "$here/tva-name" "$here/replay.lean" "$here/lake" "$here/settings.json" "$here/lean-fixer.md" "$here/CLAUDE.md" \
    "$here/process_safety.md" "$ctx/"
 cp -a "$tva/docs" "$ctx/docs"
+# lean-infra (lean-check): LEAN_INFRA_SRC (default ~/fpv/lean-infra)
+li="${LEAN_INFRA_SRC:-$HOME/fpv/lean-infra}"
+mkdir -p "$ctx/lean-infra" && cp "$li/lean_infra.py" "$li/lean_remote.py" "$ctx/lean-infra/"
 # the example: the claim's own files (claim_files.py's allow list, with Claim.lean's sha256 in claim.json) and its
 # oracle proof. It is the only proof in the image: no other claim's oracle (claims/<k>/oracle/) enters it
 python3 -I "$here/../claim_files.py" "$tva/claims/vec_add_f32" "$ctx/example"

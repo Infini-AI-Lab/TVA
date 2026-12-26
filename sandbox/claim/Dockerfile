@@ -15,8 +15,20 @@
 ARG BASE
 FROM ${BASE}
 COPY tva-check /usr/local/bin/tva-check
+# tva-name: finds library declarations by name (NAMES.tsv), with the nearest spellings for a name that does not exist
+COPY tva-name /usr/local/bin/tva-name
 COPY replay.lean /usr/local/lib/tva/replay.lean
 COPY lake /usr/local/bin/lake
+# lean-infra: lean-check, which checks a file like `lake env lean FILE` (the lake wrapper sends that form to it) but
+# loads a saved post-import snapshot instead of importing again (`lean --incr-load`); checks share the lake
+# wrapper's lock; at most 3 snapshots (~0.2 GB each with TVA.Proof)
+COPY lean-infra/lean_infra.py /usr/local/lib/lean-infra/lean_infra.py
+# lean-remote (lean-infra): with LEAN_REMOTE set (an agent whose Lean work runs in a sidecar, on a CPU pool), `lake`,
+# `lean`, `lean-check` (and tva-check's check/grade/prepare) run there; without it these run the real commands
+COPY lean-infra/lean_remote.py /usr/local/lib/lean-infra/lean_remote.py
+ENV LEAN_INFRA_LOCK=/tmp/tva-lake.lock LEAN_INFRA_TURN=/tmp/tva-lake.turn LEAN_INFRA_HOME=/tmp/lean-infra \
+    LEAN_INFRA_ROOT=/app/lean LEAN_INFRA_SNAPS=3 \
+    PATH=/opt/lean-remote/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/lean/bin
 COPY settings.json /app/.claude/settings.json
 COPY lean-fixer.md /app/.claude/agents/lean-fixer.md
 COPY CLAUDE.md /app/CLAUDE.md
@@ -29,7 +41,12 @@ WORKDIR /app/lean
 # the lakefile change); the example's proof passes the check; then its build is removed, so a task's claim (the same
 # module names) starts clean.
 RUN printf '\n# the claim (/app/claim): the fixed Claim.lean and the proof, Proof.lean and Proof/\n[[lean_lib]]\nname = "ClaimTask"\nsrcDir = "../claim"\nroots = ["Claim", "Proof"]\n' >> lakefile.toml \
-    && chmod 755 /usr/local/bin/tva-check /usr/local/bin/lake && chmod -R a+rX,go-w /usr/local/lib/tva \
+    && chmod 755 /usr/local/bin/tva-check /usr/local/bin/tva-name /usr/local/bin/lake && chmod -R a+rX,go-w /usr/local/lib/tva \
+    && chmod 755 /usr/local/lib/lean-infra/lean_infra.py \
+    && ln -s /usr/local/lib/lean-infra/lean_infra.py /usr/local/bin/lean-check \
+    && ln -s /usr/local/lib/lean-infra/lean_infra.py /usr/local/bin/lean-infra \
+    && chmod 755 /usr/local/lib/lean-infra/lean_remote.py && mkdir -p /opt/lean-remote/bin \
+    && for p in lake lean lean-check; do ln -s /usr/local/lib/lean-infra/lean_remote.py /opt/lean-remote/bin/$p; done \
     && touch /tmp/tva-lake.turn /tmp/tva-lake.lock && chmod 666 /tmp/tva-lake.turn /tmp/tva-lake.lock \
     && timeout 600 lake build TVA \
     && for ex in vec_add_f32 vec_add_f32_short_x; do \
@@ -46,6 +63,6 @@ RUN useradd -m -u 2000 -s /bin/bash prover \
        /process_safety.md \
     && chmod 1777 /app/lean/.lake \
     && find /app/lean/.lake/build -type d -exec chmod 1777 {} + \
-    && test -z "$(find /app /opt/lean /process_safety.md /usr/local/bin/tva-check /usr/local/bin/lake /usr/local/lib/tva \
+    && test -z "$(find /app /opt/lean /process_safety.md /usr/local/bin/tva-check /usr/local/bin/lake /usr/local/lib/tva /usr/local/lib/lean-infra \
        -not -user root -print -quit)"
 WORKDIR /app

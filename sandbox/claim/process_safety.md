@@ -46,7 +46,7 @@ The `[l]ean` bracket trick does not help: the victim is the shell running the pi
 ## The safe way: do not need to kill
 
 - **Bound every long command when you start it:** `timeout 1200 lake build Proof.Lanes`,
-  `timeout 600 lake env lean /tmp/T.lean`. `timeout` stops exactly that command, and its exit status is 124.
+  `timeout 600 lean-check /tmp/T.lean`. `timeout` stops exactly that command, and its exit status is 124.
   The Bash tool also stops a command after its own timeout (10 minutes by default, at most 30: pass `timeout`).
 - **Run a long build in the background** (the Bash tool's `run_in_background`), and read its log when it ends.
 - **If you must stop one of your own background commands,** start it in its own process group and record the

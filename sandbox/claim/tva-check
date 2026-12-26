@@ -8,6 +8,7 @@
                                             details.json
   tva-check prepare                         at image build: Claim.lean read-only, `lake build Claim`
   tva-check time                            the agent's time: used, left, and when the session ends
+  tva-check hygiene [--no-sorry] [FILE...]  the grader's hygiene rules on proof files, saying which matches sit in comments
   tva-check hook session-start|subagent-start|pre-tool|post-tool|stop
                                             the prover's Claude Code hooks (/app/.claude/settings.json)
 
@@ -34,8 +35,10 @@ one verdict can ever be checked for a claim. The check is a machine check, nothi
      <namespace>.claim := <namespace>.refute`) elaborates, and `#print axioms tva_check` shows only `propext`,
      `Classical.choice` and `Quot.sound`;
   5. Lean's kernel re-checks every declaration of `Claim`, then of `Proof` and each `Proof/` module, from the
-     compiled files, one module at a time (/usr/local/lib/tva/replay.lean, leanchecker's replay).
+     compiled files, one module at a time (/usr/local/lib/tva/replay.lean, leanchecker's replay; the modules are
+     spread over TVA_REPLAY_JOBS processes, default 4).
 """
+import concurrent.futures
 import glob
 import hashlib
 import json
@@ -53,6 +56,7 @@ WS = os.path.join(APP, "claim")
 LEAN = os.path.join(APP, "lean")
 LAKE = shutil.which("lake") or "/usr/local/bin/lake"
 REPLAY = "/usr/local/lib/tva/replay.lean"
+REMOTE = "/usr/local/lib/lean-infra/lean_remote.py"
 STD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 LEAN_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
 IMPORT_OK = ("TVA", "Mathlib", "Proof")  # and these modules' submodules; `Claim` alone
@@ -171,6 +175,35 @@ def hygiene_problems(path, rel):
     return bad
 
 
+def show_hygiene(args):
+    """`tva-check hygiene [--no-sorry] [FILE...]`: the grader's hygiene rules on proof files (default: all of them),
+    each match saying whether it sits in a comment (the grader rejects it there too). For a quick look after an edit;
+    `check` and `grade` apply the same rules."""
+    skip_sorry = "--no-sorry" in args
+    files = [f for f in args if f != "--no-sorry"] or proof_files()
+    n = 0
+    for path in files:
+        rel = os.path.relpath(path, WS)
+        try:
+            text = open(path, encoding="utf-8", newline="").read()
+        except (UnicodeDecodeError, OSError):
+            print(f"{rel}: not readable UTF-8"); n += 1; continue
+        code, _ = lean_scan(text)
+        for p in hygiene_problems(path, rel):
+            if skip_sorry and p.endswith("(sorry)"):
+                continue
+            m = re.match(r".*?:(\d+): ", p)
+            note = ""
+            if m:
+                ln = int(m.group(1))
+                tl, cl = text.split("\n")[ln - 1], (code.split("\n") + [""])[ln - 1]
+                word = re.search(r"\(([^)]*)\)$", p)
+                if word and word.group(1) and word.group(1) in tl and word.group(1) not in cl:
+                    note = "  [in a comment or string: rejected there too; reword it]"
+            print(p + note); n += 1
+    sys.exit(1 if n else 0)
+
+
 # ---- the workspace ----
 
 def claim_json():
@@ -195,6 +228,8 @@ def proof_files():
 
 
 def run(cmd, timeout, env=None):
+    # the grader always runs plain Lean: LEAN_INFRA_SHIM=0 keeps `lake env lean FILE` off lean-check (lean-infra)
+    env = dict(env if env is not None else os.environ, LEAN_INFRA_SHIM="0")
     try:
         r = subprocess.run(cmd, cwd=LEAN, capture_output=True, text=True, timeout=timeout, env=env)
         return r.returncode, r.stdout + r.stderr
@@ -219,19 +254,113 @@ def proof_modules():
     return ["Proof"] + sorted(seen[1:])
 
 
-def replay(mods):
+REPLAY_JOBS = max(1, int(os.environ.get("TVA_REPLAY_JOBS", "4")))
+REPLAY_CACHE = "/tmp/tva-check-replayed"
+OLEAN_DIR = os.path.join(LEAN, ".lake", "build", "lib", "lean")
+
+
+def olean_parts(mod):
+    f = os.path.join(OLEAN_DIR, *mod.split(".")) + ".olean"
+    return [p for p in (f, f + ".server", f + ".private") if os.path.exists(p)]
+
+
+def proof_imports(mod):
+    """The `Proof.*` modules that module `mod`'s source imports directly."""
+    path = os.path.join(WS, *mod.split(".")) + ".lean"
+    if not os.path.isfile(path):
+        return []
+    code, _ = lean_scan(open(path, encoding="utf-8", newline="").read())
+    return [m.replace("«", "").replace("»", "") for m in IMPORT.findall(code)
+            if m.replace("«", "").replace("»", "").split(".")[0] == "Proof"]
+
+
+def replay_key(mod):
+    """sha256 of what a module's replay depends on: its compiled files and those of the `Proof.*` modules it imports,
+    directly or not (contents), the compiled files of everything else it can import (the library, `Claim` and the
+    packages, by path, size and time), the replay program and Lean; None if a module is not compiled. A rebuild of
+    one proof module so changes the keys of the modules that import it, and no other."""
+    closure, todo = [], [mod]
+    while todo:
+        m = todo.pop()
+        if m in closure:
+            continue
+        closure.append(m)
+        if m.split(".")[0] == "Proof":
+            todo += proof_imports(m)
+    h = hashlib.sha256()
+    for m in sorted(closure):
+        parts = olean_parts(m)
+        if not parts:
+            return None
+        for p in parts:
+            h.update(p.encode() + b"\0" + open(p, "rb").read())
+    h.update(open(REPLAY, "rb").read())
+    lean = os.path.realpath(shutil.which("lean") or "/opt/lean/bin/lean")
+    st = os.stat(lean)
+    h.update(f"{lean}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+    proof_out = (os.path.join(OLEAN_DIR, "Proof") + os.sep, os.path.join(OLEAN_DIR, "Proof."))
+    for d in [OLEAN_DIR] + sorted(glob.glob(os.path.join(LEAN, ".lake", "packages", "*", ".lake", "build", "lib"))):
+        for dp, _, fs in sorted(os.walk(d)):
+            for f in sorted(fs):
+                fp = os.path.join(dp, f)
+                if f.endswith((".olean", ".olean.server", ".olean.private")) and not fp.startswith(proof_out):
+                    st = os.stat(fp)
+                    h.update(f"{fp}:{st.st_size}:{st.st_mtime_ns}\n".encode())
+    return h.hexdigest()
+
+
+def replay(mods, cache=False):
     """Lean's kernel replays the declarations of each module in `mods` from its compiled file, one module at a time
-    (leanchecker's `replayFromImports`): only these modules, and memory that of one module."""
-    rc, log = run([LAKE, "env", "lean", "--run", REPLAY] + mods, 3600)
+    (leanchecker's `replayFromImports`): only these modules, each against its own imports. The modules are spread
+    over up to TVA_REPLAY_JOBS processes (default 4) that run at once, each replaying its share one module at a
+    time, so memory is that of a few modules.
+
+    cache (`tva-check check` from the command line only; never the grader): a module whose compiled files, the
+    compiled files it can import, the replay program and Lean are the same as in an earlier replay that passed is
+    not replayed again (the fixed Claim, mostly)."""
     what = mods[0] if len(mods) == 1 else f"{len(mods)} modules"
+    keys = {m: replay_key(m) for m in mods} if cache else {}
+    todo = [m for m in mods if not (cache and keys[m] and os.path.exists(os.path.join(REPLAY_CACHE, keys[m])))]
+    done_before = len(mods) - len(todo)
+    if not todo:
+        return True, f"{what}: every declaration re-checked by Lean's kernel (by an earlier replay of the same files)"
+    size = lambda m: sum(os.path.getsize(f) for f in olean_parts(m))
+    groups = [[] for _ in range(min(REPLAY_JOBS, len(todo)))]
+    load = [0] * len(groups)
+    for m in sorted(todo, key=size, reverse=True):  # the largest first, each to the least loaded process
+        i = load.index(min(load))
+        groups[i].append(m)
+        load[i] += size(m) + 50_000_000  # each module also loads its imports
+    env = dict(os.environ, LEAN_INFRA_SHIM="0")
+    procs = [subprocess.Popen([LAKE, "env", "lean", "--run", REPLAY] + g, cwd=LEAN, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) for g in groups]
+    rc, logs, end = 0, [], time.time() + 3600
+    for p in procs:
+        try:
+            out, _ = p.communicate(timeout=max(1, end - time.time()))
+            code = p.returncode
+        except subprocess.TimeoutExpired:
+            for q in procs:
+                q.kill()
+            out, code = "timed out after 3600 s", 124
+        logs.append(out)
+        if code != 0 and rc == 0:
+            rc = code
     if rc == 0:
-        return True, f"{what}: every declaration re-checked by Lean's kernel"
+        if cache:
+            os.makedirs(REPLAY_CACHE, exist_ok=True)
+            for m in todo:
+                if keys[m]:
+                    open(os.path.join(REPLAY_CACHE, keys[m]), "w").write(m + "\n")
+        return True, f"{what}: every declaration re-checked by Lean's kernel" + \
+            (f" ({len(todo)} now, {done_before} by an earlier replay of the same files)" if done_before else "")
+    log = "\n".join(logs)
     msg = " | ".join(l.strip() for l in log.splitlines() if l.strip() and not l.startswith("replayed "))[:400]
     return False, f"the kernel's replay of {what} fails (exit {rc}" + \
         (", killed: out of memory?" if rc in (137, -9) else "") + f"): {msg}"
 
 
-def check(out_json=None):
+def check(out_json=None, cache=False):
     cj = claim_json()
     ns = cj["namespace"]
     statement = f"TVA.Claim.Holds {ns}.claim"
@@ -276,10 +405,23 @@ def check(out_json=None):
         return done()
     # which verdict the answer gives: is each of `main` and `refute` a constant of the claim's namespace? Line 4 of
     # the probe checks `main`, line 5 `refute`; an unknown name is an error on its line.
+    # The probe and both possible statement checks (for `main` and for `refute`) run at once; the statement check
+    # used is the one for the theorem the probe finds, exactly as if it ran after the probe.
     with tempfile.TemporaryDirectory() as d:
         f = os.path.join(d, "TvaVerdict.lean")
         open(f, "w").write(f"import Claim\nimport Proof\n\n#check (@{ns}.main)\n#check (@{ns}.refute)\n")
-        rc, log = run([LAKE, "env", "lean", f], 1800)
+        cands = {}
+        for nm, st in (("main", statement), ("refute", f"¬ {statement}")):
+            os.makedirs(os.path.join(d, nm))
+            g = os.path.join(d, nm, "TvaCheck.lean")
+            open(g, "w").write(f"import Claim\nimport Proof\n\ntheorem tva_check : {st} := {ns}.{nm}\n\n"
+                               f"#print axioms tva_check\n")
+            cands[nm] = g
+        with concurrent.futures.ThreadPoolExecutor(3) as ex:
+            probe = ex.submit(run, [LAKE, "env", "lean", f], 1800)
+            stmts = {nm: ex.submit(run, [LAKE, "env", "lean", g], 1800) for nm, g in cands.items()}
+            rc, log = probe.result()
+            stmt_results = {nm: x.result() for nm, x in stmts.items()}
     errs = {int(n) for n in re.findall(r"TvaVerdict\.lean:(\d+):\d+: error", log)}
     m = bool(re.search(r"(?m)^" + re.escape(f"{ns}.") + r"(main|refute)\b", log)) or errs >= {4, 5}
     has = {"main": 4 not in errs, "refute": 5 not in errs}
@@ -293,11 +435,7 @@ def check(out_json=None):
                                  f"namespace {ns}: the answer states one of them"))
         return done()
     name, stmt = ("main", statement) if has["main"] else ("refute", f"¬ {statement}")
-    with tempfile.TemporaryDirectory() as d:
-        f = os.path.join(d, "TvaCheck.lean")
-        open(f, "w").write(f"import Claim\nimport Proof\n\ntheorem tva_check : {stmt} := {ns}.{name}\n\n"
-                           f"#print axioms tva_check\n")
-        rc, log = run([LAKE, "env", "lean", f], 1800)
+    rc, log = stmt_results[name]
     m = re.search(r"depends on axioms: \[([^\]]*)\]", log)
     axioms = {a.strip() for a in m.group(1).split(",") if a.strip()} if m else set()
     ok = rc == 0 and "error" not in log.lower() and \
@@ -307,8 +445,8 @@ def check(out_json=None):
         f"{log.strip()[:600]}")
     if ok:
         verdict[0] = "proved" if name == "main" else "refuted"
-    add("replay Claim", *replay(["Claim"]))
-    add("replay Proof", *replay(proof_modules()))
+    add("replay Claim", *replay(["Claim"], cache))
+    add("replay Proof", *replay(proof_modules(), cache))
     return done()
 
 
@@ -325,7 +463,8 @@ def grade():
           flush=True)
     t0 = time.time()
     try:
-        r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "check", WS], timeout=limit)
+        r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "check", WS], timeout=limit,
+                           env=dict(os.environ, TVA_REPLAY_CACHE="0"))  # the grader's procedure: no cache
         ok = r.returncode == 0
         print(f"grade: {int(time.time() - t0)} s", flush=True)
     except subprocess.TimeoutExpired:
@@ -485,8 +624,8 @@ def hook_session_start(inp):
 
 
 def hook_subagent_start(inp):
-    text = ("You are a subagent of the prover. Work only on what your prompt names, in its files under "
-            "/app/claim/Proof/; never run `/usr/local/bin/tva-check grade` (it deletes the build outputs the "
+    text = ("You are a subagent of the prover. Work only on what your prompt names, in the files it names (under "
+            "/app/claim/Proof/ or /tmp); never run `/usr/local/bin/tva-check grade` (it deletes the build outputs the "
             "prover's other agents share). End with a short report: what builds, what you changed, what is left.")
     out({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": text}})
 
@@ -515,6 +654,13 @@ def files_key():
 
 
 def hook_stop(inp):
+    try:  # what each stop looks like (Claude Code, Codex, their subagents): for the run's analysis
+        with open("/tmp/.tva-check-stops.jsonl", "a") as f:
+            f.write(json.dumps({"t": time.time(), **{k: v for k, v in inp.items() if k != "last_assistant_message"}}) + "\n")
+    except OSError:
+        pass
+    if inp.get("agent_id"):
+        sys.exit(0)  # a subagent's stop (Codex): its report goes to the prover, which the check holds
     if any(t.get("type") == "subagent" and t.get("status") == "running" for t in inp.get("background_tasks") or []):
         sys.exit(0)  # ending a turn to wait for subagents: Claude Code waits, and each report starts a new turn
     key, st = files_key(), {}
@@ -575,10 +721,14 @@ def target(a, extra=()):
 
 def main():
     a = sys.argv[1:]
+    # In an agent's container whose Lean work runs in a sidecar (LEAN_REMOTE, lean-infra's lean_remote.py), the whole
+    # check (and grade, prepare) runs there, where the build is; the hooks and `time` stay here.
+    if os.environ.get("LEAN_REMOTE") and a[:1] in (["check"], ["grade"], ["prepare"]) and os.path.exists(REMOTE):
+        os.execv(sys.executable, [sys.executable, "-I", REMOTE, "run", "tva-check"] + a)
     if a[:1] == ["check"]:
         js = a[a.index("--json") + 1] if "--json" in a and a.index("--json") + 1 < len(a) else None
         target(a, extra=("--json", js) if js else ())
-        sys.exit(0 if check(js) else 1)
+        sys.exit(0 if check(js, cache=os.environ.get("TVA_REPLAY_CACHE", "1") != "0") else 1)
     elif a[:1] == ["verify"]:
         verify()
     elif a[:1] == ["prepare"]:
@@ -588,6 +738,8 @@ def main():
         grade()
     elif a[:1] == ["time"]:
         show_time()
+    elif a[:1] == ["hygiene"]:
+        show_hygiene(a[1:])
     elif a[:1] == ["hook"] and a[1:2] in (["session-start"], ["subagent-start"], ["pre-tool"], ["post-tool"], ["stop"]):
         {"session-start": hook_session_start, "subagent-start": hook_subagent_start, "pre-tool": hook_pre_tool,
          "post-tool": hook_post_tool, "stop": hook_stop}[a[1]](json.load(sys.stdin))

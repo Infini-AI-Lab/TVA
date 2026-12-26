@@ -7,6 +7,18 @@
 # (the turnstile), so a stream of `lake env lean` cannot keep a build waiting.
 real=/opt/lean/bin/lake
 if [ -n "$TVA_LAKE_LOCKED" ]; then exec -a lake "$real" "$@"; fi
+# An agent whose Lean work runs in its Lean service (LEAN_REMOTE): even this path sends the command there.
+if [ -n "${LEAN_REMOTE:-}" ] && [ -f /usr/local/lib/lean-infra/lean_remote.py ]; then
+  exec python3 -I /usr/local/lib/lean-infra/lean_remote.py run lake "$@"
+fi
+# A check of one file (exactly `lake env lean FILE`) goes to lean-check (lean-infra): `lean FILE` itself, loading a
+# saved snapshot of the state after the file's imports instead of importing them again (the same output and exit
+# status); it takes this lock too (LEAN_INFRA_LOCK, shared).
+# tva-check, the grader, sets LEAN_INFRA_SHIM=0 and always gets plain lean.
+if [ "$#" -eq 3 ] && [ "$1" = env ] && [ "$2" = lean ] && [ "${3#-}" = "$3" ] && [ -f "$3" ] \
+   && [ "${LEAN_INFRA_SHIM:-1}" != 0 ] && [ -x /usr/local/bin/lean-check ]; then
+  exec /usr/local/bin/lean-check "$3"
+fi
 mode=-x
 for a in "$@"; do
   case "$a" in
