@@ -44,7 +44,7 @@ NO_THP = ("python3 -I -c 'import ctypes, os, sys; ctypes.CDLL(None).prctl(41, 1,
           "os.execvp(\"bash\", [\"bash\", sys.argv[1]])' /tmp/tva-agent.sh")
 
 
-def config(base_url, api_key, model, context, output):
+def config(base_url, api_key, model, context, output, reasoning_field="reasoning_content"):
     deny = ["webfetch", "websearch", "question", "execute", "automation_*", "opencode_*"]
     return {
         "$schema": "https://opencode.ai/config.json",
@@ -55,8 +55,9 @@ def config(base_url, api_key, model, context, output):
             "name": "meter", "package": "@opencode/ai/providers/openai-compatible",
             "settings": {"baseURL": base_url, "apiKey": api_key},
             # DeepSeek's reasoning comes in `reasoning_content` and must be sent back with each assistant message
-            # and the output limit as `max_tokens` (OpenCode 2 sends `max_completion_tokens` otherwise)
-            "compatibility": {"reasoningField": "reasoning_content", "maxTokensField": "max_tokens"},
+            # (a vLLM server's comes in `reasoning`: TVA_OC_REASONING_FIELD), and the output limit as `max_tokens`
+            # (OpenCode 2 sends `max_completion_tokens` otherwise)
+            "compatibility": {"reasoningField": reasoning_field, "maxTokensField": "max_tokens"},
             "models": {model: {
                 "name": model,
                 "limit": {"context": context, "output": output},
@@ -122,7 +123,8 @@ class OpenCode2Claim(OpenCode):
         provider, model = self.model_name.split("/", 1)
         assert provider == "meter", "run with -m meter/<model>"
         cfg = config(os.environ["TVA_OC_BASE_URL"], os.environ["TVA_OC_API_KEY"], model,
-                     int(os.environ.get("TVA_OC_CONTEXT", "500000")), int(os.environ.get("TVA_OC_OUTPUT", "65536")))
+                     int(os.environ.get("TVA_OC_CONTEXT", "500000")), int(os.environ.get("TVA_OC_OUTPUT", "65536")),
+                     os.environ.get("TVA_OC_REASONING_FIELD", "reasoning_content"))
         env = {
             "OPENCODE_CONFIG": "/tmp/opencode.json",
             "OPENCODE_DISABLE_MODELS_FETCH": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1",
