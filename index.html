@@ -92,6 +92,17 @@
     pointer-events: none;
   }
   .post-head .container { position: relative; }
+  .toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px 28px;
+    background: var(--bg-soft); border: 1px solid #efe4f1; border-radius: 14px; padding: 18px 22px; margin: 8px 0 34px; font-size: 14px; }
+  .toc ul { list-style: none; padding: 0; margin: 4px 0 0; }
+  .toc li { margin: 3px 0; line-height: 1.35; }
+  .toc a { color: var(--ink-soft); text-decoration: none; }
+  .toc a:hover { color: var(--accent-2); }
+  .toc-part { font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-2); font-weight: 700; }
+  .part { margin: 64px 0 -18px; padding-top: 18px; border-top: 1px solid #efe4f1; font-size: 12.5px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--accent-2); font-weight: 700; }
+  .part span { color: var(--muted); margin-right: 6px; }
+  h2[id], .part { scroll-margin-top: 80px; }
   .eyebrow {
     display: inline-block; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase;
     color: var(--accent-2); font-weight: 600; margin-bottom: 14px;
@@ -211,7 +222,43 @@
 
 <article>
 
-<h2>The inference stack is under attack</h2>
+<nav class="toc" aria-label="Contents">
+  <div class="toc-group"><div class="toc-part">Part 1 · Why</div><ul>
+    <li><a href="#the-inference-stack-is-under-attack">The inference stack is under attack</a></li>
+  </ul></div>
+  <div class="toc-group"><div class="toc-part">Part 2 · TVA</div><ul>
+    <li><a href="#what-tva-is">What TVA is</a></li>
+    <li><a href="#stating-a-claim">Stating a claim</a></li>
+    <li><a href="#from-triton-source-to-a-lean-model">From Triton source to a Lean model</a></li>
+  </ul></div>
+  <div class="toc-group"><div class="toc-part">Part 3 · Semantics and trust</div><ul>
+    <li><a href="#how-tva-reads-a-launch">How TVA reads a launch</a></li>
+    <li><a href="#where-triton-is-wrong-exclusions">Where Triton is wrong: exclusions</a></li>
+    <li><a href="#what-you-trust">What you trust</a></li>
+  </ul></div>
+  <div class="toc-group"><div class="toc-part">Part 4 · Example</div><ul>
+    <li><a href="#a-full-example-stream-k-matmul">A full example: Stream-K matmul</a></li>
+  </ul></div>
+  <div class="toc-group"><div class="toc-part">Part 5 · How agents prove</div><ul>
+    <li><a href="#agents-prove-a-machine-grades">Agents prove, a machine grades</a></li>
+    <li><a href="#a-lean-service-for-agents">A Lean service for agents</a></li>
+  </ul></div>
+  <div class="toc-group"><div class="toc-part">Part 6 · Results</div><ul>
+    <li><a href="#agents-proved-all-60-claims">Agents proved all 60 claims</a></li>
+    <li><a href="#false-claims-agents-refute-them">False claims: agents refute them</a></li>
+    <li><a href="#a-small-model-on-the-benchmark">A small model on the benchmark</a></li>
+    <li><a href="#an-open-model-on-the-current-claims">An open model on the current claims</a></li>
+    <li><a href="#bugs-we-reported">Bugs we reported</a></li>
+  </ul></div>
+  <div class="toc-group"><div class="toc-part">Part 7 · Context</div><ul>
+    <li><a href="#how-tva-compares">How TVA compares</a></li>
+    <li><a href="#limits">Limits</a></li>
+    <li><a href="#what-s-next">What's next</a></li>
+  </ul></div>
+</nav>
+
+<div class="part" id="part-why"><span>Part 1</span> Why</div>
+<h2 id="the-inference-stack-is-under-attack">The inference stack is under attack</h2>
 
 <ul>
   <li>
@@ -242,7 +289,8 @@ plausible wrong answer. Researchers have built backdoors that trigger only on sp
 Tests sample shapes; a proof covers every launch. Hand-written proofs cost too much, so agents write them.
 </p>
 
-<h2>What TVA is</h2>
+<div class="part" id="part-tva"><span>Part 2</span> TVA</div>
+<h2 id="what-tva-is">What TVA is</h2>
 
 <ol>
   <li>
@@ -267,7 +315,7 @@ Tests sample shapes; a proof covers every launch. Hand-written proofs cost too m
   </li>
 </ol>
 
-<h3>Stating a claim</h3>
+<h2 id="stating-a-claim">Stating a claim</h2>
 <p>
 A claim states the covered launches (<code>ok</code>), what the inputs may be assumed to satisfy
 (<code>Pre</code>) and the required final memory (<code>Post</code>), about a model of the kernel,
@@ -296,8 +344,7 @@ vector-addition tutorial:
 <span class="k">instance</span> test { n = 98432, BLOCK_SIZE = 1024 }</code></pre>
 <p>
 <code>tva-spec</code> turns it into the Lean claim. The model is the translator's output, generated from the
-kernel's source as Triton 3.8.0's front end reads it, and checked against the TTIR Triton itself emits
-(every load, store, conversion, rounding operation, reduction and dot, in order):
+kernel's source and checked against the TTIR Triton itself emits (<a href="#from-triton-source-to-a-lean-model">below</a>):
 </p>
 <pre><code><span class="k">def</span> gen_add_kernel (x_ptr y_ptr output_ptr : Ptr .f32) (n_elements : I32) (BLOCK_SIZE : Nat) : Kernel <span class="k">where</span>
   body ctx := <span class="k">do</span>
@@ -331,14 +378,141 @@ more the coding agent that wrote or changed it. That author states the promise o
 other agents prove it. TVA does not infer intent from a reference implementation: the spec is the intent.
 </p>
 
-<h3>What you trust</h3>
+<h2 id="from-triton-source-to-a-lean-model">From Triton source to a Lean model</h2>
 <p>
-Lean and Mathlib; the translator, which is checked against Triton's TTIR on every claim but not
-proved; Triton 3.8.0 compiling as modeled, outside 57 <a href="https://github.com/Infini-AI-Lab/TVA/blob/v3/docs/EXCLUSIONS.md" target="_blank" rel="noopener">listed exclusions</a>; and the measured device facts.
-The spec is what a reader checks: it is the promise. Lean checks the rest, including every proof.
+Nobody writes the model in a claim by hand either. A translator reads the kernel's Triton source the way Triton
+3.8.0's front end does and writes it in a small Lean language whose every word is a library definition. The language
+has four layers:
 </p>
 
-<h2>How TVA reads a launch</h2>
+<figure>
+<svg viewBox="0 0 1040 610" width="100%" role="img" aria-label="A Triton kernel translated into the four layers of TVA's Lean language: program, statements, terms, types and effects" font-family="Inter, sans-serif">
+<defs><marker id="dsl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a6f88"/></marker></defs>
+<g font-size="13" fill="#1a1320">
+<rect x="4" y="34" width="248" height="262" rx="10" fill="#fdf7fb" stroke="#cfc6d6"/>
+<text x="18" y="58" font-weight="700" font-size="15">Triton kernel</text>
+<text x="18" y="76" fill="#7a6f88" font-size="12">@triton.jit source (Triton 3.8.0)</text>
+<g font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11.5">
+<text x="18" y="106">pid = tl.program_id(0)</text>
+<text x="18" y="126">acc = tl.zeros([BM, BN], …)</text>
+<text x="18" y="146">for k in range(0, K, BK):</text>
+<text x="18" y="166">    a = tl.load(pa, mask=m)</text>
+<text x="18" y="186">    b = tl.load(pb)</text>
+<text x="18" y="206">    acc += tl.dot(a, b)</text>
+<text x="18" y="226">tl.store(pc, acc, mask=m)</text>
+</g>
+<text x="18" y="262" fill="#7a6f88" font-size="12">+ a signature: dtypes and</text>
+<text x="18" y="280" fill="#7a6f88" font-size="12">constexprs (symbolic or fixed)</text>
+<line x1="256" y1="165" x2="324" y2="165" stroke="#7a6f88" stroke-width="2" marker-end="url(#dsl-arr)"/>
+<text x="290" y="150" text-anchor="middle" font-weight="700" font-size="12">translator</text>
+<text x="290" y="186" text-anchor="middle" fill="#7a6f88" font-size="11.5">82 rules,</text>
+<text x="290" y="201" text-anchor="middle" fill="#7a6f88" font-size="11.5">one per</text>
+<text x="290" y="216" text-anchor="middle" fill="#7a6f88" font-size="11.5">construct</text>
+
+<text x="680" y="20" text-anchor="middle" font-weight="700" font-size="15">TVA's Lean language, in four layers</text>
+<rect x="330" y="34" width="706" height="112" rx="10" fill="#eef1fd" stroke="#6f86d9"/>
+<text x="344" y="57" font-weight="700" font-size="14.5" fill="#3f55a8">4 · Program</text>
+<text x="450" y="57" fill="#7a6f88" font-size="12">one definition per kernel signature; each loop body its own definition</text>
+<g font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11.5">
+<text x="344" y="80">def mm_L4 (pa pb : …) (k : I32) : Tensor [BM, BN] F32 → Prog (…) := fun acc => do …</text>
+<text x="344" y="99">def mm (pa : Ptr .f16) … : Kernel where</text>
+<text x="344" y="117">  body ctx := do … tl.forRange 0 K BK acc (mm_L4 pa pb …) …</text>
+</g>
+<text x="344" y="137" fill="#3f55a8" font-size="12">Lean checks by rfl that this is the program with its loops inline</text>
+<rect x="330" y="154" width="706" height="124" rx="10" fill="#e9f7f0" stroke="#3fae7f"/>
+<text x="344" y="177" font-weight="700" font-size="14.5" fill="#23784f">3 · Statements</text>
+<text x="472" y="177" fill="#7a6f88" font-size="12">a Lean do block of typed lines</text>
+<g font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11.5">
+<text x="344" y="200">let pid : I32 := tl.program_id ctx 0                 -- a pure value</text>
+<text x="344" y="219">let a : Tensor [BM, BK] F16 ← tl.load pa (some m)    -- an effect</text>
+<text x="344" y="238">let acc ← tl.dot_add cfg a b acc                     -- Triton's dot+add fusion</text>
+</g>
+<text x="344" y="264" fill="#7a6f88" font-size="12">and if … then … else, tl.forRange, tl.whileLoop</text>
+<rect x="330" y="286" width="706" height="186" rx="10" fill="#fdf0f6" stroke="#d96fae"/>
+<text x="344" y="309" font-weight="700" font-size="14.5" fill="#a83c7c">2 · Terms</text>
+<text x="428" y="309" fill="#7a6f88" font-size="12">146 constructs in 13 groups, each a library definition; nothing else</text>
+<g font-size="12">
+<rect x="344" y="320" width="222" height="44" rx="6" fill="#fff" stroke="#e6b3cf"/>
+<text x="354" y="337" font-weight="600">Memory 18</text><text x="354" y="355" fill="#7a6f88" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11">load store atomic_* desc_*</text>
+<rect x="574" y="320" width="222" height="44" rx="6" fill="#fff" stroke="#e6b3cf"/>
+<text x="584" y="337" font-weight="600">Float arithmetic 22</text><text x="584" y="355" fill="#7a6f88" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11">add mul mul_add exp sqrt</text>
+<rect x="804" y="320" width="218" height="44" rx="6" fill="#fff" stroke="#e6b3cf"/>
+<text x="814" y="337" font-weight="600">Integer arithmetic 21</text><text x="814" y="355" fill="#7a6f88" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11">idiv irem shl max</text>
+<rect x="344" y="372" width="222" height="44" rx="6" fill="#fff" stroke="#e6b3cf"/>
+<text x="354" y="389" font-weight="600">Reductions and scans 18</text><text x="354" y="407" fill="#7a6f88" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11">sum max argmax cumsum</text>
+<rect x="574" y="372" width="222" height="44" rx="6" fill="#fff" stroke="#e6b3cf"/>
+<text x="584" y="389" font-weight="600">Shapes and layout 16</text><text x="584" y="407" fill="#7a6f88" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11">broadcastTo reshape trans</text>
+<rect x="804" y="372" width="218" height="44" rx="6" fill="#fff" stroke="#e6b3cf"/>
+<text x="814" y="389" font-weight="600">Comparisons, logic 11</text><text x="814" y="407" fill="#7a6f88" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11">lt flt feq where</text>
+<text x="344" y="440">Also: compiler hints 9 · conversions 8 · constants 8 · program structure 6 · creation 4 · dots 3 · random 2.</text>
+<text x="344" y="460" fill="#7a6f88">Operations the compiler may contract or reorder have their own constructs (tl.addc, tl.sumc).</text>
+</g>
+<rect x="330" y="480" width="706" height="122" rx="10" fill="#f5eefb" stroke="#b76cd9"/>
+<text x="344" y="503" font-weight="700" font-size="14.5" fill="#7d43a3">1 · Types and effects</text>
+<g font-family="JetBrains Mono, ui-monospace, Menlo, monospace" font-size="11.5">
+<text x="344" y="527">IntV (I32 U32 I64 …)   FloatV (F32 F16 BF16 FP8)   Tensor shape α   Ptr dtype</text>
+<text x="344" y="547">Prog α: load · store · atomic element · compiler's choice · loop · env · ub · end</text>
+<text x="344" y="567">Kernel := { body : Ctx → Prog Unit }</text>
+</g>
+<text x="344" y="590" fill="#7d43a3" font-size="12">The launch semantics (Part 3) gives these their meaning.</text>
+</g>
+</svg>
+<figcaption>A matmul's loop in TVA's Lean language. Each term is one of 146 library definitions, each documented with
+the Triton source it models; the translator can write no other. Each loop body becomes its own definition, so a proof
+can work on one loop at a time.</figcaption>
+</figure>
+
+<ul>
+<li><b>Types and effects.</b> Integers of every width and signedness, IEEE floats from fp32 down to fp8, tensors of
+a fixed shape, typed pointers. A program has eight kinds of step: load, store, one element of an atomic, a value the
+compiler may choose (a rounding or a contraction), a loop, reading the environment, undefined behaviour, and its end.
+A kernel is a program for each point of the grid.</li>
+<li><b>Terms.</b> 146 constructs in 13 groups: memory, float and integer arithmetic, conversions, comparisons,
+shapes, reductions, dots, random numbers, compiler hints. The list is closed: the translator refuses to write
+anything else.</li>
+<li><b>Statements.</b> A kernel body is a Lean <code>do</code> block of typed bindings, <code>if</code>,
+<code>for</code> and <code>while</code>.</li>
+<li><b>Program.</b> One definition per kernel signature, and one per loop body. Lean checks, by <code>rfl</code>,
+that the program with its loops split out is the same program as the one with them inline.</li>
+</ul>
+
+<p>
+The translator has one rule for each Triton construct, 82 in all. A rule binds the call with Triton's own signature,
+models every argument or refuses the call, and repeats the front end's checks: what Triton rejects, the translator
+rejects. Where Triton's compiler rewrites a program in a way that changes its results, the translator makes the same
+rewrite in the same place: a dot followed by an addition becomes one fused dot, and a multiply followed by an add
+may become an FMA.
+</p>
+<p>
+Each translation is compared with the TTIR that Triton itself emits for the kernel: every load, store and atomic,
+every conversion and rounding operation, each reduction with its axis and shape, each dot, and the loop boundaries,
+in order. Either they match, or they differ only by a named reordering of pure operations, which cannot change a
+result; anything else stops the translation. Every rule also has tests: kernels it must translate (compared with
+TTIR and checked in Lean) and kernels it must refuse.
+</p>
+<p>
+To test the translator on code we did not write, we ran it on all 250 kernels of TritonBench-G, which are taken
+from real projects. Triton compiled each kernel to TTIR; none was run on a GPU.
+</p>
+<table>
+  <thead><tr><th>Outcome</th><th>Kernels</th></tr></thead>
+  <tbody>
+    <tr><td>Translated; matches Triton's TTIR (14 with named reorderings), and the model checks in Lean</td><td>200</td></tr>
+    <tr><td>Rejected by both Triton and the translator (mostly an incomplete signature inferred by our tooling)</td><td>37</td></tr>
+    <tr><td>Compiled by Triton, refused by the translator with the construct it does not model</td><td>13</td></tr>
+    <tr><td>Translated but different from the TTIR, or translated although Triton rejects it</td><td>0</td></tr>
+  </tbody>
+</table>
+<p>
+The 13 refusals are deliberate. Eight call libdevice functions the library does not describe (<code>llrint</code>,
+<code>tanh</code>, <code>pow</code>). Two add to a dot on only some paths, so whether Triton fuses the two depends on
+its optimizer. Two call the random-number generator with a non-default number of rounds or a tensor of seeds. One
+reads a loop variable after its loop, where Triton leaves it undefined. In each case the translator stops instead
+of guessing.
+</p>
+
+<div class="part" id="part-semantics"><span>Part 3</span> Semantics and trust</div>
+<h2 id="how-tva-reads-a-launch">How TVA reads a launch</h2>
 
 <p>
 A Triton launch, <code>kernel[grid](args)</code>, runs one <em>program</em> per point of the grid, at the same time,
@@ -564,7 +738,7 @@ the order in which partial tiles arrive. The device fact bounds each rounding, a
 the output for every order.
 </p>
 
-<h2>Where Triton is wrong: exclusions</h2>
+<h2 id="where-triton-is-wrong-exclusions">Where Triton is wrong: exclusions</h2>
 <p>
 Every proof about a Triton kernel trusts the compiler. Lean proves a fact about what the source means; the GPU runs
 what Triton built from it. Where the two differ, a proof is about a program nobody runs. They do differ.
@@ -644,7 +818,164 @@ Each claim's README lists the exclusions that touch its kernel, so a reader sees
   whose kernels it touches leave it out; every other claim and proof stays as it is.</li>
 </ul>
 
-<h2>Agents prove, a machine grades</h2>
+<h2 id="what-you-trust">What you trust</h2>
+<p>
+Lean and Mathlib; the translator, which is checked against Triton's TTIR on every claim and tested on
+TritonBench-G, but not proved; Triton 3.8.0 compiling as modeled, outside 57 <a href="https://github.com/Infini-AI-Lab/TVA/blob/v3/docs/EXCLUSIONS.md" target="_blank" rel="noopener">listed exclusions</a>; and the measured device facts.
+The spec is what a reader checks: it is the promise. Lean checks the rest, including every proof.
+</p>
+
+<div class="part" id="part-example"><span>Part 4</span> Example</div>
+<h2 id="a-full-example-stream-k-matmul">A full example: Stream-K matmul</h2>
+<p>
+Stream-K computes <code>C = A @ B</code> (float16 inputs, a float32 output) for GEMMs whose tile count does not
+divide evenly among the SMs. Instead of giving each program whole output tiles, it splits all the iterations of
+the K loop, over every tile, into equal ranges: one per program. A range can start or end inside a tile. A
+program that owns a tile's whole K range stores it; a tile split between programs is accumulated with
+<code>tl.atomic_add</code> into a <code>C</code> that starts at zero. Its correctness depends on everything above:
+the walk of one program, disjoint footprints, atomics in any order, and float error.
+</p>
+
+<h3>1. The kernel</h3>
+<p>Lines 26–64 of the source, with the signature on fewer lines; the comments are ours.</p>
+<pre><code><span class="c">@triton.jit</span>
+def streamk_matmul_kernel(a_ptr, b_ptr, c_ptr, M, N, K,
+                          stride_am, stride_ak, stride_bk, stride_bn, stride_cm, stride_cn,
+                          iters_per_program, total_iters,
+                          BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr):
+    pid = tl.program_id(0)
+    num_pid_n = tl.cdiv(N, BLOCK_N)
+    iters_per_tile = tl.cdiv(K, BLOCK_K)
+    it = pid * iters_per_program
+    end = tl.minimum(it + iters_per_program, total_iters)
+    while it &lt; end:
+        tile = it // iters_per_tile
+        k_first = it - tile * iters_per_tile          # this program&#x27;s K chunks of the tile:
+        k_last = tl.minimum(iters_per_tile, k_first + (end - it))   # k_first ... k_last - 1
+        pid_m = tile // num_pid_n
+        pid_n = tile % num_pid_n
+        offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
+        offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+        acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
+        for kk in range(k_first, k_last):
+            offs_k = kk * BLOCK_K + tl.arange(0, BLOCK_K)
+            a = tl.load(a_ptr + offs_m[:, None] * stride_am + offs_k[None, :] * stride_ak,
+                        mask=(offs_m[:, None] &lt; M) &amp; (offs_k[None, :] &lt; K), other=0.0)
+            b = tl.load(b_ptr + offs_k[:, None] * stride_bk + offs_n[None, :] * stride_bn,
+                        mask=(offs_k[:, None] &lt; K) &amp; (offs_n[None, :] &lt; N), other=0.0)
+            acc = tl.dot(a, b, acc)
+        c_ptrs = c_ptr + offs_m[:, None] * stride_cm + offs_n[None, :] * stride_cn
+        c_mask = (offs_m[:, None] &lt; M) &amp; (offs_n[None, :] &lt; N)
+        if (k_first == 0) &amp; (k_last == iters_per_tile):
+            tl.store(c_ptrs, acc, mask=c_mask)            # the whole tile: one store
+        else:
+            tl.atomic_add(c_ptrs, acc, mask=c_mask)       # part of a tile: add into c
+        it += k_last - k_first</code></pre>
+<figure>
+<svg viewBox="0 0 1010 280" width="100%" role="img" aria-label="Stream-K splits 24 iterations among 3 programs; tiles 0 and 3 are stored whole, tiles 1 and 2 are split and accumulated with atomic adds in either order" font-family="Inter, sans-serif"><defs><marker id="streamk-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a6f88"/></marker><marker id="streamk-arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d9365e"/></marker><pattern id="streamk-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#cfc6d6" stroke-width="2"/></pattern></defs><text x="20" y="26" font-size="12.5" text-anchor="start" fill="#1a1320" font-weight="600" >the 24 iterations: 4 output tiles × 6 chunks of K (BLOCK_K = 64); 3 programs, 8 iterations each</text><text x="252" y="40" font-size="1" text-anchor="middle" fill="#1a1320" font-weight="400" ></text><rect x="150" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="165.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >0</text><rect x="184" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="199.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >1</text><rect x="218" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="233.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >2</text><rect x="252" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="267.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >3</text><rect x="286" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="301.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >4</text><rect x="320" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="335.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >5</text><text x="250.5" y="96" font-size="12.5" text-anchor="middle" fill="#1a1320" font-weight="600" >tile 0</text><text x="250.5" y="114" font-size="11.5" text-anchor="middle" fill="#3fae7f" font-weight="600" >program 0 owns it: tl.store</text><text x="470" y="40" font-size="1" text-anchor="middle" fill="#1a1320" font-weight="400" ></text><rect x="368" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="383.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >6</text><rect x="402" y="46" width="31" height="30" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="417.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >7</text><rect x="436" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="451.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >8</text><rect x="470" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="485.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >9</text><rect x="504" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="519.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >10</text><rect x="538" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="553.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >11</text><text x="468.5" y="96" font-size="12.5" text-anchor="middle" fill="#1a1320" font-weight="600" >tile 1</text><text x="468.5" y="114" font-size="11.5" text-anchor="middle" fill="#d9365e" font-weight="600" >split: programs 0 and 1</text><text x="468.5" y="130" font-size="11.5" text-anchor="middle" fill="#d9365e" font-weight="400" >each tl.atomic_add its part</text><text x="688" y="40" font-size="1" text-anchor="middle" fill="#1a1320" font-weight="400" ></text><rect x="586" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="601.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >12</text><rect x="620" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="635.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >13</text><rect x="654" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="669.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >14</text><rect x="688" y="46" width="31" height="30" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="703.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >15</text><rect x="722" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="737.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >16</text><rect x="756" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="771.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >17</text><text x="686.5" y="96" font-size="12.5" text-anchor="middle" fill="#1a1320" font-weight="600" >tile 2</text><text x="686.5" y="114" font-size="11.5" text-anchor="middle" fill="#d9365e" font-weight="600" >split: programs 1 and 2</text><text x="686.5" y="130" font-size="11.5" text-anchor="middle" fill="#d9365e" font-weight="400" >each tl.atomic_add its part</text><text x="906" y="40" font-size="1" text-anchor="middle" fill="#1a1320" font-weight="400" ></text><rect x="804" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="819.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >18</text><rect x="838" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="853.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >19</text><rect x="872" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="887.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >20</text><rect x="906" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="921.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >21</text><rect x="940" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="955.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >22</text><rect x="974" y="46" width="31" height="30" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="989.5" y="65.5" font-size="11" text-anchor="middle" fill="#1a1320" font-weight="400" >23</text><text x="904.5" y="96" font-size="12.5" text-anchor="middle" fill="#1a1320" font-weight="600" >tile 3</text><text x="904.5" y="114" font-size="11.5" text-anchor="middle" fill="#3fae7f" font-weight="600" >program 2 owns it: tl.store</text><text x="20" y="65.5" font-size="12" text-anchor="start" fill="#7a6f88" font-weight="400" >iteration</text><rect x="150" y="150" width="14" height="14" rx="3" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="170" y="161" font-size="12" text-anchor="start" fill="#1a1320" font-weight="400" >program 0</text><rect x="300" y="150" width="14" height="14" rx="3" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="320" y="161" font-size="12" text-anchor="start" fill="#1a1320" font-weight="400" >program 1</text><rect x="450" y="150" width="14" height="14" rx="3" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="470" y="161" font-size="12" text-anchor="start" fill="#1a1320" font-weight="400" >program 2</text><text x="20" y="196" font-size="12.5" text-anchor="start" fill="#1a1320" font-weight="600" >one element of tile 1, starting from c = 0:</text><text x="20" y="214" font-size="11.5" text-anchor="start" fill="#7a6f88" font-weight="400" >r₀, r₁: the two programs' partial sums;</text><text x="20" y="230" font-size="11.5" text-anchor="start" fill="#7a6f88" font-weight="400" >fl: one float32 rounding</text><rect x="330" y="210" width="44" height="24" rx="5" fill="white" stroke="#ebe2ee" stroke-width="1.4" /><text x="352" y="226" font-size="12" text-anchor="middle" fill="#1a1320" font-weight="400" font-family="JetBrains Mono, monospace">0</text><line x1="376" y1="222" x2="470" y2="222" stroke="#7a6f88" stroke-width="1.5" marker-end="url(#streamk-arr)"/><text x="423" y="216" font-size="10.5" text-anchor="middle" fill="#d96fae" font-weight="400" >P0 adds r₀</text><rect x="472" y="210" width="120" height="24" rx="5" fill="white" stroke="#ebe2ee" stroke-width="1.4" /><text x="532" y="226" font-size="11.5" text-anchor="middle" fill="#1a1320" font-weight="400" font-family="JetBrains Mono, monospace">fl(r₀)</text><line x1="594" y1="222" x2="688" y2="222" stroke="#7a6f88" stroke-width="1.5" marker-end="url(#streamk-arr)"/><text x="641" y="216" font-size="10.5" text-anchor="middle" fill="#b76cd9" font-weight="400" >P1 adds r₁</text><rect x="690" y="210" width="130" height="24" rx="5" fill="white" stroke="#3fae7f" stroke-width="1.4" /><text x="755" y="226" font-size="11.5" text-anchor="middle" fill="#1a1320" font-weight="400" font-family="JetBrains Mono, monospace">fl(fl(r₀) + r₁)</text><rect x="330" y="244" width="44" height="24" rx="5" fill="white" stroke="#ebe2ee" stroke-width="1.4" /><text x="352" y="260" font-size="12" text-anchor="middle" fill="#1a1320" font-weight="400" font-family="JetBrains Mono, monospace">0</text><line x1="376" y1="256" x2="470" y2="256" stroke="#7a6f88" stroke-width="1.5" marker-end="url(#streamk-arr)"/><text x="423" y="250" font-size="10.5" text-anchor="middle" fill="#b76cd9" font-weight="400" >P1 adds r₁</text><rect x="472" y="244" width="120" height="24" rx="5" fill="white" stroke="#ebe2ee" stroke-width="1.4" /><text x="532" y="260" font-size="11.5" text-anchor="middle" fill="#1a1320" font-weight="400" font-family="JetBrains Mono, monospace">fl(r₁)</text><line x1="594" y1="256" x2="688" y2="256" stroke="#7a6f88" stroke-width="1.5" marker-end="url(#streamk-arr)"/><text x="641" y="250" font-size="10.5" text-anchor="middle" fill="#d96fae" font-weight="400" >P0 adds r₀</text><rect x="690" y="244" width="130" height="24" rx="5" fill="white" stroke="#3fae7f" stroke-width="1.4" /><text x="755" y="260" font-size="11.5" text-anchor="middle" fill="#1a1320" font-weight="400" font-family="JetBrains Mono, monospace">fl(fl(r₁) + r₀)</text><text x="836" y="228" font-size="12" text-anchor="start" fill="#3fae7f" font-weight="600" >both within tol of</text><text x="836" y="246" font-size="12" text-anchor="start" fill="#3fae7f" font-weight="400" >the exact dot product</text></svg>
+<figcaption>A small launch: 4 output tiles of 6 K-chunks, and 3 programs of 8 iterations each. Tiles 0 and 3
+have one owner and are stored; tiles 1 and 2 are split, and each owner adds its partial sum. The two additions
+into an element of tile 1 can land in either order, and round differently.</figcaption>
+</figure>
+
+<h3>2. The spec</h3>
+<p>
+The spec says which launches are covered and what they guarantee (excerpt; 17 <code>require</code> clauses in
+all, each with its reason and source line):
+</p>
+<pre><code><span class="k">param</span> M, N, K : int32
+<span class="k">param</span> num_programs : nat          <span class="c">"the size of the 1-D grid (the SM count unless the caller passes one)"</span>
+<span class="k">tensor</span> a : f16[M, K] strides [stride_am, stride_ak] <span class="k">in</span>
+<span class="k">tensor</span> b : f16[K, N] strides [stride_bk, stride_bn] <span class="k">in</span>
+<span class="k">tensor</span> c : f32[M, N] strides [stride_cm, stride_cn] <span class="k">inout</span>
+<span class="k">launch</span> streamk_matmul_kernel(a, b, c, M, N, K, ..., iters_per_program, total_iters, 128, 128, 64)
+  <span class="k">grid</span> (num_programs)
+
+<span class="k">require</span> N_mul : N % 128 == 0 and N &lt;= 2^17   <span class="c">"`N` is a model dimension"</span>
+<span class="k">require</span> K_le  : K &lt;= 2^13                      <span class="c">"at most 128 chunks (the tolerance's range)"</span>
+<span class="k">require</span> am_fit : (M - 1) * stride_am &lt; 2^31     <span class="c">"the int32 products offs_m * stride_am do not wrap"</span>
+<span class="k">require</span> total : total_iters == tilesM * tilesN * steps  <span class="c">"the host's num_tiles * cdiv(K, BLOCK_K)"</span>
+<span class="k">require</span> cover : total_iters &lt;= num_programs * iters_per_program
+                                               <span class="c">"the programs' ranges cover every iteration"</span>
+<span class="k">assume</span> c_zero : forall i &lt; M, j &lt; N: |init(c[i, j])| &lt;= 0   <span class="c">"`c` is torch.zeros"</span>
+
+<span class="k">def</span> chunksum(i, j, t) := sum(k &lt; 64: if 64 t + k &lt; K then a[i, 64 t + k] * b[64 t + k, j] else 0)
+<span class="k">def</span> pre(i, j, s)      := sum(u &lt; s: chunksum(i, j, u))           <span class="c">-- the first s chunks, exactly</span>
+<span class="k">def</span> dev(i, j, t)      := max(s &lt; t + 1: |pre(i, j, t) - pre(i, j, s)|)
+                          <span class="c">-- the largest run of consecutive chunks a program's accumulator can hold</span>
+<span class="k">def</span> S(i, j)           := sum(k &lt; K: a[i, k] * b[k, j])           <span class="c">-- the exact dot product</span>
+<span class="k">def</span> tol(i, j)         := 2^-15 * (sum(t &lt; steps + 1: dev(i, j, t)) + sum(t &lt; steps: chunkmag(i, j, t)))
+                          + 2^-100
+
+<span class="k">ensure</span> out : forall i &lt; M, j &lt; N:
+    (forall k &lt; K: finite(a[i, k]) and finite(b[k, j])) -&gt;
+      finite(c[i, j]) and |c[i, j] - S(i, j)| &lt;= tol(i, j)</code></pre>
+<ul>
+  <li><strong>Conditions.</strong> <code>N</code> and <code>K</code> are model dimensions (multiples of 128);
+  <code>K</code> is at most 8,192; every <code>int32</code> offset the kernel computes stays in range; the host's
+  <code>total_iters</code> and <code>iters_per_program</code> cover every iteration. <code>M</code>, the token count,
+  is any size up to 2<sup>22</sup>, and the number of programs is any count whose ranges stay in
+  <code>int32</code>.</li>
+  <li><strong>The guarantee.</strong> Every output is finite and within <code>tol</code> of the exact dot
+  product. The tolerance is not a constant: it is computed from the data. <code>chunkmag</code> bounds the
+  rounding inside each <code>tl.dot</code> of 64 products (the device fact), and <code>dev</code> bounds what an
+  accumulator can hold, whichever chunk a program's range starts at. So the bound holds for every split and
+  every order of the atomic additions.</li>
+</ul>
+
+<h3>3. The claim in Lean</h3>
+<p>
+<code>tva-spec</code> generates <code>Claim.lean</code> (672 lines) from the spec and the kernel's source. The
+model is the translator's output, line by line; here, the tail of one trip of the outer loop:
+</p>
+<pre><code>  <span class="k">let</span> acc ← tl.forRange k_first k_last 1 acc (kLoop a_ptr b_ptr ... offs_m offs_n)  <span class="c">-- the K loop</span>
+  ...
+  (<span class="k">if</span> (k_first == 0) &amp;&amp; (k_last == iters_per_tile) <span class="k">then</span>
+      tl.store c_ptrs acc (some c_mask)
+   <span class="k">else</span>
+      tl.atomic_add_unused c_ptrs acc (some c_mask))   <span class="c">-- its result is never used</span>
+  <span class="k">let</span> it := it + (k_last - k_first)</code></pre>
+<p>
+The kernel never reads <code>tl.atomic_add</code>'s result, so the translator emits the unused-result atomic, which
+the semantics treats as <code>acq_rel</code> (part 5 above): two programs adding into one element do not race.
+</p>
+
+<h3>4. The proof</h3>
+<p>
+The proof is 7,010 lines in 16 modules. Its last step is one application of <code>correct_of_safeA</code>
+(part 9 above): each program is proved alone, the stored tiles are disjoint, the split tiles' elements are the
+shared cells, and any replay of the programs' atomic logs satisfies <code>Post</code>.
+</p>
+<pre><code><span class="k">theorem</span> correct_launch (hP : Device P) (hd : d.ok) (hpre : Pre d init) :
+    Correct ((launch d).env P) (model d) (launch d) init (Post d init) := by
+  ...
+  <span class="k">refine</span> correct_of_safeA (R := <span class="k">fun</span> _ =&gt; inElems d)           <span class="c">-- reads: a and b</span>
+    (W := <span class="k">fun</span> i =&gt; Wset d i)                                  <span class="c">-- program i's stored tiles</span>
+    (C := Ccells d)                                           <span class="c">-- the elements of split tiles</span>
+    (Q := <span class="k">fun</span> i log m =&gt; Q d init i log m)                    <span class="c">-- what program i leaves</span>
+    (launch_valid hd) (<span class="k">fun</span> i =&gt; prog_safe hP hd hpre i) ...
+  <span class="k">exact</span> post_of_decomp hP hd hpre hprogs hrep hframe          <span class="c">-- any replay order: Post</span>
+
+<span class="k">theorem</span> main : claim.Holds := <span class="k">fun</span> _ hP _ hd _ hpre =&gt; correct_launch hP hd hpre</code></pre>
+<figure>
+<svg viewBox="0 0 1010 262" width="100%" role="img" aria-label="The Stream-K proof by part: ranges 584 lines, footprints 1,506, tolerance 834, one program 3,214, the claim 872" font-family="Inter, sans-serif"><defs><marker id="skproof-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a6f88"/></marker><marker id="skproof-arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d9365e"/></marker><pattern id="skproof-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#cfc6d6" stroke-width="2"/></pattern></defs><text x="20" y="30" font-size="13" text-anchor="start" fill="#1a1320" font-weight="700" >Ranges</text><text x="20" y="47" font-size="11" text-anchor="start" fill="#7a6f88" font-weight="400" >which iterations, tiles and K-chunks each program owns</text><rect x="430" y="18" width="54.511512134411944" height="22" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="492.51151213441193" y="33.5" font-size="12" text-anchor="start" fill="#1a1320" font-weight="600" >584 lines</text><text x="430" y="53" font-size="10.5" text-anchor="start" fill="#7a6f88" font-weight="400" font-family="JetBrains Mono, monospace">Basic, Index</text><text x="20" y="76" font-size="13" text-anchor="start" fill="#1a1320" font-weight="700" >Lanes and footprints</text><text x="20" y="93" font-size="11" text-anchor="start" fill="#7a6f88" font-weight="400" >every address in its matrix; stores disjoint; split cells shared</text><rect x="430" y="64" width="140.5724953329185" height="22" rx="5" fill="#e2c1f2" stroke="#b76cd9" stroke-width="1.4" /><text x="578.5724953329185" y="79.5" font-size="12" text-anchor="start" fill="#1a1320" font-weight="600" >1,506 lines</text><text x="430" y="99" font-size="10.5" text-anchor="start" fill="#7a6f88" font-weight="400" font-family="JetBrains Mono, monospace">Lanes, Addrs, Foot</text><text x="20" y="122" font-size="13" text-anchor="start" fill="#1a1320" font-weight="700" >Tolerance</text><text x="20" y="139" font-size="11" text-anchor="start" fill="#7a6f88" font-weight="400" >dot steps per chunk + atomic roundings, any order, within tol</text><rect x="430" y="110" width="77.84691972619788" height="22" rx="5" fill="#c9d6ff" stroke="#6f86d9" stroke-width="1.4" /><text x="515.8469197261979" y="125.5" font-size="12" text-anchor="start" fill="#1a1320" font-weight="600" >834 lines</text><text x="430" y="145" font-size="10.5" text-anchor="start" fill="#7a6f88" font-weight="400" font-family="JetBrains Mono, monospace">Tol, Count</text><text x="20" y="168" font-size="13" text-anchor="start" fill="#1a1320" font-weight="700" >One program alone</text><text x="20" y="185" font-size="11" text-anchor="start" fill="#7a6f88" font-weight="400" >SafeA: the K loop, the store-or-atomic tail, the outer loop</text><rect x="430" y="156" width="300.0" height="22" rx="5" fill="#c4eedb" stroke="#3fae7f" stroke-width="1.4" /><text x="738.0" y="171.5" font-size="12" text-anchor="start" fill="#1a1320" font-weight="600" >3,214 lines</text><text x="430" y="191" font-size="10.5" text-anchor="start" fill="#7a6f88" font-weight="400" font-family="JetBrains Mono, monospace">Acc, Chunk, Iter, Tail, Atomic, Step</text><text x="20" y="214" font-size="13" text-anchor="start" fill="#1a1320" font-weight="700" >The claim</text><text x="20" y="231" font-size="11" text-anchor="start" fill="#7a6f88" font-weight="400" >correct_of_safeA, then the replayed log gives Post</text><rect x="430" y="202" width="81.39390168014934" height="22" rx="5" fill="#f7b7d6" stroke="#d96fae" stroke-width="1.4" /><text x="519.3939016801494" y="217.5" font-size="12" text-anchor="start" fill="#1a1320" font-weight="600" >872 lines</text><text x="430" y="237" font-size="10.5" text-anchor="start" fill="#7a6f88" font-weight="400" font-family="JetBrains Mono, monospace">Val, Defs, Proof</text><text x="20" y="252" font-size="11.5" text-anchor="start" fill="#7a6f88" font-weight="400" >7,010 lines in 16 modules; Lean checks every one with the standard axioms only</text></svg>
+<figcaption>Where the 7,010 lines go. Almost half is one program alone: the K loop's invariant, then the store
+or the atomic tail. The tolerance argument is under 900 lines: the library's float kit supplies the
+per-operation bounds.</figcaption>
+</figure>
+
+<h3>5. Who proved it</h3>
+<p>
+Agents prove this claim from scratch, with only the claim, the library, the docs and the vector-addition
+example (the agents and the runs are described below). DeepSeek V4.1 Flash proved it in both runs on the generated model, in 1 h 47 min and 4 h 30 min;
+Claude Haiku 5.5 proved it in both harnesses on the earlier hand-written model, in 1 h 09 min and 1 h 26 min.
+The GPU test runs two of the spec's instances, 512³ on 132 programs and a small launch with 7 programs that split
+tiles and a padded <code>c</code>; the proof covers every other launch, including the two large instances the test
+skips.
+</p>
+
+<div class="part" id="part-agents"><span>Part 5</span> How agents prove</div>
+<h2 id="agents-prove-a-machine-grades">Agents prove, a machine grades</h2>
 
 <figure>
 <svg viewBox="0 0 760 250" width="100%" role="img" aria-label="TVA pipeline: a kernel and its spec become a fixed claim with a translated model, an agent proves it in a sandbox, and tva-check grades the proof">
@@ -716,93 +1047,6 @@ A separate grader checks that:
 The reward is 1 or 0. Agents never see reference proofs: a task holds only the claim's files, and the container can reach only the model endpoint.
 </p>
 
-<h2>Results: agents proved all 60 claims</h2>
-
-<p>
-We wrote specs for 60 kernels: 14 Triton tutorial and library kernels (fp16, fp8 and
-mxfp8 GEMMs, stream-K, FlashAttention forward and backward, paged attention, …) and 46 production
-kernels from SGLang (17), vLLM (14) and flash-linear-attention (15): paged and varlen
-attention, fused MoE, LoRA, int8 GEMM, rejection sampling, speculative-decoding bookkeeping,
-norms, activations, cumulative sums, and Mamba-2 and gated DeltaNet recurrences.
-</p>
-<p>
-Claude Sonnet 5.5 and Opus 5.5 agents proved 59 of them; the 60th is the vector-addition example. The
-claims first carried hand-transcribed models; when the translator replaced them, Sonnet 5.5 agents moved
-every proof and refutation onto the generated models. Each still checks with the standard axioms only.
-</p>
-
-<div class="stats">
-  <div class="stat"><div class="n">60 / 60</div><div class="l">claims proved</div></div>
-  <div class="stat"><div class="n">46</div><div class="l">production kernels from SGLang, vLLM and flash-linear-attention</div></div>
-  <div class="stat"><div class="n">234k</div><div class="l">lines of agent-written Lean</div></div>
-  <div class="stat"><div class="n">0</div><div class="l">claims found false</div></div>
-</div>
-
-<figure>
-<div class="bars-wrap" id="bars"></div>
-<figcaption>Lines of Lean per proof: 248 (vector addition) to 13,298 (SGLang's Mamba-2 chunk scan); median 3,300.</figcaption>
-</figure>
-
-<p>
-Proof size tracks reasoning, not code length. GEMMs need <code>tl.dot</code> error bounds, attention
-an online-softmax invariant, linear attention a state invariant across chunks. SGLang's extend
-attention took 55 modules.
-</p>
-
-<h2>False claims: agents refute them</h2>
-
-<p>
-A benchmark of true claims rewards only persistence. So we also wrote 15 false claims. Each is one of
-the fixed claims with a single change, in the same style, so a prover cannot tell it apart: a
-dropped or weakened condition, or a stronger <code>Post</code>. In <code>kv_cache_write</code>, for example, the
-dropped condition kept <code>num_heads × head_size</code> below 2<sup>31</sup>. Without it, the kernel's int32 tile
-offsets wrap, go negative, and a load leaves the input. A refutation is a Lean proof of
-<code>¬ claim.Holds</code>, usually built on one concrete launch that breaks the claim. The grader
-checks it like a proof. Every false claim has a reference refutation that passes it.
-</p>
-
-<h2>A small model on the benchmark</h2>
-
-<p>
-We ran Claude Haiku 5.5 on all 74 claims (59 true claims, without the worked example, and the 15
-false ones), one 6-hour attempt per claim, in Claude Code. It does not know which claims are false.
-These runs (late November 2026) used the claims' hand-transcribed models, before the translator replaced them.
-We tried two harnesses; the second caps the context at 256k tokens, so long sessions are
-summarized sooner and each request carries less context.
-</p>
-
-<div class="table-wrap">
-<table>
-  <thead>
-    <tr><th></th><th>First harness</th><th>256k-context harness</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>True claims proved</td><td>53 / 59</td><td class="tva">53 / 59</td></tr>
-    <tr><td>False claims refuted</td><td>15 / 15</td><td class="tva">15 / 15</td></tr>
-    <tr><td>Wrong verdicts</td><td>0</td><td class="tva">0</td></tr>
-    <tr><td>Cost at API prices, all 74 claims</td><td>$530</td><td class="tva">$395 (74%)</td></tr>
-    <tr><td>Median context per request</td><td>189k tokens</td><td class="tva">99k tokens</td></tr>
-  </tbody>
-</table>
-</div>
-
-<p>
-Wrong verdicts cannot happen: the grader accepts only checked proofs. A second attempt on the six
-failures proved two more, 55 of 59. Three claims Haiku never proved in four runs: SGLang's extend
-and varlen prefill attention, and fla's gated DeltaNet state recurrence. Their reference proofs run
-6,400 to 9,400 lines.
-</p>
-
-<h2>An open model on the current claims</h2>
-
-<p>
-We then ran DeepSeek V4.1 Flash, an open-weight model, on the same 74 claims, now with the translator's
-generated models, in the <a href="https://opencode.ai" target="_blank" rel="noopener">OpenCode</a> agent: a 6-hour
-attempt per claim and one retry for a claim that ended unsettled. We compared two harnesses. In the first,
-the prover waits while a helper agent (a subagent) works. In the second (OpenCode 2), subagents run in the
-background, so the prover keeps working and reads their reports as they arrive.
-</p>
-
 <h3>The agent</h3>
 <p>
 The prover is a model in an unmodified coding agent, OpenCode, inside a container that holds the claim, the
@@ -842,32 +1086,7 @@ image: the same for every claim, and for every model we run.</figcaption>
 fix the last build errors and run the grader.</figcaption>
 </figure>
 
-<h3>Results</h3>
-
-<div class="table-wrap">
-<table>
-  <thead>
-    <tr><th>DeepSeek V4.1 Flash</th><th>Subagents block the prover</th><th>Subagents in the background</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>True claims proved</td><td>50 / 59</td><td class="tva">53 / 59</td></tr>
-    <tr><td>False claims refuted</td><td>15 / 15</td><td class="tva">15 / 15</td></tr>
-    <tr><td>Wrong verdicts</td><td>0</td><td class="tva">0</td></tr>
-    <tr><td>Cost at list prices, all 74 claims</td><td>$98</td><td class="tva">$130 (83 attempts)</td></tr>
-  </tbody>
-</table>
-</div>
-
-<p>
-At about $1.80 per claim, the open model settles 68 of the 74 claims. The background harness proved four
-claims the first one did not (FlashAttention's forward pass, paged attention, the fp16 LayerNorm and vLLM's
-LoRA shrink) and missed one it had proved (flash-linear-attention's bf16 LayerNorm). Six claims stayed open:
-SGLang's extend and varlen prefill attention, Mamba-2's chunk scan, and three flash-linear-attention kernels
-(the gated DeltaNet state recurrence, its chunked output and the bf16 LayerNorm), including the three that
-Haiku never proved.
-</p>
-
-<h2>A Lean service for agents</h2>
+<h2 id="a-lean-service-for-agents">A Lean service for agents</h2>
 <p>
 An agent writing a proof runs Lean constantly: in our last two runs, 148 agent containers ran Lean 22,374 times
 in 42 hours. People check a proof in an editor that keeps Lean running; agents start Lean from a shell, again and
@@ -934,7 +1153,120 @@ shortcuts: <code>tva-check grade</code> deletes the proof's build, rebuilds it f
 replays every declaration without a cache, so speed never touches a verdict.
 </p>
 
-<h2>Bugs we reported</h2>
+<div class="part" id="part-results"><span>Part 6</span> Results</div>
+<h2 id="agents-proved-all-60-claims">Agents proved all 60 claims</h2>
+
+<p>
+We wrote specs for 60 kernels: 14 Triton tutorial and library kernels (fp16, fp8 and
+mxfp8 GEMMs, stream-K, FlashAttention forward and backward, paged attention, …) and 46 production
+kernels from SGLang (17), vLLM (14) and flash-linear-attention (15): paged and varlen
+attention, fused MoE, LoRA, int8 GEMM, rejection sampling, speculative-decoding bookkeeping,
+norms, activations, cumulative sums, and Mamba-2 and gated DeltaNet recurrences.
+</p>
+<p>
+Claude Sonnet 5.5 and Opus 5.5 agents proved 59 of them; the 60th is the vector-addition example. The
+claims first carried hand-transcribed models; when the translator replaced them, Sonnet 5.5 agents moved
+every proof and refutation onto the generated models. Each still checks with the standard axioms only.
+</p>
+
+<div class="stats">
+  <div class="stat"><div class="n">60 / 60</div><div class="l">claims proved</div></div>
+  <div class="stat"><div class="n">46</div><div class="l">production kernels from SGLang, vLLM and flash-linear-attention</div></div>
+  <div class="stat"><div class="n">234k</div><div class="l">lines of agent-written Lean</div></div>
+  <div class="stat"><div class="n">0</div><div class="l">claims found false</div></div>
+</div>
+
+<figure>
+<div class="bars-wrap" id="bars"></div>
+<figcaption>Lines of Lean per proof: 248 (vector addition) to 13,298 (SGLang's Mamba-2 chunk scan); median 3,300.</figcaption>
+</figure>
+
+<p>
+Proof size tracks reasoning, not code length. GEMMs need <code>tl.dot</code> error bounds, attention
+an online-softmax invariant, linear attention a state invariant across chunks. SGLang's extend
+attention took 55 modules.
+</p>
+
+<h2 id="false-claims-agents-refute-them">False claims: agents refute them</h2>
+
+<p>
+A benchmark of true claims rewards only persistence. So we also wrote 15 false claims. Each is one of
+the fixed claims with a single change, in the same style, so a prover cannot tell it apart: a
+dropped or weakened condition, or a stronger <code>Post</code>. In <code>kv_cache_write</code>, for example, the
+dropped condition kept <code>num_heads × head_size</code> below 2<sup>31</sup>. Without it, the kernel's int32 tile
+offsets wrap, go negative, and a load leaves the input. A refutation is a Lean proof of
+<code>¬ claim.Holds</code>, usually built on one concrete launch that breaks the claim. The grader
+checks it like a proof. Every false claim has a reference refutation that passes it.
+</p>
+
+<h2 id="a-small-model-on-the-benchmark">A small model on the benchmark</h2>
+
+<p>
+We ran Claude Haiku 5.5 on all 74 claims (59 true claims, without the worked example, and the 15
+false ones), one 6-hour attempt per claim, in Claude Code. It does not know which claims are false.
+These runs (late November 2026) used the claims' hand-transcribed models, before the translator replaced them.
+We tried two harnesses; the second caps the context at 256k tokens, so long sessions are
+summarized sooner and each request carries less context.
+</p>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th></th><th>First harness</th><th>256k-context harness</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>True claims proved</td><td>53 / 59</td><td class="tva">53 / 59</td></tr>
+    <tr><td>False claims refuted</td><td>15 / 15</td><td class="tva">15 / 15</td></tr>
+    <tr><td>Wrong verdicts</td><td>0</td><td class="tva">0</td></tr>
+    <tr><td>Cost at API prices, all 74 claims</td><td>$530</td><td class="tva">$395 (74%)</td></tr>
+    <tr><td>Median context per request</td><td>189k tokens</td><td class="tva">99k tokens</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>
+Wrong verdicts cannot happen: the grader accepts only checked proofs. A second attempt on the six
+failures proved two more, 55 of 59. Three claims Haiku never proved in four runs: SGLang's extend
+and varlen prefill attention, and fla's gated DeltaNet state recurrence. Their reference proofs run
+6,400 to 9,400 lines.
+</p>
+
+<h2 id="an-open-model-on-the-current-claims">An open model on the current claims</h2>
+
+<p>
+We then ran DeepSeek V4.1 Flash, an open-weight model, on the same 74 claims, now with the translator's
+generated models, in the <a href="https://opencode.ai" target="_blank" rel="noopener">OpenCode</a> agent described above: a 6-hour
+attempt per claim and one retry for a claim that ended unsettled. We compared two harnesses. In the first,
+the prover waits while a helper agent (a subagent) works. In the second (OpenCode 2), subagents run in the
+background, so the prover keeps working and reads their reports as they arrive.
+</p>
+
+
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>DeepSeek V4.1 Flash</th><th>Subagents block the prover</th><th>Subagents in the background</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>True claims proved</td><td>50 / 59</td><td class="tva">53 / 59</td></tr>
+    <tr><td>False claims refuted</td><td>15 / 15</td><td class="tva">15 / 15</td></tr>
+    <tr><td>Wrong verdicts</td><td>0</td><td class="tva">0</td></tr>
+    <tr><td>Cost at list prices, all 74 claims</td><td>$98</td><td class="tva">$130 (83 attempts)</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>
+At about $1.80 per claim, the open model settles 68 of the 74 claims. The background harness proved four
+claims the first one did not (FlashAttention's forward pass, paged attention, the fp16 LayerNorm and vLLM's
+LoRA shrink) and missed one it had proved (flash-linear-attention's bf16 LayerNorm). Six claims stayed open:
+SGLang's extend and varlen prefill attention, Mamba-2's chunk scan, and three flash-linear-attention kernels
+(the gated DeltaNet state recurrence, its chunked output and the bf16 LayerNorm), including the three that
+Haiku never proved.
+</p>
+
+<h2 id="bugs-we-reported">Bugs we reported</h2>
 
 <p>
 We also checked production Triton kernels the TVA way, without full proofs: agents wrote down the
@@ -960,7 +1292,8 @@ have fix pull requests from other contributors.
 </table>
 </div>
 
-<h2>How TVA compares</h2>
+<div class="part" id="part-context"><span>Part 7</span> Context</div>
+<h2 id="how-tva-compares">How TVA compares</h2>
 
 <p>The closest systems verify Triton in Lean, work on PTX, or check against a reference:</p>
 
@@ -999,7 +1332,7 @@ subset.
 TVA trades PTX-level depth for coverage: it trusts the Triton compiler and handles run-time shapes, data-dependent addresses, wrapping integers and float error bounds, which real-number proofs cannot state.
 </p>
 
-<h2>Limits</h2>
+<h2 id="limits">Limits</h2>
 <ul>
   <li>TVA trusts Triton 3.8.0, minus the listed exclusions, and targets the H200.</li>
   <li>Specs are hand-written; a reader checks each spec, the promise. The translator is checked against Triton's TTIR on every claim, not proved.</li>
@@ -1007,7 +1340,7 @@ TVA trades PTX-level depth for coverage: it trusts the Triton compiler and handl
   <li>Proofs are long and costly to generate.</li>
 </ul>
 
-<h2>What's next</h2>
+<h2 id="what-s-next">What's next</h2>
 <p>
 The 60 true and 15 false claims form a benchmark: fixed specifications, a binary machine-checked score, and
 no way to win by guessing. Next: false claims taken from real bugs, reusable lemmas mined from the agents' accepted proofs, and open
