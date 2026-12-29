@@ -641,3 +641,4 @@ FINAL GATE START 2026-12-13 06:14:11
 2026-12-15 10:56:50 slot_mappings_i64: PASS (79s)
 2026-12-15 10:58:53 block_scaled_matmul_mxfp8: PASS (122s)
 2026-12-15 11:08:18 lora_shrink_bf16: PASS (565s)
+2026-12-29 03:36:49 attn_bwd_f16: PASS (87s)

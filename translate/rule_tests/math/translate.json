@@ -1,0 +1,4 @@
+{"claim": "math", "source": "source/kernel.py", "namespace": "RuleTests.Math", "kernels": [
+ {"py": "k_unary", "hand": "", "binders": "", "specs": [{"def": "k_unary", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["n","n","i32"],["B","B","nat"]], "hand_call": ""}]},
+ {"py": "k_binary", "hand": "", "binders": "", "specs": [{"def": "k_binary", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["z_ptr","z_ptr","ptr f32"],["n","n","i32"],["B","B","nat"]], "hand_call": ""}]},
+ {"py": "k_argmin", "hand": "", "binders": "", "specs": [{"def": "k_argmin", "params": [["x_ptr","x_ptr","ptr f32"],["i_ptr","i_ptr","ptr i32"],["BM","BM","nat"],["BN","BN","nat"]], "hand_call": "", "ttir": {"BM": 16, "BN": 32}}]}]}

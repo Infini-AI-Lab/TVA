@@ -23,14 +23,14 @@ open TVA
 
 set_option linter.unusedVariables false
 
-def gen__attn_bwd_CAUSAL_L288 (stride_tok : I32) (HEAD_DIM : Nat) (M : Ptr .f32) (D : Ptr .f32) (k : Tensor [128, HEAD_DIM] F16) (v : Tensor [128, HEAD_DIM] F16) (offs_n : Tensor [128] I32) (step_m : I32) (blk_idx : I32) : (Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [16, HEAD_DIM] (Ptr .f16)) × I32 → Prog ((Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [16, HEAD_DIM] (Ptr .f16)) × I32) := fun (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) => do
+def gen__attn_bwd_CAUSAL_L288 (stride_tok : I32) (HEAD_DIM : Nat) (M : Ptr .f32) (D : Ptr .f32) (k : Tensor [128, HEAD_DIM] F16) (v : Tensor [128, HEAD_DIM] F16) (offs_n_1 : Tensor [128] I32) (step_m : I32) (blk_idx : I32) : (Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [16, HEAD_DIM] (Ptr .f16)) × I32 → Prog ((Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [16, HEAD_DIM] (Ptr .f16)) × I32) := fun (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) => do
   let qT : Tensor [HEAD_DIM, 16] F16 ← tl.load qT_ptrs
   let offs_m : Tensor [16] I32 := (bc curr_m : Tensor [16] I32) + (tl.arange 0 16)
   let m : Tensor [16] F32 ← tl.load (M + offs_m)
   let qkT : Tensor [128, 16] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } k qT (tl.zeros [128, 16] .f32)
   let _t27 : Tensor [128, 16] F32 ← tl.subc qkT (Tensor.bcastRows (Tensor.unsqueeze0 m) 128)
   let pT : Tensor [128, 16] F32 ← tl.exp2 _t27
-  let mask : Tensor [128, 16] Bool := Tensor.le (Tensor.bcastCols (Tensor.unsqueeze1 offs_n) 16) (Tensor.bcastRows (Tensor.unsqueeze0 offs_m) 128)
+  let mask : Tensor [128, 16] Bool := Tensor.le (Tensor.bcastCols (Tensor.unsqueeze1 offs_n_1) 16) (Tensor.bcastRows (Tensor.unsqueeze0 offs_m) 128)
   let pT : Tensor [128, 16] F32 := tl.where mask pT (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [128, 16] F32)
   let «do» : Tensor [16, HEAD_DIM] F16 ← tl.load do_ptrs
   let ppT : Tensor [128, 16] F32 := pT
@@ -71,14 +71,14 @@ def gen__attn_bwd_CAUSAL_L288_2 (stride_tok : I32) (HEAD_DIM : Nat) (M : Ptr .f3
   let do_ptrs : Tensor [32, HEAD_DIM] (Ptr .f16) := do_ptrs + (bc (step_m * stride_tok) : Tensor [32, HEAD_DIM] I32)
   pure (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m)
 
-def gen__attn_bwd_CAUSAL_L342 (stride_tok : I32) (HEAD_DIM : Nat) (q : Tensor [128, HEAD_DIM] F16) («do» : Tensor [128, HEAD_DIM] F16) (m : Tensor [128, 1] F32) (offs_m : Tensor [128] I32) (Di : Tensor [128] F32) (step_n : I32) (blk_idx : I32) : (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × I32 → Prog ((Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × I32) := fun (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) => do
+def gen__attn_bwd_CAUSAL_L342 (stride_tok : I32) (HEAD_DIM : Nat) (q : Tensor [128, HEAD_DIM] F16) («do» : Tensor [128, HEAD_DIM] F16) (m : Tensor [128, 1] F32) (offs_m_2 : Tensor [128] I32) (Di : Tensor [128] F32) (step_n : I32) (blk_idx : I32) : (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × I32 → Prog ((Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × I32) := fun (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) => do
   let kT : Tensor [HEAD_DIM, 16] F16 ← tl.load kT_ptrs
   let vT : Tensor [HEAD_DIM, 16] F16 ← tl.load vT_ptrs
   let qk : Tensor [128, 16] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } q kT (tl.zeros [128, 16] .f32)
   let _t99 : Tensor [128, 16] F32 ← tl.subc qk (Tensor.bcastCols m 16)
   let p : Tensor [128, 16] F32 ← tl.exp2 _t99
   let offs_n : Tensor [16] I32 := (bc curr_n : Tensor [16] I32) + (tl.arange 0 16)
-  let mask : Tensor [128, 16] Bool := Tensor.le (Tensor.bcastRows (Tensor.unsqueeze0 offs_n) 128) (Tensor.bcastCols (Tensor.unsqueeze1 offs_m) 16)
+  let mask : Tensor [128, 16] Bool := Tensor.le (Tensor.bcastRows (Tensor.unsqueeze0 offs_n) 128) (Tensor.bcastCols (Tensor.unsqueeze1 offs_m_2) 16)
   let p : Tensor [128, 16] F32 := tl.where mask p (bc (FloatV.litF32 (FloatV.ofPat 0) : F32) : Tensor [128, 16] F32)
   let _t101 : Tensor [128, 16] F32 ← tl.dot { a := .f16, b := .f16, acc := .f32, precision := .tf32, maxImpreciseAcc := 0 } «do» vT (tl.zeros [128, 16] .f32)
   let dp : Tensor [128, 16] F32 ← tl.convert .f32 .f32 _t101
@@ -136,23 +136,23 @@ def gen__attn_bwd_CAUSAL (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale 
     let start_m : I32 := start_n
     let num_steps : I32 := (IntV.ofInt 8 : I32)
     let offs_m : Tensor [16] I32 := (bc start_m : Tensor [16] I32) + (tl.arange 0 16)
-    let offs_n : Tensor [128] I32 := (bc start_n : Tensor [128] I32) + (tl.arange 0 128)
-    let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    let qT_ptrs : Tensor [HEAD_DIM, 16] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, 16] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 16)
-    let do_ptrs : Tensor [16, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [16, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 16)
+    let offs_n_1 : Tensor [128] I32 := (bc start_n : Tensor [128] I32) + (tl.arange 0 128)
+    let offs_k_1 : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+    let qT_ptrs : Tensor [HEAD_DIM, 16] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, 16] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_1) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 16)
+    let do_ptrs : Tensor [16, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [16, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k_1) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 16)
     let curr_m : I32 := start_m
     let step_m : I32 := (IntV.ofInt 16 : I32)
-    let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [16, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen__attn_bwd_CAUSAL_L288 stride_tok HEAD_DIM M D k v offs_n step_m)
+    let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [16, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen__attn_bwd_CAUSAL_L288 stride_tok HEAD_DIM M D k v offs_n_1 step_m)
     let dk : Tensor [128, HEAD_DIM] F32 := dk
     let dv : Tensor [128, HEAD_DIM] F32 := dv
     let start_m : I32 := start_m + (num_steps * (IntV.ofInt 16 : I32))
     let _t41 : Tensor [] I32 ← tl.idiv (Tensor.scalar (N_CTX - start_m)) (Tensor.scalar (IntV.ofInt 32 : I32))
     let num_steps : I32 := _t41.item
     let offs_m : Tensor [32] I32 := (bc start_m : Tensor [32] I32) + (tl.arange 0 32)
-    let offs_n : Tensor [128] I32 := (bc start_n : Tensor [128] I32) + (tl.arange 0 128)
-    let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    let qT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
-    let do_ptrs : Tensor [32, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [32, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 32)
+    let offs_n_2 : Tensor [128] I32 := (bc start_n : Tensor [128] I32) + (tl.arange 0 128)
+    let offs_k_2 : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+    let qT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_2) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
+    let do_ptrs : Tensor [32, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [32, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k_2) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 32)
     let curr_m : I32 := start_m
     let step_m : I32 := (IntV.ofInt 32 : I32)
     let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [32] I32) × (Tensor [HEAD_DIM, 32] (Ptr .f16)) × (Tensor [32, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen__attn_bwd_CAUSAL_L288_2 stride_tok HEAD_DIM M D k v step_m)
@@ -177,26 +177,26 @@ def gen__attn_bwd_CAUSAL (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_scale 
     let m : Tensor [128, 1] F32 := Tensor.unsqueeze1 m
     let end_n : I32 := start_m + (IntV.ofInt 128 : I32)
     let num_steps : I32 := (IntV.ofInt 8 : I32)
-    let offs_m : Tensor [128] I32 := (bc start_m : Tensor [128] I32) + (tl.arange 0 128)
+    let offs_m_2 : Tensor [128] I32 := (bc start_m : Tensor [128] I32) + (tl.arange 0 128)
     let offs_n : Tensor [16] I32 := (bc (end_n - (num_steps * (IntV.ofInt 16 : I32))) : Tensor [16] I32) + (tl.arange 0 16)
-    let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    let kT_ptrs : Tensor [HEAD_DIM, 16] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 16] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 16)
-    let vT_ptrs : Tensor [HEAD_DIM, 16] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 16] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 16)
-    let Di : Tensor [128] F32 ← tl.load (D + offs_m)
+    let offs_k_3 : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+    let kT_ptrs : Tensor [HEAD_DIM, 16] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 16] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_3) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 16)
+    let vT_ptrs : Tensor [HEAD_DIM, 16] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 16] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_3) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 16)
+    let Di : Tensor [128] F32 ← tl.load (D + offs_m_2)
     let curr_n : I32 := end_n - (num_steps * (IntV.ofInt 16 : I32))
     let step_n : I32 := (IntV.ofInt 16 : I32)
-    let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen__attn_bwd_CAUSAL_L342 stride_tok HEAD_DIM q «do» m offs_m Di step_n)
+    let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [128, HEAD_DIM] F32) × (Tensor [16] I32) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × (Tensor [HEAD_DIM, 16] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen__attn_bwd_CAUSAL_L342 stride_tok HEAD_DIM q «do» m offs_m_2 Di step_n)
     let dq : Tensor [128, HEAD_DIM] F32 := dq
     let end_n : I32 := end_n - (num_steps * (IntV.ofInt 16 : I32))
     let _t108 : Tensor [] I32 ← tl.idiv (Tensor.scalar end_n) (Tensor.scalar (IntV.ofInt 32 : I32))
     let num_steps : I32 := _t108.item
     let start_n : I32 := end_n - (num_steps * (IntV.ofInt 32 : I32))
-    let offs_m : Tensor [128] I32 := (bc start_m : Tensor [128] I32) + (tl.arange 0 128)
+    let offs_m_3 : Tensor [128] I32 := (bc start_m : Tensor [128] I32) + (tl.arange 0 128)
     let offs_n : Tensor [32] I32 := (bc start_n : Tensor [32] I32) + (tl.arange 0 32)
-    let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    let kT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
-    let vT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
-    let Di : Tensor [128] F32 ← tl.load (D + offs_m)
+    let offs_k_4 : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+    let kT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_4) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
+    let vT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_4) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
+    let Di : Tensor [128] F32 ← tl.load (D + offs_m_3)
     let curr_n : I32 := start_n
     let step_n : I32 := (IntV.ofInt 32 : I32)
     let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [128, HEAD_DIM] F32) × (Tensor [32] I32) × (Tensor [HEAD_DIM, 32] (Ptr .f16)) × (Tensor [HEAD_DIM, 32] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen__attn_bwd_CAUSAL_L342_2 stride_tok HEAD_DIM q «do» m Di step_n)
@@ -278,10 +278,10 @@ def gen__attn_bwd_no_CAUSAL (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_sca
     let _t7 : Tensor [] I32 ← tl.idiv (Tensor.scalar (N_CTX - start_m)) (Tensor.scalar (IntV.ofInt 32 : I32))
     let num_steps : I32 := _t7.item
     let offs_m : Tensor [32] I32 := (bc start_m : Tensor [32] I32) + (tl.arange 0 32)
-    let offs_n : Tensor [128] I32 := (bc start_n : Tensor [128] I32) + (tl.arange 0 128)
-    let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    let qT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
-    let do_ptrs : Tensor [32, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [32, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 32)
+    let offs_n_1 : Tensor [128] I32 := (bc start_n : Tensor [128] I32) + (tl.arange 0 128)
+    let offs_k_1 : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+    let qT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (Q + ((Tensor.unsqueeze0 offs_m) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_1) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
+    let do_ptrs : Tensor [32, HEAD_DIM] (Ptr .f16) := (Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [32, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k_1) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 32)
     let curr_m : I32 := start_m
     let step_m : I32 := (IntV.ofInt 32 : I32)
     let (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) : (Tensor [128, HEAD_DIM] F32) × (Tensor [128, HEAD_DIM] F32) × (Tensor [32] I32) × (Tensor [HEAD_DIM, 32] (Ptr .f16)) × (Tensor [32, HEAD_DIM] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dk, dv, offs_m, qT_ptrs, do_ptrs, curr_m) (gen__attn_bwd_no_CAUSAL_L288 stride_tok HEAD_DIM M D k v step_m)
@@ -304,12 +304,12 @@ def gen__attn_bwd_no_CAUSAL (Q : Ptr .f16) (K : Ptr .f16) (V : Ptr .f16) (sm_sca
     let «do» : Tensor [128, HEAD_DIM] F16 ← tl.load ((Tensor.bcastCols (DO + ((Tensor.unsqueeze1 offs_m) * (bc stride_tok : Tensor [128, 1] I32))) HEAD_DIM) + (Tensor.bcastRows ((Tensor.unsqueeze0 offs_k) * (bc stride_d : Tensor [1, HEAD_DIM] I32)) 128))
     let m : Tensor [128] F32 ← tl.load (M + offs_m)
     let m : Tensor [128, 1] F32 := Tensor.unsqueeze1 m
-    let offs_m : Tensor [128] I32 := (bc start_m : Tensor [128] I32) + (tl.arange 0 128)
+    let offs_m_1 : Tensor [128] I32 := (bc start_m : Tensor [128] I32) + (tl.arange 0 128)
     let offs_n : Tensor [32] I32 := (bc start_n : Tensor [32] I32) + (tl.arange 0 32)
-    let offs_k : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
-    let kT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
-    let vT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
-    let Di : Tensor [128] F32 ← tl.load (D + offs_m)
+    let offs_k_2 : Tensor [HEAD_DIM] I32 := tl.arange 0 HEAD_DIM
+    let kT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (K + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_2) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
+    let vT_ptrs : Tensor [HEAD_DIM, 32] (Ptr .f16) := (Tensor.bcastRows (V + ((Tensor.unsqueeze0 offs_n) * (bc stride_tok : Tensor [1, 32] I32))) HEAD_DIM) + (Tensor.bcastCols ((Tensor.unsqueeze1 offs_k_2) * (bc stride_d : Tensor [HEAD_DIM, 1] I32)) 32)
+    let Di : Tensor [128] F32 ← tl.load (D + offs_m_1)
     let curr_n : I32 := start_n
     let step_n : I32 := (IntV.ofInt 32 : I32)
     let (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) : (Tensor [128, HEAD_DIM] F32) × (Tensor [32] I32) × (Tensor [HEAD_DIM, 32] (Ptr .f16)) × (Tensor [HEAD_DIM, 32] (Ptr .f16)) × I32 ← tl.forRange (IntV.ofInt 0 : I32) num_steps (IntV.ofInt 1 : I32) (dq, offs_n, kT_ptrs, vT_ptrs, curr_n) (gen__attn_bwd_no_CAUSAL_L342 stride_tok HEAD_DIM q «do» m Di step_n)

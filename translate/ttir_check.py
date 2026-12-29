@@ -120,8 +120,64 @@ def combined_dots(fn, signature, constexprs):
     return before - zero_acc_dots(str(mod))
 
 
+def live_dot_adds(lean):
+    """The translation's `tl.dot_add`s outside loops that run zero times by their literal bounds (`range(64, 64, 64)`):
+    Triton's canonicaliser deletes such a loop before its combine pass, so a dot in it is never folded (nor run). A
+    loop body lifted into its own def (a piece) is dead when only such loops call it."""
+    zero = re.compile(r"tl\.forRange \(IntV\.ofInt (-?\d+) : \w+\) \(IntV\.ofInt (-?\d+) : \w+\) "
+                      r"\(IntV\.ofInt (-?\d+) : \w+\)")
+    defs, cur = {}, None
+    for line in lean.splitlines():
+        m = re.match(r"def (\S+)", line)
+        if m:
+            cur = m.group(1)
+            defs[cur] = []
+        defs.setdefault(cur, []).append(line)
+
+    def is_zero(line):
+        m = zero.search(line)
+        if not m:
+            return False
+        lo, hi, st = (int(g) for g in m.groups())
+        return (st > 0 and lo >= hi) or (st < 0 and lo <= hi)
+
+    def live_lines(lines):
+        """(lines outside zero-trip loop bodies, the zero-trip loop lines)"""
+        live, dead, skip = [], [], None
+        for line in lines:
+            ind = len(line) - len(line.lstrip())
+            if skip is not None:
+                if ind > skip:
+                    dead.append(line)
+                    continue
+                skip = None
+            if is_zero(line):
+                skip = ind
+                dead.append(line)
+                continue
+            live.append(line)
+        return live, dead
+
+    split = {k: live_lines(v) for k, v in defs.items()}
+    pieces = [k for k in defs if k]
+    called = lambda lines: {p for p in pieces for ln in lines if re.search(r"(?<![\w.])" + re.escape(p) + r"\b", ln)
+                            and not ln.startswith("def ")}
+    # pieces reachable from the live code of the last def (the kernel) through live lines only
+    roots = [k for k in defs if k][-1:] if defs else []
+    seen, todo = set(roots), list(roots)
+    while todo:
+        k = todo.pop()
+        for p in called(split[k][0]):
+            if p not in seen:
+                seen.add(p)
+                todo.append(p)
+    if None in defs:
+        seen.add(None)
+    return sum(ln.count("tl.dot_add ") for k in seen for ln in split[k][0])
+
+
 USE_STYLE = True  # check the translation in the corpus's forms (the text that becomes the claim's model)
-LIB_CALLS = {"sigmoid", "rand", "randn", "randint", "randint4x", "softmax"}  # library ops the model names whole
+LIB_CALLS = {"sigmoid", "rand", "randn", "randint", "randint4x", "softmax", "sort"}  # library ops the model names whole
 CONV = {"arith.extsi", "arith.extui", "arith.trunci", "arith.sitofp", "arith.uitofp", "arith.fptosi",
         "arith.fptoui", "arith.extf", "arith.truncf", "tt.fp_to_fp"}
 FLOAT = {"arith.addf": "fadd", "arith.subf": "fsub", "arith.mulf": "fmul", "arith.divf": "fdiv",
@@ -159,6 +215,30 @@ def func_bodies(text):
                 continue
             funcs[cur].append(line)
     return funcs
+
+
+def unreachable_blocks(lines):
+    """The function's blocks (`^bbN:` at the function's top level) not reachable from its entry block through
+    `cf.br` / `cf.cond_br`: code after an early `return`, which Triton still emits (the first such block has no
+    predecessors, the blocks it branches to do). They never run: no events."""
+    succ, cur, depth = {"entry": set()}, "entry", 0
+    for raw in lines:
+        line = re.sub(r"\s*loc\(.*$", "", raw).strip()
+        mb = re.match(r"\^(bb\d+)", line)
+        if mb and depth == 0:
+            cur = mb.group(1)
+            succ.setdefault(cur, set())
+            continue
+        if depth == 0 and re.match(r"cf\.(cond_)?br\b", line):
+            succ[cur].update(re.findall(r"\^(bb\d+)", line))
+        depth += line.endswith("{") - line.startswith("}")
+    seen, todo = {"entry"}, ["entry"]
+    while todo:
+        for t in succ.get(todo.pop(), ()):
+            if t not in seen:
+                seen.add(t)
+                todo.append(t)
+    return set(succ) - seen
 
 
 def ttir_events(text, entry):
@@ -201,13 +281,38 @@ def ttir_events(text, entry):
             return b & 0xFFFF == 0 and struct.unpack("<f", struct.pack("<f", v))[0] == v
         return False
 
+    class DotMark:
+        """A dot's event while its position is open: Triton's combine pass rebuilds a zero-accumulator dot whose only
+        use is an addition at that addition (`add(d, dot(a, b, 0))` -> `dot(a, b, d)`), so its event moves there."""
+        def __init__(self, prec="ieee"):
+            self.prec = prec
+
+    zeros = set()
+
     def walk(name, out, stack=()):
         lines = funcs[name]
+        body = "\n".join(lines)
+        open_dots = {}  # result name -> its DotMark, for a foldable dot (zero accumulator, exactly one use)
+        dead = unreachable_blocks(lines)
+        # integer constants by SSA name, kept in textual order: MLIR reuses a name in sibling regions (`%3` a constant
+        # in one arm, a call in the other), so a use sees the definition last printed before it
+        iconsts = {}
         i = 0
         regions = []
         while i < len(lines):
             line = re.sub(r"\s*loc\(.*$", "", lines[i]).strip()
             i += 1
+            mb = re.match(r"\^(bb\d+)", line)
+            if mb and mb.group(1) in dead:
+                # an unreachable block (code after an early `return`, which Triton still emits): never runs, no events
+                depth = 0
+                while i < len(lines):
+                    nxt = re.sub(r"\s*loc\(.*$", "", lines[i]).strip()
+                    if depth == 0 and (nxt.startswith("}") or nxt.startswith("^bb")):
+                        break
+                    depth += nxt.endswith("{") - nxt.startswith("}")
+                    i += 1
+                continue
             if line.startswith("}"):
                 # `}` closes a region; `} else {` / `} do {` close one and open the next of the same op
                 kind = regions.pop() if regions else None
@@ -218,6 +323,32 @@ def ttir_events(text, entry):
                 elif kind == "loop":
                     out.append(("end",))
                 continue
+            md_ = re.match(r"(%[\w.$-]+) = (.*)", line)
+            if md_:
+                mc = re.match(r"arith\.constant (-?\d+) : i(?:32|64)\b", md_.group(2))
+                mcast = re.match(r"arith\.(?:bitcast|extsi) (%[\w.$-]+) : i\d+ to i(?:32|64)\b", md_.group(2))
+                if mc:
+                    iconsts[md_.group(1)] = int(mc.group(1))
+                elif mcast and mcast.group(1) in iconsts:
+                    iconsts[md_.group(1)] = iconsts[mcast.group(1)]
+                else:
+                    iconsts.pop(md_.group(1), None)
+            mf = re.search(r"scf\.for %[\w.$-]+ = (%[\w.$-]+) to (%[\w.$-]+) step (%[\w.$-]+)", line)
+            if mf and line.endswith("{") and all(g in iconsts for g in mf.groups()) and iconsts[mf.group(3)] > 0:
+                # constant bounds: make_ttir's canonicaliser inlines a loop of one iteration (no loop events) and
+                # deletes one of none (no events at all), as the translation does (`trivial_loop`)
+                lo_, hi_, st_ = (iconsts[g] for g in mf.groups())
+                trips = len(range(lo_, hi_, st_))
+                if trips == 0:
+                    depth = 1
+                    while i < len(lines) and depth > 0:
+                        nxt = re.sub(r"\s*loc\(.*$", "", lines[i]).strip()
+                        depth += nxt.endswith("{") - nxt.startswith("}")
+                        i += 1
+                    continue
+                if trips == 1:
+                    regions.append("inline")
+                    continue
             if line.endswith("{") and not re.search(r'"?tt\.(reduce|scan)"?', line):
                 regions.append("loop" if re.search(r"\bscf\.(for|while)\b", line) else "other")
                 if regions[-1] == "loop":
@@ -226,7 +357,17 @@ def ttir_events(text, entry):
             if not m:
                 continue
             op = m.group(1)
+            if op in ("arith.addf", "arith.addi") and open_dots:
+                ma = re.match(r"(%[\w.$-]+) = arith\.add[fi] (%[\w.$-]+), (%[\w.$-]+)", line)
+                for operand in (ma.group(2), ma.group(3)) if ma else ():
+                    mk = open_dots.pop(operand, None)
+                    if mk is not None:
+                        out.remove(mk)  # removes this very object (DotMark has identity equality)
+                        out.append(mk)
+                        break
             if op == "arith.constant":
+                if re.search(r"arith\.constant dense<(?:0\.000000e\+00|0)>", line):
+                    zeros.add((name, line.split(" = ")[0].strip()))
                 consts.add((name, line.split(" = ")[0].strip()))
                 mv = re.search(r"arith\.constant (?:dense<)?([-+0-9.eEinfa-fx]+)>? : (?:tensor<[^>]*x)?(f32|f64)", line)
                 if mv:
@@ -250,12 +391,18 @@ def ttir_events(text, entry):
                 tail = lines[j + 1] if j + 1 < len(lines) else ""
                 tys = re.findall(r"tensor<[^>]*>|\b[fi]\d+\b|bf16", tail)
                 el = shape_of(tys[0])[1] if tys else "?"
+                # the axis and the input's shape: the translation states both (`red=` in its trace)
+                ax_m = re.search(r"axis = (\d+)", line)
+                red = f"{ax_m.group(1) if ax_m else '?'}:{shape_of(tys[0])[0] if tys else '?'}"
                 if "arith.select" in comb or any(c.endswith("f") or c.startswith("math.") or c in ("arith.maxnumf", "arith.maximumf",
                                                                          "arith.minnumf", "arith.minimumf")
                        for c in comb):
                     kind = "arg" if "arith.select" in comb else "add" if "arith.addf" in comb else "max" if any("max" in c for c in comb) else \
                         "min" if any("min" in c for c in comb) else "+".join(comb)
-                    out.append(("scan" if op == "tt.scan" else "reduce", kind, el))
+                    out.append(("scan" if op == "tt.scan" else "reduce", kind, el, red))
+                elif op == "tt.scan" and comb == ["arith.addi"]:
+                    # an integer prefix sum (`tl.icumsum`): exact, but its axis and shape are still compared
+                    out.append(("scan", "iadd", el, red))
                 continue
             ty = line.rsplit(" : ", 1)[-1] if " : " in line else ""
             if op in CONV:
@@ -270,6 +417,12 @@ def ttir_events(text, entry):
                 # an integer constant widened (a loop bound, …): exact; the model may write the constant in the wider
                 # type directly, so the event is optional
                 out.append(("conv?" if const else "conv", norm(ea), norm(eb), sb))
+            elif op == "tt.bitcast" and "ptr" not in ty:
+                # a bit cast between same-width dtypes (`bitcast=True`); pointer casts are not events
+                a_t, _, b_t = ty.partition(" -> ")
+                sa, ea = shape_of(a_t)
+                sb, eb = shape_of(b_t)
+                out.append(("bitcast", norm(ea), norm(eb), sb))
             elif op in FLOAT:
                 s, e = shape_of(ty.split(",")[-1])
                 out.append((FLOAT[op], e, s))
@@ -287,14 +440,23 @@ def ttir_events(text, entry):
             elif op in ("arith.shrsi", "arith.shrui", "arith.shli"):
                 out.append(("shift",))
             elif op == "tt.dot":
-                out.append(("dot",))
+                md = re.match(r"(%[\w.$-]+) = tt\.dot %[\w.$-]+, %[\w.$-]+, (%[\w.$-]+)", line)
+                # the input precision (`inputPrecision = …`, absent for IEEE: the enum's default)
+                mp = re.search(r"inputPrecision = (\w+)", line)
+                mk = DotMark(mp.group(1).lower() if mp else "ieee")
+                out.append(mk)
+                if md and (name, md.group(2)) in zeros and not re.search(r"maxNumImpreciseAcc = [1-9]", line):
+                    res = md.group(1)
+                    if len(re.findall(re.escape(res) + r"(?![\w.$-])", body)) == 2:  # its definition and one use
+                        open_dots[res] = mk
             elif op == "tt.dot_scaled":
                 out.append(("dot_scaled",))
             elif op in ("tt.histogram",):
                 out.append(("histogram",))
         return out
 
-    return walk(entry, [])
+    evs = walk(entry, [])
+    return [("dot", e.prec) if isinstance(e, DotMark) else e for e in evs]
 
 
 # ------------------------------------------------------------------ the translation side
@@ -354,16 +516,35 @@ def lean_events_lines(lines, defs, active):
 
 def line_events(line):
     out = []
+    # `tl.randint` is pure in the model (no binding of its own): each occurrence in a line's code is the library call
+    # Triton makes there, before the line's own operation
+    code = line.split(" --", 1)[0]
+    out.extend(("lib", "randint") for _ in re.findall(r"(?<![\w.])tl\.randint\b", code))
     for line in [line]:
         if "--@ev" not in line:
             continue
         body, _, tag = line.partition(" --@ev")
         src = re.search(r"src=(\S+)", tag)
+        rt = re.search(r"red=(\S+)", tag)
+        rtag = rt.group(1) if rt else "?"  # a reduction without its axis and shape: differs from every TTIR one
         body = body.strip()
         if "@loop" in tag:
             out.append(("loop",))
             continue
         ends = tag.count("@end")
+        mo = re.search(r"@op=(\w+)", tag)
+        if mo:
+            # an operation the translation writes as a pure term (integer `abs`: TTIR's `math.absi`)
+            m2 = re.match(r"let \S+ : (.*?) :=", body.strip())
+            s_, e_ = lean_type(m2.group(1)) if m2 else (None, None)
+            out.append(("math", mo.group(1), e_, s_))
+            continue
+        fm = re.search(r"@fmulty=(\S+)", tag)
+        if fm:
+            # the place of a product the translation contracts into a later `tl.mul_add` (translator.fuse_muls)
+            s_, e_ = lean_type(fm.group(1).replace("_", " "))
+            out.append(("fmul", e_, s_))
+            continue
         if "@nop" in tag:
             out.extend([("end",)] * ends)
             continue
@@ -377,14 +558,20 @@ def line_events(line):
         prog = prog.lstrip("(")
         head = prog.split()[0]
         s, e = lean_type(typ.split(" × ")[0].lstrip("(")) if typ else (None, None)  # None: not annotated
-        if src and norm(src.group(1)) == e:
+        if src and "bitcast" in tag.split():
+            out.append(("bitcast", norm(src.group(1)), e, s))
+        elif src and norm(src.group(1)) == e:
             pass  # a conversion to the same dtype: the identity (ConvRel: the same value, the same bits)
         elif src and e == "i1":
             pass  # to int1 is `x != 0` (Convert/Rel.lean), TTIR's `arith.cmpi ne`: a comparison, not tracked
         elif src:
-            out.append(("conv", norm(src.group(1)), e, s))
+            # a conversion of an integer literal (`tl.full [..] (IntV.ofInt k : T)`, `Tensor.scalar (..)`): Triton's
+            # canonicaliser folds it into the constant (the same value), so the event is optional on this side too
+            lit = re.search(r"\((?:tl\.full \[[^\]]*\]|Tensor\.scalar) \(IntV\.of(?:Int|Nat) \(?-?\d+\)? : \w+\)\)\s*$",
+                            prog)
+            out.append(("conv?" if lit else "conv", norm(src.group(1)), e, s))
         elif head in LEAN_FLOAT:
-            out.extend((k, e, s) for k in LEAN_FLOAT[head])
+            out.extend((k, e, s) for k in LEAN_FLOAT[head] if not (k == "fmul" and "@nofmul" in tag))
         elif head in LEAN_MATH:
             out.append(("math", LEAN_MATH[head], e, s))
         elif head in ("tl.idiv", "tl.irem"):
@@ -396,12 +583,25 @@ def line_events(line):
         elif head in ("tl.shl", "tl.ashr", "tl.lshr", "tl.shr"):
             out.append(("shift",))
         elif head.startswith("tl.argmax") or head.startswith("tl.argmin"):
-            out.append(("reduce", "arg", e))
+            out.append(("reduce", "arg", e, rtag))
         elif head.startswith("tl.multiple_of") or head.startswith("tl.max_contiguous") or \
                 head.startswith("tl.max_constancy"):
             continue  # hints: attributes in TTIR, no operation
+        elif head == "tl.reshape_any":
+            continue  # a reshape (`tt.reshape {allow_reorder}`): moves no value, not compared
+        elif head == "if" and "Shape.bcastOk" in prog:
+            continue  # `tl.broadcast_to`'s shape check around `Tensor.broadcastTo`: a broadcast, not compared
         elif head.startswith("tl.atomic"):
-            out.append(("atomic_cas",) if "cas" in head else ("atomic",))
+            am = re.search(r"atom=(max|min):(f32|f64):(\S*)", tag)
+            if am:
+                # Triton's float max/min (semantic.atomic_max/min): the value's bits as an integer twice and for the
+                # sign bit (a shift), a signed max (min) on the non-negative lanes and an unsigned min (max) on the
+                # negative ones, the result's bits back as a float
+                it = "i32" if am.group(2) == "f32" else "i64"
+                out.extend([("bitcast", am.group(2), it, am.group(3))] * 3 + [("shift",), ("atomic",), ("atomic",),
+                                                                             ("bitcast", it, am.group(2), am.group(3))])
+            else:
+                out.append(("atomic_cas",) if "cas" in head else ("atomic",))
         elif head == "tl.desc_load":
             out.append(("dload", e, s))
         elif head == "tl.desc_store":
@@ -409,14 +609,17 @@ def line_events(line):
         elif head == "tl.desc_atomic":
             out.append(("datomic",))
         elif head in ("tl.sum", "tl.sum1", "tl.sum0", "tl.sumc", "tl.sum1c", "tl.sum0c"):
-            out.append(("reduce", "add", e))
+            out.append(("reduce", "add", e, rtag))
         elif head in ("tl.maxAll", "tl.max1", "tl.max0"):
             out.append(("reduce", "max" if "true" in prog.split()[1:2] or head != "tl.maxAll" and "true" in prog
-                        else "min", e))
+                        else "min", e, rtag))
         elif head in ("tl.cumsum", "tl.cumsumc"):
-            out.append(("scan", "add", e))
+            out.append(("scan", "add", e, rtag))
+        elif head == "tl.icumsum":
+            out.append(("scan", "iadd", e, rtag))
         elif head in ("tl.dot", "tl.dot_add", "tl.dot_bf16"):
-            out.append(("dot",))
+            mp = re.search(r"precision := \.(\w+)", prog)
+            out.append(("dot", mp.group(1).lower() if mp else None))
             if head == "tl.dot_add":
                 out.append(("fadd", "f32", s))
         elif head == "tl.dot_scaled":
@@ -425,6 +628,8 @@ def line_events(line):
             out.append(("histogram",))
         elif head in ("tl.sigmoid",):
             out.append(("lib", "sigmoid"))
+        elif head == "tl.sort":
+            out.append(("lib", "sort"))
         elif head in ("tl.rand",):
             out.append(("lib", "rand"))
         elif head in ("tl.static_assert", "tl.assume"):
@@ -436,15 +641,32 @@ def line_events(line):
 
 
 def align(a, b):
-    """Drop the optional TTIR events (`conv?`) that the translation does not have where they occur (by a diff of
-    the two sequences)."""
-    full = [("conv",) + x[1:] if x[0] == "conv?" else x for x in a]
-    keep = [x[0] != "conv?" for x in a]
-    sm = difflib.SequenceMatcher(None, [repr(x) for x in full], [repr(x) for x in b], autojunk=False)
+    """Drop the optional events (`conv?`, a conversion of a constant: TTIR's surviving one, or the translation's of
+    a literal, which Triton folds) that the other side does not have where they occur (by a diff of the two
+    sequences). Where a required event was left unmatched beside a matched optional twin (no memory operation or loop
+    boundary between them), the required one takes the match."""
+    norm_ = lambda x: ("conv",) + x[1:] if x[0] == "conv?" else x
+    fa, fb = [norm_(x) for x in a], [norm_(x) for x in b]
+    ka, kb = [False] * len(a), [False] * len(b)
+    sm = difflib.SequenceMatcher(None, [repr(x) for x in fa], [repr(x) for x in fb], autojunk=False)
     for blk in sm.get_matching_blocks():
-        for i in range(blk.a, blk.a + blk.size):
-            keep[i] = True
-    return [x for x, k in zip(full, keep) if k]
+        for t in range(blk.size):
+            ka[blk.a + t] = kb[blk.b + t] = True
+
+    def swap(orig, f, k):
+        for j_, x in enumerate(orig):
+            if x[0] == "conv?" or k[j_]:
+                continue
+            for i_ in sorted(range(len(orig)), key=lambda i_: abs(i_ - j_)):
+                if orig[i_][0] == "conv?" and k[i_] and f[i_] == f[j_] and \
+                        not any(orig[t][0] in BARRIER for t in range(min(i_, j_), max(i_, j_))):
+                    k[i_], k[j_] = False, True
+                    break
+    swap(a, fa, ka)
+    swap(b, fb, kb)
+    keep_a = [ka[i] or a[i][0] != "conv?" for i in range(len(a))]
+    keep_b = [kb[i] or b[i][0] != "conv?" for i in range(len(b))]
+    return [x for x, k in zip(fa, keep_a) if k], [x for x, k in zip(fb, keep_b) if k]
 
 
 BARRIER = {"load", "store", "atomic", "atomic_cas", "dload", "dstore", "datomic", "loop", "end"}
@@ -491,6 +713,48 @@ def explain(a, b):
             return (f"segment {i} (before {ba} / {bb}): TTIR only {dict(req - got)}; "
                     f"translation only {dict((got - req) - opt)}")
     return f"{len(sa)} vs {len(sb)} segments"
+
+
+def explain_reorder(a, b):
+    """For a `reordered` result: per segment (the pure operations between two memory operations or loop boundaries)
+    whose order differs, only the operations that moved, and how many optional constant widenings (`conv?`: an integer
+    constant the model writes already widened) the translation does not write. A pure operation reads only its
+    operands, so the order of those between the same two memory events cannot change a result."""
+    def short(e):
+        return ":".join(str(f) for f in e if f is not None)
+    out = []
+    for i, ((pa, ba), (pb, bb)) in enumerate(zip(segments(a), segments(b))):
+        ta = [short(("conv",) + x[1:]) if x[0] == "conv?" else short(x) for x in pa]
+        tb = [short(x) for x in pb]
+        if ta == tb:
+            continue
+        sm = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
+        moved = [x for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag in ("insert", "replace") for x in tb[j1:j2]]
+        dropped = sum(1 for x in pa if x[0] == "conv?") - (len(pb) - (len(pa) - sum(1 for x in pa if x[0] == "conv?")))
+        parts = []
+        if moved:
+            parts.append(f"moved {', '.join(moved)}")
+        if dropped > 0:
+            parts.append(f"{dropped} optional constant widening(s) not written")
+        out.append(f"seg {i} (before {short(ba) if ba else 'end'}): " + "; ".join(parts or ["same operations"]))
+    return "; ".join(out)
+
+
+MEMORY = BARRIER - {"loop", "end"}
+
+
+def same_upto_hoist(a, b):
+    """Weaker than `same_upto_reorder`: the memory operations and loop boundaries equal and in order, and between two
+    loop boundaries the same pure operations, which may sit on either side of a memory operation (Triton's
+    canonicaliser hoists e.g. a widening out of a `select`, and the translation keeps a contracted product at its
+    addition): a pure operation does not touch memory, so where it sits among loads and stores cannot change a
+    result. Loop boundaries still bound them (moving an operation into or out of a loop changes how often it runs)."""
+    ma, mb = [x for x in a if x[0] in BARRIER], [x for x in b if x[0] in BARRIER]
+    if len(ma) != len(mb) or not all(x[0] == y[0] and len(x) == len(y) and all(f is None or f == x[j]
+                                                                         for j, f in enumerate(y))
+                                     for x, y in zip(ma, mb)):
+        return False
+    return same_upto_reorder([x for x in a if x[0] not in MEMORY], [x for x in b if x[0] not in MEMORY])
 
 
 def same_upto_reorder(a, b):
@@ -643,19 +907,25 @@ def check_claim(k, verbose=False):
                     continue
                 entry = re.search(r"tt\.func public @([\w.$-]+)", text).group(1)
                 # the dot-add combine the translator models (translator.combine_dots), checked against Triton's pass
-                n_ir, n_lean = combined_dots(fn, sig, cex), lean.count("tl.dot_add ")
+                n_ir, n_lean = combined_dots(fn, sig, cex), live_dot_adds(lean)
                 if n_ir != n_lean:
                     results.append((tag, "differs", f"dot-add combine: Triton folds {n_ir} additions into dots, "
                                                     f"the translation {n_lean}"))
                     continue
                 a, b = ttir_events(text, entry), lean_events(lean)
                 raw = a
-                a = align(a, b)
+                a, b = align(a, b)
                 b = fill(a, b)
                 if a == b:
                     results.append((tag, "same", f"{len(a)} events"))
                 elif same_upto_reorder(raw, b):
-                    results.append((tag, "reordered", f"{len(a)} events, pure operations reordered"))
+                    results.append((tag, "reordered", f"{len(a)} events, pure operations reordered: "
+                                                      + explain_reorder(raw, b)))
+                elif same_upto_hoist(raw, b):
+                    nm = lambda evs: [x for x in evs if x[0] not in MEMORY]
+                    results.append((tag, "reordered", f"{len(a)} events, pure operations moved across memory "
+                                                      "operations (within the same loop level): "
+                                                      + explain_reorder(nm(raw), nm(b))))
                 else:
                     diff = [l for l in difflib.unified_diff([repr(x) for x in a], [repr(x) for x in b],
                                                             "ttir", "translation", n=1, lineterm="")]

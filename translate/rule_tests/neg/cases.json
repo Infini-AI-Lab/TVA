@@ -1,0 +1,760 @@
+{
+ "source": "source/kernel.py",
+ "cases": [
+  {
+   "kernel": "n_exp_f16",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f16"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp16",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_bitcast_width",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "y_ptr",
+     "y_ptr",
+     "ptr i16"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "y_ptr": "*i16",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_other_no_mask",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_bc_on_ptrs",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_bp_mask",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "n",
+     "n",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "n": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_pad_no_bc",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "n",
+     "n",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "n": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_reshape_size",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_expand_dup",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_sqrt_rn_f64",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f64"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp64",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_bp_order",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "n",
+     "n",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "n": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_tuple_assign",
+   "params": [
+    [
+     "y_ptr",
+     "y_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "y_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_if_dtype",
+   "params": [
+    [
+     "y_ptr",
+     "y_ptr",
+     "ptr f32"
+    ],
+    [
+     "D",
+     "D",
+     "dtype f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "y_ptr": "*fp32",
+    "D": "constexpr",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64,
+    "D": "__dtype_float32__"
+   }
+  },
+  {
+   "kernel": "n_dot_mixed",
+   "params": [
+    [
+     "a_ptr",
+     "a_ptr",
+     "ptr f16"
+    ],
+    [
+     "b_ptr",
+     "b_ptr",
+     "ptr f32"
+    ],
+    [
+     "c_ptr",
+     "c_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 32"
+    ]
+   ],
+   "signature": {
+    "a_ptr": "*fp16",
+    "b_ptr": "*fp32",
+    "c_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 32
+   }
+  },
+  {
+   "kernel": "n_rand_tseed",
+   "expect": "unmodelled",
+   "params": [
+    [
+     "seed_ptr",
+     "seed_ptr",
+     "ptr i64"
+    ],
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "seed_ptr": "*i64",
+    "x_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_plain_global",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_cdiv_tensor",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr i32"
+    ],
+    [
+     "n",
+     "n",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*i32",
+    "n": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_int_mask",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "flag",
+     "flag",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "flag": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_poison_type",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "n_ptr",
+     "n_ptr",
+     "ptr i64"
+    ],
+    [
+     "m",
+     "m",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "n_ptr": "*i64",
+    "m": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_dot_scaled_fmt",
+   "params": [
+    [
+     "a_ptr",
+     "a_ptr",
+     "ptr f32"
+    ],
+    [
+     "s_ptr",
+     "s_ptr",
+     "ptr u8"
+    ],
+    [
+     "c_ptr",
+     "c_ptr",
+     "ptr f32"
+    ]
+   ],
+   "signature": {
+    "a_ptr": "*fp32",
+    "s_ptr": "*u8",
+    "c_ptr": "*fp32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_precision_int",
+   "params": [
+    [
+     "a_ptr",
+     "a_ptr",
+     "ptr f32"
+    ],
+    [
+     "c_ptr",
+     "c_ptr",
+     "ptr f32"
+    ],
+    [
+     "P",
+     "P",
+     "= 3"
+    ]
+   ],
+   "signature": {
+    "a_ptr": "*fp32",
+    "c_ptr": "*fp32",
+    "P": "constexpr"
+   },
+   "constexprs": {
+    "P": 3
+   }
+  },
+  {
+   "kernel": "n_element_ty",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "n",
+     "n",
+     "i32"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "n": "i32",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_arange_empty",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "A",
+     "A",
+     "= 64"
+    ],
+    [
+     "B",
+     "B",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "A": "constexpr",
+    "B": "constexpr"
+   },
+   "constexprs": {
+    "A": 64,
+    "B": 64
+   }
+  },
+  {
+   "kernel": "n_while_int",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr i32"
+    ],
+    [
+     "n",
+     "n",
+     "i32"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*i32",
+    "n": "i32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_int_to_ptr32",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "a",
+     "a",
+     "i32"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "a": "i32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_full_range",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr i32"
+    ],
+    [
+     "W",
+     "W",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*i32",
+    "W": "constexpr"
+   },
+   "constexprs": {
+    "W": 64
+   }
+  },
+  {
+   "kernel": "n_cache_mod",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "C",
+     "C",
+     "= 64"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "C": "constexpr"
+   },
+   "constexprs": {
+    "C": 64
+   }
+  },
+  {
+   "kernel": "n_cx_reassign",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr i32"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*i32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_cas_lit64",
+   "params": [
+    [
+     "p",
+     "p",
+     "ptr i64"
+    ]
+   ],
+   "signature": {
+    "p": "*i64"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_cas_block_scalar",
+   "params": [
+    [
+     "p",
+     "p",
+     "ptr i32"
+    ]
+   ],
+   "signature": {
+    "p": "*i32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_store_grow",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_bcast_incompatible",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr i32"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*i32"
+   },
+   "constexprs": {}
+  },
+  {
+   "kernel": "n_rand_fseed",
+   "params": [
+    [
+     "x_ptr",
+     "x_ptr",
+     "ptr f32"
+    ],
+    [
+     "s_ptr",
+     "s_ptr",
+     "ptr f32"
+    ]
+   ],
+   "signature": {
+    "x_ptr": "*fp32",
+    "s_ptr": "*fp32"
+   },
+   "constexprs": {}
+  }
+ ]
+}

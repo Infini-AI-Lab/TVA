@@ -1,0 +1,179 @@
+{
+ "claim": "c",
+ "source": "source/kernel.py",
+ "namespace": "Tests.C",
+ "kernels": [
+  {
+   "py": "k_maxidx",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_maxidx",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f16"
+      ],
+      [
+       "v_ptr",
+       "v_ptr",
+       "ptr f32"
+      ],
+      [
+       "i_ptr",
+       "i_ptr",
+       "ptr i32"
+      ],
+      [
+       "BM",
+       "BM",
+       "nat"
+      ],
+      [
+       "BN",
+       "BN",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "BM": 16,
+      "BN": 32
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_misc",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_misc",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "= 64"
+      ],
+      [
+       "K",
+       "K",
+       "= 16"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_bxor",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_bxor",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_boolcmp",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_boolcmp",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_keyword",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_keyword",
+     "params": [
+      [
+       "do",
+       "do",
+       "ptr f32"
+      ],
+      [
+       "dq",
+       "dq",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  }
+ ]
+}

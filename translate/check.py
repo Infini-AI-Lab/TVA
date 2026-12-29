@@ -51,8 +51,14 @@ def model_section(lean):
         i = lean.find("structure Inst")
     head = lean[:i]
     head = re.sub(r"^import .*$", "", head, flags=re.M)
-    ns = re.findall(r"^namespace (\S+)", head, re.M)
-    return head + "".join(f"\nend {n}\n" for n in reversed(ns))
+    # close the namespaces still open where the head stops (the claim's own model namespaces close themselves)
+    open_ns = []
+    for m in re.finditer(r"^(namespace|end) (\S+)\s*$", head, re.M):
+        if m.group(1) == "namespace":
+            open_ns.append(m.group(2))
+        elif open_ns and open_ns[-1] == m.group(2):
+            open_ns.pop()
+    return head + "".join(f"\nend {n}\n" for n in reversed(open_ns))
 
 
 def lean_type(spec):

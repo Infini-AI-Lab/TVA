@@ -1,0 +1,552 @@
+{
+ "claim": "apps",
+ "source": "source/kernel.py",
+ "namespace": "Tests.Apps",
+ "kernels": [
+  {
+   "py": "k_scalar_atomic",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_scalar_atomic",
+     "params": [
+      [
+       "cnt_ptr",
+       "cnt_ptr",
+       "ptr i32"
+      ],
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_int_cumsum",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_int_cumsum",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr i8"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr i32"
+      ],
+      [
+       "z_ptr",
+       "z_ptr",
+       "ptr i64"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_constexpr_fns",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_constexpr_fns",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "N",
+       "N",
+       "= 200"
+      ],
+      [
+       "B",
+       "B",
+       "= 64"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_scalar_fcmp",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_scalar_fcmp",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "t",
+       "t",
+       "f32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_early_return",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_early_return",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "B",
+       "B",
+       "= 64"
+      ],
+      [
+       "N",
+       "N",
+       "= 2"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_mul_across_load",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_mul_across_load",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "w",
+       "w",
+       "f32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_dot_precision",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_dot_precision",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f32"
+      ],
+      [
+       "T",
+       "T",
+       "= 0"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_where_widen",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_where_widen",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr i64"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_more_ops",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_more_ops",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "i_ptr",
+       "i_ptr",
+       "ptr i32"
+      ],
+      [
+       "flag_ptr",
+       "flag_ptr",
+       "ptr i32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_trip_loops",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_trip_loops_one",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr f32"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr f32"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f32"
+      ],
+      [
+       "K",
+       "K",
+       "= 32"
+      ],
+      [
+       "J",
+       "J",
+       "= 0"
+      ]
+     ],
+     "hand_call": ""
+    },
+    {
+     "def": "k_trip_loops_two",
+     "params": [
+      [
+       "a_ptr",
+       "a_ptr",
+       "ptr f32"
+      ],
+      [
+       "b_ptr",
+       "b_ptr",
+       "ptr f32"
+      ],
+      [
+       "bias_ptr",
+       "bias_ptr",
+       "ptr f32"
+      ],
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr f32"
+      ],
+      [
+       "K",
+       "K",
+       "= 64"
+      ],
+      [
+       "J",
+       "J",
+       "= 64"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_ann_twice",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_ann_twice",
+     "params": [
+      [
+       "c_ptr",
+       "c_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr i32"
+      ],
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_load_bcast",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_load_bcast",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "n",
+       "n",
+       "i32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 32
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_hygiene",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_hygiene",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr i32"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_ptr_cast",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_ptr_cast",
+     "params": [
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr f32"
+      ],
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr f32"
+      ],
+      [
+       "B",
+       "B",
+       "nat"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "B": 64
+     }
+    }
+   ]
+  },
+  {
+   "py": "k_log2_sqrt_rn",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_log2_sqrt_rn",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "B",
+       "B",
+       "= 64"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  },
+  {
+   "py": "k_rand_scalar",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "k_rand_scalar",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "seed",
+       "seed",
+       "i32"
+      ],
+      [
+       "t",
+       "t",
+       "i32"
+      ]
+     ],
+     "hand_call": ""
+    }
+   ]
+  }
+ ]
+}

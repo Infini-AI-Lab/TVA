@@ -1,0 +1,2 @@
+{"claim": "shape", "source": "source/kernel.py", "namespace": "RuleTests.Shape", "kernels": [
+ {"py": "k_shapes", "hand": "", "binders": "", "specs": [{"def": "k_shapes", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["BM","BM","nat"],["BN","BN","nat"]], "hand_call": "", "ttir": {"BM": 16, "BN": 32}}]}]}

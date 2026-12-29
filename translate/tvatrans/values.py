@@ -117,6 +117,37 @@ class RT:
         return f"RT({self.e!r}, {self.dt}, {self.shape}, prod={self.prod})"
 
 
+class BP:
+    """A block pointer (`tl.make_block_ptr`): Triton's aggregate `_block_ptr` (`core.py`), kept as its fields: `base`
+    (a scalar pointer RT), `shape`, `strides`, `offsets` (lists of `int64` scalar RTs, the canonicalised dynamic
+    tuples), `block` (Python ints, known or symbolic `Nat`) and `order` (ints). It has no Lean value: `tl.load` and
+    `tl.store` materialize it as Triton's front end does (`_block_ptr._materialize`), `tl.advance` adds to the
+    offsets, and a loop carries its runtime fields (`fields`) as Triton's front end flattens an aggregate."""
+
+    def __init__(self, base, shape, strides, offsets, block, order):
+        self.base, self.shape, self.strides, self.offsets = base, list(shape), list(strides), list(offsets)
+        self.block, self.order = list(block), list(order)
+
+    @property
+    def rank(self):
+        return len(self.block)
+
+    def fields(self):
+        """The runtime fields, in a fixed order: base, shape, strides, offsets."""
+        return [self.base] + self.shape + self.strides + self.offsets
+
+    def with_fields(self, fs):
+        r = self.rank
+        return BP(fs[0], fs[1:1 + r], fs[1 + r:1 + 2 * r], fs[1 + 2 * r:1 + 3 * r], self.block, self.order)
+
+    def static_key(self):
+        """What a loop cannot change: the element dtype, the block shape and the order."""
+        return (self.base.dt, tuple(b.v if b.known else b.lean for b in self.block), tuple(self.order))
+
+    def __repr__(self):
+        return f"BP({self.base!r}, block={self.block}, order={self.order})"
+
+
 def val_type(dt):
     if isinstance(dt, tuple):
         return f"Ptr {D.ctor(dt[1])}"

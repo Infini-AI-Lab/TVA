@@ -1,0 +1,7 @@
+{"claim": "blockptr", "source": "source/kernel.py", "namespace": "Tests.BlockPtr",
+ "kernels": [
+  {"py": "bp_matmul", "hand": "bp_matmul", "binders": "", "specs": [
+   {"def": "bp_matmul", "params": [["a_ptr","a_ptr","ptr f16"],["b_ptr","b_ptr","ptr f16"],["c_ptr","c_ptr","ptr f16"],["M","M","i32"],["N","N","i32"],["K","K","i32"],["s_am","s_am","i32"],["s_ak","s_ak","i32"],["s_bk","s_bk","i32"],["s_bn","s_bn","i32"],["s_cm","s_cm","i32"],["s_cn","s_cn","i32"],["BM","BM","nat"],["BN","BN","nat"],["BK","BK","nat"]], "hand_call": ""}]},
+  {"py": "bp_copy1d", "hand": "bp_copy1d", "binders": "", "specs": [
+   {"def": "bp_copy1d", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["n","n","i32"],["BLOCK","BLOCK","nat"]], "hand_call": ""},
+   {"def": "bp_copy1d_f16", "params": [["x_ptr","x_ptr","ptr f16"],["y_ptr","y_ptr","ptr f16"],["n","n","i64"],["BLOCK","BLOCK","nat"]], "hand_call": ""}]}]}

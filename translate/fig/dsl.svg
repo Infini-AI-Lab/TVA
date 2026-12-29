@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1500" height="980" viewBox="0 0 1500 980" font-family="DejaVu Sans, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <style>
+      .t{font-size:15px;fill:#222}
+      .s{font-size:13px;fill:#444}
+      .h{font-size:19px;font-weight:bold;fill:#111}
+      .m{font-family:DejaVu Sans Mono, monospace;font-size:13px;fill:#222}
+      .ms{font-family:DejaVu Sans Mono, monospace;font-size:12px;fill:#333}
+      .chip{font-size:12px;fill:#222}
+    </style>
+  </defs>
+  <rect width="1500" height="980" fill="#ffffff"/>
+  <text x="750" y="40" text-anchor="middle" style="font-size:26px;font-weight:bold;fill:#111">TVA: a Triton kernel as a program in a closed Lean DSL</text>
+
+  <!-- left: Triton source -->
+  <rect x="30" y="80" width="330" height="330" rx="10" fill="#f6f6f6" stroke="#999"/>
+  <text x="45" y="108" class="h">Triton kernel</text>
+  <text x="45" y="128" class="s">@triton.jit source (Triton 3.8.0)</text>
+  <text x="45" y="165" class="ms">pid = tl.program_id(0)</text>
+  <text x="45" y="188" class="ms">offs = pid*B + tl.arange(0, B)</text>
+  <text x="45" y="211" class="ms">acc = tl.zeros([BM,BN], tl.float32)</text>
+  <text x="45" y="234" class="ms">for k in range(0, K, BK):</text>
+  <text x="45" y="257" class="ms">    a = tl.load(a_ptr + ..., mask=m)</text>
+  <text x="45" y="280" class="ms">    b = tl.load(b_ptr + ...)</text>
+  <text x="45" y="303" class="ms">    acc += tl.dot(a, b)</text>
+  <text x="45" y="326" class="ms">tl.store(c_ptr + ..., acc, mask=m)</text>
+  <text x="45" y="370" class="s">plus a signature: dtypes, constexprs</text>
+  <text x="45" y="390" class="s">(symbolic or fixed)</text>
+
+  <!-- translator arrow -->
+  <line x1="362" y1="245" x2="470" y2="245" stroke="#555" stroke-width="2.5" marker-end="url(#ar)"/>
+  <text x="416" y="226" text-anchor="middle" class="t" style="font-weight:bold">translator</text>
+  <text x="416" y="270" text-anchor="middle" class="s">82 rules,</text>
+  <text x="416" y="287" text-anchor="middle" class="s">1 per Triton</text>
+  <text x="416" y="304" text-anchor="middle" class="s">construct</text>
+
+  <!-- DSL stack -->
+  <text x="830" y="78" text-anchor="middle" class="h">The Lean DSL (4 layers)</text>
+  <!-- 4 Program -->
+  <rect x="475" y="90" width="710" height="140" rx="10" fill="#e8f0fb" stroke="#4a78c2" stroke-width="1.5"/>
+  <text x="490" y="116" class="h" style="fill:#2b5592">4 · Program</text>
+  <text x="640" y="116" class="s">one definition per kernel signature; each loop body its own piece</text>
+  <text x="495" y="145" class="m">def mm_L4 (a_ptr …) (k : I32) : Tensor [BM,BN] F32 → Prog (…) := fun acc =&gt; do …</text>
+  <text x="495" y="168" class="m">def mm (a_ptr : Ptr .f16) … : Kernel where</text>
+  <text x="495" y="188" class="m">  body ctx := do  …  tl.forRange 0 K BK acc (mm_L4 a_ptr …)  …</text>
+  <text x="495" y="217" class="s" style="fill:#2b5592">pieces = inline model, proved by rfl (pieces_check: 75/75 claims)</text>
+
+  <!-- 3 Statements -->
+  <rect x="475" y="240" width="710" height="160" rx="10" fill="#e9f6ec" stroke="#3f9a5a" stroke-width="1.5"/>
+  <text x="490" y="266" class="h" style="fill:#2c7444">3 · Statements</text>
+  <text x="660" y="266" class="s">a do block of typed lines (stmt.py: kinds with fields)</text>
+  <text x="495" y="293" class="m">let offs : Tensor [B] I32 := …                    -- let   (pure)</text>
+  <text x="495" y="313" class="m">let a : Tensor [BM,BK] F16 ← tl.load (…) (some m) -- bind  (effect)</text>
+  <text x="495" y="333" class="m">let acc ← tl.dot_add cfg a b acc                  -- Triton's dot+add fold</text>
+  <text x="495" y="353" class="m">tl.store (…) acc (some m)                         -- act</text>
+  <text x="495" y="380" class="s">also: if c then do … else do …,  tl.forRange …,  tl.whileLoop …,  pure v</text>
+
+  <!-- 2 Terms -->
+  <rect x="475" y="410" width="710" height="250" rx="10" fill="#fdf3e4" stroke="#c98a2b" stroke-width="1.5"/>
+  <text x="490" y="436" class="h" style="fill:#8c5c12">2 · Terms</text>
+  <text x="600" y="436" class="s">146 registered constructs, 13 groups; App(construct, args) refuses any other name</text>
+  <!-- chips -->
+  <g class="chip">
+    <rect x="495" y="452" width="220" height="56" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="505" y="472" style="font-weight:bold">Program structure 6</text><text x="505" y="492" class="ms">program_id forRange assume</text>
+    <rect x="725" y="452" width="220" height="56" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="735" y="472" style="font-weight:bold">Memory 18</text><text x="735" y="492" class="ms">load store atomic_* desc_*</text>
+    <rect x="955" y="452" width="215" height="56" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="965" y="472" style="font-weight:bold">Float arithmetic 22</text><text x="965" y="492" class="ms">add mul mul_add exp sqrt</text>
+
+    <rect x="495" y="516" width="220" height="56" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="505" y="536" style="font-weight:bold">Integer arithmetic 21</text><text x="505" y="556" class="ms">idiv irem shl IntV.*</text>
+    <rect x="725" y="516" width="220" height="56" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="735" y="536" style="font-weight:bold">Reductions, scans 18</text><text x="735" y="556" class="ms">sum max argmax cumsum</text>
+    <rect x="955" y="516" width="215" height="56" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="965" y="536" style="font-weight:bold">Shapes, layout 16</text><text x="965" y="556" class="ms">broadcastTo reshape trans</text>
+
+    <rect x="495" y="580" width="675" height="64" rx="6" fill="#fff" stroke="#d9b77c"/>
+    <text x="505" y="600" style="font-weight:bold">also: Comparisons 11 · Hints 9 · Conversions 8 · Constants 8 · Creation 4 · Dots 3 · Random 2</text>
+    <text x="505" y="622" class="s">each a Lean definition whose docstring cites the Triton source it models (DSL.md);</text>
+    <text x="505" y="638" class="s">"c" variants (addc, sumc): what the compiler may contract or reorder</text>
+  </g>
+
+  <!-- 1 Types -->
+  <rect x="475" y="670" width="710" height="125" rx="10" fill="#f1ecf8" stroke="#7d5bb0" stroke-width="1.5"/>
+  <text x="490" y="696" class="h" style="fill:#5a3a8c">1 · Types and effects</text>
+  <text x="495" y="723" class="m">IntV sg w (I32 U32 I64 …)  FloatV f (F32 F16 BF16 FP8)  Tensor s α  Ptr d</text>
+  <text x="495" y="746" class="m">Prog α : load · store · rmw (atomic) · pick (rounding choice) · loop · env · ub · ret</text>
+  <text x="495" y="769" class="m">Kernel := { body : Ctx → Prog Unit }</text>
+  <text x="495" y="788" class="s" style="fill:#5a3a8c">launch semantics (grid, races, determinism) sit on top, in the trusted library</text>
+
+  <!-- right: checks -->
+  <text x="1335" y="78" text-anchor="middle" class="h">Checks</text>
+  <rect x="1215" y="90" width="260" height="120" rx="10" fill="#f6f6f6" stroke="#999"/>
+  <text x="1230" y="115" class="t" style="font-weight:bold">ttir_check</text>
+  <text x="1230" y="137" class="s">events of the model (memory,</text>
+  <text x="1230" y="154" class="s">rounding ops, reductions, dots,</text>
+  <text x="1230" y="171" class="s">loops) = Triton's own TTIR</text>
+  <text x="1230" y="195" class="s" style="fill:#2c7444">claims 70 same + 5 reordered</text>
+
+  <rect x="1215" y="222" width="260" height="98" rx="10" fill="#f6f6f6" stroke="#999"/>
+  <text x="1230" y="247" class="t" style="font-weight:bold">rule_check</text>
+  <text x="1230" y="269" class="s">82/82 rules exercised; 51 tests</text>
+  <text x="1230" y="286" class="s">(TTIR + Lean; Triton-rejects;</text>
+  <text x="1230" y="303" class="s">deliberately unmodelled)</text>
+
+  <rect x="1215" y="332" width="260" height="80" rx="10" fill="#f6f6f6" stroke="#999"/>
+  <text x="1230" y="357" class="t" style="font-weight:bold">dsl_check</text>
+  <text x="1230" y="379" class="s">every construct exists in Lean;</text>
+  <text x="1230" y="396" class="s">translations use only these</text>
+
+  <rect x="1215" y="424" width="260" height="100" rx="10" fill="#f6f6f6" stroke="#999"/>
+  <text x="1230" y="449" class="t" style="font-weight:bold">TritonBench-G (250)</text>
+  <text x="1230" y="471" class="s">200 match TTIR + elaborate</text>
+  <text x="1230" y="488" class="s">37 both reject · 13 gaps</text>
+  <text x="1230" y="507" class="s" style="fill:#b03a2e">0 differ / unsound / ill-typed</text>
+
+  <rect x="1215" y="536" width="260" height="80" rx="10" fill="#f6f6f6" stroke="#999"/>
+  <text x="1230" y="561" class="t" style="font-weight:bold">golden</text>
+  <text x="1230" y="583" class="s">1,264 translations byte for</text>
+  <text x="1230" y="600" class="s">byte: the refactoring gate</text>
+
+
+  <!-- bottom: use -->
+  <rect x="30" y="830" width="1445" height="120" rx="10" fill="#fafafa" stroke="#bbb"/>
+  <text x="45" y="858" class="h">How the model is used</text>
+  <text x="45" y="888" class="t">claim (generated from a .tvs spec): every launch of the model that meets the conditions meets the spec</text>
+  <text x="45" y="913" class="t">a prover (human or agent) proves  main : claim.Holds  or refutes it  refute : ¬ claim.Holds  — both machine-checked by Lean</text>
+  <text x="45" y="938" class="s">trusted: the Lean library's semantics of each construct and of the launch;  checked: the translation (TTIR, rules), the proofs (Lean kernel)</text>
+
+  <!-- arrow from stack to bottom -->
+  <path d="M 822 800 L 838 800 L 830 826 z" fill="#555"/>
+</svg>

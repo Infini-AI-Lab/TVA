@@ -1,0 +1,4 @@
+{"claim": "gelu_const", "source": "source/kernel.py", "namespace": "Tests.GeluConst",
+ "kernels": [{"py": "gelu_kernel", "hand": "gelu_kernel", "binders": "", "specs": [
+   {"def": "gelu_kernel", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["n","n","i32"],["BLOCK","BLOCK","nat"]], "hand_call": ""},
+   {"def": "gelu_kernel_f16", "params": [["x_ptr","x_ptr","ptr f16"],["y_ptr","y_ptr","ptr f16"],["n","n","i32"],["BLOCK","BLOCK","nat"]], "hand_call": ""}]}]}

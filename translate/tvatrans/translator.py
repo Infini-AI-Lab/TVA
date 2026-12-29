@@ -4,21 +4,43 @@ instead of MLIR. Compile-time values are evaluated (or kept symbolic, as Lean ex
 parameters); every runtime operation becomes one Lean statement of the model's `do` block, in the order Python
 evaluates it."""
 import ast
+import collections
 import os
 import re
+import sys
 
-from .pieces import lift_kernel, LINE_MARK
+# a compile-time `if` runs its branch and the rest of the block as one block (a split inside it sees the rest), so
+# an unrolled `tl.static_range` nests one level per `if`: pure-Python frames, heap-allocated in Python 3.11+
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 100000))
+
+from .pieces import lift_kernel
+from .term import App, Lit, Paren, head
+from .stmt import Line
+from . import dsl
+
+DSL_NAME = re.compile(r"(?<![\w.'])((?:tl|Tensor|IntV|FloatV|Shape|Operand|DType|Ptr|Idx|TensorDesc|Format)"
+                      r"\.[A-Za-z_][\w']*(?:\.[A-Za-z_][\w']*)*)")
 from . import dtypes as D
-from .values import (Py, RT, Func, Desc, TranslateError, NONE, par, py_int, py_bool, sym_int, sym_bool, int_lean,
+from .values import (Py, RT, BP, Func, Desc, TranslateError, NONE, par, py_int, py_bool, sym_int, sym_bool, int_lean,
                      bool_prop, bool_lean, val_type, shape_lean, lean_type, prod_or)
 
 TRITON_STD = None  # the jit functions of triton/language/standard.py, parsed once
 
+PLAIN = "__plain_globals__"  # a namespace's module-level values that are not `tl.constexpr` objects
 LEAN_KEYWORDS = {"fun", "end", "at", "by", "have", "show", "from", "let", "then", "else", "match", "with", "do",
                  "where", "instance", "structure", "class", "theorem", "example", "open", "namespace", "section",
                  "variable", "universe", "mut", "return", "for", "unless", "try", "catch", "finally", "break",
                  "continue", "macro", "syntax", "local", "private", "protected", "partial", "nomatch", "if", "in",
-                 "def", "abbrev", "Type", "Prop", "Sort", "deriving", "calc", "suffices", "obtain", "λ", "Π", "Σ"}
+                 "def", "abbrev", "Type", "Prop", "Sort", "deriving", "calc", "suffices", "obtain", "λ", "Π", "Σ",
+                 "matches", "extends", "mutual", "inductive", "axiom", "import", "noncomputable", "unsafe",
+                 "notation", "infix", "infixl", "infixr", "prefix", "postfix", "macro_rules", "elab", "attribute",
+                 "set_option", "termination_by", "decreasing_by", "nofun", "fun_prop", "omit", "include", "export",
+                 "forall", "exists", "this"}
+# names the translation uses unqualified (helpers, the monad's context, types, the `tl` namespace): a source name equal
+# to one would capture or shadow it, and «bc» is still `bc`, so these get a prime (no Python name has one)
+DSL_RESERVED = {"bc", "tl", "ctx", "Tensor", "IntV", "FloatV", "Ptr", "Prog", "TVA", "Gen", "some", "none",
+                "true", "false", "pure", "Nat", "Int", "Bool", "Fin", "List", "Option", "Unit", "I8", "I16", "I32",
+                "I64", "U8", "U16", "U32", "U64", "F16", "BF16", "F32", "F64", "F8E4", "F8E5"}
 
 
 def balanced_inner(p):
@@ -32,6 +54,8 @@ def balanced_inner(p):
 
 
 def lean_name(n):
+    if n in DSL_RESERVED:
+        return n + "'"
     return f"«{n}»" if n in LEAN_KEYWORDS else n
 
 
@@ -41,6 +65,19 @@ class RangeSplit(Exception):
     def __init__(self, prop):
         super().__init__(prop)
         self.prop = prop
+
+
+class BindConst(ast.stmt):
+    """A static_range iteration's binding: `visit_For` sets `lscope[target] = constexpr(i)` directly, not through
+    `visit_Assign` (which would make the int a tensor)."""
+    _fields = ("name", "value")
+
+
+def stmt_src(s):
+    """A statement's source for messages (a synthetic `BindConst` has none)."""
+    if isinstance(s, BindConst):
+        return f"{s.name} = {s.value}  # static_range"
+    return ast.unparse(s)
 
 
 class Return(Exception):
@@ -55,8 +92,19 @@ class Out:
         self.lines = []
         self.ind = 2
 
-    def line(self, s):
-        self.lines.append("  " * self.ind + s)
+    @staticmethod
+    def check_dsl(s):
+        # the closed DSL (dsl.py): a construct the registry does not have cannot reach a model, whatever built the text
+        for m in DSL_NAME.finditer(s.split(" --", 1)[0]):
+            if m.group(1) not in dsl.NAMES:
+                raise TranslateError(f"internal: `{m.group(1)}` is not a construct of the DSL (tvatrans/dsl.py)")
+
+    def stmt(self, kind, extra=0, **fields):
+        """A statement of this block (stmt.py), `extra` spaces deeper than the block (an `else` of a parenthesised
+        `if`, a `while`'s inner lines)."""
+        line = Line(2 * self.ind + extra, kind, **fields)
+        self.check_dsl(line)
+        self.lines.append(line)
 
     def text(self):
         return "\n".join(self.lines)
@@ -71,6 +119,10 @@ def triton_std():
         mod = ast.parse(open(path).read())
         TRITON_STD = {n.name: Func(n, "triton.language.standard") for n in mod.body
                       if isinstance(n, ast.FunctionDef) and any(_is_jit(d) for d in n.decorator_list)}
+        # standard.py's own namespace: `from . import core` (core's functions are `tl.*`), `from . import math`
+        ns = dict(TRITON_STD, core=Py("module", "triton.language"), math=Py("module", "triton.language.math"))
+        for f in TRITON_STD.values():
+            f.globals = ns
     return TRITON_STD
 
 
@@ -80,34 +132,94 @@ def _is_jit(d):
 
 
 class Translator:
-    def __init__(self, source, extra_sources=()):
+    def __init__(self, source, extra_sources=(), resolve=None, aliases=None):
+        """`source` (and `extra_sources`, sharing its namespace): the kernel's files. `resolve(module, level, path)`:
+        the file a `from module import ...` in `path` names, or None (an import of another source file then gives
+        that file's own namespace, as Python does); `aliases`: {imported name: the triton module it is} for a
+        package that re-exports triton (e.g. vLLM's `vllm.triton_utils.tl`)."""
         self.path = source
         self.globals = {}
         self.funcs = {}
+        self.resolve = resolve
+        self.aliases = dict(aliases or {})
+        self.mods = {}     # resolved file -> its namespace
+        self.gstack = []   # the namespace of the jit function being translated
+        self.in_default = 0  # evaluating a parameter's default value (Triton allows any global there)
         for p in list(extra_sources) + [source]:
-            self._load_module(p)
+            self._load_module(p, self.globals, main=True)
 
     # ---------------------------------------------------------------- module
-    def _load_module(self, path):
+    def _module_ns(self, path):
+        """The namespace of another source file (loaded once)."""
+        if path not in self.mods:
+            self.mods[path] = {}
+            self._load_module(path, self.mods[path])
+        return self.mods[path]
+
+    def _bind_import(self, g, n, a, path):
+        full = (n.module + "." if isinstance(n, ast.ImportFrom) and n.module else "") + a.name
+        if full in self.aliases:
+            g[a.asname or a.name.split(".")[0]] = Py("module", self.aliases[full])
+            return
+        if isinstance(n, ast.ImportFrom) and self.resolve is not None:
+            sub = self.resolve((n.module + "." if n.module else "") + a.name, n.level, path)
+            if sub is not None:
+                g[a.asname or a.name] = Py("srcmodule", sub)
+                return
+            src = self.resolve(n.module or "", n.level, path)
+            if src is not None:
+                ns = self._module_ns(src)
+                if a.name in ns:
+                    g[a.asname or a.name] = ns[a.name]
+                    if a.name in ns.get(PLAIN, ()):
+                        g.setdefault(PLAIN, set()).add(a.asname or a.name)
+                return
+        g[a.asname or a.name.split(".")[0]] = Py("module", full if a.asname or isinstance(n, ast.ImportFrom)
+                                                 else a.name.split(".")[0])
+
+    def _load_module(self, path, g, main=False):
         mod = ast.parse(open(path).read())
         for n in mod.body:
             if isinstance(n, (ast.Import, ast.ImportFrom)):
                 for a in n.names:
-                    full = (n.module + "." if isinstance(n, ast.ImportFrom) and n.module else "") + a.name
-                    self.globals[a.asname or a.name.split(".")[0]] = Py("module", full if a.asname or
-                                                                        isinstance(n, ast.ImportFrom) else a.name.split(".")[0])
+                    if a.name != "*":
+                        self._bind_import(g, n, a, path)
             elif isinstance(n, ast.FunctionDef):
                 if any(_is_jit(d) for d in n.decorator_list):
-                    self.funcs[n.name] = Func(n, path)
-                    self.globals[n.name] = self.funcs[n.name]
+                    f = Func(n, path)
+                    f.globals = g
+                    if main:
+                        self.funcs[n.name] = f
+                    g[n.name] = f
             elif isinstance(n, (ast.Assign, ast.AnnAssign)):
                 tgt = n.targets[0] if isinstance(n, ast.Assign) else n.target
                 if isinstance(tgt, ast.Name) and n.value is not None:
                     try:
+                        self.gstack.append(g)
                         v = self._const_eval(n.value)
-                        self.globals[tgt.id] = v
+                        g[tgt.id] = v
+                        # Triton reads only `tl.constexpr(..)` globals (and dtypes) in a kernel
+                        # (code_generator.global_lookup): a plain `X = 2` is kept for parameter defaults only
+                        if self._constexpr_global(n.value) or (isinstance(v, Py) and v.kind == "dtype"):
+                            g.get(PLAIN, set()).discard(tgt.id)
+                        else:
+                            g.setdefault(PLAIN, set()).add(tgt.id)
                     except Exception:
-                        pass
+                        g.pop(tgt.id, None)  # a later non-constant binding hides an earlier constant
+                    finally:
+                        self.gstack.pop()
+
+    @staticmethod
+    def _constexpr_global(node):
+        """Whether a module-level value is a `tl.constexpr` object: `tl.constexpr(..)`, or arithmetic with one
+        (constexpr's operators return constexpr)."""
+        if isinstance(node, ast.Call):
+            return ast.unparse(node.func) in ("tl.constexpr", "triton.language.constexpr", "constexpr")
+        if isinstance(node, ast.UnaryOp):
+            return Translator._constexpr_global(node.operand)
+        if isinstance(node, ast.BinOp):
+            return Translator._constexpr_global(node.left) or Translator._constexpr_global(node.right)
+        return False
 
     def _const_eval(self, node):
         """A module-level constant: a literal, `tl.constexpr(literal)`, or a tl dtype."""
@@ -168,7 +280,7 @@ class Translator:
     def kernel(self, pyname, params, defname, facts=None, binders=None, style=None, trace=False):
         self.style = dict(self.STYLE, **(style or {}))
         self.tracing = trace
-        self.conv_src = None
+        self.conv_src, self.conv_bit, self.red, self.atom_tag = None, False, None, None
         """The Lean definition of the model of `pyname` at one signature. `params`: list of (python name, lean
         name, spec) in the Lean definition's order; spec: 'ptr D', an integer or float dtype (a runtime scalar
         argument), 'nat' / 'int' / 'bool' (a symbolic constexpr), '= <python literal>' (a fixed constexpr),
@@ -182,9 +294,9 @@ class Translator:
             self.dims_seen = set()
             first = self._kernel(pyname, params, defname, known, binders)
         if not self.style["pieces"]:
-            return LINE_MARK.sub("", first)
-        pieces, main, self.kept_inline = lift_kernel(first)
-        return (pieces + "\n" if pieces else "") + LINE_MARK.sub("", main)
+            return first
+        pieces, main, self.kept_inline = lift_kernel(*self.kernel_parts)
+        return (pieces + "\n" if pieces else "") + main
 
     def _kernel(self, pyname, params, defname, facts, binders):
         f = self.funcs.get(pyname)
@@ -205,6 +317,8 @@ class Translator:
         self.blocks = ["top"]
         self.dot_cands = []
         self.mul_cands = []
+        # binder hygiene (`bname`): the call frames (0 the kernel), and which frame made each Lean binder
+        self.frames, self.next_frame, self.owner, self.fmap = [0], 1, {}, {}
         self.mul_alts = []
         self.fresh_n = 0
         # a declared fact (`lo ≤ p`, which decided compile-time comparisons) is an assumption of the translation
@@ -218,10 +332,12 @@ class Translator:
         for n in names:
             if n not in by_name:
                 if n in defaults:
-                    env[n] = self.eval(defaults[n], {})
+                    env[n] = self.default_value(defaults[n])
                     continue
                 raise TranslateError(f"no signature for parameter {n}")
         for pyn, ln, spec in params:
+            ln = lean_name(ln)  # a parameter named as a Lean keyword (`do`, a common gradient name) is `«do»`
+            self.owner[ln] = 0
             if spec.split()[0] == "proof":
                 self.proof_params.append((ln, spec.split(None, 1)[1] if len(spec.split()) > 1 else ""))
                 lean_binders.append(f"({ln} : {spec.split(None, 1)[1]})" if len(spec.split()) > 1 else "")
@@ -240,8 +356,11 @@ class Translator:
             pass
         self.close_unit(self.out.lines, self.out.ind)
         self.out.lines = combine_dots(fuse_muls(self.out.lines, self.mul_alts), self.dot_cands)
+        self.out.lines = self.unrename(self.out.lines)
         bnd = binders if binders is not None else " ".join(lean_binders)
-        return (f"def {defname} {bnd} : Kernel where\n  body ctx := do\n" + self.out.text() + "\n")
+        header = f"def {defname} {bnd} : Kernel where"
+        self.kernel_parts = (defname, header, self.out.lines)
+        return f"{header}\n  body ctx := do\n" + self.out.text() + "\n"
 
     def param_value(self, ln, spec):
         s = spec.split()
@@ -283,58 +402,66 @@ class Translator:
     def ev(self):
         """In tracing mode (ttir_check.py), a trailing comment marking an emitted operation, with the source dtype of
         a conversion: the events of a translation, in the order of its text."""
+        # consumed whether or not tracing (a flag left set would mark a later operation of another translation)
+        src, self.conv_src = getattr(self, "conv_src", None), None
+        bit, self.conv_bit = getattr(self, "conv_bit", False), False
+        red, self.red = getattr(self, "red", None), None
+        at, self.atom_tag = getattr(self, "atom_tag", None), None
+        op, self.ev_op = getattr(self, "ev_op", None), None
         if not getattr(self, "tracing", False):
             return ""
-        src, self.conv_src = getattr(self, "conv_src", None), None
-        return f" --@ev{' src=' + D.ctor(src) if src else ''}"
+        return (f" --@ev{' src=' + D.ctor(src) if src else ''}{' bitcast' if bit else ''}{' red=' + red if red else ''}"
+                f"{' atom=' + at if at else ''}{' @op=' + op if op else ''}")
+
+    def red_tag(self, ax, shape):
+        """In tracing mode, the axis and input shape of the reduction or scan about to be bound, as the kernel states
+        them (a rank-3 reduction's own axis and shape, not those of its rank-2 rewrite): compared with `tt.reduce`."""
+        over = getattr(self, "red_override", None)
+        self.red = over if over else f"{ax}:{'x'.join(str(d) for d in shape)}"
 
     def mark_end(self, lines):
         """In tracing mode, mark the last line of a loop body as the loop's end."""
         if self.tracing and lines:
-            lines[-1] += " @end" if " --@ev" in lines[-1] else " --@ev @nop @end"
+            lines[-1] = lines[-1].with_(ends=lines[-1].ends + 1)
 
     @staticmethod
     def append_tail(lines, s):
-        """Append `s` to the last line, before a trailing event comment."""
-        i = lines[-1].find(" --@ev")
-        lines[-1] = lines[-1] + s if i < 0 else lines[-1][:i] + s + lines[-1][i:]
+        """Append `s` to the last line, before its trace comment."""
+        lines[-1] = lines[-1].with_(suffix=lines[-1].suffix + s)
 
     def bind(self, prog, typ=None, name=None):
         """`let name : typ ← prog`; returns the name."""
         name = name or self.fresh()
-        self.out.line(f"let {name}{' : ' + typ if typ else ''} ← {prog}{self.ev()}")
+        self.out.stmt("bind", name=name, typ=typ, rhs=prog, ev=self.ev())
         return name
 
     def let(self, expr, typ=None, name=None, ev=False):
         name = name or self.fresh()
-        self.out.line(f"let {name}{' : ' + typ if typ else ''} := {expr}{self.ev() if ev else ''}")
+        self.out.stmt("let", name=name, typ=typ, rhs=expr, ev=self.ev() if ev else "")
         return name
 
     def act(self, prog):
-        self.out.line(prog + self.ev())
+        self.out.stmt("act", rhs=prog, ev=self.ev())
 
     @staticmethod
     def finish(lines, value, ind):
         """End a block with `value`: when its last statement binds exactly `value` (`let v ← p`), the block ends with
         `p` itself (`p >>= pure` is `p` only up to the monad law, not by definition); otherwise `pure value`."""
-        indent = "  " * ind
-        idx = [i for i, l in enumerate(lines) if l.startswith(indent) and not l.startswith(indent + " ")]
+        idx = [i for i, l in enumerate(lines) if l.ind == 2 * ind]
         if idx:
-            i = idx[-1]
-            head = lines[i][len(indent):]
-            if (head.startswith(f"let {value} :") or head.startswith(f"let {value} ←")) and " ← " in head:
-                lines[i] = indent + head.split(" ← ", 1)[1]
+            last = lines[idx[-1]]
+            if last.kind in ("bind", "if", "for", "while") and last.name == value and not last.tail:
+                lines[idx[-1]] = last.with_(tail=True)  # the same program, its value the block's
                 return
-        lines.append(indent + f"pure {par(value)}")
+        lines.append(Line(2 * ind, "pure", rhs=par(value)))
 
     @staticmethod
     def close_unit(lines, ind):
         """End a `Prog Unit` block: nothing when its last statement is an action (a `do` block ends with it),
         `pure ()` when it is empty or ends with a binding."""
-        indent = "  " * ind
-        idx = [i for i, l in enumerate(lines) if l.startswith(indent) and not l.startswith(indent + " ")]
-        if not idx or re.match(r"(let|have) ", lines[idx[-1]][len(indent):]):
-            lines.append(indent + "pure ()")
+        idx = [i for i, l in enumerate(lines) if l.ind == 2 * ind]
+        if not idx or lines[idx[-1]].binds != []:
+            lines.append(Line(2 * ind, "pure", rhs="()"))
 
     def note_dim(self, d):
         """A block dimension: a symbolic constexpr used as one is at least 1 (Triton rejects the kernel
@@ -373,6 +500,7 @@ class Translator:
             i += 1
 
     def exec_stmt(self, s, env, rest):
+        self.cur_lineno = getattr(s, "lineno", 0)  # the source line (a block pointer's materialization reuses it)
         mark = len(self.out.lines)
         try:
             return self._exec_stmt(s, env, rest)
@@ -384,28 +512,44 @@ class Translator:
             return r if r is not None else "consumed"
         except TranslateError as e:
             if not getattr(e, "located", False):
-                e.args = (f"{e.args[0]} [line {s.lineno}: {ast.unparse(s).splitlines()[0][:90]}]",)
+                e.args = (f"{e.args[0]} [line {s.lineno}: {stmt_src(s).splitlines()[0][:90]}]",)
                 e.located = True
             raise
         except (AttributeError, KeyError, TypeError, IndexError) as e:
             raise TranslateError(f"internal {type(e).__name__}: {e} [line {s.lineno}: "
-                                 f"{ast.unparse(s).splitlines()[0][:90]}]") from e
+                                 f"{stmt_src(s).splitlines()[0][:90]}]") from e
 
     def _exec_stmt(self, s, env, rest):
         if isinstance(s, ast.Expr):
             if isinstance(s.value, ast.Constant) and isinstance(s.value.value, str):
                 return  # a docstring
             self.eval(s.value, env, stmt=True)
+        elif isinstance(s, BindConst):
+            env[s.name] = py_int(s.value)  # a compile-time int (constexpr), as Triton binds a static_range variable
         elif isinstance(s, ast.Assign):
             v = self.eval(s.value, env)
             for t in s.targets:
                 self.assign(t, v, env)
         elif isinstance(s, ast.AnnAssign):
+            # code_generator.visit_AnnAssign: the value is visited, then (unless the annotation is `constexpr`)
+            # `visit_Assign` visits it again: the right-hand side runs twice and the second result is bound (an
+            # atomic in it is performed twice)
+            is_cx = ast.unparse(s.annotation) in ("tl.constexpr", "constexpr", "triton.language.constexpr",
+                                                   "core.constexpr", "language.constexpr")
+            if s.value is None:
+                if is_cx:
+                    raise TranslateError("a bare constexpr annotation is not modelled")
+                return  # a pending annotation of a non-constexpr type: no effect
             v = self.eval(s.value, env)
-            if ast.unparse(s.annotation) in ("tl.constexpr", "constexpr", "triton.language.constexpr") and \
-                    isinstance(s.target, ast.Name) and s.target.id not in env:
+            if is_cx:
+                if not isinstance(s.target, ast.Name):
+                    raise TranslateError("a constexpr annotation on a non-name target")
+                if s.target.id in env:
+                    raise TranslateError(f"Triton rejects reassigning the constexpr `{s.target.id}` (constexpr cannot "
+                                         f"be reassigned)")
                 env[s.target.id] = v
             else:
+                v = self.eval(s.value, env)
                 self.assign(s.target, v, env)
         elif isinstance(s, ast.AugAssign):
             op = self.binop_name(s.op)
@@ -429,7 +573,7 @@ class Translator:
             # without debug, `assert` emits nothing; its condition is evaluated (code_generator.visit_Assert)
             self.eval(s.test, env)
         else:
-            raise TranslateError(f"statement {type(s).__name__}: {ast.unparse(s)[:80]}")
+            raise TranslateError(f"statement {type(s).__name__}: {stmt_src(s)[:80]}")
 
     def assign(self, t, v, env):
         if isinstance(t, ast.Name):
@@ -443,10 +587,88 @@ class Translator:
                 raise TranslateError(f"unpacking {v}")
             if len(vals) != len(t.elts):
                 raise TranslateError("unpacking: wrong length")
+            # Python evaluates every value before binding any target (`a, b = b, a`): a value that reads the binder of
+            # an earlier target is bound to a temporary first
+            vals = list(vals)
+            seen = set()
+            for i, (te, ve) in enumerate(zip(t.elts, vals)):
+                if isinstance(ve, RT) and seen and _idents(ve.e) & seen:
+                    r = RT(self.let(ve.e, lean_type(ve)), ve.dt, ve.shape, ve.prod)
+                    r.zero = getattr(ve, "zero", False)
+                    vals[i] = r
+                if isinstance(te, ast.Name):
+                    seen.add(self.bname(te.id))
+                else:
+                    seen |= {self.bname(x.id) for x in ast.walk(te) if isinstance(x, ast.Name)}
             for te, ve in zip(t.elts, vals):
                 self.assign(te, ve, env)
         else:
             raise TranslateError(f"assignment to {ast.unparse(t)}")
+
+    def unrename(self, lines):
+        """Give a fresh helper binder (`a_1`, `bname`) its source name back where that captures nothing: no line in its
+        scope (the rest of its block) mentions the source name, and the line that binds it binds no such name. What
+        stays renamed is where a capture would happen."""
+        ident = lambda x: re.compile(r"(?<![\w.'])" + re.escape(x) + r"(?![\w'])(?!\s*:=)")  # not a field `acc :=`
+        code = lambda l: str(l).split("--@ev")[0]
+        renames = [(ln, lean_name(n)) for (f, n), ln in self.fmap.items() if ln != lean_name(n)]
+        lines = list(lines)
+        for new, base in renames:
+            pn, pb = ident(new), ident(base)
+            if not any(pn.search(code(l)) for l in lines):
+                continue
+            ok = True
+            for i, l in enumerate(lines):
+                if not isinstance(l, Line) or not pn.search(l.binder_text()):
+                    continue
+                if pb.search(l.binder_text()):
+                    ok = False
+                    break
+                rest = lines[i + 1:]
+                for j, m in enumerate(rest):
+                    if isinstance(m, Line) and m.ind < l.ind:
+                        break
+                    if isinstance(m, Line) and m.ind == l.ind and m.kind in ("let", "bind") and \
+                            pb.search(m.binder_text()):
+                        # the base name rebound in the same block (`let pid_m := pid_m_1`): its right-hand side may
+                        # read the fresh name, not the outer base; after it the fresh name must not be read
+                        if pb.search(str(m.rhs)):
+                            ok = False
+                        else:
+                            for m2 in rest[j + 1:]:
+                                if isinstance(m2, Line) and m2.ind < l.ind:
+                                    break
+                                if pn.search(code(m2)):
+                                    ok = False
+                                    break
+                        break
+                    if pb.search(code(m)):
+                        ok = False
+                        break
+                if not ok:
+                    break
+            if ok:
+                lines = [l.renamed(new, base) if isinstance(l, Line) and pn.search(str(l)) else l for l in lines]
+        return lines
+
+    def bname(self, n):
+        """The Lean binder for the source name `n` in the current call frame. A helper's body is inlined into the
+        caller's `do` block, so a helper's local must not reuse a binder another frame made (the kernel's, an enclosing
+        helper's, or an earlier call's, whose value may still be pending in an expression: `h(v) - h(v + 1)`): it gets
+        a fresh name (`a_1`). The kernel's own names are kept."""
+        f = self.frames[-1]
+        key = (f, n)
+        if key in self.fmap:
+            return self.fmap[key]
+        ln = lean_name(n)
+        if f != 0:
+            k = 0
+            while self.owner.get(ln, f) != f:
+                k += 1
+                ln = lean_name(f"{n}_{k}")
+        self.owner.setdefault(ln, f)
+        self.fmap[key] = ln
+        return ln
 
     def name_value(self, name, v):
         """What a name holds after `name = v`: a Python number becomes a scalar tensor of its own dtype (`.tensor
@@ -454,14 +676,14 @@ class Translator:
         if isinstance(v, Py) and v.kind in ("int", "float", "bool"):
             v = self.py_to_rt(v)
         if isinstance(v, RT):
-            ln = lean_name(name)
+            ln = self.bname(name)
             last = self.out.lines[-1] if self.out.lines else ""
             head = f"let {v.e} "
             if v.e in self.renamed:
                 self.let(self.renamed[v.e], lean_type(v), ln)
-            elif v.e.startswith("_t") and last.lstrip().startswith(head):
-                i = last.index(head)
-                self.out.lines[-1] = last[:i] + f"let {ln} " + last[i + len(head):]
+            elif v.e.startswith("_t") and isinstance(last, Line) and last.kind in ("let", "bind") and \
+                    last.name == v.e:
+                self.out.lines[-1] = last.with_(name=ln)  # the statement just made binds the source's name
                 self.renamed[v.e] = ln
             else:
                 self.let(v.e, lean_type(v), ln)
@@ -471,8 +693,17 @@ class Translator:
                 r.mulsrc = v.mulsrc
             return r
         if isinstance(v, Py) and v.kind == "tuple":
-            return Py("tuple", tuple(self.name_value(f"{name}_{i}", x) if isinstance(x, RT) else x
-                                     for i, x in enumerate(v.v)))
+            # `visit_Assign`'s `_sanitize_value` applies to each element: a Python number becomes a tensor (so
+            # `shp = (B,)` holds a tensor, which `tl.zeros(shp)` then rejects), a dtype or None stays
+            def elem(i, x):
+                if isinstance(x, RT) or (isinstance(x, Py) and x.kind in ("int", "float", "bool", "tuple")):
+                    return self.name_value(f"{name}_{i}", x)
+                if isinstance(x, Py) and x.kind == "str":
+                    raise TranslateError("Triton rejects assigning a string (to_tensor of a str)")
+                return x
+            return Py("tuple", tuple(elem(i, x) for i, x in enumerate(v.v)))
+        if isinstance(v, Py) and v.kind == "str":
+            raise TranslateError("Triton rejects assigning a string (to_tensor of a str)")
         return v
 
     # ---------------------------------------------------------------- if
@@ -492,6 +723,7 @@ class Translator:
             del self.out.lines[mark:]
         c = self.eval(s.test, env)
         if isinstance(c, Py) or isinstance(c, Func):
+            self.check_if_cond(c)
             c = self.truth(c)
             if c.known:
                 # the chosen branch and then the rest of the block, as one block (a split inside it sees the rest)
@@ -525,6 +757,14 @@ class Translator:
             if b == a:
                 return val != neg
         return None
+
+    @staticmethod
+    def check_if_cond(c):
+        """`visit_If`/`visit_IfExp` on a compile-time condition: Triton accepts exactly `bool`, `int` or `None`
+        (`_condition_types`, no subclasses): a dtype, string, float, tuple or function is a compile error."""
+        if isinstance(c, Func) or (isinstance(c, Py) and c.kind not in ("bool", "int", "none")):
+            kind = "function" if isinstance(c, Func) else c.kind
+            raise TranslateError(f"Triton rejects an `if` on a {kind} (only bool, int, None)")
 
     def truth(self, c):
         if isinstance(c, Py) and c.kind == "bool" and not c.known:
@@ -613,9 +853,9 @@ class Translator:
         ob, eb, _ = self.branch(body, env, assume=(prop, True))
         oe, ee, _ = self.branch(orelse, env, assume=(prop, False))
         new_only = all(n not in env for n in self.assigned_names(body))
-        if not orelse and new_only and all(" ← " not in l and l.lstrip().startswith("let ") for l in ob.lines):
+        if not orelse and new_only and all(l.kind == "let" for l in ob.lines):
             # only new names bound to pure values: defining them when the condition fails changes nothing
-            self.out.lines.extend(l[4:] for l in ob.lines)
+            self.out.lines.extend(l.with_(ind=l.ind - 4) for l in ob.lines)
             for n in self.assigned_names(body):
                 if n in eb:
                     env[n] = eb[n]
@@ -634,15 +874,15 @@ class Translator:
         pys = [(n, a, b) for n, (a, b) in joined if isinstance(a, Py) and not self.same_type(a, b)]
         if pys:
             return self.split_rest(prop, body, orelse, env, rest)
-        self.emit_if(f"if {prop} then", ob, oe, rt, env, cond_prop=prop)
+        self.emit_if(prop, ob, oe, rt, env, cond_prop=prop)
         for n, (a, b) in joined:
             if not isinstance(a, RT):
                 env[n] = a
         return None
 
-    def emit_if(self, head, ob, oe, rt, env, cond_prop=None):
+    def emit_if(self, cond, ob, oe, rt, env, cond_prop=None):
         """Write `let (names) ← if c then do … pure (names) else do … pure (names)`."""
-        names = [lean_name(n) for n, _, _ in rt]
+        names = [self.bname(n) for n, _, _ in rt]
         tup = self.tuple_e([a.e for _, a, _ in rt])
         tupe = self.tuple_e([b.e for _, _, b in rt])
         typ = self.tuple_t([lean_type(a) for _, a, _ in rt])
@@ -651,19 +891,20 @@ class Translator:
         # of the block into both branches as a join point
         lp, rp = ("(", ")") if not rt or self.style["if_value"] == "term" else ("", "")
         if rt:
-            self.out.line(f"let {pat} : {typ} ← {lp}{head} do")
+            self.out.stmt("if", name=pat, typ=typ, cond=cond, paren=bool(lp),
+                          vars=[(self.bname(n), lean_type(a)) for n, a, _ in rt])
         else:
-            self.out.line(f"({head} do")
+            self.out.stmt("if", cond=cond, paren=True)
         self.finish(ob.lines, tup, ob.ind) if rt else self.close_unit(ob.lines, ob.ind)
         self.finish(oe.lines, tupe, oe.ind) if rt else self.close_unit(oe.lines, oe.ind)
         self.append_tail(oe.lines, rp)
         self.out.lines.extend(ob.lines)
-        self.out.line("  else do")
+        self.out.stmt("else", extra=2)
         self.out.lines.extend(oe.lines)
         for n, a, b in rt:
             prod = a.prod if a.prod == b.prod else (("if", cond_prop, a.prod, b.prod) if cond_prop else
                                                      prod_or(a.prod, b.prod))
-            env[n] = RT(lean_name(n), a.dt, a.shape, prod)
+            env[n] = RT(self.bname(n), a.dt, a.shape, prod)
 
     @staticmethod
     def tuple_e(es):
@@ -702,9 +943,9 @@ class Translator:
                     self.finish(o.lines, self.tuple_e(vals), o.ind)
                     top["envs"].append(e_arm)
                 arms.append(o)
-            self.out.line(f"if {prop} then do")
+            self.out.stmt("if", cond=prop)
             self.out.lines.extend(arms[0].lines)
-            self.out.line("else do")
+            self.out.stmt("else")
             self.out.lines.extend(arms[1].lines)
             top["done"] = True
             return "consumed"
@@ -723,16 +964,16 @@ class Translator:
             self.finish(oe.lines, vb.e, oe.ind)
             lp, rp = ("(", ")") if self.style["if_value"] == "term" else ("", "")
             self.append_tail(oe.lines, rp)
-            self.out.line(f"let {n} : {lean_type(va)} ← {lp}if {prop} then do")
+            self.out.stmt("if", name=n, typ=lean_type(va), cond=prop, paren=bool(lp), vars=[(n, lean_type(va))])
             self.out.lines.extend(ob.lines)
-            self.out.line("  else do")
+            self.out.stmt("else", extra=2)
             self.out.lines.extend(oe.lines)
             raise Return(RT(n, va.dt, va.shape, va.prod if va.prod == vb.prod else ("if", prop, va.prod, vb.prod)))
         for o in (ob, oe):
             self.close_unit(o.lines, o.ind)
-        self.out.line(f"if {prop} then do")
+        self.out.stmt("if", cond=prop)
         self.out.lines.extend(ob.lines)
-        self.out.line("else do")
+        self.out.stmt("else")
         self.out.lines.extend(oe.lines)
         if rb or re_:
             raise Return(NONE)
@@ -746,9 +987,9 @@ class Translator:
             oe, _, re_ = self.branch(s.orelse, env, rest)
             for o in (ob, oe):
                 self.close_unit(o.lines, o.ind)
-            self.out.line(f"if {cond} then do")
+            self.out.stmt("if", cond=cond)
             self.out.lines.extend(ob.lines)
-            self.out.line("else do")
+            self.out.stmt("else")
             self.out.lines.extend(oe.lines)
             raise Return(NONE)
         self.blocks.append("nested")
@@ -764,11 +1005,12 @@ class Translator:
             if isinstance(a, RT) or isinstance(b, RT):
                 a, b = self.to_rt(a), self.to_rt(b)
                 if a.dt != b.dt or a.shape != b.shape:
-                    raise TranslateError(f"runtime if: {n} has two types")
+                    raise TranslateError(f"runtime if: {n} has two types ({a.dt} {a.shape or 'scalar'} / "
+                                         f"{b.dt} {b.shape or 'scalar'})")
                 rt.append((n, a, b))
             elif not self.same_type(a, b):
                 raise TranslateError(f"runtime if: {n} is two Python values")
-        self.emit_if(f"if {cond} then", ob, oe, rt, env)
+        self.emit_if(cond, ob, oe, rt, env)
 
     def cond_bool(self, c):
         """The Lean `Bool` of a runtime condition (a scalar; `c != 0` when not int1)."""
@@ -814,9 +1056,71 @@ class Translator:
         lo_e, hi_e, st_e = (self.as_scalar_in(x, iv) for x in (lo, hi, st))
         if not isinstance(s.target, ast.Name):
             raise TranslateError("for target")
-        self.unmarkable.add(lean_name(s.target.id))
-        self.loop(s, env, lambda carried_pat, init: f"tl.forRange {par(lo_e)} {par(hi_e)} {par(st_e)} {init}",
-                  RT(lean_name(s.target.id), iv), s.target.id)
+        self.unmarkable.add(self.bname(s.target.id))
+        head = lambda carried_pat, init: App("tl.forRange", lo_e, hi_e, st_e, Lit(init))
+        trips = None
+
+        def const_int(x):
+            """A bound Triton's IR has as a constant: a compile-time int, or a name bound to one (`n = 1` makes an
+            `arith.constant` tensor, which the canonicaliser sees as a constant too)."""
+            if isinstance(x, Py) and x.kind == "int" and x.known:
+                return x.v
+            if isinstance(x, RT) and x.scalar and not x.is_ptr:
+                m = re.fullmatch(r"\(IntV\.ofInt \(?(-?\d+)\)? : [IU]\d+\)", x.e.strip())
+                if m:
+                    return int(m.group(1))
+                src = next((l for l in reversed(self.out.lines) if isinstance(l, Line) and l.kind == "let"
+                            and l.name == x.e), None)
+                if src is not None:
+                    m = re.fullmatch(r"\(IntV\.ofInt \(?(-?\d+)\)? : [IU]\d+\)", str(src.rhs).strip())
+                    if m:
+                        return int(m.group(1))
+            return None
+        cs = [const_int(x) for x in (lo, hi, st)]
+        if all(c is not None for c in cs) and cs[2] != 0:
+            trips = len(range(*cs))
+            lo = py_int(cs[0])
+        if trips is not None and trips <= 1:
+            return self.trivial_loop(s, env, head, RT(self.bname(s.target.id), iv), s.target.id, trips, lo, iv)
+        self.loop(s, env, head, RT(self.bname(s.target.id), iv), s.target.id)
+
+    def trivial_loop(self, s, env, head, ivar, ivname, trips, lo, iv):
+        """A `for` whose constant bounds give it 0 or 1 iteration. make_ttir's canonicaliser (scf.for's
+        SimplifyTrivialLoops) removes such a loop before the combine pass: the body is inlined once with the induction
+        variable the lower bound, or dropped. The difference shows when a dot-add fold becomes possible across the
+        former loop (`acc = zeros; for ..: acc = dot(a, b, acc)` then `acc + c`), which changes the rounding. The loop
+        is first translated as usual into a discarded buffer (every check Triton's `visit_For` makes still applies),
+        then the body runs inline, or not at all."""
+        saved, n_cands, n_alts, n_dots = self.out, len(self.mul_cands), len(self.mul_alts), len(self.dot_cands)
+        scratch = Out()
+        scratch.ind = saved.ind
+        self.out = scratch
+        try:
+            self.loop(s, dict(env), head, ivar, ivname)
+        finally:
+            self.out = saved
+            del self.mul_cands[n_cands:]
+            del self.mul_alts[n_alts:]
+            del self.dot_cands[n_dots:]
+        if trips == 1:
+            e = dict(env)
+            e[ivname] = RT(f"({self.const_lean(lo, iv)} : {D.val(iv)})", iv)
+            ent = {"carried": [], "done": False, "envs": []}
+            self.blocks.append(ent)
+            try:
+                self.exec_block(s.body, e)
+            except Return:
+                raise TranslateError("return in a loop")
+            finally:
+                self.blocks.pop()
+            if ent["done"]:
+                raise TranslateError("a one-iteration loop whose body a compile-time if splits is not modelled")
+            # Triton's scoping: only the names defined before the loop (its carried values) survive it
+            assigned = set(self.assigned_names(s.body))
+            for n in list(env):
+                if n in assigned and n != ivname and isinstance(env[n], (RT, BP)):
+                    env[n] = self.to_rt(e[n]) if isinstance(env[n], RT) else e[n]
+        env[ivname] = Py("poison", (ivname, iv))
 
     def as_scalar_in(self, x, d):
         """A loop bound as a scalar of dtype `d` (a Python number built in `d`; a runtime scalar converted)."""
@@ -828,7 +1132,27 @@ class Translator:
 
     def loop(self, s, env, head, ivar, ivname):
         body = s.body
-        assigned = self.assigned_names(body)
+        assigned = list(self.assigned_names(body))
+        # a block pointer the body reassigns: Triton's front end flattens the aggregate into the loop's state; here its
+        # runtime fields are carried under hidden names and the block pointer is rebuilt from them
+        bps = [n for n in env if n in assigned and n != ivname and isinstance(env[n], BP)]
+        bpn = {n: len(env[n].fields()) for n in bps}
+        for n in bps:
+            for k, f in enumerate(env[n].fields()):
+                env[f"{n}__bp{k}"] = f
+            assigned += [f"{n}__bp{k}" for k in range(bpn[n])]
+
+        def bp_in(e):
+            for n in bps:
+                e[n] = env[n].with_fields([e[f"{n}__bp{k}"] for k in range(bpn[n])])
+
+        def bp_out(e):
+            for n in bps:
+                v = e.get(n)
+                if not isinstance(v, BP) or v.static_key() != env[n].static_key():
+                    raise TranslateError(f"loop-carried block pointer {n} changes type")
+                for k, f in enumerate(v.fields()):
+                    e[f"{n}__bp{k}"] = f
         carried = [n for n in env if n in assigned and n != ivname and isinstance(env[n], RT)]
         if self.style["loop_order"] == "assign":
             # Triton's own order: the order in which the body assigns the names
@@ -838,7 +1162,8 @@ class Translator:
         for _ in range(4):
             e = dict(env)
             for n in carried:
-                e[n] = RT(lean_name(n), state[n].dt, state[n].shape, state[n].prod)
+                e[n] = RT(self.bname(n), state[n].dt, state[n].shape, state[n].prod)
+            bp_in(e)
             e[ivname] = ivar
             saved = self.out
             self.out = Out()
@@ -851,6 +1176,10 @@ class Translator:
             finally:
                 self.out = saved
                 self.blocks.pop()
+            if bps and ent["done"]:
+                raise TranslateError("a block pointer in a loop whose body a compile-time if splits")
+            if bps:
+                bp_out(e)
             changed = False
             for n, ee in [(n, x) for x in (ent["envs"] if ent["done"] else [e]) for n in carried]:
                 v = self.to_rt(ee[n])
@@ -862,22 +1191,21 @@ class Translator:
                     changed = True
             if not changed:
                 break
-        names = [lean_name(n) for n in carried]
+        names = [self.bname(n) for n in carried]
         init = par(self.tuple_e([env[n].e for n in carried]))
         pat = self.tuple_e(names)
         typ = self.tuple_t([lean_type(state[n]) for n in carried])
         lam_pat = pat if carried else "_"
         h = head(pat, init)
         mark = " --@ev @loop" if self.tracing else ""
-        # the induction variable typed and the source line marked: what `pieces.lift_kernel` reads to lift the body
-        lam = f"fun ({ivar.e} : {D.val(ivar.dt)}) {lam_pat} => do /- L{s.lineno} -/{mark}"
-        if carried:
-            self.out.line(f"let {pat} : {typ} ← {h} {lam}")
-        else:
-            self.out.line(f"{h} {lam}")
+        # the induction variable typed and the source line kept: what `pieces.lift_kernel` reads to lift the body
+        self.out.stmt("for", name=pat if carried else None, typ=typ if carried else None, rhs=h, iv=ivar.e,
+                      ivt=D.val(ivar.dt), pat=lam_pat, src=s.lineno, ev=mark,
+                      vars=[(self.bname(n), lean_type(state[n])) for n in carried])
         e = dict(env)
         for n in carried:
-            e[n] = RT(lean_name(n), state[n].dt, state[n].shape, state[n].prod)
+            e[n] = RT(self.bname(n), state[n].dt, state[n].shape, state[n].prod)
+        bp_in(e)
         e[ivname] = ivar
         saved = self.out
         o = Out()
@@ -890,8 +1218,12 @@ class Translator:
         finally:
             self.blocks.pop()
         if ent["done"]:
+            if bps:
+                raise TranslateError("a block pointer in a loop whose body a compile-time if splits")
             pass  # a compile-time `if` took the rest of the body: each arm ends with its carried tuple
         elif carried:
+            if bps:
+                bp_out(e)
             vals = [self.to_rt(e[n]).e for n in carried]
             self.finish(o.lines, self.tuple_e(vals), o.ind)
         else:
@@ -900,18 +1232,24 @@ class Translator:
         self.out = saved
         self.out.lines.extend(o.lines)
         for n in carried:
-            env[n] = RT(lean_name(n), state[n].dt, state[n].shape, state[n].prod)
+            env[n] = RT(self.bname(n), state[n].dt, state[n].shape, state[n].prod)
+        for n in bps:
+            env[n] = env[n].with_fields([env[f"{n}__bp{k}"] for k in range(bpn[n])])
+        # after an `scf.for`, Triton's induction variable is `ub.poison` of the induction variable's type (a branch
+        # that redefines the name with another type is then rejected, as Triton's `visit_If` does)
+        env[ivname] = Py("poison", (ivname, ivar.dt))
 
     def static_range(self, s, env, it, rest=()):
         a = [self.eval(x, env) for x in it.args]
         vals = [x.v if isinstance(x, Py) and x.known else None for x in a]
         if None in vals:
             raise TranslateError("tl.static_range with a symbolic bound")
+        if not isinstance(s.target, ast.Name):
+            raise TranslateError("tl.static_range with a target that is not a name")
         stmts = []
         for i in range(*vals):  # the iterations, then the rest of the block, as one block
-            a = ast.Assign(targets=[ast.Name(id=s.target.id, ctx=ast.Store())], value=ast.Constant(i))
+            a = BindConst(name=s.target.id, value=i)
             ast.copy_location(a, s)
-            ast.fix_missing_locations(a)
             stmts += [a] + list(s.body)
         self.exec_block(stmts + list(rest), env)
         return "consumed"
@@ -926,13 +1264,15 @@ class Translator:
         for n in assigned:
             if n in env and isinstance(env[n], Py) and env[n].kind in ("int", "float", "bool"):
                 raise TranslateError(f"while: {n} holds a Python number")
+            if n in env and isinstance(env[n], BP):
+                raise TranslateError(f"while: {n} holds a block pointer")
         if not carried:
             raise TranslateError("while loop without state")
         state = {n: env[n] for n in carried}
         for _ in range(4):
             e = dict(env)
             for n in carried:
-                e[n] = RT(lean_name(n), state[n].dt, state[n].shape, state[n].prod)
+                e[n] = RT(self.bname(n), state[n].dt, state[n].shape, state[n].prod)
             saved = self.out
             self.out = Out()
             ent = {"carried": carried, "done": False, "envs": []}
@@ -953,13 +1293,13 @@ class Translator:
                     changed = True
             if not changed:
                 break
-        names = [lean_name(n) for n in carried]
+        names = [self.bname(n) for n in carried]
         pat = self.tuple_e(names)
         typ = self.tuple_t([lean_type(state[n]) for n in carried])
         init = par(self.tuple_e([env[n].e for n in carried]))
         e = dict(env)
         for n in carried:
-            e[n] = RT(lean_name(n), state[n].dt, state[n].shape, state[n].prod)
+            e[n] = RT(self.bname(n), state[n].dt, state[n].shape, state[n].prod)
         saved = self.out
         oc = Out()
         oc.ind = saved.ind + 2
@@ -968,8 +1308,12 @@ class Translator:
         if isinstance(c, Py):
             self.out = saved
             raise TranslateError("while on a compile-time condition")
+        if c.is_ptr or c.dt != "i1" or not c.scalar:
+            # visit_While passes the condition to `scf.condition` as it is (no `.to(int1)`, unlike `if`)
+            self.out = saved
+            raise TranslateError(f"Triton rejects a while condition of {c.dt} (scf.condition takes int1)")
         cb = self.cond_bool(c)
-        oc.line(f"pure {par(cb)}")
+        oc.stmt("pure", rhs=par(cb))
         ob = Out()
         ob.ind = saved.ind + 2
         self.out = ob
@@ -982,24 +1326,41 @@ class Translator:
         if not ent["done"]:
             self.finish(ob.lines, self.tuple_e([self.to_rt(e[n]).e for n in carried]), ob.ind)
         self.out = saved
-        self.out.line(f"let {pat} : {typ} ← tl.whileLoop {init} (fun {pat} => do /- L{s.lineno} -/"
-                      + (" --@ev @loop" if self.tracing else ""))
+        self.out.stmt("while", name=pat, typ=typ, init=init, pat=pat, src=s.lineno,
+                      ev=" --@ev @loop" if self.tracing else "",
+                      vars=[(self.bname(n), lean_type(state[n])) for n in carried])
         self.out.lines.extend(oc.lines)
-        self.out.line(f"  ) (fun {pat} => do")
+        self.out.stmt("while_body", extra=2, pat=pat)
         self.out.lines.extend(ob.lines)
-        self.out.line("  )" + (" --@ev @nop @end" if self.tracing else ""))
+        self.out.stmt("while_end", extra=2, ev=" --@ev @nop" if self.tracing else "", ends=1 if self.tracing else 0)
         for n in carried:
-            env[n] = RT(lean_name(n), state[n].dt, state[n].shape, state[n].prod)
+            env[n] = RT(self.bname(n), state[n].dt, state[n].shape, state[n].prod)
 
     # ---------------------------------------------------------------- expressions
     def lookup(self, name, env):
         if name in env:
-            return env[name]
-        if name in self.globals:
-            return self.globals[name]
+            v = env[name]
+            if isinstance(v, Py) and v.kind == "poison":
+                raise TranslateError(f"`{name}` used after its `for` loop: Triton 3.8.0 defines the loop variable "
+                                     "there as `ub.poison` (visit_For)")
+            return v
+        g = self.gstack[-1] if self.gstack else self.globals
+        if name in g:
+            if name in g.get(PLAIN, ()) and not self.in_default:
+                raise TranslateError(f"Triton rejects reading the global `{name}` in a kernel: only "
+                                     "`tl.constexpr(..)` globals (code_generator.global_lookup)")
+            return g[name]
         if name in BUILTINS:
             return Py("builtin", name)
         raise TranslateError(f"unknown name {name}")
+
+    def default_value(self, node):
+        """A parameter's default value: Triton reads any global there (`visiting_arg_default_value`)."""
+        self.in_default += 1
+        try:
+            return self.eval(node, {})
+        finally:
+            self.in_default -= 1
 
     def eval(self, node, env, stmt=False):
         m = getattr(self, "ev_" + type(node).__name__, None)
@@ -1014,6 +1375,20 @@ class Translator:
     def ev_Constant(self, n, env):
         return self.py_const(n.value)
 
+    def ev_JoinedStr(self, n, env):
+        """`visit_JoinedStr`: every formatted value must be a compile-time value; the string is built then."""
+        out = []
+        for v in n.values:
+            if isinstance(v, ast.Constant):
+                out.append(str(v.value))
+                continue
+            x = self.eval(v.value, env)
+            if not isinstance(x, Py) or not x.known or x.kind in ("module", "method", "builtin", "poison"):
+                raise TranslateError("Triton rejects an f-string with a value that is not a compile-time constant")
+            pv = x.v if x.kind != "dtype" else x.v
+            out.append(("{}" if v.conversion < 0 else "{!" + chr(v.conversion) + "}").format(pv))
+        return Py("str", "".join(out))
+
     def ev_Name(self, n, env):
         return self.lookup(n.id, env)
 
@@ -1025,6 +1400,11 @@ class Translator:
     def ev_Attribute(self, n, env):
         base = self.eval(n.value, env)
         a = n.attr
+        if isinstance(base, Py) and base.kind == "srcmodule":
+            ns = self._module_ns(base.v)
+            if a not in ns:
+                raise TranslateError(f"`{a}` of {os.path.basename(base.v)}: not a jit function or constant")
+            return ns[a]
         if isinstance(base, Py) and base.kind == "module":
             full = base.v + "." + a
             if a in D.SOURCE_NAMES and base.v in TL_MODULES:
@@ -1032,11 +1412,18 @@ class Translator:
             return Py("module", full)
         if isinstance(base, RT):
             if a in ("dtype", "type"):
-                return Py("ptrtype", base.elem) if base.is_ptr else Py("dtype", base.dt)
+                sc = Py("ptrtype", base.elem) if base.is_ptr else Py("dtype", base.dt)
+                # `x.type` of a block tensor is a block type (its `element_ty` the scalar type); `x.dtype` and a
+                # scalar's `x.type` are the scalar type
+                return Py("blocktype", sc) if a == "type" and not base.scalar else sc
             if a == "shape":
                 return Py("tuple", tuple(self.dim_py(d) for d in (base.shape or [])))
             if a == "T":
                 return self.trans(base)
+            return Py("method", (base, a))
+        if isinstance(base, BP):
+            if a in ("dtype", "type"):
+                return Py("ptrtype", base.base.elem)  # `_block_ptr.dtype` is its base's (core.py)
             return Py("method", (base, a))
         if isinstance(base, Desc):
             if a == "block_shape":
@@ -1047,9 +1434,14 @@ class Translator:
         if isinstance(base, Py) and base.kind == "ptrtype":
             if a == "element_ty":
                 return Py("dtype", base.v)
+        if isinstance(base, Py) and base.kind == "blocktype":
+            # `x.type` of a block tensor: its element type is the scalar type
+            if a == "element_ty":
+                return base.v
+            raise TranslateError(f"block type attribute {a}")
         if isinstance(base, Py) and base.kind == "dtype":
             if a == "element_ty":
-                return base
+                raise TranslateError(f"Triton rejects `.element_ty` of the dtype {base.v} (not a pointer or block type)")
             return Py("method", (base, a))
         raise TranslateError(f"attribute {ast.unparse(n)}")
 
@@ -1088,10 +1480,16 @@ class Translator:
             c = left_val if left_val is not None else self.eval(left, env)
             x = self.eval(right.left, env)
             y = self.eval(right.right, env)
-            r = self.mul_add(x, y, c)
+            if not self.float_op(x, y):
+                return self.binop("add", c, self.binop("mul", x, y))
+            # the operands converted once, used by the fused form or else by the product (as Triton's front end
+            # builds the product once; the fusion is a later pass)
+            p_t = self.arith_typing("mul", x, y)
+            x2, y2, shape = self.operands_in(x, y, p_t[0], "mul")
+            r = self.mul_add_c(x2, y2, shape, c)
             if r is not None:
                 return r
-            return self.binop("add", c, self.binop("mul", x, y))
+            return self.binop("add", c, self.float_bin("mul", x2, y2, shape))
         if left is not None and self.is_float_mul(left, env):
             x = self.eval(left.left, env)
             y = self.eval(left.right, env)
@@ -1124,20 +1522,22 @@ class Translator:
         return self.mul_add_c(x2, y2, shape, c)
 
     def mul_add_c(self, x2, y2, shape, c):
-        if c.prod is not False:
+        # a compile-time Python number is never a product (it has no `prod`)
+        if getattr(c, "prod", False) is not False:
             return None  # products on both sides: either may fuse (`tl.addc`, from the caller's fallback)
         d = x2.dt
         prod = RT("?", d, shape, True)
         t = self.arith_typing("add", prod, c)
         if t is None or t[0] != d:
             return None
-        c2 = self.to_dtype(c, d)
-        sh = self.bshape(shape, c2.shape)
+        # the shape decided before converting `c` (a conversion emitted here and then not used would be dead code)
+        sh = self.bshape(shape, c.shape if isinstance(c, RT) else None)
         if sh != shape:
             return None
+        c2 = self.to_dtype(c, d)
         # scalars as rank-0 tensors (`tl.mul_add` is defined on tensors)
         f = (lambda v: self.as_tensor_e(v)) if sh is None else (lambda v: self.bcast(v, sh))
-        e = f"tl.mul_add {par(f(x2))} {par(f(y2))} {par(f(c2))}"
+        e = App("tl.mul_add", f(x2), f(y2), f(c2))
         return self.prog_tensor(e, d, sh, prod=False)
 
     # ---------------------------------------------------------------- Python arithmetic at compile time
@@ -1215,9 +1615,9 @@ class Translator:
             lop = {"add": "+", "sub": "-", "mul": "*"}[op]
             return sym_int(self.infix(int_lean(a, 'Int'), lop, int_lean(b, 'Int')), "Int")
         if op == "floordiv":
-            return sym_int(f"tl.py.floordiv {par(int_lean(a, 'Int'))} {par(int_lean(b, 'Int'))}", "Int")
+            return sym_int(App("tl.py.floordiv", int_lean(a, 'Int'), int_lean(b, 'Int')), "Int")
         if op == "mod":
-            return sym_int(f"tl.py.mod {par(int_lean(a, 'Int'))} {par(int_lean(b, 'Int'))}", "Int")
+            return sym_int(App("tl.py.mod", int_lean(a, 'Int'), int_lean(b, 'Int')), "Int")
         raise TranslateError(f"symbolic {op}")
 
     def py_compare(self, op, a, b):
@@ -1267,7 +1667,7 @@ class Translator:
             return ("int", v.v)
         if v.kind == "float":
             if not v.known:
-                a = f"FloatV.F32Range {par(v.lean)}"
+                a = f"Operand.f32Range {par(v.lean)} = true"  # Promote.lean: float32 when in its range
                 if a not in self.assumptions:
                     self.assumptions.append(a)
             return ("float", v.v)
@@ -1337,24 +1737,24 @@ class Translator:
             if p.kind == "float":
                 raise TranslateError("a float constant in an integer dtype")
             if p.known:
-                return f"IntV.ofInt {p.v}" if p.v >= 0 else f"IntV.ofInt ({p.v})"
-            return f"IntV.ofNat {par(p.lean)}" if p.ltype == "Nat" else f"IntV.ofInt {par(p.lean)}"
+                return App("IntV.ofInt", str(p.v))
+            return App("IntV.ofNat" if p.ltype == "Nat" else "IntV.ofInt", p.lean)
         if p.kind in ("int", "bool") and d in D.LIT:
             # a Python int's double is `FloatV.ofRat v` (Operand.toF64?)
             if p.known:
                 v = int(p.v)
                 if abs(v) < 2 ** 53:
                     # `FloatV.ofRat v` is the double `float(v)` exactly: written by its bits
-                    return f"{D.LIT[d]} (FloatV.ofPat {D.f64_pat(float(v))})"
-                return f"{D.LIT[d]} (FloatV.ofRat ({v} : ℚ))"
+                    return App(D.LIT[d], App("FloatV.ofPat", D.f64_pat(float(v))))
+                return App(D.LIT[d], App("FloatV.ofRat", f"({v} : ℚ)"))
             if p.kind == "bool":
                 raise TranslateError("a symbolic bool as a float constant")
-            return f"{D.LIT[d]} (FloatV.ofRat ({int_lean(p, p.ltype)} : ℚ))"
+            return App(D.LIT[d], App("FloatV.ofRat", f"({int_lean(p, p.ltype)} : ℚ)"))
         x = float(p.v) if p.known else None
         if x is None:
             raise TranslateError("a symbolic float constant")
         if d in D.LIT:
-            return f"{D.LIT[d]} (FloatV.ofPat {D.f64_pat(x)})"
+            return App(D.LIT[d], App("FloatV.ofPat", D.f64_pat(x)))
         raise TranslateError(f"a constant in {d}")
 
     def py_to_rt(self, p, d=None):
@@ -1408,6 +1808,9 @@ class Translator:
             s2 = ["1"] * (len(s1) - len(s2)) + s2
         out = []
         for x, y in zip(s1, s2):
+            if x != "1" and y != "1" and x != y and x.isdigit() and y.isdigit():
+                # broadcast_impl_value: "Cannot make_shape_compatible: incompatible dimensions"
+                raise TranslateError(f"Triton rejects broadcasting {x} against {y} (incompatible dimensions)")
             out.append(y if x == "1" else x)
         return out
 
@@ -1420,24 +1823,28 @@ class Translator:
         s = v.shape
         if s == shape:
             return v.e
-        if len(s) == 1 and len(shape) == 2:
-            if s[0] == "1":
-                raise TranslateError("broadcast of a [1] tensor to rank 2")
-            return f"(Tensor.row {par(v.e)} {par(shape[0])})"
-        if len(s) == 2 and len(shape) == 2:
+        if len(s) == 1 and len(shape) == 2 and s[0] != "1":
+            return Paren(App("Tensor.row", v.e, shape[0]))
+        if len(s) == 2 and len(shape) == 2 and not (s[0] == "1" and shape[0] != "1" and s[1] == "1" and
+                                                     shape[1] != "1"):
             e = v.e
             if s[0] == "1" and shape[0] != "1":
-                e = f"(Tensor.bcastRows {par(e)} {par(shape[0])})"
-                if s[1] == "1" and shape[1] != "1":
-                    raise TranslateError("broadcast of a [1, 1] tensor")
-                return e
+                return Paren(App("Tensor.bcastRows", e, shape[0]))
             if s[1] == "1" and shape[1] != "1":
-                return f"(Tensor.bcastCols {par(e)} {par(shape[1])})"
+                return Paren(App("Tensor.bcastCols", e, shape[1]))
             return e
-        if len(s) == 1 and len(shape) == 1:
-            if s[0] == "1" and shape[0] != "1":
-                return f"(Tensor.bcast1 {par(v.e)} {par(shape[0])})"
+        if len(s) == 1 and len(shape) == 1 and not (s[0] == "1" and shape[0] != "1"):
             return v.e
+        # any other case (`broadcast_impl_value`): a lower rank first gets leading axes of size 1 (`expand_dims(.., 0)`,
+        # here the exact reshape), then `Tensor.broadcastTo`, whose check `Shape.bcastOk` (each dimension equal or 1)
+        # holds by construction
+        if len(s) < len(shape):
+            v = self.reshape(v, ["1"] * (len(shape) - len(s)) + s)
+            s = v.shape
+        if len(s) == len(shape) and all(a == b or a == "1" for a, b in zip(s, shape)):
+            if s == shape:
+                return v.e
+            return Paren(App("Tensor.broadcastTo", v.e, shape_lean(shape), Lit("(by simp [Shape.bcastOk])")))
         raise TranslateError(f"broadcast {s} to {shape}")
 
     def int_bin(self, op, a, b, shape, a_src, b_src):
@@ -1448,7 +1855,7 @@ class Translator:
                 return RT(f"{par(a.e)} {s} {par(b.e)}", d)
             if op in ("floordiv", "mod"):
                 f = "tl.idiv" if op == "floordiv" else "tl.irem"
-                return self.prog_tensor(f"{f} (Tensor.scalar {par(a.e)}) (Tensor.scalar {par(b.e)})", d, None)
+                return self.prog_tensor(App(f, App("Tensor.scalar", a.e), App("Tensor.scalar", b.e)), d, None)
             if op in ("band", "bor", "bxor"):
                 if d == "i1":
                     s = {"band": "&&", "bor": "||", "bxor": "^^"}[op]
@@ -1457,7 +1864,7 @@ class Translator:
                 return RT(f"{f} {par(a.e)} {par(b.e)}", d)
             if op in ("shl", "shr"):
                 f = self.shift_fn(op, a_src, b_src)
-                return self.prog_tensor(f"{f} (Tensor.scalar {par(a.e)}) (Tensor.scalar {par(b.e)})", d, None)
+                return self.prog_tensor(App(f, App("Tensor.scalar", a.e), App("Tensor.scalar", b.e)), d, None)
             raise TranslateError(f"scalar {op}")
         x, y = self.bcast(a, shape), self.bcast(b, shape)
         if op in ("add", "sub", "mul"):
@@ -1468,10 +1875,12 @@ class Translator:
             return self.prog_tensor(f"{f} {par(x)} {par(y)}", d, shape)
         if op in ("band", "bor", "bxor"):
             if d == "i1":
-                f = {"band": "Tensor.and", "bor": "Tensor.or", "bxor": "Tensor.xor"}[op]
+                if op == "bxor":  # `arith.xori` on int1: boolean xor (the library has `and`/`or` only)
+                    return RT(App("Tensor.map2", Lit("(· ^^ ·)"), x, y), d, shape)
+                f = {"band": "Tensor.and", "bor": "Tensor.or"}[op]
                 return RT(f"{f} {par(x)} {par(y)}", d, shape)
             f = {"band": "IntV.and", "bor": "IntV.or", "bxor": "IntV.xor"}[op]
-            return RT(f"Tensor.map2 {f} {par(x)} {par(y)}", d, shape)
+            return RT(App("Tensor.map2", Lit(f), x, y), d, shape)
         if op in ("shl", "shr"):
             f = self.shift_fn(op, a_src, b_src)
             return self.prog_tensor(f"{f} {par(x)} {par(y)}", d, shape)
@@ -1490,16 +1899,16 @@ class Translator:
             return self.add_sub(op, a, b, shape, prod)
         x, y = self.tensor_operands(a, b, shape)
         if op == "mul":
-            r = self.prog_tensor(f"tl.mul {par(x)} {par(y)}", d, shape, prod=True)
+            r = self.prog_tensor(App("tl.mul", x, y), d, shape, prod=True)
             k = len(self.mul_cands)
             self.mul_cands.append((par(x), par(y)))
-            self.out.lines[-1] += f" --@mulc{k}"
+            self.out.lines[-1] = self.out.lines[-1].with_(mulc=k)
             r.mulsrc = k
             return r
         if op == "div":
-            return self.prog_tensor(f"tl.div {par(x)} {par(y)}", d, shape, prod=(d == "f32"))
+            return self.prog_tensor(App("tl.div", x, y), d, shape, prod=(d == "f32"))
         if op in ("minimum", "maximum"):
-            return self.prog_tensor(f"tl.{op} {par(x)} {par(y)}", d, shape)
+            return self.prog_tensor(App(f"tl.{op}", x, y), d, shape)
         raise TranslateError(f"float {op}")
 
     def tensor_operands(self, a, b, shape):
@@ -1517,20 +1926,21 @@ class Translator:
                     oe = y if prd is a else x
                     k = prd.mulsrc
                     xa, xb = self.mul_cands[k]
-                    n = self.bind(f"tl.mul_add {xa} {xb} {par(oe)}", f"Tensor {shape_lean(shape)} "
+                    n = self.bind(App("tl.mul_add", xa, xb, oe), f"Tensor {shape_lean(shape)} "
                                   f"{par(val_type(a.dt))}")
-                    self.out.lines[-1] += f" --@mula{k}:{len(self.mul_alts)}"
-                    self.mul_alts.append(f"tl.addc {par(x)} {par(y)}")
+                    last = self.out.lines[-1]
+                    self.out.lines[-1] = last.with_(mula=last.tags.get("mula", []) + [(k, len(self.mul_alts))])
+                    self.mul_alts.append(App("tl.addc", x, y))
                     return RT(n, a.dt, shape, False)
 
         def form(p):
             if p is True:
-                return f"tl.{op}c {par(x)} {par(y)}"
+                return App(f"tl.{op}c", x, y)
             if p is False:
-                return f"tl.{op} {par(x)} {par(y)}"
+                return App(f"tl.{op}", x, y)
             if p[0] == "if":
                 return f"if {p[1]} then {form(p[2])} else {form(p[3])}"
-            return f"tl.{op}c {par(x)} {par(y)}"
+            return App(f"tl.{op}c", x, y)
         return self.prog_tensor(form(prod), a.dt, shape)
 
     def ptr_arith(self, op, p, k):
@@ -1569,17 +1979,23 @@ class Translator:
                          "ne": "(· != ·)"}[op]
                     return RT(f"{f} {par(a2.e)} {par(b2.e)}", "i1")
                 if op == "ne":
-                    return RT(f"!(IntV.eq {par(a2.e)} {par(b2.e)})", "i1")
-                return RT(f"IntV.{op} {par(a2.e)} {par(b2.e)}", "i1")
+                    return RT(f"!{Paren(App('IntV.eq', a2.e, b2.e))}", "i1")
+                return RT(App(f"IntV.{op}", a2.e, b2.e), "i1")
             x, y = self.bcast(a2, shape), self.bcast(b2, shape)
+            if od == "i1":
+                # int1 is unsigned: the library's `Tensor.lt/le/eq` are on integer tensors, so booleans compare
+                # element-wise with the scalar forms
+                f = {"lt": "(fun x y => !x && y)", "le": "(fun x y => !x || y)", "eq": "(· == ·)",
+                     "ne": "(· != ·)"}[op]
+                return RT(App("Tensor.map2", Lit(f), x, y), "i1", shape)
             if op == "ne":
-                return RT(f"(Tensor.eq {par(x)} {par(y)}).not", "i1", shape)
-            return RT(f"Tensor.{op} {par(x)} {par(y)}", "i1", shape)
+                return RT(f"{Paren(App('Tensor.eq', x, y))}.not", "i1", shape)
+            return RT(App(f"Tensor.{op}", x, y), "i1", shape)
         f = {"lt": "lt", "le": "le", "eq": "eq", "ne": "ne"}[op]
         if shape is None:
-            return RT(f"FloatV.{f} {par(a2.e)} {par(b2.e)}", "i1")
+            return RT(App(f"FloatV.{f}", a2.e, b2.e), "i1")
         x, y = self.bcast(a2, shape), self.bcast(b2, shape)
-        return RT(f"Tensor.f{f} {par(x)} {par(y)}", "i1", shape)
+        return RT(App(f"Tensor.f{f}", x, y), "i1", shape)
 
     # ---------------------------------------------------------------- conversions
     def convert(self, v, d, how="cvt"):
@@ -1591,7 +2007,7 @@ class Translator:
         if s == d:
             if how == "explicit" and self.style["same_dtype"] == "convert":
                 self.conv_src = s
-                return self.prog_tensor(f"tl.convert {D.ctor(s)} {D.ctor(d)} {par(self.as_tensor_e(v))}", d, v.shape,
+                return self.prog_tensor(App("tl.convert", D.ctor(s), D.ctor(d), self.as_tensor_e(v)), d, v.shape,
                                         v.prod)
             return v
         if isinstance(s, tuple) or isinstance(d, tuple):
@@ -1607,29 +2023,29 @@ class Translator:
             # `safe_convert_iff`): bound to a name, so that a trace marks it as the conversion it is
             self.conv_src = s
             if v.scalar:
-                n = self.let(f"(IntV.cast {par(v.e)} : {D.val(d)})", D.val(d), ev=True)
+                n = self.let(f"({App('IntV.cast', v.e)} : {D.val(d)})", D.val(d), ev=True)
                 return RT(n, d)
-            n = self.let(f"(Tensor.castInt {par(v.e)} : {lean_type(RT('', d, v.shape))})",
+            n = self.let(f"({App('Tensor.castInt', v.e)} : {lean_type(RT('', d, v.shape))})",
                          lean_type(RT('', d, v.shape)), ev=True)
             return RT(n, d, v.shape)
         if how == "convert" or (D.is_int(s) and D.is_int(d) and "i1" not in (s, d)) or \
                 (D.is_std_float(s) and D.is_std_float(d) and self.style["float_conv"] == "convert") or \
                 (D.is_int(s) and D.is_float(d) and s != "i1" and self.style["itof"] == "convert"):
-            prog = f"tl.convert {D.ctor(s)} {D.ctor(d)} {par(te)}"
+            prog = App("tl.convert", D.ctor(s), D.ctor(d), te)
         elif d == "i1":
             return self.cmp("ne", v, py_int(0) if D.is_int(s) else Py("float", 0.0))
         elif s == "i1":
-            prog = f"tl.convert {D.ctor(s)} {D.ctor(d)} {par(te)}"
+            prog = App("tl.convert", D.ctor(s), D.ctor(d), te)
         elif D.is_std_float(s) and D.is_std_float(d):
-            prog = f"tl.cvt {par(te)}"
+            prog = App("tl.cvt", te)
         elif D.is_fp8(d) and D.is_float(s):
-            prog = f"tl.cvt8 {par(te)}"
+            prog = App("tl.cvt8", te)
         elif D.is_fp8(s) and D.is_float(d):
-            prog = f"tl.cvtFrom8 {par(te)}"
+            prog = App("tl.cvtFrom8", te)
         elif D.is_int(s) and D.is_float(d):
-            prog = f"tl.itof {par(te)}"
+            prog = App("tl.itof", te)
         elif D.is_float(s) and D.is_int(d):
-            prog = f"tl.ftoi {par(te)}"
+            prog = App("tl.ftoi", te)
         else:
             raise TranslateError(f"conversion {s} -> {d}")
         self.conv_src = s
@@ -1646,6 +2062,11 @@ class Translator:
             return self.method(obj, name, n, env)
         if isinstance(f, Py) and f.kind == "builtin":
             return self.builtin(f.v, n, env)
+        if isinstance(f, Py) and f.kind == "module" and f.v in ("triton.cdiv", "triton.next_power_of_2"):
+            return self.constexpr_fn(f.v, n, env)
+        if isinstance(f, Py) and f.kind == "module" and f.v.split(".")[-1] in ("_log2", "_is_power_of_two") and \
+                f.v.rsplit(".", 1)[0] in ("triton.language.standard", "tl.standard"):
+            return self.constexpr_fn(f.v.split(".")[-1], n, env)
         if isinstance(f, Py) and f.kind == "module":
             name = f.v
             for pre in TL_MODULES:
@@ -1654,6 +2075,37 @@ class Translator:
                     return self.tl_call(short, n, env, stmt)
             raise TranslateError(f"call of {name}")
         raise TranslateError(f"call of {ast.unparse(n.func)}")
+
+    def constexpr_fn(self, name, n, env):
+        """`triton.cdiv(x, y)` / `triton.next_power_of_2(n)` (triton/__init__.py, `@constexpr_function`): run at
+        compile time on constexpr arguments; a tensor argument fails in Triton."""
+        names = ["x", "y"] if name == "triton.cdiv" else ["n"] if name == "triton.next_power_of_2" else ["i"]
+        a = self.args(n, env, names)
+        for k in names:
+            if k not in a or not (isinstance(a[k], Py) and a[k].kind == "int"):
+                raise TranslateError(f"{name}: Triton runs it at compile time, on compile-time integers only")
+        if name == "triton.cdiv":
+            # its body, `(x + y - 1) // y`, on the compile-time values (symbolic ones included)
+            body = ast.parse("(x + y - 1) // y", mode="eval").body
+            return self.eval(body, {"x": a["x"], "y": a["y"]})
+        if name in ("_log2", "_is_power_of_two"):
+            # standard.py's `@constexpr_function`s, run on the compile-time integer
+            if not a["i"].known:
+                raise TranslateError(f"standard.{name} of a symbolic value")
+            i = a["i"].v
+            if name == "_is_power_of_two":
+                return py_bool(i > 0 and (i & (i - 1)) == 0)
+            r, m = 0, i
+            while m > 1:
+                m >>= 1
+                r += 1
+            return py_int(r)
+        if not a["n"].known:
+            raise TranslateError("triton.next_power_of_2 of a symbolic value")
+        m = a["n"].v - 1
+        for k in (1, 2, 4, 8, 16, 32):
+            m |= m >> k
+        return py_int(m + 1)
 
     def call_args(self, n, env, names, defaults=None):
         """Bind a call's arguments by Python's rules: by position, by keyword, then the defaults. Evaluated as
@@ -1679,25 +2131,37 @@ class Translator:
             vals[names[i]] = self.eval(a, env)
         vals.update(kws)
         dflt = dict(zip(names[len(names) - len(args.defaults):], args.defaults))
-        for nm in names:
-            if nm not in vals:
-                if nm in dflt:
-                    vals[nm] = self.eval(dflt[nm], {})
-                else:
-                    raise TranslateError(f"call of {f.name}: no {nm}")
-        e = dict(vals)
-        self.blocks.append("func")
+        self.gstack.append(getattr(f, "globals", self.globals))
+        self.frames.append(self.next_frame)  # binder hygiene: the inlined body is a frame of its own (`bname`)
+        self.next_frame += 1
         try:
-            self.exec_block(f.node.body, e)
-        except Return as r:
-            return r.value
+            for nm in names:
+                if nm not in vals:
+                    if nm in dflt:
+                        vals[nm] = self.default_value(dflt[nm])
+                    else:
+                        raise TranslateError(f"call of {f.name}: no {nm}")
+            e = dict(vals)
+            self.blocks.append("func")
+            try:
+                self.exec_block(f.node.body, e)
+            except Return as r:
+                return r.value
+            finally:
+                self.blocks.pop()
+            return NONE
         finally:
-            self.blocks.pop()
-        return NONE
+            self.frames.pop()
+            self.gstack.pop()
 
     def method(self, obj, name, n, env):
         if isinstance(obj, Desc):
             return self.desc_method(obj, name, n, env)
+        if isinstance(obj, BP):
+            if name == "advance":
+                node = ast.Call(func=n.func, args=[ast.Constant(None)] + n.args, keywords=n.keywords)
+                return self.tl_advance(node, env, obj)
+            raise TranslateError(f"block pointer method {name}")
         if isinstance(obj, Py) and obj.kind == "dtype":
             d = obj.v
             r = {"is_fp8": D.is_fp8(d), "is_floating": D.is_float(d), "is_int": D.is_int(d),
@@ -1716,10 +2180,9 @@ class Translator:
                                                             if len(n.args) != 1 or not isinstance(self.eval(n.args[0], env), Py)
                                                             or self.eval(n.args[0], env).kind != "tuple"
                                                             else self.eval(n.args[0], env)))
-            if name == "reshape":
-                a = [self.eval(x, env) for x in n.args]
-                shp = a[0] if len(a) == 1 and a[0].kind == "tuple" else Py("tuple", tuple(a))
-                return self.reshape(obj, self.shape_of(shp))
+            if name in ("reshape", "view"):
+                node = ast.Call(func=n.func, args=[ast.Constant(None)] + n.args, keywords=n.keywords)
+                return self.tl_reshape(node, env, obj, reorder=True if name == "view" else None)
             fn = TENSOR_METHODS.get(name)
             if fn:
                 node = ast.Call(func=ast.Attribute(value=ast.Name("tl"), attr=fn), args=[ast.Constant(None)] +
@@ -1728,6 +2191,7 @@ class Translator:
         raise TranslateError(f"method {name}")
 
     def builtin(self, name, n, env):
+        self.no_kw(n)
         a = [self.eval(x, env) for x in n.args]
         if name in ("min", "max"):
             if all(isinstance(x, Py) for x in a):
@@ -1742,9 +2206,12 @@ class Translator:
             return py_int(len(a[0].v))
         if name in ("int", "float", "bool"):
             x = a[0]
-            if isinstance(x, Py) and x.known:
-                return self.py_const({"int": int, "float": float, "bool": bool}[name](x.v))
-            raise TranslateError(f"{name}() of a symbolic value")
+            if isinstance(x, Py) and x.known and x.kind in ("int", "float", "bool", "str"):
+                try:
+                    return self.py_const({"int": int, "float": float, "bool": bool}[name](x.v))
+                except ValueError:
+                    raise TranslateError(f"{name}({x.v!r})")
+            raise TranslateError(f"{name}() of a symbolic value or a {getattr(x, 'kind', 'tensor')}")
         if name == "isinstance":
             x, t = a
             tn = t.v if isinstance(t, Py) and t.kind == "module" else None
@@ -1774,7 +2241,7 @@ class Translator:
             e = f"{f} {par(x)} {par(y)}"
             return RT(f"({e}).item" if shape is None else e, d, shape)
         x, y = self.tensor_operands(a2, b2, shape)
-        return self.prog_tensor(f"tl.{op} {par(x)} {par(y)}", d, shape)
+        return self.prog_tensor(App(f"tl.{op}", x, y), d, shape)
 
     def ev_UnaryOp(self, n, env):
         v = self.eval(n.operand, env)
@@ -1784,22 +2251,22 @@ class Translator:
                 return py_bool(not t.v) if t.known else sym_bool(f"!{par(t.lean)}", f"¬{par(t.prop)}")
             if v.dt != "i1":
                 raise TranslateError("not of a non-int1 tensor")
-            return RT(f"!{par(v.e)}" if v.scalar else f"Tensor.not {par(v.e)}", "i1", v.shape)
+            return RT(f"!{par(v.e)}" if v.scalar else App("Tensor.not", v.e), "i1", v.shape)
         if isinstance(n.op, ast.USub):
             if isinstance(v, Py):
                 if v.known:
                     return self.py_const(-v.v)
                 return sym_int(f"-{par(int_lean(v, 'Int'))}", "Int")
             if D.is_float(v.dt):
-                return self.prog_tensor(f"tl.neg {par(self.as_tensor_e(v))}", v.dt, v.shape)
+                return self.prog_tensor(App("tl.neg", self.as_tensor_e(v)), v.dt, v.shape)
             return RT(f"-{par(v.e)}", v.dt, v.shape)
         if isinstance(n.op, ast.Invert):
             if isinstance(v, Py) and v.known:
                 return self.py_const(~v.v)
             if isinstance(v, RT) and D.is_int(v.dt):
                 if v.dt == "i1":
-                    return RT(f"!{par(v.e)}" if v.scalar else f"Tensor.not {par(v.e)}", "i1", v.shape)
-                return RT(f"IntV.not {par(v.e)}" if v.scalar else f"Tensor.map IntV.not {par(v.e)}", v.dt, v.shape)
+                    return RT(f"!{par(v.e)}" if v.scalar else App("Tensor.not", v.e), "i1", v.shape)
+                return RT(App("IntV.not", v.e) if v.scalar else App("Tensor.map", "IntV.not", v.e), v.dt, v.shape)
         if isinstance(n.op, ast.UAdd):
             return v
         raise TranslateError(f"unary {type(n.op).__name__}")
@@ -1856,6 +2323,8 @@ class Translator:
 
     def ev_IfExp(self, n, env):
         c = self.eval(n.test, env)
+        if isinstance(c, (Py, Func)):
+            self.check_if_cond(c)
         if isinstance(c, Py):
             t = self.truth(c)
             if t.known:
@@ -1914,9 +2383,9 @@ class Translator:
         self.finish(ob.lines, vb.e, ob.ind)
         lp, rp = ("(", ")") if self.style["if_value"] == "term" else ("", "")
         self.append_tail(ob.lines, rp)
-        self.out.line(f"let {n} : {lean_type(va)} ← {lp}if {cond} then do")
+        self.out.stmt("if", name=n, typ=lean_type(va), cond=cond, paren=bool(lp), vars=[(n, lean_type(va))])
         self.out.lines.extend(oa.lines)
-        self.out.line("  else do")
+        self.out.stmt("else", extra=2)
         self.out.lines.extend(ob.lines)
         return RT(n, va.dt, va.shape, prod)
 
@@ -1924,6 +2393,15 @@ class Translator:
         base = self.eval(n.value, env)
         idx = n.slice
         if isinstance(base, Py) and base.kind == "tuple":
+            if isinstance(idx, ast.Slice):
+                # a compile-time slice of a tuple or list (e.g. `x.shape[:-1]`)
+                bounds = []
+                for part in (idx.lower, idx.upper, idx.step):
+                    v = None if part is None else self.eval(part, env)
+                    if v is not None and not (isinstance(v, Py) and v.kind == "int" and v.known):
+                        raise TranslateError("a slice bound that is not a compile-time integer")
+                    bounds.append(None if v is None else v.v)
+                return Py("tuple", base.v[slice(*bounds)])
             i = self.eval(idx, env)
             if not i.known:
                 raise TranslateError("symbolic tuple index")
@@ -1943,19 +2421,18 @@ class Translator:
                 kinds.append("None")
             else:
                 raise TranslateError(f"subscript {ast.unparse(it)}")
-        if v.scalar:
-            raise TranslateError("subscript of a scalar")
-        if len(v.shape) == 1:
-            if kinds in ([":", "None"],):
-                return RT(f"Tensor.unsqueeze1 {par(v.e)}", v.dt, [v.shape[0], "1"], v.prod)
-            if kinds in (["None", ":"], ["None"]):
-                return RT(f"Tensor.unsqueeze0 {par(v.e)}", v.dt, ["1", v.shape[0]], v.prod)
-            if kinds == [":"]:
-                return v
-        raise TranslateError(f"subscript {kinds} of rank {len(v.shape)}")
+        # `tensor.__getitem__`: for each position, `None` inserts an axis there (`expand_dims(ret, dim)`), `:` passes
+        for dim, k in enumerate(kinds):
+            if k == "None":
+                v = self.expand_one(v, dim)
+        return v
 
     # ---------------------------------------------------------------- tl.*
     def tl_call(self, name, n, env, stmt, first=None):
+        if name.startswith("math.") and name[5:] in MATH_ALIASES:
+            name = name[5:]  # `tl.math.erf` is `tl.erf`: the same function object
+        elif name.startswith("extra."):
+            raise TranslateError(f"tl.{name}")  # libdevice and other extras: not the `tl` functions of the same name
         if name == "cast":
             return self.tl_cast_fn(n, env, first)
         self.stmt_call = stmt
@@ -1974,17 +2451,24 @@ class Translator:
         vals = dict(zip(names, args))
         vals.update(kw)
         dflt = dict(zip(names[len(names) - len(f.node.args.defaults):], f.node.args.defaults))
-        for nm in names:
-            if nm not in vals:
-                vals[nm] = self.eval(dflt[nm], {})
-        self.blocks.append("func")
+        self.gstack.append(getattr(f, "globals", self.globals))
+        self.frames.append(self.next_frame)
+        self.next_frame += 1
         try:
-            self.exec_block(f.node.body, dict(vals))
-        except Return as r:
-            return r.value
+            for nm in names:
+                if nm not in vals:
+                    vals[nm] = self.default_value(dflt[nm])
+            self.blocks.append("func")
+            try:
+                self.exec_block(f.node.body, dict(vals))
+            except Return as r:
+                return r.value
+            finally:
+                self.blocks.pop()
+            return NONE
         finally:
-            self.blocks.pop()
-        return NONE
+            self.frames.pop()
+            self.gstack.pop()
 
     def args(self, n, env, names, first=None, defaults=None):
         vals = {}
@@ -1994,6 +2478,15 @@ class Translator:
             vals[names[0]] = first
             pos = pos[1:]
             i0 = 1
+        # every argument must bind to a parameter the handler knows: an argument it never looks at would otherwise
+        # be dropped without notice
+        for k in n.keywords:
+            if k.arg is None or k.arg not in names:
+                raise TranslateError(f"argument {k.arg}= not modelled for this call")
+        if i0 + len(pos) > len(names):
+            raise TranslateError("more positional arguments than the call takes")
+        if any(isinstance(a, ast.Starred) for a in pos):
+            raise TranslateError("*args")
         kws = {k.arg: self.eval(k.value, env) for k in n.keywords}  # Triton's visit_Call: keywords first
         for i, a in enumerate(pos):
             vals[names[i0 + i]] = self.eval(a, env)
@@ -2002,22 +2495,40 @@ class Translator:
             vals.setdefault(k, v)
         return vals
 
+    @staticmethod
+    def no_kw(n, allowed=()):
+        """Handlers that read positional arguments only: a keyword they do not read is rejected, not dropped."""
+        for k in n.keywords:
+            if k.arg is None or k.arg not in allowed:
+                raise TranslateError(f"argument {k.arg}= not modelled for this call")
+
     def tl_program_id(self, n, env, first):
         a = self.args(n, env, ["axis"])
-        return RT(f"tl.program_id ctx {a['axis'].v}", "i32")
+        return RT(App("tl.program_id", "ctx", str(a['axis'].v)), "i32")
 
     def tl_num_programs(self, n, env, first):
         a = self.args(n, env, ["axis"])
-        return RT(f"tl.num_programs ctx {a['axis'].v}", "i32")
+        return RT(App("tl.num_programs", "ctx", str(a['axis'].v)), "i32")
 
     def tl_arange(self, n, env, first):
         a = self.args(n, env, ["start", "end"])
         lo, hi = a["start"], a["end"]
+        # semantic.arange's checks, on compile-time integers
+        for v in (lo, hi):
+            if not (isinstance(v, Py) and v.kind == "int"):
+                raise TranslateError("Triton rejects tl.arange of a value that is not a compile-time integer")
+        if lo.known and hi.known:
+            if lo.v >> 32 or hi.v >> 32:
+                raise TranslateError("Triton rejects tl.arange: arange must fit in int32")
+            if hi.v <= lo.v:
+                raise TranslateError("Triton rejects tl.arange: end must be greater than start")
+            if (hi.v - lo.v) & (hi.v - lo.v - 1):
+                raise TranslateError("Triton rejects tl.arange: the range must be a power of 2")
         if not hi.known and hi.ltype == "Nat" and lo.known and lo.v == 0:
             self.note_dim(hi.lean)
         size = hi.lean if lo.known and lo.v == 0 and not hi.known else (str(hi.v - lo.v) if lo.known and hi.known
                                                                           else self.infix(int_lean(hi, 'Nat'), "-", int_lean(lo, 'Nat')))
-        return RT(f"tl.arange {par(int_lean(lo, 'Nat'))} {par(int_lean(hi, 'Nat'))}", "i32", [size])
+        return RT(App("tl.arange", int_lean(lo, 'Nat'), int_lean(hi, 'Nat')), "i32", [size])
 
     def shape_of(self, p):
         for d in (p.v if p.kind == "tuple" else (p,)):
@@ -2034,8 +2545,8 @@ class Translator:
         shape = self.shape_of(a["shape"])
         d = a["dtype"].v
         if not shape:
-            return RT(f"(tl.zeros [] {D.ctor(d)}).item", d)
-        r = RT(f"tl.zeros {shape_lean(shape)} {D.ctor(d)}", d, shape)
+            return RT(f"{Paren(App('tl.zeros', '[]', D.ctor(d)))}.item", d)
+        r = RT(App("tl.zeros", shape_lean(shape), D.ctor(d)), d, shape)
         r.zero = True
         return r
 
@@ -2048,31 +2559,98 @@ class Translator:
             return self.to_dtype(v, d)
         if isinstance(v, RT):
             v = self.convert(v, d)
-            return RT(f"tl.full {shape_lean(shape)} {par(v.e)}", d, shape)
-        return RT(f"tl.full {shape_lean(shape)} {par(self.const_lean(v, d))}", d, shape)
+            return RT(App("tl.full", shape_lean(shape), v.e), d, shape)
+        self.full_const_ok(v, d)
+        c = self.const_lean(v, d)
+        if D.is_int(d) and d != "i1":
+            c = Lit(f"({c} : {D.val(d)})")  # the width explicit (a later conversion cannot infer it)
+        return RT(App("tl.full", shape_lean(shape), c), d, shape)
+
+    @staticmethod
+    def hints_ok(a, caches):
+        """semantic's `_str_to_*_cache_modifier` / `_str_to_eviction_policy`: a falsy value is the default, else it
+        must be one of the named strings. The hints do not change a load's or store's meaning."""
+        for key, ok in (("cache_modifier", caches), ("eviction_policy", ("evict_last", "evict_first"))):
+            v = a.get(key, NONE)
+            if not isinstance(v, Py) or not v.known and v.kind != "none":
+                raise TranslateError(f"{key} must be a compile-time value")
+            if v.kind == "none" or not v.v:
+                continue
+            if not (v.kind == "str" and v.v in ok):
+                raise TranslateError(f"Triton rejects {key}={v.v!r} (not supported)")
+
+    @staticmethod
+    def full_const_ok(v, d):
+        """semantic.scalar_constant: a nonzero Python integer goes through the builder's `get_<dtype>`, whose argument
+        is a C++ int64_t (signed dtypes) or uint64_t (unsigned): outside that range Triton rejects it."""
+        if not (isinstance(v, Py) and v.kind == "int" and v.known) or v.v == 0 or not D.is_int(d) or d == "i1":
+            return
+        lo, hi = (0, 2 ** 64) if not D.is_signed(d) else (-2 ** 63, 2 ** 63)
+        if not lo <= v.v < hi:
+            raise TranslateError(f"Triton rejects the constant {v.v} for {d} (outside the builder's "
+                                 f"{'uint64' if lo == 0 else 'int64'} argument)")
 
     def tl_load(self, n, env, first):
         a = self.args(n, env, ["pointer", "mask", "other", "boundary_check", "padding_option", "cache_modifier",
                                "eviction_policy", "volatile"], first)
+        self.hints_ok(a, (".ca", ".cg", ".cs", ".cv"))
         p = a["pointer"]
+        if isinstance(p, BP):
+            return self.bp_load(p, a, env)
         if not isinstance(p, RT) or not p.is_ptr:
             raise TranslateError("tl.load of a block pointer or descriptor")
-        d = p.elem
         mask = a.get("mask", NONE)
         other = a.get("other", NONE)
+        # `semantic.load`'s checks
+        if self.is_none(mask) and not self.is_none(other):
+            raise TranslateError("Triton rejects `other` without `mask`")
+        if self.truthy_arg(a.get("boundary_check", NONE)) or self.truthy_arg(a.get("padding_option", NONE)):
+            raise TranslateError("Triton rejects boundary_check/padding_option on a load of pointers")
+        return self.load_ptr(p, mask, other)
+
+    @staticmethod
+    def is_none(v):
+        return isinstance(v, Py) and v.kind == "none"
+
+    @staticmethod
+    def truthy_arg(v):
+        """A `boundary_check` or `padding_option` argument Triton treats as given (a non-empty tuple or string)."""
+        if not isinstance(v, Py) or v.kind == "none":
+            return v is not None and not isinstance(v, Py)
+        if v.kind == "tuple":
+            return len(v.v) > 0
+        if v.kind == "str":
+            return v.v not in ("", None)
+        return True
+
+    def load_ptr(self, p, mask, other):
+        """`tl.load` of a pointer or a tensor of pointers, with `mask` and `other` (or `NONE`)."""
+        d = p.elem
         if p.scalar:
+            for v, nm in ((mask, "mask"), (other, "other")):
+                if isinstance(v, RT) and not v.scalar:
+                    raise TranslateError(f"Triton rejects a block {nm} with a scalar pointer")
             if isinstance(mask, Py) and mask.kind == "none":
-                return self.prog_scalar(f"tl.load1 {par(p.e)}", d)
+                return self.prog_scalar(App("tl.load1", p.e), d)
             m = self.to_mask(mask, None)
-            args = [f"(Tensor.scalar {par(p.e)})", f"(some (Tensor.scalar {par(m)}))"]
+            args = [Paren(App("Tensor.scalar", p.e)), f"(some {Paren(App('Tensor.scalar', m))})"]
             if not (isinstance(other, Py) and other.kind == "none"):
                 o = other if isinstance(other, RT) else self.py_to_rt(other)
                 o = self.other_conv(o, d)
                 args.append(f"(some {par(self.as_tensor_e(o))})")
-            return self.prog_tensor("tl.load " + " ".join(args), d, None)
-        shape = p.shape
-        args = [par(p.e)]
-        if not (isinstance(mask, Py) and mask.kind == "none"):
+            return self.prog_tensor(App("tl.load", *[Lit(x) for x in args]), d, None)
+        # semantic.load: the pointers broadcast with the mask, then with `other`, both ways (`broadcast_impl_value`):
+        # the result takes the common shape, which may be larger than the pointers'
+        has_m = not (isinstance(mask, Py) and mask.kind == "none")
+        has_o = not (isinstance(other, Py) and other.kind == "none")
+        shape = self.bshape(p.shape, mask.shape) if has_m and isinstance(mask, RT) else p.shape
+        s1 = shape
+        if has_o and isinstance(other, RT):
+            shape = self.bshape(shape, other.shape)
+        if has_m and shape != s1:
+            raise TranslateError("a load whose `other` is larger than its pointers and mask is not modelled")
+        args = [par(p.e) if shape == p.shape else par(self.bcast(p, shape))]
+        if has_m:
             m = self.to_mask(mask, shape)
             args.append(f"(some {par(m)})")
         if not (isinstance(other, Py) and other.kind == "none"):
@@ -2080,13 +2658,17 @@ class Translator:
                 args.append("none")
             o = self.other_value(other, d, shape)
             args.append(f"(some {par(o)})")
-        return self.prog_tensor("tl.load " + " ".join(args), d, shape)
+        return self.prog_tensor(App("tl.load", *[Lit(x) for x in args]), d, shape)
 
     def to_mask(self, m, shape):
+        # semantic.py: "Mask must have boolean scalar type" (stores, atomics, histograms; a load's non-boolean mask
+        # fails Triton's IR verifier): no conversion
+        if isinstance(m, Py) and m.kind != "bool":
+            raise TranslateError(f"Triton rejects a mask of {m.kind} (masks must be boolean)")
         if isinstance(m, Py):
             m = self.py_to_rt(m)
         if m.dt != "i1":
-            m = self.convert(m, "i1")
+            raise TranslateError(f"Triton rejects a mask of {m.dt} (masks must be boolean)")
         return self.bcast(m, shape)
 
     def other_value(self, o, d, shape):
@@ -2100,7 +2682,7 @@ class Translator:
         if o.dt == d:
             return self.bcast(o, shape)
         if o.scalar:
-            full = RT(f"tl.full {shape_lean(shape)} {par(o.e)}", o.dt, shape)
+            full = RT(App("tl.full", shape_lean(shape), o.e), o.dt, shape)
         else:
             full = RT(self.bcast(o, shape), o.dt, shape)
         return self.other_conv(full, d).e
@@ -2135,34 +2717,48 @@ class Translator:
     def tl_store(self, n, env, first):
         a = self.args(n, env, ["pointer", "value", "mask", "boundary_check", "cache_modifier", "eviction_policy"],
                       first)
+        self.hints_ok(a, (".wb", ".cg", ".cs", ".wt"))
         p = a["pointer"]
+        if isinstance(p, BP):
+            return self.bp_store(p, a, env)
         if not isinstance(p, RT) or not p.is_ptr:
             raise TranslateError("tl.store to a block pointer or descriptor")
+        if self.truthy_arg(a.get("boundary_check", NONE)):
+            raise TranslateError("Triton rejects boundary_check on a store of pointers")
+        return self.store_ptr(p, a["value"], a.get("mask", NONE))
+
+    def store_ptr(self, p, v, mask):
+        """`tl.store` of `v` through a pointer or a tensor of pointers, with `mask` (or `NONE`)."""
         d = p.elem
-        v = a["value"]
-        mask = a.get("mask", NONE)
         if p.scalar:
-            if not (isinstance(mask, Py) and mask.kind == "none"):
-                raise TranslateError("a masked scalar store")
+            if isinstance(v, RT) and not v.scalar:
+                raise TranslateError("Triton rejects storing a block through a scalar pointer")
             v = self.to_dtype(v, d) if isinstance(v, RT) else self.convert(self.py_to_rt(v), d)
-            self.act(f"tl.store1 {par(p.e)} {par(v.e)}")
+            if isinstance(mask, Py) and mask.kind == "none":
+                self.act(App("tl.store1", p.e, v.e))
+                return NONE
+            # a masked scalar store: one lane, the library's store on a tensor of shape []
+            m = self.to_mask(mask, None)
+            self.act(App("tl.store", Lit(Paren(App("Tensor.scalar", p.e))), Lit(Paren(App("Tensor.scalar", v.e))),
+                         Lit(f"(some {Paren(App('Tensor.scalar', m))})")))
             return NONE
         shape = p.shape
         if isinstance(v, Py):
             v = self.py_to_rt(v)
+        # semantic._broadcast_ptr_val_mask: all three broadcast together; the pointers may not grow
+        full = self.bshape(shape, v.shape)
+        if isinstance(mask, RT):
+            full = self.bshape(full, mask.shape)
+        if full != shape:
+            raise TranslateError(f"Triton rejects a store whose value or mask is larger than its pointers "
+                                 f"({'x'.join(shape)} -> {'x'.join(full)})")
         v = RT(self.bcast(v, shape), v.dt, shape, v.prod) if v.shape != shape else v
         v = self.convert(v, d)
         args = [par(p.e), par(v.e)]
         if not (isinstance(mask, Py) and mask.kind == "none"):
             args.append(f"(some {par(self.to_mask(mask, shape))})")
-        self.act("tl.store " + " ".join(args))
+        self.act(App("tl.store", *[Lit(x) for x in args]))
         return NONE
-
-    def tl_cast(self, obj, n, env, skip_first=True):
-        if isinstance(obj, dict) or obj is None or not isinstance(obj, RT):
-            # tl.cast(x, dtype, ...): the handler form (n, env, first)
-            n, env = obj if isinstance(obj, ast.Call) else n, env
-        return self.cast_call(obj, n, env, skip_first)
 
     def std_method(self, std, first, n, env):
         """A method of Triton's own (`x.sum()`): keywords evaluated first, then the positional arguments."""
@@ -2170,18 +2766,62 @@ class Translator:
         return self.call_jit_vals(std, [first] + [self.eval(a, env) for a in n.args[1:]], kws)
 
     def cast_call(self, obj, n, env, skip_first):
+        self.no_kw(n, ("dtype", "fp_downcast_rounding", "bitcast"))
         args = n.args[1:] if skip_first else n.args
         kw = {k.arg: self.eval(k.value, env) for k in n.keywords}
+        # `to(dtype, fp_downcast_rounding=None, bitcast=False)`, `tl.cast(input, dtype, fp_downcast_rounding, bitcast)`
+        for i, nm in enumerate(("fp_downcast_rounding", "bitcast"), 1):
+            if len(args) > i:
+                kw[nm] = self.eval(args[i], env)
+        if len(args) > 3:
+            raise TranslateError("a cast with too many arguments")
         d = self.eval(args[0], env) if args else kw.get("dtype")
+        bc = kw.get("bitcast")
+        if bc is not None and not (isinstance(bc, Py) and bc.kind in ("bool", "none", "int") and bc.known):
+            raise TranslateError("bitcast= must be a compile-time bool")
+        if bc is not None and bc.v:
+            # `core.cast`: `to_tensor`, then `semantic.bitcast` (fp_downcast_rounding unused)
+            return self.bitcast(obj, d)
+        if isinstance(d, Py) and d.kind == "ptrtype" and isinstance(obj, RT) and obj.is_ptr:
+            # semantic.cast: a pointer to a pointer type is `tt.bitcast`: the same byte address, read as `d`
+            src_t = f"Ptr {D.ctor(obj.elem)}"
+            dst_t = f"Ptr {D.ctor(d.v)}"
+            if obj.scalar:
+                return RT(f"(Ptr.mk {par(obj.e)}.addr : {dst_t})", ("ptr", d.v))
+            return RT(App("Tensor.map", Lit(f"(fun q : {src_t} => (Ptr.mk q.addr : {dst_t}))"), obj.e),
+                      ("ptr", d.v), obj.shape)
         if isinstance(d, Py) and d.kind == "ptrtype":
             if not isinstance(obj, RT) or not D.is_int(obj.dt) or not obj.scalar:
                 raise TranslateError("a cast to a pointer type of a non-integer scalar")
-            return RT(f"tl.intToPtr {D.ctor(d.v)} {par(obj.e)}", ("ptr", d.v))
-        if kw.get("bitcast") and kw["bitcast"].v:
-            raise TranslateError("bitcast")
+            if obj.dt not in ("i64", "u64"):
+                # semantic.cast emits `tt.int_to_ptr`, whose verifier takes 64-bit integers only
+                raise TranslateError(f"Triton rejects a cast of {obj.dt} to a pointer (int_to_ptr takes 64-bit "
+                                     f"integers)")
+            return RT(App("tl.intToPtr", D.ctor(d.v), obj.e), ("ptr", d.v))
         if "fp_downcast_rounding" in kw and kw["fp_downcast_rounding"].kind != "none":
             raise TranslateError("fp_downcast_rounding")
         return self.convert(obj, d.v, how="explicit")
+
+    def bitcast(self, x, d):
+        """`semantic.bitcast`: the same dtype is the input itself; a pointer on either side is an ordinary cast (not
+        modelled here); otherwise the bits read as `d` (`tl.bitcast`), which Triton allows only between dtypes of the
+        same width."""
+        if isinstance(x, Py):
+            x = self.py_to_rt(x)
+        if not isinstance(d, Py) or d.kind != "dtype" or x.is_ptr:
+            raise TranslateError("a bitcast of or to a pointer")
+        s, t = x.dt, d.v
+        if s == t:
+            return x
+        if D.WIDTH[s] != D.WIDTH[t]:
+            raise TranslateError(f"Triton rejects a bitcast from {s} to {t}")
+        self.conv_src, self.conv_bit = s, True
+        e = App("tl.bitcast", D.ctor(s), D.ctor(t), self.as_tensor_e(x))
+        if x.scalar:
+            n = self.let(e, f"Tensor [] {par(val_type(t))}", ev=True)
+            return RT(f"{n}.item", t)
+        n = self.let(e, lean_type(RT("", t, x.shape)), ev=True)
+        return RT(n, t, x.shape)
 
     def tl_cast_fn(self, n, env, first):
         x = first if first is not None else self.eval(n.args[0], env)
@@ -2190,6 +2830,9 @@ class Translator:
         return self.cast_call(x, n, env, skip_first=first is None)
 
     def tl_pointer_type(self, n, env, first):
+        self.no_kw(n)
+        if len(n.args) != 1:
+            raise TranslateError("tl.pointer_type with an address space or const")
         d = self.eval(n.args[0], env)
         return Py("ptrtype", d.v)
 
@@ -2208,15 +2851,22 @@ class Translator:
         shape = self.bshape(self.bshape(c.shape, x2.shape), y2.shape)
         if shape is None:
             return RT(f"if {c.e} then {par(x2.e)} else {par(y2.e)}", d)
-        return RT(f"tl.where {par(self.bcast(c, shape))} {par(self.bcast(x2, shape))} {par(self.bcast(y2, shape))}",
+        return RT(App("tl.where", self.bcast(c, shape), self.bcast(x2, shape), self.bcast(y2, shape)),
                   d, shape)
+
+    # math.py's `_check_dtype`: the dtypes each function accepts for a tensor argument (others: a ValueError)
+    MATH_DTYPES = {"exp": ("f32", "f64"), "exp2": ("f32", "f64"), "log": ("f32", "f64"), "log2": ("f32", "f64"),
+                   "cos": ("f32", "f64"), "sin": ("f32", "f64"), "sqrt": ("f32", "f64"), "rsqrt": ("f32", "f64"),
+                   "erf": ("f32", "f64"), "floor": ("f32", "f64"), "ceil": ("f32", "f64"), "sqrt_rn": ("f32",)}
 
     def unary_math(self, fn, n, env, first):
         a = self.args(n, env, ["x"], first)
         x = a["x"]
+        if isinstance(x, RT) and fn in self.MATH_DTYPES and x.dt not in self.MATH_DTYPES[fn]:
+            raise TranslateError(f"Triton rejects tl.{fn} of {x.dt} (fp32/fp64 only)")
         if isinstance(x, Py):
             x = self.py_to_rt(x)
-        return self.prog_tensor(f"tl.{fn} {par(self.as_tensor_e(x))}", x.dt, x.shape)
+        return self.prog_tensor(App(f"tl.{fn}", self.as_tensor_e(x)), x.dt, x.shape)
 
     def tl_exp(self, n, env, first):
         return self.unary_math("exp", n, env, first)
@@ -2248,22 +2898,29 @@ class Translator:
     def tl_abs(self, n, env, first):
         a = self.args(n, env, ["x"], first)
         x = a["x"]
+        if isinstance(x, Py):
+            x = self.py_to_rt(x)
         if D.is_float(x.dt):
-            return self.prog_tensor(f"tl.abs {par(self.as_tensor_e(x))}", x.dt, x.shape)
-        raise TranslateError("integer abs")
+            if D.is_fp8(x.dt):
+                raise TranslateError(f"tl.abs of {x.dt} is not modelled")
+            return self.prog_tensor(App("tl.abs", self.as_tensor_e(x)), x.dt, x.shape)
+        if x.is_ptr or not D.is_int(x.dt):
+            raise TranslateError(f"tl.abs of {x.dt}")
+        if not D.is_signed(x.dt):
+            return x  # math.abs: an unsigned integer (int1 included) is returned as is
+        # a signed integer: `math.absi`, which wraps (|INT_MIN| = INT_MIN), as `0 - v` does
+        t = D.val(x.dt)
+        f = f"(fun v : {t} => if IntV.lt v (IntV.ofInt 0 : {t}) then (IntV.ofInt 0 : {t}) - v else v)"
+        self.ev_op = "absi"  # traced: TTIR's `math.absi`
+        if x.scalar:
+            return RT(self.let(f"{f} {par(x.e)}", t, ev=True), x.dt)
+        return RT(self.let(App("Tensor.map", Lit(f), x.e), lean_type(x), ev=True), x.dt, x.shape, x.prod)
 
-    tl_math_exp = tl_exp
-    tl_math_log = tl_log
-    tl_math_exp2 = tl_exp2
-    tl_math_log2 = tl_log2
-    tl_math_sqrt = tl_sqrt
-    tl_math_rsqrt = tl_rsqrt
-    tl_math_abs = tl_abs
 
     def tl_sigmoid(self, n, env, first):
         a = self.args(n, env, ["x"], first)
         x = a["x"]
-        return self.prog_tensor(f"tl.sigmoid {par(self.as_tensor_e(x))}", x.dt, x.shape, prod=(x.dt == "f32"))
+        return self.prog_tensor(App("tl.sigmoid", self.as_tensor_e(x)), x.dt, x.shape, prod=(x.dt == "f32"))
 
     def tl_maximum(self, n, env, first):
         a = self.args(n, env, ["x", "y"], first)
@@ -2278,8 +2935,46 @@ class Translator:
         x, y, z = a["x"], a["y"], a["z"]
         d = x.dt
         shape = self.bshape(self.bshape(x.shape, y.shape), z.shape)
-        return self.prog_tensor(f"tl.fma {par(self.bcast(x, shape))} {par(self.bcast(y, shape))} "
-                                f"{par(self.bcast(z, shape))}", d, shape)
+        return self.prog_tensor(App("tl.fma", self.bcast(x, shape), self.bcast(y, shape), self.bcast(z, shape)), d,
+                                shape)
+
+    def tl_sort(self, n, env, first):
+        """`tl.sort(x, dim=None, descending=False)` (standard.sort_impl, a bitonic network): along the last dimension
+        only (`static_assert`); `tl.sort` in the library: each row without NaN comes out as a sorted permutation."""
+        a = self.args(n, env, ["x", "dim", "descending"], first, {"dim": NONE, "descending": py_int(0)})
+        x = a["x"]
+        if not isinstance(x, RT) or x.scalar or x.is_ptr:
+            raise TranslateError("tl.sort of a scalar or pointers")
+        dim = a["dim"]
+        if not (isinstance(dim, Py) and (dim.kind == "none" or (dim.kind == "int" and dim.known))):
+            raise TranslateError("tl.sort dim must be a compile-time integer")
+        if dim.kind == "int" and dim.v != len(x.shape) - 1:
+            raise TranslateError("Triton rejects tl.sort along a dimension other than the last (static_assert)")
+        desc = a["descending"]
+        if not (isinstance(desc, Py) and desc.kind in ("bool", "int") and desc.known):
+            raise TranslateError("tl.sort descending must be a compile-time value")
+        return self.prog_tensor(App("tl.sort", x.e, "true" if desc.v else "false"), x.dt, x.shape)
+
+    def tl_sqrt_rn(self, n, env, first):
+        """`tl.math.sqrt_rn(x)` (`_check_dtype(["fp32"])`): the IEEE square root, `tt.precise_sqrt`."""
+        return self.unary_math("sqrt_rn", n, env, first)
+
+    def tl_div_rn(self, n, env, first):
+        """`tl.math.div_rn(x, y)` (math.py: `_check_dtype(["fp32"])` on its tensor arguments, operands legalized as for
+        `+`): the IEEE quotient, `tt.precise_divf`."""
+        a = self.args(n, env, ["x", "y"], first)
+        x, y = a["x"], a["y"]
+        for v in (x, y):
+            if isinstance(v, RT) and (v.is_ptr or v.dt != "f32"):
+                raise TranslateError(f"Triton rejects tl.div_rn of {v.dt} (fp32 only)")
+            if not isinstance(v, (RT, Py)) or (isinstance(v, Py) and v.kind not in ("int", "float")):
+                raise TranslateError("tl.div_rn of a value that is not a number")
+        t = self.arith_typing("add", x, y)
+        if t is None or t[0] != "f32":
+            raise TranslateError("Triton rejects tl.div_rn: the operands are not float32")
+        x2, y2, shape = self.operands_in(x, y, "f32", "add")
+        xe, ye = self.tensor_operands(x2, y2, shape)
+        return self.prog_tensor(App("tl.div_rn", xe, ye), "f32", shape)
 
     def tl_cdiv(self, n, env, first):
         a = self.args(n, env, ["x", "div"], first)
@@ -2310,25 +3005,78 @@ class Translator:
 
     def int_fold(self, x, ax, op, init):
         if len(x.shape) == 1 and ax in (None, 0):
-            return RT(f"Tensor.foldAll {op} {init} {par(x.e)}", x.dt)
-        if len(x.shape) == 2 and ax is None:
-            return RT(f"Tensor.foldAll {op} {init} {par(x.e)}", x.dt)
+            return RT(App("Tensor.foldAll", Lit(op), Lit(init), x.e), x.dt)
+        if ax is None:
+            # Triton reshapes to rank 1 (any order) and folds: an integer `+`/`max`/`min` fold is the same in any order
+            return RT(App("Tensor.foldAll", Lit(op), Lit(init), x.e), x.dt)
         if len(x.shape) == 2 and ax == 1:
-            return RT(f"Tensor.foldRows {op} {init} {par(x.e)}", x.dt, [x.shape[0]])
+            return RT(App("Tensor.foldRows", Lit(op), Lit(init), x.e), x.dt, [x.shape[0]])
         if len(x.shape) == 2 and ax == 0:
-            return RT(f"Tensor.foldCols {op} {init} {par(x.e)}", x.dt, [x.shape[1]])
+            return RT(App("Tensor.foldCols", Lit(op), Lit(init), x.e), x.dt, [x.shape[1]])
         raise TranslateError(f"integer reduction of rank {len(x.shape)} axis {ax}")
+
+    def reduce_shaped(self, x, ax, keep, core, is_float):
+        """`core.reduce` around a rank-1/rank-2 reduction `core(x, ax)`:
+        - `axis=None` on a float tensor of rank >= 2: `semantic.reduction` reshapes to rank 1 with `can_reorder=True`
+          (`tl.reshape_any`), then reduces axis 0 (an integer fold does not depend on the order: `Tensor.foldAll`);
+        - rank >= 3 along `axis`: the axis moved last (`Tensor.permute`, exact) and the others flattened (exact
+          reshape), so each row is one of Triton's fibres; the row reduction (each row along its own tree, whose
+          depth the device facts bound on any axis); the result reshaped back;
+        - `keep_dims`: the reduced axis kept with size 1 (`expand_dims`; every axis for `axis=None`)."""
+        if isinstance(x, Py) or x.scalar:
+            raise TranslateError("a reduction of a scalar")
+        r = len(x.shape)
+        if ax is not None and not 0 <= ax < r:
+            raise TranslateError("reduction axis out of range")
+        if ax is None and r >= 2 and is_float:
+            res = core(self.reshape_reorder(x, [self.dims_product(x.shape)]), 0)
+        elif ax is None or r <= 2:
+            res = core(x, ax)
+        else:
+            orig_shape = list(x.shape)
+            others = [x.shape[i] for i in range(r) if i != ax]
+            if ax != r - 1:
+                perm = [i for i in range(r) if i != ax] + [ax]
+                x = RT(App("Tensor.permute", x.e, f"[{', '.join(map(str, perm))}]"), x.dt, others + [x.shape[ax]],
+                       x.prod)
+            x2 = self.reshape(x, [self.dims_product(others), x.shape[-1]], sym_permute=True)
+            self.red_override = f"{ax}:{'x'.join(str(d) for d in orig_shape)}"
+            try:
+                res = core(x2, 1)
+            finally:
+                self.red_override = None
+            res = self.reshape(res, others)
+        if keep:
+            if ax is None:
+                for _ in range(r):
+                    res = self.expand_one(res, 0)
+            else:
+                res = self.expand_one(res, ax)
+        return res
 
     def tl_sum(self, n, env, first):
         a = self.args(n, env, ["input", "axis", "keep_dims", "dtype"], first)
         x = a["input"]
-        ax = self.reduce_axis(a, len(x.shape))
-        if a.get("keep_dims", py_bool(False)).v:
-            raise TranslateError("keep_dims")
-        if a.get("dtype", NONE).kind != "none":
-            raise TranslateError("tl.sum dtype=")
+        if isinstance(x, Py):
+            x = self.py_to_rt(x)
+        ax = self.reduce_axis(a, None if x.scalar else len(x.shape))
+        keep = a.get("keep_dims", py_bool(False))
+        if not isinstance(keep, Py) or not keep.known:
+            raise TranslateError("keep_dims must be a compile-time bool")
+        x = self.sum_dtype(x, a.get("dtype", NONE))
+        return self.reduce_shaped(x, ax, bool(keep.v), lambda y, k: self.sum_core(y, k), D.is_float(x.dt))
+
+    def sum_dtype(self, x, dt):
+        """`_pick_sum_dtype` (standard.py) applied: `input.to(dtype)` when `dtype` is given, else integers below 32
+        bits widened (int32, uint32 when unsigned)."""
+        if isinstance(dt, Py) and dt.kind == "dtype":
+            return self.convert(x, dt.v, how="explicit") if dt.v != x.dt else x
+        if not (isinstance(dt, Py) and dt.kind == "none"):
+            raise TranslateError("dtype= must be a dtype or None")
+        return self.widen_int(x, True) if D.is_int(x.dt) else x
+
+    def sum_core(self, x, ax):
         if D.is_int(x.dt):
-            x = self.widen_int(x, True)
             return self.int_fold(x, ax, "(· + ·)", f"(0 : {D.val(x.dt)})")
         if D.is_float(x.dt):
             c = "c" if x.prod is True else ""
@@ -2339,37 +3087,56 @@ class Translator:
             def keeps(dim):
                 return x.prod is True and not (str(dim).isdigit() and int(dim) > 1)
             if len(x.shape) == 1 and ax in (None, 0):
-                r = self.prog_scalar(f"tl.sum{c} {par(x.e)}", x.dt)
+                self.red_tag(0, x.shape)
+                r = self.prog_scalar(App(f"tl.sum{c}", x.e), x.dt)
                 r.prod = keeps(x.shape[0])
                 return r
             if len(x.shape) == 2 and ax == 1:
-                return self.prog_tensor(f"tl.sum1{c} {par(x.e)}", x.dt, [x.shape[0]], prod=keeps(x.shape[1]))
+                self.red_tag(1, x.shape)
+                return self.prog_tensor(App(f"tl.sum1{c}", x.e), x.dt, [x.shape[0]], prod=keeps(x.shape[1]))
             if len(x.shape) == 2 and ax == 0:
-                return self.prog_tensor(f"tl.sum0{c} {par(x.e)}", x.dt, [x.shape[1]], prod=keeps(x.shape[0]))
+                self.red_tag(0, x.shape)
+                return self.prog_tensor(App(f"tl.sum0{c}", x.e), x.dt, [x.shape[1]], prod=keeps(x.shape[0]))
         raise TranslateError(f"tl.sum of {x.dt} rank {len(x.shape)} axis {ax}")
 
     def tl_max(self, n, env, first, is_max=True):
         a = self.args(n, env, ["input", "axis", "return_indices", "return_indices_tie_break_left", "keep_dims"],
                       first)
         x = a["input"]
-        ax = self.reduce_axis(a, len(x.shape))
-        if a.get("return_indices", py_bool(False)).v or a.get("keep_dims", py_bool(False)).v:
-            raise TranslateError("tl.max return_indices/keep_dims")
-        flag = "true" if is_max else "false"
+        if isinstance(x, Py):
+            x = self.py_to_rt(x)
+        ax = self.reduce_axis(a, None if x.scalar else len(x.shape))
+        ri = a.get("return_indices", py_bool(False))
+        if not isinstance(ri, Py) or not ri.known:
+            raise TranslateError("return_indices must be a compile-time bool")
+        if ri.v:
+            return Py("tuple", self.index_reduce(x, ax, is_max, a.get("return_indices_tie_break_left", py_bool(True)),
+                                                 a.get("keep_dims", py_bool(False))))
+        keep = a.get("keep_dims", py_bool(False))
+        if not isinstance(keep, Py) or not keep.known:
+            raise TranslateError("keep_dims must be a compile-time bool")
         if D.is_int(x.dt):
             x = self.widen_int(x, False)
+        elif D.is_float(x.dt) and x.dt in ("f16", "bf16"):
+            x = self.convert(x, "f32")
+        return self.reduce_shaped(x, ax, bool(keep.v), lambda y, k: self.max_core(y, k, is_max), D.is_float(x.dt))
+
+    def max_core(self, x, ax, is_max):
+        flag = "true" if is_max else "false"
+        if D.is_int(x.dt):
             lim = D.int_min(x.dt) if is_max else D.int_max(x.dt)
             init = f"(IntV.ofInt ({lim}) : {D.val(x.dt)})"
             return self.int_fold(x, ax, "IntV.max" if is_max else "IntV.min", init)
         if D.is_float(x.dt):
-            if x.dt in ("f16", "bf16"):
-                x = self.convert(x, "f32")
             if len(x.shape) == 1 and ax in (None, 0):
-                return self.prog_scalar(f"tl.maxAll {flag} {par(x.e)}", x.dt)
+                self.red_tag(0, x.shape)
+                return self.prog_scalar(App("tl.maxAll", flag, x.e), x.dt)
             if len(x.shape) == 2 and ax == 1:
-                return self.prog_tensor(f"tl.max1 {flag} {par(x.e)}", x.dt, [x.shape[0]])
+                self.red_tag(1, x.shape)
+                return self.prog_tensor(App("tl.max1", flag, x.e), x.dt, [x.shape[0]])
             if len(x.shape) == 2 and ax == 0:
-                return self.prog_tensor(f"tl.max0 {flag} {par(x.e)}", x.dt, [x.shape[1]])
+                self.red_tag(0, x.shape)
+                return self.prog_tensor(App("tl.max0", flag, x.e), x.dt, [x.shape[1]])
         raise TranslateError(f"tl.max of {x.dt} rank {len(x.shape)}")
 
     def tl_min(self, n, env, first):
@@ -2379,16 +3146,23 @@ class Translator:
         a = self.args(n, env, ["input", "axis", "reverse", "dtype"], first, {"axis": py_int(0),
                                                                          "reverse": py_bool(False)})
         x = a["input"]
-        if a.get("dtype", NONE).kind != "none":
-            raise TranslateError("tl.cumsum dtype=")
-        if not D.is_float(x.dt):
-            raise TranslateError("integer cumsum")
+        if isinstance(x, Py) or x.scalar or x.is_ptr:
+            raise TranslateError("tl.cumsum of a scalar or pointers")
+        # standard.cumsum: bf16 -> f32, then `_pick_sum_dtype` (the given dtype, else ints below 32 bits widened)
         if x.dt == "bf16":
             x = self.convert(x, "f32")
+        x = self.sum_dtype(x, a.get("dtype", NONE))
         ax = a["axis"].v % len(x.shape)
+        if D.is_int(x.dt):
+            self.red_tag(ax, x.shape)
+            # an integer prefix sum wraps; its order does not matter
+            return self.prog_tensor(App("tl.icumsum", x.e, str(ax), bool_lean(a['reverse'])), x.dt, x.shape)
+        if not D.is_float(x.dt):
+            raise TranslateError(f"tl.cumsum of {x.dt}")
         c = "c" if x.prod is True else ""
+        self.red_tag(ax, x.shape)
         # the first prefix sum is the element itself: a cumsum of products is a product
-        return self.prog_tensor(f"tl.cumsum{c} {par(x.e)} {ax} {bool_lean(a['reverse'])}", x.dt, x.shape,
+        return self.prog_tensor(App(f"tl.cumsum{c}", x.e, str(ax), bool_lean(a['reverse'])), x.dt, x.shape,
                                 prod=x.prod is True)
 
     def tl_rand(self, n, env, first):
@@ -2396,16 +3170,36 @@ class Translator:
         seed, off = a["seed"], a["offset"]
         if isinstance(seed, Py):
             seed = self.py_to_rt(seed)
+        if not seed.scalar:
+            # Triton's philox takes a tensor of seeds elementwise; the library's `tl.rand` takes one seed
+            raise TranslateError("tl.rand with a tensor of seeds is not modelled (one seed per call)")
+        # random.philox: `static_assert(seed.dtype.is_int())`; the offsets are integers (32 or 64 bits)
+        if seed.is_ptr or not D.is_int(seed.dt) or seed.dt == "i1":
+            raise TranslateError(f"Triton rejects tl.rand with a seed of {seed.dt} (an integer seed only)")
+        if isinstance(off, Py) or off.is_ptr or not D.is_int(off.dt) or D.WIDTH[off.dt] not in (32, 64):
+            raise TranslateError("tl.rand offsets that are not a 32- or 64-bit integer tensor are not modelled")
         if "n_rounds" in a:
             raise TranslateError("tl.rand n_rounds")
-        return self.prog_tensor(f"tl.rand {par(seed.e)} {par(off.e)}", "f32", off.shape, prod=True)
+        return self.prog_tensor(App("tl.rand", seed.e, self.as_tensor_e(off)), "f32", off.shape, prod=True)
 
     def tl_randint(self, n, env, first):
         a = self.args(n, env, ["seed", "offset", "n_rounds"])
         seed, off = a["seed"], a["offset"]
         if isinstance(seed, Py):
             seed = self.py_to_rt(seed)
-        return RT(f"tl.randint {par(seed.e)} {par(off.e)}", "u32", off.shape)
+        if not seed.scalar:
+            # Triton's philox takes a tensor of seeds elementwise; the library's `tl.randint` takes one seed
+            raise TranslateError("tl.randint with a tensor of seeds is not modelled (one seed per call)")
+        # random.philox: `static_assert(seed.dtype.is_int())`; the offsets are integers (32 or 64 bits)
+        if seed.is_ptr or not D.is_int(seed.dt) or seed.dt == "i1":
+            raise TranslateError(f"Triton rejects tl.randint with a seed of {seed.dt} (an integer seed only)")
+        if isinstance(off, Py) or off.is_ptr or not D.is_int(off.dt) or D.WIDTH[off.dt] not in (32, 64):
+            raise TranslateError("tl.randint offsets that are not a 32- or 64-bit integer tensor are not modelled")
+        if "n_rounds" in a:
+            raise TranslateError("tl.randint n_rounds")  # the model is Philox with the default 10 rounds
+        if off.scalar:
+            return RT(f"({App('tl.randint', seed.e, self.as_tensor_e(off))}).item", "u32")
+        return RT(App("tl.randint", seed.e, off.e), "u32", off.shape)
 
     # ---- atomics
     def atomic(self, op, n, env, first):
@@ -2413,15 +3207,63 @@ class Translator:
         names = ["pointer", "cmp", "val", "sem", "scope"] if op == "cas" else ["pointer", "val", "mask", "sem", "scope"]
         a = self.args(n, env, names, first)
         p = a["pointer"]
+        if not isinstance(p, RT) or not p.is_ptr:
+            raise TranslateError("an atomic on a value that is not a pointer")
         d = p.elem
         shape = p.shape
+        one = shape is None  # a scalar atomic: one lane, the library's atomic on a tensor of shape []
+        if one:
+            vals = [a.get(k, NONE) for k in ("cmp", "val", "mask")]
+            if any(isinstance(v, RT) and not v.scalar for v in vals):
+                raise TranslateError("an atomic on a scalar pointer with a tensor operand")
+            shape = []
+        # `atom_red_typechecking_impl` and the per-operation checks (semantic.py): the element types Triton accepts
+        ok = {"add": ("i32", "u32", "i64", "u64", "f16", "bf16", "f32", "f64"),
+              "cas": ("i16", "u16", "f16", "bf16", "i32", "u32", "f32", "i64", "u64", "f64")}.get(
+            op, ("i32", "u32", "i64", "u64", "f32", "f64"))
+        if op in ("and", "or", "xor") and d in ("f32", "f64"):
+            # Triton's checks let it through; a bitwise atomic on a float has no meaning (docs/EXCLUSIONS.md)
+            raise TranslateError(f"tl.atomic_{op} on {d} is excluded (a bitwise atomic on a float)")
+        if d not in ok:
+            raise TranslateError(f"Triton rejects tl.atomic_{op} on {d}")
+        if op in ("max", "min") and D.is_float(d):
+            # Triton lowers a float max/min to integer atomics on the bit pattern (a signed max where the value is
+            # non-negative, an unsigned min where it is negative, one per lane); the model's `fBound` leaves the
+            # zero and NaN cases open accordingly. Traced, so the TTIR check expands it.
+            self.atom_tag = f"{op}:{d}:{'x'.join(str(x) for x in shape) if shape else ''}"
+        if op == "cas":
+            # semantic.atomic_cas: `cmp` and `val` go to `tt.atomic_cas` as `to_tensor` made them (no broadcast, no
+            # conversion): the verifier wants the pointee's type and the pointers' shape
+            ir = lambda t: "i" + t[1:] if t.startswith("u") else t
+            for nm in ("cmp", "val"):
+                v = a[nm]
+                vd = v.dt if isinstance(v, RT) else D.own_type(self.operand(v))
+                vs = v.shape if isinstance(v, RT) else None
+                if ir(vd) != ir(d) or vs != p.shape:
+                    raise TranslateError(f"Triton rejects tl.atomic_cas with {nm} of {vd} "
+                                         f"{'x'.join(vs) if vs else 'scalar'} on pointers to {d} "
+                                         f"{'x'.join(p.shape) if p.shape else 'scalar'} (no broadcast or conversion)")
+                if vd != d:
+                    raise TranslateError(f"tl.atomic_cas with {nm} of {vd} on pointers to {d} is not modelled")
+        elif not one:
+            # semantic._broadcast_ptr_val_mask: value and mask broadcast with the pointers, which may not grow
+            full = shape
+            for nm in ("val", "mask"):
+                v = a.get(nm, NONE)
+                if isinstance(v, RT):
+                    full = self.bshape(full, v.shape)
+            if full != shape:
+                raise TranslateError(f"Triton rejects an atomic whose value or mask is larger than its pointers")
         sem = a.get("sem", NONE)
         scope = a.get("scope", NONE)
-        args = [par(p.e)]
+        args = [par(Paren(App("Tensor.scalar", p.e)) if one else p.e)]
 
         def operand(v):
             if isinstance(v, Py):
                 v = self.py_to_rt(v)
+            if one:
+                c = self.convert(v, d)
+                return RT(Paren(App("Tensor.scalar", c.e)), d, [], c.prod)
             if shape is not None and v.shape != shape:
                 v = RT(self.bcast(v, shape), v.dt, shape, v.prod)
             return self.convert(v, d)
@@ -2430,7 +3272,12 @@ class Translator:
         else:
             args.append(par(operand(a["val"]).e))
             mask = a.get("mask", NONE)
-            if not (isinstance(mask, Py) and mask.kind == "none"):
+            if not (isinstance(mask, Py) and mask.kind == "none") and one:
+                m = mask if isinstance(mask, RT) else self.py_to_rt(mask)
+                if m.dt != "i1":
+                    raise TranslateError("an atomic's scalar mask must be a bool")
+                args.append(f"(some {Paren(App('Tensor.scalar', m.e))})")
+            elif not (isinstance(mask, Py) and mask.kind == "none"):
                 args.append(f"(some {par(self.to_mask(mask, shape))})")
             elif sem.kind != "none" or scope.kind != "none":
                 args.append("none")
@@ -2441,13 +3288,12 @@ class Translator:
             if sem.kind == "none":
                 args.append(".acqRel")
             args.append({"gpu": ".gpu", "cta": ".cta", "sys": ".sys"}[scope.v])
-        if shape is None:
-            raise TranslateError("scalar atomic")
         f = f"tl.atomic_{op}{'_unused' if unused else ''}"
         if unused:
-            self.act(f"{f} " + " ".join(args))
+            self.act(App(f, *[Lit(x) for x in args]))
             return NONE
-        return self.prog_tensor(f"{f} " + " ".join(args), d, shape)
+        r = self.prog_tensor(App(f, *[Lit(x) for x in args]), d, shape)
+        return RT(f"{r.e}.item", d) if one else r
 
     def tl_atomic_add(self, n, env, first):
         return self.atomic("add", n, env, first)
@@ -2463,6 +3309,15 @@ class Translator:
 
     def tl_atomic_cas(self, n, env, first):
         return self.atomic("cas", n, env, first)
+
+    def tl_atomic_and(self, n, env, first):
+        return self.atomic("and", n, env, first)
+
+    def tl_atomic_or(self, n, env, first):
+        return self.atomic("or", n, env, first)
+
+    def tl_atomic_xor(self, n, env, first):
+        return self.atomic("xor", n, env, first)
 
     # ---- compiler hints
     def hint_target(self, x):
@@ -2496,19 +3351,19 @@ class Translator:
         if x.scalar:
             if mult is None or contig is not None or const is not None:
                 raise TranslateError("a contiguity hint on a scalar")
-            r = self.prog_scalar(f"tl.multiple_of1 {par(x.e)} {par(vals(mult)[0])}", x.dt)
+            r = self.prog_scalar(App("tl.multiple_of1", x.e, vals(mult)[0]), x.dt)
         else:
             rank1 = len(x.shape) == 1
             one = lambda p: par(vals(p)[0]) if rank1 else "[" + ", ".join(vals(p)) + "]"
             sfx = "" if rank1 else "N"
             if const is not None:
-                e = f"tl.max_constancy{sfx} {par(x.e)} {one(const)}"
+                e = App(f"tl.max_constancy{sfx}", x.e, Lit(one(const)))
             elif mult is not None and contig is not None:
-                e = f"tl.max_contiguous_multiple_of{sfx} {par(x.e)} {one(contig)} {one(mult)}"
+                e = App(f"tl.max_contiguous_multiple_of{sfx}", x.e, Lit(one(contig)), Lit(one(mult)))
             elif contig is not None:
-                e = f"tl.max_contiguous{sfx} {par(x.e)} {one(contig)}"
+                e = App(f"tl.max_contiguous{sfx}", x.e, Lit(one(contig)))
             else:
-                e = f"tl.multiple_of{sfx} {par(x.e)} {one(mult)}"
+                e = App(f"tl.multiple_of{sfx}", x.e, Lit(one(mult)))
             r = self.prog_tensor(e, x.dt, x.shape, x.prod)
         if mult is not None and contig is None:
             self.last_hint = (x, mult, self.out.lines[-1])
@@ -2520,15 +3375,233 @@ class Translator:
             return x
         t = shape_lean(shape)
         return self.prog_tensor(f"if h : Shape.bcastOk {shape_lean(x.shape)} {t} = true then pure "
-                                f"(Tensor.broadcastTo {par(x.e)} {t} h) else .ub", x.dt, shape, x.prod)
+                                f"{Paren(App('Tensor.broadcastTo', x.e, t, 'h'))} else .ub", x.dt, shape, x.prod)
+
+    # ---------------------------------------------------------------- block pointers (core.py `_block_ptr`)
+    def bp_items(self, v):
+        return list(v.v) if isinstance(v, Py) and v.kind == "tuple" else [v]
+
+    def bp_dyn(self, v, name):
+        """`_canonicalize_block_ptr_dynamic_tuple`: each entry made a tensor (`to_tensor`: a Python int in its own
+        dtype), a scalar integer, cast to `int64` when it is not one."""
+        out = []
+        for x in self.bp_items(v):
+            if isinstance(x, Py):
+                if x.kind != "int":
+                    raise TranslateError(f"tl.make_block_ptr: a {x.kind} in `{name}`")
+                x = self.py_to_rt(x)
+            if not isinstance(x, RT) or not x.scalar or x.is_ptr or not D.is_int(x.dt) or x.dt == "i1":
+                raise TranslateError(f"tl.make_block_ptr: `{name}` entries must be integer scalars")
+            if x.dt != "i64":
+                x = self.convert(x, "i64", how="explicit")
+            out.append(x)
+        return out
+
+    def bp_static(self, v, name, positive=False):
+        """`_canonicalize_block_ptr_static_tuple`: compile-time ints (`block_shape`: positive)."""
+        out = self.bp_items(v)
+        for x in out:
+            if not isinstance(x, Py) or x.kind != "int":
+                raise TranslateError(f"tl.make_block_ptr: `{name}` must hold compile-time integers")
+            if positive and x.known and x.v <= 0:
+                raise TranslateError(f"tl.make_block_ptr: `{name}` must be positive")
+        return out
+
+    def tl_make_block_ptr(self, n, env, first):
+        a = self.args(n, env, ["base", "shape", "strides", "offsets", "block_shape", "order"])
+        base = a["base"]
+        if not isinstance(base, RT) or not base.is_ptr or not base.scalar:
+            raise TranslateError("tl.make_block_ptr: `base` must be a scalar pointer")
+        # `_block_ptr.__init__`: shape, strides, offsets (casts in this order), then the static tuples
+        shape = self.bp_dyn(a["shape"], "shape")
+        strides = self.bp_dyn(a["strides"], "strides")
+        offsets = self.bp_dyn(a["offsets"], "offsets")
+        block = self.bp_static(a["block_shape"], "block_shape", positive=True)
+        order = self.bp_static(a["order"], "order")
+        r = len(block)
+        if r == 0:
+            raise TranslateError("tl.make_block_ptr of rank 0")
+        if any(len(f) != r for f in (shape, strides, offsets, order)):
+            raise TranslateError("tl.make_block_ptr: fields of different lengths")
+        if not all(o.known for o in order) or sorted(o.v for o in order) != list(range(r)):
+            raise TranslateError("tl.make_block_ptr: `order` is not a permutation")
+        for b in block:
+            if not b.known and b.ltype == "Nat":
+                self.note_dim(b.lean)
+        return BP(base, shape, strides, offsets, block, [o.v for o in order])
+
+    def tl_advance(self, n, env, first):
+        a = self.args(n, env, ["base", "offsets"], first)
+        p = a["base"]
+        if not isinstance(p, BP):
+            raise TranslateError("tl.advance of a value that is not a block pointer")
+        ds = self.bp_dyn(a["offsets"], "offsets")
+        if len(ds) != p.rank:
+            raise TranslateError("tl.advance: offsets of the wrong length")
+        # `_block_ptr.advance`: `add(old_offset, delta)` per dimension
+        return BP(p.base, p.shape, p.strides, [self.binop("add", o, d) for o, d in zip(p.offsets, ds)], p.block,
+                  p.order)
+
+    def bp_checked(self, v, rank):
+        """`_canonicalize_block_ptr_boundary_check`: distinct dimensions in `[0, rank)`."""
+        if self.is_none(v):
+            return []
+        items = self.bp_items(v)
+        dims = []
+        for x in items:
+            if not isinstance(x, Py) or x.kind != "int" or not x.known or not 0 <= x.v < rank:
+                raise TranslateError("boundary_check: dimensions must be compile-time ints in range")
+            dims.append(x.v)
+        if len(set(dims)) != len(dims):
+            raise TranslateError("boundary_check: a repeated dimension")
+        return dims
+
+    def bp_materialize(self, p, boundary_check, env, stmt_line):
+        """`_block_ptr._materialize`, statement for statement: per dimension, `offsets[dim] + arange(0, extent)`,
+        `expand_dims` to the block's rank, `broadcast_to` the block, `ptrs + coord * strides[dim]`, and for a
+        checked dimension `(coord >= 0) & (coord < shape[dim])` folded into the mask. Returns (ptrs, mask)."""
+        checked = set(self.bp_checked(boundary_check, p.rank))
+        r = p.rank
+        e = dict(env)
+        e["blkptr__tl"] = Py("module", "triton.language")
+        e["blkptr__ptrs"] = p.base
+        # `_semantic.greater_equal(coord, 0)` gets a raw Python 0, built in the computation dtype (int64): no
+        # conversion, unlike a source `coord >= 0` (a constexpr, made an int32 tensor first)
+        e["blkptr__zero"] = RT("(IntV.ofInt 0 : I64)", "i64")
+        for k in range(r):
+            e[f"blkptr__o{k}"], e[f"blkptr__s{k}"], e[f"blkptr__n{k}"] = p.offsets[k], p.strides[k], p.shape[k]
+            e[f"blkptr__B{k}"] = p.block[k]
+        tile = self.shape_of(Py("tuple", tuple(p.block)))
+        saved = self.stmt_call
+
+        def run(code):
+            tree = ast.parse("\n".join(code))
+            for node in ast.walk(tree):
+                if hasattr(node, "lineno"):
+                    node.lineno = node.end_lineno = stmt_line
+            self.exec_block(tree.body, e)
+
+        have_mask = False
+        try:
+            for dim in range(r):
+                run([f"blkptr__c = blkptr__o{dim} + blkptr__tl.arange(0, blkptr__B{dim})"]
+                    + ["blkptr__c = blkptr__tl.expand_dims(blkptr__c, 0)"] * dim
+                    + ["blkptr__c = blkptr__tl.expand_dims(blkptr__c, -1)"] * (r - dim - 1))
+                # `broadcast_to(coord, tile_shape)`: compatible by construction (only size-1 dimensions grow)
+                c = e["blkptr__c"]
+                e["blkptr__c"] = RT(self.bcast(c, tile), c.dt, tile, c.prod) if c.shape != tile else c
+                code = [f"blkptr__ptrs = blkptr__ptrs + blkptr__c * blkptr__s{dim}"]
+                if dim in checked:
+                    code.append(f"blkptr__v = (blkptr__c >= blkptr__zero) & (blkptr__c < blkptr__n{dim})")
+                    code.append("blkptr__m = blkptr__m & blkptr__v" if have_mask else "blkptr__m = blkptr__v")
+                    have_mask = True
+                run(code)
+        finally:
+            self.stmt_call = saved
+        return e["blkptr__ptrs"], (e["blkptr__m"] if have_mask else NONE)
+
+    def bp_load(self, p, a, env):
+        """`_block_ptr.load`: no `mask` or `other`; `padding_option` becomes `other` (`0.0`/`0`, or `nan` for a float);
+        a load of the materialized pointers with the boundary mask."""
+        if not self.is_none(a.get("mask", NONE)) or not self.is_none(a.get("other", NONE)):
+            raise TranslateError("Triton rejects mask/other on a block pointer load")
+        pad = a.get("padding_option", NONE)
+        if self.is_none(pad):
+            pv = ""
+        elif isinstance(pad, Py) and pad.kind == "str" and pad.known:
+            pv = pad.v
+        else:
+            raise TranslateError("padding_option must be a compile-time string")
+        elem = p.base.elem
+        if pv == "":
+            other = NONE
+        elif pv == "zero":
+            other = self.py_const(0.0) if D.is_float(elem) else self.py_const(0)
+        elif pv == "nan":
+            if not D.is_float(elem):
+                raise TranslateError("Triton rejects padding_option nan for an integer block pointer")
+            other = self.py_const(float("nan"))
+        else:
+            raise TranslateError(f"padding_option {pv}")
+        ptrs, mask = self.bp_materialize(p, a.get("boundary_check", NONE), env, getattr(self, "cur_lineno", 0))
+        if self.is_none(mask) and not self.is_none(other):
+            raise TranslateError("Triton rejects `other` without `mask` (padding_option without boundary_check)")
+        return self.load_ptr(ptrs, mask, other)
+
+    def bp_store(self, p, a, env):
+        """`_block_ptr.store`: no `mask`; a store through the materialized pointers with the boundary mask."""
+        if not self.is_none(a.get("mask", NONE)):
+            raise TranslateError("Triton rejects mask on a block pointer store")
+        line = getattr(self, "cur_lineno", 0)
+        ptrs, mask = self.bp_materialize(p, a.get("boundary_check", NONE), env, line)
+        return self.store_ptr(ptrs, a["value"], mask)
+
+    def tl_expand_dims(self, n, env, first):
+        """`core.expand_dims`: `to_tensor`, the axes normalised for the new rank (distinct), inserted in order."""
+        a = self.args(n, env, ["input", "axis"], first)
+        x, ax = a["input"], a["axis"]
+        if isinstance(x, Py):
+            x = self.py_to_rt(x)
+        axes = list(ax.v) if isinstance(ax, Py) and ax.kind == "tuple" else [ax]
+        if not all(isinstance(v, Py) and v.kind == "int" and v.known for v in axes):
+            raise TranslateError("tl.expand_dims: axes must be compile-time ints")
+        nd = (0 if x.scalar else len(x.shape)) + len(axes)
+        norm = []
+        for v in axes:
+            if not -nd <= v.v < nd:
+                raise TranslateError("tl.expand_dims: axis out of range")
+            norm.append(v.v + nd if v.v < 0 else v.v)
+        if len(set(norm)) != len(norm):
+            raise TranslateError("tl.expand_dims: repeated axes")
+        for v in sorted(norm):
+            x = self.expand_one(x, v)
+        return x
+
+    def expand_one(self, x, axis):
+        """`semantic.expand_dims(x, axis)`: a new axis of size 1 at `axis` (a scalar is splat to `[1]`). Rank 1 to 2
+        is the library's `unsqueeze0`/`unsqueeze1`; otherwise the exact reshape (the same elements, in order)."""
+        if x.scalar:
+            # `semantic.expand_dims`: `[].insert(axis, 1)` is `[1]` for any axis, then a splat
+            return RT(self.bcast(x, ["1"]), x.dt, ["1"], x.prod)
+        r = len(x.shape)
+        if not 0 <= axis <= r:
+            raise TranslateError("expand_dims: axis out of range")
+        if r == 1 and axis == 0:
+            return RT(App("Tensor.unsqueeze0", x.e), x.dt, ["1", x.shape[0]], x.prod)
+        if r == 1 and axis == 1:
+            return RT(App("Tensor.unsqueeze1", x.e), x.dt, [x.shape[0], "1"], x.prod)
+        return self.reshape(x, x.shape[:axis] + ["1"] + x.shape[axis:])
+
+    def tl_broadcast(self, n, env, first):
+        """`tl.broadcast(input, other)`: both made tensors, then broadcast to their common shape
+        (`broadcast_impl_value`); no dtype changes."""
+        a = self.args(n, env, ["input", "other"], first)
+        x, y = (self.py_to_rt(v) if isinstance(v, Py) else v for v in (a["input"], a["other"]))
+        shape = self.bshape(x.shape, y.shape)
+        if shape is None:
+            return Py("tuple", (x, y))
+        return Py("tuple", (RT(self.bcast(x, shape), x.dt, shape, x.prod), RT(self.bcast(y, shape), y.dt, shape, y.prod)))
+
+    def tl_zeros_like(self, n, env, first):
+        """`tl.zeros_like(input)` (standard.py): `zeros(input.shape, input.dtype)`."""
+        a = self.args(n, env, ["input"], first)
+        x = a["input"]
+        if isinstance(x, Py) or x.is_ptr:
+            raise TranslateError("tl.zeros_like of a Python value or a pointer")
+        if x.scalar:
+            return RT(f"{Paren(App('tl.zeros', '[]', D.ctor(x.dt)))}.item", x.dt)
+        r = RT(App("tl.zeros", shape_lean(x.shape), D.ctor(x.dt)), x.dt, x.shape)
+        r.zero = True
+        return r
 
     def tl_broadcast_to(self, n, env, first):
+        self.no_kw(n)
         a = [self.eval(v, env) for v in (n.args[1:] if first is not None else n.args)]
         x = first if first is not None else a.pop(0)
         shp = a[0] if len(a) == 1 and a[0].kind == "tuple" else Py("tuple", tuple(a))
         return self.broadcast_to(x, self.shape_of(shp))
 
-    def reshape(self, x, shape):
+    def reshape(self, x, shape, sym_permute=False):
         if x.shape == shape:
             return x
         self.reshapes += 1
@@ -2540,9 +3613,14 @@ class Translator:
                 # the size of a permuted tensor is `(List.map (Shape.dim s) perm).prod`: a literal shape needs `simp [Shape.dim]`
                 # (only the proof term differs; Lean checks the size equality either way)
                 h = "(by first | (simp only [List.prod_cons, List.prod_nil]; ring1) | (simp [Shape.dim]; done) | decide)"
-        return RT(f"Tensor.reshape {par(x.e)} {shape_lean(shape)} {h}", x.dt, shape, x.prod)
+                if sym_permute:
+                    # the reductions' flattening of a permuted tensor (symbolic sizes need `ring`)
+                    h = "(by first | (simp only [List.prod_cons, List.prod_nil]; ring1) | (simp [Shape.dim]; done) " \
+                        "| (simp [Shape.dim]; ring1) | decide)"
+        return RT(App("Tensor.reshape", x.e, shape_lean(shape), Lit(h)), x.dt, shape, x.prod)
 
     def tl_permute(self, n, env, first):
+        self.no_kw(n)
         a = [self.eval(v, env) for v in (n.args[1:] if first is not None else n.args)]
         x = first if first is not None else a.pop(0)
         dims = a[0].v if len(a) == 1 and a[0].kind == "tuple" else tuple(a)
@@ -2550,33 +3628,129 @@ class Translator:
         shape = [x.shape[d] for d in ds]
         if ds == [1, 0]:
             return self.trans(x)
-        return RT(f"Tensor.permute {par(x.e)} [{', '.join(map(str, ds))}]", x.dt, shape, x.prod)
+        return RT(App("Tensor.permute", x.e, f"[{', '.join(map(str, ds))}]"), x.dt, shape, x.prod)
 
     def tl_split(self, n, env, first):
+        self.no_kw(n)
+        if len(n.args) != 1:  # `tl.split(x)`, or the method form's placeholder
+            raise TranslateError("tl.split takes one argument")
         x = first if first is not None else self.eval(n.args[0], env)
         if x.shape[-1] != "2":
             raise TranslateError("tl.split of a last dimension that is not 2")
         s = x.shape[:-1]
-        t = self.let(f"Tensor.split (s := {shape_lean(s)}) {par(x.e)}")
+        t = self.let(App("Tensor.split", Lit(f"(s := {shape_lean(s)})"), x.e))
         return Py("tuple", (RT(f"{t}.1", x.dt, s, x.prod), RT(f"{t}.2", x.dt, s, x.prod)))
 
     def tl_join(self, n, env, first):
+        self.no_kw(n)
         a = [self.eval(v, env) for v in (n.args[1:] if first is not None else n.args)]
         x = first if first is not None else a.pop(0)
         y = a[0]
-        return RT(f"tl.join {par(x.e)} {par(y.e)}", x.dt, x.shape + ["2"], prod_or(x.prod, y.prod))
+        x = self.py_to_rt(x) if isinstance(x, Py) else x
+        y = self.py_to_rt(y) if isinstance(y, Py) else y
+        # semantic.join: the two broadcast to one shape (`broadcast_impl_value`); two scalars become a `[2]`
+        shape = self.bshape(x.shape, y.shape)
+        if shape is None:
+            raise TranslateError("tl.join of two scalars is not modelled")
+        if x.dt != y.dt or x.is_ptr or y.is_ptr:
+            raise TranslateError(f"tl.join of {x.dt} and {y.dt} is not modelled")
+        # the result's type written out (the library's is `s ++ [2]`, which a reshape's size proof does not unfold)
+        out = shape + ["2"]
+        name = self.let(App("tl.join", self.bcast(x, shape), self.bcast(y, shape)),
+                        f"Tensor {shape_lean(out)} {par(val_type(x.dt))}")
+        return RT(name, x.dt, out, prod_or(x.prod, y.prod))
 
-    def tl_reshape(self, n, env, first):
+    def tl_reshape(self, n, env, first, reorder=None):
+        self.no_kw(n, ("input", "shape", "can_reorder"))
         kw = {k.arg: self.eval(k.value, env) for k in n.keywords}
-        a = [self.eval(v, env) for v in n.args]
-        x = first if first is not None else a.pop(0)
+        a = [self.eval(v, env) for v in (n.args[1:] if first is not None else n.args)]
+        x = first if first is not None else (kw.pop("input") if "input" in kw else a.pop(0))
         shp = (a[0] if len(a) == 1 and a[0].kind == "tuple" else Py("tuple", tuple(a))) if a else kw["shape"]
-        return self.reshape(x, self.shape_of(shp))
+        ro = kw.get("can_reorder", py_bool(False)) if reorder is None else py_bool(reorder)
+        if not isinstance(ro, Py) or ro.kind not in ("bool", "int") or not ro.known:
+            raise TranslateError("can_reorder must be a compile-time bool")
+        if isinstance(x, Py) or x.scalar:
+            raise TranslateError("tl.reshape of a scalar")
+        shape = self.shape_of(shp)
+        if not shape:
+            raise TranslateError("tl.reshape to a scalar")
+        if ro.v:
+            return self.reshape_reorder(x, shape)
+        if all(str(d).isdigit() for d in list(x.shape) + list(shape)) and not self.same_numel(x.shape, shape):
+            # numeric shapes: Triton's check, decided here. A symbolic one is the model's proof obligation (the
+            # reshape's size equality, proved in Lean from the claim's facts, e.g. `BLOCK_N` even)
+            raise TranslateError(f"Triton rejects tl.reshape from {x.shape} to {shape}: the element counts differ")
+        return self.reshape(x, shape)
+
+    def tl_view(self, n, env, first):
+        """`tl.view` (deprecated): `reshape(..., can_reorder=True)`."""
+        return self.tl_reshape(n, env, first, reorder=True)
+
+    @staticmethod
+    def same_numel(a, b):
+        """Whether two shapes surely have the same number of elements: the numeric factors' products and the
+        symbolic factors (as multisets) agree."""
+        def factors(d):
+            d = str(d).strip()
+            while d.startswith("(") and d.endswith(")") and Translator.balanced(d[1:-1]):
+                d = d[1:-1].strip()
+            out, depth, cur = [], 0, ""
+            for ch in d:
+                depth += ch == "("
+                depth -= ch == ")"
+                if ch == "*" and depth == 0:
+                    out.append(cur)
+                    cur = ""
+                else:
+                    cur += ch
+            out.append(cur)
+            out = [f.strip() for f in out]
+            if len(out) == 1:
+                return out
+            return [g for f in out for g in factors(f)]
+
+        def split(sh):
+            num, sym = 1, collections.Counter()
+            for d in sh:
+                for f in factors(d):
+                    if f.isdigit():
+                        num *= int(f)
+                    else:
+                        sym[f] += 1
+            return num, sym
+        return split(a) == split(b)
+
+    @staticmethod
+    def balanced(t):
+        depth = 0
+        for ch in t:
+            depth += ch == "("
+            depth -= ch == ")"
+            if depth < 0:
+                return False
+        return depth == 0
+
+    @staticmethod
+    def dims_product(dims):
+        """The Lean product of block dimensions (a literal when they all are)."""
+        if all(str(d).isdigit() for d in dims):
+            p = 1
+            for d in dims:
+                p *= int(d)
+            return str(p)
+        return " * ".join(str(d) if str(d).isidentifier() or str(d).isdigit() else f"({d})" for d in dims)
+
+    def reshape_reorder(self, x, shape):
+        """`tl.reshape(x, shape, can_reorder=True)`: the same elements in an order the compiler picks
+        (`tl.reshape_any`). Triton rejects a reshape that changes the number of elements."""
+        if not self.same_numel(x.shape, shape):
+            raise TranslateError(f"tl.reshape from {x.shape} to {shape}: sizes not provably equal")
+        return self.prog_tensor(App("tl.reshape_any", x.e, shape_lean(shape)), x.dt, shape, prod=x.prod)
 
     def trans(self, x):
         if len(x.shape) != 2:
             raise TranslateError("trans of rank != 2")
-        return RT(f"Tensor.trans {par(x.e)}", x.dt, [x.shape[1], x.shape[0]], x.prod)
+        return RT(App("Tensor.trans", x.e), x.dt, [x.shape[1], x.shape[0]], x.prod)
 
     def tl_trans(self, n, env, first):
         if len(n.args) > 1:
@@ -2589,16 +3763,38 @@ class Translator:
         a = self.args(n, env, ["input", "other", "acc", "input_precision", "allow_tf32", "max_num_imprecise_acc",
                                "out_dtype"])
         x, y = a["input"], a["other"]
+        # `semantic.dot`'s operand checks
+        if not (isinstance(x, RT) and isinstance(y, RT)) or x.scalar or y.scalar:
+            raise TranslateError("Triton rejects a dot of scalars")
+        if len(x.shape) != 2 or len(y.shape) != 2:
+            raise TranslateError("a dot of rank 3 (batched): not modelled")
+        if not (D.is_fp8(x.dt) and D.is_fp8(y.dt)):
+            ok = ("i8", "u8", "f16", "bf16", "f32", "f64")
+            if x.dt not in ok or y.dt not in ok:
+                raise TranslateError(f"Triton rejects a dot of {x.dt} and {y.dt}")
+            if x.dt != y.dt:
+                raise TranslateError(f"Triton rejects a dot of {x.dt} by {y.dt} (both operands must be the same dtype)")
         prec = a.get("input_precision", NONE)
         allow = a.get("allow_tf32", NONE)
         out = a.get("out_dtype", Py("dtype", "f32"))
         if D.is_int(x.dt):
             out = Py("dtype", "i32")
+        # core.dot / semantic._str_to_dot_input_precision: one of the two; a string from the backend's list
+        # (lower-cased); without one, "tf32" unless allow_tf32=False (default compiler knobs)
+        if prec.kind != "none" and allow.kind != "none":
+            raise TranslateError("Triton rejects a dot with both input_precision and allow_tf32")
+        if prec.kind not in ("none", "str"):
+            raise TranslateError("Triton rejects a dot's input_precision that is not a string")
+        if allow.kind not in ("none", "bool", "int") or (allow.kind != "none" and not allow.known):
+            raise TranslateError("allow_tf32 must be a compile-time value")
         p = ".tf32"
         if prec.kind == "str":
-            p = "." + prec.v
-        elif allow.kind == "bool" and allow.v is False:
-            p = ".ieee"
+            pv = prec.v.lower()
+            if pv not in ("tf32", "tf32x3", "ieee", "bf16x3", "bf16x6"):
+                raise TranslateError(f"Triton rejects input_precision {prec.v!r}")
+            p = "." + pv
+        elif allow.kind != "none" and not allow.v:
+            p = ".ieee"  # `allow_tf32 or allow_tf32 is None` (core.dot): a false value (False, 0) is "ieee"
         mia = a.get("max_num_imprecise_acc", NONE)
         if mia.kind == "none":
             m = 2 ** 30 if D.is_fp8(x.dt) and D.is_fp8(y.dt) else 0
@@ -2613,23 +3809,23 @@ class Translator:
         M, N = x.shape[0], y.shape[1]
         zero = acc.kind == "none" if isinstance(acc, Py) else getattr(acc, "zero", False)
         if acc.kind == "none" if isinstance(acc, Py) else False:
-            acc_e = f"tl.zeros [{M}, {N}] {D.ctor(od)}"
+            acc_e = App("tl.zeros", f"[{M}, {N}]", D.ctor(od))
         else:
             acc_e = acc.e
-        r = self.prog_tensor(f"tl.dot {cfg} {par(x.e)} {par(y.e)} {par(acc_e)}", od, [M, N], prod=True)
+        r = self.prog_tensor(App("tl.dot", Lit(cfg), x.e, y.e, acc_e), od, [M, N], prod=True)
         if zero and "maxImpreciseAcc := 0 }" in cfg:
             # Triton's CombineDotAdd{F,I}Pattern: `add(d, dot(a, b, 0))` -> `dot(a, b, d)` when the dot's result has
             # one use and maxNumImpreciseAcc is 0: marked here, decided on the finished text (`combine_dots`)
             k = len(self.dot_cands)
             self.dot_cands.append((cfg, par(x.e), par(y.e)))
-            self.out.lines[-1] += f" --@dotc{k}"
+            self.out.lines[-1] = self.out.lines[-1].with_(dotc=k)
         return r
 
     def dot_add(self, cfg, x, y, c):
         cfg_e, od, _ = cfg
         M, N = x.shape[0], y.shape[1]
         c2 = self.to_dtype(c, od)
-        return self.prog_tensor(f"tl.dot_add {cfg_e} {par(x.e)} {par(y.e)} {par(self.bcast(c2, [M, N]))}", od,
+        return self.prog_tensor(App("tl.dot_add", Lit(cfg_e), x.e, y.e, self.bcast(c2, [M, N])), od,
                                 [M, N], prod=True)
 
     def desc_offsets(self, offs):
@@ -2645,7 +3841,7 @@ class Translator:
         offs = a[0] if a else kw["offsets"]
         if name == "load":
             o = self.desc_offsets(offs)
-            return self.prog_tensor(f"tl.desc_load (bs := {shape_lean(dsc.block)}) {dsc.e} {o}", dsc.elem,
+            return self.prog_tensor(App("tl.desc_load", Lit(f"(bs := {shape_lean(dsc.block)})"), Lit(dsc.e), Lit(o)), dsc.elem,
                                     list(dsc.block))
         if name in ("store", "atomic_add", "atomic_min", "atomic_max", "atomic_and", "atomic_or", "atomic_xor"):
             v = a[1] if len(a) > 1 else kw["value"]
@@ -2654,11 +3850,11 @@ class Translator:
             if v.shape != dsc.block:
                 v = RT(self.bcast(v, dsc.block), v.dt, dsc.block, v.prod)
             if name == "store":
-                self.act(f"tl.desc_store {dsc.e} {o} {par(v.e)}")
+                self.act(App("tl.desc_store", Lit(dsc.e), Lit(o), v.e))
             else:
                 op = {"atomic_add": ".add", "atomic_min": ".min", "atomic_max": ".max", "atomic_and": ".and",
                       "atomic_or": ".or", "atomic_xor": ".xor"}[name]
-                self.act(f"tl.desc_atomic {op} {dsc.e} {o} {par(v.e)}")
+                self.act(App("tl.desc_atomic", Lit(op), Lit(dsc.e), Lit(o), v.e))
             return NONE
         raise TranslateError(f"descriptor method {name}")
 
@@ -2670,26 +3866,42 @@ class Translator:
         extra = "" if isinstance(m, Py) and m.kind == "none" else f" (some {par(self.to_mask(m, x.shape))})"
         if a["num_bins"].kind == "int" and not a["num_bins"].known:
             self.note_dim(a["num_bins"].lean)
-        return self.prog_tensor(f"tl.histogram {par(x.e)} {par(bins)}{extra}", "i32", [bins])
+        return self.prog_tensor(App("tl.histogram", x.e, bins, *([Lit(extra.strip())] if extra else [])), "i32", [bins])
 
     def tl_argmax(self, n, env, first, is_max=True):
         a = self.args(n, env, ["input", "axis", "tie_break_left", "keep_dims"], first,
                       {"tie_break_left": py_bool(True), "keep_dims": py_bool(False)})
         x = a["input"]
-        if a["keep_dims"].v:
-            raise TranslateError("argmax keep_dims")
+        return self.index_reduce(x, self.reduce_axis(a, None if x.scalar else len(x.shape)), is_max,
+                                 a["tie_break_left"], a["keep_dims"])[1]
+
+    def index_reduce(self, x, ax, is_max, tie, keep):
+        """`core._reduce_with_indices` (`tl.argmax`, `tl.max(.., return_indices=True)`): bfloat16 widened to float32
+        (`standard.max`); the value and index along `axis` (`axis=None` fails in Triton: `input.shape[None]`)."""
+        if isinstance(x, Py) or x.scalar:
+            raise TranslateError("an index reduction of a scalar")
+        for v, nm in ((tie, "tie_break_left"), (keep, "keep_dims")):
+            if not isinstance(v, Py) or v.kind not in ("bool", "int") or not v.known:
+                raise TranslateError(f"{nm} must be a compile-time bool")
         if x.dt == "bf16":
             x = self.convert(x, "f32")
-        ax = self.reduce_axis(a, len(x.shape))
-        flags = f"{'true' if is_max else 'false'} {bool_lean(a['tie_break_left'])}"
-        if len(x.shape) == 1 and ax in (None, 0):
-            t = self.prog_pair(f"tl.argmaxAll {flags} {par(x.e)}", f"{val_type(x.dt)} × I32")
-            return RT(f"{t}.2", "i32")
-        if len(x.shape) == 2 and ax in (0, 1):
-            t = self.prog_pair(f"tl.argmax{ax} {flags} {par(x.e)}",
+        if ax is None:
+            raise TranslateError("Triton rejects an index reduction with axis=None")
+        flags = f"{'true' if is_max else 'false'} {bool_lean(tie)}"
+        if len(x.shape) == 1 and ax == 0:
+            self.red_tag(0, x.shape)
+            t = self.prog_pair(App("tl.argmaxAll", Lit(flags), x.e), f"{val_type(x.dt)} × I32")
+            val, idx = RT(f"{t}.1", x.dt), RT(f"{t}.2", "i32")
+        elif len(x.shape) == 2 and ax in (0, 1):
+            self.red_tag(ax, x.shape)
+            t = self.prog_pair(App(f"tl.argmax{ax}", Lit(flags), x.e),
                                f"Tensor [{x.shape[1 - ax]}] {par(val_type(x.dt))} × Tensor [{x.shape[1 - ax]}] I32")
-            return RT(f"{t}.2", "i32", [x.shape[1 - ax]])
-        raise TranslateError(f"argmax of rank {len(x.shape)}")
+            val, idx = RT(f"{t}.1", x.dt, [x.shape[1 - ax]]), RT(f"{t}.2", "i32", [x.shape[1 - ax]])
+        else:
+            raise TranslateError(f"an index reduction of rank {len(x.shape)}")
+        if keep.v:
+            val, idx = self.expand_one(val, ax), self.expand_one(idx, ax)
+        return val, idx
 
     def tl_argmin(self, n, env, first):
         return self.tl_argmax(n, env, first, is_max=False)
@@ -2704,6 +3916,36 @@ class Translator:
                        "rhs_k_pack": py_bool(True), "out_dtype": Py("dtype", "f32")})
         x, y, sx, sy = a["lhs"], a["rhs"], a["lhs_scale"], a["rhs_scale"]
         lf, rf = a["lhs_format"].v, a["rhs_format"].v
+        # semantic.dot_scaled's static checks (the symbolic shape checks stay the model's guard)
+        for v, nm in ((x, "lhs"), (y, "rhs")):
+            if not isinstance(v, RT) or v.scalar or v.is_ptr:
+                raise TranslateError(f"Triton rejects tl.dot_scaled: {nm} must be a block tensor")
+            if len(v.shape) != 2:
+                raise TranslateError("tl.dot_scaled of rank-3 operands is not modelled")
+        stored = {"e2m1": ("u8",), "e4m3": ("f8e4nv", "u8"), "e5m2": ("f8e5", "u8"), "bf16": ("bf16", "u16"),
+                  "fp16": ("f16", "u16")}
+        for fmt, v, kp in ((lf, x, a["lhs_k_pack"]), (rf, y, a["rhs_k_pack"])):
+            if fmt not in stored:
+                raise TranslateError(f"Triton rejects tl.dot_scaled format {fmt}")
+            if v.dt not in stored[fmt] and not self.path:
+                # unconditional: Triton rejects the kernel. Under a symbolic constexpr branch only the configurations
+                # taking it are rejected, and the library's guard (`ScaledCfg.TypesOk`) makes that branch undefined
+                raise TranslateError(f"Triton rejects tl.dot_scaled: {fmt} operand of {v.dt} (_bitcast_to_fp_type)")
+            if not (isinstance(kp, Py) and kp.kind == "bool" and kp.known):
+                raise TranslateError("tl.dot_scaled k_pack must be a compile-time bool")
+            if not kp.v and fmt != "e2m1":
+                raise TranslateError("Triton rejects tl.dot_scaled: only e2m1 may be packed along another dimension")
+        for v in (sx, sy):
+            if isinstance(v, RT) and not (v.dt in ("u8", "i8") or (D.is_float(v.dt) and not D.is_fp8(v.dt))) \
+                    and not self.path:
+                raise TranslateError(f"tl.dot_scaled scale of {v.dt} is not modelled")
+            if isinstance(v, Py) and v.kind != "none":
+                raise TranslateError("tl.dot_scaled scale must be a tensor or None")
+        od = a["out_dtype"]
+        if not (isinstance(od, Py) and od.kind == "dtype" and od.v == "f32"):
+            raise TranslateError("tl.dot_scaled out_dtype other than float32 is not modelled")
+        if isinstance(a["acc"], RT) and a["acc"].dt != "f32":
+            raise TranslateError("Triton rejects tl.dot_scaled: the accumulator's dtype must be out_dtype")
         M, N = x.shape[0], y.shape[1]
         K = x.shape[1] if not (lf == "e2m1" and a["lhs_k_pack"].v) else f"{par(x.shape[1])} * 2"
         scale = sx if isinstance(sx, RT) else sy
@@ -2715,14 +3957,14 @@ class Translator:
         opt = lambda v: "none" if isinstance(v, Py) else f"(some {par(v.e)})"
         acc = a["acc"]
         if isinstance(acc, Py):
-            acc_e = f"tl.zeros [{M}, {N}] .f32"
+            acc_e = App("tl.zeros", f"[{M}, {N}]", ".f32")
         else:
             acc_e = acc.e
         dts = (f"(dl := {D.ctor(x.dt)}) (dr := {D.ctor(y.dt)})"
                + (f" (dsl := {D.ctor(sx.dt)})" if isinstance(sx, RT) else "")
                + (f" (dsr := {D.ctor(sy.dt)})" if isinstance(sy, RT) else ""))
-        return self.prog_tensor(f"tl.dot_scaled {cfg} {par(M)} {par(N)} {par(K)} {dts} {par(x.e)} {opt(sx)} {par(y.e)} "
-                                f"{opt(sy)} {par(acc_e)}", "f32", [M, N], prod=True)
+        return self.prog_tensor(App("tl.dot_scaled", Lit(cfg), M, N, K, Lit(dts), x.e, Lit(opt(sx)), y.e, Lit(opt(sy)),
+                                    acc_e), "f32", [M, N], prod=True)
 
     def tl_static_assert(self, n, env, first):
         a = self.args(n, env, ["cond", "msg"])
@@ -2731,9 +3973,9 @@ class Translator:
             t = self.truth(c)
             if t.known:
                 if not t.v:
-                    self.act("tl.static_assert false")
+                    self.act(App("tl.static_assert", "false"))
                 return NONE
-            self.act(f"tl.static_assert {par(bool_lean(t))}")
+            self.act(App("tl.static_assert", bool_lean(t)))
             return NONE
         raise TranslateError("static_assert of a tensor")
 
@@ -2749,6 +3991,7 @@ class Translator:
         return NONE
 
     def tl_constexpr(self, n, env, first):
+        self.no_kw(n)
         return self.eval(n.args[0], env)
 
     def tl_assume(self, n, env, first):
@@ -2756,11 +3999,14 @@ class Translator:
         c = a["cond"]
         if isinstance(c, Py):
             raise TranslateError("tl.assume of a Python value")
-        self.act(f"tl.assume {par(c.e)}")
+        self.act(App("tl.assume", c.e))
         return NONE
 
 
 TL_MODULES = ("tl", "triton.language", "tl.math", "triton.language.math", "tl.extra.cuda.libdevice")
+# triton/language/math.py's functions (3.8.0), re-exported as `tl.<name>`
+MATH_ALIASES = {"umulhi", "exp", "exp2", "log", "log2", "cos", "sin", "sqrt", "sqrt_rn", "rsqrt", "abs", "fdiv",
+                "div_rn", "erf", "floor", "ceil", "fma"}
 BUILTINS = {"min", "max", "len", "int", "float", "bool", "isinstance", "range", "print", "getattr", "hasattr"}
 TENSOR_METHODS_EXTRA = None
 TENSOR_METHODS = {"sum": "sum", "max": "max", "min": "min", "exp": "exp", "log": "log", "sqrt": "sqrt",
@@ -2807,23 +4053,43 @@ def _bound(l):
     return m.group(1) if m else None
 
 
+def added_to(l, name):
+    """When statement `l` is an addition with `name` as one operand (`tl.add`/`tl.addc`, bound or a block's last
+    statement), the other operand; else None."""
+    r = getattr(l, "rhs", None)
+    if isinstance(l, Line) and l.kind in ("bind", "tail") and head(r) in ("tl.add", "tl.addc") and len(r.args) == 2:
+        a, b = (str(x).strip().strip("()") for x in r.args)
+        if a == name:
+            return r.args[1]
+        if b == name:
+            return r.args[0]
+    return None
+
+
 def combine_dots(lines, cands):
-    """Triton's combine pass on the translation: a dot marked as a candidate (zero accumulator, maxImpreciseAcc 0)
-    whose result has exactly one use, that use an addition (`tl.add`/`tl.addc`, or an integer `+`), becomes
-    `tl.dot_add cfg a b other` at the addition. Uses are counted in the binding's scope (until the block ends or the
-    name is bound again). A case this cannot decide (a pure integer `+`, a dead extra use the canonicaliser would
-    drop, a shadowing binding) stops the translation instead of guessing."""
+    """Triton's combine pass (`CombineDotAddPattern`) on the translation: a dot marked as a candidate (zero
+    accumulator, maxImpreciseAcc 0) whose result has exactly one use, that use an addition (`tl.add`/`tl.addc`),
+    becomes `tl.dot_add cfg a b other` at the addition. Uses are counted in the binding's scope (until the block
+    ends or the name is bound again). A case this cannot decide (added on some paths only, a pure integer `+`, a dead
+    extra use the canonicaliser would drop) stops the translation instead of guessing."""
     lines = list(lines)
     for k, (cfg, xa, xb) in enumerate(cands):
-        tag = f" --@dotc{k}"
-        idx = next((i for i, l in enumerate(lines) if l.endswith(tag) or tag + " " in l), None)
+        idx = next((i for i, l in enumerate(lines) if isinstance(l, Line) and l.tags.get("dotc") == k), None)
         if idx is None:
             continue
-        lines[idx] = lines[idx].replace(tag, "")
-        name = _bound(lines[idx])
+        lines[idx] = lines[idx].with_(dotc=None)
+        name = lines[idx].name if lines[idx].kind == "bind" else None
         if name is None:
             raise TranslateError("dot-add combine: unbound dot")
         uses = _scope_uses(lines, idx, name)
+        if len(uses) > 1:
+            # added to on some paths only (e.g. in one arm of a runtime `if`): Triton folds it when its canonicaliser
+            # removes the other uses (a branch whose condition folds, such as `x % 1 == 0`), which the translator
+            # cannot decide in general
+            for j in uses:
+                if added_to(lines[j], name) is not None:
+                    raise TranslateError(f"dot-add combine: `{name}` is added on some paths only; whether Triton "
+                                         "folds the addition into the dot depends on its canonicaliser")
         if len(uses) != 1:
             for j in set(uses):
                 b = _bound(lines[j])
@@ -2832,14 +4098,12 @@ def combine_dots(lines, cands):
                     raise TranslateError(f"dot-add combine: `{name}` has a dead use the canonicaliser would drop")
             continue
         j = uses[0]
-        m = re.match(r"(\s*let \S+(?: : [^←]*?)? ← )tl\.addc? (.*?)((?: --.*)?)$", lines[j])
-        if m:
-            args = _top_args(m.group(2))
-            if len(args) == 2 and name in (args[0].strip("()"), args[1].strip("()")):
-                other = args[1] if args[0].strip("()") == name else args[0]
-                lines[j] = f"{m.group(1)}tl.dot_add {cfg} {xa} {xb} {other}{m.group(3)}"
-                del lines[idx]
-                continue
+        other = added_to(lines[j], name)
+        if other is not None:
+            # the fused dot at the addition (where the pass rebuilds it)
+            lines[j] = lines[j].with_(rhs=App("tl.dot_add", Lit(cfg), Lit(xa), Lit(xb), Lit(par(str(other)))))
+            del lines[idx]
+            continue
         if re.search(r"(?<![\w.'])" + re.escape(name) + r"(?![\w'])\s*\+|\+\s*\(?" + re.escape(name) + r"(?![\w'])",
                      _code(lines[j])):
             raise TranslateError(f"dot-add combine: `{name}` feeds an addition the translator does not bind")
@@ -2851,25 +4115,25 @@ def _idents(e):
 
 
 def fuse_muls(lines, alts):
-    """At each addition marked by `add_sub`: `tl.mul_add p q c` for the product `let m ← tl.mul p q` (each such
-    addition fused or not, independently: LLVM's contraction), when every use of `m` in its scope is such an
-    addition (e.g. one per arm of a symbolic constexpr `if`) and `p`, `q` mean the same there; the `tl.mul` line
-    goes. Otherwise every marked addition of `m` is `tl.addc m c` as before."""
+    """At each addition marked `mula` (k, a): `tl.mul_add p q c` for the product `let m ← tl.mul p q` marked `mulc` k
+    (each such addition fused or not, independently: LLVM's contraction), when every use of `m` in its scope is such
+    an addition (e.g. one per arm of a symbolic constexpr `if`) and `p`, `q` mean the same there; the `tl.mul` line
+    goes. Otherwise every marked addition of `m` is `alts[a]` (`tl.addc m c`) as before."""
     lines = list(lines)
     sites = {}
     for i, l in enumerate(lines):
-        for m in re.finditer(r" --@mula(\d+):(\d+)", l):
-            sites.setdefault(int(m.group(1)), []).append((i, int(m.group(2)), m.group(0)))
+        for k, a in getattr(l, "tags", {}).get("mula", []):
+            sites.setdefault(k, []).append((i, a))
     drop = set()
     for k, adds in sites.items():
-        j = next((t for t, l in enumerate(lines) if re.search(rf" --@mulc{k}(?!\d)", l)), None)
-        idxs = sorted(i for i, _, _ in adds)
+        j = next((t for t, l in enumerate(lines) if getattr(l, "tags", {}).get("mulc") == k), None)
+        idxs = sorted(i for i, _ in adds)
         ok = j is not None and all(j < i for i in idxs)
         if ok:
-            name = _bound(lines[j])
-            mm = re.search(r"← tl\.mul (.*)$", _code(lines[j]))
-            frees = _idents(mm.group(1)) if mm else set()
-            ok = name is not None and mm is not None and sorted(set(_scope_uses(lines, j, name))) == idxs and \
+            name = lines[j].name if lines[j].kind == "bind" else None
+            mul = lines[j].rhs if head(lines[j].rhs) == "tl.mul" else None
+            frees = _idents(" ".join(str(a) for a in mul.args)) if mul is not None else set()
+            ok = name is not None and mul is not None and sorted(set(_scope_uses(lines, j, name))) == idxs and \
                 len(_scope_uses(lines, j, name)) == len(idxs)
             for i in idxs if ok else []:
                 for t in range(j + 1, i):
@@ -2877,18 +4141,22 @@ def fuse_muls(lines, alts):
                     if (_bound(lines[t]) in frees and _cont_end(lines, t) < i) or any(re.search(r"fun [^=]*(?<![\w.'])" + re.escape(f) +
                                                                   r"(?![\w'])[^=]*=>", c) for f in frees):
                         ok = False
-        for i, a, tag in adds:
-            lines[i] = lines[i].replace(tag, "")
+        for i, a in adds:
             if not ok:
-                hm = re.match(r"(.*?)tl\.mul_add ", lines[i])
-                if not hm:
+                if head(lines[i].rhs) != "tl.mul_add":
                     raise TranslateError("mul fusion: unexpected addition line: " + lines[i].strip()[:200])
-                tail = re.search(r"( --.*)?$", lines[i]).group(0)
-                lines[i] = hm.group(1) + alts[a] + tail
+                lines[i] = lines[i].with_(rhs=alts[a])
         if ok:
-            drop.add(j)
-    lines = [l for t, l in enumerate(lines) if t not in drop]
-    return [re.sub(r" --@mulc\d+", "", l) for l in lines]
+            if lines[j].ev:
+                # traced: the product stays where the source computes it (TTIR's `arith.mulf` is there; LLVM contracts
+                # it with the addition later), so a comment marks its place and the additions report only their add
+                lines[j] = Line(lines[j].ind, "mark", ev=" --@ev @fmulty=" + lines[j].typ.replace(" ", "_"))
+                for i in idxs:
+                    lines[i] = lines[i].with_(ev=lines[i].ev + " @nofmul")
+            else:
+                drop.add(j)
+    return [l for t, l in enumerate(lines) if t not in drop]
+
 
 def _cont_end(lines, t):
     """The last line of line `t`'s statement: `t` and the following lines indented deeper than it."""

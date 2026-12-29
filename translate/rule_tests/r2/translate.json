@@ -1,0 +1,8 @@
+{"claim": "r2", "source": "source/kernel.py", "namespace": "Tests.R2",
+ "kernels": [
+  {"py": "k_math", "hand": "", "binders": "", "specs": [{"def": "k_math", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["n","n","i32"],["BLOCK","BLOCK","nat"]], "hand_call": ""}]},
+  {"py": "k_bitcast", "hand": "", "binders": "", "specs": [{"def": "k_bitcast", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["h_ptr","h_ptr","ptr f16"],["s","s","f32"],["n","n","i32"],["BLOCK","BLOCK","nat"]], "hand_call": ""}]},
+  {"py": "k_reduce", "hand": "", "binders": "", "specs": [{"def": "k_reduce", "params": [["x_ptr","x_ptr","ptr f32"],["h_ptr","h_ptr","ptr f16"],["i_ptr","i_ptr","ptr i8"],["out_ptr","out_ptr","ptr f32"],["BM","BM","nat"],["BN","BN","nat"]], "hand_call": ""}]},
+  {"py": "k_rank3", "hand": "", "binders": "", "specs": [{"def": "k_rank3", "params": [["a_ptr","a_ptr","ptr f32"],["b_ptr","b_ptr","ptr f32"],["c_ptr","c_ptr","ptr f32"],["BM","BM","nat"],["BN","BN","nat"],["BK","BK","nat"]], "hand_call": "", "ttir": {"BM": 16, "BN": 32, "BK": 8}}]},
+  {"py": "k_reshape", "hand": "", "binders": "", "specs": [{"def": "k_reshape", "params": [["x_ptr","x_ptr","ptr f32"],["y_ptr","y_ptr","ptr f32"],["BM","BM","nat"],["BN","BN","nat"]], "hand_call": ""}]},
+  {"py": "k_bp3", "hand": "", "binders": "", "specs": [{"def": "k_bp3", "params": [["x_ptr","x_ptr","ptr f16"],["y_ptr","y_ptr","ptr f16"],["A","A","i32"],["B","B","i32"],["C","C","i32"],["sa","sa","i64"],["sb","sb","i32"],["sc","sc","i32"],["BA","BA","nat"],["BB","BB","nat"],["BC","BC","nat"]], "hand_call": "", "ttir": {"BA": 4, "BB": 8, "BC": 16}}]}]}
