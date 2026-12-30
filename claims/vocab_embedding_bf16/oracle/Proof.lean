@@ -123,7 +123,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     (convRel_i64_toInt (P := E.P) (dt := .i32) (Or.inl rfl) (hr ())).trans
       (IntV.I32.toInt_ofNat hp31)
   -- line 78: `t0 = tl.load(input_ptr + row)`
-  rw [input_ptr_lane hrow]
+  rw [Buf.ptr_zero_add_int d.input_ hrow]
   refine safe_load1_buf (d := d.idx_t) d.input_ hlen hin ?_ ?_
   · exact (Buf.span_sub_elems d.input_ (Set.mem_singleton p)).trans Set.subset_union_left
   intro t0 ht0

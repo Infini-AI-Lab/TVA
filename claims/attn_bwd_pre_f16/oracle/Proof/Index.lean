@@ -5,7 +5,7 @@ import Proof.Basic
 # `attn_bwd_pre_f16`: the addresses
 
 `off_m`, `off_n`, `off_hz` are the model's offsets with the program ids substituted
-(`launch_pid0`, `launch_pid1`), `ptrO`, `ptrDO`, `ptrD` the three pointers of the body, and
+(`Launch.ctx_pid0`, `Launch.ctx_pid1`), `ptrO`, `ptrDO`, `ptrD` the three pointers of the body, and
 `readIdx`, `writeIdx` the element each lane touches.
 -/
 
@@ -69,23 +69,16 @@ def writeIdx (d : Inst) (i : Nat) (p : Idx [d.BLOCK_M]) : Nat := rowAt d i p.1.v
 
 /-! ### `int32` arithmetic: the products do not wrap -/
 
-theorem i32_ofNat_toInt {n : Nat} (hn : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = (n : Int) :=
-  IntV.I32.toInt_ofNat hn
-
 /-- A nonnegative integer below `2^31` as an `int32` has its own value. -/
 theorem i32_ofInt_toInt {z : Int} (h0 : 0 ≤ z) (hz : z < 2 ^ 31) :
-    (IntV.ofInt z : I32).toInt = z := by
-  rw [IntV.I32.toInt_ofInt]
-  constructor
-  · have : (0 : Int) ≤ 2 ^ 31 := by norm_num
-    linarith
-  · simpa using hz
+    (IntV.ofInt z : I32).toInt = z :=
+  IntV.I32.toInt_ofInt ⟨by omega, hz⟩
 
 /-- A `int32` product with a literal, given the other factor's value. -/
 theorem i32_mul {a : I32} {x : Int} {y : Nat} (ha : a.toInt = x) (hx : 0 ≤ x)
     (hy : y < 2 ^ 31) (hxy : x * (y : Int) < 2 ^ 31) :
     (a * (IntV.ofNat y : I32)).toInt = x * (y : Int) := by
-  have hyv : ((IntV.ofNat y : I32)).toInt = (y : Int) := i32_ofNat_toInt hy
+  have hyv : ((IntV.ofNat y : I32)).toInt = (y : Int) := IntV.I32.toInt_ofNat hy
   have hy0 : (0 : ℤ) ≤ (y : ℤ) := by positivity
   have hsf : IntV.SFits 32 (x * (y : Int)) := by
     constructor
@@ -178,7 +171,7 @@ theorem hzrow_toInt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     (hzrow d i).toInt = (bh d i : Int) * (d.HEAD_DIM : Int) * (d.N_CTX : Int) := by
   have h1 : (offhz d i * (IntV.ofNat d.HEAD_DIM : I32)).toInt =
       (bh d i : Int) * (d.HEAD_DIM : Int) :=
-    i32_mul (i32_ofNat_toInt (bh_lt_31 d hd i)) (by positivity) (head_lt hd) (by
+    i32_mul (IntV.I32.toInt_ofNat (bh_lt_31 d hd i)) (by positivity) (head_lt hd) (by
       push_cast
       exact_mod_cast hz_head_lt d hd i)
   unfold hzrow
@@ -207,7 +200,7 @@ theorem offm_toInt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fin d.B
   have hprod_lt : pm d i * d.BLOCK_M < 2 ^ 31 := by omega
   have hprod : ((IntV.ofNat (pm d i) : I32) * IntV.ofNat d.BLOCK_M).toInt =
       (pm d i : Int) * (d.BLOCK_M : Int) :=
-    i32_mul (i32_ofNat_toInt hplt) (by positivity) (block_lt hd) (by
+    i32_mul (IntV.I32.toInt_ofNat hplt) (by positivity) (block_lt hd) (by
       push_cast; exact_mod_cast hprod_lt)
   have hx : (pm d i : Int) * (d.BLOCK_M : Int) + ((0 : Int) + (l.val : Int)) < 2 ^ 31 := by
     have h2 : ((pm d i * d.BLOCK_M + l.val : Nat) : Int) < (2 : Int) ^ 31 := by
@@ -304,7 +297,7 @@ theorem ptrDO_get (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fin d.BL
 /-- The `off_hz · N_CTX` value of program `i`. -/
 theorem offhz_ctx_toInt (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
     (offhz d i * IntV.ofNat d.N_CTX).toInt = (bh d i : Int) * (d.N_CTX : Int) :=
-  i32_mul (i32_ofNat_toInt (bh_lt_31 d hd i)) (by positivity) (by have := hd.ctx_lt; omega) (by
+  i32_mul (IntV.I32.toInt_ofNat (bh_lt_31 d hd i)) (by positivity) (by have := hd.ctx_lt; omega) (by
     push_cast
     exact_mod_cast hz_ctx_lt d hd i)
 

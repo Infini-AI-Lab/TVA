@@ -1,5 +1,4 @@
 import Proof.Program
-import Proof.Replay
 import Proof.Scale
 
 /-!
@@ -7,8 +6,7 @@ import Proof.Scale
 
 Every program is `SafeA` (`safeA_program`) with its row as private reads, no private writes and the
 one shared cell `x_s[0]`. `correct_of_safeA` composes them; in its last goal each program's log is
-paired with its good quotient (`Qp`), `Paired.merge` pairs the whole interleaved log with all of
-them, and `replay_fmax` gives the cell's final value: finite, at least the initial value and every
+paired with its good quotient (`Qp`), and the kit's `replay_fmax` gives the cell's final value: finite, at least the initial value and every
 quotient, and equal to one of them. `Proof.Scale` turns that into the claim's bound.
 -/
 
@@ -54,19 +52,17 @@ theorem correct (P : Platform) (hP : Device P) (d : Inst) (hd : d.ok) (init : Me
   obtain ⟨mA, hrep, hAgree⟩ := hrep
   -- each program's quotient
   have hQ' : ∀ i : Fin (launch d).size, ∃ v : F32, Good d x (ph d i) (ps d i) v ∧
-      Paired (MaxStep a) (proj G i) {v} := by
+      Paired (FMaxStep a) (proj G i) {v} := by
     intro i
     obtain ⟨m, ⟨v, hv, hpair⟩, -⟩ := hQ i
     exact ⟨v, hv, hpair⟩
   choose v hv using hQ'
-  obtain ⟨L, hmL, hoL, hrL⟩ := Paired.merge (fun i => (hv i).2)
-  have hmem : ∀ w, w ∈ L.filterMap Prod.snd ↔ ∃ i, w = v i := by
-    intro w
-    rw [← Multiset.mem_coe, hoL, Multiset.mem_sum]
-    simp only [Finset.mem_univ, Multiset.mem_singleton, true_and]
-  rw [← hmL] at hrep
-  obtain ⟨y, hy, hyf, hxy, hvy, hyx⟩ := replay_fmax hrep hrL h0 hA.xs_finite
-    (fun w hw => by obtain ⟨i, rfl⟩ := (hmem w).mp hw; exact (hv i).1.1)
+  obtain ⟨y, hy, hyf, hxy, hvy', hyx⟩ := replay_fmax (ops := fun i => ({v i} : Multiset F32))
+    hrep (fun i => (hv i).2) h0 hA.xs_finite
+    (fun i w hw => by rw [Multiset.mem_singleton.mp hw]; exact (hv i).1.1)
+  have hmem : ∀ w, (∃ i, w ∈ ({v i} : Multiset F32)) ↔ ∃ i, w = v i := fun w => by simp
+  have hvy : ∀ w, (∃ i, w ∈ ({v i} : Multiset F32)) → w.toReal ≤ y.toReal :=
+    fun w ⟨i, hi⟩ => hvy' i w hi
   have hyfin : fin.read DType.f32 a = some y := by
     rw [← hy]
     refine Mem.read_congr fun z hz => hAgree z ⟨_, rfl, hz⟩

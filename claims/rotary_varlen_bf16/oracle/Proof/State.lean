@@ -57,36 +57,24 @@ theorem sfits64_idxVal {dt : DType} (h : dt = .i32 ∨ dt = .i64) (x : dt.Val) :
 
 theorem ptr_off1 {dt : DType} {sg : Bool} {w : Nat} (b : Buf dt) (k : IntV sg w) (t : Int)
     (h : k.toInt = t) : (b.ptr 0 + k).addr = (b.ptr t).addr := by
-  have hidx : (b.ptr 0 + k).addr = b.base + k.toInt * ↑dt.bytes := by
-    simp only [Buf.ptr_addr, Ptr.add_int, Ptr.offset_addr]; ring
-  rw [hidx, h]
-  simp only [Buf.ptr_addr]
+  rw [Buf.ptr_zero_add_int b h]
 
 theorem ptr_off2 {dt : DType} {sg : Bool} {w : Nat} {sg' : Bool} {w' : Nat}
     (b : Buf dt) (k : IntV sg w) (k' : IntV sg' w')
     (t : Int) (h : k.toInt + k'.toInt = t) : (b.ptr 0 + k + k').addr = (b.ptr t).addr := by
-  have hidx : (b.ptr 0 + k + k').addr = b.base + (k.toInt + k'.toInt) * ↑dt.bytes := by
-    simp only [Buf.ptr_addr, Ptr.add_int, Ptr.offset_addr]; ring
-  rw [hidx, h]
-  simp only [Buf.ptr_addr]
+  rw [Buf.ptr_zero_add_int b rfl, Buf.ptr_add_int b rfl, h]
 
 theorem i32_ofInt_val {z : Int} (h0 : 0 ≤ z) (hlt : z < 2 ^ 31) :
     ((IntV.ofInt z : I32)).toInt = z :=
   IntV.I32.toInt_ofInt ⟨by omega, hlt⟩
 
 theorem i64_ofInt_val {z : Int} (h0 : 0 ≤ z) (hlt : z < 2 ^ 31) :
-    ((IntV.ofInt z : I64)).toInt = z := by
-  refine IntV.toInt_ofInt (w := 64) (by norm_num) ?_
-  simp only [IntV.SFits]; constructor <;> omega
+    ((IntV.ofInt z : I64)).toInt = z :=
+  IntV.I64.toInt_ofInt ⟨by omega, by omega⟩
 
 theorem i64_ofNat_val {n : Nat} (h : n < 2 ^ 31) :
-    ((IntV.ofNat n : I64)).toInt = (n : Int) := by
-  refine ofNat_toInt (w := 64)  ?_
-  have h' : n < 2 ^ 63 := lt_trans h (by norm_num)
-  exact_mod_cast h'
-
-theorem i32_ofNat_val {n : Nat} (h : n < 2 ^ 31) :
-    ((IntV.ofNat n : I32)).toInt = (n : Int) := IntV.I32.toInt_ofNat h
+    ((IntV.ofNat n : I64)).toInt = (n : Int) :=
+  IntV.I64.toInt_ofNat (by omega)
 
 theorem i64_of_cast32 {n : Nat} (h : n < 2 ^ 31) :
     ((IntV.cast (IntV.ofNat n : I32) : I64)).toInt = (n : Int) := by
@@ -154,9 +142,9 @@ theorem ptr_varlen (buf : Buf .bf16) (d : Inst) (hd : d.ok)
     omega
   have hH64 : (IntV.ofNat d.H : I64).toInt = (d.H : Int) := i64_ofNat_val hHlt
   have hD64 : (IntV.ofNat d.D : I64).toInt = (d.D : Int) := i64_ofNat_val hDlt
-  have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) := i32_ofNat_val hDlt
+  have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) := IntV.I32.toInt_ofNat hDlt
   have hax232 : (IntV.ofNat (ax2 d i) : I32).toInt = (ax2 d i : Int) :=
-    i32_ofNat_val hax2lt
+    IntV.I32.toInt_ofNat hax2lt
   have hm1 : (bosI d init i : Int) * (d.H : Int) < 2 ^ 47 :=
     int_mul_lt47 (lt_of_le_of_lt hb hd.t_lt) hd.grid_h
   have hp1 : (k * (IntV.ofNat d.H : I64)).toInt = (bosI d init i : Int) * (d.H : Int) :=
@@ -223,9 +211,9 @@ theorem ptr_packed (buf : Buf .bf16) (d : Inst) (hd : d.ok)
     omega
   have hH64 : (IntV.ofNat d.H : I64).toInt = (d.H : Int) := i64_ofNat_val hHlt
   have hD64 : (IntV.ofNat d.D : I64).toInt = (d.D : Int) := i64_ofNat_val hDlt
-  have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) := i32_ofNat_val hDlt
+  have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) := IntV.I32.toInt_ofNat hDlt
   have hax232 : (IntV.ofNat (ax2 d i) : I32).toInt = (ax2 d i : Int) :=
-    i32_ofNat_val hax2lt
+    IntV.I32.toInt_ofNat hax2lt
   have hp1 : (k1 * k2).toInt = (ax1 d i : Int) * (d.T : Int) :=
     toInt_mul_of h1 h2 (by norm_num) (sfits64_of (by positivity) hP1i)
   have hp2 : (k1 * k2 * (IntV.ofNat d.H : I64)).toInt

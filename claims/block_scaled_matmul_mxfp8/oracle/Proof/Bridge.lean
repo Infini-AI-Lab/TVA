@@ -138,14 +138,14 @@ theorem xbBitsM_eq (hd : d.ok) (hr : Reads d init a as b bs) {j k : Nat}
   unfold xbBitsM xbBits
   by_cases hm : d.EB = 2
   · have hmx : mixed d := (mixed_iff hd).2 hm
-    simp only [hm, hmx, if_true]
+    simp only [hm, hmx, ite_true]
     have h1 := rdBits_eq_b hd hr hj (k := k / 2) (by rw [hm]; omega)
     have e : bIdx d j (k / 2) = j * (d.K / 2) + k / 2 := by simp only [bIdx, hm]
     rw [e] at h1
     rw [h1, Nat.shiftRight_eq_div_pow]
   · have hmx : ¬ mixed d := fun h => hm ((mixed_iff hd).1 h)
     have hE : d.EB = 1 := by rcases EB_cases hd with h | h <;> [exact h; exact absurd h hm]
-    simp only [hm, hmx, if_false]
+    simp only [hm, hmx, ite_false]
     have h1 := rdBits_eq_b hd hr hj (k := k) (by rw [hE]; omega)
     have e : bIdx d j k = j * d.K + k := by simp only [bIdx, hE, Nat.div_one]
     rw [e] at h1

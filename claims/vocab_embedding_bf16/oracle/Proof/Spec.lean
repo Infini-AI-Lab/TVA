@@ -158,7 +158,7 @@ theorem post_of_local {d : Inst} (hd : d.ok) (fin init : Mem) (hpre : Pre d init
     · have hs0 : 0 ≤ idx_tInt (input_ r) - d.org_vocab_start_index := by omega
       simp only [eq_true ho, ↓reduceIte]
       unfold outVal at hov
-      rw [if_pos ho] at hov
+      rw [ite_eq_left ho] at hov
       have hTok : TokRows d (idx_tInt (input_ r)) := ha.ids r hr
       have hrow := hTok.1 ho
       obtain ⟨hn0, i0, i1, hi0, hi1, he⟩ := row_mem (d := d) hs0 hrow hc
@@ -175,7 +175,7 @@ theorem post_of_local {d : Inst} (hd : d.ok) (fin init : Mem) (hpre : Pre d init
       by_cases ha' : d.added_vocab_start_index ≤ idx_tInt (input_ r) ∧ idx_tInt (input_ r) < d.added_vocab_end_index
       · simp only [eq_true ha', ↓reduceIte]
         unfold outVal at hov
-        rw [if_neg ho, if_pos ha'] at hov
+        rw [ite_eq_right ho, ite_eq_left ha'] at hov
         have hTok : TokRows d (idx_tInt (input_ r)) := ha.ids r hr
         have hrow := hTok.2 ha'
         have hw' : init.read .bf16 (d.weight.ptr (weightIdx d (Int.toNat (idx_tInt (input_ r) - added_offset d)) col)).addr = some c := by
@@ -189,7 +189,7 @@ theorem post_of_local {d : Inst} (hd : d.ok) (fin init : Mem) (hpre : Pre d init
         simp only [pickW, hw', Option.getD_some]
       · simp only [eq_false ha', ↓reduceIte]
         unfold outVal at hov
-        rw [if_neg ho, if_neg ha'] at hov
+        rw [ite_eq_right ho, ite_eq_right ha'] at hov
         rw [hov]
         simp
   · intro z hz

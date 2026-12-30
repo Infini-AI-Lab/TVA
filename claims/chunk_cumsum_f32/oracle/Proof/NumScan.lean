@@ -1,6 +1,5 @@
 import Claim
 import TVA.Proof
-import Proof.Bounds
 
 /-!
 # The numeric bound of one `float32` scan position
@@ -34,30 +33,19 @@ private lemma scan_errBound_relax (A : ℚ) (hA : 0 ≤ A) (m : Nat) (hm : m ≤
     Tree.errBound Format.binary32.u Format.binary32.eta m m A ≤
       ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by
   rw [Format.binary32_u, Format.binary32_eta]
-  have h24 : (2 : ℚ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
-  have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
-  have h128 : (2 : ℚ) ^ (-128 : ℤ) = 1 / 2 ^ 128 := by norm_num
-  have h150 : (2 : ℚ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
-  rw [h24, h23, h128, h150] at *
-  unfold Tree.errBound
-  have hmQ : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
-  have hu0 : (0 : ℚ) ≤ 1 / 2 ^ 24 := by norm_num
-  have hm1 : 2 * (m : ℚ) * (1 / 2 ^ 24) ≤ 1 := by nlinarith
-  have hpow := one_add_pow_le (1 / 2 ^ 24) hu0 m hm1
-  have hGtop : ((1 : ℚ) + 1 / 2 ^ 24) ^ m ≤ 9 / 8 := by
-    have h : 2 * (m : ℚ) * (1 / 2 ^ 24) ≤ 1 / 8 := by nlinarith
-    linarith
-  have hterm : ((1 + 1 / 2 ^ 24) ^ m - 1) * A ≤ (m : ℚ) * (1 / 2 ^ 23) * A := by
-    have hle : (1 + 1 / 2 ^ 24) ^ m - 1 ≤ (m : ℚ) * (1 / 2 ^ 23) := by nlinarith
-    exact mul_le_mul_of_nonneg_right hle hA
-  have hmG : (m : ℚ) * (1 + 1 / 2 ^ 24) ^ m ≤ 2 ^ 20 * (9 / 8) :=
-    mul_le_mul hmQ hGtop (by positivity) (by positivity)
-  have heta : 1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ m) ≤ 1 / 2 ^ 128 := by
-    calc 1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ m)
-        ≤ 1 / 2 ^ 150 * (2 ^ 20 * (9 / 8)) := by
-          apply mul_le_mul_of_nonneg_left hmG (by norm_num)
-      _ ≤ 1 / 2 ^ 128 := by norm_num
-  nlinarith
+  have hmq : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
+  have hm0 : (0 : ℚ) ≤ m := by positivity
+  refine (Tree.errBound_le_lin (D := m) (N := m) (by positivity) (by positivity) hA
+    (by nlinarith [show (2 : ℚ) ^ 20 * 2 ^ (-24 : ℤ) ≤ 1 by norm_num,
+      show (0 : ℚ) < 2 ^ (-24 : ℤ) by positivity])).trans ?_
+  have e1 : 2 * (m : ℚ) * 2 ^ (-24 : ℤ) * A ≤ ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A := by
+    apply mul_le_mul_of_nonneg_right _ hA
+    nlinarith [show (2 : ℚ) ^ (-23 : ℤ) = 2 * 2 ^ (-24 : ℤ) by norm_num,
+      show (0 : ℚ) < 2 ^ (-24 : ℤ) by positivity]
+  have e2 : 3 * (2 : ℚ) ^ (-150 : ℤ) * m ≤ 2 ^ (-128 : ℤ) := by
+    have := mul_le_mul_of_nonneg_left hmq (by positivity : (0 : ℚ) ≤ 3 * 2 ^ (-150 : ℤ))
+    exact this.trans (by norm_num)
+  linarith
 
 /-- The hypothesis of `TVA.sum_err_list` holds under the claim's assumptions. -/
 private lemma scan_maxVal (A : ℚ) (hA0 : 0 ≤ A) (hA1 : A ≤ 2 ^ 126) (m : Nat)
@@ -120,8 +108,7 @@ private lemma scan_scale_relax (A : ℚ) (hA : 0 ≤ A) (m : Nat) (hm : m ≤ 2 
   have hmQ : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
   have hu0 : (0 : ℚ) ≤ 1 / 2 ^ 24 := by norm_num
   have hm1 : 2 * ((m : ℚ) + 1) * (1 / 2 ^ 24) ≤ 1 := by nlinarith
-  have hm1' : 2 * ((m + 1 : Nat) : ℚ) * (1 / 2 ^ 24) ≤ 1 := by push_cast; linarith
-  have hpow := one_add_pow_le (1 / 2 ^ 24) hu0 (m + 1) hm1'
+  have hpow := Tree.one_add_pow_le hu0 (n := m + 1) (by push_cast; nlinarith)
   have hGtop : ((1 : ℚ) + 1 / 2 ^ 24) ^ (m + 1) ≤ 5 / 4 := by
     have h : 2 * ((m + 1 : Nat) : ℚ) * (1 / 2 ^ 24) ≤ 1 / 4 := by
       push_cast

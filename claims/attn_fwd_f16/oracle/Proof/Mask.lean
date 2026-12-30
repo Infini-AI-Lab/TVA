@@ -291,7 +291,7 @@ theorem trip_expo_m {fusion : Bool} {D : ℕ} (hD : D = 64 ∨ D = 128 ∨ D = 2
       (m0.isFinite = true ∧ m1.toReal = m0.toReal ∧ mx.toReal ≤ m1.toReal) := by
     rcases hm0 with h0 | ⟨h0f, -⟩
     · left
-      have : m1 = mx := FloatV.MaxRel.negInf_left binary32_reg (Format.Std.ieee Format.binary32_std)
+      have : m1 = mx := FloatV.MaxRel.negInf_left Format.binary32_regular (Format.Std.ieee Format.binary32_std)
         (h0 ▸ hm1) hmxnan
       exact ⟨this, by rw [this]⟩
     · have hm0nan : m0.isNaN = false := (FloatV.isFinite_iff.mp h0f).1

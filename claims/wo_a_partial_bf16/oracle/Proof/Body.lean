@@ -16,14 +16,11 @@ open TVA
 set_option maxHeartbeats 1600000
 
 /-- Program `i`'s ids: `(i % 16, i / 16 % 2, i / 32)`. -/
-theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = tOf i := by
-  simp [Launch.ctx, launch, tOf]
+theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = tOf i := Launch.ctx_pid0 _ i
 
-theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = gOf i := by
-  simp [Launch.ctx, launch, gOf]
+theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = gOf i := Launch.ctx_pid1 _ i
 
-theorem launch_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = sOf i := by
-  simp [Launch.ctx, launch, sOf]
+theorem launch_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = sOf i := Launch.ctx_pid2 _ i
 
 /-- The launch has `16 · 2 · 8 = 256` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = 256 := by simp [Launch.size, launch]

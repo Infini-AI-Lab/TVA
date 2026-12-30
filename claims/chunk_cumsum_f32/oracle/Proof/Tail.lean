@@ -6,8 +6,6 @@ import Proof.GeoBound
 import Proof.GeoSum
 import Proof.LaneArith
 import Proof.NumScan
-import Proof.NumArith
-import Proof.Util
 
 /-!
 # After the scalars: offsets, mask, load, scan, scale, store
@@ -168,7 +166,7 @@ theorem leaf_val (hd : d.ok) (hA : Assumes d cuf cif) {init : Mem}
     have hef : en d cuf cif i j = false := by cases h : en d cuf cif i j <;> simp_all
     have h1 := hdis (⟨j, hj⟩, ()) hef (bc (FloatV.litF32 (FloatV.ofPat 0))) rfl
     rw [h1]
-    simp only [bc, litF32_zero]
+    simp only [bc, FloatV.litF32_ofPat_zero]
     rfl
 
 /-! ## The tail -/
@@ -339,7 +337,7 @@ theorem tail_core (hd : d.ok) {init : Mem} (hvs : d.s.Valid init) (hvo : d.o.Val
         have hσA := (hinr.2 hs).2.2.2
         have hσAQ : |(FloatV.hostF32 d.scale).toRat| * AQ ≤ 2 ^ 126 := by
           have h := hσA
-          simp only [sig32, hs, if_true, FloatV.toReal] at h
+          simp only [sig32, hs, ite_true, FloatV.toReal] at h
           rw [hA'] at h
           exact_mod_cast h
         have hσget : ((bc (FloatV.hostF32 d.scale) : Tensor [d.BT] F32).get (⟨l, hl⟩, ()))
@@ -357,7 +355,7 @@ theorem tail_core (hd : d.ok) {init : Mem} (hvs : d.s.Valid init) (hvo : d.o.Val
           hA0 hAQ1 (leaves_length_le hd d.reverse hl) hσf hσAQ hvm
         refine ⟨hb.1, ?_⟩
         have hb2 := (Rat.cast_le (K := ℝ)).mpr hb.2
-        simp only [tol, sig, sig32, hs, if_true, hS', hA', hLen l hl, FloatV.toReal]
+        simp only [tol, sig, sig32, hs, ite_true, hS', hA', hLen l hl, FloatV.toReal]
         push_cast at hb2 ⊢
         linarith
       · rw [ite_eq_right hs]

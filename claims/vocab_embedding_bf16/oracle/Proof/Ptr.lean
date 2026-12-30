@@ -18,14 +18,6 @@ open Block
 theorem lane_val {p B : Nat} (hfit : Fits p B) (l : Fin (B - 0)) :
     ((offs p B).get (l, ())).toInt = ((p * B + l : Nat) : Int) := Block.lane_toInt hfit l
 
-/-- The token pointer of the row `p` (the `int32` row converted to `int64`). -/
-theorem input_ptr_lane {d : Inst} {row : I64} {p : Nat} (hrow : row.toInt = (p : Int)) :
-    (d.input_.ptr 0 + row) = d.input_.ptr p := by
-  simp only [Ptr.add_int, Ptr.offset, Buf.ptr]
-  rw [hrow]
-  congr 1
-  ring
-
 /-- The weight lane `l` of the block of column block `q` reads the element `wOff` names. -/
 theorem weight_ptr_lane {d : Inst} (hd : d.ok) {v : Int} {tok : I64} (htok : tok.toInt = v)
     (hTok : TokRows d v) {q : Nat} (hfit : Fits q d.BLOCK_H) (l : Fin (d.BLOCK_H - 0)) :

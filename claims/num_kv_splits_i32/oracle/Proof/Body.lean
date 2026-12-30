@@ -118,7 +118,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
        have hfr : ∀ x, x ∉ Wu d → m1 x = init x := fun x hx => hframe x fun hx' => hx (hspan hx')
        have hv1 : d.out.Valid m1 := Buf.valid_of_agree hvo fun x hx => by
          by_cases hxs : x ∈ Mem.span .i32 (d.uneven.ptr 0).addr
-         · exact read_present hread x hxs
+         · exact Mem.present_of_read hread x hxs
          · rw [hframe x hxs]; exact hvo.2.2.2 x hx
        skip)
     | (have hhu : d.hasUneven = false := rfl
@@ -154,7 +154,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
         change (q1.item.min _).toInt = _
         rw [IntV.toInt_min, hq]
         congr 1
-        first | exact K_cast_val hd | exact ofNat_val (by have := hd.k_le; ob)
+        first | exact K_cast_val hd | exact IntV.I32.toInt_ofNat (by have := hd.k_le; ob)
       have hq1p := cdivZ_pos hM1 hn1'
       refine safe_cdiv_s (by norm_num) ?_ fun c1t hc1' => ?_
       · erw [hmx, hmin]
@@ -180,7 +180,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
         have := hmsl (); rw [hLz, ← hmx]; exact this
       have hdcc0 : tl.ItofRel .binary32 (d.C : ℤ) (dcc.get ()) := by
         have := hdcc (); rwa [show ((Tensor.scalar (IntV.ofNat d.C : I32)).get ()).toInt = d.C from
-          ofNat_val (by omega)] at this
+          IntV.I32.toInt_ofNat (by omega)] at this
       obtain ⟨hpf, hpC, hpv⟩ := core_chain hP hL1 hL2 hC1 hC2 hmsl0 (hext ()) (hlg ()) (hmx' ())
         hdcc0 (hprod ())
       have hlogb : max (Real.logb 2 ((L : ℝ) / 64)) 1 ≤ 16 := by
@@ -242,13 +242,13 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
           nlinarith
         omega
       have hH0 : (1 : ℤ) ≤ d.H := by have := hd.hkv_pos; have := hd.hkv_le; omega
-      have hHv : (IntV.ofNat d.H : I32).toInt = d.H := ofNat_val (by omega)
-      have hSv : (IntV.ofNat d.S : I32).toInt = d.S := ofNat_val (by have := hd.s_le; omega)
+      have hHv : (IntV.ofNat d.H : I32).toInt = d.H := IntV.I32.toInt_ofNat (by omega)
+      have hSv : (IntV.ofNat d.S : I32).toInt = d.S := IntV.I32.toInt_ofNat (by have := hd.s_le; omega)
       have hGv : (IntV.ofNat d.G : I32).toInt = d.G := by
         have : (d.G : ℤ) < 2 ^ 31 := by
           have : (d.G : ℤ) ≤ d.S * d.G := by have := hd.s_pos; nlinarith
           nlinarith
-        exact ofNat_val (by omega)
+        exact IntV.I32.toInt_ofNat (by omega)
       have hSG : (IntV.ofNat d.S * IntV.ofNat d.G : I32).toInt = (d.S : ℤ) * d.G :=
         IntV.toInt_mul hSv hGv (by
           rw [IntV.I32.sfits_iff]; constructor
@@ -256,11 +256,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
             omega
           · have : (d.S : ℤ) * d.G ≤ d.S * d.G * d.H := by nlinarith
             omega)
-      have hKv : (IntV.ofNat d.K : I32).toInt = d.K := ofNat_val (by have := hd.k_le; omega)
+      have hKv : (IntV.ofNat d.K : I32).toInt = d.K := IntV.I32.toInt_ofNat (by have := hd.k_le; omega)
       have hK1 : (1 : ℤ) ≤ d.K := by exact_mod_cast hd.k_pos
       have hK2 : (d.K : ℤ) ≤ 2 ^ 22 := by exact_mod_cast hd.k_le
       refine safe_idiv (fun _ => ?_) fun g hg => ?_
-      · have hHkv : (IntV.ofNat d.Hkv : I32).toInt = d.Hkv := ofNat_val (by have := hd.hkv_le; omega)
+      · have hHkv : (IntV.ofNat d.Hkv : I32).toInt = d.Hkv := IntV.I32.toInt_ofNat (by have := hd.hkv_le; omega)
         obtain ⟨q, hq, -⟩ := IntV.div?_of_nonneg (a := (IntV.ofNat d.H : I32))
           (b := (IntV.ofNat d.Hkv : I32)) (by rw [hHv]; omega)
           (by rw [hHkv]; exact_mod_cast hd.hkv_pos)
@@ -271,15 +271,15 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
         by_cases h1 : (d.H : ℤ) / d.Hkv = 1
         · have hc : g.item.eq (IntV.ofInt 1) = true := by
             rw [IntV.eq_eq, hgv, h1, IntV.I32.toInt_ofInt (by norm_num)]; simp
-          rw [if_pos hc, pure_bind]
+          rw [ite_eq_left hc, pure_bind]
           refine hk' _ ?_
           dsimp only
           have hp0 : (0 : ℤ) ≤ (d.S : ℤ) * d.G * d.H := by positivity
           rw [IntV.toInt_mul hSG hHv (by rw [IntV.I32.sfits_iff]; constructor <;> omega)]
-          rw [tokenGrid_eq' hd, if_pos h1]
+          rw [tokenGrid_eq' hd, ite_eq_left h1]
         · have hc : g.item.eq (IntV.ofInt 1) = false := by
             rw [IntV.eq_eq, hgv, IntV.I32.toInt_ofInt (by norm_num)]; simp [h1]
-          rw [if_neg (by rw [hc]; simp), bind_assoc]
+          rw [ite_eq_right (by rw [hc]; simp), bind_assoc]
           have hg1 : (1 : ℤ) ≤ (d.H : ℤ) / d.Hkv := by
             rw [Int.le_ediv_iff_mul_le (by exact_mod_cast hd.hkv_pos)]
             have := hd.hkv_le; omega
@@ -312,7 +312,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
             · have : (d.S : ℤ) * d.G * cdivZ d.H (min 16 ((d.H : ℤ) / d.Hkv)) ≤ d.S * d.G * d.H :=
                 mul_le_mul_of_nonneg_left hc1 (by positivity)
               omega)]
-          rw [tokenGrid_eq' hd, if_neg h1]
+          rw [tokenGrid_eq' hd, ite_eq_right h1]
       refine safe_cdiv_s (by norm_num) ?_ fun q2 hq2 => ?_
       · rw [htg]; norm_num; omega
       have hq : q2.item.toInt = cdivZ ee.toInt (tokenGrid d) := by rw [hq2, htg]
@@ -378,7 +378,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val}
         show (IntV.max (n1.get i) (n2.get i)).toInt = _
         rw [IntV.toInt_max, hn1 i, hn2 i]
         show max (cdivZ (IntV.toInt (v1.get i)) c1t.item.toInt) (cdivZ (IntV.toInt (v1.get i)) c2t.item.toInt) = _
-        rw [hsl i, if_pos hi, hc1, hc2]
+        rw [hsl i, ite_eq_left hi, hc1, hc2]
         rfl
       first
       | exact (safe_loop32 hd hass hv1 he1 hn rfl rfl).mono (fun _ m h => ⟨⟨_, hcoreok, h.1⟩, h.2⟩) subset_rfl

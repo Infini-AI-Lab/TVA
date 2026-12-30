@@ -59,13 +59,13 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   have hlen : b < d.seq_lens.len := by have := llen hd; omega
   obtain ⟨v0, hv0⟩ := Buf.read_some d.seq_lens (pre_sl hpre) hlen
   have hv0' : init.read d.dL (d.seq_lens.ptr 0 + (IntV.ofNat b : I32)).addr = some v0 := by
-    rw [ptr_zero_add d.seq_lens b hb31]
+    rw [Buf.ptr_zero_add_int d.seq_lens (IntV.I32.toInt_ofNat hb31)]
     exact hv0
   obtain ⟨hs0, hs1, hi0, hi1, hw⟩ := req_ok hd hpre hb
   simp only [tailProg]
   refine safe_load1 (v0 := v0) hv0' ?_ ?_
   · intro z hz
-    rw [ptr_zero_add d.seq_lens b hb31] at hz
+    rw [Buf.ptr_zero_add_int d.seq_lens (IntV.I32.toInt_ofNat hb31)] at hz
     have hsub := Buf.span_sub_elems d.seq_lens (S := {b}) (j := b) (by simp)
     simp only [R]
     exact Or.inl (Or.inl (Or.inr (hsub hz)))
@@ -73,7 +73,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   · intro u
     simpa only [Tensor.scalar] using exists_convRel_i32 hd.dL_dtype E.P v0
   · intro r hr
-    have hslen : slenI d init b = ivOf v0 := by simp only [slenI, slen, pickL, hv0, Option.getD_some, dLInt_eq]
+    have hslen : slenI d init b = ivOf v0 := by simp only [slenI, slen, Buf.val_of_read hv0, dLInt_eq]
     have hfit : IntV.SFits 32 (ivOf v0) := by
       rw [← hslen]
       exact IntV.I32.sfits (by linarith) (by linarith)

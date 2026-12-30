@@ -6,10 +6,10 @@ import Proof.Walk
 The launch is one program: it reads the experts' counts (`Rd`) and writes the experts' entries of
 `out` (`Wd`), so `correct_of_safe` applies with a single program.
 
-1. `Proof/Sum.lean`: the wrapping `int32` `tl.sum` of nonnegative lanes below `2^31` is their sum
-   (`foldAll_toInt`); the padded counts add up to less than `2^31` (`padSum_lt`, from `room`) and
+1. `Proof/Sum.lean`: the padded counts add up to less than `2^31` (`padSum_lt`, from `room`) and
    to at most the host's `all_tokens` (`padSum_le_rows`);
-2. `Proof/Walk.lean`: the walk of the generated code (`safe_program`): every expert's entry holds
+2. `Proof/Walk.lean`: the walk of the generated code (`safe_program`; the `int32` `tl.sum` by
+   `Tensor.toInt_foldAll_add`): every expert's entry holds
    its padded count, the last one plus the slack `all_tokens - padSum`;
 3. `main`: the entries satisfy `Ensures` (`total` by splitting off the last expert, `no_negative`
    from `padSum_le_rows`), and no byte outside them changes.

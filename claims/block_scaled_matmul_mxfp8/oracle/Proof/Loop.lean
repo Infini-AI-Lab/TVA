@@ -97,14 +97,12 @@ theorem zeros_get (l : Idx [128, 256]) :
 /-- Every element of the initial accumulator is finite. -/
 theorem zeros_isFinite (l : Idx [128, 256]) :
     ((tl.zeros [128, 256] .f32).get l).isFinite = true := by
-  rw [zeros_get l, FloatV.isFinite_ofPat (Nat.two_pow_pos _)]
-  exact Format.isFinite_zero Format.binary32_regular
+  rw [zeros_get l]; exact FloatV.isFinite_zero_f32
 
 /-- Every element of the initial accumulator is `0`. -/
 theorem zeros_toRat (l : Idx [128, 256]) :
     ((tl.zeros [128, 256] .f32).get l).toRat = 0 := by
-  rw [zeros_get l, FloatV.toRat_ofPat (Nat.two_pow_pos _)]
-  exact Format.toRat_of_isZero (by decide)
+  rw [zeros_get l]; exact FloatV.toRat_ofPat_zero
 
 /-- The partial sum of `0` steps is `0`. -/
 theorem partSum_zero (p : Nat → ℚ) : partSumQ p 0 = 0 := by simp [partSumQ]

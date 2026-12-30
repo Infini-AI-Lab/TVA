@@ -182,13 +182,13 @@ theorem pre_witness {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
       · have : n + 1 = d.N := by omega
         rw [this, hN]; positivity
     refine ⟨?_, ?_, ?_⟩
-    · simp only [len, lenAt, seqLen, cuN, hv, if_true, hAt n hnN.le, hAt (n + 1) hnN, Option.getD_some]
+    · simp only [len, lenAt, seqLen, cuN, hv, ite_true, hAt n hnN.le, hAt (n + 1) hnN, Option.getD_some]
       omega
-    · simp only [bos, bosAt, cuN, hv, if_true, hAt n hnN.le, Option.getD_some]
+    · simp only [bos, bosAt, cuN, hv, ite_true, hAt n hnN.le, Option.getD_some]
     · by_cases ho : d.offT = true
       · have h : init.read d.offD (d.offs.ptr (n : Int)).addr = some (offs n) := by
           have := hoffs ho n (by simpa [hv] using hnN); exact this
-        simp only [offn, offAt, ho, if_true, idxAt, h, Option.map_some, Option.getD_some,
+        simp only [offn, offAt, ho, ite_true, idxAt, h, Option.map_some, Option.getD_some,
           idxVal_eq_offD]
       · simp [offn, offAt, ho]
   · have hv2 : d.isVarlen = false := by cases h : d.isVarlen <;> simp_all
@@ -199,7 +199,7 @@ theorem pre_witness {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
     · by_cases ho : d.offT = true
       · have h : init.read d.offD (d.offs.ptr (n : Int)).addr = some (offs n) := by
           have := hoffs ho n (by simpa [hv2] using hnB); exact this
-        simp only [offn, offAt, ho, if_true, idxAt, h, Option.map_some, Option.getD_some,
+        simp only [offn, offAt, ho, ite_true, idxAt, h, Option.map_some, Option.getD_some,
           idxVal_eq_offD]
       · simp [offn, offAt, ho]
 
@@ -444,6 +444,6 @@ theorem Inst.ok.tr_i32 {d : Inst} (hd : d.ok) : d.TR < 2 ^ 31 := by
   dsimp only at hidx hoffd ⊢
   rcases hidx with rfl | rfl <;> rcases hoffd with rfl | rfl <;> cases varlen <;> cases offT <;>
     cases interleaved <;>
-    simp only [Translated.Claims.RotaryVarlen.rotary_embedding_kernel_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i32_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i32_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i64_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i64_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_int_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_int_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i32_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i32_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i64_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i64_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_int_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_int_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i32_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i32_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i64_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i64_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_int_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_int_no_interleaved_ok, Bool.false_eq_true, ↓reduceIte, if_true, if_false] at h <;> omega
+    simp only [Translated.Claims.RotaryVarlen.rotary_embedding_kernel_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i32_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i32_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i64_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_ptr_i64_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_int_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i32_int_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i32_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i32_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i64_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_ptr_i64_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_int_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_i64_int_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i32_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i32_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i64_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_ptr_i64_no_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_int_interleaved_ok, Translated.Claims.RotaryVarlen.gen_rotary_embedding_kernel_none_int_no_interleaved_ok, Bool.false_eq_true, ↓reduceIte, ite_true, ite_false] at h <;> omega
 
 end Claims.RotaryVarlen

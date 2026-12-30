@@ -380,7 +380,7 @@ theorem trip_safe_mx (P : Platform) {M N K EB : Nat} {a b : Buf .f8e4nv} {as bs 
     have h := Nat.mod_lt (i : Nat) (gridM_pos hd')
     have hg : gridM dd = dd.M / 128 := gridM_eq hd'
     omega
-  have e0 : IntV.toInt (IntV.ofInt 0 : I32) = (0 : Int) := ofInt_toInt (by norm_num)
+  have e0 : IntV.toInt (IntV.ofInt 0 : I32) = (0 : Int) := IntV.I32.toInt_ofInt (by norm_num)
   have e1 : IntV.toInt am = ((pm * 128 : Nat) : Int) := by rw [ham]
   have e2 : IntV.toInt ka = ((128 * t : Nat) : Int) := hka
   have e3 : IntV.toInt bn = ((pn * 256 : Nat) : Int) := by rw [hbn]
@@ -544,7 +544,7 @@ theorem trip_safe_mx (P : Platform) {M N K EB : Nat} {a b : Buf .f8e4nv} {as bs 
             simpa only [TensorDesc.laneIn, TensorDesc.lane, List.map_cons, List.map_nil, e0, e6, e7] using hr
           dsimp only
           have hEB : EB = 1 := hmix
-          rw [if_neg (by omega)]
+          rw [ite_eq_right (by omega)]
           refine dot_tail_safe (d := dd) P hd' hpre' i ht' (m := init) rfl hacc hka hkb hks
             ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
           · simpa only [hbs] using shapeOk_mx
@@ -632,7 +632,7 @@ theorem trip_safe_u8 (P : Platform) {M N K EB : Nat} {a : Buf .f8e4nv} {b as bs 
     have h := Nat.mod_lt (i : Nat) (gridM_pos hd')
     have hg : gridM dd = dd.M / 128 := gridM_eq hd'
     omega
-  have e0 : IntV.toInt (IntV.ofInt 0 : I32) = (0 : Int) := ofInt_toInt (by norm_num)
+  have e0 : IntV.toInt (IntV.ofInt 0 : I32) = (0 : Int) := IntV.I32.toInt_ofInt (by norm_num)
   have e1 : IntV.toInt am = ((pm * 128 : Nat) : Int) := by rw [ham]
   have e2 : IntV.toInt ka = ((128 * t : Nat) : Int) := hka
   have e3 : IntV.toInt bn = ((pn * 256 : Nat) : Int) := by rw [hbn]
@@ -796,7 +796,7 @@ theorem trip_safe_u8 (P : Platform) {M N K EB : Nat} {a : Buf .f8e4nv} {b as bs 
             simpa only [TensorDesc.laneIn, TensorDesc.lane, List.map_cons, List.map_nil, e0, e6, e7] using hr
           dsimp only
           have hEB : EB = 2 := hmix
-          rw [if_pos (by omega)]
+          rw [ite_eq_left (by omega)]
           refine dot_tail_safe (d := dd) P hd' hpre' i ht' (m := init) rfl hacc hka hkb hks
             ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
           · simpa only [hbs] using shapeOk_mixed

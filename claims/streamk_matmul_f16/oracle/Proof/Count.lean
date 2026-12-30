@@ -29,58 +29,15 @@ theorem blocks_ok :
   intro s hs
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    subst hk
-    exact ⟨7, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    subst hk
-    exact ⟨6, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨7, by norm_num⟩
-    · exact ⟨0, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨0, by norm_num⟩
-    · exact ⟨6, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨7, by norm_num⟩
-    · exact ⟨6, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨6, by norm_num⟩
-    · exact ⟨0, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨0, by norm_num⟩
-    · exact ⟨7, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨6, by norm_num⟩
-    · exact ⟨7, by norm_num⟩
-  · refine ⟨?_, by decide⟩
-    intro k hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl
-    · exact ⟨7, by norm_num⟩
-    · exact ⟨7, by norm_num⟩
+  · exact Shape.tritonOk_single.mpr ⟨⟨7, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_single.mpr ⟨⟨6, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨7, rfl⟩, ⟨0, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨0, rfl⟩, ⟨6, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨7, rfl⟩, ⟨6, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨6, rfl⟩, ⟨0, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨0, rfl⟩, ⟨7, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨6, rfl⟩, ⟨7, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨7, rfl⟩, ⟨7, rfl⟩, by norm_num⟩
 
 /-- The launch is valid for a covered instance. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=

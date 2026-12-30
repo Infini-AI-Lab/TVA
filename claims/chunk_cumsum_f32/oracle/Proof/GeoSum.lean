@@ -186,7 +186,7 @@ theorem leaves_finite (hA : Assumes d cuf cif) (hd : d.ok) {i h l j : Nat}
     have hm := Finset.mem_Ico.mp (leaves_mem_rng hA hd hn hl hj hc)
     exact hin.1.1 (pos d cuf cif i j) hm.1 hm.2
   · simp only [hc]
-    exact ofPat_zero_isFinite
+    exact FloatV.isFinite_zero_f32
 
 /-- The list of leaves has no repeats. -/
 theorem leaves_nodup (rev : Bool) (BT l : Nat) : (leavesOf rev BT l).Nodup := by

@@ -405,7 +405,7 @@ private theorem cell_present {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre
       exact Buf.span_sub_elems d.y (Set.mem_singleton _) hx
     rw [Mem.read_congr (m₁ := fin) (m₂ := m) (fun x hx => hag x (Or.inr (hmw x hx)))]
     exact hv
-  · push_neg at hw
+  · push Not at hw
     have hfrz := unwritten_frame (d := d) (init := init) (fin := fin) (t := t) (h := h) (c := c)
       hfr (fun i l c' hl hc' hlane => hw i l c' hl hc' hlane)
     have hlt : tokIdx d t h c < d.y.len := by

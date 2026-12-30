@@ -117,7 +117,7 @@ theorem safe_program {d : Inst} (hd : d.ok) (P : Platform) (init : Mem) (hpre : 
                       rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
                     · intro rt ht
                       have hrt : rt.item.toInt = (stepsK d.K : Int) := steps_val hd ht
-                      have htz : (IntV.ofInt 0 : I32).toInt = 0 := ofInt_zero
+                      have htz : (IntV.ofInt 0 : I32).toInt = 0 := IntV.toInt_ofInt_zero
                       have hto : (IntV.ofInt 1 : I32).toInt = 1 := by
                         rw [IntV.I32.toInt_ofInt (by norm_num)]
                       have hT : tl.tripCount (IntV.ofInt 0 : I32).toInt rt.item.toInt
@@ -153,11 +153,11 @@ theorem safe_program {d : Inst} (hd : d.ok) (P : Platform) (init : Mem) (hpre : 
                         · intro r kk
                           have hr : ∀ r : Fin 128, (res.get (r, ())).toInt = (aRow d i r : Int) :=
                             fun r => lane_am hd i hg ho hres r
-                          rw [ptrAdd_get2, Buf_ptr_zero_offset, aOff_val hd i hr r kk]
+                          rw [Tensor.get2_ptrAdd, Buf_ptr_zero_offset, aOff_val hd i hr r kk]
                         · intro kk c
                           have hrc : ∀ c : Fin 256, (res2.get (c, ())).toInt = (bCol d i c : Int) :=
                             fun c => lane_bn hd i hpn hres2 c
-                          rw [ptrAdd_get2, Buf_ptr_zero_offset, bOff_val hd i hrc kk c]
+                          rw [Tensor.get2_ptrAdd, Buf_ptr_zero_offset, bOff_val hd i hrc kk c]
                         · intro r c _ _ va vb _ _
                           refine ⟨0, ?_, ?_⟩
                           · simp only [tl.zeros, Tensor.get2]

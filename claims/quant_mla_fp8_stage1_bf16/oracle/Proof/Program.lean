@@ -109,8 +109,8 @@ theorem safe_pre {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : M
       exact ⟨hxf _ _ _ hh hs hlD, rfl⟩
     · have h1 := hother (⟨l, hl⟩, ()) (decide_eq_false hlD) _ rfl
       have h2 : v.get1 ⟨l, hl⟩ = FloatV.litBF16 (FloatV.ofPat 0) := h1
-      rw [h2, ite_eq_right hlD]
-      exact zero_bf16
+      rw [h2, ite_eq_right hlD, FloatV.litBF16_ofPat_zero]
+      exact ⟨FloatV.isFinite_zero_bf16, FloatV.toReal_ofPat_zero⟩
   refine safe_cvt (by decide) fun xx hxx => ?_
   refine safe_abs fun t3 ht3 => ?_
   refine safe_maxAll (block_pos hd) true fun t4 ht4 => ?_
@@ -121,8 +121,8 @@ theorem safe_pre {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : M
       (t3.get1 ⟨l, hl⟩).toReal = if l < d.D then |(x (ph d p) (ps d p) l).toReal| else 0 := by
     intro l hl
     obtain ⟨hvf, hvr⟩ := hvl l hl
-    obtain ⟨hxf', hxr'⟩ := cvt_up hvf (hxx (⟨l, hl⟩, ()))
-    obtain ⟨htf, htr⟩ := abs_exact hxf' (ht3 (⟨l, hl⟩, ()))
+    obtain ⟨hxf', hxr'⟩ := (hxx (⟨l, hl⟩, ())).widen_bf16_f32 hvf
+    obtain ⟨htf, htr⟩ := (ht3 (⟨l, hl⟩, ())).abs_exact hxf'
     refine ⟨htf, ?_⟩
     show (t3.get (⟨l, hl⟩, ())).toReal = _
     rw [htr]
@@ -138,9 +138,9 @@ theorem safe_pre {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : M
   have hepsp := hd.eps_pos.2
   have h5 := ht5 ()
   simp only [Tensor.scalar] at h5
-  have ht5r := FloatV.MaxRel.toReal_eq_max h5 (nan_of_fin ht4f) (nan_of_fin hepsf)
+  have ht5r := FloatV.MaxRel.toReal_eq_max h5 (Format.not_isNaN_of_isFinite ht4f) (Format.not_isNaN_of_isFinite hepsf)
   have ht5f : (t5.item).isFinite = true := by
-    rcases FloatV.MaxRel.mem h5 (nan_of_fin ht4f) (nan_of_fin hepsf) with he | he
+    rcases FloatV.MaxRel.mem h5 (Format.not_isNaN_of_isFinite ht4f) (Format.not_isNaN_of_isFinite hepsf) with he | he
     · show (t5.get ()).isFinite = true
       rw [he]; exact ht4f
     · show (t5.get ()).isFinite = true

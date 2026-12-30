@@ -7,7 +7,7 @@ import TVA.Proof
 Program `p` of the grid `(S, H)` handles token `ps p = p % S` and head `ph p = p / S % H`. It reads
 the `D` elements of its row of `x` (`Rf`), writes nothing privately, and updates the one shared cell,
 `x_s[0]` (`cell`), with one `tl.atomic_max`. Its post-condition (`Qp`) says that its log is that one
-step, paired with the quotient `v` it brings (`MaxStep`: the cell's new value is what
+step, paired with the quotient `v` it brings (the kit's `FMaxStep`: the cell's new value is what
 `tl.fBound` allows for `v`), and that `v` is a finite `float32` within `2^-22·e + 2^-148` of the
 row's exact quotient `e = max(rowMax, eps) / fp8_max` (`Good`).
 -/
@@ -28,11 +28,9 @@ def ps (d : Inst) (p : Nat) : Nat := p % d.S
 /-- The head of program `p`. -/
 def ph (d : Inst) (p : Nat) : Nat := p / d.S % d.H
 
-theorem launch_pid0 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 0 = ps d p := by
-  simp [Launch.ctx, launch, ps]
+theorem launch_pid0 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 0 = ps d p := Launch.ctx_pid0 _ p
 
-theorem launch_pid1 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 1 = ph d p := by
-  simp [Launch.ctx, launch, ph]
+theorem launch_pid1 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 1 = ph d p := Launch.ctx_pid1 _ p
 
 theorem ps_lt {d : Inst} {p : Nat} (hp : p < d.S * d.H) : ps d p < d.S := by
   have hS : 0 < d.S := by
@@ -123,12 +121,6 @@ noncomputable def fmaxR (d : Inst) : ℝ := (FloatV.hostF32 d.fmax).toReal
 noncomputable def rowQ (d : Inst) (x : Nat → Nat → Nat → BF16) (h s : Nat) : ℝ :=
   max (rowMax d x h s) (epsR d) / fmaxR d
 
-/-- What one atomic step does to the cell at `a`, with the operand it carries: with `some v`, the
-new value is one `tl.fBound` allows for `v`; with `none`, it leaves the cell alone. -/
-def MaxStep (a : Int) : AtomicStep → Option F32 → Prop
-  | s, none => MapsCell DType.f32 a id s
-  | s, some v => StepRel DType.f32 a (fun o n => tl.fBound true o v n) s
-
 /-- A program's quotient: finite and within the division's bound of its row's exact quotient. -/
 def Good (d : Inst) (x : Nat → Nat → Nat → BF16) (h s : Nat) (v : F32) : Prop :=
   v.isFinite = true ∧
@@ -136,7 +128,7 @@ def Good (d : Inst) (x : Nat → Nat → Nat → BF16) (h s : Nat) (v : F32) : P
 
 /-- **What program `(h, s)` leaves**: its log is paired with one good quotient. -/
 def Qp (d : Inst) (x : Nat → Nat → Nat → BF16) (h s : Nat) (log : List AtomicStep) : Prop :=
-  ∃ v : F32, Good d x h s v ∧ Paired (MaxStep (d.xs.ptr 0).addr) log {v}
+  ∃ v : F32, Good d x h s v ∧ Paired (FMaxStep (d.xs.ptr 0).addr) log {v}
 
 theorem Qp_perm (d : Inst) (x : Nat → Nat → Nat → BF16) (h s : Nat) :
     PermInv (fun (_ : Unit) (log : List AtomicStep) (_ : Mem) => Qp d x h s log) := by

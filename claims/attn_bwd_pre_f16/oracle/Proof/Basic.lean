@@ -31,19 +31,6 @@ def rowOf (d : Inst) (i : Nat) : Nat := bh d i * d.N_CTX + pm d i * d.BLOCK_M
 theorem launch_size (d : Inst) : (launch d).size = gx d * gy d := by
   simp [Launch.size, launch, gx, gy]
 
-/-- Program `i` has `program_id(0) = pm i`. -/
-theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = pm d i := by
-  simp [Launch.ctx, launch, pm, gx]
-
-/-- Program `i` has `program_id(1) = bh i`. -/
-theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 1 = bh d i := by
-  simp [Launch.ctx, launch, bh, gx, gy]
-
-/-- Program `i` has `program_id(2) = i / (gx · gy)`. -/
-theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 2 = i / (gx d * gy d) := by
-  simp [Launch.ctx, launch, gx, gy]
-
 /-- A launch with a program has a nonempty grid. -/
 theorem grid_pos (d : Inst) (i : Fin (launch d).size) : 0 < gx d * gy d := by
   have h := i.isLt

@@ -10,7 +10,6 @@ import Proof.GeoSum
 import Proof.LaneArith
 import Proof.Post
 import Proof.Safe
-import Proof.Util
 
 /-!
 # The proof of `chunk_cumsum_f32`
@@ -25,7 +24,7 @@ table values the precondition names (`cu_seqlens[i]`, `chunk_indices[r, c]`):
    geometry (`elem`, `en`, `pos`, the sequence bounds from `Assumes`) and the `int64` arithmetic of
    the body's scalars;
 2. `Safe.safe_program`: one program, walked line by line with the rules of `TVA.Proof.Rules`; its
-   scan is bounded by `Tail.tail_safe` (`GeoSum`, `NumScan`, `NumArith`: the float error of the
+   scan is bounded by `Tail.tail_safe` (`GeoSum`, `NumScan`: the float error of the
    `tl.cumsum` tree against the generated `tol`);
 3. `GeoDisj`: distinct programs write disjoint elements of `o`, and nobody reads what it writes
    (the generated `o_s_disj`, `o_cu_seqlens_disj`, `o_chunk_indices_disj`);

@@ -40,15 +40,6 @@ theorem gridM_lt {d : Inst} (hd : d.ok) : gridM d < 2 ^ 31 := by
     exact Nat.le_mul_of_pos_right (gridM d) h1
   exact lt_of_le_of_lt hle (grid_lt hd)
 
-/-- The value `int32` of a natural number below `2^31`. -/
-theorem ofNat_toInt {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = (n : Int) :=
-  IntV.I32.toInt_ofNat h
-
-/-- An integer in `int32` range keeps its value as an `int32`. -/
-theorem ofInt_toInt {x : Int} (h : -(2 ^ 31 : Int) ≤ x ∧ x < 2 ^ 31) :
-    (IntV.ofInt x : I32).toInt = x :=
-  IntV.I32.toInt_ofInt h
-
 /-! ## The prologue's divisions -/
 
 
@@ -78,9 +69,9 @@ theorem rangeOk {d : Inst} (hd : d.ok) :
     tl.RangeOk (IntV.ofInt 0 : I32) (IntV.ofNat ((d.K + 127) / 128) : I32)
       (IntV.ofInt 1 : I32) := by
   have hhi : (IntV.ofNat ((d.K + 127) / 128) : I32).toInt
-      = (((d.K + 127) / 128 : Nat) : Int) := ofNat_toInt (cdivK_lt hd)
-  have hlo : (IntV.ofInt 0 : I32).toInt = 0 := ofInt_toInt (by norm_num)
-  have hst : (IntV.ofInt 1 : I32).toInt = 1 := ofInt_toInt (by norm_num)
+      = (((d.K + 127) / 128 : Nat) : Int) := IntV.I32.toInt_ofNat (cdivK_lt hd)
+  have hlo : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt (by norm_num)
+  have hst : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt (by norm_num)
   have hb : (((d.K + 127) / 128 : Nat) : Int) ≤ 2 ^ 31 - 1 := by
     have h1 := cdivK_lt hd
     omega
@@ -96,9 +87,9 @@ theorem tripCount_eq {d : Inst} (hd : d.ok) :
     tl.tripCount (IntV.ofInt 0 : I32).toInt (IntV.ofNat ((d.K + 127) / 128) : I32).toInt
       (IntV.ofInt 1 : I32).toInt = d.K / 128 := by
   have hhi : (IntV.ofNat ((d.K + 127) / 128) : I32).toInt
-      = (((d.K + 127) / 128 : Nat) : Int) := ofNat_toInt (cdivK_lt hd)
-  have hlo : (IntV.ofInt 0 : I32).toInt = 0 := ofInt_toInt (by norm_num)
-  have hst : (IntV.ofInt 1 : I32).toInt = 1 := ofInt_toInt (by norm_num)
+      = (((d.K + 127) / 128 : Nat) : Int) := IntV.I32.toInt_ofNat (cdivK_lt hd)
+  have hlo : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt (by norm_num)
+  have hst : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt (by norm_num)
   rw [tl.tripCount, hhi, hlo, hst, cdivK_eq hd]
   have h : ((d.K / 128 : Nat) : Int) - 0 + 1 - 1 = ((d.K / 128 : Nat) : Int) := by ring
   rw [h, Int.ediv_one, Int.toNat_natCast]

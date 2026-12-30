@@ -3,7 +3,7 @@ import Proof.Loads
 /-!
 # Value facts and proof rules for the walk
 
-None of this restates the program. The value facts (`w_two`, `ofNat_val`, `K_cast_val`,
+None of this restates the program. The value facts (`w_two`, `K_cast_val`,
 `group_val`) are about integers; the rules (`safe_cdiv_s`, `PS`, `ps_bind`, `ite_pure`) say how a
 step of the walk over the generated code is justified; `load_a`, `load_b`, `load_in`, `load_sub`
 turn the two loads' hypotheses into the facts `max_val` and `min_val` use.
@@ -18,14 +18,10 @@ variable {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem → Prop} {m : Me
 /-- The lengths' width is at least `2`. -/
 theorem w_two {d : Inst} (hd : d.ok) : 2 ≤ wOf d.dL := by have := w_ge hd.dL_dtype; omega
 
-/-- An `int32` argument below `2^31` has its value. -/
-theorem ofNat_val {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = n :=
-  IntV.I32.toInt_ofNat h
-
 /-- `max_kv_splits` promoted to the lengths' width. -/
 theorem K_cast_val {d : Inst} (hd : d.ok) :
     (IntV.cast (IntV.ofNat d.K : I32) : IntV true (wOf d.dL)).toInt = d.K := by
-  rw [IntV.toInt_cast _ (w_ge hd.dL_dtype), ofNat_val (by have := hd.k_le; omega)]
+  rw [IntV.toInt_cast _ (w_ge hd.dL_dtype), IntV.I32.toInt_ofNat (by have := hd.k_le; omega)]
 
 /-- `num_head // num_kv_head` as an `int32` and the condition of line 90. -/
 theorem group_val {d : Inst} (hd : d.ok) {g : I32}
@@ -37,8 +33,8 @@ theorem group_val {d : Inst} (hd : d.ok) {g : I32}
       Nat.le_mul_of_pos_left _ (Nat.mul_pos hd.s_pos hd.g_pos)
     omega
   have hHkv : d.Hkv < 2 ^ 31 := by have := hd.hkv_le; omega
-  rw [IntV.toInt_of_div? hg (by rw [ofNat_val hH]; positivity)
-    (by rw [ofNat_val hHkv]; exact_mod_cast hd.hkv_pos), ofNat_val hH, ofNat_val hHkv]
+  rw [IntV.toInt_of_div? hg (by rw [IntV.I32.toInt_ofNat hH]; positivity)
+    (by rw [IntV.I32.toInt_ofNat hHkv]; exact_mod_cast hd.hkv_pos), IntV.I32.toInt_ofNat hH, IntV.I32.toInt_ofNat hHkv]
 
 
 /-- A monadic `if` of two `pure`s is one `pure`. -/

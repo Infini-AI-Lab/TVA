@@ -27,7 +27,7 @@ private theorem convRel_i64_idxVal {P : Platform} {dt : DType}
   · have h' : r = IntV.ofInt x.toInt := h
     rw [h']
     show (IntV.ofInt x.toInt : I64).toInt = x.toInt
-    exact IntV.toInt_ofInt (w := 64) (by norm_num) (sfits64_of_sfits32 (IntV.sfits_toInt x))
+    exact IntV.toInt_ofInt (w := 64) (by norm_num) (IntV.I64.sfits_of_sfits32 (IntV.sfits_toInt x))
   · have h' : r = IntV.ofInt x.toInt := h
     rw [h']
     show (IntV.ofInt x.toInt : I64).toInt = x.toInt
@@ -42,12 +42,12 @@ theorem offAt_bounds {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {n 
     obtain ⟨hlenl, hbosl, hoffl⟩ := hlink n hn
     have hv := hA.offs_vals ho n hn
     rw [← hoffl]
-    simp only [offn, ho, if_true]
+    simp only [offn, ho, ite_true]
     have h1 := hv.1.1
     have h2 := hv.2
     constructor <;> [skip; skip] <;> omega
   · have hoF : d.offT = false := by simpa using ho
-    simp only [offAt, hoF, Bool.false_eq_true, if_false]
+    simp only [offAt, hoF, Bool.false_eq_true, ite_false]
     have h1 := hd.off_ctx
     constructor <;> omega
 
@@ -62,7 +62,7 @@ theorem offs_read {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (ho : 
   obtain ⟨hlenl, hbosl, hoffl⟩ := hlink n hn
   refine ⟨hvo ho, offs n, ?_, ?_⟩
   · exact hoffr ho n (by simpa [nSeq, nseq] using hn)
-  · rw [← hoffl]; simp only [offn, ho, if_true, idxVal_eq_offD]
+  · rw [← hoffl]; simp only [offn, ho, ite_true, idxVal_eq_offD]
 
 /-- The `o_cs` lanes: `i_t · BT + lane + r` is the position of the lane, for `r` the sequence's
 offset. -/
@@ -87,18 +87,18 @@ theorem ocs_lane {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     linarith
   have h1 : IntV.SFits 64 (i_t.toInt * (d.BT : Int)) := by
     rw [hit]
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · linarith
   have h2 : IntV.SFits 64 (i_t.toInt * (d.BT : Int) + (0 + (l.val : Int))) := by
     rw [hit]
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · push_cast
       nlinarith
   have h3 : IntV.SFits 64 (i_t.toInt * (d.BT : Int) + (0 + (l.val : Int)) + r.toInt) := by
     rw [hit, hro]
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · push_cast
       nlinarith

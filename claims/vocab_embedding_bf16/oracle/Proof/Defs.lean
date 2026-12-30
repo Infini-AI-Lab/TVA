@@ -93,9 +93,8 @@ theorem translated_ranges {d : Inst} (hd : d.ok) :
     exact ⟨h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
 
 /-- The block shape is a power of two. -/
-theorem block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BLOCK_H = 2 ^ e := by
-  have := hd.blocks [d.BLOCK_H] (by simp [blockShapes])
-  exact this.1 d.BLOCK_H (by simp)
+theorem block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BLOCK_H = 2 ^ e :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.BLOCK_H] (by simp [blockShapes]))).1
 
 /-! ## The grid -/
 
@@ -111,13 +110,11 @@ theorem launch_size (d : Inst) : (launch d).size = d.n_tokens * nColBlocks d := 
 
 /-- `program_id(0)` of program number `i` is its row. -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = prow d i := by
-  simp only [Launch.ctx, launch, prow, Matrix.cons_val_zero]
+    ((launch d).ctx i).pid 0 = prow d i := Launch.ctx_pid0 _ i
 
 /-- `program_id(1)` of program number `i` is its column block. -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 1 = pcol d i := by
-  simp only [Launch.ctx, launch, pcol, nColBlocks, Matrix.cons_val_one, Matrix.cons_val_zero]
+    ((launch d).ctx i).pid 1 = pcol d i := Launch.ctx_pid1 _ i
 
 /-- `BLOCK_H` is positive. -/
 theorem block_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK_H := by

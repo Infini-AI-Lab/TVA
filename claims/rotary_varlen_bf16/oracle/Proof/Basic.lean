@@ -170,43 +170,20 @@ theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : nTok d * d.H * d.D ≤ d.x.len :=
 theorem Inst.ok.y_len {d : Inst} (hd : d.ok) : nTok d * d.H * d.D ≤ d.y.len := by
   rw [nTok_mul hd]; exact len_of_fits4 hd.y_fits
 
-theorem len_of_fits2 {n a b : Nat} (h : ∀ i0 i1, i0 < a → i1 < b → i0 * b + i1 < n) :
-    a * b ≤ n := by
-  rcases Nat.eq_zero_or_pos a with h0 | ha
-  · simp [h0]
-  rcases Nat.eq_zero_or_pos b with h1 | hb
-  · simp [h1]
-  have := h (a - 1) (b - 1) (by omega) (by omega)
-  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
-  simp only [Nat.add_sub_cancel] at this
-  have key : (a' + 1) * (b' + 1) = a' * (b' + 1) + b' + 1 := by ring
-  rw [key]; omega
-
 theorem Inst.ok.cos_len {d : Inst} (hd : d.ok) : d.TR * d.R ≤ d.cos.len :=
-  len_of_fits2 hd.cos_fits
+  Nat.mul_le_of_fits2 hd.cos_fits
 
 theorem Inst.ok.sin_len {d : Inst} (hd : d.ok) : d.TR * d.R ≤ d.sin.len :=
-  len_of_fits2 hd.sin_fits
+  Nat.mul_le_of_fits2 hd.sin_fits
 
-theorem Inst.ok.cu_len {d : Inst} (hd : d.ok) (hv : d.isVarlen = true) : d.N + 1 ≤ d.cu.len := by
-  have := hd.cu_fits hv d.N (by omega)
-  simpa only [cuIdx] using Nat.succ_le_of_lt this
+theorem Inst.ok.cu_len {d : Inst} (hd : d.ok) (hv : d.isVarlen = true) : d.N + 1 ≤ d.cu.len :=
+  Nat.le_of_fits1 (hd.cu_fits hv)
 
-theorem Inst.ok.ci_len {d : Inst} (hd : d.ok) (hv : d.isVarlen = true) : 2 * d.NT ≤ d.ci.len := by
-  rcases Nat.eq_zero_or_pos d.NT with h0 | h0
-  · omega
-  · have := hd.ci_fits hv (d.NT - 1) 1 (by omega) (by omega)
-    simp only [ciIdx] at this
-    omega
+theorem Inst.ok.ci_len {d : Inst} (hd : d.ok) (hv : d.isVarlen = true) : 2 * d.NT ≤ d.ci.len :=
+  Nat.mul_comm 2 d.NT ▸ Nat.mul_le_of_fits2 (hd.ci_fits hv)
 
-theorem Inst.ok.offs_len {d : Inst} (hd : d.ok) (ho : d.offT = true) : nSeq d ≤ d.offs.len := by
-  have hf := hd.offs_fits ho
-  rcases Nat.eq_zero_or_pos (nSeq d) with h0 | h0
-  · omega
-  · have := hf (nSeq d - 1) (by have e : nSeq d = (if d.varlen = true then d.N else d.B) := rfl; omega)
-    simp only [offsIdx] at this
-    omega
+theorem Inst.ok.offs_len {d : Inst} (hd : d.ok) (ho : d.offT = true) : nSeq d ≤ d.offs.len :=
+  Nat.le_of_fits1 (hd.offs_fits ho)
 
 theorem xIdx_eq_tokIdx (d : Inst) (t h c : Nat) : xIdx d (t / d.T) (t % d.T) h c = tokIdx d t h c := by
   have h1 := Nat.div_add_mod t d.T
@@ -264,16 +241,16 @@ def ax1 (d : Inst) (i : Nat) : Nat := i / g0 d % d.B
 def ax2 (d : Inst) (i : Nat) : Nat := i / (g0 d * d.B)
 
 /-- Program `i`'s `tl.program_id(0)` is `ax0`. -/
-theorem ctx_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = ax0 d i := by
-  simp [Launch.ctx, launch, ax0, g0_eq]
+theorem ctx_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = ax0 d i :=
+  Launch.ctx_pid0 _ i
 
 /-- Program `i`'s `tl.program_id(1)` is `ax1`. -/
-theorem ctx_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = ax1 d i := by
-  simp [Launch.ctx, launch, ax1, g0_eq]
+theorem ctx_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = ax1 d i :=
+  Launch.ctx_pid1 _ i
 
 /-- Program `i`'s `tl.program_id(2)` is `ax2`. -/
-theorem ctx_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = ax2 d i := by
-  simp [Launch.ctx, launch, ax2, g0_eq]
+theorem ctx_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = ax2 d i :=
+  Launch.ctx_pid2 _ i
 
 /-! ## The program's metadata -/
 

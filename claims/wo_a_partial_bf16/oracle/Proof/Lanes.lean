@@ -12,17 +12,13 @@ namespace Claims.WoAPartial
 
 open TVA
 
-/-- An `int32` constant of a natural number below `2^31` has that value. -/
-theorem ofNat_toInt {n : Nat} (h : n < 2 ^ 31) : ((IntV.ofNat n : I32)).toInt = (n : Int) :=
-  IntV.I32.toInt_ofNat h
-
 /-- An `int32` literal `IntV.ofInt n` of a small natural number has that value. -/
 theorem ofInt_toInt {n : Nat} (h : n < 2 ^ 31) : ((IntV.ofInt (n : Int) : I32)).toInt = (n : Int) :=
   IntV.I32.toInt_ofInt ⟨by omega, by omega⟩
 
 /-- `tl.program_id` of an axis whose id is below `2^31`. -/
 theorem pid_toInt (c : Ctx) (a : Fin 3) (h : c.pid a < 2 ^ 31) :
-    (tl.program_id c a).toInt = (c.pid a : Int) := ofNat_toInt h
+    (tl.program_id c a).toInt = (c.pid a : Int) := IntV.I32.toInt_ofNat h
 
 /-- Lane `r` of `tl.arange(0, 16)`. -/
 theorem arange16 (r : Fin 16) : ((tl.arange 0 16).get1 r).toInt = (r.val : Int) :=
@@ -74,7 +70,7 @@ theorem xptr_get {d : Inst} (hd : d.ok) {g s t : Nat} {grp it : I32} {kk : Tenso
       exact_mod_cast this
     omega
   have e1 : ((tl.arange 0 16).get1 r * (IntV.ofNat d.SX : I32)).toInt = ((r.val * d.SX : Nat) : Int) :=
-    IntV.I32.mul_nat (arange16 r) (ofNat_toInt hSX) (by omega)
+    IntV.I32.mul_nat (arange16 r) (IntV.I32.toInt_ofNat hSX) (by omega)
   have e2 : (grp * (IntV.ofInt 4096 : I32)).toInt = ((g * 4096 : Nat) : Int) :=
     pid_mul (B := 4096) hg (by norm_num) (by omega)
   have e3 : (kk.get1 q + it * (IntV.ofInt 128 : I32)).toInt = ((512 * s + q.val + t * 128 : Nat) : Int) :=
@@ -93,7 +89,7 @@ theorem xmask_get {d : Inst} (hd : d.ok) {n : Nat} (r : Fin 16) (q : Fin n) :
       (bc (IntV.ofNat d.M : I32) : Tensor [16, 1] I32)) n).get (r, q, ()) = decide (r.val < d.M) := by
   have hM : d.M < 2 ^ 31 := hd.translated.2
   show IntV.lt ((tl.arange 0 16).get1 r) (IntV.ofNat d.M : I32) = _
-  rw [IntV.lt_eq, arange16 r, ofNat_toInt hM]
+  rw [IntV.lt_eq, arange16 r, IntV.I32.toInt_ofNat hM]
   simp
 
 /-- **The `w` pointer tile of line 61, lane `(q, j)`**: element
@@ -138,7 +134,7 @@ theorem pptr_get {d : Inst} (hd : d.ok) {g s tl0 : Nat} {grp sp : I32} {nn : Ten
       d.p.ptr (pIdx d s r g (tl0 * 64 + j.val) : Int) := by
   have hM := hd.M_range
   have e1 : (sp * (IntV.ofNat d.M : I32)).toInt = ((s * d.M : Nat) : Int) :=
-    IntV.I32.mul_nat hsp (ofNat_toInt (by omega)) (by nlinarith)
+    IntV.I32.mul_nat hsp (IntV.I32.toInt_ofNat (by omega)) (by nlinarith)
   have e2 : (sp * (IntV.ofNat d.M : I32) + (tl.arange 0 16).get1 r).toInt = ((s * d.M + r.val : Nat) : Int) :=
     IntV.I32.add_nat e1 (arange16 r) (by nlinarith)
   have e3 : ((sp * (IntV.ofNat d.M : I32) + (tl.arange 0 16).get1 r) * (IntV.ofInt 2 : I32)).toInt =

@@ -18,26 +18,6 @@ open TVA
 
 /-! ### The launch is valid -/
 
-theorem tritonOk_nil : Shape.TritonOk [] :=
-  ⟨by intro k hk; exact absurd hk List.not_mem_nil, by decide⟩
-
-/-- The shape `[1]` is accepted by Triton. -/
-theorem tritonOk_one : Shape.TritonOk [1] :=
-  ⟨by
-    intro k hk
-    rw [List.mem_singleton] at hk
-    subst hk
-    exact ⟨0, rfl⟩, by decide⟩
-
-/-- A power-of-two dimension in front of an accepted shape, within `2^20` elements, is accepted. -/
-theorem tritonOk_cons {a : Nat} {s : Shape} (ha : ∃ e, a = 2 ^ e) (hs : Shape.TritonOk s)
-    (h : (a :: s).prod ≤ 2 ^ 20) : Shape.TritonOk (a :: s) :=
-  ⟨fun k hk => by
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ha
-    · exact hs.1 k hk,
-   h⟩
-
 /-- **The launch is valid** on every covered instance. -/
 theorem launch_valid (d : Inst) (hd : d.ok) : (launch d).Valid := by
   have hHD : d.HEAD_DIM ≤ 2 ^ 20 := hd.head_le.trans (by norm_num)
@@ -107,14 +87,6 @@ theorem writeIdx_inj (d : Inst) (hd : d.ok) (i : Nat) :
   have hl : l = l' := Fin.ext h1
   subst hl
   rfl
-
-/-- A `float16` widened by a conversion is related to it by `ConvRel`. -/
-theorem convRel_cvt {P : Platform} {x : F16} {y : F32}
-    (h : FloatV.NaNEq (FloatV.cvt x) y) : ConvRel P .f16 .f32 x y := by
-  have hne : (Format.binary16 : Format) ≠ Format.binary32 := by
-    decide
-  simp only [ConvRel, ofFloatRel, FloatRel, hne]
-  exact Or.inl ⟨Or.inl rfl, Or.inr (Or.inr (Or.inl rfl)), h⟩
 
 /-! ### The read set, the write set and what one program establishes -/
 
@@ -199,7 +171,7 @@ theorem prog_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
               Option.some.inj (hlv.symm.trans (hrowwo k hk).1)
             rw [hv] at h1
             rw [FloatV.cvtWith_rn] at h1
-            have h1 := convRel_cvt (P := E.P) h1
+            have h1 := (ConvRel.f16_f32_iff (P := E.P)).mpr h1
             have hif : a k = oc.get (l, (⟨k, hk⟩, ())) := by
               show (if h : k < d.HEAD_DIM then oc.get (l, (⟨k, h⟩, ())) else default) = _
               simp [hk]
@@ -209,7 +181,7 @@ theorem prog_safe {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
             intro k hk
             have h1 := hdoc (l, (⟨k, hk⟩, ()))
             rw [FloatV.cvtWith_rn] at h1
-            have hcr := convRel_cvt (P := E.P) h1
+            have hcr := (ConvRel.f16_f32_iff (P := E.P)).mpr h1
             have hlv := hvdo (l, (⟨k, hk⟩, ())) rfl
             rw [readIdx_writeRow] at hlv
             have hv : vdo.get (l, (⟨k, hk⟩, ())) = wdo k :=

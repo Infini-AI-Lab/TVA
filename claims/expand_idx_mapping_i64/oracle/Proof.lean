@@ -135,20 +135,8 @@ theorem seg_writes {d : Inst} {cv : Nat → I32} (hass : Assumes d cv) {r : Nat}
 
 /-! ## One program -/
 
-/-- `b.ptr 0 + r` is element `r` of `b`. -/
-theorem buf_ptr_add {d' : DType} (b : Buf d') {r : Nat} (hr : r < 2 ^ 31) :
-    b.ptr 0 + (IntV.ofNat r : I32) = b.ptr (r : Int) := by
-  rw [Ptr.add_int, IntV.I32.toInt_ofNat hr, Buf.ptr_offset, Int.zero_add]
-
-/-- `b.ptr r + 1` is element `r + 1` of `b`. -/
-theorem buf_ptr_succ {d' : DType} (b : Buf d') (r : Nat) :
-    b.ptr (r : Int) + (IntV.ofInt 1 : I32) = b.ptr ((r + 1 : Nat) : Int) := by
-  rw [Ptr.add_int, IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩, Buf.ptr_offset]
-  push_cast; rfl
-
-theorem block_le {d : Inst} (hd : d.ok) : d.BLOCK ≤ 2 ^ 20 := by
-  have h := (hd.blocks [d.BLOCK] (by simp [blockShapes])).2
-  simpa using h
+theorem block_le {d : Inst} (hd : d.ok) : d.BLOCK ≤ 2 ^ 20 :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.BLOCK] (by simp [blockShapes]))).2
 
 /-- **One program** of the launch, request `r`, is safe from `init`. -/
 theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
@@ -164,7 +152,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
   have hpid : tl.program_id c 0 = (IntV.ofNat r : I32) := by rw [tl.program_id, hc]
   simp only [model, Translated.Claims.ExpandIdxMapping.expand_idx_mapping_kernel,
     Translated.Claims.ExpandIdxMapping.gen_expand_idx_mapping_kernel, hpid]
-  rw [buf_ptr_add d.cu_num_logits hr31, buf_ptr_succ, buf_ptr_add d.idx_mapping hr31]
+  rw [Buf.ptr_zero_add_int d.cu_num_logits (IntV.I32.toInt_ofNat hr31),
+    Buf.ptr_add_int d.cu_num_logits (IntV.I32.toInt_ofInt (x := 1) ⟨by norm_num, by norm_num⟩),
+    Buf.ptr_zero_add_int d.idx_mapping (IntV.I32.toInt_ofNat hr31)]
   refine safe_load1 (d := .i32) (hcu r (by omega))
     (fun x hx => Or.inl (d.cu_num_logits.span_sub_elems (S := cu_num_logitsElems d)
       ⟨r, by omega, rfl⟩ hx)) ?_
@@ -275,10 +265,6 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
 
 theorem launch_size (d : Inst) : (launch d).size = d.B := Launch.size_grid1 _ _ _
 
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.B := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 hd.grid_x hd.blocks
 
@@ -322,7 +308,7 @@ theorem main : claim.Holds := by
     fun i => lt_of_lt_of_eq i.isLt (launch_size d)
   refine correct_of_safe (fun _ => R d) (fun i => W d cv i) (fun i m => Q d cv init i m)
     (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
-  · exact safe_program hd hvi hve hvp hass hcu _ _ (hlt i) (launch_pid d i)
+  · exact safe_program hd hvi hve hvp hass hcu _ _ (hlt i) (Launch.ctx_grid1_pid0_fin i)
   · intro i j hij
     have hij' : (i : Nat) ≠ j := fun h => hij (Fin.ext h)
     exact Disjoint.union_right (W_disjoint_R hd hass (hlt i))

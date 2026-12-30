@@ -321,7 +321,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                       htao (mll, k, ()) henAf z1 rfl
                     exact h1.trans (hz1e (mll, k, ()))
                   rw [hval, kex_neg hk]
-                  exact bf16_zero_val
+                  exact DType.val?_zero_bf16
               have hvbS : ∀ k : Fin BK,
                   DType.val? .bf16 (tb.get2 k nn) = some ((kex d t vb k.val).toRat) := by
                 intro k
@@ -351,7 +351,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                       htbo (k, nn, ()) henBf z2 rfl
                     exact h1.trans (hz2e (k, nn, ()))
                   rw [hval, kex_neg hk]
-                  exact bf16_zero_val
+                  exact DType.val?_zero_bf16
               have hprev := hnum mll nn henM henN va vb hva hvb hmag'
               have hc : (st.2.2.get2 mll nn).isFinite = true := hprev.1
               have he0 : |(st.2.2.get2 mll nn).toRat - dotSum va vb (t * BK)| ≤
@@ -378,7 +378,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
               have hz0 : DType.val? .f32 ((Tensor.full (cfgBF16.acc.ofBits 0) :
                   Tensor [BM, BN] F32).get2 mll nn) = some 0 := by
                 simp only [Tensor.get2, cfgBF16, f32_ofBits_zero]
-                exact f32_zero_val
+                exact DType.val?_zero_f32
               have hstep := DotLift.dotAdd_step (hP.dotBF16 .tf32) hrel habs hacc mll nn hz0 hvaS hvbS hc hroom
               have he : |(acc.get2 mll nn).toRat -
                     ((st.2.2.get2 mll nn).toRat + dotSum (kex d t va) (kex d t vb) BK)| ≤

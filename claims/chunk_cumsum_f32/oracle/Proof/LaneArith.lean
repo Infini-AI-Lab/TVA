@@ -3,7 +3,6 @@ import TVA.Proof
 import Proof.Geo
 import Proof.GeoBound
 import Proof.Basic
-import Proof.Util
 import Proof.Facts
 
 /-!
@@ -102,7 +101,7 @@ theorem chkBT_lt (hd : d.ok) (hA : Assumes d cuf cif)
   cases hvv : d.varlen
   · rw [chkOf_false cif hvv]
     rw [rowsOf, nt, hvv] at hrow
-    simp only [Bool.false_eq_true, if_false] at hrow
+    simp only [Bool.false_eq_true, ite_false] at hrow
     have hsub : (d.T + d.BT - 1) - (d.BT - 1) = d.T := by omega
     have hq : row d i * d.BT < d.T := by
       have := (Nat.lt_div_iff_mul_lt hb).mp hrow
@@ -110,7 +109,7 @@ theorem chkBT_lt (hd : d.ok) (hA : Assumes d cuf cif)
     omega
   · rw [chkOf_true cif hvv]
     rw [rowsOf, nt, hvv] at hrow
-    simp only [if_true] at hrow
+    simp only [ite_true] at hrow
     obtain ⟨hseq0, hseqlt, hchk0, hchklt⟩ := hA.rows hvv hrow
     set r := row d i with hr
     set q := seqat d cif r with hq

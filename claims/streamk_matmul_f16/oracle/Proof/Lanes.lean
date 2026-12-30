@@ -56,12 +56,6 @@ theorem offs1_toInt {s : I32} {u n : Nat} (hs : s.toInt = (u : Int)) (hn : n < 2
   show ((s * (IntV.ofNat n : I32) + IntV.ofInt (0 + (i.val : Int))).toInt) = _
   rw [IntV.I32.add_nat (IntV.I32.mul_nat hs (IntV.I32.toInt_ofNat (by omega)) hm) hb (by omega)]
 
-/-- Two pointers with the same address are equal. -/
-theorem ptr_eq_of_addr {d : DType} {p q : Ptr d} (h : p.addr = q.addr) : p = q := by
-  obtain ⟨a⟩ := p
-  obtain ⟨b⟩ := q
-  simpa using h
-
 /-! ## The `a` access -/
 
 /-- The `[128, 64]` pointer tensor of the `a` load. -/
@@ -114,7 +108,7 @@ theorem ptrsA_lane (hd : d.ok) {pm kk : I32} {u v : Nat} (hpm : pm.toInt = (u : 
       = (((v * 64 + j.val) * d.stride_ak : Nat) : Int) :=
     IntV.I32.mul_nat hcol hak hp2
   rw [ptrsA_get, hmul1, hmul2]
-  apply ptr_eq_of_addr
+  apply Ptr.ext_addr
   simp only [Ptr.offset_addr, Buf.ptr]
   push_cast
   ring
@@ -194,7 +188,7 @@ theorem ptrsB_lane (hd : d.ok) {kk pn : I32} {v w : Nat} (hkk : kk.toInt = (v : 
       = (((w * 128 + j.val) * d.stride_bn : Nat) : Int) :=
     IntV.I32.mul_nat hcol hbn hp2
   rw [ptrsB_get, hmul1, hmul2]
-  apply ptr_eq_of_addr
+  apply Ptr.ext_addr
   simp only [Ptr.offset_addr, Buf.ptr]
   push_cast
   ring
@@ -277,7 +271,7 @@ theorem ptrsC_lane (hd : d.ok) {pm pn : I32} {u w : Nat} (hpm : pm.toInt = (u : 
       = (((w * 128 + j.val) * d.stride_cn : Nat) : Int) :=
     IntV.I32.mul_nat hcol hcn hp2
   rw [ptrsC_get, hmul1, hmul2]
-  apply ptr_eq_of_addr
+  apply Ptr.ext_addr
   simp only [Ptr.offset_addr, Buf.ptr]
   push_cast
   ring

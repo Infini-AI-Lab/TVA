@@ -31,20 +31,6 @@ def inv (d : Inst) (init : Mem) (g s tl0 : Nat) : Nat → Tensor [16, 64] F32 �
       |(acc.get2 r j).toRat - dotSum va vb (128 * t)| ≤ DotLoop.bound rho alpha t (dotMag va vb (128 * t)) ∧
       |(acc.get2 r j).toRat| ≤ 2 ^ 121
 
-/-- `DType.val?` of a `bfloat16`. -/
-theorem val?_bf16 {x : BF16} {v : ℚ} :
-    DType.val? .bf16 x = some v ↔ x.isFinite = true ∧ x.toRat = v := by
-  show (if x.isFinite = true then some x.toRat else none) = some v ↔ _
-  split_ifs with h
-  · simp [h]
-  · simp [h]
-
-/-- The `float32` `+0` has the value `0`. -/
-theorem f32_zero_val : DType.val? .f32 (FloatV.ofPat 0) = some 0 := by
-  show (if (FloatV.ofPat 0 : F32).isFinite = true then some (FloatV.ofPat 0 : F32).toRat else none) = some 0
-  rw [FloatV.isFinite_zero_f32, FloatV.toRat_ofPat_zero]
-  rfl
-
 /-- **The invariant before the loop**: the accumulator `tl.zeros` is `+0`. -/
 theorem inv_zero (d : Inst) (init : Mem) (g s tl0 : Nat) :
     inv d init g s tl0 0 (tl.zeros [16, 64] .f32) init := by
@@ -99,7 +85,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     have hread := hxv (r, k, ()) (by simpa using hr)
     have hval : xv.get2 r k = va (128 * t + k.val) :=
       Option.some.inj (hread.symm.trans (hva _ hk').1)
-    rw [val?_bf16, hval]
+    rw [DType.val?_bf16, hval]
     exact ⟨(hva _ hk').2, rfl⟩
   have hvbS : ∀ k : Fin 128, DType.val? .bf16 (wv.get2 k j) = some ((blk t vb k.val).toRat) := by
     intro k
@@ -107,7 +93,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     have hread := hwv (k, j, ()) rfl
     have hval : wv.get2 k j = vb (128 * t + k.val) :=
       Option.some.inj (hread.symm.trans (hvb _ hk').1)
-    rw [val?_bf16, hval]
+    rw [DType.val?_bf16, hval]
     exact ⟨(hvb _ hk').2, rfl⟩
   obtain ⟨hc, he0, hcb⟩ := hnum r j hr va vb hva hvb hmag
   have hmag1 : dotMag va vb (128 * (t + 1)) ≤ 2 ^ 120 :=
@@ -120,7 +106,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     (A := ∑ k : Fin 128, Device.liftMag .bf16 (blk t va k.val).toRat * Device.liftMag .bf16 (blk t vb k.val).toRat)
     hcb (by rw [sum_fin_dotMag]; exact hA)
   have hz0 : DType.val? .f32 ((Tensor.full (cfg.acc.ofBits 0) : Tensor [16, 64] F32).get2 r j) = some 0 :=
-    f32_zero_val
+    DType.val?_zero_f32
   have hstep := DotLift.dotAdd_step (hP.dotBF16 .tf32) rel_nonneg abs_nonneg' hacc r j hz0 hvaS hvbS hc hroom
   have he : |(acc'.get2 r j).toRat - ((acc.get2 r j).toRat + dotSum (blk t va) (blk t vb) 128)| ≤
       rho * (|(acc.get2 r j).toRat| + dotMag (blk t va) (blk t vb) 128) + alpha := by

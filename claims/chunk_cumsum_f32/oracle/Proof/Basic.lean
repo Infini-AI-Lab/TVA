@@ -60,9 +60,8 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
 theorem launch_size (d : Inst) : (launch d).size = gridSize d := Launch.size_grid1 _ _ _
 
 /-- Program number `i`'s first grid coordinate. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < nt d * d.B * d.H := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- `BT` is positive. -/
 theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by

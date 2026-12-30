@@ -287,10 +287,6 @@ private theorem maxLoras_lt_i32 {d : Inst} (hd : d.ok) : d.maxLoras < 2 ^ 31 := 
   have h1 : d.maxLoras ≤ d.gps * d.maxLoras := Nat.le_mul_of_pos_left _ hgp
   omega
 
-/-- The `int32` constant `0`. -/
-private theorem ofInt_zero_toInt : ((IntV.ofInt 0 : I32)).toInt = 0 :=
-  IntV.I32.toInt_ofInt (by norm_num)
-
 /-- The `int32` constant `-1`. -/
 private theorem ofInt_neg_one_toInt : ((IntV.ofInt (-1) : I32)).toInt = -1 :=
   IntV.I32.toInt_ofInt (by norm_num)
@@ -342,7 +338,7 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
     have hcond : ((((tl.full [d.block] (IntV.ofInt 0 : I32)).le slots).and
         (slots.ltS (IntV.ofNat d.maxLoras))).get i) = true := by
       simp only [Tensor.get_and, Tensor.get_le, Tensor.get_ltS, tl.full, Tensor.get_full,
-        IntV.le_eq, IntV.lt_eq, ofInt_zero_toInt, IntV.I32.toInt_ofNat hml]
+        IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml]
       rw [decide_eq_true hz, decide_eq_true hlt]
       rfl
     rw [where_true i hcond]
@@ -357,7 +353,7 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
     have hcond : ((((tl.full [d.block] (IntV.ofInt 0 : I32)).le slots).and
         (slots.ltS (IntV.ofNat d.maxLoras))).get i) = false := by
       simp only [Tensor.get_and, Tensor.get_le, Tensor.get_ltS, tl.full, Tensor.get_full,
-        IntV.le_eq, IntV.lt_eq, ofInt_zero_toInt, IntV.I32.toInt_ofNat hml]
+        IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml]
       by_cases h1 : 0 ≤ sl
       · have h2 : ¬ sl < (d.maxLoras : Int) := fun h2 => hc ⟨h1, h2⟩
         rw [decide_eq_true h1, decide_eq_false h2]
@@ -401,7 +397,7 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
         (slots.ltS (IntV.ofNat d.maxLoras))).and
           ((tl.full [d.block] (IntV.ofInt 0 : I32)).le groups)).get i) = true := by
       simp only [Tensor.get_and, Tensor.get_le, Tensor.get_ltS, tl.full, Tensor.get_full,
-        IntV.le_eq, IntV.lt_eq, ofInt_zero_toInt, IntV.I32.toInt_ofNat hml]
+        IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml]
       rw [decide_eq_true hz, decide_eq_true hlt, decide_eq_true hgz]
       rfl
     rw [where_true i hcond]
@@ -417,7 +413,7 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
         (slots.ltS (IntV.ofNat d.maxLoras))).and
           ((tl.full [d.block] (IntV.ofInt 0 : I32)).le groups)).get i) = false := by
       simp only [Tensor.get_and, Tensor.get_le, Tensor.get_ltS, tl.full, Tensor.get_full,
-        IntV.le_eq, IntV.lt_eq, ofInt_zero_toInt, IntV.I32.toInt_ofNat hml]
+        IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml]
       by_cases h1 : 0 ≤ sl
       · by_cases h2 : sl < (d.maxLoras : Int)
         · have h3 : ¬ 0 ≤ g := fun h3 => hc ⟨h1, h2, h3⟩
@@ -477,7 +473,7 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
           ((tl.full [d.block] (IntV.ofInt 0 : I32)).le groups)).and
           (groups.ltS (IntV.ofNat d.gps))).get i = true := by
       simp only [Tensor.get_and, Tensor.get_le, Tensor.get_ltS, tl.full, Tensor.get_full,
-        IntV.le_eq, IntV.lt_eq, ofInt_zero_toInt, IntV.I32.toInt_ofNat hml,
+        IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml,
         IntV.I32.toInt_ofNat hgpslt]
       rw [decide_eq_true hz, decide_eq_true hlt, decide_eq_true hgz, decide_eq_true hglt]
       rfl
@@ -539,7 +535,7 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
           ((tl.full [d.block] (IntV.ofInt 0 : I32)).le groups)).and
           (groups.ltS (IntV.ofNat d.gps))).get i = false := by
       simp only [Tensor.get_and, Tensor.get_le, Tensor.get_ltS, tl.full, Tensor.get_full,
-        IntV.le_eq, IntV.lt_eq, ofInt_zero_toInt, IntV.I32.toInt_ofNat hml,
+        IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml,
         IntV.I32.toInt_ofNat hgpslt]
       by_cases h1 : 0 ≤ sl
       · by_cases h2 : sl < (d.maxLoras : Int)

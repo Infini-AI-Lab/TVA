@@ -51,10 +51,10 @@ theorem offs_row_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r3 r5 : T
       = (pidM d i : Int) * 128 + (r : Int) := by
   obtain ⟨hpmb, hfpmb, hgrp⟩ := pid_bounds hd i
   have hlt : fpm d i ≤ pidM d i := by rw [pidM]; exact Nat.le_add_right _ _
-  have hpmS : IntV.SFits 32 (pidM d i : Int) := s32 (by omega) (by omega)
+  have hpmS : IntV.SFits 32 (pidM d i : Int) := IntV.I32.sfits (by omega) (by omega)
   have h8S : IntV.SFits 32 ((grp d i : Int) * 8) := by
     have e : (grp d i : Int) * 8 = ((fpm d i : Nat) : Int) := by rw [← hgrp]; ring
-    rw [e]; exact s32 (by omega) (by omega)
+    rw [e]; exact IntV.I32.sfits (by omega) (by omega)
   have hmul8 : (r3.item * (IntV.ofNat 8 : I32)).toInt = 8 * (grp d i : Int) := by
     rw [IntV.toInt_mul rfl rfl (by rw [hg, i32_eight]; exact h8S), hg, i32_eight]
     ring
@@ -68,7 +68,7 @@ theorem offs_row_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r3 r5 : T
   have hrmul : ((r3.item * IntV.ofNat 8 + r5.item) * (IntV.ofNat 128 : I32)).toInt
       = (pidM d i : Int) * 128 := by
     rw [IntV.toInt_mul rfl rfl
-      (by rw [hadd, h128]; exact s32 (by omega) (by nlinarith)), hadd, h128]
+      (by rw [hadd, h128]; exact IntV.I32.sfits (by omega) (by nlinarith)), hadd, h128]
   have hr : ((IntV.ofInt (0 + (r : Nat)) : I32)).toInt = ((r : Nat) : Int) := by
     rw [IntV.I32.toInt_ofInt (by omega)]; ring
   have hget : ((((r3.item * IntV.ofNat 8 + r5.item) : I32) * (IntV.ofNat 128 : I32)
@@ -78,7 +78,7 @@ theorem offs_row_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r3 r5 : T
   have har : (Tensor.arange (0 : Int) 128).get (r, ()) = IntV.ofInt (0 + (r : Nat)) :=
     Tensor.get_arange 0 128 r
   rw [hget, har, IntV.toInt_add rfl rfl (by
-    rw [hrmul, hr]; exact s32 (by omega) (by omega)), hrmul, hr]
+    rw [hrmul, hr]; exact IntV.I32.sfits (by omega) (by omega)), hrmul, hr]
 
 /-- Lane `c` of `offs_bn` is `pid_n · 256 + c`. -/
 theorem offs_col_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r7 : Tensor [] I32}
@@ -95,7 +95,7 @@ theorem offs_col_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r7 : Tens
   have h256 : ((IntV.ofNat 256 : I32)).toInt = 256 := i32_256
   have hmul : (r7.item * (IntV.ofNat 256 : I32)).toInt = (pidN d i : Int) * 256 := by
     rw [IntV.toInt_mul rfl rfl
-      (by rw [hpn, h256]; exact s32 (by omega) (by nlinarith)), hpn, h256]
+      (by rw [hpn, h256]; exact IntV.I32.sfits (by omega) (by nlinarith)), hpn, h256]
   have hc : ((IntV.ofInt (0 + (c : Nat)) : I32)).toInt = ((c : Nat) : Int) := by
     rw [IntV.I32.toInt_ofInt (by omega)]; ring
   have hget : (((r7.item * (IntV.ofNat 256 : I32) + tl.arange 0 256).get (c, ())))
@@ -103,7 +103,7 @@ theorem offs_col_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r7 : Tens
   have har : (Tensor.arange (0 : Int) 256).get (c, ()) = IntV.ofInt (0 + (c : Nat)) :=
     Tensor.get_arange 0 256 c
   rw [hget, har, IntV.toInt_add rfl rfl (by
-    rw [hmul, hc]; exact s32 (by omega) (by omega)), hmul, hc]
+    rw [hmul, hc]; exact IntV.I32.sfits (by omega) (by omega)), hmul, hc]
 
 /-- The value of a lane of `offs_am`: the row of `a` (and of `c`) it names. -/
 theorem lane_am {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r3 r5 : Tensor [] I32}
@@ -307,19 +307,7 @@ open TVA
 /-- The pointer to element `i` of a buffer, as an offset of its first pointer. -/
 theorem Buf_ptr_zero_offset {d : DType} (b : Buf d) (i : Int) :
     (b.ptr 0).offset i = b.ptr i := by
-  simp [Buf.ptr, Ptr.offset]
-
-/-- Lane `(r, kk)` of a scalar pointer advanced by an offset tensor. -/
-theorem ptrAdd_get {s : Shape} {d : DType} {sg : Bool} {w : Nat} (p : Ptr d)
-    (offs : Tensor s (IntV sg w)) (i : Idx s) :
-    (Tensor.ptrAdd p offs).get i = p.offset (offs.get i).toInt := by
-  simp [Tensor.ptrAdd]
-
-/-- Lane `(r, kk)` of a pointer tensor advanced by an offset tensor. -/
-theorem ptrAddT_get {s : Shape} {d : DType} {sg : Bool} {w : Nat}
-    (ps : Tensor s (Ptr d)) (offs : Tensor s (IntV sg w)) (i : Idx s) :
-    (Tensor.ptrAddT ps offs).get i = (ps.get i).offset (offs.get i).toInt := by
-  simp [Tensor.ptrAddT]
+  rw [Buf.ptr_offset, zero_add]
 
 end Claims.Matmul
 
@@ -335,16 +323,6 @@ lemmas do not rewrite a `get2`. These are their `get2` forms, definitional by `r
 namespace Claims.Matmul
 
 open TVA
-
-/-- Lane `(i, j)` of a scalar pointer advanced by an offset tensor. -/
-theorem ptrAdd_get2 {m n : Nat} {d : DType} {sg : Bool} {w : Nat} (p : Ptr d)
-    (offs : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (p + offs).get2 i j = p.offset (offs.get2 i j).toInt := rfl
-
-/-- Lane `(i, j)` of a pointer tensor advanced by an offset tensor. -/
-theorem ptrAddT_get2 {m n : Nat} {d : DType} {sg : Bool} {w : Nat}
-    (ps : Tensor [m, n] (Ptr d)) (offs : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (ps + offs).get2 i j = (ps.get2 i j).offset (offs.get2 i j).toInt := rfl
 
 end Claims.Matmul
 
@@ -366,7 +344,7 @@ set_option maxHeartbeats 1000000
 /-- The `int32` product of two naturals that fit is the product of their values. -/
 private theorem s32_mul_nat {a b : Nat} (h : a * b < 2 ^ 31) :
     IntV.SFits 32 ((a : Int) * (b : Int)) := by
-  refine s32 ?_ ?_
+  refine IntV.I32.sfits ?_ ?_
   · have e1 : (0 : Int) ≤ (a : Int) := Nat.cast_nonneg _
     have e2 : (0 : Int) ≤ (b : Int) := Nat.cast_nonneg _
     have := mul_nonneg e1 e2
@@ -407,7 +385,7 @@ theorem aOff_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {res : Tensor 
     exact h'
   have hsf : IntV.SFits 32 ((aRow d i r : Int) * (d.stride_am : Int)
       + ((kk : Nat) : Int) * (d.stride_ak : Int)) := by
-    refine s32 ?_ hsumfit
+    refine IntV.I32.sfits ?_ hsumfit
     have e1 : (0 : Int) ≤ (aRow d i r : Int) * (d.stride_am : Int) :=
       mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     have e2 : (0 : Int) ≤ ((kk : Nat) : Int) * (d.stride_ak : Int) :=
@@ -445,7 +423,7 @@ set_option maxHeartbeats 1000000
 /-- The `int32` product of two naturals that fit is the product of their values. -/
 private theorem s32_mul_nat_off {a b : Nat} (h : a * b < 2 ^ 31) :
     IntV.SFits 32 ((a : Int) * (b : Int)) := by
-  refine s32 ?_ ?_
+  refine IntV.I32.sfits ?_ ?_
   · have e1 : (0 : Int) ≤ (a : Int) := Nat.cast_nonneg _
     have e2 : (0 : Int) ≤ (b : Int) := Nat.cast_nonneg _
     have := mul_nonneg e1 e2
@@ -496,7 +474,7 @@ theorem bOff_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {res2 : Tensor
     exact h'
   have hsf : IntV.SFits 32 (((kk : Nat) : Int) * (d.stride_bk : Int)
       + (bCol d i (c : Nat) : Int) * (d.stride_bn : Int)) := by
-    refine s32 ?_ hsumfit
+    refine IntV.I32.sfits ?_ hsumfit
     have e1 : (0 : Int) ≤ ((kk : Nat) : Int) * (d.stride_bk : Int) :=
       mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     have e2 : (0 : Int) ≤ (bCol d i (c : Nat) : Int) * (d.stride_bn : Int) :=

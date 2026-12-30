@@ -20,8 +20,6 @@ theorem post_of_aux {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin
   have hkp := (pre_kp hpre)
   have hko := (pre_ko hpre)
   have hst := (pre_st hpre)
-  let pr : Nat → I32 := fun i => (init.read .i32 (d.req_to_token.ptr (i : Int)).addr).getD 0
-  let pf : Nat → I32 := fun i => (fin.read .i32 (d.kv_indices.ptr (i : Int)).addr).getD 0
   -- the windows' values, read back
   have hwin : ∀ b, b < d.bs → ∀ j : Nat, (j : Int) < slenI d init b →
       ∃ v : I32, init.read .i32 (d.req_to_token.ptr
@@ -64,27 +62,18 @@ theorem post_of_aux {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin
     have hle := (ind_tot hd hpre (b := b + 1) (by omega)).2
     have hz := (ind_tot hd hpre (b := b) (by omega)).1
     omega
-  refine ⟨pr, pickP d init, pickL d init, pickK d init, pickS d init, pf, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_⟩, ?_⟩
+  refine ⟨d.req_to_token.val init, d.req_pool_indices.val init, d.seq_lens.val init, d.kv_indptr.val init,
+    d.kv_start_idx.val init, d.kv_indices.val fin, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_⟩, ?_⟩
   · intro i hi
-    obtain ⟨v, hv⟩ := Buf.read_some d.req_to_token hrt (hd.req_to_token_fits i hi)
-    simp only [req_to_tokenIdx] at hv ⊢
-    simp only [pr, hv, Option.getD_some]
+    exact Buf.read_val d.req_to_token hrt (hd.req_to_token_fits i hi)
   · intro i hi
-    obtain ⟨v, hv⟩ := Buf.read_some d.req_pool_indices hrp (hd.req_pool_indices_fits i hi)
-    simp only [req_pool_indicesIdx] at hv ⊢
-    simp only [pickP, hv, Option.getD_some]
+    exact Buf.read_val d.req_pool_indices hrp (hd.req_pool_indices_fits i hi)
   · intro i hi
-    obtain ⟨v, hv⟩ := Buf.read_some d.seq_lens hsl (hd.seq_lens_fits i hi)
-    simp only [seq_lensIdx] at hv ⊢
-    simp only [pickL, hv, Option.getD_some]
+    exact Buf.read_val d.seq_lens hsl (hd.seq_lens_fits i hi)
   · intro i hi
-    obtain ⟨v, hv⟩ := Buf.read_some d.kv_indptr hkp (hd.kv_indptr_fits i hi)
-    simp only [kv_indptrIdx] at hv ⊢
-    simp only [pickK, hv, Option.getD_some]
+    exact Buf.read_val d.kv_indptr hkp (hd.kv_indptr_fits i hi)
   · intro hs i hi
-    obtain ⟨v, hv⟩ := Buf.read_some d.kv_start_idx (hst hs) (hd.kv_start_idx_fits hs i hi)
-    simp only [kv_start_idxIdx] at hv ⊢
-    simp only [pickS, hv, Option.getD_some]
+    exact Buf.read_val d.kv_start_idx (hst hs) (hd.kv_start_idx_fits hs i hi)
   · -- every element of the output reads back
     intro i hi
     have hfi : fin.read .i32 (d.kv_indices.ptr (i : Int)).addr ≠ none := by
@@ -118,8 +107,7 @@ theorem post_of_aux {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin
         rw [hread, hv']
         simp
     obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hfi
-    simp only [kv_indicesIdx] at hv ⊢
-    simp only [pf, hv, Option.getD_some]
+    exact Buf.read_val_of_read hv
   · intro b hb j hj
     have hj' : (j : Int) < slenI d init b := by
       have : (j : Int) < ((Int.toNat (slenI d init b) : Nat) : Int) := by exact_mod_cast hj
@@ -131,10 +119,9 @@ theorem post_of_aux {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin
     have hK0 := ((req_ok hd hpre hb).2.2.2.2 j hj').1
     have hc2 : ((Int.toNat (rpiI d init b * (d.max_context_len : Int) + sidxI d init b + (j : Int)) : Nat) : Int) =
         rpiI d init b * (d.max_context_len : Int) + sidxI d init b + (j : Int) := Int.toNat_of_nonneg hK0
-    change pf (Int.toNat (indI d init b + (j : Int))) =
-      pr (Int.toNat (rpiI d init b * (d.max_context_len : Int) + sidxI d init b + (j : Int)))
-    simp only [pf, pr]
-    rw [hc1, hc2, hv1, hv2]
+    change d.kv_indices.val fin (Int.toNat (indI d init b + (j : Int))) =
+      d.req_to_token.val init (Int.toNat (rpiI d init b * (d.max_context_len : Int) + sidxI d init b + (j : Int)))
+    rw [Buf.val_of_read (by rw [hc1]; exact hv2), Buf.val_of_read (by rw [hc2]; exact hv1)]
   · intro z hz
     refine hfr z ?_
     intro i hzw

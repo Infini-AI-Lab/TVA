@@ -35,10 +35,10 @@ macro "tac_true" : tactic => `(tactic| (
     simp only [hctx]
     obtain ⟨v0, hv0⟩ := Buf.read_some d.req_pool_indices (pre_rp hpre) hlen
     refine safe_load1 (v0 := v0) ?_ ?_ ?_
-    · rw [ptr_zero_add d.req_pool_indices b hi31]
+    · rw [Buf.ptr_zero_add_int d.req_pool_indices (IntV.I32.toInt_ofNat hi31)]
       exact hv0
     · intro x hx
-      rw [ptr_zero_add d.req_pool_indices b hi31] at hx
+      rw [Buf.ptr_zero_add_int d.req_pool_indices (IntV.I32.toInt_ofNat hi31)] at hx
       simp only [R]
       exact Or.inl (Or.inl (Or.inl (Or.inl ⟨b, rfl, hx⟩)))
     refine safe_convert (d := d.dP) (d' := .i64) (x := Tensor.scalar v0) ?_ ?_
@@ -50,17 +50,17 @@ macro "tac_true" : tactic => `(tactic| (
         have hv : r.item.toInt = ivOf v0 := by
           simpa only [Tensor.scalar, Tensor.item] using convRel_i64_ivOf hd.dP_dtype h
         rw [hv]
-        simp only [rpiI, rpi, pickP, hv0, Option.getD_some, dPInt_eq]
+        simp only [rpiI, rpi, Buf.val_of_read hv0, dPInt_eq]
       obtain ⟨v1, hv1⟩ := Buf.read_some d.kv_indptr (pre_kp hpre) hkl
       refine safe_load1 (v0 := v1) ?_ ?_ ?_
-      · rw [ptr_zero_add d.kv_indptr b hi31]
+      · rw [Buf.ptr_zero_add_int d.kv_indptr (IntV.I32.toInt_ofNat hi31)]
         exact hv1
       · intro x hx
-        rw [ptr_zero_add d.kv_indptr b hi31] at hx
+        rw [Buf.ptr_zero_add_int d.kv_indptr (IntV.I32.toInt_ofNat hi31)] at hx
         simp only [R]
         exact Or.inl (Or.inl (Or.inl (Or.inr ⟨b, rfl, hx⟩)))
       have hoff : v1.toInt = indI d init b := by
-        simp only [indI, ind, pickK, hv1, Option.getD_some]
+        simp only [indI, ind, Buf.val_of_read hv1]
       have hstart : (d.kv_start_idx.ptr 0).addr ≠ 0 := by
         simpa only [Buf.ptr, Int.zero_mul, Int.add_zero] using hd.start_nz hHS
       rw [ite_eq_left hstart]
@@ -70,10 +70,10 @@ macro "tac_true" : tactic => `(tactic| (
       simp only [Prog.bind_eq]
       rw [Prog.bind_assoc]
       refine safe_load1 (v0 := v2) ?_ ?_ ?_
-      · rw [ptr_zero_add d.kv_start_idx b hi31]
+      · rw [Buf.ptr_zero_add_int d.kv_start_idx (IntV.I32.toInt_ofNat hi31)]
         exact hv2
       · intro z hz
-        rw [ptr_zero_add d.kv_start_idx b hi31] at hz
+        rw [Buf.ptr_zero_add_int d.kv_start_idx (IntV.I32.toInt_ofNat hi31)] at hz
         simp only [R, hHS]
         exact Or.inl (Or.inr ⟨b, rfl, hz⟩)
       rw [Prog.bind_assoc]
@@ -83,7 +83,7 @@ macro "tac_true" : tactic => `(tactic| (
       · intro c hc
         obtain ⟨-, -, hi0, hi1, -⟩ := req_ok hd hpre hb
         have hsidx : sidxI d init b = ivOf v2 := by
-          simp only [sidxI, sidx, pickS, hHS, hv2, Option.getD_some, dSInt_eq, ↓reduceIte]
+          simp only [sidxI, sidx, Buf.val_of_read hv2, hHS, dSInt_eq, ↓reduceIte]
         have hfit : IntV.SFits 32 (ivOf v2) := by
           rw [← hsidx]
           exact IntV.I32.sfits (by linarith) hi1
@@ -104,10 +104,10 @@ macro "tac_false" : tactic => `(tactic| (
     simp only [hctx]
     obtain ⟨v0, hv0⟩ := Buf.read_some d.req_pool_indices (pre_rp hpre) hlen
     refine safe_load1 (v0 := v0) ?_ ?_ ?_
-    · rw [ptr_zero_add d.req_pool_indices b hi31]
+    · rw [Buf.ptr_zero_add_int d.req_pool_indices (IntV.I32.toInt_ofNat hi31)]
       exact hv0
     · intro x hx
-      rw [ptr_zero_add d.req_pool_indices b hi31] at hx
+      rw [Buf.ptr_zero_add_int d.req_pool_indices (IntV.I32.toInt_ofNat hi31)] at hx
       simp only [R]
       exact Or.inl (Or.inl (Or.inl (Or.inl ⟨b, rfl, hx⟩)))
     refine safe_convert (d := d.dP) (d' := .i64) (x := Tensor.scalar v0) ?_ ?_
@@ -119,17 +119,17 @@ macro "tac_false" : tactic => `(tactic| (
         have hv : r.item.toInt = ivOf v0 := by
           simpa only [Tensor.scalar, Tensor.item] using convRel_i64_ivOf hd.dP_dtype h
         rw [hv]
-        simp only [rpiI, rpi, pickP, hv0, Option.getD_some, dPInt_eq]
+        simp only [rpiI, rpi, Buf.val_of_read hv0, dPInt_eq]
       obtain ⟨v1, hv1⟩ := Buf.read_some d.kv_indptr (pre_kp hpre) hkl
       refine safe_load1 (v0 := v1) ?_ ?_ ?_
-      · rw [ptr_zero_add d.kv_indptr b hi31]
+      · rw [Buf.ptr_zero_add_int d.kv_indptr (IntV.I32.toInt_ofNat hi31)]
         exact hv1
       · intro x hx
-        rw [ptr_zero_add d.kv_indptr b hi31] at hx
+        rw [Buf.ptr_zero_add_int d.kv_indptr (IntV.I32.toInt_ofNat hi31)] at hx
         simp only [R]
         exact Or.inl (Or.inl (Or.inl (Or.inr ⟨b, rfl, hx⟩)))
       have hoff : v1.toInt = indI d init b := by
-        simp only [indI, ind, pickK, hv1, Option.getD_some]
+        simp only [indI, ind, Buf.val_of_read hv1]
       have hHS' : d.hasStart = false := rfl
       have hs0 : sidxI d init b = 0 := by
         simp only [sidxI, sidx, hHS', Bool.false_eq_true, ↓reduceIte]
@@ -219,7 +219,7 @@ theorem main : claim.Holds := by
   refine correct_of_safe (fun i => R d init (i : Nat)) (fun i => W d init (i : Nat))
     (fun i m => Q d init (i : Nat) m) (launch_valid hd)
     (fun i => safe_program_aux hd hpre _ (i : Nat)
-      (lt_of_lt_of_eq i.isLt (launch_size d)) _ (launch_pid d i))
+      (lt_of_lt_of_eq i.isLt (launch_size d)) _ (Launch.ctx_grid1_pid0_fin i))
     (fun i j hij => W_disj_aux hd hpre hij) (fun i => R_disj_W_aux hd hpre i)
     (fun fin hloc hfr => post_of_aux hd hpre hloc hfr)
 

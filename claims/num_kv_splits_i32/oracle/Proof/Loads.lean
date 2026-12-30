@@ -71,7 +71,7 @@ theorem max_val {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val} (has
     split_ifs with hi
     · exact lane_len hd (hsq i.val hi) (h1 (i, ()) hi)
     · rw [h2 (i, ()) (Nat.le_of_not_lt hi), toW_ofW hd.dL_dtype]; exact IntV.toInt_ofInt_zero
-  obtain ⟨-, hge, hone⟩ := foldAll_max_spec (v.map (toW d.dL)) (wMin d.dL)
+  obtain ⟨-, hge, hone⟩ := Tensor.foldAll_max_spec (v.map (toW d.dL)) (wMin d.dL)
   obtain ⟨hM1, -, s, hs, hMs⟩ := maxLen_bounds hd hass
   obtain ⟨hle, -, -⟩ := maxLen_spec d sq
   have hsM : s < d.MAX - 0 := by have := hd.s_max; omega
@@ -104,7 +104,7 @@ theorem min_val {d : Inst} (hd : d.ok) {init : Mem} {sq : Nat → d.dL.Val} (has
     split_ifs with hi
     · exact lane_len hd (hsq i.val hi) (h1 (i, ()) hi)
     · rw [h2 (i, ()) (Nat.le_of_not_lt hi), toW_ofW hd.dL_dtype, hmx]
-  obtain ⟨-, hle, hone⟩ := foldAll_min_spec (v.map (toW d.dL)) (wMax d.dL)
+  obtain ⟨-, hle, hone⟩ := Tensor.foldAll_min_spec (v.map (toW d.dL)) (wMax d.dL)
   obtain ⟨-, hM2, s, hs, hMs⟩ := maxLen_bounds hd hass
   obtain ⟨hge, hmM, hmone⟩ := minLen0_spec d sq
   have hlb := (minLen0_bounds hd hass).1

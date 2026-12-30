@@ -40,22 +40,20 @@ theorem main : claim.Holds := by
     exact ⟨m, hm, fun x hx' => hx x (Or.inl hx')⟩
   obtain ⟨hcnt, hfr⟩ := post_of_shared hd hQ' hrep hAgree
     (fun x hx => hframe x hx (fun i h => h))
-    (fun b hb => read_pk hcntV (Nat.lt_of_lt_of_le hb hd.counts_len))
+    (fun b hb => Buf.read_val _ hcntV (Nat.lt_of_lt_of_le hb hd.counts_len))
   · have hread : ∀ b, b < d.numBuckets →
-        pk fin d.counts b = cntV d init b + IntV.ofNat (pairCount d init b) := by
+        d.counts.val fin b = cntV d init b + IntV.ofNat (pairCount d init b) := by
       intro b hb
-      simp only [pk, hcnt b hb, Option.getD_some]
-    refine ⟨tsV d init, giV d init, cntV d init, pk fin d.counts, ?_, ?_, ?_, ?_, ⟨?_⟩, hfr⟩
+      exact Buf.val_of_read (hcnt b hb)
+    refine ⟨tsV d init, giV d init, cntV d init, d.counts.val fin, ?_, ?_, ?_, ?_, ⟨?_⟩, hfr⟩
     · intro i0 hi0
-      exact read_pk htokV (hd.tokenSlots_fits i0 hi0)
+      exact Buf.read_val _ htokV (hd.tokenSlots_fits i0 hi0)
     · intro hg i0 hi0
-      exact read_pk (hgrpV hg) (hd.groupIds_fits hg i0 hi0)
+      exact Buf.read_val _ (hgrpV hg) (hd.groupIds_fits hg i0 hi0)
     · intro i0 hi0
-      exact read_pk hcntV (hd.counts_fits i0 hi0)
+      exact Buf.read_val _ hcntV (hd.counts_fits i0 hi0)
     · intro i0 hi0
-      show fin.read DType.i32 (d.counts.ptr (i0 : Int)).addr = some (pk fin d.counts i0)
-      rw [hread i0 hi0]
-      exact hcnt i0 hi0
+      exact Buf.read_val_of_read (hcnt i0 hi0)
     · intro b hb
       rw [hread b hb, toInt_add_ofNat]
       simp [pairCount]

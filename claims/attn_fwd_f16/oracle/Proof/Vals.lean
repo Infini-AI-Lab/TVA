@@ -1,4 +1,5 @@
 import Proof.Helpers
+import TVA.Proof.Correct
 
 /-!
 # The generated claim's data, as the walk uses it
@@ -92,32 +93,11 @@ theorem align_facts {d : Inst} (hd : d.ok) :
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hd.align
   exact ⟨h1, h2, h3, h4⟩
 
-/-- A storage that holds the `rows·HEAD_DIM` elements has at least that many. -/
-theorem len_of_fits {d : Inst} (hd : d.ok) {len : Nat} (idxf : Nat → Nat → Nat)
-    (hid : ∀ i0 i1, idxf i0 i1 = i0 * d.HEAD_DIM + i1)
-    (h : ∀ i0 i1, i0 < d.Z * d.H * d.N_CTX → i1 < d.HEAD_DIM → idxf i0 i1 < len) :
-    rows d * d.HEAD_DIM ≤ len := by
-  have hD : 0 < d.HEAD_DIM := by have := head_dim' hd; omega
-  have hr : 0 < rows d := by
-    have := hd.n_mul.1; have := hd.zh_pos
-    unfold rows; exact Nat.mul_pos (Nat.mul_pos this.1 this.2) ‹_›
-  have := h (rows d - 1) (d.HEAD_DIM - 1) (by unfold rows at hr ⊢; omega) (by omega)
-  rw [hid] at this
-  have h2 : (rows d - 1) * d.HEAD_DIM + (d.HEAD_DIM - 1) + 1 = rows d * d.HEAD_DIM := by
-    obtain ⟨r, hr'⟩ : ∃ r, rows d = r + 1 := ⟨rows d - 1, by omega⟩
-    rw [hr']; simp only [Nat.add_sub_cancel]; rw [Nat.add_mul]; omega
-  omega
-
 theorem lens_facts {d : Inst} (hd : d.ok) :
     rows d * d.HEAD_DIM ≤ d.q.len ∧ rows d * d.HEAD_DIM ≤ d.k.len ∧
       rows d * d.HEAD_DIM ≤ d.v.len ∧ rows d * d.HEAD_DIM ≤ d.o.len ∧ rows d ≤ d.M.len := by
-  refine ⟨len_of_fits hd (qIdx d) (fun _ _ => rfl) hd.q_fits, len_of_fits hd (kIdx d) (fun _ _ => rfl) hd.k_fits,
-    len_of_fits hd (vIdx d) (fun _ _ => rfl) hd.v_fits, len_of_fits hd (oIdx d) (fun _ _ => rfl) hd.o_fits, ?_⟩
-  have hr : 0 < rows d := by
-    have := hd.n_mul.1; have := hd.zh_pos
-    unfold rows; exact Nat.mul_pos (Nat.mul_pos this.1 this.2) ‹_›
-  have := hd.M_fits (rows d - 1) (by unfold rows at hr ⊢; omega)
-  simp only [MIdx] at this; omega
+  exact ⟨Nat.mul_le_of_fits2 hd.q_fits, Nat.mul_le_of_fits2 hd.k_fits, Nat.mul_le_of_fits2 hd.v_fits,
+    Nat.mul_le_of_fits2 hd.o_fits, Nat.le_of_fits1 hd.M_fits⟩
 
 /-- The elements of each tensor's view are the elements below `rows·HEAD_DIM`. -/
 theorem elems_eq {d : Inst} (hd : d.ok) :
@@ -128,7 +108,7 @@ theorem elems_eq {d : Inst} (hd : d.ok) :
   have key : {e : Nat | ∃ i0 i1, i0 < d.Z * d.H * d.N_CTX ∧ i1 < d.HEAD_DIM ∧ e = i0 * d.HEAD_DIM + i1} =
       below (rows d * d.HEAD_DIM) := by
     ext x
-    simp only [Set.mem_setOf_eq, below, rows]
+    simp only [Set.mem_ofPred_eq, below, rows]
     constructor
     · rintro ⟨i0, i1, h0, h1, rfl⟩
       nlinarith
@@ -137,7 +117,7 @@ theorem elems_eq {d : Inst} (hd : d.ok) :
       exact (Nat.div_lt_iff_lt_mul hD).mpr hx
   refine ⟨key, key, key, key, ?_⟩
   ext x
-  simp only [MElems, MIdx, Set.mem_setOf_eq, below, rows]
+  simp only [MElems, MIdx, Set.mem_ofPred_eq, below, rows]
   exact ⟨fun ⟨i0, h, hx⟩ => hx ▸ h, fun h => ⟨x, h, rfl⟩⟩
 
 theorem disj_facts {d : Inst} (hd : d.ok) :

@@ -49,29 +49,18 @@ theorem sfits_w {dt : DType} (h : dt = .i64 ∨ dt = .i32) {x : ℤ} (h0 : 0 ≤
 /-! ## Footprints and the post-condition -/
 
 /-- `MAX_NUM_SEQ` is at most `2^20` (Triton's block rule). -/
-theorem MAX_le {d : Inst} (hd : d.ok) : d.MAX ≤ 2 ^ 20 := by
-  have h := hd.blocks [d.MAX] (by simp [blockShapes])
-  have h2 := h.2
-  simpa using h2
+theorem MAX_le {d : Inst} (hd : d.ok) : d.MAX ≤ 2 ^ 20 :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.MAX] (by simp [blockShapes]))).2
 
 /-- `seq_lens` holds the batch's lengths (the last element is in the storage). -/
-theorem seq_len' {d : Inst} (hd : d.ok) : d.S ≤ d.seq.len := by
-  have := hd.seq_fits (d.S - 1) (by have := hd.s_pos; omega)
-  simp only [seqIdx] at this
-  have := hd.s_pos; omega
+theorem seq_len' {d : Inst} (hd : d.ok) : d.S ≤ d.seq.len := Nat.le_of_fits1 hd.seq_fits
 
 /-- The output holds the `num_seq · num_group` elements. -/
-theorem out_len' {d : Inst} (hd : d.ok) : d.S * d.G ≤ d.out.len := by
-  have h1 : 1 ≤ d.S * d.G := Nat.one_le_iff_ne_zero.mpr (by have := hd.s_pos; have := hd.g_pos; positivity)
-  have := hd.out_fits (d.S * d.G - 1) (by omega)
-  simp only [outIdx] at this
-  omega
+theorem out_len' {d : Inst} (hd : d.ok) : d.S * d.G ≤ d.out.len := Nat.le_of_fits1 hd.out_fits
 
 /-- `uneven_batch` holds an element. -/
-theorem uneven_len' {d : Inst} (hd : d.ok) (hu : d.hasUneven = true) : 1 ≤ d.uneven.len := by
-  have := hd.uneven_fits hu 0 (by norm_num)
-  simp only [unevenIdx] at this
-  omega
+theorem uneven_len' {d : Inst} (hd : d.ok) (hu : d.hasUneven = true) : 1 ≤ d.uneven.len :=
+  Nat.le_of_fits1 (hd.uneven_fits hu)
 
 /-- The program reads the batch's lengths. -/
 def Rd (d : Inst) : Set Int := d.seq.elems (seqElems d)
@@ -105,120 +94,6 @@ def Qf (d : Inst) (sq : Nat → d.dL.Val) (m : Mem) : Prop := Qout d sq m ∧ Qu
 
 /-- `tl.cdiv` of positive integers, `(a + b - 1) / b`. -/
 def cdivZ (a b : Int) : Int := (a + b - 1) / b
-
-/-! ## Folds of `max` and `min` -/
-
-section Folds
-variable {α : Type} {sg : Bool} {w : Nat}
-
-/-- A fold of `max` is at least its start and every element, and is one of them. -/
-theorem foldl_max_spec (f : α → ℤ) : ∀ (l : List α) (a : ℤ),
-    a ≤ l.foldl (fun b x => max b (f x)) a ∧ (∀ x ∈ l, f x ≤ l.foldl (fun b x => max b (f x)) a) ∧
-      (l.foldl (fun b x => max b (f x)) a = a ∨ ∃ x ∈ l, l.foldl (fun b x => max b (f x)) a = f x)
-  | [], a => ⟨le_rfl, by simp, Or.inl rfl⟩
-  | y :: l, a => by
-    obtain ⟨h1, h2, h3⟩ := foldl_max_spec f l (max a (f y))
-    simp only [List.foldl_cons, List.mem_cons, forall_eq_or_imp, exists_eq_or_imp]
-    refine ⟨le_trans (le_max_left _ _) h1, ⟨le_trans (le_max_right _ _) h1, h2⟩, ?_⟩
-    rcases h3 with h | h
-    · rcases le_total a (f y) with hy | hy
-      · exact Or.inr (Or.inl (by rw [h, max_eq_right hy]))
-      · exact Or.inl (by rw [h, max_eq_left hy])
-    · exact Or.inr (Or.inr h)
-
-/-- A fold of `min` is at most its start and every element, and is one of them. -/
-theorem foldl_min_spec (f : α → ℤ) : ∀ (l : List α) (a : ℤ),
-    l.foldl (fun b x => min b (f x)) a ≤ a ∧ (∀ x ∈ l, l.foldl (fun b x => min b (f x)) a ≤ f x) ∧
-      (l.foldl (fun b x => min b (f x)) a = a ∨ ∃ x ∈ l, l.foldl (fun b x => min b (f x)) a = f x)
-  | [], a => ⟨le_rfl, by simp, Or.inl rfl⟩
-  | y :: l, a => by
-    obtain ⟨h1, h2, h3⟩ := foldl_min_spec f l (min a (f y))
-    simp only [List.foldl_cons, List.mem_cons, forall_eq_or_imp, exists_eq_or_imp]
-    refine ⟨le_trans h1 (min_le_left _ _), ⟨le_trans h1 (min_le_right _ _), h2⟩, ?_⟩
-    rcases h3 with h | h
-    · rcases le_total a (f y) with hy | hy
-      · exact Or.inl (by rw [h, min_eq_left hy])
-      · exact Or.inr (Or.inl (by rw [h, min_eq_right hy]))
-    · exact Or.inr (Or.inr h)
-
-/-- The value of an `IntV.max` fold is the fold of `max` on values. -/
-theorem foldl_imax_toInt : ∀ (l : List (IntV sg w)) (a : IntV sg w),
-    (l.foldl IntV.max a).toInt = l.foldl (fun b x => max b x.toInt) a.toInt
-  | [], _ => rfl
-  | y :: l, a => by
-    simp only [List.foldl_cons]
-    rw [foldl_imax_toInt l (a.max y), IntV.toInt_max]
-
-/-- The value of an `IntV.min` fold is the fold of `min` on values. -/
-theorem foldl_imin_toInt : ∀ (l : List (IntV sg w)) (a : IntV sg w),
-    (l.foldl IntV.min a).toInt = l.foldl (fun b x => min b x.toInt) a.toInt
-  | [], _ => rfl
-  | y :: l, a => by
-    simp only [List.foldl_cons]
-    rw [foldl_imin_toInt l (a.min y), IntV.toInt_min]
-
-/-- **`tl.max` of a rank-1 integer block**: at least its start and every lane, and one of them. -/
-theorem foldAll_max_spec {n : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w) :
-    a.toInt ≤ (Tensor.foldAll IntV.max a x).toInt ∧
-      (∀ i : Fin n, (x.get1 i).toInt ≤ (Tensor.foldAll IntV.max a x).toInt) ∧
-      ((Tensor.foldAll IntV.max a x).toInt = a.toInt ∨
-        ∃ i : Fin n, (Tensor.foldAll IntV.max a x).toInt = (x.get1 i).toInt) := by
-  unfold Tensor.foldAll
-  rw [foldl_imax_toInt]
-  obtain ⟨h1, h2, h3⟩ := foldl_max_spec (fun y : IntV sg w => y.toInt) x.toList a.toInt
-  refine ⟨h1, fun i => h2 _ (List.mem_map.mpr ⟨(i, ()), Idx.mem_all _ _, rfl⟩), ?_⟩
-  rcases h3 with h | ⟨y, hy, h⟩
-  · exact Or.inl h
-  · obtain ⟨⟨i, ⟨⟩⟩, -, rfl⟩ := List.mem_map.mp hy
-    exact Or.inr ⟨i, h⟩
-
-/-- **`tl.min` of a rank-1 integer block**: at most its start and every lane, and one of them. -/
-theorem foldAll_min_spec {n : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w) :
-    (Tensor.foldAll IntV.min a x).toInt ≤ a.toInt ∧
-      (∀ i : Fin n, (Tensor.foldAll IntV.min a x).toInt ≤ (x.get1 i).toInt) ∧
-      ((Tensor.foldAll IntV.min a x).toInt = a.toInt ∨
-        ∃ i : Fin n, (Tensor.foldAll IntV.min a x).toInt = (x.get1 i).toInt) := by
-  unfold Tensor.foldAll
-  rw [foldl_imin_toInt]
-  obtain ⟨h1, h2, h3⟩ := foldl_min_spec (fun y : IntV sg w => y.toInt) x.toList a.toInt
-  refine ⟨h1, fun i => h2 _ (List.mem_map.mpr ⟨(i, ()), Idx.mem_all _ _, rfl⟩), ?_⟩
-  rcases h3 with h | ⟨y, hy, h⟩
-  · exact Or.inl h
-  · obtain ⟨⟨i, ⟨⟩⟩, -, rfl⟩ := List.mem_map.mp hy
-    exact Or.inr ⟨i, h⟩
-
-end Folds
-
-/-! ## Presence -/
-
-/-- A read that succeeds touches only present bytes. -/
-theorem read_present {m : Mem} {dt : DType} {a : Int} {v : dt.Val} (h : m.read dt a = some v) :
-    ∀ x ∈ Mem.span dt a, m x ≠ none := by
-  have key : ∀ (n : Nat) (a : Int) {bs}, m.readBytes a n = some bs →
-      ∀ k : Nat, k < n → m (a + k) ≠ none := by
-    intro n
-    induction n with
-    | zero => intro a bs _ k hk; omega
-    | succ n ih =>
-      intro a bs h k hk
-      unfold Mem.readBytes at h
-      split at h
-      · rename_i b bs' hb hbs'
-        cases k with
-        | zero => simp [hb]
-        | succ k =>
-          have := ih (a + 1) hbs' k (by omega)
-          rw [show a + ((k + 1 : Nat) : Int) = a + 1 + k by push_cast; ring]
-          exact this
-      · simp at h
-  intro x hx
-  have hx' : a ≤ x ∧ x < a + dt.bytes := hx
-  unfold Mem.read at h
-  split_ifs at h with hal
-  · rcases hrb : m.readBytes a dt.bytes with _ | bs
-    · simp [hrb] at h
-    · have := key _ a hrb (x - a).toNat (by omega)
-      rwa [show a + ((x - a).toNat : Int) = x by omega] at this
 
 /-! ## The lengths -/
 

@@ -14,9 +14,9 @@ one float `tl.atomic_max`. The programs meet only through that atomic.
 3. `Proof.Body`, `Proof.Program`: the generated program is its private part followed by the
    atomic; the private part is `Safe` (index arithmetic in `int32` without wrap, the masked load,
    the numerics), lifted by `SafeA.of_safe`, and the atomic is one logged shared step;
-4. `Proof.Replay`: float `atomic_max`s replayed in any order leave the largest of the initial
-   value and the operands (`tl.fBound`);
-5. `Proof.Scale`: the claim's `ref` is the largest row quotient, attained by some row, and the
+4. `Proof.Scale`: the claim's `ref` is the largest row quotient, attained by some row, and the
    bound;
-6. `Proof.Main`: `correct_of_safeA` composes the programs into `main`.
+5. `Proof.Main`: `correct_of_safeA` composes the programs into `main`; the kit's `replay_fmax`
+   (float `atomic_max`s replayed in any order leave the largest of the initial value and the
+   operands) gives the cell's final value.
 -/

@@ -17,7 +17,8 @@ widened input of each valid slot and skipping the others (`fold`). This file pro
 * `out_bound`: the `bfloat16` rounding of the whole fold (`FloatV.cvt_err`: within
   `2^-8·|x| + 2^-134`) is finite and within `2^-8·|S| + topk·2^-23·(A + 2^-126) + 2^-133` of the
   exact sum `S`, the claim's `tol`;
-* `fold_zero`: with no valid slot the fold is `+0`, which rounds to the `bfloat16` `+0`.
+* `fold_none`: with no valid slot the fold is `+0` (which rounds to the `bfloat16` `+0`,
+  `FloatV.cvt_ofPat_zero`).
 -/
 
 namespace Claims.MaskedTopkSum
@@ -86,13 +87,6 @@ theorem abs_Sp_le (v : Nat → Bool) (x : Nat → BF16) (n : Nat) : |Sp v x n| �
 theorem cst_nonneg : (0 : ℚ) ≤ cst := by unfold cst; positivity
 theorem mu_nonneg : (0 : ℚ) ≤ mu := by unfold mu; positivity
 
-/-- A widened `bfloat16` is the same finite value in `float32`. -/
-theorem cvt_bf16_f32 {x : BF16} (hx : x.isFinite = true) :
-    (FloatV.cvt x : F32).isFinite = true ∧ (FloatV.cvt x : F32).toRat = x.toRat := by
-  have h := FloatV.toRat_cvt_of_wider Format.bfloat16_regular Format.binary32_regular
-    Format.wider_bfloat16_binary32 .rn hx
-  rwa [FloatV.cvtWith_rn] at h
-
 /-- **Every partial fold** is finite and within `j·c·(A + 2^-126)` of the exact partial sum, when
 the valid slots' inputs are finite and their magnitudes sum to at most `2^126` (`N ≤ 10` slots). -/
 theorem fold_bound (v : Nat → Bool) (x : Nat → BF16) (N : Nat) (hN : N ≤ 10)
@@ -122,7 +116,7 @@ theorem fold_bound (v : Nat → Bool) (x : Nat → BF16) (N : Nat) (hN : N ≤ 1
       exact mul_le_mul_of_nonneg_right this hB0
     by_cases hv : v j = true
     · have hxf : (x j).isFinite = true := hfin j (by omega) hv
-      obtain ⟨hcf, hct⟩ := cvt_bf16_f32 hxf
+      obtain ⟨hcf, hct, -⟩ := FloatV.cvt_bf16_f32_exact hxf
       have hfold : fold v x (j + 1) = FloatV.add (fold v x j) (FloatV.cvt (x j)) := by
         simp only [fold, hv, ite_true]
       rw [hfold]
@@ -255,9 +249,5 @@ theorem fold_none (v : Nat → Bool) (x : Nat → BF16) :
     intro h
     simp only [fold, h j (by omega), Bool.false_eq_true, ite_false]
     exact ih fun k hk => h k (by omega)
-
-/-- The `float32` `+0` rounds to the `bfloat16` `+0` (`FloatV.ofRat 0`). -/
-theorem cvt_zero : (FloatV.cvt (FloatV.ofPat 0 : F32) : BF16) = FloatV.ofRat (0 : ℚ) := by
-  decide +kernel
 
 end Claims.MaskedTopkSum

@@ -63,23 +63,15 @@ theorem disjoint_cellBytes_Rpriv {d : Inst} (hd : d.ok) :
 /-! ## The values the buffers hold
 
 The generated `Pre` says only that the storages are valid; the values are what the initial memory
-reads there (`pk`, the value an element holds, `default` if its bytes were absent, which `Valid`
-excludes). -/
-
-/-- The value an `int32` element holds in `m`. -/
-def pk (m : Mem) (b : Buf .i32) (j : Nat) : I32 := (m.read .i32 (b.ptr (j : Int)).addr).getD default
-
-theorem read_pk {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i32 (b.ptr (i : Int)).addr = some (pk m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk, hv', Option.getD_some]
+reads there (`Buf.val`, the value an element holds, `d.ofBits 0` if its bytes were absent, which
+`Valid` excludes). -/
 
 /-- The initial values of `token_slots`. -/
-def tsV (d : Inst) (init : Mem) : Nat → I32 := pk init d.tokenSlots
+def tsV (d : Inst) (init : Mem) : Nat → I32 := d.tokenSlots.val init
 /-- The initial values of `group_ids`. -/
-def giV (d : Inst) (init : Mem) : Nat → I32 := pk init d.groupIds
+def giV (d : Inst) (init : Mem) : Nat → I32 := d.groupIds.val init
 /-- The initial values of `counts`. -/
-def cntV (d : Inst) (init : Mem) : Nat → I32 := pk init d.counts
+def cntV (d : Inst) (init : Mem) : Nat → I32 := d.counts.val init
 
 /-- The bucket of pair `p` (the spec's `bucket`) at the initial values. -/
 abbrev bk (d : Inst) (init : Mem) (p : Nat) : Nat := bucket d (tsV d init) (giV d init) p
@@ -88,37 +80,26 @@ abbrev bk (d : Inst) (init : Mem) (p : Nat) : Nat := bucket d (tsV d init) (giV 
 def pairCount (d : Inst) (init : Mem) (b : Nat) : Nat :=
   ((Finset.range d.n).filter (fun p => bk d init p = b)).card
 
-/-- A tensor of the identity view that fits has at most `len` elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with h0 | h0
-  · omega
-  · have := h (n - 1) (by omega)
-    rw [hid] at this
-    omega
-
 theorem Inst.ok.tokenSlots_len {d : Inst} (hd : d.ok) :
     (d.n + d.width - 1) / d.width ≤ d.tokenSlots.len :=
-  len_of_fits (tokenSlotsIdx d) (fun _ => rfl) hd.tokenSlots_fits
+  Nat.le_of_fits1 hd.tokenSlots_fits
 
 theorem Inst.ok.groupIds_len {d : Inst} (hd : d.ok) (hg : d.hasGroups = true) :
     d.n ≤ d.groupIds.len :=
-  len_of_fits (groupIdsIdx d) (fun _ => rfl) (hd.groupIds_fits hg)
+  Nat.le_of_fits1 (hd.groupIds_fits hg)
 
 theorem Inst.ok.counts_len {d : Inst} (hd : d.ok) : d.numBuckets ≤ d.counts.len :=
-  len_of_fits (countsIdx d) (fun _ => rfl) hd.counts_fits
+  Nat.le_of_fits1 hd.counts_fits
 
 /-- Every shape of the launch is Triton's: in particular `[BLOCK]`. -/
 theorem blocks_block {d : Inst} (hd : d.ok) : Shape.TritonOk [d.block] :=
   hd.blocks _ (by unfold blockShapes; split <;> simp)
 
-theorem Inst.ok.block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.block = 2 ^ e := by
-  have := (blocks_block hd).1 d.block (by simp)
-  exact this
+theorem Inst.ok.block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.block = 2 ^ e :=
+  (Shape.tritonOk_single.mp (blocks_block hd)).1
 
-theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.block ≤ 2 ^ 20 := by
-  have := (blocks_block hd).2
-  simpa using this
+theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.block ≤ 2 ^ 20 :=
+  (Shape.tritonOk_single.mp (blocks_block hd)).2
 
 /-- The increment an atomic step makes to the `int32` cell at `a`: `new - old` when the step is
 on that cell, `0` otherwise. -/
@@ -170,9 +151,8 @@ theorem n_max_lt {d : Inst} (hd : d.ok) : max d.n 1 < 2 ^ 31 := by
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
 
 /-- Program `i` of the launch has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < grid d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch has `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl

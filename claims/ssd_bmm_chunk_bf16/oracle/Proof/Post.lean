@@ -194,7 +194,7 @@ theorem val32_of_read {init : Mem} {b : Buf .i32} {t : Nat} {w : I32}
   rw [h]
 
 /-- **The assembly**: the lanes' results and the frame give `Post`. The value functions `a`, `b`,
-`out` are the values the memories hold (`Option.getD`; every read is `some`). -/
+`out` are the values the memories hold (`Buf.val`; every read is `some`). -/
 theorem post_of_Q {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
     (hloc : ∀ i : Fin (launch d).size,
       ∃ m, Q d init i m ∧ ∀ x ∈ R d init i ∪ W d init i, fin x = m x)
@@ -202,36 +202,30 @@ theorem post_of_Q {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
     Post d init fin := by
   obtain ⟨hva, hvb, -, -, f, hf, -⟩ := hpre
   have hf' : ∀ t, t < d.T → init.read .i32 (d.seq_idx.ptr (t : Int)).addr = some (f t) := hf
-  let pick : (m : Mem) → (dt : DType) → (b : Buf dt) → Nat → dt.Val :=
-    fun m dt b j => (m.read dt (b.ptr (j : Int)).addr).getD default
   have hareads : ∀ i0 i1 i2, i0 < d.T → i1 < d.G → i2 < d.K →
-      init.read .bf16 (d.a.ptr (aIdx d i0 i1 i2)).addr = some (pick init .bf16 d.a (aIdx d i0 i1 i2)) := by
+      init.read .bf16 (d.a.ptr (aIdx d i0 i1 i2)).addr = some (d.a.val init (aIdx d i0 i1 i2)) := by
     intro i0 i1 i2 h0 h1 h2
-    obtain ⟨v, hv⟩ := Buf.read_some d.a hva (hd.a_fits i0 i1 i2 h0 h1 h2)
-    simp only [pick, hv, Option.getD_some]
+    exact Buf.read_val d.a hva (hd.a_fits i0 i1 i2 h0 h1 h2)
   have hbreads : ∀ i0 i1 i2, i0 < d.T → i1 < d.G → i2 < d.K →
-      init.read .bf16 (d.b.ptr (bIdx d i0 i1 i2)).addr = some (pick init .bf16 d.b (bIdx d i0 i1 i2)) := by
+      init.read .bf16 (d.b.ptr (bIdx d i0 i1 i2)).addr = some (d.b.val init (bIdx d i0 i1 i2)) := by
     intro i0 i1 i2 h0 h1 h2
-    obtain ⟨v, hv⟩ := Buf.read_some d.b hvb (hd.b_fits i0 i1 i2 h0 h1 h2)
-    simp only [pick, hv, Option.getD_some]
+    exact Buf.read_val d.b hvb (hd.b_fits i0 i1 i2 h0 h1 h2)
   have hlane := fun {c g m n : Nat} (hc : c < nch d) (hg : g < d.G) (hm : m < d.C) (hn : n < d.C) =>
     lane_of_Q hd hloc hc hg hm hn
   have houts : ∀ c g m n, c < nch d → g < d.G → m < d.C → n < d.C →
       fin.read .f32 (d.out.ptr (outIdx d c g m n)).addr =
-        some (pick fin .f32 d.out (outIdx d c g m n)) := by
+        some (d.out.val fin (outIdx d c g m n)) := by
     intro c g m n hc hg hm hn
     obtain ⟨v, hv, -⟩ := hlane hc hg hm hn
-    have hv' : fin.read .f32 (d.out.ptr (outIdx d c g m n)).addr = some v := hv
-    simp only [pick, hv', Option.getD_some]
-  refine ⟨fun i0 i1 i2 => pick init .bf16 d.a (aIdx d i0 i1 i2),
-    fun i0 i1 i2 => pick init .bf16 d.b (bIdx d i0 i1 i2), f,
-    fun c g m n => pick fin .f32 d.out (outIdx d c g m n), hareads, hbreads, hf, houts, ⟨?_⟩,
+    exact Buf.read_val_of_read hv
+  refine ⟨fun i0 i1 i2 => d.a.val init (aIdx d i0 i1 i2),
+    fun i0 i1 i2 => d.b.val init (bIdx d i0 i1 i2), f,
+    fun c g m n => d.out.val fin (outIdx d c g m n), hareads, hbreads, hf, houts, ⟨?_⟩,
     frame_of_hfr hd hfr⟩
   intro c hc g hg m hm n hn
   obtain ⟨v, hread, hkeep, hzero⟩ := hlane hc hg hm hn
-  have hov : pick fin .f32 d.out (outIdx d c g m n) = v := by
-    have hv' : fin.read .f32 (d.out.ptr (outIdx d c g m n)).addr = some v := hread
-    simp only [pick, hv', Option.getD_some]
+  have hov : d.out.val fin (outIdx d c g m n) = v := by
+    exact Buf.val_of_read hread
   simp only [hov]
   have hag : same d f c m n ↔ Agree d init c m n := by
     constructor
@@ -248,20 +242,20 @@ theorem post_of_Q {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
     have hk := hkeep hs'
     obtain ⟨⟨hMT, hNT⟩, -⟩ := hs
     rintro ⟨hfin, -, hmag⟩
-    let va : Nat → BF16 := fun k => pick init .bf16 d.a (aIdx d (c * d.C + m) g k)
-    let vb : Nat → BF16 := fun k => pick init .bf16 d.b (bIdx d (c * d.C + n) g k)
-    have hdm : dmag d (fun i0 i1 i2 => pick init .bf16 d.a (aIdx d i0 i1 i2))
-        (fun i0 i1 i2 => pick init .bf16 d.b (bIdx d i0 i1 i2)) c g m n = ((dotMag va vb d.K : ℚ) : ℝ) := by
+    let va : Nat → BF16 := fun k => d.a.val init (aIdx d (c * d.C + m) g k)
+    let vb : Nat → BF16 := fun k => d.b.val init (bIdx d (c * d.C + n) g k)
+    have hdm : dmag d (fun i0 i1 i2 => d.a.val init (aIdx d i0 i1 i2))
+        (fun i0 i1 i2 => d.b.val init (bIdx d i0 i1 i2)) c g m n = ((dotMag va vb d.K : ℚ) : ℝ) := by
       simp only [dmag, dotMag, va, vb]
       push_cast
       rfl
-    have hds : dsum d (fun i0 i1 i2 => pick init .bf16 d.a (aIdx d i0 i1 i2))
-        (fun i0 i1 i2 => pick init .bf16 d.b (bIdx d i0 i1 i2)) c g m n = ((dotSum va vb d.K : ℚ) : ℝ) := by
+    have hds : dsum d (fun i0 i1 i2 => d.a.val init (aIdx d i0 i1 i2))
+        (fun i0 i1 i2 => d.b.val init (bIdx d i0 i1 i2)) c g m n = ((dotSum va vb d.K : ℚ) : ℝ) := by
       simp only [dsum, dotSum, va, vb, FloatV.toReal_eq]
       push_cast
       rfl
-    have hth : tolv d (fun i0 i1 i2 => pick init .bf16 d.a (aIdx d i0 i1 i2))
-        (fun i0 i1 i2 => pick init .bf16 d.b (bIdx d i0 i1 i2)) c g m n = ((tol va vb d.K : ℚ) : ℝ) := by
+    have hth : tolv d (fun i0 i1 i2 => d.a.val init (aIdx d i0 i1 i2))
+        (fun i0 i1 i2 => d.b.val init (bIdx d i0 i1 i2)) c g m n = ((tol va vb d.K : ℚ) : ℝ) := by
       simp only [tolv, tol, steps, BK, hdm]
       push_cast
       norm_num

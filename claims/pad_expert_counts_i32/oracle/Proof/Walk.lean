@@ -9,7 +9,7 @@ The launch is one program over `NE_POW2` lanes; lane `l` is expert `l`, enabled 
 1. the masked load of `counts` (`other=0`): an expert's lane holds its count, every other lane `0`;
 2. `(c + BLOCK_E - 1) // BLOCK_E` (defined on every lane: `BLOCK_E > 0`) and `* BLOCK_E`, exact in
    `int32`: an expert's lane holds `pad e`;
-3. `tl.where(m, padded, 0)` and `tl.sum`: the wrapping `int32` sum is `padSum` (`foldAll_toInt`,
+3. `tl.where(m, padded, 0)` and `tl.sum`: the wrapping `int32` sum is `padSum` (`Tensor.toInt_foldAll_add`,
    below `2^31` by `room`), and `slack = all_tokens - padSum`;
 4. `tl.where(i == num_experts - 1, padded + slack, padded)`: lane `num_experts - 1` holds
    `pad (E - 1) + all_tokens - padSum`, which fits `int32`;
@@ -36,9 +36,8 @@ def val (d : Inst) (cv : Nat → I32) (j : Nat) : ℤ :=
 def Qf (d : Inst) (cv : Nat → I32) (m : Mem) : Prop :=
   ∀ j, j < d.E → ∃ r, m.read .i32 (d.out.ptr (j : Int)).addr = some r ∧ r.toInt = val d cv j
 
-theorem P_le (hd : d.ok) : d.P ≤ 2 ^ 20 := by
-  have h := (hd.blocks [d.P] (List.mem_singleton_self _)).2
-  simpa using h
+theorem P_le (hd : d.ok) : d.P ≤ 2 ^ 20 :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.P] (List.mem_singleton_self _))).2
 
 theorem B_lt (hd : d.ok) : d.B < 2 ^ 31 := by
   have h := hd.translated
@@ -78,16 +77,9 @@ theorem img_sub :
     Buf.img (s := [d.P - 0]) (fun i => i.1.val) (fun i => decide (i.1.val < d.E)) ⊆ {j | j < d.E} := by
   rintro _ ⟨i, h, rfl⟩; simpa using h
 
-theorem cnt_len (hd : d.ok) : d.E ≤ d.cnt.len := by
-  have := hd.cnt_fits (d.E - 1) (by have := hd.e_pos; omega); simp only [cntIdx] at this
-  have := hd.e_pos; omega
+theorem cnt_len (hd : d.ok) : d.E ≤ d.cnt.len := Nat.le_of_fits1 hd.cnt_fits
 
-theorem out_len (hd : d.ok) : d.E ≤ d.out.len := by
-  have := hd.out_fits (d.E - 1) (by have := hd.e_pos; omega); simp only [outIdx] at this
-  have := hd.e_pos; omega
-
-theorem sf {x : ℤ} (h1 : -2 ^ 31 ≤ x) (h2 : x < 2 ^ 31) : IntV.SFits 32 x :=
-  IntV.I32.sfits h1 h2
+theorem out_len (hd : d.ok) : d.E ≤ d.out.len := Nat.le_of_fits1 hd.out_fits
 
 set_option maxHeartbeats 1000000 in
 theorem safe_program (hd : d.ok) {init : Mem} {cv : Nat → I32}
@@ -136,8 +128,8 @@ theorem safe_program (hd : d.ok) {init : Mem} {cv : Nat → I32}
     intro i
     have h0 := hc0 i
     have ha : ((v + (bc (IntV.ofNat d.B : I32) : Tensor [d.P] I32)).get i).toInt = (v.get i).toInt + d.B :=
-      IntV.toInt_add rfl (Bv_val hd) (sf (by omega) (by omega))
-    exact IntV.toInt_sub ha (IntV.toInt_ofInt_one (by norm_num)) (sf (by omega) (by omega))
+      IntV.toInt_add rfl (Bv_val hd) (IntV.I32.sfits (by omega) (by omega))
+    exact IntV.toInt_sub ha (IntV.toInt_ofInt_one (by norm_num)) (IntV.I32.sfits (by omega) (by omega))
   -- line 43: `//` by `BLOCK_E > 0`
   refine safe_idiv (fun i => ?_) fun rd hrd => ?_
   · obtain ⟨q, hq, -⟩ := IntV.div?_of_nonneg (a := x.get i)
@@ -155,7 +147,7 @@ theorem safe_program (hd : d.ok) {init : Mem} {cv : Nat → I32}
     have hle := Int.ediv_mul_le ((v.get i).toInt + d.B - 1) (Int.ne_of_gt hB)
     have hge : 0 ≤ ((v.get i).toInt + d.B - 1) / d.B * d.B :=
       mul_nonneg (Int.ediv_nonneg (by omega) hB.le) hB.le
-    exact IntV.toInt_mul hq (Bv_val hd) (sf (by omega) (by omega))
+    exact IntV.toInt_mul hq (Bv_val hd) (IntV.I32.sfits (by omega) (by omega))
   -- line 44: `tl.where(m, padded, 0)`
   set p2 : Tensor [d.P] I32 := tl.where
     (Tensor.lt (tl.arange 0 d.P) (bc (IntV.ofNat d.E : I32) : Tensor [d.P] I32))
@@ -170,31 +162,21 @@ theorem safe_program (hd : d.ok) {init : Mem} {cv : Nat → I32}
         IntV.toInt_ofInt_zero]
   -- line 47: `tl.sum`
   have hsum : (Tensor.foldAll (· + ·) (0 : I32) p2).toInt = padSum d cv := by
-    have hf := foldAll_toInt p2 (fun l => if l < d.E then pad d cv l else 0)
-      (fun l => hp2v (l, ())) (fun l _ => by
-        split_ifs with h
-        · exact (pad_bounds hd (hA.cnt_nonneg l h)).1
-        · exact le_rfl) ?_
-    · rw [hf]
+    have hs : ∑ l ∈ Finset.range d.P, (if l < d.E then pad d cv l else 0) = padSum d cv := by
       rw [← Finset.sum_range_add_sum_Ico _ hd.e_le]
       have h2 : ∑ l ∈ Finset.Ico d.E d.P, (if l < d.E then pad d cv l else 0) = 0 :=
         Finset.sum_eq_zero fun l hl => by
           simp only [Finset.mem_Ico] at hl; simp [show ¬ l < d.E by omega]
       rw [h2, add_zero]
       exact Finset.sum_congr rfl fun l hl => by simp [Finset.mem_range.mp hl]
-    · rw [← Finset.sum_range_add_sum_Ico _ hd.e_le]
-      have h2 : ∑ l ∈ Finset.Ico d.E d.P, (if l < d.E then pad d cv l else 0) = 0 :=
-        Finset.sum_eq_zero fun l hl => by
-          simp only [Finset.mem_Ico] at hl; simp [show ¬ l < d.E by omega]
-      rw [h2, add_zero]
-      have : ∑ l ∈ Finset.range d.E, (if l < d.E then pad d cv l else 0) = padSum d cv :=
-        Finset.sum_congr rfl fun l hl => by simp [Finset.mem_range.mp hl]
-      rw [this]; exact hplt
+    rw [Tensor.toInt_foldAll_add (by norm_num) p2 (f := fun l => if l < d.E then pad d cv l else 0)
+      (fun l => hp2v (l, ())) (IntV.I32.sfits (by rw [hs]; linarith [hpl.1]) (by rw [hs]; exact hplt)),
+      hs]
   have hslack : ((IntV.ofNat d.A : I32) - Tensor.foldAll (· + ·) (0 : I32) p2).toInt =
       d.A - padSum d cv :=
-    IntV.toInt_sub (IntV.I32.toInt_ofNat hAi) hsum (sf (by omega) (by omega))
+    IntV.toInt_sub (IntV.I32.toInt_ofNat hAi) hsum (IntV.I32.sfits (by omega) (by omega))
   have hEm1 : ((IntV.ofNat d.E : I32) - IntV.ofInt 1).toInt = (d.E : ℤ) - 1 :=
-    IntV.toInt_sub (E_val hd) (IntV.toInt_ofInt_one (by norm_num)) (sf (by omega) (by omega))
+    IntV.toInt_sub (E_val hd) (IntV.toInt_ofInt_one (by norm_num)) (IntV.I32.sfits (by omega) (by omega))
   -- line 48: the last expert takes the slack; line 49: the store
   refine safe_last ?_
   refine safe_store_buf d.out (addrs hd d.out) (fun i hi => by
@@ -222,7 +204,7 @@ theorem safe_program (hd : d.ok) {init : Mem} {cv : Nat → I32}
       exact Finset.single_le_sum (f := fun e => pad d cv e)
         (fun i hi => (pad_bounds hd (hA.cnt_nonneg i (Finset.mem_range.mp hi))).1)
         (Finset.mem_range.mpr hj)
-    rw [IntV.toInt_add hpj hslack (sf (by omega) (by omega))]
+    rw [IntV.toInt_add hpj hslack (IntV.I32.sfits (by omega) (by omega))]
     ring
   · have hc : ¬ ((j : ℕ) : ℤ) = (d.E : ℤ) - 1 := by omega
     simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte, hl]

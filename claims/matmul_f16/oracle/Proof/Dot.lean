@@ -343,19 +343,6 @@ open TVA
 
 set_option maxHeartbeats 1000000
 
-/-- Offsetting the pointer to element `x` of a buffer by `y` gives the pointer to element
-`x + y`. -/
-theorem Buf_ptr_offset {dd : DType} (b : Buf dd) (x y : Int) :
-    (b.ptr x).offset y = b.ptr (x + y) := by
-  simp only [Buf.ptr, Ptr.offset]
-  congr 1
-  rw [Int.add_mul]
-  ring
-
-/-- Lane `(i, j)` of a broadcast tensor. -/
-theorem get2_full {m n : Nat} {α : Type} (a : α) (i : Fin m) (j : Fin n) :
-    (Tensor.full a : Tensor [m, n] α).get2 i j = a := rfl
-
 /-- The broadcast step offset `64 * stride_ak` of `a`'s pointers, at its integer value. -/
 theorem step_a_toInt {d : Inst} (hd : d.ok) (hM : 0 < d.M) :
     ((IntV.ofNat 64 : I32) * (IntV.ofNat d.stride_ak : I32)).toInt
@@ -364,7 +351,7 @@ theorem step_a_toInt {d : Inst} (hd : d.ok) (hM : 0 < d.M) :
     IntV.I32.toInt_ofNat (by have := hd.ak.2; omega)
   have h64' : ((IntV.ofNat 64 : I32)).toInt = (64 : Int) := i32_64
   rw [IntV.toInt_mul rfl rfl
-    (by rw [h64', hak]; exact s32 (by omega) (by have := stride_step_a hd hM; omega)),
+    (by rw [h64', hak]; exact IntV.I32.sfits (by omega) (by have := stride_step_a hd hM; omega)),
     h64', hak]
 
 /-- The address advances by one step: `aAdr t + 64 * stride_ak = aAdr (t + 1)`. -/
@@ -382,7 +369,7 @@ theorem aStep_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     (st1 + (Tensor.full ((IntV.ofNat 64 : I32) * (IntV.ofNat d.stride_ak : I32)) :
         Tensor [128, 64] I32)).get2 r kk
       = d.a.ptr ↑(aAdr d i (t + 1) r kk) := by
-  rw [ptrAddT_get2, get2_full, step_a_toInt hd (by have := aRow_lt i r; omega), h, Buf_ptr_offset, aAdr_succ]
+  rw [Tensor.get2_ptrAddT, Tensor.get2_full, step_a_toInt hd (by have := aRow_lt i r; omega), h, Buf.ptr_offset, aAdr_succ]
 
 /-- The broadcast step offset `64 * stride_bk` of `b`'s pointers, at its integer value. -/
 theorem step_b_toInt {d : Inst} (hd : d.ok) :
@@ -398,7 +385,7 @@ theorem step_b_toInt {d : Inst} (hd : d.ok) :
     have h4 : (64 : Int) * (d.stride_bk : Int) = ((64 * d.stride_bk : Nat) : Int) := by
       push_cast; ring
     rw [h4]
-    apply s32
+    apply IntV.I32.sfits
     · have h0 : (0 : Int) ≤ ((64 * d.stride_bk : Nat) : Int) := by positivity
       omega
     · exact_mod_cast h1
@@ -419,7 +406,7 @@ theorem bStep_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
     (st2 + (Tensor.full ((IntV.ofNat 64 : I32) * (IntV.ofNat d.stride_bk : I32)) :
         Tensor [64, 256] I32)).get2 kk c
       = d.b.ptr ↑(bAdr d i (t + 1) kk c) := by
-  rw [ptrAddT_get2, get2_full, step_b_toInt hd, h, Buf_ptr_offset, bAdr_succ]
+  rw [Tensor.get2_ptrAddT, Tensor.get2_full, step_b_toInt hd, h, Buf.ptr_offset, bAdr_succ]
 
 end Claims.Matmul
 
@@ -436,10 +423,6 @@ namespace Claims.Matmul
 open TVA
 
 set_option maxHeartbeats 1000000
-
-/-- Lane `(r, c)` of a scalar times a tensor: the scalar times the lane. -/
-theorem get2_smul {m n : Nat} (a : I32) (x : Tensor [m, n] I32) (r : Fin m) (c : Fin n) :
-    (a * x).get2 r c = a * x.get2 r c := rfl
 
 /-- The scalar `K - 64·t` of the two load masks, as an integer. -/
 theorem step_mask_val {d : Inst} (hd : d.ok) {t : Nat} (ht : t ≤ 128) :
@@ -458,10 +441,10 @@ theorem step_mask_val {d : Inst} (hd : d.ok) {t : Nat} (ht : t ≤ 128) :
   have h64 : ((IntV.ofNat 64 : I32)).toInt = 64 := i32_64
   have hmul : ((IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) * (IntV.ofInt 1 : I32).toInt) : I32) *
       (IntV.ofNat 64 : I32)).toInt = (t : Int) * 64 := by
-    rw [IntV.toInt_mul rfl rfl (by rw [hB, h64]; exact s32 (by omega) (by omega)), hB, h64]
+    rw [IntV.toInt_mul rfl rfl (by rw [hB, h64]; exact IntV.I32.sfits (by omega) (by omega)), hB, h64]
   have hKle : (d.K : Int) ≤ 2 ^ 13 := by
     have := hd.K_le; exact_mod_cast this
-  rw [IntV.toInt_sub rfl rfl (by rw [hK, hmul]; exact s32 (by omega) (by omega)), hK, hmul]
+  rw [IntV.toInt_sub rfl rfl (by rw [hK, hmul]; exact IntV.I32.sfits (by omega) (by omega)), hK, hmul]
   ring
 
 /-- The `a` mask at a lane is on. -/
@@ -577,13 +560,13 @@ theorem cptr_get2_fit {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r3 r5 r7
   have hA : (((IntV.ofNat d.stride_cm : I32) *
       (((r3.item * IntV.ofNat 8 + r5.item) * IntV.ofNat 128 + tl.arange 0 128).col 256)).get2 r c).toInt
       = (d.stride_cm : Int) * (cRow d i r : Int) := by
-    rw [get2_smul,
-      IntV.toInt_mul rfl rfl (by rw [hcm, hrowv]; exact s32 hlowrow hfitrow), hcm, hrowv]
+    rw [Tensor.get2_smul,
+      IntV.toInt_mul rfl rfl (by rw [hcm, hrowv]; exact IntV.I32.sfits hlowrow hfitrow), hcm, hrowv]
   have hB : (((IntV.ofNat d.stride_cn : I32) *
       ((r7.item * IntV.ofNat 256 + tl.arange 0 256).row 128)).get2 r c).toInt
       = (d.stride_cn : Int) * (cCol d i c : Int) := by
-    rw [get2_smul,
-      IntV.toInt_mul rfl rfl (by rw [hcn, hcolv]; exact s32 hlowcol hfitcol), hcn, hcolv]
+    rw [Tensor.get2_smul,
+      IntV.toInt_mul rfl rfl (by rw [hcn, hcolv]; exact IntV.I32.sfits hlowcol hfitcol), hcn, hcolv]
   have hsum : (((IntV.ofNat d.stride_cm : I32) *
         (((r3.item * IntV.ofNat 8 + r5.item) * IntV.ofNat 128 + tl.arange 0 128).col 256)).get2 r c).toInt +
       (((IntV.ofNat d.stride_cn : I32) *
@@ -593,7 +576,7 @@ theorem cptr_get2_fit {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r3 r5 r7
     unfold cAdr
     push_cast
     ring
-  rw [ptrAddT_get2, ptrAdd_get2, Ptr.offset_offset, hsum]
+  rw [Tensor.get2_ptrAddT, Tensor.get2_ptrAdd, Ptr.offset_offset, hsum]
   exact Buf_ptr_zero_offset d.c _
 
 end Claims.Matmul

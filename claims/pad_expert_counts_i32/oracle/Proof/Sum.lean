@@ -2,11 +2,8 @@ import Claim
 import TVA.Proof
 
 /-!
-# `pad_expert_counts_i32`: the `int32` sum and the room of the padded counts
+# `pad_expert_counts_i32`: the room of the padded counts
 
-* `foldAll_toInt`: the kernel's `tl.sum(padded)` (`Tensor.foldAll (· + ·) 0`, a wrapping `int32`
-  sum of the lanes) is the sum of the lanes' values when they are nonnegative and add up to less
-  than `2^31`.
 * `pad_le`, `padSum_le`: a padded count is at most `count + BLOCK_E - 1`, so the padded counts add
   up to at most `num_assignments + num_experts · (BLOCK_E - 1)`.
 * `padSum_le_rows`: the padded counts add up to at most the host's `all_tokens`
@@ -17,72 +14,6 @@ import TVA.Proof
 namespace Claims.PadExpertCounts
 
 open TVA
-
-/-- A folding `int32` addition is the sum of the `toInt`s, when nothing overflows. -/
-theorem foldl_add_toInt (l : List I32) (a : I32) (ha : 0 ≤ a.toInt)
-    (hpos : ∀ x ∈ l, 0 ≤ x.toInt)
-    (hbound : a.toInt + (l.map IntV.toInt).sum < 2 ^ 31) :
-    (l.foldl (· + ·) a).toInt = a.toInt + (l.map IntV.toInt).sum := by
-  induction l generalizing a with
-  | nil => simp
-  | cons x t ih =>
-    have hx : 0 ≤ x.toInt := hpos x (List.mem_cons_self ..)
-    have ht : ∀ y ∈ t, 0 ≤ y.toInt := fun y hy => hpos y (List.mem_cons_of_mem _ hy)
-    have htsum : 0 ≤ (t.map IntV.toInt).sum := by
-      apply List.sum_nonneg
-      intro y hy
-      obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
-      exact ht z hz
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons] at hbound ⊢
-    have hax : (a + x).toInt = a.toInt + x.toInt := by
-      refine IntV.toInt_add rfl rfl ?_
-      simp only [IntV.SFits]
-      constructor <;> norm_num <;> omega
-    rw [ih (a + x) (by rw [hax]; omega) ht (by rw [hax]; omega), hax]
-    omega
-
-/-- The elements of a one-dimensional tensor, in order, are its lanes. -/
-theorem toList_eq {n : Nat} {α : Type} (x : Tensor [n] α) :
-    (Idx.all [n]).map x.get = (List.finRange n).map x.get1 := by
-  let g : Fin n → Idx [n] := fun i => (i, ())
-  have hfun : (fun i => (Idx.all ([] : Shape)).map (fun j => ((i, j) : Idx [n])))
-      = (fun i => ([g i] : List (Idx [n]))) := by
-    funext i
-    rfl
-  have h2 : (List.finRange n).flatMap
-        (fun i => (Idx.all ([] : Shape)).map (fun j => ((i, j) : Idx [n])))
-      = (List.finRange n).flatMap (fun i => ([g i] : List (Idx [n]))) :=
-    congrArg (fun f => List.flatMap f (List.finRange n)) hfun
-  have h3 : (List.finRange n).flatMap (fun i => ([g i] : List (Idx [n])))
-      = (List.finRange n).map g := List.map_eq_flatMap.symm
-  have hidx : Idx.all [n] = (List.finRange n).map g :=
-    Eq.trans (rfl : Idx.all [n] = (List.finRange n).flatMap
-        (fun i => (Idx.all ([] : Shape)).map (fun j => ((i, j) : Idx [n])))) (Eq.trans h2 h3)
-  exact Eq.trans (congrArg (fun l => l.map x.get) hidx)
-    (Eq.trans List.map_map (List.map_congr_left (fun i _ => (rfl : x.get (g i) = x.get1 i))))
-
-/-- **`tl.sum` of nonnegative `int32` lanes** whose values `f l` add up to less than `2^31` is
-their sum. -/
-theorem foldAll_toInt {n : Nat} (x : Tensor [n] I32) (f : Nat → ℤ)
-    (hx : ∀ l : Fin n, (x.get1 l).toInt = f l) (hpos : ∀ l, l < n → 0 ≤ f l)
-    (hb : ∑ l ∈ Finset.range n, f l < 2 ^ 31) :
-    (Tensor.foldAll (· + ·) (0 : I32) x).toInt = ∑ l ∈ Finset.range n, f l := by
-  have hlist : Tensor.foldAll (· + ·) (0 : I32) x = ((List.finRange n).map x.get1).foldl (· + ·) 0 :=
-    congrArg (fun l => l.foldl (· + ·) (0 : I32)) (toList_eq x)
-  have h0 : (0 : I32).toInt = 0 := by decide
-  have hsum : (((List.finRange n).map x.get1).map IntV.toInt).sum = ∑ l ∈ Finset.range n, f l := by
-    rw [List.map_map]
-    simp only [Function.comp_def]
-    rw [List.map_congr_left (fun i _ => hx i)]
-    rw [Finset.sum_range]
-    rw [← List.sum_toFinset _ (List.nodup_finRange n), List.toFinset_finRange]
-  have hp : ∀ y ∈ (List.finRange n).map x.get1, 0 ≤ y.toInt := by
-    intro y hy
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hy
-    rw [hx i]
-    exact hpos i i.isLt
-  rw [hlist, foldl_add_toInt _ _ (by rw [h0]) hp (by rw [h0, hsum]; omega), h0, hsum]
-  omega
 
 /-! ## The padded counts -/
 

@@ -16,11 +16,6 @@ open TVA
 /-- The grid has one program per request. -/
 theorem launch_size (d : Inst) : (launch d).size = d.bs := Launch.size_grid1 _ _ _
 
-/-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
 /-- The launch is valid: fewer than `2^31` programs, block shape `[512]`. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 hd.grid_x hd.blocks
@@ -28,7 +23,7 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
 /-! ## The values the proof reads from memory
 
 The claim's `Pre` hands out values by an existential; the proof reads them from `init`
-(`pickL` ...), which are the same values on every element a program touches. -/
+(`Buf.val`), which are the same values on every element a program touches. -/
 
 /-- The integer value of an `int64` or `int32` element (`0` for any other dtype). -/
 def ivOf {dt : DType} (x : dt.Val) : Int :=
@@ -45,27 +40,14 @@ theorem dLInt_eq {dt : DType} (x : dt.Val) : dLInt x = ivOf x := by
 theorem dSInt_eq {dt : DType} (x : dt.Val) : dSInt x = ivOf x := by
   cases dt <;> rfl
 
-/-- `req_pool_indices[i]` as memory holds it. -/
-def pickP (d : Inst) (init : Mem) (i : Nat) : d.dP.Val :=
-  (init.read d.dP (d.req_pool_indices.ptr (i : Int)).addr).getD (d.dP.ofBits 0)
-/-- `seq_lens[i]` as memory holds it. -/
-def pickL (d : Inst) (init : Mem) (i : Nat) : d.dL.Val :=
-  (init.read d.dL (d.seq_lens.ptr (i : Int)).addr).getD (d.dL.ofBits 0)
-/-- `kv_start_idx[i]` as memory holds it. -/
-def pickS (d : Inst) (init : Mem) (i : Nat) : d.dS.Val :=
-  (init.read d.dS (d.kv_start_idx.ptr (i : Int)).addr).getD (d.dS.ofBits 0)
-/-- `kv_indptr[i]` as memory holds it. -/
-def pickK (d : Inst) (init : Mem) (i : Nat) : I32 :=
-  (init.read .i32 (d.kv_indptr.ptr (i : Int)).addr).getD 0
-
 /-- Request `b`'s row of the table, from `init`. -/
-def rpiI (d : Inst) (init : Mem) (b : Nat) : Int := rpi d (pickP d init) b
+def rpiI (d : Inst) (init : Mem) (b : Nat) : Int := rpi d (d.req_pool_indices.val init) b
 /-- Request `b`'s length, from `init`. -/
-def slenI (d : Inst) (init : Mem) (b : Nat) : Int := slen d (pickL d init) b
+def slenI (d : Inst) (init : Mem) (b : Nat) : Int := slen d (d.seq_lens.val init) b
 /-- Request `b`'s output offset, from `init`. -/
-def indI (d : Inst) (init : Mem) (b : Nat) : Int := ind d (pickK d init) b
+def indI (d : Inst) (init : Mem) (b : Nat) : Int := ind d (d.kv_indptr.val init) b
 /-- Request `b`'s first position, from `init`. -/
-def sidxI (d : Inst) (init : Mem) (b : Nat) : Int := sidx d (pickS d init) b
+def sidxI (d : Inst) (init : Mem) (b : Nat) : Int := sidx d (d.kv_start_idx.val init) b
 
 /-! ## What `Pre` gives -/
 
@@ -80,35 +62,24 @@ theorem pre_ko {d : Inst} {init : Mem} (h : Pre d init) : d.kv_indices.Valid ini
 
 /-- The picks are the values `Pre` reads. -/
 theorem pre_picks {d : Inst} {init : Mem} (h : Pre d init) :
-    Assumes d (pickL d init) (pickS d init) (pickP d init) (pickK d init) := by
+    Assumes d (d.seq_lens.val init) (d.kv_start_idx.val init) (d.req_pool_indices.val init) (d.kv_indptr.val init) := by
   obtain ⟨-, -, -, -, -, -, sl, ks, rp, kp, hsl, hks, hrp, hkp, ha⟩ := h
-  have e1 : ∀ b, b < d.bs → pickL d init b = sl b := fun b hb => by
-    have h := hsl b hb
-    simp only [pickL, seq_lensIdx] at h ⊢
-    rw [h, Option.getD_some]
-  have e3 : ∀ b, b < d.bs → pickP d init b = rp b := fun b hb => by
-    have h := hrp b hb
-    simp only [pickP, req_pool_indicesIdx] at h ⊢
-    rw [h, Option.getD_some]
-  have e4 : ∀ b, b < d.bs + 1 → pickK d init b = kp b := fun b hb => by
-    have h := hkp b hb
-    simp only [pickK, kv_indptrIdx] at h ⊢
-    rw [h, Option.getD_some]
-  have e2 : ∀ b, b < d.bs → d.hasStart = true → pickS d init b = ks b := fun b hb hs => by
-    have h := hks hs b hb
-    simp only [pickS, kv_start_idxIdx] at h ⊢
-    rw [h, Option.getD_some]
+  have e1 : ∀ b, b < d.bs → d.seq_lens.val init b = sl b := fun b hb => Buf.val_of_read (hsl b hb)
+  have e3 : ∀ b, b < d.bs → d.req_pool_indices.val init b = rp b := fun b hb => Buf.val_of_read (hrp b hb)
+  have e4 : ∀ b, b < d.bs + 1 → d.kv_indptr.val init b = kp b := fun b hb => Buf.val_of_read (hkp b hb)
+  have e2 : ∀ b, b < d.bs → d.hasStart = true → d.kv_start_idx.val init b = ks b := fun b hb hs =>
+    Buf.val_of_read (hks hs b hb)
   refine ⟨fun b hb => ?_, fun b hb => ?_, fun b hb => ?_, fun b hb => ?_⟩
   · have := ha.req_ok b hb
     simp only [slen, rpi, sidx, e1 b hb, e3 b hb] at this ⊢
     by_cases hs : d.hasStart = true
     · simp only [e2 b hb hs] at this ⊢; exact this
-    · simp only [hs, if_false] at this ⊢; exact this
+    · simp only [hs] at this ⊢; exact this
   · have := ha.ctx_ok b hb
     simp only [slen, sidx, e1 b hb] at this ⊢
     by_cases hs : d.hasStart = true
     · simp only [e2 b hb hs] at this ⊢; exact this
-    · simp only [hs, if_false] at this ⊢; exact this
+    · simp only [hs] at this ⊢; exact this
   · have := ha.indptr b hb
     simp only [ind, slen, e1 b hb, e4 b (by omega), e4 (b + 1) (by omega)] at this ⊢
     exact this
@@ -116,24 +87,12 @@ theorem pre_picks {d : Inst} {init : Mem} (h : Pre d init) :
     simp only [ind, e4 b hb] at this ⊢
     exact this
 
-theorem rplen {d : Inst} (hd : d.ok) : d.bs ≤ d.req_pool_indices.len := by
-  rcases Nat.eq_zero_or_pos d.bs with h | h
-  · omega
-  · have := hd.req_pool_indices_fits (d.bs - 1) (by omega)
-    simp only [req_pool_indicesIdx] at this; omega
-theorem llen {d : Inst} (hd : d.ok) : d.bs ≤ d.seq_lens.len := by
-  rcases Nat.eq_zero_or_pos d.bs with h | h
-  · omega
-  · have := hd.seq_lens_fits (d.bs - 1) (by omega)
-    simp only [seq_lensIdx] at this; omega
-theorem plen {d : Inst} (hd : d.ok) : d.bs + 1 ≤ d.kv_indptr.len := by
-  have := hd.kv_indptr_fits d.bs (by omega)
-  simp only [kv_indptrIdx] at this; omega
-theorem stlen {d : Inst} (hd : d.ok) (hs : d.hasStart = true) : d.bs ≤ d.kv_start_idx.len := by
-  rcases Nat.eq_zero_or_pos d.bs with h | h
-  · omega
-  · have := hd.kv_start_idx_fits hs (d.bs - 1) (by omega)
-    simp only [kv_start_idxIdx] at this; omega
+theorem rplen {d : Inst} (hd : d.ok) : d.bs ≤ d.req_pool_indices.len :=
+  Nat.le_of_fits1 hd.req_pool_indices_fits
+theorem llen {d : Inst} (hd : d.ok) : d.bs ≤ d.seq_lens.len := Nat.le_of_fits1 hd.seq_lens_fits
+theorem plen {d : Inst} (hd : d.ok) : d.bs + 1 ≤ d.kv_indptr.len := Nat.le_of_fits1 hd.kv_indptr_fits
+theorem stlen {d : Inst} (hd : d.ok) (hs : d.hasStart = true) : d.bs ≤ d.kv_start_idx.len :=
+  Nat.le_of_fits1 (hd.kv_start_idx_fits hs)
 
 /-- Request `b`'s facts: nonnegative length and start, the table window inside the table's view. -/
 theorem req_tab {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b : Nat} (hb : b < d.bs) :

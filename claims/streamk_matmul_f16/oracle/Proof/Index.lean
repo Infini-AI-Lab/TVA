@@ -34,10 +34,9 @@ theorem lit64_toInt : (IntV.ofNat 64 : I32).toInt = 64 := IntV.I32.toInt_ofNat (
 /-- The literal `63` as an `int32` is `63`. -/
 theorem lit63_toInt : (IntV.ofNat 63 : I32).toInt = 63 := IntV.I32.toInt_ofNat (by norm_num)
 /-- The literal `0` as an `int32` is `0`. -/
-theorem lit0_toInt : (IntV.ofNat 0 : I32).toInt = 0 := IntV.I32.toInt_ofNat (by norm_num)
+theorem lit0_toInt : (IntV.ofNat 0 : I32).toInt = 0 := IntV.toInt_ofNat_zero
 /-- The literal `1` as an `int32` is `1`. -/
-theorem lit1_toInt : (IntV.ofInt 1 : I32).toInt = 1 := by
-  rw [IntV.I32.toInt_ofInt]; norm_num
+theorem lit1_toInt : (IntV.ofInt 1 : I32).toInt = 1 := IntV.toInt_ofInt_one (by norm_num)
 
 /-- `N < 2^31`. -/
 theorem N_lt (hd : d.ok) : d.N < 2 ^ 31 := by have := hd.N_le; omega

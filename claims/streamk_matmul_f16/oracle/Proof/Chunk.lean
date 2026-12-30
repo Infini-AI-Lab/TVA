@@ -181,14 +181,6 @@ open TVA
 
 variable {d : Inst} {P : Platform}
 
-/-- **`float32` to `float16` conversion is always related to `cvt`.**  The `FloatRel` clause for a
-narrowing of a `float32` to `float16` holds by definition. -/
-theorem convRel_cvt_f32_f16 (P : Platform) (x : F32) : ConvRel P .f32 .f16 x (FloatV.cvt x) := by
-  show FloatRel P .binary32 .binary16 x (FloatV.cvt x)
-  unfold FloatRel
-  rw [ite_eq_right (by decide : ¬ (Format.binary32 = Format.binary16))]
-  exact Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, FloatV.NaNEq.refl _⟩
-
 variable {VA VB : Nat → F16}
 
 /-- **The numeric step of one chunk, on one lane** (tight form): the new lane is within
@@ -330,7 +322,7 @@ theorem chunkSafe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
   refine safe_convert ?_ ?_
   · intro i
     exact ⟨FloatV.cvt ((tl.full [128, 64] (FloatV.ofPat 0).litF32).get i),
-      convRel_cvt_f32_f16 P _⟩
+      ConvRel.cvt_f32_f16 (P := P) _⟩
   · intro l1 hl1
     refine safe_load ?_ ?_ ?_
     · exact read_of_addrs hpre.1 hpres aBytes_sub (aAddrs hd hpm hkk hu' hks)
@@ -340,7 +332,7 @@ theorem chunkSafe (hP : Device P) (hd : d.ok) {init : Mem} (hpre : Pre d init)
       refine safe_convert ?_ ?_
       · intro i
         exact ⟨FloatV.cvt ((tl.full [64, 128] (FloatV.ofPat 0).litF32).get i),
-          convRel_cvt_f32_f16 P _⟩
+          ConvRel.cvt_f32_f16 (P := P) _⟩
       · intro l2 hl2
         refine safe_load ?_ ?_ ?_
         · exact read_of_addrs hpre.2.1 hpres bBytes_sub

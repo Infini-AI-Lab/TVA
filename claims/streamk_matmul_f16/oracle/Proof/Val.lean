@@ -226,10 +226,10 @@ theorem chunk_sum_eq {K t : Nat} {f : Nat → ℝ} :
   rw [← Finset.sum_subset hsub]
   · refine Finset.sum_congr rfl (fun k hk => ?_)
     simp only [Finset.mem_range] at hk
-    rw [if_pos (by omega)]
+    rw [ite_eq_left (by omega)]
   · intro k hk hnk
     simp only [Finset.mem_range] at hk hnk
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
 
 /-- The `ℝ` quantities of the claim against the `ℚ` ones of the proof. -/
 theorem real_quantities {d : Inst} {a b : Nat → Nat → F16} {i j : Nat} :

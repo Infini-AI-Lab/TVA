@@ -86,17 +86,14 @@ theorem inSet_sub_DO (d : Inst) : inSet d ⊆ DOElems d := by
 
 namespace Inst.ok
 
-theorem block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BLOCK_M = 2 ^ e := by
-  have h := hd.blocks [d.BLOCK_M] (by simp [blockShapes])
-  exact h.1 d.BLOCK_M (by simp)
+theorem block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BLOCK_M = 2 ^ e :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.BLOCK_M] (by simp [blockShapes]))).1
 
-theorem head_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.HEAD_DIM = 2 ^ e := by
-  have h := hd.blocks [d.HEAD_DIM] (by simp [blockShapes])
-  exact h.1 d.HEAD_DIM (by simp)
+theorem head_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.HEAD_DIM = 2 ^ e :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.HEAD_DIM] (by simp [blockShapes]))).1
 
-theorem block_le {d : Inst} (hd : d.ok) : d.BLOCK_M * d.HEAD_DIM ≤ 2 ^ 20 := by
-  have h := hd.blocks [d.BLOCK_M, d.HEAD_DIM] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using h.2
+theorem block_le {d : Inst} (hd : d.ok) : d.BLOCK_M * d.HEAD_DIM ≤ 2 ^ 20 :=
+  (Shape.tritonOk_pair.mp (hd.blocks [d.BLOCK_M, d.HEAD_DIM] (by simp [blockShapes]))).2.2
 
 theorem ctx_lt {d : Inst} (hd : d.ok) : d.N_CTX < 2 ^ 31 := hd.N_CTX_int32
 
@@ -130,33 +127,16 @@ theorem head_fit' {d : Inst} (hd : d.ok) : (d.Z * d.H - 1) * d.HEAD_DIM * d.N_CT
       push_cast [this]; exact_mod_cast h
     exact_mod_cast h2
 
-/-- Storage length from the per-element fit, for a row-major `(R, D)` view. -/
-theorem len_of_fits2 {R D len : Nat} (h : ∀ i0 i1, i0 < R → i1 < D → i0 * D + i1 < len) :
-    R * D ≤ len := by
-  rcases Nat.eq_zero_or_pos R with rfl | hR
-  · simp
-  rcases Nat.eq_zero_or_pos D with rfl | hD
-  · simp
-  have := h (R - 1) (D - 1) (by omega) (by omega)
-  have e : (R - 1) * D + (D - 1) + 1 = R * D := by
-    obtain ⟨R', rfl⟩ : ∃ R', R = R' + 1 := ⟨R - 1, by omega⟩
-    obtain ⟨D', rfl⟩ : ∃ D', D = D' + 1 := ⟨D - 1, by omega⟩
-    simp only [Nat.add_sub_cancel]; ring
-  omega
-
 namespace Inst.ok
 
 theorem O_len {d : Inst} (hd : d.ok) : d.Z * d.H * d.N_CTX * d.HEAD_DIM ≤ d.O.len :=
-  len_of_fits2 hd.O_fits
+  Nat.mul_le_of_fits2 hd.O_fits
 
 theorem DO_len {d : Inst} (hd : d.ok) : d.Z * d.H * d.N_CTX * d.HEAD_DIM ≤ d.DO.len :=
-  len_of_fits2 hd.DO_fits
+  Nat.mul_le_of_fits2 hd.DO_fits
 
-theorem Delta_len {d : Inst} (hd : d.ok) : d.Z * d.H * d.N_CTX ≤ d.Delta.len := by
-  rcases Nat.eq_zero_or_pos (d.Z * d.H * d.N_CTX) with h | h
-  · omega
-  · have := hd.Delta_fits (d.Z * d.H * d.N_CTX - 1) (by omega)
-    simp only [DeltaIdx] at this; omega
+theorem Delta_len {d : Inst} (hd : d.ok) : d.Z * d.H * d.N_CTX ≤ d.Delta.len :=
+  Nat.le_of_fits1 hd.Delta_fits
 
 theorem Delta_O {d : Inst} (hd : d.ok) :
     Disjoint (d.Delta.elems (outSet d)) (d.O.elems (inSet d)) :=

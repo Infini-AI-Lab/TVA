@@ -17,11 +17,6 @@ open TVA
 
 /-! ## Small helpers -/
 
-/-- `b.ptr 0 + k` is `b.ptr k`: the pointer of element `k`. -/
-theorem ptr_zero_add {d : DType} (b : Buf d) (k : Nat) (hk : k < 2 ^ 31) :
-    (b.ptr 0 + (IntV.ofNat k : I32)).addr = (b.ptr (k : Int)).addr := by
-  simp [Buf.ptr, Ptr.offset, IntV.I32.toInt_ofNat hk]
-
 /-- An `int64` value converted from an `int64` or `int32` element. -/
 theorem exists_convRel_i64 {ds : DType} (h : ds = .i64 ∨ ds = .i32) (P : Platform) (v : ds.Val) :
     ∃ r : I64, ConvRel P ds .i64 v r := by

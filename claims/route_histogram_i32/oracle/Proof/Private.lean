@@ -59,7 +59,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
           pair_mask d.gps d.maxLoras d.width d.hasGroups
         add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins) := by
   obtain ⟨htokV, hgrpV, hcntV⟩ := hpre
-  have htokH : d.tokenSlots.Holds m (tsV d m) := fun j hj => read_pk htokV hj
+  have htokH : d.tokenSlots.Holds m (tsV d m) := fun j hj => Buf.read_val _ htokV hj
   have hfit : Fits p d.block := fits hd hp
   have hn : d.n < 2 ^ 31 := by have := n_max_lt hd; omega
   have hw : 0 < d.width := hd.width_pos.1
@@ -195,7 +195,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
       by_cases hg : d.hasGroups = true
       · rw [ite_eq_left hg]
         have hgiV : d.groupIds.Valid m := hgrpV hg
-        have hgiH : d.groupIds.Holds m (giV d m) := fun j hj => read_pk hgiV hj
+        have hgiH : d.groupIds.Holds m (giV d m) := fun j hj => Buf.read_val _ hgiV hj
         have hA2 : d.groupIds.Addrs
             (tl.addrs (d.groupIds.ptr 0 + offs p d.block) (some (mask p d.block d.n)))
             (fun i : Idx [d.block - 0] => p * d.block + i.1)

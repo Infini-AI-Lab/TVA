@@ -31,19 +31,13 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   have := hd.grid_size
   simpa [nb] using this
 
-theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = i % d.M := by
-  simp [Launch.ctx, launch]
-
-theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = i / d.M % nb d := by
-  simp [Launch.ctx, launch, nb]
-
 /-- Every program of the launch is in the grid. -/
 theorem ingrid {d : Inst} (i : Fin (launch d).size) :
     InGrid d ((launch d).ctx i) (i % d.M) (i / d.M % nb d) := by
   have hi : (i : Nat) < d.M * nb d := lt_of_lt_of_eq i.isLt (launch_size d)
   have hM : 0 < d.M := Nat.pos_of_ne_zero fun h => by rw [h, Nat.zero_mul] at hi; omega
   have hN : 0 < nb d := Nat.pos_of_ne_zero fun h => by rw [h, Nat.mul_zero] at hi; omega
-  exact ⟨launch_pid0 d i, launch_pid1 d i, Nat.mod_lt _ hM, Nat.mod_lt _ hN⟩
+  exact ⟨Launch.ctx_pid0 _ i, Launch.ctx_pid1 _ i, Nat.mod_lt _ hM, Nat.mod_lt _ hN⟩
 
 /-- Program `i` is safe. -/
 theorem safe_i {E : Env} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (i : Fin (launch d).size) :
@@ -135,8 +129,8 @@ theorem real_S (d : Inst) (init : Mem) (t c : Nat) :
   rw [Finset.sum_filter, Rat.cast_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
   by_cases h : vld d init t k = true
-  · rw [if_pos (show idx_tInt (idsF d init t k) ≥ 0 from of_decide_eq_true h), if_pos h, FloatV.toReal_eq]
-  · rw [if_neg (show ¬ (idx_tInt (idsF d init t k) ≥ 0) from fun h' => h (decide_eq_true h')), if_neg h, Rat.cast_zero]
+  · rw [ite_eq_left (show idx_tInt (idsF d init t k) ≥ 0 from of_decide_eq_true h), ite_eq_left h, FloatV.toReal_eq]
+  · rw [ite_eq_right (show ¬ (idx_tInt (idsF d init t k) ≥ 0) from fun h' => h (decide_eq_true h')), ite_eq_right h, Rat.cast_zero]
 
 theorem real_A (d : Inst) (init : Mem) (t c : Nat) :
     A d (idsF d init) (xv d init) t c = ((Ap (vld d init t) (fun k => xv d init t k c) d.topk : ℚ) : ℝ) := by
@@ -144,8 +138,8 @@ theorem real_A (d : Inst) (init : Mem) (t c : Nat) :
   rw [Finset.sum_filter, Rat.cast_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
   by_cases h : vld d init t k = true
-  · rw [if_pos (show idx_tInt (idsF d init t k) ≥ 0 from of_decide_eq_true h), if_pos h, Rat.cast_abs, FloatV.toReal_eq]
-  · rw [if_neg (show ¬ (idx_tInt (idsF d init t k) ≥ 0) from fun h' => h (decide_eq_true h')), if_neg h, Rat.cast_zero]
+  · rw [ite_eq_left (show idx_tInt (idsF d init t k) ≥ 0 from of_decide_eq_true h), ite_eq_left h, Rat.cast_abs, FloatV.toReal_eq]
+  · rw [ite_eq_right (show ¬ (idx_tInt (idsF d init t k) ≥ 0) from fun h' => h (decide_eq_true h')), ite_eq_right h, Rat.cast_zero]
 
 /-- **The programs' results give `Post`.** -/
 theorem post_of_out {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
@@ -204,8 +198,8 @@ theorem post_of_out {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
       have := hnone k hk
       simp only [vld, idv, idsF] at this ⊢
       exact decide_eq_false (by omega)
-    rw [hz, cvt_zero] at hnan
-    exact hnan
+    rw [hz, FloatV.cvt_ofPat_zero Format.binary32_regular] at hnan
+    rwa [FloatV.ofRat_zero]
 
 /-- **The claim.** Each program is safe (`safe_prog32`, `safe_prog64`), the footprints are
 disjoint, and the programs' results give `Post`. -/

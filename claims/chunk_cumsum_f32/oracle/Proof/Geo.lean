@@ -1,6 +1,5 @@
 import Claim
 import TVA.Proof
-import Proof.Util
 import Proof.Facts
 
 /-!

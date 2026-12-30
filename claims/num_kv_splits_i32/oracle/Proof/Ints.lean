@@ -107,10 +107,10 @@ theorem tokenGrid_eq' {d : Inst} (hd : d.ok) :
   unfold tokenGrid
   by_cases h : d.H / d.Hkv = 1
   · have h' : (d.H : ℤ) / d.Hkv = 1 := by rw [← hdiv, h]; rfl
-    rw [if_pos h, if_pos h']; push_cast; rfl
+    rw [ite_eq_left h, ite_eq_left h']; push_cast; rfl
   · have h' : ¬ (d.H : ℤ) / d.Hkv = 1 := by
       intro e; apply h; rw [← hdiv] at e; exact_mod_cast e
-    rw [if_neg h, if_neg h', ← hcz]; push_cast; rfl
+    rw [ite_eq_right h, ite_eq_right h', ← hcz]; push_cast; rfl
 
 /-- `token_grid` is in `[1, num_seq · num_group · num_head]`. -/
 theorem tokenGrid_bounds {d : Inst} (hd : d.ok) :

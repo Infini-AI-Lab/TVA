@@ -63,7 +63,7 @@ theorem tail_eq (c : Prop) [Decidable c] (cp : Tensor [128, 128] (Ptr DType.f32)
       = (if c then tl.store cp acc mk >>= fun _ => pure x
          else tl.atomic_add cp acc mk >>= fun _ => pure x) := by
   by_cases h : c
-  · simp only [h, if_true]
+  · simp only [h, ite_true]
   · simp [h, tl.atomic_add_unused, Prog.bind_assoc]
 
 /-- **One iteration of the outer loop is safe.** -/

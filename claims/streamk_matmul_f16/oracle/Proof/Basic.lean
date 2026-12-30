@@ -55,9 +55,8 @@ theorem total_lt {d : Inst} (hd : d.ok) : d.total_iters < 2 ^ 31 :=
 theorem launch_size (d : Inst) : (launch d).size = d.num_programs := Launch.size_grid1 _ _ _
 
 /-- Program `i` has `pid i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < d.num_programs := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-! ## The iteration ranges -/
 

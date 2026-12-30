@@ -36,41 +36,34 @@ theorem i32_K (d : Inst) (hd : d.ok) : ((IntV.ofNat d.K : I32)).toInt = (d.K : I
   IntV.I32.toInt_ofNat (by have := hd.K_le; omega)
 
 /-- The `int32` constant `8`. -/
-theorem i32_eight : ((IntV.ofNat 8 : I32)).toInt = 8 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_eight : ((IntV.ofNat 8 : I32)).toInt = 8 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `128`. -/
-theorem i32_128 : ((IntV.ofNat 128 : I32)).toInt = 128 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_128 : ((IntV.ofNat 128 : I32)).toInt = 128 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `127`. -/
-theorem i32_127 : ((IntV.ofNat (128 - 1) : I32)).toInt = 127 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_127 : ((IntV.ofNat (128 - 1) : I32)).toInt = 127 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `255`. -/
-theorem i32_255 : ((IntV.ofNat (256 - 1) : I32)).toInt = 255 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_255 : ((IntV.ofNat (256 - 1) : I32)).toInt = 255 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `256`. -/
-theorem i32_256 : ((IntV.ofNat 256 : I32)).toInt = 256 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_256 : ((IntV.ofNat 256 : I32)).toInt = 256 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `64`. -/
-theorem i32_64 : ((IntV.ofNat 64 : I32)).toInt = 64 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_64 : ((IntV.ofNat 64 : I32)).toInt = 64 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `63`. -/
-theorem i32_63 : ((IntV.ofNat (64 - 1) : I32)).toInt = 63 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem i32_63 : ((IntV.ofNat (64 - 1) : I32)).toInt = 63 :=
+  IntV.I32.toInt_ofNat (by norm_num)
 
 /-! ## Signed-range side conditions -/
-
-/-- An integer in `[-2^31, 2^31)` fits `int32`. -/
-theorem s32 {x : Int} (h1 : -(2 ^ 31 : Int) ≤ x) (h2 : x < 2 ^ 31) : IntV.SFits 32 x := by
-  have e : ((2 : Int) ^ (32 - 1)) = 2 ^ 31 := by norm_num
-  unfold IntV.SFits
-  rw [e]
-  exact ⟨h1, h2⟩
 
 /-! ## The derived bounds -/
 
@@ -124,7 +117,7 @@ theorem toInt_add_ofNat {a b : Nat} (hab : (a : Int) + (b : Int) < 2 ^ 31) :
   have hsa : (IntV.ofNat a : I32).toInt = (a : Int) := IntV.I32.toInt_ofNat ha
   have hsb : (IntV.ofNat b : I32).toInt = (b : Int) := IntV.I32.toInt_ofNat hb
   rw [IntV.toInt_add rfl rfl
-    (by rw [hsa, hsb]; exact s32 (by omega) (by omega)), hsa, hsb]
+    (by rw [hsa, hsb]; exact IntV.I32.sfits (by omega) (by omega)), hsa, hsb]
 
 /-- `num_pid_m` has value `npm`. -/
 theorem num_pid_m_val {d : Inst} (hd : d.ok) {r : Tensor [] I32}
@@ -165,7 +158,7 @@ theorem eight_mul {d : Inst} (hd : d.ok) {rn : Tensor [] I32}
     (hn : rn.item.toInt = (npn d : Int)) :
     ((IntV.ofNat 8 : I32) * rn.item).toInt = 8 * (npn d : Int) := by
   rw [IntV.toInt_mul rfl rfl
-    (by rw [i32_eight, hn]; exact s32 (by omega) (by have := eight_npn_lt d hd; omega)),
+    (by rw [i32_eight, hn]; exact IntV.I32.sfits (by omega) (by have := eight_npn_lt d hd; omega)),
     i32_eight, hn]
 
 /-- `num_pid_in_group` is positive. -/
@@ -223,12 +216,12 @@ theorem gsize_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {rm : Tensor 
     rw [pid_fpm_eq]; push_cast; ring
   have hmul : (rg.item * (IntV.ofNat 8 : I32)).toInt = 8 * (grp d i : Int) := by
     rw [IntV.toInt_mul rfl rfl
-      (by rw [hg, i32_eight]; exact s32 (by omega) (by omega)), hg, i32_eight]
+      (by rw [hg, i32_eight]; exact IntV.I32.sfits (by omega) (by omega)), hg, i32_eight]
     ring
   have hsub : (rm.item - rg.item * (IntV.ofNat 8 : I32)).toInt
       = ((npm d - fpm d i : Nat) : Int) := by
     rw [IntV.toInt_sub rfl rfl (by
-      rw [hm, hmul]; exact s32 (by omega) (by omega)), hm, hmul]
+      rw [hm, hmul]; exact IntV.I32.sfits (by omega) (by omega)), hm, hmul]
     rw [← hfpm]
     have h2 : ((npm d : Nat) : Int) - ((fpm d i : Nat) : Int)
         = ((npm d - fpm d i : Nat) : Int) := by
@@ -292,10 +285,6 @@ theorem pidn_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {rn : Tensor [
 
 /-! ## The eight assumptions -/
 
-/-- The `int32` constant `0`. -/
-theorem ofInt_zero : ((IntV.ofInt 0 : I32)).toInt = 0 :=
-  IntV.I32.toInt_ofInt (by norm_num)
-
 /-- The `tl.assume` `0 ≤ pid_m` holds. -/
 theorem le_pidm {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {rg : Tensor [] I32}
     {ro : Tensor [] I32}
@@ -310,11 +299,11 @@ theorem le_pidm {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {rg : Tensor []
     rw [pid_fpm_eq]; push_cast; ring
   have hmul : (rg.item * (IntV.ofNat 8 : I32)).toInt = 8 * (grp d i : Int) := by
     rw [IntV.toInt_mul rfl rfl
-      (by rw [hg, i32_eight]; exact s32 (by omega) (by omega)), hg, i32_eight]
+      (by rw [hg, i32_eight]; exact IntV.I32.sfits (by omega) (by omega)), hg, i32_eight]
     ring
   have hsum : (rg.item * IntV.ofNat 8 + ro.item).toInt = (pidM d i : Int) := by
     rw [IntV.toInt_add rfl rfl (by
-      rw [hmul, ho]; exact s32 (by omega) (by omega)), hmul, ho]
+      rw [hmul, ho]; exact IntV.I32.sfits (by omega) (by omega)), hmul, ho]
     rw [← hfpm]
     have hsplit : ((fpm d i : Nat) : Int) + ((pidM d i - fpm d i : Nat) : Int)
         = ((fpm d i + (pidM d i - fpm d i) : Nat) : Int) := by push_cast; ring
@@ -322,20 +311,20 @@ theorem le_pidm {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {rg : Tensor []
     congr 1
     have hle : fpm d i ≤ pidM d i := by rw [pidM]; exact Nat.le_add_right _ _
     omega
-  rw [IntV.le_eq, decide_eq_true_iff, ofInt_zero, hsum]
+  rw [IntV.le_eq, decide_eq_true_iff, IntV.toInt_ofInt_zero, hsum]
   omega
 
 /-- The `tl.assume` `0 ≤ pid_n` holds. -/
 theorem le_pidn {d : Inst} (_hd : d.ok) (i : Fin (launch d).size) {rn : Tensor [] I32}
     (hn : rn.item.toInt = (pidN d i : Nat)) :
     ((IntV.ofInt 0).le rn.item) = true := by
-  rw [IntV.le_eq, decide_eq_true_iff, ofInt_zero, hn]
+  rw [IntV.le_eq, decide_eq_true_iff, IntV.toInt_ofInt_zero, hn]
   omega
 
 /-- The `tl.assume` `0 < stride` holds for a positive `int32` stride. -/
 theorem lt_stride (n : Nat) (h : 0 < n) (hn : n < 2 ^ 31) :
     ((IntV.ofInt 0 : I32).lt (IntV.ofNat n : I32)) = true := by
-  rw [IntV.lt_eq, decide_eq_true_iff, ofInt_zero, IntV.I32.toInt_ofNat hn]
+  rw [IntV.lt_eq, decide_eq_true_iff, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hn]
   exact_mod_cast h
 
 end Claims.Matmul

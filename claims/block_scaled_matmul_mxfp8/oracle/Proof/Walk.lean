@@ -99,7 +99,7 @@ theorem prog_safe_mx (P : Platform) {M N K EB : Nat} {a b : Buf .f8e4nv} {as bs 
       ((model (dMx M N K EB a b as bs c)).body ((launch (dMx M N K EB a b as bs c)).ctx i)) := by
   have hpid : (tl.program_id ((launch (dMx M N K EB a b as bs c)).ctx i) 0).toInt = ((i : Nat) : Int) := pid_toInt hd i
   have hnum : (IntV.ofNat ((M + 127) / 128) : I32).toInt = ((gridM (dMx M N K EB a b as bs c) : Nat) : Int) :=
-    ofNat_toInt (gridM_lt hd)
+    IntV.I32.toInt_ofNat (gridM_lt hd)
   simp only [model, Translated.Claims.BlockScaledMxfp8.block_scaled_matmul_kernel,
     Translated.Claims.BlockScaledMxfp8.gen_block_scaled_matmul_kernel_f8e4nv]
   refine safe_irem1 (by rw [hpid]; norm_num) (by rw [hnum]; exact_mod_cast gridM_pos hd)
@@ -128,11 +128,11 @@ theorem prog_safe_mx (P : Platform) {M N K EB : Nat} {a b : Buf .f8e4nv} {as bs 
       refine ⟨zeros_isFinite l, ?_⟩
       rw [zeros_toRat l, partSum_zero, tol_zero]
       simp
-    · rw [ofInt_toInt (by norm_num)]
+    · rw [IntV.I32.toInt_ofInt (by norm_num)]
       simp
-    · rw [ofInt_toInt (by norm_num)]
+    · rw [IntV.I32.toInt_ofInt (by norm_num)]
       simp
-    · rw [ofInt_toInt (by norm_num)]
+    · rw [IntV.I32.toInt_ofInt (by norm_num)]
       simp
   · intro t ht st m1 hI
     rcases st with ⟨ka, kb, ks, acc⟩
@@ -161,7 +161,7 @@ theorem prog_safe_u8 (P : Platform) {M N K EB : Nat} {a : Buf .f8e4nv} {b as bs 
       ((model (dU8 M N K EB a b as bs c)).body ((launch (dU8 M N K EB a b as bs c)).ctx i)) := by
   have hpid : (tl.program_id ((launch (dU8 M N K EB a b as bs c)).ctx i) 0).toInt = ((i : Nat) : Int) := pid_toInt hd i
   have hnum : (IntV.ofNat ((M + 127) / 128) : I32).toInt = ((gridM (dU8 M N K EB a b as bs c) : Nat) : Int) :=
-    ofNat_toInt (gridM_lt hd)
+    IntV.I32.toInt_ofNat (gridM_lt hd)
   simp only [model, Translated.Claims.BlockScaledMxfp8.block_scaled_matmul_kernel,
     Translated.Claims.BlockScaledMxfp8.gen_block_scaled_matmul_kernel_u8]
   refine safe_irem1 (by rw [hpid]; norm_num) (by rw [hnum]; exact_mod_cast gridM_pos hd)
@@ -190,11 +190,11 @@ theorem prog_safe_u8 (P : Platform) {M N K EB : Nat} {a : Buf .f8e4nv} {b as bs 
       refine ⟨zeros_isFinite l, ?_⟩
       rw [zeros_toRat l, partSum_zero, tol_zero]
       simp
-    · rw [ofInt_toInt (by norm_num)]
+    · rw [IntV.I32.toInt_ofInt (by norm_num)]
       simp
-    · rw [ofInt_toInt (by norm_num)]
+    · rw [IntV.I32.toInt_ofInt (by norm_num)]
       simp
-    · rw [ofInt_toInt (by norm_num)]
+    · rw [IntV.I32.toInt_ofInt (by norm_num)]
       simp
   · intro t ht st m1 hI
     rcases st with ⟨ka, kb, ks, acc⟩

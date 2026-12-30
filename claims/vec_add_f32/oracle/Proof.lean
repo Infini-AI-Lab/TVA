@@ -8,7 +8,7 @@ Program `p` of the grid owns the elements `blk d p` (its block of `BLOCK_SIZE` e
 `n`). It reads them in `x` and `y` and writes them in `output`, so the footprints of distinct
 programs are disjoint, and `correct_of_safe` composes the programs:
 
-0. `blocks_facts`, `len_of_fits`, `elems_sub`: the generated conditions (`blocks`, `*_fits`, the
+0. `blocks_facts`, `x_len`, `elems_sub`: the generated conditions (`blocks`, `*_fits`, the
    `*Elems` sets) turned into the facts the walk uses;
 1. `start_bound`: the block's `int32` offsets do not wrap (`BLOCK_SIZE` divides `2^31`);
 2. `safe_program`: one program, walked line by line with the rules of `TVA.Proof.Rules`;
@@ -20,25 +20,12 @@ namespace Claims.VecAdd
 open TVA
 
 /-- The generated `blocks` condition at the one block shape: `BLOCK_SIZE` is a power of two at most `2^20`. -/
-theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.BLOCK_SIZE] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
+theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 :=
+  Shape.tritonOk_single.mp (hd.blocks [d.BLOCK_SIZE] (by simp [blockShapes]))
 
-/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n` elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); rw [hid] at this; omega
-
-theorem x_len {d : Inst} (hd : d.ok) : d.n ≤ d.x.len := len_of_fits (xIdx d) (fun _ => rfl) hd.x_fits
-theorem y_len {d : Inst} (hd : d.ok) : d.n ≤ d.y.len := len_of_fits (yIdx d) (fun _ => rfl) hd.y_fits
-theorem output_len {d : Inst} (hd : d.ok) : d.n ≤ d.output.len :=
-  len_of_fits (outputIdx d) (fun _ => rfl) hd.output_fits
-
-/-- `NaNEq` is symmetric (the rules state `add a b ≈ c`, the generated `Ensures` states `c ≈ add a b`). -/
-theorem nanEq_symm {f : _} {a b : FloatV f} (h : FloatV.NaNEq a b) : FloatV.NaNEq b a :=
-  h.elim (fun h => Or.inl h.symm) (fun h => Or.inr ⟨h.2, h.1⟩)
+theorem x_len {d : Inst} (hd : d.ok) : d.n ≤ d.x.len := Nat.le_of_fits1 hd.x_fits
+theorem y_len {d : Inst} (hd : d.ok) : d.n ≤ d.y.len := Nat.le_of_fits1 hd.y_fits
+theorem output_len {d : Inst} (hd : d.ok) : d.n ≤ d.output.len := Nat.le_of_fits1 hd.output_fits
 
 /-- The number of programs, `cdiv(n, BLOCK_SIZE)`. -/
 def G (d : Inst) : Nat := (d.n + d.BLOCK_SIZE - 1) / d.BLOCK_SIZE
@@ -158,7 +145,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     · have := hx i hei; rwa [hgi] at this
     · have := hy i hei; rwa [hgi] at this
     · have := hm' i hei; rwa [hgi] at this
-    · exact nanEq_symm (by simpa using hvadd i)
+    · exact (by simpa using hvadd i : FloatV.NaNEq _ _).symm
 
 /-- The blocks of distinct programs are disjoint. -/
 theorem blk_disjoint {d : Inst} {p q : Nat} (hpq : p ≠ q) : Disjoint (blk d p) (blk d q) := by
@@ -213,8 +200,7 @@ theorem main : claim.Holds := by
   · -- program `i`
     have hi : (i : Nat) < G d := hsize ▸ i.isLt
     refine safe_program hd hpre _ hi _ ?_
-    simp only [Launch.ctx, launch, Launch.grid1]
-    exact Nat.mod_eq_of_lt (by simpa [G] using hi)
+    exact Launch.ctx_grid1_pid0_fin i
   · -- no program writes what another reads or writes
     intro i j hij
     refine Disjoint.union_right (hWR i j) (d.output.elems_disjoint (blk_disjoint ?_))
@@ -235,14 +221,13 @@ theorem main : claim.Holds := by
       refine ⟨a, b, c, ha, hb, ?_, hab⟩
       rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.output.span_sub_elems hjb hx))]
       exact hc
-    let pick := fun (m : Mem) (b : Buf .f32) (j : Nat) => (m.read .f32 (b.ptr j).addr).getD default
-    refine ⟨pick init d.x, pick init d.y, pick fin d.output, ?_, ?_, ?_, ⟨?_⟩,
+    refine ⟨d.x.val init, d.y.val init, d.output.val fin, ?_, ?_, ?_, ⟨?_⟩,
       fun z hz => hfr z fun i hzi => hz (hW i hzi)⟩
-    · intro j hj; obtain ⟨a, b, c, ha, -⟩ := key j hj; simp only [pick, xIdx, ha, Option.getD_some]
-    · intro j hj; obtain ⟨a, b, c, -, hb, -⟩ := key j hj; simp only [pick, yIdx, hb, Option.getD_some]
-    · intro j hj; obtain ⟨a, b, c, -, -, hc, -⟩ := key j hj; simp only [pick, outputIdx, hc, Option.getD_some]
+    · intro j hj; obtain ⟨a, b, c, ha, -⟩ := key j hj; exact Buf.read_val_of_read ha
+    · intro j hj; obtain ⟨a, b, c, -, hb, -⟩ := key j hj; exact Buf.read_val_of_read hb
+    · intro j hj; obtain ⟨a, b, c, -, -, hc, -⟩ := key j hj; exact Buf.read_val_of_read hc
     · intro j hj
       obtain ⟨a, b, c, ha, hb, hc, hab⟩ := key j hj
-      simpa only [pick, ha, hb, hc, Option.getD_some] using hab
+      simpa only [Buf.val_of_read ha, Buf.val_of_read hb, Buf.val_of_read hc] using hab
 
 end Claims.VecAdd

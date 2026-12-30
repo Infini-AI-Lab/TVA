@@ -239,7 +239,7 @@ theorem ne_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : N
   have hH16 : (d.H : Int) < 2 ^ 16 := by exact_mod_cast hd.grid_h
   have hD256 : (d.D : Int) ≤ 256 := by exact_mod_cast hd.d_le
   have hb1 : IntV.SFits 64 ((locI d init i l.val : Int) * (d.H : Int)) := by
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · nlinarith
   have hb2 : IntV.SFits 64 ((locI d init i l.val : Int) * (d.H : Int) * (d.D : Int)) := by
@@ -255,7 +255,7 @@ theorem ne_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : N
     have hp0 : (0 : Int) ≤ (locI d init i l.val : Int) * (d.H : Int) * (d.D : Int) :=
       mul_nonneg hp1 hD0
     have h3 : (2 : Int) ^ 32 * 2 ^ 16 * 256 < 2 ^ 63 := by norm_num
-    exact sfits64_of_bounds (by linarith) (by linarith)
+    exact IntV.I64.sfits (by linarith) (by linarith)
   have hs1 : IntV.SFits 64
       (((ne_oT d i_t).get (l, ())).toInt * (IntV.ofNat d.H : I64).toInt) := by
     rw [hloc, hH]; exact hb1
@@ -308,11 +308,11 @@ theorem ne_csOff_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
   have hclt : (c.val : Int) < (d.R : Int) := by exact_mod_cast hc
   have hR0 : (0 : Int) ≤ (d.R : Int) := by exact_mod_cast Nat.zero_le d.R
   have hb1 : IntV.SFits 64 (posI d init i l.val * (d.R : Int)) := by
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · nlinarith
   have hb2 : IntV.SFits 64 (posI d init i l.val * (d.R : Int) + (c.val : Int)) := by
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · nlinarith
   have hs1 : IntV.SFits 64
@@ -510,7 +510,7 @@ theorem ne_hdR_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : 
   have hs : IntV.SFits 64 (((ne_hd d i_t).get (l, c, ())).toInt
       + ((((ne_oR d).row d.BT).castInt : Tensor [d.BT, d.BD / 2] I64).get (l, c, ())).toInt) := by
     rw [hhd, hor]
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · have h2 : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
       rw [h2]; linarith
     · linarith
@@ -858,15 +858,10 @@ theorem ne_read_frame {b : Buf .bf16} {m m1 : Mem} {S : Set Nat} {j : Nat}
 
 /-- A `bf16` value converted to `f32` keeps its value. -/
 theorem ne_bf2f {x : BF16} {y : F32} (h : FloatV.NaNEq (FloatV.cvtWith .rn x) y)
-    (hx : x.isFinite = true) : y.isFinite = true ∧ y.toRat = x.toRat := by
-  have hw := FloatV.toRat_cvt_of_wider (g := Format.binary32)
-    Format.bfloat16_regular Format.binary32_regular
-    Format.wider_bfloat16_binary32 .rn hx
-  have hnan : (FloatV.cvtWith .rn x : FloatV Format.binary32).isNaN = false :=
-    (FloatV.isFinite_iff.mp hw.1).1
-  have heq : y = (FloatV.cvtWith .rn x : FloatV Format.binary32) := h.eq hnan
-  rw [heq]
-  exact hw
+    (hx : x.isFinite = true) : y.isFinite = true ∧ y.toRat = x.toRat :=
+  let ⟨h1, _, h3⟩ := h.widen_exact Format.bfloat16_regular Format.binary32_regular
+    Format.wider_bfloat16_binary32 hx
+  ⟨h1, h3⟩
 
 /-- The conversion of `other=0.0` (a `float32` tensor) to the pointer's `bfloat16`, then the rest. -/
 theorem ne_zero_conv {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}

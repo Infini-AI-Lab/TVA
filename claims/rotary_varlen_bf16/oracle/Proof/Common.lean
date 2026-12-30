@@ -70,20 +70,6 @@ theorem chunkI_mul_BT_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
       omega
     omega
 
-/-- An integer in `[-2^63, 2^63)` fits `int64`. -/
-theorem sfits64_of_bounds {x : Int} (h1 : -(2 ^ 63 : Int) ≤ x) (h2 : x < 2 ^ 63) :
-    IntV.SFits 64 x := by
-  have hp : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
-  simp only [IntV.SFits, hp]
-  exact ⟨h1, h2⟩
-
-/-- An integer in `[-2^31, 2^31)` fits `int32`. -/
-theorem sfits32_of_bounds {x : Int} (h1 : -(2 ^ 31 : Int) ≤ x) (h2 : x < 2 ^ 31) :
-    IntV.SFits 32 x := by
-  have hp : (2 : Int) ^ (32 - 1) = 2 ^ 31 := by norm_num
-  simp only [IntV.SFits, hp]
-  exact ⟨h1, h2⟩
-
 /-- Element `i` of `i_t * n + arange(0, n)` is `i_t * n` plus the lane index, in `int64`. -/
 theorem get_split (n : Nat) (i_t : I64) (i : Idx [n]) :
     (i_t * (IntV.ofNat n : I64) + ((tl.arange 0 n).castInt : Tensor [n] I64)).get i
@@ -120,19 +106,6 @@ theorem toInt_split (n : Nat) (i_t : I64) (i : Idx [n]) (off : I64)
     rw [hA]; exact h3
   rw [IntV.toInt_add rfl rfl h3', hA]
 
-/-- An integer that fits `int32` fits `int64`. -/
-theorem sfits64_of_sfits32 {x : Int} (h : IntV.SFits 32 x) : IntV.SFits 64 x := by
-  obtain ⟨h1, h2⟩ := h
-  refine sfits64_of_bounds ?_ ?_
-  · have h32 : (2 : Int) ^ (32 - 1) = 2 ^ 31 := by norm_num
-    rw [h32] at h1
-    have hp : (2 : Int) ^ 31 ≤ 2 ^ 63 := by norm_num
-    linarith
-  · have h32 : (2 : Int) ^ (32 - 1) = 2 ^ 31 := by norm_num
-    rw [h32] at h2
-    have hp : (2 : Int) ^ 31 ≤ 2 ^ 63 := by norm_num
-    linarith
-
 /-- The value of `IntV.div?` when the divisor is positive and the dividend nonnegative. -/
 theorem divVal {a b q : I32} (ha : 0 ≤ a.toInt) (hb : 0 < b.toInt)
     (h : a.div? b = some q) : q.toInt = a.toInt / b.toInt := by
@@ -150,26 +123,20 @@ theorem remVal {a b q : I32} (ha : 0 ≤ a.toInt) (hb : 0 < b.toInt)
   rw [he]; exact hv
 
 /-- The `int32` constant `2` has value `2`. -/
-theorem ofNat_two_I32 : (IntV.ofNat 2 : I32).toInt = 2 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem ofNat_two_I32 : (IntV.ofNat 2 : I32).toInt = 2 := IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int32` constant `2` is positive. -/
 theorem ofNat_two_pos : 0 < (IntV.ofNat 2 : I32).toInt := by
   rw [ofNat_two_I32]; norm_num
 
 /-- The `int32` constant `1` has value `1`. -/
-theorem ofNat_one_I32 : (IntV.ofNat 1 : I32).toInt = 1 := by
-  rw [IntV.I32.toInt_ofNat (by norm_num)]; norm_num
+theorem ofNat_one_I32 : (IntV.ofNat 1 : I32).toInt = 1 := IntV.I32.toInt_ofNat (by norm_num)
 
 /-- The `int64` constant `0` has value `0`. -/
-theorem ofInt_zero_I64 : (IntV.ofInt (0 : Int) : I64).toInt = 0 := by
-  refine IntV.toInt_ofInt (by norm_num) ?_
-  simp only [IntV.SFits]
-  norm_num
+theorem ofInt_zero_I64 : (IntV.ofInt (0 : Int) : I64).toInt = 0 := IntV.toInt_ofInt_zero
 
 /-- The `int32` constant `0` has value `0`. -/
-theorem ofInt_zero_I32 : (IntV.ofInt (0 : Int) : I32).toInt = 0 := by
-  exact IntV.I32.toInt_ofInt (by norm_num)
+theorem ofInt_zero_I32 : (IntV.ofInt (0 : Int) : I32).toInt = 0 := IntV.toInt_ofInt_zero
 
 /-- The `int64` constant `BT` has value `BT`. -/
 theorem ofNat_bt_I64 {d : Inst} (hd : d.ok) :
@@ -355,11 +322,11 @@ theorem oT_toInt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
     have h2 : (d.BT : Int) ≤ 2 ^ 20 := by exact_mod_cast hBTle
     linarith
   have h1 : IntV.SFits 64 (i_t.toInt * (d.BT : Int)) := by
-    rw [hit]; refine sfits64_of_bounds ?_ ?_
+    rw [hit]; refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · linarith
   have h2 : IntV.SFits 64 (i_t.toInt * (d.BT : Int) + (0 + (l.val : Int))) := by
-    rw [hit]; refine sfits64_of_bounds ?_ ?_
+    rw [hit]; refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · linarith
   rw [get_split_fin]
@@ -455,7 +422,7 @@ theorem celldone_first {d : Inst} {init m : Mem} {t h c pos : Nat} {v a b cs sn 
     simp only [cosF, cosIdx]; exact rval_of_bfAt hcs
   have e4 : sinF d init pos (pairc d c) = sn := by
     simp only [sinF, sinIdx]; exact rval_of_bfAt hsn
-  simp only [tol, ref, xat, e1, e2, e3, e4, if_pos hf]
+  simp only [tol, ref, xat, e1, e2, e3, e4, ite_eq_left hf]
   exact hres
 
 theorem celldone_second {d : Inst} {init m : Mem} {t h c pos : Nat} {v a b cs sn : BF16}
@@ -479,27 +446,27 @@ theorem celldone_second {d : Inst} {init m : Mem} {t h c pos : Nat} {v a b cs sn
     simp only [cosF, cosIdx]; exact rval_of_bfAt hcs
   have e4 : sinF d init pos (pairc d c) = sn := by
     simp only [sinF, sinIdx]; exact rval_of_bfAt hsn
-  simp only [tol, ref, xat, e1, e2, e3, e4, if_neg hf]
+  simp only [tol, ref, xat, e1, e2, e3, e4, ite_eq_right hf]
   exact hres
 
 theorem ci_span_sub_R {d : Inst} {init : Mem} {i : Nat} (hv : d.isVarlen = true) {j : Nat}
     (hj : j ∈ ciElems d) : Mem.span d.idxD (d.ci.ptr (j : Int)).addr ⊆ R d init i :=
-  fun z hz => Or.inl (Or.inr (by rw [if_pos hv]; exact Or.inr (Buf.span_sub_elems d.ci hj hz)))
+  fun z hz => Or.inl (Or.inr (by rw [ite_eq_left hv]; exact Or.inr (Buf.span_sub_elems d.ci hj hz)))
 
 theorem cu_span_sub_R {d : Inst} {init : Mem} {i : Nat} (hv : d.isVarlen = true) {j : Nat}
     (hj : j ∈ cuElems d) : Mem.span d.idxD (d.cu.ptr (j : Int)).addr ⊆ R d init i :=
-  fun z hz => Or.inl (Or.inr (by rw [if_pos hv]; exact Or.inl (Buf.span_sub_elems d.cu hj hz)))
+  fun z hz => Or.inl (Or.inr (by rw [ite_eq_left hv]; exact Or.inl (Buf.span_sub_elems d.cu hj hz)))
 
 theorem offs_span_sub_R {d : Inst} {init : Mem} {i : Nat} (ho : d.offT = true) {j : Nat}
     (hj : j ∈ offsElems d) : Mem.span d.offD (d.offs.ptr (j : Int)).addr ⊆ R d init i :=
-  fun z hz => Or.inr (by rw [if_pos ho]; exact Buf.span_sub_elems d.offs hj hz)
+  fun z hz => Or.inr (by rw [ite_eq_left ho]; exact Buf.span_sub_elems d.offs hj hz)
 
 /-- `safe_if`: a branch on a Boolean. -/
 theorem safe_if {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {c : Bool}
     {a b : Prog α} (ha : c = true → Safe E R W Q m a) (hb : ¬ c = true → Safe E R W Q m b) :
     Safe E R W Q m (if c = true then a else b) := by
   by_cases h : c = true
-  · rw [if_pos h]; exact ha h
-  · rw [if_neg h]; exact hb h
+  · rw [ite_eq_left h]; exact ha h
+  · rw [ite_eq_right h]; exact hb h
 
 end Claims.RotaryVarlen

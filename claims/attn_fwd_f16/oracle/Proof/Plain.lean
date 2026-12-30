@@ -84,7 +84,7 @@ theorem safe_plain_trip {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {i
   have hrl := rows_lt' hd
   obtain ⟨acc, l_i, m_i, ok, ov⟩ := st
   unfold Translated.Claims.AttnFwd.gen_attn_fwd_L69
-  simp only [hS, if_false, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
+  simp only [hS, ite_false, Prog.bind_assoc, Prog.bind_eq, Prog.pure_eq, Prog.ret_bind]
   refine safe_tile_load hd (b := d.k) (by simpa [Buf.ptr] using (align_facts hd).2.1) (lens_facts hd).2.1 hpre.2.1 64 _ ?_ ?_ ?_ fun kt hkt => ?_
   · rw [ho]; positivity
   · rw [ho]; push_cast; omega

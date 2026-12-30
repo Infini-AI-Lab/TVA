@@ -462,7 +462,7 @@ theorem di_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : N
   have hH16 : (d.H : Int) < 2 ^ 16 := by exact_mod_cast hd.grid_h
   have hD256 : (d.D : Int) ≤ 256 := by exact_mod_cast hd.d_le
   have hb1 : IntV.SFits 64 ((locI d init i l.val : Int) * (d.H : Int)) := by
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · nlinarith
   have hb2 : IntV.SFits 64 ((locI d init i l.val : Int) * (d.H : Int) * (d.D : Int)) := by
@@ -478,7 +478,7 @@ theorem di_hd_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : N
     have hp0 : (0 : Int) ≤ (locI d init i l.val : Int) * (d.H : Int) * (d.D : Int) :=
       mul_nonneg hp1 hD0
     have h3 : (2 : Int) ^ 32 * 2 ^ 16 * 256 < 2 ^ 63 := by norm_num
-    exact sfits64_of_bounds (by linarith) (by linarith)
+    exact IntV.I64.sfits (by linarith) (by linarith)
   have hs1 : IntV.SFits 64
       (((di_oT d i_t).get (l, ())).toInt * (IntV.ofNat d.H : I64).toInt) := by
     rw [hloc, hH]; exact hb1
@@ -550,11 +550,11 @@ theorem di_csOff_val {d : Inst} (hd : d.ok) {init : Mem} {i : Nat}
   have hclt : ((c.val / 2 : Nat) : Int) < (d.R : Int) := by exact_mod_cast hc
   have hR0 : (0 : Int) ≤ (d.R : Int) := by exact_mod_cast Nat.zero_le d.R
   have hb1 : IntV.SFits 64 (posI d init i l.val * (d.R : Int)) := by
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · nlinarith
   have hb2 : IntV.SFits 64 (posI d init i l.val * (d.R : Int) + ((c.val / 2 : Nat) : Int)) := by
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · nlinarith
     · nlinarith
   have hs1 : IntV.SFits 64
@@ -661,7 +661,7 @@ theorem di_hdR_val {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : 
   have hs : IntV.SFits 64 (((di_hd d i_t).get (l, c, ())).toInt
       + ((((di_oR d).row d.BT).castInt : Tensor [d.BT, d.BD] I64).get (l, c, ())).toInt) := by
     rw [hhd, hor]
-    refine sfits64_of_bounds ?_ ?_
+    refine IntV.I64.sfits ?_ ?_
     · have h2 : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
       rw [h2]; linarith
     · linarith

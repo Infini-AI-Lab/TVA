@@ -13,9 +13,6 @@ open TVA Finset
 
 noncomputable section
 
-/-- The binary32 format is regular. -/
-theorem binary32_reg : Format.binary32.Regular := Format.Std.regular Format.binary32_std
-
 /-- The power `2^(-24)` equals `u32`. -/
 theorem u32_eq : (2 : ℝ) ^ (-24 : ℤ) = u32 := by unfold u32; norm_num
 /-- The power `2^(-150)` equals `1 / 2^150`. -/
@@ -31,107 +28,51 @@ theorem mulAdd_real {fusion : Bool} {a b c r : F32}
     r.isFinite = true ∧
       |r.toReal - (a.toReal * b.toReal + c.toReal)| ≤
         3 * u32 * (|a.toReal * b.toReal| + |c.toReal|) + 4 / 2 ^ 150 := by
-  have hM' : |a.toRat * b.toRat| + |c.toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have : ((|a.toRat * b.toRat| + |c.toRat| : ℚ) : ℝ) ≤
-        ((Format.binary32.maxVal / 2 - 2 * Format.binary32.eta : ℚ) : ℝ) := by
-      push_cast
-      rw [Format.binary32_maxVal_real, Format.binary32_eta_real]
-      unfold FloatV.toReal at hM
-      have : (2 : ℝ) ^ 100 ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * 2 ^ (-150 : ℤ) := by norm_num
-      linarith
-    exact_mod_cast this
-  obtain ⟨hf, he⟩ := FloatV.mulAdd_err binary32_reg (by rw [Format.binary32_u]; norm_num) h ha hb hc hM'
-  refine ⟨hf, ?_⟩
-  have := (Rat.cast_le (K := ℝ)).mpr he
-  push_cast at this
-  rw [Format.binary32_u_real, Format.binary32_eta_real, u32_eq, eta32_eq] at this
-  unfold FloatV.toReal
-  linarith
+  obtain ⟨hf, he⟩ := FloatV.mulAdd_err_f32 h ha hb hc (hM.trans (by norm_num))
+  rw [u32_eq, show (2 : ℝ) ^ (-148 : ℤ) = 4 / 2 ^ 150 by norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- A fusable addition `AddRel` of finite `float32` values with room. -/
 theorem addrel_real {fusion : Bool} {x y r : F32} (h : AddRel fusion x y r)
     (hx : x.isFinite = true) (hy : y.isFinite = true) (hM : |x.toReal| + |y.toReal| ≤ 2 ^ 100) :
     r.isFinite = true ∧
       |r.toReal - (x.toReal + y.toReal)| ≤ 3 * u32 * (|x.toReal| + |y.toReal|) + 4 / 2 ^ 150 := by
-  have hM' : |x.toRat| + |y.toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have : ((|x.toRat| + |y.toRat| : ℚ) : ℝ) ≤
-        ((Format.binary32.maxVal / 2 - 2 * Format.binary32.eta : ℚ) : ℝ) := by
-      push_cast
-      rw [Format.binary32_maxVal_real, Format.binary32_eta_real]
-      unfold FloatV.toReal at hM
-      have : (2 : ℝ) ^ 100 ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * 2 ^ (-150 : ℤ) := by norm_num
-      linarith
-    exact_mod_cast this
-  obtain ⟨hf, he⟩ := FloatV.AddRel.err binary32_reg (by decide) (by rw [Format.binary32_u]; norm_num) h hx hy hM'
-  refine ⟨hf, ?_⟩
-  have := (Rat.cast_le (K := ℝ)).mpr he
-  push_cast at this
-  rw [Format.binary32_u_real, Format.binary32_eta_real, u32_eq, eta32_eq] at this
-  unfold FloatV.toReal
-  linarith
+  obtain ⟨hf, he⟩ := FloatV.AddRel.err_f32 h hx hy (hM.trans (by norm_num))
+  rw [u32_eq, show (2 : ℝ) ^ (-148 : ℤ) = 4 / 2 ^ 150 by norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- `tl.mul` (IEEE) of finite `float32` values with room. -/
 theorem mul_real {x y r : F32} (h : FloatV.NaNEq (FloatV.mul x y) r) (hx : x.isFinite = true)
     (hy : y.isFinite = true) (hM : |x.toReal * y.toReal| ≤ 2 ^ 100) :
     r.isFinite = true ∧ |r.toReal - x.toReal * y.toReal| ≤ u32 * |x.toReal * y.toReal| + 1 / 2 ^ 150 := by
-  obtain ⟨hf, he⟩ := FloatV.mul_err_real binary32_reg hx hy (by
-    rw [Format.binary32_maxVal_real]; refine hM.trans ?_; norm_num)
-  have hr : r = FloatV.mul x y := h.eq_of_isFinite hf
-  rw [hr, Format.binary32_u_real, Format.binary32_eta_real, u32_eq, eta32_eq] at *
-  exact ⟨hf, by rw [hr]; linarith [mul_comm |x.toReal * y.toReal| u32]⟩
+  obtain ⟨hf, he⟩ := h.mul_err_f32 hx hy (hM.trans (by norm_num))
+  rw [u32_eq, eta32_eq] at he
+  exact ⟨hf, he⟩
 
 /-- `tl.sub` (IEEE) of finite `float32` values with room. -/
 theorem sub_real {x y r : F32} (h : FloatV.NaNEq (FloatV.sub x y) r) (hx : x.isFinite = true)
     (hy : y.isFinite = true) (hM : |x.toReal - y.toReal| ≤ 2 ^ 100) :
     r.isFinite = true ∧ |r.toReal - (x.toReal - y.toReal)| ≤ u32 * |x.toReal - y.toReal| + 1 / 2 ^ 150 := by
-  obtain ⟨hf, he⟩ := FloatV.sub_err_real binary32_reg hx hy (by
-    rw [Format.binary32_maxVal_real]; refine hM.trans ?_; norm_num)
-  have hr : r = FloatV.sub x y := h.eq_of_isFinite hf
-  rw [hr, Format.binary32_u_real, Format.binary32_eta_real, u32_eq, eta32_eq] at *
-  exact ⟨hf, by rw [hr]; linarith [mul_comm |x.toReal - y.toReal| u32]⟩
+  obtain ⟨hf, he⟩ := h.sub_err_f32 hx hy (hM.trans (by norm_num))
+  rw [u32_eq, eta32_eq] at he
+  exact ⟨hf, he⟩
 
 /-- `tl.math.exp2` on a finite `float32` (device fact): finite, within `q22·2^x + 2^-126` of `2^x`. -/
 theorem exp2_real {P : Platform} (hP : Device P) {x r : F32} (h : P.math .exp2 .binary32 x r)
     (hx : x.isFinite = true) (hup : x.toReal ≤ 100) :
     r.isFinite = true ∧ |r.toReal - (2 : ℝ) ^ x.toReal| ≤ q22 * (2 : ℝ) ^ x.toReal + 1 / 2 ^ 126 := by
-  obtain ⟨ref, href, hacc⟩ := hP.exp2F32
-  have hr : ref = fun y => (2 : ℝ) ^ y := by
-    simp only [MathFn.ref, Option.some.injEq] at href; exact href.symm
-  subst hr
-  have h2 : (2 : ℝ) ^ x.toReal ≤ 2 ^ (100 : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hup
-  have h3 : (2 : ℝ) ^ (100 : ℝ) = 2 ^ 100 := by norm_num
-  have h4 : (0 : ℝ) < (2 : ℝ) ^ x.toReal := Real.rpow_pos_of_pos (by norm_num) _
-  obtain ⟨hf, he⟩ := hacc x r h hx (Set.mem_univ _) (by simp [MathFn.natDom]) (by
-    rw [Format.binary32_maxVal_real]
-    have : (2 : ℝ) ^ (-22 : ℤ) ≤ 1 := by norm_num
-    have : (2 : ℝ) ^ (-126 : ℤ) ≤ 1 := by norm_num
-    rw [abs_of_pos h4]
-    nlinarith)
-  refine ⟨hf, ?_⟩
-  rw [abs_of_pos h4, q22_eq] at he
-  rw [show (2 : ℝ) ^ (-126 : ℤ) = 1 / 2 ^ 126 by norm_num] at he
-  exact he
+  obtain ⟨hf, he⟩ := hP.exp2F32.apply_le127 h hx (by linarith)
+  rw [q22_eq, show (2 : ℝ) ^ (-126 : ℤ) = 1 / 2 ^ 126 by norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- `x.to(float16)` of a `float32` of magnitude at most `2`. -/
 theorem cvt16_real {x : F32} {r : F16} (h : FloatV.NaNEq (FloatV.cvtWith .rn x) r)
     (hx : x.isFinite = true) (hM : |x.toReal| ≤ 2) :
     r.isFinite = true ∧ |r.toReal - x.toReal| ≤ u16 * |x.toReal| + e16 := by
-  obtain ⟨hf, he⟩ := FloatV.cvt_err_real (g := Format.binary16) (Format.Std.regular Format.binary16_std) hx (by
-    rw [Format.binary16_maxVal_real]; refine hM.trans ?_; norm_num)
-  have hr : r = FloatV.cvt x := by
-    have := h.eq_of_isFinite (by rw [FloatV.cvtWith_rn]; exact hf)
-    rw [FloatV.cvtWith_rn] at this
-    exact this
-  subst hr
-  refine ⟨hf, ?_⟩
-  rw [Format.binary16_u_real, Format.binary16_eta_real] at he
-  have e11 : (2 : ℝ) ^ (-11 : ℤ) = u16 := by unfold u16; norm_num
-  have e25 : (2 : ℝ) ^ (-25 : ℤ) = e16 := by unfold e16; norm_num
-  rw [e11, e25] at he
-  linarith [mul_comm |x.toReal| u16]
-
-/-- Summing a mapped list over `range n` equals the finset sum over `range n`. -/
-theorem sumList_eq (f : ℕ → ℚ) (n : ℕ) : ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := rfl
+  obtain ⟨hf, he⟩ := h.cvt_err_f32_f16 hx (hM.trans (by norm_num))
+  rw [show (2 : ℝ) ^ (-11 : ℤ) = u16 by unfold u16; norm_num,
+    show (2 : ℝ) ^ (-25 : ℤ) = e16 by unfold e16; norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- **`tl.sum(p, 1)`** of a row of `64` finite `float32` lanes (any tree of the device's depth): finite,
 within `rhoS·Σ|p| + 2^-143` of `Σ p`. -/
@@ -141,27 +82,23 @@ theorem sum_real {P : Platform} (hP : Device P) {p : Fin 64 → F32} {s : F32}
       t.Eval (AddRel false) (fun j => if h : j < 64 then p ⟨j, h⟩ else default) s) :
     s.isFinite = true ∧ |s.toReal - ∑ j, (p j).toReal| ≤ rhoS * ∑ j, |(p j).toReal| + 1 / 2 ^ 143 := by
   obtain ⟨t, hcov, hdep, hev⟩ := ht
-  have hD : tl.sumBound P 64 ≤ 6 := by
-    unfold tl.sumBound
-    have h1 := hP.sumDepth 64
-    have h2 : Nat.clog 2 64 = 6 := by decide
-    omega
+  have hD : tl.sumBound P 64 ≤ 6 := Device.SumDepth.sumBound_le hP.sumDepth (by norm_num)
   set x : ℕ → F32 := fun j => if h : j < 64 then p ⟨j, h⟩ else default with hx
   have hxf : ∀ i, i < 64 → (x i).isFinite = true := fun i hi => by simp [hx, hi, hp]
   have hsum_abs : ((List.range 64).map fun i => |(x i).toRat|).sum = ∑ j : Fin 64, |(p j).toRat| := by
-    rw [sumList_eq]
+    rw [List.sum_map_range]
     rw [Finset.sum_range]
     refine Finset.sum_congr rfl fun j _ => ?_
     simp [hx]
   have hsum : ((List.range 64).map fun i => (x i).toRat).sum = ∑ j : Fin 64, (p j).toRat := by
-    rw [sumList_eq]
+    rw [List.sum_map_range]
     rw [Finset.sum_range]
     refine Finset.sum_congr rfl fun j _ => ?_
     simp [hx]
   have hbigq : ((∑ j : Fin 64, |(p j).toRat| : ℚ) : ℝ) ≤ 2 ^ 10 := by
     push_cast
     simpa [FloatV.toReal] using hbig
-  obtain ⟨hf, he⟩ := sum_err_depth binary32_reg x hcov (hdep.trans hD) hev hxf (by
+  obtain ⟨hf, he⟩ := sum_err_depth Format.binary32_regular x hcov (hdep.trans hD) hev hxf (by
     rw [hsum_abs]
     have hbq : (∑ j : Fin 64, |(p j).toRat| : ℚ) ≤ 2 ^ 10 := by exact_mod_cast hbigq
     have : Tree.errBound Format.binary32.u Format.binary32.eta 6 (64 - 1) (∑ j : Fin 64, |(p j).toRat|) ≤ 2 ^ 20 := by
@@ -682,7 +619,7 @@ theorem trip_expo {fusion : Bool} {D : ℕ} (hD : D = 64 ∨ D = 128 ∨ D = 256
       (m0.isFinite = true ∧ m1.toReal = m0.toReal ∧ mc.toReal ≤ m1.toReal) := by
     rcases hm0 with h0 | ⟨h0f, -⟩
     · left
-      have : m1 = mc := FloatV.MaxRel.negInf_left binary32_reg (Format.Std.ieee Format.binary32_std)
+      have : m1 = mc := FloatV.MaxRel.negInf_left Format.binary32_regular (Format.Std.ieee Format.binary32_std)
         (h0 ▸ hm1) hmcnan
       exact ⟨this, by rw [this]⟩
     · have hm0nan : m0.isNaN = false := (FloatV.isFinite_iff.mp h0f).1

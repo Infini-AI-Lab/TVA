@@ -259,13 +259,13 @@ private theorem y_disj_inputs {d : Inst} (hd : d.ok) (init : Mem) (i : Nat) :
   · exact Set.disjoint_left.mp hd.y_cos_disj hy hcos
   · exact Set.disjoint_left.mp hd.y_sin_disj hy hsin
   · by_cases hv : d.isVarlen = true
-    · simp only [hv, if_true, Set.mem_union] at hcc
+    · simp only [hv, ite_true, Set.mem_union] at hcc
       rcases hcc with hcu | hci
       · exact Set.disjoint_left.mp (hd.y_cu_disj hv) hy hcu
       · exact Set.disjoint_left.mp (hd.y_ci_disj hv) hy hci
     · simp [hv] at hcc
   · by_cases ho : d.offT = true
-    · simp only [ho, if_true] at hoffs
+    · simp only [ho, ite_true] at hoffs
       exact Set.disjoint_left.mp (hd.y_offs_disj ho) hy hoffs
     · simp [ho] at hoffs
 

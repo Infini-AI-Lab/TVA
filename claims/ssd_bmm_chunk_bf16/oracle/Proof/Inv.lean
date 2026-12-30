@@ -95,7 +95,7 @@ theorem kex_pos {d : Inst} {t : Nat} {v : Nat → BF16} {kk : Nat} (h : t * BK +
 theorem kex_neg {d : Inst} {t : Nat} {v : Nat → BF16} {kk : Nat} (h : ¬ t * BK + kk < d.K) :
     (kex d t v kk).toRat = 0 := by
   simp only [kex, ite_eq_right h]
-  exact bf16_zero_toRat
+  exact FloatV.toRat_ofPat_zero
 
 /-- A partial sum of `f` over the first `min ((t+1)·BK) K` indices is the partial sum over the
 first `t·BK` indices plus the turn's slice, with `g` standing for `f` shifted and padded by

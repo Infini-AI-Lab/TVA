@@ -28,11 +28,8 @@ theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 
 /-- Program `i` has program id `i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < grid d := lt_of_lt_of_eq i.isLt (launch_size d)
-  have hi' : (i : Nat) < (d.M + 127) / 128 * ((d.N + 255) / 256) := by
-    simpa [grid, gridM, gridN] using hi
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi']
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- `M` is positive. -/
 theorem M_pos {d : Inst} (hd : d.ok) : 0 < d.M := hd.M_ok.1.1
@@ -89,34 +86,13 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
 
 /-! ## Lengths of the storages (from the per-element fits) -/
 
-theorem pred_mul (A B : Nat) (hA : 0 < A) (hB : 0 < B) : (A - 1) * B + (B - 1) + 1 = A * B := by
-  obtain ⟨m, rfl⟩ : ∃ m, A = m + 1 := ⟨A - 1, by omega⟩
-  obtain ⟨k, rfl⟩ : ∃ k, B = k + 1 := ⟨B - 1, by omega⟩
-  simp only [Nat.add_sub_cancel]
-  ring
-
 /-- `a`'s storage holds `M · K` elements. -/
-theorem a_len {d : Inst} (hd : d.ok) : d.M * d.K ≤ d.a.len := by
-  have hM := M_pos hd
-  have hK := K_pos hd
-  have h := hd.a_fits (d.M - 1) (d.K - 1) (by omega) (by omega)
-  simp only [aIdx] at h
-  have e := pred_mul d.M d.K hM hK
-  omega
+theorem a_len {d : Inst} (hd : d.ok) : d.M * d.K ≤ d.a.len :=
+  Nat.mul_le_of_fits2 hd.a_fits
 
 /-- `b`'s storage holds `N · (K / EB)` elements. -/
-theorem b_len {d : Inst} (hd : d.ok) : d.N * (d.K / d.EB) ≤ d.b.len := by
-  have hN := N_pos hd
-  have hK := hd.K_ok
-  have hE : d.EB = 1 ∨ d.EB = 2 := by
-    rcases hd.dtype_eb with h | h
-    · exact Or.inr h.2
-    · exact Or.inl h.2
-  have hKE : 0 < d.K / d.EB := by rcases hE with h | h <;> rw [h] <;> omega
-  have h := hd.b_fits (d.N - 1) (d.K / d.EB - 1) (by omega) (by omega)
-  simp only [bIdx] at h
-  have e := pred_mul d.N (d.K / d.EB) hN hKE
-  omega
+theorem b_len {d : Inst} (hd : d.ok) : d.N * (d.K / d.EB) ≤ d.b.len :=
+  Nat.mul_le_of_fits2 hd.b_fits
 
 /-- `a_scale`'s storage holds `(M / 128) · (K / 128) · 512` elements. -/
 theorem as_len {d : Inst} (hd : d.ok) : d.M / 128 * (d.K / 128) * 512 ≤ d.a_scale.len := by
@@ -145,13 +121,8 @@ theorem bs_len {d : Inst} (hd : d.ok) : d.N / 128 * (d.K / 128) * 512 ≤ d.b_sc
   nlinarith
 
 /-- `c`'s storage holds `M · N` elements. -/
-theorem c_len {d : Inst} (hd : d.ok) : d.M * d.N ≤ d.c.len := by
-  have hM := M_pos hd
-  have hN := N_pos hd
-  have h := hd.c_fits (d.M - 1) (d.N - 1) (by omega) (by omega)
-  simp only [cIdx] at h
-  have e := pred_mul d.M d.N hM hN
-  omega
+theorem c_len {d : Inst} (hd : d.ok) : d.M * d.N ≤ d.c.len :=
+  Nat.mul_le_of_fits2 hd.c_fits
 
 /-! ## The storages' elements are the claim's element sets -/
 

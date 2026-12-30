@@ -5,7 +5,7 @@ import TVA.Proof
 # `mla_kv_gather_nope_bf16`: definitions and facts
 
 Program `p` of the grid `(n_loc,)` reads the slot `loc[p]` (`rowv`, read from the initial memory
-with `pick`), the `nope_dim` elements of that row of the pool (`kvSet`), and writes row `p` of
+with `Buf.val`), the `nope_dim` elements of that row of the pool (`kvSet`), and writes row `p` of
 `cache_k_nope` (`outSet`). `Q` says that each element of that output row holds the pool's element.
 -/
 
@@ -13,12 +13,8 @@ namespace Claims.MlaKvGatherNope
 
 open TVA
 
-/-- The element `j` of a buffer in memory `m` (a default where it cannot be read). -/
-def pick {dt : DType} (m : Mem) (b : Buf dt) (j : Nat) : dt.Val :=
-  (m.read dt (b.ptr j).addr).getD default
-
 /-- The slot of program `p`, read from `m`. -/
-def rowv (d : Inst) (m : Mem) (p : Nat) : ℤ := idx_tInt (pick m d.loc p)
+def rowv (d : Inst) (m : Mem) (p : Nat) : ℤ := idx_tInt (d.loc.val m p)
 
 /-- The pool elements of row `r`. -/
 def kvSet (d : Inst) (r : ℤ) : Set Nat :=
@@ -43,10 +39,6 @@ def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
 
 /-! ## Facts -/
 
-theorem pick_eq {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : pick m b j = v := by
-  simp only [pick, h, Option.getD_some]
-
 /-- The translation's range assumptions, at either signature. -/
 theorem tr {d : Inst} (hd : d.ok) :
     1 ≤ d.nope_dim ∧ d.buffer_stride < 2 ^ 63 ∧ d.nope_stride < 2 ^ 31 := by
@@ -60,7 +52,7 @@ theorem tr {d : Inst} (hd : d.ok) :
 theorem row_ok {d : Inst} {init : Mem} (hpre : Pre d init) {p : Nat} (hp : p < d.n_loc) :
     0 ≤ rowv d init p ∧ rowv d init p < d.kv_rows := by
   obtain ⟨-, -, -, locf, hlr, hA⟩ := hpre
-  have e : pick init d.loc p = locf p := pick_eq (hlr p hp)
+  have e : d.loc.val init p = locf p := Buf.val_of_read (hlr p hp)
   simp only [rowv, e]
   exact hA.slots p hp
 

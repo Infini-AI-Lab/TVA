@@ -13,26 +13,12 @@ open TVA
 
 set_option maxHeartbeats 800000
 
-private theorem sfits64_of_bounds {x : Int} (h1 : 0 ≤ x) (h2 : x < 2 ^ 63) :
-    IntV.SFits 64 x := by
-  have hp : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
-  rw [IntV.SFits, hp]
-  exact ⟨by linarith, h2⟩
-
-private theorem ofInt_toInt64' {x : Int} (h1 : -(2 ^ 63) ≤ x) (h2 : x < 2 ^ 63) :
-    (IntV.ofInt x : I64).toInt = x := by
-  have hp : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
-  exact IntV.toInt_ofInt (by norm_num) (by rw [IntV.SFits, hp]; exact ⟨h1, h2⟩)
+private theorem sfits64_of_bounds {x : Int} (h1 : 0 ≤ x) (h2 : x < 2 ^ 63) : IntV.SFits 64 x :=
+  IntV.I64.sfits (by linarith) h2
 
 private theorem ofInt_toInt64 {x : Int} (h1 : 0 ≤ x) (h2 : x < 2 ^ 63) :
     (IntV.ofInt x : I64).toInt = x :=
-  ofInt_toInt64' (by linarith) h2
-
-private theorem sfits64_i32_toInt (x : I32) : IntV.SFits 64 x.toInt := by
-  have hs := IntV.sfits_toInt x
-  rw [IntV.SFits] at hs ⊢
-  norm_num at hs ⊢
-  constructor <;> linarith [hs.1, hs.2]
+  IntV.I64.toInt_ofInt ⟨by linarith, h2⟩
 
 /-- The conversion to `int64` of an `int32` constant in range is the `int64` constant. -/
 theorem conv_const {P : Platform} {x : Int} (h1 : -(2 ^ 31 : Int) ≤ x) (h2 : x < 2 ^ 31)
@@ -65,7 +51,7 @@ theorem convRel_i64_toInt {P : Platform} {dt : DType} (hdt : dt = .i32 ∨ dt = 
   rcases hdt with rfl | rfl
   · simp only [ConvRel, ofIntRel] at h
     subst h
-    rw [IntV.toInt_ofInt (by norm_num) (sfits64_i32_toInt x)]
+    rw [IntV.toInt_ofInt (by norm_num) (IntV.I64.sfits_of_sfits32 (IntV.sfits_toInt x))]
     rfl
   · simp only [ConvRel, ofIntRel] at h
     subst h
@@ -107,7 +93,7 @@ theorem localId_mul_toInt {d : Inst} (hd : d.ok) {c : I64} {v : Int} (hc : c.toI
       = laneSel d v * (d.weight_stride0 : Int) := by
   have hos := ofInt_toInt64 (org_start_r hd).1 (org_start_r hd).2
   have hao : (IntV.ofInt (added_offset d) : I64).toInt = added_offset d :=
-    ofInt_toInt64' (offset_r hd).1 (offset_r hd).2
+    IntV.I64.toInt_ofInt (offset_r hd)
   have hz : (IntV.ofInt 0 : I64).toInt = (0 : Int) :=
     ofInt_toInt64 (by norm_num) (by norm_num)
   have hstr := strideI hd

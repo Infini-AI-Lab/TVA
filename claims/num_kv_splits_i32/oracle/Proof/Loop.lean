@@ -29,7 +29,7 @@ theorem G_le {d : Inst} (hd : d.ok) : d.G ≤ 2 ^ 30 := by
 
 /-- `num_group` as an `int32`. -/
 theorem G_val {d : Inst} (hd : d.ok) : (IntV.ofNat d.G : I32).toInt = d.G :=
-  ofNat_val (by have := G_le hd; omega)
+  IntV.I32.toInt_ofNat (by have := G_le hd; omega)
 
 /-- `num_seq * num_group` as an `int32`. -/
 theorem SG_val {d : Inst} (hd : d.ok) :

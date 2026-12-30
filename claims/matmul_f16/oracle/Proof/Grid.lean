@@ -275,11 +275,8 @@ theorem launch_size (d : Inst) : (launch d).size = grid d := by
   rfl
 
 /-- Program `i` has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < (d.M + 128 - 1) / 128 * ((d.N + 256 - 1) / 256) :=
-    lt_of_lt_of_eq i.isLt (launch_size d)
-  show (i : Nat) % ((d.M + 128 - 1) / 128 * ((d.N + 256 - 1) / 256)) = (i : Nat)
-  exact Nat.mod_eq_of_lt hi
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch is valid on a covered instance. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by

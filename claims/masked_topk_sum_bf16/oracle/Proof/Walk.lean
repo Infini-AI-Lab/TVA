@@ -153,8 +153,7 @@ theorem safe_slotAdd {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → P
 theorem ids_ptr_eq {dt : DType} (ids : Buf dt) {d : Inst} {t j : Nat} (hj : j < 2 ^ 20) {base : I64}
     (hbase : base.toInt = ((t * d.topk : Nat) : Int)) :
     (ids.ptr 0 + base) + (IntV.ofInt (j : Int) : I32) = ids.ptr ((idsIdx d t j : Nat) : Int) := by
-  rw [Ptr.add_int, Ptr.add_int, Buf.ptr_offset, Buf.ptr_offset, hbase,
-    IntV.I32.toInt_ofInt ⟨by omega, by omega⟩]
+  rw [Buf.ptr_zero_add_int ids hbase, Buf.ptr_add_int ids (IntV.I32.toInt_ofInt ⟨by omega, by omega⟩)]
   simp only [idsIdx]; push_cast; ring_nf
 
 /-- **One copy of the loop body with `int32` ids** keeps the invariant. -/
@@ -180,11 +179,11 @@ theorem safe_step32 {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : M
   have hle : IntV.le (IntV.ofInt 0 : I32) w = v j := by
     rw [IntV.le_eq, IntV.toInt_ofInt_zero]; exact hvv w hw
   by_cases hvj : v j = true
-  · rw [if_pos (by rw [hle]; exact hvj)]
+  · rw [ite_eq_left (by rw [hle]; exact hvj)]
     refine safe_slotAdd hd ht hb hj hc hK hbase hv hR acc fun r hr => hcont r fun i hi => ?_
     simp only [fold, hvj, ite_true]
     exact (hr i hi).symm.trans (add_nanEq (hacc i hi) (FloatV.NaNEq.refl _))
-  · rw [if_neg (by rw [hle]; exact hvj)]
+  · rw [ite_eq_right (by rw [hle]; exact hvj)]
     refine hcont acc fun i hi => ?_
     have hvj' : v j = false := by simpa using hvj
     simp only [fold, hvj', Bool.false_eq_true, ite_false]
@@ -216,11 +215,11 @@ theorem safe_step64 {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : M
     show IntV.le (IntV.cast (IntV.ofInt 0 : I32) : I64) w = v j
     rw [IntV.le_eq, IntV.toInt_cast _ (by norm_num), IntV.toInt_ofInt_zero]; exact hvv w hw
   by_cases hvj : v j = true
-  · rw [if_pos (by rw [hle]; exact hvj)]
+  · rw [ite_eq_left (by rw [hle]; exact hvj)]
     refine safe_slotAdd hd ht hb hj hc hK hbase hv hR acc fun r hr => hcont r fun i hi => ?_
     simp only [fold, hvj, ite_true]
     exact (hr i hi).symm.trans (add_nanEq (hacc i hi) (FloatV.NaNEq.refl _))
-  · rw [if_neg (by rw [hle]; exact hvj)]
+  · rw [ite_eq_right (by rw [hle]; exact hvj)]
     refine hcont acc fun i hi => ?_
     have hvj' : v j = false := by simpa using hvj
     simp only [fold, hvj', Bool.false_eq_true, ite_false]

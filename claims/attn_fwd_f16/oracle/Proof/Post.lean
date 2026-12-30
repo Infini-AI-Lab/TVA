@@ -69,18 +69,10 @@ theorem div_fact {P : Platform} (hP : Device P) {x y q : F32} (hxy : P.div .bina
     (hx : x.isFinite = true) (hy : y.isFinite = true) (hy0 : y.toReal ≠ 0)
     (hbig : |x.toReal / y.toReal| ≤ 2 ^ 126) :
     q.isFinite = true ∧ |q.toReal - x.toReal / y.toReal| ≤ q22 * |x.toReal / y.toReal| + 1 / 2 ^ 148 := by
-  have h := hP.divFull x y q hxy hx hy (by
-    intro h0; apply hy0; unfold FloatV.toReal; rw [h0]; simp) (by
-    have : ((|x.toRat / y.toRat| : ℚ) : ℝ) ≤ ((2 ^ 126 : ℚ) : ℝ) := by
-      push_cast
-      simpa [FloatV.toReal, Rat.cast_div, abs_div] using hbig
-    exact_mod_cast this)
-  obtain ⟨hf, he⟩ := h
-  refine ⟨hf, ?_⟩
-  have he' : ((|q.toRat - x.toRat / y.toRat| : ℚ) : ℝ) ≤
-      (((2 : ℚ) ^ (-22 : ℤ) * |x.toRat / y.toRat| + 2 ^ (-148 : ℤ) : ℚ) : ℝ) := by exact_mod_cast he
-  push_cast at he'
-  simpa [FloatV.toReal, q22, abs_div, div_eq_mul_inv, mul_comm] using he'
+  obtain ⟨hf, he⟩ := hP.divFull.apply hxy hx hy hy0 (hbig.trans (by norm_num))
+  rw [show (2 : ℝ) ^ (-22 : ℤ) = q22 by unfold q22; norm_num,
+    show (2 : ℝ) ^ (-148 : ℤ) = 1 / 2 ^ 148 by norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- The reference quantities agree with the row-context ones on the covered tile range. -/
 theorem ref_eqs {init : Mem} {bh n T : Nat} (h : HeadOkAt d init bh) (hT : keys d n ⊆ Finset.range (T * 64))
