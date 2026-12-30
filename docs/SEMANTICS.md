@@ -144,9 +144,10 @@ evaluates; what runs on the device is what it evaluated. The facts a reader of a
   write no global memory; without `debug` (which every covered launch has), `tl.device_assert` and
   `assert` emit nothing. A model drops them, keeping any operation their arguments evaluate.
 - **Loops.** `tl.static_range` is unrolled: the body once per value, with a Python integer as the
-  variable. Before a `for` or `while` loop the front end visits the body once to find the names it
-  carries, and discards what that visit emits. `range(n)` with one argument evaluates `n` twice.
-  A loop carries the names defined before it that its body assigns ([loops](#loops)).
+  variable (at a bound a claim leaves symbolic, `tl.staticRange`). Before a `for` or `while` loop
+  the front end visits the body once to find the names it carries, and discards what that visit
+  emits. `range(n)` with one argument evaluates `n` twice. A loop carries the names defined before
+  it that its body assigns ([loops](#loops)).
 - **Performance-only arguments** change no result of a well-behaved launch and are omitted:
   `cache_modifier`, `eviction_policy`, `volatile`, `num_warps`, `num_stages`, `maxnreg`, the
   scheduling keywords of `tl.range`, `launch_metadata=`. Not omitted: `enable_fp_fusion`
@@ -472,7 +473,15 @@ assigns) are its state, a tuple; after the loop they hold what the last iteratio
   induction variable has the promoted type of the bounds (`int32`, or `int64` when a bound is).
   Bounds outside `tl.RangeOk` (a positive step, and `lo`, `step`, `hi + step − 1` within the
   signed range) are undefined behaviour here; the trip count is `tl.tripCount`.
-- `tl.static_range` is unrolled: the model writes the copies, or `tl.forN` over a Lean count.
+- `tl.static_range` is unrolled: the model writes the copies, or `tl.forN` over a Lean count. When a
+  bound is a `tl.constexpr` the claim leaves symbolic, it is `tl.staticRange lo hi step init body`:
+  the body run on each value of `tl.pyRange lo hi step` in turn (Python's `range(lo, hi, step)`, in
+  order: `lo, lo + step, …` below `hi`, or above it for a negative step; `step = 0` is a host error),
+  the copies in sequence by definition (`tl.staticFold`). The variable is an `Int`, Python's exact
+  integer; where it meets a tensor it has the dtype Triton gives that value, and the translation's
+  range assumptions about it hold for every value (`∀ i ∈ tl.pyRange lo hi step, …`). One body
+  stands for every copy, so the translator writes this form only where the copies are the same
+  program at each value (translate/README.md); otherwise it rejects the kernel at symbolic bounds.
 - `while c:` is `tl.whileLoop init cond body`, built on `Prog.loop`.
 - A name first defined in the body, and a `for` loop's variable, have no defined value after the
   loop; a model does not use them there.

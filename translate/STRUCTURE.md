@@ -35,6 +35,10 @@ jit functions): a plain `X = 2` is rejected outside a parameter default, as Trit
   `visit_For`'s checks. The TTIR check treats such `scf.for`s the same way.
 - **Memory-op shapes.** A load takes the common shape of pointers, mask and `other`; a store or atomic rejects a
   value or mask larger than its pointers; `atomic_cas` takes `cmp`/`val` with no broadcast or conversion.
+- **Symbolic `tl.static_range` bounds** (2026-12-29): `tl.staticRange` (Loop.lean), the body translated once for
+  every copy, under the conditions README.md lists (else rejected); the body is translated a second time with the
+  names an earlier copy leaves bound, and the two texts must be equal. `ttir_check.py` unrolls such a translation
+  at each value set (`sym` results).
 - **Rejected as Triton rejects:** empty or non-power-of-2 `arange`, non-boolean masks and `while` conditions,
   int32 → pointer casts, `tl.full` constants outside int64/uint64, unknown cache modifiers and eviction
   policies, incompatible broadcast dimensions, reading a non-constexpr global.

@@ -87,8 +87,8 @@ def positive(lean=True):
             ns = "RuleTests." + "".join(w.capitalize() for w in t.split("_"))
             open(gen, "w").write("import TVA\nopen TVA\nset_option linter.unusedVariables false\n"
                                  f"namespace {ns}\n" + "\n".join(texts) + f"\nend {ns}\n")
-            p = subprocess.run(["lake", "env", "lean", gen], cwd=os.path.join(TVA, "lean"), capture_output=True,
-                               text=True)
+            p = subprocess.run(["lake", "env", "lean", gen], cwd=os.environ.get("TVA_LEAN_DIR", os.path.join(TVA, "lean")),
+                               capture_output=True, text=True)
             errs = [l for l in (p.stdout + p.stderr).splitlines() if "error" in l]
             out.append((t, "lean", p.returncode == 0 and not errs, "; ".join(errs[:3])))
     return out
@@ -124,8 +124,19 @@ def negative():
     return out
 
 
+# the helpers whose rejections belong to a rule (a rule delegating part of its construct)
+RULE_HELPERS = {"exec_for": ("static_range", "static_fold")}
+
+
 def rejections(name):
-    """The `Triton rejects ...` messages a rule's own code raises."""
+    """The `Triton rejects ...` messages a rule's own code (and its RULE_HELPERS') raises."""
+    msgs = []
+    for h in (name,) + RULE_HELPERS.get(name, ()):
+        msgs += [m for m in _rejections(h) if m not in msgs]
+    return msgs
+
+
+def _rejections(name):
     f = vars(Translator)[name]
     f = getattr(f, "__wrapped_rule__", f)
     try:

@@ -84,7 +84,7 @@ def lean_info(names):
     path = os.path.join(HERE, "out_tmp", "dsl_names.lean")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, "w").write("\n".join(lines) + "\n")
-    out = subprocess.run(["lake", "env", "lean", path], cwd=os.path.join(TVA, "lean"), capture_output=True,
+    out = subprocess.run(["lake", "env", "lean", path], cwd=os.environ.get("TVA_LEAN_DIR", os.path.join(TVA, "lean")), capture_output=True,
                          text=True).stdout
     info = {}
     for m in re.finditer(r"@@([^@]+)@@(.*?)@@(.*?)(?=\n\S|\Z)", out, re.S):

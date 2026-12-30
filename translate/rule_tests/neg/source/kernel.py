@@ -228,3 +228,86 @@ def n_rand_fseed(x_ptr, s_ptr):
     # a float seed: philox's static_assert(seed.dtype.is_int())
     seed = tl.load(s_ptr)
     tl.store(x_ptr + tl.arange(0, 64), tl.rand(seed, tl.arange(0, 64)))
+
+
+@triton.jit
+def n_sr_step_zero(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    for i in tl.static_range(0, N, 0):
+        tl.store(y_ptr + i * BLOCK + offs, tl.load(x_ptr + offs))
+
+
+@triton.jit
+def n_sr_runtime_bound(x_ptr, y_ptr, n, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    for i in tl.static_range(n):
+        tl.store(y_ptr + i * BLOCK + offs, tl.load(x_ptr + offs))
+
+
+@triton.jit
+def n_sr_type_change(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    acc = tl.zeros((BLOCK,), dtype=tl.float32)
+    for i in tl.static_range(N):
+        acc = (acc + tl.load(x_ptr + i * BLOCK + offs)).to(tl.float16)
+    tl.store(y_ptr + offs, acc)
+
+
+@triton.jit
+def n_sr_after(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    for i in tl.static_range(N):
+        last = tl.load(x_ptr + i * BLOCK + offs)
+    tl.store(y_ptr + offs, last)
+
+
+@triton.jit
+def n_sr_prev_read(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    for i in tl.static_range(N):
+        x = tl.load(x_ptr + i * BLOCK + offs)
+        if i > 0:
+            tl.store(y_ptr + i * BLOCK + offs, x - prev)
+        prev = x
+
+
+@triton.jit
+def n_sr_hoist(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    acc = tl.zeros((BLOCK,), dtype=tl.float32)
+    for i in tl.static_range(N):
+        acc += tl.load(x_ptr + i * BLOCK + offs)
+        if i == 0:
+            first = acc
+        tl.store(y_ptr + i * BLOCK + offs, first)
+
+
+@triton.jit
+def n_sr_carried_product(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    acc = tl.load(x_ptr + offs)
+    for i in tl.static_range(N):
+        y = acc + 1.0
+        acc = acc * tl.load(x_ptr + i * BLOCK + offs)
+        tl.store(y_ptr + i * BLOCK + offs, y)
+
+
+@triton.jit
+def n_sr_dot_carried(a_ptr, b_ptr, c_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    r = tl.arange(0, BLOCK)
+    acc = tl.zeros((BLOCK, BLOCK), dtype=tl.float32)
+    for i in tl.static_range(N):
+        a = tl.load(a_ptr + i * BLOCK * BLOCK + r[:, None] * BLOCK + r[None, :])
+        b = tl.load(b_ptr + r[:, None] * BLOCK + r[None, :])
+        acc += tl.dot(a, b)
+    acc = acc + 1.0
+    tl.store(c_ptr + r[:, None] * BLOCK + r[None, :], acc)
+
+
+@triton.jit
+def n_sr_py_carried(x_ptr, y_ptr, N: tl.constexpr, BLOCK: tl.constexpr):
+    offs = tl.arange(0, BLOCK)
+    off: tl.constexpr = 0
+    for i in tl.static_range(N):
+        tl.store(y_ptr + off + offs, tl.load(x_ptr + off + offs))
+        off += BLOCK

@@ -41,6 +41,23 @@ prints the Lean definition of the model of `KERNEL` at that signature.
   the names defined before them that the body assigns (`tl.forRange`, `tl.whileLoop`), runtime `if`s join the
   names both branches leave, hints are emitted where the value is defined and dropped on parameters and
   induction variables, an atomic whose result is unused is the `_unused` form.
+- **`tl.static_range`** with known bounds is unrolled: the copies, each with its Python int, then the rest of the
+  block. With a bound the signature leaves symbolic it is `tl.staticRange lo hi step init fun (i : Int) state => …`
+  (Loop.lean: the body run on each value of Python's `range`, the copies in sequence), the body translated once
+  with `i` a symbolic Python int (`static_fold`). That one body is every copy's translation only under conditions
+  the translator checks, rejecting the kernel otherwise (never an approximation): a known nonzero step; a state
+  (the names defined before the loop that the body assigns) of runtime values whose dtype and shape the body
+  keeps, and that no product feeds (LLVM contracts a product into an addition across the unrolled copies, which
+  `fuse_muls` cannot see through the state); a compile-time value the body assigns left as it was; no `tl.dot` in
+  a body with a state (with one copy, a zero-accumulator dot reaches an addition after the loop and Triton's
+  combine folds it); no read of an outer value a product feeds (its number of uses depends on the trip count);
+  no hint on an outer value; no assignment to `i`, no `return`, no `for … else`. Triton's copies share one scope,
+  so a name first bound in the body and still bound at its end is seen by the next copy: the body is translated a
+  second time with such names bound to opaque values of their types, and the two texts must be equal (a read of
+  the earlier copy's value, a hoisted one-sided `if`, a runtime `if` that would join it, all differ). After the
+  loop, `i` and the names first bound in the body are unusable (EXCLUSIONS P5). Each range assumption the body adds
+  holds for every copy: `∀ i ∈ tl.pyRange lo hi step, …` in `gen_<sig>_ok`. Known bounds keep the unrolled
+  form, so a fixed claim's translation does not change.
 
 ## The translation as the claim's model
 
@@ -92,6 +109,13 @@ checker pins their dtypes. The verdicts:
   operations are the same multiset. The one source is SEMANTICS.md's `tl.mul_add a b c` for `a * b + c`: one
   operation at the addition, so `c` (a sum, a conversion, a dot) is evaluated before the product. Pure operations
   commute, so the programs are equal.
+
+A translation with `tl.staticRange` (a spec that leaves a `tl.static_range` bound symbolic) is also checked itself
+(results tagged `sym`): at each value set (`"ttir"`, `"ttir_more"`) `unroll` writes it as Triton compiles it there,
+each `tl.staticRange` replaced by its copies (the body at each value of the range, from the bounds evaluated by
+`lean_eval`, Lean's meaning of the compile-time terms) and each compile-time `if` (`--@ev @cif` in the trace) by
+the branch the values choose; its events are compared with the TTIR's as above. A term outside `lean_eval`'s subset
+makes the result `differs`.
 
 Tolerated, with the reason: an integer constant widened by TTIR (`arith.extsi` of an `arith.constant`, e.g. a
 loop bound `0` next to an `int64` bound) may be written directly in the wider type (exact); a conversion to

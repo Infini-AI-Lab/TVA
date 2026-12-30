@@ -11,7 +11,9 @@ How a model writes the kernel's loops; a loop's carried variables are its state 
   `int32` usually, `int64` when a bound is.
 * `tl.static_range` is unrolled by the front end, with a Python integer as the variable
   (`code_generator.py:1208-1216`): the model writes the unrolled body, or `tl.forN` over a Lean
-  count.
+  count, or, when a bound is a `tl.constexpr` the claim leaves free, `tl.staticRange`: the body
+  run on each value of Python's `range(lo, hi, step)` (`tl.pyRange`) in turn, the copies in
+  sequence by definition.
 * `while cond: …` is `tl.whileLoop`, with the source's condition (`Prog.loop`: the trip count is
   whatever the condition decides at run time).
 
@@ -52,6 +54,34 @@ def forRange {σ : Type} {sg : Bool} {w : Nat} (lo hi step : IntV sg w) (init : 
     forN (tripCount lo.toInt hi.toInt step.toInt)
       (fun t => body (IntV.ofInt (lo.toInt + t * step.toInt))) init
   else .ub
+
+/-- `x, x + step, …`: `n` values in steps of `step`. -/
+def pyRangeN : Nat → Int → Int → List Int
+  | 0, _, _ => []
+  | n + 1, x, step => x :: pyRangeN n (x + step) step
+
+attribute [simp] pyRangeN
+
+/-- The values of Python's `range(lo, hi, step)`, in order: `lo, lo + step, lo + 2·step, …` while
+below `hi` (`step > 0`) or above `hi` (`step < 0`); none when `step = 0` (Python raises there). -/
+@[simp] def pyRange (lo hi step : Int) : List Int :=
+  pyRangeN (if 0 < step then ((hi - lo + step - 1) / step).toNat
+    else if step < 0 then ((lo - hi - step - 1) / (-step)).toNat else 0) lo step
+
+/-- Run `body` on each value of `vals` in turn, threading the state: `staticFold [a, b] init body`
+is `body a init >>= fun s => body b s`. -/
+def staticFold {σ : Type} : List Int → σ → (Int → σ → Prog σ) → Prog σ
+  | [], init, _ => .ret init
+  | i :: is, init, body => (body i init).bind (fun s => staticFold is s body)
+
+/-- `for i in tl.static_range(lo, hi, step)` with a loop-carried state, when a bound is a
+`tl.constexpr` left symbolic: the front end unrolls the loop, visiting the body once per value of
+Python's `range(lo, hi, step)` with `i` that Python integer (`code_generator.py:1208-1216`); here
+the body runs on each value of `pyRange lo hi step` in turn, the copies in sequence. `i` is an
+`Int`, exact (no wrap-around); the dtype Triton gives it where it meets a tensor depends on its
+value, which the translation's range assumptions state for every value (`∀ i ∈ pyRange …`). -/
+def staticRange {σ : Type} (lo hi step : Int) (init : σ) (body : Int → σ → Prog σ) : Prog σ :=
+  staticFold (pyRange lo hi step) init body
 
 /-- `while cond(s): s = body(s)`: evaluate the condition on the state, run the body while it
 holds, and end with the state that fails it. -/

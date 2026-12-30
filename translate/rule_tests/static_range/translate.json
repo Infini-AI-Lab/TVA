@@ -1,0 +1,340 @@
+{
+ "claim": "static_range",
+ "source": "source/kernel.py",
+ "namespace": "RuleTests.StaticRange",
+ "kernels": [
+  {
+   "py": "sr_acc",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_acc",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "N": 3
+     },
+     "ttir_more": [
+      {
+       "N": 0
+      },
+      {
+       "N": 1
+      },
+      {
+       "N": 7
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "py": "sr_bounds",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_bounds",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "LO",
+       "LO",
+       "int"
+      ],
+      [
+       "HI",
+       "HI",
+       "int"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "LO": 0,
+      "HI": 7
+     },
+     "ttir_more": [
+      {
+       "LO": -5,
+       "HI": 6
+      },
+      {
+       "LO": 4,
+       "HI": 4
+      },
+      {
+       "LO": 6,
+       "HI": -3
+      },
+      {
+       "LO": -8,
+       "HI": -1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "py": "sr_kw",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_kw",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "N": 6
+     },
+     "ttir_more": [
+      {
+       "N": 1
+      },
+      {
+       "N": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "py": "sr_cif",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_cif",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "N": 1
+     },
+     "ttir_more": [
+      {
+       "N": 2
+      },
+      {
+       "N": 5
+      },
+      {
+       "N": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "py": "sr_nested",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_nested",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "A",
+       "A",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "A": 3
+     },
+     "ttir_more": [
+      {
+       "A": 0
+      },
+      {
+       "A": 1
+      },
+      {
+       "A": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "py": "sr_persist",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_persist",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "N": 2
+     },
+     "ttir_more": [
+      {
+       "N": 1
+      },
+      {
+       "N": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "py": "sr_int_carried",
+   "hand": "",
+   "binders": "",
+   "specs": [
+    {
+     "def": "sr_int_carried",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr f32"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr f32"
+      ],
+      [
+       "N",
+       "N",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 64"
+      ]
+     ],
+     "hand_call": "",
+     "ttir": {
+      "N": 2
+     },
+     "ttir_more": [
+      {
+       "N": 0
+      },
+      {
+       "N": 5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

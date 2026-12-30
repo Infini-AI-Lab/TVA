@@ -307,6 +307,10 @@ class Translator:
         self.sym_cond = False
         self.renamed = {}
         self.unmarkable = set()
+        # the symbolic `tl.static_range` bodies being translated (static_fold): their depth, and the Lean names of the
+        # runtime values defined outside each
+        self.fold_depth = 0
+        self.fold_outer = []
         self.last_hint = None
         self.stmt_call = False
         self.reshapes = 0
@@ -468,7 +472,8 @@ class Translator:
         otherwise), which lets `B - 1` be written in `Nat`. Only on a path no branch on a symbolic constexpr guards:
         Triton compiles a statically pruned branch only when taken, so `tl.arange(0, B)` under `if B > 0:` says
         nothing about `B` (B = 0 compiles the other branch)."""
-        if not self.path:
+        if not self.path and not getattr(self, "fold_depth", 0):
+            # (a symbolic tl.static_range body is compiled only when the range is not empty)
             self.dims_seen.add(d)
 
     def prog_tensor(self, prog, dt, shape, prod=False):
@@ -890,11 +895,12 @@ class Translator:
         # a parenthesised term, so that `do` binds its result (`ite c A B >>= rest`) rather than moving the rest
         # of the block into both branches as a join point
         lp, rp = ("(", ")") if not rt or self.style["if_value"] == "term" else ("", "")
+        cev = self.cif_ev() if cond_prop is not None else ""
         if rt:
-            self.out.stmt("if", name=pat, typ=typ, cond=cond, paren=bool(lp),
+            self.out.stmt("if", name=pat, typ=typ, cond=cond, paren=bool(lp), ev=cev,
                           vars=[(self.bname(n), lean_type(a)) for n, a, _ in rt])
         else:
-            self.out.stmt("if", cond=cond, paren=True)
+            self.out.stmt("if", cond=cond, paren=True, ev=cev)
         self.finish(ob.lines, tup, ob.ind) if rt else self.close_unit(ob.lines, ob.ind)
         self.finish(oe.lines, tupe, oe.ind) if rt else self.close_unit(oe.lines, oe.ind)
         self.append_tail(oe.lines, rp)
@@ -905,6 +911,11 @@ class Translator:
             prod = a.prod if a.prod == b.prod else (("if", cond_prop, a.prod, b.prod) if cond_prop else
                                                      prod_or(a.prod, b.prod))
             env[n] = RT(self.bname(n), a.dt, a.shape, prod)
+
+    def cif_ev(self):
+        """In tracing mode, the mark of a Lean `if` on a compile-time condition (ttir_check.py takes the branch the
+        instance's values choose)."""
+        return " --@ev @cif" if self.tracing else ""
 
     @staticmethod
     def tuple_e(es):
@@ -943,14 +954,16 @@ class Translator:
                     self.finish(o.lines, self.tuple_e(vals), o.ind)
                     top["envs"].append(e_arm)
                 arms.append(o)
-            self.out.stmt("if", cond=prop)
+            self.out.stmt("if", cond=prop, ev=self.cif_ev())
             self.out.lines.extend(arms[0].lines)
             self.out.stmt("else")
             self.out.lines.extend(arms[1].lines)
             top["done"] = True
             return "consumed"
-        ob, _, rb = self.branch(body, env, rest, assume=(prop, True))
-        oe, _, re_ = self.branch(orelse, env, rest, assume=(prop, False))
+        ob, eb, rb = self.branch(body, env, rest, assume=(prop, True))
+        oe, ee, re_ = self.branch(orelse, env, rest, assume=(prop, False))
+        if isinstance(top, dict) and "arm_envs" in top:
+            top["arm_envs"] += [eb, ee]  # a symbolic tl.static_range body: the names each arm leaves (static_fold)
         va = rb.value if rb else NONE
         vb = re_.value if re_ else NONE
         if isinstance(va, (RT, Py)) and isinstance(vb, (RT, Py)) and not (isinstance(va, Py) and va.kind == "none"
@@ -964,14 +977,15 @@ class Translator:
             self.finish(oe.lines, vb.e, oe.ind)
             lp, rp = ("(", ")") if self.style["if_value"] == "term" else ("", "")
             self.append_tail(oe.lines, rp)
-            self.out.stmt("if", name=n, typ=lean_type(va), cond=prop, paren=bool(lp), vars=[(n, lean_type(va))])
+            self.out.stmt("if", name=n, typ=lean_type(va), cond=prop, paren=bool(lp), vars=[(n, lean_type(va))],
+                          ev=self.cif_ev())
             self.out.lines.extend(ob.lines)
             self.out.stmt("else", extra=2)
             self.out.lines.extend(oe.lines)
             raise Return(RT(n, va.dt, va.shape, va.prod if va.prod == vb.prod else ("if", prop, va.prod, vb.prod)))
         for o in (ob, oe):
             self.close_unit(o.lines, o.ind)
-        self.out.stmt("if", cond=prop)
+        self.out.stmt("if", cond=prop, ev=self.cif_ev())
         self.out.lines.extend(ob.lines)
         self.out.stmt("else")
         self.out.lines.extend(oe.lines)
@@ -1023,6 +1037,8 @@ class Translator:
         return c.e
 
     def to_rt(self, v):
+        if isinstance(v, Py) and v.kind == "undef":
+            raise TranslateError(v.v)
         return v if isinstance(v, RT) else self.py_to_rt(v)
 
     # ---------------------------------------------------------------- loops
@@ -1240,19 +1256,287 @@ class Translator:
         env[ivname] = Py("poison", (ivname, ivar.dt))
 
     def static_range(self, s, env, it, rest=()):
+        """`for i in tl.static_range(...)` (code_generator.visit_For, core.static_range): the iterator's positional
+        arguments, then its keywords, are visited; each must be a compile-time value (`static_range.__init__` asserts
+        `constexpr`), and the front end runs `for i in range(start, end, step)` in Python, binding `i` to
+        `constexpr(i)` and visiting the body once per value. Known bounds: the copies, then the rest of the block, as
+        one block. A bound the claim leaves symbolic: `tl.staticRange` (`static_fold`)."""
+        if s.orelse:
+            # visit_For runs `ast.NodeVisitor.generic_visit` on each `else` statement once per copy: not modelled
+            raise TranslateError("for … else over tl.static_range is not modelled")
+        if any(k.arg is None for k in it.keywords):
+            raise TranslateError("tl.static_range(**kwargs) is not modelled")
         a = [self.eval(x, env) for x in it.args]
-        vals = [x.v if isinstance(x, Py) and x.known else None for x in a]
-        if None in vals:
-            raise TranslateError("tl.static_range with a symbolic bound")
+        kw = {k.arg: self.eval(k.value, env) for k in it.keywords}
+        names = ["arg1", "arg2", "step"]
+        if len(a) > 3 or any(k not in names for k in kw) or any(names[i] in kw for i in range(len(a))) or \
+                not (a or "arg1" in kw):
+            raise TranslateError("Triton rejects the arguments of tl.static_range (arg1, arg2=None, step=None)")
+        b = dict(zip(names, a), **kw)
+        for v in b.values():
+            if not isinstance(v, Py):
+                raise TranslateError("Triton rejects a tl.static_range bound that is not a compile-time value "
+                                     "(static_range asserts constexpr)")
+            if v.kind not in ("int", "bool") or (v.kind == "bool" and not v.known):
+                raise TranslateError(f"tl.static_range bound of a {v.kind} (Python's range takes integers)")
+        lo, hi = (py_int(0), b["arg1"]) if "arg2" not in b else (b["arg1"], b["arg2"])
+        st = b.get("step", py_int(1))
         if not isinstance(s.target, ast.Name):
             raise TranslateError("tl.static_range with a target that is not a name")
-        stmts = []
-        for i in range(*vals):  # the iterations, then the rest of the block, as one block
-            a = BindConst(name=s.target.id, value=i)
-            ast.copy_location(a, s)
-            stmts += [a] + list(s.body)
-        self.exec_block(stmts + list(rest), env)
-        return "consumed"
+        if all(x.known for x in (lo, hi, st)):
+            vals = [int(x.v) for x in (lo, hi, st)]
+            if vals[2] == 0:
+                raise TranslateError("Triton rejects tl.static_range with step 0 (range() arg 3 must not be zero)")
+            stmts = []
+            for i in range(*vals):  # the iterations, then the rest of the block, as one block
+                a = BindConst(name=s.target.id, value=i)
+                ast.copy_location(a, s)
+                stmts += [a] + list(s.body)
+            self.exec_block(stmts + list(rest), env)
+            return "consumed"
+        return self.static_fold(s, env, lo, hi, st)
+
+    def static_fold(self, s, env, lo, hi, st):
+        """A `tl.static_range` whose bounds are symbolic: `tl.staticRange lo hi step init fun (i : Int) state => body`,
+        the body run once per value of Python's `range(lo, hi, step)` in order (Loop.lean: by definition the copies in
+        sequence), `i` a symbolic Python int (`Int`). The body is translated once, for every copy: this is exact only
+        when every copy's translation is that one text with `i` its value, which is checked or else the loop is
+        rejected:
+
+        * the state is the names defined before the loop that the body assigns: runtime values whose dtype and shape
+          the body keeps (Triton's copies may change them), and that no product feeds, before or after the body
+          (LLVM contracts a product into an addition across copies, straight-line code: `fuse_muls` cannot see that
+          through the state); a compile-time value the body assigns must be left as it was;
+        * no `tl.dot` in a body with a state (the dot-add combine after the loop depends on the trip count: with one
+          copy, a dot of zero accumulator reaches the addition), no read of an outer value a product feeds (the number
+          of its uses, hence its contraction, depends on the trip count), no hint on an outer value, no assignment to
+          the loop variable, no `return`;
+        * a name first bound in the body that is still bound at its end exists in Triton's next copies (the copies
+          share one scope): the body is translated again with such names bound to opaque values of their types (the
+          previous copy's), and the two translations must be the same text;
+        * after the loop, the loop variable and the names first bound in the body are not usable (they hold the last
+          copy's values, or nothing; EXCLUSIONS P5).
+
+        Each range assumption the body adds (a symbolic int fits the dtype Triton builds it in) holds for every value
+        of the loop variable: `∀ i ∈ tl.pyRange lo hi step, …`."""
+        if not st.known:
+            raise TranslateError("tl.static_range with a symbolic step is not modelled")
+        if int(st.v) == 0:
+            raise TranslateError("Triton rejects tl.static_range with step 0 (range() arg 3 must not be zero)")
+        for x in (lo, hi):
+            if x.kind != "int":
+                raise TranslateError(f"tl.static_range bound of a {x.kind}")
+        ivname = s.target.id
+        body = list(s.body)
+        if self.has_return(body):
+            raise TranslateError("return in a loop")
+        assigned = self.assigned_names(body)
+        if ivname in assigned:
+            raise TranslateError(f"a tl.static_range with a symbolic bound whose body assigns its variable "
+                                 f"`{ivname}` is not modelled")
+        lo_e, hi_e, st_e = int_lean(lo, "Int"), int_lean(hi, "Int"), int_lean(st, "Int")
+        carried, fixed = [], []
+        for n in env:
+            if n in assigned and n != ivname:
+                v = env[n]
+                if isinstance(v, RT):
+                    carried.append(n)
+                elif isinstance(v, BP):
+                    raise TranslateError(f"a tl.static_range with a symbolic bound whose body reassigns the block "
+                                         f"pointer `{n}` is not modelled")
+                else:
+                    fixed.append(n)
+        if self.style["loop_order"] == "assign":
+            carried = [n for n in assigned if n in carried]
+        lv = self.bname(ivname)
+        # the loop variable is a Lean binder of the body and of the range assumptions: a name some value already
+        # mentions (a parameter the source rebinds, an enclosing loop's variable) would be captured
+        if any(re.search(r"(?<![\w.'])" + re.escape(lv) + r"(?![\w'])", t) for t in self.value_texts(env)):
+            raise TranslateError(f"a tl.static_range with a symbolic bound whose variable `{ivname}` names a value "
+                                 "already in use is not modelled")
+        for n in carried:
+            if env[n].prod is not False:
+                raise TranslateError(f"tl.static_range with a symbolic bound: `{n}`, which the loop carries, may be a "
+                                     "product (LLVM contracts across unrolled copies) — not modelled")
+        reads = {x.id for st_ in body for x in ast.walk(st_) if isinstance(x, ast.Name)}
+        for n in sorted(reads):
+            v = env.get(n)
+            if n not in carried and isinstance(v, RT) and v.prod is not False:
+                raise TranslateError(f"tl.static_range with a symbolic bound: the body reads `{n}`, which a product "
+                                     "or dot feeds (its uses, and so its contraction, depend on the trip count) — not "
+                                     "modelled")
+        ivar = sym_int(lv, "Int")
+        state = {n: env[n] for n in carried}
+        outer_names = {v.e for v in env.values() if isinstance(v, RT)} | {self.bname(n) for n in carried}
+
+        def run(extra):
+            """Translate the body once (state as before the loop, `extra` names bound); returns (lines, env, ent)."""
+            e = dict(env)
+            for n in carried:
+                e[n] = RT(self.bname(n), state[n].dt, state[n].shape, False)
+            e.update(extra)
+            e[ivname] = ivar
+            saved = self.out
+            o = Out()
+            o.ind = saved.ind + 2
+            self.out = o
+            ent = {"carried": carried, "done": False, "envs": [], "arm_envs": []}
+            self.blocks.append(ent)
+            self.fold_outer.append(outer_names)
+            self.fold_depth += 1
+            if lo.known and int(st.v) > 0:
+                self.facts[lv] = int(lo.v)  # i ≥ lo: decides comparisons such as `i >= 0` on every copy
+            else:
+                self.facts.pop(lv, None)
+            try:
+                self.exec_block(body, e)
+            except Return:
+                raise TranslateError("return in a loop")
+            finally:
+                self.out = saved
+                self.blocks.pop()
+                self.fold_outer.pop()
+                self.fold_depth -= 1
+            return o, e, ent
+
+        snap = self.fold_snapshot()
+        n_asm, n_dots = len(self.assumptions), len(self.dot_cands)
+        o, e, ent = run({})
+        ends = ent["envs"] if ent["done"] else [e]
+        arms = ent["arm_envs"]  # (a compile-time `if` that took the rest of a body without a state)
+        if carried and (len(self.dot_cands) > n_dots or any("tl.dot" in str(l) for l in o.lines)):
+            raise TranslateError("tl.static_range with a symbolic bound: a dot in a body with a loop state (Triton's "
+                                 "dot-add combine after the loop depends on the trip count) — not modelled")
+        for ee in ends:
+            for n in carried:
+                v = ee.get(n)
+                if not isinstance(v, RT):
+                    raise TranslateError(f"tl.static_range with a symbolic bound: the body leaves `{n}` a "
+                                         "compile-time value (the next copy would see a Python number) — not modelled")
+                if v.dt != state[n].dt or v.shape != state[n].shape:
+                    raise TranslateError(f"loop-carried {n} changes type (tl.static_range with a symbolic bound: "
+                                         "Triton's copies would differ) — not modelled")
+                if v.prod is not False:
+                    raise TranslateError(f"tl.static_range with a symbolic bound: `{n}`, which the loop carries, may "
+                                         "be a product (LLVM contracts across unrolled copies) — not modelled")
+            for n in fixed:
+                if not self.same_value(env[n], ee.get(n)):
+                    raise TranslateError(f"tl.static_range with a symbolic bound: the body changes the compile-time "
+                                         f"value `{n}` — not modelled")
+        # names first bound in the body and still bound at its end: Triton's next copy sees them
+        persist = [n for n in assigned if n not in env and n != ivname and any(n in ee for ee in ends + arms)]
+        if persist:
+            prev = {}
+            for n in persist:
+                vs = [ee[n] for ee in ends + arms if n in ee]
+                v = vs[0]
+                if any(not self.same_kind(v, w) for w in vs[1:]):
+                    raise TranslateError(f"tl.static_range with a symbolic bound: `{n}` ends the body with two types "
+                                         "— not modelled")
+                if isinstance(v, RT):
+                    pv = RT(f"_prev_{lv}_{len(prev)}", v.dt, v.shape, v.prod)
+                    pv.zero = False
+                    prev[n] = pv
+                elif isinstance(v, Py) and v.kind in ("int", "bool", "float") and not v.known:
+                    prev[n] = Py(v.kind, None, f"_prev_{lv}_{len(prev)}", v.ltype,
+                                 f"_prev_{lv}_{len(prev)} = true" if v.kind == "bool" else None)
+                elif isinstance(v, Py) and (v.known or v.kind not in ("int", "bool", "float")):
+                    prev[n] = v
+                else:
+                    raise TranslateError(f"tl.static_range with a symbolic bound: `{n}` (first bound in the body) "
+                                         "holds a value the next copy would see — not modelled")
+            after1 = self.fold_snapshot()
+            self.fold_restore(snap)
+            try:
+                o2, e2, ent2 = run(prev)
+            except TranslateError as err:
+                raise TranslateError(f"tl.static_range with a symbolic bound: the body depends on names an earlier "
+                                     f"copy binds ({', '.join(persist)}): {err.args[0]}")
+            if [str(l) for l in o2.lines] != [str(l) for l in o.lines] or ent2["done"] != ent["done"]:
+                raise TranslateError(f"tl.static_range with a symbolic bound: the body translates differently when "
+                                     f"an earlier copy has bound {', '.join(persist)} — not modelled")
+            self.fold_restore(after1)
+        # the range assumptions the body added hold at every value of the loop variable
+        added = self.assumptions[n_asm:]
+        del self.assumptions[n_asm:]
+        for a_ in added:
+            w = f"∀ {lv} ∈ tl.pyRange {par(lo_e)} {par(hi_e)} {par(st_e)}, {a_}"
+            if w not in self.assumptions:
+                self.assumptions.append(w)
+        self.facts.pop(lv, None)
+        names = [self.bname(n) for n in carried]
+        init = par(self.tuple_e([env[n].e for n in carried]))
+        pat = self.tuple_e(names)
+        typ = self.tuple_t([lean_type(state[n]) for n in carried])
+        lam_pat = pat if carried else "_"
+        h = App("tl.staticRange", lo_e, hi_e, st_e, Lit(init))
+        mark = f" --@ev @sfold iv={lv} lo={lo_e} hi={hi_e} step={st_e} @@" if self.tracing else ""
+        self.out.stmt("for", name=pat if carried else None, typ=typ if carried else None, rhs=h, iv=lv,
+                      ivt="Int", pat=lam_pat, src=s.lineno, ev=mark,
+                      vars=[(self.bname(n), lean_type(state[n])) for n in carried])
+        if ent["done"]:
+            pass  # a compile-time `if` took the rest of the body: each arm ends with its carried tuple
+        elif carried:
+            vals = [self.to_rt(e[n]).e for n in carried]
+            self.finish(o.lines, self.tuple_e(vals), o.ind)
+        else:
+            self.close_unit(o.lines, o.ind)
+        self.out.lines.extend(o.lines)
+        for n in carried:
+            env[n] = RT(self.bname(n), state[n].dt, state[n].shape, False)
+        undef = Py("undef", f"`{{}}` used after a tl.static_range with a symbolic bound: it holds the last copy's value, "
+                            "or nothing when no copy runs (EXCLUSIONS P5)")
+        for n in [ivname] + persist:
+            env[n] = Py("undef", undef.v.format(n))
+
+    def value_texts(self, env):
+        """The Lean texts of the values of `env`."""
+        out = []
+
+        def walk(v):
+            if isinstance(v, RT):
+                out.append(v.e)
+            elif isinstance(v, BP):
+                for f in v.fields():
+                    walk(f)
+            elif isinstance(v, Py):
+                out.extend(x for x in (v.lean, v.prop) if isinstance(x, str))
+                if v.kind == "tuple":
+                    for x in v.v:
+                        walk(x)
+        for v in env.values():
+            walk(v)
+        return out
+
+    def fold_snapshot(self):
+        """The translator's state a body translation changes (counters, candidates, names, facts), to translate the
+        same body twice from the same state (`static_fold`)."""
+        import copy
+        keep = ("fresh_n", "next_frame", "fmap", "owner", "renamed", "dot_cands", "mul_cands", "mul_alts",
+                "assumptions", "facts", "unmarkable", "dims_seen", "reshapes", "last_hint", "proof_params")
+        return {k: copy.copy(getattr(self, k)) for k in keep if hasattr(self, k)}
+
+    def fold_restore(self, snap):
+        import copy
+        for k, v in snap.items():
+            setattr(self, k, copy.copy(v))
+
+    @staticmethod
+    def same_value(a, b):
+        """The same compile-time value (a name the body must leave as it was)."""
+        if a is b:
+            return True
+        if isinstance(a, Py) and isinstance(b, Py):
+            return a.kind == b.kind and a.v == b.v and a.lean == b.lean and a.ltype == b.ltype
+        return False
+
+    @staticmethod
+    def same_kind(a, b):
+        if isinstance(a, RT) and isinstance(b, RT):
+            return a.dt == b.dt and a.shape == b.shape and a.prod == b.prod
+        if isinstance(a, Py) and isinstance(b, Py):
+            return a.kind == b.kind and a.ltype == b.ltype and (a.known == b.known) and (not a.known or a.v == b.v)
+        return a is b
 
     def exec_while(self, s, env):
         """`while c:` (`tl.whileLoop init cond body`): the state is the names defined before the loop that the
@@ -1343,6 +1627,8 @@ class Translator:
             if isinstance(v, Py) and v.kind == "poison":
                 raise TranslateError(f"`{name}` used after its `for` loop: Triton 3.8.0 defines the loop variable "
                                      "there as `ub.poison` (visit_For)")
+            if isinstance(v, Py) and v.kind == "undef":
+                raise TranslateError(v.v)
             return v
         g = self.gstack[-1] if self.gstack else self.globals
         if name in g:
@@ -2357,6 +2643,7 @@ class Translator:
     def cond_expr(self, cond, a_node, b_node, env):
         """`a if c else b` on a condition the compiler does not decide: the sides as values of their own dtype,
         a Lean `if` (a statement when a side has effects)."""
+        cif = self.sym_cond  # (a nested conditional expression resets the flag)
         oa, va = self.branch_expr(a_node, env, (cond, True) if self.sym_cond else None)
         ob, vb = self.branch_expr(b_node, env, (cond, False) if self.sym_cond else None)
         if isinstance(va, Py) and isinstance(vb, Py):
@@ -2383,7 +2670,8 @@ class Translator:
         self.finish(ob.lines, vb.e, ob.ind)
         lp, rp = ("(", ")") if self.style["if_value"] == "term" else ("", "")
         self.append_tail(ob.lines, rp)
-        self.out.stmt("if", name=n, typ=lean_type(va), cond=cond, paren=bool(lp), vars=[(n, lean_type(va))])
+        self.out.stmt("if", name=n, typ=lean_type(va), cond=cond, paren=bool(lp), vars=[(n, lean_type(va))],
+                      ev=self.cif_ev() if cif else "")
         self.out.lines.extend(oa.lines)
         self.out.stmt("else", extra=2)
         self.out.lines.extend(ob.lines)
@@ -3347,6 +3635,10 @@ class Translator:
         self.last_hint = None
         if not self.hint_target(x):
             return x
+        if any(x.e in outer for outer in getattr(self, "fold_outer", ())):
+            # it would mark the outer definition only when a copy runs
+            raise TranslateError("a hint in a tl.static_range body with a symbolic bound on a value defined outside "
+                                 "the body is not modelled")
         vals = lambda p: [int_lean(v, "Nat") for v in (p.v if p.kind == "tuple" else (p,))]
         if x.scalar:
             if mult is None or contig is not None or const is not None:

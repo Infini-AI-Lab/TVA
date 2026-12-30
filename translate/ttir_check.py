@@ -27,6 +27,7 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from tvatrans import Translator, TranslateError  # noqa: E402
+from tvatrans.translator import lean_name  # noqa: E402
 from check import claim_dir  # noqa: E402
 
 # ------------------------------------------------------------------ dtypes
@@ -799,6 +800,302 @@ def fill(a, b):
     return out
 
 
+# ------------------------------------------------------------------ symbolic translations (tl.staticRange)
+class LeanEvalError(Exception):
+    pass
+
+
+LEAN_TOK = re.compile(r"\s*(?:(\d+)|(«[^»]*»|[A-Za-z_][\w'.]*)|(≤|≥|≠|¬|∧|∨|ℤ|ℕ|↑|[-+*/%^()<>=:,]))")
+
+
+def lean_eval(text, env):
+    """The value, at `env` ({Lean name: int or bool}), of a compile-time Lean term of a translation: an `Int`/`Nat`
+    expression or a condition over the symbolic constexprs and `tl.staticRange` variables (`(x : ℤ)`, `+ - * / % ^`,
+    `tl.py.floordiv/mod/cdiv`, comparisons, `¬ ∧ ∨`, `decide`, `if … then … else …`), with Lean's meaning (`Nat`
+    subtraction truncates, `/` and `%` on `Int` are Euclidean). Anything else raises LeanEvalError."""
+    toks, i = [], 0
+    while i < len(text):
+        if text[i:].strip() == "":
+            break
+        m = LEAN_TOK.match(text, i)
+        if not m or m.end() == i:
+            raise LeanEvalError(f"token at {text[i:i + 20]!r}")
+        toks.append(m.group(1) or m.group(2) or m.group(3))
+        i = m.end()
+    pos = [0]
+    NAT, INT, BOOL = "Nat", "Int", "Bool"
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+
+    def take(t=None):
+        x = peek()
+        if x is None or (t is not None and x != t):
+            raise LeanEvalError(f"expected {t!r}, got {x!r} in {text!r}")
+        pos[0] += 1
+        return x
+
+    def typ(a, b):
+        return a[1] if a[1] is not None else b[1]
+
+    def arith(op, a, b):
+        x, y, t = a[0], b[0], typ(a, b)
+        if isinstance(x, bool) or isinstance(y, bool):
+            raise LeanEvalError(f"arithmetic on a Bool in {text!r}")
+        if op == "+":
+            r = x + y
+        elif op == "-":
+            r = x - y
+            if t == NAT and r < 0:
+                r = 0
+        elif op == "*":
+            r = x * y
+        elif op in ("/", "%"):
+            q = 0 if y == 0 else (x // y if y > 0 else -(x // -y))  # Euclidean (Nat: floor)
+            r = q if op == "/" else x - y * q
+        elif op == "^":
+            if y < 0:
+                raise LeanEvalError("negative exponent")
+            r = x ** y
+        return (r, t)
+
+    def atom():
+        t = peek()
+        if t == "(":
+            take("(")
+            v = expr()
+            if peek() == ":":
+                take(":")
+                ty = take()
+                if ty not in ("ℤ", "ℕ", "Int", "Nat"):
+                    raise LeanEvalError(f"type {ty}")
+                take(")")
+                if v[1] == BOOL:
+                    raise LeanEvalError("a Bool as a number")
+                if ty in ("ℕ", "Nat") and v[0] < 0:
+                    raise LeanEvalError("a negative Int as a Nat")
+                return (v[0], NAT if ty in ("ℕ", "Nat") else INT)
+            take(")")
+            return v
+        if t is not None and t.isdigit():
+            take()
+            return (int(t), None)
+        if t in ("true", "True"):
+            take()
+            return (True, BOOL)
+        if t in ("false", "False"):
+            take()
+            return (False, BOOL)
+        if t is not None and (t[0].isalpha() or t[0] in "_«"):
+            take()
+            if t in env:
+                v = env[t]
+                return (v, BOOL if isinstance(v, bool) else env.get(("type", t)))
+            raise LeanEvalError(f"unknown name {t} in {text!r}")
+        raise LeanEvalError(f"unexpected {t!r} in {text!r}")
+
+    def app():
+        t = peek()
+        if t in ("tl.py.floordiv", "tl.py.mod", "tl.py.cdiv"):
+            take()
+            x, y = atom(), atom()
+            a, b = x[0], y[0]
+            if t == "tl.py.cdiv":
+                a = a + (b - 1)
+            q = 0 if b == 0 else a // b  # Int.fdiv: floor (x / 0 = 0)
+            return (q if t != "tl.py.mod" else (a if b == 0 else a - b * q), INT)
+        if t == "decide":
+            take()
+            return atom()
+        if t == "↑":
+            take()
+            v = atom()
+            return (v[0], INT)
+        return atom()
+
+    def unary():
+        if peek() == "-":
+            take()
+            v = power()
+            return (-v[0], v[1] if v[1] != NAT else INT)
+        return power()
+
+    def power():
+        b = app()
+        if peek() == "^":
+            take()
+            e = unary()
+            return arith("^", b, e)
+        return b
+
+    def mul():
+        v = unary()
+        while peek() in ("*", "/", "%"):
+            op = take()
+            v = arith(op, v, unary())
+        return v
+
+    def add():
+        v = mul()
+        while peek() in ("+", "-"):
+            op = take()
+            v = arith(op, v, mul())
+        return v
+
+    def cmp():
+        v = add()
+        if peek() in ("<", ">", "≤", "≥", "=", "≠"):
+            op = take()
+            w = add()
+            x, y = v[0], w[0]
+            r = {"<": lambda: x < y, ">": lambda: x > y, "≤": lambda: x <= y, "≥": lambda: x >= y,
+                 "=": lambda: x == y, "≠": lambda: x != y}[op]()
+            return (r, BOOL)
+        return v
+
+    def neg():
+        if peek() == "¬":
+            take()
+            v = neg()
+            return (not v[0], BOOL)
+        return cmp()
+
+    def conj():
+        v = neg()
+        if peek() == "∧":
+            take()
+            w = conj()
+            return (bool(v[0]) and bool(w[0]), BOOL)
+        return v
+
+    def disj():
+        v = conj()
+        if peek() == "∨":
+            take()
+            w = disj()
+            return (bool(v[0]) or bool(w[0]), BOOL)
+        return v
+
+    def expr():
+        if peek() == "if":
+            take()
+            c = expr()
+            take("then")
+            a = expr()
+            take("else")
+            b = expr()
+            return a if c[0] else b
+        return disj()
+
+    v = expr()
+    if pos[0] != len(toks):
+        raise LeanEvalError(f"trailing {toks[pos[0]:]} in {text!r}")
+    return v[0]
+
+
+def lean_subst(line, env):
+    """`line` with each name of `env` written as its value, and each `Tensor [dims]` dimension evaluated: the text
+    a translation at those values would have."""
+    code, sep, tag = line.partition(" --@ev")
+    for k, v in env.items():
+        if isinstance(k, tuple):
+            continue
+        lit = ("true" if v else "false") if isinstance(v, bool) else (str(v) if v >= 0 else f"({v})")
+        code = re.sub(r"(?<![\w.'])" + re.escape(k) + r"(?![\w'])", lit, code)
+
+    def dims(m):
+        out = []
+        for d in m.group(1).split(","):
+            d = d.strip()
+            try:
+                out.append(str(lean_eval(d, {})) if d and not d.isdigit() else d)
+            except LeanEvalError:
+                out.append(d)
+        return "Tensor [" + ", ".join(out) + "]"
+    code = re.sub(r"Tensor \[([^\[\]]*)\]", dims, code)
+    return code + sep + tag
+
+
+def unroll(text, env):
+    """The lines of a translation (pieces inlined) as Triton compiles it at `env` (the symbolic constexprs' values):
+    each `tl.staticRange` loop replaced by its copies (its body at each value of Python's range), each compile-time
+    `if` by the branch the values choose, every name of `env` written as its value. A translation without those two
+    constructs gives its lines, pieces after the line that calls them (`lean_events`)."""
+    defs, main = split_defs(text)
+    ind = lambda l: len(l) - len(l.lstrip())
+
+    def walk(lines, env, active):
+        out, k = [], 0
+        while k < len(lines):
+            l = lines[k]
+            code, _, tag = l.partition(" --@ev")
+            m = ind(l)
+            if "@sfold" in tag:
+                f = re.search(r"@sfold iv=(\S+) lo=(.*?) hi=(.*?) step=(.*?) @@", tag)
+                lo, hi, st = (lean_eval(x, env) for x in f.groups()[1:])
+                e = k + 1
+                while e < len(lines) and lines[e].strip() and ind(lines[e]) > m:
+                    e += 1
+                body = lines[k + 1:e]
+                if not body:
+                    pc = re.findall(r"\((\S+_L\d+(?:_\d+)?)[ )]", code)
+                    if len(pc) != 1 or pc[0] not in defs:
+                        raise LeanEvalError(f"the body of a tl.staticRange: {code.strip()[:80]}")
+                    body = defs[pc[0]]
+                for v in range(lo, hi, st):
+                    e2 = dict(env)
+                    e2[f.group(1)], e2[("type", f.group(1))] = v, "Int"
+                    out.extend(walk(body, e2, active))
+                k = e
+                continue
+            if "@cif" in tag:
+                c = re.match(r"\s*(?:let [^←]*← )?\(?if (.*) then do\s*$", code)
+                if not c:
+                    raise LeanEvalError(f"a compile-time if: {code.strip()[:80]}")
+                j = k + 1
+                while j < len(lines) and not (ind(lines[j]) in (m, m + 2) and lines[j].strip().startswith("else do")):
+                    j += 1
+                e = j + 1
+                while e < len(lines) and (not lines[e].strip() or ind(lines[e]) >= m + 4):
+                    e += 1
+                if j >= len(lines):
+                    raise LeanEvalError(f"no else of {code.strip()[:80]}")
+                taken = lines[k + 1:j] if lean_eval(c.group(1), env) else lines[j + 1:e]
+                out.extend(walk(taken, env, active))
+                k = e
+                continue
+            out.append(lean_subst(l, env))
+            for name in re.findall(r"\((\S+_L\d+(?:_cond)?(?:_\d+)?)[ )]", code):
+                if name in defs and name not in active:
+                    out.extend(walk(defs[name], env, active | {name}))
+            k += 1
+        return out
+    if main is None:
+        return walk(text.splitlines(), env, set())
+    return walk(defs[main], env, set())
+
+
+def unrolled_dot_adds(lines):
+    """`live_dot_adds` of unrolled lines (one definition, pieces already inlined)."""
+    zero = re.compile(r"tl\.forRange \(IntV\.of(?:Int|Nat) \(?(-?\d+)\)? : \w+\) \(IntV\.of(?:Int|Nat) \(?(-?\d+)\)? "
+                      r": \w+\) \(IntV\.of(?:Int|Nat) \(?(-?\d+)\)? : \w+\)")
+    n, skip = 0, None
+    for line in lines:
+        i = len(line) - len(line.lstrip())
+        if skip is not None:
+            if i > skip:
+                continue
+            skip = None
+        m = zero.search(line)
+        if m:
+            lo, hi, st = (int(g) for g in m.groups())
+            if (st > 0 and lo >= hi) or (st < 0 and lo <= hi):
+                skip = i
+                continue
+        n += line.split(" --", 1)[0].count("tl.dot_add ")
+    return n
+
+
 # ------------------------------------------------------------------ one signature
 def concrete(params, sp, dims):
     """The spec with every symbolic constexpr fixed, and the Triton signature/constexprs for it."""
@@ -859,6 +1156,28 @@ def concrete(params, sp, dims):
         yield combo, ps, sig, cex
 
 
+def compare(text, a_raw, b, n_ir, n_lean, lean=None, verbose=False):
+    """The verdict of one translation against one TTIR: (status, message)."""
+    if n_ir != n_lean:
+        return "differs", f"dot-add combine: Triton folds {n_ir} additions into dots, the translation {n_lean}"
+    raw = a_raw
+    a, b = align(a_raw, b)
+    b = fill(a, b)
+    if a == b:
+        return "same", f"{len(a)} events"
+    if same_upto_reorder(raw, b):
+        return "reordered", f"{len(a)} events, pure operations reordered: " + explain_reorder(raw, b)
+    if same_upto_hoist(raw, b):
+        nm = lambda evs: [x for x in evs if x[0] not in MEMORY]
+        return "reordered", (f"{len(a)} events, pure operations moved across memory operations (within the same "
+                             "loop level): " + explain_reorder(nm(raw), nm(b)))
+    diff = [l for l in difflib.unified_diff([repr(x) for x in a], [repr(x) for x in b],
+                                            "ttir", "translation", n=1, lineterm="")]
+    if verbose and lean is not None:
+        print(lean)
+    return "differs", explain(raw, b) + "\n" + "\n".join(diff[2:40])
+
+
 def check_claim(k, verbose=False):
     if k.endswith(".json") and os.path.exists(k):  # a translator input outside the corpus (tva-spec's `translate.json`)
         cfg = json.load(open(k))
@@ -881,6 +1200,17 @@ def check_claim(k, verbose=False):
                 dims = set(tr.dims_seen)
             except TranslateError:
                 dims = set()
+            style = dict(cfg.get("style", {}), **sp.get("style", {})) if USE_STYLE else None
+            # a symbolic translation with `tl.staticRange` (a `tl.static_range` whose bound the spec leaves symbolic) is
+            # also checked itself: unrolled at each value set (`unroll`), against Triton's TTIR at those values
+            sym = None
+            if any(p[2].split()[0] in ("nat", "int", "bool") for p in params):
+                try:
+                    sym = tr.kernel(kern["py"], params, "s", sp.get("facts"), style=style, trace=True)
+                except TranslateError:
+                    sym = None
+                if sym is not None and "tl.staticRange" not in sym:
+                    sym = None
             # `ttir_more`: further value sets (e.g. a `range_split` constexpr in each of its ranges), each checked too
             vsets = [sp.get("ttir", {})] + list(sp.get("ttir_more", []))
             for vi, combo, ps, sig, cex in [(vi, *c) for vi, vs in enumerate(vsets)
@@ -894,10 +1224,11 @@ def check_claim(k, verbose=False):
                         if name not in sig and prm.default is not inspect.Parameter.empty:
                             sig[name], cex[name] = "constexpr", prm.default
                 try:
-                    style = dict(cfg.get("style", {}), **sp.get("style", {})) if USE_STYLE else None
                     lean = tr.kernel(kern["py"], ps, "t", sp.get("facts"), style=style, trace=True)
                 except TranslateError as e:
                     results.append((tag, "untranslated", str(e)))
+                    lean = None
+                if lean is None and sym is None:
                     continue
                 try:
                     text = ttir(fn, sig, cex)
@@ -907,31 +1238,25 @@ def check_claim(k, verbose=False):
                     continue
                 entry = re.search(r"tt\.func public @([\w.$-]+)", text).group(1)
                 # the dot-add combine the translator models (translator.combine_dots), checked against Triton's pass
-                n_ir, n_lean = combined_dots(fn, sig, cex), live_dot_adds(lean)
-                if n_ir != n_lean:
-                    results.append((tag, "differs", f"dot-add combine: Triton folds {n_ir} additions into dots, "
-                                                    f"the translation {n_lean}"))
-                    continue
-                a, b = ttir_events(text, entry), lean_events(lean)
-                raw = a
-                a, b = align(a, b)
-                b = fill(a, b)
-                if a == b:
-                    results.append((tag, "same", f"{len(a)} events"))
-                elif same_upto_reorder(raw, b):
-                    results.append((tag, "reordered", f"{len(a)} events, pure operations reordered: "
-                                                      + explain_reorder(raw, b)))
-                elif same_upto_hoist(raw, b):
-                    nm = lambda evs: [x for x in evs if x[0] not in MEMORY]
-                    results.append((tag, "reordered", f"{len(a)} events, pure operations moved across memory "
-                                                      "operations (within the same loop level): "
-                                                      + explain_reorder(nm(raw), nm(b))))
-                else:
-                    diff = [l for l in difflib.unified_diff([repr(x) for x in a], [repr(x) for x in b],
-                                                            "ttir", "translation", n=1, lineterm="")]
-                    results.append((tag, "differs", explain(raw, b) + "\n" + "\n".join(diff[2:40])))
-                    if verbose:
-                        print(lean)
+                n_ir = combined_dots(fn, sig, cex)
+                a = ttir_events(text, entry)
+                if lean is not None:
+                    results.append((tag,) + compare(text, a, lean_events(lean), n_ir, live_dot_adds(lean), lean,
+                                                    verbose))
+                if sym is not None:
+                    env = {}
+                    for py, ln, spec in params:
+                        kd = spec.split()[0]
+                        if kd in ("nat", "int", "bool"):
+                            env[lean_name(ln)] = cex[py]
+                            env[("type", lean_name(ln))] = {"nat": "Nat", "int": "Int", "bool": "Bool"}[kd]
+                    try:
+                        lines = unroll(sym, env)
+                    except LeanEvalError as e:
+                        results.append((tag + " sym", "differs", f"unrolling the symbolic translation: {e}"))
+                        continue
+                    results.append((tag + " sym",) + compare(text, a, lean_events_lines(lines, {}, set()), n_ir,
+                                                             unrolled_dot_adds(lines), sym, verbose))
     return results
 
 

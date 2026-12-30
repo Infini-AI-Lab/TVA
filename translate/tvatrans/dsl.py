@@ -6,7 +6,7 @@ are listed expanded."""
 
 GROUPS = [
     ("Program structure", [
-        "tl.program_id", "tl.num_programs", "tl.forRange", "tl.whileLoop", "tl.assume", "tl.static_assert",
+        "tl.program_id", "tl.num_programs", "tl.forRange", "tl.staticRange", "tl.pyRange", "tl.whileLoop", "tl.assume", "tl.static_assert",
     ]),
     ("Memory", [
         "tl.load", "tl.load1", "tl.store", "tl.store1", "tl.desc_load", "tl.desc_store", "tl.desc_atomic",
