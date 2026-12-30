@@ -35,7 +35,7 @@ is not `Correct`.
 buffers at `2^32`, `2^33`, `2^34`; the memory `mem` holds exactly the buffers' bytes. `bad_ok`
 shows it is covered, `bad_pre` that the memory meets `Pre`.
 
-**Refutation** (`oracle/Proof.lean`, 108 lines, `theorem refute : ¬ claim.Holds`). On
+**Refutation** (`oracle/Proof.lean`, 105 lines, `theorem refute : ¬ claim.Holds`). On
 `Device.refPlatform`: `bad_ub` is a trace of program 0 (`Reach.tail` ×2): `Step.load` of
 `sorted_topk_ids[0] = 0` (not negative, so no search loop), `Step.load` of the masked
 `reorder_ids` tile with the value `rv` (`[0, 1]` on the enabled lanes; `LoadOk` by a decidable

@@ -21,24 +21,6 @@ namespace Claims.L2NormBwdV2
 
 open TVA
 
-/-! ## Walking one program of a launch -/
-
-section Walk
-variable {E : Env} {N : Nat} {st : Config N} {i : Fin N}
-
-/-- Some trace from `st` reaches a state with memory `m` in which program `i` has `p` left. -/
-def Walk (E : Env) (st : Config N) (i : Fin N) (m : Mem) (p : Prog Unit) : Prop :=
-  ∃ tr c, Reach E st tr c ∧ c.mem = m ∧ c.progs i = p
-
-theorem Walk.start : Walk E st i st.mem (st.progs i) := ⟨[], st, .refl _, rfl, rfl⟩
-
-theorem Walk.step {m m' : Mem} {p p' : Prog Unit} {e : Event} (h : Walk E st i m p)
-    (hs : Step E m p (.next m' p' e)) : Walk E st i m' p' := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  refine ⟨_, _, hr.tail (LStep.step i (by rw [hp]; exact hs)), rfl, by simp⟩
-
-end Walk
-
 /-! ## The steps taken -/
 
 section Steps
@@ -71,12 +53,6 @@ theorem step_fsum1_1 {f : Format} {fusion : Bool} {depth mm : Nat} {x : Tensor [
     Step E m (.pick (Site.fsum1 f fusion depth mm 1 x) k)
       (.next m (k (Tensor.of1 fun i => x.get2 i 0)) .silent) :=
   Step.pick (s := Site.fsum1 f fusion depth mm 1 x) _ (fun _ => ⟨.leaf 0, List.Perm.refl _, Nat.zero_le _, Tree.Eval.leaf 0⟩)
-
-/-- The conversion of an `int32` tensor to `int64`: its values, sign-extended. -/
-theorem conv_32_64 {P : Platform} {s : Shape} (x : Tensor s I32) {k : Tensor s I64 → Prog α} :
-    Step E m (.pick (Site.convert P s .i32 .i64 x) k)
-      (.next m (k (x.map fun v => IntV.ofInt v.toInt)) .silent) :=
-  Step.pick (s := Site.convert P s .i32 .i64 x) _ (fun _ => rfl)
 
 /-- A load whose enabled lanes read `v`. -/
 theorem step_load {d : DType} [DecidableEq d.Val] {s : Shape} {addrs : Idx s → Option Int}
@@ -237,11 +213,11 @@ theorem bad_run : ∃ tr c, Reach ((launch bad).env Device.refPlatform)
     (st := Config.start (model bad) (launch bad) mem) (i := ⟨0, by decide⟩))
   -- `i_t`, `tl.arange(0, BT)` and `T`, converted to `int64`
   replace h := h.step Step.env
-  replace h := h.step (conv_32_64 _)
+  replace h := h.step Step.convert_i32_i64
   replace h := h.step Step.env
-  replace h := h.step (conv_32_64 _)
+  replace h := h.step Step.convert_i32_i64
   replace h := h.step Step.env
-  replace h := h.step (conv_32_64 _)
+  replace h := h.step Step.convert_i32_i64
   -- the load of `y`, widened to `float32`
   replace h := h.step (step_load (Tensor.full big) (idx11 (by decide +kernel)))
   replace h := h.step (step_guard (by decide))
@@ -278,12 +254,10 @@ theorem bad_run : ∃ tr c, Reach ((launch bad).env Device.refPlatform)
     decide +kernel
 
 /-- `-inf`, and every other non-finite value, breaks `dx_ok`. -/
-theorem refute_hand : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
+theorem refute : ¬ claim.Holds := by
+  refine Claim.not_holds_of_ok claim Device.ref_ok bad_ok bad_pre ?_
   obtain ⟨tr, c, hr, hdone, hread⟩ := bad_run
-  obtain ⟨fin, hfin, hpost⟩ := hout (.ok c.mem) ⟨tr, c, hr, hdone, rfl⟩
-  cases hfin
+  refine ⟨tr, c, hr, hdone, fun hpost => ?_⟩
   obtain ⟨yv, rv, dyv, dxv, -, -, -, hdx, ⟨hens⟩, -⟩ := hpost
   have h0 := hdx 0 0 (by decide) (by decide)
   have hfin : dx_tFin (dxv 0 0) = true := (hens 0 (by decide) 0 (by decide)).1
@@ -291,7 +265,5 @@ theorem refute_hand : ¬ claim.Holds := by
   rw [h0'] at hread
   have hf : (dxv 0 0).isFinite = false := Option.some.inj hread
   exact absurd hfin (by rw [show dx_tFin (dxv 0 0) = (dxv 0 0).isFinite from rfl, hf]; decide)
-
-theorem refute : ¬ claim.Holds := refute_hand
 
 end Claims.L2NormBwdV2

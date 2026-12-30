@@ -30,7 +30,7 @@ so token `c` uses bit `c % 32` counted from the least significant end (xgrammar'
 `logits[0, 0] = -inf`.
 
 **Refutation outline** (`Proof.lean`, 139 lines, plus the base's walk `Proof/{Basic,Prog,Tail,Trip,Run}.lean`,
-911 lines, copied with only the namespace changed): `frame_correct` reuses the base's `safe_program`,
+899 lines, copied with only the namespace changed): `frame_correct` reuses the base's `safe_program`,
 `progElems_disjoint`, `correct_of_safe` to show every covered launch is `Correct` for the frame-only
 post-condition "every byte outside every program's `W` is unchanged" (`W` = the cells whose true bit
 `c % 32` is `0`). In `refute`: `claim.Holds` at `bad`/`mem` gives `WellBehaved`, so an outcome exists

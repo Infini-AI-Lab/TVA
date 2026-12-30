@@ -29,12 +29,12 @@ Either way lane 0 loads `key`'s element `-2^31`: a genuine kernel bug.
 memory (slot `0`). Program `2^15` (= `(0, 2^15, 0)`), lane 0: mask `2^31 < 2^31 + 2` (unsigned, `n` a `uint32`), address
 `2^20 + 2·(-2^31) < 0`: `Step.loadUB`.
 
-**Refutation outline** (`oracle/Proof.lean`, ~285 lines): `bad_ok` (field by field, `omega`,
+**Refutation outline** (`oracle/Proof.lean`, ~240 lines): `bad_ok` (field by field, `omega`,
 `Buf.elems_disjoint_of` for the disjointness fields), `bad_pre` (as `claim_satisfiable`); `bad_ub` builds a 17-step
-trace of program `2^15` (`reach_snoc`): the scalar load of the slot (`step_load1`, value `0`), its
+trace of program `2^15` (`Reach.step_update`): the scalar load of the slot (`step_load1`, value `0`), its
 conversion (`env`+`pick`), `//` and `%` by `block_size` (`step_idiv`/`step_irem`, constant divisor),
 the two conversions of `token_idx`, `//` and `%` of the 2^16-lane tile positions by `head_size`,
-and the two conversions of the results, and the conversion of the tile positions to `uint32` (`step_cvt_u32`); then `step_load_ub` at lane 0 (both side goals `decide`).
+and the two conversions of the results, and the conversion of the tile positions to `uint32` (`step_cvt_u32`); then `Step.loadUB` at lane 0 (both side goals `decide`).
 The step lemmas are stated on `(op …).bind f` so that the kernel matches
 each step syntactically. Grader: about 35 s.
 

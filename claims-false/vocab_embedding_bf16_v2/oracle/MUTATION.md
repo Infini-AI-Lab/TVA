@@ -43,12 +43,12 @@ so the launch is not `WellBehaved`.
 both ids are `0`: added range, local row `-1`). The weight's row `-1` is bytes `[2^34 + 256, 2^34 +
 512)`, `output`'s row `1`. Grid `(2, 1)`: two programs.
 
-**Refutation** (`oracle/Proof.lean`, 299 lines, checks in about 15 s). From `claim.Holds` at `bad`,
+**Refutation** (`oracle/Proof.lean`, 231 lines, checks in about 15 s). From `claim.Holds` at `bad`,
 `testMem` take `WellBehaved` (`hwb`). One trace: program 0's steps (`env` and conversion `pick`s with
 the exact sign-extended values, the id load with value `0` read from `testMem`, the conversion of
 `other` by `advP`) up to its weight load (`advL`: some load result exists, else undefined
 behaviour), whose event reads byte `2^34 + 256` (lane 0, by `decide`); then program 1's same steps
-through its weight load and its store (`advS`), whose event writes byte `2^34 + 256`. `race` builds
+through its weight load and its store (`advS`), whose event writes byte `2^34 + 256`. `InterRace.of_steps` builds
 the `InterRace` (different programs, no atomics, `HB.same`), and `hwb.noInterRace` gives the
-contradiction. The trace-kit lemmas (`adv`, `advP`, `advS`, `race`, `HB.same`) follow
+contradiction. The trace-kit lemmas (`Reach.step_update`, `advP`, `advS`, `InterRace.of_steps`, `HB.same`) follow
 `logsigmoid_fwd_bf16_v2`'s; `advL` is new.

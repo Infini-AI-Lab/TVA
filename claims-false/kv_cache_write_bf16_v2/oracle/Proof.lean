@@ -162,14 +162,6 @@ theorem bad_pre : Pre bad testMem := by
     omega
   all_goals (simp only [bad, n, DType.bytes]; norm_num)
 
-theorem reach_snoc {E : Env} {N : Nat} {c₀ : Config N} {tr : List (Fin N × Event)} {m : Mem}
-    {ps : Fin N → Prog Unit} {i : Fin N} {p p' : Prog Unit} {e : Event}
-    (hr : Reach E c₀ tr ⟨m, Function.update ps i p⟩) (hs : Step E m p (.next m p' e)) :
-    Reach E c₀ (tr ++ [(i, e)]) ⟨m, Function.update ps i p'⟩ := by
-  have h := Reach.tail hr (LStep.step (c := ⟨m, Function.update ps i p⟩) i
-    (by simpa using hs))
-  simpa [Function.update_idem] using h
-
 /-- A scalar load that a program runs first, at a valid address. -/
 theorem step_load1 {E : Env} {m : Mem} {d : DType} {β : Type} (p : Ptr d) (v : d.Val)
     (h : m.read d p.addr = some v) (f : d.Val → Prog β) :
@@ -177,22 +169,6 @@ theorem step_load1 {E : Env} {m : Mem} {d : DType} {β : Type} (p : Ptr d) (v : 
       (.next m (f v) { reads := accBytes d (s := []) (fun _ => some p.addr) }) := by
   show Step E m (Prog.load d [] (fun _ => some p.addr) (fun v => (Prog.ret v.item).bind f)) _
   exact Step.load (Tensor.scalar v) (fun _ a ha => by cases ha; exact h)
-
-/-- The `env` step of a conversion that a program runs first. -/
-theorem step_cvt_env {E : Env} {m : Mem} {s : Shape} {d d' : DType} {β : Type} (x : Tensor s d.Val)
-    (f : Tensor s d'.Val → Prog β) :
-    Step E m ((tl.convert d d' x).bind f)
-      (.next m ((Prog.pick (Site.convert E.P s d d' x) Prog.ret).bind f) .silent) :=
-  Step.env
-
-/-- The `pick` step of a conversion `int32 → int64`: the sign extension of each lane. -/
-theorem step_cvt_i32 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i32.Val)
-    (f : Tensor s DType.i64.Val → Prog β) :
-    Step E m ((Prog.pick (Site.convert E.P s .i32 .i64 x) Prog.ret).bind f)
-      (.next m (f (x.map fun (v : I32) => (IntV.ofInt v.toInt : I64))) .silent) := by
-  show Step E m (Prog.pick (Site.convert E.P s .i32 .i64 x) (fun b => (Prog.ret b).bind f)) _
-  exact Step.pick (s := Site.convert E.P s .i32 .i64 x) (k := fun b => (Prog.ret b).bind f)
-    (x.map fun (v : I32) => (IntV.ofInt v.toInt : I64)) (fun _ => rfl)
 
 /-- The `pick` step of a conversion `int32 → uint32`: the same bits, read unsigned. -/
 theorem step_cvt_u32 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i32.Val)
@@ -202,15 +178,6 @@ theorem step_cvt_u32 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s D
   show Step E m (Prog.pick (Site.convert E.P s .i32 .u32 x) (fun b => (Prog.ret b).bind f)) _
   exact Step.pick (s := Site.convert E.P s .i32 .u32 x) (k := fun b => (Prog.ret b).bind f)
     (x.map fun (v : I32) => (IntV.ofInt v.toInt : U32)) (fun _ => rfl)
-
-/-- The `pick` step of a conversion `int64 → int64`. -/
-theorem step_cvt_i64 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i64.Val)
-    (f : Tensor s DType.i64.Val → Prog β) :
-    Step E m ((Prog.pick (Site.convert E.P s .i64 .i64 x) Prog.ret).bind f)
-      (.next m (f (x.map fun (v : I64) => (IntV.ofInt v.toInt : I64))) .silent) := by
-  show Step E m (Prog.pick (Site.convert E.P s .i64 .i64 x) (fun b => (Prog.ret b).bind f)) _
-  exact Step.pick (s := Site.convert E.P s .i64 .i64 x) (k := fun b => (Prog.ret b).bind f)
-    (x.map fun (v : I64) => (IntV.ofInt v.toInt : I64)) (fun _ => rfl)
 
 /-- `x // y` by a constant divisor `c` other than `0` and `-1`. -/
 theorem step_idiv {E : Env} {m : Mem} {s : Shape} {w : Nat} {β : Type} (x y : Tensor s (IntV true w))
@@ -223,7 +190,7 @@ theorem step_idiv {E : Env} {m : Mem} {s : Shape} {w : Nat} {β : Type} (x y : T
   exact Step.pick (s := Site.lanes s _ fun i => (x.get i).div? (y.get i))
     (k := fun b => (Prog.ret b).bind f) ⟨fun i => ⟨(x.get i).bits.sdiv c.bits⟩⟩
     (fun i => by
-      simp only [hy i, IntV.div?]; rw [if_neg h0, if_pos trivial, if_neg (fun h => h1 h.2)])
+      simp only [hy i, IntV.div?]; rw [ite_eq_right h0, ite_eq_left trivial, ite_eq_right (fun h => h1 h.2)])
 
 /-- `x % y` by a constant divisor `c` other than `0` and `-1`. -/
 theorem step_irem {E : Env} {m : Mem} {s : Shape} {w : Nat} {β : Type} (x y : Tensor s (IntV true w))
@@ -236,14 +203,7 @@ theorem step_irem {E : Env} {m : Mem} {s : Shape} {w : Nat} {β : Type} (x y : T
   exact Step.pick (s := Site.lanes s _ fun i => (x.get i).rem? (y.get i))
     (k := fun b => (Prog.ret b).bind f) ⟨fun i => ⟨(x.get i).bits.srem c.bits⟩⟩
     (fun i => by
-      simp only [hy i, IntV.rem?]; rw [if_neg h0, if_pos trivial, if_neg (fun h => h1 h.2)])
-
-/-- A load with an enabled lane at an invalid address is undefined behaviour. -/
-theorem step_load_ub {E : Env} {m : Mem} {s : Shape} {d : DType} {β : Type}
-    (ptrs : Tensor s (Ptr d)) (mask : Option (Tensor s Bool)) (other : Option (Tensor s d.Val))
-    (f : Tensor s d.Val → Prog β) (h : LoadBad m d (tl.addrs ptrs mask)) :
-    Step E m ((tl.load ptrs mask other).bind f) .ub :=
-  Step.loadUB h
+      simp only [hy i, IntV.rem?]; rw [ite_eq_right h0, ite_eq_left trivial, ite_eq_right (fun h => h1 h.2)])
 
 theorem bad_ub (P : Platform) :
     Outcomes ((launch bad).env P) (model bad) (launch bad) testMem .ub := by
@@ -252,34 +212,31 @@ theorem bad_ub (P : Platform) :
         ⟨2 ^ 15, by decide⟩
         ((Config.start (model bad) (launch bad) testMem).progs ⟨2 ^ 15, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := reach_snoc r0 (step_load1 _ (DType.ofBits .i64 0) (oracleMem_read (by decide)) _)
-  have r2 := reach_snoc r1 (step_cvt_env _ _)
-  have r3 := reach_snoc r2 (step_cvt_i64 _ _)
-  have r3a := reach_snoc r3 (step_cvt_env _ _)
-  have r3b := reach_snoc r3a (step_cvt_i32 _ _)
-  have r4 := reach_snoc r3b (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
-  have r5 := reach_snoc r4 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
-  have r6 := reach_snoc r5 (step_cvt_env _ _)
-  have r7 := reach_snoc r6 (step_cvt_i32 _ _)
-  have r8 := reach_snoc r7 (step_cvt_env _ _)
-  have r9 := reach_snoc r8 (step_cvt_i32 _ _)
-  have r10 := reach_snoc r9 (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
-  have r11 := reach_snoc r10 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
-  have r12 := reach_snoc r11 (step_cvt_env _ _)
-  have r13 := reach_snoc r12 (step_cvt_i32 _ _)
-  have r14 := reach_snoc r13 (step_cvt_env _ _)
-  have r15 := reach_snoc r14 (step_cvt_i32 _ _)
+  have r1 := Reach.step_update r0 (step_load1 _ (DType.ofBits .i64 0) (oracleMem_read (by decide)) _)
+  have r2 := Reach.step_update r1 Step.env
+  have r3 := Reach.step_update r2 Step.convert_i64_i64
+  have r3a := Reach.step_update r3 Step.env
+  have r3b := Reach.step_update r3a Step.convert_i32_i64
+  have r4 := Reach.step_update r3b (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r5 := Reach.step_update r4 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r6 := Reach.step_update r5 Step.env
+  have r7 := Reach.step_update r6 Step.convert_i32_i64
+  have r8 := Reach.step_update r7 Step.env
+  have r9 := Reach.step_update r8 Step.convert_i32_i64
+  have r10 := Reach.step_update r9 (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r11 := Reach.step_update r10 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r12 := Reach.step_update r11 Step.env
+  have r13 := Reach.step_update r12 Step.convert_i32_i64
+  have r14 := Reach.step_update r13 Step.env
+  have r15 := Reach.step_update r14 Step.convert_i32_i64
   -- `n < 2 ^ 31` is false and `n < 2 ^ 32` true: the mask's constant is a `uint32`
-  have r16 := reach_snoc r15 (step_cvt_env _ _)
-  have r17 := reach_snoc r16 (step_cvt_u32 _ _)
+  have r16 := Reach.step_update r15 Step.env
+  have r17 := Reach.step_update r16 (step_cvt_u32 _ _)
   refine ⟨_, _, r17, ⟨2 ^ 15, by decide⟩, ?_⟩
   simp only [Function.update_self]
-  exact step_load_ub _ _ _ _ ⟨((0 : Fin (2 ^ 16)), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
+  exact Step.loadUB ⟨((0 : Fin (2 ^ 16)), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
 
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok testMem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.KvCacheWriteV2

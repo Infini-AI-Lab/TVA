@@ -26,9 +26,9 @@ which differs whenever `extend_seq_lens[b] ≠ 0`.
 `inst_counterexample_ok`: one request, no prefixes, one program), all bytes present and `0` except
 `extend_seq_lens[0] = 1`. `Post` asks `extend_start_loc[0] = 1`; the program stores `0`.
 
-**Refutation outline** (`oracle/Proof.lean`, 181 lines, `theorem refute : ¬ claim.Holds`): `bad_pre`
+**Refutation outline** (`oracle/Proof.lean`, 165 lines, `theorem refute : ¬ claim.Holds`): `bad_pre`
 checks `Pre bad mem`; `bad_run` builds program 0's whole run with `run_step`: `Step.env` + the
-`int32→int64` conversion `pick` of `pid` (`conv_32_64`), the `Step.load` of the length, `env` +
+`int32→int64` conversion `pick` of `pid` (`Step.convert_i32_i64`), the `Step.load` of the length, `env` +
 conversion of the initial `0`, the empty `range(0)` loop, the `tl.cdiv` `pick` (`lanes0`, result
 `1`), one trip of the block loop (`env`, conversion `pick`, the 512-lane masked `Step.store` with
 order `List.Perm.refl`; the store's validity by `decide +kernel` over the lanes, only lane 0

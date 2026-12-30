@@ -147,8 +147,7 @@ theorem bad_invalid : ¬ (launch bad).Valid := by
   simp [launch, bad] at this
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  exact bad_invalid (h Device.refPlatform Device.ref_ok bad bad_ok testMem bad_pre).1
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_invalid claim Device.ref_ok bad_ok bad_pre bad_invalid
 
 end Claims.PagedAttentionV2

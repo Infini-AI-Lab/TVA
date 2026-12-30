@@ -22,7 +22,7 @@ that `Post`'s own frame says is unchanged unless another request writes it).
 `0` except `num_computed_tokens[0] = 1`: slot `0`, `c = 1`, `query_start_loc = [0, 0]` (`q = 0`).
 `Post` (r = 0, j = 0) asks `pos[0] = 1`; `pos[0]` stays `0`.
 
-**Refutation outline** (`Proof.lean`, 153 lines): `bad_pre` checks `Pre`; `bad_run` builds the run with
+**Refutation outline** (`Proof.lean`, 151 lines): `bad_pre` checks `Pre`; `bad_run` builds the run with
 `run_step` (one `LStep` then the rest, via a `Reach.head` lemma): program 0's four `Step.load`s
 (`LoadOk` by `decide`) and the `store1` of `seq_lens[0]` (`Step.store`, order `enabled addrs`), its
 position loop has no trip; program 1 (zeroing, `tl.range(1, 1, 1024)`) is `ret ()` from the start.

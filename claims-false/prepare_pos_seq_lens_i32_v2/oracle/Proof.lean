@@ -117,12 +117,11 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
       exact prog1_done
   · decide
 
-theorem refute_hand : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
+/-- **The claim is false.** -/
+theorem refute : ¬ claim.Holds := by
+  refine Claim.not_holds_of_ok claim Device.ref_ok bad_ok bad_pre ?_
   obtain ⟨tr, c, hr, hdone, hread⟩ := bad_run Device.refPlatform
-  obtain ⟨fin, hfin, hpost⟩ := hout (.ok c.mem) ⟨tr, c, hr, hdone, rfl⟩
-  cases hfin
+  refine ⟨tr, c, hr, hdone, fun hpost => ?_⟩
   obtain ⟨pos, seqv, idx, qf, nct, hrp, -, hri, hrq, hrc, ⟨-, hp, -⟩, -⟩ := hpost
   have e1 := hrp 0 (by decide)
   have e2 := hri 0 (by decide)
@@ -148,8 +147,5 @@ theorem refute_hand : ¬ claim.Holds := by
   rw [hpos, hnct] at this
   revert this
   decide
-
-/-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := refute_hand
 
 end Claims.PreparePosSeqLensV2

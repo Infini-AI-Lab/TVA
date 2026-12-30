@@ -21,7 +21,7 @@ at `2^34`, and `y` of two elements at `2^34 + 2`, so `y[0]` is the bytes of `x[1
 
 The two steps conflict, belong to different programs and are no atomics: an `InterRace` on a
 trace of the launch, which `Correct` (through `WellBehaved`) excludes. The traces keep each
-configuration as `⟨m, Function.update ps i p⟩` (`adv`), so that the terms stay small.
+configuration as `⟨m, Function.update ps i p⟩` (`Reach.step_update`), so that the terms stay small.
 -/
 
 namespace Claims.LogsigmoidFwdV2
@@ -30,51 +30,12 @@ open TVA
 
 /-! ## Traces -/
 
-/-- Happens-before only relates steps of one program. -/
-theorem HB.same {N : Nat} {tr : List (Fin N × Event)} {a b : Nat} (h : HB tr a b) :
-    ∃ x y, tr[a]? = some x ∧ tr[b]? = some y ∧ x.1 = y.1 := by
-  induction h with
-  | single h => exact h.2
-  | tail _ hbc ih =>
-    obtain ⟨x, y, hx, hy, hxy⟩ := ih
-    obtain ⟨-, y', z, hy', hz, hyz⟩ := hbc
-    rw [hy] at hy'
-    cases hy'
-    exact ⟨x, z, hx, hz, hxy.trans hyz⟩
-
 section Traces
-variable [Sig] {E : Env} {N : Nat}
-
-/-- Two traces one after the other. -/
-theorem reach_trans {c c' c'' : Config N} {tr tr' : List (Fin N × Event)}
-    (h1 : Reach E c tr c') (h2 : Reach E c' tr' c'') : Reach E c (tr ++ tr') c'' := by
-  induction h2 with
-  | refl => simpa using h1
-  | tail _ hs ih => rw [← List.append_assoc]; exact ih.tail hs
+variable {E : Env} {N : Nat}
 
 /-- The empty trace at the end of a trace. -/
 theorem Reach.here {c c' : Config N} {tr : List (Fin N × Event)} (_ : Reach E c tr c') :
     Reach E c' [] c' := .refl _
-
-/-- A first step of program `i`. -/
-theorem adv0 {c : Config N} {tr : List (Fin N × Event)} {m m' : Mem} {ps : Fin N → Prog Unit}
-    {p' : Prog Unit} {e : Event} (h : Reach E c tr ⟨m, ps⟩) (i : Fin N)
-    (hs : Step E m (ps i) (.next m' p' e)) :
-    Reach E c (tr ++ [(i, e)]) ⟨m', Function.update ps i p'⟩ :=
-  h.tail (.step (c := ⟨m, ps⟩) i hs)
-
-/-- A further step of program `i`, the configuration kept small. -/
-theorem adv {c : Config N} {tr : List (Fin N × Event)} {m m' : Mem} {ps : Fin N → Prog Unit}
-    {i : Fin N} {p p' : Prog Unit} {e : Event} (h : Reach E c tr ⟨m, Function.update ps i p⟩)
-    (hs : Step E m p (.next m' p' e)) :
-    Reach E c (tr ++ [(i, e)]) ⟨m', Function.update ps i p'⟩ := by
-  have hs' : Step E m (Function.update ps i p i) (.next m' p' e) := by
-    rw [Function.update_self]; exact hs
-  have h2 := h.tail (.step (c := ⟨m, Function.update ps i p⟩) i hs')
-  have e2 : (⟨m', Function.update (Function.update ps i p) i p'⟩ : Config N) =
-      ⟨m', Function.update ps i p'⟩ := by rw [Function.update_idem]
-  rw [← e2]
-  exact h2
 
 /-- A step of a `pick` that is not undefined behaviour: some allowed value. -/
 theorem advP {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N → Prog Unit}
@@ -84,7 +45,7 @@ theorem advP {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N 
     ∃ b, Reach E st (tr ++ [(i, .silent)]) ⟨m, Function.update ps i (k b)⟩ := by
   by_cases hne : ∃ b, Sig.Allows s b
   · obtain ⟨b, hb⟩ := hne
-    exact ⟨b, adv h (Step.pick b hb)⟩
+    exact ⟨b, Reach.step_update h (Step.pick b hb)⟩
   · push Not at hne
     refine absurd ⟨i, ?_⟩ (hnub _ _ h)
     show Step E m (Function.update ps i _ i) .ub
@@ -98,7 +59,7 @@ theorem advS {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N 
     Reach E st (tr ++ [(i, { writes := accBytes d addrs })])
       ⟨writeAll m d addrs vals (enabled addrs), Function.update ps i k⟩ := by
   by_cases hok : StoreOk m d addrs
-  · exact adv h (Step.store _ hok (List.Perm.refl _))
+  · exact Reach.step_update h (Step.store _ hok (List.Perm.refl _))
   · refine absurd ⟨i, ?_⟩ (hnub _ _ h)
     show Step E m (Function.update ps i _ i) .ub
     rw [Function.update_self]; exact Step.storeUB hok
@@ -107,30 +68,9 @@ theorem advS {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N 
 theorem nub_from {st c1 : Config N} {tr1 : List (Fin N × Event)}
     (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) (r : Reach E st tr1 c1) :
     ∀ tr c, Reach E c1 tr c → ¬ c.StuckUB E :=
-  fun _ _ h => hnub _ _ (reach_trans r h)
-
-/-- A step `x` of one program followed, later, by a conflicting step `y` of another: a race. -/
-theorem race {L M : List (Fin N × Event)} {x y : Fin N × Event} (hne : x.1 ≠ y.1)
-    (hc : x.2.Conflict y.2) (hs : ¬ Event.Strong x.2 y.2) :
-    InterRace ((L ++ [x]) ++ (M ++ [y])) := by
-  have ha : ((L ++ [x]) ++ (M ++ [y]))[L.length]? = some x := by simp
-  have hb : ((L ++ [x]) ++ (M ++ [y]))[L.length + 1 + M.length]? = some y := by
-    rw [List.getElem?_append_right (by simp)]
-    simp
-  refine ⟨L.length, L.length + 1 + M.length, x, y, by omega, ha, hb, hne, hc, hs, fun h => ?_⟩
-  obtain ⟨x', y', hx', hy', he⟩ := HB.same h
-  rw [ha] at hx'; rw [hb] at hy'
-  cases hx'; cases hy'
-  exact hne he
+  fun _ _ h => hnub _ _ (Reach.trans r h)
 
 end Traces
-
-/-- A conversion from `int32` to `int64` steps to the sign-extended values. -/
-theorem conv_i32_i64 {E : Env} {m : Mem} {α : Type} {P : Platform} {s : Shape} {x : Tensor s I32}
-    {k : Tensor s I64 → Prog α} :
-    Step E m (.pick (Site.convert P s .i32 .i64 x) k)
-      (.next m (k (x.map fun v => (IntV.ofInt v.toInt : I64))) .silent) :=
-  Step.pick _ (fun _ => rfl)
 
 /-! ## The counterexample -/
 
@@ -142,10 +82,7 @@ theorem t1_toReal : t1.toReal = 1 := by
   simp only [FloatV.toReal, h1, Rat.cast_one]
 
 theorem zero_bf16 : (DType.ofBits .bf16 0 : BF16).isFinite = true ∧
-    (DType.ofBits .bf16 0 : BF16).toReal = 0 := by
-  refine ⟨by decide, ?_⟩
-  have : (DType.ofBits .bf16 0 : BF16).toRat = 0 := by decide +kernel
-  simp [FloatV.toReal, this]
+    (DType.ofBits .bf16 0 : BF16).toReal = 0 := ⟨FloatV.isFinite_zero_bf16, FloatV.toReal_ofPat_zero⟩
 
 /-- The counterexample: `y` is `x` shifted by one element (one block). -/
 def bad : Inst where
@@ -201,42 +138,42 @@ theorem bad_race (P : Platform) (hnub : ∀ tr c, Reach ((launch bad).env P)
       (Config.start (model bad) (launch bad) mem) tr c → ¬ c.StuckUB ((launch bad).env P)) :
     ∃ tr c, Reach ((launch bad).env P) (Config.start (model bad) (launch bad) mem) tr c ∧
       InterRace tr := by
-  have r := adv0 (Reach.refl (E := (launch bad).env P) (Config.start (model bad) (launch bad) mem)) i1 Step.env
-  have r := adv r conv_i32_i64
-  have r := adv r Step.env
-  have r := adv r conv_i32_i64
-  have r := adv r Step.env
-  have r := adv r conv_i32_i64
-  have r := adv r (Step.pick (Tensor.full (IntV.ofInt 1 : I64)) (by
+  have r := Reach.step (Reach.refl (E := (launch bad).env P) (Config.start (model bad) (launch bad) mem)) i1 Step.env
+  have r := Reach.step_update r Step.convert_i32_i64
+  have r := Reach.step_update r Step.env
+  have r := Reach.step_update r Step.convert_i32_i64
+  have r := Reach.step_update r Step.env
+  have r := Reach.step_update r Step.convert_i32_i64
+  have r := Reach.step_update r (Step.pick (Tensor.full (IntV.ofInt 1 : I64)) (by
     intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
     decide))
-  have r := adv r (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
+  have r := Reach.step_update r (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
     intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
     decide))
-  have r := adv r Step.env
-  have r := adv r conv_i32_i64
-  have r := adv r (Step.load (Tensor.full (DType.ofBits .bf16 0 : BF16)) (by
+  have r := Reach.step_update r Step.env
+  have r := Reach.step_update r Step.convert_i32_i64
+  have r := Reach.step_update r (Step.load (Tensor.full (DType.ofBits .bf16 0 : BF16)) (by
     intro i a h; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
     obtain rfl : a = 2 ^ 34 + 2 :=
       Option.some.inj (h.symm.trans (by decide : _ = some ((2 : Int) ^ 34 + 2)))
     show mem.read _ _ = _
     decide))
   have hnub1 := nub_from hnub r
-  have q := adv0 (Reach.here r) i0 Step.env
-  have q := adv q conv_i32_i64
-  have q := adv q Step.env
-  have q := adv q conv_i32_i64
-  have q := adv q Step.env
-  have q := adv q conv_i32_i64
-  have q := adv q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
+  have q := Reach.step (Reach.here r) i0 Step.env
+  have q := Reach.step_update q Step.convert_i32_i64
+  have q := Reach.step_update q Step.env
+  have q := Reach.step_update q Step.convert_i32_i64
+  have q := Reach.step_update q Step.env
+  have q := Reach.step_update q Step.convert_i32_i64
+  have q := Reach.step_update q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
     intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
     decide))
-  have q := adv q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
+  have q := Reach.step_update q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
     intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
     decide))
-  have q := adv q Step.env
-  have q := adv q conv_i32_i64
-  have q := adv q (Step.load (Tensor.full (DType.ofBits .bf16 0 : BF16)) (by
+  have q := Reach.step_update q Step.env
+  have q := Reach.step_update q Step.convert_i32_i64
+  have q := Reach.step_update q (Step.load (Tensor.full (DType.ofBits .bf16 0 : BF16)) (by
     intro i a h; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
     obtain rfl : a = 2 ^ 34 :=
       Option.some.inj (h.symm.trans (by decide : _ = some ((2 : Int) ^ 34)))
@@ -247,20 +184,20 @@ theorem bad_race (P : Platform) (hnub : ∀ tr c, Reach ((launch bad).env P)
   obtain ⟨_, q⟩ := advP hnub1 q
   obtain ⟨_, q⟩ := advP hnub1 q
   obtain ⟨_, q⟩ := advP hnub1 q
-  have q := adv q Step.env
+  have q := Reach.step_update q Step.env
   obtain ⟨_, q⟩ := advP hnub1 q
   obtain ⟨_, q⟩ := advP hnub1 q
-  have q := adv q Step.env
+  have q := Reach.step_update q Step.env
   obtain ⟨_, q⟩ := advP hnub1 q
   obtain ⟨_, q⟩ := advP hnub1 q
-  have q := adv q Step.env
+  have q := Reach.step_update q Step.env
   obtain ⟨_, q⟩ := advP hnub1 q
-  have q := adv q Step.env
-  have q := adv q conv_i32_i64
+  have q := Reach.step_update q Step.env
+  have q := Reach.step_update q Step.convert_i32_i64
   obtain ⟨_, q⟩ := advP hnub1 q
   obtain ⟨_, q⟩ := advP hnub1 q
   have q := advS hnub1 q
-  refine ⟨_, _, reach_trans r q, race (by decide) (Or.inr ⟨2 ^ 34 + 2, ?_, ?_⟩) ?_⟩
+  refine ⟨_, _, Reach.trans r q, InterRace.of_steps (by decide) (Or.inr ⟨2 ^ 34 + 2, ?_, ?_⟩) ?_⟩
   · exact ⟨((0 : Fin 1), ()), 2 ^ 34 + 2, by decide, le_refl _, by norm_num [DType.bytes]⟩
   · exact ⟨((0 : Fin 1), ()), 2 ^ 34 + 2, by decide, le_refl _, by norm_num [DType.bytes]⟩
   · rintro ⟨⟨sc, hsc, -⟩, -⟩
@@ -296,10 +233,9 @@ theorem bad_pre : Pre bad mem := by
     norm_num
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, hwb, -⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨tr, c, hr, hrace⟩ := bad_race _ hwb.noUB
-  exact hwb.noInterRace tr c hr hrace
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_not_wellBehaved claim Device.ref_ok bad_ok bad_pre fun hwb => by
+    obtain ⟨tr, c, hr, hrace⟩ := bad_race _ hwb.noUB
+    exact hwb.noInterRace tr c hr hrace
 
 end Claims.LogsigmoidFwdV2

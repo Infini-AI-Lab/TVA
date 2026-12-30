@@ -34,12 +34,12 @@ exactly; `n_dim`, `n_le_block`, `block_lt`, `m_ctx` hold), `eps = 1e-5`, `x = �
 `2^21 · 1024 = 2^31` wraps to `-2^31`; in the single iteration of line 68's loop, lane 0 (enabled,
 `0 < 1024`) loads `x`'s element `-2^31`, at `2^20 − 2^32 < 0`: `Mem.read` is `none`.
 
-**Refutation outline** (`oracle/Proof.lean`, 234 lines): `bad_ok` (fields by `norm_num`/`omega`, the
+**Refutation outline** (`oracle/Proof.lean`, 204 lines): `bad_ok` (fields by `norm_num`/`omega`, the
 disjointness by `Buf.elems_disjoint_of`); `bad_pre` builds the values from `testMem`
 (`oracleMem_read`, `zero16_facts`); `bad_ub`: `forRange_peel` (trip count 1) rewrites the first
 loop, `step_of_eq` + `simp only [Config.start, model, layer_norm_fwd_fused, Prog.bind_eq, hpeel,
 other16, Prog.bind_assoc]; rfl` exposes the conversion of `other=0.`; two silent steps
-(`step_cvt_env`, `step_cvt_f16`), then `step_load_ub` at lane 0, address `2^20 − 2^32` (both side
+(`Step.env`, `step_cvt_f16`), then `Step.loadUB` at lane 0, address `2^20 − 2^32` (both side
 goals `decide`). Step lemmas on `(op …).bind f`; no deep-recursion
 trouble here (the loop runs once, so nothing needed `generalize`). Lean: about 5 s; grader:
 about 35 s.

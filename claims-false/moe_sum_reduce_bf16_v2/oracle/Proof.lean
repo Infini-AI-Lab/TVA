@@ -61,35 +61,9 @@ theorem bad_pre : Pre bad testMem :=
     ⟨by norm_num [bad], by norm_num [bad, DType.bytes], by norm_num [bad, DType.bytes],
       fun _ _ => by simp [testMem]⟩⟩
 
-theorem reach_snoc {E : Env} {N : Nat} {c₀ : Config N} {tr : List (Fin N × Event)} {m : Mem}
-    {ps : Fin N → Prog Unit} {i : Fin N} {p p' : Prog Unit} {e : Event}
-    (hr : Reach E c₀ tr ⟨m, Function.update ps i p⟩) (hs : Step E m p (.next m p' e)) :
-    Reach E c₀ (tr ++ [(i, e)]) ⟨m, Function.update ps i p'⟩ := by
-  have h := Reach.tail hr (LStep.step (c := ⟨m, Function.update ps i p⟩) i
-    (by simpa using hs))
-  simpa [Function.update_idem] using h
-
 /-- A step of a program equal to one that steps. -/
 theorem step_of_eq {E : Env} {m : Mem} {α : Type} {p q : Prog α} {r : Out α}
     (h : p = q) (hs : Step E m q r) : Step E m p r := h ▸ hs
-
-/-- The `env` step of a conversion. -/
-theorem step_cvt_env {E : Env} {m : Mem} {s : Shape} {d d' : DType} {β : Type} (x : Tensor s d.Val)
-    (f : Tensor s d'.Val → Prog β) :
-    Step E m ((tl.convert d d' x).bind f)
-      (.next m ((Prog.pick (Site.convert E.P s d d' x) Prog.ret).bind f) .silent) :=
-  Step.env
-
-/-- The `pick` step of a conversion `int32 → int64`: each lane's integer, exactly. -/
-theorem step_cvt_i64 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i32.Val)
-    (f : Tensor s DType.i64.Val → Prog β) :
-    Step E m ((Prog.pick (Site.convert E.P s .i32 .i64 x) Prog.ret).bind f)
-      (.next m (f (x.map fun (v : I32) => (IntV.ofInt v.toInt : I64))) .silent) := by
-  show Step E m (Prog.pick (Site.convert E.P s .i32 .i64 x) (fun b => (Prog.ret b).bind f)) _
-  exact Step.pick (s := Site.convert E.P s .i32 .i64 x) (k := fun b => (Prog.ret b).bind f)
-    (x.map fun (v : I32) => (IntV.ofInt v.toInt : I64)) (fun i => by
-    show (x.map fun (v : I32) => (IntV.ofInt v.toInt : I64)).get i = IntV.ofInt (x.get i).toInt
-    simp [Tensor.get_map])
 
 /-- The `pick` step of a conversion `float32 → bfloat16`: one rounding of each lane. -/
 theorem step_cvt_bf16 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.f32.Val)
@@ -101,15 +75,8 @@ theorem step_cvt_bf16 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s 
     (x.map fun (v : F32) => (FloatV.cvt v : BF16)) (fun i => by
     show FloatRel E.P .binary32 .bfloat16 (x.get i) (FloatV.cvt (x.get i))
     unfold FloatRel
-    rw [if_neg (by decide)]
+    rw [ite_eq_right (by decide)]
     exact Or.inl ⟨by decide, by decide, FloatV.NaNEq.refl _⟩)
-
-/-- A load with an enabled lane at an invalid address is undefined behaviour. -/
-theorem step_load_ub {E : Env} {m : Mem} {s : Shape} {d : DType} {β : Type}
-    (ptrs : Tensor s (Ptr d)) (mask : Option (Tensor s Bool)) (other : Option (Tensor s d.Val))
-    (f : Tensor s d.Val → Prog β) (h : LoadBad m d (tl.addrs ptrs mask)) :
-    Step E m ((tl.load ptrs mask other).bind f) .ub :=
-  Step.loadUB h
 
 theorem forN_succ' {σ : Type} (n : Nat) (body : Nat → σ → Prog σ) (init : σ) :
     tl.forN (n + 1) body init = (body 0 init).bind (fun s => tl.forN n (fun t => body (t + 1)) s) := by
@@ -126,7 +93,7 @@ theorem forRange_peel {sg : Bool} {w : Nat} (lo hi step : IntV sg w) (n : Nat)
       (body (IntV.ofInt (lo.toInt + ((0 : Nat) : Int) * step.toInt)) init).bind
         (fun s => tl.forN n (fun t => body (IntV.ofInt (lo.toInt + ((t + 1 : Nat) : Int) * step.toInt))) s) := by
   unfold tl.forRange
-  rw [if_pos hok, ht, forN_succ']
+  rw [ite_eq_left hok, ht, forN_succ']
 
 theorem bad_ub (P : Platform) :
     Outcomes ((launch bad).env P) (model bad) (launch bad) testMem .ub := by
@@ -136,33 +103,28 @@ theorem bad_ub (P : Platform) :
       ⟨testMem, Function.update (Config.start (model bad) (launch bad) testMem).progs
         ⟨1, by decide⟩ ((Config.start (model bad) (launch bad) testMem).progs ⟨1, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := reach_snoc r0 (step_of_eq (by
+  have r1 := Reach.step_update r0 (step_of_eq (by
     simp only [Config.start, model, Translated.Claims.MoeSumReduceV2.moe_sum_reduce_kernel,
       Translated.Claims.MoeSumReduceV2.gen_moe_sum_reduce_kernel,
       Translated.Claims.MoeSumReduceV2.gen_moe_sum_reduce_kernel_L89, Prog.bind_eq, hpeel,
       Prog.bind_assoc]
-    rfl) (step_cvt_env _ _))
-  have r2 := reach_snoc r1 (step_cvt_i64 _ _)
-  have r3 := reach_snoc r2 (step_cvt_env _ _)
-  have r4 := reach_snoc r3 (step_cvt_i64 _ _)
-  have r5 := reach_snoc r4 (step_cvt_env _ _)
-  have r6 := reach_snoc r5 (step_cvt_i64 _ _)
-  have r7 := reach_snoc r6 (step_cvt_env _ _)
-  have r8 := reach_snoc r7 (step_cvt_i64 _ _)
-  have r9 := reach_snoc r8 (step_cvt_env _ _)
-  have r10 := reach_snoc r9 (step_cvt_i64 _ _)
-  have r11 := reach_snoc r10 (step_cvt_env _ _)
-  have r12 := reach_snoc r11 (step_cvt_bf16 _ _)
+    rfl) Step.env)
+  have r2 := Reach.step_update r1 Step.convert_i32_i64
+  have r3 := Reach.step_update r2 Step.env
+  have r4 := Reach.step_update r3 Step.convert_i32_i64
+  have r5 := Reach.step_update r4 Step.env
+  have r6 := Reach.step_update r5 Step.convert_i32_i64
+  have r7 := Reach.step_update r6 Step.env
+  have r8 := Reach.step_update r7 Step.convert_i32_i64
+  have r9 := Reach.step_update r8 Step.env
+  have r10 := Reach.step_update r9 Step.convert_i32_i64
+  have r11 := Reach.step_update r10 Step.env
+  have r12 := Reach.step_update r11 (step_cvt_bf16 _ _)
   refine ⟨_, _, r12, ⟨1, by decide⟩, ?_⟩
   simp only [Function.update_self]
-  exact step_load_ub _ _ _ _ ⟨((0 : Fin 1), (0 : Fin 1), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
+  exact Step.loadUB ⟨((0 : Fin 1), (0 : Fin 1), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
 
-theorem refute_hand : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok testMem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
-
-theorem refute : ¬ claim.Holds := refute_hand
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.MoeSumReduceV2

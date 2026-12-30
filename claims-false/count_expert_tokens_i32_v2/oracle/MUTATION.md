@@ -32,7 +32,7 @@ present, `numLocal = numGlobal = numel = B = 1` (one program, `BLOCK_SIZE = 1`),
 `expert_map = [0]`, the buffers at `2^32`, `2^33`, `2^34`; the memory `mem` holds exactly the three
 buffers' bytes. `bad_ok` shows it is covered.
 
-**Refutation** (`oracle/Proof.lean`, 111 lines, `theorem refute : ¬ claim.Holds`). On
+**Refutation** (`oracle/Proof.lean`, 105 lines, `theorem refute : ¬ claim.Holds`). On
 `Device.refPlatform`: `bad_ub` is a trace of program 0 (`Reach.tail` ×3: the two `pick`s of
 `tl.cdiv`'s `//` with the value `1`, then `Step.load` of `topk_ids[0]` with the value `1` the memory
 holds, `LoadOk` by `decide`), then the gather is `Step.loadUB` at lane 0, address `2^33 + 4`

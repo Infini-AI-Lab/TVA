@@ -26,7 +26,7 @@ every byte present (`0`) except the two at `2^31`. One program.
 
 **Refutation** (`oracle/Proof.lean`, `theorem refute : ¬ claim.Holds`):
 1. `bad_ok`, `bad_pre` (the row-sum bound as in `claim_satisfiable`: `x[0] = +0`, `eps ≤ 1`).
-2. `Walk` as in the other two, plus `Walk.pick'` and `Walk.load'`: under the hypothesis `hn` that no
+2. `Walk` as in the other two, plus `Walk.pick` and `Walk.load`: under the hypothesis `hn` that no
    reachable state is `StuckUB` (`WellBehaved.noUB`), a `pick` has an allowed value and a load has a
    `LoadOk` value (otherwise `pickUB`/`loadUB` is reachable). So the float steps need no device
    facts: their values stay symbolic.

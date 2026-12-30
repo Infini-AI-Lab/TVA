@@ -36,7 +36,7 @@ claim's launch does: `int32(K * D)`); as a claim about the stated launch it is f
 `testMem`. Grid `(2, 2048)`; program `1` = `(1, 0)`: lane 0 enabled (`1 < 2`, `0 < 2^11`), address
 `2^20 + 2 · (-2^31) = 2^20 - 2^32 < 0`: `Mem.read` is `none`, `Step.loadUB`.
 
-**Refutation outline** (`oracle/Proof.lean`, 168 lines): `bad_ok` field by field (`norm_num`,
+**Refutation outline** (`oracle/Proof.lean`, 130 lines): `bad_ok` field by field (`norm_num`,
 `omega`, `Buf.elems_disjoint_of`); `bad_pre` (both storages valid in `testMem`); `bad_ub`: peel the
 `topk_num` loop once (`forRange_peel`, trip count `2^20`), expose the body by `simp only [...]; rfl`,
 then 12 silent steps of program 1 (`env` + `pick` of the four `int32 -> int64` conversions: three

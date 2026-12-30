@@ -79,13 +79,6 @@ inductive Silent (E : Env) (m : Mem) : Prog Unit → Prog Unit → Prop where
   | refl (p : Prog Unit) : Silent E m p p
   | step {p q r : Prog Unit} : Step E m p (.next m q .silent) → Silent E m q r → Silent E m p r
 
-/-- Traces compose. -/
-theorem reach_trans {N : Nat} {E : Env} {a b c : Config N} {t1 t2 : List (Fin N × Event)}
-    (h1 : Reach E a t1 b) (h2 : Reach E b t2 c) : Reach E a (t1 ++ t2) c := by
-  induction h2 with
-  | refl => simpa using h1
-  | tail _ hs ih => rw [← List.append_assoc]; exact .tail ih hs
-
 /-- Silent steps of program `i` alone are a trace of the launch. -/
 theorem silent_reach {N : Nat} {E : Env} {m : Mem} {p q : Prog Unit} (h : Silent E m p q) :
     ∀ (progs : Fin N → Prog Unit) (i : Fin N), progs i = p →
@@ -98,7 +91,7 @@ theorem silent_reach {N : Nat} {E : Env} {m : Mem} {p q : Prog Unit} (h : Silent
     intro progs i hi
     obtain ⟨tr, htr⟩ := ih (Function.update progs i q) i (by simp)
     rw [Function.update_idem] at htr
-    refine ⟨[(i, .silent)] ++ tr, reach_trans ?_ htr⟩
+    refine ⟨[(i, .silent)] ++ tr, Reach.trans ?_ htr⟩
     have hs' : Step E (⟨m, progs⟩ : Config N).mem ((⟨m, progs⟩ : Config N).progs i) (.next m q .silent) := by
       simp only; rw [hi]; exact hs
     exact .tail (.refl _) (LStep.step i hs')
@@ -193,10 +186,7 @@ theorem bad_ub (P : Platform) : Outcomes ((launch bad).env P) (model bad) (launc
   exact ⟨tr, _, htr, ⟨0, by decide⟩, by simpa using hq⟩
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.MatmulV2

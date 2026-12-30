@@ -83,20 +83,6 @@ theorem run_step {N : Nat} {E : Env} {c : Config N} {Q : Config N → Prop} (i :
   obtain ⟨tr, c'', hr, hq⟩ := h
   exact ⟨_, c'', Reach.head (LStep.step i hs) hr, hq⟩
 
-/-- The conversion of an `int32` tensor to `int64`: its values, sign-extended. -/
-theorem conv_32_64 {α : Type} {E : Env} {m : Mem} {P : Platform} {s : Shape} (x : Tensor s I32)
-    {k : Tensor s I64 → Prog α} :
-    Step E m (.pick (Site.convert P s .i32 .i64 x) k)
-      (.next m (k (x.map fun v => IntV.ofInt v.toInt)) .silent) :=
-  Step.pick _ (fun _ => rfl)
-
-/-- The conversion of an `int64` tensor to `int32`: its values, wrapped. -/
-theorem conv_64_32 {α : Type} {E : Env} {m : Mem} {P : Platform} {s : Shape} (x : Tensor s I64)
-    {k : Tensor s I32 → Prog α} :
-    Step E m (.pick (Site.convert P s .i64 .i32 x) k)
-      (.next m (k (x.map fun v => IntV.ofInt v.toInt)) .silent) :=
-  Step.pick _ (fun _ => rfl)
-
 /-- A scalar partial computation (`//`) with the result `r`. -/
 theorem lanes0 {α β : Type} {E : Env} {m : Mem} {g : Idx [] → Option β} (r : β)
     {k : Tensor [] β → Prog α} (h : g () = some r) :
@@ -112,7 +98,7 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
     c.mem.read .i32 esl0 = some (IntV.ofInt 0) := by
   -- line 73: `pid`, converted to `int64`
   refine run_step ⟨0, by decide⟩ Step.env ?r1
-  refine run_step ⟨0, by decide⟩ (conv_32_64 _) ?r2
+  refine run_step ⟨0, by decide⟩ Step.convert_i32_i64 ?r2
   -- line 76: the length `1`
   refine run_step ⟨0, by decide⟩ (Step.load (Tensor.scalar (IntV.ofInt 1 : I32)) ?l3) ?r3
   case l3 =>
@@ -120,13 +106,13 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
     dsimp only [Config.start]; decide
   -- line 79: the initial `0`, converted to `int64`; `range(0)` has no trip
   refine run_step ⟨0, by decide⟩ Step.env ?r4
-  refine run_step ⟨0, by decide⟩ (conv_32_64 _) ?r5
+  refine run_step ⟨0, by decide⟩ Step.convert_i32_i64 ?r5
   -- line 83: `tl.cdiv(1, 512) = 1`
   refine run_step ⟨0, by decide⟩ (lanes0 (IntV.ofInt 1 : I32) ?d6) ?r6
   case d6 => decide
   -- lines 84-90: one trip; the values converted to `int64`, then the masked store
   refine run_step ⟨0, by decide⟩ Step.env ?r7
-  refine run_step ⟨0, by decide⟩ (conv_32_64 _) ?r8
+  refine run_step ⟨0, by decide⟩ Step.convert_i32_i64 ?r8
   refine run_step ⟨0, by decide⟩ (Step.store _ ?s9 (List.Perm.refl _)) ?r9
   case s9 =>
     intro i a h
@@ -138,7 +124,7 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
     · simp only [Config.start]; exact mem_present _
   -- line 91: the start, converted to `int32`, and its store
   refine run_step ⟨0, by decide⟩ Step.env ?r10
-  refine run_step ⟨0, by decide⟩ (conv_64_32 _) ?r11
+  refine run_step ⟨0, by decide⟩ Step.convert_i64_i32 ?r11
   refine run_step ⟨0, by decide⟩ (Step.store _ ?s12 (List.Perm.refl _)) ?r12
   case s12 =>
     intro i a h; simp only [Option.some.injEq] at h; subst h
@@ -154,11 +140,9 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
 
 /-- **The claim is false.** -/
 theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
+  refine Claim.not_holds_of_ok claim Device.ref_ok bad_ok bad_pre ?_
   obtain ⟨tr, c, hr, hdone, hread⟩ := bad_run Device.refPlatform
-  obtain ⟨fin, hfin, hpost⟩ := hout (.ok c.mem) ⟨tr, c, hr, hdone, rfl⟩
-  cases hfin
+  refine ⟨tr, c, hr, hdone, fun hpost => ?_⟩
   obtain ⟨posv, stv, pfv, sqv, -, hrs, -, hrsq, ⟨-, hens⟩, -⟩ := hpost
   -- the final start reads `0`
   have hst : stv 0 = IntV.ofInt 0 := by

@@ -99,10 +99,7 @@ theorem bad_pre : Pre bad mem := by
     | (simp only [bad, DType.bytes]; norm_num; done)
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.EpSrc2DstV2

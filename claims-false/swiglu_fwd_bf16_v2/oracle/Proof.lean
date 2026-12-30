@@ -5,53 +5,6 @@ namespace Claims.SwigluFwdV2
 
 open TVA
 
-/-! ## Walking one program of a launch -/
-
-section Walk
-variable {E : Env} {N : Nat} {st : Config N} {i : Fin N}
-
-/-- Some trace from `st` reaches a state with memory `m` in which program `i` has `p` left. -/
-def Walk (E : Env) (st : Config N) (i : Fin N) (m : Mem) (p : Prog Unit) : Prop :=
-  ∃ tr c, Reach E st tr c ∧ c.mem = m ∧ c.progs i = p
-
-theorem Walk.start : Walk E st i st.mem (st.progs i) := ⟨[], st, .refl _, rfl, rfl⟩
-
-theorem Walk.step {m m' : Mem} {p p' : Prog Unit} {e : Event} (h : Walk E st i m p)
-    (hs : Step E m p (.next m' p' e)) : Walk E st i m' p' := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  refine ⟨_, _, hr.tail (LStep.step i (by rw [hp]; exact hs)), rfl, by simp⟩
-
-theorem Walk.ub {m : Mem} {p : Prog Unit} (h : Walk E st i m p) (hs : Step E m p .ub) :
-    ∃ tr c, Reach E st tr c ∧ c.StuckUB E := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  exact ⟨tr, c, hr, i, by rw [hp]; exact hs⟩
-
-/-- In a launch with no reachable undefined behaviour, a `pick` has some allowed value. -/
-theorem Walk.pick' (hn : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) {m : Mem} {s : Sig.Site}
-    {k : Sig.Out s → Prog Unit} (h : Walk E st i m (.pick s k)) : ∃ b, Walk E st i m (k b) := by
-  by_cases hb : ∃ b, Sig.Allows s b
-  · obtain ⟨b, hb⟩ := hb
-    exact ⟨b, h.step (Step.pick b hb)⟩
-  · obtain ⟨tr, c, hr, hu⟩ := h.ub (Step.pickUB fun b hb' => hb ⟨b, hb'⟩)
-    exact absurd hu (hn tr c hr)
-
-/-- In a launch with no reachable undefined behaviour, a load reads some value. -/
-theorem Walk.load' (hn : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) {m : Mem} {d : DType}
-    {s : Shape} {addrs : Idx s → Option Int} {k : Tensor s d.Val → Prog Unit}
-    (h : Walk E st i m (.load d s addrs k)) : ∃ v, Walk E st i m (k v) := by
-  by_cases hb : LoadBad m d addrs
-  · obtain ⟨tr, c, hr, hu⟩ := h.ub (Step.loadUB hb)
-    exact absurd hu (hn tr c hr)
-  · refine ⟨⟨fun j => match addrs j with
-      | some a => (m.read d a).getD (d.ofBits 0)
-      | none => d.ofBits 0⟩, h.step (Step.load _ ?_)⟩
-    intro j a ha
-    have hr : m.read d a ≠ none := fun h' => hb ⟨j, a, ha, h'⟩
-    obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hr
-    simp [ha, hv]
-
-end Walk
-
 /-! ## The counterexample -/
 
 /-- One row of one element (`N = D = B = 1`), row strides `1`, and a `z` of no element. -/
@@ -122,11 +75,7 @@ theorem bad_pre : Pre bad mem := by
       fun i0 i1 h0 h1 => by rw [hx i0 i1 h0 h1]; exact mem_read_x,
       fun i0 i1 h0 h1 => by rw [hy i0 i1 h0 h1]; exact mem_read_y, ?_⟩
     refine ⟨fun r hr c hc => ⟨⟨by beta_reduce; decide, by beta_reduce; decide⟩, ⟨⟨by beta_reduce; decide, by beta_reduce; decide⟩, ?_⟩⟩⟩
-    have hz : (FloatV.ofPat 0 : BF16).toReal = 0 := by
-      show ((Format.bfloat16.toRat 0 : ℚ) : ℝ) = 0
-      have : Format.bfloat16.toRat 0 = 0 := by decide +kernel
-      rw [this]; simp
-    simp only [zref, hz, zero_mul, zero_div, abs_zero]
+    simp only [zref, FloatV.toReal_ofPat_zero, zero_mul, zero_div, abs_zero]
     positivity
   all_goals first
     | (intro w hw
@@ -168,13 +117,13 @@ theorem bad_ub (P : Platform)
   -- `stride_z_row`: any values
   iterate 18 (first
     | replace h := h.step Step.env
-    | (obtain ⟨_, h⟩ := h.pick' hn)
-    | (obtain ⟨_, h⟩ := h.load' hn))
+    | (obtain ⟨_, h⟩ := h.pick hn)
+    | (obtain ⟨_, h⟩ := h.load hn))
   -- `stride_z_row = D` converted to `int64`
   replace h := h.step Step.env
   replace h := h.step (Step.pick (Tensor.scalar (IntV.ofInt 1)) (by intro _; rfl))
   -- the conversion to `bfloat16`: any value
-  iterate 2 (obtain ⟨_, h⟩ := h.pick' hn)
+  iterate 2 (obtain ⟨_, h⟩ := h.pick hn)
   obtain ⟨tr, c, hr, hu⟩ := h.ub (Step.storeUB fun hs => by
     have hw := hs (((0 : Fin 1), ()) : Idx [1]) (2 ^ 46) (by decide)
     revert hw
@@ -183,9 +132,8 @@ theorem bad_ub (P : Platform)
   exact hn tr c hr hu
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, hwb, -⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  exact bad_ub Device.refPlatform hwb.noUB
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_not_wellBehaved claim Device.ref_ok bad_ok bad_pre
+    fun hwb => bad_ub Device.refPlatform hwb.noUB
 
 end Claims.SwigluFwdV2

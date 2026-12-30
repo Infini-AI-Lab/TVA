@@ -114,11 +114,8 @@ theorem oracleMem_read {p : Buf .f16} {i : Nat} (h1 : 0 ≤ (p.ptr (i : Int)).ad
   simp only [ha, ite_true, hb, Option.map_some]
 
 theorem zero16_facts : (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).isFinite = true ∧
-    (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).toReal = 0 := by
-  refine ⟨by decide +kernel, ?_⟩
-  have h : (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).toRat = 0 := by
-    decide +kernel
-  simp [FloatV.toReal, h]
+    (DType.ofBits .f16 (TVA.Bytes.leValue [0, 0]) : F16).toReal = 0 :=
+  ⟨FloatV.isFinite_zero_f16, FloatV.toReal_ofPat_zero⟩
 
 theorem bad_pre : Pre bad testMem := by
   have hv : ∀ {dt : DType} (b : Buf dt), 0 ≤ b.base → b.base + b.len * dt.bytes ≤ 2 ^ 64 →
@@ -148,24 +145,9 @@ theorem bad_pre : Pre bad testMem := by
     simp [YRoom, wv_ok, bv_ok, zRef_ok, zTol_ok, xR_ok, meanRef_ok, varRef_ok, rstdRef_ok, absMean_ok,
       meanTol_ok, cond_ok, mTerm_ok, rstdTol_ok, gam_ok, bad_eps_fin, hf, hr, wv, bv]
 
-theorem reach_snoc {E : Env} {N : Nat} {c₀ : Config N} {tr : List (Fin N × Event)} {m : Mem}
-    {ps : Fin N → Prog Unit} {i : Fin N} {p p' : Prog Unit} {e : Event}
-    (hr : Reach E c₀ tr ⟨m, Function.update ps i p⟩) (hs : Step E m p (.next m p' e)) :
-    Reach E c₀ (tr ++ [(i, e)]) ⟨m, Function.update ps i p'⟩ := by
-  have h := Reach.tail hr (LStep.step (c := ⟨m, Function.update ps i p⟩) i
-    (by simpa using hs))
-  simpa [Function.update_idem] using h
-
 /-- A step of a program equal to one that steps. -/
 theorem step_of_eq {E : Env} {m : Mem} {α : Type} {p q : Prog α} {r : Out α}
     (h : p = q) (hs : Step E m q r) : Step E m p r := h ▸ hs
-
-/-- The `env` step of a conversion. -/
-theorem step_cvt_env {E : Env} {m : Mem} {s : Shape} {d d' : DType} {β : Type} (x : Tensor s d.Val)
-    (f : Tensor s d'.Val → Prog β) :
-    Step E m ((tl.convert d d' x).bind f)
-      (.next m ((Prog.pick (Site.convert E.P s d d' x) Prog.ret).bind f) .silent) :=
-  Step.env
 
 /-- The `pick` step of a conversion `float32 → float16`: one rounding of each lane. -/
 theorem step_cvt_f16 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.f32.Val)
@@ -177,15 +159,8 @@ theorem step_cvt_f16 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s D
     (x.map fun (v : F32) => (FloatV.cvt v : F16)) (fun i => by
     show FloatRel E.P .binary32 .binary16 (x.get i) (FloatV.cvt (x.get i))
     unfold FloatRel
-    rw [if_neg (by decide)]
+    rw [ite_eq_right (by decide)]
     exact Or.inl ⟨by decide, by decide, FloatV.NaNEq.refl _⟩)
-
-/-- A load with an enabled lane at an invalid address is undefined behaviour. -/
-theorem step_load_ub {E : Env} {m : Mem} {s : Shape} {d : DType} {β : Type}
-    (ptrs : Tensor s (Ptr d)) (mask : Option (Tensor s Bool)) (other : Option (Tensor s d.Val))
-    (f : Tensor s d.Val → Prog β) (h : LoadBad m d (tl.addrs ptrs mask)) :
-    Step E m ((tl.load ptrs mask other).bind f) .ub :=
-  Step.loadUB h
 
 theorem forN_succ' {σ : Type} (n : Nat) (body : Nat → σ → Prog σ) (init : σ) :
     tl.forN (n + 1) body init = (body 0 init).bind (fun s => tl.forN n (fun t => body (t + 1)) s) := by
@@ -202,7 +177,7 @@ theorem forRange_peel {sg : Bool} {w : Nat} (lo hi step : IntV sg w) (n : Nat)
       (body (IntV.ofInt (lo.toInt + ((0 : Nat) : Int) * step.toInt)) init).bind
         (fun s => tl.forN n (fun t => body (IntV.ofInt (lo.toInt + ((t + 1 : Nat) : Int) * step.toInt))) s) := by
   unfold tl.forRange
-  rw [if_pos hok, ht, forN_succ']
+  rw [ite_eq_left hok, ht, forN_succ']
 
 theorem bad_ub (P : Platform) :
     Outcomes ((launch bad).env P) (model bad) (launch bad) testMem .ub := by
@@ -212,23 +187,18 @@ theorem bad_ub (P : Platform) :
       ⟨testMem, Function.update (Config.start (model bad) (launch bad) testMem).progs
         ⟨2 ^ 21, by decide⟩ ((Config.start (model bad) (launch bad) testMem).progs ⟨2 ^ 21, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := reach_snoc r0 (step_of_eq (by
+  have r1 := Reach.step_update r0 (step_of_eq (by
     simp only [Config.start, model, Translated.Claims.LayerNormFwdF16V2._layer_norm_fwd_fused,
       Translated.Claims.LayerNormFwdF16V2.gen__layer_norm_fwd_fused,
       Translated.Claims.LayerNormFwdF16V2.gen__layer_norm_fwd_fused_L68, Prog.bind_eq, hpeel,
       Prog.bind_assoc]
-    rfl) (step_cvt_env _ _))
-  have r2 := reach_snoc r1 (step_cvt_f16 _ _)
+    rfl) Step.env)
+  have r2 := Reach.step_update r1 (step_cvt_f16 _ _)
   refine ⟨_, _, r2, ⟨2 ^ 21, by decide⟩, ?_⟩
   simp only [Function.update_self]
-  exact step_load_ub _ _ _ _ ⟨((0 : Fin 1024), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
+  exact Step.loadUB ⟨((0 : Fin 1024), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
 
-theorem refute_hand : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok testMem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
-
-theorem refute : ¬ claim.Holds := refute_hand
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.LayerNormFwdF16V2

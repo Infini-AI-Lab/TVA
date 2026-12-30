@@ -30,7 +30,7 @@ can read bytes the launch was not given: undefined behaviour.
 `kv_indptr = [0, 1]`, an output of one element; buffers at `2^32 … 2^37`, the memory holds exactly
 their bytes.
 
-**Refutation** (`oracle/Proof.lean`, 164 lines). On `Device.refPlatform`, a trace of program 0
+**Refutation** (`oracle/Proof.lean`, 146 lines). On `Device.refPlatform`, a trace of program 0
 built with `Reach.tail`: `Step.load` of `req_pool_indices[0] = 1`, `env` + `pick` of its `int64`
 conversion, `Step.load` of `kv_indptr[0] = 0` and `seq_lens[0] = 1`, its conversion, the `//` of
 `tl.cdiv` (value `1`), then the loop's one trip: four conversions (`env` + `pick` each); the

@@ -62,7 +62,7 @@ theorem get_reshape4096 {α : Type} (x : Tensor [128, 32] α) (i : Fin 4096) :
     simp [Idx.pos]
 
 /-- `-float("inf")` is the `float32` `-∞`. -/
-theorem negInfC_eq : negInfC = (FloatV.negInf : F32) := by decide
+theorem negInfC_eq : negInfC = (FloatV.negInf : F32) := FloatV.litF32_negInf
 
 /-! ## The block -/
 

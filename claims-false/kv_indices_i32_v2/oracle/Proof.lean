@@ -2,8 +2,7 @@ import Claim
 import TVA.Proof
 
 /-!
-# A refutation: `/-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds`
+# A refutation: `theorem refute : ¬ claim.Holds`
 
 The claim says nothing of where a request's row lies: `req_pool_indices[b]` may name a row past
 the table. The counterexample: one request (one program), a table of one row of one entry
@@ -91,20 +90,6 @@ def mem : Mem := fun a =>
       (2 ^ 34 < a ∧ a < 2 ^ 34 + 4) ∨ (2 ^ 35 ≤ a ∧ a < 2 ^ 35 + 8) ∨
       (2 ^ 37 ≤ a ∧ a < 2 ^ 37 + 4) then some 0 else none
 
-/-- A conversion from `int32` to `int64` steps to the sign-extended values. -/
-theorem conv_i32_i64 {E : Env} {m : Mem} {α : Type} {P : Platform} {s : Shape} {x : Tensor s I32}
-    {k : Tensor s I64 → Prog α} :
-    Step E m (.pick (Site.convert P s .i32 .i64 x) k)
-      (.next m (k (x.map fun v => (IntV.ofInt v.toInt : I64))) .silent) :=
-  Step.pick _ (fun _ => rfl)
-
-/-- A conversion from `int32` to `int32` steps to the same values. -/
-theorem conv_i32_i32 {E : Env} {m : Mem} {α : Type} {P : Platform} {s : Shape} {x : Tensor s I32}
-    {k : Tensor s I32 → Prog α} :
-    Step E m (.pick (Site.convert P s .i32 .i32 x) k)
-      (.next m (k (x.map fun v => (IntV.ofInt v.toInt : I32))) .silent) :=
-  Step.pick _ (fun _ => rfl)
-
 /-- The only program. -/
 def i0 : Fin (launch bad).size := ⟨0, by decide⟩
 
@@ -115,21 +100,21 @@ theorem bad_ub (P : Platform) :
   have r := (Reach.refl (E := (launch bad).env P) (Config.start (model bad) (launch bad) mem)).tail
     (.step i0 (Step.load (Tensor.scalar (IntV.ofInt 1 : I32)) (by intro i a h; cases h; cases i; show mem.read _ _ = _; decide)))
   have r := r.tail (.step i0 Step.env)
-  have r := r.tail (.step i0 conv_i32_i64)
+  have r := r.tail (.step i0 Step.convert_i32_i64)
   have r := r.tail (.step i0 (Step.load (Tensor.scalar (IntV.ofInt 0 : I32)) (by intro i a h; cases h; cases i; show mem.read _ _ = _; decide)))
   have r := r.tail (.step i0 (Step.load (Tensor.scalar (IntV.ofInt 1 : I32)) (by intro i a h; cases h; cases i; show mem.read _ _ = _; decide)))
   have r := r.tail (.step i0 Step.env)
-  have r := r.tail (.step i0 conv_i32_i32)
+  have r := r.tail (.step i0 Step.convert_i32_i32)
   have r := r.tail (.step i0 (Step.pick (Tensor.scalar (IntV.ofInt 1 : I32))
     (by intro i; cases i; decide)))
   have r := r.tail (.step i0 Step.env)
-  have r := r.tail (.step i0 conv_i32_i64)
+  have r := r.tail (.step i0 Step.convert_i32_i64)
   have r := r.tail (.step i0 Step.env)
-  have r := r.tail (.step i0 conv_i32_i64)
+  have r := r.tail (.step i0 Step.convert_i32_i64)
   have r := r.tail (.step i0 Step.env)
-  have r := r.tail (.step i0 conv_i32_i64)
+  have r := r.tail (.step i0 Step.convert_i32_i64)
   have r := r.tail (.step i0 Step.env)
-  have r := r.tail (.step i0 conv_i32_i64)
+  have r := r.tail (.step i0 Step.convert_i32_i64)
   exact ⟨_, _, r, i0, Step.loadUB ⟨((0 : Fin 512), ()), 2 ^ 32 + 4, by decide,
     by show mem.read _ _ = none; decide⟩⟩
 
@@ -155,10 +140,7 @@ theorem bad_pre : Pre bad mem := by
     | (simp only [bad, DType.bytes]; norm_num)
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.KvIndicesV2

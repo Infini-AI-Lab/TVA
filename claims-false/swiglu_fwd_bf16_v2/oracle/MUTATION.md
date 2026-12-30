@@ -17,7 +17,7 @@ the initial memory has every byte present (`0`) except the two at `2^46`. Inputs
 
 **Refutation** (`oracle/Proof.lean`, `theorem refute : ¬ claim.Holds`):
 1. `bad_ok`, `bad_pre` (`x[0] = y[0] = +0`, finite, `|zRef| = 0`).
-2. `Walk`, `Walk.step`, `Walk.ub`, `Walk.pick'`, `Walk.load'` as in `l2norm_fwd_bf16_v2` (picks and
+2. `Walk`, `Walk.step`, `Walk.ub`, `Walk.pick`, `Walk.load` as in `l2norm_fwd_bf16_v2` (picks and
    loads under `noUB` get some allowed value).
 3. Program 0: concrete values for the index steps (conversions of `i_n`, `tl.arange`, `T`; `offs // D`
    and `offs % D`, both `0`, `decide`); `iterate 18` generic steps (strides of `x`/`y`, both

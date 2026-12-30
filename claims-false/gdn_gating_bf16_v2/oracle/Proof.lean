@@ -45,27 +45,17 @@ theorem valid_zeroMem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
     (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid zeroMem :=
   ⟨h0, h1, h2, fun _ _ => by simp [zeroMem]⟩
 
-theorem maxVal_ge : (2 : ℝ) ≤ (Format.binary32.maxVal : ℝ) := by
-  have : (2 : ℚ) ≤ Format.binary32.maxVal := by decide +kernel
-  exact_mod_cast this
-
 theorem zero_f32 : (DType.ofBits .f32 0 : F32).isFinite = true ∧
-    (DType.ofBits .f32 0 : F32).toReal = 0 := by
-  refine ⟨by decide, ?_⟩
-  have : (DType.ofBits .f32 0 : F32).toRat = 0 := by decide +kernel
-  simp [FloatV.toReal, this]
+    (DType.ofBits .f32 0 : F32).toReal = 0 := ⟨FloatV.isFinite_zero_f32, FloatV.toReal_ofPat_zero⟩
 
 theorem zero_bf16 : (DType.ofBits .bf16 0 : BF16).isFinite = true ∧
-    (DType.ofBits .bf16 0 : BF16).toReal = 0 := by
-  refine ⟨by decide, ?_⟩
-  have : (DType.ofBits .bf16 0 : BF16).toRat = 0 := by decide +kernel
-  simp [FloatV.toReal, this]
+    (DType.ofBits .bf16 0 : BF16).toReal = 0 := ⟨FloatV.isFinite_zero_bf16, FloatV.toReal_ofPat_zero⟩
 
 /-- `ExpRoom` at `0`. -/
 theorem expRoom_zero (d : Inst) : ExpRoom d 0 := by
   unfold ExpRoom
   rw [Real.exp_zero, abs_zero]
-  refine le_trans ?_ maxVal_ge
+  refine le_trans ?_ Format.binary32_maxVal_ge
   norm_num
 
 /-- The counterexample: 3 tokens, 1 head, `a` with row stride `2^30`. -/
@@ -159,14 +149,6 @@ theorem bad_pre : Pre bad zeroMem := by
     rw [zero_bf16.2]
     norm_num
 
-theorem reach_snoc {E : Env} {N : Nat} {c₀ : Config N} {tr : List (Fin N × Event)} {m : Mem}
-    {ps : Fin N → Prog Unit} {i : Fin N} {p p' : Prog Unit} {e : Event}
-    (hr : Reach E c₀ tr ⟨m, Function.update ps i p⟩) (hs : Step E m p (.next m p' e)) :
-    Reach E c₀ (tr ++ [(i, e)]) ⟨m, Function.update ps i p'⟩ := by
-  have h := Reach.tail hr (LStep.step (c := ⟨m, Function.update ps i p⟩) i
-    (by simpa using hs))
-  simpa [Function.update_idem] using h
-
 theorem aligned_of_all {d : DType} {o : Option Int} {a : Int} (h : o = some a)
     (hall : o.all (fun a => decide (Mem.Aligned d a)) = true) : Mem.Aligned d a := by
   subst h; simpa using hall
@@ -177,7 +159,7 @@ theorem bad_ub (P : Platform) :
       ⟨zeroMem, Function.update (Config.start (model bad) (launch bad) zeroMem).progs
         ⟨2, by decide⟩ ((Config.start (model bad) (launch bad) zeroMem).progs ⟨2, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := reach_snoc r0 (Step.load (Tensor.full (DType.ofBits .f32 0)) (by
+  have r1 := Reach.step_update r0 (Step.load (Tensor.full (DType.ofBits .f32 0)) (by
     intro i a h
     rw [Tensor.get_full]
     refine zeroMem_read (aligned_of_all h ?_)
@@ -188,10 +170,7 @@ theorem bad_ub (P : Platform) :
   simp only [Function.update_self]
   exact Step.loadUB ⟨((0 : Fin 8), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩
 
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok zeroMem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.GdnGatingV2

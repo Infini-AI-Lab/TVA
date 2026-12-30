@@ -86,9 +86,7 @@ theorem launch_size (d : Inst) : (launch d).size = d.grid := Launch.size_grid1 _
 
 /-- Program `i` of the grid has `program_id(0) = i`. -/
 theorem launch_pid (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.grid := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+    ((launch d).ctx i).pid 0 = (i : Nat) := Launch.ctx_grid1_pid0_fin i
 
 /-- The launch is valid: fewer than `2^31` programs, the source's block shapes. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by

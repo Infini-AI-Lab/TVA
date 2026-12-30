@@ -39,11 +39,11 @@ row sum `+inf`, `S*y*rstd = +inf`, `2^64 + (-inf) = -inf`, rounded to `bfloat16`
 stored at `dx[0]`. (Any run gives a non-finite `dx[0]`: with fusion, `fma` of an infinite operand is
 also infinite; the refutation needs only one run.)
 
-**The refutation** (`oracle/Proof.lean`, 297 lines, checks in ~8 s, the checker in ~23 s):
+**The refutation** (`oracle/Proof.lean`, 269 lines, checks in ~8 s, the checker in ~23 s):
 - `bad_ok` (the covered launch) and `bad_pre` (valid storages; `y`, `dy`, `rstd` read `2^64`,
   `2^64`, `1`, all finite: `Assumes` holds);
 - `bad_run`: program `0`'s walk through the model (`Walk`, from the sibling refutation
-  `l2norm_fwd_bf16_v2`), one step at a time: the `int32 → int64` conversions (`conv_32_64`), the
+  `l2norm_fwd_bf16_v2`), one step at a time: the `int32 → int64` conversions (`Step.convert_i32_i64`), the
   three loads (`step_load`, lanes checked by `decide +kernel` over the one index, `idx11`/`idx1`),
   the widenings (`step_guard`, `step_upToNaN`), the products (`step_upToNaN`), the row sum
   (`step_fsum1_1`: the one-leaf tree), the fusable subtraction (`step_addc`: the IEEE sum,

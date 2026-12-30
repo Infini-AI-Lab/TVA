@@ -5,29 +5,6 @@ namespace Claims.LogsumexpFwdV2
 
 open TVA
 
-/-! ## Walking one program of a launch -/
-
-section Walk
-variable {E : Env} {N : Nat} {st : Config N} {i : Fin N}
-
-/-- Some trace from `st` reaches a state with memory `m` in which program `i` has `p` left. -/
-def Walk (E : Env) (st : Config N) (i : Fin N) (m : Mem) (p : Prog Unit) : Prop :=
-  ∃ tr c, Reach E st tr c ∧ c.mem = m ∧ c.progs i = p
-
-theorem Walk.start : Walk E st i st.mem (st.progs i) := ⟨[], st, .refl _, rfl, rfl⟩
-
-theorem Walk.step {m m' : Mem} {p p' : Prog Unit} {e : Event} (h : Walk E st i m p)
-    (hs : Step E m p (.next m' p' e)) : Walk E st i m' p' := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  refine ⟨_, _, hr.tail (LStep.step i (by rw [hp]; exact hs)), rfl, by simp⟩
-
-theorem Walk.ub {m : Mem} {p : Prog Unit} (h : Walk E st i m p) (hs : Step E m p .ub) :
-    ∃ tr c, Reach E st tr c ∧ c.StuckUB E := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  exact ⟨tr, c, hr, i, by rw [hp]; exact hs⟩
-
-end Walk
-
 /-! ## The counterexample -/
 
 /-- One row of one element, one block (`BD = 1`), no scale, and an `x` of no element. -/
@@ -99,10 +76,7 @@ theorem bad_ub (P : Platform) : ∃ tr c,
   exact h8.ub (Step.loadUB ⟨((0 : Fin 1), ()), 2 ^ 34, by decide, by decide⟩)
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, hwb, -⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨tr, c, hr, hu⟩ := bad_ub Device.refPlatform
-  exact hwb.noUB tr c hr hu
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub Device.refPlatform)
 
 end Claims.LogsumexpFwdV2

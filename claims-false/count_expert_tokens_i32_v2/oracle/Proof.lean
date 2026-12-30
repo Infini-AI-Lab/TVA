@@ -2,8 +2,7 @@ import Claim
 import TVA.Proof
 
 /-!
-# A refutation: `/-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds`
+# A refutation: `theorem refute : ¬ claim.Holds`
 
 The claim covers every entry value of `topk_ids`, also with an expert map. The counterexample:
 one local and one global expert, one `int32` entry, `BLOCK_SIZE = 1` (one program), the map
@@ -100,12 +99,7 @@ theorem bad_pre : Pre bad mem := by
     | (simp only [bad, DType.bytes]; norm_num)
 
 /-- **The claim is false.** -/
-theorem refute_hand : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
-
-theorem refute : ¬ claim.Holds := refute_hand
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.CountExpertTokensV2

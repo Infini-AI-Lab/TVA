@@ -80,10 +80,7 @@ theorem bad_ub (P : Platform) : Outcomes ((launch bad).env P) (model bad) (launc
   exact Step.loadUB ⟨((1 : Fin 128), ()), 2 ^ 34 + 4, by decide, by decide⟩
 
 /-- **The claim is false.** -/
-theorem refute : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, -, hout⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  obtain ⟨fin, hfin, -⟩ := hout .ub (bad_ub _)
-  cases hfin
+theorem refute : ¬ claim.Holds :=
+  Claim.not_holds_of_ub claim Device.ref_ok bad_ok bad_pre (bad_ub _)
 
 end Claims.SoftmaxV2

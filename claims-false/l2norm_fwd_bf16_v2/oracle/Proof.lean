@@ -5,53 +5,6 @@ namespace Claims.L2NormFwdV2
 
 open TVA
 
-/-! ## Walking one program of a launch -/
-
-section Walk
-variable {E : Env} {N : Nat} {st : Config N} {i : Fin N}
-
-/-- Some trace from `st` reaches a state with memory `m` in which program `i` has `p` left. -/
-def Walk (E : Env) (st : Config N) (i : Fin N) (m : Mem) (p : Prog Unit) : Prop :=
-  ∃ tr c, Reach E st tr c ∧ c.mem = m ∧ c.progs i = p
-
-theorem Walk.start : Walk E st i st.mem (st.progs i) := ⟨[], st, .refl _, rfl, rfl⟩
-
-theorem Walk.step {m m' : Mem} {p p' : Prog Unit} {e : Event} (h : Walk E st i m p)
-    (hs : Step E m p (.next m' p' e)) : Walk E st i m' p' := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  refine ⟨_, _, hr.tail (LStep.step i (by rw [hp]; exact hs)), rfl, by simp⟩
-
-theorem Walk.ub {m : Mem} {p : Prog Unit} (h : Walk E st i m p) (hs : Step E m p .ub) :
-    ∃ tr c, Reach E st tr c ∧ c.StuckUB E := by
-  obtain ⟨tr, c, hr, rfl, hp⟩ := h
-  exact ⟨tr, c, hr, i, by rw [hp]; exact hs⟩
-
-/-- In a launch with no reachable undefined behaviour, a `pick` has some allowed value. -/
-theorem Walk.pick' (hn : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) {m : Mem} {s : Sig.Site}
-    {k : Sig.Out s → Prog Unit} (h : Walk E st i m (.pick s k)) : ∃ b, Walk E st i m (k b) := by
-  by_cases hb : ∃ b, Sig.Allows s b
-  · obtain ⟨b, hb⟩ := hb
-    exact ⟨b, h.step (Step.pick b hb)⟩
-  · obtain ⟨tr, c, hr, hu⟩ := h.ub (Step.pickUB fun b hb' => hb ⟨b, hb'⟩)
-    exact absurd hu (hn tr c hr)
-
-/-- In a launch with no reachable undefined behaviour, a load reads some value. -/
-theorem Walk.load' (hn : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) {m : Mem} {d : DType}
-    {s : Shape} {addrs : Idx s → Option Int} {k : Tensor s d.Val → Prog Unit}
-    (h : Walk E st i m (.load d s addrs k)) : ∃ v, Walk E st i m (k v) := by
-  by_cases hb : LoadBad m d addrs
-  · obtain ⟨tr, c, hr, hu⟩ := h.ub (Step.loadUB hb)
-    exact absurd hu (hn tr c hr)
-  · refine ⟨⟨fun j => match addrs j with
-      | some a => (m.read d a).getD (d.ofBits 0)
-      | none => d.ofBits 0⟩, h.step (Step.load _ ?_)⟩
-    intro j a ha
-    have hr : m.read d a ≠ none := fun h' => hb ⟨j, a, ha, h'⟩
-    obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hr
-    simp [ha, hv]
-
-end Walk
-
 /-! ## The counterexample -/
 
 /-- The double `1e-6`, pattern `0x3EB0C6F7A0B5ED8D`. -/
@@ -126,11 +79,6 @@ def mem : Mem := fun a => if 2 ^ 31 ≤ a ∧ a < 2 ^ 31 + 2 then none else some
 
 theorem mem_read_x : mem.read .bf16 (2 ^ 30) = some (FloatV.ofPat 0 : BF16) := by decide
 
-theorem zero_toReal : ((FloatV.ofPat 0 : BF16).toReal) = 0 := by
-  show ((Format.bfloat16.toRat 0 : ℚ) : ℝ) = 0
-  have : Format.bfloat16.toRat 0 = 0 := by decide +kernel
-  rw [this]; simp
-
 theorem eps_le_one : eps1e6.toReal ≤ 1 := by
   have : eps1e6.toRat ≤ 1 := by decide +kernel
   show ((eps1e6.toRat : ℚ) : ℝ) ≤ 1
@@ -138,7 +86,7 @@ theorem eps_le_one : eps1e6.toReal ≤ 1 := by
 
 theorem bad_pre : Pre bad mem := by
   have hx : (bad.x.ptr (xIdx bad 0 0)).addr = 2 ^ 30 := by decide
-  have hf0 : (FloatV.ofPat 0 : BF16).isFinite = true := by decide
+  have hf0 : (FloatV.ofPat 0 : BF16).isFinite = true := FloatV.isFinite_zero_bf16
   have hvy : bad.y.Valid mem :=
     ⟨by show (0 : Int) ≤ 2 ^ 31; norm_num,
      by show (2 ^ 31 : Int) + ((0 : Nat) : Int) * ((DType.bytes .bf16 : Nat) : Int) ≤ 2 ^ 64
@@ -166,7 +114,7 @@ theorem bad_pre : Pre bad mem := by
     have ht0 : t = 0 := by simp [bad] at ht; omega
     subst ht0
     have hrs : row_sum bad (fun _ _ => (FloatV.ofPat 0 : BF16)) 0 = 0 := by
-      simp only [row_sum, bad, Finset.sum_range_one, zero_toReal]
+      simp only [row_sum, bad, Finset.sum_range_one, FloatV.toReal_ofPat_zero]
       norm_num
     refine ⟨fun j hj => ⟨hf0, hf0⟩, eps1e6_fin, ?_⟩
     rw [hrs, zero_add]
@@ -204,8 +152,8 @@ theorem bad_ub (P : Platform)
   -- the load of `x` and the float operations up to the store: any values
   repeat (first
     | replace h := h.step Step.env
-    | (obtain ⟨_, h⟩ := h.pick' hn)
-    | (obtain ⟨_, h⟩ := h.load' hn))
+    | (obtain ⟨_, h⟩ := h.pick hn)
+    | (obtain ⟨_, h⟩ := h.load hn))
   obtain ⟨tr, c, hr, hu⟩ := h.ub (Step.storeUB fun hs => by
     have hw := hs (((0 : Fin 1), (0 : Fin 1), ()) : Idx [1, 1]) (2 ^ 31) (by decide)
     revert hw
@@ -214,10 +162,9 @@ theorem bad_ub (P : Platform)
   exact hn tr c hr hu
 
 /-- **The claim is false.** -/
-theorem refute_hand : ¬ claim.Holds := by
-  intro h
-  obtain ⟨-, hwb, -⟩ := h Device.refPlatform Device.ref_ok bad bad_ok mem bad_pre
-  exact bad_ub Device.refPlatform hwb.noUB
+theorem refute_hand : ¬ claim.Holds :=
+  Claim.not_holds_of_not_wellBehaved claim Device.ref_ok bad_ok bad_pre
+    fun hwb => bad_ub Device.refPlatform hwb.noUB
 
 theorem refute : ¬ claim.Holds := refute_hand
 
