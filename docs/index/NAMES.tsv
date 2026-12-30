@@ -397,10 +397,11 @@ TVA.Device.CvtSatF32E5m2	def	lean/TVA/Device/Sm90.lean:146	**`float32 → float8
 TVA.Device.CvtTotal	def	lean/TVA/Device/Shapes.lean:95	`P.cvt f g rnd` has a result for every input.
 TVA.Device.DivAcc	def	lean/TVA/Device/Shapes.lean:131	**Accuracy of the default division** (`/`, `tl.fdiv` with `ieee_rounding=False`).
 TVA.Device.DivF32InfDividend	def	lean/TVA/Device/Sm90.lean:116	**`±∞ / y = ±∞`** on `float32` (`div.full.f32`): for an infinite `x` and every finite nonzero `y`, the result is the infinity whose sign is `sign x xor sign y` (`-∞ / 2 = -∞`), as IEEE division gives it.
+TVA.Device.DivF32InfDividend.negInf_div	theorem	lean/TVA/Proof/Float/Device.lean:224	**`−∞ / y` on `float32`** (`Device.DivF32InfDividend`): for a finite `y > 0`, the result is `−∞` (a masked lane loaded as `-inf` divided by a positive temperature).
 TVA.Device.DivF32InfDivisor	def	lean/TVA/Device/Sm90.lean:108	**`x / ±∞ = ±0`** on `float32` (`div.full.f32`): for every finite `x` and infinite `y`, the result is the zero whose sign is `sign x xor sign y` (`1 / ∞ = +0`), as IEEE division gives it.
 TVA.Device.DivF64	def	lean/TVA/Device/Sm90.lean:124	**`/` on `float64` is IEEE division**, up to NaN payload.
 TVA.Device.DivFull	def	lean/TVA/Device/Sm90.lean:98	**`/` on `float32` is `div.full.f32`**, within `2^-22·|x/y| + 2^-148` of `x/y` for `|x/y| ≤ 2^126`.
-TVA.Device.DivFull.apply	theorem	lean/TVA/Proof/Float/Device.lean:139	**The default `float32` division, unpacked** (`Device.DivFull`, on real values): for finite `x`, `y ≠ 0` and `|x/y| ≤ 2^126`, finite and within `2^-22·|x/y| + 2^-148` of `x/y`.
+TVA.Device.DivFull.apply	theorem	lean/TVA/Proof/Float/Device.lean:248	**The default `float32` division, unpacked** (`Device.DivFull`, on real values): for finite `x`, `y ≠ 0` and `|x/y| ≤ 2^126`, finite and within `2^-22·|x/y| + 2^-148` of `x/y`.
 TVA.Device.DivFull.of_divRn	theorem	lean/TVA/Device/Weaken.lean:183	IEEE `float32` division meets `DivFull`: a proof that cites `DivFull` also holds when `/` is IEEE.
 TVA.Device.DivRn	def	lean/TVA/Device/Shapes.lean:139	**The default division on format `f` is IEEE division**, rounded to nearest even (`FloatV.divRn`), up to NaN payload.
 TVA.Device.DivRn.divAcc	theorem	lean/TVA/Device/Weaken.lean:170	IEEE division meets `DivAcc` with one rounding's bound (`u`, `η`) over the whole range of the format.
@@ -458,13 +459,15 @@ TVA.Device.DotScaledMx	def	lean/TVA/Device/Sm90.lean:246	`tl.dot_scaled` with `e
 TVA.Device.DotScaledTotal	def	lean/TVA/Device/Shapes.lean:107	`P.dotScaled cfg` has a result for all operands of all sizes.
 TVA.Device.DotTotal	def	lean/TVA/Device/Shapes.lean:99	`P.dot cfg` has a result for all operands of all sizes.
 TVA.Device.Exp2F32	def	lean/TVA/Device/Sm90.lean:37	**`tl.math.exp2` on `float32`.** Triton calls libdevice's `__nv_exp2f`, which with Triton's default flush-to-zero setting is `ex2.approx.ftz.f32`: results below `2^-126` are flushed to `0`.
-TVA.Device.Exp2F32.apply	theorem	lean/TVA/Proof/Float/Device.lean:265	**`tl.math.exp2` on `float32`, unpacked** (`Device.Exp2F32`): with room, finite and within `2^-22·2^x + 2^-126` of `2^x` (the real power).
-TVA.Device.Exp2F32.apply_le127	theorem	lean/TVA/Proof/Float/Device.lean:280	**`tl.math.exp2` on `float32` for an argument at most `127`**: the room holds, so the result is finite and within `2^-22·2^x + 2^-126` of `2^x`.
+TVA.Device.Exp2F32.apply	theorem	lean/TVA/Proof/Float/Device.lean:374	**`tl.math.exp2` on `float32`, unpacked** (`Device.Exp2F32`): with room, finite and within `2^-22·2^x + 2^-126` of `2^x` (the real power).
+TVA.Device.Exp2F32.apply_le127	theorem	lean/TVA/Proof/Float/Device.lean:389	**`tl.math.exp2` on `float32` for an argument at most `127`**: the room holds, so the result is finite and within `2^-22·2^x + 2^-126` of `2^x`.
 TVA.Device.Exp2F32NegInf	def	lean/TVA/Device/Sm90.lean:70	**`tl.math.exp2(-∞) = +0`** on `float32` (`ex2.approx.ftz.f32` of `-∞`).
 TVA.Device.ExpF32	def	lean/TVA/Device/Sm90.lean:26	**`tl.exp` on `float32`.** Triton computes `x · log2 e` with `mul.f32` (the constant rounded to `float32`), then `ex2.approx.f32` without `.ftz`, so subnormal results are kept (`ElementwiseOpToLLVM.cpp:634-658`).
-TVA.Device.ExpF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:35	**`tl.exp` on `float32`, unpacked** (`Device.ExpF32` at a bound `X ≥ |x|`): with room, the result is finite and within `(2^-22 + 2^-23·X)·e^x + 2^-140` of `e^x`.
-TVA.Device.ExpF32.apply_le88	theorem	lean/TVA/Proof/Float/Device.lean:51	**`tl.exp` on `float32` for an argument at most `88`**: the room of `Device.ExpF32` holds, so the result is finite and within `(2^-22 + 2^-23·X)·e^x + 2^-140` of `e^x`, for any `X ≥ |x|`.
-TVA.Device.ExpF32.far	theorem	lean/TVA/Proof/Float/Device.lean:98	**`tl.exp` far below zero**: for a finite `t ≤ −2^15`, the result is finite and at most `2^-140 + 2^-200` in magnitude.
+TVA.Device.ExpF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:38	**`tl.exp` on `float32`, unpacked** (`Device.ExpF32` at a bound `X ≥ |x|`): with room, the result is finite and within `(2^-22 + 2^-23·X)·e^x + 2^-140` of `e^x`.
+TVA.Device.ExpF32.apply_le88	theorem	lean/TVA/Proof/Float/Device.lean:54	**`tl.exp` on `float32` for an argument at most `88`**: the room of `Device.ExpF32` holds, so the result is finite and within `(2^-22 + 2^-23·X)·e^x + 2^-140` of `e^x`, for any `X ≥ |x|`.
+TVA.Device.ExpF32.far	theorem	lean/TVA/Proof/Float/Device.lean:101	**`tl.exp` far below zero**: for a finite `t ≤ −2^15`, the result is finite and at most `2^-140 + 2^-200` in magnitude.
+TVA.Device.ExpF32.near	theorem	lean/TVA/Proof/Float/Device.lean:158	**`tl.exp` on `float32` of a rounded argument**: a finite `t` within `δ` of a real `D` with `D + δ ≤ 88` gives a finite result within `((1 + 2^-22 + 2^-23·(|D| + δ))·e^δ − 1)·e^D + 2^-140` of `e^D`.
+TVA.Device.ExpF32.near_lin	theorem	lean/TVA/Proof/Float/Device.lean:194	**`tl.exp` on `float32` of a rounded argument, linear form**: a finite `t` within `δ ≤ 1/12` of `D` with `D + δ ≤ 88` gives a finite result within `(1.1·δ + 1.1·(2^-22 + 2^-23·|D|))·e^D + 2^-140` of `e^D`.
 TVA.Device.ExpF32Last	def	lean/TVA/Device/Sm90.lean:84	**`tl.exp` at the last finite input on `float32`**, `0x42b17217` (`88.72283172607422`, the largest input whose result is finite; `ExpF32Overflow` starts at the next float).
 TVA.Device.ExpF32NegInf	def	lean/TVA/Device/Sm90.lean:66	**`tl.exp(-∞) = +0`** on `float32` (`ex2.approx.f32` of `-∞`).
 TVA.Device.ExpF32Overflow	def	lean/TVA/Device/Sm90.lean:74	**`tl.exp` overflows to `+∞` on `float32`**: every input from `88.72283935546875` (pattern `0x42b17218`, `1453635/16384`) up, and `+∞`, gives `+∞`.
@@ -562,17 +565,17 @@ TVA.Device.L40.refPlatform	def	lean/TVA/Device/L40.lean:167	The reference platfo
 TVA.Device.L40.ref_ok	theorem	lean/TVA/Device/L40.lean:188	**The L40's facts are jointly satisfiable**: `refPlatform` satisfies every one.
 TVA.Device.Log2F32	def	lean/TVA/Device/Sm90.lean:47	**`tl.math.log2` on `float32`** (libdevice's `__nv_log2f`, a polynomial with `fma.rn.ftz` that scales subnormal inputs first): for finite `x > 0`, within `2^-22·|log₂ x| + 2^-149` of `log₂ x`.
 TVA.Device.LogF32	def	lean/TVA/Device/Sm90.lean:43	**`tl.log` on `float32`** (libdevice's `__nv_logf`): for finite `x > 0`, within `2^-22·|ln x| + 2^-149` of `ln x`.
-TVA.Device.LogF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:230	**`tl.log` on `float32`, unpacked** (`Device.LogF32`): for a finite `x > 0` (no room needed: `|ln x| ≤ 149`), finite and within `2^-22·|ln x| + 2^-149` of `ln x`.
+TVA.Device.LogF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:339	**`tl.log` on `float32`, unpacked** (`Device.LogF32`): for a finite `x > 0` (no room needed: `|ln x| ≤ 149`), finite and within `2^-22·|ln x| + 2^-149` of `ln x`.
 TVA.Device.MathAcc	def	lean/TVA/Device/Shapes.lean:115	**Accuracy of an approximate function.** On finite inputs `x` in `dom` and in the function's natural domain (`MathFn.natDom`), whose reference value leaves room in the format (`(1 + rel)·|ref x| + abs ≤ maxVal`), every result of `P.math ...
 TVA.Device.MathAcc.mono	theorem	lean/TVA/Device/Weaken.lean:53	`MathAcc` on a smaller domain with a bound that is at least as large at every point.
 TVA.Device.MathAt	def	lean/TVA/Device/Shapes.lean:125	**A special value.** Every result of `P.math fn` at the input `x` is `y` (for example `exp(-∞) = +0`).
 TVA.Device.MathTotal	def	lean/TVA/Device/Shapes.lean:89	`P.math fn` has a result for every input of format `f`.
 TVA.Device.RsqrtF32	def	lean/TVA/Device/Sm90.lean:60	**`tl.math.rsqrt` on `float32`** (`rsqrt.approx.ftz.f32`): for a normal `x > 0`, within `2^-22/√x + 2^-149` of `1/√x`.
-TVA.Device.RsqrtF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:166	**`tl.math.rsqrt` on `float32`, unpacked** (`Device.RsqrtF32`): for a finite `x ≥ 2^-126` (no room needed: `1/√x ≤ 2^63`), finite and within `2^-22/√x + 2^-149` of `1/√x`.
+TVA.Device.RsqrtF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:275	**`tl.math.rsqrt` on `float32`, unpacked** (`Device.RsqrtF32`): for a finite `x ≥ 2^-126` (no room needed: `1/√x ≤ 2^63`), finite and within `2^-22/√x + 2^-149` of `1/√x`.
 TVA.Device.SqrtF32	def	lean/TVA/Device/Sm90.lean:55	**`tl.sqrt` on `float32`** (`sqrt.approx.ftz.f32`): for `x = 0` or a normal `x > 0`, within `2^-22·√x + 2^-149` of `√x`.
-TVA.Device.SqrtF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:196	**`tl.sqrt` on `float32`, unpacked** (`Device.SqrtF32`): for a finite `x` that is `0` or at least `2^-126` (no room needed), finite and within `2^-22·√x + 2^-149` of `√x`.
+TVA.Device.SqrtF32.apply	theorem	lean/TVA/Proof/Float/Device.lean:305	**`tl.sqrt` on `float32`, unpacked** (`Device.SqrtF32`): for a finite `x` that is `0` or at least `2^-126` (no room needed), finite and within `2^-22·√x + 2^-149` of `√x`.
 TVA.Device.SumDepth	def	lean/TVA/Device/Sm90.lean:279	**The trees of a float reduction on sm_90 are balanced**: `P.sumDepth n ≤ ⌈log₂ n⌉`, so a float reduction (`tl.sum` and the other float reductions, on any axis) over the `n` positions of its axis combines them along a tree of depth at mo...
-TVA.Device.SumDepth.sumBound_le	theorem	lean/TVA/Proof/Float/Device.lean:27	**The depth of a float reduction's tree** from `Device.SumDepth`: over `n ≤ 2^k` positions, `tl.sumBound P n ≤ k`.
+TVA.Device.SumDepth.sumBound_le	theorem	lean/TVA/Proof/Float/Device.lean:30	**The depth of a float reduction's tree** from `Device.SumDepth`: over `n ≤ 2^k` positions, `tl.sumBound P n ≤ k`.
 TVA.Device.absChunk16	def	lean/TVA/Device/Dot16Chunk.lean:79	The absolute constant of the room: `⌈K/64⌉·(1 + 2^-13)^⌈K/64⌉·2^-143`.
 TVA.Device.absDot16	def	lean/TVA/Device/Sm90.lean:188	The absolute constant of a 16-bit `tl.dot` with `K` products: `(K + 2)·2^-126`.
 TVA.Device.absDot16_nonneg	theorem	lean/TVA/Proof/Dot/Sm90.lean:36	`absDot16 K ≥ 0`.
@@ -771,6 +774,8 @@ TVA.FloatV.NaNEq	def	lean/TVA/Base/Float/Value.lean:71	`x` and `y` are equal or 
 TVA.FloatV.NaNEq.abs_exact	theorem	lean/TVA/Proof/Float/Facts.lean:336	**`tl.abs` from its `NaNEq`**: exact.
 TVA.FloatV.NaNEq.add_err_f32	theorem	lean/TVA/Proof/Float/Error.lean:488	**`tl.add` on `float32`** with room `2^127`: finite, within `2^-24·|x + y| + 2^-150`.
 TVA.FloatV.NaNEq.add_err_real	theorem	lean/TVA/Proof/Float/Error.lean:408	**`tl.add` on finite operands with room**, from the `Safe` rule's `NaNEq`: the result is finite and within `|x + y|·u + η` of `x + y`.
+TVA.FloatV.NaNEq.cvt_approx_f32_bf16	theorem	lean/TVA/Proof/Float/Error.lean:545	**`x.to(tl.bfloat16)` of an approximation**: a finite `float32` `x` within `κ·|X| + β` of a real `X`, with room `2^127`, rounds to a finite `bfloat16` within `(2^-8 + (1 + 2^-8)·κ)·|X| + (1 + 2^-8)·β + 2^-134` of `X`.
+TVA.FloatV.NaNEq.cvt_approx_f32_f16	theorem	lean/TVA/Proof/Float/Error.lean:566	**`x.to(tl.float16)` of an approximation**: a finite `float32` `x` within `κ·|X| + β` of a real `X`, with `|x| ≤ 65504`, rounds to a finite `float16` within `(2^-11 + (1 + 2^-11)·κ)·|X| + (1 + 2^-11)·β + 2^-25` of `X`.
 TVA.FloatV.NaNEq.cvt_err_f32_bf16	theorem	lean/TVA/Proof/Float/Error.lean:526	**`x.to(tl.bfloat16)` of a `float32`** with room `2^127`: finite, within `2^-8·|x| + 2^-134`.
 TVA.FloatV.NaNEq.cvt_err_f32_f16	theorem	lean/TVA/Proof/Float/Error.lean:535	**`x.to(tl.float16)` of a `float32`** with `|x| ≤ 65504`: finite, within `2^-11·|x| + 2^-25`.
 TVA.FloatV.NaNEq.cvt_err_real	theorem	lean/TVA/Proof/Float/Error.lean:462	**`x.to(g)` to nearest from its `NaNEq`**, `x` finite in `g`'s range: finite, within `|x|·u + η` of `g`.
@@ -794,9 +799,9 @@ TVA.FloatV.NaNEq.sub_err_f32	theorem	lean/TVA/Proof/Float/Error.lean:497	**`tl.s
 TVA.FloatV.NaNEq.sub_err_real	theorem	lean/TVA/Proof/Float/Error.lean:417	**`tl.sub` from its `NaNEq`**: finite, within `|x − y|·u + η`.
 TVA.FloatV.NaNEq.symm	theorem	lean/TVA/Proof/Float/Value.lean:131	`NaNEq` is symmetric.
 TVA.FloatV.NaNEq.trans	theorem	lean/TVA/Proof/Float/Value.lean:137	`NaNEq` is transitive.
-TVA.FloatV.NaNEq.widen_bf16_f32	theorem	lean/TVA/Proof/Float/Error.lean:545	**`x.to(tl.float32)` of a `bfloat16`** (`NaNEq`, as the `Safe` rule gives it): exact.
+TVA.FloatV.NaNEq.widen_bf16_f32	theorem	lean/TVA/Proof/Float/Error.lean:585	**`x.to(tl.float32)` of a `bfloat16`** (`NaNEq`, as the `Safe` rule gives it): exact.
 TVA.FloatV.NaNEq.widen_exact	theorem	lean/TVA/Proof/Float/Error.lean:471	**`x.to(g)` into a wider format from its `NaNEq`** (either rounding mode): exact.
-TVA.FloatV.NaNEq.widen_f16_f32	theorem	lean/TVA/Proof/Float/Error.lean:552	**`x.to(tl.float32)` of a `float16`**: exact.
+TVA.FloatV.NaNEq.widen_f16_f32	theorem	lean/TVA/Proof/Float/Error.lean:592	**`x.to(tl.float32)` of a `float16`**: exact.
 TVA.FloatV.abs	def	lean/TVA/Base/Float/Value.lean:95	`tl.abs(x)`: the sign bit cleared (LLVM `fabs`).
 TVA.FloatV.abs_toRat_le_f16	theorem	lean/TVA/Proof/Float/Facts.lean:218	Every `float16` pattern has a value at most `131008` in magnitude (`65504` when finite).
 TVA.FloatV.abs_toRat_le_magVal_top	theorem	lean/TVA/Proof/Float/Facts.lean:210	**Every pattern** (NaN and `±∞` included) has a value at most the value of the largest magnitude `signBit − 1`.
@@ -809,6 +814,7 @@ TVA.FloatV.add_err_real	theorem	lean/TVA/Proof/Float/Error.lean:244	**`x + y` on
 TVA.FloatV.add_err_real_slack	theorem	lean/TVA/Proof/Float/Error.lean:369	**`x + y` with an exact sum just above the range** (`|x + y| ≤ maxVal·(1 + u/2)`): finite, within `|x + y|·u + η`.
 TVA.FloatV.add_negInf_left	theorem	lean/TVA/Proof/Float/Max.lean:459	**`−∞ + y = −∞`** for finite `y`.
 TVA.FloatV.add_posInf_of_isFinite	theorem	lean/TVA/Proof/Float/Max.lean:473	**`x + (+∞) = +∞`** for finite `x`.
+TVA.FloatV.bf16_gap	theorem	lean/TVA/Proof/Float/Sigmoid.lean:71	**The `bfloat16` gap below `−88.5`**: no `bfloat16` lies in `(−89, −88.5)` (the spacing there is `1/2`), so a `bfloat16` above `−89` is at least `−88.5`.
 TVA.FloatV.bits	def	lean/TVA/Base/Float/Value.lean:26	The bit pattern.
 TVA.FloatV.cvt	def	lean/TVA/Base/Float/Value.lean:123	Conversion into format `g` with one rounding to nearest even; NaN gives `g`'s canonical NaN, `±∞` gives `±∞` (NaN in `e4m3`).
 TVA.FloatV.cvtSat	def	lean/TVA/Base/Float/Value.lean:133	The saturating conversion into `g` (PTX `.satfinite`): as `cvtWith rnd`, except that a finite value beyond `g`'s range and `±∞` give `±maxVal` of `g`; NaN gives `g`'s canonical NaN.
@@ -1599,6 +1605,15 @@ TVA.MemSem.unused_sys	theorem	lean/TVA/Triton/Memory.lean:265	At `sys` scope an 
 TVA.Nat.le_of_fits1	theorem	lean/TVA/Proof/Correct.lean:97	A storage that holds every element `i < n` of a one-dimensional view (the generated `*_fits` with the index `i`) has at least `n` elements.
 TVA.Nat.mul_le_of_fits2	theorem	lean/TVA/Proof/Correct.lean:102	A storage that holds every element of a row-major `a × b` view (the generated `*_fits` with the index `i * b + j`) has at least `a * b` elements.
 TVA.Nat.mul_le_of_fits3	theorem	lean/TVA/Proof/Correct.lean:117	A storage that holds every element of a row-major `a × b × c` view (the generated `*_fits` with the index `i * (b * c) + j * c + k`) has at least `a * b * c` elements.
+TVA.Norm.add_eps_err	theorem	lean/TVA/Proof/Norm.lean:372	**`v = q + eps`** (a fusable or IEEE addition, `AddRel`), `q` finite within `a·m + b` of `m ≥ 0` (`a ≥ 2^-24`, `b ≥ 0`), `e` the `float32` of `eps` (`FloatV.hostF32_err_real`: within `2^-24·|eps| + 2^-150`) with `eps ≥ ε₀ > 0`.
+TVA.Norm.elem_err	theorem	lean/TVA/Proof/Norm.lean:439	**One output element**, `z2 = (x * r) * c` (two `float32` products): `x` exact (`X`), `r` within `ρ·R` of `R > 0`, the weight `c` within `ω·|W| + θ` of `W` (`ω = θ = 0` for an exact weight), `|X|·R ≤ K`, with room.
+TVA.Norm.inv_sqrt_of_rel	theorem	lean/TVA/Proof/Norm.lean:89	**An approximate inverse square root of a perturbed value.** If `r` is within `c·(1/√v)` of `1/√v` and `v` within `ρ·V` of `V > 0` (`0 ≤ ρ ≤ 1/8`), then `r` is within `((2/3)·ρ + c·(1 + (2/3)·ρ))·(1/√V)` of `1/√V`.
+TVA.Norm.inv_sqrt_pert	theorem	lean/TVA/Proof/Norm.lean:38	**A perturbed inverse square root.** For `V > 0` and `|v − V| ≤ ρ·V` with `0 ≤ ρ ≤ 1/8`, `|1/√v − 1/√V| ≤ (2/3)·ρ·(1/√V)`.
+TVA.Norm.mean_err	theorem	lean/TVA/Proof/Norm.lean:333	**The mean**: `q = s / nf` (`/`, `Device.DivFull`) with `nf` the exact `float32` of the row length `N ≥ 1` and `s` finite within `α·A + β` of `A ≥ 0`.
+TVA.Norm.rstd_rsqrt	theorem	lean/TVA/Proof/Norm.lean:136	**`rstd = tl.math.rsqrt(v)`** (`Device.RsqrtF32`).
+TVA.Norm.rstd_sqrt_div	theorem	lean/TVA/Proof/Norm.lean:158	**`rstd = 1.0 / tl.sqrt(v)`** (`Device.SqrtF32`, then `Device.DivFull` with an exact `1`).
+TVA.Norm.sq_err	theorem	lean/TVA/Proof/Norm.lean:257	**One lane's square** `x * x` (`tl.mul`) of a finite `float32` `|x| ≤ 2^63`: finite and within `2^-24·x² + 2^-150` of `x²`.
+TVA.Norm.sumsq_err	theorem	lean/TVA/Proof/Norm.lean:273	**The sum of squares of a row**: `tl.sum` (fusable additions along a tree `t` of depth at most `D`, `(1 + 3·2^-24)^D ≤ 1 + c`) of `n` leaves, each finite and within `2^-24·aⱼ + 2^-150` of `aⱼ ≥ 0` (`Norm.sq_err` with `aⱼ = xⱼ²`): finite ...
 TVA.Operand	inductive	lean/TVA/Triton/Promote.lean:90	An operand of an operator as the source has it: a tensor of dtype `d` (`block` when it is a block, otherwise a scalar of the program such as a loaded scalar or a scalar argument), or a Python number (an `int`, a `float` given by its `flo...
 TVA.Operand.block	def	lean/TVA/Triton/Promote.lean:111	A block (a Python number is not).
 TVA.Operand.bool	constructor	lean/TVA/Triton/Promote.lean:101	A Python `bool`.
@@ -1920,6 +1935,9 @@ TVA.Sig.Site	def	lean/TVA/Program.lean:63	The kinds of value a program cannot pr
 TVA.Sig.Upd	def	lean/TVA/Program.lean:69	The kinds of update an atomic read-modify-write of an element of dtype `d` makes.
 TVA.Sig.UpdAllows	def	lean/TVA/Program.lean:71	The new values an update allows, given the old one.
 TVA.Sig.pred	def	lean/TVA/Program.lean:225	The signature whose sites and updates are their relations.
+TVA.Sigmoid.f32	theorem	lean/TVA/Proof/Float/Sigmoid.lean:132	**`tl.sigmoid(g)` on `float32`, `g ≥ −88.5`.** For a finite `g ≥ −88.5`, the chain `nx = −g`, `ex = tl.exp(nx)`, `den = 1 + ex` (IEEE), `s = 1 / den` gives a finite `s` within `2^-16·σ(g)` of `σ(g) = 1 / (1 + e^(−g))`.
+TVA.Sigmoid.f32_of_bf16	theorem	lean/TVA/Proof/Float/Sigmoid.lean:318	**`tl.sigmoid` of a gate widened from `bfloat16`**: for `g` the exact `float32` of a finite `bfloat16` `a`, either `a ≤ −89` and `s = +0`, or `a > −89` and `s` is finite and within `2^-16·σ(a)` of `σ(a)` (`Sigmoid.f32_under`, `Sigmoid.f3...
+TVA.Sigmoid.f32_under	theorem	lean/TVA/Proof/Float/Sigmoid.lean:293	**`tl.sigmoid(g)` on `float32`, `g ≤ −88.7228…`**: `tl.exp(−g)` overflows to `+∞` (`Device.ExpF32Overflow`, from `0x42b17218 = 1453635/16384`), `1 + ∞ = ∞`, and `1 / ∞ = +0` (`Device.DivF32InfDivisor`): `s = +0`.
 TVA.Site	inductive	lean/TVA/Site.lean:65	A site: a value a Triton program cannot predict, and what it may be.
 TVA.Site.Allows	def	lean/TVA/Site.lean:188	The values a site allows.
 TVA.Site.Out	def	lean/TVA/Site.lean:161	The type of a site's value.
@@ -2001,7 +2019,12 @@ TVA.Softmax.exp_le_lsum	theorem	lean/TVA/Proof/Softmax/Exact.lean:187	One term i
 TVA.Softmax.exp_le_one_add_two_mul	theorem	lean/TVA/Proof/Softmax/Exp.lean:58	`exp d ≤ 1 + 2d` for `0 ≤ d ≤ 1`.
 TVA.Softmax.exp_le_two_rpow	theorem	lean/TVA/Proof/Softmax/Exp.lean:179	`exp x ≤ 2^y` when `x ≤ y·log 2`.
 TVA.Softmax.exp_le_two_zpow	theorem	lean/TVA/Proof/Softmax/Exp.lean:183	`exp x ≤ 2^k` (an integer power) when `x ≤ k·log 2`: bounds an exponential by a float power of two, for example to show it stays below the format's maximum.
+TVA.Softmax.exp_masked_lane	theorem	lean/TVA/Proof/Softmax/Lane.lean:138	**`tl.exp` of a masked lane's argument**: `t = −∞`, or a finite `t ≤ −2^126` (what `tl.subc` may leave of `−∞ − m`), gives a finite result of magnitude at most `2^-140 + 2^-200`.
 TVA.Softmax.exp_neg_le_two_zpow	theorem	lean/TVA/Proof/Float/ExpBounds.lean:23	**`e^(−x) ≤ 2^(−k)`** for `x ≥ k ≥ 0`: a far-negative exponential is below a power of two.
+TVA.Softmax.exp_sub_lane	theorem	lean/TVA/Proof/Softmax/Lane.lean:29	**A lane by `tl.sub`, any gap.** For finite `x ≤ m` (`float32`), `a = x − m` (IEEE, up to NaN payload) and `p = tl.exp(a)`: `p` is finite and within `(2^-22·(m − x) + 2^-21)·e^(x−m) + 2^-139` of `e^(x−m)`.
+TVA.Softmax.exp_sub_negInf	theorem	lean/TVA/Proof/Softmax/Lane.lean:127	**A masked lane by `tl.sub`**: `−∞ − m` (IEEE) is `−∞` for a finite `m`, and `tl.exp(−∞)` is `0` (`Device.ExpF32NegInf`).
+TVA.Softmax.exp_subc_lane	theorem	lean/TVA/Proof/Softmax/Lane.lean:189	**A lane by `tl.subc`**: `subc_approx`, then `tl.exp` (`Device.ExpF32.near`).
+TVA.Softmax.exp_subc_masked	theorem	lean/TVA/Proof/Softmax/Lane.lean:151	**A masked lane by `tl.subc`**: `t = −∞ − m` under a fusable subtraction (`AddRel` with `FloatV.neg m`, as `tl.subc` writes it), `m` finite with `|m| ≤ 2^120`, then `e = tl.exp(t)`: finite, of magnitude at most `2^-140 + 2^-200`.
 TVA.Softmax.l_eq	theorem	lean/TVA/Proof/Softmax/Exact.lean:235	**The exact running sum.** A sequence `l` with `l 0 = 0` and `l (t+1) = α t·l t + Σ_{j ∈ B t} exp (s t j − m (t+1))`, where `α t = exp (m t − m (t+1))` for `t > 0` (`α 0` is free: it multiplies `l 0 = 0`), is `lsum s B (m t) t` for every...
 TVA.Softmax.l_err	theorem	lean/TVA/Proof/Softmax/Error.lean:332	**The running sum with errors.** Let `m̂` be the computed references and `l̂` the computed sum (as reals), with `l̂ 0 = 0`.
 TVA.Softmax.l_err2	theorem	lean/TVA/Proof/Softmax/TwoRate.lean:303	**The running sum with errors, two rates.** As `l_err`, with the trip's error split into a carried rate `ρ t` on `α t·|l̂ t|` and a block rate `σ t` on the exact block sum `R t = Σ_{j ∈ B t} exp (s t j − m̂ (t+1))`: for `t ≤ n`, `|l̂ t −...
@@ -2031,6 +2054,7 @@ TVA.Softmax.softmax	def	lean/TVA/Proof/Softmax/Exact.lean:53	The softmax over a 
 TVA.Softmax.softmax_nonneg	theorem	lean/TVA/Proof/Softmax/Exact.lean:62	Softmax weights are non-negative.
 TVA.Softmax.step_err	theorem	lean/TVA/Proof/Softmax/Error.lean:279	**One trip.** The new state `x'` is computed from the scaled state `a` (within `ρa·(α·|x|) + ηa` of `α·x`: `scale_err`, then `approx_trans` for a rounded product) and the block's contribution `b` (within `ρb·Z + ηb` of the exact `Y`), th...
 TVA.Softmax.step_err2	theorem	lean/TVA/Proof/Softmax/TwoRate.lean:253	**One trip, with two rates.** As `step_err`: the new state `x'` from the scaled state `a` (within `ρa·(α·|x|) + ηa` of `α·x`) and the block's contribution `b` (within `ρb·Z + ηb` of `Y`), through an operation within `ρo·(|a| + Bm) + ηo` ...
+TVA.Softmax.subc_approx	theorem	lean/TVA/Proof/Softmax/Lane.lean:168	**`tl.subc` of two approximations.** For finite `z` within `ζ` of `Z` and `m` within `μ` of `M` (`|z| + |m| ≤ 2^126`), the fusable `t = z − m` (`AddRel` with `FloatV.neg m`) is finite and within `ζ + μ + 3·2^-24·(|z| + |m|) + 2^-148` of ...
 TVA.Softmax.sum_blocks	theorem	lean/TVA/Proof/Softmax/Exact.lean:286	Consecutive blocks of `b` make one range: `Σ_{u<n} Σ_{j<b} g (u·b + j) = Σ_{k<n·b} g k`.
 TVA.Softmax.sum_blocks_filter	theorem	lean/TVA/Proof/Softmax/Exact.lean:293	The same with a mask `P` on the key `u·b + j`: `Σ_{u<n} Σ_{j<b, P (u·b+j)} g (u·b + j) = Σ_{k<n·b, P k} g k`.
 TVA.Softmax.sum_blocks_fin_filter	theorem	lean/TVA/Proof/Softmax/Exact.lean:303	The same with lanes `j : Fin b` (a tensor's lanes): `Σ_{u<n} Σ_{j : Fin b, P (u·b+j)} g (u·b + j) = Σ_{k<n·b, P k} g k`.

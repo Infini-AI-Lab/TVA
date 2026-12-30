@@ -2,6 +2,7 @@ import TVA.Proof.Basic
 import TVA.Proof.Int
 import TVA.Proof.Float
 import TVA.Proof.Softmax
+import TVA.Proof.Norm
 import TVA.Proof.Recurrence
 import TVA.Proof.Dot
 import TVA.Proof.Pattern
@@ -26,5 +27,7 @@ definitions in `TVA`.
 * `TVA.Proof.Float`: rounding, errors of operations, trees and sums;
 * `TVA.Proof.Dot`: `acc += tl.dot(a, b)` loops and chunked accumulation;
 * `TVA.Proof.Scan`, `TVA.Proof.Random`: scans, sorts, histograms, and `tl.rand`;
-* `TVA.Proof.Softmax`, `TVA.Proof.Recurrence`: online softmax and decayed recurrences.
+* `TVA.Proof.Softmax`, `TVA.Proof.Recurrence`: online softmax (and one softmax lane,
+  `tl.exp(x − m)`) and decayed recurrences;
+* `TVA.Proof.Norm`: row normalisation (RMSNorm, L2 norm): the factor `rstd` and the output element.
 -/

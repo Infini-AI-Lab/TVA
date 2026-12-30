@@ -41,8 +41,8 @@ AREAS = [
     ("Proof.Int.md", "Proof.Int", "integer widths, casts, `//` and `%`, lanes", ["TVA.Proof.Int"]),
     ("Proof.Float.md", "Proof.Float", "rounding, errors of operations, trees and sums", ["TVA.Proof.Float"]),
     ("Proof.Dot.md", "Proof.Dot", "`acc += tl.dot(a, b)` loops and chunked accumulation", ["TVA.Proof.Dot"]),
-    ("Proof.Math.md", "Proof.Scan, Random, Softmax, Recurrence", "scans, sorts, histograms, `tl.rand`, online softmax, decayed recurrences",
-     ["TVA.Proof.Scan", "TVA.Proof.Random", "TVA.Proof.Softmax", "TVA.Proof.Recurrence"]),
+    ("Proof.Math.md", "Proof.Scan, Random, Softmax, Recurrence, Norm", "scans, sorts, histograms, `tl.rand`, online softmax, decayed recurrences, RMSNorm",
+     ["TVA.Proof.Scan", "TVA.Proof.Random", "TVA.Proof.Softmax", "TVA.Proof.Recurrence", "TVA.Proof.Norm"]),
     ("Proof.Basic.md", "Proof.Basic", "`Safe`, memory and footprint lemmas, composition, `correct_of_safe`", ["TVA.Proof"]),
 ]
 

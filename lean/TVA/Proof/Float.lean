@@ -15,6 +15,7 @@ import TVA.Proof.Float.Sum
 import TVA.Proof.Float.SumBcast
 import TVA.Proof.Float.ExpBounds
 import TVA.Proof.Float.Device
+import TVA.Proof.Float.Sigmoid
 
 /-!
 # The float part of the proof kit
@@ -52,5 +53,6 @@ The files, in the order they build on each other:
 | `Sum` | float reductions (`sum_err*`, `sumc_err*`) |
 | `SumBcast` | rounded `float32` products summed along a tree |
 | `ExpBounds` | `x·e^(−x) ≤ 1`, `e^(−x) ≤ 2^(−k)` |
-| `Device` | the `float32` device facts unpacked (`ExpF32.apply`, `DivFull.apply`, …), `SumDepth.sumBound_le` |
+| `Device` | the `float32` device facts unpacked (`ExpF32.apply`, `ExpF32.near`, `DivFull.apply`, …), `SumDepth.sumBound_le` |
+| `Sigmoid` | `tl.sigmoid` on `float32` (`Sigmoid.f32`, `Sigmoid.f32_under`), the `bfloat16` gap below `−88.5` |
 -/

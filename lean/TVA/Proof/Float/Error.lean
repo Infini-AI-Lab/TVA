@@ -542,6 +542,46 @@ theorem NaNEq.cvt_err_f32_f16 {x : F32} {r : F16} (h : NaNEq (cvtWith .rn x) r)
   rw [Format.binary16_u_real, Format.binary16_eta_real] at h2
   exact ⟨h1, by linarith⟩
 
+/-- **`x.to(tl.bfloat16)` of an approximation**: a finite `float32` `x` within `κ·|X| + β` of a
+real `X`, with room `2^127`, rounds to a finite `bfloat16` within
+`(2^-8 + (1 + 2^-8)·κ)·|X| + (1 + 2^-8)·β + 2^-134` of `X`. The last step of an elementwise
+kernel that stores a `float32` result as `bfloat16`. -/
+theorem NaNEq.cvt_approx_f32_bf16 {x : F32} {r : BF16} {X κ β : ℝ} (h : NaNEq (cvtWith .rn x) r)
+    (hx : x.isFinite = true) (hX : |x.toReal - X| ≤ κ * |X| + β)
+    (hmax : |x.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - X| ≤
+      ((2 : ℝ) ^ (-8 : ℤ) + (1 + 2 ^ (-8 : ℤ)) * κ) * |X| + (1 + 2 ^ (-8 : ℤ)) * β +
+        (2 : ℝ) ^ (-134 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.cvt_err_f32_bf16 hx hmax
+  refine ⟨h1, ?_⟩
+  have hxa : |x.toReal| ≤ |X| + (κ * |X| + β) := by
+    have := abs_sub_abs_le_abs_sub x.toReal X; linarith
+  have h3 : (2 : ℝ) ^ (-8 : ℤ) * |x.toReal| ≤ 2 ^ (-8 : ℤ) * (|X| + (κ * |X| + β)) :=
+    mul_le_mul_of_nonneg_left hxa (by positivity)
+  have htri : |r.toReal - X| ≤ |r.toReal - x.toReal| + |x.toReal - X| := abs_sub_le _ _ _
+  have e : ((2 : ℝ) ^ (-8 : ℤ) + (1 + 2 ^ (-8 : ℤ)) * κ) * |X| + (1 + 2 ^ (-8 : ℤ)) * β =
+      2 ^ (-8 : ℤ) * (|X| + (κ * |X| + β)) + (κ * |X| + β) := by ring
+  linarith
+
+/-- **`x.to(tl.float16)` of an approximation**: a finite `float32` `x` within `κ·|X| + β` of a
+real `X`, with `|x| ≤ 65504`, rounds to a finite `float16` within
+`(2^-11 + (1 + 2^-11)·κ)·|X| + (1 + 2^-11)·β + 2^-25` of `X`. -/
+theorem NaNEq.cvt_approx_f32_f16 {x : F32} {r : F16} {X κ β : ℝ} (h : NaNEq (cvtWith .rn x) r)
+    (hx : x.isFinite = true) (hX : |x.toReal - X| ≤ κ * |X| + β) (hmax : |x.toReal| ≤ 65504) :
+    r.isFinite = true ∧ |r.toReal - X| ≤
+      ((2 : ℝ) ^ (-11 : ℤ) + (1 + 2 ^ (-11 : ℤ)) * κ) * |X| + (1 + 2 ^ (-11 : ℤ)) * β +
+        (2 : ℝ) ^ (-25 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.cvt_err_f32_f16 hx hmax
+  refine ⟨h1, ?_⟩
+  have hxa : |x.toReal| ≤ |X| + (κ * |X| + β) := by
+    have := abs_sub_abs_le_abs_sub x.toReal X; linarith
+  have h3 : (2 : ℝ) ^ (-11 : ℤ) * |x.toReal| ≤ 2 ^ (-11 : ℤ) * (|X| + (κ * |X| + β)) :=
+    mul_le_mul_of_nonneg_left hxa (by positivity)
+  have htri : |r.toReal - X| ≤ |r.toReal - x.toReal| + |x.toReal - X| := abs_sub_le _ _ _
+  have e : ((2 : ℝ) ^ (-11 : ℤ) + (1 + 2 ^ (-11 : ℤ)) * κ) * |X| + (1 + 2 ^ (-11 : ℤ)) * β =
+      2 ^ (-11 : ℤ) * (|X| + (κ * |X| + β)) + (κ * |X| + β) := by ring
+  linarith
+
 /-- **`x.to(tl.float32)` of a `bfloat16`** (`NaNEq`, as the `Safe` rule gives it): exact. -/
 theorem NaNEq.widen_bf16_f32 {x : BF16} {r : F32} (h : NaNEq (cvtWith .rn x) r)
     (hx : x.isFinite = true) : r.isFinite = true ∧ r.toReal = x.toReal := by

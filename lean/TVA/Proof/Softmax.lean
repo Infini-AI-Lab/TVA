@@ -2,6 +2,7 @@ import TVA.Proof.Softmax.Exp
 import TVA.Proof.Softmax.Exact
 import TVA.Proof.Softmax.Error
 import TVA.Proof.Softmax.TwoRate
+import TVA.Proof.Softmax.Lane
 
 /-!
 # Online softmax
@@ -29,6 +30,11 @@ float error lemmas and the device facts (`tl.math.exp2`, `tl.dot`, `tl.sum`).
   (compounded) and a block rate on the new block (charged once): `accum2`, `l_err2`, `acc_err2`,
   `step_err2`, `l_trip2`, `err_final_mono2`. Use it when the block's weights or `tl.dot` are much
   less precise than the rescaling, as in attention with `bfloat16`/`float16` weights.
+
+* `TVA.Proof.Softmax.Lane`: one lane `tl.exp(x − m)` on `float32` from the `tl.*` results and the
+  device facts: `exp_sub_lane` (`tl.sub`, any gap), `exp_sub_negInf` (a masked lane), `subc_approx`
+  and `exp_subc_lane` (`tl.subc` of approximations), `exp_masked_lane` and `exp_subc_masked` (a
+  masked lane through `tl.subc`).
 
 Everything is in the namespace `TVA.Softmax`.
 -/

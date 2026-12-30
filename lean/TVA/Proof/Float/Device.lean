@@ -17,6 +17,9 @@ so `hP.expF32.apply …` reads as the fact applied:
 * `Device.DivFull.apply` (`|x/y| ≤ 2^126`), `Device.RsqrtF32.apply` (`x ≥ 2^-126`),
   `Device.SqrtF32.apply` (`x = 0` or `x ≥ 2^-126`), `Device.LogF32.apply` (`x > 0`),
   `Device.Exp2F32.apply` (room as a hypothesis), `Exp2F32.apply_le127` (`x ≤ 127`);
+* `Device.ExpF32.near` (an argument `t` within `δ` of a real `D`: the error against `e^D`),
+  `ExpF32.near_lin` (the same, linear in `δ ≤ 1/12`);
+* `Device.DivF32InfDividend.negInf_div`: `−∞ / y = −∞` for a finite `y > 0`;
 * `Device.SumDepth.sumBound_le`: a float reduction over `n ≤ 2^k` positions has a tree of depth
   at most `k`.
 
@@ -135,6 +138,112 @@ theorem ExpF32.far {P : Platform} (h : Device.ExpF32 P) {t e : F32} (ht : t.isFi
     have : (1 + (2 : ℝ) ^ (-22 : ℤ)) + 2 ^ (-22 : ℤ) ≤ 2 := by norm_num
     nlinarith
   nlinarith
+
+/-- `|e^s − 1| ≤ e^δ − 1` for `|s| ≤ δ`. -/
+private theorem abs_exp_sub_one_le_exp_sub_one {s δ : ℝ} (h : |s| ≤ δ) :
+    |Real.exp s - 1| ≤ Real.exp δ - 1 := by
+  rcases le_total 0 s with h0 | h0
+  · rw [abs_of_nonneg (by linarith [Real.one_le_exp h0])]
+    have := Real.exp_le_exp.mpr ((le_abs_self s).trans h); linarith
+  · rw [abs_of_nonpos (by linarith [Real.exp_le_one_iff.mpr h0])]
+    have h1 : Real.exp s * Real.exp (-s) = 1 := by rw [← Real.exp_add]; simp
+    have h2 : 1 - s ≤ Real.exp (-s) := by linarith [Real.add_one_le_exp (-s)]
+    have h3 : Real.exp (-s) ≤ Real.exp δ := Real.exp_le_exp.mpr ((neg_le_abs s).trans h)
+    have h4 : 0 < Real.exp s := Real.exp_pos s
+    -- `1 − e^s ≤ e^(−s) − 1` since `e^s + e^(−s) ≥ 2`
+    have h5 : 2 ≤ Real.exp s + Real.exp (-s) := by
+      nlinarith [sq_nonneg (Real.exp s - Real.exp (-s)), Real.exp_pos (-s)]
+    linarith
+
+/-- **`tl.exp` on `float32` of a rounded argument**: a finite `t` within `δ` of a real `D` with
+`D + δ ≤ 88` gives a finite result within
+`((1 + 2^-22 + 2^-23·(|D| + δ))·e^δ − 1)·e^D + 2^-140` of `e^D`. The argument's error and the
+device's error compose into one factor; `ExpF32.near_lin` linearises it for `δ ≤ 1/12`. -/
+theorem ExpF32.near {P : Platform} (h : Device.ExpF32 P) {t r : F32}
+    (hr : P.math .exp .binary32 t r) (ht : t.isFinite = true) {D δ : ℝ}
+    (htD : |t.toReal - D| ≤ δ) (hroom : D + δ ≤ 88) :
+    r.isFinite = true ∧ |r.toReal - Real.exp D| ≤
+      ((1 + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ)) * Real.exp δ - 1) * Real.exp D +
+        2 ^ (-140 : ℤ) := by
+  have hX : |t.toReal| ≤ |D| + δ := by
+    have := abs_add_le (t.toReal - D) D; rw [sub_add_cancel] at this; linarith
+  have h88 : t.toReal ≤ 88 := by have := (abs_le.mp htD).2; linarith
+  obtain ⟨h1, h2⟩ := h.apply_le88 hr ht h88 hX
+  refine ⟨h1, ?_⟩
+  have hED := Real.exp_pos D
+  have het : Real.exp t.toReal = Real.exp D * Real.exp (t.toReal - D) := by
+    rw [← Real.exp_add]; ring_nf
+  have hle : Real.exp t.toReal ≤ Real.exp D * Real.exp δ := by
+    rw [het]; exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (abs_le.mp htD).2) hED.le
+  have hdiff : |Real.exp t.toReal - Real.exp D| ≤ (Real.exp δ - 1) * Real.exp D := by
+    rw [het, show Real.exp D * Real.exp (t.toReal - D) - Real.exp D =
+      Real.exp D * (Real.exp (t.toReal - D) - 1) by ring, abs_mul, abs_of_pos hED, mul_comm]
+    exact mul_le_mul_of_nonneg_right (abs_exp_sub_one_le_exp_sub_one htD) hED.le
+  have hc0 : (0 : ℝ) ≤ 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ) := by
+    have : 0 ≤ |D| + δ := (abs_nonneg _).trans hX; positivity
+  have h3 : (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ)) * Real.exp t.toReal ≤
+      (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ)) * (Real.exp D * Real.exp δ) :=
+    mul_le_mul_of_nonneg_left hle hc0
+  have htri : |r.toReal - Real.exp D| ≤ |r.toReal - Real.exp t.toReal| +
+      |Real.exp t.toReal - Real.exp D| := abs_sub_le _ _ _
+  have e : ((1 + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ)) * Real.exp δ - 1) * Real.exp D =
+      (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ)) * (Real.exp D * Real.exp δ) +
+        (Real.exp δ - 1) * Real.exp D := by ring
+  rw [e]; linarith
+
+/-- **`tl.exp` on `float32` of a rounded argument, linear form**: a finite `t` within `δ ≤ 1/12`
+of `D` with `D + δ ≤ 88` gives a finite result within
+`(1.1·δ + 1.1·(2^-22 + 2^-23·|D|))·e^D + 2^-140` of `e^D`. -/
+theorem ExpF32.near_lin {P : Platform} (h : Device.ExpF32 P) {t r : F32}
+    (hr : P.math .exp .binary32 t r) (ht : t.isFinite = true) {D δ : ℝ}
+    (htD : |t.toReal - D| ≤ δ) (hδ : δ ≤ 1 / 12) (hroom : D + δ ≤ 88) :
+    r.isFinite = true ∧ |r.toReal - Real.exp D| ≤
+      (11 / 10 * δ + 11 / 10 * (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |D|)) * Real.exp D +
+        2 ^ (-140 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.near hr ht htD hroom
+  refine ⟨h1, h2.trans ?_⟩
+  have hδ0 : 0 ≤ δ := (abs_nonneg _).trans htD
+  have hexp : Real.exp δ ≤ 1 + 13 / 12 * δ := by
+    have := (abs_le.mp (Real.abs_exp_sub_one_sub_id_le (x := δ)
+      (by rw [abs_of_nonneg hδ0]; linarith))).2
+    nlinarith
+  have hED := (Real.exp_pos D).le
+  set B : ℝ := 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |D| with hB
+  have hB0 : 0 ≤ B := by positivity
+  have hk : (2 : ℝ) ^ (-23 : ℤ) ≤ 1 / 1000 := by norm_num
+  have e : (1 + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ)) = 1 + B + 2 ^ (-23 : ℤ) * δ := by
+    rw [hB]; ring
+  rw [e]
+  have h3 : (1 + B + 2 ^ (-23 : ℤ) * δ) * Real.exp δ - 1 ≤ 11 / 10 * δ + 11 / 10 * B := by
+    have h4 : (1 + B + 2 ^ (-23 : ℤ) * δ) * Real.exp δ ≤ (1 + B + 2 ^ (-23 : ℤ) * δ) * (1 + 13 / 12 * δ) :=
+      mul_le_mul_of_nonneg_left hexp (by positivity)
+    have h5 : 2 ^ (-23 : ℤ) * δ ≤ 1 / 1000 * δ := mul_le_mul_of_nonneg_right hk hδ0
+    nlinarith
+  exact add_le_add (mul_le_mul_of_nonneg_right h3 hED) le_rfl
+
+/-- **`−∞ / y` on `float32`** (`Device.DivF32InfDividend`): for a finite `y > 0`, the result is
+`−∞` (a masked lane loaded as `-inf` divided by a positive temperature). -/
+theorem DivF32InfDividend.negInf_div {P : Platform} (h : Device.DivF32InfDividend P) {y r : F32}
+    (hy : y.isFinite = true) (hy0 : 0 < y.toReal) (hr : P.div .binary32 FloatV.negInf y r) :
+    r = FloatV.negInf := by
+  have hz : y.isZero = false := by
+    cases hc : y.isZero
+    · rfl
+    · have : y.toRat = 0 := FloatV.toRat_of_isZero hc
+      rw [FloatV.toReal_eq, this] at hy0; simp at hy0
+  have hs : y.sign = false := by
+    cases hc : y.sign
+    · rfl
+    · have h1 : y.toRat ≤ 0 := by
+        show Format.binary32.toRat y.pat ≤ 0
+        rw [Format.toRat_eq]
+        have : Format.binary32.sign y.pat = true := hc
+        rw [ite_eq_left this]
+        exact neg_nonpos.mpr (Format.magVal_nonneg _)
+      have : (y.toRat : ℝ) ≤ 0 := by exact_mod_cast h1
+      rw [FloatV.toReal_eq] at hy0; linarith
+  rw [h FloatV.negInf y (FloatV.negInf_isInf Format.binary32_ieee) hy hz r hr, FloatV.negInf_sign, hs]
+  rfl
 
 /-- **The default `float32` division, unpacked** (`Device.DivFull`, on real values): for finite
 `x`, `y ≠ 0` and `|x/y| ≤ 2^126`, finite and within `2^-22·|x/y| + 2^-148` of `x/y`. -/
