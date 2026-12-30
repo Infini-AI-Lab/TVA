@@ -15,8 +15,10 @@ The meaning is the Lean translation's (`tvaspec.lean`), computed with numpy:
   `clog2`/`flog2` are `Nat.clog 2` / `Nat.log 2` (`0` at `0`), `sum`/`prod`/`max`/`min` over `a..b` are over
   `a <= k < b` (empty when `b <= a`); `forall x in real` is decided when the body does not depend on `x` (or
   holds for every `x` as an interval); `exists x in int` is not evaluated (`NOT TESTED`);
-* a real comparison `a <= b` allows a relative slack of `1e-12` (float64 rounding of the exact
-  value; every tolerance TVA states is far above it).
+* a real comparison `a <= b` / `a < b` allows a relative slack of `1e-12` (float64 rounding of the exact
+  value; every tolerance TVA states is far above it) in the direction that cannot fail a correct kernel: in a
+  conclusion it is true within the slack, in a premise (of `->`, under `not`) only beyond it; a condition (`if`,
+  `<->`) compares exactly, so `<` is never `<=`.
 
 Bound variables are numpy axes: the variable bound `k`-th (outermost first) is axis `-(k+1)`, so
 arrays broadcast from the right.
@@ -138,6 +140,7 @@ class Evaluator:
         array (float64 for float dtypes, int64 for integer ones); `strides`: tensor -> list."""
         self.spec = spec
         self.params = params
+        self.pol = 1        # the polarity of the proposition being evaluated: 1 positive, -1 negative, 0 both (see `atom`)
         self.values = values or {}
         self.strides = strides or {}
         self.raw = raw or {}
@@ -218,7 +221,12 @@ class Evaluator:
             return self.arith(e, env)
         if isinstance(e, If):
             mc = len(self.pend)
-            c = self.prop(e.cond, env)
+            pol = self.pol
+            self.pol = 0                   # a condition chooses a branch: compared exactly, as in Lean
+            try:
+                c = self.prop(e.cond, env)
+            finally:
+                self.pol = pol
             del self.pend[mc:]             # a condition's comparisons choose a branch: they are not bounds the clause tests
             if isinstance(c, Interval):
                 raise Unsupported("`if` on the real variable")
@@ -585,13 +593,31 @@ class Evaluator:
         if f in self.defs:
             d = self.defs[f]
             vals = [self.as_number(self.num(ae, env)) for ae in e.args]
+            # (inside `exists x in real/int` too for a recursive def: the variable reaches a def only through its
+            # arguments, and these are plain scalars here, so the value does not depend on it)
             if all(isinstance(v, V) and np.ndim(v.a) == 0 and np.ndim(v.ok) == 0 for v in vals) and \
-                    not isinstance(self.real_var, str):
+                    (not isinstance(self.real_var, str) or self.is_rec(d)):
                 # a def of scalars reads only its arguments and the tensors: evaluated once per argument tuple, at depth 0
                 # (a recursive def too: its calls with the same arguments, `tol(i, j, t - 1)` twice, share one evaluation)
-                key = (f,) + tuple((float(v.a) if v.t == "real" else int(v.a), v.t if not isinstance(v.t, tuple) else v.t[1],
-                                    bool(v.ok)) for v in vals)
+                def tkey(t):        # `n - 1` on naturals is an `int`: the same integer argument hits the same entry
+                    t = t if not isinstance(t, tuple) else t[1]
+                    return "int" if t in ("nat", "int") else t
+                key = (f,) + tuple((float(v.a) if v.t == "real" else int(v.a), tkey(v.t), bool(v.ok)) for v in vals)
                 cache = self.__dict__.setdefault("_defcache", {})
+                if key not in cache and len(vals) == 1 and tkey(vals[0].t) == "int" and int(vals[0].a) > 512 \
+                        and self.is_rec(d) and not self.__dict__.get("_warming"):
+                    # a deep self-recursive def of one integer (`maxTo(n)` over `n` lengths): evaluate it bottom-up first,
+                    # so each level finds the one below in the cache (recursing `n` levels runs into the interpreter's C
+                    # recursion limit). Only a warm-up: its out-of-range reads and ratios are not this call's.
+                    oob, npend, self._warming = self.oob, len(self.pend), True
+                    try:
+                        for k in range(0, int(vals[0].a), 64):
+                            self._call(Call(f, [Num(Fraction(k))]), {})
+                    except (SpecError, Unsupported, RecursionError):
+                        pass
+                    finally:
+                        self.oob, self._warming = oob, False
+                        del self.pend[npend:]
                 if key not in cache:
                     saved, self.depth = self.depth, 0
                     try:
@@ -744,7 +770,13 @@ class Evaluator:
         """A bool array, or an `Interval` of the real variable."""
         if isinstance(e, Bin) and e.op in ("and", "or", "->", "<->"):
             mp = len(self.pend)
-            a = self.prop(e.a, env)
+            pol = self.pol
+            self.pol = -pol if e.op == "->" else (0 if e.op == "<->" else pol)
+            try:
+                a = self.prop(e.a, env)
+            finally:
+                self.pol = pol
+            ma = len(self.pend)
             if e.op == "->" and not isinstance(a, (Interval, Contain)):
                 del self.pend[mp:]         # a premise's comparisons are not bounds the clause tests: where it fails, the
                                            # clause holds whatever its value (e.g. `|R| + tol <= outMax -> ...` on an overflow)
@@ -757,7 +789,12 @@ class Evaluator:
                 if isinstance(b, Contain):
                     return Contain(b.P, Interval(np.where(a, b.Q.lo, -np.inf), np.where(a, b.Q.hi, np.inf)))
                 return ~a | b
-            b = self.prop(e.b, env)
+            if e.op == "<->":
+                self.pol = 0
+            try:
+                b = self.prop(e.b, env)
+            finally:
+                self.pol = pol
             if e.op == "->" and isinstance(a, Interval):      # `forall s: P(s) -> ...`
                 if isinstance(b, Contain):
                     return Contain(Interval(np.maximum(a.lo, b.P.lo), np.minimum(a.hi, b.P.hi)), b.Q)
@@ -772,12 +809,24 @@ class Evaluator:
             if e.op == "and":
                 return a & b
             if e.op == "or":
+                # a side's bounds matter only where the other side fails: where `b` holds, `a`'s comparisons are not
+                # what makes the clause true (e.g. `|g - ref| <= tol or g == -inf`), and the same for `b`
+                saved = self.pend[ma:]
+                self.pend = self.pend[:ma]
+                self.mask_ratios(mp, ~np.asarray(b))
+                self.pend += saved
+                self.mask_ratios(ma, ~np.asarray(a))
                 return a | b
             if e.op == "->":
                 return ~a | b
             return a == b
         if isinstance(e, Un) and e.op == "not":
-            a = self.prop(e.a, env)
+            pol = self.pol
+            self.pol = -pol
+            try:
+                a = self.prop(e.a, env)
+            finally:
+                self.pol = pol
             if isinstance(a, Interval):
                 raise Unsupported("`not` of a proposition about the real variable")
             return ~a
@@ -785,7 +834,12 @@ class Evaluator:
             return self.quant(e.kind, e.binders, e.body, env)
         if isinstance(e, If):
             mc = len(self.pend)
-            c = self.prop(e.cond, env)
+            pol = self.pol
+            self.pol = 0                   # a condition chooses a branch: compared exactly, as in Lean
+            try:
+                c = self.prop(e.cond, env)
+            finally:
+                self.pol = pol
             del self.pend[mc:]             # a condition's comparisons choose a branch: they are not bounds the clause tests
             m0 = len(self.pend)
             a = self.prop(e.then, env)
@@ -956,8 +1010,13 @@ class Evaluator:
             if e.op in ("<=", "<", ">=", ">") and ("real" in (a.t, b.t)):
                 x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
                 lhs, rhs = (x, y) if e.op in ("<=", "<") else (y, x)
-                slack = SLACK * np.maximum(np.abs(lhs), np.abs(rhs))
-                r = lhs <= rhs + slack
+                strict = e.op in ("<", ">")
+                if self.pol == 0:          # exactly, as Lean decides it (a condition: either answer selects a branch)
+                    r = lhs < rhs if strict else lhs <= rhs
+                else:                      # the slack in the direction that cannot fail a correct kernel: allowed in a
+                                           # conclusion (true within it), withheld in a premise (true only beyond it)
+                    slack = self.pol * SLACK * np.maximum(np.abs(lhs), np.abs(rhs))
+                    r = (lhs < rhs + slack) if strict else (lhs <= rhs + slack)
                 self.note_ratio(lhs, rhs, ok)
             else:
                 r = {"==": np.equal, "!=": np.not_equal, "<": np.less, "<=": np.less_equal,

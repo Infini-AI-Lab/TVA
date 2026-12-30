@@ -312,6 +312,51 @@ checks += [
     ("a reserved def argument is rejected", "reserved name" in (mini_err("def f(init : nat) : nat := init\n") or "")),
     ("a non-reserved binder gives the right set", mini_err("writes dv[f] for f < n\n") is None),
 ]
+checks.append(("a clause named like a Lean keyword (`local`) is rejected with a clear error",
+               "Lean keyword" in (mini_err("ensure local : n <= n\n") or "")))
+
+# a real comparison's slack: never in a condition (`<` stays strict), withheld in a premise, allowed in a conclusion
+pol = parse(mini + """def cond_lt(a : int) : int := if -89 < a / 1 then 1 else 0
+def prem_lt(a : int) : prop := -89 < a / 1 -> a < -100
+def concl_lt(a : int) : prop := a / 1 < -89 + 2^-60
+""")
+evp = Evaluator(pol, {"n": 1}, {}, {})
+
+
+def callp(fn, *args):
+    r = evp.call(Call(fn, [Num(Fraction(a_)) for a_ in args]), {})
+    return r.a if isinstance(r, V) else r
+
+
+checks += [
+    ("`if -89 < g` at g = -89 takes the else branch (exact, as in Lean)", int(callp("cond_lt", -89)) == 0
+     and int(callp("cond_lt", -88)) == 1),
+    ("a premise `-89 < g` at g = -89 is false, so the implication holds", bool(callp("prem_lt", -89))
+     and not bool(callp("prem_lt", -88))),
+    ("a conclusion within the slack holds", bool(callp("concl_lt", -89))),
+]
+
+# `a or b`: a side's bounds count only where the other side fails (`|g - ref| <= tol or g == -inf`)
+orp = parse(mini + """def or_mask(a : int) : prop := |a / 1 - 1| <= 1 / 10 or 100 <= a / 1
+""")
+evo = Evaluator(orp, {"n": 1}, {}, {})
+evo.pend = []
+evo.clause = "or_mask"      # ratios are noted only while a clause is evaluated
+r_or = evo.call(Call("or_mask", [Num(Fraction(200))]), {})
+r_or = r_or.a if isinstance(r_or, V) else r_or
+ratio_or = evo.finish_ratio(None)
+# a deep self-recursive def (`maxTo(n)` over `n` lengths): evaluated bottom-up, not by recursing 20000 levels
+deepp = parse(mini + """def deepd(k : nat) : int := if k == 0 then 0 else deepd(k - 1) + 2
+""")
+evd = Evaluator(deepp, {"n": 1}, {}, {})
+try:
+    r_deep = evd.call(Call("deepd", [Num(Fraction(20000))]), {})
+    r_deep = int(r_deep.a if isinstance(r_deep, V) else r_deep)
+except RecursionError:
+    r_deep = None
+checks.append(("a recursive def 20000 levels deep evaluates (bottom-up, no recursion error)", r_deep == 40000))
+checks.append(("`or`: where the right side holds, the left side's bound does not count (no huge ratio)",
+               bool(r_or) and (ratio_or is None or ratio_or <= 1)))
 _t = emit(parse(mini + "writes dv[f] for f < n\n"), "")
 checks.append(("the writes set binds its own `e` and the user's `f`", "{e | ∃ f, f < d.n ∧ e = dvIdx d f}" in _t))
 

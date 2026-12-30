@@ -2647,6 +2647,10 @@ def check_names(spec: Spec):
         for x in [*spec.params, *spec.hosts, *[t for t in spec.tensors]]:
             if x.name in ("np", "rng", "shape"):
                 fail(x.name, "the name", x.line)
+    for c in spec.clauses:      # a clause is a field of the claim's `Pre` / `Post` structure, named as written
+        if c.name in LEAN_KEYWORDS:
+            raise SpecError(f"the clause name {c.name!r} is a Lean keyword (it names a structure field); choose another",
+                            c.line)
     for h in spec.hosts:
         if common(h.name) or h.name == "e" and uses_e:
             fail(h.name, "the host function", h.line)
