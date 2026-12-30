@@ -1,6 +1,5 @@
 import TVA.Proof
 import Proof.Consts
-import Proof.Enc
 import Proof.Lane
 import Proof.Block
 import Proof.Mode
@@ -18,8 +17,7 @@ The route is `correct_of_safe`, one program of the grid `(R, NB)` at a time.
    `logits` and, with temperatures, the row's temperature (`Rf`), writes one element of
    `partial_max` and one of `partial_sum` (`Wf`), and leaves the claim's clauses at its block
    (`Qf`, `BlockPost`).
-2. The numerics: `Proof.Enc` (`−∞` through the division and the fusable subtraction),
-   `Proof.Lane` (`tl.exp` of a lane, near and far from the max, and of a masked lane),
+2. The numerics: `Proof.Lane` (`−∞` through the division and the fusable subtraction, `tl.exp` of a lane, near and far from the max, and of a masked lane),
    `Proof.Block` (the max along any tree; the sum along a tree of depth at most `12`),
    `Proof.Mode` (one lane without and with temperatures), `Proof.Final` (one block in each mode),
    `Proof.Bridge` (from lanes to the claim's columns and definitions).

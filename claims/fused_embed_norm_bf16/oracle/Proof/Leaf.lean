@@ -1,16 +1,13 @@
 import Proof.Defs
-import Proof.Sum
-import Proof.Rstd
-import Proof.Elem
-import Proof.Const
 
 /-!
 # `fused_embed_norm_bf16`: one program's rows satisfy `RowDone`
 
 `qn`: from the facts the walk gives (`Proof.Walk`), rows `p` of `out` and `normed` hold, in the
 final memory, what `RowDone` asks for: the gathered row bit for bit, and, where `rowOk` holds, the
-normalised row within its tolerance, through the row sum (`row_sum_err`), the factor (`hconst`,
-`quot_err`, `div32`, `host32`, `addc32`, `v_err`, `rstd_err`) and each element (`elem_err`).
+normalised row within its tolerance, through the row sum (`Norm.sq_err`, `Norm.sumsq_err`), the
+factor (`FloatV.litF32_natCast`, `Norm.mean_err`, `Norm.add_eps_err`, `Norm.rstd_rsqrt`) and each
+element (`Norm.elem_err`, `FloatV.NaNEq.cvt_approx_f32_bf16`).
 -/
 
 set_option maxHeartbeats 4000000
@@ -114,152 +111,124 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} {p : Nat}
     have := Finset.single_le_sum (f := fun k => if k < d.H then (a k).toReal ^ 2 else 0)
       (fun k _ => by positivity) (Finset.mem_range.mpr (lt_of_lt_of_le hj hHB))
     simpa [hj] using this
-  -- the per-lane squares
+  -- the per-lane squares (`Norm.sq_err`)
+  let aa : Nat → ℝ := fun j => if j < d.H then (a j).toReal ^ 2 else 0
   have hleaf : ∀ j, j < d.BLOCK →
       ((fun i => if h : i < d.BLOCK then xx.get1 ⟨i, h⟩ else default) j).isFinite = true ∧
-      |((fun i => if h : i < d.BLOCK then xx.get1 ⟨i, h⟩ else default) j).toReal -
-        (if j < d.H then (a j).toReal ^ 2 else 0)| ≤
-        (2 : ℝ) ^ (-24 : ℤ) * (if j < d.H then (a j).toReal ^ 2 else 0) + (2 : ℝ) ^ (-150 : ℤ) := by
+      |((fun i => if h : i < d.BLOCK then xx.get1 ⟨i, h⟩ else default) j).toReal - aa j| ≤
+        (2 : ℝ) ^ (-24 : ℤ) * aa j + (2 : ℝ) ^ (-150 : ℤ) := by
     intro j hj
     simp only [hj, dite_true]
     let l : Idx [d.BLOCK] := (⟨j, hj⟩, ())
     show (xx.get l).isFinite = true ∧ |(xx.get l).toReal - _| ≤ _
-    by_cases hjN : j < d.H
-    · simp only [if_pos hjN]
-      have hb : x16.get l = a j := hxa l hjN
-      obtain ⟨hf1, hv1⟩ := widen16 (hxf l) (by rw [hb]; exact hfa j hjN)
-      rw [hb] at hv1
-      have hroom : |(xf.get l).toReal * (xf.get l).toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
-        rw [hv1, ← pow_two, abs_of_nonneg (sq_nonneg _)]
-        exact (hsq j hjN).trans (hAle.trans (by norm_num))
-      obtain ⟨h1, h2⟩ := mul32 (hxx l) hf1 hf1 hroom
-      rw [hv1, ← pow_two, abs_of_nonneg (sq_nonneg ((a j).toReal))] at h2
-      exact ⟨h1, h2⟩
-    · simp only [if_neg hjN]
-      have hb : x16.get l = FloatV.ofPat 0 := by rw [hz l hjN, FloatV.litBF16_ofPat_zero]
-      obtain ⟨hf1, hv1⟩ := widen16 (hxf l) (by rw [hb]; exact zero16.1)
-      rw [hb, zero16.2] at hv1
-      have hroom : |(xf.get l).toReal * (xf.get l).toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
-        rw [hv1]; norm_num
-      obtain ⟨h1, h2⟩ := mul32 (hxx l) hf1 hf1 hroom
-      rw [hv1] at h2
-      refine ⟨h1, ?_⟩
-      simpa using h2
-  -- the tree sum
+    have hval : (xf.get l).isFinite = true ∧ (xf.get l).toReal ^ 2 = aa j := by
+      by_cases hjN : j < d.H
+      · have hb : x16.get l = a j := hxa l hjN
+        obtain ⟨hf1, hv1⟩ := (hxf l).widen_bf16_f32 (by rw [hb]; exact hfa j hjN)
+        rw [hb] at hv1
+        exact ⟨hf1, by simp only [aa, if_pos hjN, hv1]⟩
+      · have hb : x16.get l = FloatV.ofPat 0 := by rw [hz l hjN, FloatV.litBF16_ofPat_zero]
+        obtain ⟨hf1, hv1⟩ := (hxf l).widen_bf16_f32 (by rw [hb]; exact FloatV.isFinite_ofPat_zero Format.bfloat16_regular)
+        rw [hb, FloatV.toReal_ofPat_zero] at hv1
+        exact ⟨hf1, by simp only [aa, if_neg hjN, hv1]; norm_num⟩
+    have h63 : |(xf.get l).toReal| ≤ 2 ^ (63 : ℤ) := by
+      have h1 : (xf.get l).toReal ^ 2 ≤ ((2 : ℝ) ^ (63 : ℤ)) ^ 2 := by
+        rw [hval.2]
+        have : aa j ≤ A := by
+          simp only [aa]; split_ifs with hjN
+          · exact hsq j hjN
+          · exact hA0
+        exact this.trans (hAle.trans (by norm_num))
+      exact abs_le_of_sq_le_sq' h1 (by positivity) |>.elim (fun h1 h2 => abs_le.mpr ⟨h1, h2⟩)
+    obtain ⟨h1, h2⟩ := Norm.sq_err (hxx l) hval.1 h63
+    rw [hval.2] at h2
+    exact ⟨h1, h2⟩
+  -- the tree sum (`Norm.sumsq_err`, depth `≤ 17`)
   obtain ⟨tr, hcov, hdep, hev⟩ := htree
-  have hdep17 : tr.depth ≤ 17 := by
-    refine hdep.trans ?_
-    unfold tl.sumBound
-    exact max_le ((hdepth d.BLOCK).trans (clog_block hd)) (clog_block hd)
-  have hAsum' : ∑ j ∈ Finset.range d.BLOCK, (if j < d.H then (a j).toReal ^ 2 else 0) ≤
-      (2 : ℝ) ^ (126 : ℤ) := by rw [← hAsum]; exact hAle.trans (by norm_num)
-  obtain ⟨hsf, hserr⟩ := row_sum_err hBL (fun j => by positivity) hleaf hAsum' hcov hdep17 hev
-  rw [← hAsum] at hserr
-  -- the divisor `H` and the quotient
-  obtain ⟨hHf, hHv⟩ := hconst hH1 hH17
-  have hquot := quot_err hH1 hserr
-  set mm : ℝ := A / d.H with hmm
+  have hdep17 : tr.depth ≤ 17 := hdep.trans (Device.SumDepth.sumBound_le hdepth (by omega))
+  have hAsum' : ∑ j ∈ Finset.range d.BLOCK, aa j = A := hAsum.symm
+  have hBNr : (d.BLOCK : ℝ) ≤ 131072 := by exact_mod_cast hBL
+  obtain ⟨hsf, hserr⟩ := Norm.sumsq_err (c := 52 * 2 ^ (-24 : ℤ))
+    (fun j _ => by simp only [aa]; split_ifs <;> positivity) hleaf hcov hdep17 hev (by norm_num)
+    (by
+      rw [hAsum']; push_cast
+      have := mul_le_mul_of_nonneg_left hBNr (by positivity : (0 : ℝ) ≤ 5 * 2 ^ (-150 : ℤ))
+      have h1 : (1 + 2 ^ (-24 : ℤ)) * A + 5 * d.BLOCK * 2 ^ (-150 : ℤ) ≤
+          (1 + 2 ^ (-24 : ℤ)) * 2 ^ (125 : ℤ) + 5 * 131072 * 2 ^ (-150 : ℤ) := by
+        have := mul_le_mul_of_nonneg_left hAle (by positivity : (0 : ℝ) ≤ 1 + 2 ^ (-24 : ℤ)); nlinarith
+      refine (mul_le_mul_of_nonneg_left h1 (by positivity)).trans ?_
+      norm_num)
+  rw [hAsum'] at hserr
+  have hs' : |s.toReal - A| ≤ 54 * 2 ^ (-24 : ℤ) * A + 2 ^ (-127 : ℤ) := by
+    refine hserr.trans ?_
+    push_cast
+    have h1 : ((2 : ℝ) ^ (-24 : ℤ) + 52 * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-24 : ℤ))) * A ≤ 54 * 2 ^ (-24 : ℤ) * A :=
+      mul_le_mul_of_nonneg_right (by norm_num) hA0
+    have h2 : 5 * (d.BLOCK : ℝ) * (1 + 52 * 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) ≤ 2 ^ (-127 : ℤ) := by
+      have := mul_le_mul_of_nonneg_right hBNr (by positivity : (0 : ℝ) ≤ 5 * (1 + 52 * 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ))
+      have e : (131072 : ℝ) * (5 * (1 + 52 * 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ)) ≤ 2 ^ (-127 : ℤ) := by norm_num
+      nlinarith
+    linarith
+  -- the mean (`Norm.mean_err`, the divisor `HIDDEN_SIZE` an exact `float32` constant)
+  obtain ⟨hHf, hHv⟩ := FloatV.litF32_natCast (n := d.H) (by omega)
   have hHr : (1 : ℝ) ≤ d.H := by exact_mod_cast hH1
+  obtain ⟨hqf, hqerr⟩ := Norm.mean_err (N := (d.H : ℝ)) hdiv hA0 hHr (by positivity) hsf hs'
+    (by
+      have := mul_le_mul_of_nonneg_left hHr (by positivity : (0 : ℝ) ≤ 2 ^ (126 : ℤ))
+      have h1 : (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * A ≤ (1 + 54 * 2 ^ (-24 : ℤ)) * 2 ^ (125 : ℤ) :=
+        mul_le_mul_of_nonneg_left hAle (by positivity)
+      have e : (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (125 : ℤ) + 2 ^ (-127 : ℤ) ≤ 2 ^ (126 : ℤ) * 1 := by
+        norm_num
+      linarith)
+    hHf hHv hq
+  -- `+ eps` (`Norm.add_eps_err`, `eps` the host's `float32`)
+  set mm : ℝ := A / d.H with hmm
   have hmm0 : 0 ≤ mm := div_nonneg hA0 (by positivity)
   have hmm125 : mm ≤ (2 : ℝ) ^ (125 : ℤ) := by
     rw [hmm, div_le_iff₀ (by positivity)]
     have : (2 : ℝ) ^ (125 : ℤ) * 1 ≤ (2 : ℝ) ^ (125 : ℤ) * d.H :=
       mul_le_mul_of_nonneg_left hHr (by positivity)
     linarith
-  have hsq_abs : |s.toReal / (d.H : ℝ)| ≤ (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * mm +
-      (2 : ℝ) ^ (-129 : ℤ) := by
-    have h := abs_sub_abs_le_abs_sub (s.toReal / (d.H : ℝ)) mm
-    rw [abs_of_nonneg hmm0] at h
-    linarith
-  have hq126 : |s.toReal / (FloatV.litF32 (FloatV.ofRat (d.H : ℚ))).toReal| ≤
-      (2 : ℝ) ^ (126 : ℤ) := by
-    rw [hHv]
-    refine hsq_abs.trans ?_
-    have h1 : (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * mm ≤
-        (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * (2 : ℝ) ^ (125 : ℤ) :=
-      mul_le_mul_of_nonneg_left hmm125 (by positivity)
-    have h2 : (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * (2 : ℝ) ^ (125 : ℤ) + (2 : ℝ) ^ (-129 : ℤ) ≤
-        (2 : ℝ) ^ (126 : ℤ) := by norm_num
-    linarith
-  have hH0 : (FloatV.litF32 (FloatV.ofRat (d.H : ℚ))).toReal ≠ 0 := by
-    rw [hHv]; positivity
-  obtain ⟨hqf, hqerr⟩ := div32 hdiv hq hsf hHf hH0 hq126
-  rw [hHv] at hqerr
-  have hqm : |(q.get ()).toReal - mm| ≤ 59 * (2 : ℝ) ^ (-24 : ℤ) * mm + (2 : ℝ) ^ (-128 : ℤ) := by
-    have htri : |(q.get ()).toReal - mm| ≤
-        |(q.get ()).toReal - s.toReal / (d.H : ℝ)| + |s.toReal / (d.H : ℝ) - mm| :=
-      abs_sub_le _ _ _
-    have h4 : (2 : ℝ) ^ (-22 : ℤ) * |s.toReal / (d.H : ℝ)| ≤
-        (2 : ℝ) ^ (-22 : ℤ) * ((1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * mm + (2 : ℝ) ^ (-129 : ℤ)) :=
-      mul_le_mul_of_nonneg_left hsq_abs (by positivity)
-    have e1 : (2 : ℝ) ^ (-22 : ℤ) * ((1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) * mm + (2 : ℝ) ^ (-129 : ℤ)) =
-        ((2 : ℝ) ^ (-22 : ℤ) * (1 + 54 * (2 : ℝ) ^ (-24 : ℤ))) * mm +
-          (2 : ℝ) ^ (-22 : ℤ) * (2 : ℝ) ^ (-129 : ℤ) := by ring
-    have c1 : (2 : ℝ) ^ (-22 : ℤ) * (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) + 54 * (2 : ℝ) ^ (-24 : ℤ) ≤
-        59 * (2 : ℝ) ^ (-24 : ℤ) := by norm_num
-    have c2 : (2 : ℝ) ^ (-22 : ℤ) * (2 : ℝ) ^ (-129 : ℤ) + (2 : ℝ) ^ (-148 : ℤ) +
-        (2 : ℝ) ^ (-129 : ℤ) ≤ (2 : ℝ) ^ (-128 : ℤ) := by norm_num
-    have c3 := mul_le_mul_of_nonneg_right c1 hmm0
-    have e2 : 54 * (2 : ℝ) ^ (-24 : ℤ) * (A / d.H) = 54 * (2 : ℝ) ^ (-24 : ℤ) * mm := by rw [hmm]
-    rw [e2] at hquot
-    have e3 : ((2 : ℝ) ^ (-22 : ℤ) * (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) + 54 * (2 : ℝ) ^ (-24 : ℤ)) * mm =
-        ((2 : ℝ) ^ (-22 : ℤ) * (1 + 54 * (2 : ℝ) ^ (-24 : ℤ))) * mm + 54 * (2 : ℝ) ^ (-24 : ℤ) * mm := by
-      ring
-    rw [e1] at h4
-    generalize (2 : ℝ) ^ (-22 : ℤ) * (1 + 54 * (2 : ℝ) ^ (-24 : ℤ)) = k1 at *
-    generalize (2 : ℝ) ^ (-22 : ℤ) * (2 : ℝ) ^ (-129 : ℤ) = k2 at *
-    generalize (2 : ℝ) ^ (-24 : ℤ) = k3 at *
-    generalize (2 : ℝ) ^ (-22 : ℤ) = k4 at *
-    generalize (2 : ℝ) ^ (-148 : ℤ) = k5 at *
-    generalize (2 : ℝ) ^ (-129 : ℤ) = k6 at *
-    generalize (2 : ℝ) ^ (-128 : ℤ) = k7 at *
-    linarith
-  -- `eps` in `float32`, and the sum
   have he1 : (2 : ℝ) ^ (-100 : ℤ) ≤ d.eps.toReal := hd.eps_range.1.2
   have he2 : d.eps.toReal ≤ (2 : ℝ) ^ (100 : ℤ) := by
     have h := hd.eps_range.2.2
     rw [show ((2 ^ 100 : ℕ) : ℝ) = (2 : ℝ) ^ (100 : ℤ) by norm_num] at h
     exact h
   have heps0 : 0 < d.eps.toReal := lt_of_lt_of_le (by positivity) he1
-  obtain ⟨hef, heerr⟩ := host32 hd.eps_range.1.1 (by rw [abs_of_pos heps0]; exact he2.trans (by norm_num))
-  rw [abs_of_pos heps0] at heerr
-  have hqa : |(q.get ()).toReal| ≤ (2 : ℝ) ^ (125 : ℤ) + (2 : ℝ) ^ (108 : ℤ) := by
-    have h := abs_sub_abs_le_abs_sub (q.get ()).toReal mm
-    rw [abs_of_nonneg hmm0] at h
-    have h1 : 59 * (2 : ℝ) ^ (-24 : ℤ) * mm ≤ 59 * (2 : ℝ) ^ (-24 : ℤ) * (2 : ℝ) ^ (125 : ℤ) :=
-      mul_le_mul_of_nonneg_left hmm125 (by positivity)
-    have h2 : 59 * (2 : ℝ) ^ (-24 : ℤ) * (2 : ℝ) ^ (125 : ℤ) + (2 : ℝ) ^ (-128 : ℤ) ≤
-        (2 : ℝ) ^ (108 : ℤ) := by norm_num
-    linarith
-  have hea : |(FloatV.hostF32 d.eps).toReal| ≤ (2 : ℝ) ^ (101 : ℤ) := by
-    have h := abs_sub_abs_le_abs_sub (FloatV.hostF32 d.eps).toReal d.eps.toReal
-    rw [abs_of_pos heps0] at h
-    have h1 : (2 : ℝ) ^ (-24 : ℤ) * d.eps.toReal ≤ (2 : ℝ) ^ (-24 : ℤ) * (2 : ℝ) ^ (100 : ℤ) :=
-      mul_le_mul_of_nonneg_left he2 (by positivity)
-    have h2 : (2 : ℝ) ^ (100 : ℤ) + (2 : ℝ) ^ (-24 : ℤ) * (2 : ℝ) ^ (100 : ℤ) +
-        (2 : ℝ) ^ (-150 : ℤ) ≤ (2 : ℝ) ^ (101 : ℤ) := by norm_num
-    linarith
-  have hroom : |q.item.toReal| + |(FloatV.hostF32 d.eps).toReal| ≤ (2 : ℝ) ^ (126 : ℤ) := by
-    show |(q.get ()).toReal| + _ ≤ _
-    have : (2 : ℝ) ^ (125 : ℤ) + (2 : ℝ) ^ (108 : ℤ) + (2 : ℝ) ^ (101 : ℤ) ≤ (2 : ℝ) ^ (126 : ℤ) := by
-      norm_num
-    linarith
-  obtain ⟨hvf, hverr⟩ := addc32 hv hqf hef hroom
-  have hvV := v_err hmm0 he1 hqm heerr hverr
-  -- the factor
-  obtain ⟨hrf, hrerr⟩ := rstd_err hrs hmm0 hmm125 he1 he2 hvf hvV hr
+  obtain ⟨hef, heerr⟩ := FloatV.hostF32_err_real hd.eps_range.1.1
+    (by rw [abs_of_pos heps0]; exact he2.trans (by norm_num))
+  obtain ⟨hvf, hverr⟩ := Norm.add_eps_err (ε₀ := 2 ^ (-100 : ℤ)) hmm0 (by norm_num) (by positivity)
+    (by positivity) he1 hqf hqerr hef heerr
+    (by
+      have h1 : (1 + (54 * 2 ^ (-24 : ℤ) + 2 ^ (-22 : ℤ) * (1 + 54 * 2 ^ (-24 : ℤ)))) * mm ≤
+          (1 + (54 * 2 ^ (-24 : ℤ) + 2 ^ (-22 : ℤ) * (1 + 54 * 2 ^ (-24 : ℤ)))) * 2 ^ (125 : ℤ) :=
+        mul_le_mul_of_nonneg_left hmm125 (by positivity)
+      have h2 : (1 + (2 : ℝ) ^ (-24 : ℤ)) * d.eps.toReal ≤ (1 + 2 ^ (-24 : ℤ)) * 2 ^ (100 : ℤ) :=
+        mul_le_mul_of_nonneg_left he2 (by positivity)
+      have e : (1 + (54 * (2 : ℝ) ^ (-24 : ℤ) + 2 ^ (-22 : ℤ) * (1 + 54 * 2 ^ (-24 : ℤ)))) * 2 ^ (125 : ℤ) +
+          ((1 + 2 ^ (-22 : ℤ)) * 2 ^ (-127 : ℤ) + 2 ^ (-148 : ℤ)) + (1 + 2 ^ (-24 : ℤ)) * 2 ^ (100 : ℤ) +
+          2 ^ (-150 : ℤ) ≤ 2 ^ (127 : ℤ) - 2 ^ (104 : ℤ) := by norm_num
+      linarith)
+    hv
+  -- the factor (`Norm.rstd_rsqrt`)
+  obtain ⟨hrf, hrerr⟩ := Norm.rstd_rsqrt hrs
+    (le_trans (by norm_num) (by linarith : (2 : ℝ) ^ (-100 : ℤ) ≤ mm + d.eps.toReal))
+    (by positivity) (by norm_num) hvf hverr hr
   have hRdef : rrmsRef d (idv d init) (tv d init) p = 1 / Real.sqrt (mm + d.eps.toReal) := by
     rw [rrmsRef, ← hAdef, hmm]
   have hR0 : 0 < 1 / Real.sqrt (mm + d.eps.toReal) := by
     have : 0 < mm + d.eps.toReal := by linarith
     positivity
-  -- one element
+  have hrerr' : |(r.get ()).toReal - 1 / Real.sqrt (mm + d.eps.toReal)| ≤
+      (2 : ℝ) ^ (-18 : ℤ) * (1 / Real.sqrt (mm + d.eps.toReal)) :=
+    hrerr.trans (mul_le_mul_of_nonneg_right (by norm_num) hR0.le)
+  -- one element (`Norm.elem_err`, then the rounding to `bfloat16`)
   have hb : x16.get lj = a j := hxa lj hj
-  obtain ⟨hxff, hxfv⟩ := widen16 (hxf lj) (by rw [hb]; exact hfa j hj)
+  obtain ⟨hxff, hxfv⟩ := (hxf lj).widen_bf16_f32 (by rw [hb]; exact hfa j hj)
   rw [hb] at hxfv
   have hwfin := (hok.1 j hj).2.1
   have hwb : w16.get lj = wv d init j := (rval_of_read (hw16 lj hj)).symm
-  obtain ⟨hwff, hwfv⟩ := widen16 (hwf lj) (by rw [hwb]; exact hwfin)
+  obtain ⟨hwff, hwfv⟩ := (hwf lj).widen_bf16_f32 (by rw [hwb]; exact hwfin)
   rw [hwb] at hwfv
   have hW64 : |(wv d init j).toReal| ≤ (2 : ℝ) ^ (64 : ℤ) := by
     have h := (hok.1 j hj).2.2
@@ -268,12 +237,53 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} {p : Nat}
   have hXR : |(a j).toReal| * (1 / Real.sqrt (mm + d.eps.toReal)) ≤ (2 : ℝ) ^ (9 : ℤ) := by
     rw [hmm]
     exact xr_le (by omega) (by omega) (hsq j hj) heps0
-  obtain ⟨hyf, hyerr⟩ := elem_err hxff hxfv hwff hwfv hrf hR0 hrerr hXR hW64 (hz1 lj) (hz2 lj) (hy16 lj)
+  obtain ⟨hz2f, hz2err⟩ := Norm.elem_err (W := (wv d init j).toReal) (ω := 0) (θ := 0) hxff hxfv hrf
+    hR0 (by norm_num) (by norm_num) hrerr' hwff (le_refl _) (by rw [hwfv]; simp) hXR (by norm_num)
+    (by
+      have := mul_le_mul_of_nonneg_left hW64 (by positivity :
+        (0 : ℝ) ≤ (1 + 2 ^ (-18 : ℤ)) * (1 + 2 ^ (-24 : ℤ)) * 2 ^ (9 : ℤ) + 2 ^ (-150 : ℤ))
+      have e : ((1 + (2 : ℝ) ^ (-18 : ℤ)) * (1 + 2 ^ (-24 : ℤ)) * 2 ^ (9 : ℤ) + 2 ^ (-150 : ℤ)) *
+          2 ^ (64 : ℤ) ≤ 2 ^ (127 : ℤ) := by norm_num
+      simp only [add_zero, one_mul] at this ⊢
+      linarith)
+    (hz1 lj) (hz2 lj)
+  simp only [add_zero, mul_zero, zero_mul, zero_add, mul_one] at hz2err
+  set Y := (a j).toReal * (1 / Real.sqrt (mm + d.eps.toReal)) * (wv d init j).toReal with hY
+  have hYa : |Y| ≤ 2 ^ (9 : ℤ) * 2 ^ (64 : ℤ) := by
+    rw [hY, abs_mul, abs_mul, abs_of_pos hR0]
+    exact mul_le_mul hXR hW64 (abs_nonneg _) (by positivity)
+  have hz2a : |(z2.get lj).toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
+    have h := abs_sub_abs_le_abs_sub (z2.get lj).toReal Y
+    have h1 : ((1 + 2 ^ (-24 : ℤ)) * (2 ^ (-18 : ℤ) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-18 : ℤ))) +
+        2 ^ (-24 : ℤ)) * |Y| ≤ ((1 + 2 ^ (-24 : ℤ)) * (2 ^ (-18 : ℤ) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-18 : ℤ))) +
+        2 ^ (-24 : ℤ)) * (2 ^ (9 : ℤ) * 2 ^ (64 : ℤ)) := mul_le_mul_of_nonneg_left hYa (by positivity)
+    have h2 : (1 + (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) * |(wv d init j).toReal| ≤
+        (1 + 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) * 2 ^ (64 : ℤ) := mul_le_mul_of_nonneg_left hW64 (by positivity)
+    have e : (2 : ℝ) ^ (9 : ℤ) * 2 ^ (64 : ℤ) + ((1 + 2 ^ (-24 : ℤ)) * (2 ^ (-18 : ℤ) + 2 ^ (-24 : ℤ) *
+        (1 + 2 ^ (-18 : ℤ))) + 2 ^ (-24 : ℤ)) * (2 ^ (9 : ℤ) * 2 ^ (64 : ℤ)) +
+        (1 + 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) * 2 ^ (64 : ℤ) + 2 ^ (-150 : ℤ) ≤ 2 ^ (127 : ℤ) := by norm_num
+    generalize ((1 + 2 ^ (-24 : ℤ)) * (2 ^ (-18 : ℤ) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-18 : ℤ))) +
+        2 ^ (-24 : ℤ) : ℝ) = κ at *
+    generalize ((1 + 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) : ℝ) = lw at *
+    generalize (2 : ℝ) ^ (-150 : ℤ) = η at *
+    generalize (2 : ℝ) ^ (9 : ℤ) * 2 ^ (64 : ℤ) = K at *
+    generalize (2 : ℝ) ^ (64 : ℤ) = K' at *
+    linarith
+  rw [add_assoc] at hz2err
+  obtain ⟨hyf, hyerr⟩ := (hy16 lj).cvt_approx_f32_bf16 hz2f hz2err hz2a
   refine ⟨hyf, ?_⟩
-  have hyref : yRef d (idv d init) (tv d init) (wv d init) p j =
-      (a j).toReal * (1 / Real.sqrt (mm + d.eps.toReal)) * (wv d init j).toReal := by
-    rw [yRef, hRdef, x, ht0]
+  have hyref : yRef d (idv d init) (tv d init) (wv d init) p j = Y := by rw [yRef, hRdef, x, ht0]
   rw [ytol, hyref]
-  exact hyerr
+  refine hyerr.trans ?_
+  have h1 : ((2 : ℝ) ^ (-8 : ℤ) + (1 + 2 ^ (-8 : ℤ)) * ((1 + 2 ^ (-24 : ℤ)) * (2 ^ (-18 : ℤ) +
+      2 ^ (-24 : ℤ) * (1 + 2 ^ (-18 : ℤ))) + 2 ^ (-24 : ℤ))) * |Y| ≤ (2 ^ (-8 : ℤ) + 2 ^ (-17 : ℤ)) * |Y| :=
+    mul_le_mul_of_nonneg_right (by norm_num) (abs_nonneg _)
+  have h2 : (1 + (2 : ℝ) ^ (-8 : ℤ)) * ((1 + 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) * |(wv d init j).toReal| +
+      2 ^ (-150 : ℤ)) + 2 ^ (-134 : ℤ) ≤ 2 ^ (-148 : ℤ) * |(wv d init j).toReal| + 2 ^ (-133 : ℤ) := by
+    have h3 : (1 + (2 : ℝ) ^ (-8 : ℤ)) * (1 + 2 ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) ≤ 2 ^ (-148 : ℤ) := by norm_num
+    have h4 := mul_le_mul_of_nonneg_right h3 (abs_nonneg (wv d init j).toReal)
+    have e : (1 + (2 : ℝ) ^ (-8 : ℤ)) * 2 ^ (-150 : ℤ) + 2 ^ (-134 : ℤ) ≤ 2 ^ (-133 : ℤ) := by norm_num
+    nlinarith
+  linarith
 
 end Claims.FusedEmbedNorm
