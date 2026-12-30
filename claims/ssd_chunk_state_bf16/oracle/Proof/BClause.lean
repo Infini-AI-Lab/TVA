@@ -109,7 +109,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
   have hc : chunkOf d i < d.nc := chunkOf_lt hd (i : Nat)
   have hch1 : d.chunk - 1 < d.chunk := by omega
   -- the `dA_cumsum` entry at the chunk's end is non-positive
-  have hv0q : vDA m₁ d (headOf d i) (chunkOf d i) (d.chunk - 1) = v0 := rdF_of_read hv0
+  have hv0q : vDA m₁ d (headOf d i) (chunkOf d i) (d.chunk - 1) = v0 := Buf.val_of_read hv0
   have hv0f : v0.isFinite = true := by
     have := (vals_dA hV hhh hc hch1).1
     rwa [hv0q] at this
@@ -236,7 +236,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
         exact h
       have hb0f : (b0f.get2 j n).isFinite = true := by
         have e : vB m₁ d (chunkOf d i * d.chunk + (t * BK + (j : Nat))) (grp d (headOf d i))
-            (pnOf d i * BN + (n : Nat)) = b0f.get2 j n := rdB_of_read hb0read
+            (pnOf d i * BN + (n : Nat)) = b0f.get2 j n := Buf.val_of_read hb0read
         have := vals_B hV hlt hgl hp
         rwa [e] at this
       -- the reads of this token's `dA_cumsum` and `dt`
@@ -251,7 +251,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
         rw [hP3g j] at h
         exact h
       have hdkK : t * BK + (j : Nat) < d.chunk := hchunkK j hjN
-      have hdkq : vDA m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dAk.get1 j := rdF_of_read hdkr
+      have hdkq : vDA m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dAk.get1 j := Buf.val_of_read hdkr
       have hdkf : (dAk.get1 j).isFinite = true := by
         have := (vals_dA hV hhh hc hdkK).1
         rwa [hdkq] at this
@@ -260,7 +260,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
         rw [hdkq] at this
         unfold FloatV.toReal at this
         exact_mod_cast this
-      have hdtq : vDt m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dtk.get1 j := rdF_of_read hdtr
+      have hdtq : vDt m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dtk.get1 j := Buf.val_of_read hdtr
       have hdtf : (dtk.get1 j).isFinite = true := by
         have := vals_dt hV hhh hc hdkK
         rwa [hdtq] at this
@@ -433,7 +433,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
           rw [hP3g j] at h
           exact h
         have hdkK : t * BK + (j : Nat) < d.chunk := hchunkK j hjN
-        have hdkq : vDA m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dAk.get1 j := rdF_of_read hdkr
+        have hdkq : vDA m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dAk.get1 j := Buf.val_of_read hdkr
         have hdkf : (dAk.get1 j).isFinite = true := by
           have := (vals_dA hV hhh hc hdkK).1
           rwa [hdkq] at this
@@ -442,7 +442,7 @@ theorem bClause {d : Inst} (hd : d.ok) {E : Env} {m₁ : Mem}
           rw [hdkq] at this
           unfold FloatV.toReal at this
           exact_mod_cast this
-        have hdtq : vDt m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dtk.get1 j := rdF_of_read hdtr
+        have hdtq : vDt m₁ d (headOf d i) (chunkOf d i) (t * BK + (j : Nat)) = dtk.get1 j := Buf.val_of_read hdtr
         have hdtf : (dtk.get1 j).isFinite = true := by
           have := vals_dt hV hhh hc hdkK
           rwa [hdtq] at this

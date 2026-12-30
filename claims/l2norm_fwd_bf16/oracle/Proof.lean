@@ -15,8 +15,8 @@ The model (`l2norm_fwd_kernel`), the conditions (`Pre`) and the specification (`
    `rstd` (`W`), and leaves the `rstd` and `y` values `Post` asks for on its rows (`Q`). Tiles of
    distinct programs are disjoint (`hdisj`, `hRW`), and the programs' results give `Post` (`hpost`).
 2. Numeric bounds, per row (`Proof.NumSum`, `Proof.RowSum`, `Proof.NumRstd`, `Proof.NumY`): the
-   products and the fusable row sum over `BD ≤ 512` lanes (`sum_err`), then `+ eps`, `tl.sqrt` and
-   `1 / ·` (`rstd_err`, within `2^-12` relative), then `x · rstd` and its conversion
+   products and the fusable row sum over `BD ≤ 512` lanes (`sum_err_bd`), then `+ eps`, `tl.sqrt` and
+   `1 / ·` (`rstd_err_wide`, `eps_transfer`: within `2^-12` relative), then `x · rstd` and its conversion
    (`y_err_bf16`, and the `float32` case).
 3. The leaf (`Proof.Leaf16`, `Proof.Leaf32`): from the values the walk computed, the final memory
    satisfies `Q`, for a `bfloat16` and for a `float32` `y` (`qn16`, `qn32`).

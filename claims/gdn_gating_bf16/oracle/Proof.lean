@@ -19,8 +19,8 @@ tiles of `g` and `beta_output` and only read the inputs, so `correct_of_safe` co
    * `Softplus`, `SoftNeg`, `SoftFalse`: the softplus branch `log(1 + exp x)` for `xf ≤ 20`, very
      negative `x`, and the branch `x` for `xf > 20`;
    * `GLow`, `GMain`: the arithmetic of `g = -E · S` within `gTol`, for `A ≤ -89` and above;
-     `BetaChain`: the sigmoid chain within `bTol`;
-   * `LaneAux`, `LaneG`, `LaneBeta`: `lane_g` and `lane_beta`, the two lanes;
+   * `LaneAux`, `LaneG`, `LaneBeta`: `lane_g` and `lane_beta`, the two lanes (`lane_beta`: the
+     kit's `Sigmoid.f32`, then the `bfloat16` rounding within `bTol`);
 4. `Proof/Safe.lean`: one program, walked line by line, is safe and leaves `Q` (`safe_body`);
    `Program.lean`, `Compose.lean`: the platform's device facts, then `correct` for the launch;
 5. `main` below.

@@ -317,12 +317,12 @@ theorem maskD_get {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (p : Idx [8])
 /-- `A_log + head_off` at lane `p`. -/
 theorem ptr_A_log {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (p : Idx [8]) :
     (d.A_log.ptr 0 + headOff d i).get p = d.A_log.ptr (gH d i.val p) := by
-  rw [Tensor.get_ptrAdd, Buf.ptr_offset, Int.zero_add, headOff_toInt hd i p]
+  rw [Tensor.get_ptrAdd]; exact Buf.ptr_zero_add_int _ (headOff_toInt hd i p)
 
 /-- `dt_bias + head_off` at lane `p`. -/
 theorem ptr_bias {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (p : Idx [8]) :
     (d.dt_bias.ptr 0 + headOff d i).get p = d.dt_bias.ptr (gH d i.val p) := by
-  rw [Tensor.get_ptrAdd, Buf.ptr_offset, Int.zero_add, headOff_toInt hd i p]
+  rw [Tensor.get_ptrAdd]; exact Buf.ptr_zero_add_int _ (headOff_toInt hd i p)
 
 /-- `a + i_b * stride_a + head_off` at an enabled lane. -/
 theorem ptr_a {d : Inst} (hd : d.ok) (i : Fin (launch d).size) (l : Fin 8)

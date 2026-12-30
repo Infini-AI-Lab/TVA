@@ -343,15 +343,6 @@ theorem numfinal_fine_le_tol {d : Inst} (hd : d.ok) (m₀ : Mem) (t h p : Nat) :
 
 /-! ## The float operations of the epilogue -/
 
-/-- Reading a finite `bfloat16` value and widening it to `float32` is exact. -/
-theorem numfinal_read_exact {b : BF16} {v : F32} (hb : b.isFinite = true)
-    (h : FloatV.NaNEq (FloatV.cvtWith .rn b) v) : v.isFinite = true ∧ v.toRat = b.toRat := by
-  have hw := FloatV.toRat_cvt_of_wider (g := .binary32) Format.bfloat16_regular
-    Format.binary32_regular Format.wider_bfloat16_binary32 RoundMode.rn hb
-  have hnan : (FloatV.cvtWith .rn b : F32).isNaN = false := (FloatV.isFinite_iff.mp hw.1).1
-  have heq : v = FloatV.cvtWith .rn b := FloatV.NaNEq.eq h hnan
-  rw [heq]; exact hw
-
 /-- The arithmetic of two roundings: a product with error `d ≤ a·u + η`, then a sum of it with
 `acc` (`|acc| = b`) with error `e ≤ S·u + η`, `S ≤ d + a + b`. -/
 theorem numfinal_two_roundings {a b d S e u η : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
@@ -466,22 +457,6 @@ theorem numfinal_addc {fusion : Bool} {x D acc r : F32} (hx : x.isFinite = true)
   nlinarith
 
 
-/-- **The store's `bfloat16` rounding** of a `float32` value of magnitude at most `2^121`: finite,
-within `2^-8·|r| + 2^-134`. -/
-theorem numfinal_store {r : F32} {out : BF16} (hr : r.isFinite = true)
-    (hroom : |r.toReal| ≤ 2 ^ 121) (ho : FloatV.NaNEq (FloatV.cvtWith .rn r) out) :
-    out.isFinite = true ∧ |out.toReal - r.toReal| ≤ 2 ^ (-8 : ℤ) * |r.toReal| + 2 ^ (-134 : ℤ) := by
-  have hmax : |r.toReal| ≤ (Format.bfloat16.maxVal : ℝ) := by
-    rw [Format.bfloat16_maxVal_real]; norm_num; linarith
-  have h := FloatV.cvt_err_real (g := .bfloat16) Format.bfloat16_regular hr hmax
-  rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at h
-  have hnan : (FloatV.cvtWith .rn r : BF16).isNaN = false := (FloatV.isFinite_iff.mp h.1).1
-  have heq : out = FloatV.cvtWith .rn r := FloatV.NaNEq.eq ho hnan
-  subst heq
-  have h2 : |(FloatV.cvtWith .rn r : BF16).toReal - r.toReal| ≤
-      |r.toReal| * 2 ^ (-8 : ℤ) + 2 ^ (-134 : ℤ) := h.2
-  exact ⟨h.1, by rw [mul_comm] at h2; exact h2⟩
-
 /-- **The output element.** `acc` is the loop's result; `D`, `x` are read and converted to
 `float32` exactly, `r = acc + x·D` is a `tl.addc` of the rounded product, and `out` is
 its `bfloat16` rounding. Then `out` is finite and within `tol` of `yRef`. -/
@@ -505,7 +480,8 @@ theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p
   obtain ⟨vx, hvx, hvxf⟩ := hVx t h p ht hh hp
   have hxx : xr0 = vx := Option.some.inj (hx0.symm.trans hvx)
   subst hxx
-  obtain ⟨hxf, hxrat⟩ := numfinal_read_exact hvxf hxr
+  obtain ⟨hxf, -, hxrat⟩ := hxr.widen_exact Format.bfloat16_regular Format.binary32_regular
+    Format.wider_bfloat16_binary32 hvxf
   have hxv : xv m₀ d t h p = xr.toReal := by
     unfold xv valB
     rw [hvx]
@@ -513,7 +489,8 @@ theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p
   obtain ⟨vD, hvD, hvDf⟩ := hVD h hh
   have hDD : D0 = vD := Option.some.inj (hD0.symm.trans hvD)
   subst hDD
-  obtain ⟨hDf, hDrat⟩ := numfinal_read_exact hvDf hD
+  obtain ⟨hDf, -, hDrat⟩ := hD.widen_exact Format.bfloat16_regular Format.binary32_regular
+    Format.wider_bfloat16_binary32 hvDf
   have hDv : Dv m₀ d h = D.toReal := by
     unfold Dv valB
     rw [hvD]
@@ -541,7 +518,7 @@ theorem final_fact {m₀ : Mem} {d : Inst} (hd : d.ok) (hV : Vals m₀ d) {t h p
     have h4 := abs_sub_abs_le_abs_sub r.toReal (xv m₀ d t h p * Dv m₀ d h + acc.toReal)
     have : (2 : ℝ) ^ 121 = 2 * 2 ^ 120 := by norm_num
     linarith
-  obtain ⟨hof, hoe⟩ := numfinal_store hrf hr121 ho
+  obtain ⟨hof, hoe⟩ := ho.cvt_err_f32_bf16 hrf (hr121.trans (by norm_num))
   refine ⟨hof, ?_⟩
   -- composition
   have hy : yRef m₀ d t h p = (Real.exp (dSt m₀ d t h) * sig m₀ d t h p +

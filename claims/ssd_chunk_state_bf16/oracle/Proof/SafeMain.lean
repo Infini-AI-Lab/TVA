@@ -132,35 +132,6 @@ theorem endTok_lt_seqlen {d : Inst} (hd : d.ok) {c : Nat} (_hc : c < d.nc) :
   unfold endTok
   omega
 
-/-! `get2`/`get1` versions of the library's `get` lemmas (the library states them for `.get`,
-whose index `(i, j, ())` cannot be written in a goal: `Idx []` does not reduce to `Unit`
-at implicit transparency).  All are `rfl`. -/
-private theorem get2_add' {m n : Nat} {sg : Bool} {w : Nat}
-    (x y : Tensor [m, n] (IntV sg w)) (a : Fin m) (j : Fin n) :
-    (x + y).get2 a j = x.get2 a j + y.get2 a j := rfl
-
-private theorem get2_muls' {m n : Nat} {sg : Bool} {w : Nat}
-    (x : Tensor [m, n] (IntV sg w)) (c : IntV sg w) (a : Fin m) (j : Fin n) :
-    (x * c).get2 a j = x.get2 a j * c := rfl
-
-private theorem get2_sadd' {m n : Nat} {sg : Bool} {w : Nat}
-    (c : IntV sg w) (x : Tensor [m, n] (IntV sg w)) (a : Fin m) (j : Fin n) :
-    (c + x).get2 a j = c + x.get2 a j := rfl
-
-private theorem get2_col' {m n : Nat} {α : Type} (x : Tensor [m] α) (a : Fin m) (j : Fin n) :
-    (x.col n).get2 a j = x.get1 a := rfl
-
-private theorem get2_row' {m n : Nat} {α : Type} (x : Tensor [n] α) (a : Fin m) (j : Fin n) :
-    (x.row m).get2 a j = x.get1 j := rfl
-
-private theorem get1_muls' {n : Nat} {sg : Bool} {w : Nat}
-    (x : Tensor [n] (IntV sg w)) (c : IntV sg w) (j : Fin n) :
-    (x * c).get1 j = x.get1 j * c := rfl
-
-private theorem get1_sadd' {n : Nat} {sg : Bool} {w : Nat}
-    (c : IntV sg w) (x : Tensor [n] (IntV sg w)) (j : Fin n) :
-    (c + x).get1 j = c + x.get1 j := rfl
-
 private theorem qOf_lt_gx' {d : Inst} (i : Fin (launch d).size) : qOf d i < gx d := by
   have hpos : 0 < gx d * d.nc * d.nheads := by
     rw [← launch_size]
@@ -175,10 +146,7 @@ private theorem qOf_lt_gx' {d : Inst} (i : Fin (launch d).size) : qOf d i < gx d
 
 private theorem ptr_off_eq {dd : DType} (B : Buf dd) (base target k : Int)
     (h : base + k = target) : ((B.ptr base).offset k).addr = (B.ptr target).addr := by
-  simp only [Ptr.offset_addr, Buf.ptr_addr]
-  have : base * dd.bytes + k * dd.bytes = target * dd.bytes := by
-    rw [← Int.add_mul, h]
-  linarith
+  rw [Buf.ptr_offset, h]
 
 private theorem i32_ofInt_add0 (n : Nat) (h : n < 2 ^ 31) :
     (IntV.ofInt (0 + (n : Int)) : I32).toInt = (n : Int) := by
@@ -284,7 +252,7 @@ private theorem k_lane_lt_b {d : Inst} (hd : d.ok) (j : Fin BK) : (j : Nat) * d.
 /-! The `[BK]` offsets `tl.arange 0 BK * 1` of `dt`, `dA_cumsum` and `seq_idx`. -/
 private theorem k_off_toInt (j : Fin BK) :
     ((tl.arange 0 BK * (IntV.ofInt 1 : I32)).get1 j).toInt = ((j : Nat) * 1 : Nat) := by
-  simp only [tl.arange, get1_muls', Tensor.get1_arange]
+  simp only [tl.arange, Tensor.get1_muls, Tensor.get1_arange]
   have h1 : (IntV.ofInt 1 : I32).toInt = (1 : Int) := IntV.I32.toInt_ofNat (by norm_num)
   have hj0 : (j : Nat) < 2 ^ 31 := by
     have hj : (j : Nat) < BK := j.isLt
@@ -300,8 +268,8 @@ private theorem x_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r 
     (((((bc (r * (IntV.ofInt 64 : I32)) : Tensor [BM] I32) + tl.arange 0 BM).col BK) * (IntV.ofNat d.sXp : I32) +
        ((tl.arange 0 BK).row BM) * (IntV.ofNat d.sXs : I32)).get2 a j).toInt
       = (((pmOf d i * BM + (a : Nat)) * d.sXp + (j : Nat) * d.sXs : Nat) : Int) := by
-  simp only [tl.arange, get2_add', get2_muls', get2_col',
-    get1_sadd', Tensor.get1_arange]
+  simp only [tl.arange, Tensor.get2_add, Tensor.get2_muls, Tensor.get2_col,
+    Tensor.get1_sadd, Tensor.get1_arange]
   have hBM : (IntV.ofInt 64 : I32).toInt = (BM : Int) := IntV.I32.toInt_ofNat (by norm_num [BM])
   have hsXp : (IntV.ofNat d.sXp : I32).toInt = (d.sXp : Int) := IntV.I32.toInt_ofNat hd.sX_lt.2.2
   have hsXs : (IntV.ofNat d.sXs : I32).toInt = (d.sXs : Int) := IntV.I32.toInt_ofNat hd.sX_lt.1
@@ -351,8 +319,8 @@ private theorem b_off_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {r 
     (((((bc (r * (IntV.ofInt 128 : I32)) : Tensor [BN] I32) + tl.arange 0 BN).row BK) * (IntV.ofNat d.sBn : I32) +
        ((tl.arange 0 BK).col BN) * (IntV.ofNat d.sBs : I32)).get2 j n).toInt
       = (((pnOf d i * BN + (n : Nat)) * d.sBn + (j : Nat) * d.sBs : Nat) : Int) := by
-  simp only [tl.arange, get2_add', get2_muls', get2_row',
-    get1_sadd', Tensor.get1_arange]
+  simp only [tl.arange, Tensor.get2_add, Tensor.get2_muls, Tensor.get2_row,
+    Tensor.get1_sadd, Tensor.get1_arange]
   have hBN : (IntV.ofInt 128 : I32).toInt = (BN : Int) := IntV.I32.toInt_ofNat (by norm_num [BN])
   have hsBn : (IntV.ofNat d.sBn : I32).toInt = (d.sBn : Int) := IntV.I32.toInt_ofNat hd.sB_lt.2.2
   have hsBs : (IntV.ofNat d.sBs : I32).toInt = (d.sBs : Int) := IntV.I32.toInt_ofNat hd.sB_lt.1
@@ -1319,7 +1287,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
                                 have hvx' := vals_x hV (t := chunkOf d i * d.chunk + (t * BK + (k : Nat)))
                                   (h := headOf d i) (p := pmOf d i * BM + (a : Nat)) ht' hhh hp
                                 have e : vX m₁ d (chunkOf d i * d.chunk + (t * BK + (k : Nat)))
-                                    (headOf d i) (pmOf d i * BM + (a : Nat)) = v := rdB_of_read hread
+                                    (headOf d i) (pmOf d i * BM + (a : Nat)) = v := Buf.val_of_read hread
                                 rw [e] at hvx'
                                 exact hvx'
                               · have hf : MASKX.get2 a k = false := by

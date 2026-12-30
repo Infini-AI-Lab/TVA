@@ -38,27 +38,6 @@ theorem finalstIdx_eq (d : Inst) (h m : Nat) : finalstIdx d h m = finIdx d h m :
 /-- `BLOCK_SIZE` is `1024`. -/
 theorem BL_eq : BL = 1024 := rfl
 
-/-- A storage that holds every element of a 3-d view holds `a·b·c` elements. -/
-theorem len_of_fits3 {a b c L : Nat} (f : Nat → Nat → Nat → Nat)
-    (hf : ∀ i j k, f i j k = i * (b * c) + j * c + k)
-    (h : ∀ i j k, i < a → j < b → k < c → f i j k < L) : a * (b * c) ≤ L := by
-  rcases Nat.eq_zero_or_pos a with rfl | ha
-  · simp
-  rcases Nat.eq_zero_or_pos b with rfl | hb
-  · simp
-  rcases Nat.eq_zero_or_pos c with rfl | hc
-  · simp
-  have := h (a - 1) (b - 1) (c - 1) (by omega) (by omega) (by omega)
-  rw [hf] at this
-  have e1 : (a - 1) * (b * c) + (b - 1) * c + (c - 1) + 1 = a * (b * c) := by
-    have h1 : (b - 1) * c + c = b * c := by
-      rw [← Nat.succ_mul]; congr 1; omega
-    have h2 : (a - 1) * (b * c) + b * c = a * (b * c) := by
-      rw [← Nat.succ_mul]; congr 1; omega
-    omega
-  omega
-
-
 section Mem
 variable {d : Inst}
 
@@ -87,17 +66,17 @@ section Ok
 variable {d : Inst}
 
 theorem Inst.ok.states_len (hd : d.ok) : d.nchunks * (d.nheads * d.dim) ≤ d.states.len :=
-  len_of_fits3 (fun i j k => statesIdx d i j k) (fun _ _ _ => rfl) hd.states_fits
+  by rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 hd.states_fits
 
 theorem Inst.ok.out_len (hd : d.ok) : d.nchunks * (d.nheads * d.dim) ≤ d.out.len :=
-  len_of_fits3 (fun i j k => outIdx d i j k) (fun _ _ _ => rfl) hd.out_fits
+  by rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 hd.out_fits
 
 theorem Inst.ok.dA_len (hd : d.ok) : d.nheads * (d.nchunks * d.chunk) ≤ d.dA.len :=
-  len_of_fits3 (fun i j k => dAIdx d i j k) (fun _ _ _ => rfl) hd.dA_fits
+  by rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 hd.dA_fits
 
 theorem Inst.ok.init_len (hd : d.ok) (hi : d.hasInit = true) :
     d.nreq * (d.nheads * d.dim) ≤ d.initst.len :=
-  len_of_fits3 (fun i j k => initstIdx d i j k) (fun _ _ _ => rfl) (hd.initst_fits hi)
+  by rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 (hd.initst_fits hi)
 
 theorem Inst.ok.fin_len (hd : d.ok) : d.nheads * d.dim ≤ d.finalst.len := by
   rcases Nat.eq_zero_or_pos d.nheads with h0 | h0

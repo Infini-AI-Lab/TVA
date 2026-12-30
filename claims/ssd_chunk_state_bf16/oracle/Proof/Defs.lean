@@ -34,15 +34,18 @@ theorem launch_size (d : Inst) : (launch d).size = gx d * d.nc * d.nheads := rfl
 
 /-- `program_id(0)` of program `i`: its tile (`i mod gx`). -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = (i : Nat) % gx d := rfl
+    ((launch d).ctx i).pid 0 = (i : Nat) % gx d :=
+  Launch.ctx_pid0 _ _
 
 /-- `program_id(1)` of program `i`: its chunk. -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 1 = (i : Nat) / gx d % d.nc := rfl
+    ((launch d).ctx i).pid 1 = (i : Nat) / gx d % d.nc :=
+  Launch.ctx_pid1 _ _
 
 /-- `program_id(2)` of program `i`: its head. -/
 theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 2 = (i : Nat) / (gx d * d.nc) := rfl
+    ((launch d).ctx i).pid 2 = (i : Nat) / (gx d * d.nc) :=
+  Launch.ctx_pid2 _ _
 
 /-- The chunk size is positive. -/
 theorem chunk_pos {d : Inst} (hd : d.ok) : 0 < d.chunk := by
@@ -741,64 +744,42 @@ open TVA
 set_option maxHeartbeats 800000
 
 /-- The `float32` zero pattern has value `0`. -/
-theorem F32_zero_toRat : (FloatV.ofPat (0 : Nat) : F32).toRat = 0 := by
-  rw [FloatV.toRat_ofPat (by decide)]
-  exact (Format.toRat_eq_zero_iff).mpr Format.isZero_zero
+theorem F32_zero_toRat : (FloatV.ofPat (0 : Nat) : F32).toRat = 0 :=
+  FloatV.toRat_ofPat_zero
 
 /-- The `float32` zero pattern is finite. -/
-theorem F32_zero_finite : (FloatV.ofPat (0 : Nat) : F32).isFinite = true := by
-  rw [FloatV.isFinite_ofPat (by decide)]
-  exact Format.isFinite_zero Format.binary32_regular
+theorem F32_zero_finite : (FloatV.ofPat (0 : Nat) : F32).isFinite = true :=
+  FloatV.isFinite_zero_f32
 
 /-- The `float32` zero pattern is not a NaN. -/
-theorem F32_zero_notNaN : (FloatV.ofPat (0 : Nat) : F32).isNaN = false := by
-  rw [FloatV.isNaN_ofPat (by decide)]
-  decide
+theorem F32_zero_notNaN : (FloatV.ofPat (0 : Nat) : F32).isNaN = false :=
+  FloatV.isNaN_ofPat_zero Format.binary32_regular
 
 /-- The `bfloat16` zero pattern has value `0`. -/
-theorem BF16_zero_toRat : (FloatV.ofPat (0 : Nat) : BF16).toRat = 0 := by
-  rw [FloatV.toRat_ofPat (by decide)]
-  exact (Format.toRat_eq_zero_iff).mpr Format.isZero_zero
+theorem BF16_zero_toRat : (FloatV.ofPat (0 : Nat) : BF16).toRat = 0 :=
+  FloatV.toRat_ofPat_zero
 
 /-- The `bfloat16` zero pattern is finite. -/
-theorem BF16_zero_finite : (FloatV.ofPat (0 : Nat) : BF16).isFinite = true := by
-  rw [FloatV.isFinite_ofPat (by decide)]
-  exact Format.isFinite_zero Format.bfloat16_regular
+theorem BF16_zero_finite : (FloatV.ofPat (0 : Nat) : BF16).isFinite = true :=
+  FloatV.isFinite_zero_bf16
 
 /-- The `bfloat16` zero pattern is not a NaN. -/
-theorem BF16_zero_notNaN : (FloatV.ofPat (0 : Nat) : BF16).isNaN = false := by
-  rw [FloatV.isNaN_ofPat (by decide)]
-  decide
+theorem BF16_zero_notNaN : (FloatV.ofPat (0 : Nat) : BF16).isNaN = false :=
+  FloatV.isNaN_ofPat_zero Format.bfloat16_regular
 
 /-- The host literal `0.0` used by `tl.full` is the `float32` zero pattern. -/
-theorem litF32_zero : (FloatV.ofPat (0 : Nat) : F64).litF32 = (FloatV.ofPat (0 : Nat) : F32) := by
-  rw [FloatV.litF32, FloatV.isZero_ofPat (by decide), Format.isZero_zero]
-  rfl
+theorem litF32_zero : (FloatV.ofPat (0 : Nat) : F64).litF32 = (FloatV.ofPat (0 : Nat) : F32) :=
+  FloatV.litF32_ofPat_zero
 
 /-- Converting the `float32` zero to `bfloat16` gives the `bfloat16` zero pattern. -/
 theorem cvt_f32_bf16_zero :
-    (FloatV.cvt (FloatV.ofPat (0 : Nat) : F32) : BF16) = (FloatV.ofPat (0 : Nat) : BF16) := by
-  have h : Format.binary32.cvt Format.bfloat16 .rn false 0 = 0 := by
-    rw [Format.cvt_of_finite (g := Format.bfloat16) (rnd := .rn) (sat := false)
-      (by rw [Format.isFinite_zero Format.binary32_regular])]
-    rw [show Format.binary32.toRat 0 = 0 from F32_zero_toRat,
-      Format.roundRat_zero]
-    simp [Format.setSign, Format.sign, Format.mag]
-  unfold FloatV.cvt
-  rw [FloatV.pat_ofPat (by decide), h]
+    (FloatV.cvt (FloatV.ofPat (0 : Nat) : F32) : BF16) = (FloatV.ofPat (0 : Nat) : BF16) :=
+  FloatV.cvt_ofPat_zero Format.binary32_regular
 
 /-- Converting the `bfloat16` zero to `float32` gives the `float32` zero pattern. -/
 theorem cvt_bf16_f32_zero :
-    (FloatV.cvt (FloatV.ofPat (0 : Nat) : BF16) : F32) = (FloatV.ofPat (0 : Nat) : F32) := by
-  have h : Format.bfloat16.cvt Format.binary32 .rn false 0 = 0 := by
-    rw [Format.cvt_of_finite (f := Format.bfloat16)
-      (g := Format.binary32) (rnd := .rn) (sat := false)
-      (by rw [Format.isFinite_zero Format.bfloat16_regular])]
-    rw [show Format.bfloat16.toRat 0 = 0 from BF16_zero_toRat,
-      Format.roundRat_zero]
-    simp [Format.setSign, Format.sign, Format.mag]
-  unfold FloatV.cvt
-  rw [FloatV.pat_ofPat (by decide), h]
+    (FloatV.cvt (FloatV.ofPat (0 : Nat) : BF16) : F32) = (FloatV.ofPat (0 : Nat) : F32) :=
+  FloatV.cvt_ofPat_zero Format.bfloat16_regular
 
 /-- A platform conversion `float32 → bfloat16` of the zero pattern is the zero pattern (up to
 NaN, which it is not). -/
@@ -820,58 +801,29 @@ theorem convRel_f32_bf16_zero {P : Platform} {r : BF16}
 /-- Multiplying a finite `float32` by the zero pattern gives a zero value, and stays finite. -/
 theorem mul_zero_right {x : F32} (hx : x.isFinite = true) :
     (FloatV.mul x (FloatV.ofPat (0 : Nat))).toRat = 0 ∧
-      (FloatV.mul x (FloatV.ofPat (0 : Nat))).isFinite = true := by
-  have hp : (FloatV.ofPat (0 : Nat) : F32).pat = 0 := FloatV.pat_ofPat (by decide)
-  have hfin0 : Format.binary32.isFinite 0 = true :=
-    Format.isFinite_zero Format.binary32_regular
-  have hto0 : Format.binary32.toRat 0 = 0 := F32_zero_toRat
-  have hmul : Format.binary32.mul .rn x.pat (FloatV.ofPat (0 : Nat) : F32).pat
-      = Format.binary32.roundRat .rn false
-          (Format.binary32.sign x.pat != Format.binary32.sign 0) 0 := by
-    rw [hp, Format.mul_of_finite (rnd := .rn) hx hfin0, hto0, mul_zero]
-  obtain ⟨hlt, hfin, hto⟩ :=
-    Format.roundRat_zero_spec Format.binary32_regular (rnd := .rn) (sat := false)
-      (zs := Format.binary32.sign x.pat != Format.binary32.sign 0)
-  unfold FloatV.mul
-  rw [hmul]
-  exact ⟨by rw [FloatV.toRat_ofPat hlt, hto], by rw [FloatV.isFinite_ofPat hlt, hfin]⟩
+      (FloatV.mul x (FloatV.ofPat (0 : Nat))).isFinite = true :=
+  by
+  obtain ⟨h1, h2⟩ := (FloatV.NaNEq.refl _).mul_zero Format.binary32_regular hx
+    FloatV.isFinite_zero_f32 (by rw [FloatV.toReal_ofPat_zero, mul_zero])
+  exact ⟨Rat.cast_eq_zero.mp h2, h1⟩
 
 /-- (The same, with the zero on the left.) -/
 theorem mul_zero_left {y : F32} (hy : y.isFinite = true) :
     (FloatV.mul (FloatV.ofPat (0 : Nat)) y).toRat = 0 ∧
-      (FloatV.mul (FloatV.ofPat (0 : Nat)) y).isFinite = true := by
-  have hp : (FloatV.ofPat (0 : Nat) : F32).pat = 0 := FloatV.pat_ofPat (by decide)
-  have hfin0 : Format.binary32.isFinite 0 = true :=
-    Format.isFinite_zero Format.binary32_regular
-  have hto0 : Format.binary32.toRat 0 = 0 := F32_zero_toRat
-  have hmul : Format.binary32.mul .rn (FloatV.ofPat (0 : Nat) : F32).pat y.pat
-      = Format.binary32.roundRat .rn false
-          (Format.binary32.sign 0 != Format.binary32.sign y.pat) 0 := by
-    rw [hp, Format.mul_of_finite (rnd := .rn) hfin0 hy, hto0, zero_mul]
-  obtain ⟨hlt, hfin, hto⟩ :=
-    Format.roundRat_zero_spec Format.binary32_regular (rnd := .rn) (sat := false)
-      (zs := Format.binary32.sign 0 != Format.binary32.sign y.pat)
-  unfold FloatV.mul
-  rw [hmul]
-  exact ⟨by rw [FloatV.toRat_ofPat hlt, hto], by rw [FloatV.isFinite_ofPat hlt, hfin]⟩
+      (FloatV.mul (FloatV.ofPat (0 : Nat)) y).isFinite = true :=
+  by
+  obtain ⟨h1, h2⟩ := (FloatV.NaNEq.refl _).mul_zero Format.binary32_regular
+    FloatV.isFinite_zero_f32 hy (by rw [FloatV.toReal_ofPat_zero, zero_mul])
+  exact ⟨Rat.cast_eq_zero.mp h2, h1⟩
 
 
 /-- A finite `float32` of value `0`, of any sign, converts to a `bfloat16` of value `0`. -/
 theorem cvt_f32_bf16_toRat_zero {x : F32} (hx : x.isFinite = true) (h0 : x.toRat = 0) :
-    (FloatV.cvt x : BF16).toRat = 0 := by
-  have hfin : Format.binary32.isFinite x.pat = true := hx
-  have h0' : Format.binary32.toRat x.pat = 0 := h0
-  have hval : Format.binary32.cvt Format.bfloat16 .rn false x.pat =
-      Format.bfloat16.roundRat .rn false
-        (Format.binary32.sign x.pat) 0 := by
-    rw [Format.cvt_of_finite (g := Format.bfloat16) (rnd := .rn)
-      (sat := false) hfin, h0']
-  obtain ⟨hlt, -, hto⟩ := Format.roundRat_zero_spec
-    Format.bfloat16_regular (rnd := .rn) (sat := false)
-    (zs := Format.binary32.sign x.pat)
-  unfold FloatV.cvt
-  rw [hval, FloatV.toRat_ofPat hlt]
-  exact hto
+    (FloatV.cvt x : BF16).toRat = 0 :=
+  by
+  have h := (FloatV.NaNEq.refl (FloatV.cvtWith .rn x : BF16)).cvt_zero Format.bfloat16_regular hx
+    (by simp only [FloatV.toReal, h0, Rat.cast_zero])
+  exact Rat.cast_eq_zero.mp h.2
 
 
 /-! ## RCmp -/

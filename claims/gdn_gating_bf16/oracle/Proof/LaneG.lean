@@ -72,7 +72,7 @@ theorem E_abs_small_low {A E : ℝ} (hA : A ≤ -89)
   have hlog : A ≤ ((-128 : ℤ) : ℝ) * Real.log 2 := by
     push_cast
     nlinarith [Real.log_two_lt_d9]
-  have h1 : Real.exp A ≤ (2 : ℝ) ^ (-128 : ℤ) := glow_exp_le_pow hlog
+  have h1 : Real.exp A ≤ (2 : ℝ) ^ (-128 : ℤ) := Softmax.exp_le_two_zpow hlog
   have h2 : |A| * Real.exp A ≤ 1 := abs_mul_exp_le_one (by linarith only [hA])
   have h3 : |E| ≤ |E - Real.exp A| + Real.exp A := by
     have h : |E| = |(E - Real.exp A) + Real.exp A| := congrArg abs (by ring)
@@ -100,7 +100,7 @@ theorem add_err_any {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true
         (Format.binary32.toRat x.pat + Format.binary32.toRat y.pat) := by
       unfold FloatV.add
       rw [Format.add_of_finite RoundMode.rn hx hy]
-      exact FloatV.pat_ofPat (roundRat_lt_width RoundMode.rn false _ _)
+      exact FloatV.pat_ofPat (roundRat_lt_width _ _)
     have hfin' : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false
         (Format.binary32.sign x.pat && Format.binary32.sign y.pat)
         (Format.binary32.toRat x.pat + Format.binary32.toRat y.pat)) = true := by
@@ -177,7 +177,7 @@ theorem sum_neg_big_of_notFinite {xa xb r : F32} (hxa : xa.isFinite = true)
       (Format.binary32.sign xa.pat && Format.binary32.sign xb.pat) q := by
     unfold FloatV.add
     rw [Format.add_of_finite RoundMode.rn hxa hxb]
-    exact FloatV.pat_ofPat (roundRat_lt_width RoundMode.rn false _ _)
+    exact FloatV.pat_ofPat (roundRat_lt_width _ _)
   have hnf : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false
       (Format.binary32.sign xa.pat && Format.binary32.sign xb.pat) q) = false := by
     rw [← hpat]
@@ -228,13 +228,7 @@ theorem one_add_room {e : F32} (h : |1 + e.toReal| ≤ (Format.binary32.maxVal :
 /-- A result equal up to NaN payload to `-∞` is `-∞`. -/
 theorem eq_negInf_naneq {z r : F32} (hz : z = (FloatV.negInf : F32))
     (h : FloatV.NaNEq z r) : r = (FloatV.negInf : F32) := by
-  subst hz
-  have hnan : (FloatV.negInf : F32).isNaN = false :=
-    FloatV.negInf_isNaN (show Format.binary32.specials = Format.Specials.ieee from rfl)
-  rcases h with h | ⟨h1, h2⟩
-  · exact h.symm
-  · rw [hnan] at h1
-    exact Bool.noConfusion h1
+  subst hz; exact h.eq (FloatV.negInf_isNaN Format.binary32_ieee)
 
 
 
@@ -252,7 +246,7 @@ theorem lane_tail {A x0 E : ℝ} {neA sp gg : F32}
     (gg.isFinite = true ∧ |gg.toReal - gRefP A x0| ≤ gTolP A x0) ∨
       (gg = (FloatV.negInf : F32) ∧
         (Format.binary32.maxVal : ℝ) ≤ |gRefP A x0| + gTolP A x0) := by
-  have hA89 : A ≤ 89 := expRoom_le hroomA
+  have hA89 : A ≤ 89 := (expRoom_lt hroomA).le
   have hSle : |sp.toReal| ≤ (2 : ℝ) ^ 130 := by
     have h1 : |sp.toReal| ≤ |sp.toReal - spRefP x0| + spRefP x0 := by
       have h : |sp.toReal| = |(sp.toReal - spRefP x0) + spRefP x0| := congrArg abs (by ring)
@@ -306,7 +300,7 @@ theorem lane_tail {A x0 E : ℝ} {neA sp gg : F32}
         exact mul_le_mul hEabs hSle (abs_nonneg _) (by norm_num)
       have h2 : (1/8 : ℝ) * (2 : ℝ) ^ 130 < (1 - 2 ^ (-22 : ℤ)) * (Format.binary32.maxVal : ℝ) := by
         have h22 : (2 : ℝ) ^ (-22 : ℤ) = 1 / 4194304 := by norm_num
-        rw [h22, binary32_maxVal_real]
+        rw [h22, Format.binary32_maxVal_real]
         norm_num
       exact absurd (le_trans hbig h1) (not_le.mpr h2)
     · push Not at hAlow
@@ -457,10 +451,9 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
         have h2 : (1 + e.toReal) * 2 ^ (-24 : ℤ) = 2 ^ (-24 : ℤ) * (1 + e.toReal) := by ring
         rw [h2] at hsb
         exact hsb
-      obtain ⟨hspos, hlogb⟩ := s_pos_and_log_bound (s := s.toReal) (e := e.toReal)
-        (a := (2:ℝ)^32) (u := (2:ℝ)^(-24:ℤ)) (w := (2:ℝ)^(-150:ℤ)) rfl rfl hge hea (by norm_num) hsb
+      have hspos := s_pos (s := s.toReal) (e := e.toReal)
+        (u := (2:ℝ)^(-24:ℤ)) (w := (2:ℝ)^(-150:ℤ)) rfl rfl hge hsb
       obtain ⟨hlfin, hlerr⟩ := log_apply hlog hl hsfin hspos
-        (log_room_bound (a := (2:ℝ)^32) (le_refl _) hlogb)
       obtain ⟨hl2fin, hl2err⟩ := mul_exact_err_fin oneF32_isFinite hlfin (one_mul_room hlfin) hl2
       have hl2xf : |l2.toReal - l.toReal| ≤
           (2 : ℝ) ^ (-24 : ℤ) * |l.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
@@ -502,7 +495,7 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
     have hxneg : x = (FloatV.negInf : F32) := by
       refine add_negInf_fin hxafin hxbfin hx hxfnf ?_
       have hM : (0 : ℝ) < (Format.binary32.maxVal : ℝ) := by
-        rw [binary32_maxVal_real]; norm_num
+        rw [Format.binary32_maxVal_real]; norm_num
       rw [hxaval, hxbval]
       linarith only [hxbig, hM]
     have hmul1 : FloatV.mul oneF32 x = (FloatV.negInf : F32) := by
@@ -519,11 +512,7 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
     have hsval : s.toReal = 1 := by rw [hseq]; exact oneF32_toReal
     have hsfin : s.isFinite = true := by rw [hseq]; exact oneF32_isFinite
     have hspos : 0 < s.toReal := by rw [hsval]; norm_num
-    have hroomL : (1 + (2:ℝ)^(-22:ℤ)) * |Real.log s.toReal| + (2:ℝ)^(-149:ℤ) ≤
-        (Format.binary32.maxVal : ℝ) := by
-      rw [hsval, Real.log_one, abs_zero, mul_zero, zero_add, binary32_maxVal_real]
-      norm_num
-    obtain ⟨hlfin, hlerr⟩ := log_apply hlog hl hsfin hspos hroomL
+    obtain ⟨hlfin, hlerr⟩ := log_apply hlog hl hsfin hspos
     have hlabs : |l.toReal| ≤ (2 : ℝ) ^ (-149 : ℤ) := by
       simpa [hsval] using hlerr
     obtain ⟨hl2fin, hl2err⟩ := mul_exact_err_fin oneF32_isFinite hlfin (one_mul_room hlfin) hl2
@@ -541,7 +530,7 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
       linarith only [h, h2]
     have hx20 : av.toReal + bv.toReal ≤ -20 := by
       have hM : (20 : ℝ) ≤ (Format.binary32.maxVal : ℝ) := by
-        rw [binary32_maxVal_real]; norm_num
+        rw [Format.binary32_maxVal_real]; norm_num
       linarith only [hxbig, hM]
     have hSp : |l2.toReal - spRefP (av.toReal + bv.toReal)| ≤
         52 * 2 ^ (-23 : ℤ) * spRefP (av.toReal + bv.toReal) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-19 : ℤ)) :=

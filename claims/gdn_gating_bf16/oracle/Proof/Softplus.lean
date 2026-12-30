@@ -63,22 +63,8 @@ lemma log_one_add_le_self {t : ℝ} (h : 0 ≤ t) : Real.log (1 + t) ≤ t := by
   linarith
 
 /-- A numerical bound: `exp (-20) ≤ 2^(-20)`. -/
-lemma exp_neg20_le : Real.exp (-20) ≤ (2 : ℝ) ^ (-20 : ℤ) := by
-  have h2 : (2 : ℝ) ≤ Real.exp 1 := le_of_lt Real.exp_one_gt_two
-  have hp2 : (0 : ℝ) < (2 : ℝ) ^ 20 := by norm_num
-  have hpow : (2 : ℝ) ^ 20 ≤ (Real.exp 1) ^ 20 := pow_le_pow_left₀ (by norm_num) h2 20
-  have he : (Real.exp 1) ^ 20 = Real.exp 20 := by
-    rw [← Real.exp_nat_mul]
-    norm_num
-  have hpow' : (2 : ℝ) ^ 20 ≤ Real.exp 20 := by
-    rw [← he]
-    exact hpow
-  have hpos : (0 : ℝ) < Real.exp 20 := Real.exp_pos 20
-  have hz : (2 : ℝ) ^ (-20 : ℤ) = ((2 : ℝ) ^ 20)⁻¹ := by
-    rw [zpow_neg]
-    rfl
-  rw [Real.exp_neg, hz]
-  exact (inv_le_inv₀ hpos hp2).mpr hpow'
+lemma exp_neg20_le : Real.exp (-20) ≤ (2 : ℝ) ^ (-20 : ℤ) :=
+  Softmax.exp_le_two_zpow (by push_cast; nlinarith [Real.log_two_lt_d9])
 
 /-- The gap between the two softplus forms is at most `2^(-20)`. -/
 lemma log_sub_spRef_le (x : ℝ) : Real.log (1 + Real.exp x) - spRefP x ≤ 2 ^ (-20 : ℤ) := by
@@ -97,52 +83,12 @@ lemma log_sub_spRef_le (x : ℝ) : Real.log (1 + Real.exp x) - spRefP x ≤ 2 ^ 
 
 /-- `exp d ≤ 1 + 2 d` for `0 ≤ d ≤ 1/2`. -/
 lemma exp_le_one_add_two_mul {d : ℝ} (h0 : 0 ≤ d) (h1 : d ≤ 1 / 2) :
-    Real.exp d ≤ 1 + 2 * d := by
-  have hp : (0 : ℝ) < Real.exp (-d) := Real.exp_pos _
-  have hge : 1 - d ≤ Real.exp (-d) := by
-    have := Real.add_one_le_exp (-d)
-    linarith
-  have hpos : (0 : ℝ) < 1 - d := by linarith
-  have he : Real.exp d = (Real.exp (-d))⁻¹ := by
-    rw [Real.exp_neg, inv_inv]
-  rw [he]
-  have hstep : (Real.exp (-d))⁻¹ ≤ (1 - d)⁻¹ := (inv_le_inv₀ hp hpos).mpr hge
-  have h2 : (1 - d)⁻¹ ≤ 1 + 2 * d := by
-    rw [← one_div, div_le_iff₀ hpos]
-    nlinarith
-  linarith
+    Real.exp d ≤ 1 + 2 * d :=
+  Softmax.exp_le_one_add_two_mul h0 (h1.trans (by norm_num))
 
 /-- `|exp d - 1| ≤ 2 |d|` for `|d| ≤ 1/2`. -/
-lemma abs_exp_sub_one_le {d : ℝ} (h : |d| ≤ 1 / 2) : |Real.exp d - 1| ≤ 2 * |d| := by
-  rcases le_or_gt 0 d with hd | hd
-  · have hpos : (0 : ℝ) ≤ Real.exp d - 1 := by
-      have := Real.one_le_exp hd
-      linarith
-    rw [abs_of_nonneg hpos, abs_of_nonneg hd]
-    have := exp_le_one_add_two_mul hd (abs_le.mp h).2
-    linarith
-  · have hd0 : d < 0 := hd
-    have hneg : Real.exp d - 1 < 0 := by
-      have hlt : Real.exp d < 1 := by
-        rw [← Real.exp_zero]
-        exact Real.exp_lt_exp.mpr hd0
-      linarith
-    rw [abs_of_neg hneg, abs_of_neg hd0]
-    have hnd : (0 : ℝ) ≤ -d := by linarith
-    have hd' : -d ≤ 1 / 2 := by
-      have := (abs_le.mp h).1
-      linarith
-    have h2 := exp_le_one_add_two_mul hnd hd'
-    have hmul : Real.exp d * Real.exp (-d) = 1 := by
-      rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
-    have hp : (0 : ℝ) < Real.exp d := Real.exp_pos d
-    have hle1 : Real.exp d ≤ 1 := by
-      rw [← Real.exp_zero]
-      exact Real.exp_le_exp.mpr (le_of_lt hd0)
-    have hge0 : (0 : ℝ) ≤ Real.exp (-d) - 1 := by
-      have := Real.add_one_le_exp (-d)
-      linarith
-    nlinarith [hmul, h2, hp, hle1, hge0, hnd]
+lemma abs_exp_sub_one_le {d : ℝ} (h : |d| ≤ 1 / 2) : |Real.exp d - 1| ≤ 2 * |d| :=
+  Real.abs_exp_sub_one_le (h.trans (by norm_num))
 
 /-- `|log (1 + z)| ≤ |z| (1 + 2 |z|)` for `|z| ≤ 1/2`. -/
 lemma abs_log_one_add_le {z : ℝ} (h : |z| ≤ 1 / 2) :
@@ -845,22 +791,8 @@ lemma sp_main_aux {x0 t2 e s l l2 u c14 c46 c138 c140 c149 c150 c43 : ℝ}
   linarith [htri, hcore]
 
 /-- **The softplus branch** (`t1 = fl(1*xf) <= 20`). -/
-lemma exp_neg20_le_28 : Real.exp (-20) ≤ (2 : ℝ) ^ (-28 : ℤ) := by
-  have h2 : (2.7 : ℝ) ≤ Real.exp 1 := by
-    have h := Real.exp_one_gt_d9
-    linarith
-  have hp28 : (0:ℝ) < (2:ℝ)^28 := by norm_num
-  have hpow : (2:ℝ)^28 ≤ (Real.exp 1)^20 := by
-    have h1 : (2:ℝ)^28 ≤ (2.7:ℝ)^20 := by norm_num
-    have h2' : (2.7:ℝ)^20 ≤ (Real.exp 1)^20 := pow_le_pow_left₀ (by norm_num) h2 20
-    linarith
-  have he : (Real.exp 1)^20 = Real.exp 20 := by
-    rw [← Real.exp_nat_mul]; norm_num
-  have hpow' : (2:ℝ)^28 ≤ Real.exp 20 := by rw [← he]; exact hpow
-  have hpos : (0:ℝ) < Real.exp 20 := Real.exp_pos 20
-  have hz : (2:ℝ)^(-28:ℤ) = ((2:ℝ)^28)⁻¹ := by rw [zpow_neg]; rfl
-  rw [Real.exp_neg, hz]
-  exact (inv_le_inv₀ hpos hp28).mpr hpow'
+lemma exp_neg20_le_28 : Real.exp (-20) ≤ (2 : ℝ) ^ (-28 : ℤ) :=
+  Softmax.exp_le_two_zpow (by push_cast; nlinarith [Real.log_two_lt_d9])
 
 /-- For `y ≥ 20`, `y · exp(-y) ≤ 20 · 2^-28`. -/
 lemma mul_exp_neg_le_of_ge20 {y : ℝ} (h : 20 ≤ y) :
@@ -929,19 +861,8 @@ lemma abs_log_one_add_exp_sub_le' (a b : ℝ) :
   rwa [heq] at h
 
 /-- `exp t ≤ 2^(-46)` for `t ≤ -46`. -/
-lemma exp_le_two_neg46 {t : ℝ} (h : t ≤ -46) : Real.exp t ≤ (2 : ℝ) ^ (-46 : ℤ) := by
-  have h2 : (2 : ℝ) ≤ Real.exp 1 := le_of_lt Real.exp_one_gt_two
-  have hp : (0 : ℝ) < (2 : ℝ) ^ 46 := by norm_num
-  have hpow : (2 : ℝ) ^ 46 ≤ (Real.exp 1) ^ 46 := pow_le_pow_left₀ (by norm_num) h2 46
-  have he : (Real.exp 1) ^ 46 = Real.exp 46 := by
-    rw [← Real.exp_nat_mul]
-    norm_num
-  have hpos : (0 : ℝ) < Real.exp 46 := Real.exp_pos 46
-  have h46 : Real.exp (-46) ≤ (2 : ℝ) ^ (-46 : ℤ) := by
-    have hz : (2 : ℝ) ^ (-46 : ℤ) = ((2 : ℝ) ^ 46)⁻¹ := by rw [zpow_neg]; rfl
-    rw [Real.exp_neg, hz]
-    exact (inv_le_inv₀ hpos hp).mpr (by rw [← he]; exact hpow)
-  exact le_trans (Real.exp_le_exp.mpr h) h46
+lemma exp_le_two_neg46 {t : ℝ} (h : t ≤ -46) : Real.exp t ≤ (2 : ℝ) ^ (-46 : ℤ) :=
+  Softmax.exp_le_two_zpow (by push_cast; nlinarith [Real.log_two_lt_d9])
 
 /-- `1 + e` stays above `1/2` when `t2 ≤ 0`. -/
 lemma sp_one_add_e_neg {e t2 u c140 : ℝ} (hu0 : 0 < u) (hu6 : 6 * u ≤ 1 / 4)

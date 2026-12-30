@@ -63,10 +63,6 @@ theorem ptr_vec_lane {δ : DType} {n : Nat} (b : Buf δ) {p : Ptr δ} {e : Nat}
 /-- The translation writes the `int64` constant `1` as `IntV.ofInt 1`. -/
 theorem ofInt1_I64 : (IntV.ofInt 1 : I64) = IntV.ofNat 1 := by decide
 
-/-- Lane `i` of `x < a` with `a` broadcast (the translation's mask) is `(x.get1 i).lt a`. -/
-theorem get1_lt_bc {n : Nat} {sg : Bool} {w : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w)
-    (i : Fin n) : (x.lt (bc a)).get1 i = (x.get1 i).lt a := rfl
-
 /-- The Python `-1` (built in `int32`) widened to `int64` is the `int64` `-1`. -/
 theorem toInt_cast_neg1 : (IntV.cast (IntV.ofInt (-1) : I32) : I64).toInt = -1 := by
   have : (IntV.cast (IntV.ofInt (-1) : I32) : I64) = IntV.ofInt (-1) := by decide

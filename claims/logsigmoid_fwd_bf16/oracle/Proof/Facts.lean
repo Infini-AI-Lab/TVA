@@ -40,13 +40,11 @@ theorem ls_eq (d : Inst) (v : ℝ) : ls d v = lsRef v := rfl
 
 /-! ## The fields of `Inst.ok` -/
 
-theorem Inst.ok.block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.B = 2 ^ e := by
-  have h := hd.blocks [d.B] (by simp [blockShapes])
-  exact h.1 d.B (by simp)
+theorem Inst.ok.block_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.B = 2 ^ e :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.B] (by simp [blockShapes]))).1
 
-theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.B ≤ 2 ^ 20 := by
-  have h := (hd.blocks [d.B] (by simp [blockShapes])).2
-  simpa using h
+theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.B ≤ 2 ^ 20 :=
+  (Shape.tritonOk_single.mp (hd.blocks [d.B] (by simp [blockShapes]))).2
 
 theorem Inst.ok.grid_lt {d : Inst} (hd : d.ok) : (Tn d + d.B - 1) / d.B < 2 ^ 31 := hd.grid_x
 
@@ -123,8 +121,8 @@ theorem model_eq {d : Inst} (hd : d.ok) :
     subst hz
     unfold intArg
     by_cases h : n < 2 ^ 31
-    · rw [if_pos ⟨by omega, by omega⟩, if_pos h, IntV.ofInt_natCast]
-    · rw [if_neg (fun h' => h (by omega)), if_neg h, IntV.ofInt_natCast]
+    · rw [ite_eq_left ⟨by omega, by omega⟩, ite_eq_left h, IntV.ofInt_natCast]
+    · rw [ite_eq_right (fun h' => h (by omega)), ite_eq_right h, IntV.ofInt_natCast]
   unfold model
   rw [key _ _ hs, key _ _ hr, key _ _ ht]
   rfl

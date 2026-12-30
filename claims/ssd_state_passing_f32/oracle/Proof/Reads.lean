@@ -74,7 +74,7 @@ theorem states_read {m₀ : Mem} {d : Inst} (hV : VV m₀ d) {c h m : Nat} (hc :
     (hh : h < d.nheads) (hm : m < d.dim) {v : F32}
     (hr : m₀.read .f32 (d.states.ptr (stIdx d c h m : Int)).addr = some v) :
     v.isFinite = true ∧ v.toReal = newV d (vS m₀ d) c h m := by
-  have e : vS m₀ d c h m = v := rdF_of_read hr
+  have e : vS m₀ d c h m = v := Buf.val_of_read hr
   have hf := hV.1.1.1 c hc h hh m hm
   rw [e] at hf
   exact ⟨hf, by unfold newV; rw [e]⟩
@@ -84,7 +84,7 @@ theorem init_read {m₀ : Mem} {d : Inst} (hV : VV m₀ d) (hinit : d.hasInit = 
     (hr : r < d.nreq) (hh : h < d.nheads) (hm : m < d.dim) {v : F32}
     (hrd : m₀.read .f32 (d.initst.ptr (inIdx d r h m : Int)).addr = some v) :
     v.isFinite = true ∧ v.toReal = startV d (vI m₀ d) r h m := by
-  have e : vI m₀ d r h m = v := rdF_of_read hrd
+  have e : vI m₀ d r h m = v := Buf.val_of_read hrd
   have hf := hV.1.1.2 hinit r hr h hh m hm
   rw [e] at hf
   exact ⟨hf, by unfold startV; rw [ite_eq_left hinit, e]⟩

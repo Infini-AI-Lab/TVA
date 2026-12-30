@@ -266,9 +266,9 @@ theorem lcol_stage {d : Inst} {E : Env} (hP : Device E.P) {m : Mem} {s h t c : N
   rcases Nat.eq_zero_or_pos t with h00 | ht0
   · subst h00
     obtain ⟨hl0, hal0⟩ := (h0 rfl)
-    have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by unfold FloatV.toReal; rw [Num.zero32_rat]; simp
-    obtain ⟨hl'f, hl'e⟩ := Num.mulAdd32 (E := E) (a := l_i) (b := al) (c := r) (by rw [hl0]; exact Num.zero32_fin)
-      (by rw [hal0]; exact Num.zero32_fin) hrfin (by
+    have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by unfold FloatV.toReal; rw [FloatV.toRat_ofPat_zero]; simp
+    obtain ⟨hl'f, hl'e⟩ := Num.mulAdd32 (E := E) (a := l_i) (b := al) (c := r) (by rw [hl0]; exact FloatV.isFinite_zero_f32)
+      (by rw [hal0]; exact FloatV.isFinite_zero_f32) hrfin (by
         rw [hl0, hal0, hz]; norm_num; linarith) hl'
     rw [hl0, hal0, hz] at hl'e
     simp only [zero_mul, zero_add, abs_zero] at hl'e
@@ -359,14 +359,14 @@ theorem acol_stage {d : Inst} {E : Env} (_hP : Device E.P) {m : Mem} {s h t c e 
       linarith
     obtain ⟨am, hm, hadd⟩ := hupd
     exact Num.addc32 (E := E) hxf haf hpvf h2 hm hadd
-  have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by unfold FloatV.toReal; rw [Num.zero32_rat]; simp
+  have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by unfold FloatV.toReal; rw [FloatV.toRat_ofPat_zero]; simp
   have hsAbs : ∀ j, j < c → |Vx d m s h e (t * d.PAGE_SIZE + j)| ≤ 2 ^ 15 :=
     fun j hj => hVb _ (by omega)
   rcases Nat.eq_zero_or_pos t with h00 | ht0
   · subst h00
     obtain ⟨hx0, hal0⟩ := h0 rfl
     obtain ⟨hx'f, hx'e⟩ := hupd' 0 (by rw [hx0, hz]; norm_num) (by rw [hal0, hz]; norm_num)
-      (by rw [hx0]; exact Num.zero32_fin) (by rw [hal0]; exact Num.zero32_fin)
+      (by rw [hx0]; exact FloatV.isFinite_zero_f32) (by rw [hal0]; exact FloatV.isFinite_zero_f32)
     refine ⟨hx'f, ?_⟩
     rw [hx0, hal0, hz] at hx'e
     simp only [zero_mul, zero_add, abs_zero] at hx'e

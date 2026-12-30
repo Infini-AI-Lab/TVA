@@ -68,7 +68,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
   have hmemA := mem_dAElems hh ht (show d.chunk - 1 < d.chunk by omega)
   refine safe_load1_buf d.dA hlenA (hpresv _ hvd) (span_Rin_dA hmemA) fun q hq => ?_
   rw [read_agree hagree (span_Rin_dA hmemA)] at hq
-  have hqD : vD init d h t (d.chunk - 1) = q := rdF_of_read hq
+  have hqD : vD init d h t (d.chunk - 1) = q := Buf.val_of_read hq
   -- `seq_idx_chunk_end = tl.load(seq_idx_ptr + seq_end_off)`
   have hend := end_off_toInt hd hc ht
   have hetok := (endTok_facts hd ht).2.2
@@ -120,7 +120,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
           (initstates_ptr + (bc (seqf (endTok d t) * (IntV.ofNat (sSc d) : I32)) :
             Tensor [BL - 0] I32)).get1 k = d.initst.ptr (inIdx d (eReq d t) h (pm * BL + k) : Int) := by
         intro k
-        rw [get1_map_add, hip k, hmulE, Buf.ptr_offset]
+        rw [Tensor.get1_ptrAddT, Tensor.get1_full, hip k, hmulE, Buf.ptr_offset]
         congr 1
         unfold inIdx sSc
         push_cast
@@ -260,7 +260,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
           exact hmemB
         have hb := hbl () rfl
         rw [read_agree hagree (span_Rin_dA hmemB)] at hb
-        have hbD : vD init d h t (offR d t - 1) = bl.get () := rdF_of_read hb
+        have hbD : vD init d h t (offR d t - 1) = bl.get () := Buf.val_of_read hb
         have hsubT : hasSub d t := ⟨hreset, hsub⟩
         refine safe_sub fun a ha => safe_ret ⟨rfl, hSst, hlg', fun hV => ?_⟩
         exact dA_ok hV hh ht hqD hch (Or.inr ⟨hsubT, hbD, ha ()⟩) (fun _ => by omega)
@@ -314,7 +314,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
     refine ⟨hRd, fun y hy => hpr y (hpres y hy), hvals, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro k
       show (sptrs + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
-      rw [get1_map_add, hsp k, sSc_toInt hd, Buf.ptr_offset]
+      rw [Tensor.get1_ptrAddT, Tensor.get1_full, hsp k, sSc_toInt hd, Buf.ptr_offset]
       congr 1
       unfold stIdx sSc
       push_cast
@@ -327,7 +327,7 @@ theorem safe_trip_I {d : Inst} (hd : d.ok) {P : Platform} (hP : Device P) {init 
       ring
     · intro k
       show (outp + (bc (IntV.ofNat (sSc d) : I32) : Tensor [BL - 0] I32)).get1 k = _
-      rw [get1_map_add, hop k, sSc_toInt hd, Buf.ptr_offset]
+      rw [Tensor.get1_ptrAddT, Tensor.get1_full, hop k, sSc_toInt hd, Buf.ptr_offset]
       congr 1
       unfold stIdx sSc
       push_cast

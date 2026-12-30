@@ -49,18 +49,8 @@ theorem Inst.ok.eps_hi {d : Inst} (hd : d.ok) : d.eps.toRat ≤ (2 : ℚ) ^ (126
     push_cast at h ⊢; simpa using h
   exact_mod_cast h2
 
-/-- `n` rows of `D ≥ 1` elements fit when every element does. -/
-theorem len_of_fits {n D len : Nat} (hD : 0 < D) (h : ∀ i0 i1, i0 < n → i1 < D → i0 * D + i1 < len) :
-    n * D ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    have := h m (D - 1) (by omega) (by omega)
-    have h2 : (m + 1) * D = m * D + D := by ring
-    omega
-
-theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.x.len := len_of_fits hd.d_pos hd.x_fits
-theorem Inst.ok.y_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.y.len := len_of_fits hd.d_pos hd.y_fits
+theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.x.len := Nat.mul_le_of_fits2 hd.x_fits
+theorem Inst.ok.y_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.y.len := Nat.mul_le_of_fits2 hd.y_fits
 theorem Inst.ok.r_len {d : Inst} (hd : d.ok) : Tn d ≤ d.rstd.len := by
   rcases Nat.eq_zero_or_pos (Tn d) with h | h
   · omega

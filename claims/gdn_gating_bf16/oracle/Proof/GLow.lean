@@ -16,14 +16,6 @@ namespace Claims.GdnGating
 
 open TVA
 
-/-- `exp A ≤ 2^k` when `A ≤ k · log 2`. -/
-theorem glow_exp_le_pow {A : ℝ} {k : ℤ} (h : A ≤ (k:ℝ) * Real.log 2) :
-    Real.exp A ≤ (2:ℝ)^k := by
-  have hpos : (0:ℝ) < (2:ℝ)^k := zpow_pos (by norm_num) k
-  rw [← Real.le_log_iff_exp_le hpos]
-  rw [Real.log_zpow]
-  exact h
-
 /-- For `A ≤ -89`, `(2 + |A|) · exp A` is below the floor term `(64 + min |A| 128) · 2^-121 / 64` of `gTolP`. -/
 theorem glow_key2 {A : ℝ} (hA : A ≤ -89) :
     (2 + |A|) * Real.exp A ≤ (64 + min |A| 128) * (2:ℝ)^(-121:ℤ) / 64 := by
@@ -36,7 +28,7 @@ theorem glow_key2 {A : ℝ} (hA : A ≤ -89) :
       ring
     rw [hrr]
     have he127 : Real.exp A ≤ (2:ℝ)^(-127:ℤ) := by
-      refine glow_exp_le_pow (k := (-127:ℤ)) ?_
+      refine Softmax.exp_le_two_zpow (k := (-127:ℤ)) ?_
       have hk : ((-127:ℤ):ℝ) = (-127:ℝ) := by norm_num
       have h2 := Real.log_two_lt_d9
       rw [hk]
@@ -50,7 +42,7 @@ theorem glow_key2 {A : ℝ} (hA : A ≤ -89) :
     have hAneg : A < 0 := by linarith
     have hAn : |A| = -A := abs_of_neg hAneg
     have h184 : Real.exp (-128:ℝ) ≤ (2:ℝ)^(-184:ℤ) := by
-      refine glow_exp_le_pow (k := (-184:ℤ)) ?_
+      refine Softmax.exp_le_two_zpow (k := (-184:ℤ)) ?_
       have hk : ((-184:ℤ):ℝ) = (-184:ℝ) := by norm_num
       have h2 := Real.log_two_lt_d9
       rw [hk]
@@ -309,7 +301,7 @@ theorem g_bound_low {A x0 E S gv : ℝ}
     linarith [h1]
   have heE : Real.exp A ≤ (2:ℝ)^(-121:ℤ)/128 := by
     have h : Real.exp A ≤ (2:ℝ)^(-128:ℤ) := by
-      refine glow_exp_le_pow (k := (-128:ℤ)) ?_
+      refine Softmax.exp_le_two_zpow (k := (-128:ℤ)) ?_
       have hk : ((-128:ℤ):ℝ) = (-128:ℝ) := by norm_num
       have h2 := Real.log_two_lt_d9
       rw [hk]
@@ -418,7 +410,7 @@ theorem g_inf_low {A x0 E S : ℝ}
     linarith [h1]
   have heE : Real.exp A ≤ (2:ℝ)^(-121:ℤ)/128 := by
     have h : Real.exp A ≤ (2:ℝ)^(-128:ℤ) := by
-      refine glow_exp_le_pow (k := (-128:ℤ)) ?_
+      refine Softmax.exp_le_two_zpow (k := (-128:ℤ)) ?_
       have hk : ((-128:ℤ):ℝ) = (-128:ℝ) := by norm_num
       have h2 := Real.log_two_lt_d9
       rw [hk]

@@ -77,25 +77,11 @@ theorem inMag_eq (d : Inst) (x B : Nat → Nat → Nat → BF16) (dt : Nat → N
 /-- The tensor core's lifted magnitude of a `bfloat16` value. -/
 noncomputable def magB (q : ℚ) : ℝ := (Device.liftMag .bf16 q : ℝ)
 
-/-- The value of element `j` of a `bfloat16` buffer in memory `m` (`default` when absent). -/
-def rdB (m : Mem) (b : Buf .bf16) (j : Nat) : BF16 := (m.read .bf16 (b.ptr (j : Int)).addr).getD default
-
-/-- The value of element `j` of a `float32` buffer in memory `m` (`default` when absent). -/
-def rdF (m : Mem) (b : Buf .f32) (j : Nat) : F32 := (m.read .f32 (b.ptr (j : Int)).addr).getD default
-
 /-- The initial memory's `x`, `B`, `dt`, `dA` as value functions. -/
-def vX (m : Mem) (d : Inst) : Nat → Nat → Nat → BF16 := fun t h p => rdB m d.x (xIdx d t h p)
-def vB (m : Mem) (d : Inst) : Nat → Nat → Nat → BF16 := fun t g n => rdB m d.B (BIdx d t g n)
-def vDt (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun h c i => rdF m d.dt (dtIdx d h c i)
-def vDA (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun h c i => rdF m d.dA (dAIdx d h c i)
-
-theorem rdB_of_read {m : Mem} {b : Buf .bf16} {j : Nat} {v : BF16}
-    (h : m.read .bf16 (b.ptr (j : Int)).addr = some v) : rdB m b j = v := by
-  unfold rdB; rw [h]; rfl
-
-theorem rdF_of_read {m : Mem} {b : Buf .f32} {j : Nat} {v : F32}
-    (h : m.read .f32 (b.ptr (j : Int)).addr = some v) : rdF m b j = v := by
-  unfold rdF; rw [h]; rfl
+def vX (m : Mem) (d : Inst) : Nat → Nat → Nat → BF16 := fun t h p => d.x.val m (xIdx d t h p)
+def vB (m : Mem) (d : Inst) : Nat → Nat → Nat → BF16 := fun t g n => d.B.val m (BIdx d t g n)
+def vDt (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun h c i => d.dt.val m (dtIdx d h c i)
+def vDA (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun h c i => d.dA.val m (dAIdx d h c i)
 
 /-- `BLOCK_SIZE`s are `64`, `128`, `64`. -/
 theorem BM_eq : BM = 64 := rfl
@@ -104,26 +90,6 @@ theorem BK_eq : BK = 64 := rfl
 
 /-- The `int` form of a `Nat.sub`. -/
 theorem toNat_sub1 (n : Nat) : Int.toNat ((n : ℤ) - 1) = n - 1 := by omega
-
-/-- A storage that holds every element of a 3-d view holds `a·b·c` elements. -/
-theorem len_of_fits3 {a b c L : Nat} (f : Nat → Nat → Nat → Nat)
-    (hf : ∀ i j k, f i j k = i * (b * c) + j * c + k)
-    (h : ∀ i j k, i < a → j < b → k < c → f i j k < L) : a * (b * c) ≤ L := by
-  rcases Nat.eq_zero_or_pos a with rfl | ha
-  · simp
-  rcases Nat.eq_zero_or_pos b with rfl | hb
-  · simp
-  rcases Nat.eq_zero_or_pos c with rfl | hc
-  · simp
-  have := h (a - 1) (b - 1) (c - 1) (by omega) (by omega) (by omega)
-  rw [hf] at this
-  have e1 : (a - 1) * (b * c) + (b - 1) * c + (c - 1) + 1 = a * (b * c) := by
-    have h1 : (b - 1) * c + c = b * c := by
-      rw [← Nat.succ_mul]; congr 1; omega
-    have h2 : (a - 1) * (b * c) + b * c = a * (b * c) := by
-      rw [← Nat.succ_mul]; congr 1; omega
-    omega
-  omega
 
 section Ok
 variable {d : Inst}
@@ -137,10 +103,10 @@ theorem Inst.ok.nc_pos (hd : d.ok) : 0 < d.nc := by
   apply Nat.div_pos <;> omega
 
 theorem Inst.ok.dt_len (hd : d.ok) : sDb d ≤ d.dt.len :=
-  len_of_fits3 (fun i j k => dtIdx d i j k) (fun _ _ _ => rfl) hd.dt_fits
+  (Nat.mul_assoc _ _ _).symm.le.trans (Nat.mul_le_of_fits3 hd.dt_fits)
 
 theorem Inst.ok.dA_len (hd : d.ok) : sDb d ≤ d.dA.len :=
-  len_of_fits3 (fun i j k => dAIdx d i j k) (fun _ _ _ => rfl) hd.dA_fits
+  (Nat.mul_assoc _ _ _).symm.le.trans (Nat.mul_le_of_fits3 hd.dA_fits)
 
 theorem Inst.ok.seq_len (hd : d.ok) : d.seqlen ≤ d.seq_idx.len := by
   have := hd.seqlen_pos
@@ -159,9 +125,8 @@ theorem Inst.ok.b_len (hd : d.ok) :
     (by have := hd.dstate_pos; omega)
 
 theorem Inst.ok.states_len (hd : d.ok) : sSb d ≤ d.states.len := by
-  have h := len_of_fits3 (a := d.nc) (b := d.nheads) (c := d.headdim * d.dstate) (L := d.states.len)
-    (fun i j k => i * (d.nheads * (d.headdim * d.dstate)) + j * (d.headdim * d.dstate) + k)
-    (fun _ _ _ => rfl) (by
+  have h := Nat.mul_le_of_fits3 (a := d.nc) (b := d.nheads) (c := d.headdim * d.dstate)
+    (len := d.states.len) (by
       intro i j k hi hj hk
       have hp := hd.headdim_pos
       have hdd := hd.dstate_pos
@@ -174,7 +139,7 @@ theorem Inst.ok.states_len (hd : d.ok) : sSb d ≤ d.states.len := by
       calc _ = i * (d.nheads * (d.headdim * d.dstate)) + j * (d.headdim * d.dstate) +
             (k / d.dstate * d.dstate + k % d.dstate) := by rw [e]
         _ < _ := by rw [← add_assoc] at *; omega)
-  simpa [sSb] using h
+  simpa [sSb, Nat.mul_assoc] using h
 
 end Ok
 

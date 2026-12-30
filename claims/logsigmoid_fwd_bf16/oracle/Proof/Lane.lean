@@ -37,56 +37,33 @@ theorem zeroF32_toReal : zeroF32.toReal = 0 := by
 theorem oneF32_isFinite : oneF32.isFinite = true := by decide +kernel
 
 theorem oneF32_toReal : oneF32.toReal = 1 := by
-  have : oneF32.toRat = 1 := by decide +kernel
-  simp [FloatV.toReal, this]
+  rw [oneF32, FloatV.litF32_one, FloatV.toReal_ofRat_one_f32]
 
 theorem maxVal_bf16_ge : (2 : ℝ) ^ 127 ≤ (Format.bfloat16.maxVal : ℝ) := by
-  have : (2 : ℚ) ^ 127 ≤ Format.bfloat16.maxVal := by decide +kernel
-  exact_mod_cast this
+  simpa using Format.bfloat16_maxVal_ge
 
 theorem maxVal_bf16_lt : (Format.bfloat16.maxVal : ℝ) + 3 ≤ (Format.binary32.maxVal : ℝ) := by
   have : Format.bfloat16.maxVal + 3 ≤ Format.binary32.maxVal := by decide +kernel
   exact_mod_cast this
 
 theorem maxVal32_ge_two : (2 : ℝ) ^ 127 ≤ (Format.binary32.maxVal : ℝ) := by
-  have : (2 : ℚ) ^ 127 ≤ Format.binary32.maxVal := by decide +kernel
-  exact_mod_cast this
+  simpa using Format.binary32_maxVal_ge
 
 /-- `tl.abs` of a finite value is exact. -/
 theorem abs_exact {x r : F32} (hx : x.isFinite = true) (h : FloatV.NaNEq (FloatV.abs x) r) :
-    r.isFinite = true ∧ r.toReal = |x.toReal| := by
-  have hpat : Format.binary32.absPat x.pat = Format.binary32.setSign false x.pat := by
-    simp [Format.absPat, Format.setSign]
-  have hlt := Format.setSign_lt (f := Format.binary32) false x.pat
-  have hfin : (FloatV.abs x).isFinite = true := by
-    unfold FloatV.abs
-    rw [hpat, FloatV.isFinite_ofPat hlt, Format.isFinite_setSign]
-    exact hx
-  have hval : (FloatV.abs x).toRat = |x.toRat| := by
-    unfold FloatV.abs
-    rw [hpat, FloatV.toRat_ofPat hlt, Format.toRat_setSign]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact (Format.abs_toRat x.pat).symm
-  obtain ⟨hf, -, hv⟩ := FloatV.NaNEq.exact_of_isFinite h hfin
-  refine ⟨hf, ?_⟩
-  rw [hv, FloatV.toReal_eq, hval, Rat.cast_abs]
-  rfl
+    r.isFinite = true ∧ r.toReal = |x.toReal| :=
+  h.abs_exact hx
 
 /-- `tl.neg` of a finite value is exact. -/
 theorem neg_exact {x r : F32} (hx : x.isFinite = true)
-    (h : FloatV.NaNEq (FloatV.neg x) r) : r.isFinite = true ∧ r.toReal = -x.toReal := by
-  have hfin : (FloatV.neg x).isFinite = true := by rw [FloatV.isFinite_neg]; exact hx
-  obtain ⟨hf, -, hv⟩ := FloatV.NaNEq.exact_of_isFinite h hfin
-  exact ⟨hf, by rw [hv, FloatV.toReal_neg]⟩
+    (h : FloatV.NaNEq (FloatV.neg x) r) : r.isFinite = true ∧ r.toReal = -x.toReal :=
+  h.neg_exact hx
 
 /-- The widening `bfloat16 → float32` of a finite value is exact. -/
 theorem cvt_up {x : BF16} {r : F32} (hx : x.isFinite = true)
     (h : FloatV.NaNEq (FloatV.cvtWith .rn (g := Format.binary32) x) r) :
-    r.isFinite = true ∧ r.toReal = x.toReal := by
-  obtain ⟨h1, -, h3⟩ := FloatV.cvt_bf16_f32_exact hx
-  rw [FloatV.cvtWith_rn] at h
-  obtain ⟨hf, -, hv⟩ := FloatV.NaNEq.exact_of_isFinite h h1
-  exact ⟨hf, by rw [hv, h3]⟩
+    r.isFinite = true ∧ r.toReal = x.toReal :=
+  h.widen_bf16_f32 hx
 
 /-- One IEEE rounding of a finite sum in range. -/
 theorem add_step {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
@@ -94,10 +71,9 @@ theorem add_step {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (h : FloatV.NaNEq (FloatV.add x y) r) :
     r.isFinite = true ∧ |r.toReal - (x.toReal + y.toReal)| ≤
       |x.toReal + y.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) := by
-  obtain ⟨h1, h2⟩ := FloatV.add_err_real Format.binary32_regular hx hy hmax
+  obtain ⟨h1, h2⟩ := h.add_err_real Format.binary32_regular hx hy hmax
   rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
-  obtain ⟨hf, -, hv⟩ := FloatV.NaNEq.exact_of_isFinite h h1
-  exact ⟨hf, by rw [hv]; exact h2⟩
+  exact ⟨h1, h2⟩
 
 /-- One IEEE rounding of a finite difference in range. -/
 theorem sub_step {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
@@ -105,34 +81,25 @@ theorem sub_step {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (h : FloatV.NaNEq (FloatV.sub x y) r) :
     r.isFinite = true ∧ |r.toReal - (x.toReal - y.toReal)| ≤
       |x.toReal - y.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) := by
-  obtain ⟨h1, h2⟩ := FloatV.sub_err_real Format.binary32_regular hx hy hmax
+  obtain ⟨h1, h2⟩ := h.sub_err_real Format.binary32_regular hx hy hmax
   rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
-  obtain ⟨hf, -, hv⟩ := FloatV.NaNEq.exact_of_isFinite h h1
-  exact ⟨hf, by rw [hv]; exact h2⟩
+  exact ⟨h1, h2⟩
 
 /-- The rounding `float32 → bfloat16` of a finite value in range. -/
 theorem cvt_down {q : F32} {b : BF16} (hq : q.isFinite = true)
     (hmax : |q.toReal| ≤ (Format.bfloat16.maxVal : ℝ))
     (h : FloatV.NaNEq (FloatV.cvtWith .rn (g := Format.bfloat16) q) b) :
     b.isFinite = true ∧ |b.toReal - q.toReal| ≤ |q.toReal| * 2 ^ (-8 : ℤ) + 2 ^ (-134 : ℤ) := by
-  obtain ⟨h1, h2⟩ := FloatV.cvt_err_real (g := Format.bfloat16) Format.bfloat16_regular hq hmax
+  obtain ⟨h1, h2⟩ := h.cvt_err_real Format.bfloat16_regular hq hmax
   rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at h2
-  rw [FloatV.cvtWith_rn] at h
-  obtain ⟨hf, -, hv⟩ := FloatV.NaNEq.exact_of_isFinite h h1
-  exact ⟨hf, by rw [hv]; exact h2⟩
+  exact ⟨h1, h2⟩
 
 /-- The host's `float32` of the temperature: finite, within `2^-23·|t|` of `t`. -/
 theorem t32_err {t : F64} (hf : t.isFinite = true) (hlo : (2 : ℝ) ^ (-126 : ℤ) ≤ |t.toReal|)
     (hhi : |t.toReal| ≤ 2 ^ 127) :
     (FloatV.hostF32 t).isFinite = true ∧
       |(FloatV.hostF32 t).toReal - t.toReal| ≤ 2 ^ (-23 : ℤ) * |t.toReal| := by
-  have hn : t.isNaN = false := Format.not_isNaN_of_isFinite hf
-  have he : FloatV.hostF32 t = (FloatV.cvt t : F32) := by
-    unfold FloatV.hostF32; rw [hn]; rfl
-  rw [he]
-  obtain ⟨h1, h2⟩ := FloatV.cvt_err_real (g := Format.binary32) Format.binary32_regular hf
-    (hhi.trans maxVal32_ge_two)
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
+  obtain ⟨h1, h2⟩ := FloatV.hostF32_err_real hf (by simpa using hhi)
   refine ⟨h1, h2.trans ?_⟩
   have : (2 : ℝ) ^ (-150 : ℤ) ≤ 2 ^ (-24 : ℤ) * |t.toReal| := by
     calc (2 : ℝ) ^ (-150 : ℤ) = 2 ^ (-24 : ℤ) * 2 ^ (-126 : ℤ) := by norm_num
@@ -148,33 +115,8 @@ theorem exp_step {P : Platform} (hacc : Device.ExpF32 P) {x r : F32} {a : ℝ} (
     (hm : P.math .exp .binary32 x r) (hx : x.isFinite = true) (hxa : x.toReal = -a) :
     r.isFinite = true ∧
       |r.toReal - Real.exp (-a)| ≤ (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * a) * Real.exp (-a) + 2 ^ (-140 : ℤ) := by
-  obtain ⟨ref, href, H⟩ := hacc a ha
-  have href' : ref = Real.exp := by
-    have h := href
-    rw [show MathFn.ref .exp = some Real.exp from rfl] at h
-    exact (Option.some.inj h).symm
-  subst href'
-  have hmem : x.toReal ∈ Set.Icc (-a) a := by rw [hxa, Set.mem_Icc]; constructor <;> linarith
-  have hE1 : Real.exp (-a) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
-  have haE := mul_exp_neg_le ha
-  have hroom : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * a)) * |Real.exp x.toReal| + 2 ^ (-140 : ℤ) ≤
-      (Format.binary32.maxVal : ℝ) := by
-    rw [hxa, abs_of_pos (Real.exp_pos _)]
-    have h2 := maxVal32_ge_two
-    have hE0 := Real.exp_pos (-a)
-    have : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * a)) * Real.exp (-a) =
-        Real.exp (-a) + 2 ^ (-22 : ℤ) * Real.exp (-a) + 2 ^ (-23 : ℤ) * (a * Real.exp (-a)) := by ring
-    rw [this]
-    have h23 : (2 : ℝ) ^ (-23 : ℤ) * (a * Real.exp (-a)) ≤ 2 ^ (-23 : ℤ) * (3 / 8) :=
-      mul_le_mul_of_nonneg_left haE (by positivity)
-    have h22 : (2 : ℝ) ^ (-22 : ℤ) * Real.exp (-a) ≤ 2 ^ (-22 : ℤ) :=
-      mul_le_of_le_one_right (by positivity) hE1
-    norm_num at h2 h23 h22 ⊢
-    linarith
-  obtain ⟨hfin, herr⟩ := H x r hm hx hmem (Set.mem_univ _) hroom
-  refine ⟨hfin, ?_⟩
-  rw [hxa, abs_of_pos (Real.exp_pos _)] at herr
-  exact herr
+  have := hacc.apply_le88 hm hx (by linarith) (X := a) (by rw [hxa, abs_neg, abs_of_nonneg ha])
+  rwa [hxa] at this
 
 /-- `tl.log` of a finite value in `[1/2, 3]`, from `Device.LogF32`. -/
 theorem log_step {P : Platform} (hacc : Device.LogF32 P) {x r : F32}
@@ -183,56 +125,22 @@ theorem log_step {P : Platform} (hacc : Device.LogF32 P) {x r : F32}
     r.isFinite = true ∧
       |r.toReal - Real.log x.toReal| ≤ 2 ^ (-22 : ℤ) * |Real.log x.toReal| + 2 ^ (-149 : ℤ) ∧
       |Real.log x.toReal| ≤ 2 := by
-  obtain ⟨ref, href, H⟩ := hacc
-  have href' : ref = Real.log := by
-    have h := href
-    rw [show MathFn.ref .log = some Real.log from rfl] at h
-    exact (Option.some.inj h).symm
-  subst href'
-  have hpos : 0 < x.toReal := by linarith
-  have hlog : |Real.log x.toReal| ≤ 2 := by
-    rw [abs_le]
-    constructor
-    · have := Real.one_sub_inv_le_log_of_pos hpos
-      have : x.toReal⁻¹ ≤ 2 := by
-        rw [inv_le_comm₀ hpos (by norm_num)]; linarith
-      linarith
-    · have := Real.log_le_sub_one_of_pos hpos
-      linarith
-  have hroom : (1 + 2 ^ (-22 : ℤ)) * |Real.log x.toReal| + 2 ^ (-149 : ℤ) ≤
-      (Format.binary32.maxVal : ℝ) := by
-    have := maxVal32_ge_two
-    have h3 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * |Real.log x.toReal| ≤ (1 + 2 ^ (-22 : ℤ)) * 2 :=
-      mul_le_mul_of_nonneg_left hlog (by positivity)
-    norm_num at this h3 ⊢
+  obtain ⟨hr1, hr2⟩ := hacc.apply hm hx (by linarith)
+  refine ⟨hr1, hr2, abs_le.mpr ⟨?_, ?_⟩⟩
+  · have h3 := Real.log_le_log (by norm_num) h1
+    rw [one_div, Real.log_inv] at h3
+    have := Real.log_two_lt_d9
     linarith
-  obtain ⟨hf, herr⟩ := H x r hm hx (Set.mem_univ _) (Set.mem_Ioi.mpr hpos) hroom
-  exact ⟨hf, herr, hlog⟩
+  · have := Real.log_le_sub_one_of_pos (by linarith : 0 < x.toReal)
+    linarith
 
 /-- `/` on `float32`, from `Device.DivFull`. -/
 theorem div_step {P : Platform} (hfull : Device.DivFull P) {x y r : F32}
     (hm : P.div .binary32 x y r) (hx : x.isFinite = true) (hy : y.isFinite = true)
     (hy0 : y.toReal ≠ 0) (hq : |x.toReal / y.toReal| ≤ (2 : ℝ) ^ (126 : ℤ)) :
     r.isFinite = true ∧
-      |r.toReal - x.toReal / y.toReal| ≤ 2 ^ (-22 : ℤ) * |x.toReal / y.toReal| + 2 ^ (-148 : ℤ) := by
-  have hyq : y.toRat ≠ 0 := by
-    intro h0
-    apply hy0
-    simp only [FloatV.toReal, h0]
-    norm_num
-  have hqq : |x.toRat / y.toRat| ≤ (2 : ℚ) ^ (126 : ℤ) := by
-    have h := hq
-    simp only [FloatV.toReal] at h
-    rw [← Rat.cast_div, ← Rat.cast_abs] at h
-    exact_mod_cast h
-  obtain ⟨hfin, herr⟩ := hfull x y r hm hx hy hyq hqq
-  refine ⟨hfin, ?_⟩
-  have h1 : ((|r.toRat - x.toRat / y.toRat| : ℚ) : ℝ) ≤
-      ((2 ^ (-22 : ℤ) * |x.toRat / y.toRat| + 2 ^ (-148 : ℤ) : ℚ) : ℝ) := by
-    exact_mod_cast herr
-  simp only [FloatV.toReal]
-  push_cast at h1
-  exact h1
+      |r.toReal - x.toReal / y.toReal| ≤ 2 ^ (-22 : ℤ) * |x.toReal / y.toReal| + 2 ^ (-148 : ℤ) :=
+  hfull.apply hm hx hy hy0 hq
 
 /-! ## One lane -/
 

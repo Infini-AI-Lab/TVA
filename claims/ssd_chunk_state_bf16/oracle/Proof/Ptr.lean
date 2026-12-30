@@ -33,11 +33,8 @@ namespace PtrAux
 
 /-- A pointer plus an `int64` offset: the offset's value decides the element. -/
 theorem ptr_add_eq_ptr {dd : DType} (b : Buf dd) (X : I64) (j : Nat)
-    (h : X.toInt = (j : Int)) : (b.ptr 0 + X) = b.ptr (j : Int) := by
-  show (b.ptr 0).offset X.toInt = b.ptr (j : Int)
-  simp only [Ptr.offset, Buf.ptr]
-  rw [h]
-  simp
+    (h : X.toInt = (j : Int)) : (b.ptr 0 + X) = b.ptr (j : Int) :=
+  Buf.ptr_zero_add_int b h
 
 /-- A product whose left factor is zero has value zero. -/
 theorem toInt_mul_zero_left {a b : I64} (ha : a.toInt = 0) : (a * b).toInt = 0 := by

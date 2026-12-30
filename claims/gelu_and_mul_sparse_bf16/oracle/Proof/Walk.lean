@@ -154,8 +154,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P 
     refine ⟨h1, ?_⟩
     rw [h2]
     by_cases h : en d q = true
-    · rw [if_pos h, if_pos h, hv h]; rfl
-    · rw [if_neg h, if_neg h]
+    · rw [ite_eq_left h, ite_eq_left h, hv h]; rfl
+    · rw [ite_eq_right h, ite_eq_right h]
   have hul : ∀ (q : Idx [d.B]), (up.get q).isFinite = true ∧
       (up.get q).toReal = if en d q = true then uv d (xf hpre) i.val q.1.val else 0 := by
     intro q
@@ -168,8 +168,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {P 
     refine ⟨h1, ?_⟩
     rw [h2]
     by_cases h : en d q = true
-    · rw [if_pos h, if_pos h, hv h]; rfl
-    · rw [if_neg h, if_neg h]
+    · rw [ite_eq_left h, ite_eq_left h, hv h]; rfl
+    · rw [ite_eq_right h, ite_eq_right h]
   -- the row's statistics
   have hm32 := hostF32_err hd.m_le.1 (by
     have := hd.m_le.2

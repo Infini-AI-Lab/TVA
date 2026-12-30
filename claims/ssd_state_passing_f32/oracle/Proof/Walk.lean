@@ -136,7 +136,7 @@ theorem ptr_lane2 {dt : DType} (b : Buf dt) {X : I32} {x : Nat} (hX : X.toInt = 
     {s2 : I32} {n2 : Nat} (hs2 : s2.toInt = n2) (k : Fin BL) :
     ((((b.ptr 0 + X) + offs * (bc s : Tensor [BL - 0] I32)) + (bc s2 : Tensor [BL - 0] I32)).get1 k) =
       b.ptr ((x + (pm * BL + k) + n2 : Nat) : Int) := by
-  rw [get1_map_add, ptr_lane1 b hX hoff hb hs k, hs2, Buf.ptr_offset]
+  rw [Tensor.get1_ptrAddT, Tensor.get1_full, ptr_lane1 b hX hoff hb hs k, hs2, Buf.ptr_offset]
   congr 1
 
 /-- The `dA_cumsum` pointer is the last entry of chunk `0` of head `h`. -/
@@ -185,8 +185,6 @@ theorem in_head {d : Inst} (hd : d.ok) {c : Ctx} {h : Nat} (hc2 : c.pid 2 = h)
     (hh : h < d.nheads) :
     (tl.program_id c 2 * IntV.ofNat d.dim).toInt = ((h * d.dim : Nat) : Int) :=
   head_only hc2 (IntV.I32.toInt_ofNat (dim_lt31 hd)) (by have := hd.heads_lt; omega) (h_dim_lt hd hh)
-
-theorem toInt_one_nat : (IntV.ofInt 1 : I32).toInt = ((1 : Nat) : Int) := toInt_one
 
 /-- **A program with initial states** is safe: it reads only inputs, writes only its slots, and
 every slot ends done. -/

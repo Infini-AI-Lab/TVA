@@ -240,7 +240,7 @@ theorem lane_gelu {P : Platform} (hP : Device P) {fusion : Bool}
       linarith
     have : (2 : ℝ) ^ (-120 : ℤ) ≤ 1 := by norm_num
     linarith
-  obtain ⟨exf, exe⟩ := exp_lane hP nxf (exp_room hnx1) h7
+  obtain ⟨exf, exe⟩ := Device.ExpF32.apply_le88 hP.expF32 h7 nxf (by linarith) le_rfl
   rw [nxv, abs_neg] at exe
   have hsc := sig_chain hX0 hX exe
   have hex1 := hsc.1

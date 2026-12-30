@@ -34,12 +34,12 @@ theorem launch_size (d : Inst) : (launch d).size = d.num_seqs * d.num_heads := b
   simp [Launch.size, launch]
 
 /-- Program `i` has `program_id(0) = sOf d i`. -/
-theorem ctx_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = sOf d i := by
-  simp [Launch.ctx, launch, sOf]
+theorem ctx_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = sOf d i :=
+  Launch.ctx_pid0 _ i
 
 /-- Program `i` has `program_id(1) = hOf d i`. -/
-theorem ctx_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = hOf d i := by
-  simp [Launch.ctx, launch, hOf]
+theorem ctx_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = hOf d i :=
+  Launch.ctx_pid1 _ i
 
 /-- A program's sequence is below `num_seqs`. -/
 theorem sOf_lt (d : Inst) {i : Nat} (hi : i < d.num_seqs * d.num_heads) : sOf d i < d.num_seqs := by
@@ -184,28 +184,24 @@ theorem main : claim.Holds := by
         (j := outIdx d s h e) ⟨e, he, rfl⟩ hx))]
       exact hc
     obtain ⟨hvq, hvk, hvv, hvb, hvl, hvo, -⟩ := id hpre
-    refine ⟨qv d init, kcv d init, vcv d init, btv d init, slv d init, fun s h e => pf16 fin d.out (outIdx d s h e),
+    refine ⟨qv d init, kcv d init, vcv d init, btv d init, slv d init, fun s h e => d.out.val fin (outIdx d s h e),
       fun i0 i1 i2 h0 h1 h2 => q_read hd hpre h0 h1 h2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro p r g e hp hr hg he
-      obtain ⟨x, hx⟩ := Buf.read_some d.k_cache hvk (hd.k_cache_fits p r g e hp hr hg he)
-      exact read16 ⟨x, hx⟩
+      exact Buf.read_val d.k_cache hvk (hd.k_cache_fits p r g e hp hr hg he)
     · intro p r g e hp hr hg he
-      obtain ⟨x, hx⟩ := Buf.read_some d.v_cache hvv (hd.v_cache_fits p r g e hp hr hg he)
-      exact read16 ⟨x, hx⟩
+      exact Buf.read_val d.v_cache hvv (hd.v_cache_fits p r g e hp hr hg he)
     · intro i0 i1 h0 h1
-      obtain ⟨x, hx⟩ := Buf.read_some d.block_tables hvb (hd.block_tables_fits i0 i1 h0 h1)
-      exact read32 ⟨x, hx⟩
+      exact Buf.read_val d.block_tables hvb (hd.block_tables_fits i0 i1 h0 h1)
     · intro i0 h0
-      obtain ⟨x, hx⟩ := Buf.read_some d.seq_lens hvl (hd.seq_lens_fits i0 h0)
-      exact read32 ⟨x, hx⟩
+      exact Buf.read_val d.seq_lens hvl (hd.seq_lens_fits i0 h0)
     · intro s h e hs hh he
       obtain ⟨c, hc, -⟩ := hrow s h hs hh e he
-      exact read16 ⟨c, hc⟩
+      exact Buf.read_val_of_read hc
     · refine ⟨fun s hs h hh e he hSV => ?_⟩
       have hSM := seqVals_mem hd hpre hs hh hSV
       obtain ⟨c, hc, hq⟩ := hrow s h hs hh e he
-      have hov : pf16 fin d.out (outIdx d s h e) = c := by
-        simp only [pf16]; rw [show ((outIdx d s h e : Nat) : Int) = (outIdx d s h e : Int) from rfl, hc]; rfl
+      have hov : d.out.val fin (outIdx d s h e) = c :=
+        Buf.val_of_read hc
       rw [hov]
       obtain ⟨hcf, hb⟩ := hq hSM
       have hnl := seqLen_eq hd hpre hs

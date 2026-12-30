@@ -26,12 +26,12 @@ theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
 /-- Program `i` of the grid: `pid 1 = 0` (the grid's second axis is `1`). -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
     ((launch d).ctx i).pid 1 = 0 := by
-  simp [Launch.ctx, launch, Nat.mod_one]
+  rw [Launch.ctx_pid1]; simp [launch, Nat.mod_one]
 
 /-- Program `i` of the grid: `pid 2 = i / batch`. -/
 theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
     ((launch d).ctx i).pid 2 = (i : Nat) / d.batch := by
-  simp [Launch.ctx, launch]
+  rw [Launch.ctx_pid2]; simp [launch]
 
 /-- `Bn d ≤ d.H`: the number of blocks of 8 heads does not exceed the heads. -/
 theorem bn_le (d : Inst) : Bn d ≤ d.H := by
@@ -53,15 +53,6 @@ theorem launch_size_lt {d : Inst} (hd : d.ok) : (launch d).size < 2 ^ 31 := by
   rw [launch_size]
   have h := hd.grid_size
   simpa [Bn] using h
-
-/-- The block shape `[8]` is one Triton accepts. -/
-theorem block_ok : TVA.Shape.TritonOk ([8] : Shape) := by
-  refine ⟨?_, ?_⟩
-  · intro k hk
-    simp only [List.mem_singleton] at hk
-    subst hk
-    exact ⟨3, by norm_num⟩
-  · norm_num [List.prod]
 
 /-- Every covered launch is valid. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by

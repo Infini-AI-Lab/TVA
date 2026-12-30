@@ -102,7 +102,7 @@ theorem stats_chain {P : Platform} (hP : Device P) (r : RowP) (hok : r.Ok) {fusi
     intro j hj
     by_cases hjd : j < r.d
     · have hlj := hl j hj
-      have hgl : (l j).toReal = r.g j := by rw [hlj.2]; unfold RowP.gl; rw [if_pos hjd]
+      have hgl : (l j).toReal = r.g j := by rw [hlj.2]; unfold RowP.gl; rw [ite_eq_left hjd]
       have hroom : |(l j).toReal| + |(FloatV.neg mean0).toReal| ≤ 2 ^ 126 + 2 ^ 111 := by
         rw [FloatV.toReal_neg, abs_neg]
         have := hlb j hj

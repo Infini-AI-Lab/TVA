@@ -5,29 +5,13 @@ import Proof.Prog
 
 The claim's `Post` speaks about value functions (`q`, `k_cache`, ..., read from the initial memory)
 with the reads that pin them; each program leaves its row in terms of the memory (`Q`). Here the
-value functions are picked from the memory (`pf16`, `pi32`), and the exact quantities of `Post`
+value functions are picked from the memory (`Buf.val`), and the exact quantities of `Post`
 (`score`, `attnRef`, ...) are shown to be the memory's (`scoreM`, `attnRefM`, ...) on the tokens of
 the sequence, so that `Q` gives each `Ensures` field directly.
 -/
 namespace Claims.PagedAttention
 
 open TVA
-
-/-- The `float16` value read at element `i` (any value where nothing is stored). -/
-def pf16 (m : Mem) (b : Buf .f16) (i : Nat) : F16 := (m.read .f16 (b.ptr (i : Int)).addr).getD default
-
-/-- The `int32` value read at element `i`. -/
-def pi32 (m : Mem) (b : Buf .i32) (i : Nat) : I32 := (m.read .i32 (b.ptr (i : Int)).addr).getD default
-
-theorem read16 {m : Mem} {b : Buf .f16} {i : Nat} (h : ∃ x, m.read .f16 (b.ptr (i : Int)).addr = some x) :
-    m.read .f16 (b.ptr (i : Int)).addr = some (pf16 m b i) := by
-  obtain ⟨x, hx⟩ := h
-  simp only [pf16, hx, Option.getD_some]
-
-theorem read32 {m : Mem} {b : Buf .i32} {i : Nat} (h : ∃ x, m.read .i32 (b.ptr (i : Int)).addr = some x) :
-    m.read .i32 (b.ptr (i : Int)).addr = some (pi32 m b i) := by
-  obtain ⟨x, hx⟩ := h
-  simp only [pi32, hx, Option.getD_some]
 
 theorem val16_of_read {m : Mem} {b : Buf .f16} {i : Nat} {x : F16} (h : m.read .f16 (b.ptr (i : Int)).addr = some x) :
     val16 m b i = x.toRat := by unfold val16; rw [h]
@@ -36,11 +20,11 @@ theorem val32_of_read {m : Mem} {b : Buf .i32} {i : Nat} {x : I32} (h : m.read .
     val32 m b i = x.toInt := by unfold val32; rw [h]
 
 /-- The values of the claim's `Post`, read from the initial memory. -/
-def qv (d : Inst) (init : Mem) : Nat → Nat → Nat → F16 := fun s h e => pf16 init d.q (qIdx d s h e)
-def kcv (d : Inst) (init : Mem) : Nat → Nat → Nat → Nat → F16 := fun p r g e => pf16 init d.k_cache (k_cacheIdx d p r g e)
-def vcv (d : Inst) (init : Mem) : Nat → Nat → Nat → Nat → F16 := fun p r g e => pf16 init d.v_cache (v_cacheIdx d p r g e)
-def btv (d : Inst) (init : Mem) : Nat → Nat → I32 := fun s j => pi32 init d.block_tables (block_tablesIdx d s j)
-def slv (d : Inst) (init : Mem) : Nat → I32 := fun s => pi32 init d.seq_lens (seq_lensIdx d s)
+def qv (d : Inst) (init : Mem) : Nat → Nat → Nat → F16 := fun s h e => d.q.val init (qIdx d s h e)
+def kcv (d : Inst) (init : Mem) : Nat → Nat → Nat → Nat → F16 := fun p r g e => d.k_cache.val init (k_cacheIdx d p r g e)
+def vcv (d : Inst) (init : Mem) : Nat → Nat → Nat → Nat → F16 := fun p r g e => d.v_cache.val init (v_cacheIdx d p r g e)
+def btv (d : Inst) (init : Mem) : Nat → Nat → I32 := fun s j => d.block_tables.val init (block_tablesIdx d s j)
+def slv (d : Inst) (init : Mem) : Nat → I32 := fun s => d.seq_lens.val init (seq_lensIdx d s)
 
 section bridge
 variable {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
@@ -49,8 +33,7 @@ include hd hpre
 theorem seqLen_eq {s : Nat} (hs : s < d.num_seqs) : seqLen d (slv d init) s = seqLenM d init s := by
   obtain ⟨n, hn, -⟩ := seqFacts_of_pre hpre hs
   have h1 : slv d init s = n := by
-    simp only [slv, pi32, seq_lensIdx]
-    rw [show ((s : Nat) : Int) = (s : Int) from rfl, hn, Option.getD_some]
+    exact Buf.val_of_read hn
   simp only [seqLen, seqLenM, h1, val32_of_read hn]
 
 theorem nblocks_eq {s : Nat} (hs : s < d.num_seqs) : nblocks d (slv d init) s = nblocksM d init s := by
@@ -66,9 +49,7 @@ theorem pageOf_eq {s t : Nat} (hs : s < d.num_seqs) (ht : t < seqLenM d init s) 
     lt_of_le_of_lt (Nat.div_mul_le_self _ _) ht
   obtain ⟨b, hb, hb0, hbN⟩ := hbt (t / d.PAGE_SIZE) (by rw [hnl] at htP; omega)
   have h1 : btv d init s (t / d.PAGE_SIZE) = b := by
-    unfold btv pi32
-    have e : (block_tablesIdx d s (t / d.PAGE_SIZE) : Nat) = btIdx d s (t / d.PAGE_SIZE) := rfl
-    rw [e, hb, Option.getD_some]
+    exact Buf.val_of_read hb
   have h2 : pageOfM d init s t = b.toInt.toNat := by
     simp only [pageOfM, val32_of_read hb]
   refine ⟨?_, ?_⟩
@@ -94,8 +75,7 @@ theorem hgk {h : Nat} (hh : h < d.num_heads) : h / qpk d < d.num_kv_heads := by
 theorem q_read {s h e : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) (he : e < d.HEAD_DIM) :
     init.read .f16 (d.q.ptr (qIdx d s h e : Int)).addr = some (qv d init s h e) := by
   obtain ⟨hv, -⟩ := hpre
-  obtain ⟨x, hx⟩ := Buf.read_some d.q hv (hd.q_fits s h e hs hh he)
-  exact read16 ⟨x, hx⟩
+  exact Buf.read_val d.q hv (hd.q_fits s h e hs hh he)
 
 theorem kc_read {s h t e : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) (ht : t < seqLenM d init s)
     (he : e < d.HEAD_DIM) :
@@ -108,7 +88,7 @@ theorem kc_read {s h t e : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) (ht
     (Nat.mod_lt _ hP0) (hgk hd hpre hh) he
   obtain ⟨x, hx⟩ := Buf.read_some d.k_cache hk hfit
   rw [hpe]
-  exact read16 ⟨x, hx⟩
+  exact Buf.read_val_of_read hx
 
 theorem vc_read {s h t e : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) (ht : t < seqLenM d init s)
     (he : e < d.HEAD_DIM) :
@@ -121,7 +101,7 @@ theorem vc_read {s h t e : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) (ht
     (Nat.mod_lt _ hP0) (hgk hd hpre hh) he
   obtain ⟨x, hx⟩ := Buf.read_some d.v_cache hv hfit
   rw [hpe]
-  exact read16 ⟨x, hx⟩
+  exact Buf.read_val_of_read hx
 
 theorem q_real {s h e : Nat} (hs : s < d.num_seqs) (hh : h < d.num_heads) (he : e < d.HEAD_DIM) :
     (qv d init s h e).toReal = (val16 init d.q (qIdx d s h e) : ℝ) := by

@@ -22,57 +22,21 @@ def sgSel (x : F32) : F32 := if FloatV.lt x (c32 0) then c32 0 else x
 theorem mul_zero_left {x y r : F32} (hx : x.isFinite = true) (hx0 : x.toRat = 0)
     (hy : y.isFinite = true) (h : FloatV.NaNEq (FloatV.mul x y) r) :
     r.isFinite = true ∧ r.toRat = 0 := by
-  have hf := Format.binary32_regular
-  have he : FloatV.mul x y = FloatV.ofPat (Format.binary32.roundRat .rn false
-      (Format.binary32.sign x.pat != Format.binary32.sign y.pat) 0) := by
-    unfold FloatV.mul
-    rw [Format.mul_of_finite .rn hx hy]
-    have : Format.binary32.toRat x.pat = 0 := hx0
-    rw [this, zero_mul]
-  obtain ⟨h1, h2, h3⟩ := Format.roundRat_zero_spec (f := Format.binary32) (rnd := .rn) (sat := false)
-    (zs := Format.binary32.sign x.pat != Format.binary32.sign y.pat) hf
-  have hfin : (FloatV.mul x y).isFinite = true := by
-    rw [he]; unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-  rw [h.eq (FloatV.isFinite_iff.mp hfin).1]
-  refine ⟨hfin, ?_⟩
-  rw [he, FloatV.toRat_ofPat h1, h3]
+  have h' := h.mul_zero Format.binary32_regular hx hy (by simp [FloatV.toReal_eq, hx0])
+  exact ⟨h'.1, by have := h'.2; rw [FloatV.toReal_eq] at this; exact_mod_cast this⟩
 
 /-- A product with a zero right operand is a zero (exactly, finite). -/
 theorem mul_zero_right {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (hy0 : y.toRat = 0) (h : FloatV.NaNEq (FloatV.mul x y) r) :
     r.isFinite = true ∧ r.toRat = 0 := by
-  have hf := Format.binary32_regular
-  have he : FloatV.mul x y = FloatV.ofPat (Format.binary32.roundRat .rn false
-      (Format.binary32.sign x.pat != Format.binary32.sign y.pat) 0) := by
-    unfold FloatV.mul
-    rw [Format.mul_of_finite .rn hx hy]
-    have : Format.binary32.toRat y.pat = 0 := hy0
-    rw [this, mul_zero]
-  obtain ⟨h1, h2, h3⟩ := Format.roundRat_zero_spec (f := Format.binary32) (rnd := .rn) (sat := false)
-    (zs := Format.binary32.sign x.pat != Format.binary32.sign y.pat) hf
-  have hfin : (FloatV.mul x y).isFinite = true := by
-    rw [he]; unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-  rw [h.eq (FloatV.isFinite_iff.mp hfin).1]
-  refine ⟨hfin, ?_⟩
-  rw [he, FloatV.toRat_ofPat h1, h3]
+  have h' := h.mul_zero Format.binary32_regular hx hy (by simp [FloatV.toReal_eq, hy0])
+  exact ⟨h'.1, by have := h'.2; rw [FloatV.toReal_eq] at this; exact_mod_cast this⟩
 
 /-- The `bfloat16` rounding of a zero is a zero. -/
 theorem cvt16_zero {x : F32} {r : BF16} (hx : x.isFinite = true) (hx0 : x.toRat = 0)
     (h : FloatV.NaNEq (FloatV.cvtWith .rn x) r) : r.isFinite = true ∧ r.toRat = 0 := by
-  obtain ⟨hfin, herr⟩ := cvt16_lane hx (by rw [FloatV.toReal_eq, hx0]; norm_num) h
-  refine ⟨hfin, ?_⟩
-  have hf := Format.bfloat16_regular
-  have he : (FloatV.cvtWith .rn x : BF16) = FloatV.ofPat (Format.bfloat16.roundRat .rn false
-      (Format.binary32.sign x.pat) 0) := by
-    unfold FloatV.cvtWith
-    rw [Format.cvt_of_finite _ .rn false hx]
-    have : Format.binary32.toRat x.pat = 0 := hx0
-    rw [this]
-  obtain ⟨h1, h2, h3⟩ := Format.roundRat_zero_spec (f := Format.bfloat16) (rnd := .rn) (sat := false)
-    (zs := Format.binary32.sign x.pat) hf
-  have hfin' : (FloatV.cvtWith .rn x : BF16).isFinite = true := by
-    rw [he]; unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-  rw [h.eq (FloatV.isFinite_iff.mp hfin').1, he, FloatV.toRat_ofPat h1, h3]
+  have h' := h.cvt_zero Format.bfloat16_regular hx (by rw [FloatV.toReal_eq, hx0]; simp)
+  exact ⟨h'.1, by have := h'.2; rw [FloatV.toReal_eq] at this; exact_mod_cast this⟩
 
 /-- `+0` of `float32` has value `0`. -/
 theorem c32_zero_val : (c32 0).isFinite = true ∧ (c32 0).toRat = 0 ∧ (c32 0).isNaN = false := by
@@ -177,10 +141,10 @@ theorem lane_s {g c s12 sg0 : F32} {sg16 : BF16} (hg : g.isFinite = true) (hc : 
     unfold sgSel
     by_cases hl : FloatV.lt sg0 (c32 0) = true
     · left
-      rw [if_pos hl]
+      rw [ite_eq_left hl]
       exact ⟨(lt_zero_iff hf3).mp hl, by rw [FloatV.toReal_eq, c32_zero_val.2.1]; norm_num⟩
     · right
-      rw [if_neg hl]
+      rw [ite_eq_right hl]
       exact ⟨not_lt.mp fun h => hl ((lt_zero_iff hf3).mpr h), rfl⟩
   rw [← he3] at he2
   obtain ⟨r1, r2, r3, r4⟩ := sg_core hΔ he1 he2 hsel
@@ -189,6 +153,6 @@ theorem lane_s {g c s12 sg0 : F32} {sg16 : BF16} (hg : g.isFinite = true) (hc : 
     · exact c32_zero_val.1
     · exact hf3
   · unfold sgSel
-    rw [if_pos ((lt_zero_iff hf3).mpr (r4 hle))]
+    rw [ite_eq_left ((lt_zero_iff hf3).mpr (r4 hle))]
 
 end Claims.GeluAndMulSparse

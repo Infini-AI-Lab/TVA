@@ -15,26 +15,13 @@ open TVA
 
 /-! ## The value functions of the initial memory -/
 
-noncomputable def f32At (m : Mem) (b : Buf .f32) (i : Nat) : F32 := (m.read .f32 (b.ptr (i : Int)).addr).getD default
-noncomputable def bf16At (m : Mem) (b : Buf .bf16) (i : Nat) : BF16 := (m.read .bf16 (b.ptr (i : Int)).addr).getD default
-
-theorem read_f32At {b : Buf .f32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .f32 (b.ptr (i : Int)).addr = some (f32At m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  unfold f32At; rw [hv']; rfl
-
-theorem read_bf16At {b : Buf .bf16} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .bf16 (b.ptr (i : Int)).addr = some (bf16At m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  unfold bf16At; rw [hv']; rfl
-
 theorem valF_at {b : Buf .f32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    ((valF m b i : ℚ) : ℝ) = (f32At m b i).toReal := by
-  unfold valF; rw [read_f32At hv hi]; rfl
+    ((valF m b i : ℚ) : ℝ) = (b.val m i).toReal := by
+  unfold valF; rw [Buf.read_val b hv hi]; rfl
 
 theorem valB_at {b : Buf .bf16} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    ((valB m b i : ℚ) : ℝ) = (bf16At m b i).toReal := by
-  unfold valB rdB; rw [read_bf16At hv hi]; rfl
+    ((valB m b i : ℚ) : ℝ) = (b.val m i).toReal := by
+  unfold valB rdB; rw [Buf.read_val b hv hi]; rfl
 
 end Claims.SsdChunkScan.Pf
 
@@ -56,14 +43,14 @@ structure InOk (d : Inst) (m : Mem) : Prop where
   hvD : d.D.Valid m
   hvin : d.hasInit = true → d.initst.Valid m
 
-noncomputable def cbV (d : Inst) (m : Mem) (c g i j : Nat) : F32 := Pf.f32At m d.cb (cbIdx d c g i j)
-noncomputable def xV (d : Inst) (m : Mem) (s h p : Nat) : BF16 := Pf.bf16At m d.x (xIdx d s h p)
-noncomputable def dtV (d : Inst) (m : Mem) (h c i : Nat) : F32 := Pf.f32At m d.dt (dtIdx d h c i)
-noncomputable def dAV (d : Inst) (m : Mem) (h c i : Nat) : F32 := Pf.f32At m d.dA (dAIdx d h c i)
-noncomputable def CV (d : Inst) (m : Mem) (t g n : Nat) : BF16 := Pf.bf16At m d.C (CIdx d t g n)
-noncomputable def stV (d : Inst) (m : Mem) (c h p n : Nat) : F32 := Pf.f32At m d.states (statesIdx d c h p n)
-noncomputable def DV (d : Inst) (m : Mem) (h : Nat) : BF16 := Pf.bf16At m d.D (DIdx d h)
-noncomputable def inV (d : Inst) (m : Mem) (r h p n : Nat) : F32 := Pf.f32At m d.initst (initstIdx d r h p n)
+noncomputable def cbV (d : Inst) (m : Mem) (c g i j : Nat) : F32 := d.cb.val m (cbIdx d c g i j)
+noncomputable def xV (d : Inst) (m : Mem) (s h p : Nat) : BF16 := d.x.val m (xIdx d s h p)
+noncomputable def dtV (d : Inst) (m : Mem) (h c i : Nat) : F32 := d.dt.val m (dtIdx d h c i)
+noncomputable def dAV (d : Inst) (m : Mem) (h c i : Nat) : F32 := d.dA.val m (dAIdx d h c i)
+noncomputable def CV (d : Inst) (m : Mem) (t g n : Nat) : BF16 := d.C.val m (CIdx d t g n)
+noncomputable def stV (d : Inst) (m : Mem) (c h p n : Nat) : F32 := d.states.val m (statesIdx d c h p n)
+noncomputable def DV (d : Inst) (m : Mem) (h : Nat) : BF16 := d.D.val m (DIdx d h)
+noncomputable def inV (d : Inst) (m : Mem) (r h p n : Nat) : F32 := d.initst.val m (initstIdx d r h p n)
 
 theorem chk_lt {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.seqlen) : chk d t < d.nc := by
   have hcs := Pf.geom_cs_pos hd
@@ -106,15 +93,15 @@ theorem Sv_br {d : Inst} {m : Mem} (I : InOk d m) {t h p n : Nat} (ht : t < d.se
   unfold Pf.Sv Sv
   by_cases hf : fromInit d t
   · have hf' : Pf.fromInit d t = true := (fromInit_iff d t).2 hf
-    rw [if_pos hf', if_pos hf]
+    rw [ite_eq_left hf', ite_eq_left hf]
     by_cases hI : d.hasInit = true
     · have h1 : (if d.hasInit then (1 : ℝ) else 0) = 1 := by simp [hI]
-      simp only [hI, if_true]
+      simp only [hI, ite_true]
       rw [Pf.inIdx_gen]
       exact Pf.valF_at (I.hvin hI) (hd.initst_fits hI _ h p n (Pf.reqOf_spec hd ht).1 hh hp hn)
     · simp [hI]
   · have hf' : ¬ Pf.fromInit d t = true := fun h' => hf ((fromInit_iff d t).1 h')
-    rw [if_neg hf', if_neg hf, Pf.stIdx_gen]
+    rw [ite_eq_right hf', ite_eq_right hf, Pf.stIdx_gen]
     exact Pf.valF_at I.hvst (hd.states_fits _ h p n (chk_lt hd ht) hh hp hn)
 
 theorem SvL_br {d : Inst} {m : Mem} (I : InOk d m) {t h p n : Nat} (ht : t < d.seqlen) (hh : h < d.nheads)
@@ -122,9 +109,9 @@ theorem SvL_br {d : Inst} {m : Mem} (I : InOk d m) {t h p n : Nat} (ht : t < d.s
   have hd := I.hd
   unfold Pf.SvL SvL
   by_cases hg : gated d t
-  · rw [if_pos ((gated_iff d t).2 hg), if_pos hg, Pf.stIdx_gen]
+  · rw [ite_eq_left ((gated_iff d t).2 hg), ite_eq_left hg, Pf.stIdx_gen]
     exact Pf.valF_at I.hvst (hd.states_fits _ h p n (chk_lt hd ht) hh hp hn)
-  · rw [if_neg (fun h' => hg ((gated_iff d t).1 h')), if_neg hg]
+  · rw [ite_eq_right (fun h' => hg ((gated_iff d t).1 h')), ite_eq_right hg]
     exact Sv_br I ht hh hp hn
 
 theorem tmod_lt (d : Inst) (hd : d.ok) (t : Nat) : t % d.chunk < d.chunk := Nat.mod_lt _ (Pf.geom_cs_pos hd)
@@ -152,7 +139,7 @@ theorem dSt_br {d : Inst} {m : Mem} (I : InOk d m) {t h : Nat} (ht : t < d.seqle
   unfold Pf.dSt dSt
   rw [dAv_br I hh (chk_lt hd ht) (tmod_lt d hd t), lOff_eq hd ht]
   by_cases h0 : 0 < lOff d t
-  · rw [if_pos h0, if_pos h0]
+  · rw [ite_eq_left h0, ite_eq_left h0]
     have hlt : lOff d t < d.chunk := by
       have := Pf.lTok_le hd ht
       have h1 := Nat.div_add_mod t d.chunk
@@ -160,7 +147,7 @@ theorem dSt_br {d : Inst} {m : Mem} (I : InOk d m) {t h : Nat} (ht : t < d.seqle
       unfold lOff chk at *; rw [Nat.mul_comm] at h1; omega
     have e : Int.toNat ((lOff d t : ℤ) - 1) = lOff d t - 1 := by omega
     rw [e, dAv_br I hh (chk_lt hd ht) (by omega)]
-  · rw [if_neg h0, if_neg h0]
+  · rw [ite_eq_right h0, ite_eq_right h0]
 
 theorem dS_br {d : Inst} {m : Mem} (I : InOk d m) {t h s : Nat} (ht : t < d.seqlen) (hh : h < d.nheads)
     (hs1 : chk d t * d.chunk ≤ s) (hs2 : s ≤ t) : Pf.dS m d t h s = dS d (dAV d m) t h s := by
@@ -387,24 +374,24 @@ theorem Vals_of_vals {d : Inst} {m : Mem} (I : InOk d m)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro t g n ht hg hn
     refine ⟨CV d m t g n, ?_, hC t ht g hg n hn⟩
-    unfold Pf.rdB; rw [Pf.cIdx_gen]; exact Pf.read_bf16At I.hvC (hd.C_fits t g n ht hg hn)
+    unfold Pf.rdB; rw [Pf.cIdx_gen]; exact Buf.read_val _ I.hvC (hd.C_fits t g n ht hg hn)
   · intro t h p ht hh hp
-    exact ⟨xV d m t h p, Pf.read_bf16At I.hvx (hd.x_fits t h p ht hh hp), hx t ht h hh p hp⟩
+    exact ⟨xV d m t h p, Buf.read_val _ I.hvx (hd.x_fits t h p ht hh hp), hx t ht h hh p hp⟩
   · intro h hh
-    exact ⟨DV d m h, Pf.read_bf16At I.hvD (hd.D_fits h hh), hD h hh⟩
+    exact ⟨DV d m h, Buf.read_val _ I.hvD (hd.D_fits h hh), hD h hh⟩
   · intro c h p n hc hh hp hn
     obtain ⟨hf, -, hb⟩ := hst c hc h hh p hp n hn
-    exact ⟨stV d m c h p n, by rw [Pf.stIdx_gen]; exact Pf.read_f32At I.hvst (hd.states_fits c h p n hc hh hp hn),
+    exact ⟨stV d m c h p n, by rw [Pf.stIdx_gen]; exact Buf.read_val _ I.hvst (hd.states_fits c h p n hc hh hp hn),
       hf, ratle hb⟩
   · intro hI r h p n hr hh hp hn
     obtain ⟨hf, -, hb⟩ := hin hI r hr h hh p hp n hn
-    exact ⟨inV d m r h p n, by rw [Pf.inIdx_gen]; exact Pf.read_f32At (I.hvin hI) (hd.initst_fits hI r h p n hr hh hp hn),
+    exact ⟨inV d m r h p n, by rw [Pf.inIdx_gen]; exact Buf.read_val _ (I.hvin hI) (hd.initst_fits hI r h p n hr hh hp hn),
       hf, ratle hb⟩
   · intro h c i hh hc hi
-    exact ⟨dtV d m h c i, Pf.read_f32At I.hvdt (hd.dt_fits h c i hh hc hi), hdt h hh c hc i hi⟩
+    exact ⟨dtV d m h c i, Buf.read_val _ I.hvdt (hd.dt_fits h c i hh hc hi), hdt h hh c hc i hi⟩
   · intro h c i hh hc hi
     obtain ⟨hf, -, hb⟩ := hdA h hh c hc i hi
-    refine ⟨dAV d m h c i, Pf.read_f32At I.hvdA (hd.dA_fits h c i hh hc hi), hf, ?_⟩
+    refine ⟨dAV d m h c i, Buf.read_val _ I.hvdA (hd.dA_fits h c i hh hc hi), hf, ?_⟩
     rw [FloatV.toReal_eq] at hb; exact_mod_cast hb
   · intro t g s ht hg hs
     unfold Pf.toks at hs
@@ -413,7 +400,7 @@ theorem Vals_of_vals {d : Inst} {m : Mem} (I : InOk d m)
     obtain ⟨hlt, he⟩ := sidx hd (by omega) (show s ≤ t by omega)
     refine ⟨cbV d m (chk d t) g (t % d.chunk) (s - chk d t * d.chunk), ?_, ?_⟩
     · rw [Pf.cbIdx_gen]
-      exact Pf.read_f32At I.hvcb (hd.cb_fits _ g _ _ (chk_lt hd ht) hg (tmod_lt d hd t) hlt)
+      exact Buf.read_val _ I.hvcb (hd.cb_fits _ g _ _ (chk_lt hd ht) hg (tmod_lt d hd t) hlt)
     · have := hcb t ht g hg s hs.1 hs.2
       rw [he] at this; exact this
   · intro t h p ht hh hp
@@ -423,8 +410,8 @@ theorem Vals_of_vals {d : Inst} {m : Mem} (I : InOk d m)
       unfold Pf.kToks Pf.toks at hs
       unfold kLo
       by_cases hI : d.hasInit = true
-      · simp only [hI, if_true] at hs ⊢; exact Finset.mem_Ico.1 hs
-      · simp only [hI, if_false] at hs ⊢; exact Finset.mem_Ico.1 hs
+      · simp only [hI, ite_true] at hs ⊢; exact Finset.mem_Ico.1 hs
+      · simp only [hI, ite_false] at hs ⊢; exact Finset.mem_Ico.1 hs
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [dSt_br I ht hh]; exact hd2
     · intro s hs
@@ -442,7 +429,7 @@ theorem Vals_of_vals {d : Inst} {m : Mem} (I : InOk d m)
     · rw [aSig_br I ht hh hp, lW_br I ht hh hp, ← two120]; exact hA.2.2
     · rw [aAcc_br I ht hh hp, xv_br I ht hh hp, Dv_br I hh, ← two120]; exact hAcc.2.2.2
 
-noncomputable def outV (d : Inst) (fin : Mem) (t h p : Nat) : BF16 := Pf.bf16At fin d.out (outIdx d t h p)
+noncomputable def outV (d : Inst) (fin : Mem) (t h p : Nat) : BF16 := d.out.val fin (outIdx d t h p)
 
 /-- **The tiles' results give `Post`**: the value functions are the initial memory's reads (and the
 final memory's, for `out`). -/
@@ -458,23 +445,23 @@ theorem post_of_tiles {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init
     intro t h p ht hh hp
     obtain ⟨v, hv, -⟩ := hout t h p ht hh hp
     unfold Pf.rdB at hv
-    unfold outV Pf.bf16At; rw [hv]; rfl
+    exact Buf.read_val_of_read hv
   refine ⟨cbV d init, xV d init, dtV d init, dAV d init, CV d init, stV d init, DV d init, inV d init,
     outV d fin, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_⟩, hfr⟩
-  · intro i0 i1 i2 i3 h0 h1 h2 h3; exact Pf.read_f32At hvcb (hd.cb_fits i0 i1 i2 i3 h0 h1 h2 h3)
-  · intro i0 i1 i2 h0 h1 h2; exact Pf.read_bf16At hvx (hd.x_fits i0 i1 i2 h0 h1 h2)
-  · intro i0 i1 i2 h0 h1 h2; exact Pf.read_f32At hvdt (hd.dt_fits i0 i1 i2 h0 h1 h2)
-  · intro i0 i1 i2 h0 h1 h2; exact Pf.read_f32At hvdA (hd.dA_fits i0 i1 i2 h0 h1 h2)
-  · intro i0 i1 i2 h0 h1 h2; exact Pf.read_bf16At hvC (hd.C_fits i0 i1 i2 h0 h1 h2)
-  · intro i0 i1 i2 i3 h0 h1 h2 h3; exact Pf.read_f32At hvst (hd.states_fits i0 i1 i2 i3 h0 h1 h2 h3)
-  · intro i0 h0; exact Pf.read_bf16At hvD (hd.D_fits i0 h0)
+  · intro i0 i1 i2 i3 h0 h1 h2 h3; exact Buf.read_val _ hvcb (hd.cb_fits i0 i1 i2 i3 h0 h1 h2 h3)
+  · intro i0 i1 i2 h0 h1 h2; exact Buf.read_val _ hvx (hd.x_fits i0 i1 i2 h0 h1 h2)
+  · intro i0 i1 i2 h0 h1 h2; exact Buf.read_val _ hvdt (hd.dt_fits i0 i1 i2 h0 h1 h2)
+  · intro i0 i1 i2 h0 h1 h2; exact Buf.read_val _ hvdA (hd.dA_fits i0 i1 i2 h0 h1 h2)
+  · intro i0 i1 i2 h0 h1 h2; exact Buf.read_val _ hvC (hd.C_fits i0 i1 i2 h0 h1 h2)
+  · intro i0 i1 i2 i3 h0 h1 h2 h3; exact Buf.read_val _ hvst (hd.states_fits i0 i1 i2 i3 h0 h1 h2 h3)
+  · intro i0 h0; exact Buf.read_val _ hvD (hd.D_fits i0 h0)
   · intro hI i0 i1 i2 i3 h0 h1 h2 h3
-    exact Pf.read_f32At (hvin hI) (hd.initst_fits hI i0 i1 i2 i3 h0 h1 h2 h3)
+    exact Buf.read_val _ (hvin hI) (hd.initst_fits hI i0 i1 i2 i3 h0 h1 h2 h3)
   · exact hov
   · intro t ht h hh p hp hvals
     obtain ⟨v, hv, himp⟩ := hout t h p ht hh hp
     have hv' : outV d fin t h p = v := by
-      unfold Pf.rdB at hv; unfold outV Pf.bf16At; rw [hv]; rfl
+      unfold Pf.rdB at hv; exact Buf.val_of_read hv
     obtain ⟨hfin, hbd⟩ := himp (Vals_of_vals I hvals)
     obtain ⟨hy, htol⟩ := oks_of_vals hd hvals ht hh hp
     rw [hv']

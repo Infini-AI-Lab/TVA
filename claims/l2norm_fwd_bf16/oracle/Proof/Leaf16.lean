@@ -15,7 +15,7 @@ The proof has three parts:
 1. per lane of the tile, the `f32` square `b_xx` is within `u·a² + η` of the exact `a²` of the
    row's `bfloat16` input `a` (`b_x` is the exact widening of `b_x16`, so `b_x.toReal = a`),
    and the masked-off lanes are `+0`, whose square is `0`;
-2. per row, `rstd_err` (`NumRstd`) with `sum_err_bd` for the sum and the platform facts for the
+2. per row, `rstd_err_wide` (with `NumRstd`'s real lemmas) with `sum_err_bd` for the sum and the platform facts for the
    square root and the division;
 3. per lane, `y_err_bf16` (`NumY`) for the stored `bfloat16`.
 -/
@@ -26,99 +26,6 @@ namespace Claims.L2NormFwd
 
 open TVA
 open TVA TVA.Format
-
-/-! ### The literal numerator `1.0` -/
-
-/-- The `float64` pattern `0x3FF0000000000000` is `1`. -/
-theorem b64_toRat_one : Format.binary64.toRat 0x3FF0000000000000 = 1 := by
-  rw [Format.toRat_eq, Format.magVal_eq]
-  simp only [Format.sign, Format.mag, Format.signBit, Format.bias, Format.emin, Format.binary64]
-  norm_num
-
-/-- The `float32` pattern `0x3F800000` is `1`. -/
-theorem b32_toRat_one : Format.binary32.toRat 0x3F800000 = 1 := by
-  rw [Format.toRat_eq, Format.magVal_eq]
-  simp only [Format.sign, Format.mag, Format.signBit, Format.bias, Format.emin, Format.binary32]
-  norm_num
-
-/-- The numerator `1` of `1 / sqrt(…)`, as a `float32` constant, is exactly `1`. -/
-theorem litF32_one_toRat : (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) : F32).toRat = 1 := by
-  have hlt64 : 0x3FF0000000000000 < 2 ^ Format.binary64.width := by
-    norm_num [Format.width, Format.binary64]
-  have hz : (FloatV.ofPat 0x3FF0000000000000 : F64).isZero = false := by decide
-  have hnan : (FloatV.ofPat 0x3FF0000000000000 : F64).isNaN = false := by decide
-  have hfin64 : (FloatV.ofPat 0x3FF0000000000000 : F64).isFinite = true := by decide
-  have hR : Format.binary64.toRat (FloatV.ofPat 0x3FF0000000000000 : F64).pat = 1 := by
-    rw [FloatV.pat_ofPat hlt64]; exact b64_toRat_one
-  have hsign : Format.binary64.sign (FloatV.ofPat 0x3FF0000000000000 : F64).pat = false := by
-    rw [FloatV.pat_ofPat hlt64]; decide
-  rw [FloatV.litF32, ite_eq_right_of_eq_false _ _ (eq_false (by simp [hz])), hostF32_eq_cvt hnan]
-  unfold FloatV.cvt
-  rw [Format.cvt_of_finite Format.binary32 .rn false hfin64, hsign, hR]
-  obtain ⟨hlt, -, hval⟩ :=
-    Format.roundRat_spec (f := Format.binary32) Format.binary32_regular .rn false false
-      (by norm_num : (1 : ℚ) ≠ 0) (by rw [abs_one]; rw [Format.binary32_maxVal]; norm_num)
-  rw [FloatV.toRat_ofPat hlt, hval]
-  have hqexp : Format.binary32.qexp 1 = -23 := by
-    rw [Format.qexp_eq (by norm_num : (0 : ℚ) < 1), Int.log_one_right]
-    norm_num [Format.binary32, Format.emin, Format.bias]
-  have hK : (1 : ℚ) * (2 : ℚ) ^ (-(-23 : ℤ)) = ((2 ^ 23 : ℕ) : ℚ) := by norm_num
-  have hsig := Format.roundSig_exact (rnd := .rn) (a := (1 : ℚ)) (Q := -23) (K := 2 ^ 23) hK
-  have habs : |(1 : ℚ)| = 1 := abs_one
-  rw [habs, hqexp, ite_eq_right_of_eq_false _ _ (eq_false (by norm_num : ¬ (1 : ℚ) < 0)), one_mul]
-  exact hsig
-
-/-- The `float32` constant `1` is finite. -/
-theorem litF32_one_finite :
-    (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) : F32).isFinite = true := by
-  have hlt64 : 0x3FF0000000000000 < 2 ^ Format.binary64.width := by
-    norm_num [Format.width, Format.binary64]
-  have hz : (FloatV.ofPat 0x3FF0000000000000 : F64).isZero = false := by decide
-  have hnan : (FloatV.ofPat 0x3FF0000000000000 : F64).isNaN = false := by decide
-  have hfin64 : (FloatV.ofPat 0x3FF0000000000000 : F64).isFinite = true := by decide
-  have hR : Format.binary64.toRat (FloatV.ofPat 0x3FF0000000000000 : F64).pat = 1 := by
-    rw [FloatV.pat_ofPat hlt64]; exact b64_toRat_one
-  have hsign : Format.binary64.sign (FloatV.ofPat 0x3FF0000000000000 : F64).pat = false := by
-    rw [FloatV.pat_ofPat hlt64]; decide
-  rw [FloatV.litF32, ite_eq_right_of_eq_false _ _ (eq_false (by simp [hz])), hostF32_eq_cvt hnan]
-  unfold FloatV.cvt
-  rw [Format.cvt_of_finite Format.binary32 .rn false hfin64, hsign, hR]
-  obtain ⟨hlt, hfin, -⟩ :=
-    Format.roundRat_spec (f := Format.binary32) Format.binary32_regular .rn false false
-      (by norm_num : (1 : ℚ) ≠ 0) (by rw [abs_one]; rw [Format.binary32_maxVal]; norm_num)
-  rw [FloatV.isFinite_ofPat hlt]
-  exact hfin
-
-/-! ### The masked-off lane's literal `+0` -/
-
-/-- The `other = 0.0` of the masked load is `+0` in `bfloat16`. -/
-theorem litBF16_zero : FloatV.litBF16 (FloatV.ofPat 0) = (FloatV.ofPat 0 : BF16) := by
-  have hz : (FloatV.ofPat (0 : ℕ) : F64).isZero = true := by decide
-  rw [FloatV.litBF16, ite_eq_left_of_eq_true _ _ (eq_true hz)]
-
-/-- The `bfloat16` constant `0` is finite. -/
-theorem litBF16_zero_finite : (FloatV.litBF16 (FloatV.ofPat 0) : BF16).isFinite = true := by
-  rw [litBF16_zero, FloatV.isFinite_ofPat (by norm_num [Format.width, Format.bfloat16])]
-  decide
-
-/-- The `bfloat16` constant `0` has real value `0`. -/
-theorem litBF16_zero_toReal : (FloatV.litBF16 (FloatV.ofPat 0) : BF16).toReal = 0 := by
-  rw [litBF16_zero]
-  simp only [FloatV.toReal]
-  have hz : (FloatV.ofPat (0 : ℕ) : BF16).isZero = true := by decide
-  rw [FloatV.toRat_of_isZero hz]
-  norm_num
-
-/-- The `bfloat16` constant `0` has rational value `0`. -/
-theorem litBF16_zero_toRat : (FloatV.litBF16 (FloatV.ofPat 0) : BF16).toRat = 0 := by
-  have h : (((FloatV.litBF16 (FloatV.ofPat 0) : BF16).toRat : ℚ) : ℝ) = 0 := by
-    simpa only [FloatV.toReal] using litBF16_zero_toReal
-  exact_mod_cast h
-
-/-- The `bfloat16` constant `0` is not NaN. -/
-theorem litBF16_zero_isNaN : (FloatV.litBF16 (FloatV.ofPat 0) : BF16).isNaN = false := by
-  rw [litBF16_zero, FloatV.isNaN_ofPat (by norm_num [Format.width, Format.bfloat16])]
-  decide
 
 /-! ### The value `2^-125` survives the round trip through `f32`, for small arguments -/
 
@@ -161,7 +68,7 @@ theorem hostF32_ge {c : F64} (hfin : c.isFinite = true)
     (hlo : (2 : ℚ) ^ (-125 : ℤ) ≤ c.toRat) (hhi : c.toRat ≤ (2 : ℚ) ^ (126 : ℤ)) :
     (2 : ℝ) ^ (-125 : ℤ) ≤ (FloatV.hostF32 c).toReal := by
   have hnan : c.isNaN = false := Format.not_isNaN_of_isFinite hfin
-  rw [hostF32_eq_cvt hnan]
+  rw [FloatV.hostF32_eq_cvt hnan]
   have hq0 : 0 < c.toRat := lt_of_lt_of_le (by norm_num) hlo
   have hhi' : c.toRat ≤ Format.binary32.maxVal := by
     refine hhi.trans ?_
@@ -183,9 +90,11 @@ theorem hostF32_ge {c : F64} (hfin : c.isFinite = true)
   push_cast at hgeR
   exact hgeR
 
-/-! ### `rstd_err` with room up to `2^127` (the `f32` copy of `eps` may exceed `2^126`) -/
+/-! ### The `rstd` chain, with room up to `2^127` (the `f32` copy of `eps` may exceed `2^126`) -/
 
-/-- `NumRstd.rstd_err` with the weaker upper bound `A + eps ≤ 2^127` (the room the kernel's `float32` sums have). -/
+/-- **The `rstd` chain**: the computed `1 / sqrt(s1 + eps)` is within `2^-12 − 2^-16` (relative) of
+`(√(A + eps))⁻¹`, given the sum's error, the fusable `+ eps`, and the device facts for `sqrt` and `/`;
+`A + eps ≤ 2^127` (the room the kernel's `float32` sums have). -/
 theorem rstd_err_wide {A e s1 s2 q r : ℝ}
     (he0 : 0 ≤ e) (hA0 : 0 ≤ A) (he : (2 : ℝ) ^ (-125 : ℤ) ≤ e)
     (hVhi : A + e ≤ (2 : ℝ) ^ (127 : ℤ))
@@ -378,12 +287,6 @@ theorem rstd_err_wide {A e s1 s2 q r : ℝ}
       ≤ ((2 : ℝ) ^ (-12 : ℤ) - (2 : ℝ) ^ (-16 : ℤ)) * (Real.sqrt V)⁻¹ := le_trans hsum hlast
   rw [hVdef] at hres
   exact hres
-
-/-- The row's two sums: `s1` (the row sum) and `s2 = fl(s1 + eps)` (the row sum plus the
-regulariser), with the `float32` facts about `eps`. -/
-theorem cast_abs_le {q c : ℚ} (h : |q| ≤ c) : |(q : ℝ)| ≤ (c : ℝ) := by
-  have h' := Rat.cast_le (K := ℝ).mpr h
-  rwa [Rat.cast_abs] at h'
 
 /-- An inequality between casts of rationals gives the inequality of the rationals. -/
 theorem rat_le_of_cast {a b : ℚ} (h : (a : ℝ) ≤ (b : ℝ)) : a ≤ b :=
@@ -749,14 +652,9 @@ theorem qn16_sum (d : Inst) (hd : d.ok) {P : Platform}
     rw [Rat.cast_zpow, Rat.cast_ofNat] at h
     simpa only [FloatV.toReal] using h
   have he0 : (0 : ℝ) ≤ d.eps.toReal := le_trans (by norm_num) he
-  have hepos : (0 : ℚ) < d.eps.toRat := lt_of_lt_of_le (by norm_num) hd.eps_lo
-  obtain ⟨heps32_fin, heps32_err⟩ := hostF32_err hd.eps_fin hepos.le hd.eps_hi
-  have heps32_errR : |(FloatV.hostF32 d.eps).toReal - d.eps.toReal|
-      ≤ (2 : ℝ) ^ (-24 : ℤ) * d.eps.toReal + (2 : ℝ) ^ (-150 : ℤ) := by
-    have h := Rat.cast_le (K := ℝ).mpr heps32_err
-    simp only [FloatV.toReal]
-    push_cast at h ⊢
-    simpa only [Rat.cast_sub, Rat.cast_abs] using h
+  obtain ⟨heps32_fin, heps32_errR⟩ := FloatV.hostF32_err_real hd.eps_fin
+    (by rw [abs_of_nonneg he0]; exact hehi.trans (by norm_num))
+  rw [abs_of_nonneg he0] at heps32_errR
   have he32_lo : (2 : ℝ) ^ (-125 : ℤ) ≤ (FloatV.hostF32 d.eps).toReal :=
     hostF32_ge hd.eps_fin hd.eps_lo hd.eps_hi
   have he32_nn : (0 : ℝ) ≤ (FloatV.hostF32 d.eps).toReal := le_trans (by norm_num) he32_lo
@@ -1036,12 +934,12 @@ theorem qn16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf .
         rw [decide_eq_true_eq.mpr hrow, decide_eq_false_iff_not.mpr hjd, Bool.and_false]
       have hz16 : b_x16.get2 i0 ⟨j, hj⟩ = FloatV.litBF16 (FloatV.ofPat 0) := hz _ henx
       have hfin16 : (b_x16.get2 i0 ⟨j, hj⟩).isFinite = true := by
-        rw [hz16]; exact litBF16_zero_finite
+        rw [hz16, FloatV.litBF16_ofPat_zero]; exact FloatV.isFinite_zero_bf16
       have haj : a j = FloatV.litBF16 (FloatV.ofPat 0) := by
         show (if h : j < d.D then b_x16.get2 i0 ⟨j, col_lt_bd hd h⟩ else
           FloatV.litBF16 (FloatV.ofPat 0)) = _
         rw [dite_eq_right_of_eq_false (eq_false hjd)]
-      have hzeroR : (a j).toReal = 0 := by rw [haj]; exact litBF16_zero_toReal
+      have hzeroR : (a j).toReal = 0 := by rw [haj]; rw [FloatV.litBF16_ofPat_zero]; exact FloatV.toReal_ofPat_zero
       have hzeroRu : ((a j).toRat : ℝ) = 0 := by simpa only [FloatV.toReal] using hzeroR
       have hcvtw := FloatV.toRat_cvt_of_wider (f := Format.bfloat16) (g := Format.binary32)
         Format.bfloat16_regular Format.binary32_regular wider_bfloat16_binary32 .rn hfin16
@@ -1051,7 +949,7 @@ theorem qn16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf .
         (hcvt (i0, (⟨j, hj⟩, ()))).eq (FloatV.isFinite_iff.mp hcvtfin).1
       have hbxfin : (b_x.get2 i0 ⟨j, hj⟩).isFinite = true := by rw [hbxeq]; exact hcvtfin
       have hbxzero : (b_x.get2 i0 ⟨j, hj⟩).toRat = 0 := by
-        rw [hbxeq, hcvts, hz16]; exact litBF16_zero_toRat
+        rw [hbxeq, hcvts, hz16]; rw [FloatV.litBF16_ofPat_zero]; exact FloatV.toRat_ofPat_zero
       have hbxR : (b_x.get2 i0 ⟨j, hj⟩).toReal = (a j).toReal := by
         simp only [FloatV.toReal]
         rw [hbxzero, hzeroRu]
@@ -1088,7 +986,7 @@ theorem qn16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf .
       show (if h : x < d.D then b_x16.get2 i0 ⟨x, col_lt_bd hd h⟩ else
         FloatV.litBF16 (FloatV.ofPat 0)) = _
       rw [dite_eq_right_of_eq_false (eq_false hxd)]
-    rw [hax, litBF16_zero_toReal]; norm_num
+    rw [hax, FloatV.litBF16_ofPat_zero, FloatV.toReal_ofPat_zero]; norm_num
   obtain ⟨hs1fin, hs1, hs2fin, hs2R, he32_nn, he32_lo, heps32_errR, he0⟩ :=
     qn16_sum d hd (P := P)
       (bxx := fun j => if h : j < d.BD then b_xx.get2 i0 ⟨j, h⟩ else default)
@@ -1153,13 +1051,13 @@ theorem qn16 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yb : Buf .
     have h : (bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
         Tensor [d.BT] F32).get (i0, ()) = FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) := rfl
     rw [h]
-    exact litF32_one_toRat
+    rw [FloatV.litF32_one]; exact FloatV.toRat_ofRat_one_f32
   have honefin : ((bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
       Tensor [d.BT] F32).get (i0, ())).isFinite = true := by
     have h : (bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
         Tensor [d.BT] F32).get (i0, ()) = FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) := rfl
     rw [h]
-    exact litF32_one_finite
+    rw [FloatV.litF32_one]; exact FloatV.isFinite_ofRat_one_f32
   have hqbound : |((bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
       Tensor [d.BT] F32).get (i0, ())).toRat / (sq.get1 i0).toRat| ≤ 2 ^ 126 := by
     rw [honeq]

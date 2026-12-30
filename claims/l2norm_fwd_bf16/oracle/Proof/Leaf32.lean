@@ -161,12 +161,12 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
         rw [decide_eq_true_eq.mpr hrow, decide_eq_false_iff_not.mpr hjd, Bool.and_false]
       have hz16 : b_x16.get2 i0 ⟨j, hj⟩ = FloatV.litBF16 (FloatV.ofPat 0) := hz _ henx
       have hfin16 : (b_x16.get2 i0 ⟨j, hj⟩).isFinite = true := by
-        rw [hz16]; exact litBF16_zero_finite
+        rw [hz16, FloatV.litBF16_ofPat_zero]; exact FloatV.isFinite_zero_bf16
       have haj : a j = FloatV.litBF16 (FloatV.ofPat 0) := by
         show (if h : j < d.D then b_x16.get2 i0 ⟨j, col_lt_bd hd h⟩ else
           FloatV.litBF16 (FloatV.ofPat 0)) = _
         rw [dite_eq_right_of_eq_false (eq_false hjd)]
-      have hzeroR : (a j).toReal = 0 := by rw [haj]; exact litBF16_zero_toReal
+      have hzeroR : (a j).toReal = 0 := by rw [haj]; rw [FloatV.litBF16_ofPat_zero]; exact FloatV.toReal_ofPat_zero
       have hzeroRu : ((a j).toRat : ℝ) = 0 := by simpa only [FloatV.toReal] using hzeroR
       have hcvtw := FloatV.toRat_cvt_of_wider (f := Format.bfloat16) (g := Format.binary32)
         Format.bfloat16_regular Format.binary32_regular wider_bfloat16_binary32 .rn hfin16
@@ -176,7 +176,7 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
         (hcvt (i0, (⟨j, hj⟩, ()))).eq (FloatV.isFinite_iff.mp hcvtfin).1
       have hbxfin : (b_x.get2 i0 ⟨j, hj⟩).isFinite = true := by rw [hbxeq]; exact hcvtfin
       have hbxzero : (b_x.get2 i0 ⟨j, hj⟩).toRat = 0 := by
-        rw [hbxeq, hcvts, hz16]; exact litBF16_zero_toRat
+        rw [hbxeq, hcvts, hz16]; rw [FloatV.litBF16_ofPat_zero]; exact FloatV.toRat_ofPat_zero
       have hbxR : (b_x.get2 i0 ⟨j, hj⟩).toReal = (a j).toReal := by
         simp only [FloatV.toReal]
         rw [hbxzero, hzeroRu]
@@ -213,7 +213,7 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
       show (if h : x < d.D then b_x16.get2 i0 ⟨x, col_lt_bd hd h⟩ else
         FloatV.litBF16 (FloatV.ofPat 0)) = _
       rw [dite_eq_right_of_eq_false (eq_false hxd)]
-    rw [hax, litBF16_zero_toReal]; norm_num
+    rw [hax, FloatV.litBF16_ofPat_zero, FloatV.toReal_ofPat_zero]; norm_num
   have hAeBD : rowSum a d.BD + d.eps.toReal ≤ 2 ^ 126 := by
     rw [hsum_eq]; exact hAe
   obtain ⟨hs1fin, hs1err⟩ := sum_err_bd (d := d) (fusion := ((launch d).env P).fusion)
@@ -234,13 +234,9 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
       norm_num
     simpa only [FloatV.toReal, h2] using h
   have he0 : (0 : ℝ) ≤ d.eps.toReal := le_trans (by norm_num) he
-  have hepos : (0 : ℚ) < d.eps.toRat := lt_of_lt_of_le (by norm_num) hd.eps_lo
-  obtain ⟨heps32_fin, heps32_err⟩ := hostF32_err hd.eps_fin hepos.le hd.eps_hi
-  have heps32_errR : |(FloatV.hostF32 d.eps).toReal - d.eps.toReal|
-      ≤ (2 : ℝ) ^ (-24 : ℤ) * d.eps.toReal + (2 : ℝ) ^ (-150 : ℤ) := by
-    have h := Rat.cast_le (K := ℝ).mpr heps32_err
-    push_cast at h
-    simpa only [FloatV.toReal] using h
+  obtain ⟨heps32_fin, heps32_errR⟩ := FloatV.hostF32_err_real hd.eps_fin
+    (by rw [abs_of_nonneg he0]; exact hehi.trans (by norm_num))
+  rw [abs_of_nonneg he0] at heps32_errR
   have he32_lo : (2 : ℝ) ^ (-125 : ℤ) ≤ (FloatV.hostF32 d.eps).toReal :=
     hostF32_ge hd.eps_fin hd.eps_lo hd.eps_hi
   have he32_nn : (0 : ℝ) ≤ (FloatV.hostF32 d.eps).toReal := le_trans (by norm_num) he32_lo
@@ -378,13 +374,13 @@ theorem qn32 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {yc : Buf .
     have h : (bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
         Tensor [d.BT] F32).get (i0, ()) = FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) := rfl
     rw [h]
-    exact litF32_one_toRat
+    rw [FloatV.litF32_one]; exact FloatV.toRat_ofRat_one_f32
   have honefin : ((bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
       Tensor [d.BT] F32).get (i0, ())).isFinite = true := by
     have h : (bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
         Tensor [d.BT] F32).get (i0, ()) = FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000) := rfl
     rw [h]
-    exact litF32_one_finite
+    rw [FloatV.litF32_one]; exact FloatV.isFinite_ofRat_one_f32
   have hqbound : |((bc (FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)) :
       Tensor [d.BT] F32).get (i0, ())).toRat / (sq.get1 i0).toRat| ≤ 2 ^ 126 := by
     rw [honeq]

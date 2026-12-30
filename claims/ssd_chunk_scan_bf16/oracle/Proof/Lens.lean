@@ -31,13 +31,6 @@ theorem last2 (A B : Nat) (hA : 0 < A) (hB : 0 < B) : (A - 1) * B + (B - 1) + 1 
   obtain ⟨b, rfl⟩ : ∃ b, B = b + 1 := ⟨B - 1, by omega⟩
   simp only [Nat.add_sub_cancel]; ring
 
-theorem last3 (A B C : Nat) (hA : 0 < A) (hB : 0 < B) (hC : 0 < C) :
-    (A - 1) * (B * C) + (B - 1) * C + (C - 1) + 1 = A * (B * C) := by
-  obtain ⟨a, rfl⟩ : ∃ a, A = a + 1 := ⟨A - 1, by omega⟩
-  obtain ⟨b, rfl⟩ : ∃ b, B = b + 1 := ⟨B - 1, by omega⟩
-  obtain ⟨c, rfl⟩ : ∃ c, C = c + 1 := ⟨C - 1, by omega⟩
-  simp only [Nat.add_sub_cancel]; ring
-
 theorem last4 (A B C E : Nat) (hA : 0 < A) (hB : 0 < B) (hC : 0 < C) (hE : 0 < E) :
     (A - 1) * ((B * C) * E) + (B - 1) * (C * E) + (C - 1) * E + (E - 1) + 1 = A * (B * (C * E)) := by
   obtain ⟨a, rfl⟩ : ∃ a, A = a + 1 := ⟨A - 1, by omega⟩
@@ -71,26 +64,13 @@ theorem x_len {d : Inst} (hd : d.ok) : (d.seqlen - 1) * d.xT + d.nheads * d.head
   omega
 
 theorem dt_len {d : Inst} (hd : d.ok) : d.nheads * (d.nc * d.chunk) ≤ d.dt.len := by
-  have hc := cs_pos' hd; have hn := nc_pos' hd
-  have h := hd.dt_fits (d.nheads - 1) (d.nc - 1) (d.chunk - 1) (by have := hd.nheads_pos; omega)
-    (by omega) (by omega)
-  have e := last3 d.nheads d.nc d.chunk hd.nheads_pos hn hc
-  unfold dtIdx at h
-  omega
+  rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 hd.dt_fits
 
 theorem dA_len {d : Inst} (hd : d.ok) : d.nheads * (d.nc * d.chunk) ≤ d.dA.len := by
-  have hc := cs_pos' hd; have hn := nc_pos' hd
-  have h := hd.dA_fits (d.nheads - 1) (d.nc - 1) (d.chunk - 1) (by have := hd.nheads_pos; omega)
-    (by omega) (by omega)
-  have e := last3 d.nheads d.nc d.chunk hd.nheads_pos hn hc
-  unfold dAIdx at h
-  omega
+  rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 hd.dA_fits
 
-theorem seq_len {d : Inst} (hd : d.ok) : d.seqlen ≤ d.seq_idx.len := by
-  have hT := T_pos hd
-  have h := hd.seq_idx_fits (d.seqlen - 1) (by omega)
-  unfold seq_idxIdx at h
-  omega
+theorem seq_len {d : Inst} (hd : d.ok) : d.seqlen ≤ d.seq_idx.len :=
+  Nat.le_of_fits1 hd.seq_idx_fits
 
 theorem C_len {d : Inst} (hd : d.ok) : (d.seqlen - 1) * d.cT + d.ngroups * d.dstate ≤ d.C.len := by
   have hT := T_pos hd
@@ -110,11 +90,8 @@ theorem states_len {d : Inst} (hd : d.ok) : d.nc * (d.nheads * PN d) ≤ d.state
   unfold PN
   omega
 
-theorem D_len {d : Inst} (hd : d.ok) : d.nheads ≤ d.D.len := by
-  have h := hd.D_fits (d.nheads - 1) (by have := hd.nheads_pos; omega)
-  unfold DIdx at h
-  have := hd.nheads_pos
-  omega
+theorem D_len {d : Inst} (hd : d.ok) : d.nheads ≤ d.D.len :=
+  Nat.le_of_fits1 hd.D_fits
 
 theorem init_len {d : Inst} (hd : d.ok) (hI : d.hasInit = true) :
     d.nreq * (d.nheads * PN d) ≤ d.initst.len := by
@@ -148,11 +125,6 @@ theorem offs_len {d : Inst} (hd : d.ok) (hI : d.hasInit = true) : d.nmeta ≤ d.
   omega
 
 theorem out_len {d : Inst} (hd : d.ok) : d.seqlen * (d.nheads * d.headdim) ≤ d.out.len := by
-  have hT := T_pos hd
-  have h := hd.out_fits (d.seqlen - 1) (d.nheads - 1) (d.headdim - 1) (by omega)
-    (by have := hd.nheads_pos; omega) (by have := hd.headdim_pos; omega)
-  have e := last3 d.seqlen d.nheads d.headdim hT hd.nheads_pos hd.headdim_pos
-  unfold outIdx at h
-  omega
+  rw [← Nat.mul_assoc]; exact Nat.mul_le_of_fits3 hd.out_fits
 
 end Claims.SsdChunkScan.Pf

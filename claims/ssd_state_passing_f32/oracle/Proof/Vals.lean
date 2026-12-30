@@ -7,7 +7,7 @@ import Proof.Meta
 
 The claim's reference (`sRef`, `tol`, ...) is a function of the inputs' value functions `states`,
 `dA`, `initst` (`Nat → Nat → Nat → F32`). The proof reads them off the initial memory (`vS`, `vD`,
-`vI`: the element's `float32` value, which `Valid` says is present). This file also gives the
+`vI`: the element's `float32` value `Buf.val`, which `Valid` says is present). This file also gives the
 reference's definitions at one step (`sRef_succ`, `tol_succ`, `dRef_eq`) and what `vals` says
 about the `_ok` side conditions.
 -/
@@ -15,21 +15,14 @@ namespace Claims.SsdStatePassing
 
 open TVA Classical
 
-/-- The `float32` value of element `j` of a buffer in memory `m` (`default` when absent). -/
-def rdF (m : Mem) (b : Buf .f32) (j : Nat) : F32 := (m.read .f32 (b.ptr (j : Int)).addr).getD default
-
 /-- `states[c, h, m]` in the initial memory. -/
-def vS (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun c h k => rdF m d.states (statesIdx d c h k)
+def vS (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun c h k => d.states.val m (statesIdx d c h k)
 
 /-- `dA_cumsum[h, c, p]` in the initial memory. -/
-def vD (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun h c p => rdF m d.dA (dAIdx d h c p)
+def vD (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun h c p => d.dA.val m (dAIdx d h c p)
 
 /-- `initial_states[r, h, m]` in the initial memory. -/
-def vI (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun r h k => rdF m d.initst (initstIdx d r h k)
-
-theorem rdF_of_read {m : Mem} {b : Buf .f32} {j : Nat} {v : F32}
-    (h : m.read .f32 (b.ptr (j : Int)).addr = some v) : rdF m b j = v := by
-  unfold rdF; rw [h]; rfl
+def vI (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun r h k => d.initst.val m (initstIdx d r h k)
 
 theorem toNat_sub1 (n : Nat) : Int.toNat ((n : ℤ) - 1) = n - 1 := by omega
 

@@ -37,10 +37,6 @@ theorem owner {d : Inst} (hd : d.ok) {h m : Nat} (hh : h < d.nheads) (hm : m < d
 theorem mem_lanes {d : Inst} {m : Nat} (hm : m < d.dim) : m ∈ lanes d (m / BL) := by
   refine ⟨?_, ?_, hm⟩ <;> rw [BL_eq] <;> omega
 
-/-- The elements of a valid buffer that a view's `_fits` names are present. -/
-theorem read_exists {b : Buf .f32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    ∃ v, m.read .f32 (b.ptr (i : Int)).addr = some v := b.read_some hv hi
-
 /-- **The specification**: the slots done by every program give `Post`. -/
 theorem post_of_done {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
     (hloc : ∀ i : Fin (launch d).size, ∃ mem, Done d init ((i : Nat) % gx d) ((i : Nat) / gx d) d.nchunks mem ∧
@@ -98,25 +94,24 @@ theorem post_of_done {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
     simpa [slotRead] using this
   -- the values read from `fin` at the outputs
   have outRead : ∀ c h m, c < d.nchunks → h < d.nheads → m < d.dim →
-      fin.read .f32 (d.out.ptr (stIdx d c h m : Int)).addr = some (rdF fin d.out (stIdx d c h m)) := by
+      fin.read .f32 (d.out.ptr (stIdx d c h m : Int)).addr = some (d.out.val fin (stIdx d c h m)) := by
     intro c h m hc hh hm
     rcases Nat.eq_zero_or_pos c with rfl | hc1
     · obtain ⟨v, hv, -⟩ := slot0 hh hm
-      rw [hv, rdF_of_read hv]
+      exact Buf.read_val_of_read hv
     · obtain ⟨v, hv, -⟩ := slotC hh hm hc1 hc
-      rw [hv, rdF_of_read hv]
+      exact Buf.read_val_of_read hv
   have finRead : ∀ h m, h < d.nheads → m < d.dim →
-      fin.read .f32 (d.finalst.ptr (finIdx d h m : Int)).addr = some (rdF fin d.finalst (finIdx d h m)) := by
+      fin.read .f32 (d.finalst.ptr (finIdx d h m : Int)).addr = some (d.finalst.val fin (finIdx d h m)) := by
     intro h m hh hm
     obtain ⟨v, hv, -⟩ := slotF hh hm
-    rw [hv, rdF_of_read hv]
+    exact Buf.read_val_of_read hv
   have inRead : ∀ {b : Buf .f32} (hv : b.Valid init) (i : Nat), i < b.len →
-      init.read .f32 (b.ptr (i : Int)).addr = some (rdF init b i) := by
+      init.read .f32 (b.ptr (i : Int)).addr = some (b.val init i) := by
     intro b hv i hi
-    obtain ⟨v, hvv⟩ := read_exists hv hi
-    rw [hvv, rdF_of_read hvv]
-  refine ⟨vS init d, vD init d, vI init d, fun c h m => rdF fin d.out (stIdx d c h m),
-    fun h m => rdF fin d.finalst (finIdx d h m), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    exact Buf.read_val b hv hi
+  refine ⟨vS init d, vD init d, vI init d, fun c h m => d.out.val fin (stIdx d c h m),
+    fun h m => d.finalst.val fin (finIdx d h m), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i0 i1 i2 h0 h1 h2
     exact inRead hvs _ (hd.states_fits i0 i1 i2 h0 h1 h2)
   · intro i0 i1 i2 h0 h1 h2
@@ -130,33 +125,33 @@ theorem post_of_done {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
   · refine ⟨?_, ?_, ?_⟩
     · intro h hh m hm
       obtain ⟨v, hv, hz⟩ := slot0 hh hm
-      have e : rdF fin d.out (stIdx d 0 h m) = v := rdF_of_read hv
-      show (if d.hasInit = true then FloatV.NaNEq (rdF fin d.out (stIdx d 0 h m)) (vI init d 0 h m)
-        else FloatV.NaNEq (rdF fin d.out (stIdx d 0 h m)) (FloatV.ofRat (0 : ℚ) : F32))
+      have e : d.out.val fin (stIdx d 0 h m) = v := Buf.val_of_read hv
+      show (if d.hasInit = true then FloatV.NaNEq (d.out.val fin (stIdx d 0 h m)) (vI init d 0 h m)
+        else FloatV.NaNEq (d.out.val fin (stIdx d 0 h m)) (FloatV.ofRat (0 : ℚ) : F32))
       rw [e]
       by_cases hi : d.hasInit = true
-      · rw [if_pos hi]
-        rw [if_pos hi] at hz
+      · rw [ite_eq_left hi]
+        rw [ite_eq_left hi] at hz
         obtain ⟨a, ha, hn⟩ := hz
-        have e2 : vI init d 0 h m = a := rdF_of_read ha
+        have e2 : vI init d 0 h m = a := Buf.val_of_read ha
         rw [e2]
         exact hn.symm
-      · rw [if_neg hi]
-        rw [if_neg hi] at hz
+      · rw [ite_eq_right hi]
+        rw [ite_eq_right hi] at hz
         rw [hz, FloatV.ofRat_zero]
         exact FloatV.NaNEq.refl _
     · intro h hh m hm c hc1 hc2 hV
       obtain ⟨v, hv, hq⟩ := slotC hh hm hc1 hc2
-      have e : rdF fin d.out (stIdx d c h m) = v := rdF_of_read hv
+      have e : d.out.val fin (stIdx d c h m) = v := Buf.val_of_read hv
       obtain ⟨hf, hs, ht, hb⟩ := hq hV
-      show ((rdF fin d.out (stIdx d c h m)).isFinite = true) ∧ _
+      show ((d.out.val fin (stIdx d c h m)).isFinite = true) ∧ _
       rw [e]
       exact ⟨hf, hf, hs, ht, hb⟩
     · intro h hh m hm hV
       obtain ⟨v, hv, hq⟩ := slotF hh hm
-      have e : rdF fin d.finalst (finIdx d h m) = v := rdF_of_read hv
+      have e : d.finalst.val fin (finIdx d h m) = v := Buf.val_of_read hv
       obtain ⟨hf, hs, ht, hb⟩ := hq hV
-      show ((rdF fin d.finalst (finIdx d h m)).isFinite = true) ∧ _
+      show ((d.finalst.val fin (finIdx d h m)).isFinite = true) ∧ _
       rw [e]
       exact ⟨hf, hf, hs, ht, hb⟩
   · intro z hz

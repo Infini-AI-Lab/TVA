@@ -12,198 +12,11 @@ namespace Claims.SsdChunkScan.Pf
 
 open TVA
 
-/-- Auxiliary fact: maxVal32 eq. -/
-private lemma maxVal32_eq : (Format.binary32.maxVal : ℝ) = ((2:ℝ)^24 - 1) * (2:ℝ)^104 := by
-  rw [Format.binary32_maxVal]; push_cast; norm_num
-
-/-- Auxiliary fact: maxVal32 le pow128. -/
+/-- `float32`'s largest value is below `2^128`. -/
 private lemma maxVal32_le_pow128 : (Format.binary32.maxVal : ℝ) ≤ (2:ℝ)^128 := by
-  rw [maxVal32_eq]
-  have h : ((2:ℝ)^24 - 1) * (2:ℝ)^104 ≤ (2:ℝ)^24 * (2:ℝ)^104 :=
-    mul_le_mul_of_nonneg_right (by norm_num) (by positivity)
-  have h2 : (2:ℝ)^24 * (2:ℝ)^104 = (2:ℝ)^128 := by
-    rw [show (128:ℕ) = 24 + 104 by norm_num, pow_add]
-  linarith
-
-/-- Auxiliary fact: pow109 le maxVal32. -/
-private lemma pow109_le_maxVal32 : (2:ℝ)^109 ≤ (Format.binary32.maxVal : ℝ) := by
-  rw [maxVal32_eq]
-  have h32 : (32:ℝ) ≤ (2:ℝ)^24 - 1 := by norm_num
-  have h := mul_le_mul_of_nonneg_right h32 (show (0:ℝ) ≤ (2:ℝ)^104 by positivity)
-  have h2 : (32:ℝ) * (2:ℝ)^104 = (2:ℝ)^109 := by
-    rw [show (109:ℕ) = 5 + 104 by norm_num, pow_add]; norm_num
-  linarith
-
-/-- Auxiliary fact: pow126 le maxVal32. -/
-private lemma pow126_le_maxVal32 : (2:ℝ)^126 ≤ (Format.binary32.maxVal : ℝ) := by
-  rw [maxVal32_eq]
-  have h32 : (2:ℝ)^22 ≤ (2:ℝ)^24 - 1 := by norm_num
-  have h := mul_le_mul_of_nonneg_right h32 (show (0:ℝ) ≤ (2:ℝ)^104 by positivity)
-  have h2 : (2:ℝ)^22 * (2:ℝ)^104 = (2:ℝ)^126 := by
-    rw [show (126:ℕ) = 22 + 104 by norm_num, pow_add]
-  linarith
-
-/-- Auxiliary fact: maxValbf eq. -/
-private lemma maxValbf_eq : (Format.bfloat16.maxVal : ℝ) = ((2:ℝ)^8 - 1) * (2:ℝ)^120 := by
-  rw [Format.bfloat16_maxVal]; push_cast; norm_num
-
-/-- Auxiliary fact: three pow126 le maxValbf. -/
-private lemma three_pow126_le_maxValbf : 3 * (2:ℝ)^126 ≤ (Format.bfloat16.maxVal : ℝ) := by
-  rw [maxValbf_eq]
-  have h : (3:ℝ) * (2:ℝ)^126 = (192:ℝ) * (2:ℝ)^120 := by
-    have h1 : (2:ℝ)^126 = (2:ℝ)^6 * (2:ℝ)^120 := by
-      rw [show (126:ℕ) = 6 + 120 by norm_num, pow_add]
-    rw [h1]; ring
-  rw [h]
-  have h2 : (192:ℝ) ≤ (2:ℝ)^8 - 1 := by norm_num
-  exact mul_le_mul_of_nonneg_right h2 (by positivity)
-
-/-- Auxiliary fact: exp65 le pow104. -/
-private lemma exp65_le_pow104 : Real.exp 65 ≤ (2:ℝ)^104 := by
-  have h : Real.exp 65 = (Real.exp 1)^65 := by
-    rw [show (65:ℝ) = (65:ℕ) * 1 by norm_num, Real.exp_nat_mul]
-  rw [h]
-  have h1 : (Real.exp 1)^65 ≤ (3:ℝ)^65 :=
-    pow_le_pow_left₀ (Real.exp_pos 1).le Real.exp_one_lt_three.le 65
-  have h2 : (3:ℝ)^65 ≤ (2:ℝ)^104 := by norm_num
-  linarith
-
-/-- Auxiliary fact: exp sub le. -/
-private lemma exp_sub_le {D t e : ℝ} (_he0 : 0 ≤ e) (ht : |t - D| ≤ e) :
-    |Real.exp t - Real.exp D| ≤ Real.exp (D + e) - Real.exp D := by
-  have ht1 : t ≤ D + e := by have := (abs_le.mp ht).2; linarith
-  have ht2 : D - e ≤ t := by have := (abs_le.mp ht).1; linarith
-  have hA : (0:ℝ) < Real.exp D := Real.exp_pos D
-  have hx : (0:ℝ) < Real.exp e := Real.exp_pos e
-  have hkey : 2 ≤ Real.exp e + (Real.exp e)⁻¹ := by
-    have hsq : 0 ≤ (Real.exp e - 1)^2 := sq_nonneg _
-    have hmul : (Real.exp e) * (Real.exp e)⁻¹ = 1 := mul_inv_cancel₀ (ne_of_gt hx)
-    nlinarith [hsq, hx, hmul]
-  have h3 : Real.exp D - Real.exp (D - e) ≤ Real.exp (D + e) - Real.exp D := by
-    have e1 : Real.exp (D - e) = Real.exp D / Real.exp e := by rw [Real.exp_sub]
-    have e2 : Real.exp (D + e) = Real.exp D * Real.exp e := Real.exp_add ..
-    rw [e1, e2, div_eq_mul_inv]
-    have h2 : Real.exp D * 2 ≤ Real.exp D * (Real.exp e + (Real.exp e)⁻¹) :=
-      mul_le_mul_of_nonneg_left hkey hA.le
-    nlinarith [h2]
-  rw [abs_le]
-  constructor
-  · have h2 : Real.exp (D - e) ≤ Real.exp t := Real.exp_le_exp.mpr ht2
-    linarith
-  · have h2 : Real.exp t ≤ Real.exp (D + e) := Real.exp_le_exp.mpr ht1
-    linarith
-
-/-- Auxiliary fact: exp room. -/
-private lemma exp_room {D t : ℝ} (hD : D ≤ 64)
-    (hDm : |D| ≤ (Format.binary32.maxVal : ℝ))
-    (ht : |t - D| ≤ |D| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ)) :
-    (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) *
-      (|D| + (|D| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ)))))
-      * |Real.exp t| + (2:ℝ)^(-140:ℤ) ≤ (Format.binary32.maxVal : ℝ) := by
-  set e : ℝ := |D| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) with he
-  have he0 : 0 ≤ e := by rw [he]; positivity
-  have htle : t ≤ D + e := by have := (abs_le.mp ht).2; linarith
-  rw [abs_of_pos (Real.exp_pos t)]
-  by_cases hcase : |D| ≤ 1024
-  · have he1 : e ≤ 1 := by
-      rw [he]
-      have h1 : |D| * (2:ℝ)^(-24:ℤ) ≤ 1024 * (2:ℝ)^(-24:ℤ) :=
-        mul_le_mul_of_nonneg_right hcase (by positivity)
-      have h2 : (1024:ℝ) * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) ≤ 1 := by norm_num
-      linarith
-    have ht65 : t ≤ 65 := by linarith
-    have hE1 : Real.exp t ≤ (2:ℝ)^104 :=
-      le_trans (Real.exp_le_exp.mpr ht65) exp65_le_pow104
-    have hK1 : (2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e) ≤ 1 := by
-      have h1 : |D| + e ≤ (1025:ℝ) := by linarith
-      have h2 : (2:ℝ)^(-23:ℤ) * (|D| + e) ≤ (2:ℝ)^(-23:ℤ) * (1025:ℝ) :=
-        mul_le_mul_of_nonneg_left h1 (by positivity)
-      have h3 : (2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (1025:ℝ) ≤ 1 := by norm_num
-      linarith
-    have h2 : (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e))) ≤ 2 := by linarith
-    have hmul : (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e))) * Real.exp t
-        ≤ 2 * (2:ℝ)^104 :=
-      mul_le_mul h2 hE1 (Real.exp_pos t).le (by norm_num)
-    have hfin : 2 * (2:ℝ)^104 + (2:ℝ)^(-140:ℤ) ≤ (Format.binary32.maxVal : ℝ) := by
-      have h2 : (2:ℝ)^105 + (2:ℝ)^(-140:ℤ) ≤ (2:ℝ)^109 := by norm_num
-      have h3 : (2:ℝ) * (2:ℝ)^104 = (2:ℝ)^105 := by
-        rw [show (105:ℕ) = 1 + 104 by norm_num, pow_add]; norm_num
-      linarith [pow109_le_maxVal32]
-    linarith
-  · have h1024 : (1024:ℝ) < |D| := lt_of_not_ge hcase
-    have hDneg : D < 0 := by
-      rcases lt_or_ge D 0 with h | h
-      · exact h
-      · rw [abs_of_nonneg h] at h1024; linarith
-    have hDle : D ≤ -1024 := by
-      rw [abs_of_neg hDneg] at h1024; linarith
-    have hDabs : |D| = -D := abs_of_neg hDneg
-    have hee : e = (-D) * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ) := by rw [he, hDabs]
-    have hDp : D + e < 0 := by
-      rw [hee]
-      have h1 : D + (-D) * (2:ℝ)^(-24:ℤ) = D * (1 - (2:ℝ)^(-24:ℤ)) := by ring
-      have h2 : D * (1 - (2:ℝ)^(-24:ℤ)) ≤ (-1024) * (1 - (2:ℝ)^(-24:ℤ)) :=
-        mul_le_mul_of_nonneg_right hDle (by norm_num)
-      have h3 : (-1024:ℝ) * (1 - (2:ℝ)^(-24:ℤ)) + (2:ℝ)^(-150:ℤ) < 0 := by norm_num
-      linarith
-    have ht0 : t < 0 := by linarith
-    have hexpt1 : Real.exp t ≤ 1 := by
-      have h := Real.exp_le_exp.mpr ht0.le
-      simpa using h
-    have heM : e ≤ (Format.binary32.maxVal : ℝ) := by
-      rw [he]
-      have h1 : |D| * (2:ℝ)^(-24:ℤ) ≤ (2:ℝ)^128 * (2:ℝ)^(-24:ℤ) :=
-        mul_le_mul_of_nonneg_right (le_trans hDm maxVal32_le_pow128) (by positivity)
-      have h2 : (2:ℝ)^128 * (2:ℝ)^(-24:ℤ) = (2:ℝ)^104 := by norm_num
-      have h3 : (2:ℝ)^104 + (2:ℝ)^(-150:ℤ) ≤ (Format.binary32.maxVal : ℝ) := by
-        rw [maxVal32_eq]; norm_num
-      linarith
-    have hK107 : (2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e) ≤ (2:ℝ)^107 := by
-      have hsum : |D| + e ≤ 2 * (2:ℝ)^128 := by
-        have h := maxVal32_le_pow128
-        linarith
-      have h2 : (2:ℝ)^(-23:ℤ) * (|D| + e) ≤ (2:ℝ)^(-23:ℤ) * (2 * (2:ℝ)^128) :=
-        mul_le_mul_of_nonneg_left hsum (by positivity)
-      have h3 : (2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (2 * (2:ℝ)^128) ≤ (2:ℝ)^107 := by
-        norm_num
-      linarith
-    have h1K : 1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e)) ≤ (2:ℝ)^108 := by
-      have h : (2:ℝ)^107 + 1 ≤ (2:ℝ)^108 := by norm_num
-      linarith
-    have hmul : (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e))) * Real.exp t
-        ≤ (2:ℝ)^108 * 1 :=
-      mul_le_mul h1K hexpt1 (Real.exp_pos t).le (by positivity)
-    have hfin : (2:ℝ)^108 + (2:ℝ)^(-140:ℤ) ≤ (Format.binary32.maxVal : ℝ) := by
-      have h2 : (2:ℝ)^108 + (2:ℝ)^(-140:ℤ) ≤ (2:ℝ)^109 := by norm_num
-      linarith [pow109_le_maxVal32]
-    linarith
+  rw [Format.binary32_maxVal_real]; norm_num
 
 /-! ### The three rounding steps of the chain, abstractly -/
-
-
-private lemma exp_combined {r t D e : ℝ} (he0 : 0 ≤ e) (ht : |t - D| ≤ e)
-    (hr : |r - Real.exp t| ≤
-      ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e)) * |Real.exp t| + (2:ℝ)^(-140:ℤ)) :
-    |r - Real.exp D| ≤
-      (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e))) * Real.exp (D + e)
-        - Real.exp D + (2:ℝ)^(-140:ℤ) := by
-  have h2 := exp_sub_le he0 ht
-  have htle : t ≤ D + e := by have h := (abs_le.mp ht).2; linarith
-  have hexpt : Real.exp t ≤ Real.exp (D + e) := Real.exp_le_exp.mpr htle
-  have hK0 : (0:ℝ) ≤ (2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e) := by positivity
-  have h3 : ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e)) * |Real.exp t|
-      ≤ ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e)) * Real.exp (D + e) :=
-    mul_le_mul_of_nonneg_left (by rwa [abs_of_pos (Real.exp_pos t)]) hK0
-  have htri : |r - Real.exp D| ≤ |r - Real.exp t| + |Real.exp t - Real.exp D| := by
-    have h := abs_add_le (r - Real.exp t) (Real.exp t - Real.exp D)
-    rw [show (r - Real.exp t) + (Real.exp t - Real.exp D) = r - Real.exp D by ring] at h
-    exact h
-  have hid : (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e))) * Real.exp (D + e)
-      - Real.exp D + (2:ℝ)^(-140:ℤ)
-      = ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e)) * Real.exp (D + e)
-        + (Real.exp (D + e) - Real.exp D) + (2:ℝ)^(-140:ℤ) := by ring
-  linarith [htri, hr, h3, h2]
-
 
 /-- The three roundings of the weight chain, on reals. -/
 theorem NL_wchain_alg {a ee E δ q1 q2 w eH eE : ℝ}
@@ -272,20 +85,16 @@ theorem NL_wchain_alg {a ee E δ q1 q2 w eH eE : ℝ}
 
 /-! ### The exponential of the decay exponent -/
 
-private lemma NL_u32 : ((Format.binary32.u : ℚ) : ℝ) = uF := by
-  rw [Format.binary32_u]; unfold uF; push_cast; norm_num
+private lemma NL_u32 : ((Format.binary32.u : ℚ) : ℝ) = uF := Format.binary32_u_real
 
 /-- Auxiliary fact: NL eta32. -/
-private lemma NL_eta32 : ((Format.binary32.eta : ℚ) : ℝ) = etaF := by
-  rw [Format.binary32_eta]; unfold etaF; push_cast; norm_num
+private lemma NL_eta32 : ((Format.binary32.eta : ℚ) : ℝ) = etaF := Format.binary32_eta_real
 
 /-- Auxiliary fact: NL ubf. -/
-private lemma NL_ubf : ((Format.bfloat16.u : ℚ) : ℝ) = uB := by
-  rw [Format.bfloat16_u]; unfold uB; push_cast; norm_num
+private lemma NL_ubf : ((Format.bfloat16.u : ℚ) : ℝ) = uB := Format.bfloat16_u_real
 
 /-- Auxiliary fact: NL etabf. -/
-private lemma NL_etabf : ((Format.bfloat16.eta : ℚ) : ℝ) = etaB := by
-  rw [Format.bfloat16_eta]; unfold etaB; push_cast; norm_num
+private lemma NL_etabf : ((Format.bfloat16.eta : ℚ) : ℝ) = etaB := Format.bfloat16_eta_real
 
 /-- The error constants are nonnegative reals. -/
 private lemma NL_consts_nonneg : 0 ≤ uF ∧ 0 ≤ etaF ∧ 0 ≤ uB ∧ 0 ≤ etaB := by
@@ -337,46 +146,21 @@ private theorem NL_exp_step {P : Platform} (hexp : Device.ExpF32 P) {a b xt ex :
   have hb0r : (b.toRat : ℝ) ≤ 0 := by exact_mod_cast hb0
   have hDm : |D| ≤ (Format.binary32.maxVal : ℝ) := by
     rw [abs_le]; constructor <;> linarith
-  have hsuberr := FloatV.sub_err_real Format.binary32_regular ha hb
+  obtain ⟨hxtfin, hxtD0⟩ := hsub.sub_err_real Format.binary32_regular ha hb
     (by simpa only [FloatV.toReal] using hDm)
-  have hsubnan : (FloatV.sub a b).isNaN = false := (FloatV.isFinite_iff.mp hsuberr.1).1
-  have hxteq : xt = FloatV.sub a b := FloatV.NaNEq.eq hsub hsubnan
-  have hxtfin : xt.isFinite = true := by rw [hxteq]; exact hsuberr.1
-  have hdErr0 : 0 ≤ uF * |D| + etaF := by unfold uF etaF; positivity
-  have hxtD : |(xt.toRat : ℝ) - D| ≤ |D| * (2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-150 : ℤ) := by
-    have h := hsuberr.2
-    rw [NL_u32, NL_eta32] at h
-    simp only [FloatV.toReal] at h
-    rw [hxteq, hDdef]
-    unfold uF etaF at h
-    simpa using h
-  obtain ⟨ref, href, hprop⟩ := hexp (|D| + (uF * |D| + etaF)) (by positivity)
-  have href' : ref = Real.exp := by
-    have h1 : MathFn.ref .exp = some Real.exp := rfl
-    rw [h1] at href
-    cases href
-    rfl
-  rw [href'] at hprop
-  have hmem : xt.toReal ∈ Set.Icc (-(|D| + (uF * |D| + etaF))) (|D| + (uF * |D| + etaF)) := by
-    have h2 := abs_le.mp hxtD
-    have h3 : -|D| ≤ D := neg_abs_le _
-    have h4 : D ≤ |D| := le_abs_self _
-    have e1 : (2 : ℝ) ^ (-24 : ℤ) = uF := rfl
-    have e2 : (2 : ℝ) ^ (-150 : ℤ) = etaF := rfl
-    rw [e1, e2] at h2
-    simp only [FloatV.toReal, Set.mem_Icc]
-    constructor <;> nlinarith [h2.1, h2.2]
-  have hroom := exp_room (t := xt.toReal) hD hDm (by simpa [FloatV.toReal] using hxtD)
-  have e : uF * |D| + etaF = |D| * (2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-150 : ℤ) := by
-    unfold uF etaF; ring
-  have hres := hprop xt ex hex hxtfin hmem (by simp [MathFn.natDom]) (by rw [e]; exact hroom)
-  have hexfin := hres.1
+  have hxtD : |xt.toReal - D| ≤ uF * |D| + etaF := by
+    rw [NL_u32, NL_eta32] at hxtD0
+    simp only [FloatV.toReal] at hxtD0 ⊢
+    rw [hDdef]; linarith
+  have hroom : D + (uF * |D| + etaF) ≤ 88 := by
+    have k : uF = 1 / 16777216 := by norm_num [uF]
+    have k2 : etaF ≤ 1 := by norm_num [etaF]
+    rw [k]
+    rcases abs_cases D with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith
+  obtain ⟨hexfin, hnear⟩ := hexp.near hex hxtfin hxtD hroom
   have herr : |(ex.toRat : ℝ) - Real.exp D| ≤ errE D (uF * |D| + etaF) := by
-    have h := exp_combined (D := D) (e := uF * |D| + etaF) hdErr0
-      (t := xt.toReal) (r := ex.toReal) (by rw [e]; simpa [FloatV.toReal] using hxtD)
-      (by rw [e] at *; simpa [FloatV.toReal] using hres.2)
-    rw [e] at h ⊢
-    simpa only [errE, expRel, FloatV.toReal] using h
+    refine hnear.trans (le_of_eq ?_)
+    unfold errE expRel; rw [Real.exp_add D]; ring
   refine ⟨hexfin, herr, ?_⟩
   have h1 := abs_add_le (Real.exp D) ((ex.toRat : ℝ) - Real.exp D)
   rw [show Real.exp D + ((ex.toRat : ℝ) - Real.exp D) = ex.toRat by ring,
@@ -387,41 +171,17 @@ private theorem NL_exp_step {P : Platform} (hexp : Device.ExpF32 P) {a b xt ex :
 
 /-! ### The weight chain -/
 
-/-- A `float32` product with a zero factor is a finite zero. -/
-private theorem NL_mul_zero {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (h0 : x.toRat = 0) : (FloatV.mul x y).isFinite = true ∧ (FloatV.mul x y).toRat = 0 := by
-  unfold FloatV.mul
-  rw [Format.mul_of_finite .rn hx hy]
-  have h : Format.binary32.toRat x.pat = 0 := h0
-  rw [h, zero_mul]
-  obtain ⟨hlt, hfin, hval⟩ := Format.roundRat_zero_spec Format.binary32_regular (rnd := .rn)
-    (sat := false) (zs := (Format.binary32.sign x.pat != Format.binary32.sign y.pat))
-  rw [FloatV.isFinite_ofPat hlt, FloatV.toRat_ofPat hlt]
-  exact ⟨hfin, hval⟩
-
-/-- The `bfloat16` rounding of a `float32` zero is a finite zero. -/
-private theorem NL_cvt_zero {x : F32} (hx : x.isFinite = true) (h0 : x.toRat = 0) :
-    (FloatV.cvtWith .rn x : BF16).isFinite = true ∧ (FloatV.cvtWith .rn x : BF16).toRat = 0 := by
-  unfold FloatV.cvtWith
-  rw [Format.cvt_of_finite Format.bfloat16 .rn false hx]
-  have h : Format.binary32.toRat x.pat = 0 := h0
-  rw [h]
-  obtain ⟨hlt, hfin, hval⟩ := Format.roundRat_zero_spec Format.bfloat16_regular (rnd := .rn)
-    (sat := false) (zs := Format.binary32.sign x.pat)
-  rw [FloatV.isFinite_ofPat hlt, FloatV.toRat_ofPat hlt]
-  exact ⟨hfin, hval⟩
-
 /-- Auxiliary fact: pow121 le maxVal32. -/
-private lemma pow121_le_maxVal32 : (2 : ℝ) ^ 121 ≤ (Format.binary32.maxVal : ℝ) :=
-  le_trans (by norm_num) pow126_le_maxVal32
+private lemma pow121_le_maxVal32 : (2 : ℝ) ^ 121 ≤ (Format.binary32.maxVal : ℝ) := by
+  rw [Format.binary32_maxVal_real]; norm_num
 
 /-- Auxiliary fact: pow120 le maxVal32. -/
-private lemma pow120_le_maxVal32 : (2 : ℝ) ^ 120 ≤ (Format.binary32.maxVal : ℝ) :=
-  le_trans (by norm_num) pow126_le_maxVal32
+private lemma pow120_le_maxVal32 : (2 : ℝ) ^ 120 ≤ (Format.binary32.maxVal : ℝ) := by
+  rw [Format.binary32_maxVal_real]; norm_num
 
 /-- Auxiliary fact: pow122 le maxValbf. -/
-private lemma pow122_le_maxValbf : (2 : ℝ) ^ 122 ≤ (Format.bfloat16.maxVal : ℝ) :=
-  le_trans (by norm_num) three_pow126_le_maxValbf
+private lemma pow122_le_maxValbf : (2 : ℝ) ^ 122 ≤ (Format.bfloat16.maxVal : ℝ) := by
+  rw [Format.bfloat16_maxVal_real]; norm_num
 
 /-- The room of the three roundings: a bound on the products. -/
 private theorem NL_room {cb ex q1 dt eH : ℝ} (hee : |ex| ≤ eH) (h1 : |cb| * eH ≤ 2 ^ 120)
@@ -473,26 +233,18 @@ private theorem NL_chain {cb ex dt q1 q2 : F32} {w16 : BF16} (hcb : cb.isFinite 
     have hp : |(cb.toRat : ℝ) * ex.toRat| ≤ |(cb.toRat : ℝ)| * eH := by
       rw [abs_mul]; exact mul_le_mul_of_nonneg_left hee (abs_nonneg _)
     exact hp.trans h1
-  have e1 := FloatV.mul_err_real Format.binary32_regular hcb hex
+  obtain ⟨hq1fin, e1⟩ := hq1.mul_err_real Format.binary32_regular hcb hex
     (by simp only [FloatV.toReal]; exact hm1.trans (pow120_le_maxVal32))
-  have hq1eq : q1 = FloatV.mul cb ex :=
-    FloatV.NaNEq.eq hq1 (FloatV.isFinite_iff.mp e1.1).1
-  have hq1fin : q1.isFinite = true := by rw [hq1eq]; exact e1.1
   have hq1err : |(q1.toRat : ℝ) - cb.toRat * ex.toRat| ≤ |(cb.toRat : ℝ) * ex.toRat| * uF + etaF := by
-    have h := e1.2
-    rw [NL_u32, NL_eta32] at h
-    simpa only [FloatV.toReal, hq1eq] using h
+    rw [NL_u32, NL_eta32] at e1
+    simpa only [FloatV.toReal] using e1
   obtain ⟨-, hroom2⟩ := NL_room hee h1 h2 hdtm hq1err
   -- the second product
-  have e2 := FloatV.mul_err_real Format.binary32_regular hq1fin hdt
+  obtain ⟨hq2fin, e2⟩ := hq2.mul_err_real Format.binary32_regular hq1fin hdt
     (by simp only [FloatV.toReal]; exact hroom2.trans (pow121_le_maxVal32))
-  have hq2eq : q2 = FloatV.mul q1 dt :=
-    FloatV.NaNEq.eq hq2 (FloatV.isFinite_iff.mp e2.1).1
-  have hq2fin : q2.isFinite = true := by rw [hq2eq]; exact e2.1
   have hq2err : |(q2.toRat : ℝ) - q1.toRat * dt.toRat| ≤ |(q1.toRat : ℝ) * dt.toRat| * uF + etaF := by
-    have h := e2.2
-    rw [NL_u32, NL_eta32] at h
-    simpa only [FloatV.toReal, hq2eq] using h
+    rw [NL_u32, NL_eta32] at e2
+    simpa only [FloatV.toReal] using e2
   -- the conversion to bfloat16
   have hq2m : |(q2.toRat : ℝ)| ≤ (Format.bfloat16.maxVal : ℝ) := by
     have hu : uF = 1 / 16777216 := by norm_num [uF]
@@ -504,14 +256,11 @@ private theorem NL_chain {cb ex dt q1 q2 : F32} {w16 : BF16} (hcb : cb.isFinite 
       have : (2 : ℝ) ^ 121 * (1 + 1 / 16777216) + 1 / 2 ^ 150 ≤ 2 ^ 122 := by norm_num
       nlinarith [abs_nonneg ((q1.toRat : ℝ) * dt.toRat)]
     exact hh.trans pow122_le_maxValbf
-  have e3 := FloatV.cvt_err_real (f := .binary32) (g := .bfloat16) Format.bfloat16_regular hq2fin
+  obtain ⟨hwf, e3⟩ := hw.cvt_err_real Format.bfloat16_regular hq2fin
     (by simpa only [FloatV.toReal] using hq2m)
-  have hw16eq : w16 = (FloatV.cvt q2 : BF16) :=
-    FloatV.NaNEq.eq hw (FloatV.isFinite_iff.mp e3.1).1
-  refine ⟨hq1fin, hq2fin, by rw [hw16eq]; exact e3.1, hq1err, hq2err, ?_⟩
-  have h := e3.2
-  rw [NL_ubf, NL_etabf] at h
-  simpa only [FloatV.toReal, hw16eq] using h
+  refine ⟨hq1fin, hq2fin, hwf, hq1err, hq2err, ?_⟩
+  rw [NL_ubf, NL_etabf] at e3
+  simpa only [FloatV.toReal] using e3
 
 /-! ## One weight (lines 398–414) -/
 
@@ -623,16 +372,11 @@ theorem weight_chain {P : Platform} (hexp : Device.ExpF32 P) {m₀ : Mem} {d : I
         (reqOf_ne_of_lt_lTok hd ht hs1 hlt) (grp_lt hd hh)
       have hcbc : cbL = vc := Option.some.inj ((hcbL hst).symm.trans hvc)
       subst hcbc
-      obtain ⟨m1f, m10⟩ := NL_mul_zero hvcf hE.1 hvc0
-      have hq1e : q1 = FloatV.mul cbL ex := FloatV.NaNEq.eq hq1 (FloatV.isFinite_iff.mp m1f).1
-      rw [← hq1e] at m1f m10
-      obtain ⟨m2f, m20⟩ := NL_mul_zero m1f hvdf m10
-      have hq2e : q2 = FloatV.mul q1 dtk := FloatV.NaNEq.eq hq2 (FloatV.isFinite_iff.mp m2f).1
-      rw [← hq2e] at m2f m20
-      obtain ⟨cf, c0⟩ := NL_cvt_zero m2f m20
-      have hwe : w16 = FloatV.cvtWith .rn q2 := FloatV.NaNEq.eq hw (FloatV.isFinite_iff.mp cf).1
-      rw [← hwe] at cf c0
-      exact ⟨cf, fun h' => absurd h' hs, fun _ => c0⟩
+      obtain ⟨m1f, m10⟩ := hq1.mul_zero Format.binary32_regular hvcf hE.1
+        (by simp [FloatV.toReal, hvc0])
+      obtain ⟨m2f, m20⟩ := hq2.mul_zero Format.binary32_regular m1f hvdf (by rw [m10, zero_mul])
+      obtain ⟨cf, c0⟩ := hw.cvt_zero Format.bfloat16_regular m2f m20
+      exact ⟨cf, fun h' => absurd h' hs, fun _ => by simpa [FloatV.toReal] using c0⟩
   · -- past the token: `where` gives `+0`
     have hq3' : q3 = zf32 := by rw [hq3]; simp [hst]
     have hz : (FloatV.cvtWith .rn q3 : BF16) = FloatV.ofPat 0 := by

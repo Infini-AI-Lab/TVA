@@ -29,11 +29,11 @@ def pn (d : Inst) (p : Nat) : Nat := p % d.R
 /-- The block of program `p`. -/
 def pi (d : Inst) (p : Nat) : Nat := p / d.R % NB d
 
-theorem launch_pid0 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 0 = pn d p := by
-  simp [Launch.ctx, launch, pn]
+theorem launch_pid0 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 0 = pn d p :=
+  Launch.ctx_pid0 _ p
 
-theorem launch_pid1 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 1 = pi d p := by
-  simp [Launch.ctx, launch, pi, NB]
+theorem launch_pid1 (d : Inst) (p : Nat) : ((launch d).ctx p).pid 1 = pi d p :=
+  Launch.ctx_pid1 _ p
 
 theorem pn_lt {d : Inst} {p : Nat} (hp : p < d.R * NB d) : pn d p < d.R := by
   have hN : 0 < d.R := by

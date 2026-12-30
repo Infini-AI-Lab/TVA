@@ -1,6 +1,5 @@
 import TVA.Proof
 import Proof.Consts
-import Proof.Enc
 import Proof.Lane
 import Proof.Mode
 import Proof.Final
@@ -16,9 +15,8 @@ The route is `correct_of_safe`, one program of the grid `(R, cdiv(V, BLOCK))` at
    `logits`, with temperatures the row's temperature, and the row's `row_max` and `row_sum` (`Rf`),
    writes the block's columns of row `r` of `out` (`Wf`), and leaves there the claim's clause at
    each column (`Qf`, `ElemPost`).
-2. The numerics: `Proof.Enc` (`−∞` through the division and the fusable subtraction),
-   `Proof.Lane` (`tl.exp` of a lane within `δ` of `D ≤ 64`, near and far from the maximum, and of a
-   `−∞` lane), `Proof.Mode` (the shifted value in each mode), `Proof.Final` (the division by the
+2. The numerics: `Proof.Lane` (`−∞` through the division and the fusable subtraction, `tl.exp` of
+   a lane within `δ` of `D ≤ 64`, near and far from the maximum, and of a `−∞` lane), `Proof.Mode` (the shifted value in each mode), `Proof.Final` (the division by the
    row's sum, and one element in each mode).
 3. `Proof.Walk`: each program is `Safe`, one `tl.*` operation at a time.
 4. `main`: the launch is valid, the footprints are disjoint, and the programs' results give

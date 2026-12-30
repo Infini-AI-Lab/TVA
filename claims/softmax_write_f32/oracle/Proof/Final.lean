@@ -24,24 +24,13 @@ theorem div_s {P : Platform} (hdiv : Device.DivFull P) {e s o : F32} {E ρ a : �
       E / s.toReal * (ρ + 2 ^ (-22 : ℤ) * (1 + ρ)) + a * (1 + 2 ^ (-22 : ℤ)) / s.toReal +
         2 ^ (-148 : ℤ) := by
   have hspos : 0 < s.toReal := lt_of_lt_of_le (by positivity) hs32
-  have hs0 : s.toRat ≠ 0 := by
-    intro h0; rw [FloatV.toReal_eq, h0] at hspos; simp at hspos
   have hq : |e.toReal / s.toReal| ≤ 2 ^ 125 := by
     rw [abs_div, abs_of_pos hspos, div_le_iff₀ hspos]
     calc |e.toReal| ≤ 2 ^ 93 := he93
       _ = 2 ^ 125 * 2 ^ (-32 : ℤ) := by norm_num
       _ ≤ 2 ^ 125 * s.toReal := by gcongr
-  have hqQ : |e.toRat / s.toRat| ≤ 2 ^ 126 := by
-    have h1 : ((|e.toRat / s.toRat| : ℚ) : ℝ) ≤ ((2 ^ 126 : ℚ) : ℝ) := by
-      push_cast; rw [← FloatV.toReal_eq, ← FloatV.toReal_eq]
-      linarith [show (2 : ℝ) ^ 125 ≤ 2 ^ 126 by norm_num]
-    exact_mod_cast h1
-  obtain ⟨hof, hoerr⟩ := hdiv e s o h he hs hs0 hqQ
+  obtain ⟨hof, h3⟩ := hdiv.apply h he hs hspos.ne' (hq.trans (by norm_num))
   refine ⟨hof, ?_⟩
-  have h3 : ((|o.toRat - e.toRat / s.toRat| : ℚ) : ℝ) ≤
-      ((2 ^ (-22 : ℤ) * |e.toRat / s.toRat| + 2 ^ (-148 : ℤ) : ℚ) : ℝ) := by exact_mod_cast hoerr
-  push_cast at h3
-  rw [← FloatV.toReal_eq, ← FloatV.toReal_eq, ← FloatV.toReal_eq] at h3
   set S := s.toReal with hS
   have hea : |e.toReal| ≤ E * (1 + ρ) + a := by
     have := abs_sub_abs_le_abs_sub e.toReal E

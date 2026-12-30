@@ -280,7 +280,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       intro x hx
       exact ⟨Set.mem_union_right _ hx, fun hxy => Set.disjoint_left.mp hdisjY hxy hx⟩
     by_cases hT : Tn d < 2 ^ 31
-    · rw [if_pos ⟨by have := hd.rows; omega, by omega⟩, hTo32]
+    · rw [ite_eq_left ⟨by have := hd.rows; omega, by omega⟩, hTo32]
       unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
       dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
@@ -316,7 +316,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
       exact walk16 hd hpre hyt hyb.symm hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
-    · rw [if_neg (fun h => hT (by omega)), hTo64]
+    · rw [ite_eq_right (fun h => hT (by omega)), hTo64]
       unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
       dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
@@ -358,7 +358,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       intro x hx
       exact ⟨Set.mem_union_right _ hx, fun hxy => Set.disjoint_left.mp hdisjY hxy hx⟩
     by_cases hT : Tn d < 2 ^ 31
-    · rw [if_pos ⟨by have := hd.rows; omega, by omega⟩, hTo32]
+    · rw [ite_eq_left ⟨by have := hd.rows; omega, by omega⟩, hTo32]
       unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
       dsimp only
       refine safe_convert (d := .i32) (d' := .i64)
@@ -394,7 +394,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
         exact IntV.toInt_ofInt (by norm_num) ⟨by omega, by omega⟩
       exact walk32 hd hpre hyt hyb.symm hp (get_o_t (p := i.val) hi_t hoa' hp) hT64
         (fun _ hx => hx) hW1 hW2 hdisjY (fun m h => h) hsqrt_total hsqrt_acc hdiv_total hdiv_full
-    · rw [if_neg (fun h => hT (by omega)), hTo64]
+    · rw [ite_eq_right (fun h => hT (by omega)), hTo64]
       unfold Translated.Claims.L2NormFwd.l2norm_fwd_kernel
       dsimp only
       refine safe_convert (d := .i32) (d' := .i64)

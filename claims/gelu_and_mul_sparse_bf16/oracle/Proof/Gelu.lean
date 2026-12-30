@@ -197,41 +197,6 @@ theorem exp_sub_exp_le (a b : ℝ) : Real.exp b - Real.exp a ≤ (b - a) * Real.
   have h3 := Real.exp_pos b
   rw [h1]; nlinarith
 
-/-- `y·e^(-y) ≤ 1`. -/
-theorem mul_exp_neg_le (y : ℝ) : y * Real.exp (-y) ≤ 1 := by
-  have h1 := Real.add_one_le_exp y
-  have h2 : Real.exp y * Real.exp (-y) = 1 := by rw [← Real.exp_add]; simp
-  have h3 := Real.exp_pos (-y)
-  nlinarith
-
-/-- `|x|·e^x ≤ 3` and `e^x ≤ 3` for `x ≤ 1`. -/
-theorem abs_mul_exp_le {x : ℝ} (hx : x ≤ 1) : |x| * Real.exp x ≤ 3 ∧ Real.exp x ≤ 3 := by
-  have he1 : Real.exp x ≤ Real.exp 1 := Real.exp_le_exp.mpr hx
-  have he3 : Real.exp 1 < 3 := by have := Real.exp_one_lt_d9; norm_num at this; linarith
-  have hp := Real.exp_pos x
-  refine ⟨?_, by linarith⟩
-  rcases le_total 0 x with h | h
-  · rw [abs_of_nonneg h]; nlinarith
-  · rw [abs_of_nonpos h]
-    have := mul_exp_neg_le (-x)
-    rw [neg_neg] at this; linarith
-
-/-- The room `Device.ExpF32` asks for, at `X = |x|`, for every `x ≤ 1`. -/
-theorem exp_room {x : ℝ} (hx : x ≤ 1) :
-    (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |x|)) * |Real.exp x| + 2 ^ (-140 : ℤ) ≤ 2 ^ 10 := by
-  obtain ⟨h1, h2⟩ := abs_mul_exp_le hx
-  rw [abs_of_pos (Real.exp_pos x)]
-  have e : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |x|)) * Real.exp x =
-      (1 + 2 ^ (-22 : ℤ)) * Real.exp x + 2 ^ (-23 : ℤ) * (|x| * Real.exp x) := by ring
-  rw [e]
-  have h3 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * Real.exp x ≤ (1 + 2 ^ (-22 : ℤ)) * 3 :=
-    mul_le_mul_of_nonneg_left h2 (by positivity)
-  have h4 : (2 : ℝ) ^ (-23 : ℤ) * (|x| * Real.exp x) ≤ 2 ^ (-23 : ℤ) * 3 :=
-    mul_le_mul_of_nonneg_left h1 (by positivity)
-  have h5 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * 3 + 2 ^ (-23 : ℤ) * 3 + 2 ^ (-140 : ℤ) ≤ 2 ^ 10 := by
-    norm_num
-  linarith
-
 /-- `|e^(-X) − e^(-Xk)|` for `Xk` within `δX + τ` of `X ≥ 0` (`δ ≤ 1/2`, `e^τ ≤ 1 + 2τ`). -/
 theorem exp_neg_diff {δ τ X Xk : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2) (hτ0 : 0 ≤ τ)
     (hexpτ : Real.exp τ ≤ 1 + 2 * τ) (hX : 0 ≤ X) (hXk : |Xk - X| ≤ δ * X + τ) :
@@ -248,7 +213,7 @@ theorem exp_neg_diff {δ τ X Xk : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2) 
   · have h1 := exp_sub_exp_le (-Xk) (-X)
     have hle : Real.exp (-Xk) ≤ Real.exp (-X) := Real.exp_le_exp.mpr (by linarith)
     rw [abs_of_nonneg (by linarith)]
-    have hXE := mul_exp_neg_le X
+    have hXE := Softmax.mul_exp_neg_le_one X
     have h2 : (-X - -Xk) * Real.exp (-X) ≤ (δ * X + τ) * Real.exp (-X) :=
       mul_le_mul_of_nonneg_right (by linarith) hE0.le
     have hE1 : Real.exp (-X) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
@@ -266,7 +231,7 @@ theorem exp_neg_diff {δ τ X Xk : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2) 
     have hc : 0 ≤ (1 - δ) * X := mul_nonneg (by linarith) hX
     have hEk' : Real.exp (-Xk) ≤ Real.exp (-((1 - δ) * X)) * Real.exp τ := by
       rw [← Real.exp_add]; exact Real.exp_le_exp.mpr (by linarith)
-    have hm := mul_exp_neg_le ((1 - δ) * X)
+    have hm := Softmax.mul_exp_neg_le_one ((1 - δ) * X)
     have hf0 : 0 < Real.exp (-((1 - δ) * X)) := Real.exp_pos _
     have hτe : 0 < Real.exp τ := Real.exp_pos _
     have hEk1 : Real.exp (-Xk) ≤ 1 + 2 * τ :=
@@ -322,7 +287,7 @@ theorem sig_chain {X Xk ex : ℝ} (hX : 0 ≤ X) (hXk : |Xk - X| ≤ 2 ^ (-20 : 
   -- `|Xk|·Ek ≤ 1`
   have hXkE : |Xk| * Ek ≤ 1 := by
     rcases le_total 0 Xk with h | h
-    · rw [abs_of_nonneg h]; exact mul_exp_neg_le _
+    · rw [abs_of_nonneg h]; exact Softmax.mul_exp_neg_le_one _
     · rw [abs_of_nonpos h]
       have : -Xk ≤ τ := by linarith
       nlinarith

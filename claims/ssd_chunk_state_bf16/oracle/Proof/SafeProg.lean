@@ -150,33 +150,33 @@ theorem post_of_locals {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {
     rw [Mem.read_congr (d := .f32) hfin]
     exact hvread
   refine ⟨vX init d, vB init d, vDt init d, vDA init d,
-    fun c h p n => rdF fin d.states (stIdx d c h p n), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    fun c h p n => d.states.val fin (stIdx d c h p n), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i0 i1 i2 h0 h1 h2
     obtain ⟨v, hv⟩ := d.x.read_some hvx (hd.x_fits i0 i1 i2 h0 h1 h2)
-    show init.read .bf16 _ = some (rdB init d.x (xIdx d i0 i1 i2))
-    rw [hv, rdB_of_read hv]
+    show init.read .bf16 _ = some (d.x.val init (xIdx d i0 i1 i2))
+    rw [hv, Buf.val_of_read hv]
   · intro i0 i1 i2 h0 h1 h2
     obtain ⟨v, hv⟩ := d.B.read_some hvb (hd.B_fits i0 i1 i2 h0 h1 h2)
-    show init.read .bf16 _ = some (rdB init d.B (BIdx d i0 i1 i2))
-    rw [hv, rdB_of_read hv]
+    show init.read .bf16 _ = some (d.B.val init (BIdx d i0 i1 i2))
+    rw [hv, Buf.val_of_read hv]
   · intro i0 i1 i2 h0 h1 h2
     obtain ⟨v, hv⟩ := d.dt.read_some hvdt (hd.dt_fits i0 i1 i2 h0 h1 h2)
-    show init.read .f32 _ = some (rdF init d.dt (dtIdx d i0 i1 i2))
-    rw [hv, rdF_of_read hv]
+    show init.read .f32 _ = some (d.dt.val init (dtIdx d i0 i1 i2))
+    rw [hv, Buf.val_of_read hv]
   · intro i0 i1 i2 h0 h1 h2
     obtain ⟨v, hv⟩ := d.dA.read_some hvdA (hd.dA_fits i0 i1 i2 h0 h1 h2)
-    show init.read .f32 _ = some (rdF init d.dA (dAIdx d i0 i1 i2))
-    rw [hv, rdF_of_read hv]
+    show init.read .f32 _ = some (d.dA.val init (dAIdx d i0 i1 i2))
+    rw [hv, Buf.val_of_read hv]
   · intro c h p n hc hh hp hn
     obtain ⟨v, hv, -⟩ := outRead c h p n hc hh hp hn
-    show fin.read .f32 _ = some (rdF fin d.states (stIdx d c h p n))
+    show fin.read .f32 _ = some (d.states.val fin (stIdx d c h p n))
     rw [statesIdx_eq]
-    rw [hv, rdF_of_read hv]
+    rw [hv, Buf.val_of_read hv]
   · refine ⟨fun c hc h hh p hp n hn hV => ?_⟩
     obtain ⟨v, hv, hq⟩ := outRead c h p n hc hh hp hn
     obtain ⟨a1, a2, a3, a4⟩ := hq hV
-    show ((rdF fin d.states (stIdx d c h p n)).isFinite = true) ∧ _
-    rw [rdF_of_read hv]
+    show ((d.states.val fin (stIdx d c h p n)).isFinite = true) ∧ _
+    rw [Buf.val_of_read hv]
     exact ⟨a1, a1, a2, a3, a4⟩
   · intro z hz
     apply hfr

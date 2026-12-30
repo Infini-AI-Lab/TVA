@@ -16,18 +16,17 @@ open TVA Finset
 `float16` has the same value. -/
 theorem cvt16_exact {x : F16} {y : F32} (hx : x.isFinite = true) (rnd : RoundMode)
     (h : FloatV.NaNEq (FloatV.cvtWith rnd x) y) : y.isFinite = true ∧ y.toReal = x.toReal := by
-  obtain ⟨hf, hv⟩ := FloatV.toRat_cvt_of_wider (g := Format.binary32) Format.binary16_regular
-    Format.binary32_regular Format.wider_binary16_binary32 rnd hx
-  have hy : y = FloatV.cvtWith rnd x := h.eq_of_isFinite hf
-  subst hy
-  exact ⟨hf, by unfold FloatV.toReal; rw [hv]⟩
-
+  obtain ⟨hf, hv, -⟩ := h.widen_exact Format.binary16_regular Format.binary32_regular
+    Format.wider_binary16_binary32 hx
+  exact ⟨hf, hv⟩
 
 /-- `float32` `+0` converts to `float16` `+0`. -/
-theorem cvt0 : (FloatV.cvt (FloatV.ofPat 0 : F32) : F16) = FloatV.ofPat 0 := by decide +kernel
+theorem cvt0 : (FloatV.cvt (FloatV.ofPat 0 : F32) : F16) = FloatV.ofPat 0 :=
+  FloatV.cvt_ofPat_zero Format.binary32_regular
 
 /-- The `float32` literal `0.0` is the pattern `0`. -/
-theorem lit0 : FloatV.litF32 (FloatV.ofPat 0) = (FloatV.ofPat 0 : F32) := by decide +kernel
+theorem lit0 : FloatV.litF32 (FloatV.ofPat 0) = (FloatV.ofPat 0 : F32) :=
+  FloatV.litF32_ofPat_zero
 
 /-- **The `other` of the masked loads is a zero**: converting the `float32` constant `+0` to
 `float16` gives a finite `float16` of value `0` (any platform result of `ConvRel`). -/
@@ -39,10 +38,9 @@ theorem conv_zero_f16 (P : Platform) {r : F16}
   simp only [ConvRel, ofFloatRel, FloatRel, hne, ite_false] at h
   rcases h with ⟨-, -, h⟩ | ⟨-, hF8, -⟩ | ⟨hF8, -⟩
   · rw [cvt0] at h
-    have hz : (FloatV.ofPat 0 : F16).isFinite = true := by decide +kernel
-    have := h.eq_of_isFinite hz
+    have := h.eq_of_isFinite FloatV.isFinite_zero_f16
     subst this
-    exact ⟨hz, by unfold FloatV.toReal; norm_num⟩
+    exact ⟨FloatV.isFinite_zero_f16, FloatV.toReal_ofPat_zero⟩
   · exact absurd hF8 (by decide)
   · exact absurd hF8 (by decide)
 
@@ -163,7 +161,7 @@ theorem scores_row {E : Env} (hP : Device E.P) {Pg Dm : ℕ} (hD : Dm ≤ 256) (
       Tree.errBound (3 * Format.binary32.u) (4 * Format.binary32.eta) 8 (Dm - 1)
         ((List.range Dm).map fun i => |(x i).toRat|).sum ≤
       Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    rw [list_range_sum, ← hAq]
+    rw [List.sum_map_range, ← hAq]
     rw [← Rat.cast_le (K := ℝ)]
     push_cast
     have := hEB
@@ -175,7 +173,7 @@ theorem scores_row {E : Env} (hP : Device E.P) {Pg Dm : ℕ} (hD : Dm ≤ 256) (
     have : (2 : ℝ) ^ 42 + 2 ^ 23 + 1 + 2 * (1 / 2 ^ 150) ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 := by norm_num
     linarith
   obtain ⟨hrfin, herr⟩ := sumc_err_depth Format.binary32_regular hs hu32 E.fusion x hcov hd8 heval hxfin hM
-  rw [list_range_sum, list_range_sum] at herr
+  rw [List.sum_map_range, List.sum_map_range] at herr
   have herr' : |(sums.get1 i).toReal - ∑ e ∈ range Dm, (x e).toReal| ≤
       ((Tree.errBound (3 * Format.binary32.u) (4 * Format.binary32.eta) 8 (Dm - 1) Aq : ℚ) : ℝ) := by
     have h1 : ((|(sums.get1 i).toRat - ∑ e ∈ range Dm, (x e).toRat| : ℚ) : ℝ) ≤
@@ -326,19 +324,12 @@ theorem scores_row {E : Env} (hP : Device E.P) {Pg Dm : ℕ} (hD : Dm ≤ 256) (
   have e4 : 252 / 10 * u * V = 252 / 10 * (u * V) := by ring
   linarith
 
-/-- `float32` has infinities and NaN. -/
-theorem b32_ieee : Format.binary32.specials = .ieee := rfl
-
 /-- `−∞` is not finite. -/
-theorem negInf_notFinite : (FloatV.negInf : F32).isFinite = false := by
-  by_contra h
-  have h' : (FloatV.negInf : F32).isFinite = true := by simpa using h
-  have := (FloatV.isFinite_iff.mp h').2
-  rw [FloatV.negInf_isInf b32_ieee] at this
-  cases this
+theorem negInf_notFinite : (FloatV.negInf : F32).isFinite = false :=
+  FloatV.negInf_isFinite Format.binary32_ieee
 
 /-- `−∞` is not NaN. -/
-theorem negInf_nan : (FloatV.negInf : F32).isNaN = false := FloatV.negInf_isNaN b32_ieee
+theorem negInf_nan : (FloatV.negInf : F32).isNaN = false := FloatV.negInf_isNaN Format.binary32_ieee
 
 /-- **The running maximum.** `sp` holds the masked scores of one page: lanes `i < c` (`1 ≤ c ≤
 Pg`) are finite, the others `−∞`. `mx` is their maximum along a tree (`tl.max`), `mn` the maximum
@@ -378,7 +369,7 @@ theorem max_new {Pg c : ℕ} (hc : 1 ≤ c) (hcP : c ≤ Pg) (sp : Tensor [Pg] F
       simp only [hx, dite_eq_left hi0']; exact hneg ⟨i0, hi0'⟩ (by simpa using hic)
     rw [hmxeq, hx0n] at hx0le
     have hxn := (FloatV.isFinite_iff.mp hx0).1
-    obtain ⟨hl, heq⟩ := FloatV.negInf_toRat_le Format.binary32_regular b32_ieee hxn
+    obtain ⟨hl, heq⟩ := FloatV.negInf_toRat_le Format.binary32_regular Format.binary32_ieee hxn
     have h1 : (x 0).toRat ≤ (FloatV.negInf : F32).toRat := by
       unfold FloatV.toReal at hx0le; exact_mod_cast hx0le
     have := heq (le_antisymm hl h1)
@@ -395,7 +386,7 @@ theorem max_new {Pg c : ℕ} (hc : 1 ≤ c) (hcP : c ≤ Pg) (sp : Tensor [Pg] F
   have hmnfin : mn.isFinite = true := by
     rcases hmi with h | h
     · rw [h] at hmn
-      have := FloatV.MaxRel.negInf_left Format.binary32_regular b32_ieee hmn hmxn
+      have := FloatV.MaxRel.negInf_left Format.binary32_regular Format.binary32_ieee hmn hmxn
       rw [this]; exact hmxfin
     · rcases hmem with h' | h' <;> rw [h'] <;> assumption
   have hleR : ∀ y, y.isNaN = false → FloatV.le y mn = true → y.toReal ≤ mn.toReal := by
@@ -413,7 +404,7 @@ theorem max_new {Pg c : ℕ} (hc : 1 ≤ c) (hcP : c ≤ Pg) (sp : Tensor [Pg] F
     exact this.trans hmx_le
   · rcases hmi with h | h
     · rw [h] at hmn
-      have := FloatV.MaxRel.negInf_left Format.binary32_regular b32_ieee hmn hmxn
+      have := FloatV.MaxRel.negInf_left Format.binary32_regular Format.binary32_ieee hmn hmxn
       left
       refine ⟨⟨i0, hi0'⟩, hi0c, ?_⟩
       rw [this, hmxeq]; simp only [hx, dite_eq_left hi0']
@@ -426,36 +417,12 @@ theorem max_new {Pg c : ℕ} (hc : 1 ≤ c) (hcP : c ≤ Pg) (sp : Tensor [Pg] F
 /-- **`tl.exp` of a finite `float32` of magnitude at most `4200` (and at most `1`)**: finite and
 within `(2^-22 + 2^-23·|x|)·e^x + 2^-140` of `e^x` (the device fact, with `X := |x|`). -/
 theorem exp_fact {E : Env} (hP : Device E.P) {xh ph : F32} (hx : xh.isFinite = true)
-    (hup : xh.toReal ≤ 1) (hbig : |xh.toReal| ≤ 4200) (hexp : E.P.math .exp .binary32 xh ph) :
+    (hup : xh.toReal ≤ 1) (_hbig : |xh.toReal| ≤ 4200) (hexp : E.P.math .exp .binary32 xh ph) :
     ph.isFinite = true ∧
       |ph.toReal - Real.exp xh.toReal| ≤
         (4 * u + 2 * u * |xh.toReal|) * Real.exp xh.toReal + 1 / 2 ^ 140 := by
-  obtain ⟨ref, href, hmain⟩ := hP.expF32 |xh.toReal| (abs_nonneg _)
-  have hr : ref = Real.exp := by
-    simp only [MathFn.ref, Option.some.injEq] at href; exact href.symm
-  subst hr
-  have hd : xh.toReal ∈ Set.Icc (-|xh.toReal|) |xh.toReal| := ⟨neg_abs_le _, le_abs_self _⟩
-  have he3 : Real.exp xh.toReal ≤ 3 := by
-    have := Real.exp_le_exp.mpr hup
-    have h1 : Real.exp 1 < 3 := by
-      have := Real.exp_one_lt_d9; linarith
-    linarith
-  have hu := u_pos
-  have hrel : (2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |xh.toReal| ≤ 1 := by
-    have : (2 : ℝ) ^ (-23 : ℤ) * |xh.toReal| ≤ 2 ^ (-23 : ℤ) * 4200 :=
-      mul_le_mul_of_nonneg_left hbig (by positivity)
-    have h2 : (2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 4200 ≤ 1 := by norm_num
-    linarith
-  have hroom : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |xh.toReal|)) * |Real.exp xh.toReal| +
-      2 ^ (-140 : ℤ) ≤ (Format.binary32.maxVal : ℝ) := by
-    rw [abs_of_pos (Real.exp_pos _), max32_real]
-    have h1 : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |xh.toReal|)) * Real.exp xh.toReal ≤ 2 * 3 :=
-      mul_le_mul (by linarith) he3 (Real.exp_pos _).le (by norm_num)
-    have h2 : (2 : ℝ) * 3 + 2 ^ (-140 : ℤ) ≤ (2 ^ 24 - 1) * 2 ^ 104 := by norm_num
-    linarith
-  obtain ⟨hf, he⟩ := hmain xh ph hexp hx hd (Set.mem_univ _) hroom
+  obtain ⟨hf, he⟩ := hP.expF32.apply_le88 hexp hx (by linarith) le_rfl
   refine ⟨hf, ?_⟩
-  rw [abs_of_pos (Real.exp_pos _)] at he
   have e1 : (2 : ℝ) ^ (-22 : ℤ) = 4 * u := by unfold u; norm_num
   have e2 : (2 : ℝ) ^ (-23 : ℤ) = 2 * u := by unfold u; norm_num
   have e3 : (2 : ℝ) ^ (-140 : ℤ) = 1 / 2 ^ 140 := by norm_num
@@ -466,10 +433,8 @@ theorem exp_fact {E : Env} (hP : Device E.P) {xh ph : F32} (hx : xh.isFinite = t
 theorem sub_fact {a b xh : F32} (ha : a.isFinite = true) (hb : b.isFinite = true)
     (hab : |a.toReal - b.toReal| ≤ 2 ^ 20) (h : FloatV.NaNEq (FloatV.sub a b) xh) :
     xh.isFinite = true ∧ |xh.toReal - (a.toReal - b.toReal)| ≤ |a.toReal - b.toReal| * u + 1 / 2 ^ 150 := by
-  obtain ⟨hf, he⟩ := FloatV.sub_err_real Format.binary32_regular ha hb (by
+  obtain ⟨hf, he⟩ := h.sub_err_real Format.binary32_regular ha hb (by
     rw [max32_real]; exact hab.trans (by norm_num))
-  have hx : xh = FloatV.sub a b := h.eq_of_isFinite hf
-  subst hx
   rw [u32_real, eta32_real] at he
   exact ⟨hf, he⟩
 

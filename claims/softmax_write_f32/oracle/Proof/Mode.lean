@@ -36,10 +36,8 @@ theorem lane_notemp {P : Platform} (hexp : Device.ExpF32 P) {x m t e : F32}
     have : |x.toReal - m.toReal| ≤ |x.toReal| + |m.toReal| := abs_sub _ _
     have h2 : (2 : ℝ) ^ 126 + 2 ^ 126 = 2 ^ 127 := by norm_num
     linarith
-  obtain ⟨hsubf, hsuberr⟩ := FloatV.sub_err_real b32_reg hx hm hdab
+  obtain ⟨htf, hsuberr⟩ := ht.sub_err_real b32_reg hx hm hdab
   rw [b32_u_cast, b32_eta_cast] at hsuberr
-  obtain ⟨htf, -, htr⟩ := ht.exact_of_isFinite hsubf
-  rw [← htr] at hsuberr
   set D := x.toReal - m.toReal with hD
   have hu := uR_pos
   have hη := etaR_pos
@@ -56,25 +54,8 @@ theorem div_lane {P : Platform} (hdiv : Device.DivFull P) {x T v : F32}
     (hx : x.isFinite = true) (hT : T.isFinite = true) (hTpos : 0 < T.toReal)
     (hy : |x.toReal / T.toReal| ≤ 2 ^ 16) (h : P.div .binary32 x T v) :
     v.isFinite = true ∧
-      |v.toReal - x.toReal / T.toReal| ≤ 2 ^ (-22 : ℤ) * |x.toReal / T.toReal| + 2 ^ (-148 : ℤ) := by
-  have hT0 : T.toRat ≠ 0 := by
-    intro h0
-    rw [FloatV.toReal_eq, h0] at hTpos
-    simp at hTpos
-  have hy' := hy
-  rw [FloatV.toReal_eq, FloatV.toReal_eq] at hy'
-  have hq : |x.toRat / T.toRat| ≤ 2 ^ 126 := by
-    have h1 : ((|x.toRat / T.toRat| : ℚ) : ℝ) ≤ 2 ^ 16 := by push_cast; exact hy'
-    have h2 : ((|x.toRat / T.toRat| : ℚ) : ℝ) ≤ ((2 ^ 126 : ℚ) : ℝ) := by
-      push_cast; linarith [show (2 : ℝ) ^ 16 ≤ 2 ^ 126 by norm_num]
-    exact_mod_cast h2
-  obtain ⟨hvf, hverr⟩ := hdiv x T v h hx hT hT0 hq
-  refine ⟨hvf, ?_⟩
-  have h3 : ((|v.toRat - x.toRat / T.toRat| : ℚ) : ℝ) ≤
-      ((2 ^ (-22 : ℤ) * |x.toRat / T.toRat| + 2 ^ (-148 : ℤ) : ℚ) : ℝ) := by exact_mod_cast hverr
-  rw [FloatV.toReal_eq, FloatV.toReal_eq, FloatV.toReal_eq]
-  push_cast at h3
-  exact h3
+      |v.toReal - x.toReal / T.toReal| ≤ 2 ^ (-22 : ℤ) * |x.toReal / T.toReal| + 2 ^ (-148 : ℤ) :=
+  hdiv.apply h hx hT hTpos.ne' (hy.trans (by norm_num))
 
 set_option maxHeartbeats 2000000 in
 /-- **A lane with temperatures**: the quotient `ŷ` (within `2^-22·|y| + 2^-148` of `y`, `|y| ≤ 2^16`),
@@ -93,12 +74,7 @@ theorem lane_temps {P : Platform} (hexp : Device.ExpF32 P) {fusion : Bool} {v m 
   have e22 : (2 : ℝ) ^ (-22 : ℤ) = 1 / 4194304 := by norm_num
   have e4 : (2 : ℝ) ^ (-4 : ℤ) = 1 / 16 := by norm_num
   have e5 : (2 : ℝ) ^ (-5 : ℤ) = 1 / 32 := by norm_num
-  have hnm : (FloatV.neg m).isFinite = true := by
-    have hn : (FloatV.neg m).pat = Format.neg _ m.pat :=
-      FloatV.pat_ofPat (Format.neg_lt _)
-    unfold FloatV.isFinite; rw [hn]
-    unfold Format.neg
-    rw [Format.isFinite_setSign]; exact hm
+  have hnm : (FloatV.neg m).isFinite = true := by rw [FloatV.isFinite_neg]; exact hm
   have hnmv : (FloatV.neg m).toRat = -m.toRat := FloatV.toRat_neg m
   -- `|v| ≤ 2^17`
   have hvy' := hvy

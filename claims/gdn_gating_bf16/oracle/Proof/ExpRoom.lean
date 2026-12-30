@@ -64,7 +64,7 @@ theorem expRoom_of_bounds {t : ℝ} (hlo : -((10 : ℝ) ^ 40) ≤ t) (hhi : t �
       _ ≤ (Format.binary32.maxVal : ℝ) := hnum
 
 /-- `ExpRoomP` forces its argument below 89. -/
-theorem expRoom_le {t : ℝ} (h : ExpRoomP t) : t ≤ 89 := by
+theorem expRoom_lt {t : ℝ} (h : ExpRoomP t) : t < 89 := by
   by_contra hc
   push Not at hc
   simp only [ExpRoomP, ExpRoom] at h
@@ -84,7 +84,7 @@ theorem expRoom_le {t : ℝ} (h : ExpRoomP t) : t ≤ 89 := by
     have h1 : (0:ℝ) ≤ 2 ^ (-22 : ℤ) := by positivity
     have h2 : (0:ℝ) ≤ 2 ^ (-23 : ℤ) * |t| := by positivity
     linarith
-  have he : Real.exp 89 < Real.exp t := Real.exp_lt_exp.mpr hc
+  have he : Real.exp 89 ≤ Real.exp t := Real.exp_le_exp.mpr hc
   have hge : Real.exp t ≤ (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t|)) * Real.exp t := by
     calc Real.exp t = 1 * Real.exp t := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_right hf (Real.exp_nonneg t)

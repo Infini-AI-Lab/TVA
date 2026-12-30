@@ -25,24 +25,8 @@ lemma le_spRef (x : ℝ) : x ≤ spRefP x := by
     rw [hsp]
 
 /-- A numerical bound: `e^{-18} ≤ 2^{-14}`. -/
-lemma exp_neg18_le : Real.exp (-(18 : ℝ)) ≤ (2 : ℝ) ^ (-14 : ℤ) := by
-  have h2 : (2 : ℝ) ≤ Real.exp 1 := le_of_lt Real.exp_one_gt_two
-  have h14 : (2 : ℝ) ^ 14 ≤ Real.exp 14 := by
-    have h1 : (2 : ℝ) ^ 14 ≤ (Real.exp 1) ^ 14 := pow_le_pow_left₀ (by norm_num) h2 14
-    have h2' : (Real.exp 1) ^ 14 = Real.exp 14 := by
-      rw [← Real.exp_nat_mul]
-      norm_num
-    linarith
-  have hle18 : Real.exp 14 ≤ Real.exp 18 := by
-    apply Real.exp_le_exp.mpr
-    norm_num
-  have hp : (0 : ℝ) < Real.exp 18 := Real.exp_pos 18
-  have h2p : (0 : ℝ) < (2 : ℝ) ^ 14 := by norm_num
-  have h3 : (Real.exp 18)⁻¹ ≤ ((2 : ℝ) ^ 14)⁻¹ :=
-    (inv_le_inv₀ hp h2p).mpr (le_trans h14 hle18)
-  calc Real.exp (-(18 : ℝ)) = (Real.exp 18)⁻¹ := Real.exp_neg 18
-    _ ≤ ((2 : ℝ) ^ 14)⁻¹ := h3
-    _ = (2 : ℝ) ^ (-14 : ℤ) := by norm_num
+lemma exp_neg18_le : Real.exp (-(18 : ℝ)) ≤ (2 : ℝ) ^ (-14 : ℤ) :=
+  Softmax.exp_le_two_zpow (by push_cast; nlinarith [Real.log_two_lt_d9])
 
 /-- For `x ≥ 18`, `spRefP x` exceeds `x` by at most `2^-14` (it is `x` above `20`, and
 `log (1 + e^x) = x + log (1 + e^{-x}) ≤ x + e^{-x}` below). -/

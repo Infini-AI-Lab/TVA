@@ -83,7 +83,7 @@ theorem safe_none_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   have hg6 : r6.item.toInt = (grp d (h) : Int) := by
     rw [h6, hph, hratv]; exact (Int.natCast_ediv _ _).symm
   -- `pid_b = pid_bc - pid_c · 1 = 0`
-  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := I64_ofNat (by norm_num)
+  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofNat 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -163,7 +163,7 @@ theorem safe_none_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       by have := lc_lt hd hk; rwa [hlc] at this, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hdAp hom hrowlt l
@@ -204,7 +204,7 @@ theorem safe_none_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       rw [hlc] at this
       omega, rfl⟩ hd.out_seq_idx_disj) (fun sm hs1 hs2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
     simp
   · intro l hl
     exact ptr_vec_lane d.seq_idx hsip hom hrowlt l
@@ -742,7 +742,7 @@ theorem safe_none_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   have hg6 : r6.item.toInt = (grp d (h) : Int) := by
     rw [h6, hph, hratv]; exact (Int.natCast_ediv _ _).symm
   -- `pid_b = pid_bc - pid_c · 1 = 0`
-  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := I64_ofNat (by norm_num)
+  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofNat 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -822,7 +822,7 @@ theorem safe_none_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       by have := lc_lt hd hk; rwa [hlc] at this, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hdAp hom hrowlt l
@@ -863,7 +863,7 @@ theorem safe_none_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       rw [hlc] at this
       omega, rfl⟩ hd.out_seq_idx_disj) (fun sm hs1 hs2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
     simp
   · intro l hl
     exact ptr_vec_lane d.seq_idx hsip hom hrowlt l
@@ -1401,7 +1401,7 @@ theorem safe_none_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   have hg6 : r6.item.toInt = (grp d (h) : Int) := by
     rw [h6, hph, hratv]; exact (Int.natCast_ediv _ _).symm
   -- `pid_b = pid_bc - pid_c · 1 = 0`
-  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := I64_ofNat (by norm_num)
+  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofNat 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -1481,7 +1481,7 @@ theorem safe_none_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       by have := lc_lt hd hk; rwa [hlc] at this, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hdAp hom hrowlt l
@@ -1522,7 +1522,7 @@ theorem safe_none_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       rw [hlc] at this
       omega, rfl⟩ hd.out_seq_idx_disj) (fun sm hs1 hs2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
     simp
   · intro l hl
     exact ptr_vec_lane d.seq_idx hsip hom hrowlt l
@@ -2060,7 +2060,7 @@ theorem safe_none_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
   have hg6 : r6.item.toInt = (grp d (h) : Int) := by
     rw [h6, hph, hratv]; exact (Int.natCast_ediv _ _).symm
   -- `pid_b = pid_bc - pid_c · 1 = 0`
-  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := I64_ofNat (by norm_num)
+  have hone64n : (IntV.ofNat 1 : I64).toInt = ((1 : Nat) : Int) := IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofNat 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -2140,7 +2140,7 @@ theorem safe_none_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
       by have := lc_lt hd hk; rwa [hlc] at this, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hdAp hom hrowlt l
@@ -2181,7 +2181,7 @@ theorem safe_none_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
       rw [hlc] at this
       omega, rfl⟩ hd.out_seq_idx_disj) (fun sm hs1 hs2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, Tensor.get1_castInt, hlimv, cast_val (hom l)]
     simp
   · intro l hl
     exact ptr_vec_lane d.seq_idx hsip hom hrowlt l
@@ -2690,7 +2690,7 @@ theorem safe_some_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   refine safe_idiv1 (by rw [hpbc]; positivity) (by rw [hone64]; norm_num) (fun r1 h1 => ?_)
   have hpc : r1.item.toInt = (k : Int) := by rw [h1, hpbc, hone64]; simp
   have hone64n : (IntV.ofInt 1 : I64).toInt = ((1 : Nat) : Int) := by
-    rw [ofInt1_I64]; exact I64_ofNat (by norm_num)
+    rw [ofInt1_I64]; exact IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofInt 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -2701,7 +2701,7 @@ theorem safe_some_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   have hmk1 : IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item = true := by
     rw [IntV.lt_eq, hneg1, hpc, decide_eq_true_eq]; omega
   refine safe_load_scalar d.chunk_indices (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
     (fun _ => elem_R (E := chunk_indicesElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun vci hci1 hci2 => ?_)
   have hci : vci.item = (IntV.ofNat (lc d k) : I32) := by
@@ -2709,7 +2709,7 @@ theorem safe_some_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
     rw [hci1 hmk1] at this
     rw [hhi]; exact Option.some.inj this
   refine safe_load_scalar d.chunk_offsets (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
     (fun _ => elem_R (E := chunk_offsetsElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_offsets_disj hN))
     (fun vco hco1 hco2 => ?_)
   have hco' : vco.item = (IntV.ofNat (lo d k) : I32) := by
@@ -3088,7 +3088,7 @@ theorem safe_some_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
     (fun l hl => elem_R (E := dAElems d) ⟨h, lc d k, rowOf d k pm l, hh, hnc, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hDAP hom hrowlt l
@@ -3129,7 +3129,7 @@ theorem safe_some_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun v hv1 hv2 => ?_)
   · intro hmk'
-    exact ptr_zero_add d.chunk_indices hk1
+    exact Buf.ptr_zero_add_int d.chunk_indices hk1
   · intro hmk'
     rw [hmk] at hmk'
     have := idx_len hd hN
@@ -3182,7 +3182,7 @@ theorem safe_some_16 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
         (fun hmk' => elem_R (E := chunk_offsetsElems d) ⟨k + 1, by
           rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_offsets_disj hN))
         (fun v2 hv1' hv2' => ?_)
-      · intro _; exact ptr_zero_add d.chunk_offsets hk1
+      · intro _; exact Buf.ptr_zero_add_int d.chunk_offsets hk1
       · intro hmk'
         rw [hmk] at hmk'
         have := offs_len hd hN
@@ -3666,7 +3666,7 @@ theorem safe_some_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   refine safe_idiv1 (by rw [hpbc]; positivity) (by rw [hone64]; norm_num) (fun r1 h1 => ?_)
   have hpc : r1.item.toInt = (k : Int) := by rw [h1, hpbc, hone64]; simp
   have hone64n : (IntV.ofInt 1 : I64).toInt = ((1 : Nat) : Int) := by
-    rw [ofInt1_I64]; exact I64_ofNat (by norm_num)
+    rw [ofInt1_I64]; exact IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofInt 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -3677,7 +3677,7 @@ theorem safe_some_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   have hmk1 : IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item = true := by
     rw [IntV.lt_eq, hneg1, hpc, decide_eq_true_eq]; omega
   refine safe_load_scalar d.chunk_indices (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
     (fun _ => elem_R (E := chunk_indicesElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun vci hci1 hci2 => ?_)
   have hci : vci.item = (IntV.ofNat (lc d k) : I32) := by
@@ -3685,7 +3685,7 @@ theorem safe_some_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
     rw [hci1 hmk1] at this
     rw [hhi]; exact Option.some.inj this
   refine safe_load_scalar d.chunk_offsets (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
     (fun _ => elem_R (E := chunk_offsetsElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_offsets_disj hN))
     (fun vco hco1 hco2 => ?_)
   have hco' : vco.item = (IntV.ofNat (lo d k) : I32) := by
@@ -4064,7 +4064,7 @@ theorem safe_some_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
     (fun l hl => elem_R (E := dAElems d) ⟨h, lc d k, rowOf d k pm l, hh, hnc, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hDAP hom hrowlt l
@@ -4105,7 +4105,7 @@ theorem safe_some_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun v hv1 hv2 => ?_)
   · intro hmk'
-    exact ptr_zero_add d.chunk_indices hk1
+    exact Buf.ptr_zero_add_int d.chunk_indices hk1
   · intro hmk'
     rw [hmk] at hmk'
     have := idx_len hd hN
@@ -4158,7 +4158,7 @@ theorem safe_some_32 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
         (fun hmk' => elem_R (E := chunk_offsetsElems d) ⟨k + 1, by
           rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_offsets_disj hN))
         (fun v2 hv1' hv2' => ?_)
-      · intro _; exact ptr_zero_add d.chunk_offsets hk1
+      · intro _; exact Buf.ptr_zero_add_int d.chunk_offsets hk1
       · intro hmk'
         rw [hmk] at hmk'
         have := offs_len hd hN
@@ -4642,7 +4642,7 @@ theorem safe_some_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   refine safe_idiv1 (by rw [hpbc]; positivity) (by rw [hone64]; norm_num) (fun r1 h1 => ?_)
   have hpc : r1.item.toInt = (k : Int) := by rw [h1, hpbc, hone64]; simp
   have hone64n : (IntV.ofInt 1 : I64).toInt = ((1 : Nat) : Int) := by
-    rw [ofInt1_I64]; exact I64_ofNat (by norm_num)
+    rw [ofInt1_I64]; exact IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofInt 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -4653,7 +4653,7 @@ theorem safe_some_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
   have hmk1 : IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item = true := by
     rw [IntV.lt_eq, hneg1, hpc, decide_eq_true_eq]; omega
   refine safe_load_scalar d.chunk_indices (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
     (fun _ => elem_R (E := chunk_indicesElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun vci hci1 hci2 => ?_)
   have hci : vci.item = (IntV.ofNat (lc d k) : I32) := by
@@ -4661,7 +4661,7 @@ theorem safe_some_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
     rw [hci1 hmk1] at this
     rw [hhi]; exact Option.some.inj this
   refine safe_load_scalar d.chunk_offsets (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
     (fun _ => elem_R (E := chunk_offsetsElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_offsets_disj hN))
     (fun vco hco1 hco2 => ?_)
   have hco' : vco.item = (IntV.ofNat (lo d k) : I32) := by
@@ -5040,7 +5040,7 @@ theorem safe_some_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
     (fun l hl => elem_R (E := dAElems d) ⟨h, lc d k, rowOf d k pm l, hh, hnc, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hDAP hom hrowlt l
@@ -5081,7 +5081,7 @@ theorem safe_some_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
       rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun v hv1 hv2 => ?_)
   · intro hmk'
-    exact ptr_zero_add d.chunk_indices hk1
+    exact Buf.ptr_zero_add_int d.chunk_indices hk1
   · intro hmk'
     rw [hmk] at hmk'
     have := idx_len hd hN
@@ -5134,7 +5134,7 @@ theorem safe_some_64 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d
         (fun hmk' => elem_R (E := chunk_offsetsElems d) ⟨k + 1, by
           rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_offsets_disj hN))
         (fun v2 hv1' hv2' => ?_)
-      · intro _; exact ptr_zero_add d.chunk_offsets hk1
+      · intro _; exact Buf.ptr_zero_add_int d.chunk_offsets hk1
       · intro hmk'
         rw [hmk] at hmk'
         have := offs_len hd hN
@@ -5618,7 +5618,7 @@ theorem safe_some_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
   refine safe_idiv1 (by rw [hpbc]; positivity) (by rw [hone64]; norm_num) (fun r1 h1 => ?_)
   have hpc : r1.item.toInt = (k : Int) := by rw [h1, hpbc, hone64]; simp
   have hone64n : (IntV.ofInt 1 : I64).toInt = ((1 : Nat) : Int) := by
-    rw [ofInt1_I64]; exact I64_ofNat (by norm_num)
+    rw [ofInt1_I64]; exact IntV.toInt_ofNat (by norm_num)
   have hpb : (IntV.cast (tl.program_id ((launch d).ctx i) 1) - r1.item * (IntV.ofInt 1 : I64)).toInt
       = 0 := by
     have h := mul64 hpc hone64n (by omega : k * 1 < 2 ^ 62)
@@ -5629,7 +5629,7 @@ theorem safe_some_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
   have hmk1 : IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item = true := by
     rw [IntV.lt_eq, hneg1, hpc, decide_eq_true_eq]; omega
   refine safe_load_scalar d.chunk_indices (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_indices hpc) (fun _ => by have := idx_len hd hN; omega) (hvci hN)
     (fun _ => elem_R (E := chunk_indicesElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun vci hci1 hci2 => ?_)
   have hci : vci.item = (IntV.ofNat (lc d k) : I32) := by
@@ -5637,7 +5637,7 @@ theorem safe_some_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
     rw [hci1 hmk1] at this
     rw [hhi]; exact Option.some.inj this
   refine safe_load_scalar d.chunk_offsets (idx := k) (mk := IntV.lt (IntV.cast (IntV.ofInt (-1) : I32) : I64) r1.item)
-    (fun _ => ptr_zero_add d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
+    (fun _ => Buf.ptr_zero_add_int d.chunk_offsets hpc) (fun _ => by have := offs_len hd hN; omega) (hvco hN)
     (fun _ => elem_R (E := chunk_offsetsElems d) ⟨k, hk, rfl⟩ (hd.out_chunk_offsets_disj hN))
     (fun vco hco1 hco2 => ?_)
   have hco' : vco.item = (IntV.ofNat (lo d k) : I32) := by
@@ -6016,7 +6016,7 @@ theorem safe_some_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
     (fun l hl => elem_R (E := dAElems d) ⟨h, lc d k, rowOf d k pm l, hh, hnc, by simpa using hl,
       by unfold dAIdx dtIdx; ring⟩ hd.out_dA_disj) (fun dAm hd1 hd2 => ?_)
   · intro l
-    rw [get1_lt_bc, IntV.lt_eq, hom l, hcsv]
+    rw [Tensor.get1_lt, Tensor.get1_full, IntV.lt_eq, hom l, hcsv]
     simp
   · intro l hl
     exact ptr_vec_lane d.dA hDAP hom hrowlt l
@@ -6057,7 +6057,7 @@ theorem safe_some_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
       rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_indices_disj hN))
     (fun v hv1 hv2 => ?_)
   · intro hmk'
-    exact ptr_zero_add d.chunk_indices hk1
+    exact Buf.ptr_zero_add_int d.chunk_indices hk1
   · intro hmk'
     rw [hmk] at hmk'
     have := idx_len hd hN
@@ -6110,7 +6110,7 @@ theorem safe_some_128 {E : Env} {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre 
         (fun hmk' => elem_R (E := chunk_offsetsElems d) ⟨k + 1, by
           rw [hmk] at hmk'; have := of_decide_eq_true hmk'; omega, rfl⟩ (hd.out_chunk_offsets_disj hN))
         (fun v2 hv1' hv2' => ?_)
-      · intro _; exact ptr_zero_add d.chunk_offsets hk1
+      · intro _; exact Buf.ptr_zero_add_int d.chunk_offsets hk1
       · intro hmk'
         rw [hmk] at hmk'
         have := offs_len hd hN

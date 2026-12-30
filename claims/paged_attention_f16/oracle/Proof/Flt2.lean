@@ -30,30 +30,13 @@ theorem eta32_real : ((Format.binary32.eta : ℚ) : ℝ) = 1 / 2 ^ 150 := by
 theorem max32_real : ((Format.binary32.maxVal : ℚ) : ℝ) = (2 ^ 24 - 1) * 2 ^ 104 :=
   Format.binary32_maxVal_real
 
-/-- A list sum over `range n` is the finset sum. -/
-theorem list_range_sum (f : ℕ → ℚ) (n : ℕ) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]; simp
-
 /-- The depth of every admissible tree is at most `8` for `n ≤ 256`. -/
 theorem depth_le_eight {E : Env} (hP : Device E.P) {n : ℕ} (hn : n ≤ 256) {t : Tree}
-    (hd : t.depth ≤ tl.sumBound E.P n) : t.depth ≤ 8 := by
-  have h1 := hP.sumDepth n
-  have h2 : Nat.clog 2 n ≤ 8 := by
-    calc Nat.clog 2 n ≤ Nat.clog 2 256 := Nat.clog_mono_right 2 hn
-      _ = 8 := by decide
-  unfold tl.sumBound at hd
-  omega
+    (hd : t.depth ≤ tl.sumBound E.P n) : t.depth ≤ 8 :=
+  hd.trans (hP.sumDepth.sumBound_le (hn.trans (by norm_num)))
 
 /-- `(1 + u)^8 ≤ 1 + 8.1u`: eight IEEE additions. -/
 theorem pow8_le : (1 + u) ^ 8 ≤ 1 + 81 / 10 * u := by unfold u; norm_num
-
-/-- The `float32` `+0` has value `0`. -/
-theorem zero32_rat : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
-/-- The `float32` `+0` is finite. -/
-theorem zero32_fin : (FloatV.ofPat 0 : F32).isFinite = true := by decide +kernel
 
 /-- **The block sum of the weights** (`tl.sum`, IEEE additions along a tree of depth at most
 `tl.sumBound`, `Pg ≤ 256` lanes): lanes `i < c` hold finite weights of magnitude at most `2`, the
@@ -75,14 +58,14 @@ theorem lsum_block {E : Env} (hP : Device E.P) {Pg c : ℕ} (hPg : 0 < Pg) (hPg'
     simp only [hx, dite_eq_left hi]
     by_cases hic : i < c
     · exact (hfin ⟨i, hi⟩ hic).1
-    · rw [hz ⟨i, hi⟩ (by simpa using hic)]; exact zero32_fin
+    · rw [hz ⟨i, hi⟩ (by simpa using hic)]; exact FloatV.isFinite_zero_f32
   have hxq : ∀ i, i < Pg → ((x i).toRat : ℝ) = if i < c then phr pp i else 0 := by
     intro i hi
     by_cases hic : i < c
     · rw [ite_eq_left hic]; simp only [hx, phr, dite_eq_left hi]; rfl
     · rw [ite_eq_right hic]
       simp only [hx, dite_eq_left hi]
-      rw [hz ⟨i, hi⟩ (by simpa using hic), zero32_rat]; simp
+      rw [hz ⟨i, hi⟩ (by simpa using hic), FloatV.toRat_ofPat_zero]; simp
   have hxb : ∀ i, i < Pg → |((x i).toRat : ℝ)| ≤ if i < c then 2 else 0 := by
     intro i hi
     rw [hxq i hi]
@@ -156,7 +139,7 @@ theorem lsum_block {E : Env} (hP : Device E.P) {Pg c : ℕ} (hPg : 0 < Pg) (hPg'
   have hM : ((List.range Pg).map fun i => |(x i).toRat|).sum +
       Tree.errBound Format.binary32.u Format.binary32.eta 8 (Pg - 1)
         ((List.range Pg).map fun i => |(x i).toRat|).sum ≤ Format.binary32.maxVal := by
-    rw [list_range_sum]
+    rw [List.sum_map_range]
     rw [← Rat.cast_le (K := ℝ)]
     push_cast at hAr ⊢
     have := hEB _ hAq (by exact_mod_cast hAr)
@@ -166,7 +149,7 @@ theorem lsum_block {E : Env} (hP : Device E.P) {Pg c : ℕ} (hPg : 0 < Pg) (hPg'
     have : (512 : ℝ) + 1 + 1 ≤ (2 ^ 24 - 1) * 2 ^ 104 := by norm_num
     linarith
   obtain ⟨hrfin, herr⟩ := sum_err_depth Format.binary32_regular x hcov hd8 heval hxfin hM
-  rw [list_range_sum, list_range_sum] at herr
+  rw [List.sum_map_range, List.sum_map_range] at herr
   have herr' : |r.toReal - ∑ j ∈ range c, phr pp j| ≤
       ((1 + u) ^ 8 - 1) * ∑ j ∈ range c, |phr pp j| + 1 / 2 ^ 150 * ((Pg - 1 : ℕ) : ℝ) * (1 + u) ^ 8 := by
     have h1 : ((|r.toRat - ∑ i ∈ range Pg, (x i).toRat| : ℚ) : ℝ) ≤
@@ -243,7 +226,7 @@ theorem acc_block {E : Env} (hP : Device E.P) {Pg Dm c : ℕ} (hPg : 0 < Pg) (hP
     intro i hci
     simp only [hw, phr]
     by_cases hi : i < Pg
-    · rw [dite_eq_left hi, hz ⟨i, hi⟩ hci]; unfold FloatV.toReal; rw [zero32_rat]; simp
+    · rw [dite_eq_left hi, hz ⟨i, hi⟩ hci]; unfold FloatV.toReal; rw [FloatV.toRat_ofPat_zero]; simp
     · simp [hi]
   have hwb : ∀ i, i < c → |w i| ≤ 2 ^ 16 := by
     intro i hic
@@ -267,7 +250,7 @@ theorem acc_block {E : Env} (hP : Device E.P) {Pg Dm c : ℕ} (hPg : 0 < Pg) (hP
     have hpf : (pp.get1 ⟨i, hi⟩).isFinite = true := by
       by_cases hic : i < c
       · exact (hfin ⟨i, hi⟩ hic).1
-      · rw [hz ⟨i, hi⟩ (by show c ≤ i; omega)]; exact zero32_fin
+      · rw [hz ⟨i, hi⟩ (by show c ≤ i; omega)]; exact FloatV.isFinite_zero_f32
     have hvf := (hv ⟨i, hi⟩ e).1
     have hwi : w i = (pp.get1 ⟨i, hi⟩).toReal * (vv.get2 ⟨i, hi⟩ e).toReal := by
       simp only [hw, phr, mr, dite_eq_left hi, dite_eq_left (show e.val < Dm from e.2)]
@@ -357,7 +340,7 @@ theorem acc_block {E : Env} (hP : Device E.P) {Pg Dm c : ℕ} (hPg : 0 < Pg) (hP
       Tree.errBound (3 * Format.binary32.u) (4 * Format.binary32.eta) 8 (Pg - 1)
         ((List.range Pg).map fun i => |(x i).toRat|).sum ≤
       Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    rw [list_range_sum, ← hAq]
+    rw [List.sum_map_range, ← hAq]
     rw [← Rat.cast_le (K := ℝ)]
     push_cast
     have := hEB
@@ -369,7 +352,7 @@ theorem acc_block {E : Env} (hP : Device E.P) {Pg Dm c : ℕ} (hPg : 0 < Pg) (hP
     have : (2 : ℝ) ^ 25 + 49 + 1 + 2 * (1 / 2 ^ 150) ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 := by norm_num
     linarith
   obtain ⟨hrfin, herr⟩ := sumc_err_depth Format.binary32_regular hs hu32 E.fusion x hcov hd8 heval hxfin hM
-  rw [list_range_sum, list_range_sum] at herr
+  rw [List.sum_map_range, List.sum_map_range] at herr
   have herr' : |(r.get1 e).toReal - ∑ i ∈ range Pg, ((x i).toRat : ℝ)| ≤
       ((Tree.errBound (3 * Format.binary32.u) (4 * Format.binary32.eta) 8 (Pg - 1) Aq : ℚ) : ℝ) := by
     have h1 : ((|(r.get1 e).toRat - ∑ i ∈ range Pg, (x i).toRat| : ℚ) : ℝ) ≤
@@ -435,26 +418,10 @@ theorem mulAdd32 {E : Env} {a b c r : F32} (ha : a.isFinite = true) (hb : b.isFi
       (E.fusion = true ∧ FloatV.NaNEq (FloatV.fma a b c) r)) :
     r.isFinite = true ∧ |r.toReal - (a.toReal * b.toReal + c.toReal)| ≤
       rhoOL * (|a.toReal * b.toReal| + |c.toReal|) + etaO := by
-  have hu32 : Format.binary32.u ≤ 1 / 16 := by rw [Format.binary32_u]; norm_num
-  have hM' : |a.toRat * b.toRat| + |c.toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have : ((|a.toRat * b.toRat| + |c.toRat| : ℚ) : ℝ) ≤ ((Format.binary32.maxVal / 2 - 2 * Format.binary32.eta : ℚ) : ℝ) := by
-      push_cast
-      rw [max32_real, eta32_real]
-      unfold FloatV.toReal at hM
-      norm_num at hM ⊢
-      linarith
-    exact_mod_cast this
-  obtain ⟨hf, hr⟩ := FloatV.mulAdd_err Format.binary32_regular hu32 h ha hb hc hM'
-  refine ⟨hf, ?_⟩
-  have : ((|r.toRat - (a.toRat * b.toRat + c.toRat)| : ℚ) : ℝ) ≤
-      ((3 * Format.binary32.u * (|a.toRat * b.toRat| + |c.toRat|) + 4 * Format.binary32.eta : ℚ) : ℝ) := by
-    exact_mod_cast hr
-  push_cast at this
-  rw [u32_real, eta32_real] at this
-  unfold FloatV.toReal
-  unfold rhoOL etaO
-  norm_num at this ⊢
-  linarith
+  obtain ⟨hf, hr⟩ := FloatV.mulAdd_err_f32 h ha hb hc (hM.trans (by norm_num))
+  refine ⟨hf, hr.trans ?_⟩
+  unfold rhoOL etaO u
+  norm_num
 
 /-- **`tl.addc(tl.mul(x, al), b)`** on `float32` (the `PAGE_SIZE = 1` update of `acc`): a rounded
 product, then a fusable addition. -/
@@ -467,16 +434,13 @@ theorem addc32 {E : Env} {x al pr b r : F32} (hx : x.isFinite = true) (hal : al.
   have hu32 : Format.binary32.u ≤ 1 / 16 := by rw [Format.binary32_u]; norm_num
   have hxa : |x.toReal * al.toReal| ≤ 2 ^ 100 := by
     have := abs_nonneg b.toReal; linarith
-  obtain ⟨hpf, hpe⟩ := FloatV.mul_err_real Format.binary32_regular hx hal (by
-    rw [max32_real]; refine hxa.trans ?_; norm_num)
-  have hpr : pr = FloatV.mul x al := hmul.eq_of_isFinite hpf
-  rw [← hpr] at hpf hpe
-  have hs : Format.binary32.specials ≠ .finite := by decide
+  obtain ⟨hpf, hpe⟩ := hmul.mul_err_f32 hx hal (hxa.trans (by norm_num))
+  rw [show (2 : ℝ) ^ (-24 : ℤ) = u by unfold u; norm_num,
+    show (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 by norm_num] at hpe
   have hpabs : |pr.toReal| ≤ (1 + u) * |x.toReal * al.toReal| + 1 / 2 ^ 150 := by
     have h1 := abs_sub_abs_le_abs_sub pr.toReal (x.toReal * al.toReal)
-    rw [u32_real, eta32_real] at hpe
     nlinarith [abs_nonneg (x.toReal * al.toReal)]
-  have hM' : |pr.toRat| + |b.toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
+  have hM' : |pr.toReal| + |b.toReal| ≤ (2 : ℝ) ^ (126 : ℤ) := by
     have hp2 : |pr.toReal| ≤ 2 ^ 102 := by
       have : (1 + u) * |x.toReal * al.toReal| ≤ 2 * 2 ^ 100 := by
         have hu1 : u ≤ 1 := by unfold u; norm_num
@@ -485,26 +449,12 @@ theorem addc32 {E : Env} {x al pr b r : F32} (hx : x.isFinite = true) (hal : al.
       linarith
     have hb2 : |b.toReal| ≤ 2 ^ 100 := by
       have := abs_nonneg (x.toReal * al.toReal); linarith
-    have key : |pr.toReal| + |b.toReal| ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * (1 / 2 ^ 150 : ℝ) := by
-      have h1 : (2 : ℝ) ^ 102 + 2 ^ 100 ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * (1 / 2 ^ 150 : ℝ) := by norm_num
-      linarith
-    rw [← Rat.cast_le (K := ℝ)]
-    push_cast
-    rw [max32_real, eta32_real]
-    unfold FloatV.toReal at key
-    exact key
-  obtain ⟨hrf, hre⟩ := FloatV.AddRel.err Format.binary32_regular hs hu32 hadd hpf hb hM'
+    have h1 : (2 : ℝ) ^ 102 + 2 ^ 100 ≤ (2 : ℝ) ^ (126 : ℤ) := by norm_num
+    linarith
+  obtain ⟨hrf, hre'⟩ := FloatV.AddRel.err_f32 hadd hpf hb hM'
   refine ⟨hrf, ?_⟩
-  have hre' : |r.toReal - (pr.toReal + b.toReal)| ≤
-      3 * u * (|pr.toReal| + |b.toReal|) + 4 * (1 / 2 ^ 150) := by
-    have : ((|r.toRat - (pr.toRat + b.toRat)| : ℚ) : ℝ) ≤
-        ((3 * Format.binary32.u * (|pr.toRat| + |b.toRat|) + 4 * Format.binary32.eta : ℚ) : ℝ) := by
-      exact_mod_cast hre
-    push_cast at this
-    rw [u32_real, eta32_real] at this
-    unfold FloatV.toReal
-    exact this
-  rw [u32_real, eta32_real] at hpe
+  rw [show 3 * (2 : ℝ) ^ (-24 : ℤ) = 3 * u by unfold u; norm_num,
+    show (2 : ℝ) ^ (-148 : ℤ) = 4 * (1 / 2 ^ 150) by norm_num] at hre'
   have e : r.toReal - (al.toReal * x.toReal + b.toReal) =
       (r.toReal - (pr.toReal + b.toReal)) + (pr.toReal - x.toReal * al.toReal) := by ring
   have habs : |al.toReal * x.toReal| = |x.toReal * al.toReal| := by rw [mul_comm]
@@ -528,25 +478,9 @@ theorem div_ok {E : Env} (hP : Device E.P) {a l q : F32} (ha : a.isFinite = true
     (hdiv : E.P.div .binary32 a l q) :
     q.isFinite = true ∧ |q.toReal| ≤ 40001 ∧
       |q.toReal - a.toReal / l.toReal| ≤ 1 / 2 ^ 22 * |a.toReal / l.toReal| + 1 / 2 ^ 148 := by
-  have hl0' : l.toRat ≠ 0 := by
-    intro h; unfold FloatV.toReal at hl0; rw [h] at hl0; simp at hl0
-  have hq' : |a.toRat / l.toRat| ≤ 2 ^ 126 := by
-    have : ((|a.toRat / l.toRat| : ℚ) : ℝ) ≤ ((2 ^ 126 : ℚ) : ℝ) := by
-      push_cast
-      unfold FloatV.toReal at hq
-      have : (40000 : ℝ) ≤ 2 ^ 126 := by norm_num
-      linarith
-    exact_mod_cast this
-  obtain ⟨hf, he⟩ := hP.divFull a l q hdiv ha hl hl0' hq'
+  obtain ⟨hf, he'⟩ := hP.divFull.apply hdiv ha hl hl0.ne' (hq.trans (by norm_num))
   refine ⟨hf, ?_, ?_⟩ <;>
-  · have he' : |q.toReal - a.toReal / l.toReal| ≤ 2 ^ (-22 : ℤ) * |a.toReal / l.toReal| + 2 ^ (-148 : ℤ) := by
-      have : ((|q.toRat - a.toRat / l.toRat| : ℚ) : ℝ) ≤
-          (((2 : ℚ) ^ (-22 : ℤ) * |a.toRat / l.toRat| + (2 : ℚ) ^ (-148 : ℤ) : ℚ) : ℝ) := by
-        exact_mod_cast he
-      push_cast at this
-      unfold FloatV.toReal
-      exact this
-    norm_num at he' ⊢
+  · norm_num at he' ⊢
     first
     | exact he'
     | (have h1 := abs_sub_abs_le_abs_sub q.toReal (a.toReal / l.toReal)
@@ -558,24 +492,10 @@ theorem div_ok {E : Env} (hP : Device E.P) {a l q : F32} (ha : a.isFinite = true
 theorem cvt16_ok {q : F32} {c : F16} (hq : q.isFinite = true) (hqb : |q.toReal| ≤ 40001)
     (h : FloatV.NaNEq (FloatV.cvtWith .rn q) c) :
     c.isFinite = true ∧ |c.toReal - q.toReal| ≤ 1 / 2 ^ 11 * |q.toReal| + 1 / 2 ^ 25 := by
-  have hmax : |q.toRat| ≤ Format.binary16.maxVal := by
-    have : ((|q.toRat| : ℚ) : ℝ) ≤ ((Format.binary16.maxVal : ℚ) : ℝ) := by
-      push_cast
-      rw [Format.binary16_maxVal_real]
-      unfold FloatV.toReal at hqb
-      linarith
-    exact_mod_cast this
-  obtain ⟨hf, he⟩ := FloatV.cvt_err Format.binary16_regular hq hmax
-  have hc : c = FloatV.cvt q := h.eq_of_isFinite hf
-  subst hc
+  obtain ⟨hf, he⟩ := h.cvt_err_f32_f16 hq (hqb.trans (by norm_num))
   refine ⟨hf, ?_⟩
-  have : ((|(FloatV.cvt q : F16).toRat - q.toRat| : ℚ) : ℝ) ≤
-      ((|q.toRat| * Format.binary16.u + Format.binary16.eta : ℚ) : ℝ) := by exact_mod_cast he
-  push_cast at this
-  rw [Format.binary16_u_real, Format.binary16_eta_real] at this
-  unfold FloatV.toReal
-  norm_num at this ⊢
-  linarith
+  norm_num at he ⊢
+  exact he
 
 end Num
 

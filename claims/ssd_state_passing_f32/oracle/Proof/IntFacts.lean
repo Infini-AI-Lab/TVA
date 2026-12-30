@@ -105,10 +105,6 @@ theorem sSc_lt {d : Inst} (hd : d.ok) : sSc d < 2 ^ 31 := by
 theorem sSc_toInt {d : Inst} (hd : d.ok) : (IntV.ofNat (sSc d) : I32).toInt = (sSc d : Int) :=
   IntV.I32.toInt_ofNat (sSc_lt hd)
 
-/-- A lane of a pointer block moved by a scalar. -/
-theorem get1_map_add {n : Nat} {dt : DType} (ps : Tensor [n] (Ptr dt)) (k : I32) (i : Fin n) :
-    (ps + (bc k : Tensor [n] I32)).get1 i = (ps.get1 i).offset k.toInt := rfl
-
 /-- With initial states, the host's `N` is an `int32` value. -/
 theorem hostN_lt {d : Inst} (hd : d.ok) (hinit : d.hasInit = true) : hostN d < 2 ^ 31 := by
   have := hd.nmeta_int32

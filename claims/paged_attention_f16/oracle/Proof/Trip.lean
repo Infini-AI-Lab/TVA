@@ -294,7 +294,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m₁ 
         have ht1 : t + 1 ≤ 2 ^ 16 := Nat.succ_le_of_lt (lt_of_lt_of_le ht_max hd.max_pages_le)
         have hPpos : 0 < d.PAGE_SIZE := hP0
         have hz : (FloatV.ofPat 0 : F32).toReal = 0 := by
-          unfold FloatV.toReal; rw [Num.zero32_rat]; simp
+          unfold FloatV.toReal; rw [FloatV.toRat_ofPat_zero]; simp
         -- the sum `l`
         have hlcol := lcol_stage hP hX0 hX1 hPpos hP256 hc1 hcP ht1 hN (l_i := l_i) (r := r)
           (l' := l'.item) (al := al.item) (pp := pp) (μ' := mn.item.toReal) hK1 hK2 hlanes hmasked hr

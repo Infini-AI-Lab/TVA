@@ -28,24 +28,14 @@ theorem rat_abs_le_mul_add_cast {a b u e : ℚ} (h : |a - b| ≤ |b| * u + e) :
 
 /-! ## The extremes of the two formats -/
 
-/-- `float32`'s largest finite value, as a real number. -/
-theorem binary32_maxVal_real :
-    (Format.binary32.maxVal : ℝ) = ((2 : ℝ) ^ 24 - 1) * 2 ^ 104 := by
-  rw [Format.binary32_maxVal]
-  norm_num
-
 /-- `bfloat16`'s largest finite value, as a real number. -/
 theorem bfloat16_maxVal_real : (Format.bfloat16.maxVal : ℝ) = 255 * 2 ^ 120 := by
-  rw [Format.bfloat16_maxVal]
-  norm_num
+  rw [Format.bfloat16_maxVal_real]; norm_num
 
 /-- A finite value of a regular format is at most `maxVal`, as a real number. -/
 theorem abs_toRat_le_maxVal_real {f : Format} (hf : f.Regular) {x : FloatV f}
-    (hx : x.isFinite = true) : |x.toReal| ≤ (f.maxVal : ℝ) := by
-  have h := FloatV.abs_toRat_le_maxVal hf hx
-  have h' : ((|x.toRat| : ℚ) : ℝ) ≤ ((f.maxVal : ℚ) : ℝ) := by exact_mod_cast h
-  rw [FloatV.toReal]
-  rwa [Rat.cast_abs] at h'
+    (hx : x.isFinite = true) : |x.toReal| ≤ (f.maxVal : ℝ) :=
+  FloatV.abs_toReal_le_maxVal hf hx
 
 /-- A finite `float32` value is at most `maxVal`. -/
 theorem abs_toReal_le_maxVal' {x : F32} (hx : x.isFinite = true) :
@@ -76,32 +66,17 @@ theorem bf16_sum_lower {a b : ℝ} (ha : |a| ≤ 255 * 2 ^ 120) (hb : |b| ≤ 25
 /-- The left side of a `NaNEq` fact is finite when the right side is. -/
 theorem naneq_fin_left {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
     (hy : y.isFinite = true) : x.isFinite = true := by
-  rcases h with h | ⟨h1, h2⟩
-  · rw [h]; exact hy
-  · have hy' := (FloatV.isFinite_iff (x := y)).mp hy
-    rw [h2] at hy'
-    exact absurd hy'.1 (by simp)
+  rw [h.isFinite_eq]; exact hy
 
 /-- The left side of a `NaNEq` fact equals the right side when the latter is finite. -/
 theorem naneq_eq_right {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
-    (hy : y.isFinite = true) : x = y := by
-  rcases h with h | ⟨h1, h2⟩
-  · exact h
-  · have hy' := (FloatV.isFinite_iff (x := y)).mp hy
-    rw [h2] at hy'
-    exact absurd hy'.1 (by simp)
+    (hy : y.isFinite = true) : x = y :=
+  h.symm.eq (Format.not_isNaN_of_isFinite hy)
 
 /-- The left side of a `NaNEq` fact is not finite when the right side is not finite. -/
 theorem naneq_notFinite_left {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
     (hy : y.isFinite = false) : x.isFinite = false := by
-  rcases h with h | ⟨h1, h2⟩
-  · rw [h]; exact hy
-  · cases hx : x.isFinite with
-    | false => rfl
-    | true =>
-        have hx' := (FloatV.isFinite_iff (x := x)).mp hx
-        rw [h1] at hx'
-        exact absurd hx'.1 (by simp)
+  rw [h.isFinite_eq]; exact hy
 
 /-! ## A finite product beyond `maxVal` -/
 
@@ -120,7 +95,7 @@ theorem mul_err_any {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true
         (Format.binary32.toRat x.pat * Format.binary32.toRat y.pat) := by
       unfold FloatV.mul
       rw [Format.mul_of_finite RoundMode.rn hx hy]
-      exact FloatV.pat_ofPat (roundRat_lt_width RoundMode.rn false _ _)
+      exact FloatV.pat_ofPat (roundRat_lt_width _ _)
     have hfin' : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false
         (Format.binary32.sign x.pat != Format.binary32.sign y.pat)
         (Format.binary32.toRat x.pat * Format.binary32.toRat y.pat)) = true := by
@@ -149,25 +124,11 @@ theorem one_mul_room {y : F32} (hy : y.isFinite = true) :
 
 /-- For `t ≤ 0`, `|t|·e^t ≤ 1`. -/
 theorem abs_mul_exp_le_one {t : ℝ} (h : t ≤ 0) : |t| * Real.exp t ≤ 1 := by
-  have ht : |t| = -t := abs_of_nonpos h
-  rw [ht]
-  by_cases ht0 : t = 0
-  · rw [ht0]; norm_num
-  · have hneg : t < 0 := lt_of_le_of_ne h ht0
-    have hmul : Real.exp t * Real.exp (-t) = 1 := by
-      rw [← Real.exp_add]; norm_num
-    calc -t * Real.exp t ≤ Real.exp (-t) * Real.exp t := by
-          apply mul_le_mul_of_nonneg_right _ (Real.exp_pos t).le
-          linarith [Real.add_one_le_exp (-t)]
-      _ = 1 := by rw [mul_comm (Real.exp (-t)) (Real.exp t), hmul]
+  rw [abs_of_nonpos h]; simpa using Softmax.mul_exp_neg_le_one (-t)
 
 /-- `e^21 ≤ 2^31`. -/
 theorem exp21_le_pow31 : Real.exp 21 ≤ (2 : ℝ) ^ 31 := by
-  have h : (21 : ℝ) ≤ 31 * Real.log 2 := by nlinarith [Real.log_two_gt_d9]
-  have h2 : Real.exp (31 * Real.log 2) = (2 : ℝ) ^ 31 := by
-    rw [show (31 : ℝ) = ((31 : ℕ) : ℝ) by norm_num, Real.exp_nat_mul, Real.exp_log (by norm_num)]
-  have h3 := Real.exp_le_exp.mpr h
-  rwa [h2] at h3
+  simpa using Softmax.exp_le_two_zpow (x := 21) (k := 31) (by push_cast; nlinarith [Real.log_two_gt_d9])
 
 /-- A rounding error of `tl.exp` at `t ≤ 0` keeps the result in `[-1/2, 2]`. -/
 theorem exp_err_neg {e t2 u v c : ℝ} (hu : u = 2 ^ (-22 : ℤ)) (hv : v = 2 ^ (-23 : ℤ))
@@ -247,70 +208,17 @@ theorem exp_err_pos {e t2 u v c a : ℝ} (hu : u = 2 ^ (-22 : ℤ)) (hv : v = 2 
     exact h3.trans hupper
   exact ⟨by linarith, by rwa [ha]⟩
 
-/-! ## Bounds for the logarithm's argument -/
+/-! ## The logarithm's argument -/
 
-/-- When `1 + e` is bounded below by `1/2` and above through `a`, the rounded `s` is positive and
-its logarithm is at most `3a + 4` in absolute value. -/
-theorem s_pos_and_log_bound {s e a u w : ℝ} (hu : u = 2 ^ (-24 : ℤ)) (hw : w = 2 ^ (-150 : ℤ))
-    (hge : 1 / 2 ≤ 1 + e) (he : e ≤ a) (ha : 1 ≤ a)
-    (hs : |s - (1 + e)| ≤ (1 + e) * u + w) :
-    0 < s ∧ |Real.log s| ≤ 3 * a + 4 := by
-  have h1e : (0 : ℝ) < 1 + e := lt_of_lt_of_le (by norm_num) hge
+/-- When `1 + e ≥ 1/2`, the rounded `s` (within `(1 + e)·u + w`) is positive. -/
+theorem s_pos {s e u w : ℝ} (hu : u = 2 ^ (-24 : ℤ)) (hw : w = 2 ^ (-150 : ℤ))
+    (hge : 1 / 2 ≤ 1 + e) (hs : |s - (1 + e)| ≤ (1 + e) * u + w) : 0 < s := by
   have hsb := abs_le.mp hs
   have hu2 : u ≤ 1 / 2 := by rw [hu]; norm_num
   have hw8 : w ≤ 1 / 8 := by rw [hw]; norm_num
-  have hw1 : w ≤ 1 := by rw [hw]; norm_num
-  have hslo : (1 / 8 : ℝ) ≤ s := by
-    have h1 : (1 / 2 : ℝ) * (1 - u) ≤ (1 + e) * (1 - u) :=
-      mul_le_mul_of_nonneg_right hge (by linarith)
-    have h3 : (1 / 8 : ℝ) ≤ (1 / 2) * (1 - u) - w := by linarith
-    linarith [hsb.1]
-  have h1e2 : 1 + e ≤ 2 * a := by linarith
-  have hshi : s ≤ 3 * a := by
-    have hu0 : (0 : ℝ) ≤ u := by rw [hu]; positivity
-    have ha0 : (0 : ℝ) ≤ a := by linarith only [ha]
-    have h1 : (1 + e) * (1 + u) ≤ (2 * a) * (1 + u) :=
-      mul_le_mul_of_nonneg_right h1e2 (by linarith only [hu0])
-    have hstep1 : (2 * a) * (1 + u) = 2 * a + 2 * a * u := by ring
-    have h2u : 2 * u ≤ 1 / 2 := by rw [hu]; norm_num
-    have hCa : 2 * a * u ≤ a * (1 / 2) := by
-      calc 2 * a * u = a * (2 * u) := by ring
-        _ ≤ a * (1 / 2) := mul_le_mul_of_nonneg_left h2u ha0
-    have hC2 : a * (1 / 2) + w ≤ a := by linarith only [hw8, ha]
-    have h3 : 2 * a * u + w ≤ a := by linarith only [hCa, hC2]
-    have h2s : s ≤ (1 + e) * (1 + u) + w := by linarith only [hsb.2]
-    calc s ≤ (1 + e) * (1 + u) + w := h2s
-      _ ≤ (2 * a) * (1 + u) + w := by linarith only [h1]
-      _ = 2 * a + (2 * a * u + w) := by rw [hstep1]; ring
-      _ ≤ 2 * a + a := by linarith only [h3]
-      _ = 3 * a := by ring
-  refine ⟨by linarith, ?_⟩
-  have hlog_hi : Real.log s ≤ s - 1 := Real.log_le_sub_one_of_pos (by linarith)
-  have hlog_lo : Real.log (1 / 8) ≤ Real.log s := Real.log_le_log (by norm_num) hslo
-  have hlog18 : -3 ≤ Real.log (1 / 8) := by
-    have hlog8 : Real.log 8 ≤ 3 := by
-      have h8 : Real.log 8 = 3 * Real.log 2 := by
-        rw [show (8 : ℝ) = 2 ^ 3 by norm_num, Real.log_pow]
-        push_cast
-        ring
-      rw [h8]
-      nlinarith [Real.log_two_lt_d9]
-    rw [show (1 / 8 : ℝ) = (8 : ℝ)⁻¹ by norm_num, Real.log_inv]
-    linarith
-  rw [abs_le]
-  constructor <;> linarith [hlog_hi, hlog_lo, hlog18]
-
-/-- The logarithm of the argument of the crude branch is small. -/
-theorem log_room_bound {l a : ℝ} (ha : a ≤ (2 : ℝ) ^ 32) (hl : |l| ≤ 3 * a + 4) :
-    (1 + 2 ^ (-22 : ℤ)) * |l| + 2 ^ (-149 : ℤ) ≤ (Format.binary32.maxVal : ℝ) := by
-  have h1 : |l| ≤ 3 * (2 : ℝ) ^ 32 + 4 := by linarith
-  have h2 : (1 + 2 ^ (-22 : ℤ)) * |l| ≤ (1 + 2 ^ (-22 : ℤ)) * (3 * (2 : ℝ) ^ 32 + 4) :=
-    mul_le_mul_of_nonneg_left h1 (by positivity)
-  have h3 : (1 + 2 ^ (-22 : ℤ)) * (3 * (2 : ℝ) ^ 32 + 4) + 2 ^ (-149 : ℤ) ≤
-      (Format.binary32.maxVal : ℝ) := by
-    rw [binary32_maxVal_real]
-    norm_num
-  exact le_trans (add_le_add_left h2 _) h3
+  have h1 : (1 / 2 : ℝ) * (1 - u) ≤ (1 + e) * (1 - u) :=
+    mul_le_mul_of_nonneg_right hge (by linarith)
+  linarith [hsb.1]
 
 /-- `|1 + e|` is below `maxVal` when `1 + e ≥ 1/2` and `e ≤ 2^32`. -/
 theorem one_add_abs_le_maxVal {e a : ℝ} (ha : a = (2 : ℝ) ^ 32) (hge : 1 / 2 ≤ 1 + e)
@@ -319,7 +227,7 @@ theorem one_add_abs_le_maxVal {e a : ℝ} (ha : a = (2 : ℝ) ^ 32) (hge : 1 / 2
   rw [abs_of_pos hpos]
   have h2 : 1 + e ≤ (2 : ℝ) ^ 32 + 1 := by linarith
   have h3 : (2 : ℝ) ^ 32 + 1 ≤ (Format.binary32.maxVal : ℝ) := by
-    rw [binary32_maxVal_real]
+    rw [Format.binary32_maxVal_real]
     norm_num
   exact h2.trans h3
 
@@ -345,7 +253,7 @@ theorem S_abs_ge_half {E S : ℝ} (hE : 0 < E) (hEM : E ≤ (Format.binary32.max
     (hbig : (1 - 2 ^ (-22 : ℤ)) * (Format.binary32.maxVal : ℝ) ≤ |E * S|) :
     1 / 2 ≤ |S| := by
   have hM : (0 : ℝ) < (Format.binary32.maxVal : ℝ) := by
-    rw [binary32_maxVal_real]
+    rw [Format.binary32_maxVal_real]
     norm_num
   have h1 : |E * S| = E * |S| := by rw [abs_mul, abs_of_pos hE]
   rw [h1] at hbig
