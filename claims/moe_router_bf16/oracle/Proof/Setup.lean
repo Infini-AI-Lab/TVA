@@ -14,12 +14,6 @@ open TVA
 
 open Block
 
-/-- With the device fact `SumDepth`, a reduction's tree (depth at most `tl.sumBound P n`) has depth
-at most `⌈log₂ n⌉`. -/
-theorem depth_le_clog {P : Platform} (h : Device.SumDepth P) {n : Nat} {t : Tree}
-    (ht : t.depth ≤ tl.sumBound P n) : t.depth ≤ Nat.clog 2 n :=
-  ht.trans (max_le (h n) le_rfl)
-
 /-- A store to a scalar pointer is a store of the scalar tensors. -/
 theorem store1_eq {d : DType} (p : Ptr d) (v : d.Val) :
     tl.store1 p v = tl.store (Tensor.scalar p) (Tensor.scalar v) none := rfl
@@ -48,11 +42,6 @@ theorem launch_size (d : Inst) : (launch d).size = d.bs := Launch.size_grid1 _ _
 theorem lt_size {d : Inst} {t : Nat} (ht : t < d.bs) : t < (launch d).size := by
   rw [launch_size]; exact ht
 
-/-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
 /-- The number of tokens fits the grid limit. -/
 theorem grid_lt {d : Inst} (hd : d.ok) : d.bs < 2 ^ 31 := hd.grid_x
 
@@ -70,45 +59,21 @@ theorem Inst.ok.x_offN {d : Inst} (hd : d.ok) : (d.bs - 1) * d.hidden < 2 ^ 31 :
   rw [← e] at h
   exact_mod_cast h
 
-/-- A storage that holds every element of a tensor of `n` elements (as `idx` numbers them) holds `n`. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i) (hn : 0 < n)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  have := h (n - 1) (by omega)
-  rw [hid] at this
-  omega
-
 /-- `x`'s storage holds `bs * hidden` elements. -/
-theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : d.bs * d.hidden ≤ d.x.len := by
-  have hb := hd.bs_pos
-  have hh := hd.hidden_pos
-  have h := hd.x_fits (d.bs - 1) (d.hidden - 1) (by omega) (by omega)
-  simp only [xIdx] at h
-  have e : d.bs * d.hidden = (d.bs - 1) * d.hidden + d.hidden := by
-    have : d.bs = (d.bs - 1) + 1 := by omega
-    calc d.bs * d.hidden = ((d.bs - 1) + 1) * d.hidden := by rw [← this]
-      _ = _ := by ring
-  omega
+theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : d.bs * d.hidden ≤ d.x.len :=
+  Nat.mul_le_of_fits2 hd.x_fits
 
 /-- `w`'s storage holds `8 * hidden` elements. -/
-theorem Inst.ok.w_len {d : Inst} (hd : d.ok) : 8 * d.hidden ≤ d.w.len := by
-  have hh := hd.hidden_pos
-  have h := hd.w_fits 7 (d.hidden - 1) (by omega) (by omega)
-  simp only [wIdx] at h
-  omega
+theorem Inst.ok.w_len {d : Inst} (hd : d.ok) : 8 * d.hidden ≤ d.w.len :=
+  Nat.mul_le_of_fits2 hd.w_fits
 
 /-- `outw`'s storage holds `2 * bs` elements. -/
 theorem Inst.ok.outw_len {d : Inst} (hd : d.ok) : 2 * d.bs ≤ d.outw.len := by
-  have hb := hd.bs_pos
-  have h := hd.outw_fits (d.bs - 1) 1 (by omega) (by omega)
-  simp only [outwIdx] at h
-  omega
+  have := Nat.mul_le_of_fits2 hd.outw_fits; omega
 
 /-- `outi`'s storage holds `2 * bs` elements. -/
 theorem Inst.ok.outi_len {d : Inst} (hd : d.ok) : 2 * d.bs ≤ d.outi.len := by
-  have hb := hd.bs_pos
-  have h := hd.outi_fits (d.bs - 1) 1 (by omega) (by omega)
-  simp only [outiIdx] at h
-  omega
+  have := Nat.mul_le_of_fits2 hd.outi_fits; omega
 
 /-- Every element below `2 * bs` of `outw` is an element of the tensor. -/
 theorem outw_sub {d : Inst} : ∀ k, k < 2 * d.bs → k ∈ outwElems d := fun k hk =>

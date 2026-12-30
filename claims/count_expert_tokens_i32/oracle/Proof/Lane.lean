@@ -44,27 +44,6 @@ theorem toInt_zero_i64 : (0 : I64).toInt = 0 := by
 `Tensor.get_*` lemmas. Stated over `get1` with an explicit `Fin`, they hold by `rfl`; the proofs
 below can then rewrite with them syntactically. -/
 
-/-- Every lane of a broadcast scalar is the scalar. -/
-theorem get1_full {n : Nat} {α : Type} (a : α) (i : Fin n) :
-    (Tensor.full a : Tensor [n] α).get1 i = a := rfl
-
-/-- Lane `i` of `tl.where` picks `x` or `y` by the lane of the condition. -/
-theorem get1_where {n : Nat} {α : Type} (c : Tensor [n] Bool) (x y : Tensor [n] α) (i : Fin n) :
-    (Tensor.where_ c x y).get1 i = if c.get1 i then x.get1 i else y.get1 i := rfl
-
-/-- Lane `i` of `ptrs + offs` moves the lane of `ptrs` by the lane of `offs`. -/
-theorem get1_ptrAddT {n : Nat} {d : DType} (p : Tensor [n] (Ptr d)) (o : Tensor [n] I32)
-    (i : Fin n) :
-    (p + o).get1 i = (p.get1 i).offset (o.get1 i).toInt := rfl
-
-/-- Lane `i` of `p + offs` moves `p` by the lane of `offs`. -/
-theorem get1_ptrAdd {n : Nat} {d : DType} (p : Ptr d) (o : Tensor [n] I32) (i : Fin n) :
-    (p + o).get1 i = p.offset (o.get1 i).toInt := rfl
-
-/-- `get1` is `get` at `(i, ())`. -/
-theorem get1_get {n : Nat} {α : Type} (x : Tensor [n] α) (i : Fin n) :
-    x.get1 i = x.get (i, ()) := rfl
-
 /-- `a.lt 0` reads as the decision of `a.toInt < 0`. -/
 theorem lt_zero_decide {w : Nat} (a : IntV true w) (h0 : (0 : IntV true w).toInt = 0) :
     (a.lt 0) = decide (a.toInt < 0) := by
@@ -104,11 +83,11 @@ theorem eqCurr_true {B : Nat} {d : DType} (hd : d = .i32 ∨ d = .i64) (x : Tens
     (curr : I32) (e : Int) (hc : curr.toInt = e) (i : Fin B) :
     ((eqCurr d x curr).get1 i = true) ↔ dtypeInt (x.get1 i) = e := by
   rcases hd with rfl | rfl
-  · simp only [eqCurr, Tensor.get1_eq, get1_full, entryInt_i32]
+  · simp only [eqCurr, Tensor.get1_eq, Tensor.get1_full, entryInt_i32]
     rw [IntV.eq_eq, decide_eq_true_iff, hc]
   · have hc' : (curr.cast : I64).toInt = e := by
       rw [IntV.toInt_cast curr (by norm_num), hc]
-    simp only [eqCurr, Tensor.get1_eq, get1_full, entryInt_i64]
+    simp only [eqCurr, Tensor.get1_eq, Tensor.get1_full, entryInt_i64]
     rw [IntV.eq_eq, decide_eq_true_iff, hc']
 
 /-- A lane of a gathered map's pointer block is the map's entry of the lane's index. -/

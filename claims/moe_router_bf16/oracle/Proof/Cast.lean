@@ -12,10 +12,6 @@ namespace Claims.MoeRouter
 
 open TVA
 
-/-- `binary32` is a regular format. -/
-theorem bin32_regular : Format.binary32.Regular :=
-  Format.binary32_regular
-
 /-- `binary32` has infinities and NaNs. -/
 theorem bin32_specials : Format.binary32.specials ≠ .finite := by
   simp [Format.binary32]
@@ -57,9 +53,6 @@ theorem maxVal32_eq :
     ((Format.binary32.maxVal : ℚ) : ℝ) = (2 : ℝ) ^ (128 : ℤ) - (2 : ℝ) ^ (104 : ℤ) := by
   rw [Format.binary32_maxVal]
   norm_num
-
-theorem zero_bf16_rat : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
-theorem zero_bf16_fin : (FloatV.ofPat 0 : BF16).isFinite = true := by decide +kernel
 
 /-- `tolL` is nonnegative. -/
 theorem tolL_nonneg (d : Inst) (S : ℝ) (hS : 0 ≤ S) : 0 ≤ tolL d S := by

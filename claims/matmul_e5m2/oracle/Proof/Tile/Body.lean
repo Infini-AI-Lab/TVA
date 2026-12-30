@@ -25,62 +25,24 @@ open scoped BigOperators
 theorem imin_item (a b : I32) :
     (tl.iminimum (Tensor.scalar a) (Tensor.scalar b)).item = IntV.min a b := rfl
 
-/-- `IntV.le` on `int32` values, from their mathematical values. -/
-theorem le_of_le {a b : I32} (h : a.toInt ≤ b.toInt) : a.le b = true := by
-  have h' : a.bits.toInt ≤ b.bits.toInt := by simpa [IntV.toInt] using h
-  simp only [IntV.le, reduceIte, BitVec.sle_eq_decide, decide_eq_true_eq]
-  exact h'
-
-/-- `IntV.lt` on `int32` values, from their mathematical values. -/
-theorem lt_of_lt {a b : I32} (h : a.toInt < b.toInt) : a.lt b = true := by
-  have h' : a.bits.toInt < b.bits.toInt := by simpa [IntV.toInt] using h
-  simp only [IntV.lt, reduceIte, BitVec.slt_eq_decide, decide_eq_true_eq]
-  exact h'
-
 /-- `IntV.le` with the left operand zero. -/
 theorem zero_le_of {b : I32} (h : 0 ≤ b.toInt) : (IntV.ofInt 0 : I32).le b = true := by
-  apply le_of_le
-  have h0 : (IntV.ofInt (0 : ℤ) : I32).toInt = 0 := toInt_ofInt' (by norm_num) (by norm_num)
-  rw [h0]; exact h
+  rw [IntV.le_eq, toInt_ofInt' le_rfl (by norm_num)]; exact decide_eq_true h
 
 /-- `IntV.lt` with the left operand zero. -/
 theorem zero_lt_of {b : I32} (h : 0 < b.toInt) : (IntV.ofInt 0 : I32).lt b = true := by
-  apply lt_of_lt
-  have h0 : (IntV.ofInt (0 : ℤ) : I32).toInt = 0 := toInt_ofInt' (by norm_num) (by norm_num)
-  rw [h0]; exact h
-
-/-- The value of an `f32` zero. -/
-theorem zero_f32_val? : DType.val? .f32 (DType.f32.ofBits 0) = some 0 := by
-  have hfin : (DType.f32.ofBits 0 : F32).isFinite = true := by
-    show (FloatV.ofPat 0 : F32).isFinite = true
-    rw [FloatV.isFinite_ofPat (f := Format.binary32)
-         (by decide : (0 : Nat) < 2 ^ Format.binary32.width)]
-    exact Format.isFinite_zero (by decide)
-  have hrat : (DType.f32.ofBits 0 : F32).toRat = 0 := by
-    show (FloatV.ofPat 0 : F32).toRat = 0
-    rw [FloatV.toRat_ofPat (f := Format.binary32)
-         (by decide : (0 : Nat) < 2 ^ Format.binary32.width)]
-    exact Format.toRat_of_isZero (f := Format.binary32)
-      Format.isZero_zero
-  show (if (DType.f32.ofBits 0 : F32).isFinite = true then
-      some (DType.f32.ofBits 0 : F32).toRat else none) = some 0
-  simp only [hfin, ite_true, hrat]
-
-/-- The lane value of a zero tensor. -/
-theorem zeros_get_f32 (x : Fin 128) (y : Fin 256) :
-    (tl.zeros [128, 256] .f32).get2 x y = (DType.f32.ofBits 0 : F32) := rfl
+  rw [IntV.lt_eq, toInt_ofInt' le_rfl (by norm_num)]; exact decide_eq_true h
 
 /-- The value of a zero `f32` lane of the accumulator tensor. -/
 theorem zeros_val (x : Fin 128) (y : Fin 256) :
-    DType.val? .f32 ((tl.zeros [128, 256] .f32).get2 x y) = some 0 := by
-  rw [zeros_get_f32]; exact zero_f32_val?
+    DType.val? .f32 ((tl.zeros [128, 256] .f32).get2 x y) = some 0 := DType.val?_zero_f32
 
 /-- `stepsQ` as an `int32` value. -/
 theorem stepsVal (d : Inst) (hd : d.ok) :
     (IntV.ofInt (((IntV.ofNat d.K : I32) + (IntV.ofInt 63 : I32)).toInt /
       (IntV.ofInt 64 : I32).toInt) : I32) = IntV.ofInt (stepsQ d.K) := by
   have hK_lt : d.K < 2 ^ 31 := by have := hd.K_dim.2; omega
-  have hKv : (IntV.ofNat d.K : I32).toInt = (d.K : ℤ) := toInt_ofNat' hK_lt
+  have hKv : (IntV.ofNat d.K : I32).toInt = (d.K : ℤ) := IntV.I32.toInt_ofNat hK_lt
   have h63 : (IntV.ofInt 63 : I32).toInt = (63 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have hsum : ((IntV.ofNat d.K : I32) + (IntV.ofInt 63 : I32)).toInt = (d.K : ℤ) + 63 :=
     add_toInt hKv h63 (by positivity) (by have := hd.K_dim.2; omega)
@@ -190,7 +152,7 @@ theorem pidn_toInt_nonneg (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
 /-- A positive stride as an `int32` value. -/
 theorem stride_toInt_pos {n : Nat} (h0 : 0 < n) (h : n < 2 ^ 31) :
     0 < (IntV.ofNat n : I32).toInt := by
-  rw [toInt_ofNat' h]
+  rw [IntV.I32.toInt_ofNat h]
   exact_mod_cast h0
 
 /-- `pid_m · 128 + x` fits in `int32` and is nonnegative, before the reduction. -/
@@ -270,7 +232,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
   simp only [Nat.reduceSub]
   refine safe_idiv1' (x := IntV.ofNat d.M + IntV.ofInt 127) (y := IntV.ofInt 128) ?_ ?_ ?_
   ·
-    rw [add_toInt (toInt_ofNat' (by have := hd.M_le; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.M_le; omega)]
+    rw [add_toInt (IntV.I32.toInt_ofNat (by have := hd.M_le; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.M_le; omega)]
     omega
   ·
     rw [toInt_ofInt' (by norm_num) (by norm_num)]
@@ -279,7 +241,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
     rw [numPidM_val d hd]
     refine safe_idiv1' (x := IntV.ofNat d.N + IntV.ofInt 255) (y := IntV.ofInt 256) ?_ ?_ ?_
     ·
-      rw [add_toInt (toInt_ofNat' (by have := hd.N_le; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.N_le; omega)]
+      rw [add_toInt (IntV.I32.toInt_ofNat (by have := hd.N_le; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.N_le; omega)]
       omega
     ·
       rw [toInt_ofInt' (by norm_num) (by norm_num)]
@@ -289,7 +251,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
       rw [numPidN_val d hd]
       refine safe_idiv1' (x := IntV.ofNat i.val) (y := IntV.ofInt 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
       ·
-        rw [toInt_ofNat' (lt_trans hp (grid_lt hd))]
+        rw [IntV.I32.toInt_ofNat (lt_trans hp (grid_lt hd))]
         omega
       ·
         rw [npig_val d hd]
@@ -300,7 +262,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
         rw [groupId_val d hd hp]
         refine safe_irem1' (x := IntV.ofNat i.val) (y := IntV.ofInt 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
         ·
-          rw [toInt_ofNat' (lt_trans hp (grid_lt hd))]
+          rw [IntV.I32.toInt_ofNat (lt_trans hp (grid_lt hd))]
           omega
         ·
           rw [npig_val d hd]
@@ -320,7 +282,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
             rw [gsm_val d hd hp, pidm_val d hd hp]
             refine safe_irem1' (x := IntV.ofNat i.val) (y := IntV.ofInt 8 * IntV.ofInt (tN d)) ?_ ?_ ?_
             ·
-              rw [toInt_ofNat' (lt_trans hp (grid_lt hd))]
+              rw [IntV.I32.toInt_ofNat (lt_trans hp (grid_lt hd))]
               omega
             ·
               rw [npig_val d hd]
@@ -364,7 +326,7 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
                   exact ⟨offsBN_ok d hd hp j, N_toInt_pos d hd j⟩
                 -- the number of trips
                 refine safe_idiv1' (x := IntV.ofNat d.K + IntV.ofInt 63) (y := IntV.ofInt 64) ?_ ?_ ?_
-                · rw [add_toInt (toInt_ofNat' (by have := hd.K_dim.2; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.K_dim.2; omega)]
+                · rw [add_toInt (IntV.I32.toInt_ofNat (by have := hd.K_dim.2; omega)) (toInt_ofInt' (by norm_num) (by norm_num)) (by positivity) (by have := hd.K_dim.2; omega)]
                   omega
                 · rw [toInt_ofInt' (by norm_num) (by norm_num)]
                   norm_num
@@ -441,9 +403,9 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
                                 have hEq :
                                     vaOf d init i.val x.val (64 * t + k.val) =
                                       v.get (x, k, ()) := by
-                                  simp only [vaOf, Option.getD_some, hrd]
+                                  simp only [vaOf, Buf.val, Option.getD_some, hrd]
                                 rw [← hEq]
-                                exact val?_f8e5.mpr
+                                exact DType.val?_f8e5.mpr
                                   ⟨hfl.1 (64 * t + k.val) (seg_lt d hd ht k.val k.isLt), rfl⟩
                               have hvb : ∀ k : Fin 64,
                                   DType.val? .f8e5 (v2.get (k, y, ())) =
@@ -453,9 +415,9 @@ theorem tile_safe {P : Platform} (d : Inst) (hd : d.ok) (i : Fin (launch d).size
                                 have hEq :
                                     vbOf d init i.val y.val (64 * t + k.val) =
                                       v2.get (k, y, ()) := by
-                                  simp only [vbOf, Option.getD_some, hrd]
+                                  simp only [vbOf, Buf.val, Option.getD_some, hrd]
                                 rw [← hEq]
-                                exact val?_f8e5.mpr
+                                exact DType.val?_f8e5.mpr
                                   ⟨hfl.2 (64 * t + k.val) (seg_lt d hd ht k.val k.isLt), rfl⟩
                               obtain ⟨S', -, hS'0, hSteps, hval'⟩ :=
                                 dot_step (P := P) (prec := .tf32) (K := d.K) hd.K_le

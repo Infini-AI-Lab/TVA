@@ -29,7 +29,7 @@ theorem safe_other_zero {s : Shape} {k : Tensor s BF16 → Prog α}
     Safe E R W Q m (tl.convert .f32 .bf16 (tl.full s zf32) >>= k) := by
   refine safe_convert (fun i => exists_conv_f32_bf16 _) fun r hr => hk r fun i => ?_
   have := hr i
-  simp only [tl.full, Tensor.get_full, zf32_eq] at this
+  simp only [tl.full, Tensor.get_full, zf32, FloatV.litF32_ofPat_zero] at this
   exact conv_bf16_zero this
 
 /-- **A masked `bfloat16` tile load with `other=0.0`**: lane `(i, j)` with `ρ i < M` and

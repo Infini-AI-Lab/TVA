@@ -31,14 +31,12 @@ def R (d : Inst) (_init : Mem) (_p : Nat) : Set Int :=
 /-- Everything program `p` writes: its block of `c`. -/
 def W (d : Inst) (_init : Mem) (p : Nat) : Set Int := d.c.elems (cBlk d p)
 
-/-- Element `(i, k)` of `a`, as the initial memory holds it (`default` where it holds nothing:
+/-- Element `(i, k)` of `a`, as the initial memory holds it (`Buf.val`; `+0` where it holds nothing:
 `Pre` makes every element of the matrix present). -/
-def pa (d : Inst) (init : Mem) (i k : Nat) : F8E5 :=
-  (init.read .f8e5 (d.a.ptr (aIdx d i k)).addr).getD default
+def pa (d : Inst) (init : Mem) (i k : Nat) : F8E5 := d.a.val init (aIdx d i k)
 
 /-- Element `(k, j)` of `b`, as the initial memory holds it. -/
-def pb (d : Inst) (init : Mem) (k j : Nat) : F8E5 :=
-  (init.read .f8e5 (d.b.ptr (bIdx d k j)).addr).getD default
+def pb (d : Inst) (init : Mem) (k j : Nat) : F8E5 := d.b.val init (bIdx d k j)
 
 /-- What one lane of the launch leaves in element `(i, j)` of `c`, in the claim's own terms: the
 value `c` is the `float16` rounding of an accumulation within `tol` of the exact product of the row

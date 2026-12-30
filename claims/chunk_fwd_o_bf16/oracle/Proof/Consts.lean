@@ -76,34 +76,17 @@ abbrev Vv.rowHi {d : Inst} (V : Vv d) (r : Nat) : Nat := Claims.ChunkFwdO.rowHi 
 
 /-! ## Facts from the generated `Inst.ok` -/
 
-theorem len_of_fits3 {n a b len : Nat} (idx : Nat → Nat → Nat → Nat)
-    (hid : ∀ i0 i1 i2, idx i0 i1 i2 = i0 * (a * b) + i1 * b + i2) (ha : 0 < a) (hb : 0 < b)
-    (h : ∀ i0 i1 i2, i0 < n → i1 < a → i2 < b → idx i0 i1 i2 < len) : n * a * b ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · have := h (n - 1) (a - 1) (b - 1) (by omega) (by omega) (by omega)
-    rw [hid] at this
-    obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-    obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
-    simp only [Nat.add_sub_cancel] at this
-    nlinarith
-
 theorem Inst.ok.q_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.q.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.H) (b := d.K) (qIdx d) (fun _ _ _ => rfl)
-    hd.H_pos hd.K_pos hd.q_fits
+  have := Nat.mul_le_of_fits3 (a := d.B * d.T) (b := d.H) (c := d.K) hd.q_fits
   simpa [Nat.mul_assoc] using this
 theorem Inst.ok.k_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.k.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.H) (b := d.K) (kIdx d) (fun _ _ _ => rfl)
-    hd.H_pos hd.K_pos hd.k_fits
+  have := Nat.mul_le_of_fits3 (a := d.B * d.T) (b := d.H) (c := d.K) hd.k_fits
   simpa [Nat.mul_assoc] using this
 theorem Inst.ok.v_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.v.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.HV) (b := d.V) (vIdx d) (fun _ _ _ => rfl)
-    hd.HV_pos hd.V_pos hd.v_fits
+  have := Nat.mul_le_of_fits3 (a := d.B * d.T) (b := d.HV) (c := d.V) hd.v_fits
   simpa [Nat.mul_assoc] using this
 theorem Inst.ok.o_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.o.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.HV) (b := d.V) (oIdx d) (fun _ _ _ => rfl)
-    hd.HV_pos hd.V_pos hd.o_fits
+  have := Nat.mul_le_of_fits3 (a := d.B * d.T) (b := d.HV) (c := d.V) hd.o_fits
   simpa [Nat.mul_assoc] using this
 
 theorem Inst.ok.h_len {d : Inst} (hd : d.ok) : nrows d * d.HV * d.K * d.V ≤ d.h.len := by

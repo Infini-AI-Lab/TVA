@@ -17,13 +17,6 @@ namespace Claims.MeanPoolingFwd
 
 open TVA
 
-/-- A list sum over `range n` is the `Finset` sum. -/
-theorem list_sum_range (f : ℕ → ℚ) (n : ℕ) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]; simp
-
 /-- A sum over `range n` of a function that vanishes from `L ≤ n` on is the sum over `range L`. -/
 theorem sum_range_trunc (f : ℕ → ℚ) {L n : ℕ} (hL : L ≤ n) (h0 : ∀ r, L ≤ r → r < n → f r = 0) :
     ∑ r ∈ Finset.range n, f r = ∑ r ∈ Finset.range L, f r := by
@@ -35,69 +28,6 @@ theorem sum_range_trunc (f : ℕ → ℚ) {L n : ℕ} (hL : L ≤ n) (h0 : ∀ r
     · rw [h]
     · rw [Finset.sum_range_succ, h0 n (by omega) (by omega), add_zero]
       exact ih (by omega) fun r h1 h2 => h0 r h1 (by omega)
-
-/-- A natural number below `2^24` converts to `float32` exactly. -/
-theorem ofRat_nat_f32 {z : ℤ} (hz : |z| < 2 ^ 24) :
-    (FloatV.ofRat (z : ℚ) : F32).isFinite = true ∧ (FloatV.ofRat (z : ℚ) : F32).toRat = z := by
-  have hf := Format.binary32_regular
-  have hq : |(z : ℚ)| ≤ Format.binary32.maxVal := by
-    have : |(z : ℚ)| < 2 ^ 24 := by exact_mod_cast hz
-    rw [Format.binary32_maxVal]; norm_num; linarith
-  unfold FloatV.ofRat
-  by_cases h0 : (z : ℚ) = 0
-  · obtain ⟨h1, h2, h3⟩ := Format.roundRat_zero_spec (f := Format.binary32) (rnd := .rn)
-      (sat := false) (zs := false) hf
-    rw [h0]
-    refine ⟨?_, ?_⟩
-    · unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-    · rw [FloatV.toRat_ofPat h1, h3]
-  obtain ⟨h1, h2, h3⟩ := Format.roundRat_spec hf .rn false false h0 hq
-  refine ⟨?_, ?_⟩
-  · unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-  rw [FloatV.toRat_ofPat h1, h3]
-  have ha : 0 < |(z : ℚ)| := abs_pos.mpr h0
-  have hlog : Int.log 2 |(z : ℚ)| ≤ 23 := by
-    have : |(z : ℚ)| < (2 : ℚ) ^ (24 : ℤ) := by exact_mod_cast hz
-    have := Format.log_lt_of_lt ha this
-    omega
-  have hQ : Format.binary32.qexp |(z : ℚ)| ≤ 0 := by
-    rw [Format.qexp_eq ha]
-    have : Format.binary32.emin = -126 := by decide
-    have hm : (Format.binary32.m : ℤ) = 23 := rfl
-    rw [this, hm]; omega
-  set Q := Format.binary32.qexp |(z : ℚ)| with hQdef
-  have hK : |(z : ℚ)| * (2 : ℚ) ^ (-Q) = ((z.natAbs * 2 ^ (-Q).toNat : ℕ) : ℚ) := by
-    push_cast
-    rw [← zpow_natCast, Int.toNat_of_nonneg (by omega)]
-    congr 1
-    rw [Nat.cast_natAbs, Int.cast_abs]
-  rw [Format.roundSig_exact .rn hK]
-  by_cases hneg : (z : ℚ) < 0
-  · rw [ite_eq_left hneg, abs_of_neg hneg]; ring
-  · rw [ite_eq_right hneg, abs_of_nonneg (not_lt.mp hneg), one_mul]
-
-/-- **The divisor as a `float32`** (`tl.itof` of the `int64` `L`): exact for `L < 2^24`. -/
-theorem itof_exact {L : ℕ} (hL : L < 2 ^ 24) {r : F32} (h : tl.ItofRel .binary32 (L : ℤ) r) :
-    r.isFinite = true ∧ r.toRat = L := by
-  have hz : |(L : ℤ)| < 2 ^ 53 := by
-    rw [abs_of_nonneg (by positivity)]; have : (L : ℤ) < 2 ^ 24 := by exact_mod_cast hL
-    linarith
-  rw [tl.itofRel_binary32 hz] at h
-  subst h
-  obtain ⟨hfin, hval⟩ := ofRat_nat_f32 (z := L) (by
-    rw [abs_of_nonneg (by positivity)]; exact_mod_cast hL)
-  exact ⟨hfin, by rw [hval]; simp⟩
-
-/-- `+0` holds `0`. -/
-theorem zero_toRat : (FloatV.ofPat 0 : F32).toRat = 0 := by
-  apply FloatV.toRat_of_isZero
-  rw [FloatV.pat_ofPat (by decide)]
-  exact Format.isZero_zero
-
-/-- `+0` is finite. -/
-theorem zero_isFinite : (FloatV.ofPat 0 : F32).isFinite = true := by
-  rw [FloatV.isFinite_ofPat (by decide)]
-  decide
 
 /-- **One output element.** The leaves `y r`, `r < BT`, are the chunk's inputs `x[start + r]`
 widened (`r < L`) and `+0` (`r ≥ L`), up to NaN payload; `s` is their sum along a tree covering
@@ -138,10 +68,10 @@ theorem lane_value {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat �
     · obtain ⟨h1, h2, -⟩ := FloatV.cvt_bf16_f32_exact (hxfin r hrL)
       obtain ⟨h3, h4, -⟩ := (hy1 r hrL).exact_of_isFinite h1
       exact ⟨h3, by rw [ite_eq_left hrL, h4, h2]⟩
-    · obtain ⟨h3, h4, -⟩ := (hy0 r (by omega) hr).exact_of_isFinite zero_isFinite
-      exact ⟨h3, by rw [ite_eq_right hrL, h4, zero_toRat]⟩
+    · obtain ⟨h3, h4, -⟩ := (hy0 r (by omega) hr).exact_of_isFinite FloatV.isFinite_zero_f32
+      exact ⟨h3, by rw [ite_eq_right hrL, h4, FloatV.toRat_ofPat_zero]⟩
   have hSum : ((List.range d.BT).map fun r => (y r).toRat).sum = refSumQ d x cu ci g (hOf d i) j := by
-    rw [list_sum_range]
+    rw [List.sum_map_range]
     rw [Finset.sum_congr rfl (fun r hr => (hyv r (Finset.mem_range.mp hr)).2)]
     rw [sum_range_trunc _ hLB (fun r h1 h2 => by rw [ite_eq_right (by omega)])]
     unfold refSumQ
@@ -149,7 +79,7 @@ theorem lane_value {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat �
     rw [show st + L - st = L by omega]
     exact Finset.sum_congr rfl fun r hr => by rw [ite_eq_left (Finset.mem_range.mp hr)]
   have hAbs : ((List.range d.BT).map fun r => |(y r).toRat|).sum = absSumQ d x cu ci g (hOf d i) j := by
-    rw [list_sum_range]
+    rw [List.sum_map_range]
     rw [Finset.sum_congr rfl (fun r hr => by rw [(hyv r (Finset.mem_range.mp hr)).2])]
     rw [sum_range_trunc _ hLB (fun r h1 h2 => by rw [ite_eq_right (by omega), abs_zero])]
     unfold absSumQ

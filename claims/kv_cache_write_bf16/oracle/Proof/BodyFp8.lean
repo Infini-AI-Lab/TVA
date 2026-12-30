@@ -39,31 +39,15 @@ theorem laneRel_fp8_core {P : Platform} {x : BF16} {s xf q : F32} {v : F8E4}
           ((2 : ℝ) ^ (-22 : ℤ)) * |kdReal (dt := .bf16) x / s.toReal| + (2 : ℝ) ^ (-148 : ℤ) ∧
         v = cdCvtSat .f8e4nv r := by
   intro hxfin hsf hs0r hboundr
-  have hs0 : s.toRat ≠ 0 := by
-    intro h; apply hs0r; simp only [FloatV.toReal, h]; simp
-  have hbound : |x.toRat / s.toRat| ≤ 2 ^ 126 := by
-    have h := hboundr
-    simp only [kdReal, FloatV.toReal] at h
-    exact_mod_cast h
-  have hxfin' : (x : BF16).isFinite = true := hxfin
-  have hw : (FloatV.cvtWith .rn x : F32).isFinite = true ∧
-      (FloatV.cvtWith .rn x : F32).toRat = x.toRat :=
-    FloatV.toRat_cvt_of_wider (f := .bfloat16) (g := .binary32)
-      (by decide) (by decide) Format.wider_bfloat16_binary32 .rn hxfin'
-  have hnan0 : (FloatV.cvtWith .rn x : F32).isNaN = false := (FloatV.isFinite_iff.mp hw.1).1
-  have hxf : xf = FloatV.cvtWith .rn x := FloatV.NaNEq.eq hnan hnan0
-  have hxw : xf.toRat = x.toRat := by rw [hxf, hw.2]
-  have hxff : xf.isFinite = true := hxf ▸ hw.1
-  obtain ⟨hqfin, hqerr⟩ := hdivf xf s q hdiv hxff hsf hs0 (by rw [hxw]; exact hbound)
+  obtain ⟨hxff, hxw⟩ := hnan.widen_bf16_f32 hxfin
+  have hkx : kdReal (dt := .bf16) x = xf.toReal := hxw.symm
+  rw [hkx] at hboundr ⊢
+  obtain ⟨hqfin, hqerr⟩ := hdivf.apply hdiv hxff hsf hs0r
+    (by rw [show (2 : ℝ) ^ (126 : ℤ) = ((2 ^ 126 : ℕ) : ℝ) by norm_num]; exact hboundr)
   have hsat := FloatV.cvtSat_rn_err (g := .e4m3) (hg := by decide) (x := q) hqfin
   have hsatnan : (FloatV.cvtSat .rn q : F8E4).isNaN = false :=
     (FloatV.isFinite_iff.mp hsat.1).1
-  refine ⟨q, hqfin, ?_, FloatV.NaNEq.eq (hcvt q v hcv) hsatnan⟩
-  have h := hqerr
-  rw [hxw] at h
-  have h' := (Rat.cast_le (K := ℝ)).mpr h
-  push_cast at h'
-  simpa only [kdReal, FloatV.toReal] using h'
+  exact ⟨q, hqfin, hqerr, FloatV.NaNEq.eq (hcvt q v hcv) hsatnan⟩
 
 /-- For `bf16` inputs and `float8e4nv` caches, program `i` is `Safe`: it divides each loaded value by
 its scale and stores the saturating `float8e4nv` rounding. -/
@@ -132,19 +116,19 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
         exact hsl0
       have hbs : 0 < dd.block_size := block_size_pos' hsl0 hsl
       have hy0 : 0 < (IntV.ofNat dd.block_size : I64).toInt := by
-        rw [I64_toInt_ofNat hd'.block_size_lt]
+        rw [IntV.I64.toInt_ofNat hd'.block_size_lt]
         exact_mod_cast hbs
       refine safe_idiv1 (x := v0) (y := (IntV.ofNat dd.block_size : I64)) hx0 hy0 ?_
       intro r1 hdiv1
       have hblk : r1.item.toInt = ((slotAt dd init (tk dd (i : Nat))).toNat /
           dd.block_size : Nat) := by
-        rw [hdiv1, I64_toInt_ofNat hd'.block_size_lt, ← hslot]
+        rw [hdiv1, IntV.I64.toInt_ofNat hd'.block_size_lt, ← hslot]
         exact int_div_eq_nat_div hsl0
       refine safe_irem1 (x := v0) (y := (IntV.ofNat dd.block_size : I64)) hx0 hy0 ?_
       intro r2 hmod1
       have hoff : r2.item.toInt = ((slotAt dd init (tk dd (i : Nat))).toNat %
           dd.block_size : Nat) := by
-        rw [hmod1, I64_toInt_ofNat hd'.block_size_lt, ← hslot]
+        rw [hmod1, IntV.I64.toInt_ofNat hd'.block_size_lt, ← hslot]
         exact int_mod_eq_nat_mod hsl0
       have htk2 : tk dd (i : Nat) < 2 ^ 31 :=
         Nat.lt_of_lt_of_le (tk_lt hp) hd'.tokens_lt.le
@@ -154,19 +138,19 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
         exact ⟨IntV.ofInt ((IntV.ofNat (tk dd (i : Nat)) : I32)).toInt, rfl⟩
       · intro tk1 htk1
         have hst : tk1.item.toInt = (tk dd (i : Nat) : Int) := by
-          have h := conv_i32_i64_toInt (P := E.P) (htk1 ())
-          simpa only [Tensor.item, Tensor.scalar, I32_toInt_ofNat htk2] using h
+          have h := ConvRel.toInt_i32_i64 (P := E.P) (htk1 ())
+          simpa only [Tensor.item, Tensor.scalar, IntV.I32.toInt_ofNat htk2] using h
         refine safe_convert (d := .i32) (d' := .i64)
           (x := Tensor.scalar (IntV.ofNat (tk dd (i : Nat)) : I32)) ?_ ?_
         · intro u
           exact ⟨IntV.ofInt ((IntV.ofNat (tk dd (i : Nat)) : I32)).toInt, rfl⟩
         · intro tv htv
           have hstv : tv.item.toInt = (tk dd (i : Nat) : Int) := by
-            have h := conv_i32_i64_toInt (P := E.P) (htv ())
-            simpa only [Tensor.item, Tensor.scalar, I32_toInt_ofNat htk2] using h
+            have h := ConvRel.toInt_i32_i64 (P := E.P) (htv ())
+            simpa only [Tensor.item, Tensor.scalar, IntV.I32.toInt_ofNat htk2] using h
           have hhs : 0 < dd.head_size := head_pos hd' hp
           have hdsz : (IntV.ofNat dd.head_size : I32).toInt = (dd.head_size : Int) :=
-            I32_toInt_ofNat hd'.hs_lt
+            IntV.I32.toInt_ofNat hd'.hs_lt
           have hfull : ∀ l : Idx [dd.TILE_SIZE],
               ((tl.full [dd.TILE_SIZE] (IntV.ofNat dd.head_size : I32)).get l).toInt =
                 (dd.head_size : Int) := by
@@ -233,7 +217,7 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
                 have hhead' : ∀ l, (head64.get l).toInt =
                     (pos dd (i : Nat) l / dd.head_size : Nat) := by
                   intro l
-                  exact (conv_i32_i64_toInt (P := E.P) (hhead l)).trans (hcurH l)
+                  exact (ConvRel.toInt_i32_i64 (P := E.P) (hhead l)).trans (hcurH l)
                 refine safe_convert (d := .i32) (d' := .i64) (x := curd) ?_ ?_
                 · intro l
                   exact ⟨IntV.ofInt (curd.get l).toInt, rfl⟩
@@ -241,7 +225,7 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
                   have hdim' : ∀ l, (dim64.get l).toInt =
                       (pos dd (i : Nat) l % dd.head_size : Nat) := by
                     intro l
-                    exact (conv_i32_i64_toInt (P := E.P) (hdim l)).trans (hcurD l)
+                    exact (ConvRel.toInt_i32_i64 (P := E.P) (hdim l)).trans (hcurD l)
                   refine safe_load_buf (b := dd.key) (g := giK dd (i : Nat))
                     (en := en dd init (i : Nat)) (key_addrs (d := dd) hd' hp hsl0 hst) ?_ ?_ ?_ ?_
                   · intro l hen
@@ -252,7 +236,7 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
                     have hklen : 0 < dd.k_scale.len := by simpa [k_scaleIdx] using hd'.k_scale_fits hne 0 (by norm_num)
                     have hvk : dd.k_scale.Valid init := hpre'.2.2.2.2.2.1 hne
                     obtain ⟨sk, hsk⟩ := dd.k_scale.read_some hvk hklen
-                    have hskv : scaleAt init dd.k_scale = sk := scaleAt_read hsk
+                    have hskv : dd.k_scale.val init 0 = sk := Buf.val_of_read (j := 0) hsk
                     refine safe_load1 (d := .f32) (p := dd.k_scale.ptr 0) (v0 := sk)
                       hsk ?_ ?_
                     · exact R_sub_kscale hne
@@ -275,7 +259,7 @@ theorem safe_fp8 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
                             have hvv : dd.v_scale.Valid init :=
                               hpre'.2.2.2.2.2.2.1 hne
                             obtain ⟨sv, hsv⟩ := dd.v_scale.read_some hvv hvlen
-                            have hsvv : scaleAt init dd.v_scale = sv := scaleAt_read hsv
+                            have hsvv : dd.v_scale.val init 0 = sv := Buf.val_of_read (j := 0) hsv
                             refine safe_load1 (d := .f32) (p := dd.v_scale.ptr 0)
                               (v0 := sv) hsv ?_ ?_
                             · exact R_sub_vscale hne

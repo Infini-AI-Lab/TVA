@@ -146,15 +146,6 @@ theorem cell_post {d : Inst} (hd : d.ok) {init : Mem}
 
 /-! ## The claim's `Post` -/
 
-/-- The value of element `n` of a `bfloat16` buffer in a memory (`+0.0` if it is absent). -/
-noncomputable def rdB (m : Mem) (b : Buf .bf16) (n : Nat) : BF16 :=
-  (m.read .bf16 (b.ptr (n : Int)).addr).getD (FloatV.ofPat 0)
-
-theorem rdB_read {m : Mem} {b : Buf .bf16} {n : Nat} (hv : b.Valid m) (hn : n < b.len) :
-    m.read .bf16 (b.ptr (n : Int)).addr = some (rdB m b n) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hn
-  simp only [rdB, hv', Option.getD_some]
-
 /-- A finite row and weight row make every finiteness the claim asks for at the weights. -/
 theorem wok_of_fin {d : Inst} {lora1 : Nat → Nat → Nat → BF16}
     {lora : Nat → Nat → Nat → Nat → BF16} {s t j k : Nat}
@@ -163,9 +154,9 @@ theorem wok_of_fin {d : Inst} {lora1 : Nat → Nat → Nat → BF16}
   unfold Claims.LoraShrink.wfin at h
   unfold Claims.LoraShrink.wv_ok Claims.LoraShrink.wlift_ok
   by_cases h1 : d.S = 1
-  · rw [if_pos h1] at h
+  · rw [ite_eq_left h1] at h
     exact ⟨⟨fun _ => h, fun h2 => absurd h1 h2⟩, ⟨fun _ => h, fun h2 => absurd h1 h2⟩⟩
-  · rw [if_neg h1] at h
+  · rw [ite_eq_right h1] at h
     exact ⟨⟨fun h2 => absurd h2 h1, fun _ => h⟩, ⟨fun h2 => absurd h2 h1, fun _ => h⟩⟩
 
 /-- **The specification.** The generated `Post`: the tensors' values are those read from the initial
@@ -179,12 +170,12 @@ theorem post_of_decomp {d : Inst} (hd : d.ok) {init : Mem}
     Claims.LoraShrink.Post d init fin := by
   have hcell := fun {s t j : Nat} (hs : s < d.S) (ht : t < d.M) (hj : j < d.R) =>
     cell_post hd hpre fin G hQ hrep hs ht hj
-  obtain ⟨inpF, hinpF⟩ : ∃ f : Nat → Nat → BF16, f = fun t k => rdB init d.inp (inpIdx d t k) :=
+  obtain ⟨inpF, hinpF⟩ : ∃ f : Nat → Nat → BF16, f = fun t k => Buf.val init d.inp (inpIdx d t k) :=
     ⟨_, rfl⟩
   obtain ⟨lora1F, hlora1F⟩ : ∃ f : Nat → Nat → Nat → BF16,
-      f = fun l j k => rdB init d.lora1 (lora1Idx d l j k) := ⟨_, rfl⟩
+      f = fun l j k => Buf.val init d.lora1 (lora1Idx d l j k) := ⟨_, rfl⟩
   obtain ⟨loraF, hloraF⟩ : ∃ f : Nat → Nat → Nat → Nat → BF16,
-      f = fun s l j k => rdB init (d.lora s) (loraIdx d s l j k) := ⟨_, rfl⟩
+      f = fun s l j k => Buf.val init (d.lora s) (loraIdx d s l j k) := ⟨_, rfl⟩
   obtain ⟨outF, houtF⟩ : ∃ f : Nat → Nat → Nat → F32,
       f = fun s t j => (fin.read .f32 (d.out.ptr (outIdx d s t j)).addr).getD (FloatV.ofPat 0) :=
     ⟨_, rfl⟩
@@ -192,13 +183,13 @@ theorem post_of_decomp {d : Inst} (hd : d.ok) {init : Mem}
   refine ⟨inpF, lora1F, loraF, outF, ?_, ?_, ?_, ?_, ⟨?_⟩, ?_⟩
   · intro i0 i1 h0 h1
     rw [hinpF]
-    exact rdB_read hpre.inpV (hd.inp_fits i0 i1 h0 h1)
+    exact Buf.read_val _ hpre.inpV (hd.inp_fits i0 i1 h0 h1)
   · intro h1 i0 i1 i2 h0 h1' h2
     rw [hlora1F]
-    exact rdB_read (hpre.2.1 h1) (hd.lora1_fits h1 i0 i1 i2 h0 h1' h2)
+    exact Buf.read_val _ (hpre.2.1 h1) (hd.lora1_fits h1 i0 i1 i2 h0 h1' h2)
   · intro s i1 i2 i3 hs h2 h1 h2' h3
     rw [hloraF]
-    exact rdB_read (hpre.2.2.2.2.2.2.2.2.1 s hs h2) (hd.lora_fits s i1 i2 i3 hs h2 h1 h2' h3)
+    exact Buf.read_val _ (hpre.2.2.2.2.2.2.2.2.1 s hs h2) (hd.lora_fits s i1 i2 i3 hs h2 h1 h2' h3)
   · intro i0 i1 i2 h0 h1 h2
     obtain ⟨y, hy, -⟩ := hcell h0 h1 h2
     rw [houtF]
@@ -221,22 +212,22 @@ theorem post_of_decomp {d : Inst} (hd : d.ok) {init : Mem}
       have hdat : Dat d init s t j (inpF t) (rowB d lora1F loraF s t j) := by
         refine ⟨hnn, fun k hk => ⟨?_, (hfin k hk).1⟩, fun k hk => ⟨?_, ?_⟩, ?_, ?_⟩
         · rw [hinpF]
-          exact rdB_read hpre.inpV (hd.inp_fits t k ht hk)
+          exact Buf.read_val _ hpre.inpV (hd.inp_fits t k ht hk)
         · unfold rowB wbuf
           by_cases h1 : d.S = 1
-          · simp only [if_pos h1]
+          · simp only [ite_eq_left h1]
             rw [hlora1F]
-            exact rdB_read (hpre.2.1 h1) (hd.lora1_fits h1 _ j k hl hj hk)
-          · simp only [if_neg h1]
+            exact Buf.read_val _ (hpre.2.1 h1) (hd.lora1_fits h1 _ j k hl hj hk)
+          · simp only [ite_eq_right h1]
             rw [hloraF]
-            exact rdB_read (hpre.2.2.2.2.2.2.2.2.1 s hs (by omega))
+            exact Buf.read_val _ (hpre.2.2.2.2.2.2.2.2.1 s hs (by omega))
               (hd.lora_fits s _ j k hs (by omega) hl hj hk)
         · have := (hfin k hk).2
           unfold Claims.LoraShrink.wfin at this
           unfold rowB
           by_cases h1 : d.S = 1
-          · rw [if_pos h1] at this ⊢; exact this
-          · rw [if_neg h1] at this ⊢; exact this
+          · rw [ite_eq_left h1] at this ⊢; exact this
+          · rw [ite_eq_right h1] at this ⊢; exact this
         · have := hdm.2
           rw [g_dotMag hd] at this
           exact_mod_cast this

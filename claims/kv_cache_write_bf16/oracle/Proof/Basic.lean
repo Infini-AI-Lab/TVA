@@ -51,17 +51,9 @@ def dstSet (d : Inst) (m : Mem) : Set Nat :=
 
 /-! ## Facts from the generated conditions -/
 
-/-- A storage that holds every element `i < n` (a `*_fits` with the identity index) has at least `n`
-elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); rw [hid] at this; omega
-
-theorem Inst.ok.blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.TILE_SIZE = 2 ^ e) ∧ d.TILE_SIZE ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.TILE_SIZE] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
+/-- The generated `blocks` condition: `TILE_SIZE` is a power of two at most `2^20`. -/
+theorem Inst.ok.blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.TILE_SIZE = 2 ^ e) ∧ d.TILE_SIZE ≤ 2 ^ 20 :=
+  Shape.tritonOk_single.mp (hd.blocks [d.TILE_SIZE] (by simp [blockShapes]))
 
 theorem Inst.ok.tile_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.TILE_SIZE = 2 ^ e := hd.blocks_facts.1
 
@@ -99,7 +91,7 @@ theorem Inst.ok.hs_lt {d : Inst} (hd : d.ok) : d.head_size < 2 ^ 31 := (translat
 theorem Inst.ok.block_size_lt {d : Inst} (hd : d.ok) : d.block_size < 2 ^ 63 := (translated_facts hd).1
 
 theorem Inst.ok.slot_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.slot_mapping.len :=
-  len_of_fits (slot_mappingIdx d) (fun _ => rfl) hd.slot_mapping_fits
+  Nat.le_of_fits1 hd.slot_mapping_fits
 
 /-- `key` holds every element the kernel reads. -/
 theorem Inst.ok.key_len {d : Inst} (hd : d.ok) (t p : Nat) (ht : t < d.num_tokens) (hp : p < numVals d) :
@@ -222,13 +214,13 @@ theorem launch_size (d : Inst) : (launch d).size = d.num_tokens * numTiles d := 
 
 /-- Program id 0 of program i is its index modulo num_tokens (the token). -/
 theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = (i : Nat) % d.num_tokens := by
-  simp [Launch.ctx, launch, numTiles, numVals]
+    ((launch d).ctx i).pid 0 = (i : Nat) % d.num_tokens :=
+  Launch.ctx_pid0 _ _
 
 /-- Program id 1 of program i is its index divided by num_tokens, modulo numTiles (the tile). -/
 theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 1 = (i : Nat) / d.num_tokens % numTiles d := by
-  simp [Launch.ctx, launch, numTiles, numVals]
+    ((launch d).ctx i).pid 1 = (i : Nat) / d.num_tokens % numTiles d :=
+  Launch.ctx_pid1 _ _
 
 /-- An instance satisfying the claim's conditions yields a valid launch. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
@@ -251,17 +243,6 @@ def en (d : Inst) (init : Mem) (p : Nat) (l : Idx [d.TILE_SIZE]) : Bool :=
 /-- The cache element lane `l` of program `p` writes. -/
 def gi (d : Inst) (init : Mem) (p : Nat) (l : Idx [d.TILE_SIZE]) : Nat :=
   dstIdx d init (tk d p) (pos d p l / d.head_size) (pos d p l % d.head_size)
-
-/-- The `float32` value of a one-element scale tensor in memory `m` (`+0` when absent). -/
-def scaleAt (m : Mem) (b : Buf .f32) : F32 :=
-  match m.read .f32 (b.ptr 0).addr with
-  | some v => v
-  | none => FloatV.ofPat 0
-
-/-- A scale read from a buffer's first element is its `scaleAt`. -/
-theorem scaleAt_read {m : Mem} {b : Buf .f32} {v : F32}
-    (h : m.read .f32 (b.ptr 0).addr = some v) : scaleAt m b = v := by
-  simp only [scaleAt, h]
 
 /-- The read footprint of the programs: the elements of `key`, `value` and `slot` they read and, with
 a quantized cache, of the scales. -/
@@ -292,10 +273,10 @@ def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
   ∀ l : Idx [d.TILE_SIZE], en d init p l = true →
     (∃ x v, init.read d.kd (d.key.ptr (kIdx d (tk d p) (pos d p l))).addr = some x ∧
       m.read d.cd (d.key_cache.ptr (gi d init p l)).addr = some v ∧
-      LaneRel d (scaleAt init d.k_scale) x v) ∧
+      LaneRel d (d.k_scale.val init 0) x v) ∧
     (∃ x v, init.read d.kd (d.value.ptr (vIdx d (tk d p) (pos d p l))).addr = some x ∧
       m.read d.cd (d.value_cache.ptr (gi d init p l)).addr = some v ∧
-      LaneRel d (scaleAt init d.v_scale) x v)
+      LaneRel d (d.v_scale.val init 0) x v)
 
 /-- The tile size is positive. -/
 theorem tile_pos' {d : Inst} (hd : d.ok) : 0 < d.TILE_SIZE := by

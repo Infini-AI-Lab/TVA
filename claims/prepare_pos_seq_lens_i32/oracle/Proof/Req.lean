@@ -68,7 +68,7 @@ theorem safe_req {d : Inst} (hd : d.ok) {init : Mem} (hpre : PreF d init) (E : E
   -- line 74
   obtain ⟨v1, hv1⟩ := Buf.read_some d.num_computed_tokens hVc hslen
   have hp1 : (d.num_computed_tokens.ptr 0 + v0).addr = (d.num_computed_tokens.ptr (sl : Int)).addr := by
-    rw [ptr_zero_addI, hv0v]
+    rw [Buf.ptr_zero_add_int _ rfl, hv0v]
   refine safe_load1 (v0 := v1) (by rw [hp1]; exact hv1) ?_ ?_
   · intro x hx
     rw [hp1] at hx
@@ -127,7 +127,7 @@ theorem safe_req {d : Inst} (hd : d.ok) {init : Mem} (hpre : PreF d init) (E : E
       hd.pos_seq_lens_disj.symm
   have hVp' : d.pos.Valid m' := Buf.valid_of_agree hVp fun x hx => by
     by_cases hxs : x ∈ Mem.span .i32 (d.seq_lens.ptr (r : Int)).addr
-    · exact present_of_read hm' x hxs
+    · exact Mem.present_of_read hm' x hxs
     · rw [hfr' x hxs]; exact hVp.2.2.2 x hx
   have hwin : tokElems d init r = {k | S ≤ k ∧ k < S + Qn} := by
     ext k

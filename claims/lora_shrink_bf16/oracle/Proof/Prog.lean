@@ -158,7 +158,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     have hstartV := hpre.startV
     have hidV := hpre.idV
     have hgm : grpOf d i < d.G := hg
-    rw [buf_ptr_add_ofNat d.idBuf (grpOf d i) (by have := hd.G_lt; omega)]
+    rw [Buf.ptr_zero_add_int d.idBuf (IntV.I32.toInt_ofNat (n := grpOf d i) (by have := hd.G_lt; omega))]
     refine SafeA.load1_buf d.idBuf (hd.id_len hg) hidV (span_id_sub hgm) fun v hv => ?_
     have ev : v = IntV.ofInt (idAt d (grpOf d i)) := by
       have := hpre0.id_read hd hgm
@@ -176,7 +176,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
       simp [hid]
     simp only [hne, Bool.false_eq_true, ite_false]
     -- the group's count
-    rw [buf_ptr_add_ofNat d.cntBuf (grpOf d i) (by have := hd.G_lt; omega)]
+    rw [Buf.ptr_zero_add_int d.cntBuf (IntV.I32.toInt_ofNat (n := grpOf d i) (by have := hd.G_lt; omega))]
     refine SafeA.load1_buf d.cntBuf (hd.cnt_len hg) hcntV (span_cnt_sub hgm) fun v hv => ?_
     have ev2 : v = IntV.ofNat (cntAt d (grpOf d i)) := by
       have := hpre0.cnt_read hd hgm
@@ -203,7 +203,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     have hmlen_pos := hactive.mlen_pos
     have hmlen32 := mlen_le d i
     -- the start of the group
-    rw [buf_ptr_add_ofNat d.startBuf (grpOf d i) (by have := hd.G_lt; omega)]
+    rw [Buf.ptr_zero_add_int d.startBuf (IntV.I32.toInt_ofNat (n := grpOf d i) (by have := hd.G_lt; omega))]
     refine SafeA.load1_buf d.startBuf (hd.start_len hg) hstartV (span_start_sub hg)
       fun v hv => ?_
     have ev3 : v = IntV.ofNat (startAt d (grpOf d i)) := by
@@ -228,7 +228,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
       irem_toInt (f := fun r : Fin (32 - 0) => r.val) (M := mlen d i) hx32 hy32 hmlen_pos hoffm
     have hpos_lt : ∀ r : Fin (32 - 0), startAt d (grpOf d i) + tileM d i * 32 + r.val % mlen d i < d.M :=
       fun r => (hactive.row hd (Nat.mod_lt _ hmlen_pos)).2.2
-    rw [buf_ptr_add_ofNat d.tIdxBuf _ (by omega), buf_ptr_add_ofNat' d.tIdxBuf _ _ (by omega)]
+    rw [Buf.ptr_zero_add_int d.tIdxBuf (IntV.I32.toInt_ofNat (by omega)), buf_ptr_add_ofNat' d.tIdxBuf _ _ (by omega)]
     refine SafeA.load_buf d.tIdxBuf (g := fun idx : Idx [32 - 0] => startAt d (grpOf d i) + tileM d i * 32 + idx.1.val % mlen d i)
       (en := fun _ => true) (Buf.addrs_of_get_all _ ?_) ?_ htidV ?_ fun ram hramr _ => ?_
     · rintro ⟨r, u⟩
@@ -258,15 +258,15 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     all_goals first
       | (exfalso; omega)
       | (have hsl : slice d i = 0 := by unfold slice; rw [hSa]; exact Nat.mod_one _
-         rw [show d.lora1 = wbuf d (slice d i) from by unfold wbuf; rw [if_pos hSa]]
+         rw [show d.lora1 = wbuf d (slice d i) from by unfold wbuf; rw [ite_eq_left hSa]]
          rw [show d.out.ptr 0 = d.out.ptr ((slice d i * (d.M * d.R) : Nat) : Int) from by rw [hsl]; simp])
       | (have hS1 : 1 < d.S := by omega
          obtain ⟨htabV, htabR⟩ := hpre0.tab hS1
-         rw [buf_ptr_add_ofNat d.tab (slice d i) (by have := hd.S_lt; omega)]
+         rw [Buf.ptr_zero_add_int d.tab (IntV.I32.toInt_ofNat (n := slice d i) (by have := hd.S_lt; omega))]
          refine SafeA.load1_buf d.tab (hd.tab_len hS1 hs) htabV (span_tab_sub hS1 hs)
            fun v hv => ?_
          have hwb : wbuf d (slice d i) = d.lora (slice d i) := by
-           unfold wbuf; rw [if_neg (by omega)]
+           unfold wbuf; rw [ite_eq_right (by omega)]
          have ev4 : v = IntV.ofInt (wbuf d (slice d i)).base := by
            have := htabR (slice d i) hs
            rw [hv, ← hwb] at this
@@ -283,7 +283,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
            rw [intToPtr_ofInt hlora.1 (by omega)]
            simp [Buf.ptr]
          rw [hptr]
-         rw [buf_ptr_add_ofNat d.out (slice d i * (d.M * d.R)) hS1'])
+         rw [Buf.ptr_zero_add_int d.out (IntV.I32.toInt_ofNat (n := slice d i * (d.M * d.R)) hS1')])
     have hRlt' : d.R < 2 ^ 31 := hRlt
     have hx16 : ∀ n : Fin (16 - 0),
         (((tl.arange 0 16 + (IntV.ofNat (tileN d i * 16) : I32) : Tensor [16 - 0] I32)).get1 n).toInt =

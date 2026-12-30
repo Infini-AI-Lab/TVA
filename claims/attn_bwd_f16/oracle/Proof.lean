@@ -73,10 +73,6 @@ theorem elemOut_transfer {d : Inst} {init fin m : Mem} {B : Buf .f16} {b r j : N
   obtain ⟨c, hc, hs⟩ := h
   exact ⟨c, by rw [← hc]; exact Mem.read_congr hag, hs⟩
 
-/-- A value read back from memory (`default` where the read fails, which it does not on a valid buffer). -/
-def pickV {dt : DType} (m : Mem) (B : Buf dt) (k : Int) : DType.Val dt :=
-  (m.read dt (B.ptr k).addr).getD default
-
 /-- **One element of the three outputs** `(b, r, j)`: its program leaves the clauses of the claim in the final
 memory. -/
 theorem elem_out {d : Inst} (hd : d.ok) {init fin : Mem}
@@ -125,18 +121,14 @@ theorem post_of_programs {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d i
   have hD := hd.hD
   -- the values read back
   let pk : (m : Mem) → (B : Buf .f16) → Nat → Nat → F16 :=
-    fun m B i0 i1 => pickV m B ((i0 * d.HEAD_DIM + i1 : Nat) : Int)
-  let pm : (m : Mem) → (B : Buf .f32) → Nat → F32 := fun m B i0 => pickV m B ((i0 : Nat) : Int)
+    fun m B i0 i1 => B.val m (i0 * d.HEAD_DIM + i1)
+  let pm : (m : Mem) → (B : Buf .f32) → Nat → F32 := fun m B i0 => B.val m i0
   have rd16 : ∀ (B : Buf .f16), B.Valid init → ∀ i0 i1, i0 * d.HEAD_DIM + i1 < B.len →
-      init.read .f16 (B.ptr ((i0 * d.HEAD_DIM + i1 : Nat) : Int)).addr = some (pk init B i0 i1) := by
-    intro B hB i0 i1 h
-    obtain ⟨v, hv⟩ := Buf.read_some B hB h
-    simp only [pk, pickV, hv, Option.getD_some]
+      init.read .f16 (B.ptr ((i0 * d.HEAD_DIM + i1 : Nat) : Int)).addr = some (pk init B i0 i1) :=
+    fun B hB _ _ h => B.read_val hB h
   have rd32 : ∀ (B : Buf .f32), B.Valid init → ∀ i0, i0 < B.len →
-      init.read .f32 (B.ptr ((i0 : Nat) : Int)).addr = some (pm init B i0) := by
-    intro B hB i0 h
-    obtain ⟨v, hv⟩ := Buf.read_some B hB h
-    simp only [pm, pickV, hv, Option.getD_some]
+      init.read .f32 (B.ptr ((i0 : Nat) : Int)).addr = some (pm init B i0) :=
+    fun B hB _ h => B.read_val hB h
   -- every output element is read
   have outs : ∀ i0 j, i0 < d.Z * d.H * d.N_CTX → j < d.HEAD_DIM →
       (∃ c, fin.read .f16 (d.DV.ptr ((i0 * d.HEAD_DIM + j : Nat) : Int)).addr = some c) ∧
@@ -181,20 +173,20 @@ theorem post_of_programs {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d i
   · intro i0 i1 h0 h1; exact rd16 d.DO hDOv i0 i1 (hd.DO_fits i0 i1 h0 h1)
   · intro i0 i1 h0 h1
     obtain ⟨c, hc⟩ := (outs i0 i1 h0 h1).2.2
-    simp only [DQIdx, pk, pickV, hc, Option.getD_some]
+    exact Buf.read_val_of_read hc
   · intro i0 i1 h0 h1
     obtain ⟨c, hc⟩ := (outs i0 i1 h0 h1).2.1
-    simp only [DKIdx, pk, pickV, hc, Option.getD_some]
+    exact Buf.read_val_of_read hc
   · intro i0 i1 h0 h1
     obtain ⟨c, hc⟩ := (outs i0 i1 h0 h1).1
-    simp only [DVIdx, pk, pickV, hc, Option.getD_some]
+    exact Buf.read_val_of_read hc
   · intro i0 h0; exact rd32 d.M hMv i0 (hd.M_fits i0 h0)
   · intro i0 h0; exact rd32 d.D hDv i0 (hd.D_fits i0 h0)
   · intro b hb r hr j hj hH
     have hbG : b < G d := hb
     obtain ⟨c, hc, hspec⟩ := (elem_out hd hloc hbG hr hj).1
     have hcc : pk fin d.DV (b * d.N_CTX + r) j = c := by
-      simp only [pk, pickV] at hc ⊢
+      simp only [pk, Buf.val] at hc ⊢
       rw [show (b * d.N_CTX + r) * d.HEAD_DIM + j = eIdx d b r j from rfl, hc, Option.getD_some]
     rw [hcc]
     have h0 := hspec (⟨pk init d.Q, pk init d.K, pk init d.V, pk init d.DO, pm init d.M, pm init d.D, b⟩ :
@@ -204,7 +196,7 @@ theorem post_of_programs {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d i
     have hbG : b < G d := hb
     obtain ⟨c, hc, hspec⟩ := (elem_out hd hloc hbG hr hj).2.1
     have hcc : pk fin d.DK (b * d.N_CTX + r) j = c := by
-      simp only [pk, pickV] at hc ⊢
+      simp only [pk, Buf.val] at hc ⊢
       rw [show (b * d.N_CTX + r) * d.HEAD_DIM + j = eIdx d b r j from rfl, hc, Option.getD_some]
     rw [hcc]
     have h0 := hspec (⟨pk init d.Q, pk init d.K, pk init d.V, pk init d.DO, pm init d.M, pm init d.D, b⟩ :
@@ -214,7 +206,7 @@ theorem post_of_programs {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d i
     have hbG : b < G d := hb
     obtain ⟨c, hc, hspec⟩ := (elem_out hd hloc hbG hr hj).2.2
     have hcc : pk fin d.DQ (b * d.N_CTX + r) j = c := by
-      simp only [pk, pickV] at hc ⊢
+      simp only [pk, Buf.val] at hc ⊢
       rw [show (b * d.N_CTX + r) * d.HEAD_DIM + j = eIdx d b r j from rfl, hc, Option.getD_some]
     rw [hcc]
     have h0 := hspec (⟨pk init d.Q, pk init d.K, pk init d.V, pk init d.DO, pm init d.M, pm init d.D, b⟩ :

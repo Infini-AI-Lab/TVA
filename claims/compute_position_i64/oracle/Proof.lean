@@ -186,10 +186,10 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
   have po2 := fin_start hpre fin hloc
   have po3 := fin_frame hpre fin hfr
   obtain ⟨hv_pos, hv_st, hv_pf, hv_seq, -⟩ := id hpre
-  let posP := fun i => pk64 fin d.positions i
-  let stP := fun i => pk32 fin d.extend_start_loc i
-  let prefP := fun i => pk32 init d.extend_prefix_lens i
-  let seqP := fun i => pk32 init d.extend_seq_lens i
+  let posP := fun i => Buf.val fin d.positions i
+  let stP := fun i => Buf.val fin d.extend_start_loc i
+  let prefP := fun i => Buf.val init d.extend_prefix_lens i
+  let seqP := fun i => Buf.val init d.extend_seq_lens i
   have e_len : ∀ b, b < d.bs → mlen d init b = len d seqP b := fun b hb =>
     valOf_pick hv_seq (lt_of_lt_of_le hb hd.lens_len)
   have e_start : ∀ b, b ≤ d.bs → mstart d init b = start d seqP b := fun b hb => by
@@ -229,16 +229,14 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
   refine ⟨posP, stP, prefP, seqP, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
   · intro i hi
     obtain ⟨v, hv⟩ := hpres_rd i hi
-    show fin.read .i64 (d.positions.ptr (i : Int)).addr = some (pk64 fin d.positions i)
-    simp only [pk64, hv, Option.getD_some]
+    exact Buf.read_val_of_read hv
   · intro i hi
     obtain ⟨v, hv, -⟩ := po2 i hi
-    show fin.read .i32 (d.extend_start_loc.ptr (i : Int)).addr = some (pk32 fin d.extend_start_loc i)
-    simp only [pk32, hv, Option.getD_some]
+    exact Buf.read_val_of_read hv
   · intro hP i hi
-    exact read_pk32 (i := i) (hv_pf hP) (lt_of_lt_of_le hi (hd.prefix_len hP))
+    exact d.extend_prefix_lens.read_val (j := i) (hv_pf hP) (lt_of_lt_of_le hi (hd.prefix_len hP))
   · intro i hi
-    exact read_pk32 (i := i) hv_seq (lt_of_lt_of_le hi hd.lens_len)
+    exact d.extend_seq_lens.read_val (j := i) hv_seq (lt_of_lt_of_le hi hd.lens_len)
   · -- the positions
     intro b hb j hj
     have hj' : (j : Int) < mlen d init b := by rw [e_len b hb]; exact Int.lt_toNat.mp hj
@@ -249,14 +247,14 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
       exact Int.toNat_of_nonneg (by omega)
     have hr : fin.read .i64 (d.positions.ptr (((start d seqP b + j).toNat : Nat) : Int)).addr = some v := by
       rw [hk]; exact hv
-    show (pk64 fin d.positions (start d seqP b + j).toNat).toInt = _
-    simp only [pk64, hr, Option.getD_some]
+    show (Buf.val fin d.positions (start d seqP b + j).toNat).toInt = _
+    rw [Buf.val_of_read hr]
     rw [hvv, e_pre b hb]
   · -- the starts
     intro b hb
     obtain ⟨v, hv, hvv⟩ := po2 b hb
-    show (pk32 fin d.extend_start_loc b).toInt = _
-    simp only [pk32, hv, Option.getD_some]
+    show (Buf.val fin d.extend_start_loc b).toInt = _
+    rw [Buf.val_of_read hv]
     rw [hvv, e_start b (le_of_lt hb)]
   · -- the frame
     intro z hz

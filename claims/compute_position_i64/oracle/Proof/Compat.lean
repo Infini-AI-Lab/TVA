@@ -43,48 +43,26 @@ theorem valOf_of_read {m : Mem} {b : Buf .i32} {i : Nat} {v : I32}
     (h : m.read .i32 (b.ptr (i : Int)).addr = some v) : valOf m b i = v.toInt := by
   simp only [valOf, h]
 
-/-- The value an `int32` element holds in `m` (`default` when the bytes are absent). -/
-def pk32 (m : Mem) (b : Buf .i32) (j : Nat) : I32 := (m.read .i32 (b.ptr (j : Int)).addr).getD default
-
-/-- The value an `int64` element holds in `m` (`default` when the bytes are absent). -/
-def pk64 (m : Mem) (b : Buf .i64) (j : Nat) : I64 := (m.read .i64 (b.ptr (j : Int)).addr).getD default
-
-theorem read_pk32 {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i32 (b.ptr (i : Int)).addr = some (pk32 m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk32, hv', Option.getD_some]
-
-theorem read_pk64 {b : Buf .i64} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i64 (b.ptr (i : Int)).addr = some (pk64 m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk64, hv', Option.getD_some]
-
 theorem valOf_pick {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    valOf m b i = (pk32 m b i).toInt := valOf_of_read (read_pk32 hv hi)
+    valOf m b i = (b.val m i).toInt := valOf_of_read (b.read_val hv hi)
 
 /-! ## The generated `Inst.ok` in the forms the walk uses -/
-
-/-- A storage that holds every element `i < n` has at least `n` elements. -/
-theorem len_of_fits1 {n len : Nat} (h : ∀ i, i < n → i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); omega
 
 namespace Inst.ok
 
 theorem grid_lt {d : Inst} (hd : d.ok) : d.bs < 2 ^ 31 := hd.grid_x
 
 theorem lens_len {d : Inst} (hd : d.ok) : d.bs ≤ d.extend_seq_lens.len :=
-  len_of_fits1 fun i hi => by simpa [extend_seq_lensIdx] using hd.extend_seq_lens_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [extend_seq_lensIdx] using hd.extend_seq_lens_fits i hi
 
 theorem start_len {d : Inst} (hd : d.ok) : d.bs ≤ d.extend_start_loc.len :=
-  len_of_fits1 fun i hi => by simpa [extend_start_locIdx] using hd.extend_start_loc_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [extend_start_locIdx] using hd.extend_start_loc_fits i hi
 
 theorem prefix_len {d : Inst} (hd : d.ok) (hP : d.hasPrefix = true) : d.bs ≤ d.extend_prefix_lens.len :=
-  len_of_fits1 fun i hi => by simpa [extend_prefix_lensIdx] using hd.extend_prefix_lens_fits hP i hi
+  Nat.le_of_fits1 fun i hi => by simpa [extend_prefix_lensIdx] using hd.extend_prefix_lens_fits hP i hi
 
 theorem total_len {d : Inst} (hd : d.ok) : d.total ≤ d.positions.len :=
-  len_of_fits1 fun i hi => by simpa [positionsIdx] using hd.positions_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [positionsIdx] using hd.positions_fits i hi
 
 end Inst.ok
 

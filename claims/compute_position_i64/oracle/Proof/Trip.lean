@@ -87,7 +87,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       (d.positions.ptr 0 + cs + (tl.arange 0 512 + (bc (i * (IntV.ofInt 512 : I32)) : Tensor [512] I32))).get l =
         d.positions.ptr (g l : Int) := by
     intro l _
-    rw [Tensor.get_ptrAdd, ptr_zero_add d.positions cs hcs, Buf.ptr_offset, hoff l, hgv l]
+    rw [Tensor.get_ptrAdd, Buf.ptr_zero_add_int d.positions hcs, Buf.ptr_offset, hoff l, hgv l]
   have hin : ∀ l, en l = true → g l < d.positions.len := by
     intro l he
     have h := hen l he

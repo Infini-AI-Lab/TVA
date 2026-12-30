@@ -72,19 +72,19 @@ theorem safe_fp8in {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
         exact hsl0
       have hbs : 0 < dd.block_size := block_size_pos' hsl0 hsl
       have hy0 : 0 < (IntV.ofNat dd.block_size : I64).toInt := by
-        rw [I64_toInt_ofNat hd'.block_size_lt]
+        rw [IntV.I64.toInt_ofNat hd'.block_size_lt]
         exact_mod_cast hbs
       refine safe_idiv1 (x := v0) (y := (IntV.ofNat dd.block_size : I64)) hx0 hy0 ?_
       intro r1 hdiv1
       have hblk : r1.item.toInt = ((slotAt dd init (tk dd (i : Nat))).toNat /
           dd.block_size : Nat) := by
-        rw [hdiv1, I64_toInt_ofNat hd'.block_size_lt, ← hslot]
+        rw [hdiv1, IntV.I64.toInt_ofNat hd'.block_size_lt, ← hslot]
         exact int_div_eq_nat_div hsl0
       refine safe_irem1 (x := v0) (y := (IntV.ofNat dd.block_size : I64)) hx0 hy0 ?_
       intro r2 hmod1
       have hoff : r2.item.toInt = ((slotAt dd init (tk dd (i : Nat))).toNat %
           dd.block_size : Nat) := by
-        rw [hmod1, I64_toInt_ofNat hd'.block_size_lt, ← hslot]
+        rw [hmod1, IntV.I64.toInt_ofNat hd'.block_size_lt, ← hslot]
         exact int_mod_eq_nat_mod hsl0
       have htk2 : tk dd (i : Nat) < 2 ^ 31 :=
         Nat.lt_of_lt_of_le (tk_lt hp) hd'.tokens_lt.le
@@ -94,19 +94,19 @@ theorem safe_fp8in {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
         exact ⟨IntV.ofInt ((IntV.ofNat (tk dd (i : Nat)) : I32)).toInt, rfl⟩
       · intro tk1 htk1
         have hst : tk1.item.toInt = (tk dd (i : Nat) : Int) := by
-          have h := conv_i32_i64_toInt (P := E.P) (htk1 ())
-          simpa only [Tensor.item, Tensor.scalar, I32_toInt_ofNat htk2] using h
+          have h := ConvRel.toInt_i32_i64 (P := E.P) (htk1 ())
+          simpa only [Tensor.item, Tensor.scalar, IntV.I32.toInt_ofNat htk2] using h
         refine safe_convert (d := .i32) (d' := .i64)
           (x := Tensor.scalar (IntV.ofNat (tk dd (i : Nat)) : I32)) ?_ ?_
         · intro u
           exact ⟨IntV.ofInt ((IntV.ofNat (tk dd (i : Nat)) : I32)).toInt, rfl⟩
         · intro tv htv
           have hstv : tv.item.toInt = (tk dd (i : Nat) : Int) := by
-            have h := conv_i32_i64_toInt (P := E.P) (htv ())
-            simpa only [Tensor.item, Tensor.scalar, I32_toInt_ofNat htk2] using h
+            have h := ConvRel.toInt_i32_i64 (P := E.P) (htv ())
+            simpa only [Tensor.item, Tensor.scalar, IntV.I32.toInt_ofNat htk2] using h
           have hhs : 0 < dd.head_size := head_pos hd' hp
           have hdsz : (IntV.ofNat dd.head_size : I32).toInt = (dd.head_size : Int) :=
-            I32_toInt_ofNat hd'.hs_lt
+            IntV.I32.toInt_ofNat hd'.hs_lt
           have hfull : ∀ l : Idx [dd.TILE_SIZE],
               ((tl.full [dd.TILE_SIZE] (IntV.ofNat dd.head_size : I32)).get l).toInt =
                 (dd.head_size : Int) := by
@@ -173,7 +173,7 @@ theorem safe_fp8in {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
                 have hhead' : ∀ l, (head64.get l).toInt =
                     (pos dd (i : Nat) l / dd.head_size : Nat) := by
                   intro l
-                  exact (conv_i32_i64_toInt (P := E.P) (hhead l)).trans (hcurH l)
+                  exact (ConvRel.toInt_i32_i64 (P := E.P) (hhead l)).trans (hcurH l)
                 refine safe_convert (d := .i32) (d' := .i64) (x := curd) ?_ ?_
                 · intro l
                   exact ⟨IntV.ofInt (curd.get l).toInt, rfl⟩
@@ -181,7 +181,7 @@ theorem safe_fp8in {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
                   have hdim' : ∀ l, (dim64.get l).toInt =
                       (pos dd (i : Nat) l % dd.head_size : Nat) := by
                     intro l
-                    exact (conv_i32_i64_toInt (P := E.P) (hdim l)).trans (hcurD l)
+                    exact (ConvRel.toInt_i32_i64 (P := E.P) (hdim l)).trans (hcurD l)
                   refine safe_load_buf (b := dd.key) (g := giK dd (i : Nat))
                     (en := en dd init (i : Nat)) (key_addrs (d := dd) hd' hp hsl0 hst) ?_ ?_ ?_ ?_
                   · intro l hen

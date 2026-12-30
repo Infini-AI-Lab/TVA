@@ -18,15 +18,13 @@ open TVA
 /-- A pointer advanced by an integer of value `i` is the buffer's element `i`. -/
 theorem addr_ptr_add {d : DType} (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg w} {i : Int}
     (h : k.toInt = i) : (b.ptr 0 + k).addr = (b.ptr i).addr := by
-  rw [Ptr.add_int, h]
-  simp [Ptr.offset, Buf.ptr]
+  rw [b.ptr_zero_add_int h]
 
 /-- A pointer advanced by two integers whose values sum to `i` is the buffer's element `i`. -/
 theorem addr_ptr_add2 {d : DType} (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg w}
     {sg' : Bool} {w' : Nat} {k' : IntV sg' w'} {i : Int} (h : k.toInt + k'.toInt = i) :
     ((b.ptr 0 + k) + k').addr = (b.ptr i).addr := by
-  rw [Ptr.add_int, Ptr.add_int, Ptr.offset_offset, h]
-  simp [Ptr.offset, Buf.ptr]
+  rw [b.ptr_zero_add_int rfl, b.ptr_add_int rfl, h]
 
 /-- A scalar load of an `int32`/`int64` table entry, converted to `int64`, is safe; the rest sees
 the entry's value. -/

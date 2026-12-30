@@ -13,47 +13,24 @@ namespace Claims.AttnBwd
 
 open TVA
 
-/-- A storage that holds every element of a tensor with `n` rows of `w` columns, row-major, has
-`n * w` elements. -/
-theorem len_of_fits {n w len : Nat} {idx : Nat → Nat → Nat}
-    (hid : ∀ i0 i1, idx i0 i1 = i0 * w + i1) (h : ∀ i0 i1, i0 < n → i1 < w → idx i0 i1 < len) :
-    n * w ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  rcases Nat.eq_zero_or_pos w with rfl | hw
-  · simp
-  have := h (n - 1) (w - 1) (by omega) (by omega)
-  rw [hid] at this
-  have h2 : (n - 1) * w + (w - 1) + 1 = n * w := by
-    obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-    simp only [Nat.add_sub_cancel]
-    rw [Nat.add_mul, one_mul]; omega
-  omega
-
 theorem Inst.ok.q_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.Q.len :=
-  len_of_fits (idx := QIdx d) (fun _ _ => rfl) hd.Q_fits
+  Nat.mul_le_of_fits2 hd.Q_fits
 theorem Inst.ok.k_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.K.len :=
-  len_of_fits (idx := KIdx d) (fun _ _ => rfl) hd.K_fits
+  Nat.mul_le_of_fits2 hd.K_fits
 theorem Inst.ok.v_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.V.len :=
-  len_of_fits (idx := VIdx d) (fun _ _ => rfl) hd.V_fits
+  Nat.mul_le_of_fits2 hd.V_fits
 theorem Inst.ok.do_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.DO.len :=
-  len_of_fits (idx := DOIdx d) (fun _ _ => rfl) hd.DO_fits
+  Nat.mul_le_of_fits2 hd.DO_fits
 theorem Inst.ok.dq_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.DQ.len :=
-  len_of_fits (idx := DQIdx d) (fun _ _ => rfl) hd.DQ_fits
+  Nat.mul_le_of_fits2 hd.DQ_fits
 theorem Inst.ok.dk_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.DK.len :=
-  len_of_fits (idx := DKIdx d) (fun _ _ => rfl) hd.DK_fits
+  Nat.mul_le_of_fits2 hd.DK_fits
 theorem Inst.ok.dv_len {d : Inst} (hd : d.ok) : G d * d.N_CTX * d.HEAD_DIM ≤ d.DV.len :=
-  len_of_fits (idx := DVIdx d) (fun _ _ => rfl) hd.DV_fits
-theorem Inst.ok.m_len {d : Inst} (hd : d.ok) : G d * d.N_CTX ≤ d.M.len := by
-  rcases Nat.eq_zero_or_pos (G d * d.N_CTX) with h | h
-  · omega
-  · have := hd.M_fits (G d * d.N_CTX - 1) (by simp only [G] at h ⊢; omega)
-    simp only [MIdx] at this; omega
-theorem Inst.ok.d_len {d : Inst} (hd : d.ok) : G d * d.N_CTX ≤ d.D.len := by
-  rcases Nat.eq_zero_or_pos (G d * d.N_CTX) with h | h
-  · omega
-  · have := hd.D_fits (G d * d.N_CTX - 1) (by simp only [G] at h ⊢; omega)
-    simp only [DIdx] at this; omega
+  Nat.mul_le_of_fits2 hd.DV_fits
+theorem Inst.ok.m_len {d : Inst} (hd : d.ok) : G d * d.N_CTX ≤ d.M.len :=
+  Nat.le_of_fits1 hd.M_fits
+theorem Inst.ok.d_len {d : Inst} (hd : d.ok) : G d * d.N_CTX ≤ d.D.len :=
+  Nat.le_of_fits1 hd.D_fits
 
 /-- The elements of a 4-D tensor's view are the elements below `G · N_CTX · HEAD_DIM`. -/
 theorem elems_tSet (d : Inst) (hD : 0 < d.HEAD_DIM) {idx : Nat → Nat → Nat}

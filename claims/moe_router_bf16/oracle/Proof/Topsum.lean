@@ -52,23 +52,15 @@ private theorem maxVal32_ge : (62 : ℚ) ≤ Format.binary32.maxVal := by
 private theorem ofRat_zero {f : Format} (hf : f.Regular) :
     (FloatV.ofRat (0 : ℚ) : FloatV f).isFinite = true ∧
       (FloatV.ofRat (0 : ℚ) : FloatV f).toRat = 0 := by
-  unfold FloatV.ofRat
-  obtain ⟨hlt, hfin, hrat⟩ :=
-    Format.roundRat_zero_spec hf (rnd := .rn) (sat := false) (zs := false)
-  exact ⟨by rw [FloatV.isFinite_ofPat hlt]; exact hfin,
-    by rw [FloatV.toRat_ofPat hlt]; exact hrat⟩
+  rw [FloatV.ofRat_zero]; exact ⟨FloatV.isFinite_ofPat_zero hf, FloatV.toRat_ofPat_zero⟩
 
 private theorem ofRat_one_spec :
     (FloatV.ofRat (1 : ℚ) : FloatV Format.binary32).isFinite = true ∧
       |(FloatV.ofRat (1 : ℚ) : FloatV Format.binary32).toRat - 1|
         ≤ u32q + eta32q := by
-  have hq : |((1 : ℤ) : ℚ)| ≤ Format.binary32.maxVal := by
-    simpa using Format.one_le_maxVal Format.binary32_regular
-  obtain ⟨hfin, herr⟩ :=
-    FloatV.ofRat_err (f := Format.binary32)
-      Format.binary32_regular hq
-  refine ⟨hfin, ?_⟩
-  simpa only [Int.cast_one, abs_one, one_mul, u32q, eta32q] using herr
+  refine ⟨FloatV.isFinite_ofRat_one_f32, ?_⟩
+  rw [FloatV.toRat_ofRat_one_f32, sub_self, abs_zero]
+  exact (add_pos u32q_pos eta32q_pos).le
 
 private theorem itof_eq {z : ℤ} (hz : z = 0 ∨ z = 1) {r : F32}
     (h : tl.ItofRel Format.binary32 z r) : r = FloatV.ofRat (z : ℚ) := by
@@ -109,14 +101,6 @@ private theorem mask_get {pair2 : FloatV Format.binary32 × I32} {i1 : Fin 8}
   simp only [tl.arange, Tensor.arange, Tensor.of1]
   rw [← hk]
   exact intv_eq_decide i i1.val hi i1.isLt
-
-private theorem list_sum_range_congr (g : Nat → ℚ) (n : Nat) :
-    ((List.range n).map g).sum = ∑ k ∈ Finset.range n, g k := by
-  induction n with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
-    simp
 
 private theorem entry_spec {Pl : Platform}
     {capped : Tensor [8] (FloatV Format.binary32)}
@@ -333,13 +317,7 @@ theorem top_sum_bound {d : Inst} {P : Platform}
     top2v.isFinite = true ∧
       |top2v.toReal - (capped.get1 i1).toReal| ≤ (2 : ℝ) ^ (-15 : ℤ) := by
   obtain ⟨tr, hcov, hdep, hev⟩ := htop2v
-  have hclog : Nat.clog 2 (8 - 0) = 3 := by
-    have h8 : (8 - 0 : Nat) = 2 ^ 3 := by norm_num
-    rw [h8]
-    exact Nat.clog_pow 2 3 (by norm_num)
-  have hd3 : tr.depth ≤ 3 := by
-    have h := depth_le_clog hsum hdep
-    rwa [hclog] at h
+  have hd3 : tr.depth ≤ 3 := hdep.trans (hsum.sumBound_le (by norm_num))
   set x : Nat → FloatV Format.binary32 :=
     (fun j => if h : j < 8 - 0 then prod2.get1 ⟨j, h⟩ else default) with hx_def
   have hev' : Tree.Eval (AddRel ((launch d).env P).fusion) x tr top2v := by
@@ -405,14 +383,14 @@ theorem top_sum_bound {d : Inst} {P : Platform}
             push_cast
             ring
   have hAbound : ((List.range (8 - 0)).map fun i => |(x i).toRat|).sum ≤ BIG + 7 * eta32q := by
-    rw [list_sum_range_congr]
+    rw [List.sum_map_range]
     have h1 : ∑ i ∈ Finset.range (8 - 0), |(x i).toRat|
         ≤ ∑ i ∈ Finset.range (8 - 0), (if i = i1.val then BIG else eta32q) := by
       refine Finset.sum_le_sum (fun i hi => ?_)
       exact (hspec i (Finset.mem_range.mp hi)).2.1
     linarith
   have hAnonneg : (0 : ℚ) ≤ ((List.range (8 - 0)).map fun i => |(x i).toRat|).sum := by
-    rw [list_sum_range_congr]
+    rw [List.sum_map_range]
     exact Finset.sum_nonneg (fun i _ => abs_nonneg _)
   have hδ : (0 : ℚ) ≤ 3 * u32q := by linarith [u32q_pos]
   have hη : (0 : ℚ) ≤ 4 * eta32q := by linarith [eta32q_pos]
@@ -429,7 +407,7 @@ theorem top_sum_bound {d : Inst} {P : Platform}
       ≤ Format.binary32.maxVal / 2 - 2 * eta32q := by
     linarith [hAbound, hmonoA, hmonoB, hnumE, hnumB, hu1, hmax2]
   obtain ⟨hresfin, hreserr⟩ := TVA.sumc_err_depth (f := Format.binary32)
-    bin32_regular bin32_specials bin32_u_le ((launch d).env P).fusion x hcov hd3 hev' hxfin hM
+    Format.binary32_regular bin32_specials bin32_u_le ((launch d).env P).fusion x hcov hd3 hev' hxfin hM
   have hresE : |top2v.toRat - ((List.range (8 - 0)).map fun i => (x i).toRat).sum|
       ≤ 300 * u32q + 100 * eta32q :=
     hreserr.trans (hmonoA.trans (hmonoB.trans hnumE))
@@ -464,7 +442,7 @@ theorem top_sum_bound {d : Inst} {P : Platform}
       _ ≤ 7 * eta32q + DEV := by linarith
       _ = DEV + 7 * eta32q := by ring
   have hlist : ((List.range (8 - 0)).map fun i => (x i).toRat).sum
-      = ∑ i ∈ Finset.range (8 - 0), (x i).toRat := list_sum_range_congr _ _
+      = ∑ i ∈ Finset.range (8 - 0), (x i).toRat := List.sum_map_range _ _
   have hresE' : |top2v.toRat - ∑ i ∈ Finset.range (8 - 0), (x i).toRat|
       ≤ 300 * u32q + 100 * eta32q := by
     rw [← hlist]

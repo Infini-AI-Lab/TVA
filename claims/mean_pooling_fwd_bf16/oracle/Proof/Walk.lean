@@ -87,15 +87,13 @@ theorem safe_cdiv2 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Pro
 /-- A pointer advanced by an integer of value `i` is the buffer's element `i`. -/
 theorem addr_ptr_add {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w} {i : Int}
     (h : k.toInt = i) : (b.ptr 0 + k).addr = (b.ptr i).addr := by
-  rw [Ptr.add_int, h]
-  simp [Ptr.offset, Buf.ptr]
+  rw [b.ptr_zero_add_int h]
 
 /-- A pointer advanced by two integers whose values sum to `i` is the buffer's element `i`. -/
 theorem addr_ptr_add2 {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w}
     {sg' : Bool} {w' : Nat} {k' : IntV sg' w'} {i : Int} (h : k.toInt + k'.toInt = i) :
     ((b.ptr 0 + k) + k').addr = (b.ptr i).addr := by
-  rw [Ptr.add_int, Ptr.add_int, Ptr.offset_offset, h]
-  simp [Ptr.offset, Buf.ptr]
+  rw [b.ptr_zero_add_int rfl, b.ptr_add_int rfl, h]
 
 /-- A scalar load of an `int32`/`int64` table entry, converted to `int64`, is safe; the rest sees
 the entry's value. -/
@@ -227,29 +225,29 @@ theorem tail_safe {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat →
   -- the scalars of the two pointers
   have hS : ((bs * (IntV.ofNat d.H : I64) + ih) * (IntV.ofNat d.D : I64)).toInt = (eX d cu ci i : Int) := by
     have h1 : (bs * (IntV.ofNat d.H : I64)).toInt = ((bos d cu ci i * d.H : Nat) : Int) :=
-      IntV.I64.mul_nat hbs (i64_ofNat hH63) hbosH
+      IntV.I64.mul_nat hbs (IntV.I64.toInt_ofNat hH63) hbosH
     have hle : bos d cu ci i * d.H + hOf d i ≤ eX d cu ci i := by
       unfold eX; exact Nat.le_mul_of_pos_right _ hd.D_pos
     have h2 : (bs * (IntV.ofNat d.H : I64) + ih).toInt = ((bos d cu ci i * d.H + hOf d i : Nat) : Int) :=
       IntV.I64.add_nat h1 hih (by omega)
-    exact IntV.I64.mul_nat h2 (i64_ofNat hD63) heX
+    exact IntV.I64.mul_nat h2 (IntV.I64.toInt_ofNat hD63) heX
   have hSo : ((itg * (IntV.ofNat d.H : I64) + ih) * (IntV.ofNat d.D : I64)).toInt = (eO d i : Int) := by
     have h1 : (itg * (IntV.ofNat d.H : I64)).toInt = ((outRow d i * d.H : Nat) : Int) :=
-      IntV.I64.mul_nat hitg (i64_ofNat hH63) hoR
+      IntV.I64.mul_nat hitg (IntV.I64.toInt_ofNat hH63) hoR
     have hle : outRow d i * d.H + hOf d i ≤ eO d i := by
       unfold eO; exact Nat.le_mul_of_pos_right _ hd.D_pos
     have h2 : (itg * (IntV.ofNat d.H : I64) + ih).toInt = ((outRow d i * d.H + hOf d i : Nat) : Int) :=
       IntV.I64.add_nat h1 hih (by omega)
-    exact IntV.I64.mul_nat h2 (i64_ofNat hD63) heO
+    exact IntV.I64.mul_nat h2 (IntV.I64.toInt_ofNat hD63) heO
   have hHDc : (IntV.ofNat (d.H * d.D) : I64).toInt = ((d.H * d.D : Nat) : Int) :=
-    i64_ofNat (by
+    IntV.I64.toInt_ofNat (by
       have h1 : d.H * d.D ≤ 2 ^ 16 * 2 ^ 17 := Nat.mul_le_mul hH16.le hd.D_le
       omega)
   -- the load
   refine safe_load_tileAt d.x (e := eX d cu ci i) (s0 := d.H * d.D) (s1 := 1) (ρ := rho d ci i)
     (κ := kap d i) (M := lenS d cu ci i) (N := d.D) ?_ ?_ ?_ hxv ?_ ?_
   · intro r l hrl hkl
-    exact Tile2.ptr_lane_seq_of_on d.x (ptr_add_eq d.x hS)
+    exact Tile2.ptr_lane_seq_of_on d.x (Buf.ptr_zero_add_int d.x hS)
       (Tile2.colMul_toInt_on (BN := d.BD) hr hHDc (by simpa using hrow))
       (fun r l _ => Tile2.row_toInt (BM := d.BT) hc r l) r l hrl hkl
   · intro r l
@@ -275,7 +273,7 @@ theorem tail_safe {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat →
   · intro l
     show (d.o.ptr 0 + (itg * (IntV.ofNat d.H : I64) + ih) * (IntV.ofNat d.D : I64)).offset
       ((_ : Tensor [d.BD - 0] I64).get1 l).toInt = _
-    rw [hc l, ptr_add_eq d.o hSo, Buf.ptr_offset]
+    rw [hc l, Buf.ptr_zero_add_int d.o hSo, Buf.ptr_offset]
     push_cast
     rfl
 

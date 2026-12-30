@@ -5,7 +5,7 @@ import Proof.Program
 
 Each written table element is in its program's write footprint, where the final memory agrees
 with that program's memory; every other byte is written by no program and keeps its initial
-value. The value functions of the generated `Post` are read off the memories (`pickI`, `pickI32`):
+value. The value functions of the generated `Post` are read off the memories (`Buf.val`):
 every element they are asked about is readable.
 -/
 
@@ -13,25 +13,9 @@ namespace Claims.WriteReqToTokenPool
 
 open TVA
 
-/-- The `int64` value element `j` of `b` holds in `m` (`default` when absent). -/
-def pickI (m : Mem) (b : Buf .i64) (j : Nat) : I64 := (m.read .i64 (b.ptr (j : Int)).addr).getD default
-
-/-- The `int32` value element `j` of `b` holds in `m` (`default` when absent). -/
-def pickI32 (m : Mem) (b : Buf .i32) (j : Nat) : I32 := (m.read .i32 (b.ptr (j : Int)).addr).getD default
-
-theorem read_pick {m : Mem} {b : Buf .i64} {j : Nat} {v : I64}
-    (h : m.read .i64 (b.ptr (j : Int)).addr = some v) : pickI m b j = v := by
-  unfold pickI; rw [h]; rfl
-
-theorem init_read_pick {b : Buf .i64} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i64 (b.ptr (i : Int)).addr = some (pickI m b i) := by
-  obtain ⟨v, h⟩ := b.read_some hv hi
-  rw [read_pick h]; exact h
-
 /-- The cast `int64 → int32` is the value modulo `2^32`. -/
 theorem cast_toInt (v : I64) : (IntV.cast v : I32).toInt = Int.bmod v.toInt (2 ^ 32) := by
-  rw [IntV.cast_eq_ofInt]
-  simp only [IntV.toInt, IntV.ofInt, ite_true, BitVec.toInt_ofInt]
+  rw [IntV.cast_eq_ofInt, IntV.toInt_ofInt_bmod]
 
 /-- A table element of a request's row window is in that program's write footprint. -/
 theorem span_sub_W {d : Inst} {init : Mem} {b : Nat} {j : Nat} (hj0 : (j : Int) < seq d init b)
@@ -112,52 +96,53 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
         exact Set.disjoint_left.mp (d.req_to_token.span_disjoint hne) hx' hx
       exact h ⟨b, hb, o, ho, by rw [← hne]; exact he'⟩
   -- the values read from the initial memory
-  have hpl : ∀ b, b < d.bs → pre d init b = (pickI init d.prefix_lens b).toInt :=
-    fun b hb => valOf_of_read (init_read_pick (pre_pre_valid hpre) (pre_len hd hb))
-  have hsl : ∀ b, b < d.bs → seq d init b = (pickI init d.seq_lens b).toInt :=
-    fun b hb => valOf_of_read (init_read_pick (pre_seq_valid hpre) (seq_len hd hb))
-  have hrp : ∀ b, b < d.bs → rpi d init b = (pickI init d.req_pool_indices b).toInt :=
-    fun b hb => valOf_of_read (init_read_pick (pre_rpi_valid hpre) (rpi_len hd hb))
-  have hel : ∀ b, b < d.bs → elen d init b = (pickI init d.extend_lens b).toInt :=
-    fun b hb => valOf_of_read (init_read_pick (pre_ext_valid hpre) (ext_len hd hb))
-  refine ⟨fun i0 i1 => pickI32 fin d.req_to_token (req_to_tokenIdx d i0 i1),
-    fun i => pickI init d.req_pool_indices i, fun i => pickI init d.prefix_lens i,
-    fun i => pickI init d.seq_lens i, fun i => pickI init d.extend_lens i,
-    fun i => pickI init d.out_cache_loc i, fun g i1 => pickI init (d.prefixT g) i1,
-    ?_, fun i0 hi0 => init_read_pick (pre_rpi_valid hpre) (rpi_len hd hi0),
-    fun i0 hi0 => init_read_pick (pre_pre_valid hpre) (pre_len hd hi0),
-    fun i0 hi0 => init_read_pick (pre_seq_valid hpre) (seq_len hd hi0),
-    fun i0 hi0 => init_read_pick (pre_ext_valid hpre) (ext_len hd hi0), ?_, ?_, ⟨?_, ?_⟩, ?_⟩
+  have hpl : ∀ b, b < d.bs → pre d init b = (Buf.val init d.prefix_lens b).toInt :=
+    fun b hb => valOf_of_read (Buf.read_val _ (pre_pre_valid hpre) (pre_len hd hb))
+  have hsl : ∀ b, b < d.bs → seq d init b = (Buf.val init d.seq_lens b).toInt :=
+    fun b hb => valOf_of_read (Buf.read_val _ (pre_seq_valid hpre) (seq_len hd hb))
+  have hrp : ∀ b, b < d.bs → rpi d init b = (Buf.val init d.req_pool_indices b).toInt :=
+    fun b hb => valOf_of_read (Buf.read_val _ (pre_rpi_valid hpre) (rpi_len hd hb))
+  have hel : ∀ b, b < d.bs → elen d init b = (Buf.val init d.extend_lens b).toInt :=
+    fun b hb => valOf_of_read (Buf.read_val _ (pre_ext_valid hpre) (ext_len hd hb))
+  refine ⟨fun i0 i1 => Buf.val fin d.req_to_token (req_to_tokenIdx d i0 i1),
+    fun i => Buf.val init d.req_pool_indices i, fun i => Buf.val init d.prefix_lens i,
+    fun i => Buf.val init d.seq_lens i, fun i => Buf.val init d.extend_lens i,
+    fun i => Buf.val init d.out_cache_loc i, fun g i1 => Buf.val init (d.prefixT g) i1,
+    ?_, fun i0 hi0 => Buf.read_val _ (pre_rpi_valid hpre) (rpi_len hd hi0),
+    fun i0 hi0 => Buf.read_val _ (pre_pre_valid hpre) (pre_len hd hi0),
+    fun i0 hi0 => Buf.read_val _ (pre_seq_valid hpre) (seq_len hd hi0),
+    fun i0 hi0 => Buf.read_val _ (pre_ext_valid hpre) (ext_len hd hi0), ?_, ?_, ⟨?_, ?_⟩, ?_⟩
   · intro i0 i1 h0 h1
     obtain ⟨v, hv⟩ := tread i0 i1 h0 h1
-    simp only [pickI32, hv, Option.getD_some]
+    simp only [Buf.val, hv, Option.getD_some]
   · intro i0 hi0
     have hn : i0 < d.out_cache_loc.len := by
       have := hd.out_cache_loc_fits i0 hi0
       simpa [out_cache_locIdx] using this
-    exact init_read_pick (pre_out_valid hpre) hn
+    exact Buf.read_val _ (pre_out_valid hpre) hn
   · intro g i1 hg hpl' hi1
     unfold Pre at hpre
     obtain ⟨-, -, -, -, -, -, -, hpv, -⟩ := hpre
     have := hd.prefixT_fits g i1 hg hpl' hi1
     simp only [prefixTIdx] at this
-    exact init_read_pick (hpv g hg hpl') this
+    exact Buf.read_val _ (hpv g hg hpl') this
   · -- prefix_part
     intro b hb j hj hlt
     rw [← hpl b hb] at hlt
     obtain ⟨hp0, hps, hsm, hrow⟩ := req_facts hpre hb
     obtain ⟨hr0, hr1⟩ := hrow (by linarith)
     obtain ⟨v, hv1, hv2⟩ := key1 b hb j hlt
-    have hidx : ((req_to_tokenIdx d (Int.toNat (pickI init d.req_pool_indices b).toInt) j : Nat) : Int) =
+    have hidx : ((req_to_tokenIdx d (Int.toNat (Buf.val init d.req_pool_indices b).toInt) j : Nat) : Int) =
         rpi d init b * (d.max_context_len : Int) + j := by
       rw [← hrp b hb]
       simp only [req_to_tokenIdx]
       push_cast
       rw [Int.toNat_of_nonneg hr0]
-    simp only [pickI32]
-    rw [hidx, hv2]
-    simp only [Option.getD_some]
-    have : pickI init (d.prefixT b) j = v := read_pick (by simpa using hv1)
+    have hr : fin.read .i32 (d.req_to_token.ptr
+        ((req_to_tokenIdx d (Int.toNat (Buf.val init d.req_pool_indices b).toInt) j : Nat) : Int)).addr =
+        some (IntV.cast v) := by rw [hidx]; exact hv2
+    rw [Buf.val_of_read hr]
+    have : Buf.val init (d.prefixT b) j = v := Buf.val_of_read (by simpa using hv1)
     rw [this, cast_toInt]
   · -- new_part
     intro b hb j hj hlt1 hlt2
@@ -166,22 +151,23 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
     obtain ⟨hp0, hps, hsm, hrow⟩ := req_facts hpre hb
     obtain ⟨hr0, hr1⟩ := hrow (by linarith)
     obtain ⟨v, hv1, hv2⟩ := key2 b hb j hlt1 hlt2
-    have hidx : ((req_to_tokenIdx d (Int.toNat (pickI init d.req_pool_indices b).toInt) j : Nat) : Int) =
+    have hidx : ((req_to_tokenIdx d (Int.toNat (Buf.val init d.req_pool_indices b).toInt) j : Nat) : Int) =
         rpi d init b * (d.max_context_len : Int) + j := by
       rw [← hrp b hb]
       simp only [req_to_tokenIdx]
       push_cast
       rw [Int.toNat_of_nonneg hr0]
-    have hcum : cum d (fun i => pickI init d.extend_lens i) b = cumM d init b :=
+    have hcum : cum d (fun i => Buf.val init d.extend_lens i) b = cumM d init b :=
       (cum_eq hel hb.le).symm
     have hc0 := (cum_bounds hpre b hb.le).1
-    simp only [pickI32]
-    rw [hidx, hv2]
-    simp only [Option.getD_some]
+    have hr : fin.read .i32 (d.req_to_token.ptr
+        ((req_to_tokenIdx d (Int.toNat (Buf.val init d.req_pool_indices b).toInt) j : Nat) : Int)).addr =
+        some (IntV.cast v) := by rw [hidx]; exact hv2
+    rw [Buf.val_of_read hr]
     rw [hcum, ← hpl b hb]
     have hnn : 0 ≤ cumM d init b + ((j : Int) - pre d init b) := by linarith
-    have : pickI init d.out_cache_loc (cumM d init b + ((j : Int) - pre d init b)).toNat = v :=
-      read_pick (by rw [Int.toNat_of_nonneg hnn]; exact hv1)
+    have : Buf.val init d.out_cache_loc (cumM d init b + ((j : Int) - pre d init b)).toNat = v :=
+      Buf.val_of_read (by rw [Int.toNat_of_nonneg hnn]; exact hv1)
     rw [this, cast_toInt]
   · -- frame
     intro z hz
@@ -192,13 +178,13 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
     obtain ⟨hr0, hr1⟩ := hrow (by have : (0 : Int) ≤ o := by positivity
                                   linarith)
     refine ⟨b, o, hb, by omega, by rw [← hsl b hb]; exact ho, ?_⟩
-    have hidx : ((req_to_tokenIdx d (Int.toNat (pickI init d.req_pool_indices b).toInt) o : Nat) : Int) =
+    have hidx : ((req_to_tokenIdx d (Int.toNat (Buf.val init d.req_pool_indices b).toInt) o : Nat) : Int) =
         rpi d init b * (d.max_context_len : Int) + o := by
       rw [← hrp b hb]
       simp only [req_to_tokenIdx]
       push_cast
       rw [Int.toNat_of_nonneg hr0]
-    have : (e : Int) = ((req_to_tokenIdx d (Int.toNat (pickI init d.req_pool_indices b).toInt) o : Nat) : Int) := by
+    have : (e : Int) = ((req_to_tokenIdx d (Int.toNat (Buf.val init d.req_pool_indices b).toInt) o : Nat) : Int) := by
       rw [hidx]; exact he
     exact_mod_cast this
 

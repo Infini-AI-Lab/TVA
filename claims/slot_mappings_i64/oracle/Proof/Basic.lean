@@ -7,7 +7,7 @@ import TVA.Proof
 Program number `i` is `(g, b) = (i % G, i / G)`: group `g`, and request `b < R` or the padding
 program `b = R`. Every program reads only elements of the inputs' tensors (`Rall`) and writes the
 elements `(g, t)` of its token range `[qsl b, hiB b)` (`Wp`), where they hold `val` (`Qp`).
-The values the claim's `Pre` and `Post` speak of are read back from memory (`pickI`, `pickI32`).
+The values the claim's `Pre` and `Post` speak of are read back from memory (`Buf.val`).
 -/
 
 namespace Claims.SlotMappings
@@ -46,39 +46,15 @@ theorem prog_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
 
 /-! ## Values read from memory -/
 
-/-- The `int64` value element `j` of `b` holds in `m` (`default` when absent). -/
-def pickI (m : Mem) (b : Buf .i64) (j : Nat) : I64 := (m.read .i64 (b.ptr (j : Int)).addr).getD default
-
-/-- The `int32` value element `j` of `b` holds in `m` (`default` when absent). -/
-def pickI32 (m : Mem) (b : Buf .i32) (j : Nat) : I32 := (m.read .i32 (b.ptr (j : Int)).addr).getD default
-
-theorem read_pick {m : Mem} {b : Buf .i64} {j : Nat} {v : I64}
-    (h : m.read .i64 (b.ptr (j : Int)).addr = some v) : pickI m b j = v := by
-  unfold pickI; rw [h]; rfl
-
-theorem read_pick32 {m : Mem} {b : Buf .i32} {j : Nat} {v : I32}
-    (h : m.read .i32 (b.ptr (j : Int)).addr = some v) : pickI32 m b j = v := by
-  unfold pickI32; rw [h]; rfl
-
-theorem init_read_pick {b : Buf .i64} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i64 (b.ptr (i : Int)).addr = some (pickI m b i) := by
-  obtain ⟨v, h⟩ := b.read_some hv hi
-  rw [read_pick h]; exact h
-
-theorem init_read_pick32 {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i32 (b.ptr (i : Int)).addr = some (pickI32 m b i) := by
-  obtain ⟨v, h⟩ := b.read_some hv hi
-  rw [read_pick32 h]; exact h
-
 /-- `idx_mapping[b]`: request `b`'s row of the block tables. -/
-def idxF (d : Inst) (m : Mem) : Nat → I64 := pickI m d.idx_mapping
+def idxF (d : Inst) (m : Mem) : Nat → I64 := Buf.val m d.idx_mapping
 /-- `query_start_loc[b]`. -/
-def qslF (d : Inst) (m : Mem) : Nat → I32 := pickI32 m d.query_start_loc
+def qslF (d : Inst) (m : Mem) : Nat → I32 := Buf.val m d.query_start_loc
 /-- `positions[t]`. -/
-def posF (d : Inst) (m : Mem) : Nat → I64 := pickI m d.positions
+def posF (d : Inst) (m : Mem) : Nat → I64 := Buf.val m d.positions
 /-- Group `g`'s block table at `(r, c)`. -/
 def btF (d : Inst) (m : Mem) : Nat → Nat → Nat → I32 :=
-  fun g r c => pickI32 m (d.bt g) (btIdx d g r c)
+  fun g r c => Buf.val m (d.bt g) (btIdx d g r c)
 
 def idx (d : Inst) (m : Mem) (b : Nat) : Int := (idxF d m b).toInt
 def qsl (d : Inst) (m : Mem) (b : Nat) : Int := (qslF d m b).toInt
@@ -165,18 +141,7 @@ theorem read_inv {d : Inst} {init m : Mem} (hm : Inv d init m) {dt : DType} {b :
   Mem.read_congr fun x hx => hm.1 x fun hx' =>
     Set.disjoint_left.mp hdisj hx' (b.span_sub_elems hj hx)
 
-/-- `b.ptr 0 + k` is `b.ptr k` for an `int32` scalar `k` of value `x`. -/
-theorem ptr_zero_add {dt : DType} (b : Buf dt) {k : I32} {x : Int} (hk : k.toInt = x) :
-    (b.ptr 0 + k) = b.ptr x := by
-  simp [Buf.ptr, Ptr.offset, hk]
-
 /-! ## `int32` constants -/
-
-theorem toInt_ofNat32 {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = n :=
-  IntV.I32.toInt_ofNat h
-
-theorem toInt_ofNat64 {n : Nat} (h : n < 2 ^ 63) : (IntV.ofNat n : I64).toInt = n :=
-  IntV.I64.toInt_ofNat h
 
 theorem toInt_1024 : (IntV.ofInt 1024 : I32).toInt = 1024 := IntV.I32.toInt_ofInt (by norm_num)
 
@@ -196,11 +161,11 @@ theorem unpack {d : Inst} {init : Mem} (hpre : Pre d init) :
       Assumes d str sz en sh (qslF d init) (idxF d init) (posF d init) (btF d init) := by
   unfold Pre at hpre
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, str, sz, en, sh, qsl', idx', pos', bt', h1, h2, h3, h4, h5, h6, h7, h8, hA⟩ := hpre
-  have hq : ∀ i, i < d.R + 1 → qslF d init i = qsl' i := fun i hi => read_pick32 (h5 i hi)
-  have hi' : ∀ i, i < d.R → idxF d init i = idx' i := fun i hi => read_pick (h6 i hi)
-  have hp : ∀ i, i < d.npos → posF d init i = pos' i := fun i hi => read_pick (h7 i hi)
+  have hq : ∀ i, i < d.R + 1 → qslF d init i = qsl' i := fun i hi => Buf.val_of_read (h5 i hi)
+  have hi' : ∀ i, i < d.R → idxF d init i = idx' i := fun i hi => Buf.val_of_read (h6 i hi)
+  have hp : ∀ i, i < d.npos → posF d init i = pos' i := fun i hi => Buf.val_of_read (h7 i hi)
   have hb : ∀ g r c, g < d.G → r < d.rows → c < d.cols g → btF d init g r c = bt' g r c :=
-    fun g r c hg hr hc => read_pick32 (h8 g r c hg hr hc)
+    fun g r c hg hr hc => Buf.val_of_read (h8 g r c hg hr hc)
   refine ⟨str, sz, en, sh, h1, h2, h3, h4, ?_⟩
   refine ⟨hA.table_ok, ?_, ?_, ?_⟩
   · obtain ⟨⟨⟨a0, a1⟩, a2⟩, a3⟩ := hA.qsl_ok

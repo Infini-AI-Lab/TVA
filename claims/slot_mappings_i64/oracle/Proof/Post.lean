@@ -7,7 +7,7 @@ Programs `(g, b)` and `(g', b')` write the elements `(g, t)` for `t` in `[qsl b,
 distinct groups write distinct rows (`t < N ≤ S`), and the ranges of distinct `b` are disjoint
 because `query_start_loc` is nondecreasing. Every program reads elements of the inputs' tensors
 only, which the output's tensor does not share. The values of the generated `Post` are read off
-the memories (`pickI`, `pickI32`).
+the memories (`Buf.val`).
 -/
 
 namespace Claims.SlotMappings
@@ -96,16 +96,16 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
     fun x hx => hfr x fun i => hx _ _ (prog_lt hd i).1 (by have := (prog_lt hd i).2; omega)
   have hqlen : ∀ b, b < d.R + 1 → b < d.query_start_loc.len := fun b hb => by
     have := hd.query_start_loc_fits b hb; simpa [query_start_locIdx] using this
-  refine ⟨idxF d init, qslF d init, posF d init, fun g t => pickI fin d.slot_mappings (g * d.S + t),
+  refine ⟨idxF d init, qslF d init, posF d init, fun g t => Buf.val fin d.slot_mappings (g * d.S + t),
     btF d init, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_⟩
   · intro i0 hi0
     have := hd.idx_mapping_fits i0 hi0
-    exact init_read_pick (pre_idx_valid hpre) (by simpa [idx_mappingIdx] using this)
+    exact Buf.read_val _ (pre_idx_valid hpre) (by simpa [idx_mappingIdx] using this)
   · intro i0 hi0
-    exact init_read_pick32 (pre_qsl_valid hpre) (hqlen i0 hi0)
+    exact Buf.read_val _ (pre_qsl_valid hpre) (hqlen i0 hi0)
   · intro i0 hi0
     have := hd.positions_fits i0 hi0
-    exact init_read_pick (pre_pos_valid hpre) (by simpa [positionsIdx] using this)
+    exact Buf.read_val _ (pre_pos_valid hpre) (by simpa [positionsIdx] using this)
   · -- every element of the output's tensor can be read in the final memory
     intro g t hg ht
     have hex : ∃ w : I64, fin.read .i64 (d.slot_mappings.ptr ((g * d.S + t : Nat) : Int)).addr = some w := by
@@ -127,21 +127,21 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
         obtain ⟨-, rfl⟩ := hd.slot_mappings_inj g' t' g t hg' hN' hg ht hne
         exact hcov ⟨b', hb', h1', h2'⟩
     obtain ⟨w, hw⟩ := hex
-    show fin.read .i64 (d.slot_mappings.ptr ((g * d.S + t : Nat) : Int)).addr = some (pickI fin d.slot_mappings (g * d.S + t))
-    rw [read_pick hw]; exact hw
+    show fin.read .i64 (d.slot_mappings.ptr ((g * d.S + t : Nat) : Int)).addr = some (Buf.val fin d.slot_mappings (g * d.S + t))
+    rw [Buf.val_of_read hw]; exact hw
   · intro g r c hg hr hc
-    exact init_read_pick32 (pre_bt_valid hpre hg) (hd.bt_fits g r c hg hr hc)
+    exact Buf.read_val _ (pre_bt_valid hpre hg) (hd.bt_fits g r c hg hr hc)
   · -- the tokens
     intro g hg b hb t ht h1 h2
     obtain ⟨w, hw, hw2⟩ := hread g b t hg hb.le h1 (by simp only [hiB, hb, ite_true]; exact h2)
-    show (pickI fin d.slot_mappings (g * d.S + t)).toInt = slotV d init g b t
-    rw [read_pick hw, hw2]
+    show (Buf.val fin d.slot_mappings (g * d.S + t)).toInt = slotV d init g b t
+    rw [Buf.val_of_read hw, hw2]
     simp [valI, hb]
   · -- the padding
     intro g hg t ht h1
     obtain ⟨w, hw, hw2⟩ := hread g d.R t hg (le_refl _) h1 (by simp only [hiB, lt_irrefl, ite_false]; exact_mod_cast ht)
-    show (pickI fin d.slot_mappings (g * d.S + t)).toInt = -1
-    rw [read_pick hw, hw2]
+    show (Buf.val fin d.slot_mappings (g * d.S + t)).toInt = -1
+    rw [Buf.val_of_read hw, hw2]
     simp [valI]
   · -- the frame
     intro z hz

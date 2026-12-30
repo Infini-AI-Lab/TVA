@@ -25,10 +25,6 @@ open Block
 
 variable {d : Inst}
 
-private theorem c32_zero_rat : (c32 0).toRat = 0 := by decide +kernel
-private theorem c32_zero_fin : (c32 0).isFinite = true := by decide +kernel
-private theorem litBF16_zero : FloatV.litBF16 (FloatV.ofPat 0) = (FloatV.ofPat 0 : BF16) := rfl
-
 private theorem maxVal_pos_q : (0 : ℚ) < Format.binary32.maxVal := by
   rw [Format.binary32_maxVal]; norm_num
 
@@ -53,14 +49,6 @@ private theorem mul_toRat_eq_zero {f : Format} (hf : f.Regular) {a b : FloatV f}
     (rnd := .rn) (sat := false) (zs := f.sign a.pat != f.sign b.pat)
   show (FloatV.ofPat (f.mul .rn a.pat b.pat)).toRat = 0
   rw [hmul, hz, FloatV.toRat_ofPat hspec.1, hspec.2.2]
-
-private theorem list_sum_range_congr (g : Nat → ℚ) (n : Nat) :
-    ((List.range n).map g).sum = ∑ k ∈ Finset.range n, g k := by
-  induction n with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
-    simp
 
 private theorem finset_sum_range_eq_of_zero (g : Nat → ℚ) {L N : Nat} (hLN : L ≤ N)
     (hz : ∀ k, L ≤ k → k < N → g k = 0) :
@@ -127,7 +115,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
   have he8 : (e : Nat) < 8 := by have := e.isLt; omega
   have hBLOCK : 0 < d.BLOCK := lt_of_lt_of_le hd.hidden_pos hd.hidden_le
   have hdt : t.depth ≤ Nat.clog 2 d.BLOCK :=
-    depth_le_clog hsum hdepth
+    hdepth.trans (hsum.sumBound_le (Nat.le_pow_clog (by norm_num) _))
   have hD13 : Nat.clog 2 d.BLOCK ≤ 13 := clog_block_le d hd
   let u : ℚ := Format.binary32.u
   let η : ℚ := Format.binary32.eta
@@ -159,7 +147,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
     have h := hxpad ((⟨k, hk⟩, ()) : Idx [d.BLOCK - 0]) hdec
       (bc (FloatV.litBF16 (FloatV.ofPat 0))) rfl
     have h' : xv.get ((⟨k, hk⟩, ()) : Idx [d.BLOCK]) = FloatV.litBF16 (FloatV.ofPat 0) := h
-    rw [h', litBF16_zero]
+    rw [h', FloatV.litBF16_ofPat_zero]
   -- finiteness of the `x` row entries
   have hxvfin : ∀ (k : Nat) (hk : k < d.BLOCK),
       (xv.get ((⟨k, hk⟩, ()) : Idx [d.BLOCK])).isFinite = true := by
@@ -178,7 +166,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
       exact (Option.some.inj hr) ▸ hvf
     · have hkL : d.hidden ≤ k := by omega
       rw [hxvpad k hk hkL]
-      exact zero_bf16_fin
+      exact FloatV.isFinite_zero_bf16
   -- finiteness of the `w` entries
   have hwvfin : ∀ (k : Nat) (hk : k < d.BLOCK),
       (wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])).isFinite = true := by
@@ -199,7 +187,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
       have hafk : af k = wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]) := by
         simp only [af, dite_eq_left hk]
       rw [← hafk, hapad k hkL hk]
-      exact c32_zero_fin
+      simp [c32]
   -- the conversion is the `x32` value
   have hx32eq : ∀ (k : Nat) (hk : k < d.BLOCK),
       (x32.row 8).get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])
@@ -232,7 +220,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
   have hafpad : ∀ (k : Nat) (hk : k < d.BLOCK), d.hidden ≤ k → (af k).toRat = 0 := by
     intro k hk hkL
     rw [hapad k hkL hk]
-    exact c32_zero_rat
+    simp [c32]
   -- `bf` toRat for padded lanes
   have hbfpad : ∀ (k : Nat) (hk : k < d.BLOCK), d.hidden ≤ k → (bf k).toRat = 0 := by
     intro k hk hkL
@@ -243,7 +231,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
       Format.binary32_regular Format.wider_bfloat16_binary32
       RoundMode.rn (hxvfin k hk)
     rw [hbfk, hx32eq k hk, hcvt.2, hxvpad k hk hkL]
-    exact zero_bf16_rat
+    exact FloatV.toRat_ofPat_zero
   -- the `x` value matches `bf`
   have hxval : ∀ (k : Nat) (hk : k < d.BLOCK), k < d.hidden →
       (xs (i : Nat) k).toReal = ((bf k).toRat : ℝ) := by
@@ -335,7 +323,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
       simp only [af, dite_eq_left hk]
     have hbfk : bf k = (x32.row 8).get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]) := by
       simp only [bf, dite_eq_left hk]
-    have hmul := FloatV.mul_err (f := Format.binary32) bin32_regular
+    have hmul := FloatV.mul_err (f := Format.binary32) Format.binary32_regular
       (hafin k hk) (hbfin k hk) (hprod_mag k hk)
     have hmul2 : ((wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])).mul
           ((x32.row 8).get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]))).isFinite = true ∧
@@ -360,7 +348,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
       simp only [af, dite_eq_left hk]
     have hbfk : bf k = (x32.row 8).get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]) := by
       simp only [bf, dite_eq_left hk]
-    have hmul := mul_toRat_eq_zero (f := Format.binary32) bin32_regular
+    have hmul := mul_toRat_eq_zero (f := Format.binary32) Format.binary32_regular
       (hafpad k hk hkL) (hbfin k hk)
     have h' : ((af k).mul (bf k)) =
         ((wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])).mul
@@ -373,7 +361,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
     have hfin : ((wv.get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])).mul
         ((x32.row 8).get ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK]))).isFinite = true := by
       rw [← h']
-      exact (FloatV.mul_err (f := Format.binary32) bin32_regular
+      exact (FloatV.mul_err (f := Format.binary32) Format.binary32_regular
         (hafin k hk) (hbfin k hk) (hprod_mag k hk)).1
     have hne := (hprod ((e, (⟨k, hk⟩, ())) : Idx [8 - 0, d.BLOCK])).eq
       (Format.not_isNaN_of_isFinite hfin)
@@ -391,9 +379,9 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
   let Sl : ℚ := ∑ k ∈ Finset.range d.hidden, (af k).toRat * (bf k).toRat
   let A' : ℚ := (1 + u) * BL + ((d.hidden : ℕ) : ℚ) * η
   have hAPlist : (List.map (fun k => |(xf k).toRat|) (List.range d.BLOCK)).sum = AP := by
-    rw [list_sum_range_congr]
+    rw [List.sum_map_range]
   have hPslist : (List.map (fun k => (xf k).toRat) (List.range d.BLOCK)).sum = Ps := by
-    rw [list_sum_range_congr]
+    rw [List.sum_map_range]
   have hAPsplit : AP = ∑ k ∈ Finset.range d.hidden, |(xf k).toRat| := by
     show (∑ k ∈ Finset.range d.BLOCK, |(xf k).toRat|) = _
     rw [finset_sum_range_eq_of_zero (g := fun k => |(xf k).toRat|) hd.hidden_le
@@ -565,7 +553,7 @@ theorem logit_bound {d : Inst} (hd : d.ok) {init : Mem} {xs : Nat → Nat → BF
       norm_num
     linarith [hAP121, hE, hmax]
   -- apply the reduction's error lemma
-  have hres := sumc_err_depth (f := Format.binary32) bin32_regular bin32_specials
+  have hres := sumc_err_depth (f := Format.binary32) Format.binary32_regular bin32_specials
     bin32_u_le ((launch d).env P).fusion xf hcov hdt hev' hxffin hM
   have hres1 := hres.1
   have hres2 := hres.2

@@ -38,9 +38,7 @@ theorem main : claim.Holds := by
   · -- the launch is valid
     exact Launch.valid_grid1 hd.grid_x hd.blocks
   · -- program `i`
-    refine safe_program hP hd hpre (hrow i) _ ?_
-    simp only [Launch.ctx, launch, Launch.grid1]
-    exact Nat.mod_eq_of_lt (hrow i)
+    exact safe_program hP hd hpre (hrow i) _ (Launch.ctx_grid1_pid0_fin i)
   · -- no program writes what another reads or writes
     intro i j hij
     refine Disjoint.union_right (w_r_disjoint hd (hrow i) (hrow j))
@@ -56,24 +54,22 @@ theorem main : claim.Holds := by
       exact elemOK_congr (fun x hx => hagree x (Or.inr (d.out.span_sub_elems
         (show outIdx d r c ∈ cols d r 0 d.HIDDEN from ⟨c, Nat.zero_le _, hc, hc, rfl⟩) hx)))
         (hQ c hc)
-    let qF : Nat → Nat → F8E4 := fun i0 i1 => (init.read .f8e4nv (d.q.ptr (qIdx d i0 i1)).addr).getD default
-    let sF : Nat → Nat → F32 := fun i0 i1 => (init.read .f32 (d.s.ptr (sIdx d i0 i1)).addr).getD default
-    let oF : Nat → Nat → BF16 := fun i0 i1 => (fin.read .bf16 (d.out.ptr (outIdx d i0 i1)).addr).getD default
+    let qF : Nat → Nat → F8E4 := fun i0 i1 => d.q.val init (qIdx d i0 i1)
+    let sF : Nat → Nat → F32 := fun i0 i1 => d.s.val init (sIdx d i0 i1)
+    let oF : Nat → Nat → BF16 := fun i0 i1 => d.out.val fin (outIdx d i0 i1)
     have hq : ∀ i0 i1, i0 < d.rows → i1 < d.HIDDEN →
         init.read .f8e4nv (d.q.ptr (qIdx d i0 i1)).addr = some (qF i0 i1) := by
       intro i0 i1 h0 h1
-      obtain ⟨v, hv⟩ := d.q.read_some hvq (hd.q_fits i0 i1 h0 h1)
-      simp only [qF, hv, Option.getD_some]
+      exact d.q.read_val hvq (hd.q_fits i0 i1 h0 h1)
     have hs : ∀ i0 i1, i0 < d.rows → i1 < d.NGROUPS →
         init.read .f32 (d.s.ptr (sIdx d i0 i1)).addr = some (sF i0 i1) := by
       intro i0 i1 h0 h1
-      obtain ⟨v, hv⟩ := d.s.read_some hvs (hd.s_fits i0 i1 h0 h1)
-      simp only [sF, hv, Option.getD_some]
+      exact d.s.read_val hvs (hd.s_fits i0 i1 h0 h1)
     have ho : ∀ i0 i1, i0 < d.rows → i1 < d.HIDDEN →
         fin.read .bf16 (d.out.ptr (outIdx d i0 i1)).addr = some (oF i0 i1) := by
       intro i0 i1 h0 h1
       obtain ⟨a, b, o, -, -, hro, -⟩ := hcell i0 h0 i1 h1
-      simp only [oF, hro, Option.getD_some]
+      exact Buf.read_val_of_read hro
     refine ⟨qF, sF, oF, hq, hs, ho, ⟨fun r hr c hc hfin => ?_⟩,
       fun z hz => hfr z fun i hzi => hz (d.out.elems_mono (cols_sub (hrow i)).1 hzi)⟩
     obtain ⟨a, b, o, ha, hb, hro, hab⟩ := hcell r hr c hc

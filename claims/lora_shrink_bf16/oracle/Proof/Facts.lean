@@ -10,20 +10,10 @@ namespace Claims.LoraShrink.Row
 
 open TVA
 
-/-- The pointer to element `0` plus an `int32` scalar `n` is the pointer to element `n`. -/
-theorem buf_ptr_add_ofNat {d : DType} (b : Buf d) (n : Nat) (hn : n < 2 ^ 31) :
-    b.ptr 0 + (IntV.ofNat n : I32) = b.ptr (n : Int) := by
-  show (b.ptr 0).offset (IntV.ofNat n : I32).toInt = _
-  rw [IntV.I32.toInt_ofNat hn, Buf.ptr_offset]
-  simp
-
 /-- The pointer to element `j` plus an `int32` scalar `n` is the pointer to element `j + n`. -/
 theorem buf_ptr_add_ofNat' {d : DType} (b : Buf d) (j n : Nat) (hn : n < 2 ^ 31) :
     b.ptr (j : Int) + (IntV.ofNat n : I32) = b.ptr ((j + n : Nat) : Int) := by
-  show (b.ptr (j : Int)).offset (IntV.ofNat n : I32).toInt = _
-  rw [IntV.I32.toInt_ofNat hn, Buf.ptr_offset]
-  push_cast
-  rfl
+  rw [b.ptr_add_int (IntV.I32.toInt_ofNat hn)]; push_cast; rfl
 
 /-- A program that is not active leaves the empty log. -/
 theorem Q_nil {d : Inst} {init : Mem} {i : Nat} {m : Mem} (h : ¬ Active d i) :
@@ -187,7 +177,7 @@ theorem _root_.Claims.LoraShrink.Pre.cnt_read {d : Inst} (hd : d.ok) {init : Mem
   obtain ⟨cB, iB, sB, tB, oI, r1, r2, r3, r4, r5, hA⟩ := h.2.2.2.2.2.2.2.2.2.2
   have := r1 g hg
   have e : cB g = IntV.ofNat (cntAt d g) := by
-    refine I32_eq_ofNat ?_ (by exact_mod_cast (hA.cnt_buf g hg).1)
+    refine IntV.I32.eq_ofNat (by exact_mod_cast (hA.cnt_buf g hg).1) ?_
     have := cntAt_le hd g
     have := hd.M_le
     omega
@@ -201,7 +191,7 @@ theorem _root_.Claims.LoraShrink.Pre.id_read {d : Inst} (hd : d.ok) {init : Mem}
   obtain ⟨cB, iB, sB, tB, oI, r1, r2, r3, r4, r5, hA⟩ := h.2.2.2.2.2.2.2.2.2.2
   have := r2 g hg
   have e : iB g = IntV.ofInt (idAt d g) := by
-    refine I32_ext ?_
+    refine IntV.ext_toInt ?_
     rw [IntV.I32.toInt_ofInt (idAt_sfits hd g)]
     exact (hA.cnt_buf g hg).2
   rw [e] at this
@@ -214,7 +204,7 @@ theorem _root_.Claims.LoraShrink.Pre.start_read {d : Inst} {init : Mem} (h : Pre
   obtain ⟨cB, iB, sB, tB, oI, r1, r2, r3, r4, r5, hA⟩ := h.2.2.2.2.2.2.2.2.2.2
   have := r3 g hg
   have e : sB g = IntV.ofNat (startAt d g) :=
-    I32_eq_ofNat hlt (by exact_mod_cast hA.start_buf g hg)
+    IntV.I32.eq_ofNat (by exact_mod_cast hA.start_buf g hg) hlt
   rw [e] at this
   exact this
 
@@ -225,7 +215,7 @@ theorem _root_.Claims.LoraShrink.Pre.tid_read {d : Inst} {init : Mem} (h : Pre d
   obtain ⟨cB, iB, sB, tB, oI, r1, r2, r3, r4, r5, hA⟩ := h.2.2.2.2.2.2.2.2.2.2
   have := r4 p hp
   have e : tB p = IntV.ofNat (d.tIdx p) :=
-    I32_eq_ofNat hlt (by exact_mod_cast hA.tid_buf p hp)
+    IntV.I32.eq_ofNat (by exact_mod_cast hA.tid_buf p hp) hlt
   rw [e] at this
   exact this
 

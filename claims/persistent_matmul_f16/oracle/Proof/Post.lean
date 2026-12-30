@@ -96,31 +96,25 @@ theorem post_of_tiles {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init
     · exact hfr z fun i => fun hzi => hz (Wr_sub_cIdx hd hzi)
   obtain ⟨hout, hframe⟩ := hres
   obtain ⟨hva, hvb, _⟩ := hpre
-  let a : Nat → Nat → F16 := fun i k => (init.read .f16 (d.a.ptr (aIdx d i k)).addr).getD default
-  let b : Nat → Nat → F16 := fun k j => (init.read .f16 (d.b.ptr (bIdx d k j)).addr).getD default
-  let c : Nat → Nat → F16 := fun i j => (fin.read .f16 (d.c.ptr (cIdx d i j)).addr).getD default
+  let a : Nat → Nat → F16 := fun i k => d.a.val init (aIdx d i k)
+  let b : Nat → Nat → F16 := fun k j => d.b.val init (bIdx d k j)
+  let c : Nat → Nat → F16 := fun i j => d.c.val fin (cIdx d i j)
   have ha : ∀ i k, i < d.M → k < d.K → init.read .f16 (d.a.ptr (aIdx d i k)).addr = some (a i k) := by
     intro i k hi hk
-    obtain ⟨v, hv⟩ := Buf.read_some d.a hva (hd.a_fits i k hi hk)
-    simp only [a, hv, Option.getD_some]
+    exact d.a.read_val hva (hd.a_fits i k hi hk)
   have hb : ∀ k j, k < d.K → j < d.N → init.read .f16 (d.b.ptr (bIdx d k j)).addr = some (b k j) := by
     intro k j hk hj
-    obtain ⟨v, hv⟩ := Buf.read_some d.b hvb (hd.b_fits k j hk hj)
-    simp only [b, hv, Option.getD_some]
+    exact d.b.read_val hvb (hd.b_fits k j hk hj)
   have hc : ∀ i j, i < d.M → j < d.N →
       fin.read .f16 (d.c.ptr (cIdx d i j)).addr = some (c i j) := by
     intro i j hi hj
     obtain ⟨cj, hcj, _⟩ := hout i j hi hj
-    have h : fin.read .f16 (d.c.ptr (cIdx d i j)).addr = some cj := hcj
-    simp only [c, h, Option.getD_some]
+    exact Buf.read_val_of_read (hcj : fin.read .f16 (d.c.ptr (cIdx d i j)).addr = some cj)
   refine ⟨a, b, c, ha, hb, hc, ⟨?_⟩, hframe⟩
   intro i hi j hj hfin
   obtain ⟨cj, hcj, hrest⟩ := hout i j hi hj
-  have hcc : c i j = cj := by
-    have h1 := hc i j hi hj
-    have h2 : fin.read .f16 (d.c.ptr (cIdx d i j)).addr = some cj := hcj
-    rw [h2] at h1
-    exact (Option.some.inj h1).symm
+  have hcc : c i j = cj :=
+    Buf.val_of_read (hcj : fin.read .f16 (d.c.ptr (cIdx d i j)).addr = some cj)
   obtain ⟨v, hvfin, htol, hnan, hroom⟩ := hrest (a i) (fun k => b k j)
     (fun k hk => ⟨ha i k hi hk, (hfin k hk).1⟩) (fun k hk => ⟨hb k j hk hj, (hfin k hk).2⟩)
   obtain ⟨hS, hP, hT⟩ := real_quantities (d := d) (a := a) (b := b) (i := i) (j := j)

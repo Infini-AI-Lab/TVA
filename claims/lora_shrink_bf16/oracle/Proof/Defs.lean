@@ -75,14 +75,14 @@ theorem _root_.Claims.LoraShrink.Inst.ok.id_len {d : Inst} (hd : d.ok) {g : Nat}
 theorem _root_.Claims.LoraShrink.Inst.ok.bk_eq {d : Inst} (hd : d.ok) : d.BLOCK_K = bk d := by
   unfold bk
   by_cases h : d.M < 128
-  · rw [if_pos h]; exact (hd.cfg.1 h).1
-  · rw [if_neg h]; exact (hd.cfg.2 (by omega)).1
+  · rw [ite_eq_left h]; exact (hd.cfg.1 h).1
+  · rw [ite_eq_right h]; exact (hd.cfg.2 (by omega)).1
 
 theorem _root_.Claims.LoraShrink.Inst.ok.sk_eq {d : Inst} (hd : d.ok) : d.SPLIT_K = sk d := by
   unfold sk
   by_cases h : d.M < 128
-  · rw [if_pos h]; exact (hd.cfg.1 h).2
-  · rw [if_neg h]; exact (hd.cfg.2 (by omega)).2
+  · rw [ite_eq_left h]; exact (hd.cfg.1 h).2
+  · rw [ite_eq_right h]; exact (hd.cfg.2 (by omega)).2
 
 theorem _root_.Claims.LoraShrink.Inst.ok.even_eq {d : Inst} (hd : d.ok) : d.EVEN_K = evenK d := by
   unfold evenK
@@ -161,16 +161,6 @@ theorem _root_.Claims.LoraShrink.Inst.ok.tid_inj0 {d : Inst} (hd : d.ok) {p q : 
 
 
 /-! ## The inputs, in the form the walk uses -/
-
-theorem I32_ext {v w : I32} (h : v.toInt = w.toInt) : v = w := by
-  obtain ⟨a⟩ := v
-  obtain ⟨b⟩ := w
-  simp only [IntV.toInt, if_true] at h
-  congr
-  exact BitVec.toInt_inj.mp h
-
-theorem I32_eq_ofNat {v : I32} {n : Nat} (hn : n < 2 ^ 31) (h : v.toInt = (n : Int)) :
-    v = IntV.ofNat n := I32_ext (by rw [h, IntV.I32.toInt_ofNat hn])
 
 theorem _root_.Claims.LoraShrink.Pre.inpV {d : Inst} {init : Mem} (h : Pre d init) :
     d.inp.Valid init := h.1

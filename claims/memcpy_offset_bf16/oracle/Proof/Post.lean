@@ -58,7 +58,7 @@ theorem W_W {d : Inst} {init : Mem} {p q : Nat} (hpq : p ≠ q) :
 
 /-- The elements a program writes are elements the claim lets the launch write. -/
 theorem dstSet_writes {d : Inst} {init : Mem} (hv : Vals d init) (p : Nat) :
-    dstSet d init p ⊆ dstWrites d (fun i => pick init d.sz i) (fun i => pick init d.offset i) := by
+    dstSet d init p ⊆ dstWrites d (fun i => Buf.val init d.sz i) (fun i => Buf.val init d.offset i) := by
   rintro _ ⟨j, hj, rfl⟩
   have hjN : j < N d init := hj.2.2
   have hs0 : 0 < szV d init := by
@@ -68,7 +68,7 @@ theorem dstSet_writes {d : Inst} {init : Mem} (hv : Vals d init) (p : Nat) :
     omega
   have es : szV d init = (szV d init).toNat := by omega
   obtain ⟨hr, hc, hjeq⟩ := split_j (show j < (szV d init).toNat * d.chunk_size from hjN)
-  have hrz : ((j / d.chunk_size : Nat) : ℤ) < sdtInt (pick init d.sz 0) := by
+  have hrz : ((j / d.chunk_size : Nat) : ℤ) < sdtInt (Buf.val init d.sz 0) := by
     show _ < szV d init
     omega
   cases hm : d.offset_src

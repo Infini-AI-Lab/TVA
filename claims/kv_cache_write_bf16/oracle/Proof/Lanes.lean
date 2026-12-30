@@ -13,45 +13,18 @@ open TVA
 
 /-! ## Pointers and buffers -/
 
-theorem Ptr.ext_addr {d : DType} {p q : Ptr d} (h : p.addr = q.addr) : p = q := by
-  obtain ⟨a⟩ := p
-  obtain ⟨b⟩ := q
-  exact congrArg Ptr.mk h
-
 /-- The pointer at index i equals the base pointer offset by i. -/
 theorem Buf.ptr_eq_offset {d : DType} (b : Buf d) (i : Int) :
     b.ptr i = (b.ptr 0).offset i := by
-  refine Ptr.ext_addr ?_
-  simp [Buf.ptr, Ptr.offset]
+  rw [Buf.ptr_offset, zero_add]
 
 /-! ## Signed ranges and the values of integer constants -/
-
-theorem sfits32 {x : Int} (h0 : 0 ≤ x) (h : x < 2 ^ 31) : IntV.SFits 32 x := by
-  have h' : (2 : Int) ^ (32 - 1) = 2 ^ 31 := by norm_num
-  simp only [IntV.SFits, h']
-  omega
 
 /-- A nonnegative integer below 2^63 fits in a signed 64-bit integer. -/
 theorem sfits64 {x : Int} (h0 : 0 ≤ x) (h : x < 2 ^ 63) : IntV.SFits 64 x := by
   have h' : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
   simp only [IntV.SFits, h']
   omega
-
-/-- Converting a natural number below 2^31 to a 32-bit integer and back is the identity. -/
-theorem I32_toInt_ofNat {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = (n : Int) :=
-  IntV.I32.toInt_ofNat h
-
-/-- Converting a natural number below 2^63 to a 64-bit integer and back is the identity. -/
-theorem I64_toInt_ofNat {n : Nat} (h : n < 2 ^ 63) : (IntV.ofNat n : I64).toInt = (n : Int) :=
-  IntV.I64.toInt_ofNat h
-
-/-- Converting an integer that fits in 32 signed bits to a 32-bit integer and back is the identity. -/
-theorem I32_toInt_ofInt {x : Int} (h : IntV.SFits 32 x) : (IntV.ofInt x : I32).toInt = x :=
-  IntV.toInt_ofInt (w := 32) (by norm_num) h
-
-/-- Converting an integer that fits in 64 signed bits to a 64-bit integer and back is the identity. -/
-theorem I64_toInt_ofInt {x : Int} (h : IntV.SFits 64 x) : (IntV.ofInt x : I64).toInt = x :=
-  IntV.toInt_ofInt (w := 64) (by norm_num) h
 
 /-- The value of an arange at an index. -/
 theorem get_arange' (start : Int) (n : Nat) (l : Idx [n]) :
@@ -99,10 +72,10 @@ theorem tpos_toInt {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_tokens * num
     have := l.1.isLt
     have hle := hd.tile_le
     omega
-  have h1 : ((IntV.ofNat (ti d p) : I32)).toInt = (ti d p : Int) := I32_toInt_ofNat hti
-  have h2 : ((IntV.ofNat d.TILE_SIZE : I32)).toInt = (d.TILE_SIZE : Int) := I32_toInt_ofNat hT
+  have h1 : ((IntV.ofNat (ti d p) : I32)).toInt = (ti d p : Int) := IntV.I32.toInt_ofNat hti
+  have h2 : ((IntV.ofNat d.TILE_SIZE : I32)).toInt = (d.TILE_SIZE : Int) := IntV.I32.toInt_ofNat hT
   have h3 : ((IntV.ofInt (l.1.val : Int) : I32)).toInt = (l.1.val : Int) :=
-    I32_toInt_ofInt (sfits32 (by positivity) hl)
+    IntV.I32.toInt_ofInt ⟨by omega, hl⟩
   have hp' : pos d p l < 2 ^ 31 := pos_lt hd hp l
   have hmulT : ti d p * d.TILE_SIZE < 2 ^ 31 :=
     lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right (ti_lt hp) (tile_pos' hd)) (tiles_mul_le hd)
@@ -122,7 +95,7 @@ abbrev maskT (d : Inst) (p : Nat) : Tensor [d.TILE_SIZE] Bool :=
 /-- The mask at a lane holds exactly when the lane's position is below the number of values. -/
 theorem maskT_get {d : Inst} (hd : d.ok) {p : Nat} (hp : p < d.num_tokens * numTiles d)
     (l : Idx [d.TILE_SIZE]) : (maskT d p).get l = decide (pos d p l < numVals d) := by
-  rw [maskT, Tensor.get_lt, Tensor.get_full, IntV.lt_eq, tpos_toInt hd hp, I32_toInt_ofNat hd.vals_lt]
+  rw [maskT, Tensor.get_lt, Tensor.get_full, IntV.lt_eq, tpos_toInt hd hp, IntV.I32.toInt_ofNat hd.vals_lt]
   simp
 
 /-- For a nonnegative slot, a lane's enabled flag equals the kernel's mask at that lane. -/
@@ -142,11 +115,8 @@ theorem slot_ptr_eq (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
   have hpid : ((launch d).ctx i).pid 0 < 2 ^ 31 := by
     rw [launch_pid0]
     exact Nat.lt_of_lt_of_le (tk_lt hp) hd.tokens_lt.le
-  refine Ptr.ext_addr ?_
-  rw [Ptr.add_int]
-  simp only [Ptr.offset_addr, Buf.ptr_addr, tl.program_id]
-  rw [I32_toInt_ofNat hpid, launch_pid0]
-  simp only [tk]
-  ring
+  refine d.slot_mapping.ptr_zero_add_int ?_
+  rw [tl.program_id, IntV.I32.toInt_ofNat hpid, launch_pid0]
+  rfl
 
 end Claims.KvCacheWrite

@@ -23,22 +23,6 @@ theorem f16_abs_le {x : F16} (hx : x.isFinite = true) : |x.toRat| ≤ 65504 := b
   have h := FloatV.abs_toRat_le_maxVal (f := Format.binary16) Format.binary16_regular hx
   rwa [Format.binary16_maxVal] at h
 
-/-- A `float32` value of magnitude below `65504` is finite. -/
-theorem f32_finite_of_abs_toRat_le {x : F32} (h : |x.toRat| ≤ 65504) : x.isFinite = true := by
-  have h1 : Format.binary32.magVal (Format.binary32.mag x.pat) ≤ 65504 := by
-    rw [← Format.abs_toRat]
-    exact h
-  have h2 : Format.binary32.mag x.pat ≤ Format.binary32.maxMag := by
-    by_contra hlt
-    have hlt' : Format.binary32.maxMag < Format.binary32.mag x.pat := not_le.mp hlt
-    have h3 : Format.binary32.maxVal < Format.binary32.magVal (Format.binary32.mag x.pat) := by
-      rw [← Format.magVal_maxMag Format.binary32_regular]
-      exact Format.magVal_lt_magVal hlt'
-    have h4 : (65504 : ℚ) ≤ Format.binary32.maxVal := by
-      rw [Format.binary32_maxVal]; norm_num
-    linarith
-  exact Format.isFinite_of_mag_le Format.binary32_regular h2
-
 /-- The lift floor of `float16` is below `65504`. -/
 theorem liftFloor_f16_le : Device.liftFloor .f16 ≤ 65504 := by
   norm_num [Device.liftFloor]
@@ -377,10 +361,8 @@ theorem cvt_out {x : F32} {K : Nat} {va vb : Nat → F16}
         rwa [sub_add_cancel] at h
       linarith
     linarith
-  have hx : x.isFinite = true := by
-    refine f32_finite_of_abs_toRat_le ?_
-    rw [Format.binary16_maxVal] at hxle
-    exact hxle
+  have hx : x.isFinite = true := FloatV.isFinite_of_abs_toRat_le_maxVal Format.binary32_regular
+    (hxle.trans (by rw [Format.binary16_maxVal, Format.binary32_maxVal]; norm_num))
   obtain ⟨hfin, herr⟩ := FloatV.cvt_err (g := Format.binary16) Format.binary16_regular hx hxle
   refine ⟨hfin, ?_⟩
   have h1 : |(FloatV.cvt x : F16).toRat - dotSum va vb K| ≤
@@ -437,16 +419,6 @@ theorem acc_err_le {d : Inst} (hd : d.ok) {va vb : Nat → F16} {e : Nat → ℚ
 /-- `tl.zeros` is a splat of the zero. -/
 theorem zeros_eq_full (M N : Nat) :
     (tl.zeros [M, N] .f32) = (Tensor.full (FloatV.ofPat 0) : Tensor [M, N] F32) := by rfl
-
-/-- A lane of a `128 × 256` splat. -/
-theorem full_get2_128_256 (a : F32) (i : Fin 128) (n : Fin 256) :
-    ((Tensor.full a : Tensor [128, 256] F32).get2 i n) = a := by rfl
-/-- A lane of a `128 × 64` splat. -/
-theorem full_get2_128_64 (a : F32) (i : Fin 128) (k : Fin 64) :
-    ((Tensor.full a : Tensor [128, 64] F32).get2 i k) = a := by rfl
-/-- A lane of a `64 × 256` splat. -/
-theorem full_get2_64_256 (a : F32) (k : Fin 64) (n : Fin 256) :
-    ((Tensor.full a : Tensor [64, 256] F32).get2 k n) = a := by rfl
 
 /-- A `float32` to `float16` conversion has a result on every platform. -/
 theorem convRel_f32_f16 (P : Platform) (x : F32) : ∃ r : F16, ConvRel P .f32 .f16 x r := by

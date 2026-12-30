@@ -79,24 +79,18 @@ theorem sub_chain {d : Inst} (hd : d.ok) {fusion : Bool} {d1 L r : F32} {s a : �
     have := abs_sub_abs_le_abs_sub d1.toReal s
     have h2 : (2 : ℝ) ^ 42 + (2 ^ 42 + 1) ≤ 2 ^ 44 := by norm_num
     linarith [h1.2]
-  have hd1q : |d1.toRat| ≤ 2 ^ 44 := by
-    have : ((|d1.toRat| : ℚ) : ℝ) ≤ ((2 ^ 44 : ℚ) : ℝ) := by
-      rw [Rat.cast_abs]; push_cast; exact hd1
-    exact_mod_cast this
-  obtain ⟨hrfin, herr⟩ := FloatV.AddRel.err Format.binary32_regular binary32_specials
+  have hLr : |L.toReal| ≤ 2 ^ 126 := by
+    unfold FloatV.toReal; rw [← Rat.cast_abs]; exact_mod_cast hL.2
+  obtain ⟨hrfin, herr⟩ := FloatV.AddRel.err_real Format.binary32_regular binary32_specials
     (by rw [Format.binary32_u]; norm_num) hr h1.1 (by rw [FloatV.isFinite_neg]; exact hL.1)
     (by
-      rw [FloatV.toRat_neg, abs_neg, Format.binary32_maxVal, Format.binary32_eta]
-      have h5 : (2 : ℚ) ^ 126 + 2 ^ 44 ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * 2 ^ (-150 : ℤ) := by norm_num
-      linarith [hL.2])
+      rw [FloatV.toReal_neg, abs_neg, Format.binary32_maxVal_real, Format.binary32_eta_real]
+      have h5 : (2 : ℝ) ^ 126 + 2 ^ 44 ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * 2 ^ (-150 : ℤ) := by norm_num
+      linarith)
   refine ⟨hrfin, ?_⟩
-  have herr' := (Rat.cast_le (K := ℝ)).mpr herr
-  push_cast at herr'
-  rw [FloatV.toRat_neg] at herr'
-  push_cast at herr'
-  simp only [abs_neg] at herr'
+  rw [FloatV.toReal_neg, abs_neg] at herr
   have herr2 : |r.toReal - (d1.toReal + -L.toReal)| ≤
-      3 * ((Format.binary32.u : ℚ) : ℝ) * (|d1.toReal| + |L.toReal|) + 4 * ((Format.binary32.eta : ℚ) : ℝ) := herr'
+      3 * ((Format.binary32.u : ℚ) : ℝ) * (|d1.toReal| + |L.toReal|) + 4 * ((Format.binary32.eta : ℚ) : ℝ) := herr
   have e1 : r.toReal - (s - L.toReal) = (r.toReal - (d1.toReal + -L.toReal)) + (d1.toReal - s) := by
     ring
   have hu : ((Format.binary32.u : ℚ) : ℝ) = u32 := rfl
@@ -125,11 +119,6 @@ theorem exp2_step {P : Platform} (hexp : Device.Exp2F32 P) {r1 pt : F32} {x e : 
     (hm : P.math .exp2 .binary32 r1 pt) :
     pt.isFinite = true ∧ |pt.toReal| ≤ (1 + 2 ^ (-22 : ℤ)) * 2 ^ (x + e) + 2 ^ (-126 : ℤ) ∧
       |pt.toReal - 2 ^ x| ≤ (1 + 2 ^ (-22 : ℤ)) * 2 ^ (x + e) + 2 ^ (-126 : ℤ) - 2 ^ x := by
-  obtain ⟨ref, href, hacc⟩ := hexp
-  have href' : ref = fun y : ℝ => (2 : ℝ) ^ y := by
-    simp only [MathFn.ref, Option.some.injEq] at href
-    exact href.symm
-  subst href'
   obtain ⟨hr1, hr2⟩ := abs_le.mp hrx
   have h2pos : (0 : ℝ) < 2 := by norm_num
   have hxr : (2 : ℝ) ^ r1.toReal ≤ 2 ^ (x + e) :=
@@ -138,23 +127,8 @@ theorem exp2_step {P : Platform} (hexp : Device.Exp2F32 P) {r1 pt : F32} {x e : 
     Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
   have hxe : (2 : ℝ) ^ (x + e) = 2 ^ x * 2 ^ e := Real.rpow_add h2pos _ _
   have hxe2 : (2 : ℝ) ^ (e + r1.toReal) = 2 ^ e * 2 ^ r1.toReal := Real.rpow_add h2pos _ _
-  have h15 : (2 : ℝ) ^ (x + e) ≤ 2 ^ (15 : ℝ) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num) hx
-  have h15' : (2 : ℝ) ^ (15 : ℝ) = 2 ^ 15 := by norm_num
   have hpos : 0 < (2 : ℝ) ^ r1.toReal := Real.rpow_pos_of_pos h2pos _
-  have hroom : (1 + 2 ^ (-22 : ℤ)) * |(2 : ℝ) ^ r1.toReal| + 2 ^ (-126 : ℤ) ≤
-      ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [abs_of_pos hpos, Format.binary32_maxVal]
-    push_cast
-    have h3 : (2 : ℝ) ^ (-22 : ℤ) ≤ 1 / 65536 := by norm_num
-    have h4 : (2 : ℝ) ^ (-126 : ℤ) ≤ 1 := by norm_num
-    have h5 : (2 : ℝ) ^ r1.toReal ≤ 2 ^ 15 := by rw [← h15']; exact hxr.trans h15
-    have h6 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * 2 ^ r1.toReal ≤ (1 + 1 / 65536) * 2 ^ 15 :=
-      mul_le_mul (by linarith) h5 hpos.le (by norm_num)
-    have : (1 + 1 / 65536 : ℝ) * 2 ^ 15 + 1 ≤ (2 ^ 24 - 1) * 2 ^ 104 := by norm_num
-    exact le_trans (add_le_add h6 h4) this
-  obtain ⟨hfin, herr⟩ := hacc r1 pt hm hr (Set.mem_univ _) (by simp [MathFn.natDom]) hroom
-  rw [abs_of_pos hpos] at herr
+  obtain ⟨hfin, herr⟩ := hexp.apply_le127 hm hr (by linarith)
   have hw : (0 : ℝ) < 2 ^ x := Real.rpow_pos_of_pos h2pos _
   have hA : (1 : ℝ) ≤ 2 ^ e := Real.one_le_rpow (by norm_num) he0
   have hsand := exp2_sandwich (x := (2 : ℝ) ^ r1.toReal) (pt := pt.toReal) hw hA
@@ -167,41 +141,8 @@ theorem exp2_step {P : Platform} (hexp : Device.Exp2F32 P) {r1 pt : F32} {x e : 
 /-- **`float32` to `float16` rounding** of a finite value of magnitude at most `65504`. -/
 theorem cvt_good {x : F32} {p : F16} (hx : x.isFinite = true) (hmax : |x.toReal| ≤ 65504)
     (hp : FloatV.NaNEq (FloatV.cvt x) p) :
-    p.isFinite = true ∧ |p.toReal - x.toReal| ≤ |x.toReal| * u16 + eta16 := by
-  have hm : |x.toReal| ≤ ((Format.binary16.maxVal : ℚ) : ℝ) := by
-    rw [Format.binary16_maxVal_real]; exact hmax
-  obtain ⟨hfin, herr⟩ := FloatV.cvt_err_real (g := Format.binary16) Format.binary16_regular hx hm
-  have hpe : p = FloatV.cvt x := hp.eq_of_isFinite hfin
-  rw [hpe]
-  exact ⟨hfin, herr⟩
-
-/-- A finite `float16` of magnitude at most `η16` is zero. -/
-theorem f16_tiny_zero {p : F16} (hp : |p.toReal| ≤ eta16) : p.toReal = 0 := by
-  by_contra h
-  have h2 := FloatV.two_eta_le_abs_toReal Format.binary16_regular h
-  have : ((Format.binary16.eta : ℚ) : ℝ) = eta16 := rfl
-  have hpos : (0 : ℝ) < eta16 := by rw [Format.binary16_eta_real]; positivity
-  rw [this] at h2
-  linarith
-
-/-- The product of `+0` and a finite `float32` is a zero. -/
-theorem mul_zero_f32 {r ds : F32} (hr : r.isFinite = true)
-    (hds : FloatV.NaNEq (FloatV.mul (FloatV.ofPat 0) r) ds) :
-    ds.isFinite = true ∧ ds.toReal = 0 := by
-  have h0 : (FloatV.ofPat 0 : F32).isFinite = true := FloatV.isFinite_ofPat_zero Format.binary32_regular
-  have hmax : |(FloatV.ofPat 0 : F32).toReal * r.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    simp only [FloatV.toReal_ofPat_zero, zero_mul, abs_zero]
-    exact_mod_cast (by rw [Format.binary32_maxVal]; norm_num : (0 : ℚ) ≤ Format.binary32.maxVal)
-  obtain ⟨hfin, herr⟩ := FloatV.mul_err_real Format.binary32_regular h0 hr hmax
-  have hde : ds = FloatV.mul (FloatV.ofPat 0) r := hds.eq_of_isFinite hfin
-  rw [hde]
-  refine ⟨hfin, ?_⟩
-  simp only [FloatV.toReal_ofPat_zero, zero_mul, abs_zero, sub_zero, zero_mul, zero_add] at herr
-  by_contra h
-  have h2 := FloatV.two_eta_le_abs_toReal Format.binary32_regular h
-  have hpos : (0 : ℝ) < ((Format.binary32.eta : ℚ) : ℝ) := by
-    rw [Format.binary32_eta_real]; positivity
-  linarith
+    p.isFinite = true ∧ |p.toReal - x.toReal| ≤ |x.toReal| * u16 + eta16 :=
+  FloatV.NaNEq.cvt_err_real (x := x) Format.binary16_regular hp hx (by rw [Format.binary16_maxVal_real]; exact hmax)
 
 /-- A dot over at most `256` finite `float16` pairs has lifted magnitude sum at most `2^42`. -/
 theorem sum_lm_le {K : Nat} (hK : K ≤ 256) (f g : Nat → F16) (hf : ∀ c < K, (f c).isFinite = true)
@@ -288,11 +229,10 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
       rw [Format.binary32_maxVal]; push_cast
       have : (2 : ℝ) ^ 15 ≤ (2 ^ 24 - 1) * 2 ^ 104 := by norm_num
       linarith
-    obtain ⟨hdsf, hdse⟩ := FloatV.mul_err_real Format.binary32_regular hptf hr2f hprod2
-    have hdsE : ds = FloatV.mul pt' r2 := hds.eq_of_isFinite hdsf
+    obtain ⟨hdsf', hdse⟩ := hds.mul_err_real Format.binary32_regular hptf hr2f hprod2
     have hu32' : ((Format.binary32.u : ℚ) : ℝ) = u32 := rfl
     have he32' : ((Format.binary32.eta : ℚ) : ℝ) = eta32 := rfl
-    rw [← hdsE, hu32', he32'] at hdse
+    rw [hu32', he32'] at hdse
     have hprodU : |pt'.toReal * r2.toReal| * u32 ≤ pBound d hv.Q hv.K hv.M hv.b n m * dpBound d hv.V hv.DO hv.D hv.b n m * u32 :=
       mul_le_mul_of_nonneg_right hprod hu32
     have hsw : |pt'.toReal - 2 ^ expE d hv.Q hv.K hv.M hv.b n m| ≤ pBound d hv.Q hv.K hv.M hv.b n m - 2 ^ expE d hv.Q hv.K hv.M hv.b n m := hptd
@@ -324,7 +264,6 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
         mul_le_mul (by linarith) hfit2 (mul_nonneg hpBr0 hyB) (by norm_num)
       have h7 : (1 + 1 / 2048 : ℝ) * 2 ^ 15 + 1 / 2048 ≤ 2 ^ 15 + 32 := by norm_num
       linarith
-    have hdsf' : ds.isFinite = true := by rw [hdsE]; exact hdsf
     obtain ⟨hq16, hq16e⟩ := cvt_good hdsf' (by
       have : (2 : ℝ) ^ 15 + 32 ≤ 65504 := by norm_num
       linarith) hq
@@ -342,12 +281,10 @@ theorem pair_good {P : Platform} {fusion : Bool} (hexp : Device.Exp2F32 P) (d : 
     have hzero : (FloatV.ofPat 0 : F32).isFinite = true :=
       FloatV.isFinite_ofPat_zero Format.binary32_regular
     have hzr : (FloatV.ofPat 0 : F32).toReal = 0 := FloatV.toReal_ofPat_zero
-    obtain ⟨hp16, hp16e⟩ := cvt_good hzero (by rw [hzr]; norm_num) hp
-    rw [hzr] at hp16e
-    have hp0 : p16.toReal = 0 := f16_tiny_zero (by simpa using hp16e)
-    obtain ⟨hdsf, hds0⟩ := mul_zero_f32 hr2f hds
-    obtain ⟨hq16, hq16e⟩ := cvt_good hdsf (by rw [hds0]; norm_num) hq
-    have hq0 : q16.toReal = 0 := f16_tiny_zero (by rw [hds0] at hq16e; simpa using hq16e)
+    obtain ⟨hp16, hp0⟩ := FloatV.NaNEq.cvt_zero Format.binary16_regular hp hzero hzr
+    obtain ⟨hdsf, hds0⟩ := FloatV.NaNEq.mul_zero Format.binary32_regular hds hzero hr2f
+      (by rw [hzr, zero_mul])
+    obtain ⟨hq16, hq0⟩ := FloatV.NaNEq.cvt_zero Format.binary16_regular hq hdsf hds0
     have hpE : pExact d hv.Q hv.K hv.M hv.b n m = 0 := by unfold pExact; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]
     have hpL : p16Lift d hv.Q hv.K hv.M hv.b n m = liftBound d 0 := by unfold p16Lift p16Bound; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]
     have hsL : ds16Lift d hv.Q hv.K hv.V hv.DO hv.M hv.D hv.b n m = liftBound d 0 := by unfold ds16Lift ds16Bound; (try simp only [Real.rpow_eq_pow]); rw [ite_eq_right hal]

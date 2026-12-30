@@ -49,7 +49,7 @@ theorem og_lane {Q P G Γ : ℝ} {ob Gh oh : F32} (hP : 0 ≤ P) (hQ : |Q| ≤ P
     oh.isFinite = true ∧
       |oh.toReal - G * Q| ≤ (cO + 6 / 10 * Γ) * G * P + fl * (1 + G + P) := by
   obtain ⟨h102, h⟩ := gate_o_num hP hQ hG hG64 hGP hP100 hΓ hΓ' hob hGh
-  obtain ⟨hf, he⟩ := mul32_lane hobF hGhF (h102.trans (by norm_num)) hr
+  obtain ⟨hf, he⟩ := hr.mul_err_f32 hobF hGhF (h102.trans (by norm_num))
   exact ⟨hf, h _ he⟩
 
 /-- One lane of `b_A * weight`: the product of a score and a weight. -/
@@ -62,7 +62,7 @@ theorem ag_lane {A PA w Γ : ℝ} {ab wh ah : F32} (hPA : 0 ≤ PA) (hA : |A| �
     ah.isFinite = true ∧
       |ah.toReal - A * w| ≤ (cA + 8 / 10 * Γ) * w * PA + fl * (1 + w + PA) := by
   obtain ⟨h102, h⟩ := gate_a_num hPA hA hw hw64 hwPA hPA100 hΓ hΓ' hab hwh
-  obtain ⟨hf, he⟩ := mul32_lane habF hwhF (h102.trans (by norm_num)) hr
+  obtain ⟨hf, he⟩ := hr.mul_err_f32 habF hwhF (h102.trans (by norm_num))
   exact ⟨hf, h _ he⟩
 
 end Claims.ChunkFwdO

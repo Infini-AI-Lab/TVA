@@ -149,7 +149,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {E : Env} {init m : Mem} (hpre : Pre d 
       simp
     · refine ⟨?_, hm, rfl⟩
       intro iX nX va vb hva hvb
-      rw [zeros_eq_full 128 256, full_get2_128_256]
+      rw [zeros_eq_full 128 256, Tensor.get2_full]
       refine ⟨(FloatV.isFinite_ofPat_zero Format.binary32_regular), ?_⟩
       have hps : partSum (prodV va vb d.K) 0 = 0 := by simp [partSum]
       rw [hps, FloatV.toRat_ofPat_zero, partMag_zero, errB_zero']

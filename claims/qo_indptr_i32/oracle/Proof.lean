@@ -7,9 +7,10 @@ import TVA.Proof
 The launch is one program. It reads `verify_lens` (`R`) and writes every element of `qo_indptr`
 and of `extend_start_loc` (`W`), so `correct_of_safe` applies with a single program:
 
-1. `blocks_facts`, `*_len`: the generated conditions turned into facts;
-2. `list_sum_eq`, `toInt_ofInt32`, `sum_range_list`: a wrapping `int32` sum of a list is the
-   integer `IntV.ofInt` of the exact sum, whose value is the sum's low 32 bits (`Int.bmod`);
+1. `*_len`: the generated conditions turned into facts (`Nat.le_of_fits1`);
+2. the kit's `IntV.list_sum_ofInt`, `IntV.toInt_ofInt_bmod`, `List.sum_map_range`: a wrapping
+   `int32` sum of a list is the integer `IntV.ofInt` of the exact sum, whose value is the sum's
+   low 32 bits (`Int.bmod`);
 3. `safe_program`: the walk of the generated `gen_qo_indptr_kernel`, one rule per line (the load,
    `tl.cumsum` by `safe_icumsum`, the scalar store of `0` and the two masked stores); each element
    ends holding `IntV.ofInt (cum j)` (`Q`);
@@ -22,89 +23,14 @@ open TVA
 
 /-! ## Facts from the conditions -/
 
-/-- The generated `blocks` condition at the one block shape: `BLOCK` is a power of two at most
-`2^20`. -/
-theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK = 2 ^ e) ∧ d.BLOCK ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.BLOCK] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
-
-/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n`
-elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); rw [hid] at this; omega
-
 theorem vl_len {d : Inst} (hd : d.ok) : d.bs ≤ d.verify_lens.len :=
-  len_of_fits (verify_lensIdx d) (fun _ => rfl) hd.verify_lens_fits
+  Nat.le_of_fits1 hd.verify_lens_fits
 theorem qo_len {d : Inst} (hd : d.ok) : d.bs + 1 ≤ d.qo_indptr.len :=
-  len_of_fits (qo_indptrIdx d) (fun _ => rfl) hd.qo_indptr_fits
+  Nat.le_of_fits1 hd.qo_indptr_fits
 theorem esl_len {d : Inst} (hd : d.ok) : d.bs ≤ d.extend_start_loc.len :=
-  len_of_fits (extend_start_locIdx d) (fun _ => rfl) hd.extend_start_loc_fits
-
-/-! ## Wrapping sums -/
-
-/-- The `int32` zero is the constant `IntV.ofInt 0`. -/
-theorem zero_eq_ofInt : (0 : I32) = IntV.ofInt 0 := by
-  apply IntV.ext; rfl
-
-/-- **A wrapping sum** of `int32` values is the constant of the exact sum of their values. -/
-theorem list_sum_eq (L : List I32) : L.sum = IntV.ofInt (L.map IntV.toInt).sum := by
-  induction L with
-  | nil => exact zero_eq_ofInt
-  | cons a L ih =>
-    rw [List.sum_cons, List.map_cons, List.sum_cons, ih, ← IntV.ofInt_add_ofInt, IntV.ofInt_toInt]
-
-/-- The value of an `int32` constant is the low 32 bits of the integer, two's complement. -/
-theorem toInt_ofInt32 (x : ℤ) : (IntV.ofInt x : I32).toInt = Int.bmod x (2 ^ 32) := by
-  simp [IntV.toInt, IntV.ofInt, BitVec.toInt_ofInt]
-
-/-- A sum over `List.range` is the `Finset.range` sum. -/
-theorem sum_range_list (f : Nat → ℤ) (n : Nat) :
-    ((List.range n).map f).sum = ∑ k ∈ Finset.range n, f k := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
-    simp
-
-/-! ## Memory -/
-
-/-- The bytes a successful `readBytes` reads are present. -/
-theorem readBytes_present {m : Mem} : ∀ {n : Nat} {a : Int} {bs : List Bytes.Byte},
-    m.readBytes a n = some bs → ∀ i : Nat, i < n → m (a + i) ≠ none := by
-  intro n
-  induction n with
-  | zero => intro a bs _ i hi; omega
-  | succ n ih =>
-    intro a bs h i hi
-    simp only [Mem.readBytes] at h
-    rcases hma : m a with _ | b
-    · simp [hma] at h
-    rcases hr : m.readBytes (a + 1) n with _ | bs'
-    · simp [hma, hr] at h
-    rcases i with _ | i
-    · simp [hma]
-    · have := ih hr i (by omega)
-      rwa [show a + 1 + (i : ℤ) = a + ((i + 1 : Nat) : ℤ) by push_cast; ring] at this
-
-/-- The bytes of an element that can be read are present. -/
-theorem read_present {m : Mem} {d : DType} {a : Int} {v : d.Val} (h : m.read d a = some v) :
-    ∀ x ∈ Mem.span d a, m x ≠ none := by
-  intro x hx
-  unfold Mem.read at h
-  split_ifs at h
-  obtain ⟨bs, hbs, -⟩ := Option.map_eq_some_iff.mp h
-  simp only [Mem.span, Set.mem_ofPred_eq] at hx
-  have := readBytes_present hbs (x - a).toNat (by omega)
-  rwa [show a + ((x - a).toNat : ℤ) = x by omega] at this
+  Nat.le_of_fits1 hd.extend_start_loc_fits
 
 /-! ## Footprints and the program's result -/
-
-/-- The initial lengths, as the claim's `Post` names them. -/
-noncomputable def vlv (d : Inst) (init : Mem) (j : Nat) : I32 :=
-  (init.read .i32 (d.verify_lens.ptr j).addr).getD default
 
 /-- The program reads `verify_lens`. -/
 def R (d : Inst) : Set Int := d.verify_lens.elems (verify_lensElems d)
@@ -116,9 +42,9 @@ def W (d : Inst) : Set Int :=
 /-- After the program, `qo_indptr[j]` and `extend_start_loc[j]` hold the `int32` of `cum j`. -/
 def Q (d : Inst) (init m : Mem) : Prop :=
   (∀ j, j < d.bs + 1 →
-    m.read .i32 (d.qo_indptr.ptr j).addr = some (IntV.ofInt (cum d (vlv d init) j))) ∧
+    m.read .i32 (d.qo_indptr.ptr j).addr = some (IntV.ofInt (cum d (d.verify_lens.val init) j))) ∧
   (∀ j, j < d.bs →
-    m.read .i32 (d.extend_start_loc.ptr j).addr = some (IntV.ofInt (cum d (vlv d init) j)))
+    m.read .i32 (d.extend_start_loc.ptr j).addr = some (IntV.ofInt (cum d (d.verify_lens.val init) j)))
 
 /-! ## The walk -/
 
@@ -133,7 +59,7 @@ theorem lane_eta {d : Inst} (i : Idx [d.BLOCK]) : i = lane d i.1.val i.1.isLt :=
 theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : Env) (c : Ctx) :
     Safe E (R d) (W d) (fun _ m => Q d init m) init ((model d).body c) := by
   obtain ⟨hvv, hvq, hve⟩ := hpre
-  obtain ⟨-, hB20⟩ := blocks_facts hd
+  obtain ⟨-, hB20⟩ := Shape.tritonOk_single.mp (hd.blocks [d.BLOCK] (by simp [blockShapes]))
   have hfit := hd.fits
   have hbs := hd.bs_int32
   have hlv := vl_len hd
@@ -171,21 +97,20 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       rintro z ⟨_, ⟨i, hi, rfl⟩, hz⟩
       exact ⟨i.1.val, ⟨i.1.val, (hen i).1 hi, rfl⟩, hz⟩)
     fun v hv1 hv0 => ?_
-  have hvl : ∀ k (hk : k < d.BLOCK), k < d.bs → v.get (lane d k hk) = vlv d init k := by
+  have hvl : ∀ k (hk : k < d.BLOCK), k < d.bs → v.get (lane d k hk) = d.verify_lens.val init k := by
     intro k hk hkb
     have := hv1 (lane d k hk) ((hen _).2 hkb)
-    change init.read .i32 (d.verify_lens.ptr (k : ℤ)).addr = _ at this
-    simp only [vlv, this]; rfl
+    exact (Buf.val_of_read this).symm
   -- line 75: the scan
   refine safe_icumsum (by simp) fun r hr => ?_
   have hinc : ∀ k (hk : k < d.BLOCK), k < d.bs →
-      r.get (lane d k hk) = IntV.ofInt (cum d (vlv d init) (k + 1)) := by
+      r.get (lane d k hk) = IntV.ofInt (cum d (d.verify_lens.val init) (k + 1)) := by
     intro k hk hkb
-    rw [hr (lane d k hk), list_sum_eq, List.map_map]
+    rw [hr (lane d k hk), IntV.list_sum_ofInt, List.map_map]
     simp only [Bool.false_eq_true, ite_false]
     congr 1
     show ((List.range (k + 1)).map _).sum = _
-    rw [sum_range_list]
+    rw [List.sum_map_range]
     unfold cum
     refine Finset.sum_congr rfl fun j hj => ?_
     have hj' : j < k + 1 := Finset.mem_range.mp hj
@@ -200,7 +125,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hpres1 : ∀ x, init x ≠ none → m1 x ≠ none := by
     intro x hx
     by_cases hs : x ∈ Mem.span .i32 (d.qo_indptr.ptr 0).addr
-    · exact read_present hm1 x hs
+    · exact Mem.present_of_read hm1 x hs
     · rw [hfr1 x hs]; exact hx
   have hvq1 : d.qo_indptr.Valid m1 := Buf.valid_of_agree hvq fun x hx => hpres1 x (hvq.2.2.2 x hx)
   have hEQ := hd.qo_indptr_extend_start_loc_disj
@@ -263,7 +188,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   · have hjB : j < d.BLOCK := by omega
     have := hm3 (lane d j hjB) ((hen _).2 hj)
     change m3.read .i32 (d.extend_start_loc.ptr (j : ℤ)).addr = some ((r - v).get (lane d j hjB)) at this
-    rw [this, Tensor.get_sub, hinc j hjB hj, hvl j hjB hj, ← IntV.ofInt_toInt (vlv d init j),
+    rw [this, Tensor.get_sub, hinc j hjB hj, hvl j hjB hj, ← IntV.ofInt_toInt (d.verify_lens.val init j),
       IntV.ofInt_sub_ofInt]
     congr 2
     unfold cum
@@ -288,11 +213,10 @@ theorem main : claim.Holds := by
       hd.extend_start_loc_verify_lens_disj.symm
   · intro fin hloc hfr
     obtain ⟨m, ⟨hq, he⟩, hagree⟩ := hloc ⟨0, by rw [hsize]; norm_num⟩
-    refine ⟨vlv d init, fun j => IntV.ofInt (cum d (vlv d init) j),
-      fun j => IntV.ofInt (cum d (vlv d init) j), ?_, ?_, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
+    refine ⟨d.verify_lens.val init, fun j => IntV.ofInt (cum d (d.verify_lens.val init) j),
+      fun j => IntV.ofInt (cum d (d.verify_lens.val init) j), ?_, ?_, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
     · intro j hj
-      obtain ⟨v, hv⟩ := d.verify_lens.read_some hpre.1 (i := j) (by omega)
-      simp only [verify_lensIdx, vlv, hv, Option.getD_some]
+      exact d.verify_lens.read_val hpre.1 (by simp only [verify_lensIdx]; omega)
     · intro j hj
       rw [Mem.read_congr (m₂ := m) fun x hx => hagree x (Or.inr (Or.inl
         (d.qo_indptr.span_sub_elems (S := qo_indptrElems d) ⟨j, hj, rfl⟩ hx)))]
@@ -301,9 +225,9 @@ theorem main : claim.Holds := by
       rw [Mem.read_congr (m₂ := m) fun x hx => hagree x (Or.inr (Or.inr
         (d.extend_start_loc.span_sub_elems (S := extend_start_locElems d) ⟨j, hj, rfl⟩ hx)))]
       exact he j hj
-    · simp [cum, toInt_ofInt32]
-    · intro j _; exact toInt_ofInt32 _
-    · intro j _; exact toInt_ofInt32 _
+    · simp [cum, IntV.toInt_ofInt_bmod]
+    · intro j _; exact IntV.toInt_ofInt_bmod _
+    · intro j _; exact IntV.toInt_ofInt_bmod _
     · intro z hz
       exact hfr z fun _ hzW => hz hzW
 

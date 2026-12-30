@@ -55,7 +55,7 @@ theorem safe_trip_pad {d : Inst} {init : Mem} (hd : d.ok) (E : Env) {g : Nat} (h
   refine safe_convert (d := .i32) (d' := .i64) (x := (bc (IntV.ofInt (-1) : I32) : Tensor [1024] I32))
     (fun _ => ⟨_, rfl⟩) fun c hc => ?_
   refine safe_last ?_
-  refine safe_store_row hd hg (le_refl _) hP (offset_lane hi hX) (toInt_ofNat32 (by omega)) hXH
+  refine safe_store_row hd hg (le_refl _) hP (offset_lane hi hX) (IntV.I32.toInt_ofNat (by omega)) hXH
     c (fun _ h => h) hm.2 fun m' hread hfr hpres => Safe.ret ⟨fun x h1 h2 => ?_, hfr, hpres⟩
   rw [lt_min_iff] at h2
   have hl : x - X < 1024 := by omega

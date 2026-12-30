@@ -29,12 +29,7 @@ theorem ptr0 {dt : DType} (b : Buf dt) (p : Nat) (hp : p < 2 ^ 30) :
     exact IntV.toInt_mul hpv h2 (by constructor <;> push_cast <;> omega)
   have h0 : (IntV.ofInt 0 : I32).toInt = (0 : Int) :=
     IntV.I32.toInt_ofInt (by constructor <;> norm_num)
-  have hadd : ((IntV.ofNat p : I32) * IntV.ofInt 2 + (IntV.ofInt 0 : I32)).toInt
-      = (p : Int) * 2 + 0 := by
-    exact IntV.toInt_add hmul h0 (by constructor <;> push_cast <;> omega)
-  show ((b.ptr 0).offset ((IntV.ofNat p : I32) * IntV.ofInt 2).toInt).offset
-      (IntV.ofInt 0 : I32).toInt = b.ptr (↑(2 * p))
-  rw [Buf.ptr_offset, Buf.ptr_offset, hmul, h0]
+  rw [Buf.ptr_zero_add_int b hmul, Buf.ptr_add_int b h0]
   congr 1
   push_cast
   ring
@@ -49,12 +44,7 @@ theorem ptr1 {dt : DType} (b : Buf dt) (p : Nat) (hp : p < 2 ^ 30) :
     exact IntV.toInt_mul hpv h2 (by constructor <;> push_cast <;> omega)
   have h0 : (IntV.ofInt 1 : I32).toInt = (1 : Int) :=
     IntV.I32.toInt_ofInt (by constructor <;> norm_num)
-  have hadd : ((IntV.ofNat p : I32) * IntV.ofInt 2 + (IntV.ofInt 1 : I32)).toInt
-      = (p : Int) * 2 + 1 := by
-    exact IntV.toInt_add hmul h0 (by constructor <;> push_cast <;> omega)
-  show ((b.ptr 0).offset ((IntV.ofNat p : I32) * IntV.ofInt 2).toInt).offset
-      (IntV.ofInt 1 : I32).toInt = b.ptr (↑(2 * p + 1))
-  rw [Buf.ptr_offset, Buf.ptr_offset, hmul, h0]
+  rw [Buf.ptr_zero_add_int b hmul, Buf.ptr_add_int b h0]
   congr 1
   push_cast
   ring
@@ -80,11 +70,6 @@ theorem img_disj (p : Nat) :
   beta_reduce at h h'
   omega
 
-/-- A program that ends in a store, with no continuation, is the store bound to `ret`. -/
-theorem safe_last {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : Mem} {p : Prog Unit}
-    (h : Safe E R W Q m (p >>= Prog.ret)) : Safe E R W Q m p := by
-  rwa [Prog.bind_eq, Prog.bind_ret] at h
-
 set_option maxHeartbeats 4000000 in
 /-- **One program.** Program `i` of the grid, run alone from `init`, is safe, reads its row of `x` and all of `w`, writes elements `2i` and `2i+1` of the two outputs, and leaves `Q`. -/
 theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
@@ -99,7 +84,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {P : Platform}
     (hA : Assumes d xs ws) (i : Fin (launch d).size) :
     Safe ((launch d).env P) (R d init i) (W d init i) (fun _ m => Q d xs ws i m) init
       ((model d).body ((launch d).ctx i)) := by
-  have hpv : ((launch d).ctx i).pid 0 = (i : Nat) := launch_pid d i
+  have hpv : ((launch d).ctx i).pid 0 = (i : Nat) := Launch.ctx_grid1_pid0_fin i
   have hbs : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
   have hpidlt : (i : Nat) < 2 ^ 31 := by have := hd.bs_le; omega
   have hp30 : (i : Nat) < 2 ^ 30 := by have := hd.bs_le; omega

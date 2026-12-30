@@ -361,11 +361,11 @@ theorem rw_disjoint {d : Inst} (hd : d.ok) (V : Vv d) {i : Nat}
   ((o_disjoint_Rs hd).mono_left (Wg_sub_o hd V hi)).symm
 
 /-- Axis 0 of the grid. -/
-theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = pid0 d i := by
-  simp [Launch.ctx, launch, pid0, grid0]
+theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = pid0 d i :=
+  Launch.ctx_pid0 _ i
 
 /-- Axis 1 of the grid. -/
-theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = pid1 d i := by
-  simp [Launch.ctx, launch, pid1, grid0]
+theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = pid1 d i :=
+  Launch.ctx_pid1 _ i
 
 end Claims.ChunkFwdO

@@ -6,7 +6,7 @@ import Proof.Count
 Program `p` of the grid `cdiv(max_num_reqs, 128)` serves the entries of its block: it reads the
 `seq_lens` elements of its block below `num_reqs` (`Block.Tile p 128 N`) and writes the
 `dcp_local_seq_lens` elements of its block below `max_num_reqs` (`Block.Tile p 128 M`). The values
-are read from the initial memory (`pick`).
+are read from the initial memory (`Buf.val`).
 -/
 
 namespace Claims.DcpLocalSeqLens
@@ -16,13 +16,9 @@ open TVA Block
 /-- The number of programs, `cdiv(max_num_reqs, 128)`. -/
 def G (d : Inst) : Nat := (d.M + 128 - 1) / 128
 
-/-- The element `j` of a buffer in memory `m` (a default where it cannot be read). -/
-def pick {dt : DType} (m : Mem) (b : Buf dt) (j : Nat) : dt.Val :=
-  (m.read dt (b.ptr j).addr).getD default
-
 /-- What `out[j]` must hold: the request's local length below `num_reqs`, `0` above. -/
 def val (d : Inst) (m : Mem) (j : Nat) : ℤ :=
-  if j < d.N then owned d (pick m d.seq_lens j).toInt else 0
+  if j < d.N then owned d (d.seq_lens.val m j).toInt else 0
 
 /-- Program `p` reads its block of `seq_lens` (the entries below `num_reqs`). -/
 def R (d : Inst) (p : Nat) : Set Int := d.seq_lens.tile p 128 d.N
@@ -36,22 +32,8 @@ def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
 
 /-! ## Facts -/
 
-theorem pick_eq {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : pick m b j = v := by
-  simp only [pick, h, Option.getD_some]
-
-theorem read_pick {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : m.read dt (b.ptr j).addr = some (pick m b j) := by
-  rw [pick_eq h]; exact h
-
-/-- A storage that holds every element `i < n` (`*_fits`, the index the identity) has at least `n` elements. -/
-theorem len_of_fits {n len : Nat} (h : ∀ i, i < n → i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); omega
-
-theorem out_len {d : Inst} (hd : d.ok) : d.M ≤ d.out.len := len_of_fits hd.out_fits
-theorem sl_len {d : Inst} (hd : d.ok) : d.N ≤ d.seq_lens.len := len_of_fits hd.seq_lens_fits
+theorem out_len {d : Inst} (hd : d.ok) : d.M ≤ d.out.len := Nat.le_of_fits1 hd.out_fits
+theorem sl_len {d : Inst} (hd : d.ok) : d.N ≤ d.seq_lens.len := Nat.le_of_fits1 hd.seq_lens_fits
 
 /-- The grid's programs have `int32` offsets that do not wrap. -/
 theorem fits {d : Inst} (hd : d.ok) {p : Nat} (hp : p < G d) : Fits p 128 :=

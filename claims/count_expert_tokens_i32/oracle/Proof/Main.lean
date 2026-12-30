@@ -34,12 +34,6 @@ theorem bodyE_unfold (d : Inst) (curr : I32) :
 theorem addrs_scalar (dt : DType) (p : Ptr dt) :
     tl.addrs (Tensor.scalar p) none = (fun _ => some p.addr) := rfl
 
-/-- `out + curr` points at element `e` of the output. -/
-theorem out_ptr_eq {d : Inst} {e : Nat} (curr : I32) (hc : curr.toInt = (e : Int)) :
-    (d.out.ptr 0 + curr) = d.out.ptr (e : Int) := by
-  show (d.out.ptr 0).offset curr.toInt = d.out.ptr (e : Int)
-  rw [Buf.ptr_offset, hc, Int.zero_add]
-
 /-! ## The trip count, for a symbolic upper bound -/
 
 /-- The loop bounds `0`, `hi`, `1` are covered by `tl.RangeOk`. -/
@@ -132,7 +126,7 @@ theorem safe_final {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
       IntV.I32.toInt_ofNat hd.numLocal_int32
     rw [h]
     exact_mod_cast he
-  have hp : (d.out.ptr 0 + curr) = d.out.ptr (e : Int) := out_ptr_eq curr hc
+  have hp : (d.out.ptr 0 + curr) = d.out.ptr (e : Int) := Buf.ptr_zero_add_int _ hc
   rw [ite_eq_left hguard, hp]
   refine safe_last ?_
   have hok : init.Writable .i32 (d.out.ptr (e : Int)).addr :=

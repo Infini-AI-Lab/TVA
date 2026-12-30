@@ -27,29 +27,6 @@ theorem safe_conv_arange64 {n : Nat} (hn : n ≤ 2 ^ 31) {k : Tensor [n - 0] I64
   safe_convert (fun i => ⟨IntV.cast ((tl.arange 0 n).get i), ConvRel.iff_cast_i32_i64.2 rfl⟩)
     fun x hx => hk x (Tile2.arange64_toInt hx hn)
 
-/-- A pointer to element `0` plus an `int64` offset of value `n` is the pointer to element `n`. -/
-theorem ptr_add_val {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {X : IntV sg w} {n : Nat}
-    (hX : X.toInt = (n : Int)) :
-    b.ptr 0 + X = b.ptr (n : Int) := by
-  show (b.ptr 0).offset X.toInt = _
-  rw [Buf.ptr_offset, hX]; simp
-
-/-- The same with a second offset added after the first. -/
-theorem ptr_add_val2 {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {X : IntV sg w}
-    {sg' : Bool} {w' : Nat} {Y : IntV sg' w'} {n m : Nat} (hX : X.toInt = (n : Int))
-    (hY : Y.toInt = (m : Int)) : b.ptr 0 + X + Y = b.ptr ((n + m : Nat) : Int) := by
-  show ((b.ptr 0).offset X.toInt).offset Y.toInt = _
-  rw [Buf.ptr_offset, Buf.ptr_offset, hX, hY]; simp
-
-/-- The value of an `int64` constant. -/
-theorem ofNat64 {n : Nat} (hn : n < 2 ^ 63) : (IntV.ofNat n : I64).toInt = (n : Int) :=
-  IntV.toInt_ofNat (w := 64) hn
-
-/-- The value of an `int64` built from an integer. -/
-theorem ofInt64 {n : Nat} (hn : n < 2 ^ 63) : (IntV.ofInt (n : Int) : I64).toInt = (n : Int) :=
-  IntV.toInt_ofInt (w := 64) (by norm_num) (sfits_nat (by norm_num) (by exact_mod_cast hn))
-
-
 /-- `tl.convert .i32 .i64` of a scalar: the rest sees an `int64` of the same value. -/
 theorem safe_conv_item {x : I32} {k : Tensor [] I64 → Prog α}
     (hk : ∀ y : Tensor [] I64, y.item.toInt = x.toInt → Safe E R W Q m (k y)) :
@@ -75,13 +52,13 @@ theorem q_off (hd : d.ok) (hg : Geo.Ok V g r) {bos x : I64} (hbos : bos.toInt = 
   have hKle := hd.K_le
   have hqh := qh_lt hd hg.ih_lt
   have hbH : (bos * (IntV.ofNat d.H : I64)).toInt = ((g.bos * d.H : Nat) : Int) :=
-    IntV.mul_nat hbos (ofNat64 (by omega)) (by
+    IntV.mul_nat hbos (IntV.I64.toInt_ofNat (by omega)) (by
       have : g.bos * d.H ≤ 2 ^ 35 * 2 ^ 16 := Nat.mul_le_mul (by omega) (by omega)
       omega)
   have h1 : g.bos * d.H ≤ 2 ^ 35 * 2 ^ 16 := Nat.mul_le_mul (by omega) (by omega)
   have h2 : (g.bos * d.H + qh d g.ih) * d.K ≤ (2 ^ 35 * 2 ^ 16 + 2 ^ 16) * 256 :=
     Nat.mul_le_mul (by omega) (by omega)
-  refine IntV.mul_nat (IntV.add_nat hbH hx (by omega)) (ofNat64 (by omega)) ?_
+  refine IntV.mul_nat (IntV.add_nat hbH hx (by omega)) (IntV.I64.toInt_ofNat (by omega)) ?_
   omega
 
 /-- The offset of `v` / `o`: `(bos·HV + i_h)·V`. -/
@@ -94,13 +71,13 @@ theorem v_off (hd : d.ok) (hg : Geo.Ok V g r) {bos ih : I64} (hbos : bos.toInt =
   have hend := hg.end_le
   have hVle := hd.V_le
   have hbHV : (bos * (IntV.ofNat d.HV : I64)).toInt = ((g.bos * d.HV : Nat) : Int) :=
-    IntV.mul_nat hbos (ofNat64 (by omega)) (by
+    IntV.mul_nat hbos (IntV.I64.toInt_ofNat (by omega)) (by
       have : g.bos * d.HV ≤ 2 ^ 35 * 2 ^ 16 := Nat.mul_le_mul (by omega) (by omega)
       omega)
   have h1 : g.bos * d.HV ≤ 2 ^ 35 * 2 ^ 16 := Nat.mul_le_mul (by omega) (by omega)
   have h2 : (g.bos * d.HV + g.ih) * d.V ≤ (2 ^ 35 * 2 ^ 16 + 2 ^ 16) * 512 :=
     Nat.mul_le_mul (by have := hg.ih_lt; omega) (by omega)
-  refine IntV.mul_nat (IntV.add_nat hbHV hih (by have := hg.ih_lt; omega)) (ofNat64 (by omega)) ?_
+  refine IntV.mul_nat (IntV.add_nat hbHV hih (by have := hg.ih_lt; omega)) (IntV.I64.toInt_ofNat (by omega)) ?_
   omega
 
 /-- The offset of the state `h`: `((i_tg·HV + i_h)·K)·V`. -/
@@ -132,7 +109,7 @@ theorem h_off (hd : d.ok) (hpre : Pre d V.m0) (hg : Geo.Ok V g r) {itg ih : I64}
   have hm1 : (g.itg * d.HV + g.ih) * d.K ≤ (g.itg * d.HV + g.ih) * d.K * d.V := by
     exact Nat.le_mul_of_pos_right _ hd.V_pos
   have hbi : (itg * (IntV.ofNat d.HV : I64)).toInt = ((g.itg * d.HV : Nat) : Int) :=
-    IntV.mul_nat hitg (ofNat64 (by omega)) (by
+    IntV.mul_nat hitg (IntV.I64.toInt_ofNat (by omega)) (by
       have : g.itg * d.HV ≤ (g.itg * d.HV + g.ih) * d.K * d.V := by
         calc g.itg * d.HV ≤ (g.itg * d.HV + g.ih) := Nat.le_add_right _ _
           _ ≤ (g.itg * d.HV + g.ih) * d.K := Nat.le_mul_of_pos_right _ hd.K_pos
@@ -146,8 +123,8 @@ theorem h_off (hd : d.ok) (hpre : Pre d V.m0) (hg : Geo.Ok V g r) {itg ih : I64}
       omega)
   have hbk : ((itg * (IntV.ofNat d.HV : I64) + ih) * (IntV.ofNat d.K : I64)).toInt =
       (((g.itg * d.HV + g.ih) * d.K : Nat) : Int) :=
-    IntV.mul_nat hbs (ofNat64 (by omega)) (by omega)
-  exact IntV.mul_nat hbk (ofNat64 (by omega)) hlt63
+    IntV.mul_nat hbs (IntV.I64.toInt_ofNat (by omega)) (by omega)
+  exact IntV.mul_nat hbk (IntV.I64.toInt_ofNat (by omega)) hlt63
 
 /-- The token offsets `o_t = i_t·BT + arange` of a program. -/
 theorem ot_lanes (hd : d.ok) (hg : Geo.Ok V g r) {i_t : I64} (hit : i_t.toInt = (g.it : Int))
@@ -206,17 +183,13 @@ theorem mt_lanes (hg : Geo.Ok V g r) {o_t : Tensor [BT] I64} {Tn : I64} (hT : Tn
   rw [IntV.lt_eq, hot i, hT]
   simp only [Nat.cast_lt]
 
-/-- Axis 0 of the grid. -/
-theorem launch_pid0' (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = i % grid0 d := by
-  simp [Launch.ctx, launch, grid0]
-
 /-- **The load of `b_gamma`** (line 167): `g_gamma[i_h]`. -/
 theorem safe_load_gamma (hd : d.ok) (hpre : Pre d V.m0) (hg : Geo.Ok V g r)
     (hGm : d.useGamma = true) {i_h : I64} (hih : i_h.toInt = (g.ih : Int)) (hm : m = V.m0)
     {k' : F32 → Prog α} (hk : Safe E (Rs d) W Q m (k' (V.gg g.ih))) :
     Safe E (Rs d) W Q m (tl.load1 (d.gg.ptr 0 + i_h) >>= k') := by
   subst hm
-  rw [ptr_add_val d.gg hih]
+  rw [Buf.ptr_zero_add_int d.gg hih]
   have hggv := hpre.gg_valid hGm
   have hih' := hg.ih_lt
   have hHV := hd.HV_pos

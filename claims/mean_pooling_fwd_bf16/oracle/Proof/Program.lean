@@ -30,10 +30,6 @@ theorem cdiv_nD {d : Inst} (hd : d.ok) : (d.D + (d.BD - 1)) / d.BD = nD d := by
 theorem i64_ofInt2 : (IntV.ofInt 2 : I64).toInt = ((2 : Nat) : Int) :=
   IntV.toInt_ofInt (by norm_num) (by simp only [IntV.SFits]; norm_num)
 
-/-- The literal `1` in `int32`. -/
-theorem toInt_ofInt1 : (IntV.ofInt 1 : I32).toInt = 1 :=
-  IntV.toInt_ofInt (by norm_num) (by simp only [IntV.SFits]; norm_num)
-
 /-- The bytes of a table entry read by the program are in its read footprint. -/
 theorem R_mem_extra {d : Inst} {cu : Nat → d.idxD.Val} {ci : Nat → Nat → d.idxD.Val} (hv : d.varlen = true) (i : Nat) {p : Ptr d.idxD}
     (h : p.addr = (d.ci.ptr (2 * rG d i : Nat)).addr ∨ p.addr = (d.ci.ptr (2 * rG d i + 1 : Nat)).addr ∨
@@ -83,10 +79,10 @@ theorem safe_program {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat 
   have hnD0 := nD_pos hd
   have hH16 : d.H < 2 ^ 16 := lt_of_le_of_lt (Nat.le_mul_of_pos_left _ hd.B_pos) hd.BH_lt
   have hcI : ((IntV.ofNat (nD d) : I64)).toInt = (nD d : Int) :=
-    i64_ofNat (by omega)
-  have hHI : (IntV.ofNat d.H : I64).toInt = (d.H : Int) := i64_ofNat (by omega)
+    IntV.I64.toInt_ofNat (by omega)
+  have hHI : (IntV.ofNat d.H : I64).toInt = (d.H : Int) := IntV.I64.toInt_ofNat (by omega)
   have hbt := bt_le hd
-  have hBTI : (IntV.ofNat d.BT : I64).toInt = (d.BT : Int) := i64_ofNat (by omega)
+  have hBTI : (IntV.ofNat d.BT : I64).toInt = (d.BT : Int) := IntV.I64.toInt_ofNat (by omega)
   rw [body_eq d hd, cdiv_nD hd]
   have hpid0 : tl.program_id c 0 = (IntV.ofNat (p0 d i) : I32) := by simp only [tl.program_id, hc0]
   have hpid1 : tl.program_id c 1 = (IntV.ofNat (p1 d i) : I32) := by simp only [tl.program_id, hc1]
@@ -153,7 +149,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat 
       rw [hm]; push_cast; ring
     have hk2 : (r3.item * (IntV.ofInt 2 : I64)).toInt + (IntV.ofInt 1 : I32).toInt
         = ((2 * rG d i + 1 : Nat) : Int) := by
-      rw [hk1, toInt_ofInt1]; push_cast; ring
+      rw [hk1, IntV.toInt_ofInt_one (by norm_num)]; push_cast; ring
     have hcil : 2 * rG d i + 1 < 2 * d.NT := by omega
     have hcul : seqN d ci i + 1 < d.N + 1 := by omega
     refine load_conv_i32 (dt := d.idxD) (b := d.ci) (v := fun m => ci (m / 2) (m % 2)) (n := 2 * rG d i)
@@ -177,7 +173,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat 
     have hbs : b3.item.toInt = (bos d cu ci i : Int) := by
       rw [hb3]; simp only [bos, hv, ite_true]; rw [Int.toNat_of_nonneg hc0']; rfl
     have hn2 : a1.item.toInt + (IntV.ofInt 1 : I32).toInt = ((seqN d ci i + 1 : Nat) : Int) := by
-      rw [hn1, toInt_ofInt1]; push_cast; ring
+      rw [hn1, IntV.toInt_ofInt_one (by norm_num)]; push_cast; ring
     refine load_conv_i64 (dt := d.idxD) (b := d.cu) (v := cu) (n := seqN d ci i + 1)
       (hd.idx_ok) (hcuH hv) hcul (addr_ptr_add2 d.cu hn2)
       (R_mem_extra hv i (Or.inr (Or.inr (Or.inr (by rw [addr_ptr_add2 d.cu hn2]))))) ?_
@@ -191,7 +187,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat 
       simp only [lenS, hv, ite_true]
     have hlen22 := lenS_le hd hA hi
     have hz : (IntV.ofNat (d.BT - 1) : I64).toInt = ((d.BT - 1 : Nat) : Int) :=
-      i64_ofNat (by omega)
+      IntV.I64.toInt_ofNat (by omega)
     refine safe_cdiv2 hlenS hBTI (bt_pos hd) hz (by omega) ?_
     intro _ _
     exact tail_safe hd hpre hP hA hi hv2 hv6 (itg := r3.item) (by simp only [outRow, hv, ite_true]; exact hv3)

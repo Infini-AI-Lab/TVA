@@ -87,8 +87,8 @@ theorem safe_i64_i64 {d : Inst} (ho : d.odt = .i64) (hs : d.sdt = .i64)
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun r5 hr5 => ?_
     obtain ⟨hpid, hcs⟩ := head_facts hd hp hc hr1 hr3
     obtain ⟨-, hcs5⟩ := head_facts hd hp hc hr1 hr5
-    have hov := off_val hd hv (vo := vo) (by simp only [offV, pick_eq hvo]; rfl) hcs
-    have hsv := sz_val hd hv (vs := vs) (by simp only [szV, pick_eq hvs']; rfl) hcs5
+    have hov := off_val hd hv (vo := vo) (by simp only [offV, Buf.val_of_read hvo]; rfl) hcs
+    have hsv := sz_val hd hv (vs := vs) (by simp only [szV, Buf.val_of_read hvs']; rfl) hcs5
     first
       | exact hts rfl r1.item (vo * r3.item) (vs * r5.item) hpid hov hsv
       | exact htd rfl r1.item (vo * r3.item) (vs * r5.item) hpid hov hsv
@@ -122,8 +122,8 @@ theorem safe_i64_i32 {d : Inst} (ho : d.odt = .i64) (hs : d.sdt = .i32)
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun r5 hr5 => ?_
     obtain ⟨hpid, hcs⟩ := head_facts hd hp hc hr1 hr3
     obtain ⟨-, hcs5⟩ := head_facts hd hp hc hr1 hr5
-    have hov := off_val hd hv (vo := vo) (by simp only [offV, pick_eq hvo]; rfl) hcs
-    have hsv := sz_val hd hv (vs := rs.item) (by rw [cvt_val hrs]; simp only [szV, pick_eq hvs']; rfl) hcs5
+    have hov := off_val hd hv (vo := vo) (by simp only [offV, Buf.val_of_read hvo]; rfl) hcs
+    have hsv := sz_val hd hv (vs := rs.item) (by rw [cvt_val hrs]; simp only [szV, Buf.val_of_read hvs']; rfl) hcs5
     first
       | exact hts rfl r1.item (vo * r3.item) (rs.item * r5.item) hpid hov hsv
       | exact htd rfl r1.item (vo * r3.item) (rs.item * r5.item) hpid hov hsv
@@ -157,8 +157,8 @@ theorem safe_i32_i64 {d : Inst} (ho : d.odt = .i32) (hs : d.sdt = .i64)
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun r5 hr5 => ?_
     obtain ⟨hpid, hcs⟩ := head_facts hd hp hc hr1 hr3
     obtain ⟨-, hcs5⟩ := head_facts hd hp hc hr1 hr5
-    have hov := off_val hd hv (vo := ro.item) (by rw [cvt_val hro]; simp only [offV, pick_eq hvo]; rfl) hcs
-    have hsv := sz_val hd hv (vs := vs) (by simp only [szV, pick_eq hvs']; rfl) hcs5
+    have hov := off_val hd hv (vo := ro.item) (by rw [cvt_val hro]; simp only [offV, Buf.val_of_read hvo]; rfl) hcs
+    have hsv := sz_val hd hv (vs := vs) (by simp only [szV, Buf.val_of_read hvs']; rfl) hcs5
     first
       | exact hts rfl r1.item (ro.item * r3.item) (vs * r5.item) hpid hov hsv
       | exact htd rfl r1.item (ro.item * r3.item) (vs * r5.item) hpid hov hsv
@@ -193,8 +193,8 @@ theorem safe_i32_i32 {d : Inst} (ho : d.odt = .i32) (hs : d.sdt = .i32)
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun r5 hr5 => ?_
     obtain ⟨hpid, hcs⟩ := head_facts hd hp hc hr1 hr3
     obtain ⟨-, hcs5⟩ := head_facts hd hp hc hr1 hr5
-    have hov := off_val hd hv (vo := ro.item) (by rw [cvt_val hro]; simp only [offV, pick_eq hvo]; rfl) hcs
-    have hsv := sz_val hd hv (vs := rs.item) (by rw [cvt_val hrs]; simp only [szV, pick_eq hvs']; rfl) hcs5
+    have hov := off_val hd hv (vo := ro.item) (by rw [cvt_val hro]; simp only [offV, Buf.val_of_read hvo]; rfl) hcs
+    have hsv := sz_val hd hv (vs := rs.item) (by rw [cvt_val hrs]; simp only [szV, Buf.val_of_read hvs']; rfl) hcs5
     first
       | exact hts rfl r1.item (ro.item * r3.item) (rs.item * r5.item) hpid hov hsv
       | exact htd rfl r1.item (ro.item * r3.item) (rs.item * r5.item) hpid hov hsv

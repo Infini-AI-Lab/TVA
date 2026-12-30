@@ -41,10 +41,10 @@ theorem inv_zero {d : Inst} (V : Vv d) (g : Geo) (r : Nat) :
     OInv V g r 0 (tl.zeros [BT, d.bk] .f32) ∧ AInv V g 0 (tl.zeros [BT, BT] .f32) := by
   constructor
   · intro i c _ _ _
-    rw [zeros_get2, f32_zero_toRat]
+    rw [zeros_get2, FloatV.toRat_ofPat_zero]
     simp [DotLoop.bound, SQ]
   · intro i i' _ _ _
-    rw [zeros_get2, f32_zero_toRat]
+    rw [zeros_get2, FloatV.toRat_ofPat_zero]
     simp [DotLoop.bound, SA]
 
 /-! ## The loaded tiles -/
@@ -66,10 +66,6 @@ noncomputable def hTile {d : Inst} (V : Vv d) (g : Geo) (r t k c : Nat) : BF16 :
   if t * d.bk + k < d.K ∧ g.colOk d c then V.hh r g.ih (t * d.bk + k) (g.iv * d.bk + c)
   else FloatV.ofPat 0
 
-/-- The `bfloat16` `+0` pattern has value `some 0`. -/
-theorem val?_zero_bf16 : DType.val? .bf16 (FloatV.ofPat 0 : BF16) = some 0 :=
-  val?_bf16.mpr ⟨bf16_zero_isFinite, bf16_zero_toRat⟩
-
 /-- For a valid row, a `q` tile entry has the value of `qPad` at the matching position. -/
 theorem val?_qTile {d : Inst} (V : Vv d) (g : Geo) (t i k : Nat) (hrow : g.rowOk i)
     (hq : ∀ x, x < d.K → (V.q (g.lo + i) (qh d g.ih) x).isFinite = true) :
@@ -77,9 +73,9 @@ theorem val?_qTile {d : Inst} (V : Vv d) (g : Geo) (t i k : Nat) (hrow : g.rowOk
   unfold qTile qPad qAt
   by_cases hx : t * d.bk + k < d.K
   · simp only [hrow, hx, and_self, ite_true]
-    exact val?_bf16.mpr ⟨hq _ hx, rfl⟩
+    exact DType.val?_bf16.mpr ⟨hq _ hx, rfl⟩
   · simp only [hx, and_false, ite_false]
-    exact val?_zero_bf16
+    exact DType.val?_zero_bf16
 
 /-- For a valid row, a `k` tile entry has the value of `kPad` at the matching position. -/
 theorem val?_kTile {d : Inst} (V : Vv d) (g : Geo) (t j i' : Nat) (hrow : g.rowOk i')
@@ -88,9 +84,9 @@ theorem val?_kTile {d : Inst} (V : Vv d) (g : Geo) (t j i' : Nat) (hrow : g.rowO
   unfold kTile kPad kAt
   by_cases hx : t * d.bk + j < d.K
   · simp only [hrow, hx, and_self, ite_true]
-    exact val?_bf16.mpr ⟨hk _ hx, rfl⟩
+    exact DType.val?_bf16.mpr ⟨hk _ hx, rfl⟩
   · simp only [hx, and_false, ite_false]
-    exact val?_zero_bf16
+    exact DType.val?_zero_bf16
 
 /-- For a valid column, an `h` tile entry has the value of `hPad` at the matching position. -/
 theorem val?_hTile {d : Inst} (V : Vv d) (g : Geo) (r t k c : Nat) (hcol : g.colOk d c)
@@ -99,9 +95,9 @@ theorem val?_hTile {d : Inst} (V : Vv d) (g : Geo) (r t k c : Nat) (hcol : g.col
   unfold hTile hPad hAt
   by_cases hx : t * d.bk + k < d.K
   · simp only [hcol, hx, and_self, ite_true]
-    exact val?_bf16.mpr ⟨hh _ hx, rfl⟩
+    exact DType.val?_bf16.mpr ⟨hh _ hx, rfl⟩
   · simp only [hx, false_and, ite_false]
-    exact val?_zero_bf16
+    exact DType.val?_zero_bf16
 
 /-! ## Facts about the configuration -/
 

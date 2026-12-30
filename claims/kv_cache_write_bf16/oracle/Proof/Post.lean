@@ -204,11 +204,11 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} {fin : Mem} (hpre : Pre d in
       (∃ x v, init.read d.kd (d.key.ptr (keyIdx d t h e)).addr = some x ∧
         fin.read d.cd (d.key_cache.ptr (key_cacheIdx d ((slotf t).toInt.toNat / d.block_size)
           ((slotf t).toInt.toNat % d.block_size) h e)).addr = some v ∧
-        LaneRel d (scaleAt init d.k_scale) x v) ∧
+        LaneRel d (d.k_scale.val init 0) x v) ∧
       (∃ x v, init.read d.kd (d.value.ptr (valueIdx d t h e)).addr = some x ∧
         fin.read d.cd (d.value_cache.ptr (value_cacheIdx d ((slotf t).toInt.toNat / d.block_size)
           ((slotf t).toInt.toNat % d.block_size) h e)).addr = some v ∧
-        LaneRel d (scaleAt init d.v_scale) x v) := by
+        LaneRel d (d.v_scale.val init 0) x v) := by
     intro t h e ht hh he h0
     have h0' : 0 ≤ slotAt d init t := by rw [hslotAt t ht]; exact h0
     obtain ⟨p, l, hp, htk, hpos, hen, hgi⟩ := lane_exists hd (init := init) ht h0' hh he
@@ -239,18 +239,15 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} {fin : Mem} (hpre : Pre d in
         kvIdx d ((slotf t).toInt.toNat / d.block_size) ((slotf t).toInt.toNat % d.block_size) h e from rfl, hr']
       exact hvc
   have hsread : d.kd ≠ d.cd → ∀ b : Buf .f32, b.Valid init → 0 < b.len →
-      init.read .f32 (b.ptr 0).addr = some (scaleAt init b) := by
-    intro _ b hb hl
-    obtain ⟨v, hv⟩ := b.read_some hb hl
-    rw [scaleAt_read hv]
-    exact hv
+      init.read .f32 (b.ptr 0).addr = some (b.val init 0) :=
+    fun _ b hb hl => b.read_val hb hl
   refine ⟨fun t h e => (init.read d.kd (d.key.ptr (keyIdx d t h e)).addr).getD (DType.ofBits d.kd 0),
     fun t h e => (init.read d.kd (d.value.ptr (valueIdx d t h e)).addr).getD (DType.ofBits d.kd 0),
     fun b r h e => (fin.read d.cd (d.key_cache.ptr (key_cacheIdx d b r h e)).addr).getD
       (DType.ofBits d.cd 0),
     fun b r h e => (fin.read d.cd (d.value_cache.ptr (value_cacheIdx d b r h e)).addr).getD
       (DType.ofBits d.cd 0),
-    slotf, fun _ => scaleAt init d.k_scale, fun _ => scaleAt init d.v_scale,
+    slotf, fun _ => d.k_scale.val init 0, fun _ => d.v_scale.val init 0,
     ?_, ?_, ?_, ?_, hslotRead, ?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
   · intro i0 i1 i2 h0 h1 h2
     obtain ⟨v, hv⟩ := d.key.read_some hvk (hd.key_fits i0 i1 i2 h0 h1 h2)

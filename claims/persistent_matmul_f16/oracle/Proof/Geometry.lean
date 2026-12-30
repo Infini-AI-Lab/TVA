@@ -95,11 +95,8 @@ theorem launch_size (d : Inst) : (launch d).size = min d.NUM_SMS (tiles d) :=
   Launch.size_grid1 _ _ _
 
 /-- Program `i` of the launch has index `i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < min d.NUM_SMS (tiles d) := lt_of_lt_of_eq i.isLt (launch_size d)
-  have h2 : (i : Nat) < min d.NUM_SMS ((d.M + 127) / 128 * ((d.N + 255) / 256)) := by
-    simpa [tiles] using hi
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt h2]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- Each block size of the kernel (1, 64, 128, 256) is a power of two. -/
 theorem one_mem_pow2 {k : Nat} (h : k ∈ ({1, 64, 128, 256} : Finset Nat)) : ∃ e, k = 2 ^ e := by

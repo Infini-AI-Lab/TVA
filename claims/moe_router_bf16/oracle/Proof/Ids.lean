@@ -49,20 +49,9 @@ private theorem ofInt_zero_add {s : Bool} {w : Nat} (n : Nat) :
     (IntV.ofInt (((0 : Nat) : Int) + (n : Int)) : IntV s w) = IntV.ofNat n := by
   simp [IntV.ofInt, IntV.ofNat]
 
-/-! `get1` of the tensors the mask is built from (the `.get` versions need `Idx []`, which the
-`rewrite` and `simp` tactics do not unfold). -/
-
-private theorem get1_where {n : Nat} {α : Type} (c : Tensor [n] Bool) (x y : Tensor [n] α)
-    (i : Fin n) : (tl.where c x y).get1 i = if c.get1 i then x.get1 i else y.get1 i := rfl
-
-private theorem get1_map {n : Nat} {α β : Type} (f : α → β) (x : Tensor [n] α) (i : Fin n) :
-    (x.map f).get1 i = f (x.get1 i) := rfl
-
+/-- `get1` of `tl.arange` (the kit's `Tensor.get1_arange` is about `Tensor.arange`). -/
 private theorem get1_tl_arange (start stop : Nat) (i : Fin (stop - start)) :
     (tl.arange start stop).get1 i = (IntV.ofInt ((start : Int) + (i.val : Int)) : I32) := rfl
-
-private theorem get1_full' {n : Nat} {α : Type} (a : α) (i : Fin n) :
-    (Tensor.full a : Tensor [n] α).get1 i = a := rfl
 
 /-- The two argmax calls return the first largest capped logit and the first largest among the
 others, and the second top value is that logit. -/
@@ -126,7 +115,7 @@ theorem ids
         (bc (c32 18442240474082181120))).get1 ⟨j, hj⟩
       = if j = i0' then c32 18442240474082181120 else capped.get1 ⟨j, hj⟩ := by
     intro j hj
-    rw [get1_where, get1_map, get1_tl_arange, get1_full', ofInt_zero_add, hk1]
+    rw [Tensor.get1_tl_where, Tensor.get1_map, get1_tl_arange, Tensor.get1_full, ofInt_zero_add, hk1]
     by_cases h : j = i0'
     · subst h
       rw [ite_eq_left rfl]

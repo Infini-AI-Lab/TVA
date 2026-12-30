@@ -28,14 +28,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hN := hd.N_le
   have hNi : (d.N : Int) ≤ 2 ^ 22 := by exact_mod_cast hN
   have hG := hd.grid_x
-  have hg32 : ((IntV.ofNat g : I32)).toInt = (g : Int) := toInt_ofNat32 (by omega)
+  have hg32 : ((IntV.ofNat g : I32)).toInt = (g : Int) := IntV.I32.toInt_ofNat (by omega)
   have hcond : (IntV.ofNat b : I32).eq ((IntV.ofNat (d.R + 1) : I32) - (IntV.ofInt 1 : I32)) =
       decide (b = d.R) := by
     have h1 : b < 2 ^ 31 := by omega
     have h2 : d.R + 1 < 2 ^ 31 := by omega
     have h3 : (IntV.ofInt 1 : I32).toInt = ((1 : Nat) : Int) := IntV.I32.toInt_ofInt (by norm_num)
-    rw [IntV.eq_eq, toInt_ofNat32 h1,
-      IntV.I32.sub_nat (toInt_ofNat32 h2) h3 (by omega) h2]
+    rw [IntV.eq_eq, IntV.I32.toInt_ofNat h1,
+      IntV.I32.sub_nat (IntV.I32.toInt_ofNat h2) h3 (by omega) h2]
     simp only [Nat.add_sub_cancel, Nat.cast_inj]
   rw [hcond]
   have hSP : d.slot_mappings.ptr 0 + (IntV.ofNat g : I32) * (IntV.ofNat d.S : I32) =
@@ -44,23 +44,23 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   · -- the padding program
     subst hbR
     simp only [decide_true, ite_true]
-    have hb32 : ((IntV.ofNat d.R : I32)).toInt = (d.R : Int) := toInt_ofNat32 (by omega)
+    have hb32 : ((IntV.ofNat d.R : I32)).toInt = (d.R : Int) := IntV.I32.toInt_ofNat (by omega)
     have hlen : d.R < d.query_start_loc.len := by
       have := hd.query_start_loc_fits d.R (by omega)
       simpa [query_start_locIdx] using this
     obtain ⟨v, hv⟩ := Buf.read_some d.query_start_loc (pre_qsl_valid hpre) hlen
     have hq : v.toInt = qsl d init d.R := by
-      have := read_pick32 hv
-      show v.toInt = (pickI32 init d.query_start_loc d.R).toInt
+      have := Buf.val_of_read hv
+      show v.toInt = (Buf.val init d.query_start_loc d.R).toInt
       rw [this]
     obtain ⟨hL, -⟩ := qsl_range hpre (le_refl d.R)
-    rw [ptr_zero_add _ hb32]
+    rw [Buf.ptr_zero_add_int _ hb32]
     refine safe_load1 hv (fun z hz => rall_qsl ⟨d.R, ⟨d.R, by omega, rfl⟩, hz⟩) ?_
     refine safe_last ?_
     have hW : Wp d init g d.R = d.slot_mappings.elems (tok d g (qsl d init d.R) d.N) := by
       simp only [Wp, hiB, lt_irrefl, ite_false]
     rw [hW]
-    refine Safe.mono (safe_tokLoop hd hg hq (toInt_ofNat32 (by omega)) hL (le_refl _)
+    refine Safe.mono (safe_tokLoop hd hg hq (IntV.I32.toInt_ofNat (by omega)) hL (le_refl _)
       (fun _ => -1) (fun t ht m hm => ?_) (inv_init hpre)) ?_ (le_refl _)
     · have hX := trip_var hq hL hNi ht
       set X := (qsl d init d.R + 1024 * t).toNat with hXdef
@@ -79,7 +79,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       exact ⟨w, hw1, by rw [hw2]; simp [valI]⟩
   · simp only [hbR, decide_false, Bool.false_eq_true, ite_false]
     have hbR' : b < d.R := by omega
-    have hb32 : ((IntV.ofNat b : I32)).toInt = (b : Int) := toInt_ofNat32 (by omega)
+    have hb32 : ((IntV.ofNat b : I32)).toInt = (b : Int) := IntV.I32.toInt_ofNat (by omega)
     obtain ⟨vst, vsz, ven, vsh, hrst, hvst, hrsz, hvsz, hren, hvenv, hrsh, hvshv⟩ :=
       table_facts hpre hg
     have hptr := pre_ptr_read hpre hg
@@ -98,14 +98,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     obtain ⟨vs, hvs⟩ := Buf.read_some d.query_start_loc (pre_qsl_valid hpre) hqll
     obtain ⟨ve, hve⟩ := Buf.read_some d.query_start_loc (pre_qsl_valid hpre) hqll1
     have hreq : vi.toInt = idx d init b := by
-      show vi.toInt = (pickI init d.idx_mapping b).toInt
-      rw [read_pick hvi]
+      show vi.toInt = (Buf.val init d.idx_mapping b).toInt
+      rw [Buf.val_of_read hvi]
     have hLs : vs.toInt = qsl d init b := by
-      show vs.toInt = (pickI32 init d.query_start_loc b).toInt
-      rw [read_pick32 hvs]
+      show vs.toInt = (Buf.val init d.query_start_loc b).toInt
+      rw [Buf.val_of_read hvs]
     have hHe : ve.toInt = qsl d init (b + 1) := by
-      show ve.toInt = (pickI32 init d.query_start_loc (b + 1)).toInt
-      rw [read_pick32 hve]
+      show ve.toInt = (Buf.val init d.query_start_loc (b + 1)).toInt
+      rw [Buf.val_of_read hve]
     obtain ⟨hL0, -⟩ := qsl_range hpre (show b ≤ d.R by omega)
     obtain ⟨-, hHN⟩ := qsl_range hpre (show b + 1 ≤ d.R by omega)
     have hW : Wp d init g b = d.slot_mappings.elems (tok d g (qsl d init b) (qsl d init (b + 1))) := by
@@ -118,14 +118,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       obtain ⟨w, hw1, hw2⟩ := hm t h1 h2
       exact ⟨w, hw1, by rw [hw2]; simp [valI, hbR']⟩
     -- lines 108-113
-    rw [ptr_zero_add _ hg32]
+    rw [Buf.ptr_zero_add_int _ hg32]
     refine safe_load1 hptr (fun z hz => rall_ptrs ⟨g, ⟨g, hg, rfl⟩, hz⟩) ?_
     refine safe_multiple_of1 (hint_base h16) ?_
-    rw [ptr_zero_add _ hg32]
+    rw [Buf.ptr_zero_add_int _ hg32]
     refine safe_load1 hrst (fun z hz => rall_strides ⟨g, ⟨g, hg, rfl⟩, hz⟩) ?_
-    rw [ptr_zero_add _ hg32]
+    rw [Buf.ptr_zero_add_int _ hg32]
     refine safe_load1 hrsz (fun z hz => rall_sizes ⟨g, ⟨g, hg, rfl⟩, hz⟩) ?_
-    rw [ptr_zero_add _ hg32]
+    rw [Buf.ptr_zero_add_int _ hg32]
     refine safe_load1 hren (fun z hz => rall_en ⟨g, ⟨g, hg, rfl⟩, hz⟩) ?_
     have hP : 0 < (d.bt g).len → tl.intToPtr .i32 (IntV.ofInt (d.bt g).base : U64) = (d.bt g).ptr 0 := by
       intro hlen
@@ -136,7 +136,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       omega
     by_cases hC : d.CP_SIZE = 1
     · rw [ite_eq_right (not_not.mpr hC)]
-      rw [ptr_zero_add _ hb32]
+      rw [Buf.ptr_zero_add_int _ hb32]
       refine safe_load1 hvi (fun z hz => rall_idx ⟨b, ⟨b, hbR', rfl⟩, hz⟩) ?_
       refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofInt 0 : I32))
         (fun _ => ⟨_, rfl⟩) fun c12 h12 => ?_
@@ -144,7 +144,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
         show (c12.get ()).toInt = _
         rw [ConvRel.toInt_i32_i64 (h12 ())]
         exact IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
-      rw [ptr_zero_add _ hb32]
+      rw [Buf.ptr_zero_add_int _ hb32]
       refine safe_load1 hvs (fun z hz => rall_qsl ⟨b, ⟨b, by omega, rfl⟩, hz⟩) ?_
       rw [show d.query_start_loc.ptr (b : Int) + (IntV.ofInt 1 : I32) =
           d.query_start_loc.ptr ((b + 1 : Nat) : Int) by
@@ -168,9 +168,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
         rintro _ m' ⟨hv, hfr, hpres⟩
         exact ⟨fun x h1 h2 => hv x (by omega) (by rw [hXc]; exact h2), hfr, hpres⟩
     · rw [ite_eq_left hC]
-      rw [ptr_zero_add _ hg32]
+      rw [Buf.ptr_zero_add_int _ hg32]
       refine safe_load1 hrsh (fun z hz => rall_sh ⟨g, ⟨g, hg, rfl⟩, hz⟩) ?_
-      rw [ptr_zero_add _ hb32]
+      rw [Buf.ptr_zero_add_int _ hb32]
       refine safe_load1 hvi (fun z hz => rall_idx ⟨b, ⟨b, hbR', rfl⟩, hz⟩) ?_
       refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (IntV.ofInt 0 : I32))
         (fun _ => ⟨_, rfl⟩) fun c12 h12 => ?_
@@ -178,7 +178,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
         show (c12.get ()).toInt = _
         rw [ConvRel.toInt_i32_i64 (h12 ())]
         exact IntV.I32.toInt_ofInt ⟨by norm_num, by norm_num⟩
-      rw [ptr_zero_add _ hb32]
+      rw [Buf.ptr_zero_add_int _ hb32]
       refine safe_load1 hvs (fun z hz => rall_qsl ⟨b, ⟨b, by omega, rfl⟩, hz⟩) ?_
       rw [show d.query_start_loc.ptr (b : Int) + (IntV.ofInt 1 : I32) =
           d.query_start_loc.ptr ((b + 1 : Nat) : Int) by
@@ -197,7 +197,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
             d.slot_mappings.elems (tok d g X (min (qsl d init (b + 1)) (X + 1024))) := by
           simp only [tripW, hXc]
         rw [htw]
-        have := safe_trip_cp hd hpre E hg hbR' hC (toInt_ofNat32 hd.cp_rank_int32) hvsz hvenv hvshv hvst hreq hreal hHe hX (by omega) (by omega) hm hSP hP
+        have := safe_trip_cp hd hpre E hg hbR' hC (IntV.I32.toInt_ofNat hd.cp_rank_int32) hvsz hvenv hvshv hvst hreq hreal hHe hX (by omega) (by omega) hm hSP hP
         refine Safe.mono this ?_ (le_refl _)
         rintro _ m' ⟨hv, hfr, hpres⟩
         exact ⟨fun x h1 h2 => hv x (by omega) (by rw [hXc]; exact h2), hfr, hpres⟩

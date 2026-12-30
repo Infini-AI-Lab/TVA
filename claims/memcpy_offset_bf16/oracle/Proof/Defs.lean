@@ -19,15 +19,11 @@ open TVA Block
 /-- The number of programs. -/
 def G (d : Inst) : Nat := (min (d.src_rows * d.chunk_size) (d.dst_rows * d.chunk_size) + 8192 - 1) / 8192
 
-/-- The element `j` of a buffer in memory `m` (a default where it cannot be read). -/
-def pick {dt : DType} (m : Mem) (b : Buf dt) (j : Nat) : dt.Val :=
-  (m.read dt (b.ptr j).addr).getD default
-
 /-- The row count `sz[0]`, read from `m`. -/
-def szV (d : Inst) (m : Mem) : ℤ := sdtInt (pick m d.sz 0)
+def szV (d : Inst) (m : Mem) : ℤ := sdtInt (Buf.val m d.sz 0)
 
 /-- The row offset `offset[0]`, read from `m`. -/
-def offV (d : Inst) (m : Mem) : ℤ := odtInt (pick m d.offset 0)
+def offV (d : Inst) (m : Mem) : ℤ := odtInt (Buf.val m d.offset 0)
 
 /-- The number of elements copied. -/
 def N (d : Inst) (m : Mem) : Nat := (szV d m).toNat * d.chunk_size
@@ -63,14 +59,6 @@ def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
 
 /-! ## Facts -/
 
-theorem pick_eq {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : pick m b j = v := by
-  simp only [pick, h, Option.getD_some]
-
-theorem read_pick {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : m.read dt (b.ptr j).addr = some (pick m b j) := by
-  rw [pick_eq h]; exact h
-
 /-- An element below `rows · cs` is an element `(i0, i1)` of a row-major `rows × cs` view. -/
 theorem rowcol {rows cs k : Nat} (h : k < rows * cs) :
     ∃ i0 i1, i0 < rows ∧ i1 < cs ∧ k = i0 * cs + i1 := by
@@ -82,24 +70,10 @@ theorem rowcol {rows cs k : Nat} (h : k < rows * cs) :
   · rw [Nat.div_lt_iff_lt_mul hcs]; exact h
   · rw [Nat.mul_comm]; exact (Nat.div_add_mod k cs).symm
 
-/-- A storage that holds every element of a row-major `rows × cs` view has at least `rows · cs` elements. -/
-theorem len_of_fits2 {rows cs len : Nat} (h : ∀ i0 i1, i0 < rows → i1 < cs → i0 * cs + i1 < len) :
-    rows * cs ≤ len := by
-  rcases Nat.eq_zero_or_pos rows with h0 | h0
-  · subst h0; simp
-  rcases Nat.eq_zero_or_pos cs with h1 | h1
-  · subst h1; simp
-  have := h (rows - 1) (cs - 1) (by omega) (by omega)
-  have e : (rows - 1) * cs + (cs - 1) + 1 = rows * cs := by
-    obtain ⟨r, rfl⟩ : ∃ r, rows = r + 1 := ⟨rows - 1, by omega⟩
-    obtain ⟨c, rfl⟩ : ∃ c, cs = c + 1 := ⟨cs - 1, by omega⟩
-    simp only [Nat.add_sub_cancel]; ring
-  omega
-
 theorem src_len {d : Inst} (hd : d.ok) : d.src_rows * d.chunk_size ≤ d.src.len :=
-  len_of_fits2 hd.src_fits
+  Nat.mul_le_of_fits2 hd.src_fits
 theorem dst_len {d : Inst} (hd : d.ok) : d.dst_rows * d.chunk_size ≤ d.dst.len :=
-  len_of_fits2 hd.dst_fits
+  Nat.mul_le_of_fits2 hd.dst_fits
 
 /-- The values `Pre` pins: the size is nonnegative, and a nonempty copy's offset is nonnegative and
 its rows lie in both buffers. -/
@@ -114,9 +88,9 @@ structure Vals (d : Inst) (init : Mem) : Prop where
 theorem vals {d : Inst} {init : Mem} (hpre : Pre d init) : Vals d init := by
   obtain ⟨-, -, -, -, szf, offf, hsz, hoff, hA⟩ := hpre
   have e1 : szV d init = sdtInt (szf 0) := by
-    simp only [szV]; rw [show pick init d.sz 0 = szf 0 from pick_eq (hsz 0 (by norm_num))]
+    simp only [szV]; rw [show Buf.val init d.sz 0 = szf 0 from Buf.val_of_read (hsz 0 (by norm_num))]
   have e2 : offV d init = odtInt (offf 0) := by
-    simp only [offV]; rw [show pick init d.offset 0 = offf 0 from pick_eq (hoff 0 (by norm_num))]
+    simp only [offV]; rw [show Buf.val init d.offset 0 = offf 0 from Buf.val_of_read (hoff 0 (by norm_num))]
   obtain ⟨⟨h1, h2⟩, h3⟩ := hA
   refine ⟨by rw [e1]; exact h1, fun h => by rw [e2]; exact h2 (by rw [← e1]; exact h), ?_, ?_⟩
   · intro h hs

@@ -60,7 +60,7 @@ theorem awhere {q k v h o : Ptr .bf16} {o_t : Tensor [BT] I64} {m_t : Tensor [BT
     refine this.trans ?_
     rw [show ((Tensor.le (o_t.row BT) (o_t.col BT)).and
         ((m_t.col BT).and (m_t.row BT))).get (i, k, ()) = false from hm]
-    simp [zf32_eq]
+    simp [zf32, FloatV.litF32_ofPat_zero]
     rfl
 
 /-- **The load of `b_v`** (line 177): `b_v[k, c] = v[token k, head, column c]`, `+0` past the sequence

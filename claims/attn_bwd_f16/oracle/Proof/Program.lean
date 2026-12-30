@@ -167,9 +167,9 @@ macro "attn_dkdvU" : tactic => `(tactic| (
   subst m1
   simp only [] at hinvF ⊢
   rw [hfin.1, hfin.2] at hinvF
-  have hDVp := ptr_add_zero d.DV adj hadj
-  have hDKp := ptr_add_zero d.DK adj hadj
-  have hDQp := ptr_add_zero d.DQ adj hadj
+  have hDVp := d.DV.ptr_zero_add_int hadj
+  have hDKp := d.DK.ptr_zero_add_int hadj
+  have hDQp := d.DQ.ptr_zero_add_int hadj
   obtain ⟨hdkdv, hdqdk, hdqdv, hin⟩ := tile_disjoint hd hb hn0le
   refine safe_cvt (g := .binary16) ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, Or.inl rfl⟩
     fun dvc hdvc => ?_
@@ -241,12 +241,12 @@ macro "attn_prefix" : tactic => `(tactic| (
   generalize (IntV.cast (tl.program_id ((launch d).ctx i) 2 * IntV.ofNat d.N_CTX) : I64) = off at hoff ⊢
   generalize tl.program_id ((launch d).ctx i) 0 = pid0 at hpid0 ⊢
   have hn0le : 128 * pidX d i + 128 ≤ d.N_CTX := by nlinarith
-  have hKp := ptr_add_zero d.K adj hadj
-  have hVp := ptr_add_zero d.V adj hadj
-  have hQp := ptr_add_zero d.Q adj hadj
-  have hDOp := ptr_add_zero d.DO adj hadj
-  have hMp := ptr_add_zero d.M off hoff
-  have hDp := ptr_add_zero d.D off hoff
+  have hKp := d.K.ptr_zero_add_int hadj
+  have hVp := d.V.ptr_zero_add_int hadj
+  have hQp := d.Q.ptr_zero_add_int hadj
+  have hDOp := d.DO.ptr_zero_add_int hadj
+  have hMp := d.M.ptr_zero_add_int hoff
+  have hDp := d.D.ptr_zero_add_int hoff
   have hn0v : (pid0 * IntV.ofNat 128 : I32).toInt = ((128 * pidX d i : Nat) : Int) := by
     have := IntV.I32.mul_nat hpid0 (IntV.I32.toInt_ofNat (n := 128) (by norm_num)) (by omega)
     rw [this]; congr 1; ring

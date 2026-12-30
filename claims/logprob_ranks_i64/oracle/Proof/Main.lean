@@ -208,8 +208,8 @@ theorem main : claim.Holds := by
   intro P _ d hd init hpre
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   obtain ⟨hvl, hvt, hvo, T, hT, hA⟩ := hpre
-  let vs : Vals d := ⟨pickV d.dt init d.logits, T⟩
-  have hL : d.logits.Holds init vs.L := holds_pickV hvl
+  let vs : Vals d := ⟨d.logits.val init, T⟩
+  have hL : d.logits.Holds init vs.L := fun _ hj => d.logits.read_val hvl hj
   have hA' : ∀ r, r < d.B → 0 ≤ (vs.T r).toInt ∧ (vs.T r).toInt < d.V := hA.tokens
   refine correct_of_safe (fun i => Rp d i.val) (fun i => Wp d i.val)
     (fun i m => Qp vs init i.val m) (launch_valid hd) (fun i => ?_) ?_ ?_ ?_

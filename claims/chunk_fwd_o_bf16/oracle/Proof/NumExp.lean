@@ -76,36 +76,6 @@ theorem two_rpow_sub_one_le {z : ℝ} (hz : |z| ≤ 1 / 64) : |(2 : ℝ) ^ z - 1
   rw [hm] at habs hy
   nlinarith [mul_nonneg h00 hl2'.le]
 
-/-- **`tl.exp2` on a `float32` input at most `100`**: the result is finite and within
-`2^-22·2^x + 2^-126` of `2^x` (`Device.Exp2F32`, the room being automatic). -/
-theorem exp2_fact {P : Platform} (hP : Device P) {x r : F32} (hr : P.math .exp2 .binary32 x r)
-    (hx : x.isFinite = true) (hle : x.toReal ≤ 100) :
-    r.isFinite = true ∧
-      |r.toReal - (2 : ℝ) ^ x.toReal| ≤ 2 ^ (-22 : ℤ) * (2 : ℝ) ^ x.toReal + 2 ^ (-126 : ℤ) := by
-  obtain ⟨ref, href, h⟩ := hP.exp2F32
-  have hr2 : ref = fun x => (2 : ℝ) ^ x := by
-    simp only [MathFn.ref] at href
-    exact (Option.some.inj href).symm
-  subst hr2
-  have hpos : (0 : ℝ) < 2 ^ x.toReal := Real.rpow_pos_of_pos (by norm_num) _
-  have hle2 : (2 : ℝ) ^ x.toReal ≤ 2 ^ (100 : ℝ) :=
-    Real.rpow_le_rpow_of_exponent_le (by norm_num) hle
-  have h100 : (2 : ℝ) ^ (100 : ℝ) = 2 ^ (100 : ℕ) := by
-    rw [← Real.rpow_natCast]; norm_num
-  have hroom : (1 + (2 : ℝ) ^ (-22 : ℤ)) * |(fun x : ℝ => (2 : ℝ) ^ x) x.toReal| +
-      2 ^ (-126 : ℤ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    show (1 + (2 : ℝ) ^ (-22 : ℤ)) * |(2 : ℝ) ^ x.toReal| + 2 ^ (-126 : ℤ) ≤ _
-    rw [Format.binary32_maxVal_real, abs_of_pos hpos]
-    rw [h100] at hle2
-    have : (1 + (2 : ℝ) ^ (-22 : ℤ)) * (2 : ℝ) ^ x.toReal ≤
-        (1 + (2 : ℝ) ^ (-22 : ℤ)) * 2 ^ (100 : ℕ) :=
-      mul_le_mul_of_nonneg_left hle2 (by positivity)
-    have h5 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * 2 ^ (100 : ℕ) + 2 ^ (-126 : ℤ) ≤ (2 ^ 24 - 1) * 2 ^ 104 := by
-      norm_num
-    linarith
-  have := h x r hr hx (Set.mem_univ _) (Set.mem_univ _) hroom
-  simpa [abs_of_pos hpos] using this
-
 /-- A perturbed exponent: `exp2` on `r` with `|r - x| ≤ K ≤ 1/64` gives `2^x` within `(2^-22 + 0.7101·K)·2^x + 2^-126`. -/
 theorem exp_perturb {x r wh K : ℝ} (hK : K ≤ 1 / 64) (hz : |r - x| ≤ K)
     (hwh : |wh - (2 : ℝ) ^ r| ≤ 2 ^ (-22 : ℤ) * (2 : ℝ) ^ r + 2 ^ (-126 : ℤ)) :

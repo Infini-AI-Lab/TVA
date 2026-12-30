@@ -139,13 +139,13 @@ theorem safe_posProg {d : Inst} (E : Env) {R : Set Int} (S Q C : Nat)
     refine ⟨?_, ?_, ?_, ?_⟩
     · rw [toInt_1024]; norm_num
     · rw [hql, toInt_1024, maxInt32]; push_cast; omega
-    · rw [toInt_0, maxInt32]; norm_num
+    · rw [IntV.toInt_ofInt_zero, maxInt32]; norm_num
     · rw [toInt_1024, maxInt32]; norm_num
   set n := tl.tripCount (IntV.ofInt 0 : I32).toInt ql.toInt (IntV.ofNat 1024 : I32).toInt
     with hn
   have hnv : n = (((Q : Int) + 1023) / 1024).toNat := by
     have e : (Q : Int) - 0 + 1024 - 1 = Q + 1023 := by ring
-    simp only [hn, tl.tripCount, toInt_0, hql, toInt_1024, e]
+    simp only [hn, tl.tripCount, IntV.toInt_ofInt_zero, hql, toInt_1024, e]
   have htrip : ∀ t, t < n → t * 1024 < Q := by
     intro t ht
     rw [hnv] at ht
@@ -168,7 +168,7 @@ theorem safe_posProg {d : Inst} (E : Env) {R : Set Int} (S Q C : Nat)
       have ht' := htrip t ht
       have hi : (IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) * (IntV.ofNat 1024 : I32).toInt)
           : I32).toInt = ((t * 1024 : Nat) : Int) := by
-        rw [toInt_0, toInt_1024]
+        rw [IntV.toInt_ofInt_zero, toInt_1024]
         have h := IntV.I32.toInt_ofInt (x := (0 : Int) + (t : Int) * 1024) ⟨by omega, by omega⟩
         rw [h]; push_cast; ring
       exact safe_posTrip E S Q C hSQ hQ hC nc start ql hnc hst hql m0 t ht' _ hi m₁ hI

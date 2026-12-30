@@ -21,28 +21,16 @@ open TVA
 
 /-- An `int32` of natural value `n` converted to `int64` (`ConvRel`) keeps it. -/
 theorem conv_i64_val {P : Platform} {a : I32} {n : Nat} (ha : a.toInt = n) {r : Tensor [] I64}
-    (hr : ∀ j, ConvRel P .i32 .i64 ((Tensor.scalar a).get j) (r.get j)) : r.item.toInt = n := by
-  have h1 : r.item = IntV.ofInt a.toInt := hr ()
-  rw [h1]
-  refine (IntV.toInt_ofInt (by norm_num) ?_).trans ha
-  have hs := IntV.sfits_toInt a
-  simp only [IntV.SFits] at hs ⊢
-  omega
+    (hr : ∀ j, ConvRel P .i32 .i64 ((Tensor.scalar a).get j) (r.get j)) : r.item.toInt = n :=
+  (ConvRel.toInt_i32_i64 (hr ())).trans ha
 
 /-- `+0` of `float32` converted to `bfloat16` (the load's `other`) is `+0`. -/
 theorem pad_zero {P : Platform} {r : BF16}
     (h : ConvRel P .f32 .bf16 (FloatV.litF32 (FloatV.ofPat 0)) r) : r = FloatV.ofPat 0 := by
-  have hz : (FloatV.litF32 (FloatV.ofPat 0 : F64) : F32) = FloatV.ofPat 0 := by
-    have h0 : (FloatV.ofPat 0 : F64).isZero = true := by decide
-    simp only [FloatV.litF32, h0, ite_true]
-  rw [hz] at h
-  have hne : (Format.binary32 : Format) ≠ Format.bfloat16 := by decide
-  simp only [ConvRel, ofFloatRel, FloatRel, hne, ite_false] at h
-  rcases h with ⟨-, -, h⟩ | ⟨-, hg, -⟩ | ⟨hf, -, -⟩
-  · rw [FloatV.cvt_ofPat_zero Format.binary32_regular] at h
-    exact h.eq (by decide)
-  · exact absurd hg (by decide)
-  · exact absurd hf (by decide)
+  rw [FloatV.litF32_ofPat_zero] at h
+  have h1 := ConvRel.f32_bf16_iff.mp h
+  rw [FloatV.cvt_ofPat_zero Format.binary32_regular] at h1
+  exact FloatV.NaNEq.eq h1 (FloatV.isNaN_ofPat_zero Format.bfloat16_regular)
 
 /-- **The rest of the body after the load**: the widening, the column sums, the divisor `L`
 (`T` handed over by `Tprov`; of value `Lof`), the division, the rounding to `bfloat16` and the
@@ -94,7 +82,7 @@ theorem rest_safe {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat →
   have hL : ((tl.iminimum bt64
       (Tensor.scalar (TT - it * (IntV.ofNat d.BT : I64)))).item).toInt = (Lof d cu ci i : Int) := by
     have h1 : (it * (IntV.ofNat d.BT : I64)).toInt = ((chkP d ci i * d.BT : Nat) : Int) :=
-      IntV.I64.mul_nat hit (i64_ofNat (by omega)) (by omega)
+      IntV.I64.mul_nat hit (IntV.I64.toInt_ofNat (by omega)) (by omega)
     have h2 : (TT - it * (IntV.ofNat d.BT : I64)).toInt = ((lenS d cu ci i - chkP d ci i * d.BT : Nat) : Int) :=
       IntV.I64.sub_nat hTT h1 (by omega) (by omega)
     show (IntV.min (bt64.get ()) (TT - it * (IntV.ofNat d.BT : I64))).toInt = _
@@ -109,7 +97,8 @@ theorem rest_safe {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat →
   intro L32 hL32
   have hL32' : tl.ItofRel .binary32 L.toInt (L32.get ()) := hL32 ()
   rw [hL] at hL32'
-  obtain ⟨hL32f, hL32v⟩ := itof_exact (L := Lof d cu ci i) (by have := bt_le hd; omega) hL32'
+  obtain ⟨hL32f, hL32v, -⟩ := tl.ItofRel.exact Format.binary32_std (by
+    rw [abs_of_nonneg (by positivity)]; have := bt_le hd; exact_mod_cast (by omega : Lof d cu ci i ≤ 2 ^ 24)) hL32'
   refine safe_div (fun l => hP.divTotal _ _ _) ?_
   intro bo hbo
   have hD32 : (IntV.ofNat d.D : I32).toInt = (d.D : Int) := IntV.I32.toInt_ofNat (by have := hd.D_le; omega)
@@ -157,7 +146,7 @@ theorem rest_safe {d : Inst} (hd : d.ok) {cu : Nat → d.idxD.Val} {ci : Nat →
         have := hP.sumDepth d.BT
         rw [← clog_bt hd]
         exact hdepB.trans (max_le this le_rfl)
-      refine lane_value hd hA hi hP (px d init) (kap d i l) ?_ ?_ hcov hdep ht hL32f (by rw [hL32v])
+      refine lane_value hd hA hi hP (px d init) (kap d i l) ?_ ?_ hcov hdep ht hL32f (by rw [hL32v]; push_cast; rfl)
         (hbo (l, ())) (hout (l, ()))
       · intro r hr
         have hrB : r < d.BT := by omega

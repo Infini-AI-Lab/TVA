@@ -32,35 +32,23 @@ theorem pow_u32_le : ∀ e : Nat, e ≤ 2 ^ 10 →
           norm_num
           nlinarith
 
-/-- `1 ≤ (1 + 2^-24)^e`. -/
-theorem one_le_pow_u32 (e : Nat) : 1 ≤ (1 + (2 : ℚ) ^ (-24 : ℤ)) ^ e :=
-  one_le_pow₀ (by norm_num)
-
 /-- The tree's error bound, at depth `e ≤ 16` with fewer than `2^16` nodes: at most
 `e·2^-24·(1 + 2^-10)·A + 2^-134·(1 + 2^-10)`. -/
 theorem errBound_le {e N : Nat} (he : e ≤ 16) (hN : N < 2 ^ 16) {A : ℚ} (hA : 0 ≤ A) :
     Tree.errBound (2 ^ (-24 : ℤ)) (2 ^ (-150 : ℤ)) e N A ≤
       (e : ℚ) * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ)) * A + 2 ^ (-134 : ℤ) * (1 + 2 ^ (-10 : ℤ)) := by
-  unfold Tree.errBound
-  have hP := pow_u32_le e (by omega)
-  have hP1 := one_le_pow_u32 e
-  have he' : (e : ℚ) ≤ 16 := by exact_mod_cast he
+  have hc : (e : ℚ) * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ)) ≤ 2 ^ (-10 : ℤ) := by
+    have he' : (e : ℚ) ≤ 16 := by exact_mod_cast he
+    have h := mul_le_mul_of_nonneg_right he' (show (0 : ℚ) ≤ 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ))
+      by positivity)
+    norm_num at h ⊢; linarith
+  have h := Tree.errBound_le_of_pow_le (η := 2 ^ (-150 : ℤ)) (N := N) (by positivity) hA
+    (pow_u32_le e (by omega))
   have hN' : (N : ℚ) ≤ 2 ^ 16 := by exact_mod_cast hN.le
-  have hN0 : (0 : ℚ) ≤ N := by positivity
-  set P := (1 + (2 : ℚ) ^ (-24 : ℤ)) ^ e with hPdef
-  have h1 : (P - 1) * A ≤ ((e : ℚ) * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ))) * A :=
-    mul_le_mul_of_nonneg_right (by linarith) hA
-  have hPle : P ≤ 1 + 2 ^ (-10 : ℤ) := by
-    have : (e : ℚ) * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ)) ≤ 2 ^ (-10 : ℤ) := by
-      have h := mul_le_mul_of_nonneg_right he' (show (0 : ℚ) ≤ 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ))
-        by positivity)
-      norm_num at h ⊢; linarith
-    linarith
-  have h2 : (2 : ℚ) ^ (-150 : ℤ) * N * P ≤ 2 ^ (-150 : ℤ) * 2 ^ 16 * (1 + 2 ^ (-10 : ℤ)) := by
-    have := mul_le_mul hN' hPle (by linarith) (by norm_num)
-    nlinarith [show (0 : ℚ) < 2 ^ (-150 : ℤ) by positivity]
-  have h3 : (2 : ℚ) ^ (-150 : ℤ) * 2 ^ 16 * (1 + 2 ^ (-10 : ℤ)) = 2 ^ (-134 : ℤ) * (1 + 2 ^ (-10 : ℤ)) := by
-    norm_num
+  have h2 : (2 : ℚ) ^ (-150 : ℤ) * N * (1 + (e : ℚ) * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-10 : ℤ))) ≤
+      2 ^ (-134 : ℤ) * (1 + 2 ^ (-10 : ℤ)) := by
+    calc _ ≤ (2 : ℚ) ^ (-150 : ℤ) * 2 ^ 16 * (1 + 2 ^ (-10 : ℤ)) := by gcongr
+      _ = _ := by norm_num
   linarith
 
 /-- **The error budget**: the `bfloat16` rounding `c` of a quotient `q` of the sum `s` by `L ≥ 1`

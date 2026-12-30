@@ -153,7 +153,7 @@ private theorem offsAM_get' (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) (
   have h : (offsAMi d p).get1 x
       = IntV.ofInt (((offsAM d p).get1 x).toInt % (IntV.ofNat d.M : I32).toInt) := rfl
   refine h.trans ?_
-  rw [offsAM_val' d hd hp x, toInt_ofNat' (M_lt hd)]
+  rw [offsAM_val' d hd hp x, IntV.I32.toInt_ofNat (M_lt hd)]
   have harith : ((ocm d p x.val : ℤ) % (d.M : ℤ)) = (om d p x.val : ℤ) := by
     unfold om
     rw [← Int.natCast_emod]
@@ -165,7 +165,7 @@ private theorem offsBN_get' (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) (
   have h : (offsBNi d p).get1 y
       = IntV.ofInt (((offsBN d p).get1 y).toInt % (IntV.ofNat d.N : I32).toInt) := rfl
   refine h.trans ?_
-  rw [offsBN_val' d hd hp y, toInt_ofNat' (N_lt hd)]
+  rw [offsBN_val' d hd hp y, IntV.I32.toInt_ofNat (N_lt hd)]
   have harith : ((ocn d p y.val : ℤ) % (d.N : ℤ)) = (on d p y.val : ℤ) := by
     unfold on
     rw [← Int.natCast_emod]
@@ -210,8 +210,8 @@ private theorem aOffs_toInt' (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d)
   have hx : ((offsAMi d p).get1 i.1).toInt = (om d p i.1.val : ℤ) := by
     rw [offsAM_get' d hd hp i.1]
     exact toInt_ofInt' (by positivity) (natCast_lt' (lt_trans (om_lt hp i.1.val) (M_lt hd)))
-  have hsa : (IntV.ofNat d.stride_am : I32).toInt = (d.stride_am : ℤ) := toInt_ofNat' hd.am.2
-  have hka : (IntV.ofNat d.stride_ak : I32).toInt = (d.stride_ak : ℤ) := toInt_ofNat' hd.ak.2
+  have hsa : (IntV.ofNat d.stride_am : I32).toInt = (d.stride_am : ℤ) := IntV.I32.toInt_ofNat hd.am.2
+  have hka : (IntV.ofNat d.stride_ak : I32).toInt = (d.stride_ak : ℤ) := IntV.I32.toInt_ofNat hd.ak.2
   have he : (IntV.ofInt (0 + (i.2.1.val : ℤ)) : I32).toInt = 0 + (i.2.1.val : ℤ) :=
     toInt_ofInt' (by positivity) (by
       have h2 : (i.2.1.val : ℤ) < 64 := by exact_mod_cast i.2.1.isLt
@@ -262,8 +262,8 @@ private theorem bOffs_toInt' (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d)
   have hy : ((offsBNi d p).get1 i.2.1).toInt = (on d p i.2.1.val : ℤ) := by
     rw [offsBN_get' d hd hp i.2.1]
     exact toInt_ofInt' (by positivity) (natCast_lt' (lt_trans (on_lt hd p i.2.1.val) (N_lt hd)))
-  have hsb : (IntV.ofNat d.stride_bk : I32).toInt = (d.stride_bk : ℤ) := toInt_ofNat' hd.bk.2
-  have hnb : (IntV.ofNat d.stride_bn : I32).toInt = (d.stride_bn : ℤ) := toInt_ofNat' hd.bn.2
+  have hsb : (IntV.ofNat d.stride_bk : I32).toInt = (d.stride_bk : ℤ) := IntV.I32.toInt_ofNat hd.bk.2
+  have hnb : (IntV.ofNat d.stride_bn : I32).toInt = (d.stride_bn : ℤ) := IntV.I32.toInt_ofNat hd.bn.2
   have he : (IntV.ofInt (0 + (i.1.val : ℤ)) : I32).toInt = 0 + (i.1.val : ℤ) :=
     toInt_ofInt' (by positivity) (by
       have h2 : (i.1.val : ℤ) < 64 := by exact_mod_cast i.1.isLt
@@ -365,8 +365,8 @@ private theorem cMask_get' (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d)
       toInt_ofInt' (by positivity) (natCast_lt' (ocm_lt hd hp i.1.isLt))
     have hoN : (IntV.ofInt (ocn d p i.2.1.val) : I32).toInt = (ocn d p i.2.1.val : ℤ) :=
       toInt_ofInt' (by positivity) (natCast_lt' (ocn_lt hd hp i.2.1.isLt))
-    have hM : (IntV.ofNat d.M : I32).toInt = (d.M : ℤ) := toInt_ofNat' (M_lt hd)
-    have hN : (IntV.ofNat d.N : I32).toInt = (d.N : ℤ) := toInt_ofNat' (N_lt hd)
+    have hM : (IntV.ofNat d.M : I32).toInt = (d.M : ℤ) := IntV.I32.toInt_ofNat (M_lt hd)
+    have hN : (IntV.ofNat d.N : I32).toInt = (d.N : ℤ) := IntV.I32.toInt_ofNat (N_lt hd)
     rw [hoM, hoN, hM, hN]
   rw [hmain]
   rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff]
@@ -381,7 +381,7 @@ private theorem dotK_toInt' (d : Inst) (hd : d.ok) {t : Nat} (ht : t < stepsQ d.
     ((IntV.ofNat d.K : I32) - IntV.ofInt (0 + (t : ℤ) * 1) * (IntV.ofInt 64 : I32)).toInt
       = (d.K : ℤ) - (t : ℤ) * 64 := by
   have hKlt : d.K < 2 ^ 31 := by have := hd.K_le; omega
-  have hKv : (IntV.ofNat d.K : I32).toInt = (d.K : ℤ) := toInt_ofNat' hKlt
+  have hKv : (IntV.ofNat d.K : I32).toInt = (d.K : ℤ) := IntV.I32.toInt_ofNat hKlt
   have hKge : 64 * t + 64 ≤ d.K := step_lt_K d hd ht
   have hK64 : (64 * t : ℕ) ≤ d.K := by omega
   have hcast : ((64 * t : ℕ) : ℤ) = (t : ℤ) * 64 := by push_cast; ring
@@ -453,7 +453,7 @@ private theorem dotMaskB_get' (d : Inst) (hd : d.ok) {t : Nat} (ht : t < stepsQ 
 private theorem stepAK_toInt' (d : Inst) (hd : d.ok) (hM : 0 < d.M) :
     ((IntV.ofInt 64 : I32) * (IntV.ofNat d.stride_ak : I32)).toInt = 64 * (d.stride_ak : ℤ) := by
   have h64 : (IntV.ofInt 64 : I32).toInt = (64 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
-  have hak : (IntV.ofNat d.stride_ak : I32).toInt = (d.stride_ak : ℤ) := toInt_ofNat' hd.ak.2
+  have hak : (IntV.ofNat d.stride_ak : I32).toInt = (d.stride_ak : ℤ) := IntV.I32.toInt_ofNat hd.ak.2
   have hlt : (64 : ℤ) * (d.stride_ak : ℤ) < 2 ^ 31 := by
     have h2 : 64 * d.stride_ak < 2 ^ 31 := by have := hd.a_fit' hM; omega
     have h3 : ((64 * d.stride_ak : Nat) : ℤ) < (2 ^ 31 : ℤ) := natCast_lt' h2
@@ -465,7 +465,7 @@ private theorem stepAK_toInt' (d : Inst) (hd : d.ok) (hM : 0 < d.M) :
 private theorem stepBK_toInt' (d : Inst) (hd : d.ok) :
     ((IntV.ofInt 64 : I32) * (IntV.ofNat d.stride_bk : I32)).toInt = 64 * (d.stride_bk : ℤ) := by
   have h64 : (IntV.ofInt 64 : I32).toInt = (64 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
-  have hbk : (IntV.ofNat d.stride_bk : I32).toInt = (d.stride_bk : ℤ) := toInt_ofNat' hd.bk.2
+  have hbk : (IntV.ofNat d.stride_bk : I32).toInt = (d.stride_bk : ℤ) := IntV.I32.toInt_ofNat hd.bk.2
   have hlt : (64 : ℤ) * (d.stride_bk : ℤ) < 2 ^ 31 := by
     have h2 : 64 * d.stride_bk < 2 ^ 31 := by have := hd.b_fit' (N_pos hd); omega
     have h3 : ((64 * d.stride_bk : Nat) : ℤ) < (2 ^ 31 : ℤ) := natCast_lt' h2
@@ -477,7 +477,7 @@ private theorem stepBK_toInt' (d : Inst) (hd : d.ok) :
 private theorem cmOff_toInt' (d : Inst) (hd : d.ok) {p x : Nat} (hx : ocm d p x < d.M) :
     ((IntV.ofNat d.stride_cm : I32) * IntV.ofInt (ocm d p x)).toInt
       = (d.stride_cm : ℤ) * (ocm d p x : ℤ) := by
-  have hcm : (IntV.ofNat d.stride_cm : I32).toInt = (d.stride_cm : ℤ) := toInt_ofNat' hd.cm.2
+  have hcm : (IntV.ofNat d.stride_cm : I32).toInt = (d.stride_cm : ℤ) := IntV.I32.toInt_ofNat hd.cm.2
   have hocm : (IntV.ofInt (ocm d p x) : I32).toInt = (ocm d p x : ℤ) :=
     toInt_ofInt' (by positivity) (natCast_lt' (lt_trans hx (M_lt hd)))
   have hlt : (d.stride_cm : ℤ) * (ocm d p x : ℤ) < 2 ^ 31 := by
@@ -493,7 +493,7 @@ private theorem cmOff_toInt' (d : Inst) (hd : d.ok) {p x : Nat} (hx : ocm d p x 
 private theorem cnOff_toInt' (d : Inst) (hd : d.ok) {p y : Nat} (hy : ocn d p y < d.N) :
     ((IntV.ofNat d.stride_cn : I32) * IntV.ofInt (ocn d p y)).toInt
       = (d.stride_cn : ℤ) * (ocn d p y : ℤ) := by
-  have hcn : (IntV.ofNat d.stride_cn : I32).toInt = (d.stride_cn : ℤ) := toInt_ofNat' hd.cn.2
+  have hcn : (IntV.ofNat d.stride_cn : I32).toInt = (d.stride_cn : ℤ) := IntV.I32.toInt_ofNat hd.cn.2
   have hocn : (IntV.ofInt (ocn d p y) : I32).toInt = (ocn d p y : ℤ) :=
     toInt_ofInt' (by positivity) (natCast_lt' (lt_trans hy (N_lt hd)))
   have hlt : (d.stride_cn : ℤ) * (ocn d p y : ℤ) < 2 ^ 31 := by

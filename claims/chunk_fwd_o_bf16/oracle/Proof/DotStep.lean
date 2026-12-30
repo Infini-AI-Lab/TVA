@@ -16,13 +16,6 @@ namespace Claims.ChunkFwdO
 /-- `cfgBF16` is the `DotBF16` configuration at `input_precision = tf32`. -/
 theorem cfgBF16_eq : cfgBF16 = ⟨.bf16, .bf16, .f32, .tf32, 0⟩ := rfl
 
-/-- A `bfloat16` element with value `v`: finite, `toRat = v`. -/
-theorem val?_bf16 {x : BF16} {v : ℚ} : DType.val? .bf16 x = some v ↔ x.isFinite = true ∧ x.toRat = v := by
-  show (if x.isFinite = true then some x.toRat else none) = some v ↔ _
-  split_ifs with h
-  · simp [h]
-  · simp [h]
-
 /-- **One trip of the loop's dot** at output element `(i, n)`: if the accumulator is within the
 bound of the exact partial sum `S0` (`|S0| ≤ M0`) after `t` trips, the dot of this trip's operands
 (values `va k`, `vb k`) leaves it within the bound after `t + 1` trips of the sum `S0 + Σ va·vb`,

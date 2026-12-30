@@ -85,119 +85,28 @@ theorem grid_eq (d : Inst) : grid d = (d.M + 127) / 128 * ((d.N + 255) / 256) :=
   rw [show d.M + 128 - 1 = d.M + 127 by omega, show d.N + 256 - 1 = d.N + 255 by omega]
 
 /-- Program `i` of the launch has program id `i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < (d.M + 127) / 128 * ((d.N + 255) / 256) := by
-    rw [← grid_eq, ← launch_size]
-    exact i.isLt
-  simp only [Launch.ctx, launch, Launch.grid1]
-  simp [Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- On covered instances the grid is below `2^31` programs. -/
 theorem grid_lt {d : Inst} (hd : d.ok) : grid d < 2 ^ 31 := by
   exact hd.grid_lt
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk128 : Shape.TritonOk [128] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  subst hk
-  exact ⟨7, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk256 : Shape.TritonOk [256] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  subst hk
-  exact ⟨8, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk64 : Shape.TritonOk [64] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  subst hk
-  exact ⟨6, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk128_1 : Shape.TritonOk [128, 1] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨7, by norm_num⟩
-  · exact ⟨0, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk1_64 : Shape.TritonOk [1, 64] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨0, by norm_num⟩
-  · exact ⟨6, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk128_64 : Shape.TritonOk [128, 64] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨7, by norm_num⟩
-  · exact ⟨6, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk64_1 : Shape.TritonOk [64, 1] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨6, by norm_num⟩
-  · exact ⟨0, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk1_256 : Shape.TritonOk [1, 256] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨0, by norm_num⟩
-  · exact ⟨8, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk64_256 : Shape.TritonOk [64, 256] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨6, by norm_num⟩
-  · exact ⟨8, by norm_num⟩
-
-/-- A block shape of the kernel is accepted by Triton. -/
-theorem blockOk128_256 : Shape.TritonOk [128, 256] := by
-  refine ⟨?_, by decide⟩
-  intro k hk
-  simp at hk
-  rcases hk with rfl | rfl
-  · exact ⟨7, by norm_num⟩
-  · exact ⟨8, by norm_num⟩
 
 /-- Every block shape of the kernel is accepted by Triton. -/
 theorem blocksOk : ∀ s ∈ ([[128], [256], [64], [128, 1], [1, 64], [128, 64], [64, 1], [1, 256], [64, 256], [128, 256]] : List Shape), Shape.TritonOk s := by
   intro s hs
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact blockOk128
-  · exact blockOk256
-  · exact blockOk64
-  · exact blockOk128_1
-  · exact blockOk1_64
-  · exact blockOk128_64
-  · exact blockOk64_1
-  · exact blockOk1_256
-  · exact blockOk64_256
-  · exact blockOk128_256
+  · exact Shape.tritonOk_single.mpr ⟨⟨7, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_single.mpr ⟨⟨8, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_single.mpr ⟨⟨6, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨7, rfl⟩, ⟨0, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨0, rfl⟩, ⟨6, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨7, rfl⟩, ⟨6, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨6, rfl⟩, ⟨0, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨0, rfl⟩, ⟨8, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨6, rfl⟩, ⟨8, rfl⟩, by norm_num⟩
+  · exact Shape.tritonOk_pair.mpr ⟨⟨7, rfl⟩, ⟨8, rfl⟩, by norm_num⟩
 
 /-- The launch is valid on covered instances. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by

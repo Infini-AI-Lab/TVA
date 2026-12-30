@@ -34,65 +34,32 @@ def cOff (d : Inst) (p x y : Nat) : Nat := ocm d p x * d.stride_cm + ocn d p y *
 
 /-- Row `x`'s value at `e`, as the initial memory holds it. -/
 def vaOf (d : Inst) (init : Mem) (p x : Nat) : Nat → F8E5 :=
-  fun e => (init.read DType.f8e5 (d.a.ptr (aOff d p x e)).addr).getD default
+  fun e => d.a.val init (aOff d p x e)
 
 /-- Column `y`'s value at `e`, as the initial memory holds it. -/
 def vbOf (d : Inst) (init : Mem) (p y : Nat) : Nat → F8E5 :=
-  fun e => (init.read DType.f8e5 (d.b.ptr (bOff d p y e)).addr).getD default
+  fun e => d.b.val init (bOff d p y e)
 
 /-! ## `int32` arithmetic -/
 
-/-- `SFits` with the exponent evaluated. -/
-theorem sfits_iff {x : ℤ} : IntV.SFits 32 x ↔ -(2 ^ 31) ≤ x ∧ x < 2 ^ 31 := by
-  unfold IntV.SFits
-  have e : (2 : ℤ) ^ (32 - 1) = 2 ^ 31 := by norm_num
-  rw [e]
-
-/-- The value of an unsigned literal below `2^31`. -/
-theorem toInt_ofNat' {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = (n : ℤ) := by
-  exact IntV.I32.toInt_ofNat h
-
 /-- The value of a signed literal in range. -/
-theorem toInt_ofInt' {a : ℤ} (h0 : 0 ≤ a) (h : a < 2 ^ 31) : (IntV.ofInt a : I32).toInt = a := by
-  refine IntV.toInt_ofInt (w := 32) (by norm_num) ?_
-  rw [sfits_iff]
-  exact ⟨by linarith, h⟩
-
-/-- The value of a sum that does not wrap. -/
-theorem toInt_add' {a b : I32} (h0 : 0 ≤ a.toInt + b.toInt) (h : a.toInt + b.toInt < 2 ^ 31) :
-    (a + b).toInt = a.toInt + b.toInt := by
-  refine IntV.toInt_add (w := 32) rfl rfl ?_
-  rw [sfits_iff]
-  exact ⟨by linarith, h⟩
-
-/-- The value of a difference that does not wrap. -/
-theorem toInt_sub' {a b : I32} (h0 : 0 ≤ a.toInt - b.toInt) (h : a.toInt - b.toInt < 2 ^ 31) :
-    (a - b).toInt = a.toInt - b.toInt := by
-  refine IntV.toInt_sub (w := 32) rfl rfl ?_
-  rw [sfits_iff]
-  exact ⟨by linarith, h⟩
-
-/-- The value of a product that does not wrap. -/
-theorem toInt_mul' {a b : I32} (h0 : 0 ≤ a.toInt * b.toInt) (h : a.toInt * b.toInt < 2 ^ 31) :
-    (a * b).toInt = a.toInt * b.toInt := by
-  refine IntV.toInt_mul (w := 32) rfl rfl ?_
-  rw [sfits_iff]
-  exact ⟨by linarith, h⟩
+theorem toInt_ofInt' {a : ℤ} (h0 : 0 ≤ a) (h : a < 2 ^ 31) : (IntV.ofInt a : I32).toInt = a :=
+  IntV.I32.toInt_ofInt ⟨by linarith, h⟩
 
 /-- A sum, from the two values. -/
 theorem add_toInt {a b : I32} {m n : ℤ} (ha : a.toInt = m) (hb : b.toInt = n)
-    (h0 : 0 ≤ m + n) (h : m + n < 2 ^ 31) : (a + b).toInt = m + n := by
-  rw [toInt_add' (by rw [ha, hb]; exact h0) (by rw [ha, hb]; exact h), ha, hb]
+    (h0 : 0 ≤ m + n) (h : m + n < 2 ^ 31) : (a + b).toInt = m + n :=
+  IntV.toInt_add ha hb (IntV.I32.sfits_of_nonneg h0 h)
 
 /-- A difference, from the two values. -/
 theorem sub_toInt {a b : I32} {m n : ℤ} (ha : a.toInt = m) (hb : b.toInt = n)
-    (h0 : 0 ≤ m - n) (h : m - n < 2 ^ 31) : (a - b).toInt = m - n := by
-  rw [toInt_sub' (by rw [ha, hb]; exact h0) (by rw [ha, hb]; exact h), ha, hb]
+    (h0 : 0 ≤ m - n) (h : m - n < 2 ^ 31) : (a - b).toInt = m - n :=
+  IntV.toInt_sub ha hb (IntV.I32.sfits_of_nonneg h0 h)
 
 /-- A product, from the two values. -/
 theorem mul_toInt {a b : I32} {m n : ℤ} (ha : a.toInt = m) (hb : b.toInt = n)
-    (h0 : 0 ≤ m * n) (h : m * n < 2 ^ 31) : (a * b).toInt = m * n := by
-  rw [toInt_mul' (by rw [ha, hb]; exact h0) (by rw [ha, hb]; exact h), ha, hb]
+    (h0 : 0 ≤ m * n) (h : m * n < 2 ^ 31) : (a * b).toInt = m * n :=
+  IntV.toInt_mul ha hb (IntV.I32.sfits_of_nonneg h0 h)
 
 /-- A bound of naturals, in `ℤ`. -/
 theorem natCast_lt' {a b : Nat} (h : a < b) : (a : ℤ) < b := by exact_mod_cast h
@@ -245,7 +212,7 @@ theorem numPidM_val (d : Inst) (hd : d.ok) :
     (IntV.ofInt (((IntV.ofNat d.M : I32) + (IntV.ofInt 127 : I32)).toInt /
       (IntV.ofInt 128 : I32).toInt) : I32) = IntV.ofInt (tM d) := by
   have hM_lt : d.M < 2 ^ 31 := by have := hd.M_le; omega
-  have hMv : (IntV.ofNat d.M : I32).toInt = (d.M : ℤ) := toInt_ofNat' hM_lt
+  have hMv : (IntV.ofNat d.M : I32).toInt = (d.M : ℤ) := IntV.I32.toInt_ofNat hM_lt
   have h127 : (IntV.ofInt 127 : I32).toInt = (127 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have hsum : ((IntV.ofNat d.M : I32) + (IntV.ofInt 127 : I32)).toInt = (d.M : ℤ) + 127 :=
     add_toInt hMv h127 (by positivity) (by have := hd.M_le; omega)
@@ -260,7 +227,7 @@ theorem numPidN_val (d : Inst) (hd : d.ok) :
     (IntV.ofInt (((IntV.ofNat d.N : I32) + (IntV.ofInt 255 : I32)).toInt /
       (IntV.ofInt 256 : I32).toInt) : I32) = IntV.ofInt (tN d) := by
   have hN_lt : d.N < 2 ^ 31 := by have := hd.N_le; omega
-  have hNv : (IntV.ofNat d.N : I32).toInt = (d.N : ℤ) := toInt_ofNat' hN_lt
+  have hNv : (IntV.ofNat d.N : I32).toInt = (d.N : ℤ) := IntV.I32.toInt_ofNat hN_lt
   have h255 : (IntV.ofInt 255 : I32).toInt = (255 : ℤ) := toInt_ofInt' (by norm_num) (by norm_num)
   have hsum : ((IntV.ofNat d.N : I32) + (IntV.ofInt 255 : I32)).toInt = (d.N : ℤ) + 255 :=
     add_toInt hNv h255 (by positivity) (by have := hd.N_le; omega)
@@ -288,7 +255,7 @@ theorem groupId_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
     (IntV.ofInt ((IntV.ofNat p : I32).toInt /
       ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt) : I32) = IntV.ofInt (grp d p) := by
   have hpv : (IntV.ofNat p : I32).toInt = (p : ℤ) :=
-    toInt_ofNat' (lt_trans hp (grid_lt hd))
+    IntV.I32.toInt_ofNat (lt_trans hp (grid_lt hd))
   have hdv : ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) :=
     npig_val d hd
   have hdiv : (p : ℤ) / (8 * (tN d : ℤ)) = ((grp d p : ℕ) : ℤ) := by
@@ -364,7 +331,7 @@ theorem pidRmd_val (d : Inst) (hd : d.ok) {p : Nat} (hp : p < grid d) :
     (IntV.ofInt ((IntV.ofNat p : I32).toInt %
       ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt) : I32) = IntV.ofInt (rmd d p) := by
   have hpv : (IntV.ofNat p : I32).toInt = (p : ℤ) :=
-    toInt_ofNat' (lt_trans hp (grid_lt hd))
+    IntV.I32.toInt_ofNat (lt_trans hp (grid_lt hd))
   have hdv : ((IntV.ofInt 8 : I32) * IntV.ofInt (tN d)).toInt = 8 * (tN d : ℤ) :=
     npig_val d hd
   have hmod : (p : ℤ) % (8 * (tN d : ℤ)) = ((rmd d p : ℕ) : ℤ) := by

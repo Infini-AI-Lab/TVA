@@ -19,9 +19,7 @@ theorem launch_size (d : Inst) : (launch d).size = d.bs := Launch.size_grid1 _ _
 
 /-- Program `i` of the grid has `program_id(0) = i`. -/
 theorem launch_pid (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+    ((launch d).ctx i).pid 0 = (i : Nat) := Launch.ctx_grid1_pid0_fin i
 
 /-- The launch is valid: the generated `grid_x` and `blocks`. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=

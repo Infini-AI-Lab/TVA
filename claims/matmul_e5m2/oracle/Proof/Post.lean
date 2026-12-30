@@ -72,21 +72,19 @@ theorem post_of_tiles {d : Inst} {init fin : Mem} (hd : d.ok) (hpre : Pre d init
   have hra : ∀ i k, i < d.M → k < d.K →
       init.read .f8e5 (d.a.ptr (aIdx d i k)).addr = some (pa d init i k) := by
     intro i k hi hk
-    obtain ⟨v, hv⟩ := Buf.read_some d.a hpre.1 (hd.a_fits i k hi hk)
-    simp only [pa, hv, Option.getD_some]
+    exact d.a.read_val hpre.1 (hd.a_fits i k hi hk)
   have hrb : ∀ k j, k < d.K → j < d.N →
       init.read .f8e5 (d.b.ptr (bIdx d k j)).addr = some (pb d init k j) := by
     intro k j hk hj
-    obtain ⟨v, hv⟩ := Buf.read_some d.b hpre.2.1 (hd.b_fits k j hk hj)
-    simp only [pb, hv, Option.getD_some]
-  let pc := fun (i j : Nat) => (fin.read .f16 (d.c.ptr (cIdx d i j)).addr).getD default
+    exact d.b.read_val hpre.2.1 (hd.b_fits k j hk hj)
+  let pc := fun (i j : Nat) => d.c.val fin (cIdx d i j)
   refine ⟨pa d init, pb d init, pc, hra, hrb, ?_, ⟨?_⟩, hfr⟩
   · intro i j hi hj
     obtain ⟨c, hc, -⟩ := key i j hi hj
-    simp only [pc, hc, Option.getD_some]
+    simp only [pc, Buf.val, hc, Option.getD_some]
   · intro i hi j hj
     obtain ⟨c, hc, H⟩ := key i j hi hj
-    simp only [pc, hc, Option.getD_some]
+    simp only [pc, Buf.val, hc, Option.getD_some]
     exact H
 
 end Claims.MatmulE5m2

@@ -158,7 +158,7 @@ theorem vTile_fin (hg : Geo.Ok V g r) {i : Nat} {c : Nat} (_hcol : g.colOk d c)
     refine hin.parts.2.2.1 (g.lo + k) ?_ ?_
     · rw [hg.lo_eq]; omega
     · rw [hg.hi_eq]; have := h.1; unfold Geo.rowOk at this; unfold Geo.lo; simp only [BT] at *; omega
-  · simp only [h, ↓reduceIte]; exact bf16_zero_isFinite
+  · simp only [h, ↓reduceIte]; exact FloatV.isFinite_zero_bf16
 
 /-- For a valid row and column, the `v` tile entry's real value is `vAt` at the matching position. -/
 theorem vTile_val (_hg : Geo.Ok V g r) {k c : Nat} (hrow : g.rowOk k) (hcol : g.colOk d c) :
@@ -206,7 +206,7 @@ theorem epi_lane {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r)
   have hs0 : 0 ≤ d.scale.toReal := le_trans (by positivity) hsc1
   have hσ64 : |d.scale.toReal| ≤ 2 ^ 64 := by
     rw [abs_of_nonneg hs0]; exact_mod_cast hsc2
-  obtain ⟨hσhF, hσh⟩ := scale_lane hsc0 hσ64
+  obtain ⟨hσhF, hσh⟩ := FloatV.hostF32_err_real hsc0 (hσ64.trans (by norm_num))
   have hsig : sig d = d.scale.toReal := rfl
   have hn : (i : Nat) + 1 ≤ BT := i.isLt
   have hrk : ∀ k : Nat, k < (i : Nat) + 1 → k < BT ∧ k ≤ (i : Nat) := fun k hk => by omega
@@ -273,12 +273,13 @@ theorem epi_lane {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r)
     intro k hk
     have h1 := hAt_room k (by have : (k : Nat) ≤ i := hk; omega)
     rw [hAt1 k] at h1
-    exact cvtbf_lane (hAfin k hk) (h1.trans (by norm_num)) (hcv k)
+    exact (hcv k).cvt_err_f32_bf16 (hAfin k hk) (h1.trans (by norm_num))
   have hazero : ∀ k : Fin BT, ¬ k ≤ i → a16.get2 i k = FloatV.ofPat 0 := by
     intro k hk
     have h := hcv k
     rw [hzero k hk] at h
-    have h2 : (FloatV.cvtWith .rn (FloatV.ofPat 0 : F32) : BF16) = FloatV.ofPat 0 := bf16_cvt_zero
+    have h2 : (FloatV.cvtWith .rn (FloatV.ofPat 0 : F32) : BF16) = FloatV.ofPat 0 :=
+      FloatV.cvtWith_ofPat_zero Format.binary32_regular .rn
     rw [h2] at h
     exact h.eq (by rfl)
   have ha : ∀ k < (i : Nat) + 1, |aa k - At k| ≤ 2 ^ (-8 : ℤ) * |At k| + 2 ^ (-134 : ℤ) := by
@@ -298,13 +299,13 @@ theorem epi_lane {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r)
     intro k
     by_cases hk : k ≤ i
     · exact (hcvt k hk).1
-    · rw [hazero k hk]; exact bf16_zero_isFinite
+    · rw [hazero k hk]; exact FloatV.isFinite_zero_bf16
   have hbfin : ∀ k : Fin BT, (bv.get2 k c).isFinite = true := fun k => by
     rw [hbv k]; exact vTile_fin hg hcol hin k.isLt
   have hva : ∀ k : Fin BT, DType.val? .bf16 (a16.get2 i k) = some (vaN k) := fun k => by
-    rw [hvaN1]; exact val?_bf16.mpr ⟨hafin k, rfl⟩
+    rw [hvaN1]; exact DType.val?_bf16.mpr ⟨hafin k, rfl⟩
   have hvb : ∀ k : Fin BT, DType.val? .bf16 (bv.get2 k c) = some (vbN k) := fun k => by
-    rw [hvbN1]; exact val?_bf16.mpr ⟨hbfin k, rfl⟩
+    rw [hvbN1]; exact DType.val?_bf16.mpr ⟨hbfin k, rfl⟩
   have hvaz : ∀ k, (i : Nat) + 1 ≤ k → k < BT → vaN k = 0 := by
     intro k hk hkB
     have := hazero ⟨k, hkB⟩ (by simp only [Fin.le_def]; omega)
@@ -358,7 +359,7 @@ theorem epi_lane {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r)
   have hLLq : (∑ k : Fin BT, Device.liftMag .bf16 (vaN k) * Device.liftMag .bf16 (vbN k) : ℚ) ≤ 2 ^ 101 := by
     exact_mod_cast hLL101
   have hz : DType.val? .f32 ((tl.zeros [BT, d.bk] .f32).get2 i c) = some 0 := by
-    rw [zeros_get2]; exact DType.val?_f32.mpr ⟨f32_zero_isFinite, f32_zero_toRat⟩
+    rw [zeros_get2]; exact DType.val?_f32.mpr ⟨FloatV.isFinite_zero_f32, FloatV.toRat_ofPat_zero⟩
   have hrel : Device.relDot16 BT = 66 * 2 ^ (-22 : ℤ) := by unfold Device.relDot16 BT; norm_num
   have habs : Device.absDot16 BT = 66 * 2 ^ (-126 : ℤ) := by unfold Device.absDot16 BT; norm_num
   obtain ⟨vr, hvr, herr⟩ := hP.dotBF16 .tf32 a16 bv _ Dt hdot i c (fun k => vaN k) (fun k => vbN k)
@@ -405,8 +406,8 @@ theorem epi_lane {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r)
   -- the chain
   have hroot := ep_room_ot hE
   have hroD := ep_room_Dm hE hD
-  obtain ⟨hm1F, hm1b⟩ := mul32_lane hot0 hσhF (hroot.trans (by norm_num)) hm1
-  obtain ⟨hm2F, hm2b⟩ := mul32_lane hDF hσhF (hroD.trans (by norm_num)) hm2
+  obtain ⟨hm1F, hm1b⟩ := hm1.mul_err_f32 hot0 hσhF (hroot.trans (by norm_num))
+  obtain ⟨hm2F, hm2b⟩ := hm2.mul_err_f32 hDF hσhF (hroD.trans (by norm_num))
   have hxsum : |m1.toReal| + |m2.toReal| ≤ 2 ^ 105 := by
     have := m_abs hroot hm1b
     have := m_abs hroD hm2b
@@ -414,7 +415,7 @@ theorem epi_lane {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r)
     linarith
   obtain ⟨hxF, hxb⟩ := addc32_lane hm1F hm2F hxsum hx
   have hx2 := (ep_room_x hroot hroD hm1b hm2b hxb).2
-  obtain ⟨hoF, hob⟩ := cvtbf_lane hxF hx2 hc
+  obtain ⟨hoF, hob⟩ := hc.cvt_err_f32_bf16 hxF (hx2.trans (by norm_num))
   refine ⟨hoF, ?_⟩
   have hfin := ep_final hE hD hm1b hm2b hxb hob
   rw [epMabs_eq hg, epMag_eq hg, epFlo_eq hg] at hfin

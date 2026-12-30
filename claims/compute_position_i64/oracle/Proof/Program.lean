@@ -62,9 +62,7 @@ theorem body_eq_false (d : Inst) (hP : ¬ d.hasPrefix = true) (ctx : Ctx) : (mod
 
 /-! ## Constants -/
 
-theorem i64_zero : (IntV.ofInt 0 : I64).toInt = 0 := IntV.I64.toInt_ofInt (by norm_num)
 theorem i64_one : (IntV.ofInt 1 : I64).toInt = 1 := IntV.I64.toInt_ofInt (by norm_num)
-theorem i32_zero : (IntV.ofInt 0 : I32).toInt = 0 := IntV.I32.toInt_ofInt (by norm_num)
 theorem i32_one : (IntV.ofInt 1 : I32).toInt = 1 := IntV.I32.toInt_ofInt (by norm_num)
 
 /-! ## The summing loop -/
@@ -81,9 +79,9 @@ theorem safe_sum {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
   have hir : IntV.maxInt true 64 = 2 ^ 63 - 1 := by norm_num [IntV.maxInt]
   have hg := hd.grid_lt
   have hrange : tl.RangeOk (IntV.ofInt 0 : I64) pid (IntV.ofInt 1 : I64) := by
-    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [hir, i64_zero, i64_one, hpid] <;> omega
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [hir, IntV.toInt_ofInt_zero, i64_one, hpid] <;> omega
   have hN : tl.tripCount (IntV.ofInt 0 : I64).toInt pid.toInt (IntV.ofInt 1 : I64).toInt = b := by
-    simp only [tl.tripCount, i64_zero, i64_one, hpid]
+    simp only [tl.tripCount, IntV.toInt_ofInt_zero, i64_one, hpid]
     omega
   have hmain : Safe E (R d b) (iterW (fun _ => (∅ : Set Int))
       (tl.tripCount (IntV.ofInt 0 : I64).toInt pid.toInt (IntV.ofInt 1 : I64).toInt) ∪ W d init b)
@@ -97,14 +95,14 @@ theorem safe_sum {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : En
       rw [hN] at ht
       have hi : (IntV.ofInt ((IntV.ofInt 0 : I64).toInt + (t : Int) * (IntV.ofInt 1 : I64).toInt) :
           I64).toInt = (t : Int) := by
-        rw [i64_zero, i64_one]
+        rw [IntV.toInt_ofInt_zero, i64_one]
         have := IntV.I64.toInt_ofInt (x := (0 : Int) + (t : Int) * 1) (by omega)
         simpa using this
       simp only [sumBody]
       have htl : t < d.extend_seq_lens.len := by have := hd.lens_len; omega
       obtain ⟨v0, hv0⟩ := Buf.read_some d.extend_seq_lens (v_seq hpre) htl
-      refine safe_load1 (v0 := v0) (by rw [ptr_zero_add _ _ hi]; exact hv0) ?_ ?_
-      · rw [ptr_zero_add _ _ hi]
+      refine safe_load1 (v0 := v0) (by rw [Buf.ptr_zero_add_int _ hi]; exact hv0) ?_ ?_
+      · rw [Buf.ptr_zero_add_int _ hi]
         exact fun x hx => Or.inl ⟨t, by show t ≤ b; omega, hx⟩
       refine safe_convert (fun _ => ⟨_, (ConvRel.iff_cast_i32_i64).2 rfl⟩) fun r hr => ?_
       refine safe_ret ⟨rfl, ?_⟩
@@ -152,10 +150,10 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   have hq0 : 0 ≤ (mlen d init b + 511) / 512 := Int.ediv_nonneg (by linarith) (by norm_num)
   have hir : IntV.maxInt true 32 = 2 ^ 31 - 1 := by norm_num [IntV.maxInt]
   have hrange : tl.RangeOk (IntV.ofInt 0 : I32) n.item (IntV.ofInt 1 : I32) := by
-    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [hir, i32_zero, i32_one, hn] <;> omega
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp only [hir, IntV.toInt_ofInt_zero, i32_one, hn] <;> omega
   have hN : tl.tripCount (IntV.ofInt 0 : I32).toInt n.item.toInt (IntV.ofInt 1 : I32).toInt =
       ((mlen d init b + 511) / 512).toNat := by
-    simp only [tl.tripCount, i32_zero, i32_one, hn, sub_zero, add_sub_cancel_right, Int.ediv_one]
+    simp only [tl.tripCount, IntV.toInt_ofInt_zero, i32_one, hn, sub_zero, add_sub_cancel_right, Int.ediv_one]
   let Wt : Nat → Set Int := fun t => d.positions.elems (tripElems d init b t)
   have hWsub : ∀ N, iterW Wt N ⊆ d.positions.elems (posElems d init b) := by
     rintro N x ⟨t, -, hx⟩
@@ -185,7 +183,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     have ht512 : (t : Int) * 512 + 512 ≤ 2 ^ 31 := by omega
     have hi : (IntV.ofInt ((IntV.ofInt 0 : I32).toInt + (t : Int) * (IntV.ofInt 1 : I32).toInt) :
         I32).toInt = (t : Int) := by
-      rw [i32_zero, i32_one]
+      rw [IntV.toInt_ofInt_zero, i32_one]
       have := IntV.I32.toInt_ofInt (x := (0 : Int) + (t : Int) * 1) (by omega)
       simpa using this
     exact safe_trip hd hpre E hb prefix_len seq_len cs hp hs hcs t _ hi ht512 m₁ hI
@@ -198,7 +196,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         (by rw [hcs]; exact IntV.I32.sfits (by linarith) hst)
       rw [show r.get () = r.item from rfl] at h
       rw [h, hcs]
-    rw [ptr_zero_add d.extend_start_loc pid hpid]
+    rw [Buf.ptr_zero_add_int d.extend_start_loc hpid]
     refine safe_last ?_
     have hbl : b < d.extend_start_loc.len := lt_of_lt_of_le hb hd.start_len
     refine safe_store1 (Buf.writable d.extend_start_loc hVs hbl)
@@ -228,8 +226,8 @@ theorem safe_after {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
   simp only [afterPrefix]
   have hbl : b < d.extend_seq_lens.len := lt_of_lt_of_le hb hd.lens_len
   obtain ⟨v0, hv0⟩ := Buf.read_some d.extend_seq_lens (v_seq hpre) hbl
-  refine safe_load1 (v0 := v0) (by rw [ptr_zero_add _ _ hpid]; exact hv0) ?_ ?_
-  · rw [ptr_zero_add _ _ hpid]
+  refine safe_load1 (v0 := v0) (by rw [Buf.ptr_zero_add_int _ hpid]; exact hv0) ?_ ?_
+  · rw [Buf.ptr_zero_add_int _ hpid]
     exact fun x hx => Or.inl ⟨b, le_refl b, hx⟩
   have hs : v0.toInt = mlen d init b := by rw [mlen, valOf_of_read hv0]
   refine safe_convert (fun _ => ⟨_, (ConvRel.iff_cast_i32_i64).2 rfl⟩) fun c0 hc0 => ?_
@@ -237,7 +235,7 @@ theorem safe_after {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
     have h := ConvRel.toInt_i32_i64 (hc0 ())
     rw [show c0.get () = c0.item from rfl] at h
     rw [h]
-    exact i32_zero
+    exact IntV.toInt_ofInt_zero
   exact safe_sum hd hpre E hb pid hpid c0.item hc0' fun cs hcs =>
     safe_tail hd hpre E hb pid hpid prefix_len v0 hp hs cs hcs
 
@@ -261,8 +259,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       exact IntV.I32.toInt_ofNat hb31
     have hbl : (i : Nat) < d.extend_prefix_lens.len := lt_of_lt_of_le hb (hd.prefix_len hP)
     obtain ⟨v0, hv0⟩ := Buf.read_some d.extend_prefix_lens ((v_pf hpre hP)) hbl
-    refine safe_load1 (v0 := v0) (by rw [ptr_zero_add _ _ hpid]; exact hv0) ?_ ?_
-    · rw [ptr_zero_add _ _ hpid]
+    refine safe_load1 (v0 := v0) (by rw [Buf.ptr_zero_add_int _ hpid]; exact hv0) ?_ ?_
+    · rw [Buf.ptr_zero_add_int _ hpid]
       intro x hx
       simp only [R, hP, ↓reduceIte]
       exact Or.inr ⟨(i : Nat), rfl, hx⟩
@@ -277,6 +275,6 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       rw [tl.program_id, launch_pid]
       exact IntV.I32.toInt_ofNat hb31
     exact safe_after hd hpre E hb r.item hpid (IntV.ofInt 0)
-      (by rw [mpre, ite_eq_right hP]; exact i32_zero)
+      (by rw [mpre, ite_eq_right hP]; exact IntV.toInt_ofInt_zero)
 
 end Claims.ComputePosition

@@ -37,12 +37,6 @@ theorem guards_of_headOk {d : Inst} {Q K V DO : Nat → Nat → F16} {M D : Nat 
     dsBound_ok, ds16Error_ok, ds16Bound_ok, ds16Lift_ok, hQ, hK, hV, hO, hM, hD, hsm, hr, hj, and_self, implies_true,
     forall_const, true_and, and_true, imp_self, forall_true_left]
 
-
-/-- The largest finite `float16` is `65504`. -/
-theorem maxVal16 : ((Format.binary16.maxVal : ℚ) : ℝ) = 65504 := by
-  have : (Format.binary16.maxVal : ℚ) = 65504 := by decide +kernel
-  rw [this]; norm_num
-
 /-- The shape of one `ensure` of the claim: its guards `P`, `Pt` hold, `c` is the stored value. -/
 theorem ens_shape {c : F16} {E T : ℝ} {P Pt : Prop} (hP : P) (hPt : Pt)
     (h : ∃ v : F32, v.isFinite = true ∧ |v.toReal - E| ≤ T ∧ FloatV.NaNEq (FloatV.cvt v) c ∧
@@ -56,7 +50,7 @@ theorem ens_shape {c : F16} {E T : ℝ} {P Pt : Prop} (hP : P) (hPt : Pt)
   obtain ⟨v, hvf, hvb, hcvt, hroom⟩ := h
   refine ⟨v, ⟨⟨hvf, hvf, hP, hPt, hvb⟩, hcvt.symm⟩, fun hh => ?_⟩
   have hle := hh.2.2
-  rw [maxVal16] at hle
+  rw [Format.binary16_maxVal_real] at hle
   obtain ⟨hf, hb⟩ := hroom hle
   exact ⟨hf, hf, hP, hPt, by simpa [add_assoc] using hb⟩
 

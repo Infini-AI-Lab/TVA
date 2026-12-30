@@ -17,37 +17,9 @@ open TVA
 
 /-! ### Lane values of the arithmetic -/
 
-/-- A lane of `tl.where` picks `x` or `y` by the condition. -/
-theorem get1_where {n : Nat} (c : Tensor [n] Bool) (x y : Tensor [n] I32) (i : Fin n) :
-    (Tensor.where_ c x y).get1 i = if c.get1 i then x.get1 i else y.get1 i := rfl
-
-/-- A lane of `tl.where` with a true condition is `x`. -/
-theorem where_of_true {n : Nat} {c : Tensor [n] Bool} {x y : Tensor [n] I32} (i : Fin n)
-    (h : c.get1 i = true) : (Tensor.where_ c x y).get1 i = x.get1 i := by
-  rw [get1_where, h]; rfl
-
-/-- A lane of a splat is the splatted value. -/
-theorem get1_full {n : Nat} {α : Type} (a : α) (i : Fin n) :
-    (Tensor.full a : Tensor [n] α).get1 i = a := rfl
-
-/-- A lane of `x < a` is the comparison of the lane's value. -/
-theorem ltS_get {n : Nat} (x : Tensor [n] I32) (a : I32) (i : Fin n) :
-    (x.ltS a).get1 i = decide ((x.get1 i).toInt < a.toInt) := by
-  show IntV.lt (x.get1 i) a = decide ((x.get1 i).toInt < a.toInt)
-  exact IntV.lt_eq _ _
-
 /-- Lane `i` of `tl.arange(0, n)` has value `i`. -/
 theorem arange_get1_toInt {n : Nat} (hn : n < 2 ^ 31) (i : Fin n) :
-    ((tl.arange 0 n).get1 i).toInt = (i.val : Int) := by
-  show ((Tensor.arange (0 : Int) n).get1 i).toInt = (i.val : Int)
-  rw [Tensor.get1_arange]
-  simp only [Int.zero_add]
-  refine IntV.toInt_ofInt (by norm_num) ⟨?_, ?_⟩
-  · have h0 : (0 : Int) ≤ (i.val : Int) := by exact_mod_cast Nat.zero_le i.val
-    omega
-  · have h1 : (i.val : Int) < (n : Int) := by exact_mod_cast i.isLt
-    have h2 : (n : Int) < 2 ^ 31 := by exact_mod_cast hn
-    omega
+    ((tl.arange 0 n).get1 i).toInt = (i.val : Int) := IntV.I32.toInt_tl_arange hn.le i
 
 /-! ### The tile geometry -/
 
@@ -589,12 +561,11 @@ theorem start_arange_where_get1 {pm : Nat} {pid : I32} {c n M : Nat}
       = ((pm * c + i.val : Nat) : Int) := start_arange_get1 hp hc hn i
   have htrue : (((pid * (IntV.ofNat c : I32)) + tl.arange 0 n).ltS (IntV.ofNat M : I32)).get1 i
       = true := by
-    rw [ltS_get, IntV.I32.toInt_ofNat hM, hx]
+    rw [Tensor.get1_ltS, IntV.lt_eq, IntV.I32.toInt_ofNat hM, hx]
     apply decide_eq_true
     have h1 : pm * c + i.val < M := by have hi := i.isLt; omega
     exact_mod_cast h1
-  simp only [tl.where, tl.full]
-  rw [where_of_true i htrue]
+  rw [Tensor.get1_tl_where, htrue]
   exact hx
 
 end Claims.PersistentMatmul

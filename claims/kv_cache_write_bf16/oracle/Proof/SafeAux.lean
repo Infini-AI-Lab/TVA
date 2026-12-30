@@ -85,20 +85,12 @@ theorem block_size_pos' {d : Inst} {init : Mem} {t : Nat}
     omega
   · exact h0
 
-/-- The `int64` value of zero. -/
-theorem I64_toInt_zero : (IntV.ofInt 0 : I64).toInt = 0 :=
-  I64_toInt_ofInt (by norm_num [IntV.SFits])
-
-/-- The `int32` value of zero. -/
-theorem I32_toInt_zero : (IntV.ofInt 0 : I32).toInt = 0 :=
-  I32_toInt_ofInt (by norm_num [IntV.SFits])
-
 /-- The zero constant converted from `int32` to `int64` is zero. -/
 theorem zero_conv_toInt {P : Platform} {z : Tensor [] DType.i64.Val}
     (h : ∀ u, ConvRel P .i32 .i64 (Tensor.scalar (IntV.ofInt 0 : I32)).item (z.get u)) :
     z.item.toInt = 0 := by
-  have h1 := conv_i32_i64_toInt (P := P) (h ())
-  simpa only [Tensor.item, Tensor.scalar, I32_toInt_zero] using h1
+  have h1 := ConvRel.toInt_i32_i64 (P := P) (h ())
+  simpa only [Tensor.item, Tensor.scalar, IntV.toInt_ofInt_zero] using h1
 
 /-- A negative-slot test that succeeds means the slot is negative. -/
 theorem lt_zero_of_true {a z : I64} (hz : z.toInt = 0) (h : IntV.lt a z = true) : a.toInt < 0 := by

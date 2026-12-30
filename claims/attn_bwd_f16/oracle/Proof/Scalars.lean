@@ -78,10 +78,4 @@ theorem off_val {d : Inst} (hd : d.ok) {b : Nat} (hb : b < G d) {pid2 : I32}
   have hm := IntV.I32.mul_nat hp (IntV.I32.toInt_ofNat hN) hbG
   rw [IntV.toInt_cast _ (by norm_num), hm]
 
-/-- A buffer's first pointer plus an `int64` offset of value `e` is its pointer to element `e`. -/
-theorem ptr_add_zero {dt : DType} (B : Buf dt) (a : I64) {e : Nat} (h : a.toInt = (e : Int)) :
-    B.ptr 0 + a = B.ptr (e : Int) := by
-  show (B.ptr 0).offset a.toInt = _
-  rw [h, Buf.ptr_offset]; simp
-
 end Claims.AttnBwd

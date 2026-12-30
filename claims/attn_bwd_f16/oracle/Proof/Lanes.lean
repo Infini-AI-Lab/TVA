@@ -347,9 +347,8 @@ theorem where_lane_N {A C : Nat} {ro : Tensor [A] I32} {co : Tensor [C] I32} {r0
     (pT : Tensor [A, C] F32) (i : Fin A) (j : Fin C) :
     (tl.where ((ro.col C).le (co.row A)) pT (tl.full [A, C] (FloatV.ofPat 0).litF32)).get2 i j =
       if r0 + i ≤ c0 + j then pT.get2 i j else FloatV.ofPat 0 := by
-  have h0 : (FloatV.ofPat 0 : F64).litF32 = FloatV.ofPat 0 := FloatV.litF32_of_isZero (by decide)
   show (if (IntV.le (ro.get1 i) (co.get1 j)) = true then pT.get (i, j, ()) else (FloatV.ofPat 0 : F64).litF32) = _
-  rw [h0, IntV.le_eq, hro, hco]
+  rw [FloatV.litF32_ofPat_zero, IntV.le_eq, hro, hco]
   simp only [Nat.cast_le, decide_eq_true_eq]
   rfl
 
@@ -361,9 +360,8 @@ theorem where_lane_T {A C : Nat} {ro : Tensor [A] I32} {co : Tensor [C] I32} {r0
     (pT : Tensor [A, C] F32) (i : Fin A) (j : Fin C) :
     (tl.where ((co.row A).le (ro.col C)) pT (tl.full [A, C] (FloatV.ofPat 0).litF32)).get2 i j =
       if c0 + j ≤ r0 + i then pT.get2 i j else FloatV.ofPat 0 := by
-  have h0 : (FloatV.ofPat 0 : F64).litF32 = FloatV.ofPat 0 := FloatV.litF32_of_isZero (by decide)
   show (if (IntV.le (co.get1 j) (ro.get1 i)) = true then pT.get (i, j, ()) else (FloatV.ofPat 0 : F64).litF32) = _
-  rw [h0, IntV.le_eq, hro, hco]
+  rw [FloatV.litF32_ofPat_zero, IntV.le_eq, hro, hco]
   simp only [Nat.cast_le, decide_eq_true_eq]
   rfl
 

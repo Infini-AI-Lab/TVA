@@ -8,28 +8,13 @@ When the dividend is nonnegative and the divisor positive the result is known: `
 the integer quotient (or remainder).  The key fact is `IntV.ofInt_toInt`: two integer values
 with the same `toInt` are equal, so a result whose value is known *is* `IntV.ofInt` of it.
 
-The file also holds `IntV.toInt_min`/`toInt_max` (`tl.iminimum`/`tl.imaximum`), elementary facts
-about rank-0 tensors and `bc`, and the `val?` of finite `float8e5` values.
+The file also holds `bc_get` and the bound of finite `float8e5` values.
 -/
 
 namespace TVA
 
-/-- A rank-0 tensor is the scalar of its item. -/
-theorem tensor0_eq {β : Type} (x : Tensor [] β) : Tensor.scalar x.item = x := by
-  apply Tensor.ext
-  funext i
-  cases i
-  rfl
-
 /-- The value of a broadcast tensor. -/
 theorem bc_get {s : Shape} {β : Type} (a : β) (i : Idx s) : (bc a : Tensor s β).get i = a := rfl
-
-/-- The rational value of a finite `float8e5` element. -/
-theorem val?_f8e5 {x : F8E5} {v : ℚ} : DType.val? .f8e5 x = some v ↔ x.isFinite = true ∧ x.toRat = v := by
-  show (if x.isFinite = true then some x.toRat else none) = some v ↔ _
-  split_ifs with h
-  · simp [h]
-  · simp [h]
 
 /-- A finite `float8e5` value is at most `e5m2`'s largest in magnitude. -/
 theorem f8e5_abs_toRat {x : F8E5} (hx : x.isFinite = true) : |x.toRat| ≤ 57344 := by
@@ -46,7 +31,7 @@ theorem safe_idiv1' {x y : I32} (hx : 0 ≤ x.toInt) (hy : 0 < y.toInt)
     Safe E R W Q m (tl.idiv (Tensor.scalar x) (Tensor.scalar y) >>= k) := by
   refine safe_idiv1 (w := 32) hx hy fun r hr => ?_
   have hval : r = Tensor.scalar (IntV.ofInt (x.toInt / y.toInt)) := by
-    rw [← tensor0_eq r]
+    rw [← Tensor.scalar_item r]
     congr 1
     rw [← IntV.ofInt_toInt r.item, hr]
   rw [hval]
@@ -59,7 +44,7 @@ theorem safe_irem1' {x y : I32} (hx : 0 ≤ x.toInt) (hy : 0 < y.toInt)
     Safe E R W Q m (tl.irem (Tensor.scalar x) (Tensor.scalar y) >>= k) := by
   refine safe_irem1 (w := 32) hx hy fun r hr => ?_
   have hval : r = Tensor.scalar (IntV.ofInt (x.toInt % y.toInt)) := by
-    rw [← tensor0_eq r]
+    rw [← Tensor.scalar_item r]
     congr 1
     rw [← IntV.ofInt_toInt r.item, hr]
   rw [hval]

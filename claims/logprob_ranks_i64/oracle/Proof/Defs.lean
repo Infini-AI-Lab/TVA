@@ -46,7 +46,6 @@ def otherOf {n : Nat} : (dt : DType) → Prog (Tensor [n] dt.Val)
   | .f32 => pure negInfLit
   | dt => tl.convert .f32 dt negInfLit
 
-
 /-! ## The entries and the counts -/
 
 /-- The entries a launch reads: those of `logits` (flat) and of `sampled_token_ids`. -/
@@ -55,16 +54,6 @@ structure Vals (d : Inst) where
   L : Nat → d.dt.Val
   /-- The entries of `sampled_token_ids`. -/
   T : Nat → I64
-
-/-- The entry of memory `m` at element `j` of a buffer (any value if it is not there). -/
-def pickV (d : DType) (m : Mem) (b : Buf d) (j : Nat) : d.Val :=
-  (m.read d (b.ptr j).addr).getD (d.ofBits 0)
-
-/-- A valid buffer holds the entries `pickV` reads. -/
-theorem holds_pickV {d : DType} {m : Mem} {b : Buf d} (hv : b.Valid m) : b.Holds m (pickV d m b) := by
-  intro j hj
-  obtain ⟨v, hv'⟩ := Buf.read_some b hv hj
-  simp only [pickV, hv', Option.getD_some]
 
 /-- Row `r`'s sampled token id, as a vocabulary index. -/
 def tokOf {d : Inst} (v : Vals d) (r : Nat) : Nat := (v.T r).toInt.toNat
@@ -108,22 +97,14 @@ theorem cnt_le {d : Inst} (v : Vals d) (r t : Nat) : cnt v r t ≤ t * d.BLOCK :
 /-! ## Bounds from `Inst.ok` -/
 
 /-- `BLOCK_SIZE` is a power of two, at most `2^20` (the generated `blocks` at the shape `[BLOCK]`). -/
-theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK = 2 ^ e) ∧ d.BLOCK ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.BLOCK] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
-
-/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n` elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); rw [hid] at this; omega
+theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK = 2 ^ e) ∧ d.BLOCK ≤ 2 ^ 20 :=
+  Shape.tritonOk_single.mp (hd.blocks [d.BLOCK] (by simp [blockShapes]))
 
 theorem tok_len {d : Inst} (hd : d.ok) : d.B ≤ d.tok.len :=
-  len_of_fits (tokIdx d) (fun _ => rfl) hd.tok_fits
+  Nat.le_of_fits1 hd.tok_fits
 
 theorem out_len {d : Inst} (hd : d.ok) : d.B ≤ d.out.len :=
-  len_of_fits (outIdx d) (fun _ => rfl) hd.out_fits
+  Nat.le_of_fits1 hd.out_fits
 
 theorem blk_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK := by
   obtain ⟨k, hk⟩ := (blocks_facts hd).1
@@ -183,21 +164,21 @@ theorem dtLe_negInf_iff {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨ dt = .f
   · have hp : (FloatV.negInf : F32).pat = 4286578688 := by decide
     show FloatV.le (x : F32) FloatV.negInf = true ↔ x.bits.toNat = _
     rw [le_negInf_iff Format.binary32_regular rfl]
-    simp only [if_true]
+    simp only [ite_true]
     constructor
     · rintro rfl; exact hp
     · intro h; exact FloatV.ext_pat (by rw [hp]; exact h)
   · have hp : (FloatV.negInf : BF16).pat = 65408 := by decide
     show FloatV.le (x : BF16) FloatV.negInf = true ↔ x.bits.toNat = _
     rw [le_negInf_iff Format.bfloat16_regular rfl]
-    simp only [reduceCtorEq, if_false, if_true]
+    simp only [reduceCtorEq, ite_false, ite_true]
     constructor
     · rintro rfl; exact hp
     · intro h; exact FloatV.ext_pat (by rw [hp]; exact h)
   · have hp : (FloatV.negInf : F16).pat = 64512 := by decide
     show FloatV.le (x : F16) FloatV.negInf = true ↔ x.bits.toNat = _
     rw [le_negInf_iff Format.binary16_regular rfl]
-    simp only [reduceCtorEq, if_false]
+    simp only [reduceCtorEq, ite_false]
     constructor
     · rintro rfl; exact hp
     · intro h; exact FloatV.ext_pat (by rw [hp]; exact h)
@@ -255,40 +236,10 @@ theorem toInt_zero_i32 : (0 : I32).toInt = 0 := IntV.I32.toInt_ofNat (by norm_nu
 
 theorem intRange_32 : IntV.maxInt true 32 = 2 ^ 31 - 1 := by norm_num [IntV.maxInt]
 
-/-- Every lane of a broadcast scalar is the scalar. -/
-theorem get1_full {n : Nat} {α : Type} (a : α) (i : Fin n) :
-    (Tensor.full a : Tensor [n] α).get1 i = a := rfl
-
-/-- `get1` is `get` at `(i, ())`. -/
-theorem get1_get {n : Nat} {α : Type} (x : Tensor [n] α) (i : Fin n) :
-    x.get1 i = x.get (i, ()) := rfl
-
-/-- Lane `i` of `p + offs` moves `p` by the lane of `offs`. -/
-theorem get1_ptrAdd {n : Nat} {d : DType} (p : Ptr d) (o : Tensor [n] I32) (i : Fin n) :
-    (p + o).get1 i = p.offset (o.get1 i).toInt := rfl
-
 /-- A lane of the comparison `logits >= x` is `dtLe` of the token's logit and the lane. -/
 theorem geX_get1 {n : Nat} (dt : DType) (v : Tensor [n] dt.Val) (x : dt.Val) (l : Fin n) :
     (geX dt v x).get1 l = dtLe x (v.get1 l) := by
   cases dt <;> rfl
-
-/-- Two floats with the same pattern are equal. -/
-theorem floatV_eq_of_pat {f : Format} {x y : FloatV f} (h : x.pat = y.pat) : x = y := by
-  cases x; cases y
-  simp only [FloatV.pat] at h
-  congr
-  exact BitVec.eq_of_toNat_eq h
-
-/-- The `float32` constant of `float("-inf")` is `-inf`. -/
-theorem litF32_negInf : (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000) : F32) = FloatV.negInf := by
-  decide
-
-/-- A value up to NaN payload of a value that is not NaN is that value. -/
-theorem eq_of_nanEq {f : Format} {x r : FloatV f} (h : FloatV.NaNEq x r) (hx : x.isNaN = false) :
-    r = x := by
-  rcases h with h | ⟨h, -⟩
-  · exact h.symm
-  · rw [hx] at h; exact absurd h (by decide)
 
 /-- `x.to(dt)` of the `float32` `-inf`, for the three covered dtypes, is `-inf` of `dt`. -/
 theorem other_eq {P : Platform} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨ dt = .f16)
@@ -297,43 +248,20 @@ theorem other_eq {P : Platform} {dt : DType} (hdt : dt = .f32 ∨ dt = .bf16 ∨
   rcases hdt with rfl | rfl | rfl
   · have h' : r.pat = (FloatV.litF32 (FloatV.ofPat 0xFFF0000000000000) : F32).pat := by
       simpa [ConvRel, ofFloatRel, FloatRel] using h
-    rw [litF32_negInf] at h'
-    exact floatV_eq_of_pat h'
+    rw [FloatV.litF32_negInf] at h'
+    exact FloatV.ext_pat h'
   · have h' := (ConvRel.f32_bf16_iff (P := P)).mp h
-    rw [litF32_negInf] at h'
+    rw [FloatV.litF32_negInf] at h'
     have hc : (FloatV.cvt (FloatV.negInf : F32) : BF16) = FloatV.negInf := by decide
     rw [hc] at h'
-    exact eq_of_nanEq h' (by decide)
+    exact FloatV.NaNEq.eq h' (by decide)
   · have h' := (ConvRel.f32_f16_iff (P := P)).mp h
-    rw [litF32_negInf] at h'
+    rw [FloatV.litF32_negInf] at h'
     have hc : (FloatV.cvt (FloatV.negInf : F32) : F16) = FloatV.negInf := by decide
     rw [hc] at h'
-    exact eq_of_nanEq h' (by decide)
+    exact FloatV.NaNEq.eq h' (by decide)
 
 /-! ## The `int32` sum of the converted block -/
-
-/-- A folding `int32` addition is the sum of the `toInt`s, when nothing overflows. -/
-theorem foldl_add_toInt (l : List I32) (a : I32) (ha : 0 ≤ a.toInt)
-    (hpos : ∀ x ∈ l, 0 ≤ x.toInt)
-    (hbound : a.toInt + (l.map IntV.toInt).sum < 2 ^ 31) :
-    (l.foldl (· + ·) a).toInt = a.toInt + (l.map IntV.toInt).sum := by
-  induction l generalizing a with
-  | nil => simp
-  | cons x t ih =>
-    have hx : 0 ≤ x.toInt := hpos x (List.mem_cons_self ..)
-    have ht : ∀ y ∈ t, 0 ≤ y.toInt := fun y hy => hpos y (List.mem_cons_of_mem _ hy)
-    have htsum : 0 ≤ (t.map IntV.toInt).sum := by
-      apply List.sum_nonneg
-      intro y hy
-      obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
-      exact ht z hz
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons] at hbound ⊢
-    have hax : (a + x).toInt = a.toInt + x.toInt := by
-      refine IntV.toInt_add rfl rfl ?_
-      simp only [IntV.SFits]
-      constructor <;> norm_num <;> omega
-    rw [ih (a + x) (by rw [hax]; omega) ht (by rw [hax]; omega), hax]
-    omega
 
 /-- The wrapping `int32` sum of a block whose lanes have natural values `f l` is their sum, when
 it is below `2^31`. -/
@@ -341,47 +269,7 @@ theorem foldAll_toInt {n : Nat} (c : Tensor [n] I32) (f : Nat → Nat)
     (hc : ∀ l : Fin n, (c.get1 l).toInt = (f l : Int))
     (hb : ∑ l ∈ Finset.range n, f l < 2 ^ 31) :
     (Tensor.foldAll (· + ·) (0 : I32) c).toInt = ((∑ l ∈ Finset.range n, f l : Nat) : Int) := by
-  have hmap : (Idx.all [n]).map c.get = (List.finRange n).map c.get1 := by
-    let g : Fin n → Idx [n] := fun i => (i, ())
-    have hfun : (fun i => (Idx.all ([] : Shape)).map (fun j => ((i, j) : Idx [n])))
-        = (fun i => ([g i] : List (Idx [n]))) := by
-      funext i
-      rfl
-    have h2 : (List.finRange n).flatMap
-          (fun i => (Idx.all ([] : Shape)).map (fun j => ((i, j) : Idx [n])))
-        = (List.finRange n).flatMap (fun i => ([g i] : List (Idx [n]))) :=
-      congrArg (fun f => List.flatMap f (List.finRange n)) hfun
-    have h3 : (List.finRange n).flatMap (fun i => ([g i] : List (Idx [n])))
-        = (List.finRange n).map g := List.map_eq_flatMap.symm
-    have hidx : Idx.all [n] = (List.finRange n).map g :=
-      Eq.trans (rfl : Idx.all [n] = (List.finRange n).flatMap
-          (fun i => (Idx.all ([] : Shape)).map (fun j => ((i, j) : Idx [n])))) (Eq.trans h2 h3)
-    exact Eq.trans (congrArg (fun l => l.map c.get) hidx)
-      (Eq.trans List.map_map
-        (List.map_congr_left (fun i _ => (rfl : c.get (g i) = c.get1 i))))
-  have hlist : Tensor.foldAll (· + ·) (0 : I32) c
-      = ((List.finRange n).map c.get1).foldl (· + ·) 0 :=
-    congrArg (fun l => l.foldl (· + ·) (0 : I32)) hmap
-  have hsum_eq : (((List.finRange n).map c.get1).map IntV.toInt).sum
-      = ((∑ l ∈ Finset.range n, f l : Nat) : Int) := by
-    rw [List.map_map]
-    simp only [Function.comp_def]
-    rw [List.map_congr_left (fun i _ => hc i)]
-    rw [show ((List.finRange n).map (fun i : Fin n => (f (i : Nat) : Int))).sum
-        = ∑ l ∈ Finset.range n, (f l : Int) from by
-      rw [Finset.sum_range]
-      rw [← List.sum_toFinset _ (List.nodup_finRange n), List.toFinset_finRange]]
-    rw [Nat.cast_sum]
-  have hpos : ∀ x ∈ (List.finRange n).map c.get1, 0 ≤ x.toInt := by
-    intro x hx
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
-    rw [hc i]
-    exact Int.natCast_nonneg _
-  have hbound : (0 : I32).toInt
-      + (((List.finRange n).map c.get1).map IntV.toInt).sum < 2 ^ 31 := by
-    rw [toInt_zero_i32, hsum_eq, Int.zero_add]
-    exact_mod_cast hb
-  rw [hlist, foldl_add_toInt _ _ (by rw [toInt_zero_i32]) hpos hbound, toInt_zero_i32, hsum_eq]
-  omega
+  rw [Tensor.toInt_foldAll_add (by norm_num) c (f := fun l => (f l : Int)) hc
+    (by rw [← Nat.cast_sum]; exact IntV.I32.sfits_natCast hb), Nat.cast_sum]
 
 end Claims.LogprobRanks

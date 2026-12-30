@@ -39,8 +39,8 @@ theorem row_ptr {d : Inst} (hd : d.ok) {g : Nat} (hg : g < d.G) :
     have : (((d.G - 1) * d.S : Nat) : Int) < 2 ^ 31 := by omega
     exact_mod_cast this
   have hm : ((IntV.ofNat g : I32) * (IntV.ofNat d.S : I32)).toInt = ((g * d.S : Nat) : Int) :=
-    IntV.I32.mul_nat (toInt_ofNat32 (by omega)) (toInt_ofNat32 hd.S_int32) (by omega)
-  exact ptr_zero_add _ hm
+    IntV.I32.mul_nat (IntV.I32.toInt_ofNat (by omega)) (IntV.I32.toInt_ofNat hd.S_int32) (by omega)
+  exact Buf.ptr_zero_add_int _ hm
 
 /-- **A trip's store** `tl.store(P + off, vals, mask=off < lim)` at the tokens
 `[X, min H (X + 1024))` of group `g`: afterwards element `(g, X + l)` holds lane `l`, and nothing

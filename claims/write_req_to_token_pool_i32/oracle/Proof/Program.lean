@@ -33,11 +33,6 @@ theorem R_out (d : Inst) (init : Mem) (b : Nat) :
     d.out_cache_loc.elems (win (cumM d init b) (seq d init b - pre d init b)) ⊆ R d init b :=
   fun z hz => by simp only [R, Set.mem_union]; tauto
 
-/-- `b.ptr 0 + k` is `b.ptr k`. -/
-theorem ptr_zero_add {d : DType} {sg : Bool} {w : Nat} (b : Buf d) (k : IntV sg w) :
-    (b.ptr 0 + k) = b.ptr k.toInt := by
-  simp [Buf.ptr, Ptr.offset]
-
 /-- A scalar load of element `i` of a valid buffer at `ptr 0 + i`. -/
 theorem load_at {dt : DType} {b : Buf dt} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len)
     (hi31 : i < 2 ^ 31) :
@@ -45,13 +40,13 @@ theorem load_at {dt : DType} {b : Buf dt} {m : Mem} (hv : b.Valid m) {i : Nat} (
       m.read dt (b.ptr (i : Int)).addr = some v := by
   obtain ⟨v, hv'⟩ := b.read_some hv hi
   refine ⟨v, ?_, hv'⟩
-  rw [ptr_zero_add, IntV.I32.toInt_ofNat hi31]
+  rw [Buf.ptr_zero_add_int _ (IntV.I32.toInt_ofNat hi31)]
   exact hv'
 
 /-- The span of `ptr 0 + i` is that of element `i`. -/
 theorem span_at {dt : DType} (b : Buf dt) {i : Nat} (hi31 : i < 2 ^ 31) :
     Mem.span dt (b.ptr 0 + (IntV.ofNat i : I32)).addr ⊆ b.elems {i} := by
-  rw [ptr_zero_add, IntV.I32.toInt_ofNat hi31]
+  rw [Buf.ptr_zero_add_int _ (IntV.I32.toInt_ofNat hi31)]
   exact b.span_sub_elems rfl
 
 /-- An unsigned value `x` read back gives the pointer's address. -/
@@ -237,7 +232,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have htl : t < d.extend_lens.len := ext_len hd (by omega)
     obtain ⟨ve, hve, hve'⟩ := load_at (pre_ext_valid hpre) htl ht31
     have hread : m₁.read .i64 (d.extend_lens.ptr 0 + (IntV.ofNat t : I32)).addr = some ve := by
-      rw [ptr_zero_add, IntV.I32.toInt_ofNat ht31, ← hve']
+      rw [Buf.ptr_zero_add_int _ (IntV.I32.toInt_ofNat ht31), ← hve']
       refine Mem.read_congr fun x hx => hfr' x fun hx' => ?_
       exact Set.disjoint_left.mp (R_disj_tbl hd hpre hb) hx'
         (R_ext d init b (d.extend_lens.span_sub_elems (S := {i | i < b}) (j := t) ht hx))

@@ -13,25 +13,6 @@ open TVA
 
 /-! ## Widening casts keep the value -/
 
-/-- A 32-bit signed value fits in 64 bits. -/
-theorem sfits32_64 {x : Int} (h : IntV.SFits 32 x) : IntV.SFits 64 x := by
-  have h1 : (2 : Int) ^ (32 - 1) = 2 ^ 31 := by norm_num
-  have h2 : (2 : Int) ^ (64 - 1) = 2 ^ 63 := by norm_num
-  simp only [IntV.SFits, h1, h2] at h ⊢
-  omega
-
-/-- A 32-bit to 64-bit integer conversion preserves the integer value. -/
-theorem conv_i32_i64_toInt {P : Platform} {x : I32} {r : I64}
-    (h : ConvRel P .i32 .i64 x r) : r.toInt = x.toInt := by
-  simp only [ConvRel, ofIntRel] at h
-  rw [h, I64_toInt_ofInt (sfits32_64 (IntV.sfits_toInt x))]
-
-/-- A 64-bit to 64-bit integer conversion preserves the integer value. -/
-theorem conv_i64_i64_toInt {P : Platform} {x r : I64}
-    (h : ConvRel P .i64 .i64 x r) : r.toInt = x.toInt := by
-  simp only [ConvRel, ofIntRel] at h
-  rw [h, I64_toInt_ofInt (IntV.sfits_toInt x)]
-
 /-! ## Bridge from `Int` division to `Nat` division -/
 
 theorem int_div_eq_nat_div {a : Int} (ha : 0 ≤ a) {b : Nat} :
@@ -74,7 +55,7 @@ theorem key_idx_toInt {d : Inst} (hd : d.ok) {p : Nat}
     (hp : p < d.num_tokens * numTiles d) {tok : I64} (hst : tok.toInt = (tk d p : Int)) :
     (tok * (IntV.ofNat d.key_stride : I64)).toInt = (tk d p * d.key_stride : Nat) := by
   have hk : (IntV.ofNat d.key_stride : I64).toInt = (d.key_stride : Int) :=
-    I64_toInt_ofNat hd.strides_lt.1
+    IntV.I64.toInt_ofNat hd.strides_lt.1
   have hb : tk d p * d.key_stride < 2 ^ 63 := by
     have h := hd.key_idx_lt (tk d p) 0 (tk_lt hp) (numVals_pos hd hp)
     simpa only [kIdx, Nat.add_zero] using h
@@ -88,7 +69,7 @@ theorem value_idx_toInt {d : Inst} (hd : d.ok) {p : Nat}
     (hp : p < d.num_tokens * numTiles d) {tok : I64} (hst : tok.toInt = (tk d p : Int)) :
     (tok * (IntV.ofNat d.value_stride : I64)).toInt = (tk d p * d.value_stride : Nat) := by
   have hk : (IntV.ofNat d.value_stride : I64).toInt = (d.value_stride : Int) :=
-    I64_toInt_ofNat hd.strides_lt.2.1
+    IntV.I64.toInt_ofNat hd.strides_lt.2.1
   have hb : tk d p * d.value_stride < 2 ^ 63 := by
     have h := hd.value_idx_lt (tk d p) 0 (tk_lt hp) (numVals_pos hd hp)
     simpa only [vIdx, Nat.add_zero] using h
@@ -141,11 +122,11 @@ theorem tgt_get_toInt {d : Inst} (hd : d.ok) {init : Mem} {p : Nat}
     {l : Idx [d.TILE_SIZE]} (hen : en d init p l = true) :
     ((tgt d blk off head64 dim64).get l).toInt = (gi d init p l : Int) := by
   have hB : (IntV.ofNat d.block_stride : I64).toInt = (d.block_stride : Int) :=
-    I64_toInt_ofNat hd.strides_lt.2.2.1
+    IntV.I64.toInt_ofNat hd.strides_lt.2.2.1
   have hP : (IntV.ofNat d.page_stride : I64).toInt = (d.page_stride : Int) :=
-    I64_toInt_ofNat hd.strides_lt.2.2.2.1
+    IntV.I64.toInt_ofNat hd.strides_lt.2.2.2.1
   have hH : (IntV.ofNat d.head_stride : I64).toInt = (d.head_stride : Int) :=
-    I64_toInt_ofNat hd.strides_lt.2.2.2.2
+    IntV.I64.toInt_ofNat hd.strides_lt.2.2.2.2
   have hkv : ((slotAt d init (tk d p)).toNat / d.block_size * d.block_stride +
       (slotAt d init (tk d p)).toNat % d.block_size * d.page_stride +
       pos d p l / d.head_size * d.head_stride + pos d p l % d.head_size) < 2 ^ 63 := by

@@ -38,7 +38,7 @@ theorem safe_otherOf {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → P
     Safe E R W Q m (otherOf dt >>= k) := by
   rcases hdt with rfl | rfl | rfl
   · have := hk negInfLit (fun j => by
-      simp [negInfLit, dtInf, litF32_negInf, bc])
+      simp [negInfLit, dtInf, FloatV.litF32_negInf, bc])
     exact this
   · exact safe_convert (fun _ => other_exists (Or.inr (Or.inl rfl)) _) fun other h =>
       hk other fun j => other_eq (Or.inr (Or.inl rfl)) (h j)
@@ -84,7 +84,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hvl : d.logits.Valid init
         d.logits.ptr (g j : Int) := by
     rintro ⟨l, ⟨⟩⟩ _
     show (d.logits.ptr ((r * d.stride : Nat) : Int) + (i + tl.arange 0 d.BLOCK)).get1 l = _
-    rw [get1_ptrAdd, block_lane hd ht hi l, Buf.ptr_offset]
+    rw [Tensor.get1_ptrAdd, block_lane hd ht hi l, Buf.ptr_offset]
     simp only [g]
     push_cast
     ring_nf
@@ -113,7 +113,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hvl : d.logits.Valid init
       exact (Option.some.inj h1).symm
     · rw [ite_eq_right hl]
       have hen : en (l, ()) = false := decide_eq_false hl
-      rw [get1_get, hvo (l, ()) hen other rfl]
+      rw [Tensor.get1_eq_get, hvo (l, ()) hen other rfl]
       exact hoth _
   refine safe_convert (fun _ => i1_exists _) fun c hc => ?_
   have hcl : ∀ l : Fin d.BLOCK, (c.get1 l).toInt = (hit vs r (t * d.BLOCK + l) : Int) := by

@@ -69,7 +69,7 @@ theorem count_step {d : Inst} (hd : d.ok) {e t : Nat} {l : Fin d.B} {acc : Tenso
       rw [ite_eq_right hc]
       norm_num
   rw [Tensor.get1_add]
-  simp only [tl.where, get1_where, get1_full]
+  simp only [tl.where, Tensor.get1_where, Tensor.get1_full]
   rw [IntV.I32.add_nat hacc hy hb, cnt_succ]
 
 /-! ## Advancing the pointer block -/
@@ -88,7 +88,7 @@ theorem ptr_next {d : Inst} (hd : d.ok) {t : Nat} (l : Fin d.B) :
 /-- Before the first trip lane `l` points at element `l` of the ids. -/
 theorem initPtrs {d : Inst} (hd : d.ok) (l : Fin d.B) :
     (d.ids.ptr 0 + tl.arange 0 d.B).get1 l = d.ids.ptr (tripG d 0 (l, ()) : Int) := by
-  rw [get1_ptrAdd]
+  rw [Tensor.get1_ptrAdd]
   have hl : ((tl.arange 0 d.B).get1 l).toInt = (l.val : Int) := by
     rw [tl.arange, Tensor.get1_arange]
     norm_num
@@ -103,7 +103,7 @@ theorem initPtrs {d : Inst} (hd : d.ok) (l : Fin d.B) :
 /-- The initial accumulator counts nothing. -/
 theorem acc_zero {d : Inst} (e : Nat) (l : Fin d.B) :
     ((tl.zeros [d.B] .i32).get1 l).toInt = (cnt d init e 0 l.val : Int) := by
-  rw [cnt_zero, tl.zeros, get1_full]
+  rw [cnt_zero, tl.zeros, Tensor.get1_full]
   exact IntV.I32.toInt_ofNat (by norm_num)
 
 /-! ## A lane's equality test -/
@@ -153,7 +153,7 @@ theorem lane_eq_map {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : Mem}
     ((v'.eq (bc curr)).get1 l = true) ↔
       (t * d.B + l.val < d.numel ∧ routedI d init (t * d.B + l.val) = (e : Int)) := by
   rw [Tensor.get1_eq, show (bc curr).get1 l = curr from rfl, IntV.eq_eq, decide_eq_true_iff]
-  rw [get1_get v' l]
+  rw [Tensor.get1_eq_get v' l]
   rw [emap_entry hd hpre v hv ho v' hv' ho' hmap (l, ()) , hc]
   by_cases hen : tripEn d t (l, ()) = true
   · rw [ite_eq_left hen]
@@ -253,7 +253,7 @@ theorem safe_trip_false {d : Inst} (hd : d.ok) (hmap : d.hasMap = false) {init :
     · intro l
       show (ptrs + (Tensor.full (IntV.ofNat d.B : I32) : Tensor [d.B] I32)).get1 l
         = d.ids.ptr (tripG d (t + 1) (l, ()) : Int)
-      rw [get1_ptrAddT, get1_full, hptr l, ptr_next hd]
+      rw [Tensor.get1_ptrAddT, Tensor.get1_full, hptr l, ptr_next hd]
 
 /-! ## One trip through the map -/
 
@@ -325,6 +325,6 @@ theorem safe_trip_true {d : Inst} (hd : d.ok) (hmap : d.hasMap = true) {init : M
       · intro l
         show (ptrs + (Tensor.full (IntV.ofNat d.B : I32) : Tensor [d.B] I32)).get1 l
           = d.ids.ptr (tripG d (t + 1) (l, ()) : Int)
-        rw [get1_ptrAddT, get1_full, hptr l, ptr_next hd]
+        rw [Tensor.get1_ptrAddT, Tensor.get1_full, hptr l, ptr_next hd]
 
 end Claims.CountExpertTokens

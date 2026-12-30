@@ -96,7 +96,7 @@ theorem safe_padTrip {d : Inst} (hd : d.ok) (E : Env) (t : Nat)
       · have := hm' l hel
         rwa [hgl] at this
       · simp only [tl.full, Tensor.get_full]
-        exact toInt_0
+        exact IntV.toInt_ofInt_zero
 
 /-- **The last program is safe**: it reads nothing, writes `seq_lens[N .. M)` and leaves them
 `0`. -/

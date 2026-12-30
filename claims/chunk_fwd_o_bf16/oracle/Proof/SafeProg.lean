@@ -228,11 +228,11 @@ theorem safe_some_none_none_svf {P : Platform} (hP : Device P) {d : Inst} (hd : 
   refine safe_conv_nat hT31 fun r16 hr16 => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
   have hTn : r16.item.toInt = (g.Tn : Int) := hr16
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -468,11 +468,11 @@ theorem safe_some_none_i32_svf {P : Platform} (hP : Device P) {d : Inst} (hd : d
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -708,11 +708,11 @@ theorem safe_some_none_i64_svf {P : Platform} (hP : Device P) {d : Inst} (hd : d
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -897,11 +897,11 @@ theorem safe_some_none_none_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd
   refine safe_conv_nat hT31 fun r16 hr16 => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
   have hTn : r16.item.toInt = (g.Tn : Int) := hr16
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -1137,11 +1137,11 @@ theorem safe_some_none_i32_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd 
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -1377,11 +1377,11 @@ theorem safe_some_none_i64_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd 
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -1566,11 +1566,11 @@ theorem safe_none_some_none_svf {P : Platform} (hP : Device P) {d : Inst} (hd : 
   refine safe_conv_nat hT31 fun r16 hr16 => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
   have hTn : r16.item.toInt = (g.Tn : Int) := hr16
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -1808,11 +1808,11 @@ theorem safe_none_some_i32_svf {P : Platform} (hP : Device P) {d : Inst} (hd : d
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -2050,11 +2050,11 @@ theorem safe_none_some_i64_svf {P : Platform} (hP : Device P) {d : Inst} (hd : d
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -2241,11 +2241,11 @@ theorem safe_none_some_none_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd
   refine safe_conv_nat hT31 fun r16 hr16 => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
   have hTn : r16.item.toInt = (g.Tn : Int) := hr16
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -2483,11 +2483,11 @@ theorem safe_none_some_i32_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd 
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -2725,11 +2725,11 @@ theorem safe_none_some_i64_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd 
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -2916,11 +2916,11 @@ theorem safe_none_none_none_svf {P : Platform} (hP : Device P) {d : Inst} (hd : 
   refine safe_conv_nat hT31 fun r16 hr16 => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
   have hTn : r16.item.toInt = (g.Tn : Int) := hr16
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -3145,11 +3145,11 @@ theorem safe_none_none_i32_svf {P : Platform} (hP : Device P) {d : Inst} (hd : d
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -3374,11 +3374,11 @@ theorem safe_none_none_i64_svf {P : Platform} (hP : Device P) {d : Inst} (hd : d
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -3552,11 +3552,11 @@ theorem safe_none_none_none_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd
   refine safe_conv_nat hT31 fun r16 hr16 => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
   have hTn : r16.item.toInt = (g.Tn : Int) := hr16
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -3781,11 +3781,11 @@ theorem safe_none_none_i32_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd 
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv
@@ -4010,11 +4010,11 @@ theorem safe_none_none_i64_no_svf {P : Platform} (hP : Device P) {d : Inst} (hd 
   simp only [Tensor.item, Tensor.scalar]
   refine safe_conv_arange64 (by norm_num [BT]) fun xr hxr => ?_
   refine safe_conv_arange64 (by have := bk_le hd; show d.bk ≤ 2 ^ 31; omega) fun xv hxv => ?_
-  have hqp := ptr_add_val d.q (q_off hd hg hbos hv12)
-  have hkp := ptr_add_val d.k (q_off hd hg hbos hv13)
-  have hvp := ptr_add_val d.v (v_off hd hg hbos hih)
-  have hop := ptr_add_val d.o (v_off hd hg hbos hih)
-  have hhp := ptr_add_val d.h (h_off hd hpre hg hitg' hih)
+  have hqp := Buf.ptr_zero_add_int d.q (q_off hd hg hbos hv12)
+  have hkp := Buf.ptr_zero_add_int d.k (q_off hd hg hbos hv13)
+  have hvp := Buf.ptr_zero_add_int d.v (v_off hd hg hbos hih)
+  have hop := Buf.ptr_zero_add_int d.o (v_off hd hg hbos hih)
+  have hhp := Buf.ptr_zero_add_int d.h (h_off hd hpre hg hitg' hih)
   have hotl := ot_lanes hd hg hit hxr
   have hmtl := mt_lanes hg hTn hotl
   have hovl := ov_lanes hd hg hiv hxv

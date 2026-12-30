@@ -24,8 +24,8 @@ theorem launch_size (d : Inst) : (launch d).size = gx d * 1 * G d := by
   simp [Launch.size, launch, gx, G]
 
 /-- Program `i` has `program_id(0) = pidX i`. -/
-theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = pidX d i := by
-  simp [Launch.ctx, launch, pidX, gx]
+theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = pidX d i :=
+  Launch.ctx_pid0 _ i
 
 /-- Program `i` has `program_id(2) = head i`. -/
 theorem launch_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = head d i := by

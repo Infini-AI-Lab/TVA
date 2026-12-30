@@ -26,8 +26,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hDI := hd.di_le
   have hRD := hd.r_lt
   obtain ⟨hvo, hvs, slf, hslr, hA⟩ := hpre
-  have hsl : ∀ j, j < d.N → 0 ≤ (pick init d.seq_lens j).toInt := fun j hj => by
-    have h := hslr j hj; simp only [seq_lensIdx] at h; rw [pick_eq h]; exact hA.lens j hj
+  have hsl : ∀ j, j < d.N → 0 ≤ (d.seq_lens.val init j).toInt := fun j hj => by
+    have h := hslr j hj; simp only [seq_lensIdx] at h; rw [Buf.val_of_read h]; exact hA.lens j hj
   have howned := fun {s : ℤ} (hs : 0 ≤ s) => owned_eq d hI1 hRD hs
   obtain ⟨M, N, D, R_, I, out, sl⟩ := d
   dsimp only at hM hN hlo hls hD1 hI1 hDI hRD hvo hvs hsl howned
@@ -66,7 +66,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   · -- a request: the lane read its length `s ≥ 0`
     simp only [hl, decide_true, ↓reduceIte, val, show (p * 128 + l < d.N) = (p * 128 + l < N) from rfl]
     have hs0 := hsl _ hl
-    have hpk : pick init sl (p * 128 + l) = v.get1 l := pick_eq (hv l hl)
+    have hpk : sl.val init (p * 128 + l) = v.get1 l := Buf.val_of_read (hv l hl)
     rw [hpk] at hs0 ⊢
     generalize hs : (v.get1 l).toInt = s at hs0
     have hq : (rd.get1 l).toInt = s / ((D * I : ℕ) : ℤ) := by

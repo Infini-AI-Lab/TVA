@@ -705,12 +705,10 @@ theorem out_of_f32 {v : F32} {c : F16} {E T : ℝ} (hv : v.isFinite = true) (hT 
     linarith
   have hmax : |v.toReal| ≤ ((Format.binary16.maxVal : ℚ) : ℝ) := by
     rw [Format.binary16_maxVal_real]; linarith
-  obtain ⟨hfin, herr⟩ := FloatV.cvt_err_real (g := Format.binary16) Format.binary16_regular hv hmax
-  have hcv : c = FloatV.cvt v := hc.eq_of_isFinite hfin
-  rw [hcv]
+  obtain ⟨hfin, herr⟩ := hc.cvt_err_real (x := v) Format.binary16_regular hv hmax
   refine ⟨hfin, ?_⟩
   have h1 : |v.toReal| * u16 ≤ (|E| + T) * u16 := mul_le_mul_of_nonneg_right hvE u16_nonneg
-  have h2 := abs_sub_le (FloatV.cvt v : F16).toReal v.toReal E
+  have h2 := abs_sub_le c.toReal v.toReal E
   have hu : ((Format.binary16.u : ℚ) : ℝ) = u16 := rfl
   have he : ((Format.binary16.eta : ℚ) : ℝ) = eta16 := rfl
   rw [hu, he] at herr
@@ -738,15 +736,13 @@ theorem scale_tol {v s w : F32} (hv : v.isFinite = true) (hs : s.isFinite = true
       mul_le_mul hs16 hS (add_nonneg (abs_nonneg _) hT0) (by positivity)
     have h3 : (2 : ℝ) ^ 16 * 2 ^ 100 ≤ (2 ^ 24 - 1) * 2 ^ 104 := by norm_num
     linarith
-  obtain ⟨hfin, herr⟩ := FloatV.mul_err_real Format.binary32_regular hv hs hmax
-  have hwe : w = FloatV.mul v s := hw.eq_of_isFinite hfin
-  rw [hwe]
+  obtain ⟨hfin, herr⟩ := hw.mul_err_real Format.binary32_regular hv hs hmax
   refine ⟨hfin, ?_⟩
   have h1 : |v.toReal * s.toReal| * u32 ≤ |s.toReal| * (|S| + T) * u32 :=
     mul_le_mul_of_nonneg_right hprod u32_nonneg
   have h2 : |s.toReal * (v.toReal - S)| ≤ |s.toReal| * T := by
     rw [abs_mul]; exact mul_le_mul_of_nonneg_left hT (abs_nonneg _)
-  have h3 := abs_sub_le (FloatV.mul v s).toReal (v.toReal * s.toReal) (s.toReal * S)
+  have h3 := abs_sub_le w.toReal (v.toReal * s.toReal) (s.toReal * S)
   have e : v.toReal * s.toReal - s.toReal * S = s.toReal * (v.toReal - S) := by ring
   rw [e] at h3
   have hu : ((Format.binary32.u : ℚ) : ℝ) = u32 := rfl

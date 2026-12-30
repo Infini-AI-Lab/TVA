@@ -269,7 +269,7 @@ theorem gateG_post {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r
     obtain ⟨hgf, hgv, hg64, hgabs⟩ := grow hd hg hG hrow hr
     have hex := hGh i
     rw [hbg i] at hex
-    obtain ⟨hGf, hGb⟩ := exp2_fact hP hex hgf (by rw [hgv]; linarith)
+    obtain ⟨hGf, hGb⟩ := hP.exp2F32.apply_le127 hex hgf (by rw [hgv]; linarith)
     rw [hgv] at hGb
     obtain ⟨hobF, hob⟩ := oinv_cD hd hO hrow hcol hin.okO
     have hmul := hbo' i c
@@ -313,11 +313,11 @@ theorem gateG_post {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V g r
       have h2 := abs_le.mp habs'
       rw [abs_le]
       constructor <;> nlinarith [(by norm_num : (2:ℝ) ^ 64 + 2 ^ 64 ≤ 2 ^ 105)]
-    obtain ⟨hddF, hddb⟩ := sub32_lane hgf hgf' hroom hdd'
+    obtain ⟨hddF, hddb⟩ := hdd'.sub_err_f32 hgf hgf' (hroom.trans (by norm_num))
     rw [hgv, hgv'] at hddb
     have h65 := r_le_65 hdiff hddb
     have hex := hWh i i'
-    obtain ⟨hWf, hWb⟩ := exp2_fact hP hex hddF (by linarith)
+    obtain ⟨hWf, hWb⟩ := hP.exp2F32.apply_le127 hex hddF (by linarith)
     obtain ⟨-, hwb⟩ := w_g_num hg64 habs' hdiff hddb hWb
     obtain ⟨habF, hab⟩ := ainv_cD hd hA hrow hle (hr.okA hs1 hs2)
     have hmul := hbA' i i'
@@ -464,7 +464,7 @@ theorem gateGamma_post {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V
       have := abs_nonneg (V.gg g.ih).toReal
       rw [abs_of_nonneg (by linarith : (0:ℝ) ≤ (i:ℝ) + 1)]
       nlinarith [(by norm_num : (64:ℝ) * 64 ≤ 2 ^ 105)]
-    have := mul32_lane (x := V.gg g.ih) (y := nf.get1 i) hγF hnF hmax (hbg i)
+    have := (hbg i).mul_err_f32 hγF hnF (hmax.trans (by norm_num))
     rw [hγR, hnr] at this
     exact this
   have hn_bd : ∀ i : Fin BT, (0:ℝ) ≤ (i:ℝ) + 1 ∧ (i:ℝ) + 1 ≤ 64 := by
@@ -485,7 +485,7 @@ theorem gateGamma_post {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V
     obtain ⟨hbgF, hbgb⟩ := hbgrow i ⟨hγF, hγ64, hγ1⟩
     obtain ⟨hn0, hn64⟩ := hn_bd i
     have hle65 := x_le_65 (gn_le hγ1 hn0 hn64) hbgb
-    obtain ⟨hGf, hGb⟩ := exp2_fact hP (hGh i) hbgF (le_trans hle65 (by norm_num))
+    obtain ⟨hGf, hGb⟩ := hP.exp2F32.apply_le127 (hGh i) hbgF (le_trans hle65 (by norm_num))
     have hi0 : (0:ℝ) ≤ (i:ℝ) := Nat.cast_nonneg _
     obtain ⟨-, hGb'⟩ := gam_G_num hγ64 hγ1 (by linarith) hn64 hbgb hGb
     obtain ⟨hobF, hob⟩ := oinv_cD hd hO hrow hcol hin.okO
@@ -541,7 +541,7 @@ theorem gateGamma_post {P : Platform} (hP : Device P) (hd : d.ok) (hg : Geo.Ok V
     rw [hnegR] at hddb
     have h65 := gam_dd_le hγ64 hγ1 (by linarith : (1:ℝ) ≤ (i':ℝ) + 1) (by linarith)
       hn64 hbi hbj hddb
-    obtain ⟨hWf, hWb⟩ := exp2_fact hP (hWh i i') hddF (by linarith)
+    obtain ⟨hWf, hWb⟩ := hP.exp2F32.apply_le127 (hWh i i') hddF (by linarith)
     obtain ⟨-, hwb⟩ := gam_w_num hγ64 hγ1 (by linarith : (1:ℝ) ≤ (i':ℝ) + 1) (by linarith) hn64
       hbi hbj hddb hWb
     obtain ⟨habF, hab⟩ := ainv_cD hd hA hrow hle (hr.okA hs1 hs2)

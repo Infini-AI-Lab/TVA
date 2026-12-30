@@ -114,10 +114,6 @@ theorem lenS_le {d : Inst} {cu : Nat → d.idxD.Val} {ci : Nat → Nat → d.idx
     have := hd.T_le
     omega
 
-/-- The constant `n` in `int64` for `n < 2^63`. -/
-theorem i64_ofNat {n : Nat} (h : n < 2 ^ 63) : (IntV.ofNat n : I64).toInt = (n : Int) :=
-  IntV.I64.toInt_ofNat h
-
 /-- The rows `i_t·BT + arange(BT)` (`i_t` of value `chk`): lane `r` has value `chk·BT + r`. -/
 theorem o_t_toInt {d : Inst} {cu : Nat → d.idxD.Val} {ci : Nat → Nat → d.idxD.Val} (hd : d.ok) (hA : Assumes d cu ci) {i : Nat}
     (hi : i < gx d * gy d) {P : Platform} {it : I64} (hit : it.toInt = (chkP d ci i : Int))
@@ -130,7 +126,7 @@ theorem o_t_toInt {d : Inst} {cu : Nat → d.idxD.Val} {ci : Nat → Nat → d.i
   have h2 := lenS_le hd hA hi
   have hb := bt_le hd
   have hmul : (it * (IntV.ofNat d.BT : I64)).toInt = ((chkP d ci i * d.BT : Nat) : Int) :=
-    IntV.I64.mul_nat hit (i64_ofNat (by omega)) (by omega)
+    IntV.I64.mul_nat hit (IntV.I64.toInt_ofNat (by omega)) (by omega)
   rw [Tensor.get1_add]
   exact IntV.I64.add_nat (x := chkP d ci i * d.BT) hmul hc' (by have := r.isLt; omega)
 
@@ -149,13 +145,8 @@ theorem o_d_toInt {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gx d * gy d) {P : P
     have := Nat.mul_le_mul_right 128 h2
     nlinarith
   have hmul : (idv * (IntV.ofNat d.BD : I64)).toInt = ((iD d i * d.BD : Nat) : Int) :=
-    IntV.I64.mul_nat hidv (i64_ofNat (by omega)) (by omega)
+    IntV.I64.mul_nat hidv (IntV.I64.toInt_ofNat (by omega)) (by omega)
   rw [Tensor.get1_add]
   exact IntV.I64.add_nat (x := iD d i * d.BD) hmul hc' (by have := l.isLt; omega)
-
-/-- A pointer advanced by an integer of value `k` is the buffer's element `k`. -/
-theorem ptr_add_eq {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w} {n : Nat}
-    (h : k.toInt = (n : Int)) : b.ptr 0 + k = b.ptr (n : Int) := by
-  rw [Ptr.add_int, h, Buf.ptr_offset, zero_add]
 
 end Claims.MeanPoolingFwd

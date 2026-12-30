@@ -19,9 +19,8 @@ open TVA
 theorem launch_size (d : Inst) : (launch d).size = d.bs := Launch.size_grid1 _ _ _
 
 /-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.bs := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch is valid: fewer than `2^31` programs, block shape `[512]`. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
@@ -121,12 +120,5 @@ theorem posElems_tot {d : Inst} {init : Mem} (hpre : Pre d init) {b : Nat} (hb :
 
 theorem posElems_sub {d : Inst} {init : Mem} (hpre : Pre d init) {b : Nat} (hb : b < d.bs) :
     posElems d init b ⊆ positionsElems d := fun j hj => pos_mem d (posElems_tot hpre hb j hj)
-
-/-! ## Pointers and values -/
-
-/-- `b.ptr 0 + k` for an integer scalar `k` of value `x` is `b.ptr x`. -/
-theorem ptr_zero_add {dt : DType} {sg : Bool} {w : Nat} (b : Buf dt) (k : IntV sg w) {x : Int}
-    (hk : k.toInt = x) : b.ptr 0 + k = b.ptr x := by
-  rw [Ptr.add_int, Buf.ptr_offset, hk, zero_add]
 
 end Claims.ComputePosition

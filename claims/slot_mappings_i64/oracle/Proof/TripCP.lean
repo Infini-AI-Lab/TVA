@@ -85,8 +85,8 @@ theorem safe_trip_cp {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       have h := hpvr l (decide_eq_true he)
       rw [read_inv hm hd.slot_mappings_positions_disj
         (S := positionsElems d) (j := gP l) ⟨gP l, hinP' l he, rfl⟩] at h
-      show (pv.get l).toInt = (pickI init d.positions (X + (l.1 : Nat))).toInt
-      rw [read_pick h]
+      show (pv.get l).toInt = (Buf.val init d.positions (X + (l.1 : Nat))).toInt
+      rw [Buf.val_of_read h]
     · rw [ite_eq_right he]
       have h := hpvo l (by simp only [enP, he, decide_false]) c63 rfl
       rw [h, ConvRel.toInt_i32_i64 (h63 l)]
@@ -106,10 +106,10 @@ theorem safe_trip_cp {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have : 0 < d.bsz g * d.CP_SIZE := Nat.mul_pos (by omega) (by omega)
     exact_mod_cast this
   have hI : (IntV.ofNat d.CP_INTERLEAVE : I64).toInt = (d.CP_INTERLEAVE : Int) :=
-    toInt_ofNat64 (by omega)
-  have hCv : (IntV.ofNat d.CP_SIZE : I64).toInt = (d.CP_SIZE : Int) := toInt_ofNat64 (by omega)
+    IntV.I64.toInt_ofNat (by omega)
+  have hCv : (IntV.ofNat d.CP_SIZE : I64).toInt = (d.CP_SIZE : Int) := IntV.I64.toInt_ofNat (by omega)
   have hICv : (IntV.ofNat (d.CP_INTERLEAVE * d.CP_SIZE) : I64).toInt =
-      ((d.CP_INTERLEAVE * d.CP_SIZE : Nat) : Int) := toInt_ofNat64 (by omega)
+      ((d.CP_INTERLEAVE * d.CP_SIZE : Nat) : Int) := IntV.I64.toInt_ofNat (by omega)
   have hI0 : (0 : Int) < d.CP_INTERLEAVE := by exact_mod_cast hI1
   have hC0 : (0 : Int) < d.CP_SIZE := by exact_mod_cast hC1
   have hIC0 : (0 : Int) < ((d.CP_INTERLEAVE * d.CP_SIZE : Nat) : Int) := by
@@ -120,14 +120,14 @@ theorem safe_trip_cp {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hV : c35.item.toInt = ((d.bsz g * d.CP_SIZE : Nat) : Int) := by
     show (c35.get ()).toInt = _
     rw [ConvRel.toInt_i32_i64 (h35 ())]
-    exact IntV.I32.mul_nat hkv (toInt_ofNat32 hCl) hBC
+    exact IntV.I32.mul_nat hkv (IntV.I32.toInt_ofNat hCl) hBC
   refine safe_idiv (fun l => div?_some _ (by rw [bc, Tensor.get_full, hV]; exact hV0)) fun r1 h1 => ?_
   refine safe_convert (d := .i32) (d' := .i64) (x := Tensor.scalar (kv * (IntV.ofNat d.CP_SIZE : I32)))
     (fun _ => ⟨_, rfl⟩) fun c37 h37 => ?_
   have hV' : c37.item.toInt = ((d.bsz g * d.CP_SIZE : Nat) : Int) := by
     show (c37.get ()).toInt = _
     rw [ConvRel.toInt_i32_i64 (h37 ())]
-    exact IntV.I32.mul_nat hkv (toInt_ofNat32 hCl) hBC
+    exact IntV.I32.mul_nat hkv (IntV.I32.toInt_ofNat hCl) hBC
   refine safe_irem (fun l => rem?_some _ (by rw [bc, Tensor.get_full, hV']; exact hV0)) fun r2 h2 => ?_
   refine safe_idiv (fun l => div?_some _ (by rw [bc, Tensor.get_full, hI]; exact hI0)) fun r3 h3 => ?_
   refine safe_irem (fun l => rem?_some _ (by rw [bc, Tensor.get_full, hCv]; exact hC0)) fun r4 h4 => ?_
@@ -406,7 +406,7 @@ theorem safe_trip_cp {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have hr := hbnr l henB
     rw [read_inv hm (hd.slot_mappings_bt_disj g hg) (S := btElems d g) (hmem l henB)] at hr
     have hbnv : bn.get l = btF d init g (Int.toNat (idx d init b)) (Int.toNat (cpPos d g (pos d init x) / (d.bsz g : ℤ))) := by
-      have := read_pick32 hr
+      have := Buf.val_of_read hr
       rw [hgB l henB, hbi'] at this
       exact this.symm
     have hprod : (bn.get l * kv).toInt = (btF d init g (Int.toNat (idx d init b)) (Int.toNat (cpPos d g (pos d init x) / (d.bsz g : ℤ)))).toInt * (d.bsz g : ℤ) := by

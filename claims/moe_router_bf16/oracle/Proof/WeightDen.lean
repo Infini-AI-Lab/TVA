@@ -2,7 +2,7 @@ import Proof.Defs
 import TVA.Proof
 import Proof.Setup
 import Proof.Cast
-import Proof.ExpNeg
+import Proof.Const
 import Proof.Fused
 
 /-!
@@ -80,60 +80,6 @@ private theorem Bq_cast : ((Bq : ℚ) : ℝ) = 30 * (1 + (2 : ℝ) ^ (-20 : ℤ)
   push_cast
   norm_num
 
-private theorem c32_one_isFinite : (c32 0x3FF0000000000000 : F32).isFinite = true := by
-  have hz : (FloatV.ofPat 0x3FF0000000000000 : F64).isZero = false := by decide
-  have hn : (FloatV.ofPat 0x3FF0000000000000 : F64).isNaN = false := by decide
-  have hfin : (FloatV.ofPat 0x3FF0000000000000 : F64).isFinite = true := by decide
-  have hval : (FloatV.ofPat 0x3FF0000000000000 : F64).toRat = 1 := by
-    rw [FloatV.toRat_ofPat (by norm_num [Format.binary64, Format.width])]
-    simp only [Format.toRat, Format.mag, Format.magVal,
-      Format.pow2_eq, Format.binary64, Format.sign,
-      Format.signBit, Format.bias, Format.emin]
-    norm_num
-  have hc : (c32 0x3FF0000000000000 : F32) = FloatV.cvt (FloatV.ofPat 0x3FF0000000000000 : F64) := by
-    unfold c32 FloatV.litF32 FloatV.hostF32
-    simp only [hz, hn, Bool.false_eq_true, ite_false]
-  have hmax : |(FloatV.ofPat 0x3FF0000000000000 : F64).toRat| ≤ Format.binary32.maxVal := by
-    rw [hval, Format.binary32_maxVal]; norm_num
-  obtain ⟨hcf, herr⟩ := FloatV.cvt_err (f := Format.binary64)
-    (g := Format.binary32) (by decide) hfin hmax
-  rw [hc]
-  exact hcf
-
-private theorem c32_one_err : |(c32 0x3FF0000000000000 : F32).toReal - 1| ≤ u32 + eta32 := by
-  have hz : (FloatV.ofPat 0x3FF0000000000000 : F64).isZero = false := by decide
-  have hn : (FloatV.ofPat 0x3FF0000000000000 : F64).isNaN = false := by decide
-  have hfin : (FloatV.ofPat 0x3FF0000000000000 : F64).isFinite = true := by decide
-  have hval : (FloatV.ofPat 0x3FF0000000000000 : F64).toRat = 1 := by
-    rw [FloatV.toRat_ofPat (by norm_num [Format.binary64, Format.width])]
-    simp only [Format.toRat, Format.mag, Format.magVal,
-      Format.pow2_eq, Format.binary64, Format.sign,
-      Format.signBit, Format.bias, Format.emin]
-    norm_num
-  have hc : (c32 0x3FF0000000000000 : F32) = FloatV.cvt (FloatV.ofPat 0x3FF0000000000000 : F64) := by
-    unfold c32 FloatV.litF32 FloatV.hostF32
-    simp only [hz, hn, Bool.false_eq_true, ite_false]
-  have hmax : |(FloatV.ofPat 0x3FF0000000000000 : F64).toRat| ≤ Format.binary32.maxVal := by
-    rw [hval, Format.binary32_maxVal]; norm_num
-  obtain ⟨hcf, herr⟩ := FloatV.cvt_err (f := Format.binary64)
-    (g := Format.binary32) (by decide) hfin hmax
-  rw [hc, FloatV.toReal]
-  have h3 : |((FloatV.cvt (FloatV.ofPat 0x3FF0000000000000 : F64) : F32).toRat : ℝ) - (1 : ℝ)|
-      ≤ u32 + eta32 := by
-    have hcast : ((|(FloatV.cvt (FloatV.ofPat 0x3FF0000000000000 : F64) : F32).toRat -
-        (FloatV.ofPat 0x3FF0000000000000 : F64).toRat| : ℚ) : ℝ) ≤
-        ((|(FloatV.ofPat 0x3FF0000000000000 : F64).toRat| * Format.binary32.u +
-          Format.binary32.eta : ℚ) : ℝ) := by
-      exact_mod_cast herr
-    have h4 : ((|(1 : ℚ)| * Format.binary32.u +
-        Format.binary32.eta : ℚ) : ℝ) = u32 + eta32 := by
-      rw [Format.binary32_u, Format.binary32_eta]
-      norm_num [u32, eta32]
-    rw [hval] at hcast
-    rw [h4] at hcast
-    simpa using hcast
-  exact h3
-
 /-- `Tree.errBound`, cast to `ℝ`. -/
 private theorem errBound_cast (δ η : ℚ) (d N : Nat) (A : ℚ) :
     ((Tree.errBound δ η d N A : ℚ) : ℝ) =
@@ -141,27 +87,6 @@ private theorem errBound_cast (δ η : ℚ) (d N : Nat) (A : ℚ) :
   show ((((1 + δ) ^ d - 1) * A + η * (N : ℚ) * (1 + δ) ^ d : ℚ) : ℝ) = _
   push_cast
   ring
-
-private theorem list_sum_range_congr_real (g : Nat → ℝ) (n : Nat) :
-    ((List.range n).map g).sum = ∑ k ∈ Finset.range n, g k := by
-  induction n with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
-    simp
-
-private theorem list_sum_range_congr_rat (g : Nat → ℚ) (n : Nat) :
-    ((List.range n).map g).sum = ∑ k ∈ Finset.range n, g k := by
-  induction n with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
-    simp
-
-private theorem cast_list_sum_rat (g : Nat → ℚ) (n : Nat) :
-    ((((List.range n).map g).sum : ℚ) : ℝ) = ((List.range n).map fun i => (g i : ℝ)).sum := by
-  rw [Rat.cast_list_sum, List.map_map]
-  rfl
 
 private theorem exp_le_inv_one_sub {z : ℝ} (h0 : 0 ≤ z) (h1 : z ≤ 1 / 2) :
     Real.exp z ≤ 1 / (1 - z) := by
@@ -356,10 +281,6 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
     den.isFinite = true ∧ den.toReal ≠ 0 ∧ qinv.item.isFinite = true ∧
       |qinv.item.toReal * wD capped i0 - 1| ≤ (3 : ℝ) / 200000 := by
   have hfus : ((launch d).env P).fusion = true := rfl
-  have hclog : Nat.clog 2 (8 - 0) = 3 := by
-    have h8 : (8 - 0 : Nat) = 2 ^ 3 := by norm_num
-    rw [h8]
-    exact Nat.clog_pow 2 3 (by norm_num)
   set c0 : ℝ := (capped.get1 ⟨i0, hi0⟩).toReal with hc0
   have htopval' : top1v.toReal = c0 := htopval.trans hc0.symm
   have hcle : ∀ e : Fin (8 - 0), (capped.get1 e).toReal ≤ c0 := by
@@ -384,14 +305,6 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
   have htopneg : (FloatV.neg top1v).isFinite = true := by
     rw [FloatV.isFinite_neg]
     exact htopfin
-  -- the `exp 61` room estimate
-  have hexp61 : Real.exp 61 ≤ (2 : ℝ) ^ 97 := by
-    have h3 : Real.exp 61 = Real.exp 1 ^ 61 := by
-      rw [show (61 : ℝ) = ((61 : ℕ) : ℝ) * 1 by norm_num, Real.exp_nat_mul]
-    have h4 : Real.exp 1 ≤ 3 := le_of_lt Real.exp_one_lt_three
-    have h5 : Real.exp 1 ^ 61 ≤ (3 : ℝ) ^ 61 := pow_le_pow_left₀ (Real.exp_pos 1).le h4 61
-    have h6 : (3 : ℝ) ^ 61 ≤ (2 : ℝ) ^ 97 := by norm_num
-    linarith
   -- per-element bounds
   have hperk : ∀ k : Fin (8 - 0),
       (diffs.get1 k).isFinite = true ∧
@@ -418,7 +331,7 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
         norm_num
       have hB31 : Bq ≤ 31 := by unfold Bq; norm_num
       linarith
-    obtain ⟨hdifff, hdiffq⟩ := addrel_err_fusion bin32_regular bin32_specials bin32_u_le
+    obtain ⟨hdifff, hdiffq⟩ := addrel_err_fusion Format.binary32_regular bin32_specials bin32_u_le
       hAr hfus (hfin k) htopneg hMq
     have hdeltaq : Format.binary32.u *
           (|(capped.get1 k).toRat| + |(FloatV.neg top1v).toRat| +
@@ -469,11 +382,6 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
             rw [hwC, htopval']
             ring_nf
         _ ≤ _ := hdiffR
-    obtain ⟨eref, heref, hacc⟩ := hexpacc 61 (by norm_num)
-    have heref' : eref = Real.exp := by
-      have h := heref
-      rw [show MathFn.exp.ref = some Real.exp from rfl] at h
-      exact (Option.some.inj h).symm
     have hdk0 : wC capped k.val - c0 ≤ 0 := by
       have h := hcle k
       rw [← hwC] at h
@@ -500,36 +408,10 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
       have h2 := abs_le.mp hdk61
       rw [abs_le]
       constructor <;> linarith [h.1, h.2, h2.1, h2.2]
-    have hdom : (diffs.get1 k).toReal ∈ Set.Icc (-61) 61 := by
-      rw [Set.mem_Icc]
-      exact abs_le.mp hr61
-    have hnat : (diffs.get1 k).toReal ∈ MathFn.exp.natDom := by
-      simp [MathFn.natDom]
-    have hroom : (1 + ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * 61)) *
-          |eref ((diffs.get1 k).toReal)| + (2 : ℝ) ^ (-140 : ℤ) ≤
-        ((Format.binary32.maxVal : ℚ) : ℝ) := by
-      rw [heref']
-      have hle : (diffs.get1 k).toReal ≤ 61 := (abs_le.mp hr61).2
-      have hexp := Real.exp_le_exp.mpr hle
-      have hrel : (1 + ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * 61)) ≤ 2 := by norm_num
-      have hpos : (0 : ℝ) < Real.exp ((diffs.get1 k).toReal) := Real.exp_pos _
-      rw [abs_of_pos (Real.exp_pos _), maxVal32_eq]
-      have hmul : (1 + ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * 61)) *
-            Real.exp ((diffs.get1 k).toReal) ≤ 2 * (2 : ℝ) ^ 97 := by
-        nlinarith [hexp, hexp61, hrel, hpos, Real.exp_pos ((diffs.get1 k).toReal)]
-      have hnum : 2 * (2 : ℝ) ^ 97 + (2 : ℝ) ^ (-140 : ℤ) ≤
-          (2 : ℝ) ^ 128 - (2 : ℝ) ^ 104 := by norm_num
-      linarith
     have hexps_j : P.math MathFn.exp Format.binary32 (diffs.get1 k) (exps.get1 k) :=
       hexps (k, ())
-    have hexps_k := hacc (diffs.get1 k) (exps.get1 k) hexps_j hdifff hdom hnat hroom
-    obtain ⟨hexpf, hexpe⟩ := hexps_k
-    rw [heref'] at hexpe
-    have hexpe' : |(exps.get1 k).toReal - Real.exp ((diffs.get1 k).toReal)| ≤
-        ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * 61) *
-          Real.exp ((diffs.get1 k).toReal) + (2 : ℝ) ^ (-140 : ℤ) := by
-      rw [abs_of_pos (Real.exp_pos _)] at hexpe
-      exact hexpe
+    obtain ⟨hexpf, hexpe'⟩ := hexpacc.apply_le88 hexps_j hdifff (by linarith [(abs_le.mp hr61).2])
+      hr61
     have hρ : (0 : ℝ) ≤ (2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * 61 := by norm_num
     have hγ : (0 : ℝ) ≤ (27 : ℝ) / 5000000 := by norm_num
     have hγhalf : (27 : ℝ) / 5000000 ≤ 1 / 2 := by norm_num
@@ -554,9 +436,7 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
     intro i hi
     rw [hx_def]
     simp only [dite_eq_left hi]
-  have hd3 : tr.depth ≤ 3 := by
-    have h := depth_le_clog hsum hdep
-    rwa [hclog] at h
+  have hd3 : tr.depth ≤ 3 := hdep.trans (hsum.sumBound_le (by norm_num))
   have hwCk : ∀ (k : Nat) (hk : k < 8 - 0), wC capped k = (capped.get1 ⟨k, hk⟩).toReal := by
     intro k hk
     unfold wC
@@ -626,12 +506,12 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
       _ = 8 := by rw [Finset.sum_const, Finset.card_range]; norm_num
   set A : ℚ := ((List.range (8 - 0)).map fun i => |(x i).toRat|).sum with hA
   have hAnonneg : (0 : ℚ) ≤ A := by
-    rw [hA, list_sum_range_congr_rat]
+    rw [hA, List.sum_map_range]
     exact Finset.sum_nonneg (fun i _ => abs_nonneg _)
   have hAc : ((A : ℚ) : ℝ) = ∑ k ∈ Finset.range (8 - 0), |(x k).toReal| := by
-    rw [hA, cast_list_sum_rat]
+    rw [hA, Rat.cast_list_sum_map]
     simp only [Rat.cast_abs, FloatV.toReal]
-    exact (list_sum_range_congr_real (fun k => |(x k).toReal|) (8 - 0)).symm
+    exact (List.sum_map_range (fun k => |(x k).toReal|) (8 - 0)).symm
   have hArel : ((A : ℚ) : ℝ) ≤
       (1 + 1292 / 100000000 : ℝ) * wD capped i0 + 8 * (2 : ℝ) ^ (-140 : ℤ) := by
     rw [hAc]
@@ -694,12 +574,12 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
     have h := add_le_add hA9 (le_trans hmonoA hnumE)
     linarith [h, hmax2]
   obtain ⟨hresfin, hreserr⟩ := TVA.sumc_err_depth
-    (f := Format.binary32) bin32_regular bin32_specials bin32_u_le false
+    (f := Format.binary32) Format.binary32_regular bin32_specials bin32_u_le false
     x hcov hd3 hev' hxfin hM
   have hlist : ((List.map (fun i => FloatV.toRat (x i)) (List.range (8 - 0))).map Rat.cast).sum
       = Sx := by
     rw [List.map_map, hSx]
-    exact (list_sum_range_congr_real (fun i => (x i).toReal) (8 - 0)).symm
+    exact (List.sum_map_range (fun i => (x i).toReal) (8 - 0)).symm
   have htree_q : |den.toReal - Sx|
       ≤ ((Tree.errBound (3 * Format.binary32.u)
           (4 * Format.binary32.eta) 3 7 A : ℚ) : ℝ) := by
@@ -781,9 +661,7 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
   -- ===== the numerator is `c32 1` =====
   have hX1 : |(c32 0x3FF0000000000000 : F32).toReal - 1|
       ≤ (2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-150 : ℤ) := by
-    have h := c32_one_err
-    unfold u32 eta32 at h
-    exact h
+    rw [c1_val, sub_self, abs_zero]; positivity
   have hXabs : |(c32 0x3FF0000000000000 : F32).toReal|
       ≤ 1 + (2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-150 : ℤ) := by
     have h2 : |(c32 0x3FF0000000000000 : F32).toReal|
@@ -812,7 +690,7 @@ theorem den_qinv_bound {d : Inst} {P : Platform} {t : Nat} (_ht : t < d.bs)
     ((Tensor.scalar (c32 0x3FF0000000000000)).get ())
     ((Tensor.scalar den).get ()) (qinv.get ()) (hinv ())
     (show FloatV.isFinite ((Tensor.scalar (c32 0x3FF0000000000000)).get ()) = true from
-      c32_one_isFinite)
+      c1_isFinite)
     hresfin (show ((Tensor.scalar den).get ()).toRat ≠ 0 from ne_of_gt hdenrat_pos) hqmax
   have hqerr : |qinv.item.toReal - (c32 0x3FF0000000000000 : F32).toReal / den.toReal|
       ≤ (2 : ℝ) ^ (-22 : ℤ) * |(c32 0x3FF0000000000000 : F32).toReal / den.toReal|

@@ -16,15 +16,6 @@ open TVA
 
 /-! ## The generated conditions under the names the proof uses -/
 
-/-- The last element of a `[a, b, c]` row-major tensor. -/
-theorem last3 {a b c : Nat} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
-    (a - 1) * (b * c) + (b - 1) * c + (c - 1) + 1 = a * b * c := by
-  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
-  obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
-  simp only [Nat.add_sub_cancel]
-  ring
-
 /-- The last element of a `[a, b, c, e]` row-major tensor. -/
 theorem last4 {a b c e : Nat} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) (he : 0 < e) :
     (a - 1) * (b * c * e) + (b - 1) * (c * e) + (c - 1) * e + (e - 1) + 1 = a * b * c * e := by
@@ -62,14 +53,7 @@ theorem x_len (hd : d.ok) : d.B * d.T * d.H * d.D ≤ d.x.len := by
   unfold xIdx at this
   omega
 
-theorem o_len (hd : d.ok) : nrows d * d.H * d.D ≤ d.o.len := by
-  rcases Nat.eq_zero_or_pos (nrows d) with h0 | h0
-  · simp [h0]
-  have := hd.o_fits (nrows d - 1) (d.H - 1) (d.D - 1) (by unfold nrows at h0 ⊢; omega)
-    (by have := hd.H_pos; omega) (by have := hd.D_pos; omega)
-  have e := last3 h0 hd.H_pos hd.D_pos
-  unfold oIdx at this
-  omega
+theorem o_len (hd : d.ok) : nrows d * d.H * d.D ≤ d.o.len := Nat.mul_le_of_fits3 hd.o_fits
 
 theorem grid_lt (hd : d.ok) : (d.D + d.BD - 1) / d.BD * nt d * (d.B * d.H) < 2 ^ 31 := by
   have := hd.grid_size
@@ -223,11 +207,11 @@ theorem launch_size (d : Inst) : (launch d).size = gx d * gy d := by
 
 /-- Program `i` has `program_id(0) = p0 i`. -/
 theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = p0 d i := by
-  simp [Launch.ctx, launch, p0, gx, nD, ntG_eq]
+  rw [Launch.ctx_pid0]; rfl
 
 /-- Program `i` has `program_id(1) = p1 i`. -/
 theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = p1 d i := by
-  simp [Launch.ctx, launch, p1, gx, gy, nD, ntG_eq]
+  rw [Launch.ctx_pid1]; rfl
 
 /-- `BT` is positive. -/
 theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by
@@ -334,26 +318,6 @@ theorem bOf_lt {d : Inst} (hd : d.ok) {i : Nat} (hi : i < gx d * gy d) :
   exact (Nat.div_lt_iff_lt_mul hd.H_pos).mpr (by unfold gy at h; exact h)
 
 /-! ## The launch is valid -/
-
-theorem tritonOk_nil : Shape.TritonOk [] :=
-  ⟨by intro k hk; exact absurd hk List.not_mem_nil, by decide⟩
-
-/-- The shape `[1]` is accepted by Triton. -/
-theorem tritonOk_one : Shape.TritonOk [1] :=
-  ⟨by
-    intro k hk
-    rw [List.mem_singleton] at hk
-    subst hk
-    exact ⟨0, rfl⟩, by decide⟩
-
-/-- A power-of-two dimension in front of an accepted shape, within `2^20` elements, is accepted. -/
-theorem tritonOk_cons {a : Nat} {s : Shape} (ha : ∃ e, a = 2 ^ e) (hs : Shape.TritonOk s)
-    (h : (a :: s).prod ≤ 2 ^ 20) : Shape.TritonOk (a :: s) :=
-  ⟨fun k hk => by
-    rcases List.mem_cons.mp hk with rfl | hk
-    · exact ha
-    · exact hs.1 k hk,
-   h⟩
 
 /-- **The launch is valid** on every covered instance. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by

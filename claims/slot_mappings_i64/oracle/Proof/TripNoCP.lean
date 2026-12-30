@@ -86,8 +86,8 @@ theorem safe_trip_nocp {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (
       have h := hpvr l (decide_eq_true he)
       rw [read_inv hm hd.slot_mappings_positions_disj
         (S := positionsElems d) (j := gP l) ⟨gP l, hinP' l he, rfl⟩] at h
-      show (pv.get l).toInt = (pickI init d.positions (X + (l.1 : Nat))).toInt
-      rw [read_pick h]
+      show (pv.get l).toInt = (Buf.val init d.positions (X + (l.1 : Nat))).toInt
+      rw [Buf.val_of_read h]
     · rw [ite_eq_right he]
       have h := hpvo l (by simp only [enP, he, decide_false]) c63 rfl
       rw [h, ConvRel.toInt_i32_i64 (h63 l)]
@@ -254,7 +254,7 @@ theorem safe_trip_nocp {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (
     have hr := hbnr l henB
     rw [read_inv hm (hd.slot_mappings_bt_disj g hg) (S := btElems d g) (hmem l henB)] at hr
     have hbnv : bn.get l = btF d init g (Int.toNat (idx d init b)) (Int.toNat (pos d init x / (d.bsz g : ℤ))) := by
-      have := read_pick32 hr
+      have := Buf.val_of_read hr
       rw [hgB l henB, hbi'] at this
       exact this.symm
     have hprod : (bn.get l * kv).toInt = (btF d init g (Int.toNat (idx d init b)) (Int.toNat (pos d init x / (d.bsz g : ℤ)))).toInt * (d.bsz g : ℤ) := by

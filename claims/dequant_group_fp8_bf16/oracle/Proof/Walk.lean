@@ -27,7 +27,7 @@ theorem cvt_nanEq {x y : F32} (h : FloatV.NaNEq y x) :
   · rw [FloatV.cvtWith_rn]; exact Or.inl rfl
   · left
     simp only [FloatV.isNaN] at hx hy
-    simp only [FloatV.cvtWith, FloatV.cvt, Format.cvt, hx, hy, if_true]
+    simp only [FloatV.cvtWith, FloatV.cvt, Format.cvt, hx, hy, ite_true]
 
 /-- `float32 → float8e4nv` of any value has a result on the platform. -/
 theorem conv_f32_f8 {P : Platform} (hP : Device P) (x : F32) :
@@ -35,7 +35,7 @@ theorem conv_f32_f8 {P : Platform} (hP : Device P) (x : F32) :
   obtain ⟨r, hr⟩ := hP.cvtTotal .binary32 .e4m3 .rn x
   refine ⟨r, ?_⟩
   simp only [ConvRel, ofFloatRel, FloatRel]
-  rw [if_neg (by decide)]
+  rw [ite_eq_right (by decide)]
   refine Or.inr (Or.inl ⟨?_, ?_, hr⟩) <;> simp [Format.F8]
 
 /-- **One copy of the loop body** (start `st < HIDDEN`) of program `r`, followed by `k`. -/

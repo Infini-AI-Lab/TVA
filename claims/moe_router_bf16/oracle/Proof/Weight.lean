@@ -2,7 +2,6 @@ import Proof.Defs
 import TVA.Proof
 import Proof.Setup
 import Proof.Cast
-import Proof.ExpNeg
 import Proof.WeightDen
 
 /-!
@@ -150,7 +149,7 @@ theorem weight_second {d : Inst} {P : Platform} {t : Nat} (ht : t < d.bs)
       _ ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by rw [maxVal32_eq]; norm_num
   obtain ⟨hsubfin, hsuberr⟩ :=
     FloatV.sub_err (f := Format.binary32) (x := top2v) (y := top1v)
-      bin32_regular htop2fin htopfin hsubmax
+      Format.binary32_regular htop2fin htopfin hsubmax
   have hwdiff' : FloatV.NaNEq (FloatV.sub top2v top1v) wdiff.item := hwdiff ()
   have hwdiff_eq : wdiff.item = FloatV.sub top2v top1v :=
     hwdiff'.eq (Format.not_isNaN_of_isFinite hsubfin)
@@ -211,16 +210,8 @@ theorem weight_second {d : Inst} {P : Platform} {t : Nat} (ht : t < d.bs)
       rw [add_comm]; exact hnum
     exact le_trans h1 (le_trans h4 (le_trans h5 h6))
   -- ## 5. `exp w'`
-  obtain ⟨ref, href, hacc⟩ := hexpacc 61 (by norm_num)
-  have href' : ref = Real.exp := by
-    have h : (some Real.exp : Option (ℝ → ℝ)) = some ref := href
-    exact (Option.some.inj h).symm
   have hw2e' : P.math MathFn.exp Format.binary32 wdiff.item w2e.item := hw2e ()
   have hwdifffin : wdiff.item.isFinite = true := by rw [hwdiff_eq]; exact hsubfin
-  have hmem : wdiff.item.toReal ∈ Set.Icc (-61) 61 :=
-    ⟨by linarith [neg_abs_le wdiff.item.toReal],
-     by linarith [le_abs_self wdiff.item.toReal]⟩
-  have hnat : wdiff.item.toReal ∈ MathFn.exp.natDom := Set.mem_univ _
   have hexp61 : Real.exp 61 ≤ (3 : ℝ) ^ 61 := by
     have h : Real.exp 61 = Real.exp 1 ^ 61 := by
       rw [← Real.exp_nat_mul]; norm_num
@@ -229,23 +220,8 @@ theorem weight_second {d : Inst} {P : Platform} {t : Nat} (ht : t < d.bs)
   have hexpw_le : Real.exp wdiff.item.toReal ≤ (3 : ℝ) ^ 61 :=
     le_trans (Real.exp_le_exp.mpr (by linarith [le_abs_self wdiff.item.toReal])) hexp61
   have hrel_nn : (0 : ℝ) ≤ 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61 := by norm_num
-  have hroom : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61)) * |ref wdiff.item.toReal| +
-      2 ^ (-140 : ℤ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [href', Real.abs_exp]
-    have h1 : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61)) * Real.exp wdiff.item.toReal ≤
-        (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61)) * (3 : ℝ) ^ 61 :=
-      mul_le_mul_of_nonneg_left hexpw_le (by norm_num)
-    calc (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61)) * Real.exp wdiff.item.toReal
-          + 2 ^ (-140 : ℤ)
-        ≤ (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61)) * (3 : ℝ) ^ 61 + 2 ^ (-140 : ℤ) := by
-          linarith
-      _ ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by rw [maxVal32_eq]; norm_num
-  obtain ⟨hw2efin, hw2eerr⟩ := hacc wdiff.item w2e.item hw2e' hwdifffin hmem hnat hroom
-  have hw2eerr' : |w2e.item.toReal - Real.exp wdiff.item.toReal| ≤
-      (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 61) * Real.exp wdiff.item.toReal +
-        2 ^ (-140 : ℤ) := by
-    rw [href', Real.abs_exp] at hw2eerr
-    exact hw2eerr
+  obtain ⟨hw2efin, hw2eerr'⟩ := hexpacc.apply_le88 hw2e' hwdifffin
+    (by linarith [le_abs_self wdiff.item.toReal]) hwabs
   -- ## 6. from `exp w'` to `exp d1`
   have hexpdiff : |Real.exp wdiff.item.toReal - Real.exp (c1 - c0)| ≤
       Real.exp (c1 - c0) * (Real.exp dw - 1) := abs_exp_sub_exp_le hdw
@@ -387,7 +363,7 @@ theorem weight_second {d : Inst} {P : Platform} {t : Nat} (ht : t < d.bs)
       _ ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by rw [maxVal32_eq]; norm_num
   obtain ⟨hw1fin, hw1err⟩ :=
     FloatV.mul_err (f := Format.binary32) (x := w2e.item) (y := qinv.item)
-      bin32_regular hw2efin hqinvfin hmulmax
+      Format.binary32_regular hw2efin hqinvfin hmulmax
   have hw1v' : FloatV.NaNEq (FloatV.mul w2e.item qinv.item) w1v.item := hw1v ()
   have hw1_eq : w1v.item = FloatV.mul w2e.item qinv.item :=
     hw1v'.eq (Format.not_isNaN_of_isFinite hw1fin)

@@ -67,89 +67,6 @@ private theorem abs_mu_le_absS (d : Inst) (x : Nat → Nat → BF16) (w : Nat �
   unfold mu absS
   exact Finset.abs_sum_le_sum_abs _ _
 
-/-! ## Bridges from the rational to the real statements of the operations -/
-
-private theorem mul_real {x y r : FloatV Format.binary32}
-    (h : (x.mul y).NaNEq r) (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hmax : |x.toReal * y.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ)) :
-    r.isFinite = true ∧ |r.toReal - x.toReal * y.toReal| ≤ |x.toReal * y.toReal| * u32 + eta32 := by
-  have hmaxq : |x.toRat * y.toRat| ≤ Format.binary32.maxVal := by
-    apply Rat.cast_le (K := ℝ).mp
-    have h2 : ((|x.toRat * y.toRat| : ℚ) : ℝ) = |x.toReal * y.toReal| := by
-      push_cast
-      rfl
-    rw [h2]; exact hmax
-  obtain ⟨hfin, herr⟩ := FloatV.mul_err (f := Format.binary32) bin32_regular hx hy hmaxq
-  have hr : r = x.mul y := FloatV.NaNEq.eq h (Format.not_isNaN_of_isFinite hfin)
-  refine ⟨?_, ?_⟩
-  · rw [hr]; exact hfin
-  · rw [hr]
-    have hh := Rat.cast_le (K := ℝ).mpr herr
-    push_cast at hh ⊢
-    simpa only [u32_eq, eta32_eq, FloatV.toReal] using hh
-
-private theorem add_real {x y r : FloatV Format.binary32}
-    (h : (x.add y).NaNEq r) (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hmax : |x.toReal + y.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ)) :
-    r.isFinite = true ∧
-      |r.toReal - (x.toReal + y.toReal)| ≤ |x.toReal + y.toReal| * u32 + eta32 := by
-  have hmaxq : |x.toRat + y.toRat| ≤ Format.binary32.maxVal := by
-    apply Rat.cast_le (K := ℝ).mp
-    have h2 : ((|x.toRat + y.toRat| : ℚ) : ℝ) = |x.toReal + y.toReal| := by
-      push_cast
-      rfl
-    rw [h2]; exact hmax
-  obtain ⟨hfin, herr⟩ := FloatV.add_err (f := Format.binary32) bin32_regular hx hy hmaxq
-  have hr : r = x.add y := FloatV.NaNEq.eq h (Format.not_isNaN_of_isFinite hfin)
-  refine ⟨?_, ?_⟩
-  · rw [hr]; exact hfin
-  · rw [hr]
-    have hh := Rat.cast_le (K := ℝ).mpr herr
-    push_cast at hh ⊢
-    simpa only [u32_eq, eta32_eq, FloatV.toReal] using hh
-
-private theorem sub_real {x y r : FloatV Format.binary32}
-    (h : (x.sub y).NaNEq r) (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hmax : |x.toReal - y.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ)) :
-    r.isFinite = true ∧
-      |r.toReal - (x.toReal - y.toReal)| ≤ |x.toReal - y.toReal| * u32 + eta32 := by
-  have hmaxq : |x.toRat - y.toRat| ≤ Format.binary32.maxVal := by
-    apply Rat.cast_le (K := ℝ).mp
-    have h2 : ((|x.toRat - y.toRat| : ℚ) : ℝ) = |x.toReal - y.toReal| := by
-      push_cast
-      rfl
-    rw [h2]; exact hmax
-  obtain ⟨hfin, herr⟩ := FloatV.sub_err (f := Format.binary32) bin32_regular hx hy hmaxq
-  have hr : r = x.sub y := FloatV.NaNEq.eq h (Format.not_isNaN_of_isFinite hfin)
-  refine ⟨?_, ?_⟩
-  · rw [hr]; exact hfin
-  · rw [hr]
-    have hh := Rat.cast_le (K := ℝ).mpr herr
-    push_cast at hh ⊢
-    simpa only [u32_eq, eta32_eq, FloatV.toReal] using hh
-
-private theorem div_full_real {P : Platform} (hdivfull : Device.DivFull P)
-    {x y r : FloatV Format.binary32} (h : P.div Format.binary32 x y r)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) (hy0 : y.toReal ≠ 0)
-    (hmax : |x.toReal / y.toReal| ≤ (2:ℝ)^126) :
-    r.isFinite = true ∧ |r.toReal - x.toReal / y.toReal| ≤
-      (2:ℝ)^(-22:ℤ) * |x.toReal / y.toReal| + (2:ℝ)^(-148:ℤ) := by
-  have hyq : y.toRat ≠ 0 := by
-    intro h0
-    exact hy0 (by simp [FloatV.toReal, h0])
-  have hmaxq : |x.toRat / y.toRat| ≤ (2:ℚ)^126 := by
-    apply Rat.cast_le (K := ℝ).mp
-    have h2 : ((|x.toRat / y.toRat| : ℚ) : ℝ) = |x.toReal / y.toReal| := by
-      push_cast
-      rfl
-    have h3 : (((2:ℚ)^126 : ℚ) : ℝ) = (2:ℝ)^126 := by push_cast; norm_num
-    rw [h2, h3]; exact hmax
-  obtain ⟨hfin, herr⟩ := hdivfull x y r h hx hy hyq hmaxq
-  refine ⟨hfin, ?_⟩
-  have hh := Rat.cast_le (K := ℝ).mpr herr
-  push_cast at hh ⊢
-  simpa only [FloatV.toReal] using hh
-
 private theorem cap_budget :
     30 * ((2 : ℝ) ^ (-20 : ℤ) + (2 : ℝ) ^ (-39 : ℤ)) + 30 * (5 * u32)
       + 30 * ((2 : ℝ) ^ (-22 : ℤ) * (1 + 5 * u32 + (2 : ℝ) ^ (-136 : ℤ))
@@ -286,7 +203,7 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
       (2 : ℝ) ^ (126 : ℕ) := by
     rw [h30v, ← hl]
     exact le_trans hl30 (by norm_num : (2 : ℝ) ^ (119 : ℕ) ≤ (2 : ℝ) ^ (126 : ℕ))
-  obtain ⟨hlscfin, hlscerr⟩ := div_full_real hdivfull hls1 hlfin h30fin h30ne hmax1
+  obtain ⟨hlscfin, hlscerr⟩ := hdivfull.apply hls1 hlfin h30fin h30ne (by rw [zpow_ofNat]; exact hmax1)
   set s : ℝ := (lsc.get1 e).toReal with hs
   have hserr : |s - l / 30| ≤ (2 : ℝ) ^ (-22 : ℤ) * |l / 30| + (2 : ℝ) ^ (-148 : ℤ) := by
     have h := hlscerr
@@ -324,8 +241,10 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
     have h3 : 2 * (2 : ℝ) ^ (120 : ℕ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
       rw [maxVal32_eq]; norm_num
     exact le_trans h2 h3
-  obtain ⟨hd2fin, hd2err0⟩ := mul_real (x := (bc (c32 0x4000000000000000)).get1 e)
-    (y := (lsc.get1 e)) (r := (doubled.get1 e)) (hdoubled (e, ())) h2fin hlscfin hmax2
+  obtain ⟨hd2fin, hd2err0⟩ := FloatV.NaNEq.mul_err_real (x := (bc (c32 0x4000000000000000)).get1 e)
+    (y := (lsc.get1 e)) (r := (doubled.get1 e)) Format.binary32_regular (hdoubled (e, ())) h2fin
+    hlscfin hmax2
+  rw [u32_eq, eta32_eq] at hd2err0
   set d2 : ℝ := (doubled.get1 e).toReal with hd2
   have hd2err : |d2 - 2 * s| ≤ |2 * s| * u32 + eta32 := by
     have h := hd2err0
@@ -434,30 +353,11 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
       mul_le_mul_of_nonneg_left hd2M (by norm_num)
     exact le_trans h1 htau
   -- ## The exponential `exped = exp doubled`
-  obtain ⟨eref, heref, hacc⟩ := hexpacc |d2| (abs_nonneg d2)
-  have href : eref = Real.exp := by
-    have h1 : some eref = (some Real.exp : Option (ℝ → ℝ)) := by
-      rw [← heref]; rfl
-    exact Option.some.inj h1
-  rw [href] at hacc
-  have hmemi : (doubled.get1 e).toReal ∈ Set.Icc (-|d2|) |d2| := by
-    refine ⟨?_, ?_⟩
-    · rw [← hd2]; exact neg_abs_le d2
-    · rw [← hd2]; exact le_abs_self d2
-  have hroomi : (1 + ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * |d2|)) *
-      |Real.exp (doubled.get1 e).toReal| + (2 : ℝ) ^ (-140 : ℤ) ≤
-      ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [← hd2, abs_of_pos (Real.exp_pos d2)]
-    exact room_exp hd2le
-  obtain ⟨hEtfin, hEerr0⟩ := hacc (doubled.get1 e) (exped.get1 e) (hexped (e, ()))
-    hd2fin hmemi (Set.mem_univ _) hroomi
+  obtain ⟨hEtfin, hEerr⟩ := hexpacc.apply (x := doubled.get1 e) (r := exped.get1 e) (hexped (e, ())) hd2fin
+    (X := |d2|) le_rfl
+    (by rw [← hd2]; exact room_exp hd2le)
+  rw [← hd2] at hEerr
   set Et : ℝ := (exped.get1 e).toReal with hEt
-  have hEerr : |Et - Real.exp d2| ≤
-      ((2 : ℝ) ^ (-22 : ℤ) + (2 : ℝ) ^ (-23 : ℤ) * |d2|) * Real.exp d2 +
-        (2 : ℝ) ^ (-140 : ℤ) := by
-    have h := hEerr0
-    rw [← hd2, abs_of_pos (Real.exp_pos d2)] at h
-    exact h
   have halow : -((2 : ℝ) ^ (-139 : ℤ)) ≤ Et := exp_low_of_err hd2le hEerr
   have hEtabs : |Et| ≤ (2 : ℝ) ^ (127 : ℕ) := exp_err_abs_le hd2le hEerr
   -- ## `top = exped - 1`, `bottom = exped + 1`
@@ -478,7 +378,8 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
       rw [sub_eq_add_neg]
       exact h2
     exact le_trans h1 (le_trans (add_le_add hEtabs le_rfl) hone1)
-  obtain ⟨htopfin, hTerr0⟩ := sub_real (htop (e, ())) hEtfin hc1fin hmaxT
+  obtain ⟨htopfin, hTerr0⟩ := (htop (e, ())).sub_err_real Format.binary32_regular hEtfin hc1fin hmaxT
+  rw [u32_eq, eta32_eq] at hTerr0
   set T : ℝ := (top.get1 e).toReal with hT
   have hTerr : |T - (Et - 1)| ≤ |Et - 1| * u32 + eta32 := by
     have h := hTerr0
@@ -492,7 +393,8 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
       rw [abs_one] at h2
       exact h2
     exact le_trans h1 (le_trans (add_le_add hEtabs le_rfl) hone1)
-  obtain ⟨hbotfin, hBerr0⟩ := add_real (hbottom (e, ())) hEtfin hc1fin hmaxB
+  obtain ⟨hbotfin, hBerr0⟩ := (hbottom (e, ())).add_err_real Format.binary32_regular hEtfin hc1fin hmaxB
+  rw [u32_eq, eta32_eq] at hBerr0
   set B : ℝ := (bottom.get1 e).toReal with hB
   have hBerr : |B - (Et + 1)| ≤ |Et + 1| * u32 + eta32 := by
     have h := hBerr0
@@ -528,7 +430,7 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
       rw [show u32 = (2 : ℝ) ^ (-24 : ℤ) from rfl]; norm_num
     exact le_trans hrabs h1
   -- ## The quotient `q = top / bottom`
-  obtain ⟨hqfin, hqerr0⟩ := div_full_real hdivfull (hq (e, ())) htopfin hbotfin hBne hmaxQ
+  obtain ⟨hqfin, hqerr0⟩ := hdivfull.apply (hq (e, ())) htopfin hbotfin hBne (by rw [zpow_ofNat]; exact hmaxQ)
   set Q : ℝ := (q.get1 e).toReal with hQ
   have hqerr : |Q - T / B| ≤ (2 : ℝ) ^ (-22 : ℤ) * |T / B| + (2 : ℝ) ^ (-148 : ℤ) :=
     hqerr0
@@ -575,7 +477,8 @@ theorem cap_bound {d : Inst} (hd : d.ok) {x : Nat → Nat → BF16} {w : Nat →
       exact mul_le_mul_of_nonneg_right hQle (by norm_num)
     refine le_trans h7 ?_
     rw [maxVal32_eq]; norm_num
-  obtain ⟨hCfin, hCerr0⟩ := mul_real (hcapped (e, ())) hqfin h30fin hmaxC
+  obtain ⟨hCfin, hCerr0⟩ := (hcapped (e, ())).mul_err_real Format.binary32_regular hqfin h30fin hmaxC
+  rw [u32_eq, eta32_eq] at hCerr0
   set C : ℝ := (capped.get1 e).toReal with hC
   have hCerr : |C - 30 * Q| ≤ |30 * Q| * u32 + eta32 := by
     have h := hCerr0

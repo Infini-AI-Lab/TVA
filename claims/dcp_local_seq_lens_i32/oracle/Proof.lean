@@ -26,11 +26,6 @@ open TVA Block
 
 theorem launch_size (d : Inst) : (launch d).size = G d := Launch.size_grid1 _ _ _
 
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < G d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp only [Launch.ctx, launch, Launch.grid1]
-  exact Nat.mod_eq_of_lt (by simpa [G] using hi)
-
 /-- Element `j < max_num_reqs` is in the block of a program of the grid. -/
 theorem div_lt_G {d : Inst} {j : Nat} (hj : j < d.M) : j / 128 < G d := by
   simp only [G]
@@ -53,7 +48,7 @@ theorem main : claim.Holds := by
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   refine correct_of_safe (fun i => R d i) (fun i => W d i) (fun i m => Q d init i m)
     (Launch.valid_grid1 hd.grid_x hd.blocks)
-    (fun i => safe_program hd hpre _ (lt_of_lt_of_eq i.isLt (launch_size d)) _ (launch_pid d i))
+    (fun i => safe_program hd hpre _ (lt_of_lt_of_eq i.isLt (launch_size d)) _ (Launch.ctx_grid1_pid0_fin i))
     (fun i j hij => Disjoint.union_right (W_R hd i j)
       (d.out.tile_disjoint fun h => hij (Fin.ext h)))
     (fun i => (W_R hd i i).symm) ?_
@@ -69,15 +64,15 @@ theorem main : claim.Holds := by
     refine ⟨r, ?_, hv⟩
     rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.out.span_sub_tile hjt hx))]
     exact hr
-  refine ⟨pick fin d.out, pick init d.seq_lens, fun j hj => ?_, fun j hj => read_pick (hslr j hj),
+  refine ⟨d.out.val fin, d.seq_lens.val init, fun j hj => ?_, fun j hj => Buf.read_val_of_read (hslr j hj),
     ⟨fun j hj hjN => ?_, fun j hj hjN => ?_⟩, fun z hz => hfr z fun i hzi => hz (tile_sub_out d i hzi)⟩
   · obtain ⟨r, hr, -⟩ := hres j hj
-    exact read_pick hr
+    exact Buf.read_val_of_read hr
   · obtain ⟨r, hr, hv⟩ := hres j hj
-    rw [pick_eq hr, hv]
+    rw [Buf.val_of_read hr, hv]
     simp only [val, hjN, ↓reduceIte]
   · obtain ⟨r, hr, hv⟩ := hres j hj
-    rw [pick_eq hr, hv]
+    rw [Buf.val_of_read hr, hv]
     simp only [val, show ¬ j < d.N by omega, ↓reduceIte]
 
 end Claims.DcpLocalSeqLens
