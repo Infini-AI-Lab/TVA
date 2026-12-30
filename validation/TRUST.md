@@ -79,6 +79,7 @@ v3); only `float-layer` records a driver (610.57.04); none records CUDA or `ptxa
 | `expF32`, `exp2F32`, `logF32`, `log2F32`, `sqrtF32`, `rsqrtF32` | E(num-math-f32) | same constants; ratios 0.60, **1.00**, 0.34, 0.45, 0.42, 0.52 | exhaustive, all `2^32` |
 | `expF32NegInf`, `exp2F32NegInf` | E(num-math-f32) | match | one input each |
 | `expF32Overflow` | E(num-special-f32) | match: cutoff exactly `0x42b17218` | exhaustive from 64 to ∞ |
+| `expF32Last` (H200 only) | E(num-exp-last-f32) | match: `0x7f7fff4f`, relative error `3.2·10^-6` of the bound's `1.08·10^-5` | the one input, `2^20` lanes |
 | `divFull` | E(num-div-f32) | same; ratio 0.65 | adversarial + random, `3·10^10` pairs |
 | `divF32InfDivisor` | E(num-special-f32) | match | exhaustive over finite `x` |
 | `divF32InfDividend` (H200 only) | E(num-div-inf-dividend-f32) | match, 0 of `8.56·10^9` differ | exhaustive over finite nonzero `y` |

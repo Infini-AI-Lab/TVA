@@ -54,6 +54,7 @@ structure Facts (P : Platform) : Prop where
   exp2F32NegInf : Device.Exp2F32NegInf P
   /-- `tl.exp` overflows to `+∞` on `float32` (`Device.ExpF32Overflow`). -/
   expF32Overflow : Device.ExpF32Overflow P
+  expF32Last : Device.ExpF32Last P
   /-- `/` on `float32` is `div.full.f32` (`Device.DivFull`). -/
   divFull : Device.DivFull P
   /-- `x / ±∞ = ±0` on `float32` (`Device.DivF32InfDivisor`). -/
@@ -123,6 +124,7 @@ theorem ref_ok : Facts Platform.ref where
   expF32NegInf := Platform.ref.expF32NegInf
   exp2F32NegInf := Platform.ref.exp2F32NegInf
   expF32Overflow := Platform.ref.expF32Overflow
+  expF32Last := Platform.ref.expF32Last
   divFull := Platform.ref.divFull
   divF32InfDivisor := Platform.ref.divF32InfDivisor
   divF32InfDividend := Platform.ref.divF32InfDividend

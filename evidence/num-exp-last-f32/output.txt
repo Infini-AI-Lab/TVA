@@ -1,0 +1,5 @@
+torch 2.11.0+cu130 triton 3.8.0 gpu NVIDIA H200 NVL
+ptx has ex2.approx.f32: True | mul.f32: True
+x=0x42b17216 (88.72282409667969): results ['0x7f7ffef6'] finite; |r - e^x|/e^x = 8.39968e-7, bound 2^-22 + 2^-23*x = 1.0815e-5, within: True
+x=0x42b17217 (88.72283172607422): results ['0x7f7fff4f'] finite; |r - e^x|/e^x = 3.16447e-6, bound 2^-22 + 2^-23*x = 1.0815e-5, within: True
+x=0x42b17218 (88.72283935546875): results ['0x7f800000']

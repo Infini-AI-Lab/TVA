@@ -138,6 +138,58 @@ theorem expF32Overflow : ExpF32Overflow Platform.ref := by
     exact mathAt_far hfin (farExp hT) hsp r hr
   · exact mathAt (by decide) (by decide) r hr
 
+/-- At `0x42b17217 = 11629079/131072`, `e^x ≤ 2^128·(1 - 2^-18)`: `x - 128·log 2 < -1/150000`. -/
+private theorem exp_last_le :
+    Real.exp ((11629079 / 131072 : ℚ) : ℝ) ≤ (2 : ℝ) ^ 128 * (1 - 1 / 300000) := by
+  have hlog := Real.log_two_gt_d9
+  set a : ℝ := ((11629079 / 131072 : ℚ) : ℝ) - 128 * Real.log 2
+  have ha : a ≤ -(1 / 150000) := by
+    simp only [a]; push_cast; norm_num at hlog ⊢; linarith
+  have h2 : Real.exp (128 * Real.log 2) = 2 ^ 128 := by
+    have : (128 : ℝ) * Real.log 2 = ((128 : ℕ) : ℝ) * Real.log 2 := by norm_num
+    rw [this, Real.exp_nat_mul, Real.exp_log (by norm_num)]
+  have h3 : 1 + 1 / 150000 ≤ Real.exp (-a) := by
+    have := Real.add_one_le_exp (-a); linarith
+  have h4 : Real.exp a * Real.exp (-a) = 1 := by rw [← Real.exp_add]; simp
+  have hpos := Real.exp_pos a
+  have h5 : Real.exp a ≤ 1 - 1 / 300000 := by nlinarith
+  have hx : ((11629079 / 131072 : ℚ) : ℝ) = 128 * Real.log 2 + a := by simp only [a]; ring
+  rw [hx, Real.exp_add, h2]
+  exact mul_le_mul_of_nonneg_left h5 (by positivity)
+
+/-- `ExpF32Last` holds of the reference platform: `e^x` at `0x42b17217` is below `2^128·(1 - 1/300000)`,
+so one rounding's float exists there and meets the bound. -/
+theorem expF32Last : ExpF32Last Platform.ref := by
+  intro r hr
+  have hfin : (FloatV.ofPat 0x42b17217 : F32).isFinite = true := by decide
+  have hq : (FloatV.ofPat 0x42b17217 : F32).toRat = 11629079 / 131072 := by decide +kernel
+  have hxr : (FloatV.ofPat 0x42b17217 : F32).toReal = ((11629079 / 131072 : ℚ) : ℝ) := by
+    unfold FloatV.toReal; rw [hq]
+  obtain ⟨g, hg, h⟩ := mathAcc (fn := .exp) (f := .binary32) rfl Format.binary32_regular Set.univ
+  have hge : g = Real.exp := by
+    have h0 : MathFn.exp.ref = some Real.exp := rfl
+    rw [h0] at hg; exact (Option.some.inj hg).symm
+  subst hge
+  have hle := exp_last_le
+  have hepos := Real.exp_pos ((11629079 / 131072 : ℚ) : ℝ)
+  have hmax : ((Format.binary32.maxVal : ℚ) : ℝ) = (2 ^ 24 - 1) * 2 ^ 104 := by
+    rw [Format.binary32_maxVal]; push_cast; ring
+  obtain ⟨hf, hb⟩ := h _ r hr hfin (Set.mem_univ _) (by simp [MathFn.natDom]) (by
+    rw [hxr, abs_of_pos hepos, u32, eta32, hmax]
+    have e1 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 16777216 := by norm_num
+    have e2 : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 := zpow_le_one_of_nonpos₀ (by norm_num) (by norm_num)
+    rw [e1]; norm_num at hle ⊢; nlinarith)
+  refine ⟨hf, ?_⟩
+  rw [hxr] at hb ⊢
+  rw [abs_of_pos hepos, u32, eta32] at hb
+  have hge1 : (1 : ℝ) ≤ Real.exp ((11629079 / 131072 : ℚ) : ℝ) := Real.one_le_exp (by positivity)
+  have e1 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 16777216 := by norm_num
+  have e2 : (2 : ℝ) ^ (-22 : ℤ) = 1 / 4194304 := by norm_num
+  have e3 : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 / 16777216 := by
+    rw [← e1]; exact zpow_le_zpow_right₀ (by norm_num) (by norm_num)
+  have e4 : (0 : ℝ) ≤ 2 ^ (-23 : ℤ) * ((11629079 / 131072 : ℚ) : ℝ) := by positivity
+  rw [e1] at hb; rw [e2]
+  nlinarith [mul_nonneg e4 hepos.le]
 /-- `DivFull` holds of the reference platform (IEEE division meets it). -/
 theorem divFull : DivFull Platform.ref := DivFull.of_divRn (divRn _)
 

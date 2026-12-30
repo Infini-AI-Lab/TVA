@@ -75,11 +75,23 @@ def Exp2F32NegInf : Prop := MathAt P .exp2 .binary32 FloatV.negInf (FloatV.ofPat
 `0x42b17218`, `1453635/16384`) up, and `+∞`, gives `+∞`. Triton computes `x · log2 e` with
 `mul.f32`, then `ex2.approx.f32` (`ElementwiseOpToLLVM.cpp:634-658`), which is `+∞` once the
 product reaches `128`; the largest input with a finite result is `0x42b17217`
-(`88.72283172607422`, result `0x7f7fff4f`). `ExpF32` says nothing there (its room fails).
+(`88.72283172607422`, result `0x7f7fff4f`), where `ExpF32`'s room fails: `ExpF32Last` states it.
 Evidence: `evidence/num-special-f32`, part E1 (every `float32` pattern from `+64` to `+∞`). -/
 def ExpF32Overflow : Prop :=
   ∀ x : F32, ((x.isFinite = true ∧ (1453635 / 16384 : ℚ) ≤ x.toRat) ∨ x = FloatV.posInf) →
     ∀ r, P.math .exp .binary32 x r → r = FloatV.posInf
+
+/-- **`tl.exp` at the last finite input on `float32`**, `0x42b17217` (`88.72283172607422`, the
+largest input whose result is finite; `ExpF32Overflow` starts at the next float). There `ExpF32`'s
+room fails (its bound band reaches past the largest `float32`), but the result is finite and within
+the same bound, `(2^-22 + 2^-23·x)·e^x`. Evidence: `evidence/num-exp-last-f32` (the H200 gives
+`0x7f7fff4f`, relative error `3.2·10^-6` against the bound's `1.08·10^-5`). -/
+def ExpF32Last : Prop :=
+  ∀ r, P.math .exp .binary32 (FloatV.ofPat 0x42b17217 : F32) r →
+    r.isFinite = true ∧
+    |r.toReal - Real.exp (FloatV.ofPat 0x42b17217 : F32).toReal| ≤
+      (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (FloatV.ofPat 0x42b17217 : F32).toReal) *
+        Real.exp (FloatV.ofPat 0x42b17217 : F32).toReal
 
 /-! ## Division -/
 
