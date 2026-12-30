@@ -19,6 +19,9 @@ The facts about one `IntV` value that every integer proof starts from (the conve
   `I32.toInt_ofNat` and the `I64` forms with the bounds written out.
 * Building a constant: `ofInt_natCast`, `ofInt_toInt`, `ofNat_toInt_toNat`, and the wrapping
   arithmetic of constants (`ofNat_add_ofNat`, `ofInt_sub_ofInt`, …), true at every value.
+* Wrapping sums: `list_sum_ofInt` (a sum of integers is the constant of the exact sum),
+  `foldl_add_ofInt` (the same for a fold from any start), `toInt_ofInt_bmod` (the value of a
+  wrapped constant, `Int.bmod`).
 * Equality and order: `ext_toInt`, `toInt_inj`, `eq_eq` (`==`), `not_eq_eq` (`!=`), `lt_eq` (`<`),
   `le_eq` (`<=`), `toInt_max`, `toInt_min` (`tl.maximum`, `tl.minimum`), for either signedness.
 
@@ -286,6 +289,34 @@ theorem ofInt_mul_ofInt (a b : Int) :
 /-- The negation of the constant `IntV.ofInt a` is the constant `-a`. -/
 theorem neg_ofInt (a : Int) : (-(IntV.ofInt a) : IntV s w) = IntV.ofInt (-a) :=
   congrArg IntV.mk BitVec.ofInt_neg.symm
+
+/-! ## Wrapping sums -/
+
+/-- **The value of a wrapped constant**: `IntV.ofInt x` in a signed type has the value `x`
+reduced into `[-2^(w-1), 2^(w-1))` (`Int.bmod`), at every `x`. -/
+theorem toInt_ofInt_bmod (x : Int) : (IntV.ofInt x : IntV true w).toInt = Int.bmod x (2 ^ w) := by
+  simp only [toInt, ofInt, ite_true, BitVec.toInt_ofInt]
+
+/-- **A wrapping sum is the constant of the exact sum** of the values, at every value: then
+`toInt_ofInt` (in range) or `toInt_ofInt_bmod` (wrapped) gives its value. -/
+theorem list_sum_ofInt (L : List (IntV s w)) : L.sum = IntV.ofInt (L.map IntV.toInt).sum := by
+  induction L with
+  | nil =>
+    show (IntV.ofNat 0 : IntV s w) = IntV.ofInt 0
+    rw [← ofInt_natCast]; rfl
+  | cons a L ih =>
+    rw [List.sum_cons, ih, List.map_cons, List.sum_cons, ← ofInt_add_ofInt, ofInt_toInt]
+
+/-- A left fold of wrapping additions from `a` is the constant of `a`'s value plus the exact sum
+(`Tensor.foldAll (· + ·)` of an integer `tl.sum` is such a fold). -/
+theorem foldl_add_ofInt (L : List (IntV s w)) (a : IntV s w) :
+    L.foldl (· + ·) a = IntV.ofInt (a.toInt + (L.map IntV.toInt).sum) := by
+  have h : ∀ (L : List (IntV s w)) (a : IntV s w), L.foldl (· + ·) a = a + L.sum := by
+    intro L
+    induction L with
+    | nil => intro a; simp
+    | cons b L ih => intro a; rw [List.foldl_cons, ih, List.sum_cons, add_assoc]
+  rw [h, list_sum_ofInt, ← ofInt_add_ofInt, ofInt_toInt]
 
 /-! ## Equality and order -/
 

@@ -34,7 +34,8 @@ width `w`); `TVA.Proof.Pattern.Tile` turns it into footprints and load and store
 * **Pointers** (`ptr_lane`, `ptr_lane_seq`, and `ptr_lane_sum_of`, `ptr_lane_seq_of` for any form
   of the two terms, `ptr_lane_sum_swap_of`, `ptr_lane_seq_swap_of` with the column term first; on
   the enabled lanes the same names with `_on`): `base + (x + y)` and `base + x + y`.
-  `Tensor.get2_ptrAdd`, `Tensor.get2_ptrAddT` (`simp`) give a pointer lane by lane.
+  `Tensor.get2_ptrAdd`, `Tensor.get2_ptrAddT` (`simp`) give a pointer lane by lane (rank 1:
+  `Tensor.get1_ptrAdd`, `Tensor.get1_ptrAddT`).
 
 The access rules take the pointers on the enabled lanes,
 `∀ i j, ρ i < M → κ j < N → ptrs.get2 i j = b.ptr (e + ρ i * s0 + κ j * s1)`: an `…_on` lemma gives
@@ -53,6 +54,18 @@ by lane `(i, j)` of `offs`. -/
 @[simp] theorem Tensor.get2_ptrAddT {m n : Nat} {d : DType} {sg : Bool} {w : Nat}
     (ps : Tensor [m, n] (Ptr d)) (offs : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
     (ps + offs).get2 i j = (ps.get2 i j).offset (offs.get2 i j).toInt := rfl
+
+/-- Lane `i` of `p + offs` (a pointer plus a 1-D offset tensor) is `p` offset by lane `i` of
+`offs`. -/
+@[simp] theorem Tensor.get1_ptrAdd {n : Nat} {d : DType} {sg : Bool} {w : Nat} (p : Ptr d)
+    (offs : Tensor [n] (IntV sg w)) (i : Fin n) :
+    (p + offs).get1 i = p.offset (offs.get1 i).toInt := rfl
+
+/-- Lane `i` of `ps + offs` (1-D pointers plus 1-D offsets) is lane `i` of `ps` offset by lane
+`i` of `offs`. -/
+@[simp] theorem Tensor.get1_ptrAddT {n : Nat} {d : DType} {sg : Bool} {w : Nat}
+    (ps : Tensor [n] (Ptr d)) (offs : Tensor [n] (IntV sg w)) (i : Fin n) :
+    (ps + offs).get1 i = (ps.get1 i).offset (offs.get1 i).toInt := rfl
 
 namespace Tile2
 

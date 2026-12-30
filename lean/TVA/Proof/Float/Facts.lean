@@ -21,6 +21,13 @@ Small facts about the definitions of `TVA.Base.Float` that kernel proofs need ag
 * **`DType.val?`** of a float element is its value when it is finite (`DType.val?_f32`, …);
   `DType.exists_nan`: every float dtype has a NaN.
 
+* **Zeros of operations, `abs`, constants.** `toReal_eq_zero_of_abs_le_eta`; `NaNEq.mul_zero`,
+  `NaNEq.cvt_zero` (an exact zero gives a zero); `toRat_abs`, `isFinite_abs`, `NaNEq.abs_exact`;
+  the `float32` `1` of `tl.sigmoid` (`isFinite_ofRat_one_f32`, `toRat_ofRat_one_f32`,
+  `toReal_ofRat_one_f32`, `sign_ofRat_one_f32`); the constants of `1.0`, `float("-inf")`,
+  `float("inf")` (`litF32_one`, `litF32_negInf`, `litF32_posInf`); `litF32_eq_hostF32`;
+  `litF32_natCast` (the `float32` constant of an integer `n ≤ 2^24` is exact).
+
 Exact widening conversions are in `TVA.Proof.Float.Widen`.
 -/
 namespace TVA
@@ -284,6 +291,117 @@ theorem two_pow_neg24_le_abs_toRat_f16 {x : F16} (h : x.toRat ≠ 0) :
   rw [Format.binary16_eta] at this
   calc (2 : ℚ) ^ (-24 : ℤ) = 2 * 2 ^ (-25 : ℤ) := by norm_num
     _ ≤ _ := this
+
+/-! ## Zeros, `abs`, `1`, `±∞` and integer constants -/
+
+/-- **A value within `η` of zero is zero** (a `Format.Regular` format): nonzero values are at least
+`2η`. -/
+theorem toReal_eq_zero_of_abs_le_eta (hf : f.Regular) {x : FloatV f} (h : |x.toReal| ≤ (f.eta : ℝ)) :
+    x.toReal = 0 := by
+  by_contra hne
+  have h1 := two_eta_le_abs_toReal hf hne
+  have h2 : (0 : ℝ) < (f.eta : ℝ) := by exact_mod_cast Format.eta_pos
+  linarith
+
+/-- **`tl.mul` with an exact product `0`** (finite operands): the result is a zero. -/
+theorem NaNEq.mul_zero (hf : f.Regular) {x y r : FloatV f} (h : NaNEq (mul x y) r)
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (h0 : x.toReal * y.toReal = 0) :
+    r.isFinite = true ∧ r.toReal = 0 := by
+  have hm : (0 : ℝ) ≤ (f.maxVal : ℝ) := by exact_mod_cast (Format.maxVal_pos hf).le
+  obtain ⟨h1, h2⟩ := h.mul_err_real hf hx hy (by rw [h0, abs_zero]; exact hm)
+  rw [h0, abs_zero, zero_mul, zero_add, sub_zero] at h2
+  exact ⟨h1, toReal_eq_zero_of_abs_le_eta hf h2⟩
+
+/-- **`x.to(g)` of a zero** (`x` finite with value `0`): the result is a zero of `g`. -/
+theorem NaNEq.cvt_zero {g : Format} (hg : g.Regular) {x : FloatV f} {r : FloatV g}
+    (h : NaNEq (cvtWith .rn x) r) (hx : x.isFinite = true) (h0 : x.toReal = 0) :
+    r.isFinite = true ∧ r.toReal = 0 := by
+  have hm : (0 : ℝ) ≤ (g.maxVal : ℝ) := by exact_mod_cast (Format.maxVal_pos hg).le
+  obtain ⟨h1, h2⟩ := h.cvt_err_real hg hx (by rw [h0, abs_zero]; exact hm)
+  rw [h0, abs_zero, zero_mul, zero_add, sub_zero] at h2
+  exact ⟨h1, toReal_eq_zero_of_abs_le_eta hg h2⟩
+
+/-- `|x|` (`FloatV.abs`, `tl.abs`) has the value `|x|` (every pattern). -/
+theorem toRat_abs (x : FloatV f) : (abs x).toRat = |x.toRat| := by
+  have hlt : f.mag x.pat < 2 ^ f.width := (Format.mag_lt _).trans Format.signBit_lt
+  unfold abs Format.absPat
+  rw [toRat_ofPat hlt, Format.toRat_mag]; unfold toRat; rw [Format.abs_toRat]
+
+/-- `|x|` is finite exactly when `x` is. -/
+theorem isFinite_abs (x : FloatV f) : (abs x).isFinite = x.isFinite := by
+  have hlt : f.mag x.pat < 2 ^ f.width := (Format.mag_lt _).trans Format.signBit_lt
+  unfold abs Format.absPat
+  rw [isFinite_ofPat hlt, Format.isFinite_mag]; rfl
+
+/-- **`tl.abs` from its `NaNEq`**: exact. -/
+theorem NaNEq.abs_exact {x r : FloatV f} (h : NaNEq (abs x) r) (hx : x.isFinite = true) :
+    r.isFinite = true ∧ r.toReal = |x.toReal| := by
+  have h1 : (abs x).isFinite = true := by rw [isFinite_abs]; exact hx
+  rw [h.eq_of_isFinite h1]
+  exact ⟨h1, by rw [toReal_eq, toRat_abs, Rat.cast_abs]; rfl⟩
+
+/-- The `float32` `1` (`FloatV.ofRat 1`, the constant of `tl.sigmoid`) is finite. -/
+theorem isFinite_ofRat_one_f32 : (ofRat 1 : F32).isFinite = true := by decide +kernel
+/-- The `float32` `1` has the value `1`. -/
+theorem toRat_ofRat_one_f32 : (ofRat 1 : F32).toRat = 1 := by decide +kernel
+/-- The `float32` `1` has the real value `1`. -/
+theorem toReal_ofRat_one_f32 : (ofRat 1 : F32).toReal = 1 := by
+  rw [toReal_eq, toRat_ofRat_one_f32, Rat.cast_one]
+/-- The `float32` `1` is positive. -/
+theorem sign_ofRat_one_f32 : (ofRat 1 : F32).sign = false := by decide +kernel
+
+/-- The `float32` constant of `1.0` (`litF32` of the double `0x3FF0000000000000`) is
+`FloatV.ofRat 1`. -/
+theorem litF32_one : (litF32 (ofPat 0x3FF0000000000000) : F32) = ofRat 1 := by decide +kernel
+
+/-- The `float32` constant of `float("-inf")` (the double `0xFFF0000000000000`) is `−∞`. -/
+theorem litF32_negInf : (litF32 (ofPat 0xFFF0000000000000) : F32) = negInf := by decide +kernel
+
+/-- The `float32` constant of `float("inf")` (the double `0x7FF0000000000000`) is `+∞`. -/
+theorem litF32_posInf : (litF32 (ofPat 0x7FF0000000000000) : F32) = posInf := by decide +kernel
+
+/-- **`litF32 c` of a nonzero double is `hostF32 c`.** -/
+theorem litF32_eq_hostF32 {c : F64} (h : c.isZero = false) : litF32 c = hostF32 c := by
+  unfold litF32; rw [ite_eq_right (by rw [h]; decide)]
+
+/-- **The `float32` constant of a `tl.constexpr` integer** `n ≤ 2^24` (`litF32 (ofRat n)`, as a
+claim's model writes `HIDDEN_SIZE`, `BLOCK`, …) is finite with value `n`. -/
+theorem litF32_natCast {n : ℕ} (hn : n ≤ 2 ^ 24) :
+    (litF32 (ofRat (n : ℚ))).isFinite = true ∧ (litF32 (ofRat (n : ℚ))).toReal = n := by
+  have hz64 : |(n : ℤ)| ≤ 2 ^ (Format.binary64.m + 1) := by
+    rw [abs_of_nonneg (by positivity)]
+    have : (n : ℤ) ≤ 2 ^ 24 := by exact_mod_cast hn
+    exact this.trans (by decide)
+  have hm64 : |((n : ℤ) : ℚ)| ≤ Format.binary64.maxVal := by
+    rw [Format.binary64_maxVal, abs_of_nonneg (by positivity)]
+    have : ((n : ℤ) : ℚ) ≤ 2 ^ 24 := by exact_mod_cast hn
+    exact this.trans (le_trans (by norm_num : (2 : ℚ) ^ 24 ≤ 2 ^ 53 - 1)
+      (le_mul_of_one_le_right (by norm_num) (one_le_pow₀ (by norm_num))))
+  obtain ⟨c1, c2, -⟩ := ofRat_intCast_exact Format.binary64_regular hz64 hm64
+  have e : ((n : ℤ) : ℚ) = (n : ℚ) := by push_cast; rfl
+  rw [e] at c1 c2
+  by_cases h0 : n = 0
+  · subst h0
+    have : (ofRat ((0 : ℕ) : ℚ) : F64) = ofPat 0 := by rw [Nat.cast_zero, ofRat_zero]
+    rw [this, litF32_ofPat_zero]; exact ⟨isFinite_zero_f32, by simp⟩
+  have hz : (ofRat (n : ℚ) : F64).isZero = false := by
+    cases hc : (ofRat (n : ℚ) : F64).isZero
+    · rfl
+    · exfalso
+      have := toRat_of_isZero (x := (ofRat (n : ℚ) : F64)) hc
+      rw [c2] at this; exact h0 (by exact_mod_cast this)
+  rw [litF32_eq_hostF32 hz, hostF32_eq_cvt (isFinite_iff.mp c1).1]
+  have hz32 : |(n : ℤ)| ≤ 2 ^ (Format.binary32.m + 1) := by
+    rw [abs_of_nonneg (by positivity)]
+    have : (n : ℤ) ≤ 2 ^ 24 := by exact_mod_cast hn
+    exact this.trans (by decide)
+  have hm32 : |((n : ℤ) : ℚ)| ≤ Format.binary32.maxVal := by
+    rw [Format.binary32_maxVal, abs_of_nonneg (by positivity)]
+    have : ((n : ℤ) : ℚ) ≤ 2 ^ 24 := by exact_mod_cast hn
+    exact this.trans (by norm_num)
+  obtain ⟨d1, -, d3⟩ := cvt_intCast_exact (g := Format.binary32) Format.binary32_regular c1
+    (by rw [c2, e]) hz32 hm32
+  exact ⟨d1, by rw [d3]; push_cast; rfl⟩
 
 end FloatV
 

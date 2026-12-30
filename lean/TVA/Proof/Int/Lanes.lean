@@ -11,9 +11,19 @@ proof follows the value of each lane `i` (`x.get1 i`, which is `x.get (i, ())`):
   `get1_muls`, `get1_lt`, `get1_ltS`, `get1_le`, `get1_eq`, `get1_castInt` (`simp`): the
   `get1` forms of `Tensor`'s `get_*` lemmas, so that a lane of an expression is the expression of
   the lanes; `TVA.Proof.Int.Arith` then gives its value.
+* the same at any tensor, rank 1 and 2 (`simp`): `get1_full`, `get2_full`, `get1_tl_full`,
+  `get1_where`, `get1_tl_where`, `get1_map`, `get1_map2`, `get1_and`, `get1_or`, `get1_not` and
+  their `get2_*` forms; `get2_add`, `get2_sub`, `get2_mul`, `get2_neg`, `get2_sadd`, `get2_adds`,
+  `get2_smul`, `get2_muls`, `get2_lt`, `get2_ltS`, `get2_le`, `get2_eq`, `get2_castInt`. The
+  `get_*` lemmas do not rewrite at an index written as a tuple (`(l, ())`): use these.
+  `get1_eq_get`, `get2_eq_get` go back to `get`; `scalar_item`: `Tensor.scalar r.item = r`.
 * `Tensor.toInt_get1_add`, `toInt_get1_sub`, `toInt_get1_mul`, `toInt_get1_sadd`,
   `toInt_get1_muls`: the value of a lane of `x + y`, `x - y`, `x * y`, `a + x`, `x * a` from the
   values of the operands' lanes, when it fits.
+* Integer `tl.sum` (`Tensor.foldAll (· + ·)`): `toInt_foldAll_add` (its value, when the sum of
+  the lanes fits), `foldAll_add_ofInt` (the wrapped sum at every value, with
+  `IntV.toInt_ofInt_bmod`), `toList_rank1`. `tl.max`/`tl.min`: `Tensor.foldAll_max_spec`,
+  `Tensor.foldAll_min_spec` (`TVA.Proof.Shared.Replay`).
 * `I32.toInt_arange`, `I32.toInt_tl_arange`, `I32.toInt_sadd_arange`: the lanes of `tl.arange` and
   of `start + tl.arange(0, n)`.
 * `idiv_ok`, `irem_ok`: every lane of `x // M`, `x % M` is defined when the lanes of `x` are
@@ -112,6 +122,185 @@ theorem toInt_get1_muls {a : IntV true w} {x : Tensor [n] (IntV true w)} {c : In
     {f : Fin n → Int} (ha : a.toInt = c) (hx : ∀ i, (x.get1 i).toInt = f i)
     (h : ∀ i, IntV.SFits w (f i * c)) (i : Fin n) : ((x * a).get1 i).toInt = f i * c := by
   rw [get1_muls]; exact IntV.toInt_mul (hx i) ha (h i)
+
+/-! ## Lanes at a concrete index
+
+The `get_*` lemmas of `TVA.Tensor` are stated for `x.get i` with `i : Idx s`; at an index written
+as a tuple (`(l, ())`, `(l, c, ())`) `rw` and `simp` do not see through `Idx`. The lemmas below
+state them for `get1` and `get2` (all `rfl`). -/
+
+section AnyLanes
+variable {α β γ : Type} {m : Nat}
+
+/-- `get1` is `get` at `(i, ())`. -/
+theorem get1_eq_get (x : Tensor [n] α) (i : Fin n) : x.get1 i = x.get (i, ()) := rfl
+
+/-- `get2` is `get` at `(i, j, ())`. -/
+theorem get2_eq_get (x : Tensor [m, n] α) (i : Fin m) (j : Fin n) : x.get2 i j = x.get (i, j, ()) :=
+  rfl
+
+/-- The rank-0 tensor of a rank-0 tensor's value is that tensor. -/
+theorem scalar_item (r : Tensor [] α) : Tensor.scalar r.item = r := by
+  cases r; congr
+
+/-- Every lane of a broadcast scalar (`bc a`, `Tensor.full a`) is the scalar. -/
+@[simp] theorem get1_full (a : α) (i : Fin n) : (Tensor.full a : Tensor [n] α).get1 i = a := rfl
+
+/-- Every lane of a broadcast scalar (`bc a`, `Tensor.full a`) is the scalar. -/
+@[simp] theorem get2_full (a : α) (i : Fin m) (j : Fin n) :
+    (Tensor.full a : Tensor [m, n] α).get2 i j = a := rfl
+
+/-- Every lane of `tl.full(shape, a)` is `a`. -/
+@[simp] theorem get1_tl_full (a : α) (i : Fin n) : (tl.full [n] a).get1 i = a := rfl
+
+/-- Every lane of `tl.full(shape, a)` is `a`. -/
+@[simp] theorem get2_tl_full (a : α) (i : Fin m) (j : Fin n) : (tl.full [m, n] a).get2 i j = a :=
+  rfl
+
+/-- Lane `i` of `tl.where(c, x, y)` is lane `i` of `x` where `c` holds and of `y` elsewhere. -/
+@[simp] theorem get1_where (c : Tensor [n] Bool) (x y : Tensor [n] α) (i : Fin n) :
+    (Tensor.where_ c x y).get1 i = if c.get1 i then x.get1 i else y.get1 i := rfl
+
+/-- Lane `(i, j)` of `tl.where(c, x, y)` is lane `(i, j)` of `x` where `c` holds and of `y`
+elsewhere. -/
+@[simp] theorem get2_where (c : Tensor [m, n] Bool) (x y : Tensor [m, n] α) (i : Fin m)
+    (j : Fin n) :
+    (Tensor.where_ c x y).get2 i j = if c.get2 i j then x.get2 i j else y.get2 i j := rfl
+
+/-- Lane `i` of `tl.where(c, x, y)` is lane `i` of `x` where `c` holds and of `y` elsewhere. -/
+@[simp] theorem get1_tl_where (c : Tensor [n] Bool) (x y : Tensor [n] α) (i : Fin n) :
+    (tl.where c x y).get1 i = if c.get1 i then x.get1 i else y.get1 i := rfl
+
+/-- Lane `(i, j)` of `tl.where(c, x, y)` is lane `(i, j)` of `x` where `c` holds and of `y`
+elsewhere. -/
+@[simp] theorem get2_tl_where (c : Tensor [m, n] Bool) (x y : Tensor [m, n] α) (i : Fin m)
+    (j : Fin n) :
+    (tl.where c x y).get2 i j = if c.get2 i j then x.get2 i j else y.get2 i j := rfl
+
+/-- Lane `i` of `x.map f` is `f` of lane `i`. -/
+@[simp] theorem get1_map (f : α → β) (x : Tensor [n] α) (i : Fin n) :
+    (x.map f).get1 i = f (x.get1 i) := rfl
+
+/-- Lane `(i, j)` of `x.map f` is `f` of lane `(i, j)`. -/
+@[simp] theorem get2_map (f : α → β) (x : Tensor [m, n] α) (i : Fin m) (j : Fin n) :
+    (x.map f).get2 i j = f (x.get2 i j) := rfl
+
+/-- Lane `i` of `map2 f x y` is `f` of the lanes `i`. -/
+@[simp] theorem get1_map2 (f : α → β → γ) (x : Tensor [n] α) (y : Tensor [n] β) (i : Fin n) :
+    (Tensor.map2 f x y).get1 i = f (x.get1 i) (y.get1 i) := rfl
+
+/-- Lane `(i, j)` of `map2 f x y` is `f` of the lanes `(i, j)`. -/
+@[simp] theorem get2_map2 (f : α → β → γ) (x : Tensor [m, n] α) (y : Tensor [m, n] β) (i : Fin m)
+    (j : Fin n) : (Tensor.map2 f x y).get2 i j = f (x.get2 i j) (y.get2 i j) := rfl
+
+/-- Lane `i` of the mask `x & y` is the `and` of the lanes `i`. -/
+@[simp] theorem get1_and (x y : Tensor [n] Bool) (i : Fin n) :
+    (x.and y).get1 i = (x.get1 i && y.get1 i) := rfl
+
+/-- Lane `(i, j)` of the mask `x & y` is the `and` of the lanes `(i, j)`. -/
+@[simp] theorem get2_and (x y : Tensor [m, n] Bool) (i : Fin m) (j : Fin n) :
+    (x.and y).get2 i j = (x.get2 i j && y.get2 i j) := rfl
+
+/-- Lane `i` of the mask `x | y` is the `or` of the lanes `i`. -/
+@[simp] theorem get1_or (x y : Tensor [n] Bool) (i : Fin n) :
+    (x.or y).get1 i = (x.get1 i || y.get1 i) := rfl
+
+/-- Lane `(i, j)` of the mask `x | y` is the `or` of the lanes `(i, j)`. -/
+@[simp] theorem get2_or (x y : Tensor [m, n] Bool) (i : Fin m) (j : Fin n) :
+    (x.or y).get2 i j = (x.get2 i j || y.get2 i j) := rfl
+
+/-- Lane `i` of the mask `~x` is the negation of lane `i`. -/
+@[simp] theorem get1_not (x : Tensor [n] Bool) (i : Fin n) : x.not.get1 i = !x.get1 i := rfl
+
+/-- Lane `(i, j)` of the mask `~x` is the negation of lane `(i, j)`. -/
+@[simp] theorem get2_not (x : Tensor [m, n] Bool) (i : Fin m) (j : Fin n) :
+    x.not.get2 i j = !x.get2 i j := rfl
+
+end AnyLanes
+
+section IntLanes2
+variable {m : Nat}
+
+/-- Lane `(i, j)` of `x + y` is the sum of the lanes `(i, j)`. -/
+@[simp] theorem get2_add (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (x + y).get2 i j = x.get2 i j + y.get2 i j := rfl
+
+/-- Lane `(i, j)` of `x - y` is the difference of the lanes `(i, j)`. -/
+@[simp] theorem get2_sub (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (x - y).get2 i j = x.get2 i j - y.get2 i j := rfl
+
+/-- Lane `(i, j)` of `x * y` is the product of the lanes `(i, j)`. -/
+@[simp] theorem get2_mul (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (x * y).get2 i j = x.get2 i j * y.get2 i j := rfl
+
+/-- Lane `(i, j)` of `-x` is `-(x.get2 i j)`. -/
+@[simp] theorem get2_neg (x : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (-x).get2 i j = -x.get2 i j := rfl
+
+/-- Lane `(i, j)` of `a + x`, for a scalar `a`, is `a + x.get2 i j`. -/
+@[simp] theorem get2_sadd (a : IntV sg w) (x : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (a + x).get2 i j = a + x.get2 i j := rfl
+
+/-- Lane `(i, j)` of `x + a`, for a scalar `a`, is `x.get2 i j + a`. -/
+@[simp] theorem get2_adds (x : Tensor [m, n] (IntV sg w)) (a : IntV sg w) (i : Fin m) (j : Fin n) :
+    (x + a).get2 i j = x.get2 i j + a := rfl
+
+/-- Lane `(i, j)` of `a * x`, for a scalar `a`, is `a * x.get2 i j`. -/
+@[simp] theorem get2_smul (a : IntV sg w) (x : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (a * x).get2 i j = a * x.get2 i j := rfl
+
+/-- Lane `(i, j)` of `x * a`, for a scalar `a` (`offs * stride`), is `x.get2 i j * a`. -/
+@[simp] theorem get2_muls (x : Tensor [m, n] (IntV sg w)) (a : IntV sg w) (i : Fin m) (j : Fin n) :
+    (x * a).get2 i j = x.get2 i j * a := rfl
+
+/-- Lane `(i, j)` of `x < y` is `(x.get2 i j).lt (y.get2 i j)`. -/
+@[simp] theorem get2_lt (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (x.lt y).get2 i j = (x.get2 i j).lt (y.get2 i j) := rfl
+
+/-- Lane `(i, j)` of `x < a`, for a scalar `a`, is `(x.get2 i j).lt a`. -/
+@[simp] theorem get2_ltS (x : Tensor [m, n] (IntV sg w)) (a : IntV sg w) (i : Fin m) (j : Fin n) :
+    (x.ltS a).get2 i j = (x.get2 i j).lt a := rfl
+
+/-- Lane `(i, j)` of `x <= y` is `(x.get2 i j).le (y.get2 i j)`. -/
+@[simp] theorem get2_le (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (x.le y).get2 i j = (x.get2 i j).le (y.get2 i j) := rfl
+
+/-- Lane `(i, j)` of `x == y` is `(x.get2 i j).eq (y.get2 i j)`. -/
+@[simp] theorem get2_eq (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    (x.eq y).get2 i j = (x.get2 i j).eq (y.get2 i j) := rfl
+
+/-- Lane `(i, j)` of `x.castInt` is the cast of lane `(i, j)`. -/
+@[simp] theorem get2_castInt {sg' : Bool} {w' : Nat} (x : Tensor [m, n] (IntV sg w)) (i : Fin m)
+    (j : Fin n) : (x.castInt : Tensor [m, n] (IntV sg' w')).get2 i j = IntV.cast (x.get2 i j) := rfl
+
+end IntLanes2
+
+/-! ## Integer `tl.sum` of a rank-1 tensor -/
+
+/-- The elements of a rank-1 tensor, in order (`toList`, what `foldAll` folds), are its lanes. -/
+theorem toList_rank1 {α : Type} (x : Tensor [n] α) : x.toList = (List.finRange n).map x.get1 := by
+  let g : Fin n → Idx [n] := fun i => (i, ())
+  have hidx : Idx.all [n] = (List.finRange n).map g :=
+    (rfl : Idx.all [n] = (List.finRange n).flatMap fun i => [g i]).trans List.map_eq_flatMap.symm
+  exact (congrArg (fun l => l.map x.get) hidx).trans List.map_map
+
+/-- **The integer `tl.sum` of a rank-1 tensor is the constant of the exact sum** of its lanes'
+values `f l` (`Tensor.foldAll (· + ·) a x`, wrapping), at every value. -/
+theorem foldAll_add_ofInt (x : Tensor [n] (IntV sg w)) (a : IntV sg w) {f : Nat → Int}
+    (hx : ∀ l : Fin n, (x.get1 l).toInt = f l) :
+    x.foldAll (· + ·) a = IntV.ofInt (a.toInt + ∑ l ∈ Finset.range n, f l) := by
+  unfold Tensor.foldAll
+  rw [toList_rank1, IntV.foldl_add_ofInt, List.map_map]
+  congr 2
+  rw [← Fin.sum_univ_eq_sum_range, ← List.sum_ofFn, List.ofFn_eq_map]
+  exact congrArg List.sum (List.map_congr_left fun l _ => hx l)
+
+/-- **The value of an integer `tl.sum`** of a rank-1 signed tensor whose lanes have values `f l`:
+the exact sum, when the sum fits (the partial sums may wrap). -/
+theorem toInt_foldAll_add (hw : 0 < w) (x : Tensor [n] (IntV true w)) {f : Nat → Int}
+    (hx : ∀ l : Fin n, (x.get1 l).toInt = f l) (hb : IntV.SFits w (∑ l ∈ Finset.range n, f l)) :
+    (x.foldAll (· + ·) 0).toInt = ∑ l ∈ Finset.range n, f l := by
+  rw [foldAll_add_ofInt x 0 hx, IntV.toInt_zero, zero_add, IntV.toInt_ofInt hw hb]
 
 end Tensor
 

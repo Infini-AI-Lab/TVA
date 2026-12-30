@@ -18,6 +18,9 @@ The operands come from the programs' logs paired with them (`Paired`, `TVA.Proof
 each program pairs its steps on the cell with its own operands (`accStep_atomicAdd`) and its steps
 on other cells with none (`accStep_other`); `replay_err_shared` merges them along the interleaving
 and gives the bound in terms of every program's operands.
+
+A `float32` `tl.atomic_max` from several programs (a per-tensor `amax`) leaves the largest of the
+initial value and the operands when all are finite (`replay_fmax`, steps paired by `FMaxStep`).
 -/
 namespace TVA
 
@@ -211,5 +214,96 @@ theorem accStep_atomicAdd {P : Platform} {rel abs : ℚ}
     AccStep .f32 a FloatV.toRat (fun x : F32 => x.isFinite = true) rel abs
       Format.binary32.maxVal ⟨.f32, a, old, new⟩ (some v.toRat) :=
   stepRel_atomicAdd hacc hnew hv
+
+/-! ## Float `atomic_max` -/
+
+/-- One logged step with its operand, for a `float32` `atomic_max` into the cell at `a`: with
+`some v`, the step leaves a value `tl.fBound` allows for `v` (`stepRel_self` for the program's own
+step); with `none`, it leaves the cell alone (`mapsCell_other`). -/
+def FMaxStep (a : Int) : AtomicStep → Option F32 → Prop
+  | s, none => MapsCell DType.f32 a id s
+  | s, some v => StepRel DType.f32 a (fun o n => tl.fBound true o v n) s
+
+/-- A finite value's `FloatV.le` order is its `toReal` order. -/
+private theorem fmax_toReal_le {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
+    (h : FloatV.le x y = true) : x.toReal ≤ y.toReal := by
+  have := (FloatV.le_iff (Format.not_isNaN_of_isFinite hx) (Format.not_isNaN_of_isFinite hy)).mp h
+  unfold FloatV.toReal
+  exact_mod_cast this
+
+/-- `replay_fmax` along one paired log. -/
+private theorem replay_fmax_list {a : Int} :
+    ∀ {L : List (AtomicStep × Option F32)} {m m' : Mem} {x : F32},
+      Replay m (L.map Prod.fst) m' → (∀ q ∈ L, FMaxStep a q.1 q.2) → m.read DType.f32 a = some x →
+      x.isFinite = true → (∀ v ∈ L.filterMap Prod.snd, v.isFinite = true) →
+      ∃ y, m'.read DType.f32 a = some y ∧ y.isFinite = true ∧ x.toReal ≤ y.toReal ∧
+        (∀ v ∈ L.filterMap Prod.snd, v.toReal ≤ y.toReal) ∧
+        (y = x ∨ y ∈ L.filterMap Prod.snd)
+  | [], m, m', x, hrep, _, h0, hx, _ => by
+    cases hrep
+    exact ⟨x, h0, hx, le_rfl, by simp, Or.inl rfl⟩
+  | (s, none) :: L, m, m', x, hrep, hl, h0, hx, hops => by
+    cases hrep with
+    | cons hr hrest =>
+      have h1 : (m.write s.d s.a s.new).read DType.f32 a = some x :=
+        (hl (s, none) List.mem_cons_self : MapsCell DType.f32 a id s) m x h0 hr
+      have hops' : ∀ v ∈ L.filterMap Prod.snd, v.isFinite = true := by
+        intro v hv; exact hops v (by simpa using hv)
+      obtain ⟨y, hy, hyf, hxy, hvy, hmem⟩ := replay_fmax_list hrest
+        (fun q hq => hl q (List.mem_cons_of_mem _ hq)) h1 hx hops'
+      refine ⟨y, hy, hyf, hxy, fun v hv => hvy v (by simpa using hv), ?_⟩
+      rcases hmem with h | h
+      · exact Or.inl h
+      · exact Or.inr (by simpa using h)
+  | (s, some v) :: L, m, m', x, hrep, hl, h0, hx, hops => by
+    cases hrep with
+    | cons hr hrest =>
+      obtain ⟨y1, h1, hb⟩ := (hl (s, some v) List.mem_cons_self :
+        StepRel DType.f32 a (fun o n => tl.fBound true o v n) s) m x h0 hr
+      have hvf : v.isFinite = true := hops v (by simp)
+      have hy1f : y1.isFinite = true := by
+        rcases hb.1 with h | h <;> rw [h] <;> assumption
+      obtain ⟨hxle, hvle⟩ := hb.2 (Format.not_isNaN_of_isFinite hx)
+        (Format.not_isNaN_of_isFinite hvf)
+      have hxy1 := fmax_toReal_le hx hy1f hxle
+      have hvy1 := fmax_toReal_le hvf hy1f hvle
+      have hops' : ∀ w ∈ L.filterMap Prod.snd, w.isFinite = true := by
+        intro w hw; exact hops w (by simp [hw])
+      obtain ⟨y, hy, hyf, hy1y, hwy, hmem⟩ := replay_fmax_list hrest
+        (fun q hq => hl q (List.mem_cons_of_mem _ hq)) h1 hy1f hops'
+      have hc : ((s, some v) :: L).filterMap Prod.snd = v :: L.filterMap Prod.snd := rfl
+      rw [hc]
+      refine ⟨y, hy, hyf, le_trans hxy1 hy1y, fun w hw => ?_, ?_⟩
+      · rcases List.mem_cons.mp hw with rfl | hw
+        · exact le_trans hvy1 hy1y
+        · exact hwy w hw
+      · rcases hmem with h | h
+        · rcases hb.1 with h' | h'
+          · exact Or.inl (h.trans h')
+          · exact Or.inr (by rw [h, h']; exact List.mem_cons_self)
+        · exact Or.inr (List.mem_cons_of_mem _ h)
+
+/-- **`float32` `atomic_max` from several programs, in any order** (as `replay_max`). Suppose each
+program's part of the interleaved log is paired with its operands `ops i` by `FMaxStep`. When the
+cell starts at a finite `x` and every operand is finite, the replay leaves a finite value at least
+`x` and every operand, and equal to one of them: the largest. -/
+theorem replay_fmax {a : Int} {N : Nat} {G : List (Fin N × AtomicStep)} {ops : Fin N → Multiset F32}
+    {m m' : Mem} {x : F32} (hrep : Replay m (G.map Prod.snd) m')
+    (hp : ∀ i, Paired (FMaxStep a) (proj G i) (ops i))
+    (h0 : m.read DType.f32 a = some x) (hx : x.isFinite = true)
+    (hops : ∀ i, ∀ v ∈ ops i, v.isFinite = true) :
+    ∃ y, m'.read DType.f32 a = some y ∧ y.isFinite = true ∧ x.toReal ≤ y.toReal ∧
+      (∀ i, ∀ v ∈ ops i, v.toReal ≤ y.toReal) ∧ (y = x ∨ ∃ i, y ∈ ops i) := by
+  obtain ⟨L, hm, ho, hr⟩ := Paired.merge hp
+  have hmem : ∀ v, v ∈ L.filterMap Prod.snd ↔ ∃ i, v ∈ ops i := by
+    intro v
+    rw [← Multiset.mem_coe, ho, Multiset.mem_sum]
+    simp
+  obtain ⟨y, hy, hyf, hxy, hvy, hyx⟩ := replay_fmax_list (hm ▸ hrep) hr h0 hx
+    (fun v hv => by obtain ⟨i, hi⟩ := (hmem v).mp hv; exact hops i v hi)
+  refine ⟨y, hy, hyf, hxy, fun i v hv => hvy v ((hmem v).mpr ⟨i, hv⟩), ?_⟩
+  rcases hyx with h | h
+  · exact Or.inl h
+  · exact Or.inr ((hmem y).mp h)
 
 end TVA

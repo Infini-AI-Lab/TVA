@@ -19,6 +19,13 @@ values no longer shrinks with `|q|`. This is the bound every float error of the 
   `|q|` above `maxVal`, which then rounds down to `±maxVal`), `|r − q| ≤ |r|·u + η`. This is what
   bounds an exact value from the finite float it rounds to (`RoundsTo`, fused additions).
 * `roundMag_sat_of_gt`: with saturation, a magnitude above `maxVal` gives `maxMag`.
+* Every rounding to nearest, overflow included (a format with infinities or a NaN):
+  `roundRat_rn_lt` (always a pattern of the format), `roundMag_rn_lt_signBit`,
+  `roundRat_rn_cases` (finite within one rounding, or the infinity of `q`'s sign beyond
+  `maxVal`), `roundRat_rn_neg_cases` (a negative `q`: finite, or `−∞` below `−maxVal`).
+* Just above the range: `roundRat_rn_err_slack` (`|q| ≤ maxVal·(1 + u/2)` still rounds to a
+  finite pattern within `|q|·u + η`), `roundRat_rn_slack_maxMag` (beyond `maxVal`, to `±maxVal`).
+* `roundRat_intCast`: an integer of magnitude at most `2^(m+1)` (in range) is exact.
 
 `TVA.Proof.Float.Error` restates these for the operations on `FloatV`.
 -/
@@ -257,5 +264,267 @@ theorem roundMag_sat_of_gt (hf : f.Regular) (rnd : RoundMode) {a : ℚ} (ha : f.
     rw [magVal_pack hN hQ hsub, le_antisymm hle hge, magVal_maxMag hf]
   · rfl
   · simp at hsat
+
+/-! ## Every rounding to nearest, overflow included; exact integers -/
+
+/-- A rounded magnitude to nearest without saturation is below the sign bit (a format with
+infinities or a NaN): it is a finite magnitude or the overflow's. -/
+theorem roundMag_rn_lt_signBit (hf : f.Regular) (hs : f.specials ≠ .finite) {a : ℚ} (ha : 0 < a) :
+    f.roundMag .rn false a < f.signBit := by
+  obtain ⟨hN, hQ, hsub⟩ := roundSig_bounds (f := f) .rn ha
+  by_cases hle : (roundSig .rn a (f.qexp a) : ℚ) * (2 : ℚ) ^ (f.qexp a) ≤ f.maxVal
+  · have hm : f.roundMag .rn false a = f.pack (roundSig .rn a (f.qexp a)) (f.qexp a) := by
+      unfold roundMag encode; rw [pow2_eq, ite_eq_left hle]
+    rw [hm]; exact (pack_le_maxMag hf hN hQ hsub hle).trans_lt (maxMag_lt hf)
+  · exact (roundMag_rn_of_over hf hs hle).1
+
+/-- **A rounding to nearest always gives a pattern of the format**, overflow included (a format
+with infinities or a NaN): use it with `FloatV.toRat_ofPat` for any exact value `q`. -/
+theorem roundRat_rn_lt (hf : f.Regular) (hs : f.specials ≠ .finite) (zs : Bool) (q : ℚ) :
+    f.roundRat .rn false zs q < 2 ^ f.width := by
+  by_cases hq0 : q = 0
+  · subst hq0; rw [roundRat_zero]; exact setSign_lt _ _
+  · rw [roundRat_of_ne hq0]
+    have h := roundMag_rn_lt_signBit hf hs (abs_pos.mpr hq0)
+    have h2 := two_signBit (f := f)
+    split_ifs <;> omega
+
+/-- **Every rounding to nearest, in or out of range** (a format with infinities): a finite
+pattern within one rounding's bound `|q|·u + η`, or the infinity of `q`'s sign, when `|q|`
+exceeds `maxVal`. -/
+theorem roundRat_rn_cases (hf : f.Regular) (hs : f.specials = .ieee) (zs : Bool) (q : ℚ) :
+    (f.isFinite (f.roundRat .rn false zs q) = true ∧
+        |f.toRat (f.roundRat .rn false zs q) - q| ≤ |q| * f.u + f.eta) ∨
+      (f.roundRat .rn false zs q = f.setSign (decide (q < 0)) f.infMag ∧ f.maxVal < |q|) := by
+  by_cases hq : |q| ≤ f.maxVal
+  · obtain ⟨-, h1, h2⟩ := roundRat_rn_err hf false zs hq
+    exact Or.inl ⟨h1, h2⟩
+  have hq' : f.maxVal < |q| := not_le.mp hq
+  have hq0 : q ≠ 0 := by
+    intro h; rw [h, abs_zero] at hq'; exact absurd hq' (not_lt.mpr (maxVal_pos hf).le)
+  have ha : 0 < |q| := abs_pos.mpr hq0
+  have hs' : f.specials ≠ .finite := by rw [hs]; decide
+  have hlt := roundMag_rn_lt_signBit hf hs' ha
+  have hpat : f.roundRat .rn false zs q = f.setSign (decide (q < 0)) (f.roundMag .rn false |q|) := by
+    rw [roundRat_of_ne hq0, setSign_of_lt hlt]; by_cases h : q < 0 <;> simp [h]
+  by_cases hover : (roundSig .rn |q| (f.qexp |q|) : ℚ) * (2 : ℚ) ^ (f.qexp |q|) ≤ f.maxVal
+  · -- rounds down to a finite value, at most `maxVal < |q|`
+    left
+    obtain ⟨hN, hQ, hsub⟩ := roundSig_bounds (f := f) .rn ha
+    have hm : f.roundMag .rn false |q| = f.pack (roundSig .rn |q| (f.qexp |q|)) (f.qexp |q|) := by
+      unfold roundMag encode; rw [pow2_eq, ite_eq_left hover]
+    have hfin : f.isFinite (f.roundRat .rn false zs q) = true := by
+      rw [hpat, isFinite_setSign]
+      exact isFinite_of_mag_le hf (by rw [mag_of_lt hlt, hm]; exact pack_le_maxMag hf hN hQ hsub hover)
+    refine ⟨hfin, ?_⟩
+    have herr := roundRat_rn_err_of_finite hf hs' zs hfin
+    have hr := abs_toRat_le_maxVal hf hfin
+    have hu := u_nonneg (f := f)
+    have : |f.toRat (f.roundRat .rn false zs q)| * f.u ≤ |q| * f.u :=
+      mul_le_mul_of_nonneg_right (hr.trans hq'.le) hu
+    linarith
+  · right
+    refine ⟨?_, hq'⟩
+    rw [hpat]
+    congr 1
+    unfold roundMag encode
+    rw [pow2_eq, ite_eq_right hover]
+    simp [hs]
+
+/-- **A negative exact value rounds to a finite value within one rounding, or to `−∞`** (a format
+with infinities), the latter only below `−maxVal`. -/
+theorem roundRat_rn_neg_cases (hf : f.Regular) (hs : f.specials = .ieee) (zs : Bool) {q : ℚ}
+    (hq : q < 0) :
+    (f.isFinite (f.roundRat .rn false zs q) = true ∧
+        |f.toRat (f.roundRat .rn false zs q) - q| ≤ |q| * f.u + f.eta) ∨
+      (f.roundRat .rn false zs q = f.setSign true f.infMag ∧ q < -f.maxVal) := by
+  rcases roundRat_rn_cases hf hs zs q with h | ⟨h1, h2⟩
+  · exact Or.inl h
+  · right
+    rw [abs_of_neg hq] at h2
+    exact ⟨by rw [h1]; simp [hq], by linarith⟩
+
+/-- `maxVal` with half a rounding's slack is below the next power of two above the top binade,
+and the top binade's significands stay below `topSig + 1/2` up to it. -/
+private theorem slack_scaled (hf : f.Regular) {a : ℚ} (ha : f.maxVal < a)
+    (hslack : a ≤ f.maxVal * (1 + f.u / 2)) :
+    f.qexp a = (f.topExp : ℤ) - f.bias - f.m ∧
+      a * (2 : ℚ) ^ (-f.qexp a) < (f.topSig : ℚ) + 1 / 2 := by
+  set T : ℤ := (f.topExp : ℤ) - f.bias - f.m with hT
+  have ha0 : 0 < a := (maxVal_pos hf).trans ha
+  have hpT : (0 : ℚ) < (2 : ℚ) ^ T := by positivity
+  have hmv : f.maxVal = (f.topSig : ℚ) * (2 : ℚ) ^ T := maxVal_eq
+  have hts := topSig_lt (f := f)
+  have hts' : (f.topSig : ℚ) + 1 ≤ (2 : ℚ) ^ ((f.m : ℤ) + 1) := by
+    have : ((f.topSig + 1 : ℕ) : ℚ) ≤ ((2 ^ (f.m + 1) : ℕ) : ℚ) := by exact_mod_cast hts
+    push_cast at this; rw [← zpow_natCast] at this; push_cast at this; exact this
+  have hu : f.u = (2 : ℚ) ^ (-(f.m : ℤ) - 1) := u_eq
+  -- topSig · u < 1
+  have htu : (f.topSig : ℚ) * f.u < 1 := by
+    rw [hu]
+    have hp : (0 : ℚ) < (2 : ℚ) ^ (-(f.m : ℤ) - 1) := by positivity
+    have e : (2 : ℚ) ^ ((f.m : ℤ) + 1) * (2 : ℚ) ^ (-(f.m : ℤ) - 1) = 1 := by
+      rw [← zpow_add₀ (by norm_num)]; ring_nf; simp
+    nlinarith
+  -- the binade of `a`
+  have hlo : (2 : ℚ) ^ ((f.topExp : ℤ) - f.bias) ≤ a := by
+    have hsig : ((2 ^ f.m : ℕ) : ℚ) ≤ (f.topSig : ℚ) := by exact_mod_cast topSig_ge hf
+    have e : (2 : ℚ) ^ ((f.topExp : ℤ) - f.bias) = ((2 ^ f.m : ℕ) : ℚ) * (2 : ℚ) ^ T := by
+      push_cast; rw [← zpow_natCast, ← zpow_add₀ (by norm_num)]; congr 1; rw [hT]; ring
+    rw [e]; nlinarith
+  have hhi : a < (2 : ℚ) ^ ((f.topExp : ℤ) + 1 - f.bias) := by
+    have e : (2 : ℚ) ^ ((f.topExp : ℤ) + 1 - f.bias) = (2 : ℚ) ^ ((f.m : ℤ) + 1) * (2 : ℚ) ^ T := by
+      rw [← zpow_add₀ (by norm_num)]; congr 1; rw [hT]; ring
+    rw [e]
+    have h1 : a ≤ (f.topSig : ℚ) * (2 : ℚ) ^ T * (1 + f.u / 2) := by rw [← hmv]; exact hslack
+    have h2 : (f.topSig : ℚ) * (1 + f.u / 2) < (2 : ℚ) ^ ((f.m : ℤ) + 1) := by nlinarith
+    nlinarith
+  have hE : f.emin ≤ (f.topExp : ℤ) - f.bias := by rw [emin_eq]; have := topExp_pos hf; omega
+  have hlog1 := le_log_of_le ha0 hlo
+  have hlog2 := log_lt_of_lt ha0 hhi
+  have hQ : f.qexp a = T := by rw [qexp_eq ha0, hT]; omega
+  refine ⟨hQ, ?_⟩
+  rw [hQ]
+  have hpT' : (0 : ℚ) < (2 : ℚ) ^ (-T) := by positivity
+  have e1 : f.maxVal * (2 : ℚ) ^ (-T) = f.topSig := by
+    rw [hmv, mul_assoc, ← zpow_add₀ (by norm_num), add_neg_cancel, zpow_zero, mul_one]
+  have h3 : a * (2 : ℚ) ^ (-T) ≤ f.maxVal * (1 + f.u / 2) * (2 : ℚ) ^ (-T) :=
+    mul_le_mul_of_nonneg_right hslack hpT'.le
+  have e2 : f.maxVal * (1 + f.u / 2) * (2 : ℚ) ^ (-T) = f.topSig + f.topSig * f.u / 2 := by
+    rw [mul_comm (f.maxVal) _, mul_assoc, e1]; ring
+  rw [e2] at h3
+  linarith
+
+/-- **A rounding to nearest just above the range stays finite**: a value up to `maxVal·(1 + u/2)`
+in magnitude (half an ulp of `maxVal`'s binade above `maxVal`) rounds to a finite pattern within
+`|q|·u + η` (to `±maxVal` when beyond `maxVal`). Use it when an exact result may just exceed
+`maxVal`. -/
+theorem roundRat_rn_err_slack (hf : f.Regular) (sat zs : Bool) {q : ℚ}
+    (hq : |q| ≤ f.maxVal * (1 + f.u / 2)) :
+    f.roundRat .rn sat zs q < 2 ^ f.width ∧ f.isFinite (f.roundRat .rn sat zs q) = true ∧
+      |f.toRat (f.roundRat .rn sat zs q) - q| ≤ |q| * f.u + f.eta := by
+  by_cases hin : |q| ≤ f.maxVal
+  · exact roundRat_rn_err hf sat zs hin
+  have hq' : f.maxVal < |q| := not_le.mp hin
+  have hq0 : q ≠ 0 := by
+    intro h; rw [h, abs_zero] at hq'; exact absurd hq' (not_lt.mpr (maxVal_pos hf).le)
+  have ha : 0 < |q| := abs_pos.mpr hq0
+  obtain ⟨hQ, hx⟩ := slack_scaled hf hq' hq
+  obtain ⟨hN, hQb, hsub⟩ := roundSig_bounds (f := f) .rn ha
+  -- the significand rounds down to `topSig`
+  have hNle : roundSig .rn |q| (f.qexp |q|) ≤ f.topSig := by
+    rw [roundSig_eq]
+    have hx0 : 0 ≤ |q| * (2 : ℚ) ^ (-f.qexp |q|) := by positivity
+    have h := rnat_rn_err hx0
+    have h2 : (rnat .rn (|q| * (2 : ℚ) ^ (-f.qexp |q|)) : ℚ) < (f.topSig : ℚ) + 1 := by
+      have := (abs_le.mp h).2; linarith
+    exact Nat.lt_succ_iff.mp (by exact_mod_cast h2)
+  have hover : (roundSig .rn |q| (f.qexp |q|) : ℚ) * (2 : ℚ) ^ (f.qexp |q|) ≤ f.maxVal := by
+    rw [maxVal_eq, ← hQ]
+    exact mul_le_mul_of_nonneg_right (by exact_mod_cast hNle) (by positivity)
+  have hm : f.roundMag .rn sat |q| = f.pack (roundSig .rn |q| (f.qexp |q|)) (f.qexp |q|) := by
+    unfold roundMag encode; rw [pow2_eq, ite_eq_left hover]
+  have hle := pack_le_maxMag hf hN hQb hsub hover
+  have hlt := hle.trans_lt (maxMag_lt hf)
+  have hpat : f.roundRat .rn sat zs q = f.setSign (decide (q < 0))
+      (f.pack (roundSig .rn |q| (f.qexp |q|)) (f.qexp |q|)) := by
+    rw [roundRat_of_ne hq0, hm, setSign_of_lt hlt]
+    by_cases h : q < 0 <;> simp [h]
+  rw [hpat]
+  refine ⟨setSign_lt _ _, ?_, ?_⟩
+  · rw [isFinite_setSign]; exact isFinite_of_mag_le hf (by rw [mag_of_lt hlt]; exact hle)
+  · rw [toRat_setSign, mag_of_lt hlt, magVal_pack hN hQb hsub]
+    have herr := roundSig_rn_err ha (f.qexp |q|)
+    have hh := half_quantum_le (f := f) ha
+    generalize hR : (roundSig .rn |q| (f.qexp |q|) : ℚ) * (2 : ℚ) ^ (f.qexp |q|) = R at herr
+    have e : (if decide (q < 0) = true then -R else R) - q = (if q < 0 then -1 else 1) * (R - |q|) := by
+      by_cases h : q < 0
+      · simp [h, abs_of_neg h]; ring
+      · simp [h, abs_of_nonneg (not_lt.mp h)]
+    rw [e, abs_mul]
+    have : |(if q < 0 then (-1 : ℚ) else 1)| = 1 := by split_ifs <;> simp
+    rw [this, one_mul]
+    linarith
+
+/-- **Just above the range, a rounding to nearest gives `±maxVal`**: for
+`maxVal < |q| ≤ maxVal·(1 + u/2)`, the pattern is the largest finite magnitude with `q`'s sign. -/
+theorem roundRat_rn_slack_maxMag (hf : f.Regular) (sat zs : Bool) {q : ℚ}
+    (hgt : f.maxVal < |q|) (hq : |q| ≤ f.maxVal * (1 + f.u / 2)) :
+    f.roundRat .rn sat zs q = f.setSign (decide (q < 0)) f.maxMag := by
+  have hq0 : q ≠ 0 := by
+    intro h; rw [h, abs_zero] at hgt; exact absurd hgt (not_lt.mpr (maxVal_pos hf).le)
+  have ha : 0 < |q| := abs_pos.mpr hq0
+  obtain ⟨hQ, hx⟩ := slack_scaled hf hgt hq
+  obtain ⟨hN, hQb, hsub⟩ := roundSig_bounds (f := f) .rn ha
+  have hp : (0 : ℚ) < (2 : ℚ) ^ (f.qexp |q|) := by positivity
+  have hNeq : roundSig .rn |q| (f.qexp |q|) = f.topSig := by
+    apply le_antisymm
+    · rw [roundSig_eq]
+      have hx0 : 0 ≤ |q| * (2 : ℚ) ^ (-f.qexp |q|) := by positivity
+      have h := rnat_rn_err hx0
+      have h2 : (rnat .rn (|q| * (2 : ℚ) ^ (-f.qexp |q|)) : ℚ) < (f.topSig : ℚ) + 1 := by
+        have := (abs_le.mp h).2; linarith
+      exact Nat.lt_succ_iff.mp (by exact_mod_cast h2)
+    · rw [roundSig_eq]
+      apply le_rnat
+      have e : f.maxVal * (2 : ℚ) ^ (-f.qexp |q|) = f.topSig := by
+        rw [maxVal_eq, hQ, mul_assoc, ← zpow_add₀ (by norm_num), add_neg_cancel, zpow_zero, mul_one]
+      rw [← e]
+      exact (mul_lt_mul_of_pos_right hgt (by positivity)).le
+  have hover : (roundSig .rn |q| (f.qexp |q|) : ℚ) * (2 : ℚ) ^ (f.qexp |q|) ≤ f.maxVal := by
+    rw [hNeq, maxVal_eq, ← hQ]
+  have hm : f.roundMag .rn sat |q| = f.maxMag := by
+    unfold roundMag encode; rw [pow2_eq, ite_eq_left hover]
+    apply magVal_inj
+    rw [magVal_pack hN hQb hsub, magVal_maxMag hf, hNeq, maxVal_eq, ← hQ]
+  rw [roundRat_of_ne hq0, hm, setSign_of_lt (maxMag_lt hf)]
+  by_cases h : q < 0 <;> simp [h]
+
+/-- **An integer of magnitude at most `2^(m+1)` is exact** in a format (within its range): it
+rounds to a finite pattern with its own value (either mode). -/
+theorem roundRat_intCast (hf : f.Regular) (rnd : RoundMode) (sat zs : Bool) {z : ℤ}
+    (hz : |z| ≤ 2 ^ (f.m + 1)) (hmax : |(z : ℚ)| ≤ f.maxVal) :
+    f.roundRat rnd sat zs z < 2 ^ f.width ∧ f.isFinite (f.roundRat rnd sat zs z) = true ∧
+      f.toRat (f.roundRat rnd sat zs z) = z := by
+  by_cases h0 : (z : ℚ) = 0
+  · rw [h0]; exact roundRat_zero_spec hf
+  obtain ⟨h1, h2, h3⟩ := roundRat_spec hf rnd sat zs h0 hmax
+  refine ⟨h1, h2, ?_⟩
+  rw [h3]
+  have ha : 0 < |(z : ℚ)| := abs_pos.mpr h0
+  have hzq : |(z : ℚ)| ≤ (2 : ℚ) ^ ((f.m : ℤ) + 1) := by
+    have h : ((|z| : ℤ) : ℚ) ≤ ((2 ^ (f.m + 1) : ℤ) : ℚ) := by exact_mod_cast hz
+    rw [Int.cast_abs] at h
+    rw [show ((f.m : ℤ) + 1) = ((f.m + 1 : ℕ) : ℤ) by push_cast; ring, zpow_natCast]
+    exact_mod_cast h
+  have hlog : Int.log 2 |(z : ℚ)| < (f.m : ℤ) + 2 :=
+    log_lt_of_lt ha (hzq.trans_lt (zpow_lt_zpow_right₀ (by norm_num) (by omega)))
+  have hem : f.emin ≤ f.m := by
+    rw [emin_eq]; have := bias_nonneg (f := f); have := hf.2; omega
+  obtain ⟨K, hK⟩ : ∃ K : ℕ, |(z : ℚ)| * (2 : ℚ) ^ (-f.qexp |(z : ℚ)|) = K := by
+    rcases le_or_gt (f.qexp |(z : ℚ)|) 0 with hQ | hQ
+    · refine ⟨z.natAbs * 2 ^ (-f.qexp |(z : ℚ)|).toNat, ?_⟩
+      push_cast
+      rw [← zpow_natCast, Int.toNat_of_nonneg (by omega), Nat.cast_natAbs, Int.cast_abs]
+    · -- `Q = 1`: `|z| = 2^(m+1)`
+      have hQe := qexp_eq (f := f) ha
+      have hL : (f.m : ℤ) + 1 ≤ Int.log 2 |(z : ℚ)| := by
+        rw [hQe] at hQ
+        rcases le_total (Int.log 2 |(z : ℚ)|) f.emin with h | h
+        · rw [max_eq_right h] at hQ; omega
+        · rw [max_eq_left h] at hQ; omega
+      have hQ1 : f.qexp |(z : ℚ)| = 1 := by
+        rw [hQe, max_eq_left (by omega)]; omega
+      have hge := two_zpow_log_le ha
+      have hzeq : |(z : ℚ)| = (2 : ℚ) ^ ((f.m : ℤ) + 1) := by
+        apply le_antisymm hzq
+        exact (zpow_le_zpow_right₀ (by norm_num) hL).trans hge
+      refine ⟨2 ^ f.m, ?_⟩
+      rw [hQ1, hzeq, ← zpow_add₀ (by norm_num)]
+      push_cast; rw [← zpow_natCast]; congr 1; ring
+  rw [roundSig_exact rnd hK]
+  by_cases hneg : (z : ℚ) < 0
+  · rw [ite_eq_left hneg, abs_of_neg hneg]; ring
+  · rw [ite_eq_right hneg, abs_of_nonneg (not_lt.mp hneg), one_mul]
 
 end TVA.Format

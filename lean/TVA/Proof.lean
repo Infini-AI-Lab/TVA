@@ -8,6 +8,8 @@ import TVA.Proof.Pattern
 import TVA.Proof.Shared
 import TVA.Proof.Scan
 import TVA.Proof.Random
+import TVA.Proof.Refute
+import TVA.Proof.RangeSum
 
 /-!
 # The proof kit

@@ -15,7 +15,9 @@ The facts about `Mem` (`TVA.Memory`) and about the accesses of a `tl.load` or `t
   (a write does not disturb an element it does not overlap); a writable element can be read
   (`Mem.read_some_of_writable`).
 * **Presence.** A write keeps every present byte present (`Mem.write_present`,
-  `Mem.writable_write`, `writeAll_present`, `writeAll_writable`).
+  `Mem.writable_write`, `writeAll_present`, `writeAll_writable`); a successful read touches only
+  present bytes at an aligned address (`Mem.present_of_read`, `Mem.aligned_of_read`; together
+  `Mem.writable_of_read`).
 * **Stores to distinct elements.** When no two enabled lanes overlap (`DistinctLanes`), a store
   reads back lane by lane in any order of its lanes (`writeAll_read`).
 
@@ -155,6 +157,43 @@ theorem read_some_of_writable {m : Mem} {d : DType} {a : Int} (hw : m.Writable d
       exact ⟨b0 :: bs, by simp [readBytes, hb0, hbs]⟩
   obtain ⟨bs, hbs⟩ := key _ _ hw.2
   exact ⟨_, by rw [hbs]; rfl⟩
+
+/-- The bytes a successful `readBytes` reads are present. -/
+theorem readBytes_present {m : Mem} : ∀ {n : Nat} {a : Int} {bs : List Bytes.Byte},
+    m.readBytes a n = some bs → ∀ k : Nat, k < n → m (a + k) ≠ none
+  | 0, _, _, _, k, hk => absurd hk (Nat.not_lt_zero k)
+  | n + 1, a, bs, h, k, hk => by
+    simp only [readBytes] at h
+    cases ha : m a with
+    | none => rw [ha] at h; simp at h
+    | some b =>
+      cases hr : m.readBytes (a + 1) n with
+      | none => rw [ha, hr] at h; simp at h
+      | some bs' =>
+        rcases k with _ | k
+        · simp [ha]
+        · have := readBytes_present hr k (by omega)
+          rwa [show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring] at this
+
+/-- A successful read is at an aligned address inside `[0, 2^64)`. -/
+theorem aligned_of_read {m : Mem} {d : DType} {a : Int} {v : d.Val} (h : m.read d a = some v) :
+    Mem.Aligned d a := by
+  unfold read at h
+  split_ifs at h with hal
+  exact hal
+
+/-- **A successful read means the element's bytes are present** (with `Mem.aligned_of_read`,
+the element is writable: `Mem.writable_of_read`). Use it to keep a buffer valid after a store
+(`Buf.valid_of_agree`). -/
+theorem present_of_read {m : Mem} {d : DType} {a : Int} {v : d.Val} (h : m.read d a = some v) :
+    ∀ x ∈ span d a, m x ≠ none := by
+  intro x hx
+  unfold read at h
+  split_ifs at h
+  obtain ⟨bs, hbs, -⟩ := Option.map_eq_some_iff.mp h
+  simp only [span, Set.mem_ofPred_eq] at hx
+  have := readBytes_present hbs (x - a).toNat (by omega)
+  rwa [show a + ((x - a).toNat : Int) = x by omega] at this
 
 /-- A write keeps a present byte present. -/
 theorem write_present {m : Mem} {d : DType} {a : Int} (v : d.Val) {x : Int} (hx : m x ≠ none) :

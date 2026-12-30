@@ -24,7 +24,11 @@ the interleaving. Then:
 
 * `replay_fold`: the cell is the fold of the operands in the log's order;
 * `replay_max`, `replay_min`: integer `atomic_max`/`atomic_min` from several programs leave the
-  largest (smallest) of the initial value and all operands, in any order;
+  largest (smallest) of the initial value and all operands, in any order (the same folds give
+  `tl.max`/`tl.min` of a rank-1 integer tensor: `Tensor.foldAll_max_spec`,
+  `Tensor.foldAll_min_spec`);
+* `replay_fmax` (`TVA.Proof.Shared.FloatAcc`): a `float32` `atomic_max` from several programs
+  leaves the largest of the initial value and all operands, when all are finite;
 * `replay_err_shared` (`TVA.Proof.Shared.FloatAcc`): a float `atomic_add` from several programs
   leaves the exact sum up to an error bound, in any order.
 
@@ -303,6 +307,34 @@ theorem foldl_min_spec {α : Type} (op : α → α → α) (key : α → ℤ)
   rcases h3 with h | ⟨v, hv, h⟩
   · exact Or.inl (neg_inj.mp h)
   · exact Or.inr ⟨v, hv, neg_inj.mp h⟩
+
+/-- **`tl.max` of a rank-1 integer tensor** (`Tensor.foldAll IntV.max a x`): at least the start
+`a` and every lane, and equal to one of them. -/
+theorem Tensor.foldAll_max_spec {sg : Bool} {w n : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w) :
+    a.toInt ≤ (x.foldAll IntV.max a).toInt ∧
+      (∀ i : Fin n, (x.get1 i).toInt ≤ (x.foldAll IntV.max a).toInt) ∧
+      ((x.foldAll IntV.max a).toInt = a.toInt ∨
+        ∃ i : Fin n, (x.foldAll IntV.max a).toInt = (x.get1 i).toInt) := by
+  obtain ⟨h1, h2, h3⟩ := foldl_max_spec IntV.max IntV.toInt IntV.toInt_max x.toList a
+  refine ⟨h1, fun i => h2 _ (List.mem_map.mpr ⟨(i, ()), Idx.mem_all _ _, rfl⟩), ?_⟩
+  rcases h3 with h | ⟨y, hy, h⟩
+  · exact Or.inl h
+  · obtain ⟨⟨i, ⟨⟩⟩, -, rfl⟩ := List.mem_map.mp hy
+    exact Or.inr ⟨i, h⟩
+
+/-- **`tl.min` of a rank-1 integer tensor** (`Tensor.foldAll IntV.min a x`): at most the start
+`a` and every lane, and equal to one of them. -/
+theorem Tensor.foldAll_min_spec {sg : Bool} {w n : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w) :
+    (x.foldAll IntV.min a).toInt ≤ a.toInt ∧
+      (∀ i : Fin n, (x.foldAll IntV.min a).toInt ≤ (x.get1 i).toInt) ∧
+      ((x.foldAll IntV.min a).toInt = a.toInt ∨
+        ∃ i : Fin n, (x.foldAll IntV.min a).toInt = (x.get1 i).toInt) := by
+  obtain ⟨h1, h2, h3⟩ := foldl_min_spec IntV.min IntV.toInt IntV.toInt_min x.toList a
+  refine ⟨h1, fun i => h2 _ (List.mem_map.mpr ⟨(i, ()), Idx.mem_all _ _, rfl⟩), ?_⟩
+  rcases h3 with h | ⟨y, hy, h⟩
+  · exact Or.inl h
+  · obtain ⟨⟨i, ⟨⟩⟩, -, rfl⟩ := List.mem_map.mp hy
+    exact Or.inr ⟨i, h⟩
 
 /-- **Integer `atomic_max` from several programs, in any order.** Suppose each program's part of
 the interleaved log is paired with its operands `ops i`, every step on the cell `(d, a)` taking

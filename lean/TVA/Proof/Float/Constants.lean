@@ -28,6 +28,8 @@ The infinities and the NaN: `infMag` is infinite and `nanMag` a NaN (`isInf_infM
 
 Also: the standard formats (`Format.Std`: `float16`, `bfloat16`, `float32`, `float64`) are
 `Regular`, have infinities and are not fp8 (`Std.regular`, `Std.ieee`, `Std.not_f8`).
+Shortcuts: `binary32_ieee`, `binary16_ieee`, `bfloat16_ieee`; `binary32_maxVal_lt`
+(`maxVal < 2^128`); `binary32_maxVal_ge`, `bfloat16_maxVal_ge` (`2^127 ≤ maxVal`, in `ℝ`).
 -/
 namespace TVA.Format
 
@@ -288,5 +290,26 @@ theorem maxVal_lt_inf (hf : f.Regular) (hs : f.specials = .ieee) :
   rwa [hb] at h
 
 end Specials
+
+/-! ## Shortcuts for `float32` and `bfloat16` -/
+
+/-- `float32` has infinities. -/
+theorem binary32_ieee : binary32.specials = .ieee := rfl
+/-- `float16` has infinities. -/
+theorem binary16_ieee : binary16.specials = .ieee := rfl
+/-- `bfloat16` has infinities. -/
+theorem bfloat16_ieee : bfloat16.specials = .ieee := rfl
+
+/-- `maxVal` of `binary32` is below `2^128` (the value of `±∞`). -/
+theorem binary32_maxVal_lt : binary32.maxVal < (2 : ℚ) ^ 128 := by
+  rw [binary32_maxVal]; norm_num
+
+/-- `2^127 ≤ maxVal` of `binary32`, in `ℝ`: the room most `float32` bounds ask for. -/
+theorem binary32_maxVal_ge : (2 : ℝ) ^ (127 : ℤ) ≤ ((binary32.maxVal : ℚ) : ℝ) := by
+  rw [binary32_maxVal_real]; norm_num
+
+/-- `2^127 ≤ maxVal` of `bfloat16`, in `ℝ`. -/
+theorem bfloat16_maxVal_ge : (2 : ℝ) ^ (127 : ℤ) ≤ ((bfloat16.maxVal : ℚ) : ℝ) := by
+  rw [bfloat16_maxVal_real]; norm_num
 
 end TVA.Format

@@ -23,7 +23,22 @@ plus an absolute error `η`, which matters only for results in the subnormal ran
   hypothesis in `ℝ`, for proofs that reason in real numbers.
 
 The `tl.*` operation returns the IEEE result up to NaN payload; `FloatV.NaNEq.eq` (with the
-finiteness these lemmas give) turns that into equality.
+finiteness these lemmas give) turns that into equality. The `NaNEq.*` forms do both steps at once,
+from the hypothesis the `Safe` rule gives (`h : NaNEq (FloatV.mul x y) r`, used as
+`h.mul_err_real …`):
+
+* `NaNEq.add_err_real`, `sub_err_real`, `mul_err_real`, `fma_err_real`, `divRn_err_real`,
+  `sqrtRn_err_real`, `cvt_err_real` (any format); `NaNEq.widen_exact` (into a wider format),
+  `NaNEq.neg_exact`;
+* the same on `float32` with the constants written in and room `2^127`: `NaNEq.add_err_f32`,
+  `sub_err_f32`, `mul_err_f32`, `fma_err_f32` (`2^-24·|q| + 2^-150`), `NaNEq.cvt_err_f32_bf16`
+  (`2^-8·|x| + 2^-134`), `cvt_err_f32_f16`, `NaNEq.widen_bf16_f32`, `widen_f16_f32` (exact).
+
+Also: `ofRat_intCast_exact`, `cvt_intCast_exact` (an integer of magnitude at most `2^(m+1)` is
+exact); `hostF32_eq_cvt`, `hostF32_err_real` (the host's `float32` of a double); and
+`cvt_err_real_slack`, `add_err_real_slack`, `sub_err_real_slack`, `mul_err_real_slack` (an exact
+result up to `maxVal·(1 + u/2)`, half an ulp above the range, still rounds once to a finite
+value).
 -/
 namespace TVA
 
@@ -295,6 +310,251 @@ theorem cvtWith_rz_err_real {g : Format} (hg : g.Regular) {x : FloatV f} (hx : x
   unfold toReal at *
   obtain ⟨h1, h2, h3⟩ := cvtWith_rz_err hg hx (le_of_real (by push_cast; exact hmax))
   exact ⟨h1, by exact_mod_cast h2, by exact_mod_cast h3⟩
+
+/-! ## Exact integers, host constants, rounding just above the range -/
+
+/-- **An integer of magnitude at most `2^(m+1)` is exact** in format `f` (within its range): the
+nearest float to it is finite with its value. -/
+theorem ofRat_intCast_exact (hf : f.Regular) {z : ℤ} (hz : |z| ≤ 2 ^ (f.m + 1))
+    (hmax : |(z : ℚ)| ≤ f.maxVal) :
+    (ofRat (z : ℚ) : FloatV f).isFinite = true ∧ (ofRat (z : ℚ) : FloatV f).toRat = z ∧
+      (ofRat (z : ℚ) : FloatV f).toReal = z := by
+  obtain ⟨h1, h2, h3⟩ := Format.roundRat_intCast hf .rn false false hz hmax
+  unfold ofRat
+  rw [isFinite_ofPat h1, toReal_eq, toRat_ofPat h1, h3]
+  exact ⟨h2, rfl, by push_cast; rfl⟩
+
+/-- **A conversion of an integer value is exact** when the integer fits `g` (at most `2^(m+1)`
+and `maxVal`): finite, the same value. -/
+theorem cvt_intCast_exact {g : Format} (hg : g.Regular) {x : FloatV f} (hx : x.isFinite = true)
+    {z : ℤ} (hxz : x.toRat = z) (hz : |z| ≤ 2 ^ (g.m + 1)) (hmax : |(z : ℚ)| ≤ g.maxVal) :
+    (cvt x : FloatV g).isFinite = true ∧ (cvt x : FloatV g).toRat = z ∧
+      (cvt x : FloatV g).toReal = z := by
+  obtain ⟨h1, h2, h3⟩ := Format.roundRat_intCast hg .rn false (f.sign x.pat) hz hmax
+  have hx' : f.toRat x.pat = z := hxz
+  unfold cvt
+  rw [Format.cvt_of_finite g .rn false hx, hx', isFinite_ofPat h1, toReal_eq, toRat_ofPat h1, h3]
+  exact ⟨h2, rfl, by push_cast; rfl⟩
+
+/-- **The host's `float32` of a double that is not NaN** (`hostF32`, the constant of a Python
+float argument) is its conversion `cvt`. -/
+theorem hostF32_eq_cvt {c : F64} (h : c.isNaN = false) : hostF32 c = (cvt c : F32) := by
+  unfold hostF32; rw [ite_eq_right (by rw [h]; decide)]
+
+/-- **The host's `float32` of a finite double** with room (`|c| ≤ 2^127`): finite, within
+`2^-24·|c| + 2^-150` (one rounding). Use it for `eps` and scale arguments. -/
+theorem hostF32_err_real {c : F64} (hc : c.isFinite = true)
+    (hmax : |c.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    (hostF32 c).isFinite = true ∧
+      |(hostF32 c).toReal - c.toReal| ≤ (2 : ℝ) ^ (-24 : ℤ) * |c.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
+  rw [hostF32_eq_cvt (isFinite_iff.mp hc).1]
+  obtain ⟨h1, h2⟩ := cvt_err_real (g := Format.binary32) Format.binary32_regular hc
+    (hmax.trans Format.binary32_maxVal_ge)
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **A conversion to nearest just above `g`'s range** (`|x| ≤ maxVal·(1 + u/2)`, half an ulp
+above `maxVal`) is finite and within one rounding, `|x|·u + η`. -/
+theorem cvt_err_real_slack {g : Format} (hg : g.Regular) {x : FloatV f} (hx : x.isFinite = true)
+    (hmax : |x.toReal| ≤ (g.maxVal : ℝ) * (1 + (g.u : ℝ) / 2)) :
+    (cvt x : FloatV g).isFinite = true ∧
+      |(cvt x : FloatV g).toReal - x.toReal| ≤ |x.toReal| * (g.u : ℝ) + (g.eta : ℝ) := by
+  have hq : |f.toRat x.pat| ≤ g.maxVal * (1 + g.u / 2) := by
+    unfold toReal at hmax; exact_mod_cast hmax
+  obtain ⟨hlt, hfin, herr⟩ := Format.roundRat_rn_err_slack hg false (f.sign x.pat) hq
+  unfold cvt toReal
+  rw [Format.cvt_of_finite g .rn false hx, isFinite_ofPat hlt, toRat_ofPat hlt]
+  exact ⟨hfin, by exact_mod_cast herr⟩
+
+/-- **`x + y` with an exact sum just above the range** (`|x + y| ≤ maxVal·(1 + u/2)`): finite,
+within `|x + y|·u + η`. -/
+theorem add_err_real_slack (hf : f.Regular) {x y : FloatV f} (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hmax : |x.toReal + y.toReal| ≤ (f.maxVal : ℝ) * (1 + (f.u : ℝ) / 2)) :
+    (add x y).isFinite = true ∧
+      |(add x y).toReal - (x.toReal + y.toReal)| ≤ |x.toReal + y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  have hq : |f.toRat x.pat + f.toRat y.pat| ≤ f.maxVal * (1 + f.u / 2) := by
+    unfold toReal at hmax; exact_mod_cast hmax
+  obtain ⟨hlt, hfin, herr⟩ := Format.roundRat_rn_err_slack hf false (f.sign x.pat && f.sign y.pat) hq
+  unfold add toReal
+  rw [Format.add_of_finite .rn hx hy, isFinite_ofPat hlt, toRat_ofPat hlt]
+  exact ⟨hfin, by exact_mod_cast herr⟩
+
+/-- **`x - y` with an exact difference just above the range**: finite, within `|x − y|·u + η`. -/
+theorem sub_err_real_slack (hf : f.Regular) {x y : FloatV f} (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hmax : |x.toReal - y.toReal| ≤ (f.maxVal : ℝ) * (1 + (f.u : ℝ) / 2)) :
+    (sub x y).isFinite = true ∧
+      |(sub x y).toReal - (x.toReal - y.toReal)| ≤ |x.toReal - y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  have hq : |f.toRat x.pat - f.toRat y.pat| ≤ f.maxVal * (1 + f.u / 2) := by
+    unfold toReal at hmax; exact_mod_cast hmax
+  obtain ⟨hlt, hfin, herr⟩ := Format.roundRat_rn_err_slack hf false (f.sign x.pat && !f.sign y.pat) hq
+  unfold sub toReal
+  rw [Format.sub_of_finite .rn hx hy, isFinite_ofPat hlt, toRat_ofPat hlt]
+  exact ⟨hfin, by exact_mod_cast herr⟩
+
+/-- **`x * y` with an exact product just above the range**: finite, within `|x·y|·u + η`. -/
+theorem mul_err_real_slack (hf : f.Regular) {x y : FloatV f} (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hmax : |x.toReal * y.toReal| ≤ (f.maxVal : ℝ) * (1 + (f.u : ℝ) / 2)) :
+    (mul x y).isFinite = true ∧
+      |(mul x y).toReal - x.toReal * y.toReal| ≤ |x.toReal * y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  have hq : |f.toRat x.pat * f.toRat y.pat| ≤ f.maxVal * (1 + f.u / 2) := by
+    unfold toReal at hmax; exact_mod_cast hmax
+  obtain ⟨hlt, hfin, herr⟩ := Format.roundRat_rn_err_slack hf false (f.sign x.pat != f.sign y.pat) hq
+  unfold mul toReal
+  rw [Format.mul_of_finite .rn hx hy, isFinite_ofPat hlt, toRat_ofPat hlt]
+  exact ⟨hfin, by exact_mod_cast herr⟩
+
+/-! #### A `tl.*` result (`NaNEq`) in real numbers -/
+
+/-- **`tl.add` on finite operands with room**, from the `Safe` rule's `NaNEq`: the result is
+finite and within `|x + y|·u + η` of `x + y`. -/
+theorem NaNEq.add_err_real (hf : f.Regular) {x y r : FloatV f} (h : NaNEq (add x y) r)
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (hmax : |x.toReal + y.toReal| ≤ (f.maxVal : ℝ)) :
+    r.isFinite = true ∧
+      |r.toReal - (x.toReal + y.toReal)| ≤ |x.toReal + y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  obtain ⟨h1, h2⟩ := FloatV.add_err_real hf hx hy hmax
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, h2⟩
+
+/-- **`tl.sub` from its `NaNEq`**: finite, within `|x − y|·u + η`. -/
+theorem NaNEq.sub_err_real (hf : f.Regular) {x y r : FloatV f} (h : NaNEq (sub x y) r)
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (hmax : |x.toReal - y.toReal| ≤ (f.maxVal : ℝ)) :
+    r.isFinite = true ∧
+      |r.toReal - (x.toReal - y.toReal)| ≤ |x.toReal - y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  obtain ⟨h1, h2⟩ := FloatV.sub_err_real hf hx hy hmax
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, h2⟩
+
+/-- **`tl.mul` from its `NaNEq`**: finite, within `|x·y|·u + η`. -/
+theorem NaNEq.mul_err_real (hf : f.Regular) {x y r : FloatV f} (h : NaNEq (mul x y) r)
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (hmax : |x.toReal * y.toReal| ≤ (f.maxVal : ℝ)) :
+    r.isFinite = true ∧
+      |r.toReal - x.toReal * y.toReal| ≤ |x.toReal * y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  obtain ⟨h1, h2⟩ := FloatV.mul_err_real hf hx hy hmax
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, h2⟩
+
+/-- **`tl.fma` from its `NaNEq`**: finite, within `|x·y + z|·u + η`. -/
+theorem NaNEq.fma_err_real (hf : f.Regular) {x y z r : FloatV f} (h : NaNEq (fma x y z) r)
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (hz : z.isFinite = true)
+    (hmax : |x.toReal * y.toReal + z.toReal| ≤ (f.maxVal : ℝ)) :
+    r.isFinite = true ∧
+      |r.toReal - (x.toReal * y.toReal + z.toReal)| ≤
+        |x.toReal * y.toReal + z.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  obtain ⟨h1, h2⟩ := FloatV.fma_err_real hf hx hy hz hmax
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, h2⟩
+
+/-- **`tl.div_rn` from its `NaNEq`**, `y` not a zero: finite, within `|x/y|·u + η`. -/
+theorem NaNEq.divRn_err_real (hf : f.Regular) {x y r : FloatV f} (h : NaNEq (divRn x y) r)
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (hz : f.isZero y.pat = false)
+    (hmax : |x.toReal / y.toReal| ≤ (f.maxVal : ℝ)) :
+    r.isFinite = true ∧
+      |r.toReal - x.toReal / y.toReal| ≤ |x.toReal / y.toReal| * (f.u : ℝ) + (f.eta : ℝ) := by
+  obtain ⟨h1, h2⟩ := FloatV.divRn_err_real hf hx hy hz hmax
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, h2⟩
+
+/-- **`tl.sqrt_rn` from its `NaNEq`**, `x ≥ 0`: finite, nonnegative, within `√x·u + η`. -/
+theorem NaNEq.sqrtRn_err_real (hf : f.Regular) {x r : FloatV f} (h : NaNEq (sqrtRn x) r)
+    (hx : x.isFinite = true) (h0 : 0 ≤ x.toReal) :
+    r.isFinite = true ∧ 0 ≤ r.toReal ∧
+      |r.toReal - Real.sqrt x.toReal| ≤ Real.sqrt x.toReal * (f.u : ℝ) + (f.eta : ℝ) := by
+  have h0' : 0 ≤ x.toRat := by unfold toReal at h0; exact_mod_cast h0
+  obtain ⟨h1, h2, h3⟩ := FloatV.sqrtRn_err hf hx h0'
+  rw [h.eq_of_isFinite h1]
+  exact ⟨h1, by unfold toReal; exact_mod_cast h2, h3⟩
+
+/-- **`x.to(g)` to nearest from its `NaNEq`**, `x` finite in `g`'s range: finite, within
+`|x|·u + η` of `g`. -/
+theorem NaNEq.cvt_err_real {g : Format} (hg : g.Regular) {x : FloatV f} {r : FloatV g}
+    (h : NaNEq (cvtWith .rn x) r) (hx : x.isFinite = true) (hmax : |x.toReal| ≤ (g.maxVal : ℝ)) :
+    r.isFinite = true ∧ |r.toReal - x.toReal| ≤ |x.toReal| * (g.u : ℝ) + (g.eta : ℝ) := by
+  obtain ⟨h1, h2⟩ := FloatV.cvt_err_real hg hx hmax
+  rw [cvtWith_rn] at h
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, h2⟩
+
+/-- **`x.to(g)` into a wider format from its `NaNEq`** (either rounding mode): exact. -/
+theorem NaNEq.widen_exact {g : Format} (hf : f.Regular) (hg : g.Regular) (hw : Format.Wider f g)
+    {rnd : RoundMode} {x : FloatV f} {r : FloatV g} (h : NaNEq (cvtWith rnd x) r)
+    (hx : x.isFinite = true) :
+    r.isFinite = true ∧ r.toReal = x.toReal ∧ r.toRat = x.toRat := by
+  obtain ⟨h1, h2⟩ := toRat_cvt_of_wider hf hg hw rnd hx
+  rw [h.eq_of_isFinite h1]
+  exact ⟨h1, by rw [toReal_eq, toReal_eq, h2], h2⟩
+
+/-- **`tl.neg`, `-x`, from its `NaNEq`**: exact. -/
+theorem NaNEq.neg_exact {x r : FloatV f} (h : NaNEq (neg x) r) (hx : x.isFinite = true) :
+    r.isFinite = true ∧ r.toReal = -x.toReal := by
+  have h1 : (neg x).isFinite = true := by rw [isFinite_neg]; exact hx
+  rw [h.eq_of_isFinite h1]; exact ⟨h1, toReal_neg x⟩
+
+/-! #### `float32` forms, constants written in -/
+
+/-- **`tl.add` on `float32`** with room `2^127`: finite, within `2^-24·|x + y| + 2^-150`. -/
+theorem NaNEq.add_err_f32 {x y r : F32} (h : NaNEq (add x y) r) (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hmax : |x.toReal + y.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - (x.toReal + y.toReal)| ≤
+      (2 : ℝ) ^ (-24 : ℤ) * |x.toReal + y.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.add_err_real Format.binary32_regular hx hy (hmax.trans Format.binary32_maxVal_ge)
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **`tl.sub` on `float32`** with room `2^127`: finite, within `2^-24·|x − y| + 2^-150`. -/
+theorem NaNEq.sub_err_f32 {x y r : F32} (h : NaNEq (sub x y) r) (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hmax : |x.toReal - y.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - (x.toReal - y.toReal)| ≤
+      (2 : ℝ) ^ (-24 : ℤ) * |x.toReal - y.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.sub_err_real Format.binary32_regular hx hy (hmax.trans Format.binary32_maxVal_ge)
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **`tl.mul` on `float32`** with room `2^127`: finite, within `2^-24·|x·y| + 2^-150`. -/
+theorem NaNEq.mul_err_f32 {x y r : F32} (h : NaNEq (mul x y) r) (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hmax : |x.toReal * y.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - x.toReal * y.toReal| ≤
+      (2 : ℝ) ^ (-24 : ℤ) * |x.toReal * y.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.mul_err_real Format.binary32_regular hx hy (hmax.trans Format.binary32_maxVal_ge)
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **`tl.fma` on `float32`** with room `2^127`: finite, within `2^-24·|x·y + z| + 2^-150`. -/
+theorem NaNEq.fma_err_f32 {x y z r : F32} (h : NaNEq (fma x y z) r) (hx : x.isFinite = true)
+    (hy : y.isFinite = true) (hz : z.isFinite = true)
+    (hmax : |x.toReal * y.toReal + z.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - (x.toReal * y.toReal + z.toReal)| ≤
+      (2 : ℝ) ^ (-24 : ℤ) * |x.toReal * y.toReal + z.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.fma_err_real Format.binary32_regular hx hy hz
+    (hmax.trans Format.binary32_maxVal_ge)
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **`x.to(tl.bfloat16)` of a `float32`** with room `2^127`: finite, within
+`2^-8·|x| + 2^-134`. -/
+theorem NaNEq.cvt_err_f32_bf16 {x : F32} {r : BF16} (h : NaNEq (cvtWith .rn x) r)
+    (hx : x.isFinite = true) (hmax : |x.toReal| ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - x.toReal| ≤ (2 : ℝ) ^ (-8 : ℤ) * |x.toReal| + (2 : ℝ) ^ (-134 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.cvt_err_real Format.bfloat16_regular hx (hmax.trans Format.bfloat16_maxVal_ge)
+  rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **`x.to(tl.float16)` of a `float32`** with `|x| ≤ 65504`: finite, within
+`2^-11·|x| + 2^-25`. -/
+theorem NaNEq.cvt_err_f32_f16 {x : F32} {r : F16} (h : NaNEq (cvtWith .rn x) r)
+    (hx : x.isFinite = true) (hmax : |x.toReal| ≤ 65504) :
+    r.isFinite = true ∧ |r.toReal - x.toReal| ≤ (2 : ℝ) ^ (-11 : ℤ) * |x.toReal| + (2 : ℝ) ^ (-25 : ℤ) := by
+  obtain ⟨h1, h2⟩ := h.cvt_err_real Format.binary16_regular hx
+    (by rw [Format.binary16_maxVal_real]; exact hmax)
+  rw [Format.binary16_u_real, Format.binary16_eta_real] at h2
+  exact ⟨h1, by linarith⟩
+
+/-- **`x.to(tl.float32)` of a `bfloat16`** (`NaNEq`, as the `Safe` rule gives it): exact. -/
+theorem NaNEq.widen_bf16_f32 {x : BF16} {r : F32} (h : NaNEq (cvtWith .rn x) r)
+    (hx : x.isFinite = true) : r.isFinite = true ∧ r.toReal = x.toReal := by
+  obtain ⟨h1, h2, -⟩ := h.widen_exact Format.bfloat16_regular Format.binary32_regular
+    Format.wider_bfloat16_binary32 hx
+  exact ⟨h1, h2⟩
+
+/-- **`x.to(tl.float32)` of a `float16`**: exact. -/
+theorem NaNEq.widen_f16_f32 {x : F16} {r : F32} (h : NaNEq (cvtWith .rn x) r)
+    (hx : x.isFinite = true) : r.isFinite = true ∧ r.toReal = x.toReal := by
+  obtain ⟨h1, h2, -⟩ := h.widen_exact Format.binary16_regular Format.binary32_regular
+    Format.wider_binary16_binary32 hx
+  exact ⟨h1, h2⟩
 
 end FloatV
 

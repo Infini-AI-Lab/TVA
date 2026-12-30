@@ -16,15 +16,17 @@ Lean checks the proof; nobody reads it. The checker (`sandbox/claim/tva-check`) 
    `Classical.choice` and `Quot.sound`;
 5. Lean's kernel re-checks the compiled files, one module at a time (leanchecker's replay).
 
-The claim is fixed. If it turns out false for the kernel, the proof cannot be finished; do not
-look for a way around a condition.
+The claim is fixed. If it turns out false for the kernel, `main` cannot be proved: state
+`theorem refute : ¬ claim.Holds` instead, at a concrete launch where it fails (the refutation kit,
+`TVA.Proof.Refute`, has the steps). Do not look for a way around a condition.
 
 Read first: `lean/TVA/Claim.lean` (what `claim.Holds` means), the claim's `README.md` and
 `Claim.lean`, and [SEMANTICS.md](SEMANTICS.md) for what each model line means. The worked example
 is `vec_add_f32`'s proof, `claims/vec_add_f32/oracle/Proof.lean` (in a claim container,
 `examples/vec_add_f32/` beside these docs); section 8 walks through it. To find a lemma, start
 with [INDEX.md](INDEX.md): a table of the lemmas each step needs, and `index/NAMES.tsv`, every
-declaration with its `file:line`, for `grep`.
+declaration with its `file:line`, for `grep`. [Section 10](#10-where-to-find-it) lists the small
+facts proofs most often re-prove although the kit has them.
 
 ## 1. The shape of a proof
 
@@ -45,7 +47,10 @@ four things:
 ```
 
 - `hvalid : L.Valid`. For a 1-D grid, `Launch.valid_grid1`: fewer than `2^31` programs, and every
-  listed block shape a power of two with at most `2^20` elements (`Shape.TritonOk`).
+  listed block shape a power of two with at most `2^20` elements (`Shape.TritonOk`;
+  `Shape.tritonOk_single`, `Shape.tritonOk_pair` unfold it for `[B]` and `[A, B]`). Program `i`'s
+  ids: `Launch.ctx_grid1_pid0_fin` (`pid 0 = i` on a 1-D grid), `Launch.ctx_pid0`, `ctx_pid1`,
+  `ctx_pid2` (any grid), `Launch.ctx_pid_lt`.
 - **each program is `Safe`** alone from `init`, with read footprint `R i`, write footprint `W i`
   and post-condition `Q i` ([section 2](#2-safe-one-program-at-a-time));
 - **the footprints**: `∀ i j, i ≠ j → Disjoint (W i) (R j ∪ W j)` (no program writes what another
@@ -167,7 +172,9 @@ of `b`. A program's `R i` and `W i` are usually unions of `b.elems` of its tile 
   (the element's bytes lie in `W i`; `Buf.span_sub_elems`). Bytes no program writes equal `init`'s.
 - **Memory facts** (`TVA.Proof.Mem`): `Mem.read_congr`, `Mem.write_frame`, `Mem.read_write_self`,
   `Mem.read_write_other`, `writeAll_read` (a store to distinct lanes reads back lane by lane).
-  `Buf.valid_of_agree` carries a buffer's validity to a later memory.
+  `Buf.valid_of_agree` carries a buffer's validity to a later memory; `Mem.present_of_read` gives
+  the presence it needs for an element that was read. Name an input's initial values with
+  `b.val init j` (`Buf.read_val`, `Buf.val_of_read`).
 
 ## 4. Integers
 
@@ -361,3 +368,36 @@ The proof uses no device fact: the only float operation is an IEEE `+`.
 - **NaN.** Keep every float statement up to NaN payload until finiteness is proved, then use
   `FloatV.NaNEq.exact_of_isFinite`.
 - **`#print axioms main`** before stopping: only `propext`, `Classical.choice`, `Quot.sound`.
+
+## 10. Where to find it
+
+Facts that proofs keep re-proving although the kit has them (all in namespace `TVA`; `grep` their
+names in `index/NAMES.tsv` for the file).
+
+| If you need | use |
+|---|---|
+| `tl.program_id` of program `i` (1-D grid: `= i`) | `Launch.ctx_grid1_pid0_fin i`; `Launch.ctx_grid1_pid0`, `ctx_grid1_pid1`, `ctx_grid1_pid2` |
+| `tl.program_id(0/1/2)` on any grid, and its bound | `Launch.ctx_pid0`, `Launch.ctx_pid1`, `Launch.ctx_pid2`; `Launch.ctx_pid_lt` |
+| the generated `blocks` condition at `[B]` or `[A, B]` | `Shape.tritonOk_single`, `Shape.tritonOk_pair` (`.mp (hd.blocks _ (by simp [blockShapes]))`) |
+| a length from a generated `*_fits` (1-D, row-major 2-D, 3-D) | `Nat.le_of_fits1 hd.x_fits`, `Nat.mul_le_of_fits2`, `Nat.mul_le_of_fits3` |
+| a lane of an expression at an index written `(l, ())` or `(l, c, ())` | `Tensor.get1_*`, `Tensor.get2_*` (`full`, `tl_full`, `where`, `tl_where`, `map`, `map2`, `and`, `or`, `not`, `add`, `sub`, `mul`, `sadd`, `muls`, `lt`, `ltS`, …), `Tensor.get1_ptrAdd`, `get2_ptrAdd`; `Tensor.get1_eq_get` |
+| `Tensor.scalar r.item = r` | `Tensor.scalar_item` |
+| `b.ptr i + k` for a scalar `k` of value `x` | `Buf.ptr_add_int`, `Buf.ptr_zero_add_int` (`b.ptr 0 + k`) |
+| two pointers with one address are equal | `Ptr.ext_addr` |
+| the initial value of an element (`init.read … = some v`) as a function | `Buf.val m b j`; `Buf.val_of_read`, `Buf.read_val_of_read`, `Buf.read_val` |
+| a read means its bytes are present / aligned / writable | `Mem.present_of_read`, `Mem.aligned_of_read`, `Mem.writable_of_read` |
+| `((List.range n).map f).sum` as `∑ i ∈ Finset.range n, f i` | `List.sum_map_range`; casts `Rat.cast_list_sum_map` |
+| the value of an integer `tl.sum` (`Tensor.foldAll (· + ·) 0 x`) | `Tensor.toInt_foldAll_add` (the sum fits), `Tensor.foldAll_add_ofInt` (wrapped) |
+| a wrapping sum of integers, the value of `IntV.ofInt x` at any `x` | `IntV.list_sum_ofInt`, `IntV.foldl_add_ofInt`, `IntV.toInt_ofInt_bmod` |
+| integer `tl.max`/`tl.min` of a rank-1 tensor | `Tensor.foldAll_max_spec`, `Tensor.foldAll_min_spec` |
+| a `float32` `atomic_max` from several programs | `replay_fmax` with `FMaxStep` (integers: `replay_max`, `replay_min`) |
+| `+0`: finite, value `0`, not NaN, as a literal, converted | `FloatV.isFinite_zero_f32`, `isFinite_zero_bf16`, `FloatV.toRat_ofPat_zero`, `toReal_ofPat_zero`, `isNaN_ofPat_zero`, `litF32_ofPat_zero`, `litBF16_ofPat_zero`, `cvt_ofPat_zero` |
+| the value of an integer constant | `IntV.I32.toInt_ofNat`, `IntV.I64.toInt_ofNat`, `IntV.toInt_ofNat_lit`, `IntV.toInt_ofInt_zero`, `IntV.toInt_ofInt_one` |
+| `float32` is regular; `u`, `η`, `maxVal` in `ℝ` | `Format.binary32_regular` (`Format.Std.regular`); `Format.binary32_u_real`, `binary32_eta_real`, `binary32_maxVal_real`, `bfloat16_u_real` |
+| the value of a `bfloat16` element (`DType.val?`) | `DType.val?_bf16` (and `_f16`, `_f32`, `_f64`) |
+| `bfloat16 → float32` is exact | `FloatV.cvt_bf16_f32_exact` (with `FloatV.cvtWith_rn`) |
+| `−∞` is not NaN | `FloatV.negInf_isNaN` |
+| `x.to(tl.float32)` of an integer | `tl.itofRel_binary32` (`TVA.Proof.Random`) |
+| `|exp x − 1| ≤ …`, `exp x ≤ 1 + 2x`, `|exp a − exp b| ≤ …` | `Softmax.abs_exp_sub_one_le_mul`, `Softmax.exp_le_one_add_two_mul`, `Softmax.abs_exp_sub_exp_le` |
+| a counterexample run (`¬ claim.Holds`): a walk of one program, a trace with a race | `TVA.Proof.Refute`: `Walk.start`, `Walk.step`, `Walk.pick`, `Walk.load`, `Walk.store`, `Walk.ub`; `Reach.step`, `Reach.step_update`, `Reach.trans`, `InterRace.of_steps`; `Step.convert_i32_i64` and the other integer conversions |
+| the end of a refutation | `Claim.not_holds_of_ub`, `not_holds_of_interRace`, `not_holds_of_ok` (a normal end breaking `Post`), `not_holds_of_invalid`, `not_holds_of_not_wellBehaved` |

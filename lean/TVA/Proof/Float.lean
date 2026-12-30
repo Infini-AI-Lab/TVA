@@ -13,6 +13,8 @@ import TVA.Proof.Float.Tree
 import TVA.Proof.Float.Fused
 import TVA.Proof.Float.Sum
 import TVA.Proof.Float.SumBcast
+import TVA.Proof.Float.ExpBounds
+import TVA.Proof.Float.Device
 
 /-!
 # The float part of the proof kit
@@ -49,4 +51,6 @@ The files, in the order they build on each other:
 | `Fused` | fusable additions (`AddRel.err`, `mulAdd_err`) |
 | `Sum` | float reductions (`sum_err*`, `sumc_err*`) |
 | `SumBcast` | rounded `float32` products summed along a tree |
+| `ExpBounds` | `x·e^(−x) ≤ 1`, `e^(−x) ≤ 2^(−k)` |
+| `Device` | the `float32` device facts unpacked (`ExpF32.apply`, `DivFull.apply`, …), `SumDepth.sumBound_le` |
 -/

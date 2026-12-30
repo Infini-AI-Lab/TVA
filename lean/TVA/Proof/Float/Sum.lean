@@ -1,4 +1,5 @@
 import TVA.Proof.Float.Fused
+import TVA.Proof.RangeSum
 
 /-!
 # The error of a float reduction
@@ -20,6 +21,11 @@ addition (`AddRel false`), or a fusable one (`AddRel fusion`) when the elements 
 Each assumes finite elements and room: the leaves' absolute sum plus the bound is at most
 `maxVal` (`maxVal/2 − 2η` for fusable additions), so no partial sum overflows; the result is then
 finite. `TVA.Proof.Float.SumBcast` composes these with the rounding of products.
+
+`List.sum_map_range` turns the `List.range` sums into `Finset.range` sums. `sumc_err_approx` and
+`sum_err_approx` take leaves within `ρ·|aᵢ| + ε` of reals `aᵢ` (a rounded square, product, …) and a
+bound `(1 + 3u)^D ≤ 1 + c` (`(1 + u)^D` for IEEE additions) and give the error against `Σ aᵢ` in
+`ℝ`: `Σ (ρ·|aᵢ| + ε) + c·S + 4η·(n − 1)·(1 + c)`, `S = Σ ((1 + ρ)·|aᵢ| + ε)`.
 -/
 namespace TVA
 
@@ -164,5 +170,115 @@ theorem sumc_err_list (hf : f.Regular) (hs : f.specials ≠ .finite) (hu : f.u �
     (by rw [habs]; linarith)
   rw [hsum, habs] at herr
   exact ⟨hfin, herr.trans hmono⟩
+
+/-! ## Approximated leaves -/
+
+/-- The leaves' absolute sum against the real values they approximate. -/
+private theorem approx_sums {n : ℕ} {x : ℕ → FloatV f} {a : ℕ → ℝ} {ρ ε : ℝ}
+    (hx : ∀ i, i < n → (x i).isFinite = true ∧ |(x i).toReal - a i| ≤ ρ * |a i| + ε) :
+    ((((List.range n).map fun i => |(x i).toRat|).sum : ℚ) : ℝ) ≤
+        ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) ∧
+      |((((List.range n).map fun i => (x i).toRat).sum : ℚ) : ℝ) - ∑ i ∈ Finset.range n, a i| ≤
+        ∑ i ∈ Finset.range n, (ρ * |a i| + ε) := by
+  rw [List.sum_map_range, List.sum_map_range]
+  push_cast
+  refine ⟨Finset.sum_le_sum fun i hi => ?_, ?_⟩
+  · have h1 := (hx i (Finset.mem_range.mp hi)).2
+    have h2 : |(x i).toReal| ≤ |a i| + |(x i).toReal - a i| := by
+      have := abs_add_le (a i) ((x i).toReal - a i); rwa [add_sub_cancel] at this
+    change |(x i).toReal| ≤ _
+    linarith
+  · rw [← Finset.sum_sub_distrib]
+    exact (Finset.abs_sum_le_sum_abs _ _).trans
+      (Finset.sum_le_sum fun i hi => (hx i (Finset.mem_range.mp hi)).2)
+
+/-- **A sum of approximated leaves with fusable additions** (`tl.sumc` of products, squares, …):
+each leaf `x i` finite and within `ρ·|a i| + ε` of a real `a i`, a tree over `0, …, n−1` of depth at
+most `D` whose growth factor is bounded, `(1 + 3u)^D ≤ 1 + c`, and room for
+`S = Σ ((1 + ρ)·|a i| + ε)`: the result is finite and within
+`Σ (ρ·|a i| + ε) + c·S + 4η·(n − 1)·(1 + c)` of `Σ a i`. -/
+theorem sumc_err_approx (hf : f.Regular) (hs : f.specials ≠ .finite) (hu : f.u ≤ 1 / 16)
+    (fusion : Bool) {n D : ℕ} {t : Tree} {x : ℕ → FloatV f} {r : FloatV f} {a : ℕ → ℝ}
+    {ρ ε : ℝ} {c : ℚ} (hcov : t.Covers n) (hd : t.depth ≤ D) (h : t.Eval (AddRel fusion) x r)
+    (hx : ∀ i, i < n → (x i).isFinite = true ∧ |(x i).toReal - a i| ≤ ρ * |a i| + ε)
+    (hc : (1 + 3 * f.u) ^ D ≤ 1 + c)
+    (hroom : (1 + (c : ℝ)) * ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) +
+      4 * (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) ≤ (f.maxVal : ℝ) / 2 - 2 * (f.eta : ℝ)) :
+    r.isFinite = true ∧ |r.toReal - ∑ i ∈ Finset.range n, a i| ≤
+      ∑ i ∈ Finset.range n, (ρ * |a i| + ε) + (c : ℝ) * ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) +
+        4 * (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) := by
+  have hη : (0 : ℚ) ≤ 4 * f.eta := mul_nonneg (by norm_num) eta_nonneg
+  have hc0 : 0 ≤ c := by
+    have := Tree.one_le_pow (mul_nonneg (by norm_num : (0 : ℚ) ≤ 3) (u_nonneg (f := f))) D; linarith
+  have hc0R : (0 : ℝ) ≤ c := by exact_mod_cast hc0
+  set Bq : ℚ := ((List.range n).map fun i => |(x i).toRat|).sum with hBq
+  set Sq : ℚ := ((List.range n).map fun i => (x i).toRat).sum with hSq
+  set S : ℝ := ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) with hS
+  obtain ⟨hBS, hdiff⟩ := approx_sums hx
+  have hBq0 : 0 ≤ Bq := by
+    rw [hBq, List.sum_map_range]; exact Finset.sum_nonneg fun i _ => abs_nonneg _
+  have hE := Tree.errBound_le_of_pow_le (N := n - 1) hη hBq0 hc
+  have hER : (Tree.errBound (3 * f.u) (4 * f.eta) D (n - 1) Bq : ℝ) ≤
+      (c : ℝ) * S + 4 * (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) := by
+    have h1 : (Tree.errBound (3 * f.u) (4 * f.eta) D (n - 1) Bq : ℝ) ≤
+        (c : ℝ) * (Bq : ℝ) + 4 * (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) := by
+      exact_mod_cast hE
+    have h2 : (c : ℝ) * (Bq : ℝ) ≤ (c : ℝ) * S := mul_le_mul_of_nonneg_left hBS hc0R
+    linarith
+  have hM : Bq + Tree.errBound (3 * f.u) (4 * f.eta) D (n - 1) Bq ≤ f.maxVal / 2 - 2 * f.eta := by
+    have : ((Bq + Tree.errBound (3 * f.u) (4 * f.eta) D (n - 1) Bq : ℚ) : ℝ) ≤
+        ((f.maxVal / 2 - 2 * f.eta : ℚ) : ℝ) := by
+      push_cast
+      have : (1 + (c : ℝ)) * S = S + (c : ℝ) * S := by ring
+      linarith
+    exact_mod_cast this
+  obtain ⟨hfin, herr⟩ := sumc_err_depth hf hs hu fusion x hcov hd h (fun i hi => (hx i hi).1) hM
+  refine ⟨hfin, ?_⟩
+  have herrR : |r.toReal - (Sq : ℝ)| ≤ (Tree.errBound (3 * f.u) (4 * f.eta) D (n - 1) Bq : ℝ) := by
+    unfold FloatV.toReal; exact_mod_cast herr
+  have := abs_sub_le r.toReal (Sq : ℝ) (∑ i ∈ Finset.range n, a i)
+  linarith
+
+/-- **A sum of approximated leaves with IEEE additions** (`tl.sum`): as `sumc_err_approx`, with
+the growth factor `(1 + u)^D ≤ 1 + c`, the absolute term `η·(n − 1)·(1 + c)` and room up to
+`maxVal`. -/
+theorem sum_err_approx (hf : f.Regular) {n D : ℕ} {t : Tree} {x : ℕ → FloatV f} {r : FloatV f}
+    {a : ℕ → ℝ} {ρ ε : ℝ} {c : ℚ} (hcov : t.Covers n) (hd : t.depth ≤ D)
+    (h : t.Eval (AddRel false) x r)
+    (hx : ∀ i, i < n → (x i).isFinite = true ∧ |(x i).toReal - a i| ≤ ρ * |a i| + ε)
+    (hc : (1 + f.u) ^ D ≤ 1 + c)
+    (hroom : (1 + (c : ℝ)) * ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) +
+      (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) ≤ (f.maxVal : ℝ)) :
+    r.isFinite = true ∧ |r.toReal - ∑ i ∈ Finset.range n, a i| ≤
+      ∑ i ∈ Finset.range n, (ρ * |a i| + ε) + (c : ℝ) * ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) +
+        (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) := by
+  have hc0 : 0 ≤ c := by have := Tree.one_le_pow (u_nonneg (f := f)) D; linarith
+  have hc0R : (0 : ℝ) ≤ c := by exact_mod_cast hc0
+  set Bq : ℚ := ((List.range n).map fun i => |(x i).toRat|).sum with hBq
+  set Sq : ℚ := ((List.range n).map fun i => (x i).toRat).sum with hSq
+  set S : ℝ := ∑ i ∈ Finset.range n, ((1 + ρ) * |a i| + ε) with hS
+  obtain ⟨hBS, hdiff⟩ := approx_sums hx
+  have hBq0 : 0 ≤ Bq := by
+    rw [hBq, List.sum_map_range]; exact Finset.sum_nonneg fun i _ => abs_nonneg _
+  have hE := Tree.errBound_le_of_pow_le (N := n - 1) (eta_nonneg (f := f)) hBq0 hc
+  have hER : (Tree.errBound f.u f.eta D (n - 1) Bq : ℝ) ≤
+      (c : ℝ) * S + (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) := by
+    have h1 : (Tree.errBound f.u f.eta D (n - 1) Bq : ℝ) ≤
+        (c : ℝ) * (Bq : ℝ) + (f.eta : ℝ) * ((n - 1 : ℕ) : ℝ) * (1 + (c : ℝ)) := by
+      exact_mod_cast hE
+    have h2 : (c : ℝ) * (Bq : ℝ) ≤ (c : ℝ) * S := mul_le_mul_of_nonneg_left hBS hc0R
+    linarith
+  have hM : Bq + Tree.errBound f.u f.eta D (n - 1) Bq ≤ f.maxVal := by
+    have : ((Bq + Tree.errBound f.u f.eta D (n - 1) Bq : ℚ) : ℝ) ≤ ((f.maxVal : ℚ) : ℝ) := by
+      push_cast
+      have : (1 + (c : ℝ)) * S = S + (c : ℝ) * S := by ring
+      linarith
+    exact_mod_cast this
+  obtain ⟨hfin, herr⟩ := sum_err_depth hf x hcov hd h (fun i hi => (hx i hi).1) hM
+  refine ⟨hfin, ?_⟩
+  have herrR : |r.toReal - (Sq : ℝ)| ≤ (Tree.errBound f.u f.eta D (n - 1) Bq : ℝ) := by
+    unfold FloatV.toReal; exact_mod_cast herr
+  have := abs_sub_le r.toReal (Sq : ℝ) (∑ i ∈ Finset.range n, a i)
+  linarith
 
 end TVA

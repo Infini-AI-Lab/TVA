@@ -27,31 +27,8 @@ namespace TVA
 
 /-- A successful read means the element's bytes are present at an aligned address. -/
 theorem Mem.writable_of_read {m : Mem} {d : DType} {a : Int} {v : d.Val}
-    (h : m.read d a = some v) : m.Writable d a := by
-  unfold Mem.read at h
-  split_ifs at h with hal
-  refine ⟨hal, ?_⟩
-  have key : ∀ (n : Nat) (a : Int) (bs : List Bytes.Byte), m.readBytes a n = some bs →
-      ∀ k : Nat, k < n → m (a + k) ≠ none := by
-    intro n
-    induction n with
-    | zero => intro _ _ _ k hk; omega
-    | succ n ih =>
-      intro a bs h k hk
-      simp only [Mem.readBytes] at h
-      cases ha : m a with
-      | none => rw [ha] at h; simp at h
-      | some b =>
-        cases hr : m.readBytes (a + 1) n with
-        | none => rw [ha, hr] at h; simp at h
-        | some bs' =>
-          rcases k with _ | k
-          · simp [ha]
-          · have := ih (a + 1) bs' hr k (by omega)
-            rwa [show a + 1 + (k : Int) = a + ((k + 1 : Nat) : Int) by push_cast; ring] at this
-  cases hb : m.readBytes a d.bytes with
-  | none => rw [hb] at h; simp at h
-  | some bs => exact key _ _ _ hb
+    (h : m.read d a = some v) : m.Writable d a :=
+  ⟨Mem.aligned_of_read h, fun _ hk => Mem.present_of_read h _ (Mem.mem_span hk)⟩
 
 /-! ## Atomic steps and their replay -/
 

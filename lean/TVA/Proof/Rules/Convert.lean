@@ -1,4 +1,5 @@
 import TVA.Proof.Safe
+import TVA.Proof.Float.Error
 
 /-!
 # Rules: conversions
@@ -13,6 +14,10 @@ the rest `k`, for every result the conversion may give.
   elements).
 * Between integers and floats: `safe_itof` (`ItofRel`), `safe_ftoi` (`FtoiRel`: truncation, the
   element finite and in range).
+
+Integers converted to floats: `tl.ItofRel.exact` (into a standard format, an integer of magnitude
+at most `2^(m+1)` is exact), `tl.ItofRel.binary32_exact` (`|z| ≤ 2^24`), `tl.ItofRel.binary32_err`
+(`|z| ≤ 2^53`: one rounding, `2^-24·|z| + 2^-150`).
 
 How this fits: model → `Safe` per program (the rules of `TVA.Proof.Rules`) → `correct_of_safe`.
 -/
@@ -115,5 +120,93 @@ theorem safe_ftoi {sg : Bool} {w : Nat} {x : Tensor s (FloatV f)}
   simp only [tl.ftoi, bind_eq, Prog.bind]
   exact .guard hstd fun _ =>
     .pick ⟨⟨fun i => Classical.choose (hex i)⟩, fun i => Classical.choose_spec (hex i)⟩ hk
+
+/-! ## Integers converted to floats -/
+
+namespace tl
+
+/-- `2^(m+1) ≤ maxVal` for the standard formats: every integer that is exact in them is in range. -/
+private theorem two_pow_le_maxVal_of_std {g : Format} (hg : g.Std) :
+    (2 : ℚ) ^ (g.m + 1) ≤ g.maxVal ∧ g.m ≤ 52 := by
+  rcases hg with rfl | rfl | rfl | rfl
+  · rw [Format.binary16_maxVal]; exact ⟨by show (2 : ℚ) ^ (10 + 1) ≤ _; norm_num, by decide⟩
+  · rw [Format.bfloat16_maxVal]; exact ⟨by show (2 : ℚ) ^ (7 + 1) ≤ _; norm_num, by decide⟩
+  · rw [Format.binary32_maxVal]; exact ⟨by show (2 : ℚ) ^ (23 + 1) ≤ _; norm_num, by decide⟩
+  · rw [Format.binary64_maxVal]
+    refine ⟨?_, by decide⟩
+    show (2 : ℚ) ^ (52 + 1) ≤ _
+    exact le_trans (by norm_num : (2 : ℚ) ^ (52 + 1) ≤ (2 ^ 53 - 1) * 2)
+      (mul_le_mul_of_nonneg_left (le_self_pow₀ (by norm_num) (by norm_num)) (by norm_num))
+
+/-- **An integer converted to a standard float format (`x.to(…)`, `tl.ItofRel`) is exact** when it
+has magnitude at most `2^(m+1)` (`2^24` for `float32`, `2^11` for `float16`): every result
+`ItofRel` allows is finite with the integer's value. -/
+theorem ItofRel.exact {g : Format} (hg : g.Std) {z : ℤ} (hz : |z| ≤ 2 ^ (g.m + 1)) {r : FloatV g}
+    (h : tl.ItofRel g z r) : r.isFinite = true ∧ r.toRat = z ∧ r.toReal = z := by
+  obtain ⟨hgm, hm52⟩ := two_pow_le_maxVal_of_std hg
+  have hzq : |(z : ℚ)| ≤ (2 : ℚ) ^ (g.m + 1) := by
+    have : ((|z| : ℤ) : ℚ) ≤ ((2 ^ (g.m + 1) : ℤ) : ℚ) := by exact_mod_cast hz
+    rw [Int.cast_abs] at this; exact_mod_cast this
+  have hmax : |(z : ℚ)| ≤ g.maxVal := hzq.trans hgm
+  rcases h with h | ⟨hg', h⟩ | ⟨hg', h⟩
+  · subst h; exact FloatV.ofRat_intCast_exact hg.regular hz hmax
+  · -- through `float64`
+    have hz64 : |z| ≤ 2 ^ (Format.binary64.m + 1) :=
+      hz.trans (pow_le_pow_right₀ (by norm_num) (by show g.m + 1 ≤ 52 + 1; omega))
+    have hm64 : |(z : ℚ)| ≤ Format.binary64.maxVal :=
+      hzq.trans ((pow_le_pow_right₀ (by norm_num) (by show g.m + 1 ≤ 52 + 1; omega)).trans
+        (two_pow_le_maxVal_of_std Format.binary64_std).1)
+    obtain ⟨c1, c2, -⟩ := FloatV.ofRat_intCast_exact Format.binary64_regular hz64 hm64
+    subst h; exact FloatV.cvt_intCast_exact hg.regular c1 c2 hz hmax
+  · -- through `float32` (`float16`, `bfloat16`)
+    have hm23 : g.m ≤ 23 := by rcases hg' with rfl | rfl <;> decide
+    have hz32 : |z| ≤ 2 ^ (Format.binary32.m + 1) :=
+      hz.trans (pow_le_pow_right₀ (by norm_num) (by show g.m + 1 ≤ 23 + 1; omega))
+    have hm32 : |(z : ℚ)| ≤ Format.binary32.maxVal :=
+      hzq.trans ((pow_le_pow_right₀ (by norm_num) (by show g.m + 1 ≤ 23 + 1; omega)).trans
+        (two_pow_le_maxVal_of_std Format.binary32_std).1)
+    obtain ⟨c1, c2, -⟩ := FloatV.ofRat_intCast_exact Format.binary32_regular hz32 hm32
+    subst h; exact FloatV.cvt_intCast_exact hg.regular c1 c2 hz hmax
+
+/-- **An integer `|z| ≤ 2^24` converted to `float32` is exact** (`tl.ItofRel .binary32`). -/
+theorem ItofRel.binary32_exact {z : ℤ} (hz : |z| ≤ 2 ^ 24) {r : F32}
+    (h : tl.ItofRel .binary32 z r) : r.isFinite = true ∧ r.toReal = z := by
+  obtain ⟨h1, -, h3⟩ := ItofRel.exact Format.binary32_std hz h
+  exact ⟨h1, h3⟩
+
+/-- **An integer `|z| ≤ 2^53` converted to `float32`** (`tl.ItofRel .binary32`, directly or through
+`float64`): one rounding, finite and within `2^-24·|z| + 2^-150`. -/
+theorem ItofRel.binary32_err {z : ℤ} (hz : |z| ≤ 2 ^ 53) {r : F32} (h : tl.ItofRel .binary32 z r) :
+    r.isFinite = true ∧ |r.toReal - z| ≤ (2 : ℝ) ^ (-24 : ℤ) * |(z : ℝ)| + (2 : ℝ) ^ (-150 : ℤ) := by
+  have hzq : |(z : ℚ)| ≤ (2 : ℚ) ^ 53 := by
+    have : ((|z| : ℤ) : ℚ) ≤ ((2 ^ 53 : ℤ) : ℚ) := by exact_mod_cast hz
+    rw [Int.cast_abs] at this; exact_mod_cast this
+  have hm32 : |(z : ℚ)| ≤ Format.binary32.maxVal := hzq.trans (by rw [Format.binary32_maxVal]; norm_num)
+  have hzR : |(z : ℝ)| = ((|(z : ℚ)| : ℚ) : ℝ) := by push_cast; rfl
+  -- the value is one rounding of `z`
+  obtain ⟨zs, hr⟩ : ∃ zs : Bool, r = FloatV.ofPat (Format.binary32.roundRat .rn false zs (z : ℚ)) := by
+    rcases h with h | ⟨-, h⟩ | ⟨hg', -⟩
+    · exact ⟨false, h⟩
+    · have hm64 : |(z : ℚ)| ≤ Format.binary64.maxVal :=
+        hzq.trans (two_pow_le_maxVal_of_std Format.binary64_std).1
+      obtain ⟨c1, c2, -⟩ := FloatV.ofRat_intCast_exact Format.binary64_regular
+        (hz.trans (by decide)) hm64
+      refine ⟨Format.binary64.sign (FloatV.ofRat (z : ℚ) : F64).pat, ?_⟩
+      rw [h]; unfold FloatV.cvt; rw [Format.cvt_of_finite _ .rn false c1]
+      have c2' : Format.binary64.toRat (FloatV.ofRat (z : ℚ) : F64).pat = z := c2
+      rw [c2']
+    · rcases hg' with hg' | hg' <;> exact absurd hg' (by decide)
+  obtain ⟨hlt, hfin, herr⟩ := Format.roundRat_rn_err Format.binary32_regular false zs hm32
+  subst hr
+  rw [FloatV.isFinite_ofPat hlt, FloatV.toReal_eq, FloatV.toRat_ofPat hlt]
+  refine ⟨hfin, ?_⟩
+  rw [Format.binary32_u, Format.binary32_eta] at herr
+  have h3 : ((|Format.binary32.toRat (Format.binary32.roundRat .rn false zs (z : ℚ)) - (z : ℚ)| : ℚ) : ℝ) ≤
+      ((|(z : ℚ)| * (2 : ℚ) ^ (-24 : ℤ) + (2 : ℚ) ^ (-150 : ℤ) : ℚ) : ℝ) := by exact_mod_cast herr
+  push_cast at h3
+  rw [hzR]; push_cast
+  linarith
+
+end tl
 
 end TVA

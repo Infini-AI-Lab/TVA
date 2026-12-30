@@ -24,6 +24,17 @@ that starts at `-inf` (an online softmax):
   and `x − (−∞) = +∞` for finite `x` (`sub_negInf_left`, `sub_negInf_right`), `−∞ − (−∞)` is NaN
   (`sub_negInf_negInf`).
 
+More about `±∞`: `negInf_isFinite`, `posInf_isFinite`, `posInf_isNaN`, `posInf_sign`,
+`ne_negInf_of_isFinite`, `negInf_toRat` (`−2^(bias+1)`), `negInf_toRat_lt` (below every finite
+value), `negInf_toRat_f32`, `lt_toRat_of_isFinite_f32`; `add_negInf_left` (`−∞ + y = −∞`),
+`add_posInf_of_isFinite` (`x + ∞ = ∞`); `sub_finite_or_negInf` (the difference of finite
+`x ≤ y` is finite within one rounding, or exactly `−∞`).
+
+A row maximum with `−∞` lanes (a masked load with `other=-inf`, then `tl.max`):
+`Tree.eval_maxRel_finite_or_negInf` (leaves finite or `−∞`, one finite: the result is a finite
+leaf, at least every leaf), `Tree.eval_maxRel_masked` (`n` finite lanes padded to `B`),
+`Tree.eval_maxRel_all_negInf` (every leaf `−∞`: the result is `−∞`).
+
 Every lemma assumes its operands are not NaN: a NaN operand of `tl.maximum` is dropped (or, with
 `propagate_nan`, propagated), which a specification states separately.
 -/
@@ -393,6 +404,110 @@ theorem sub_negInf_negInf (hs : f.specials = .ieee) (hf : f.Regular) :
   rw [hadd, pat_ofPat hlt]
   exact Format.isNaN_nanMag hf (by rw [hs]; decide)
 
+/-! ## More about `±∞` -/
+
+/-- `−∞` is not finite (a format with infinities). -/
+theorem negInf_isFinite (hs : f.specials = .ieee) : (negInf : FloatV f).isFinite = false := by
+  cases h : (negInf : FloatV f).isFinite
+  · rfl
+  · have := (isFinite_iff.mp h).2; rw [negInf_isInf hs] at this; cases this
+
+/-- `+∞` is not finite (a format with infinities). -/
+theorem posInf_isFinite (hs : f.specials = .ieee) : (posInf : FloatV f).isFinite = false := by
+  cases h : (posInf : FloatV f).isFinite
+  · rfl
+  · have := (isFinite_iff.mp h).2; rw [posInf_isInf hs] at this; cases this
+
+/-- `+∞` is not NaN (a format with infinities). -/
+theorem posInf_isNaN (hs : f.specials = .ieee) : (posInf : FloatV f).isNaN = false :=
+  isNaN_of_isInf (posInf_isInf hs)
+
+/-- `+∞` is positive. -/
+theorem posInf_sign : (posInf : FloatV f).sign = false := by
+  unfold sign; rw [posInf_pat, Format.sign_setSign]
+
+/-- **A finite value is not `−∞`** (a format with infinities). -/
+theorem ne_negInf_of_isFinite (hs : f.specials = .ieee) {x : FloatV f} (hx : x.isFinite = true) :
+    x ≠ negInf := by
+  rintro rfl; rw [negInf_isFinite hs] at hx; cases hx
+
+/-- The value of `−∞`: `−2^(bias+1)` (a format with infinities). -/
+theorem negInf_toRat (hf : f.Regular) (hs : f.specials = .ieee) :
+    (negInf : FloatV f).toRat = -(2 : ℚ) ^ (f.bias + 1) := by
+  have hinf : f.isInf (negInf : FloatV f).pat = true := negInf_isInf hs
+  have hsg : f.sign (negInf : FloatV f).pat = true := negInf_sign
+  unfold toRat; rw [Format.toRat_of_isInf hf hinf, hsg]; rfl
+
+/-- **`−∞` is below every finite value** (a format with infinities). -/
+theorem negInf_toRat_lt (hf : f.Regular) (hs : f.specials = .ieee) {x : FloatV f}
+    (hx : x.isFinite = true) : (negInf : FloatV f).toRat < x.toRat := by
+  rw [negInf_toRat hf hs]
+  have h1 := Format.maxVal_lt_inf hf hs
+  have h2 := (abs_le.mp (abs_toRat_le_maxVal hf hx)).1
+  linarith
+
+/-- The value of `float32`'s `−∞`: `−2^128`. -/
+theorem negInf_toRat_f32 : (negInf : F32).toRat = -((2 : ℚ) ^ 128) := by
+  rw [negInf_toRat Format.binary32_regular rfl]
+  have hb : Format.binary32.bias + 1 = (128 : ℤ) := by decide
+  rw [hb]; norm_num
+
+/-- A finite `float32` value is above `−2^128` (the value of `−∞`). -/
+theorem lt_toRat_of_isFinite_f32 {x : F32} (hx : x.isFinite = true) : -((2 : ℚ) ^ 128) < x.toRat := by
+  rw [← negInf_toRat_f32]; exact negInf_toRat_lt Format.binary32_regular rfl hx
+
+/-- **`−∞ + y = −∞`** for finite `y`. -/
+theorem add_negInf_left (hs : f.specials = .ieee) {y : FloatV f} (hy : y.isFinite = true) :
+    add negInf y = negInf := by
+  have hyn := isFinite_iff.mp hy
+  unfold add Format.add
+  have h1 : f.isNaN (negInf : FloatV f).pat = false := negInf_isNaN hs
+  have h2 : f.isInf (negInf : FloatV f).pat = true := negInf_isInf hs
+  have h3 : f.isNaN y.pat = false := hyn.1
+  have h4 : f.isInf y.pat = false := hyn.2
+  simp only [h1, h2, h3, h4, Bool.or_false, Bool.false_eq_true, ite_false, Bool.false_and, ite_true]
+  unfold Format.infPat; rw [hs]
+  have := negInf_sign (f := f); unfold sign at this; rw [this]
+  rfl
+
+/-- **`x + (+∞) = +∞`** for finite `x`. -/
+theorem add_posInf_of_isFinite (hs : f.specials = .ieee) {x : FloatV f} (hx : x.isFinite = true) :
+    add x posInf = posInf := by
+  have hxn := isFinite_iff.mp hx
+  unfold add Format.add
+  have h1 : f.isNaN (posInf : FloatV f).pat = false := posInf_isNaN hs
+  have h2 : f.isInf (posInf : FloatV f).pat = true := posInf_isInf hs
+  have h3 : f.isNaN x.pat = false := hxn.1
+  have h4 : f.isInf x.pat = false := hxn.2
+  simp only [h1, h2, h3, h4, Bool.or_false, Bool.false_eq_true, ite_false, ite_true]
+  unfold Format.infPat; rw [hs]
+  have := posInf_sign (f := f); unfold sign at this; rw [this]
+  rfl
+
+/-- **The difference of finite `x ≤ y`** (a format with infinities): finite within one rounding,
+or exactly `−∞` when `x − y < −maxVal`. -/
+theorem sub_finite_or_negInf (hf : f.Regular) (hs : f.specials = .ieee) {x y : FloatV f}
+    (hx : x.isFinite = true) (hy : y.isFinite = true) (hxy : x.toRat ≤ y.toRat) :
+    ((sub x y).isFinite = true ∧
+        |(sub x y).toRat - (x.toRat - y.toRat)| ≤ |x.toRat - y.toRat| * f.u + f.eta) ∨
+      (sub x y = negInf ∧ x.toRat - y.toRat < -f.maxVal) := by
+  have hs' : f.specials ≠ .finite := by rw [hs]; decide
+  have hlt := Format.roundRat_rn_lt hf hs' (f.sign x.pat && !f.sign y.pat) (f.toRat x.pat - f.toRat y.pat)
+  unfold sub
+  rw [Format.sub_of_finite .rn hx hy]
+  rcases Format.roundRat_rn_cases hf hs (f.sign x.pat && !f.sign y.pat) (f.toRat x.pat - f.toRat y.pat)
+    with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · left; rw [isFinite_ofPat hlt, toRat_ofPat hlt]; exact ⟨h1, h2⟩
+  · right
+    have hneg : f.toRat x.pat - f.toRat y.pat < 0 := by
+      have hxy' : f.toRat x.pat ≤ f.toRat y.pat := hxy
+      rcases lt_or_eq_of_le (sub_nonpos.mpr hxy') with h | h
+      · exact h
+      · rw [h, abs_zero] at h2; exact absurd h2 (not_lt.mpr (Format.maxVal_pos hf).le)
+    refine ⟨?_, ?_⟩
+    · rw [h1]; simp only [hneg, decide_true]; rfl
+    · rw [abs_of_neg hneg] at h2; show f.toRat x.pat - f.toRat y.pat < -f.maxVal; linarith
+
 end FloatV
 
 section MaxApprox
@@ -578,5 +693,65 @@ theorem Tree.eval_minRel_approx_inf' {f : Format} {x : Nat → FloatV f} {t : Tr
     (fun i hi => Finset.inf'_le A (Finset.mem_range.mpr ((hmem i).mp hi))) ?_
   obtain ⟨j, hj, e⟩ := Finset.exists_mem_eq_inf' hn A
   exact ⟨j, (hmem j).mpr (Finset.mem_range.mp hj), e.symm⟩
+
+/-! ## A row maximum with `−∞` padding -/
+
+/-- **A `tl.max` reduction whose leaves are finite or `−∞`** (a masked row loaded with
+`other=-inf`), with at least one finite leaf: the result is a finite leaf, at least every leaf. -/
+theorem Tree.eval_maxRel_finite_or_negInf {f : Format} (hf : f.Regular) (hs : f.specials = .ieee)
+    {B : ℕ} {t : Tree} (hcov : t.Covers B) {x : ℕ → FloatV f} {m : FloatV f}
+    (h : t.Eval (FloatV.MaxRel true) x m)
+    (hx : ∀ i, i < B → (x i).isFinite = true ∨ x i = FloatV.negInf)
+    (hne : ∃ i, i < B ∧ (x i).isFinite = true) :
+    ∃ i0, i0 < B ∧ m = x i0 ∧ m.isFinite = true ∧ ∀ i, i < B → (x i).toRat ≤ m.toRat := by
+  have hmem : ∀ i, i ∈ t.leaves ↔ i < B := fun i => by rw [hcov.mem_iff, List.mem_range]
+  have hnan : ∀ i, i < B → (x i).isNaN = false := fun i hi => by
+    rcases hx i hi with h | h
+    · exact (FloatV.isFinite_iff.mp h).1
+    · rw [h]; exact FloatV.negInf_isNaN hs
+  obtain ⟨⟨i0, hi0, rfl⟩, hle⟩ := Tree.eval_maxRel h (fun i hi => hnan i ((hmem i).mp hi))
+  have hi0B := (hmem i0).mp hi0
+  have hle' : ∀ i, i < B → (x i).toRat ≤ (x i0).toRat := fun i hi => by
+    have := hle i ((hmem i).mpr hi)
+    simp only [ite_true] at this
+    exact (FloatV.le_iff (hnan i hi) (hnan i0 hi0B)).mp this
+  obtain ⟨k, hk, hkf⟩ := hne
+  have hfin : (x i0).isFinite = true := by
+    rcases hx i0 hi0B with h | h
+    · exact h
+    · exfalso
+      have h1 := hle' k hk
+      rw [h] at h1
+      exact absurd h1 (not_le.mpr (FloatV.negInf_toRat_lt hf hs hkf))
+  exact ⟨i0, hi0B, rfl, hfin, hle'⟩
+
+/-- **A `tl.max` reduction of a row of `n` finite lanes padded with `−∞` to `B`** (`tl.load(…,
+mask, other=-inf)` then `tl.max`): the result is a finite lane of the row, at least each of them. -/
+theorem Tree.eval_maxRel_masked {f : Format} (hf : f.Regular) (hs : f.specials = .ieee)
+    {n B : ℕ} (hn : 0 < n) (hnB : n ≤ B) {t : Tree} (hcov : t.Covers B) {x : ℕ → FloatV f}
+    {m : FloatV f} (h : t.Eval (FloatV.MaxRel true) x m)
+    (hfin : ∀ i, i < n → (x i).isFinite = true)
+    (hpad : ∀ i, n ≤ i → i < B → x i = FloatV.negInf) :
+    ∃ i0, i0 < n ∧ m = x i0 ∧ m.isFinite = true ∧ ∀ i, i < n → (x i).toRat ≤ m.toRat := by
+  obtain ⟨i0, hi0, rfl, hmf, hle⟩ := Tree.eval_maxRel_finite_or_negInf hf hs hcov h
+    (fun i hi => by
+      by_cases hin : i < n
+      · exact Or.inl (hfin i hin)
+      · exact Or.inr (hpad i (not_lt.mp hin) hi))
+    ⟨0, lt_of_lt_of_le hn hnB, hfin 0 hn⟩
+  have hi0n : i0 < n := by
+    by_contra hc
+    rw [hpad i0 (not_lt.mp hc) hi0, FloatV.negInf_isFinite hs] at hmf
+    cases hmf
+  exact ⟨i0, hi0n, rfl, hmf, fun i hi => hle i (lt_of_lt_of_le hi hnB)⟩
+
+/-- **A `tl.max` reduction of a fully masked row** (every leaf `−∞`) is `−∞`. -/
+theorem Tree.eval_maxRel_all_negInf {f : Format} (hs : f.specials = .ieee) {B : ℕ} {t : Tree}
+    (hcov : t.Covers B) {x : ℕ → FloatV f} {m : FloatV f} (h : t.Eval (FloatV.MaxRel true) x m)
+    (hx : ∀ i, i < B → x i = FloatV.negInf) : m = FloatV.negInf := by
+  have hmem : ∀ i, i ∈ t.leaves ↔ i < B := fun i => by rw [hcov.mem_iff, List.mem_range]
+  obtain ⟨⟨i0, hi0, rfl⟩, -⟩ := Tree.eval_maxRel h (fun i hi => by
+    rw [hx i ((hmem i).mp hi)]; exact FloatV.negInf_isNaN hs)
+  exact hx i0 ((hmem i0).mp hi0)
 
 end TVA

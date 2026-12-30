@@ -11,7 +11,10 @@ its mask enables it (`en i`), which `b.Addrs (tl.addrs ptrs mask) g en` states
 
 * the access's bytes are `b.elems (Buf.img g en)` (`Buf.Addrs.accBytes`);
 * lanes on distinct elements touch distinct bytes (`Buf.Addrs.distinct`);
-* a valid buffer's elements can be read and written (`Buf.read_some`, `Buf.writable`).
+* a valid buffer's elements can be read and written (`Buf.read_some`, `Buf.writable`), and an
+  element's value in a memory is `b.val m j` (`Buf.read_val`, `Buf.val_of_read`);
+* a buffer pointer plus a scalar integer of value `x` is element `i + x` (`Buf.ptr_add_int`,
+  `Buf.ptr_zero_add_int`); two pointers with one address are equal (`Ptr.ext_addr`).
 
 How this fits: the load and store rules for buffers (`safe_load_buf`, `safe_store_buf`,
 `TVA.Proof.Rules.Memory`) take `Buf.Addrs` and give each lane its element, so a per-program
@@ -33,6 +36,38 @@ theorem writable (b : Buf d) {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.le
 theorem read_some (b : Buf d) {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
     ∃ v, m.read d (b.ptr i).addr = some v :=
   Mem.read_some_of_writable (b.writable hv hi)
+
+/-- **A buffer pointer plus a scalar integer** of value `x` (`x_ptr + row * stride`) is the
+pointer to element `i + x`. -/
+theorem ptr_add_int (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg w} {i x : Int}
+    (h : k.toInt = x) : b.ptr i + k = b.ptr (i + x) := by
+  rw [Ptr.add_int, h, ptr_offset]
+
+/-- The kernel argument `b.ptr 0` plus a scalar integer of value `x` is the pointer to element
+`x`. -/
+theorem ptr_zero_add_int (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg w} {x : Int}
+    (h : k.toInt = x) : b.ptr 0 + k = b.ptr x := by
+  rw [ptr_add_int b h, zero_add]
+
+/-- The value of element `j` of `b` in memory `m` (`d.ofBits 0` where the read fails): name the
+initial values of an input in a post-condition with it. -/
+def val (m : Mem) (b : Buf d) (j : Nat) : d.Val := (m.read d (b.ptr j).addr).getD (d.ofBits 0)
+
+/-- An element that reads as `v` has the value `v`. -/
+theorem val_of_read {m : Mem} {b : Buf d} {j : Nat} {v : d.Val}
+    (h : m.read d (b.ptr j).addr = some v) : b.val m j = v := by
+  simp only [val, h, Option.getD_some]
+
+/-- An element that reads as `v` reads as its value. -/
+theorem read_val_of_read {m : Mem} {b : Buf d} {j : Nat} {v : d.Val}
+    (h : m.read d (b.ptr j).addr = some v) : m.read d (b.ptr j).addr = some (b.val m j) := by
+  rw [val_of_read h]; exact h
+
+/-- **An element below `len` of a valid buffer reads as its value.** -/
+theorem read_val (b : Buf d) {m : Mem} (hv : b.Valid m) {j : Nat} (hj : j < b.len) :
+    m.read d (b.ptr j).addr = some (b.val m j) := by
+  obtain ⟨v, h⟩ := b.read_some hv hj
+  exact read_val_of_read h
 
 /-- Validity needs only the buffer's bytes to stay present: it survives stores and atomics
 (`writeAll_present`, `Mem.write_present`). -/
@@ -70,6 +105,10 @@ theorem Addrs.some {b : Buf d} {addrs : Idx s → Option Int} {g : Idx s → Nat
   rw [h i, ite_eq_left he]
 
 end Buf
+
+/-- Two pointers with the same address are equal. -/
+theorem Ptr.ext_addr {d : DType} {p q : Ptr d} (h : p.addr = q.addr) : p = q := by
+  cases p; cases q; cases h; rfl
 
 /-- An enabled lane's address is its pointer's. -/
 theorem tl.addrs_some {d : DType} {s : Shape} {ptrs : Tensor s (Ptr d)}

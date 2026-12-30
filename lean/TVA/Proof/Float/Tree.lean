@@ -1,4 +1,5 @@
 import TVA.Proof.Float.Widen
+import TVA.Proof.Softmax.Exp
 
 /-!
 # The error of a reduction tree
@@ -21,7 +22,10 @@ predicate `good` (such as "finite") from the leaves to the result.
 
 The depth is `n − 1` for a sequential sum, `⌈log₂ n⌉` for a balanced one; a bound for every tree
 over `n` leaves uses `depth ≤ nodes = n − 1` (`depth_le_nodes`, `nodes_of_covers`), or the
-platform's depth bound (`tl.sumBound`). `errBound_mono` compares bounds.
+platform's depth bound (`tl.sumBound`, `Device.SumDepth.sumBound_le`). `errBound_mono` compares
+bounds; `errBound_le_of_pow_le` (from `(1 + δ)^D ≤ 1 + c`: at most `c·A + η·N·(1 + c)`) and
+`errBound_le_lin` (`D·δ ≤ 1`: at most `2·D·δ·A + 3·η·N`, via `one_add_pow_le`) put it in closed
+form.
 -/
 namespace TVA.Tree
 
@@ -233,5 +237,33 @@ theorem eval_err {β : Type} (val : β → ℚ) (x : Nat → β) {op : β → β
     have h1 := abs_add_le (val a) (val b)
     obtain ⟨g, e⟩ := hop a b c hc ga gb (h1.trans hab)
     exact ⟨g, e.trans (by nlinarith [mul_le_mul_of_nonneg_left h1 hδ])⟩) h hx hM
+
+/-! ## `errBound` in closed form -/
+
+/-- `(1 + x)^n ≤ 1 + 2nx` in `ℚ` for `0 ≤ x` and `n·x ≤ 1`: the growth factor of `errBound` in
+closed form. -/
+theorem one_add_pow_le {x : ℚ} (hx : 0 ≤ x) {n : ℕ} (h : n * x ≤ 1) :
+    (1 + x) ^ n ≤ 1 + 2 * n * x := by
+  have h' := Softmax.one_add_pow_le (x := (x : ℝ)) (by exact_mod_cast hx) (n := n)
+    (by exact_mod_cast h)
+  exact_mod_cast h'
+
+/-- **`errBound` from a bound on its growth factor**: if `(1 + δ)^D ≤ 1 + c`, the bound is at most
+`c·A + η·N·(1 + c)`. Prove the factor by `norm_num` (or `one_add_pow_le`) for the depth at hand. -/
+theorem errBound_le_of_pow_le {δ η c A : ℚ} {D N : ℕ} (hη : 0 ≤ η) (hA : 0 ≤ A)
+    (hc : (1 + δ) ^ D ≤ 1 + c) : errBound δ η D N A ≤ c * A + η * N * (1 + c) := by
+  unfold errBound
+  have h1 : ((1 + δ) ^ D - 1) * A ≤ c * A := mul_le_mul_of_nonneg_right (by linarith) hA
+  have h2 : η * N * (1 + δ) ^ D ≤ η * N * (1 + c) := mul_le_mul_of_nonneg_left hc (by positivity)
+  linarith
+
+/-- **`errBound` in closed form** for `D·δ ≤ 1`: at most `2·D·δ·A + 3·η·N` (linear in the depth). -/
+theorem errBound_le_lin {δ η A : ℚ} {D N : ℕ} (hδ : 0 ≤ δ) (hη : 0 ≤ η) (hA : 0 ≤ A)
+    (hD : (D : ℚ) * δ ≤ 1) : errBound δ η D N A ≤ 2 * D * δ * A + 3 * η * N := by
+  have hp := one_add_pow_le hδ hD
+  have h1 := errBound_le_of_pow_le (N := N) hη hA (c := 2 * D * δ) (by linarith)
+  have h3 : η * N * (1 + 2 * D * δ) ≤ η * N * 3 :=
+    mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+  linarith
 
 end TVA.Tree
