@@ -1,0 +1,17 @@
+{
+  "kernel": "masked_topk_sum_bf16",
+  "title": "masked MoE top-k sum (bfloat16), vLLM unfused OpenAI-Triton MoE",
+  "namespace": "Claims.MaskedTopkSum",
+  "lean": "Claim.lean",
+  "source": "source/masked_moe_sum.py",
+  "source_sha256": "34c8af7e249ecdad0e2dc872af8c6c73ef6cfea0a5a0b5f4970838abce7bb363",
+  "kernel_lines": [
+    [
+      42,
+      62
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "11345353188c42bb16c87f94a2369f65f5d8d8423e55c0faf4f2cc8ef40c365c",
+  "claim_sha256": "28fc141877f428120ffda55eef01f17cdd2412e8523f22b245bd9bdb11d5f416"
+}

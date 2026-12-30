@@ -1,0 +1,23 @@
+{
+  "kernel": "dcp_local_seq_lens_i32",
+  "title": "vLLM `_dcp_local_seq_lens_kernel`",
+  "namespace": "Claims.DcpLocalSeqLens",
+  "lean": "Claim.lean",
+  "source": "source/cp_utils.py",
+  "source_sha256": "dc871212881a47c2eacb4e86e688a39087954a14bd36ff8890151bea60efce1b",
+  "kernel_lines": [
+    [
+      74,
+      100
+    ]
+  ],
+  "host_lines": [
+    [
+      45,
+      71
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "5b6962f5143208c0260dbbd410f699cdfd1b52330739d837f5dbcfa602629d82",
+  "claim_sha256": "a1bc94137267a43a49399575bb6690dc97de400466439441ebf97f02da008e39"
+}

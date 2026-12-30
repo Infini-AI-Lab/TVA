@@ -1,0 +1,55 @@
+{
+ "claim": "relu2_fp8_quant_bf16",
+ "source": "source/relu2_fp8_quant.py",
+ "namespace": "Claims.Relu2Fp8Quant",
+ "kernels": [
+  {
+   "py": "_relu_squared_static_fp8_quant_kernel",
+   "hand": "_relu_squared_static_fp8_quant_kernel",
+   "binders": "(x_ptr : Ptr .bf16) (scale_ptr : Ptr .f32) (output_ptr : Ptr .f8e4nv) (num_elements : I32) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "_relu_squared_static_fp8_quant_kernel",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "scale_ptr",
+       "scale_ptr",
+       "ptr f32"
+      ],
+      [
+       "output_ptr",
+       "output_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "num_elements",
+       "num_elements",
+       "i32"
+      ],
+      [
+       "FP8_MIN",
+       "FP8_MIN",
+       "= -448.0"
+      ],
+      [
+       "FP8_MAX",
+       "FP8_MAX",
+       "= 448.0"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.Relu2Fp8Quant._relu_squared_static_fp8_quant_kernel x_ptr scale_ptr output_ptr num_elements BLOCK_SIZE"
+    }
+   ]
+  }
+ ]
+}

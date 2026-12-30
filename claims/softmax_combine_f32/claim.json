@@ -1,0 +1,27 @@
+{
+  "kernel": "softmax_combine_f32",
+  "title": "combining split softmax maxima and sums, SGLang temperature softmax",
+  "namespace": "Claims.SoftmaxCombine",
+  "lean": "Claim.lean",
+  "source": "source/temperature_softmax.py",
+  "source_sha256": "37e057bdc967669da9c9bc5d0355b8a81f50411a1e42360f3ae59d2b0034c96e",
+  "kernel_lines": [
+    [
+      55,
+      74
+    ]
+  ],
+  "host_lines": [
+    [
+      19,
+      21
+    ],
+    [
+      101,
+      181
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "4b2ecc48d1d4ebc6b7ea1b2f5aca337d676c41399f9f863902215529a114858f",
+  "claim_sha256": "f8dbb9b435e346c850fb1811d442a599b8ee120f97b4b36da4fe1a83157608cc"
+}

@@ -1,5 +1,5 @@
 spec seeded_dropout_f32_v2
-  "Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged. (Deliberately false: `BLOCK_SIZE` need not be a power of two.)"
+  "Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged."
 title "Seeded dropout, Triton tutorial 04 (`_seeded_dropout`, float32)"
 namespace Claims.SeededDropoutV2
 source "source/04-low-memory-dropout.py" lines "110-131" kernel "_seeded_dropout"

@@ -69,8 +69,6 @@ ensure y_ok : forall i < N, j < D:
       (2^-8 + 2^-19) * |ls(x[i, j]) / temperature| + 2^-23 / |temperature| + 2^-133
   "`y` is finite and within the tolerance"
 
-omit y_x_disj "the mutant: `y` may share bytes with the elements of `x` the launch reads"
-
 translate style other_conv = "fold"
 
 instance setup_1_1_64 { N = 1, D = 64, sx = 64, sxn = 64, B = 1024, temperature = 1.0, T = 64, Dr = 64 }  "`(1, 1, 64)`"

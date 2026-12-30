@@ -6,7 +6,7 @@ set_option linter.unusedSimpArgs false
 /-!
 # `kv_cache_write_bf16_v2`: KV cache write, flash layout (`reshape_and_cache_kernel_flash`, a bfloat16 or float8e4nv cache), vLLM
 
-Every covered launch ends normally; for every token with a non-negative slot, the key (value) cache's element at that slot holds the token's key (value): bit for bit when the cache has the inputs' dtype, and, with `bfloat16` inputs and an fp8 cache, a saturating fp8 rounding of a `float32` within the division tolerance of `x / scale`; every other byte is unchanged. (Deliberately false: `num_heads * head_size` is not bounded below `2^31`.)
+Every covered launch ends normally; for every token with a non-negative slot, the key (value) cache's element at that slot holds the token's key (value): bit for bit when the cache has the inputs' dtype, and, with `bfloat16` inputs and an fp8 cache, a saturating fp8 rounding of a `float32` within the division tolerance of `x / scale`; every other byte is unchanged.
 
 The kernel is `reshape_and_cache_kernel_flash` of `source/reshape_and_cache_flash.py` (lines 73-195).
 

@@ -1,0 +1,27 @@
+{
+  "kernel": "vocab_embedding_bf16_v2",
+  "title": "vocabulary-parallel embedding lookup, bfloat16, SGLang",
+  "namespace": "Claims.VocabEmbeddingV2",
+  "lean": "Claim.lean",
+  "source": "source/vocab_parallel_embedding.py",
+  "source_sha256": "9106316fb3e4dda0a57116d60a494d09ce7e77c8f4f35612883961397ec36c32",
+  "kernel_lines": [
+    [
+      50,
+      99
+    ]
+  ],
+  "host_lines": [
+    [
+      48,
+      48
+    ],
+    [
+      102,
+      227
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "fb85df2919050ce58c6dcd725d0ed2b9197c8075c8e47d90a425fd8555085463",
+  "claim_sha256": "329810e48114d463c8eb20b85c1ab282beb17f62a72d7f2dcbcdd630f12cc866"
+}

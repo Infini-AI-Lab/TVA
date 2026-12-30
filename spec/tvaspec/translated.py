@@ -246,8 +246,8 @@ class Translated:
                     binders.append(f"({lean_name(py)} : TensorDesc dt_{p.name})")
                     alts.append([choice(py, f"desc {c} [{blk}]", py, c, {p.name: c}) for c in p.choices])
                 continue
-            if isinstance(a, Un) and a.op == "-" and isinstance(a.a, Num) and not a.a.is_float and a.a.value.denominator == 1:
-                alts.append([choice(py, lit_num(a), None)])      # a negative integer literal (`-1`), as a positive one
+            if isinstance(a, Un) and a.op == "-" and isinstance(a.a, Num) and (a.a.is_float or a.a.value.denominator == 1):
+                alts.append([choice(py, lit_num(a), None)])      # a negative literal (`-1`, `-448.0`), as a positive one
                 continue
             if isinstance(a, Num):  # a literal: a fixed constexpr, not an argument of the model
                 if a.is_float:       # a Python float constexpr

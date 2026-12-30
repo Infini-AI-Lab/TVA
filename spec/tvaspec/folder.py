@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import os
 
 from .syntax import Spec
@@ -56,6 +57,22 @@ def line_ranges(s: str) -> list[list[int]]:
     return out
 
 
+def public_text(text: str) -> str:
+    """The spec as the README shows it: without its `omit` statements (each with its indented continuation lines). A
+    claim of claims-false/ must read like any other claim; spec.tvs itself is not given to a prover."""
+    out, skip = [], False
+    for line in text.split("\n"):
+        if re.match(r"omit\s", line):
+            skip = True
+            continue
+        if skip and line[:1] in (" ", "\t") and line.strip():
+            continue
+        skip = False
+        out.append(line)
+    # an omit removed: no blank-line run left where it stood; otherwise the text exactly as written
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)) if len(out) < len(text.split("\n")) else text
+
+
 def readme(spec: Spec, text: str) -> str:
     kernel = spec.source_kernel or (spec.launch.kernel if spec.launch else "")
     where = f"`{kernel}` of `{spec.source}`" + (f" (lines {spec.source_lines})" if spec.source_lines else "")
@@ -64,7 +81,7 @@ def readme(spec: Spec, text: str) -> str:
         out += [" ".join(spec.doc.split()), ""]
     out += [f"The kernel is {where}; `SETUP.md` tells where the source comes from and which launches its host makes. "
             f"The claim is `{spec.namespace}.claim` in `Claim.lean`.", "", READING,
-            "## The spec", "", "```", text.rstrip(), "```", ""]
+            "## The spec", "", "```", public_text(text).rstrip(), "```", ""]
     return "\n".join(out)
 
 

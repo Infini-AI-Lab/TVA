@@ -1,0 +1,17 @@
+{
+  "kernel": "relu2_fp8_quant_bf16",
+  "title": "ReLU\u00b2 with static per-tensor fp8 quantization, vLLM",
+  "namespace": "Claims.Relu2Fp8Quant",
+  "lean": "Claim.lean",
+  "source": "source/relu2_fp8_quant.py",
+  "source_sha256": "78af78fd5fdfb5c2f60bdc22a761766c1703bdee16f03b3de8148d772e76b562",
+  "kernel_lines": [
+    [
+      51,
+      73
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "cd637135910c37b47bf85ea08fb30d978167f6f6a980a4cf4ea2abf95c8138c8",
+  "claim_sha256": "3ae6a5a737e1d40fa40fd4b8c5d4b926c873371e5c3337fb3df35726354001c7"
+}

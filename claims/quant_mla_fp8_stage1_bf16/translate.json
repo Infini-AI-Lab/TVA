@@ -1,0 +1,63 @@
+{
+ "claim": "quant_mla_fp8_stage1_bf16",
+ "source": "source/fp8_mla_stage1.py",
+ "namespace": "Claims.QuantMlaFp8Stage1",
+ "kernels": [
+  {
+   "py": "_per_tensor_quant_mla_fp8_stage1",
+   "hand": "_per_tensor_quant_mla_fp8_stage1",
+   "binders": "(x_ptr : Ptr .bf16) (x_s_ptr : Ptr .f32) (head_size : I32) (x_stride_h : I32) (x_stride_s : I32) (eps : F32) (fp8_max : F32) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "_per_tensor_quant_mla_fp8_stage1",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "x_s_ptr",
+       "x_s_ptr",
+       "ptr f32"
+      ],
+      [
+       "head_size",
+       "head_size",
+       "i32"
+      ],
+      [
+       "x_stride_h",
+       "x_stride_h",
+       "i32"
+      ],
+      [
+       "x_stride_s",
+       "x_stride_s",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "fp8_max",
+       "fp8_max",
+       "f32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.QuantMlaFp8Stage1._per_tensor_quant_mla_fp8_stage1 x_ptr x_s_ptr head_size x_stride_h x_stride_s eps fp8_max BLOCK_SIZE"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold"
+ }
+}

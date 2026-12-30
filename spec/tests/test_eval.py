@@ -231,9 +231,9 @@ checks += [
      tr.cfg["kernels"][0]["binders"].startswith("{dt_idx_t : DType} ")
      and "(T : Sum I32 I64)" in tr.cfg["kernels"][0]["binders"]
      and "(eps : F32)" in tr.cfg["kernels"][0]["binders"]),
-    ("omit removes the condition and warns",
+    ("omit removes the condition, warns, and leaves no trace in the claim",
      "y_x_disj :" in text_full and "y_x_disj :" not in text_omit and "y_m_disj :" in text_omit
-     and "omit y_x_disj" in err.getvalue() and "Omitted conditions" in text_omit),
+     and "omit y_x_disj" in err.getvalue() and not re.search(r"(?i)omit|deliberately|false claim", text_omit)),
     ("omit of a condition that does not exist is an error", rejected("\nomit no_such_condition\n")),
     ("omit of a require is an error", rejected("\nomit x_aligned\n")),
 ]

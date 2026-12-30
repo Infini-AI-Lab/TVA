@@ -1,0 +1,96 @@
+{
+ "claim": "get_last_loc_i32",
+ "source": "source/get_last_loc.py",
+ "namespace": "Claims.GetLastLoc",
+ "kernels": [
+  {
+   "py": "get_last_loc_kernel",
+   "hand": "get_last_loc_kernel",
+   "binders": "{dt_dL : DType} (req_to_token : Ptr .i32) (req_pool_indices_tensor : Ptr .i64) (prefix_lens_tensor : Ptr dt_dL) (result : Ptr dt_dL) (num_tokens : I32) (req_to_token_stride : I32)",
+   "specs": [
+    {
+     "def": "get_last_loc_kernel_i32",
+     "params": [
+      [
+       "req_to_token",
+       "req_to_token",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_tensor",
+       "req_pool_indices_tensor",
+       "ptr i64"
+      ],
+      [
+       "prefix_lens_tensor",
+       "prefix_lens_tensor",
+       "ptr i32"
+      ],
+      [
+       "result",
+       "result",
+       "ptr i32"
+      ],
+      [
+       "num_tokens",
+       "num_tokens",
+       "i32"
+      ],
+      [
+       "req_to_token_stride",
+       "req_to_token_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 256"
+      ]
+     ],
+     "hand_call": "Claims.GetLastLoc.get_last_loc_kernel (dt_dL := .i32) req_to_token req_pool_indices_tensor prefix_lens_tensor result num_tokens req_to_token_stride"
+    },
+    {
+     "def": "get_last_loc_kernel_i64",
+     "params": [
+      [
+       "req_to_token",
+       "req_to_token",
+       "ptr i32"
+      ],
+      [
+       "req_pool_indices_tensor",
+       "req_pool_indices_tensor",
+       "ptr i64"
+      ],
+      [
+       "prefix_lens_tensor",
+       "prefix_lens_tensor",
+       "ptr i64"
+      ],
+      [
+       "result",
+       "result",
+       "ptr i64"
+      ],
+      [
+       "num_tokens",
+       "num_tokens",
+       "i32"
+      ],
+      [
+       "req_to_token_stride",
+       "req_to_token_stride",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 256"
+      ]
+     ],
+     "hand_call": "Claims.GetLastLoc.get_last_loc_kernel (dt_dL := .i64) req_to_token req_pool_indices_tensor prefix_lens_tensor result num_tokens req_to_token_stride"
+    }
+   ]
+  }
+ ]
+}

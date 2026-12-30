@@ -1,0 +1,23 @@
+{
+  "kernel": "get_last_loc_i32",
+  "title": "the last KV location of each request, SGLang",
+  "namespace": "Claims.GetLastLoc",
+  "lean": "Claim.lean",
+  "source": "source/get_last_loc.py",
+  "source_sha256": "636dc9406b7d6422dbdbe2bad587dfdc735e8c11e3c4db73fe56f4f53e7aa780",
+  "kernel_lines": [
+    [
+      47,
+      68
+    ]
+  ],
+  "host_lines": [
+    [
+      71,
+      90
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "4cca7e9915195e7048a31e2bcfc7145c50e2807cbd8a4efcc15ce432221fe064",
+  "claim_sha256": "9c3eb5eb98f27f6499a5a3d8622644004d43f4cbda50e4557c449f728efd0cfa"
+}

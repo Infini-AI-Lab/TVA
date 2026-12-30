@@ -1,0 +1,17 @@
+{
+  "kernel": "l2norm_bwd_bf16_v2",
+  "title": "L2 normalisation of rows, backward (fla)",
+  "namespace": "Claims.L2NormBwdV2",
+  "lean": "Claim.lean",
+  "source": "source/l2norm.py",
+  "source_sha256": "e3e1cc561e0d1bffaf46b280e71b71e781961cf64be5252d75a506ef0aeb67e2",
+  "kernel_lines": [
+    [
+      51,
+      67
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "fe66c6a8fcb17dd9b055a3d474b546512516992600b53ca318d0d44551850ffb",
+  "claim_sha256": "95afff713c0d6398e6206a6a5f24bbdb322f0abe6148b01f959e8e47d14e6c4b"
+}

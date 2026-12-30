@@ -1,0 +1,410 @@
+{
+ "claim": "dequant_group_fp8_bf16",
+ "source": "source/dp_attention_fp8.py",
+ "namespace": "Claims.DequantGroupFp8",
+ "kernels": [
+  {
+   "py": "_dequant_per_token_group_fp8_kernel",
+   "hand": "_dequant_per_token_group_fp8_kernel",
+   "binders": "(q_ptr : Ptr .f8e4nv) (s_ptr : Ptr .f32) (out_ptr : Ptr .bf16) (HIDDEN : Nat) (NGROUPS : Nat)",
+   "specs": [
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_2048",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 2048"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 2048 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_2560",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 2560"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 2560 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_3072",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 3072"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 3072 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_3584",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 3584"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 3584 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_4096",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 4096"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 4096 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_5120",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 5120"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 5120 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_6144",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 6144"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 6144 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_7168",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 7168"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 7168 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    },
+    {
+     "def": "_dequant_per_token_group_fp8_kernel_8192",
+     "params": [
+      [
+       "q_ptr",
+       "q_ptr",
+       "ptr f8e4nv"
+      ],
+      [
+       "s_ptr",
+       "s_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "HIDDEN",
+       "HIDDEN",
+       "= 8192"
+      ],
+      [
+       "NGROUPS",
+       "NGROUPS",
+       "nat"
+      ],
+      [
+       "GROUP",
+       "GROUP",
+       "= 128"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "= 2048"
+      ]
+     ],
+     "hand_call": "Claims.DequantGroupFp8._dequant_per_token_group_fp8_kernel q_ptr s_ptr out_ptr 8192 NGROUPS",
+     "ttir": {
+      "NGROUPS": 56
+     }
+    }
+   ]
+  }
+ ]
+}

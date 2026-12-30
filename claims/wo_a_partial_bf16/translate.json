@@ -1,0 +1,49 @@
+{
+ "claim": "wo_a_partial_bf16",
+ "source": "source/dsv4_wo_a.py",
+ "namespace": "Claims.WoAPartial",
+ "kernels": [
+  {
+   "py": "_wo_a_partial",
+   "hand": "wo_a_partial",
+   "binders": "(X : Ptr .bf16) (W : Ptr .bf16) (P : Ptr .f32) (M : Nat) (SX : Nat)",
+   "specs": [
+    {
+     "def": "wo_a_partial",
+     "params": [
+      [
+       "X",
+       "X",
+       "ptr bf16"
+      ],
+      [
+       "W",
+       "W",
+       "ptr bf16"
+      ],
+      [
+       "P",
+       "P",
+       "ptr f32"
+      ],
+      [
+       "M",
+       "M",
+       "nat"
+      ],
+      [
+       "SX",
+       "SX",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.WoAPartial.wo_a_partial X W P M SX",
+     "ttir": {
+      "M": 4,
+      "SX": 8192
+     }
+    }
+   ]
+  }
+ ]
+}

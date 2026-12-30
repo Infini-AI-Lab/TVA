@@ -1,0 +1,69 @@
+{
+ "claim": "rms_norm_fwd_bf16",
+ "source": "source/norm.py",
+ "namespace": "Claims.RmsNormFwd",
+ "kernels": [
+  {
+   "py": "_rmsnorm_fwd_kernel",
+   "hand": "_rmsnorm_fwd_kernel",
+   "binders": "(x_ptr : Ptr .bf16) (weight_ptr : Ptr .bf16) (y_ptr : Ptr .bf16) (rstd_ptr : Ptr .f32) (eps : F32) (x_stride_0 : I32) (y_stride_0 : I32) (n_cols : I32) (block_size_n : Nat)",
+   "specs": [
+    {
+     "def": "_rmsnorm_fwd_kernel",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "weight_ptr",
+       "weight_ptr",
+       "ptr bf16"
+      ],
+      [
+       "y_ptr",
+       "y_ptr",
+       "ptr bf16"
+      ],
+      [
+       "rstd_ptr",
+       "rstd_ptr",
+       "ptr f32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "x_stride_0",
+       "x_stride_0",
+       "i32"
+      ],
+      [
+       "y_stride_0",
+       "y_stride_0",
+       "i32"
+      ],
+      [
+       "n_cols",
+       "n_cols",
+       "i32"
+      ],
+      [
+       "block_size_n",
+       "block_size_n",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.RmsNormFwd._rmsnorm_fwd_kernel x_ptr weight_ptr y_ptr rstd_ptr eps x_stride_0 y_stride_0 n_cols block_size_n"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold",
+  "int_conv": "cast"
+ }
+}

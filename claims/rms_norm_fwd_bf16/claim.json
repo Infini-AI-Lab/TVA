@@ -1,0 +1,17 @@
+{
+  "kernel": "rms_norm_fwd_bf16",
+  "title": "RMSNorm forward, one row per program (vLLM, Inkling)",
+  "namespace": "Claims.RmsNormFwd",
+  "lean": "Claim.lean",
+  "source": "source/norm.py",
+  "source_sha256": "b49a93681b15a428a9f36b8dde18de16385fe950d84f3e9c4cf15ea2635526da",
+  "kernel_lines": [
+    [
+      61,
+      86
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "4b71ebccdddbc1927e20eeea4756f8d6d1f8d956e0ceaadbc891099447483b9a",
+  "claim_sha256": "6ae36da708b88768aa7d9872510a57781be90d89cc68f676713ce22212c9ab9c"
+}

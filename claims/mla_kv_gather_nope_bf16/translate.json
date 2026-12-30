@@ -1,0 +1,86 @@
+{
+ "claim": "mla_kv_gather_nope_bf16",
+ "source": "source/mla_buffer.py",
+ "namespace": "Claims.MlaKvGatherNope",
+ "kernels": [
+  {
+   "py": "get_mla_kv_buffer_kernel_norope",
+   "hand": "get_mla_kv_buffer_kernel_norope",
+   "binders": "{dt_idx_t : DType} (kv_buffer_ptr : Ptr .bf16) (cache_k_nope_ptr : Ptr .bf16) (loc_ptr : Ptr dt_idx_t) (buffer_stride : Nat) (nope_stride : Nat) (nope_dim : Nat)",
+   "specs": [
+    {
+     "def": "get_mla_kv_buffer_kernel_norope_i32",
+     "params": [
+      [
+       "kv_buffer_ptr",
+       "kv_buffer_ptr",
+       "ptr bf16"
+      ],
+      [
+       "cache_k_nope_ptr",
+       "cache_k_nope_ptr",
+       "ptr bf16"
+      ],
+      [
+       "loc_ptr",
+       "loc_ptr",
+       "ptr i32"
+      ],
+      [
+       "buffer_stride",
+       "buffer_stride",
+       "nat"
+      ],
+      [
+       "nope_stride",
+       "nope_stride",
+       "nat"
+      ],
+      [
+       "nope_dim",
+       "nope_dim",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.MlaKvGatherNope.get_mla_kv_buffer_kernel_norope (dt_idx_t := .i32) kv_buffer_ptr cache_k_nope_ptr loc_ptr buffer_stride nope_stride nope_dim"
+    },
+    {
+     "def": "get_mla_kv_buffer_kernel_norope_i64",
+     "params": [
+      [
+       "kv_buffer_ptr",
+       "kv_buffer_ptr",
+       "ptr bf16"
+      ],
+      [
+       "cache_k_nope_ptr",
+       "cache_k_nope_ptr",
+       "ptr bf16"
+      ],
+      [
+       "loc_ptr",
+       "loc_ptr",
+       "ptr i64"
+      ],
+      [
+       "buffer_stride",
+       "buffer_stride",
+       "nat"
+      ],
+      [
+       "nope_stride",
+       "nope_stride",
+       "nat"
+      ],
+      [
+       "nope_dim",
+       "nope_dim",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.MlaKvGatherNope.get_mla_kv_buffer_kernel_norope (dt_idx_t := .i64) kv_buffer_ptr cache_k_nope_ptr loc_ptr buffer_stride nope_stride nope_dim"
+    }
+   ]
+  }
+ ]
+}

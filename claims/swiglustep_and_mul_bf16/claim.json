@@ -1,0 +1,17 @@
+{
+  "kernel": "swiglustep_and_mul_bf16",
+  "title": "clamped SwiGLU and multiply (swiglustep_and_mul), vLLM (Step-3.5)",
+  "namespace": "Claims.SwiglustepAndMul",
+  "lean": "Claim.lean",
+  "source": "source/activation.py",
+  "source_sha256": "e7dfd6e9b5fece672b66e670496cfcbb325eeaebd0762a9d2174a1b298918202",
+  "kernel_lines": [
+    [
+      49,
+      75
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "ad4deb8c880b61dae4f572a6f2dc5c8cdbb01ef02cc9361bb588fede37d423ba",
+  "claim_sha256": "f8abf055c25a0d5fc1cf2931aeae2ac1d60439eb74c1c285522c59506a2e90b7"
+}

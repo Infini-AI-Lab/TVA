@@ -629,8 +629,8 @@ theorem inst_setup_empty_ok : inst_setup_empty.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
-/-- the counterexample of `oracle/Proof.lean`: one request without prefixes, of length `1`: each storage at its own address, holding exactly its tensor. -/
-def inst_counterexample : Inst where
+/-- one request without prefixes, of length `1`: each storage at its own address, holding exactly its tensor. -/
+def inst_setup_single_token : Inst where
   bs := 1
   hasPrefix := false
   total := 1
@@ -639,29 +639,29 @@ def inst_counterexample : Inst where
   extend_prefix_lens := ⟨3 * 2 ^ 34, 1⟩
   extend_seq_lens := ⟨4 * 2 ^ 34, 1⟩
 
-/-- `inst_counterexample` is covered. -/
-theorem inst_counterexample_ok : inst_counterexample.ok where
-  translated := by norm_num [inst_counterexample, Translated.Claims.ComputePositionV2.compute_position_kernel_ok, Translated.Claims.ComputePositionV2.gen_compute_position_kernel_hasPrefix_ok, Translated.Claims.ComputePositionV2.gen_compute_position_kernel_no_hasPrefix_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
-  positions_fits := by intros; simp only [positionsIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega
-  extend_start_loc_fits := by intros; simp only [extend_start_locIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega
-  extend_prefix_lens_fits := by intros; simp only [extend_prefix_lensIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega
-  extend_seq_lens_fits := by intros; simp only [extend_seq_lensIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega
-  positions_extend_start_loc_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_counterexample, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [positionsIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_start_locIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-  positions_extend_prefix_lens_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_counterexample, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [positionsIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_prefix_lensIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-  positions_extend_seq_lens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_counterexample, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [positionsIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_seq_lensIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-  extend_start_loc_extend_prefix_lens_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_counterexample, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_start_locIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_prefix_lensIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-  extend_start_loc_extend_seq_lens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_counterexample, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_start_locIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_seq_lensIdx, inst_counterexample, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
-  grid_x := by norm_num [inst_counterexample]
+/-- `inst_setup_single_token` is covered. -/
+theorem inst_setup_single_token_ok : inst_setup_single_token.ok where
+  translated := by norm_num [inst_setup_single_token, Translated.Claims.ComputePositionV2.compute_position_kernel_ok, Translated.Claims.ComputePositionV2.gen_compute_position_kernel_hasPrefix_ok, Translated.Claims.ComputePositionV2.gen_compute_position_kernel_no_hasPrefix_ok, tl.py.floordiv, Int.fdiv_eq_ediv]
+  positions_fits := by intros; simp only [positionsIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  extend_start_loc_fits := by intros; simp only [extend_start_locIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  extend_prefix_lens_fits := by intros; simp only [extend_prefix_lensIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  extend_seq_lens_fits := by intros; simp only [extend_seq_lensIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega
+  positions_extend_start_loc_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_single_token, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [positionsIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_start_locIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  positions_extend_prefix_lens_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_single_token, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [positionsIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_prefix_lensIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  positions_extend_seq_lens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_single_token, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [positionsIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_seq_lensIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  extend_start_loc_extend_prefix_lens_disj := fun _ => Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_single_token, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_start_locIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_prefix_lensIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  extend_start_loc_extend_seq_lens_disj := Buf.elems_disjoint_of _ _ (by rw [Set.disjoint_left]; intro z hz hz'; simp only [Buf.bytes, inst_setup_single_token, Set.mem_ofPred_eq, DType.bytes, Bool.false_eq_true, ↓reduceIte] at hz hz' <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_start_locIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+    (by rintro _ ⟨i0, h0, rfl⟩; simp only [extend_seq_lensIdx, inst_setup_single_token, Bool.false_eq_true, ↓reduceIte] at * <;> omega)
+  grid_x := by norm_num [inst_setup_single_token]
   blocks := by
     intro s hs
     simp only [blockShapes, List.mem_cons, List.mem_nil_iff, or_false] at hs

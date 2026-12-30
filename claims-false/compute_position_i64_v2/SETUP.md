@@ -45,4 +45,4 @@ budget (`setup_prefill_bs64`), one `2^20`-token request (`setup_prefill_long`), 
 65536 tokens (`setup_prefill_bs4096`), 256 draft extends of 8 tokens (`setup_draft_extend_bs256`),
 the host without prefixes (`setup_no_prefix_bs16`; `extend_prefix_lens` of another length, which no
 caller passes but the host accepts), an empty batch (`setup_empty`, `bs = 0`, no program), and
-`counterexample` (one request of length `1`, no prefixes).
+a single token (`setup_single_token`: one request of length `1`, no prefixes).

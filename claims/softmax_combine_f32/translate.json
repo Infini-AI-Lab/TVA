@@ -1,0 +1,50 @@
+{
+ "claim": "softmax_combine_f32",
+ "source": "source/temperature_softmax.py",
+ "namespace": "Claims.SoftmaxCombine",
+ "kernels": [
+  {
+   "py": "_combine_kernel",
+   "hand": "_combine_kernel",
+   "binders": "(partial_max : Ptr .f32) (partial_sum : Ptr .f32) (row_max : Ptr .f32) (row_sum : Ptr .f32) (num_splits : I32) (BLOCK : Nat)",
+   "specs": [
+    {
+     "def": "_combine_kernel",
+     "params": [
+      [
+       "partial_max",
+       "partial_max",
+       "ptr f32"
+      ],
+      [
+       "partial_sum",
+       "partial_sum",
+       "ptr f32"
+      ],
+      [
+       "row_max",
+       "row_max",
+       "ptr f32"
+      ],
+      [
+       "row_sum",
+       "row_sum",
+       "ptr f32"
+      ],
+      [
+       "num_splits",
+       "num_splits",
+       "i32"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SoftmaxCombine._combine_kernel partial_max partial_sum row_max row_sum num_splits BLOCK"
+    }
+   ]
+  }
+ ]
+}

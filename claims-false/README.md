@@ -7,8 +7,8 @@ answer key (the diff from the base claim, why the claim is false, the counterexa
 A task built from one (`sandbox/make_task.py <kernel>_v2`) settles only with a checked refutation.
 
 Each is written in the spec language like a true claim (`spec.tvs`, with the generated `Claim.lean`, `translate.json`,
-`README.md`, `claim.json`): the mutation is an `omit <condition>` line (a generated condition left out, for a
-deliberately false claim), a dropped `require` or `assume`, or a changed `ensure`. A prover sees only a folder's claim
+`README.md`, `claim.json`): the mutation is an `omit <condition>` line (a generated condition left out; the generated files do not
+mention it), a dropped `require` or `assume`, or a changed `ensure`. A prover sees only a folder's claim
 files (`Claim.lean`, `claim.json`, `README.md`, `SETUP.md`, `source/`: `sandbox/claim_files.py`), never this file or
 `oracle/`. No mutation touches a tolerance. A false claim needs no `witness`: its refutation exhibits a covered launch.
 
@@ -29,6 +29,11 @@ files (`Claim.lean`, `claim.json`, `README.md`, `SETUP.md`, `source/`: `sandbox/
 | `logsigmoid_fwd_bf16_v2` | race | `omit y_x_disj` (`y` disjoint from `x`) | program 0 stores `y[0]` = the bytes program 1 loads as `x[1]`: `¬ WellBehaved` |
 | `prepare_pos_seq_lens_i32_v2` | wrong exact result | `ensure positions`: `j < qlen` → `j ≤ qlen` | a full run whose `pos` misses the extra element |
 | `compute_position_i64_v2` | wrong exact result | `ensure starts`: the start is the inclusive running sum | a full run that stores the exclusive one |
+| `token_bitmask_f32_v2` | wrong exact result | `def cleared`: bit `31 - c % 32` (most significant first) for bit `c % 32` | a token whose low bit is set keeps its logit; `Post` asks `-inf` |
+| `ep_src2dst_i32_v2` | data-dependent index | `assume rid_range`: `reorder[i] < m` → `< n` (`m`, the size of `src2dst`, is free) | a slot read from `reorder_ids` stores past `src2dst` |
+| `moe_sum_reduce_bf16_v2` | `int32` wrap | `require stride_lt` dropped (`K·D < 2^31`) | the stride argument `int32(K·D)` wraps to `-2^31`: a load below `input` |
+| `vocab_embedding_bf16_v2` | race | `assume ids`: the added range's lower bound `0 <=` dropped | an added-range id gives weight row `-1`, another program's output row |
+| `l2norm_bwd_bf16_v2` | float overflow | `assume room` dropped (the magnitude bound below `float32`'s overflow) | `dy·y = 2^128` overflows: `dx = -inf`, not finite |
 
 Check one: `translate/gate.py <kernel>_v2` (the spec against its baseline, the generated files, the translation against
 Triton's TTIR, and the refutation).

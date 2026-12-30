@@ -33,6 +33,10 @@ const FILE_MAX = Number(process.env.TVA_FILE_MAX_LINES || 1500) // a proof file 
 const DECL_MAX = Number(process.env.TVA_DECL_MAX_LINES || 600) // a declaration longer than this gets the split note
 const SIZE_STEP = 300 // after a size note, the next one for that file only when it grew this many lines more
 const CHECKINS = (process.env.TVA_SKELETON_CHECKINS || "60,120").split(",").map(Number).filter((x) => x > 0)
+// how many subagents the prover may run at once (named in the harness's notes), and the longest `sleep` the
+// prover's shell commands may contain (0: no limit); a longer one is refused with a pointer to `lean-wait`
+const SUB_MAX = Number(process.env.TVA_SUBAGENT_MAX || 3)
+const SLEEP_MAX = Number(process.env.TVA_SLEEP_MAX || 0)
 const SLOW_MS = 150000 // a check slower than this gets the note on splitting files (at most once per SLOW_EVERY_MS)
 const SLOW_EVERY_MS = 30 * MIN
 const FOOTER_TAG = "[harness footer]"
@@ -321,7 +325,15 @@ export default {
         // a nested prover; `opencode --version` / `--help` are fine
         if (/(^|[;&|(`]\s*|\b(exec|nohup|setsid|timeout\s+\S+)\s+)opencode(?!\s+(--version|-v|--help|-h)\b)(\s|$)/m.test(cmd))
           refuse("Starting `opencode` from a shell is not allowed: a second prover works on the same files as you. " +
-            (sub ? "Do your brief's work yourself and report." : "Delegate with the `subagent` tool (at most 3 at once)."))
+            (sub ? "Do your brief's work yourself and report." : "Delegate with the `subagent` tool (at most " + SUB_MAX + " at once)."))
+        if (SLEEP_MAX > 0) {
+          const sl = [...cmd.matchAll(/(^|[;&|(\s])sleep\s+(\d+(?:\.\d+)?)([smh]?)(?=\s|;|&|\)|$)/gm)]
+            .map((m) => Number(m[2]) * ({ "": 1, s: 1, m: 60, h: 3600 })[m[3]])
+          if (sl.some((x) => x > SLEEP_MAX))
+            refuse("A `sleep` longer than " + SLEEP_MAX + " s is not allowed: waiting is time the model could use. For a build, " +
+              "run it with `lean-bg NAME TARGET` and collect it with `lean-wait NAME` (it returns as soon as the build ends, " +
+              "with its verdict and errors); for subagents, keep working: their reports arrive as messages.")
+        }
         if (sub && /\btva-check\s+(check|grade)\b/.test(cmd))
           refuse("Only the prover runs `tva-check check` and `grade`. Build your own module (`lake build Proof.X`) " +
             "and end with your report.")

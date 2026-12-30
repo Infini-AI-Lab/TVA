@@ -1,6 +1,6 @@
 # `seeded_dropout_f32_v2`: Seeded dropout, Triton tutorial 04 (`_seeded_dropout`, float32)
 
-Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged. (Deliberately false: `BLOCK_SIZE` need not be a power of two.)
+Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged.
 
 The kernel is `_seeded_dropout` of `source/04-low-memory-dropout.py` (lines 110-131); `SETUP.md` tells where the source comes from and which launches its host makes. The claim is `Claims.SeededDropoutV2.claim` in `Claim.lean`.
 
@@ -30,7 +30,7 @@ one maps to the other:
 
 ```
 spec seeded_dropout_f32_v2
-  "Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged. (Deliberately false: `BLOCK_SIZE` need not be a power of two.)"
+  "Every covered launch ends normally, and for `p` (as the kernel's `float32`) in `[0, 1]` element `j < n` of `output` is `+0` exactly when the Philox draw `rand(seed, j)` is not above `p`, and otherwise within the `float32` division tolerance of `x[j] / (1 - p)`; every other byte is unchanged."
 title "Seeded dropout, Triton tutorial 04 (`_seeded_dropout`, float32)"
 namespace Claims.SeededDropoutV2
 source "source/04-low-memory-dropout.py" lines "110-131" kernel "_seeded_dropout"
@@ -47,7 +47,6 @@ launch _seeded_dropout(x, output, n, p, seed, BLOCK_SIZE)
   grid (cdiv(n, BLOCK_SIZE))
   blocks [[BLOCK_SIZE]]
 
-omit blocks "the mutation: `BLOCK_SIZE` need not be a power of two"
 require block_le : BLOCK_SIZE <= 2^20 "`BLOCK_SIZE` is at most `2^20` (Triton's largest block)"
 
 ensure dropped : 0 <= f32(p) and f32(p) <= 1 -> forall j < n: not (f32(p) < rand(seed, j)) -> output[j] == lit(f32, 0)

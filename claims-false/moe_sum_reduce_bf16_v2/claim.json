@@ -1,0 +1,17 @@
+{
+  "kernel": "moe_sum_reduce_bf16_v2",
+  "title": "MoE sum-reduce, the top-k combine (bfloat16), SGLang",
+  "namespace": "Claims.MoeSumReduceV2",
+  "lean": "Claim.lean",
+  "source": "source/moe_sum_reduce.py",
+  "source_sha256": "0bfe7343f7194d119523c53692e3fcdea141ad1c7a095275c9a76f550c65868b",
+  "kernel_lines": [
+    [
+      50,
+      104
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "f62fb5bd3cbc2b53bfcf9610fc285998eef9294e475e4e8cdbb15d2ba1463abc",
+  "claim_sha256": "3873b40b05503fda63c3aa327db0773b87e87ab50c3464bf7f7b8120708166fc"
+}

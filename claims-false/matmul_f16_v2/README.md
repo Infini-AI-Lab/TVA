@@ -52,8 +52,6 @@ launch matmul_kernel(a, b, c, M, N, K, stride_am, stride_ak, stride_bk, stride_b
   blocks [[128], [256], [64], [128, 1], [1, 64], [128, 64], [64, 1], [1, 256], [64, 256], [128, 256]]
   num_stages = 3  num_warps = 8  ACTIVATION = ""
 
-omit a_fits "the mutation: `a`'s storage need not hold the matrix `a`"
-
 require M_le : M + 128 <= 2^31  "`tl.cdiv(M, 128)` computes `M + 127` in `int32`"
 require N_le : N + 256 <= 2^31  "likewise for `tl.cdiv(N, 256)`"
 require K_le : K <= 2^13        "the loop has at most `128` steps (the tolerance's range)"

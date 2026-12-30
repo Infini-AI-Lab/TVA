@@ -54,8 +54,6 @@ launch softmax_kernel(y, x, input_row_stride, output_row_stride, n_rows, n_cols,
   grid (num_programs)
   blocks [[BLOCK_SIZE]]
 
-omit x_fits "mutation: `x` need not hold every element the launch reads (the out-of-bounds load)"
-
 require block_le : BLOCK_SIZE <= 2^14   "the block size of the host's largest row (`12672` columns)"
 require cols_le : n_cols <= BLOCK_SIZE  "each row fits in one block"
 require cols_dim : 0 < n_cols and n_cols % 128 == 0 and n_cols <= 2^17

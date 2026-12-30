@@ -1,0 +1,23 @@
+{
+  "kernel": "dequant_group_fp8_bf16",
+  "title": "per-token-group fp8 dequantization, SGLang DP gather",
+  "namespace": "Claims.DequantGroupFp8",
+  "lean": "Claim.lean",
+  "source": "source/dp_attention_fp8.py",
+  "source_sha256": "ce720ae44b685ff7774e7fd537e23dba48905eea1e1ab05cde25e3508a303a1c",
+  "kernel_lines": [
+    [
+      54,
+      73
+    ]
+  ],
+  "host_lines": [
+    [
+      77,
+      93
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "5b5ceb72adab08f57357c610d909e7477a6a32fe61bc75d4b33ce976197497c5",
+  "claim_sha256": "33843c8549c4cc8589601275af6506a9ee691bb2c8697628d807773efa1f46bb"
+}

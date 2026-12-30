@@ -22,14 +22,14 @@ namespace Claims.ComputePositionV2
 
 open TVA
 
-/-- The counterexample: the spec's instance `counterexample` (one request, no prefixes, one position). -/
-def bad : Inst := inst_counterexample
+/-- The counterexample: the spec's instance `setup_single_token` (one request, no prefixes, one position). -/
+def bad : Inst := inst_setup_single_token
 
 /-- The initial memory: every byte present, `0`, except the low byte of `extend_seq_lens[0]`
 (at `4 * 2^34`), which is `1`. -/
 def mem : Mem := fun a => if a = 4 * 2 ^ 34 then some 1 else some 0
 
-theorem bad_ok : bad.ok := inst_counterexample_ok
+theorem bad_ok : bad.ok := inst_setup_single_token_ok
 
 theorem mem_present (x : Int) : mem x ≠ none := by
   unfold mem; split_ifs <;> simp
@@ -46,18 +46,18 @@ theorem seq0 : mem.read .i32 (bad.extend_seq_lens.ptr ((0 : Nat) : Int)).addr = 
 def seqv : Nat → I32 := fun i => if i = 0 then IntV.ofInt 1 else IntV.ofInt 0
 
 theorem bad_pre : Pre bad mem := by
-  refine ⟨?_, ?_, fun h => by simp [bad, inst_counterexample] at h, ?_, seqv, fun _ => IntV.ofInt 0, ?_,
-    fun h => by simp [bad, inst_counterexample] at h, ⟨?_, ?_⟩⟩
-  all_goals try (apply valid_mem <;> norm_num [bad, inst_counterexample, DType.bytes])
+  refine ⟨?_, ?_, fun h => by simp [bad, inst_setup_single_token] at h, ?_, seqv, fun _ => IntV.ofInt 0, ?_,
+    fun h => by simp [bad, inst_setup_single_token] at h, ⟨?_, ?_⟩⟩
+  all_goals try (apply valid_mem <;> norm_num [bad, inst_setup_single_token, DType.bytes])
   · intro i hi
-    have : i = 0 := by simp [bad, inst_counterexample] at hi; omega
+    have : i = 0 := by simp [bad, inst_setup_single_token] at hi; omega
     subst this
     exact seq0
   · intro b hb
-    have : b = 0 := by simp [bad, inst_counterexample] at hb; omega
+    have : b = 0 := by simp [bad, inst_setup_single_token] at hb; omega
     subst this
     have h1 : len bad seqv 0 = 1 := by simp [len, seqv, IntV.toInt, IntV.ofInt]
-    have h2 : pre bad (fun _ => IntV.ofInt 0) 0 = 0 := by simp [pre, bad, inst_counterexample]
+    have h2 : pre bad (fun _ => IntV.ofInt 0) 0 = 0 := by simp [pre, bad, inst_setup_single_token]
     have h3 : start bad seqv 0 = 0 := by simp [start]
     refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩ <;> simp only [h1, h2, h3] <;> norm_num
   · have h1 : len bad seqv 0 = 1 := by simp [len, seqv, IntV.toInt, IntV.ofInt]

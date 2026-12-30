@@ -1,0 +1,518 @@
+{
+ "claim": "masked_topk_sum_bf16",
+ "source": "source/masked_moe_sum.py",
+ "namespace": "Claims.MaskedTopkSum",
+ "kernels": [
+  {
+   "py": "_masked_topk_sum_kernel",
+   "hand": "_masked_topk_sum_kernel",
+   "binders": "{dt_idx_t : DType} (inp_ptr : Ptr .bf16) (topk_ids_ptr : Ptr dt_idx_t) (out_ptr : Ptr .bf16) (K : I32) (topk : Nat)",
+   "specs": [
+    {
+     "def": "_masked_topk_sum_kernel_i32_1",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 1"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 1"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i32_2",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 2"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 2"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i32_3",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 3"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 3"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i32_4",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 4"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 4"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i32_6",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 6"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 6"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i32_8",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 8"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 8"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i32_10",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 10"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i32) inp_ptr topk_ids_ptr out_ptr K 10"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_1",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 1"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 1"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_2",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 2"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 2"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_3",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 3"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 3"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_4",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 4"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 4"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_6",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 6"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 6"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_8",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 8"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 8"
+    },
+    {
+     "def": "_masked_topk_sum_kernel_i64_10",
+     "params": [
+      [
+       "inp_ptr",
+       "inp_ptr",
+       "ptr bf16"
+      ],
+      [
+       "topk_ids_ptr",
+       "topk_ids_ptr",
+       "ptr i64"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "K",
+       "K",
+       "i32"
+      ],
+      [
+       "topk",
+       "topk",
+       "= 10"
+      ],
+      [
+       "BLOCK_K",
+       "BLOCK_K",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.MaskedTopkSum._masked_topk_sum_kernel (dt_idx_t := .i64) inp_ptr topk_ids_ptr out_ptr K 10"
+    }
+   ]
+  }
+ ]
+}

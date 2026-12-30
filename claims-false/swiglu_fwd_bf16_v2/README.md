@@ -56,8 +56,6 @@ launch swiglu_fwd_kernel(x, y, z, sx_arg, sy_arg, int32(D), T, D, B)
   blocks [[B]]
   num_warps = 8
 
-omit z_fits "mutation: `z` need not hold the `N * D` elements the launch writes (the out-of-bounds store)"
-
 translate style other_conv = "fold"
 
 require d_pos : 0 < D  "`D >= 1`: a tensor's last dimension (the kernel divides by it)"

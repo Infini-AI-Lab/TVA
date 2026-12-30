@@ -1,0 +1,96 @@
+{
+ "claim": "swiglustep_and_mul_bf16",
+ "source": "source/activation.py",
+ "namespace": "Claims.SwiglustepAndMul",
+ "kernels": [
+  {
+   "py": "_swiglustep_and_mul_kernel",
+   "hand": "_swiglustep_and_mul_kernel",
+   "binders": "(o_ptr : Ptr .bf16) (o_stride : I32) (x_ptr : Ptr .bf16) (x_stride : I32) (d : Nat) (big : Bool)",
+   "specs": [
+    {
+     "def": "_swiglustep_and_mul_kernel_some",
+     "params": [
+      [
+       "o_ptr",
+       "o_ptr",
+       "ptr bf16"
+      ],
+      [
+       "o_stride",
+       "o_stride",
+       "i32"
+      ],
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "x_stride",
+       "x_stride",
+       "i32"
+      ],
+      [
+       "limit",
+       "limit",
+       "= 16"
+      ],
+      [
+       "d",
+       "d",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.SwiglustepAndMul._swiglustep_and_mul_kernel o_ptr o_stride x_ptr x_stride d true"
+    },
+    {
+     "def": "_swiglustep_and_mul_kernel_none",
+     "params": [
+      [
+       "o_ptr",
+       "o_ptr",
+       "ptr bf16"
+      ],
+      [
+       "o_stride",
+       "o_stride",
+       "i32"
+      ],
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "x_stride",
+       "x_stride",
+       "i32"
+      ],
+      [
+       "limit",
+       "limit",
+       "= 7.0"
+      ],
+      [
+       "d",
+       "d",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 1024"
+      ]
+     ],
+     "hand_call": "Claims.SwiglustepAndMul._swiglustep_and_mul_kernel o_ptr o_stride x_ptr x_stride d false"
+    }
+   ]
+  }
+ ]
+}

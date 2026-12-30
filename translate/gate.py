@@ -83,7 +83,7 @@ def gate_spec(k, d):
         return "FAIL sorry/admit/native_decide/axiom in Claim.lean"
     import glob
     for f in glob.glob(os.path.join(d, "oracle", "**", "*.lean"), recursive=True):
-        m = re.search(r"^\s*(?:private\s+)?(?:noncomputable\s+)?(?:def|abbrev|structure)\s+(\S*(?:Old|old)\b\S*|Old\S*)",
+        m = re.search(r"^\s*(?:private\s+)?(?:noncomputable\s+)?(?:def|abbrev|structure)\s+(\S*(?:[_.]old|Old)\b\S*|old\b\S*|old_\S*|Old\S*)",
                       code_of(open(f).read()), re.M)
         if m:
             return f"FAIL the proof keeps the old claim under another name ({os.path.relpath(f, d)}: {m.group(1)})"

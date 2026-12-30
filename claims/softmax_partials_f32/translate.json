@@ -1,0 +1,106 @@
+{
+ "claim": "softmax_partials_f32",
+ "source": "source/multi_layer_eagle.py",
+ "namespace": "Claims.SoftmaxPartials",
+ "kernels": [
+  {
+   "py": "_wide_row_softmax_partials_kernel",
+   "hand": "_wide_row_softmax_partials_kernel",
+   "binders": "(logits_ptr : Ptr .f32) (temperatures_ptr : Option (Ptr .f32)) (partial_max_ptr : Ptr .f32) (partial_sum_ptr : Ptr .f32) (vocab : I32) (nblocks : I32) (HAS_TEMPS : Bool) (BLOCK : Nat)",
+   "specs": [
+    {
+     "def": "_wide_row_softmax_partials_kernel_some",
+     "params": [
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "temperatures_ptr",
+       "temperatures_ptr",
+       "ptr f32"
+      ],
+      [
+       "partial_max_ptr",
+       "partial_max_ptr",
+       "ptr f32"
+      ],
+      [
+       "partial_sum_ptr",
+       "partial_sum_ptr",
+       "ptr f32"
+      ],
+      [
+       "vocab",
+       "vocab",
+       "i32"
+      ],
+      [
+       "nblocks",
+       "nblocks",
+       "i32"
+      ],
+      [
+       "HAS_TEMPS",
+       "HAS_TEMPS",
+       "= True"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SoftmaxPartials._wide_row_softmax_partials_kernel logits_ptr (some temperatures_ptr) partial_max_ptr partial_sum_ptr vocab nblocks true BLOCK"
+    },
+    {
+     "def": "_wide_row_softmax_partials_kernel_none",
+     "params": [
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "temperatures_ptr",
+       "temperatures_ptr",
+       "none"
+      ],
+      [
+       "partial_max_ptr",
+       "partial_max_ptr",
+       "ptr f32"
+      ],
+      [
+       "partial_sum_ptr",
+       "partial_sum_ptr",
+       "ptr f32"
+      ],
+      [
+       "vocab",
+       "vocab",
+       "i32"
+      ],
+      [
+       "nblocks",
+       "nblocks",
+       "i32"
+      ],
+      [
+       "HAS_TEMPS",
+       "HAS_TEMPS",
+       "= False"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SoftmaxPartials._wide_row_softmax_partials_kernel logits_ptr none partial_max_ptr partial_sum_ptr vocab nblocks false BLOCK"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+#!/bin/bash
+# lean-wait NAME [MAX_S]: wait (at most MAX_S seconds, default 540) for the background build NAME (lean-bg) to end, then
+# print its verdict, the last lines of its log and its errors. Use it instead of `sleep` + reading the log.
+set -u
+[ $# -ge 1 ] || { echo "usage: lean-wait NAME [MAX_S]"; ls /tmp/lean-bg/*.log 2>/dev/null | sed 's#.*/##; s/\.log$//' | sed 's/^/  known: /'; exit 2; }
+N=$1; M=${2:-540}; D=/tmp/lean-bg; t0=$(date +%s)
+[ -f $D/$N.pid ] || { echo "lean-wait: no background build named '$N' (start one with lean-bg $N TARGET)"; exit 2; }
+while [ ! -f $D/$N.exit ]; do
+  if ! kill -0 "$(cat $D/$N.pid)" 2>/dev/null && [ ! -f $D/$N.exit ]; then sleep 1; [ -f $D/$N.exit ] || { echo "lean-wait: '$N' ended without an exit code"; break; }; fi
+  if [ $(( $(date +%s) - t0 )) -ge "$M" ]; then
+    echo "lean-wait: '$N' is still building after ${M}s ($(wc -l < $D/$N.log) log lines). Do other work and run lean-wait $N again."
+    tail -2 $D/$N.log; exit 3; fi
+  sleep 2
+done
+E=$(cat $D/$N.exit 2>/dev/null || echo "?")
+if grep -q "Build completed successfully" $D/$N.log && [ "$E" = 0 ]; then V="BUILT"; else V="FAILED (exit $E)"; fi
+echo "lean-wait: '$N' $V after $(( $(date +%s) - t0 ))s of waiting"
+tail -3 $D/$N.log
+grep -E -A8 '^error' $D/$N.log | head -60
+n=$(grep -c "declaration uses 'sorry'" $D/$N.log); [ "$n" -gt 0 ] && echo "($n declarations still use sorry)"
+exit 0

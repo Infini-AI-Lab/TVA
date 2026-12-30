@@ -1,0 +1,17 @@
+{
+  "kernel": "token_bitmask_f32_v2",
+  "title": "token bitmask applied to logits, SGLang",
+  "namespace": "Claims.TokenBitmaskV2",
+  "lean": "Claim.lean",
+  "source": "source/bitmask_ops.py",
+  "source_sha256": "ff3d2e3e561db667fa3737edd7726c676d1e9c92ee4f5412dceca1a3fa3b7959",
+  "kernel_lines": [
+    [
+      56,
+      124
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "56149411f98bddf30decd0583f2d4572024a1eb6d3d8e24296c3110b23f72020",
+  "claim_sha256": "82ceab0e3d6721af013932006eb1af1225ad08a1ce9a120486c5bacb39d0b3a9"
+}

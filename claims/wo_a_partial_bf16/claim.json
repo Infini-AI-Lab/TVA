@@ -1,0 +1,23 @@
+{
+  "kernel": "wo_a_partial_bf16",
+  "title": "DeepSeek-V4 WO-A split-K partial products (bf16 inputs, float32 partials), SGLang",
+  "namespace": "Claims.WoAPartial",
+  "lean": "Claim.lean",
+  "source": "source/dsv4_wo_a.py",
+  "source_sha256": "858a6c10b5efeb8b87155921408bdacd467c002afbebc34e43d6c85bfa7fa875",
+  "kernel_lines": [
+    [
+      49,
+      67
+    ]
+  ],
+  "host_lines": [
+    [
+      70,
+      83
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "9788e8467a7ab15edeea29f78b49105913445bb2d29d28803dc89ce936ca9c4d",
+  "claim_sha256": "beffb6eea391ce5c931cc5bb90906ae39081368969f240e1283c799608548453"
+}

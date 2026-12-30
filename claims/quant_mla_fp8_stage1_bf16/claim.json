@@ -1,0 +1,17 @@
+{
+  "kernel": "quant_mla_fp8_stage1_bf16",
+  "title": "per-tensor fp8 quantization for absorbed MLA, stage 1 (the scale), SGLang",
+  "namespace": "Claims.QuantMlaFp8Stage1",
+  "lean": "Claim.lean",
+  "source": "source/fp8_mla_stage1.py",
+  "source_sha256": "a5e5bd6a99390fc0e8c8de39bc9308a0e3503be898c24394e75109d16bfc152e",
+  "kernel_lines": [
+    [
+      51,
+      71
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "3476a3041505d7751bafea26157ae8891174171bc31f422249211fc22c6af590",
+  "claim_sha256": "6ac7752a46ab0b6590cde00060562bdc61a21a61442c1a508245db2a4e7a332d"
+}

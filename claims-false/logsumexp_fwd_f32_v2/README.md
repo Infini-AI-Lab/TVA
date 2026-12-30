@@ -55,8 +55,6 @@ launch logsumexp_fwd_kernel(x, z, scale, none, D, BD, hasScale, 0)
 
 translate style other_conv = "fold"
 
-omit x_fits "the mutation: `x` need not hold the `N * D` elements the launch reads"
-
 require d_pos : 0 < D     "`D >= 1`: a tensor's last dimension (the host's `cdiv(D, BD)` divides by `BD = 0` at `D = 0`)"
 require d_lt : D < 2^31   "the constexpr `D` is an `int32`-range constant"
 require bd_pow2 : pow2(BD)  "`BD` is a power of two (Triton requires it of `tl.arange`)"

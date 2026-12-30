@@ -1,0 +1,13 @@
+#!/bin/bash
+# lean-bg NAME TARGET [TIMEOUT_S]: start `lake build TARGET` in the background (from /app/lean), log in
+# /tmp/lean-bg/NAME.log; when it ends its exit code goes to /tmp/lean-bg/NAME.exit. Then `lean-wait NAME`.
+set -u
+[ $# -ge 2 ] || { echo "usage: lean-bg NAME TARGET [TIMEOUT_S]   e.g. lean-bg trip Proof.Trip"; exit 2; }
+N=$1; T=$2; S=${3:-3000}; D=/tmp/lean-bg; mkdir -p $D
+[[ "$N" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "lean-bg: NAME must be letters, digits, . _ -"; exit 2; }
+if [ -f $D/$N.pid ] && [ ! -f $D/$N.exit ] && kill -0 "$(cat $D/$N.pid)" 2>/dev/null; then
+  echo "lean-bg: '$N' is still running (pid $(cat $D/$N.pid)); wait for it with: lean-wait $N"; exit 1; fi
+rm -f $D/$N.exit $D/$N.log
+cd /app/lean && setsid bash -c "timeout $S lake build $T > $D/$N.log 2>&1; echo \$? > $D/$N.exit" < /dev/null > /dev/null 2>&1 &
+echo $! > $D/$N.pid
+echo "lean-bg: building $T in the background as '$N' (log $D/$N.log). Keep working; then: lean-wait $N"

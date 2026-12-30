@@ -69,8 +69,6 @@ launch paged_attention_kernel(out, q, k_cache, v_cache, block_tables, seq_lens, 
   blocks [[PAGE_SIZE], [HEAD_DIM], [PAGE_SIZE, 1], [1, HEAD_DIM], [PAGE_SIZE, HEAD_DIM]]
   num_warps = 4
 
-omit grid_y "the mutation: the grid's axis 1 (`num_heads`) may reach CUDA's limit `2^16` and beyond"
-
 require kv_pos : 0 < num_kv_heads                         "`num_kv_heads >= 1`"
 require kv_dvd : QUERIES_PER_KV * num_kv_heads == num_heads
   "`QUERIES_PER_KV = num_heads // num_kv_heads` and `num_heads % num_kv_heads == 0` (the host asserts it)"

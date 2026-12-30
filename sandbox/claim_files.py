@@ -13,6 +13,7 @@ make_task.py imports `copy_claim`; claim/build.sh runs this file for the worked 
 """
 import hashlib
 import json
+import re
 import os
 import shutil
 import sys
@@ -33,6 +34,11 @@ def oracle_hashes(claims):
 
 def sha256(path):
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+# Words that tell a prover a claim is false or was made from another one (a false claim's answer key is its
+# oracle/MUTATION.md, never shipped); none occurs in a true claim's files.
+TELLTALE = re.compile(r"(?i)\b(deliberately false|false claim|mutation|mutant|mutated|omitted conditions)\b")
 
 
 def copy_claim(src, dst):
@@ -56,6 +62,11 @@ def copy_claim(src, dst):
                 sys.exit(f"claim_files.py: {rel} is not a claim file: refusing to copy {src}")
             if sha256(os.path.join(root, f)) in proofs:
                 sys.exit(f"claim_files.py: {rel} is a file of an oracle proof: refusing to copy {src}")
+            if rel in FILES:
+                hit = TELLTALE.search(open(os.path.join(root, f), encoding="utf-8", errors="replace").read())
+                if hit:
+                    sys.exit(f"claim_files.py: {rel} says {hit.group(0)!r}: a prover must not learn that a claim is false "
+                             f"(or how it was made): refusing to copy {src}")
     p = os.path.join(dst, "claim.json")
     cj = json.load(open(p))
     if cj.get("lean") != "Claim.lean":

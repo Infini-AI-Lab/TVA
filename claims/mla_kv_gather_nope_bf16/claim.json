@@ -1,0 +1,17 @@
+{
+  "kernel": "mla_kv_gather_nope_bf16",
+  "title": "MLA KV-cache gather of the latent (no-RoPE) part, bfloat16, SGLang",
+  "namespace": "Claims.MlaKvGatherNope",
+  "lean": "Claim.lean",
+  "source": "source/mla_buffer.py",
+  "source_sha256": "95d130f0df6a7005875ffe4e8a3d975bb6c3dbfbf1400aed09ac8d00f44b635b",
+  "kernel_lines": [
+    [
+      51,
+      69
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "518a5f49b0fbf0ef15e49540d365c7b55d4d6d945052c65db7b8ef31122948fe",
+  "claim_sha256": "1d6a3b3c33bac48a29682e68366333c0b60c7297412c90833f2ab574de2d0285"
+}

@@ -79,8 +79,6 @@ ensure y_ok : forall t < nat(T), j < D:
         + (if y_t == bf16 then 2^-132 else 2^-149)
   "`y` is finite and within the dtype's tolerance"
 
-omit y_fits "the mutant: `y` need not hold the elements the launch writes"
-
 translate style other_conv = "fold"
 
 instance setup_1_1_1_1 { T = 1, D = 1, BD = 1, NB = 1, BT = 16, eps = 0.000001, y_t = bf16 }  "`(1, 1, 1, 1)`: one row, `D = 1`"

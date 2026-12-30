@@ -1,0 +1,17 @@
+{
+  "kernel": "ep_src2dst_i32_v2",
+  "title": "expert-parallel MoE src2dst map after sorting, SGLang",
+  "namespace": "Claims.EpSrc2DstV2",
+  "lean": "Claim.lean",
+  "source": "source/ep_src2dst.py",
+  "source_sha256": "ca2655a4a85c70137855f6f298693996727e50c50f003e89c2545e8188c20cdb",
+  "kernel_lines": [
+    [
+      37,
+      59
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "0411a9e4987049edf45c23ab6a75f819db5cf3627da401f114992dc650c7a288",
+  "claim_sha256": "498deb8f4c6ad2cf7196a7797155d74f8a35f1d86d23c7cc0f23d4df52b1c117"
+}
