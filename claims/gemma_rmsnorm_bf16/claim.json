@@ -1,0 +1,17 @@
+{
+  "kernel": "gemma_rmsnorm_bf16",
+  "title": "Gemma RMSNorm with weight `1 + w` over strided rows (SGLang, MiniMax-M3)",
+  "namespace": "Claims.GemmaRmsNorm",
+  "lean": "Claim.lean",
+  "source": "source/minimax_m3_rmsnorm.py",
+  "source_sha256": "11775206220348d8413fc995bb2745ae88be91cf12ec0ae427e07ba02820bd15",
+  "kernel_lines": [
+    [
+      45,
+      70
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "8261f4b0d4a91f32800dd4d905717cdbdc87fe4efbd5666339ac18a7bb0da420",
+  "claim_sha256": "17ab8e0847c42724d86a2a671a4166a48de5874e50408ca3cf23158b66de96dc"
+}

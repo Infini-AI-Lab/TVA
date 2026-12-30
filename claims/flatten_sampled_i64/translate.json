@@ -1,0 +1,45 @@
+{
+ "claim": "flatten_sampled_i64",
+ "source": "source/flatten_sampled.py",
+ "namespace": "Claims.FlattenSampled",
+ "kernels": [
+  {
+   "py": "_flatten_sampled_kernel",
+   "hand": "_flatten_sampled_kernel",
+   "binders": "(flat_sampled_ptr : Ptr .i64) (sampled_ptr : Ptr .i64) (sampled_stride : I32) (num_sampled_ptr : Ptr .i32) (cu_num_logits_ptr : Ptr .i32)",
+   "specs": [
+    {
+     "def": "_flatten_sampled_kernel",
+     "params": [
+      [
+       "flat_sampled_ptr",
+       "flat_sampled_ptr",
+       "ptr i64"
+      ],
+      [
+       "sampled_ptr",
+       "sampled_ptr",
+       "ptr i64"
+      ],
+      [
+       "sampled_stride",
+       "sampled_stride",
+       "i32"
+      ],
+      [
+       "num_sampled_ptr",
+       "num_sampled_ptr",
+       "ptr i32"
+      ],
+      [
+       "cu_num_logits_ptr",
+       "cu_num_logits_ptr",
+       "ptr i32"
+      ]
+     ],
+     "hand_call": "Claims.FlattenSampled._flatten_sampled_kernel flat_sampled_ptr sampled_ptr sampled_stride num_sampled_ptr cu_num_logits_ptr"
+    }
+   ]
+  }
+ ]
+}

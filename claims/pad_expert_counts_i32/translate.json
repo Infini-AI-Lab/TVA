@@ -1,0 +1,50 @@
+{
+ "claim": "pad_expert_counts_i32",
+ "source": "source/triton_pad_expert_counts.py",
+ "namespace": "Claims.PadExpertCounts",
+ "kernels": [
+  {
+   "py": "_pad_expert_counts_kernel",
+   "hand": "pad_expert_counts_kernel",
+   "binders": "(counts_ptr : Ptr .i32) (out_ptr : Ptr .i32) (num_experts : I32) (all_tokens : I32) (BLOCK_E : Nat) (NE_POW2 : Nat)",
+   "specs": [
+    {
+     "def": "pad_expert_counts_kernel",
+     "params": [
+      [
+       "counts_ptr",
+       "counts_ptr",
+       "ptr i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr i32"
+      ],
+      [
+       "num_experts",
+       "num_experts",
+       "i32"
+      ],
+      [
+       "all_tokens",
+       "all_tokens",
+       "i32"
+      ],
+      [
+       "BLOCK_E",
+       "BLOCK_E",
+       "nat"
+      ],
+      [
+       "NE_POW2",
+       "NE_POW2",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.PadExpertCounts.pad_expert_counts_kernel counts_ptr out_ptr num_experts all_tokens BLOCK_E NE_POW2"
+    }
+   ]
+  }
+ ]
+}

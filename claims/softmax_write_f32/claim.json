@@ -1,0 +1,23 @@
+{
+  "kernel": "softmax_write_f32",
+  "title": "softmax probabilities of wide rows from their maximum and sum, SGLang multi-layer EAGLE",
+  "namespace": "Claims.SoftmaxWrite",
+  "lean": "Claim.lean",
+  "source": "source/multi_layer_eagle.py",
+  "source_sha256": "00c4e974843b43ec26b13046e622f4aff05416d41dfb521e22db926b3181a56c",
+  "kernel_lines": [
+    [
+      68,
+      92
+    ]
+  ],
+  "host_lines": [
+    [
+      95,
+      142
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "b7c31762d0d1515aa2bb59300a6bcf75b016f674b25954a828526b6b914f2509",
+  "claim_sha256": "b44cb66a6b6e9f194981fc8c0cb72ed18c9d9ea61bbb9d52e9fae1a20b2adde0"
+}

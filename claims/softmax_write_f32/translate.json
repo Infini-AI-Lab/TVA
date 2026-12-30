@@ -1,0 +1,116 @@
+{
+ "claim": "softmax_write_f32",
+ "source": "source/multi_layer_eagle.py",
+ "namespace": "Claims.SoftmaxWrite",
+ "kernels": [
+  {
+   "py": "_wide_row_softmax_write_kernel",
+   "hand": "_wide_row_softmax_write_kernel",
+   "binders": "(logits_ptr : Ptr .f32) (temperatures_ptr : Option (Ptr .f32)) (row_max_ptr : Ptr .f32) (row_sum_ptr : Ptr .f32) (out_ptr : Ptr .f32) (vocab : I32) (out_row_stride : I32) (HAS_TEMPS : Bool) (BLOCK : Nat)",
+   "specs": [
+    {
+     "def": "_wide_row_softmax_write_kernel_some",
+     "params": [
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "temperatures_ptr",
+       "temperatures_ptr",
+       "ptr f32"
+      ],
+      [
+       "row_max_ptr",
+       "row_max_ptr",
+       "ptr f32"
+      ],
+      [
+       "row_sum_ptr",
+       "row_sum_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "vocab",
+       "vocab",
+       "i32"
+      ],
+      [
+       "out_row_stride",
+       "out_row_stride",
+       "i32"
+      ],
+      [
+       "HAS_TEMPS",
+       "HAS_TEMPS",
+       "= True"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SoftmaxWrite._wide_row_softmax_write_kernel logits_ptr (some temperatures_ptr) row_max_ptr row_sum_ptr out_ptr vocab out_row_stride true BLOCK"
+    },
+    {
+     "def": "_wide_row_softmax_write_kernel_none",
+     "params": [
+      [
+       "logits_ptr",
+       "logits_ptr",
+       "ptr f32"
+      ],
+      [
+       "temperatures_ptr",
+       "temperatures_ptr",
+       "none"
+      ],
+      [
+       "row_max_ptr",
+       "row_max_ptr",
+       "ptr f32"
+      ],
+      [
+       "row_sum_ptr",
+       "row_sum_ptr",
+       "ptr f32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr f32"
+      ],
+      [
+       "vocab",
+       "vocab",
+       "i32"
+      ],
+      [
+       "out_row_stride",
+       "out_row_stride",
+       "i32"
+      ],
+      [
+       "HAS_TEMPS",
+       "HAS_TEMPS",
+       "= False"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SoftmaxWrite._wide_row_softmax_write_kernel logits_ptr none row_max_ptr row_sum_ptr out_ptr vocab out_row_stride false BLOCK"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+  "kernel": "pad_expert_counts_i32",
+  "title": "expert token counts padded to the DeepGEMM contiguous layout, SGLang",
+  "namespace": "Claims.PadExpertCounts",
+  "lean": "Claim.lean",
+  "source": "source/triton_pad_expert_counts.py",
+  "source_sha256": "f47ed5aa1b0863f2bc014c3e9db4eeb0ce8a106fa314899aac202b068f1a0fcb",
+  "kernel_lines": [
+    [
+      31,
+      49
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "cff35ff395067fa424ed6a44ee4688ae86574df6a08663c25a32f6283894bb3f",
+  "claim_sha256": "1ac4d745d796db0626fcaa9732156059e00ffe0ef664a409596a99de567bbd72"
+}

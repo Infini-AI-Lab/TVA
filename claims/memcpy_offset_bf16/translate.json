@@ -1,0 +1,342 @@
+{
+ "claim": "memcpy_offset_bf16",
+ "source": "source/memcpy_triton.py",
+ "namespace": "Claims.MemcpyOffset",
+ "kernels": [
+  {
+   "py": "memcpy_triton_kernel",
+   "hand": "memcpy_triton_kernel",
+   "binders": "{dt_odt : DType} {dt_sdt : DType} (dst_ptr : Ptr .bf16) (src_ptr : Ptr .bf16) (offset_ptr : Ptr dt_odt) (sz_ptr : Ptr dt_sdt) (offset_src : Bool) (chunk_size : I32)",
+   "specs": [
+    {
+     "def": "memcpy_triton_kernel_i64_i64_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i64"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i64"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= True"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i64) (dt_sdt := .i64) dst_ptr src_ptr offset_ptr sz_ptr true chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i64_i64_no_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i64"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i64"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= False"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i64) (dt_sdt := .i64) dst_ptr src_ptr offset_ptr sz_ptr false chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i64_i32_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i64"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i32"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= True"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i64) (dt_sdt := .i32) dst_ptr src_ptr offset_ptr sz_ptr true chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i64_i32_no_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i64"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i32"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= False"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i64) (dt_sdt := .i32) dst_ptr src_ptr offset_ptr sz_ptr false chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i32_i64_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i32"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i64"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= True"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i32) (dt_sdt := .i64) dst_ptr src_ptr offset_ptr sz_ptr true chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i32_i64_no_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i32"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i64"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= False"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i32) (dt_sdt := .i64) dst_ptr src_ptr offset_ptr sz_ptr false chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i32_i32_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i32"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i32"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= True"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i32) (dt_sdt := .i32) dst_ptr src_ptr offset_ptr sz_ptr true chunk_size"
+    },
+    {
+     "def": "memcpy_triton_kernel_i32_i32_no_offset_src",
+     "params": [
+      [
+       "dst_ptr",
+       "dst_ptr",
+       "ptr bf16"
+      ],
+      [
+       "src_ptr",
+       "src_ptr",
+       "ptr bf16"
+      ],
+      [
+       "offset_ptr",
+       "offset_ptr",
+       "ptr i32"
+      ],
+      [
+       "sz_ptr",
+       "sz_ptr",
+       "ptr i32"
+      ],
+      [
+       "offset_src",
+       "offset_src",
+       "= False"
+      ],
+      [
+       "chunk_size",
+       "chunk_size",
+       "i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "= 8192"
+      ]
+     ],
+     "hand_call": "Claims.MemcpyOffset.memcpy_triton_kernel (dt_odt := .i32) (dt_sdt := .i32) dst_ptr src_ptr offset_ptr sz_ptr false chunk_size"
+    }
+   ]
+  }
+ ]
+}

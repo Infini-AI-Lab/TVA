@@ -1,0 +1,45 @@
+{
+ "claim": "expand_idx_mapping_i64",
+ "source": "source/expand_idx_mapping.py",
+ "namespace": "Claims.ExpandIdxMapping",
+ "kernels": [
+  {
+   "py": "_expand_idx_mapping_kernel",
+   "hand": "expand_idx_mapping_kernel",
+   "binders": "(idx_mapping_ptr : Ptr .i64) (expanded_idx_mapping_ptr : Ptr .i64) (expanded_local_pos_ptr : Ptr .i32) (cu_num_logits_ptr : Ptr .i32) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "expand_idx_mapping_kernel",
+     "params": [
+      [
+       "idx_mapping_ptr",
+       "idx_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "expanded_idx_mapping_ptr",
+       "expanded_idx_mapping_ptr",
+       "ptr i64"
+      ],
+      [
+       "expanded_local_pos_ptr",
+       "expanded_local_pos_ptr",
+       "ptr i32"
+      ],
+      [
+       "cu_num_logits_ptr",
+       "cu_num_logits_ptr",
+       "ptr i32"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.ExpandIdxMapping.expand_idx_mapping_kernel idx_mapping_ptr expanded_idx_mapping_ptr expanded_local_pos_ptr cu_num_logits_ptr BLOCK_SIZE"
+    }
+   ]
+  }
+ ]
+}

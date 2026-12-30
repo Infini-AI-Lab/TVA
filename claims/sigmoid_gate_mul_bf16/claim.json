@@ -1,0 +1,17 @@
+{
+  "kernel": "sigmoid_gate_mul_bf16",
+  "title": "sigmoid-gated row scaling (sigmoid_gate_mul_broadcast), SGLang (Qwen MoE shared expert)",
+  "namespace": "Claims.SigmoidGateMul",
+  "lean": "Claim.lean",
+  "source": "source/elementwise.py",
+  "source_sha256": "7bb647f5b62c5fb92ecabd1ae74dee6da6e04a59024cd552d9785959dfca02f7",
+  "kernel_lines": [
+    [
+      41,
+      61
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "e03a4c411dc2945054e7732540c8400e024db3be4b24bf6df1d24a7a4d33e25f",
+  "claim_sha256": "4eb855d71f265b7b01c8984816f16c48e6f33ee212ad7da5bdd9c40612ebb494"
+}

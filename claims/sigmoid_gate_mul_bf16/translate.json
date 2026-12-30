@@ -1,0 +1,45 @@
+{
+ "claim": "sigmoid_gate_mul_bf16",
+ "source": "source/elementwise.py",
+ "namespace": "Claims.SigmoidGateMul",
+ "kernels": [
+  {
+   "py": "_sigmoid_gate_mul_broadcast_kernel",
+   "hand": "_sigmoid_gate_mul_broadcast_kernel",
+   "binders": "(out_ptr : Ptr .bf16) (gate_ptr : Ptr .bf16) (x_ptr : Ptr .bf16) (hidden_dim : Nat) (BLOCK_SIZE : Nat)",
+   "specs": [
+    {
+     "def": "_sigmoid_gate_mul_broadcast_kernel",
+     "params": [
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "gate_ptr",
+       "gate_ptr",
+       "ptr bf16"
+      ],
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "hidden_dim",
+       "hidden_dim",
+       "nat"
+      ],
+      [
+       "BLOCK_SIZE",
+       "BLOCK_SIZE",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.SigmoidGateMul._sigmoid_gate_mul_broadcast_kernel out_ptr gate_ptr x_ptr hidden_dim BLOCK_SIZE"
+    }
+   ]
+  }
+ ]
+}

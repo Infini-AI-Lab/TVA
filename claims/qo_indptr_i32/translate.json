@@ -1,0 +1,45 @@
+{
+ "claim": "qo_indptr_i32",
+ "source": "source/ragged_verify_kernels.py",
+ "namespace": "Claims.QoIndptr",
+ "kernels": [
+  {
+   "py": "_qo_indptr_kernel",
+   "hand": "qo_indptr_kernel",
+   "binders": "(verify_lens_ptr : Ptr .i32) (qo_indptr_ptr : Ptr .i32) (extend_start_loc_ptr : Ptr .i32) (bs : I32) (BLOCK : Nat)",
+   "specs": [
+    {
+     "def": "qo_indptr_kernel",
+     "params": [
+      [
+       "verify_lens_ptr",
+       "verify_lens_ptr",
+       "ptr i32"
+      ],
+      [
+       "qo_indptr_ptr",
+       "qo_indptr_ptr",
+       "ptr i32"
+      ],
+      [
+       "extend_start_loc_ptr",
+       "extend_start_loc_ptr",
+       "ptr i32"
+      ],
+      [
+       "bs",
+       "bs",
+       "i32"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.QoIndptr.qo_indptr_kernel verify_lens_ptr qo_indptr_ptr extend_start_loc_ptr bs BLOCK"
+    }
+   ]
+  }
+ ]
+}

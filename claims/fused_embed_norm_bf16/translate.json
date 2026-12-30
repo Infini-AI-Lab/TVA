@@ -1,0 +1,74 @@
+{
+ "claim": "fused_embed_norm_bf16",
+ "source": "source/fused_embed_norm.py",
+ "namespace": "Claims.FusedEmbedNorm",
+ "kernels": [
+  {
+   "py": "_fused_embed_norm_kernel",
+   "hand": "_fused_embed_norm_kernel",
+   "binders": "(ids_ptr : Ptr .i32) (table_ptr : Ptr .bf16) (table_stride_0 : I32) (out_ptr : Ptr .bf16) (normed_ptr : Ptr .bf16) (chain_w_ptr : Ptr .bf16) (eps : F32) (H : Nat) (BLOCK : Nat)",
+   "specs": [
+    {
+     "def": "_fused_embed_norm_kernel",
+     "params": [
+      [
+       "ids_ptr",
+       "ids_ptr",
+       "ptr i32"
+      ],
+      [
+       "table_ptr",
+       "table_ptr",
+       "ptr bf16"
+      ],
+      [
+       "table_stride_0",
+       "table_stride_0",
+       "i32"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "normed_ptr",
+       "normed_ptr",
+       "ptr bf16"
+      ],
+      [
+       "chain_w_ptr",
+       "chain_w_ptr",
+       "ptr bf16"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "H",
+       "H",
+       "nat"
+      ],
+      [
+       "BLOCK",
+       "BLOCK",
+       "nat"
+      ],
+      [
+       "HAS_NORM",
+       "HAS_NORM",
+       "= True"
+      ]
+     ],
+     "hand_call": "Claims.FusedEmbedNorm._fused_embed_norm_kernel ids_ptr table_ptr table_stride_0 out_ptr normed_ptr chain_w_ptr eps H BLOCK"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold",
+  "int_conv": "cast"
+ }
+}

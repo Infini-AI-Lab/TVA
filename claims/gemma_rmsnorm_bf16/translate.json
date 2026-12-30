@@ -1,0 +1,64 @@
+{
+ "claim": "gemma_rmsnorm_bf16",
+ "source": "source/minimax_m3_rmsnorm.py",
+ "namespace": "Claims.GemmaRmsNorm",
+ "kernels": [
+  {
+   "py": "_gemma_rmsnorm_kernel",
+   "hand": "_gemma_rmsnorm_kernel",
+   "binders": "(x_ptr : Ptr .bf16) (w_ptr : Ptr .bf16) (out_ptr : Ptr .bf16) (n_cols : I32) (stride_row : I32) (stride_col : I32) (eps : F32) (BLOCK_N : Nat)",
+   "specs": [
+    {
+     "def": "_gemma_rmsnorm_kernel",
+     "params": [
+      [
+       "x_ptr",
+       "x_ptr",
+       "ptr bf16"
+      ],
+      [
+       "w_ptr",
+       "w_ptr",
+       "ptr bf16"
+      ],
+      [
+       "out_ptr",
+       "out_ptr",
+       "ptr bf16"
+      ],
+      [
+       "n_cols",
+       "n_cols",
+       "i32"
+      ],
+      [
+       "stride_row",
+       "stride_row",
+       "i32"
+      ],
+      [
+       "stride_col",
+       "stride_col",
+       "i32"
+      ],
+      [
+       "eps",
+       "eps",
+       "f32"
+      ],
+      [
+       "BLOCK_N",
+       "BLOCK_N",
+       "nat"
+      ]
+     ],
+     "hand_call": "Claims.GemmaRmsNorm._gemma_rmsnorm_kernel x_ptr w_ptr out_ptr n_cols stride_row stride_col eps BLOCK_N"
+    }
+   ]
+  }
+ ],
+ "style": {
+  "other_conv": "fold",
+  "int_conv": "cast"
+ }
+}

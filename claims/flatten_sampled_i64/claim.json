@@ -1,0 +1,17 @@
+{
+  "kernel": "flatten_sampled_i64",
+  "title": "flatten the sampled tokens of speculative decoding, vLLM `_flatten_sampled_kernel`",
+  "namespace": "Claims.FlattenSampled",
+  "lean": "Claim.lean",
+  "source": "source/flatten_sampled.py",
+  "source_sha256": "a5f7cc6aa7c8a246f3052db2a750b474e9f817c62c0ea91d896b1064dcbd0406",
+  "kernel_lines": [
+    [
+      53,
+      70
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "993d57ab64f5dbaf0d9ca79939a0fbf5177758d1f26e846909f4511840a17fe9",
+  "claim_sha256": "a94843d18251f8340aa6931764fa4970ead043593465c388cf5500b6a430bc55"
+}

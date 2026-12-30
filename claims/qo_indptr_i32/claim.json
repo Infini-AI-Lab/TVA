@@ -1,0 +1,23 @@
+{
+  "kernel": "qo_indptr_i32",
+  "title": "SGLang `_qo_indptr_kernel`",
+  "namespace": "Claims.QoIndptr",
+  "lean": "Claim.lean",
+  "source": "source/ragged_verify_kernels.py",
+  "source_sha256": "e244b87d8f0ca15c70eb7a707465d77d9d090785577d69c255909621dd150205",
+  "kernel_lines": [
+    [
+      64,
+      79
+    ]
+  ],
+  "host_lines": [
+    [
+      82,
+      96
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "a50ea508f4c96e3b86fca733e75d778e10a861de09361900da5c62560372a08a",
+  "claim_sha256": "17544686ab04ba98097cf239e7fad0158a18ab30d0d3007160999530c35f4686"
+}

@@ -1,0 +1,39 @@
+{
+  "kernel": "fused_embed_norm_bf16",
+  "title": "embedding row gather fused with the next RMSNorm, bfloat16 (vLLM, DeepSeek V3.2)",
+  "namespace": "Claims.FusedEmbedNorm",
+  "lean": "Claim.lean",
+  "source": "source/fused_embed_norm.py",
+  "source_sha256": "1843f2fe859a870c166ce93438d4c9355fac8d28222b6031b15179b694a1958e",
+  "kernel_lines": [
+    [
+      42,
+      43
+    ],
+    [
+      46,
+      52
+    ],
+    [
+      55,
+      77
+    ]
+  ],
+  "host_lines": [
+    [
+      40,
+      40
+    ],
+    [
+      42,
+      43
+    ],
+    [
+      80,
+      120
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "d9fbc535e0dbfbea268cb04e0b6423c66055e6c938d2c522611df639fb0abaa4",
+  "claim_sha256": "85c664213f57aaf49a879ef328b1b0f1fb0639dcf6b4de08c17155d51568d154"
+}

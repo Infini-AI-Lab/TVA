@@ -1,0 +1,23 @@
+{
+  "kernel": "expand_idx_mapping_i64",
+  "title": "vLLM `_expand_idx_mapping_kernel`",
+  "namespace": "Claims.ExpandIdxMapping",
+  "lean": "Claim.lean",
+  "source": "source/expand_idx_mapping.py",
+  "source_sha256": "9f24ca0bded16b482e5294788aa235e6a35acf7ccf75054f0b496dc1e1e6eaed",
+  "kernel_lines": [
+    [
+      50,
+      67
+    ]
+  ],
+  "host_lines": [
+    [
+      70,
+      129
+    ]
+  ],
+  "spec": "spec.tvs",
+  "spec_sha256": "a12430066dcc9b2d284ed2aba125d7d27ab1edb78ef5f96c606337a004f77333",
+  "claim_sha256": "eb0071f462b3519636284f41222133aa00f1170baee45d22139493d5ba0f88b4"
+}
