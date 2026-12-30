@@ -166,6 +166,27 @@ theorem divF32InfDivisor : DivF32InfDivisor Platform.ref := by
   rw [hd]; unfold FloatV.isNaN FloatV.ofPat FloatV.pat
   cases x.sign != y.sign <;> decide
 
+/-- `DivF32InfDividend` holds of the reference platform: IEEE division of an infinite value by a finite
+nonzero one is the signed infinity. -/
+theorem divF32InfDividend : DivF32InfDividend Platform.ref := by
+  intro x y hx hy _ r hr
+  have hyn : y.isNaN = false := (FloatV.isFinite_iff.mp hy).1
+  have hyi : y.isInf = false := (FloatV.isFinite_iff.mp hy).2
+  have hxn : x.isNaN = false := by
+    unfold FloatV.isInf at hx; unfold FloatV.isNaN
+    have hs : Format.binary32.specials = .ieee := rfl
+    simp only [Format.isInf, Format.isNaN, hs, Bool.and_eq_true, beq_iff_eq] at hx ⊢
+    simp [hx.2]
+  have hd : FloatV.divRn x y = FloatV.ofPat (Format.binary32.infPat (x.sign != y.sign)) := by
+    unfold FloatV.divRn FloatV.sign
+    unfold FloatV.isNaN at hxn hyn; unfold FloatV.isInf at hx hyi
+    simp only [Format.div, hxn, hyn, hx, hyi, Bool.or_self, Bool.false_eq_true, ite_false, ite_true]
+  change FloatV.NaNEq (FloatV.divRn x y) r at hr
+  rw [← hd]
+  refine FloatV.NaNEq.eq hr ?_
+  rw [hd]; unfold FloatV.isNaN FloatV.ofPat FloatV.pat
+  cases x.sign != y.sign <;> decide
+
 /-- Every `CvtSat` holds of the reference platform. -/
 theorem cvtSatF32E4m3 : CvtSatF32E4m3 Platform.ref := cvtSat _ _
 /-- `CvtSatF32E5m2` holds of the reference platform. -/

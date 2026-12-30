@@ -81,6 +81,7 @@ v3); only `float-layer` records a driver (610.57.04); none records CUDA or `ptxa
 | `expF32Overflow` | E(num-special-f32) | match: cutoff exactly `0x42b17218` | exhaustive from 64 to ∞ |
 | `divFull` | E(num-div-f32) | same; ratio 0.65 | adversarial + random, `3·10^10` pairs |
 | `divF32InfDivisor` | E(num-special-f32) | match | exhaustive over finite `x` |
+| `divF32InfDividend` (H200 only) | E(num-div-inf-dividend-f32) | match, 0 of `8.56·10^9` differ | exhaustive over finite nonzero `y` |
 | `divF64` | E(num-div-f64) | match, against the old `Format.div` (identical text to v3's) | `4.5·10^8` pairs |
 | `cvtSat{F32,F16,BF16}{E4m3,E5m2}` (6) | E(num-cvt8), FL | match, 0 differ | exhaustive |
 | `dotF16`, `dotBF16` | E(num-dot16-model), E(num-dot) | ratio 0.11; only `kWidth = 2` layouts measured against the whole-dot bound | adversarial, `K` 16–2048 |

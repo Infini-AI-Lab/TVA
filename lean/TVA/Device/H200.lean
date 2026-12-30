@@ -58,6 +58,8 @@ structure Facts (P : Platform) : Prop where
   divFull : Device.DivFull P
   /-- `x / ±∞ = ±0` on `float32` (`Device.DivF32InfDivisor`). -/
   divF32InfDivisor : Device.DivF32InfDivisor P
+  /-- `±∞ / y = ±∞` on `float32` for a finite nonzero `y` (`Device.DivF32InfDividend`). -/
+  divF32InfDividend : Device.DivF32InfDividend P
   /-- `/` on `float64` is IEEE division (`Device.DivF64`). -/
   divF64 : Device.DivF64 P
   /-- `float32 → float8e4nv` saturates (`Device.CvtSatF32E4m3`). -/
@@ -123,6 +125,7 @@ theorem ref_ok : Facts Platform.ref where
   expF32Overflow := Platform.ref.expF32Overflow
   divFull := Platform.ref.divFull
   divF32InfDivisor := Platform.ref.divF32InfDivisor
+  divF32InfDividend := Platform.ref.divF32InfDividend
   divF64 := Platform.ref.divF64
   cvtSatF32E4m3 := Platform.ref.cvtSatF32E4m3
   cvtSatF32E5m2 := Platform.ref.cvtSatF32E5m2

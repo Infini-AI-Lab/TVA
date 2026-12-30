@@ -101,6 +101,14 @@ def DivF32InfDivisor : Prop :=
   ∀ x y : F32, x.isFinite = true → y.isInf = true → ∀ r, P.div .binary32 x y r →
     r = FloatV.ofPat (Format.binary32.zeroPat (x.sign != y.sign))
 
+/-- **`±∞ / y = ±∞`** on `float32` (`div.full.f32`): for an infinite `x` and every finite nonzero `y`, the
+result is the infinity whose sign is `sign x xor sign y` (`-∞ / 2 = -∞`), as IEEE division gives it. `DivFull`
+needs a finite dividend and `DivF32InfDivisor` an infinite divisor. Evidence: `evidence/num-div-inf-dividend-f32`
+(`-∞` and `+∞` by every finite nonzero `float32` `y`, `8.56·10^9` pairs, all IEEE). -/
+def DivF32InfDividend : Prop :=
+  ∀ x y : F32, x.isInf = true → y.isFinite = true → y.isZero = false → ∀ r, P.div .binary32 x y r →
+    r = FloatV.ofPat (Format.binary32.infPat (x.sign != y.sign))
+
 /-- **`/` on `float64` is IEEE division**, up to NaN payload. Triton 3.8.0 lowers `arith.divf` on
 `f64` to `llvm.nvvm.div.rn.d` (`ElementwiseOpToLLVM.cpp:569-571`), which is `div.rn.f64` or,
 after LLVM's `instcombine`, an IEEE `fdiv`. Evidence: `evidence/num-div-f64` (`x / y` and

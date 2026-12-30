@@ -620,6 +620,7 @@ TVA measured it; each constant keeps slack over what was observed.
 | `tl.math.exp2`, `tl.log`, `tl.math.log2`, `tl.sqrt`, `tl.math.rsqrt` (`float32`) | `Device.Exp2F32`, `LogF32`, `Log2F32`, `SqrtF32`, `RsqrtF32` | relative `2^-22`, small absolute terms |
 | `/` on `float32` | `Device.DivFull` | `2^-22·|x/y| + 2^-148` for `|x/y| ≤ 2^126` |
 | `x / ±∞` on `float32` | `Device.DivF32InfDivisor` | the IEEE signed zero |
+| `±∞ / y` on `float32`, `y` finite nonzero (H200) | `Device.DivF32InfDividend` | the IEEE signed infinity |
 | `/` on `float64` | `Device.DivF64` | IEEE |
 | conversions into fp8 | `Device.CvtSatF32E4m3`, … (six) | saturating round to nearest even |
 | `tl.dot` of `float16`, `bfloat16` | `Device.DotF16`, `DotBF16` | `relDot16 K` relative to lifted magnitudes, `absDot16 K` |
