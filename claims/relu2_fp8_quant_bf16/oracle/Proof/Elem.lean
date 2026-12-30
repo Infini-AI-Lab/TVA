@@ -22,16 +22,9 @@ def ElemPost (xb : BF16) (s : F32) (o : F8E4) : Prop :=
   (((((FloatV.lt (FloatV.ofRat (0 : ℚ) : BF16) xb = true) ∧ (((FloatV.mul (xb.cvt : F32) (xb.cvt : F32)).cvt : BF16) = FloatV.posInf ∨ ((FloatV.mul (xb.cvt : F32) (xb.cvt : F32)).cvt : BF16) = FloatV.negInf)) ∧ (s.isFinite = true)) ∧ (s.isFinite = true ∧ (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|)) → (o.bits.toNat = (if s.isFinite = true ∧ s.toReal > (0 : ℝ) then 126 else 254))) ∧
   ((((FloatV.le xb (FloatV.ofRat (0 : ℚ) : BF16) = true) ∧ (s.isFinite = true)) ∧ (s.isFinite = true ∧ (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|)) → (o.bits.toNat = (if s.isFinite = true ∧ s.toReal > (0 : ℝ) then 0 else 128)))
 
-/-- `1` in `float32`. -/
-def one32 : F32 := ofPat 0x3F800000
-
-theorem one32_fin : one32.isFinite = true := by decide +kernel
-theorem one32_val : one32.toRat = 1 := by decide +kernel
-theorem f32_maxVal_lt : Format.binary32.maxVal < 2 ^ 128 := by decide +kernel
-
 /-- **The reciprocal of a scale in the division's bound** is finite, within the bound, and has the
 scale's sign (so it is not a zero). -/
-theorem recip {P : Platform} (hP : Device P) {s r : F32} (hr : P.div .binary32 one32 s r)
+theorem recip {P : Platform} (hP : Device P) {s r : F32} (hr : P.div .binary32 (ofRat 1 : F32) s r)
     (hs : s.isFinite = true) (hs2 : (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|) :
     r.isFinite = true ∧
       |r.toReal - 1 / s.toReal| ≤ 2 ^ (-22 : ℤ) * |1 / s.toReal| + 2 ^ (-148 : ℤ) ∧
@@ -43,14 +36,14 @@ theorem recip {P : Platform} (hP : Device P) {s r : F32} (hr : P.div .binary32 o
   have hs0 : s.toRat ≠ 0 := by
     intro h; rw [h, abs_zero] at hs2q; exact absurd hs2q (not_le.mpr (by positivity))
   have hspos : 0 < |s.toRat| := abs_pos.mpr hs0
-  have hq : |one32.toRat / s.toRat| ≤ 2 ^ 126 := by
-    rw [one32_val, abs_div, abs_one, div_le_iff₀ hspos]
+  have hq : |(ofRat 1 : F32).toRat / s.toRat| ≤ 2 ^ 126 := by
+    rw [toRat_ofRat_one_f32, abs_div, abs_one, div_le_iff₀ hspos]
     calc (1 : ℚ) = 2 ^ 126 * 2 ^ (-126 : ℤ) := by norm_num
       _ ≤ 2 ^ 126 * |s.toRat| := by gcongr
-  obtain ⟨hrf, hb⟩ := hP.divFull one32 s r hr one32_fin hs hs0 (by exact_mod_cast hq)
-  rw [one32_val] at hb
+  obtain ⟨hrf, hb⟩ := hP.divFull (ofRat 1 : F32) s r hr isFinite_ofRat_one_f32 hs hs0 (by exact_mod_cast hq)
+  rw [toRat_ofRat_one_f32] at hb
   have hmax : |s.toRat| < 2 ^ 128 :=
-    lt_of_le_of_lt (abs_toRat_le_maxVal Format.binary32_regular hs) f32_maxVal_lt
+    lt_of_le_of_lt (abs_toRat_le_maxVal Format.binary32_regular hs) Format.binary32_maxVal_lt
   -- `|1/s| > 2^-128`, so the bound is below `|1/s|`
   have hinv : (2 : ℚ) ^ (-128 : ℤ) < |1 / s.toRat| := by
     rw [abs_div, abs_one, lt_div_iff₀ hspos]
@@ -177,7 +170,7 @@ theorem elem {P : Platform} (hP : Device P) {xb : BF16} {s : F32} {o : F8E4}
     {xf relu t5 act r q t11 q2 : F32} {t6 : BF16}
     (hxf : NaNEq (cvtWith .rn xb) xf) (hrelu : MaxRel true xf (ofPat 0) relu)
     (h5 : NaNEq (mul relu relu) t5) (h6 : NaNEq (cvtWith .rn t5) t6)
-    (h7 : NaNEq (cvtWith .rn t6) act) (hr : P.div .binary32 one32 s r) (hq : NaNEq (mul act r) q)
+    (h7 : NaNEq (cvtWith .rn t6) act) (hr : P.div .binary32 (ofRat 1 : F32) s r) (hq : NaNEq (mul act r) q)
     (h11 : MaxRel false q c448 t11) (h12 : MaxRel true t11 cm448 q2)
     (ho : P.cvt .binary32 .e4m3 .rn (if FloatV.ne xf xf then xf else q2) o) :
     ElemPost xb s o := by
@@ -272,12 +265,12 @@ theorem elem {P : Platform} (hP : Device P) {xb : BF16} {s : F32} {o : F8E4}
       · rw [hb] at hq
         have hq' := hq.eq (by decide +kernel)
         subst hq'
-        rw [clamp_eq (by decide +kernel) h11 h12, if_pos (hc.mpr hb)]
+        rw [clamp_eq (by decide +kernel) h11 h12, ite_eq_left (hc.mpr hb)]
         decide +kernel
       · rw [hb] at hq
         have hq' := hq.eq (by decide +kernel)
         subst hq'
-        rw [clamp_eq (by decide +kernel) h11 h12, if_neg (fun h => by rw [hc.mp h] at hb; cases hb)]
+        rw [clamp_eq (by decide +kernel) h11 h12, ite_eq_right (fun h => by rw [hc.mp h] at hb; cases hb)]
         decide +kernel
     · -- `nonpos`
       rintro ⟨⟨hle, hsf⟩, -, hs2⟩
@@ -305,12 +298,12 @@ theorem elem {P : Platform} (hP : Device P) {xb : BF16} {s : F32} {o : F8E4}
       · rw [hb] at hq
         have hq' := hq.eq (by decide +kernel)
         subst hq'
-        rw [clamp_eq (by decide +kernel) h11 h12, if_pos (hc.mpr hb)]
+        rw [clamp_eq (by decide +kernel) h11 h12, ite_eq_left (hc.mpr hb)]
         decide +kernel
       · rw [hb] at hq
         have hq' := hq.eq (by decide +kernel)
         subst hq'
-        rw [clamp_eq (by decide +kernel) h11 h12, if_neg (fun h => by rw [hc.mp h] at hb; cases hb)]
+        rw [clamp_eq (by decide +kernel) h11 h12, ite_eq_right (fun h => by rw [hc.mp h] at hb; cases hb)]
         decide +kernel
   · -- a NaN input
     have hxfn : xf.isNaN = true := by rw [← hxf.isNaN_eq]; exact V.cvt_nan_f32 hxn

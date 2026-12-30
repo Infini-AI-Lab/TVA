@@ -137,31 +137,11 @@ theorem fin_frame {d : Inst} {init : Mem} (fin : Mem)
 
 /-! ## The generated `Post` -/
 
-/-- The value an `int32` element holds in `m` (`default` when the bytes are absent). -/
-def pk32 (m : Mem) (b : Buf .i32) (j : Nat) : I32 := (m.read .i32 (b.ptr (j : Int)).addr).getD default
-
-/-- The value an `int64` element holds in `m` (`default` when the bytes are absent). -/
-def pk64 (m : Mem) (b : Buf .i64) (j : Nat) : I64 := (m.read .i64 (b.ptr (j : Int)).addr).getD default
-
-theorem read_pk32 {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i32 (b.ptr (i : Int)).addr = some (pk32 m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk32, hv', Option.getD_some]
-
-theorem read_pk64 {b : Buf .i64} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    m.read .i64 (b.ptr (i : Int)).addr = some (pk64 m b i) := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk64, hv', Option.getD_some]
-
 theorem rd32_pick {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    rd32 b m (i : Int) = (pk32 m b i).toInt := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk32, hv', Option.getD_some]; exact rd32_of hv'
+    rd32 b m (i : Int) = (b.val m i).toInt := rd32_of (b.read_val hv hi)
 
 theorem rd64_pick {b : Buf .i64} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    rd64 b m (i : Int) = (pk64 m b i).toInt := by
-  obtain ⟨v, hv'⟩ := b.read_some hv hi
-  simp only [pk64, hv', Option.getD_some]; exact rd64_of hv'
+    rd64 b m (i : Int) = (b.val m i).toInt := rd64_of (b.read_val hv hi)
 
 /-- Two elements of a buffer sharing a byte are the same element. -/
 theorem span_eq {dt : DType} (b : Buf dt) {i j : Nat} {z : Int}
@@ -188,15 +168,15 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
   have po3 := fun b hb => (fin_Q hpre fin hloc b hb).2.2
   have po4 := fin_frame fin hfr
   -- the values
-  let cuP := fun i => pk32 init d.cu_num_logits i
-  let qslP := fun i => pk32 init d.query_start_loc i
-  let idxP := fun i => pk64 init d.idx_mapping i
-  let seqP := fun i => pk32 init d.seq_lens i
-  let plP := fun i => pk32 init d.prefill_len i
-  let lastP := fun i => pk64 init d.last_sampled i
-  let draftP := fun i => pk64 init d.draft_tokens i
-  let idsP := fun i => pk32 fin d.input_ids i
-  let logP := fun i => pk64 fin d.logits_indices i
+  let cuP := fun i => Buf.val init d.cu_num_logits i
+  let qslP := fun i => Buf.val init d.query_start_loc i
+  let idxP := fun i => Buf.val init d.idx_mapping i
+  let seqP := fun i => Buf.val init d.seq_lens i
+  let plP := fun i => Buf.val init d.prefill_len i
+  let lastP := fun i => Buf.val init d.last_sampled i
+  let draftP := fun i => Buf.val init d.draft_tokens i
+  let idsP := fun i => Buf.val fin d.input_ids i
+  let logP := fun i => Buf.val fin d.logits_indices i
   have hBl := hd.hcu
   -- the walk's reads are the values
   have e_cu : ∀ b, b ≤ d.B → cuAt d init b = cu d cuP b := fun b hb =>
@@ -274,21 +254,19 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
         (d.logits_indices.span_sub_elems (log_mem d ht) hx)
   refine ⟨cuP, qslP, idxP, seqP, plP, lastP, draftP, idsP, logP, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ⟨?_, ?_, ?_⟩, ?_⟩
-  · intro i hi; exact read_pk32 (i := i) hv_cu (by have := hd.hcu; omega)
-  · intro i hi; exact read_pk32 (i := i) hv_qsl (by have := hd.hqsl; omega)
-  · intro i hi; exact read_pk64 (i := i) hv_idx (by have := hd.hidx; omega)
-  · intro i hi; exact read_pk32 (i := i) hv_seq (by have := hd.hseq; omega)
-  · intro i hi; exact read_pk32 (i := i) hv_pl (by have := hd.PL_len; omega)
-  · intro i hi; exact read_pk64 (i := i) hv_last (by have := hd.LS_len; omega)
-  · intro i hi; exact read_pk64 (i := i) hv_draft (by have := hd.D_len; omega)
+  · intro i hi; exact Buf.read_val _ hv_cu (j := i) (by have := hd.hcu; omega)
+  · intro i hi; exact Buf.read_val _ hv_qsl (j := i) (by have := hd.hqsl; omega)
+  · intro i hi; exact Buf.read_val _ hv_idx (j := i) (by have := hd.hidx; omega)
+  · intro i hi; exact Buf.read_val _ hv_seq (j := i) (by have := hd.hseq; omega)
+  · intro i hi; exact Buf.read_val _ hv_pl (j := i) (by have := hd.PL_len; omega)
+  · intro i hi; exact Buf.read_val _ hv_last (j := i) (by have := hd.LS_len; omega)
+  · intro i hi; exact Buf.read_val _ hv_draft (j := i) (by have := hd.D_len; omega)
   · intro i hi
     obtain ⟨w, hw⟩ := hids_rd i hi
-    show fin.read .i32 (d.input_ids.ptr (i : Int)).addr = some (pk32 fin d.input_ids i)
-    simp only [pk32, hw, Option.getD_some]
+    exact Buf.read_val_of_read hw
   · intro i hi
     obtain ⟨w, hw⟩ := hlog_rd i hi
-    show fin.read .i64 (d.logits_indices.ptr (i : Int)).addr = some (pk64 fin d.logits_indices i)
-    simp only [pk64, hw, Option.getD_some]
+    exact Buf.read_val_of_read hw
   · -- logits
     intro b hb j hj
     have hj' : (j : Int) < nlog d init b := by rw [e_nl b hb]; exact Int.lt_toNat.mp hj
@@ -298,8 +276,8 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
       exact Int.toNat_of_nonneg (by have := (cu_bounds hpre hb).1; rw [e_cu b (by omega)] at this; omega)
     have hr : fin.read .i64 (d.logits_indices.ptr (((cu d cuP b + j).toNat : Nat) : Int)).addr = some w := by
       rw [hk]; exact hw
-    show (pk64 fin d.logits_indices (cu d cuP b + j).toNat).toInt = _
-    simp only [pk64, hr, Option.getD_some]
+    show (Buf.val fin d.logits_indices (cu d cuP b + j).toNat).toInt = _
+    rw [Buf.val_of_read hr]
     rw [hv, e_qend b hb, e_nl b hb]
   · -- last sampled token
     intro b hb hl
@@ -319,8 +297,8 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
       rw [Int.toNat_of_nonneg (by rw [← e_idx b hb]; exact hr0), e_idx b hb]
     have hls : (ridx d idxP b).toNat < d.last_sampled.len := by
       have := hd.LS_len; have := e_idx b hb; omega
-    show (pk32 fin d.input_ids (qend d qslP b - nl d cuP b).toNat).toInt = _
-    simp only [pk32, hr, Option.getD_some]
+    show (Buf.val fin d.input_ids (qend d qslP b - nl d cuP b).toNat).toInt = _
+    rw [Buf.val_of_read hr]
     rw [hv]
     simp only [rdt64]
     rw [← hkr, rd64_pick hv_last hls]
@@ -347,8 +325,8 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
       rw [Int.toNat_of_nonneg (by omega), e_idx b hb]
     have hdl : (ridx d idxP b * d.dstride + j).toNat < d.draft_tokens.len := by
       have := hd.D_len; have := e_idx b hb; rw [e_idx b hb] at hrow; omega
-    show (pk32 fin d.input_ids (qend d qslP b - nd d cuP b + j).toNat).toInt = _
-    simp only [pk32, hr, Option.getD_some]
+    show (Buf.val fin d.input_ids (qend d qslP b - nd d cuP b + j).toNat).toInt = _
+    rw [Buf.val_of_read hr]
     rw [hv]
     simp only [rdt64]
     rw [← hkr, rd64_pick hv_draft hdl]

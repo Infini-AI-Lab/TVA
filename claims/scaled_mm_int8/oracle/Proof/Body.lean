@@ -844,7 +844,7 @@ theorem safe_program (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : 
     by_cases hb : d.hasBias = true
   all_goals
     unfold model
-    first | rw [if_pos hb] | rw [if_neg hb]
+    first | rw [ite_eq_left hb] | rw [ite_eq_right hb]
     first
       | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_1]
       | rw [Translated.Claims.ScaledMmInt8.scaled_mm_kernel.eq_2]

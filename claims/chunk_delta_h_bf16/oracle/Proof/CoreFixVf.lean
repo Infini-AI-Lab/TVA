@@ -186,7 +186,7 @@ theorem safe_core_fix_vf {d : Inst} (hd : d.ok) {E : Env} (_hP : Device E.P) {in
       have hc : (¬ 64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨
           (64 < d.K ∧ 128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ 128 < d.K ∧ 192 < d.K) := by omega
       rcases hc with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
-        simp only [h1, h2, h3, if_true, if_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
+        simp only [h1, h2, h3, ite_true, ite_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
   · refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun ot hot0 => ?_
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun vv hvv => ?_
     have hV64 : vv.item.toInt = (d.V : Int) :=
@@ -270,7 +270,7 @@ theorem safe_core_fix_vf {d : Inst} (hd : d.ok) {E : Env} (_hP : Device E.P) {in
       have hc : (¬ 64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨
           (64 < d.K ∧ 128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ 128 < d.K ∧ 192 < d.K) := by omega
       rcases hc with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
-        simp only [h1, h2, h3, if_true, if_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
+        simp only [h1, h2, h3, ite_true, ite_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
   · refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun ot hot0 => ?_
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun vv hvv => ?_
     have hV64 : vv.item.toInt = (d.V : Int) :=
@@ -320,7 +320,7 @@ theorem safe_core_fix_vf {d : Inst} (hd : d.ok) {E : Env} (_hP : Device E.P) {in
       have hc : (¬ 64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨
           (64 < d.K ∧ 128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ 128 < d.K ∧ 192 < d.K) := by omega
       rcases hc with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
-        simp only [h1, h2, h3, if_true, if_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
+        simp only [h1, h2, h3, ite_true, ite_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
   · refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun ot hot0 => ?_
     refine safe_convert (fun i => ConvRel.exists_i32_i64 _) fun vv hvv => ?_
     have hV64 : vv.item.toInt = (d.V : Int) :=
@@ -404,6 +404,6 @@ theorem safe_core_fix_vf {d : Inst} (hd : d.ok) {E : Env} (_hP : Device E.P) {in
       have hc : (¬ 64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ ¬128 < d.K ∧ ¬192 < d.K) ∨
           (64 < d.K ∧ 128 < d.K ∧ ¬192 < d.K) ∨ (64 < d.K ∧ 128 < d.K ∧ 192 < d.K) := by omega
       rcases hc with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
-        simp only [h1, h2, h3, if_true, if_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
+        simp only [h1, h2, h3, ite_true, ite_false, ite_true, ite_false, pure_bind, bind_assoc] <;> rfl
 
 end Claims.ChunkDeltaH.P

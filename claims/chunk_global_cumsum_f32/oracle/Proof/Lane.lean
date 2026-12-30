@@ -45,9 +45,9 @@ theorem ztree_zero : ZTree d V i 0 (FloatV.ofPat 0) := by
   refine ⟨.leaf (hiOf d V i), ?_, by simp [Tree.depth, zD], by simp [Tree.nodes], ?_, ?_, ?_⟩
   · rw [← X_hi (d := d) (i := i)]; exact .leaf _
   · intro q hq; simp [Tree.leaves] at hq; exact Or.inr hq
-  · simp only [Tree.sumOf_leaf, X_hi, ofPat_zero_toRat, Pset]
+  · simp only [Tree.sumOf_leaf, X_hi, FloatV.toRat_ofPat_zero, Pset]
     split <;> simp
-  · simp only [Tree.absSumOf_leaf, X_hi, ofPat_zero_toRat, Pset]
+  · simp only [Tree.absSumOf_leaf, X_hi, FloatV.toRat_ofPat_zero, Pset]
     split <;> simp
 
 /-- The positions done after `t + 1` trips: those after `t`, and trip `t`'s block. -/
@@ -129,13 +129,13 @@ theorem ztree_step {t : Nat} (ht : t < nbOf d V i) {z b z' : F32} (hz : ZTree d 
     congr 1
     rw [sumOf_perm FloatV.toRat (X d V i) (L := (List.range d.BT).map (fun j => j + base d V i t))
       (by rw [Tree.leaves_mapLeaves]; exact hcov.map _)]
-    rw [List.map_map, list_range_sum]
+    rw [List.map_map, List.sum_map_range]
     exact (range_shift_sum (fun q => (X d V i q).toRat) d.BT (base d V i t)).trans (by rw [Nat.add_comm])
   · rw [Tree.absSumOf_node, hA, pset_succ _ ht]
     congr 1
     rw [absSumOf_perm FloatV.toRat (X d V i) (L := (List.range d.BT).map (fun j => j + base d V i t))
       (by rw [Tree.leaves_mapLeaves]; exact hcov.map _)]
-    rw [List.map_map, list_range_sum]
+    rw [List.map_map, List.sum_map_range]
     exact (range_shift_sum (fun q => |(X d V i q).toRat|) d.BT (base d V i t)).trans (by rw [Nat.add_comm])
 
 end Claims.ChunkGlobalCumsum

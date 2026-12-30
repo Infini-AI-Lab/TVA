@@ -63,30 +63,9 @@ theorem add_f32 {fusion : Bool} {u y bv : F32} (hu : u.isFinite = true) (hy : y.
     bv.isFinite = true ∧
       |bv.toReal - (u.toReal + y.toReal)| ≤
         3 * 2 ^ (-24 : ℤ) * (|u.toReal| + |y.toReal|) + 4 * 2 ^ (-150 : ℤ) := by
-  have hMq : |u.toRat| + |y.toRat| ≤
-      Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have h1 : ((|u.toRat| + |y.toRat| : ℚ) : ℝ) ≤
-        ((Format.binary32.maxVal / 2 - 2 * Format.binary32.eta : ℚ) : ℝ) := by
-      push_cast
-      rw [Format.binary32_maxVal_real, Format.binary32_eta_real]
-      have e1 : ((u.toRat : ℚ) : ℝ) = u.toReal := rfl
-      have e2 : ((y.toRat : ℚ) : ℝ) = y.toReal := rfl
-      rw [e1, e2]
-      have : (2 : ℝ) ^ 125 + 2 * 2 ^ (-150 : ℤ) ≤ ((2 ^ 24 - 1) * 2 ^ 104) / 2 := by norm_num
-      linarith
-    exact_mod_cast h1
-  obtain ⟨hf, he⟩ := FloatV.AddRel.err (f := Format.binary32) Format.binary32_regular
-    (by rw [Format.Std.ieee Format.binary32_std]; decide)
-    (by rw [Format.binary32_u]; norm_num [zpow_neg]) h hu hy hMq
-  refine ⟨hf, ?_⟩
-  have h2 := Rat.cast_le (K := ℝ) |>.mpr he
-  push_cast at h2
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
-  have e1 : ((u.toRat : ℚ) : ℝ) = u.toReal := rfl
-  have e2 : ((y.toRat : ℚ) : ℝ) = y.toReal := rfl
-  have e3 : ((bv.toRat : ℚ) : ℝ) = bv.toReal := rfl
-  rw [e1, e2, e3] at h2
-  exact h2
+  obtain ⟨h1, h2⟩ := FloatV.AddRel.err_f32 h hu hy (hM.trans (by norm_num))
+  refine ⟨h1, h2.trans (le_of_eq ?_)⟩
+  rw [show (2 : ℝ) ^ (-148 : ℤ) = 4 * 2 ^ (-150 : ℤ) by norm_num]
 
 /-- A fusable `u - r` of two `float32` values with room: finite, within `3·2^-24·(|u| + |r|) +
 4·2^-150` of the exact difference. -/
@@ -106,12 +85,8 @@ theorem sub_f32 {fusion : Bool} {u r bv : F32} (hu : u.isFinite = true) (hr : r.
 2^-134`. -/
 theorem cvt_bf16 {y : F32} {x : BF16} (hy : y.isFinite = true) (hb : |y.toReal| ≤ 2 ^ 100)
     (hx : FloatV.NaNEq (FloatV.cvt y) x) :
-    x.isFinite = true ∧ |x.toReal - y.toReal| ≤ 2 ^ (-8 : ℤ) * |y.toReal| + 2 ^ (-134 : ℤ) := by
-  obtain ⟨h1, h2⟩ := FloatV.cvt_err_real (g := Format.bfloat16) Format.bfloat16_regular hy
-    (by rw [Format.bfloat16_maxVal_real]; exact hb.trans (by norm_num))
-  rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at h2
-  rw [hx.eq_of_isFinite h1]
-  exact ⟨h1, by linarith⟩
+    x.isFinite = true ∧ |x.toReal - y.toReal| ≤ 2 ^ (-8 : ℤ) * |y.toReal| + 2 ^ (-134 : ℤ) :=
+  hx.cvt_err_f32_bf16 hy (hb.trans (by norm_num))
 
 
 /-- `√K ≤ 16` for `K ≤ 256`. -/

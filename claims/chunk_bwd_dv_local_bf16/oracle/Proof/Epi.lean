@@ -214,11 +214,6 @@ theorem epi_mask {d : Inst} {V : Vv d} {r bh : Nat} {o_t : Tensor [d.BT] I64} {m
   · rintro ⟨h2, h3, h1⟩
     exact ⟨by have := Fin.le_def.mp h1; omega, h2, h3⟩
 
-/-- Lane `(a, b)` of `tl.where`. -/
-theorem where_get2 {m n : Nat} {α : Type} (c : Tensor [m, n] Bool) (x y : Tensor [m, n] α)
-    (a : Fin m) (b : Fin n) :
-    (tl.where c x y).get2 a b = if c.get2 a b then x.get2 a b else y.get2 a b := rfl
-
 /-- The rounding of `+0` to `bfloat16` is `+0`. -/
 theorem epi_cvt_zero {x : BF16} (h : FloatV.NaNEq (FloatV.cvtWith .rn (FloatV.ofPat 0 : F32) : BF16) x) :
     x = FloatV.ofPat 0 := by
@@ -245,14 +240,14 @@ theorem AOk_of_where {d : Inst} {V : Vv d} {r bh : Nat} {M : Tensor [d.BT, d.BT]
   · rintro ⟨hae, hbe, hab⟩
     have hmask := (hM a b).mpr ⟨hae, hbe, hab⟩
     have hA' := hA a b
-    simp only [where_get2, hmask, ↓reduceIte] at hA'
+    simp only [Tensor.get2_tl_where, hmask, ↓reduceIte] at hA'
     exact hent a b hae hbe hab hA'
   · intro hn
     have hmask : M.get2 a b = false := by
       by_contra hcon
       exact hn ((hM a b).mp (by simpa using hcon))
     have hA' := hA a b
-    simp only [where_get2, hmask, Bool.false_eq_true, ↓reduceIte] at hA'
+    simp only [Tensor.get2_tl_where, hmask, Bool.false_eq_true, ↓reduceIte] at hA'
     exact epi_cvt_zero (by rw [← zf32_eq]; exact hA')
 
 end Claims.ChunkBwdDvLocal

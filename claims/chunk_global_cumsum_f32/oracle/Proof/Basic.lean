@@ -109,15 +109,9 @@ abbrev gridSize (d : Inst) : Nat := nseq d * d.H
 /-- The grid has `gridSize d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = gridSize d := Launch.size_grid1 _ _ _
 
-/-- Program number `i`'s first grid coordinate. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < gridSize d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
 /-- The generated `blocks` condition at the one block shape: `BT` is a power of two at most `2^20`. -/
-theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BT = 2 ^ e) ∧ d.BT ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.BT] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
+theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BT = 2 ^ e) ∧ d.BT ≤ 2 ^ 20 :=
+  Shape.tritonOk_single.mp (hd.blocks _ (by simp [blockShapes]))
 
 /-- `BT` is positive. -/
 theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by
@@ -127,24 +121,11 @@ theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by
 
 theorem bt_le {d : Inst} (hd : d.ok) : d.BT ≤ 2 ^ 20 := (blocks_facts hd).2
 
-/-- A storage that holds every element of a `k × H` tensor has at least `k·H` elements. -/
-theorem len_of_fits {k H len : Nat} (hH : 0 < H) (idx : Nat → Nat → Nat)
-    (hid : ∀ i j, idx i j = i * H + j) (h : ∀ i j, i < k → j < H → idx i j < len) :
-    k * H ≤ len := by
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simp
-  · have := h (k - 1) (H - 1) (by omega) (by omega)
-    rw [hid] at this
-    obtain ⟨m, rfl⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
-    simp only [Nat.add_sub_cancel] at this
-    have e : (m + 1) * H = m * H + H := by ring
-    omega
-
 theorem s_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H ≤ d.s.len :=
-  len_of_fits hd.H_pos (sIdx d) (fun _ _ => rfl) hd.s_fits
+  Nat.mul_le_of_fits2 hd.s_fits
 
 theorem o_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H ≤ d.o.len :=
-  len_of_fits hd.H_pos (oIdx d) (fun _ _ => rfl) hd.o_fits
+  Nat.mul_le_of_fits2 hd.o_fits
 
 /-- The number of sequences is at most `8192`. -/
 theorem nSeq_le {d : Inst} (hd : d.ok) : nseq d ≤ 8192 := by

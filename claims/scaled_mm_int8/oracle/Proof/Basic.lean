@@ -92,11 +92,6 @@ theorem gridN_pos {d : Inst} (hd : d.ok) : 0 < gridN d := by
 /-- The launch has `grid d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
 
-/-- Program `i` of the launch has `pid 0 = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < grid d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
 /-- The launch does not set `debug`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 

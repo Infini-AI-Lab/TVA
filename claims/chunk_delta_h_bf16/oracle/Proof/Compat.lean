@@ -197,16 +197,6 @@ theorem _root_.Claims.ChunkDeltaH.Inst.ok.co_len {d : Inst} (hd : d.ok) (hv : d.
 def rdB (m : Mem) (b : Buf .bf16) (i : Nat) : Option BF16 := m.read .bf16 (b.ptr (i : Int)).addr
 def rdF (m : Mem) (b : Buf .f32) (i : Nat) : Option F32 := m.read .f32 (b.ptr (i : Int)).addr
 
-/-- The value read (`default` where nothing is read: the inputs and outputs the claim covers are
-present, which `Pre` and `MemOk` give). -/
-def bV (m : Mem) (b : Buf .bf16) (i : Nat) : BF16 := (rdB m b i).getD default
-def fV (m : Mem) (b : Buf .f32) (i : Nat) : F32 := (rdF m b i).getD default
-
-theorem bV_of_rd {m : Mem} {b : Buf .bf16} {i : Nat} {x : BF16} (h : rdB m b i = some x) :
-    bV m b i = x := by simp [bV, h]
-theorem fV_of_rd {m : Mem} {b : Buf .f32} {i : Nat} {x : F32} (h : rdF m b i = some x) :
-    fV m b i = x := by simp [fV, h]
-
 /-- A read of an element depends only on the element's bytes. -/
 theorem rdB_congr {m m' : Mem} {b : Buf .bf16} {i : Nat}
     (h : ∀ x ∈ Mem.span .bf16 (b.ptr (i : Int)).addr, m' x = m x) : rdB m' b i = rdB m b i :=
@@ -216,14 +206,14 @@ theorem rdF_congr {m m' : Mem} {b : Buf .f32} {i : Nat}
   Mem.read_congr h
 
 /-- The value functions of a memory: the tensors' elements. -/
-def kV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hk c => bV m d.k (kIdx d b t hk c)
-def wV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hv c => bV m d.w (wIdx d b t hv c)
-def uV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hv j => bV m d.u (uIdx d b t hv j)
-def gV (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun b t hv => fV m d.g (gIdx d b t hv)
-def hV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun c₀ hv c j => bV m d.h (hIdx d c₀ hv c j)
-def vnV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hv j => bV m d.vn (uIdx d b t hv j)
-def hinV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → F32 := fun n hv c j => fV m d.hin (sIdx d n hv c j)
-def htV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → F32 := fun n hv c j => fV m d.ht (sIdx d n hv c j)
+def kV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hk c => Buf.val m d.k (kIdx d b t hk c)
+def wV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hv c => Buf.val m d.w (wIdx d b t hv c)
+def uV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hv j => Buf.val m d.u (uIdx d b t hv j)
+def gV (m : Mem) (d : Inst) : Nat → Nat → Nat → F32 := fun b t hv => Buf.val m d.g (gIdx d b t hv)
+def hV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun c₀ hv c j => Buf.val m d.h (hIdx d c₀ hv c j)
+def vnV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → BF16 := fun b t hv j => Buf.val m d.vn (uIdx d b t hv j)
+def hinV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → F32 := fun n hv c j => Buf.val m d.hin (sIdx d n hv c j)
+def htV (m : Mem) (d : Inst) : Nat → Nat → Nat → Nat → F32 := fun n hv c j => Buf.val m d.ht (sIdx d n hv c j)
 
 /-! ## The generated quantities at the readers -/
 

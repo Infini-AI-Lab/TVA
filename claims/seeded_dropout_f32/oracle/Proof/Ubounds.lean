@@ -13,20 +13,6 @@ namespace Claims.SeededDropout
 open TVA
 open TVA.Format
 
-/-- The magnitude a rounding to nearest of a positive value gives is below the sign bit: it is
-`pack`'s (at most `maxVal`'s magnitude), `maxMag`, or the infinity's magnitude, all below
-`signBit`. -/
-theorem roundMag32_lt_signBit {a : ℚ} (ha : 0 < a) :
-    Format.binary32.roundMag .rn false a < Format.binary32.signBit := by
-  obtain ⟨hN, hQ, hsub⟩ := Format.roundSig_bounds (f := Format.binary32) .rn ha
-  unfold Format.roundMag Format.encode
-  rw [pow2_eq]
-  split_ifs with hle
-  · exact (Format.pack_le_maxMag Format.binary32_regular hN hQ hsub hle).trans_lt
-      (Format.maxMag_lt Format.binary32_regular)
-  · exact Format.maxMag_lt Format.binary32_regular
-  · exact FloatV.infMag_lt_signBit (f := Format.binary32)
-
 /-- The `float32` nearest to a non-negative integer is non-negative. -/
 theorem ofRat_toRat_nonneg {z : Nat} : 0 ≤ (FloatV.ofRat (z : ℚ) : F32).toRat := by
   unfold FloatV.ofRat
@@ -37,7 +23,7 @@ theorem ofRat_toRat_nonneg {z : Nat} : 0 ≤ (FloatV.ofRat (z : ℚ) : F32).toRa
   · have hznn : (0 : ℚ) ≤ (z : ℚ) := by positivity
     have hz0 : ¬ ((z : ℚ) < 0) := not_lt.mpr hznn
     have hmag : 0 < |(z : ℚ)| := abs_pos.mpr h0
-    have hmaglt := roundMag32_lt_signBit (a := (z : ℚ)) (by positivity)
+    have hmaglt := Format.roundMag_rn_lt_signBit Format.binary32_regular (by decide) (a := (z : ℚ)) (by positivity)
     -- the pattern is the magnitude of the rounded value, which has no sign bit
     have hpat : Format.binary32.roundRat .rn false false (z : ℚ)
         = Format.binary32.roundMag .rn false (z : ℚ) := by

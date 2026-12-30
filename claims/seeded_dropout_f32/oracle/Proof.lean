@@ -33,22 +33,14 @@ abbrev grid (d : Inst) : Nat := (d.n + d.BLOCK_SIZE - 1) / d.BLOCK_SIZE
 
 /-- `BLOCK_SIZE` is a power of two, at most `2^20` (the generated `blocks` at the shape `[BLOCK_SIZE]`). -/
 theorem blocks_facts {d : Inst} (hd : d.ok) :
-    (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.BLOCK_SIZE] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
-
-/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n` elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); rw [hid] at this; omega
+    (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 :=
+  Shape.tritonOk_single.mp (hd.blocks _ (by simp [blockShapes]))
 
 theorem x_len {d : Inst} (hd : d.ok) : d.n ≤ d.x.len :=
-  len_of_fits (xIdx d) (fun _ => rfl) hd.x_fits
+  Nat.le_of_fits1 hd.x_fits
 
 theorem output_len {d : Inst} (hd : d.ok) : d.output.len ≥ d.n :=
-  len_of_fits (outputIdx d) (fun _ => rfl) hd.output_fits
+  Nat.le_of_fits1 hd.output_fits
 
 /-- Program `p`'s body (the generated kernel at each seed type), with the block pattern of `TVA.Proof.Pattern.Block`. -/
 theorem body_eq_i32 (d : Inst) (seed : I32) (c : Ctx) :
@@ -81,9 +73,8 @@ theorem body_eq_i64 (d : Inst) (seed : I64) (c : Ctx) :
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
 
 /-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < grid d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- `BLOCK_SIZE` is positive (a power of two). -/
 theorem block_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK_SIZE := by
@@ -121,15 +112,6 @@ theorem div_lt_grid {d : Inst} (hd : d.ok) {j : Nat} (hj : j < d.n) : j / d.BLOC
   have h2 := Nat.mod_lt (d.n + d.BLOCK_SIZE - 1) hB
   rw [Nat.mul_comm] at h1
   omega
-
-/-- `tl.where` on a lane of a rank-1 block. -/
-theorem get_where_block {n : Nat} (cnd : Tensor [n] Bool) (x y : Tensor [n] F32) (l : Fin n) :
-    (tl.where cnd x y).get1 l =
-      if cnd.get1 l then x.get1 l else y.get1 l := rfl
-
-/-- A broadcast scalar's value at a lane of a rank-1 block. -/
-theorem get_bc {α : Type} {n : Nat} (a : α) (l : Fin n) : (bc a : Tensor [n] α).get1 l = a :=
-  rfl
 
 /-- An element of a tile is a lane of its block. -/
 theorem tile_lane {p B n j : Nat} (h : Tile p B n j) :
@@ -204,13 +186,13 @@ theorem safe_program {sg : Bool} {w : Nat} {d : Inst} (hd : d.ok) (seed : IntV s
   · intro hk
     have hval : (tl.where (Tensor.flt (bc (p32 d)) r) q
         (bc (FloatV.litF32 (FloatV.ofPat 0)))).get1 l = FloatV.ofPat 0 := by
-      rw [get_where_block, hkeep, hk]
-      simp [get_bc]
+      rw [Tensor.get1_tl_where, hkeep, hk]
+      simp [Tensor.get1_full]
     exact hval
   · intro hk hafin hqmax
     have hval : (tl.where (Tensor.flt (bc (p32 d)) r) q
         (bc (FloatV.litF32 (FloatV.ofPat 0)))).get1 l = q.get1 l := by
-      rw [get_where_block, hkeep, hk]
+      rw [Tensor.get1_tl_where, hkeep, hk]
       simp
     rw [hval]
     have hsub' : FloatV.NaNEq (FloatV.sub one32 (p32 d)) dsub.item := hsub ()

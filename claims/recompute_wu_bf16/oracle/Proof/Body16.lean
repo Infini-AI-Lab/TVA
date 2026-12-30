@@ -77,13 +77,13 @@ theorem body16_var
     have hm3 : n ∈ cuElems d := ⟨n, by omega, rfl⟩
     have hm4 : n + 1 ∈ cuElems d := ⟨n + 1, by omega, rfl⟩
     refine safe_load_conv32 hag0 hsD' ci hciR hciv (j := 2 * p0) (by omega) hm1 hx1
-      (IntV.I32.sfits_natCast (by omega)) (ptr_zero_add ci hk0 |>.trans (by push_cast; rfl)) ?_
+      (IntV.I32.sfits_natCast (by omega)) (Buf.ptr_zero_add_int ci hk0 |>.trans (by push_cast; rfl)) ?_
     intro v_n hin
     refine safe_load_conv64 hag0 hsD' ci hciR hciv (j := 2 * p0 + 1) hl1 hm2 hx2
       ((ptr_zero_add2 ci hk0 hone).trans (by push_cast; rfl)) ?_
     intro v_t hitv
     refine safe_load_conv64 hag0 hsD' cu hcuR hcuv (j := n) (by omega) hm3 hx3
-      ((ptr_zero_add cu hin).trans rfl) ?_
+      ((Buf.ptr_zero_add_int cu hin).trans rfl) ?_
     intro v_b hbosv
     refine safe_load_conv64 hag0 hsD' cu hcuR hcuv (j := n + 1) hl3 hm4 hx4
       ((ptr_zero_add2 cu hin hone).trans (by push_cast; rfl)) ?_

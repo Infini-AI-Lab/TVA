@@ -19,9 +19,8 @@ open TVA
 theorem launch_size (d : Inst) : (launch d).size = d.B := Launch.size_grid1 _ _ _
 
 /-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.B := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch is valid: fewer than `2^31` programs, block shape `[BLOCK_SIZE]`. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
@@ -78,16 +77,11 @@ def Q (d : Inst) (init : Mem) (b : Nat) (m : Mem) : Prop :=
 
 /-! ## Pointers -/
 
-/-- `b.ptr 0 + x` is the pointer to element `x.toInt`. -/
-theorem ptr_add {d : DType} {sg : Bool} {w : Nat} (b : Buf d) (x : IntV sg w) {v : Int}
-    (h : x.toInt = v) : b.ptr 0 + x = b.ptr v := by
-  simp [Ptr.add_int, Buf.ptr_offset, h]
-
 /-- `(b.ptr 0 + x) + y` is the pointer to element `x.toInt + y.toInt`. -/
 theorem ptr_add_add {d : DType} {sg sg' : Bool} {w w' : Nat} (b : Buf d) (x : IntV sg w)
     (y : IntV sg' w') {v u : Int} (hx : x.toInt = v) (hy : y.toInt = u) :
     b.ptr 0 + x + y = b.ptr (v + u) := by
-  simp [Ptr.add_int, Buf.ptr_offset, hx, hy]
+  rw [Buf.ptr_zero_add_int b hx, Buf.ptr_add_int b hy]
 
 /-- The value of the `int32` constant `1`. -/
 theorem toInt_one32 : ((1 : I32)).toInt = 1 := IntV.toInt_ofNat_lit (by norm_num)
@@ -99,8 +93,7 @@ theorem toInt_zero32 : ((0 : I32)).toInt = 0 := IntV.toInt_ofNat_lit (by norm_nu
 theorem convRel_i64_i32_bmod {P : Platform} {x : I64} {r : I32} (h : ConvRel P .i64 .i32 x r) :
     r.toInt = Int.bmod x.toInt (2 ^ 32) := by
   have h' : r = IntV.ofInt x.toInt := h
-  rw [h']
-  simp [IntV.ofInt, IntV.toInt, BitVec.toInt_ofInt]
+  rw [h', IntV.toInt_ofInt_bmod]
 
 /-! ## Reads -/
 

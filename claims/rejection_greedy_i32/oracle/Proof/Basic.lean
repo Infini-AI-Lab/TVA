@@ -74,9 +74,8 @@ theorem launch_size (d : Inst) : (launch d).size = d.B := by
   simp [launch, Launch.size_grid1]
 
 /-- Program `i` of the launch has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < d.B := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch has `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl

@@ -90,8 +90,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hLl := hd.L_len
   unfold bodyProg
   rw [ptr_add_one d.cu_num_logits hb31, ptr_add_one d.query_start_loc hb31,
-    ptr_add d.idx_mapping _ (IntV.I32.toInt_ofNat hb31),
-    ptr_add d.cu_num_logits _ (IntV.I32.toInt_ofNat hb31)]
+    Buf.ptr_zero_add_int d.idx_mapping (IntV.I32.toInt_ofNat hb31),
+    Buf.ptr_zero_add_int d.cu_num_logits (IntV.I32.toInt_ofNat hb31)]
   have hidx : b < d.idx_mapping.len := lt_of_lt_of_le hb hd.hidx
   have hcu0 : b < d.cu_num_logits.len := by have := hd.hcu; omega
   have hcu1 : b + 1 < d.cu_num_logits.len := by have := hd.hcu; omega
@@ -134,7 +134,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       (tl.addrs (d.logits_indices.ptr 0 + cs + tl.arange 0 d.BLOCK) (some
         ((tl.arange 0 d.BLOCK).ltS (ce - cs)))) g en := by
     refine Buf.addrs_of_get _ hmask fun i _ => ?_
-    rw [Tensor.get_ptrAdd, ptr_add d.logits_indices _ hcs', Buf.ptr_offset,
+    rw [Tensor.get_ptrAdd, Buf.ptr_zero_add_int d.logits_indices hcs', Buf.ptr_offset,
       arange_toInt (by omega), hg i]
   have hinj : ∀ i j, en i = true → en j = true → g i = g j → i = j := by
     intro i j _ _ h

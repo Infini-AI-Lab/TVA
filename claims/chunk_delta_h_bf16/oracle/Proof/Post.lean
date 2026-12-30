@@ -108,55 +108,55 @@ theorem post_of_locals {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d ini
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨x, hx⟩ := Buf.read_some d.k hpre.1 (hd.k_fits i0 i1 i2 i3 h0 h1 h2 h3)
-    have hb : bV init d.k (kIdx d i0 i1 i2 i3) = x := bV_of_rd (by rw [kIdx_eq]; exact hx)
-    show _ = some (bV init d.k (kIdx d i0 i1 i2 i3))
+    have hb : Buf.val init d.k (kIdx d i0 i1 i2 i3) = x := Buf.val_of_read (by rw [kIdx_eq]; exact hx)
+    show _ = some (Buf.val init d.k (kIdx d i0 i1 i2 i3))
     rw [hb]; exact hx
   · intro i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨x, hx⟩ := Buf.read_some d.w hpre.2.1 (hd.w_fits i0 i1 i2 i3 h0 h1 h2 h3)
-    have hb : bV init d.w (wIdx d i0 i1 i2 i3) = x := bV_of_rd (by rw [wIdx_eq]; exact hx)
-    show _ = some (bV init d.w (wIdx d i0 i1 i2 i3))
+    have hb : Buf.val init d.w (wIdx d i0 i1 i2 i3) = x := Buf.val_of_read (by rw [wIdx_eq]; exact hx)
+    show _ = some (Buf.val init d.w (wIdx d i0 i1 i2 i3))
     rw [hb]; exact hx
   · intro i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨x, hx⟩ := Buf.read_some d.u hpre.2.2.1 (hd.u_fits i0 i1 i2 i3 h0 h1 h2 h3)
-    have hb : bV init d.u (uIdx d i0 i1 i2 i3) = x := bV_of_rd (by rw [uIdx_eq]; exact hx)
-    show _ = some (bV init d.u (uIdx d i0 i1 i2 i3))
+    have hb : Buf.val init d.u (uIdx d i0 i1 i2 i3) = x := Buf.val_of_read (by rw [uIdx_eq]; exact hx)
+    show _ = some (Buf.val init d.u (uIdx d i0 i1 i2 i3))
     rw [hb]; exact hx
   · intro hG i0 i1 i2 h0 h1 h2
     obtain ⟨x, hx⟩ := Buf.read_some d.g (hpre.2.2.2.1 hG) (hd.g_fits hG i0 i1 i2 h0 h1 h2)
-    have hb : fV init d.g (gIdx d i0 i1 i2) = x := fV_of_rd (by rw [gIdx_eq]; exact hx)
-    show _ = some (fV init d.g (gIdx d i0 i1 i2))
+    have hb : Buf.val init d.g (gIdx d i0 i1 i2) = x := Buf.val_of_read (by rw [gIdx_eq]; exact hx)
+    show _ = some (Buf.val init d.g (gIdx d i0 i1 i2))
     rw [hb]; exact hx
   · intro i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨n, t, hn, ht, rfl⟩ := cover_h hd h0
     obtain ⟨x, hx⟩ := (hCol n i1 i3 hn h1 h3).2.1 t ht i2 h2
-    have hb := bV_of_rd hx
+    have hb := Buf.val_of_read hx
     rw [← hIdx_eq] at *
-    show _ = some (bV fin d.h (hIdx d (cbase d n + t) i1 i2 i3))
+    show _ = some (Buf.val fin d.h (hIdx d (cbase d n + t) i1 i2 i3))
     rw [hb]; exact hx
   · intro i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨n, s, hn, hs, rfl, rfl⟩ := cover_vn hd h0 h1
     obtain ⟨x, hx, -⟩ := (hCol n i2 i3 hn h2 h3).1 s hs
-    have hb := bV_of_rd hx
+    have hb := Buf.val_of_read hx
     rw [← vnIdx_eq] at *
-    show _ = some (bV fin d.vn (uIdx d (rowOf d n) (startOf d n + s) i2 i3))
+    show _ = some (Buf.val fin d.vn (uIdx d (rowOf d n) (startOf d n + s) i2 i3))
     rw [hb]; exact hx
   · intro hU i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨x, hx⟩ := Buf.read_some d.hin (hpre.2.2.2.2.2.2.1 hU)
       (hd.hin_fits hU i0 i1 i2 i3 h0 h1 h2 h3)
-    have hb : fV init d.hin (sIdx d i0 i1 i2 i3) = x := fV_of_rd (by rw [hinIdx_eq]; exact hx)
-    show _ = some (fV init d.hin (sIdx d i0 i1 i2 i3))
+    have hb : Buf.val init d.hin (sIdx d i0 i1 i2 i3) = x := Buf.val_of_read (by rw [hinIdx_eq]; exact hx)
+    show _ = some (Buf.val init d.hin (sIdx d i0 i1 i2 i3))
     rw [hb]; exact hx
   · intro hst i0 i1 i2 i3 h0 h1 h2 h3
     obtain ⟨Y, -, -, -, hT⟩ := (hCol i0 i1 i3 h0 h1 h3).2.2
     have hx := hT hst i2 h2
-    have hb := fV_of_rd hx
+    have hb := Buf.val_of_read hx
     rw [← htIdx_eq] at *
-    show _ = some (fV fin d.ht (sIdx d i0 i1 i2 i3))
+    show _ = some (Buf.val fin d.ht (sIdx d i0 i1 i2 i3))
     rw [hb]; exact hx
   · refine ⟨?_, ?_⟩
     · intro n hn hv hhv j hj s hs Vh hSt
       obtain ⟨x, hx, hxx⟩ := (hCol n hv j hn hhv hj).1 s hs
-      have hb : vnV fin d (rowOf d n) (startOf d n + s) hv j = x := bV_of_rd hx
+      have hb : vnV fin d (rowOf d n) (startOf d n + s) hv j = x := Buf.val_of_read hx
       have hS : ∀ t', t' ≤ s / BT → StOk fin d n hv j t' := fun t' ht' =>
         hSt t' (Nat.zero_le _) (by unfold BT at ht'; omega)
       obtain ⟨h1, h2⟩ := hxx Vh hS
@@ -173,7 +173,7 @@ theorem post_of_locals {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d ini
         intro hU
         exact (Vh.1.1.2 hU n hn hv hhv c hc j hj).1
       · intro t ht c hc hfin
-        exact bV_of_rd (hY1 t ht c hc hfin)
+        exact Buf.val_of_read (hY1 t ht c hc hfin)
       · intro t ht Vh hSt
         have hS : ∀ t', t' ≤ t → StOk fin d n hv j t' := fun t' h =>
           hSt t' (Nat.zero_le _) (by omega)
@@ -183,7 +183,7 @@ theorem post_of_locals {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d ini
           errStep_ok' Vh hd hn hhv hj hS0 ht, ?_⟩
         simpa only [Claims.ChunkDeltaH.colNorm, zpow_ofNat] using hnorm
       · intro hst c hc
-        exact fV_of_rd (hY3 hst c hc)
+        exact Buf.val_of_read (hY3 hst c hc)
   · intro z hz
     refine hfr z fun i hzi => hz ?_
     exact W_sub_outputs hd (lt_of_lt_of_eq i.isLt (launch_size d)) hzi

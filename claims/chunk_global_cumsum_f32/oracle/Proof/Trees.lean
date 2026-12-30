@@ -57,21 +57,12 @@ theorem absSumOf_perm {β : Type} (val : β → ℚ) (x : Nat → β) {t : Tree}
     (h : t.leaves.Perm L) : Tree.absSumOf val x t = (L.map fun i => |val (x i)|).sum :=
   (h.map _).sum_eq
 
-/-- A list sum over `range k` is a `Finset` sum. -/
-theorem list_range_sum (f : Nat → ℚ) (k : Nat) :
-    ((List.range k).map f).sum = ∑ j ∈ Finset.range k, f j := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
-    simp
-
 /-- A list sum over `range' a k` is a `Finset` sum over `[a, a + k)`. -/
 theorem list_range'_sum (f : Nat → ℚ) (a k : Nat) :
     ((List.range' a k).map f).sum = ∑ j ∈ Finset.Ico a (a + k), f j := by
   rw [List.range'_eq_map_range, List.map_map, Finset.sum_Ico_eq_sum_range]
   rw [show a + k - a = k by omega]
-  exact list_range_sum _ k
+  exact List.sum_map_range _ k
 
 /-- A sum over `range k` of a shifted function is a sum over `[c, c + k)`. -/
 theorem range_shift_sum (f : Nat → ℚ) (k c : Nat) :

@@ -216,7 +216,7 @@ theorem main : claim.Holds := by
   refine correct_of_safe (fun _ => R d) (fun i => W d V i) (fun i m => Q d V i m)
     (launch_valid hd) ?_ ?_ ?_ ?_
   · intro i
-    exact safe_program hd hvs hvo hsr hP hAm hcr (lt_of_lt_of_eq i.isLt (launch_size d)) (launch_pid d i)
+    exact safe_program hd hvs hvo hsr hP hAm hcr (lt_of_lt_of_eq i.isLt (launch_size d)) (Launch.ctx_grid1_pid0_fin i)
   · intro i j hij
     have hi : (i : Nat) < gridSize d := lt_of_lt_of_eq i.isLt (launch_size d)
     have hj : (j : Nat) < gridSize d := lt_of_lt_of_eq j.isLt (launch_size d)

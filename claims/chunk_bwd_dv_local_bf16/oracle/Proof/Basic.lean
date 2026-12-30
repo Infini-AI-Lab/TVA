@@ -18,13 +18,12 @@ theorem launch_size (d : Inst) : (launch d).size = nChunks d * nRows d := by
   simp [Launch.size, launch]
 
 /-- Program `i`'s first grid coordinate. -/
-theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = i % nChunks d := by
-  simp [Launch.ctx, launch]
+theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = i % nChunks d :=
+  Launch.ctx_pid0 _ i
 
 /-- Program `i`'s second grid coordinate. -/
 theorem launch_pid1 (d : Inst) (i : Nat) :
-    ((launch d).ctx i).pid 1 = i / nChunks d % nRows d := by
-  simp [Launch.ctx, launch]
+    ((launch d).ctx i).pid 1 = i / nChunks d % nRows d := Launch.ctx_pid1 _ i
 
 /-- The launch is valid: its block shapes are the generated `blocks` condition. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by

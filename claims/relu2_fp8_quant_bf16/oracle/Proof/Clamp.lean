@@ -19,7 +19,6 @@ def cm448 : F32 := ofPat 0xC3E00000
 
 theorem lit_448 : (litF32 (ofPat 0x407C000000000000) : F32) = c448 := by decide +kernel
 theorem lit_m448 : (litF32 (ofPat 0xC07C000000000000) : F32) = cm448 := by decide +kernel
-theorem lit_one : (litF32 (ofPat 0x3FF0000000000000) : F32) = ofPat 0x3F800000 := by decide +kernel
 
 theorem c448_nan : c448.isNaN = false := by decide +kernel
 theorem cm448_nan : cm448.isNaN = false := by decide +kernel
@@ -44,7 +43,7 @@ theorem clamp_sat {q t11 q2 : F32} (h11 : MaxRel false q c448 t11) (h12 : MaxRel
           unfold FloatV.min Format.minNum
           have hq' : Format.binary32.isNaN q.pat = true := hq
           have hc : Format.binary32.isNaN c448.pat = false := c448_nan
-          rw [if_pos hq', hc]; exact ofPat_pat _
+          rw [ite_eq_left hq', hc]; exact ofPat_pat _
         rw [hmin] at h
         rw [h.eq c448_nan, c448_val]; exact ⟨c448_nan, le_refl _⟩
       · rw [c448_zero] at hz; cases hz
@@ -70,7 +69,7 @@ theorem sat_hi {q : F32} (hq : q.isNaN = false) (h : 448 ≤ q.toRat) :
     · rcases h.lt_or_eq with h' | h'
       · have hg : Format.e4m3.maxVal < |q.toRat| := by
           rw [e4m3_maxVal, abs_of_pos (by linarith)]; exact h'
-        rw [(cvtSat_of_gt Format.e4m3_regular .rn hf hg).2, e4m3_maxVal, if_neg (by linarith)]
+        rw [(cvtSat_of_gt Format.e4m3_regular .rn hf hg).2, e4m3_maxVal, ite_eq_right (by linarith)]
       · rw [V.eq_of_toRat (x := q) (y := c448) (by rw [c448_val, h']) (by rw [← h']; norm_num)]
         exact cvtSat_c448
   exact V.eq_of_toRat (by rw [hv, cvtSat_c448]) (by rw [hv]; norm_num)
@@ -89,7 +88,7 @@ theorem sat_lo {q : F32} (hq : q.isNaN = false) (h : q.toRat ≤ -448) :
     · rcases h.lt_or_eq with h' | h'
       · have hg : Format.e4m3.maxVal < |q.toRat| := by
           rw [e4m3_maxVal, abs_of_neg (by linarith)]; linarith
-        rw [(cvtSat_of_gt Format.e4m3_regular .rn hf hg).2, e4m3_maxVal, if_pos (by linarith)]
+        rw [(cvtSat_of_gt Format.e4m3_regular .rn hf hg).2, e4m3_maxVal, ite_eq_left (by linarith)]
       · rw [V.eq_of_toRat (x := q) (y := cm448) (by rw [cm448_val, h']) (by rw [h']; norm_num)]
         exact cvtSat_cm448
   exact V.eq_of_toRat (by rw [hv, cvtSat_cm448]) (by rw [hv]; norm_num)

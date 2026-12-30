@@ -119,7 +119,7 @@ theorem safe_afterStart {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
   have hi0 : (0 : Int) ≤ ((r : Nat) : Int) := Int.natCast_nonneg _
   have hcu_len : ((r : Nat) : Int) < (d.cu.len : Int) := cu_len hd hr
   obtain ⟨v, hvread⟩ := buf_read_some_int d.cu (pre_cu_valid hpre) (i := ((r : Nat) : Int)) hi0 hcu_len
-  rw [afterStart_eq, buf_ptr_add d.cu hr31]
+  rw [afterStart_eq, Buf.ptr_zero_add_int d.cu (IntV.I32.toInt_ofNat hr31)]
   refine safe_load1 (d := .i32) hvread ?_ ?_
   · intro x hx
     exact cu_sub_Rf d (buf_span_sub_elems d.cu hi0 (by simpa using cu_mem hr) hx)
@@ -191,7 +191,7 @@ theorem safe_afterStart {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) 
       have hvb : m₁.read .i32 (d.bonus.ptr ((r : Nat) : Int)).addr = some vb := by
         rw [read_frame (r := r) hI.2.2.1 (Wf_disjoint_bonus hd hr) hi0 (by simpa using bonus_mem hr)]
         exact hvb_init
-      rw [buf_ptr_add d.bonus hr31]
+      rw [Buf.ptr_zero_add_int d.bonus (IntV.I32.toInt_ofNat hr31)]
       refine safe_load1 (d := .i32) hvb ?_ ?_
       · intro x hx
         exact bonus_sub_Rf d (buf_span_sub_elems d.bonus hi0 (by simpa using bonus_mem hr) hx)
@@ -257,7 +257,7 @@ theorem Wf_disjoint_Rf {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
   · exact Set.disjoint_left.mp hd.out_target_disj hxo h3
   · exact Set.disjoint_left.mp hd.out_bonus_disj hxo h4
   · by_cases hm : d.use_mask = true
-    · simp only [hm, if_true] at h5
+    · simp only [hm, ite_true] at h5
       exact Set.disjoint_left.mp (hd.out_greedy_disj hm) hxo h5
     · simp [hm] at h5
 
@@ -354,7 +354,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     have hi0 : (0 : Int) ≤ ((r : Nat) : Int) := Int.natCast_nonneg _
     obtain ⟨v, hvread⟩ := buf_read_some_int d.greedy (pre_greedy_valid hpre hgr) (i := ((r : Nat) : Int)) hi0 hgl
     rw [prog_some_eq d r hgr]
-    rw [buf_ptr_add d.greedy hr31]
+    rw [Buf.ptr_zero_add_int d.greedy (IntV.I32.toInt_ofNat hr31)]
     refine safe_load1 (d := .i1) hvread ?_ ?_
     · intro x hx
       exact greedy_sub_Rf hgr (buf_span_sub_elems d.greedy hi0 (by simpa using greedy_mem hr) hx)

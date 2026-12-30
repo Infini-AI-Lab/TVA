@@ -50,7 +50,7 @@ theorem safe_load_tile_ptr {d : Inst} {init m : Mem} (hag : Ag d init m) (b : Bu
     (fun i j => hz (i, j, ())) hk
   · intro i j hi hj
     exact Tile2.ptr_lane_seq_of_on b (base := b.ptr 0 + S) (x := o_t.col 64 * c) (y := cols.row 64) (ρ := fun i : Fin 64 => it * 64 + i.val)
-      (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (ptr_zero_add b hS)
+      (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (Buf.ptr_zero_add_int b hS)
       (fun i j hi => Tile2.colMul_toInt_on ho hc hfit i j hi)
       (fun i j _ => Tile2.row_toInt hcols i j) i j hi hj
   · intro i j
@@ -97,7 +97,7 @@ theorem safe_store_tile_ptr {m : Mem} (b : Buf .bf16) (hv : b.Valid m) {S c : I6
   intro i j hi hj
   exact Tile2.ptr_lane_seq_of_on b (base := b.ptr 0 + S) (x := o_t.col 64 * c) (y := cols.row 64)
     (ρ := fun i : Fin 64 => it * 64 + i.val)
-    (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (ptr_zero_add b hS)
+    (κ := fun j : Fin 64 => c0 + j.val) (M := len) (N := N) (Buf.ptr_zero_add_int b hS)
     (fun i j hi => Tile2.colMul_toInt_on ho hc hfit i j hi)
     (fun i j _ => Tile2.row_toInt hcols i j) i j hi hj
 

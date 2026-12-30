@@ -61,9 +61,6 @@ theorem get_reshape4096 {α : Type} (x : Tensor [128, 32] α) (i : Fin 4096) :
   · show ((Idx.pos [4096] (i, ())) % 32) / 1 = i % 32
     simp [Idx.pos]
 
-/-- `-float("inf")` is the `float32` `-∞`. -/
-theorem negInfC_eq : negInfC = (FloatV.negInf : F32) := by decide
-
 /-! ## The block -/
 
 /-- **The block of one work item is safe.** Item `p + t * NUM_SMS` is row `k`, block `j`;
@@ -300,7 +297,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       rw [hgS _ hen] at h
       simp only [hc'eq] at h
       rw [h]
-      exact congrArg some negInfC_eq
+      exact congrArg some FloatV.litF32_negInf
   · intro z hz
     rw [hfr z (fun hz' => hz (Buf.elems_mono d.logits himgL hz'))]
     exact hIfr z hz

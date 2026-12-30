@@ -78,8 +78,8 @@ theorem safe_storeC {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
   simp only [bind_assoc]
   refine safe_conv32 ?_
   have hpnv : (pn * (IntV.ofNat d.BN : I32)).toInt = ((pnN * d.BN : Nat) : Int) := by
-    rw [IntV.toInt_mul rfl rfl (by rw [hpn, i32_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
-      hpn, i32_ofNat (by omega)]
+    rw [IntV.toInt_mul rfl rfl (by rw [hpn, IntV.I32.toInt_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
+      hpn, IntV.I32.toInt_ofNat (by omega)]
     push_cast; ring
   have hcol : ∀ j : Fin d.BN, ((pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN).get1 j).toInt =
       ((pnN * d.BN + (j : Nat) : Nat) : Int) :=
@@ -87,7 +87,7 @@ theorem safe_storeC {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
   have hsc : ((Tensor.scalar (IntV.ofNat (d.N) : I32)).castInt : Tensor [] I64).item.toInt =
       (d.N : Int) := by
     show (IntV.cast (IntV.ofNat (d.N) : I32) : I64).toInt = _
-    rw [IntV.toInt_cast _ (by norm_num), i32_ofNat (by have := hd.N_int32; omega)]
+    rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat (by have := hd.N_int32; omega)]
   have hfitc : (d.nv - 1) * d.N < 2 ^ (64 - 1) := by
     have h1 : (d.nv - 1) * d.N ≤ 2 ^ 31 * 2 ^ 17 :=
       Nat.mul_le_mul (by omega) hd.N_le17
@@ -107,7 +107,7 @@ theorem safe_storeC {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
     refine Buf.addrs_of_get d.C ?_ ?_
     · rintro ⟨l, j, ⟨⟩⟩
       show (tm.get1 l && IntV.lt ((pn * (IntV.ofNat d.BN : I32) + tl.arange 0 d.BN).get1 j) (IntV.ofNat d.N : I32)) = _
-      rw [hm l, IntV.lt_eq, hcol j, i32_ofNat (by omega)]
+      rw [hm l, IntV.lt_eq, hcol j, IntV.I32.toInt_ofNat (by omega)]
       congr 1
       exact decide_eq_decide.mpr (by norm_cast)
     · rintro ⟨l, j, ⟨⟩⟩ hen
@@ -118,7 +118,7 @@ theorem safe_storeC {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {E :
             0 j)).toInt = (((pnN * d.BN + (j : Nat)) * 1 : Nat) : Int) := by
         intro i j hj
         exact Tile2.mulRow_toInt_on (κ := fun j : Fin d.BN => pnN * d.BN + (j : Nat)) (N := d.N) hcol
-          (i32_ofNat (by norm_num)) (by omega) i j hj
+          (IntV.I32.toInt_ofNat (by norm_num)) (by omega) i j hj
       have hx : ∀ (i : Fin d.BM),
           (entryOf d init (pmN * d.BM + i)).toNat < d.nv →
           (((bc ((Tensor.scalar (IntV.ofNat (d.N) : I32)).castInt : Tensor [] I64).item :

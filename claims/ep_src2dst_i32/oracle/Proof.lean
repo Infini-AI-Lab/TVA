@@ -65,7 +65,7 @@ theorem main : claim.Holds := by
   obtain ⟨sorted, reorder, hs, hr, -⟩ := hpre.2.2.2
   refine correct_of_safe (fun i => R d (i : Nat)) (fun i => W d init (i : Nat))
     (fun i m => Q d init (i : Nat) m) (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
-  · exact safe_program hd hpre (lt_of_lt_of_eq i.isLt (launch_size d)) _ (launch_pid d i)
+  · exact safe_program hd hpre (lt_of_lt_of_eq i.isLt (launch_size d)) _ (Launch.ctx_grid1_pid0_fin i)
   · intro i j hij
     refine Disjoint.union_right (W_disj_R hd hpre _ _) (d.src2dst.elems_disjoint (outE_disjoint hpre ?_))
     exact fun h => hij (Fin.ext h)

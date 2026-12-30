@@ -81,10 +81,10 @@ theorem R_g (d : Inst) : d.g.elems (gElems d) ⊆ Rall d := fun _ h => by
   unfold Rall; simp only [Set.mem_union]; exact Or.inl (Or.inr h)
 
 theorem R_cu (d : Inst) (hv : d.isVarlen = true) : d.cu.elems (cuElems d) ⊆ Rall d := fun _ h => by
-  unfold Rall; simp only [hv, if_true, Set.mem_union]; exact Or.inr (Or.inl h)
+  unfold Rall; simp only [hv, ite_true, Set.mem_union]; exact Or.inr (Or.inl h)
 
 theorem R_ci (d : Inst) (hv : d.isVarlen = true) : d.ci.elems (ciElems d) ⊆ Rall d := fun _ h => by
-  unfold Rall; simp only [hv, if_true, Set.mem_union]; exact Or.inr (Or.inr h)
+  unfold Rall; simp only [hv, ite_true, Set.mem_union]; exact Or.inr (Or.inr h)
 
 /-- `beta` as a `float32` buffer: the same elements. -/
 theorem R_betaf {d : Inst} (hbt : d.beta_t = .f32) : (betaf d).elems (betaElems d) ⊆ Rall d := by

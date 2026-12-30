@@ -84,19 +84,6 @@ theorem lp_masks_a {d : Inst} {p t : Nat} (masks_am : Tensor [d.BM] Bool)
   have h3 : k.get (kk, u) = decide (t * d.BK + kk.1 < d.K) := hk (kk, u)
   rw [h1, h2, h3]
 
-/-- A lane of a tensor plus a scalar is the lane plus the scalar. -/
-theorem lp_get1_adds {n : Nat} {sg : Bool} {w : Nat} (x : Tensor [n] (IntV sg w)) (a : IntV sg w)
-    (i : Fin n) : (x + a).get1 i = x.get1 i + a := rfl
-
-/-- A lane of a pointer tensor plus an offset tensor is the pointer offset by the lane. -/
-theorem lp_get2_ptrAddT {d : DType} {m n : Nat} {sg : Bool} {w : Nat}
-    (ps : Tensor [m, n] (Ptr d)) (offs : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (ps + offs).get2 i j = (ps.get2 i j).offset (offs.get2 i j).toInt := rfl
-
-/-- Every lane of a constant tensor is the constant. -/
-theorem lp_get2_full {m n : Nat} {α : Type} (a : α) (i : Fin m) (j : Fin n) :
-    (Tensor.full a : Tensor [m, n] α).get2 i j = a := rfl
-
 /-- The mask of the `B` tile is the `k` mask `&` the column mask. -/
 theorem lp_masks_b {d : Inst} {p t : Nat} (masks_bn : Tensor [d.BN] Bool)
     (k : Tensor [d.BK] Bool)
@@ -240,7 +227,7 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
           have hoff : (offsets_k.get1 kk).toInt = ((t * d.BK + kk.1 : Nat) : ℤ) := h1 kk
           show ((offsets_k + (IntV.ofNat d.BK : I64)).get1 kk).toInt
             = (((t + 1) * d.BK + kk.1 : Nat) : ℤ)
-          rw [lp_get1_adds, IntV.toInt_add rfl rfl (by
+          rw [Tensor.get1_adds, IntV.toInt_add rfl rfl (by
                 rw [hoff, hBK64]
                 exact sfits_add_nat (by omega)), hoff, hBK64]
           push_cast
@@ -260,7 +247,7 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
               : Tensor [d.BM, d.BK] I32)).get2 i kk
             = d.a.ptr (((pm d p * d.BM + i.1) * d.stride_am
                 + ((t + 1) * d.BK + kk.1) * d.stride_ak : Nat) : ℤ)
-          rw [lp_get2_ptrAddT, lp_get2_full, hoff, hb, Buf.ptr_offset]
+          rw [Tensor.get2_ptrAddT, Tensor.get2_full, hoff, hb, Buf.ptr_offset]
           congr 1
           push_cast
           ring
@@ -279,7 +266,7 @@ theorem loop_safe (P : Platform) (d : Inst) (hd : d.ok) (init : Mem) (hpre : Pre
               : Tensor [d.BK, d.BN] I32)).get2 kk j
             = d.b.ptr ((((t + 1) * d.BK + kk.1) * d.stride_bk
                 + (pn d p * d.BN + j.1) * d.stride_bn : Nat) : ℤ)
-          rw [lp_get2_ptrAddT, lp_get2_full, hoff, hb, Buf.ptr_offset]
+          rw [Tensor.get2_ptrAddT, Tensor.get2_full, hoff, hb, Buf.ptr_offset]
           congr 1
           push_cast
           ring

@@ -94,7 +94,7 @@ theorem safe_draft {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
         (tl.addrs (d.draft_tokens.ptr 0 + ri * st.item + tl.arange 0 d.BLOCK) (some
           ((tl.arange 0 d.BLOCK).ltS nd))) gR en := by
       refine Buf.addrs_of_get _ hmask fun i _ => ?_
-      rw [Tensor.get_ptrAdd, ptr_add d.draft_tokens _ hmul, Buf.ptr_offset,
+      rw [Tensor.get_ptrAdd, Buf.ptr_zero_add_int d.draft_tokens hmul, Buf.ptr_offset,
         arange_toInt (by omega), hgR i]
     refine safe_load_buf d.draft_tokens hAR hinR hdv
       (elems_R_draft d (by rintro j ⟨i, he, rfl⟩; exact hinD i he))
@@ -110,7 +110,7 @@ theorem safe_draft {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
     have hinW : ∀ i, en i = true → gW i < d.input_ids.len := fun i he =>
       lt_of_lt_of_le (hinT i he) hd.T_len
     have hsub : d.input_ids.ptr 0 + qe - nd = d.input_ids.ptr (mqend d init b - ndraft d init b) := by
-      rw [Ptr.sub_int_of_signed _ _ (by rw [hnd]; omega), ptr_add d.input_ids _ hqe,
+      rw [Ptr.sub_int_of_signed _ _ (by rw [hnd]; omega), Buf.ptr_zero_add_int d.input_ids hqe,
         Buf.ptr_offset, hnd]
       ring_nf
     have hAW : d.input_ids.Addrs

@@ -72,7 +72,7 @@ theorem init_val {d : Inst} (_hd : d.ok) {init : Mem} (hV : Vals init d) {n hv j
     refine ⟨hrf, fun _ => ?_, fun h => absurd h (not_le.2 hc)⟩
     have e : h0v init d n hv j c = v.toReal := by
       show (if d.useH0 = true then (hinV init d n hv c j).toReal else 0) = _
-      rw [if_pos huse, hinV_of_rd (hvr hc)]
+      rw [ite_eq_left huse, hinV_of_rd (hvr hc)]
     rw [e]
     unfold FloatV.toReal; rw [hrr]
   · have hz := hvz hc

@@ -133,7 +133,7 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
       unfold isg greedyAt
       by_cases hm : d.use_mask = true
       · have := hgr hm r hr
-        simp only [hm, if_true, not_true_eq_false, false_or]
+        simp only [hm, ite_true, not_true_eq_false, false_or]
         simp only [greedyIdx] at this ⊢
         rw [this]
       · simp [hm]
@@ -154,7 +154,7 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
     | false =>
       have hne : ¬ isg d (fun i => pickb d.greedy init (greedyIdx d i)) r := by
         rw [hisg]; simp [hg]
-      rw [ite_cond_eq_false _ _ (eq_false (fun h => hne h.1.1)), ite_cond_eq_false _ _ (eq_false (fun h => hne h.1.1))]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (fun h => hne h.1.1)), ite_eq_right_of_eq_false _ _ (eq_false (fun h => hne h.1.1))]
       have hE : expect d init r c = none := by simp [expect, hg]
       show (pick32 d.out fin (outIdx d r c)).toInt = (pick32 d.out init (outIdx d r c)).toInt
       rw [hpe hE]
@@ -169,7 +169,7 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
         simp [expect, hg]
       rw [hxp] at hq
       by_cases h1 : (c : Int) < min (matchLen d init r + 1) (nOf d init r)
-      · rw [if_pos h1] at hq
+      · rw [ite_eq_left h1] at hq
         obtain ⟨w, hw, hwv⟩ := hq
         have hcn : (c : Int) < nOf d init r := lt_of_lt_of_le h1 (min_le_right _ _)
         have hcm : (c : Int) ≤ matchLen d init r := by
@@ -178,7 +178,7 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
             acc d cu (fun i => pick32 d.draft init (draftIdx d i))
               (fun i => pick64 d.target init (targetIdx d i)) r c :=
           ⟨⟨hgi, hcn⟩, (hacc c (by omega)).mpr hcm⟩
-        rw [ite_cond_eq_true _ _ (eq_true hcond)]
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
         have hidx : ((Int.toNat (startOf d init r + (c : Int)) : Nat) : Int) = startOf d init r + (c : Int) :=
           Int.toNat_of_nonneg (by omega)
         have hlt : Int.toNat (startOf d init r + (c : Int)) < d.num_tokens := by omega
@@ -193,20 +193,20 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
           rw [this, Option.getD_some]
         show (pick32 d.out fin (outIdx d r c)).toInt = _
         rw [hw', hwv, ← ht]
-      · rw [if_neg h1] at hq
+      · rw [ite_eq_right h1] at hq
         by_cases h2 : (c : Int) = nOf d init r ∧ matchLen d init r = nOf d init r
-        · rw [if_pos h2] at hq
+        · rw [ite_eq_left h2] at hq
           obtain ⟨w, hw, hwv⟩ := hq
           have hcond : ¬ ((isg d (fun i => pickb d.greedy init (greedyIdx d i)) r ∧ (c : ℤ) < nOf d init r) ∧
               acc d cu (fun i => pick32 d.draft init (draftIdx d i))
                 (fun i => pick64 d.target init (targetIdx d i)) r c) := fun h => by
             have := h.1.2; omega
-          rw [ite_cond_eq_false _ _ (eq_false hcond)]
+          rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
           have hcond2 : (isg d (fun i => pickb d.greedy init (greedyIdx d i)) r ∧ (c : ℤ) = nOf d init r) ∧
               acc d cu (fun i => pick32 d.draft init (draftIdx d i))
                 (fun i => pick64 d.target init (targetIdx d i)) r c :=
             ⟨⟨hgi, h2.1⟩, (hacc c (by omega)).mpr (by omega)⟩
-          rw [ite_cond_eq_true _ _ (eq_true hcond2)]
+          rw [ite_eq_left_of_eq_true _ _ (eq_true hcond2)]
           have hw' : pick32 d.out fin (outIdx d r c) = w := by
             simp only [pick32, outIdx]
             have : fin.read .i32 (d.out.ptr (oidx d r c)).addr = some w := hw
@@ -214,7 +214,7 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
             rw [this, Option.getD_some]
           show (pick32 d.out fin (outIdx d r c)).toInt = _
           rw [hw', hwv, hbonus]
-        · rw [if_neg h2] at hq
+        · rw [ite_eq_right h2] at hq
           have hcond : ¬ ((isg d (fun i => pickb d.greedy init (greedyIdx d i)) r ∧ (c : ℤ) < nOf d init r) ∧
               acc d cu (fun i => pick32 d.draft init (draftIdx d i))
                 (fun i => pick64 d.target init (targetIdx d i)) r c) := by
@@ -227,8 +227,8 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
             rintro ⟨⟨-, heq⟩, hacc'⟩
             have := (hacc c (by omega)).mp hacc'
             exact h2 ⟨heq, by omega⟩
-          rw [ite_cond_eq_false _ _ (eq_false hcond), ite_cond_eq_false _ _ (eq_false hcond2)]
-          have hE : expect d init r c = none := by rw [hxp, if_neg h1, if_neg h2]
+          rw [ite_eq_right_of_eq_false _ _ (eq_false hcond), ite_eq_right_of_eq_false _ _ (eq_false hcond2)]
+          have hE : expect d init r c = none := by rw [hxp, ite_eq_right h1, ite_eq_right h2]
           show (pick32 d.out fin (outIdx d r c)).toInt = (pick32 d.out init (outIdx d r c)).toInt
           rw [hpe hE]
 

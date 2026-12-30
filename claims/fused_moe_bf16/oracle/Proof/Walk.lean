@@ -91,8 +91,8 @@ theorem safe_tokens_load {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init)
   have hEM := pre_ntpEM hpre
   have hBM0 : 0 < d.BM := by omega
   have hpmv : (pm * (IntV.ofNat d.BM : I32)).toInt = ((pmN * d.BM : Nat) : Int) := by
-    rw [IntV.toInt_mul rfl rfl (by rw [hpm, i32_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
-      hpm, i32_ofNat (by omega)]
+    rw [IntV.toInt_mul rfl rfl (by rw [hpm, IntV.I32.toInt_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
+      hpm, IntV.I32.toInt_ofNat (by omega)]
     push_cast; ring
   refine safe_conv32 ?_
   have hcv : ((Tensor.scalar (pm * (IntV.ofNat d.BM : I32))).castInt : Tensor [] I64).item.toInt =
@@ -183,7 +183,7 @@ theorem safe_main {d : Inst} (hd : d.ok) (hP : Device P) {init : Mem} (hpre : Pr
   have hKBK := hd.K_le
   refine safe_idiv1 (w := 32) ?_ ?_ ?_
   · rw [toInt_add_ofNat (a := d.K) (b := d.BK - 1) (by omega)]; positivity
-  · rw [i32_ofNat (by omega)]; exact_mod_cast hBK0
+  · rw [IntV.I32.toInt_ofNat (by omega)]; exact_mod_cast hBK0
   · intro r hr
     have hrt : r.item.toInt = (steps d.BK d.K : Int) := by
       have := cdiv_val hBK0 (by omega) (by omega) hr
@@ -312,10 +312,10 @@ theorem safe_rest3 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (hP :
   refine safe_conv32 ?_
   have hn64 : ((Tensor.scalar (IntV.ofNat d.N : I32)).castInt : Tensor [] I64).item.toInt = (d.N : Int) := by
     show (IntV.cast (IntV.ofNat d.N : I32) : I64).toInt = _
-    rw [IntV.toInt_cast _ (by norm_num), i32_ofNat (by omega)]
+    rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat (by omega)]
   have hpnBN : (pn * (IntV.ofNat d.BN : I32)).toInt = ((pidN d i * d.BN : Nat) : Int) := by
-    rw [IntV.toInt_mul rfl rfl (by rw [hpn, i32_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
-      hpn, i32_ofNat (by omega)]
+    rw [IntV.toInt_mul rfl rfl (by rw [hpn, IntV.I32.toInt_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
+      hpn, IntV.I32.toInt_ofNat (by omega)]
     push_cast; ring
   have harange : ∀ j : Fin d.BN, (((tl.arange 0 d.BN).castInt : Tensor [d.BN] I64).get1 j).toInt = ((j : Nat) : Int) := by
     intro j
@@ -354,21 +354,21 @@ theorem safe_rest3 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (hP :
       hrow' htk htop hq l
   have hK64 : ((Tensor.scalar (IntV.ofNat d.K : I32)).castInt : Tensor [] I64).item.toInt = (d.K : Int) := by
     show (IntV.cast (IntV.ofNat d.K : I32) : I64).toInt = _
-    rw [IntV.toInt_cast _ (by norm_num), i32_ofNat (by omega)]
+    rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat (by omega)]
   have harow : ∀ l : Fin d.BM, arow d init (pidM d i) l < 2 ^ 31 := fun l => by
     have := hentlt l
     unfold arow
     have := Nat.div_le_self (entryOf d init (pidM d i * d.BM + l)).toNat d.top_k
     omega
-  have hk1 : (IntV.ofNat 1 : I32).toInt = 1 := i32_ofNat (by norm_num)
+  have hk1 : (IntV.ofNat 1 : I32).toInt = 1 := IntV.I32.toInt_ofNat (by norm_num)
   have hsbe : ((Tensor.scalar (IntV.ofNat d.stride_be : I32)).castInt : Tensor [] I64).item.toInt =
       (d.stride_be : Int) := by
     show (IntV.cast (IntV.ofNat d.stride_be : I32) : I64).toInt = _
-    rw [IntV.toInt_cast _ (by norm_num), i32_ofNat hd.stride_be_int32]
+    rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat hd.stride_be_int32]
   have hsbn : ((Tensor.scalar (IntV.ofNat d.stride_bn : I32)).castInt : Tensor [] I64).item.toInt =
       (d.stride_bn : Int) := by
     show (IntV.cast (IntV.ofNat d.stride_bn : I32) : I64).toInt = _
-    rw [IntV.toInt_cast _ (by norm_num), i32_ofNat hd.stride_bn_int32]
+    rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat hd.stride_bn_int32]
   refine safe_main hd hP hpre i hpn hact hl he hE ?_ ?_
   · intro l kk
     have hx : ∀ (l : Fin d.BM) (kk : Fin d.BK), arow d init (pidM d i) l < 2 ^ 31 →
@@ -449,7 +449,7 @@ theorem safe_restTok {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (hP
   have hnv64 : ((Tensor.scalar (IntV.ofNat (d.nv) : I32)).castInt : Tensor [] I64).item.toInt =
       (d.nv : Int) := by
     show (IntV.cast (IntV.ofNat (d.nv) : I32) : I64).toInt = _
-    rw [IntV.toInt_cast _ (by norm_num), i32_ofNat hnv]
+    rw [IntV.toInt_cast _ (by norm_num), IntV.I32.toInt_ofNat hnv]
   have hl : TokLanes d init (pidM d i) tok.castInt
       (tok.castInt.ltS ((Tensor.scalar (IntV.ofNat (d.nv) : I32)).castInt : Tensor [] I64).item) := by
     refine ⟨fun l => ?_, fun l => ?_⟩
@@ -542,12 +542,12 @@ theorem safe_rest1 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (hP :
   have hnt : ntp.toInt = (ntpOf d init : Int) := ntp_val hpre hntp
   have hpmBM : (pm * (IntV.ofNat d.BM : I32)).toInt = ((pidM d i * d.BM : Nat) : Int) := by
     rw [IntV.toInt_mul rfl rfl (by
-      rw [hpm, i32_ofNat (by omega)]
+      rw [hpm, IntV.I32.toInt_ofNat (by omega)]
       refine sfits_mul_nat ?_
       have h1 := hmul
       have h2 := hd.EM_le
       rw [Nat.add_mul, Nat.one_mul] at h1
-      omega), hpm, i32_ofNat (by omega)]
+      omega), hpm, IntV.I32.toInt_ofNat (by omega)]
     push_cast; ring
   by_cases hle : IntV.le ntp (pm * (IntV.ofNat d.BM : I32)) = true
   · rw [ite_eq_left hle]

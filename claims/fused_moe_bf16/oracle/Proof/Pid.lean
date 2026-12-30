@@ -196,11 +196,8 @@ theorem launch_size (d : Inst) : (launch d).size = grid d := by
   rfl
 
 /-- Program `i` has `tl.program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < (d.EM + d.BM - 1) / d.BM * ((d.N + d.BN - 1) / d.BN) :=
-    lt_of_lt_of_eq i.isLt (launch_size d)
-  show (i : Nat) % ((d.EM + d.BM - 1) / d.BM * ((d.N + d.BN - 1) / d.BN)) = (i : Nat)
-  exact Nat.mod_eq_of_lt hi
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch is valid: fewer than `2^31` programs, every block shape a power of two. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
@@ -222,22 +219,18 @@ theorem sfits_mul_nat {a b : Nat} (h : a * b < 2 ^ 31) : IntV.SFits 32 ((a : Int
   have e : (a : Int) * (b : Int) = ((a * b : Nat) : Int) := by push_cast; ring
   rw [e]; exact sfits_nat h
 
-/-- A numeral below `2^31` as an `int32`. -/
-theorem i32_ofNat {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = (n : Int) :=
-  IntV.I32.toInt_ofNat h
-
 /-- The `int32` sum of two small numerals. -/
 theorem toInt_add_ofNat {a b : Nat} (hab : a + b < 2 ^ 31) :
     ((IntV.ofNat a : I32) + (IntV.ofNat b : I32)).toInt = (a : Int) + (b : Int) := by
-  have hsa := i32_ofNat (n := a) (by omega)
-  have hsb := i32_ofNat (n := b) (by omega)
+  have hsa := IntV.I32.toInt_ofNat (n := a) (by omega)
+  have hsb := IntV.I32.toInt_ofNat (n := b) (by omega)
   rw [IntV.toInt_add rfl rfl (by rw [hsa, hsb]; exact s32 (by omega) (by omega)), hsa, hsb]
 
 /-- `x.item` of a quotient `(a + (b-1)) // b` is `cdiv(a, b)`. -/
 theorem cdiv_val {a b : Nat} (hb : 0 < b) (hb31 : b < 2 ^ 31) (hab : a + b ≤ 2 ^ 31) {r : Tensor [] I32}
     (h : r.item.toInt = ((IntV.ofNat a : I32) + (IntV.ofNat (b - 1) : I32)).toInt /
       (IntV.ofNat b : I32).toInt) : r.item.toInt = (((a + b - 1) / b : Nat) : Int) := by
-  rw [h, toInt_add_ofNat (a := a) (b := b - 1) (by omega), i32_ofNat (n := b) (by omega)]
+  rw [h, toInt_add_ofNat (a := a) (b := b - 1) (by omega), IntV.I32.toInt_ofNat (n := b) (by omega)]
   have : ((a + b - 1 : Nat) : Int) = (a : Int) + ((b - 1 : Nat) : Int) := by omega
   rw [← this, Int.natCast_div]
 
@@ -325,7 +318,7 @@ theorem i32_pid (d : Inst) (hd : d.ok) (i : Fin (launch d).size) :
 theorem gm_mul_val {d : Inst} (hd : d.ok) {rn : Tensor [] I32}
     (hn : rn.item.toInt = (npn d : Int)) :
     ((IntV.ofNat d.GM : I32) * rn.item).toInt = ((d.GM * npn d : Nat) : Int) := by
-  have hgm := i32_ofNat (n := d.GM) (by have := gm_le hd; omega)
+  have hgm := IntV.I32.toInt_ofNat (n := d.GM) (by have := gm_le hd; omega)
   rw [IntV.toInt_mul rfl rfl (by rw [hgm, hn]; exact sfits_mul_nat (gm_npn_lt hd)), hgm, hn]
   push_cast; ring
 
@@ -373,7 +366,7 @@ theorem gsize_val {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {rm rg : Tens
   have hfpe : Grp.fp d.GM (npn d) i = grp d i * d.GM := rfl
   have hnpm := npm_lt hd
   have hgm : (IntV.ofNat d.GM : I32).toInt = (d.GM : Int) :=
-    i32_ofNat (by have := gm_le hd; omega)
+    IntV.I32.toInt_ofNat (by have := gm_le hd; omega)
   rw [hfpe] at hfp
   have hmul : (rg.item * (IntV.ofNat d.GM : I32)).toInt = ((grp d i * d.GM : Nat) : Int) := by
     rw [IntV.toInt_mul rfl rfl (by rw [hg, hgm]; exact sfits_mul_nat (by omega)), hg, hgm]
@@ -445,12 +438,12 @@ theorem safe_pidPrefix {P : Platform} {R W : Set Int} {α : Type} {Q : α → Me
   simp only [tl.program_id, launch_pid]
   refine safe_idiv1 (w := 32) ?_ ?_ ?_
   · rw [toInt_add_ofNat (a := d.EM) (b := d.BM - 1) (by have := hd.EM_le; omega)]; positivity
-  · rw [i32_ofNat hBM31]; exact_mod_cast hBM0
+  · rw [IntV.I32.toInt_ofNat hBM31]; exact_mod_cast hBM0
   · intro r1 h1
     have hm : r1.item.toInt = (npm d : Int) := npm_val hd hBM0 h1
     refine safe_idiv1 (w := 32) ?_ ?_ ?_
     · rw [toInt_add_ofNat (a := d.N) (b := d.BN - 1) (by have := hd.N_le; omega)]; positivity
-    · rw [i32_ofNat hBN31]; exact_mod_cast hBN0
+    · rw [IntV.I32.toInt_ofNat hBN31]; exact_mod_cast hBN0
     · intro r2 h2
       have hn : r2.item.toInt = (npn d : Int) := npn_val hd hBN0 h2
       have hy3 := gm_mul_pos hd hi hn
@@ -485,7 +478,7 @@ theorem safe_pidPrefix {P : Platform} {R W : Set Int} {α : Type} {Q : α → Me
                 have hfp : Grp.fp d.GM (npn d) i < npm d := Grp.fp_lt hG hi
                 have hnpm := npm_lt hd
                 have hgm : (IntV.ofNat d.GM : I32).toInt = (d.GM : Int) :=
-                  i32_ofNat (by have := gm_le hd; omega)
+                  IntV.I32.toInt_ofNat (by have := gm_le hd; omega)
                 have hfpe : Grp.fp d.GM (npn d) i = grp d i * d.GM := rfl
                 rw [hfpe] at hfp
                 have hmul : (r3.item * (IntV.ofNat d.GM : I32)).toInt =

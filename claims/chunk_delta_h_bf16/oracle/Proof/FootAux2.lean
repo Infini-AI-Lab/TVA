@@ -24,7 +24,7 @@ variable {d : Inst} {init m m' : Mem} {n hv j t : Nat}
 /-- The stored state's entries are the same. -/
 theorem hV_congr (h : SameH d m m' n hv j t) {c : Nat} (hc : c < d.K) :
     hV m' d (d.cb n + t) hv c j = hV m d (d.cb n + t) hv c j := by
-  simp only [hV, bV, h c hc]
+  simp only [hV]; exact congrArg (Option.getD · _) (h c hc)
 
 theorem Hs_congr (h : SameH d m m' n hv j t) {c : Nat} (hc : c < d.K) :
     Hs m' d n hv j t c = Hs m d n hv j t c := by

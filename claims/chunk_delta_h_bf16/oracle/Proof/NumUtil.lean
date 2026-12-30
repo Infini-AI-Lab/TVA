@@ -156,26 +156,6 @@ theorem colNorm_lin2_le {n : ℕ} {x y z : ℕ → ℝ} {a a' b : ℝ} (ha : 0 �
   rw [e1, e2] at h1
   linarith
 
-/-- A rounding to nearest fits in the width. -/
-theorem roundRat_lt {f : Format} (hf : f.Regular) (hs : f.specials ≠ .finite) (zs : Bool)
-    {q : ℚ} : f.roundRat .rn false zs q < 2 ^ f.width := by
-  by_cases hq0 : q = 0
-  · subst hq0
-    exact (Format.roundRat_zero_spec (f := f) (rnd := .rn) (sat := false) (zs := zs) hf).1
-  have ha : 0 < |q| := abs_pos.mpr hq0
-  obtain ⟨hN, hQ, hsub⟩ := Format.roundSig_bounds (f := f) .rn ha
-  have hsetS : (if q < 0 then f.signBit else 0) = if decide (q < 0) then f.signBit else 0 := by simp
-  by_cases hno : (Format.roundSig .rn |q| (f.qexp |q|) : ℚ) * (2 : ℚ) ^ (f.qexp |q|) ≤ f.maxVal
-  · have hmag : f.roundMag .rn false |q| = f.pack (Format.roundSig .rn |q| (f.qexp |q|)) (f.qexp |q|) := by
-      unfold Format.roundMag Format.encode; rw [Format.pow2_eq, ite_eq_left hno]
-    have hle := Format.pack_le_maxMag hf hN hQ hsub hno
-    have hlt := hle.trans_lt (Format.maxMag_lt hf)
-    rw [Format.roundRat_of_ne hq0, hmag, hsetS, ← Format.setSign_of_lt hlt]
-    exact Format.setSign_lt _ _
-  · obtain ⟨hlt, -⟩ := Format.roundMag_rn_of_over hf hs hno
-    rw [Format.roundRat_of_ne hq0, hsetS, ← Format.setSign_of_lt hlt]
-    exact Format.setSign_lt _ _
-
 /-- A finite `float32` value that rounds to a finite `bfloat16` is within the format's relative
 rounding error plus its smallest increment. -/
 theorem cvt_bf16_err_of_finite {y : F32} {h : BF16} (hy : y.isFinite = true)
@@ -195,7 +175,7 @@ theorem cvt_bf16_err_of_finite {y : F32} {h : BF16} (hy : y.isFinite = true)
     have hpat : (FloatV.cvt y : BF16) = FloatV.ofPat
         (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat) :=
       congrArg FloatV.ofPat (Format.cvt_of_finite _ _ _ hy)
-    have hlt := roundRat_lt Format.bfloat16_regular (by decide) (Format.binary32.sign y.pat) (q := y.toRat)
+    have hlt := Format.roundRat_rn_lt Format.bfloat16_regular (by decide) (Format.binary32.sign y.pat) (q := y.toRat)
     have hfin : Format.bfloat16.isFinite (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat) = true := by
       rw [hpat, FloatV.isFinite_ofPat hlt] at hcf; exact hcf
     have herr := Format.roundRat_rn_err_of_finite Format.bfloat16_regular (by decide) (Format.binary32.sign y.pat) (q := y.toRat) hfin

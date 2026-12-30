@@ -239,11 +239,6 @@ theorem rangeOk_zero_num {num : I32} (h0 : 0 ≤ num.toInt) (hlt : num.toInt < 2
 
 /-! ## Addresses -/
 
-/-- `b.ptr 0 + r` is element `r` of `b`, for an `int32` `r`. -/
-theorem buf_ptr_add {d' : DType} (b : Buf d') {r : Nat} (hr : r < 2 ^ 31) :
-    b.ptr 0 + (IntV.ofNat r : I32) = b.ptr (r : Int) := by
-  rw [Ptr.add_int, IntV.I32.toInt_ofNat hr, Buf.ptr_offset, Int.zero_add]
-
 /-- `cu.ptr 0 + r - 1` is element `r - 1` of `cu`, for `r > 0`. -/
 theorem cu_ptr_sub {d : Inst} {r : Nat} (hr0 : 0 < r) (hr : r < 2 ^ 31) :
     d.cu.ptr 0 + (IntV.ofNat r : I32) - (1 : I32) = d.cu.ptr ((r - 1 : Nat) : Int) := by
@@ -253,18 +248,6 @@ theorem cu_ptr_sub {d : Inst} {r : Nat} (hr0 : 0 < r) (hr : r < 2 ^ 31) :
     Ptr.add_int, IntV.I32.toInt_ofNat hr, Ptr.offset_offset, Buf.ptr_offset]
   congr 1
   omega
-
-/-- `draft.ptr 0 + start_idx + pos` is element `start + t` of `draft`. -/
-theorem draft_ptr_eq {d : Inst} {st : Int} {start_idx : I32} (hst : start_idx.toInt = st)
-    {p : Int} {pos : I32} (hp : pos.toInt = p) :
-    d.draft.ptr 0 + start_idx + pos = d.draft.ptr (st + p) := by
-  rw [Ptr.add_int, Ptr.add_int, hst, hp, Buf.ptr_offset, Buf.ptr_offset, Int.zero_add]
-
-/-- `target.ptr 0 + start_idx + pos` is element `start + t` of `target`. -/
-theorem target_ptr_eq {d : Inst} {st : Int} {start_idx : I32} (hst : start_idx.toInt = st)
-    {p : Int} {pos : I32} (hp : pos.toInt = p) :
-    d.target.ptr 0 + start_idx + pos = d.target.ptr (st + p) := by
-  rw [Ptr.add_int, Ptr.add_int, hst, hp, Buf.ptr_offset, Buf.ptr_offset, Int.zero_add]
 
 /-- The store address `out.ptr 0 + row offset + pos` is element `oidx d r t` of the output. -/
 theorem out_ptr_eq {d : Inst} {r t : Nat}
@@ -276,11 +259,6 @@ theorem out_ptr_eq {d : Inst} {r t : Nat}
     push_cast
     ring
   rw [Ptr.add_int, Ptr.add_int, hro, hp, Ptr.offset_offset, hidx, Buf.ptr_offset, Int.zero_add]
-
-/-- `bonus.ptr 0 + r` is element `r` of `bonus`. -/
-theorem bonus_ptr_eq {d : Inst} {r : Nat} (hr : r < 2 ^ 31) :
-    d.bonus.ptr 0 + (IntV.ofNat r : I32) = d.bonus.ptr (r : Int) :=
-  buf_ptr_add d.bonus hr
 
 /-! ## The row offset does not wrap -/
 

@@ -39,23 +39,23 @@ theorem wV_of_rd {init : Mem} {d : Inst} {n hv t i c : Nat} {x : BF16}
     (h : rdB init d.w (wIdx d (rowOf d n) (startOf d n + (BT * t + i)) hv c) = some x) :
     wV init d (rowOf d n) (startOf d n + 64 * t + i) hv c = x := by
   have e : startOf d n + 64 * t + i = startOf d n + (BT * t + i) := by unfold BT; omega
-  rw [e]; exact bV_of_rd h
+  rw [e]; exact Buf.val_of_read h
 
 theorem uV_of_rd {init : Mem} {d : Inst} {n hv t i j : Nat} {x : BF16}
     (h : rdB init d.u (uIdx d (rowOf d n) (startOf d n + (BT * t + i)) hv j) = some x) :
     uV init d (rowOf d n) (startOf d n + 64 * t + i) hv j = x := by
   have e : startOf d n + 64 * t + i = startOf d n + (BT * t + i) := by unfold BT; omega
-  rw [e]; exact bV_of_rd h
+  rw [e]; exact Buf.val_of_read h
 
 theorem kV_of_rd {init : Mem} {d : Inst} {n hv t i c : Nat} {x : BF16}
     (h : rdB init d.k (kIdx d (rowOf d n) (startOf d n + (BT * t + i)) (kHead d hv) c) = some x) :
     kV init d (rowOf d n) (startOf d n + 64 * t + i) (kHead d hv) c = x := by
   have e : startOf d n + 64 * t + i = startOf d n + (BT * t + i) := by unfold BT; omega
-  rw [e]; exact bV_of_rd h
+  rw [e]; exact Buf.val_of_read h
 
 theorem hV_of_rd {m : Mem} {d : Inst} {n hv j t c : Nat} {x : BF16}
     (h : rdB m d.h (hIdx d (cbase d n + t) hv c j) = some x) : hV m d (d.cb n + t) hv c j = x :=
-  bV_of_rd h
+  Buf.val_of_read h
 
 theorem wc_of_rd {init : Mem} {d : Inst} {n hv t i c : Nat} {x : BF16}
     (h : rdB init d.w (wIdx d (rowOf d n) (startOf d n + (BT * t + i)) hv c) = some x) :
@@ -75,11 +75,11 @@ theorem Hs_of_rd {m : Mem} {d : Inst} {n hv j t c : Nat} {x : BF16}
 
 theorem gq_of_rd {init : Mem} {d : Inst} {n hv s : Nat} {x : F32}
     (h : rdF init d.g (gTok d n hv s) = some x) : gq init d n hv s = x.toReal :=
-  congrArg _ (fV_of_rd h)
+  congrArg _ (Buf.val_of_read h)
 
 theorem hinV_of_rd {init : Mem} {d : Inst} {n hv c j : Nat} {x : F32}
     (h : rdF init d.hin (sIdx d n hv c j) = some x) : hinV init d n hv c j = x :=
-  fV_of_rd h
+  Buf.val_of_read h
 
 /-- `g_last` is the gate at the chunk's last token. -/
 theorem glast_eq {init : Mem} {d : Inst} {n hv t : Nat} (hG : d.useG = true) (hcl : 0 < cl d n t) :
@@ -106,7 +106,7 @@ theorem vals_w {d : Inst} (hd : d.ok) {init : Mem} (hV : Vals init d) {n hv s c 
     (hx : rdB init d.w (wIdx d (rowOf d n) (startOf d n + s) hv c) = some x) :
     x.isFinite = true ∧ |x.toRat| ≤ 2 ^ 16 := by
   have h := hV.1.1.1.1.1.2 (rowOf d n) (row_lt hd hn) (startOf d n + s) (tok_lt hd hn hs) hv hhv c hc
-  have e : wV init d (rowOf d n) (startOf d n + s) hv c = x := bV_of_rd hx
+  have e : wV init d (rowOf d n) (startOf d n + s) hv c = x := Buf.val_of_read hx
   rw [e] at h
   exact ⟨h.1, by have := abs_toRat_le (N := 2 ^ 16) h.2.2; push_cast at this; exact this⟩
 
@@ -116,7 +116,7 @@ theorem vals_u {d : Inst} (hd : d.ok) {init : Mem} (hV : Vals init d) {n hv s j 
     (hx : rdB init d.u (uIdx d (rowOf d n) (startOf d n + s) hv j) = some x) :
     x.isFinite = true ∧ |x.toRat| ≤ 2 ^ 16 := by
   have h := hV.1.1.1.1.2 (rowOf d n) (row_lt hd hn) (startOf d n + s) (tok_lt hd hn hs) hv hhv j hj
-  have e : uV init d (rowOf d n) (startOf d n + s) hv j = x := bV_of_rd hx
+  have e : uV init d (rowOf d n) (startOf d n + s) hv j = x := Buf.val_of_read hx
   rw [e] at h
   exact ⟨h.1, by have := abs_toRat_le (N := 2 ^ 16) h.2.2; push_cast at this; exact this⟩
 
@@ -127,7 +127,7 @@ theorem vals_k {d : Inst} (hd : d.ok) {init : Mem} (hV : Vals init d) {n hv s c 
     x.isFinite = true ∧ |x.toRat| ≤ 2 ^ 16 := by
   have h := hV.1.1.1.1.1.1 (rowOf d n) (row_lt hd hn) (startOf d n + s) (tok_lt hd hn hs)
     (kHead d hv) (kHead_lt hd hhv) c hc
-  have e : kV init d (rowOf d n) (startOf d n + s) (kHead d hv) c = x := bV_of_rd hx
+  have e : kV init d (rowOf d n) (startOf d n + s) (kHead d hv) c = x := Buf.val_of_read hx
   rw [e] at h
   exact ⟨h.1, by have := abs_toRat_le (N := 2 ^ 16) h.2.2; push_cast at this; exact this⟩
 
@@ -138,7 +138,7 @@ theorem vals_g {d : Inst} (hd : d.ok) {init : Mem} (hV : Vals init d) (hG : d.us
     (hx : rdF init d.g (gTok d n hv s) = some x) :
     x.isFinite = true ∧ |x.toRat| ≤ 2 ^ 24 := by
   have h := hV.1.1.1.2 hG (rowOf d n) (row_lt hd hn) (startOf d n + s) (tok_lt hd hn hs) hv hhv
-  have e : gV init d (rowOf d n) (startOf d n + s) hv = x := fV_of_rd hx
+  have e : gV init d (rowOf d n) (startOf d n + s) hv = x := Buf.val_of_read hx
   rw [e] at h
   exact ⟨h.1, by have := abs_toRat_le (N := 2 ^ 24) h.2.2; push_cast at this; exact this⟩
 
@@ -148,7 +148,7 @@ theorem vals_h0 {d : Inst} {init : Mem} (hV : Vals init d) (hU : d.useH0 = true)
     (hx : rdF init d.hin (sIdx d n hv c j) = some x) :
     x.isFinite = true ∧ |x.toRat| ≤ 2 ^ 16 := by
   have h := hV.1.1.2 hU n hn hv hhv c hc j hj
-  have e : hinV init d n hv c j = x := fV_of_rd hx
+  have e : hinV init d n hv c j = x := Buf.val_of_read hx
   rw [e] at h
   exact ⟨h.1, by have := abs_toRat_le (N := 2 ^ 16) h.2.2; push_cast at this; exact this⟩
 

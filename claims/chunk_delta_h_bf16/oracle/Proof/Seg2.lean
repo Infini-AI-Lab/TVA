@@ -448,12 +448,12 @@ theorem safe_h0blk_opt {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α : Ty
         (fun v => tl.add z v) else pure z).bind k) := by
   refine Safe.bind_ro ?_
   by_cases hc : base0 < d.K
-  · rw [if_pos hc]
+  · rw [ite_eq_left hc]
     have h := safe_h0blk hd hmi hRh0 hvh0 hvf hn hhv hbase hhp hok hmk hov hmv hlen z
       (k := Prog.ret) (E := E) (Q := fun r m' => Safe E R W Q m' (k r)) (W := (∅ : Set Int))
       fun r hr => Safe.ret (hk r (Or.inl ⟨hc, hr⟩))
     simpa using h
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     exact Safe.ret (hk z (Or.inr ⟨hc, rfl⟩))
 
 /-- **An optional `h0` block**, `[V, K]` layout. -/
@@ -476,12 +476,12 @@ theorem safe_h0blk_vf_opt {d : Inst} (hd : d.ok) {E : Env} {R W : Set Int} {α :
         (fun v => tl.add z v) else pure z).bind k) := by
   refine Safe.bind_ro ?_
   by_cases hc : base0 < d.K
-  · rw [if_pos hc]
+  · rw [ite_eq_left hc]
     have h := safe_h0blk_vf hd hmi hRh0 hvh0 hvf hn hhv hjv hhp hok hmk hov hmv hlen z
       (k := Prog.ret) (E := E) (Q := fun r m' => Safe E R W Q m' (k r)) (W := (∅ : Set Int))
       fun r hr => Safe.ret (hk r (Or.inl ⟨hc, hr⟩))
     simpa using h
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     exact Safe.ret (hk z (Or.inr ⟨hc, rfl⟩))
 
 end Claims.ChunkDeltaH.P

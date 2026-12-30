@@ -19,18 +19,11 @@ open TVA
 
 variable {d : Inst} {V : Vals d} {i : Nat}
 
-/-- A pointer advanced by an integer of value `i` is the buffer's element `i`. -/
-theorem addr_ptr_add {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w} {j : Int}
-    (h : k.toInt = j) : (b.ptr 0 + k).addr = (b.ptr j).addr := by
-  rw [Ptr.add_int, h]
-  simp [Ptr.offset, Buf.ptr]
-
 /-- A pointer advanced by two integers whose values sum to `i` is the buffer's element `i`. -/
 theorem addr_ptr_add2 {dt : DType} (b : Buf dt) {sg : Bool} {w : Nat} {k : IntV sg w}
     {sg' : Bool} {w' : Nat} {k' : IntV sg' w'} {j : Int} (h : k.toInt + k'.toInt = j) :
     ((b.ptr 0 + k) + k').addr = (b.ptr j).addr := by
-  rw [Ptr.add_int, Ptr.add_int, Ptr.offset_offset, h]
-  simp [Ptr.offset, Buf.ptr]
+  rw [Buf.ptr_zero_add_int b rfl, Buf.ptr_add_int b rfl, h]
 
 /-- A scalar load of an `int32`/`int64` table entry, converted to `int64`, is safe; the rest sees
 the entry's value. -/
@@ -152,8 +145,8 @@ theorem safe_program (hd : d.ok) {init : Mem} (hvs : d.s.Valid init) (hvo : d.o.
         rw [ite_eq_left hvv]
         exact d.cu_seqlens.span_sub_elems (j := k) (S := cu_seqlensElems d) ⟨k, hk, rfl⟩ hx)
     refine load_conv_i64 (dt := d.idx_t) (b := d.cu_seqlens) (v := V.cu) (n := seqOf d i)
-      hd.idx_t_dtype (hcr hvv (seqOf d i) (by omega)) (addr_ptr_add d.cu_seqlens hv2) (by
-        rw [addr_ptr_add d.cu_seqlens hv2]; exact hR (seqOf d i) (by omega)) ?_
+      hd.idx_t_dtype (hcr hvv (seqOf d i) (by omega)) (by rw [Buf.ptr_zero_add_int d.cu_seqlens hv2]) (by
+        rw [Buf.ptr_zero_add_int d.cu_seqlens hv2]; exact hR (seqOf d i) (by omega)) ?_
     intro b3 hb3
     have h2 : r2.item.toInt + (IntV.ofNat 1 : I32).toInt = ((seqOf d i + 1 : Nat) : Int) := by
       rw [hv2, IntV.I32.toInt_ofNat (by norm_num)]; push_cast; ring

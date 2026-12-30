@@ -41,7 +41,7 @@ theorem main : claim.Holds := by
     (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
   · -- each program is safe
     exact safe_program P d hd init hpre hP.dotI8 (hP.dotTotal _) ((launch d).ctx i) i
-      (launch_pid d i) (lt_of_lt_of_eq i.isLt (launch_size d))
+      (Launch.ctx_grid1_pid0_fin i) (lt_of_lt_of_eq i.isLt (launch_size d))
   · -- no program writes another program's read or write footprint
     intro i j hij
     have hij' : (i : Nat) ≠ (j : Nat) := fun h => hij (Fin.ext h)

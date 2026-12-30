@@ -14,19 +14,11 @@ namespace Claims.Relu2Fp8Quant
 open TVA
 
 /-- The generated `blocks` condition at the one block shape: `BLOCK_SIZE` is a power of two at most `2^20`. -/
-theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 := by
-  have hb := hd.blocks [d.BLOCK_SIZE] (by simp [blockShapes])
-  simpa [Shape.TritonOk] using hb
+theorem blocks_facts {d : Inst} (hd : d.ok) : (∃ e, d.BLOCK_SIZE = 2 ^ e) ∧ d.BLOCK_SIZE ≤ 2 ^ 20 :=
+  Shape.tritonOk_single.mp (hd.blocks _ (by simp [blockShapes]))
 
-/-- A storage that holds every element `i < n` (`*_fits`, `idx` the identity) has at least `n` elements. -/
-theorem len_of_fits {n len : Nat} (idx : Nat → Nat) (hid : ∀ i, idx i = i)
-    (h : ∀ i, i < n → idx i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); rw [hid] at this; omega
-
-theorem x_len {d : Inst} (hd : d.ok) : d.n ≤ d.x.len := len_of_fits (xIdx d) (fun _ => rfl) hd.x_fits
-theorem out_len {d : Inst} (hd : d.ok) : d.n ≤ d.out.len := len_of_fits (outIdx d) (fun _ => rfl) hd.out_fits
+theorem x_len {d : Inst} (hd : d.ok) : d.n ≤ d.x.len := Nat.le_of_fits1 hd.x_fits
+theorem out_len {d : Inst} (hd : d.ok) : d.n ≤ d.out.len := Nat.le_of_fits1 hd.out_fits
 theorem scale_len {d : Inst} (hd : d.ok) : 0 < d.scale.len := hd.scale_fits 0 (by omega)
 
 /-- The number of programs, `cdiv(n, BLOCK_SIZE)`. -/
@@ -168,7 +160,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
       have e7 := h11 i
       have e8 := h12 i
       have e9 := ho i
-      simp only [Tensor.get_full, lit_448, lit_m448, lit_one,
+      simp only [Tensor.get_full, lit_448, lit_m448, FloatV.litF32_one,
         FloatV.litF32_ofPat_zero] at e1 e5 e6 e7 e8 e9
       exact elem hE (hxf i) e1 e2 e3 e4 e5 e6 e7 e8 e9
 

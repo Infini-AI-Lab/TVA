@@ -14,23 +14,11 @@ open TVA Block
 
 /-! ## Values read from a memory -/
 
-/-- The signed value of element `i` of an `int32` buffer in `m` (`0` when absent). -/
-def val32 (m : Mem) (b : Buf .i32) (i : Nat) : Int :=
-  match m.read .i32 (b.ptr (i : Int)).addr with
-  | some x => x.toInt
-  | none => 0
-
-/-- The signed value of element `i` of an `int64` buffer in `m` (`0` when absent). -/
-def val64 (m : Mem) (b : Buf .i64) (i : Nat) : Int :=
-  match m.read .i64 (b.ptr (i : Int)).addr with
-  | some x => x.toInt
-  | none => 0
-
 /-- The sorted id at position `i`, `sorted_topk_ids[i]`. -/
-def sid (d : Inst) (m : Mem) (i : Nat) : Int := val32 m d.sorted i
+def sid (d : Inst) (m : Mem) (i : Nat) : Int := (d.sorted.val m i).toInt
 
 /-- The slot that lands at sorted position `i`, `reorder_ids[i]`. -/
-def rid (d : Inst) (m : Mem) (i : Nat) : Int := val64 m d.reorder i
+def rid (d : Inst) (m : Mem) (i : Nat) : Int := (d.reorder.val m i).toInt
 
 /-- The number of negative ids among the first `n` sorted ids, read from `m`. -/
 def nnegM (d : Inst) (m : Mem) : Nat :=
@@ -38,28 +26,22 @@ def nnegM (d : Inst) (m : Mem) : Nat :=
 
 theorem sid_of_read {d : Inst} {m : Mem} {j : Nat} {v : I32}
     (h : m.read .i32 (d.sorted.ptr (j : Int)).addr = some v) : sid d m j = v.toInt := by
-  simp only [sid, val32, h]
+  simp only [sid, Buf.val_of_read h]
 
 theorem rid_of_read {d : Inst} {m : Mem} {j : Nat} {v : I64}
     (h : m.read .i64 (d.reorder.ptr (j : Int)).addr = some v) : rid d m j = v.toInt := by
-  simp only [rid, val64, h]
+  simp only [rid, Buf.val_of_read h]
 
 /-! ## What `Inst.ok` gives -/
 
-theorem sorted_len {d : Inst} (hd : d.ok) : d.n ≤ d.sorted.len := by
-  rcases Nat.eq_zero_or_pos d.n with h | h
-  · omega
-  · have := hd.sorted_fits (d.n - 1) (by omega); simp only [sortedIdx] at this; omega
+theorem sorted_len {d : Inst} (hd : d.ok) : d.n ≤ d.sorted.len :=
+  Nat.le_of_fits1 hd.sorted_fits
 
-theorem reorder_len {d : Inst} (hd : d.ok) : d.n ≤ d.reorder.len := by
-  rcases Nat.eq_zero_or_pos d.n with h | h
-  · omega
-  · have := hd.reorder_fits (d.n - 1) (by omega); simp only [reorderIdx] at this; omega
+theorem reorder_len {d : Inst} (hd : d.ok) : d.n ≤ d.reorder.len :=
+  Nat.le_of_fits1 hd.reorder_fits
 
-theorem m_len {d : Inst} (hd : d.ok) : d.m ≤ d.src2dst.len := by
-  rcases Nat.eq_zero_or_pos d.m with h | h
-  · omega
-  · have := hd.src2dst_fits (d.m - 1) (by omega); simp only [src2dstIdx] at this; omega
+theorem m_len {d : Inst} (hd : d.ok) : d.m ≤ d.src2dst.len :=
+  Nat.le_of_fits1 hd.src2dst_fits
 
 theorem sorted_sub {d : Inst} : d.sorted.elems {j | j < d.n} ⊆ d.sorted.elems (sortedElems d) :=
   d.sorted.elems_mono fun j hj => ⟨j, hj, rfl⟩
@@ -92,12 +74,6 @@ theorem pf {d : Inst} {init : Mem} (hpre : Pre d init) :
 def G (d : Inst) : Nat := (d.n + 511) / 512
 
 theorem launch_size (d : Inst) : (launch d).size = G d := Launch.size_grid1 _ _ _
-
-/-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < G d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp only [Launch.ctx, launch, Launch.grid1]
-  exact Nat.mod_eq_of_lt (by simpa [G] using hi)
 
 /-- The launch is valid: fewer than `2^31` programs, block shape `[512]`. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=

@@ -75,7 +75,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     IntV.toInt_sub hce hcs (sf32 (by simp only [nlog] at hNl; omega) (by simp only [nlog] at hlB ⊢; omega))
   unfold tailProg
   -- line 94
-  rw [ptr_add d.seq_lens _ (IntV.I32.toInt_ofNat hb31)]
+  rw [Buf.ptr_zero_add_int d.seq_lens (IntV.I32.toInt_ofNat hb31)]
   refine safe_load1_buf d.seq_lens (lt_of_lt_of_le hb hd.hseq)
     (valid_keep (v_seq hpre) hP) (span_R_seq d hb) fun sv hsv => ?_
   have hsv' : sv.toInt = seqAt d init b := by
@@ -86,7 +86,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
   have hri' : ri.toInt = (((mridx d init b).toNat : Nat) : Int) := by rw [hk, hri]
   have hplP : (mridx d init b).toNat < d.PL := by omega
   have hpl_lt : (mridx d init b).toNat < d.prefill_len.len := by omega
-  rw [ptr_add d.prefill_len _ hri']
+  rw [Buf.ptr_zero_add_int d.prefill_len hri']
   refine safe_load1_buf d.prefill_len hpl_lt (valid_keep (v_pl hpre) hP)
     (span_R_pl d hplP) fun pv hpv => ?_
   have hpv' : pv.toInt = plAt d init b := by
@@ -132,7 +132,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       -- line 104
       have hlsP : (mridx d init b).toNat < d.LS := by omega
       have hls_lt : (mridx d init b).toNat < d.last_sampled.len := by omega
-      rw [ptr_add d.last_sampled _ hri']
+      rw [Buf.ptr_zero_add_int d.last_sampled hri']
       refine safe_load1_buf d.last_sampled hls_lt (valid_keep (v_last hpre) hP)
         (span_R_last d hlsP) fun lv hlv => ?_
       refine safe_convert (fun _ => ConvRel.exists_i64_i32 _) fun l32 hl32 => ?_
@@ -147,7 +147,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       have hlt : (mqend d init b - nlog d init b).toNat < d.input_ids.len := by omega
       have hmem : (mqend d init b - nlog d init b).toNat ∈ lastE d init b := ⟨hlast, hkk⟩
       refine safe_last ?_
-      rw [ptr_add d.input_ids _ hlsv]
+      rw [Buf.ptr_zero_add_int d.input_ids hlsv]
       refine safe_store1 (d.input_ids.writable hV hlt) (d.input_ids.span_sub_elems hmem)
         fun m2 hm2 hfr2 => safe_ret ?_
       have hT := d.input_ids.span_sub_elems (ids_mem d hltT)

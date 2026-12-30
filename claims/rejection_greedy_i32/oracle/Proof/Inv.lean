@@ -86,10 +86,6 @@ theorem buf_aligned_int {d' : DType} (b : Buf d') {m : Mem} (hv : b.Valid m) {i 
   have h := b.aligned hv hi'
   rwa [hc] at h
 
-/-- The low `w` bits of an `int` as a signed value. -/
-theorem ofInt_toInt {w : Nat} (z : Int) : (IntV.ofInt z : IntV true w).toInt = Int.bmod z (2 ^ w) := by
-  simp only [IntV.toInt, IntV.ofInt, ite_true, BitVec.toInt_ofInt]
-
 /-! ## Footprints -/
 
 /-- A row of the batch lies in the output's elements. -/
@@ -103,7 +99,7 @@ theorem Wf_sub_outElems {d : Inst} {r : Nat} (hr : r < d.B) : Wf d r ⊆ d.out.e
 theorem Wf_sub_out_bytes {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
     Wf d r ⊆ d.out.bytes :=
   d.out.elems_sub_bytes fun j hj => by
-    simp only [rowSet, Set.mem_setOf_eq] at hj
+    simp only [rowSet, Set.mem_ofPred_eq] at hj
     have e2 : (r + 1) * (d.S + 1) = r * (d.S + 1) + (d.S + 1) := by ring
     have h := hd.out_fits r (j - r * (d.S + 1)) hr (by omega)
     simp only [outIdx] at h
@@ -128,7 +124,7 @@ theorem bonus_sub_Rf (d : Inst) : d.bonus.elems (bonusElems d) ⊆ Rf d := by
 
 /-- The mask's view is in the read footprint. -/
 theorem greedy_sub_Rf {d : Inst} (hm : d.use_mask = true) : d.greedy.elems (greedyElems d) ⊆ Rf d := by
-  intro x hx; simp only [Rf, hm, if_true, Set.mem_union]; tauto
+  intro x hx; simp only [Rf, hm, ite_true, Set.mem_union]; tauto
 
 /-- A row shares no byte with `cu`'s view. -/
 theorem Wf_disjoint_cu {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.B) :
@@ -305,8 +301,8 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       · intro k hkk
         exact hI.2.2.2 _ (Wt_sub_Wf hS1 (Mem.mem_span hkk))
     rw [tripBody_false,
-      draft_ptr_eq (st := startOf d init r) hst hpos,
-      target_ptr_eq (st := startOf d init r) hst hpos,
+      Buf.ptr_zero_add_int d.draft hst, Buf.ptr_add_int d.draft hpos,
+      Buf.ptr_zero_add_int d.target hst, Buf.ptr_add_int d.target hpos,
       out_ptr_eq (r := r) (t := t) (rowOff_toInt hd hr) hpos]
     refine safe_load1 (d := .i32) hv0 ?_ ?_
     · intro x hx
@@ -321,7 +317,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
     intro rt hrt
     have hconv' : rt.get () = IntV.ofInt v1.toInt := hrt ()
     have hwv : (rt.get ()).toInt = rdt64 d.target init (startOf d init r + (t : Int)) := by
-      rw [hconv', ofInt_toInt, rdt64_eq hv1i]
+      rw [hconv', IntV.toInt_ofInt_bmod, rdt64_eq hv1i]
     have hiff : (v0.eq (rt.get ())) = true ↔
         rd32 d.draft init (startOf d init r + (t : Int)) =
           rdt64 d.target init (startOf d init r + (t : Int)) := by

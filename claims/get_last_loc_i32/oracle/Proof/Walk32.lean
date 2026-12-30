@@ -43,15 +43,15 @@ theorem safe_i32 {d : Inst} (hdL : d.dL = .i32) (hd : d.ok) {init : Mem} (hpre :
   -- the lanes of the two block loads
   have hplv : ∀ l : Fin (256 - 0), p * 256 + l < n → (vpl.get1 l).toInt = plI d init (p * 256 + l) := by
     intro l hl
-    show _ = dLInt (pick init pl (p * 256 + l))
-    rw [pick_eq (hpl l hl)]
+    show _ = dLInt (Buf.val init pl (p * 256 + l))
+    rw [Buf.val_of_read (hpl l hl)]
     rfl
   have hplz : ∀ l : Fin (256 - 0), n ≤ p * 256 + l → vpl.get1 l = IntV.ofInt 0 :=
     fun l hl => hplo l hl _ rfl
   have hrpv : ∀ l : Fin (256 - 0), p * 256 + l < n → (vrp.get1 l).toInt = rpiI d init (p * 256 + l) := by
     intro l hl
-    show _ = (pick init rpi (p * 256 + l)).toInt
-    rw [pick_eq (hrp l hl)]
+    show _ = (Buf.val init rpi (p * 256 + l)).toInt
+    rw [Buf.val_of_read (hrp l hl)]
   have h4 : r4.item.toInt = S :=
     (ConvRel.toInt_i32_i64 (hr4 ())).trans (IntV.I32.toInt_ofNat hS)
   -- the gather: lane `l` reads element `tix (p * 256 + l)` when its request has a prefix
@@ -106,7 +106,7 @@ theorem safe_i32 {d : Inst} (hdL : d.dL = .i32) (hd : d.ok) {init : Mem} (hpre :
   simp only [val]
   by_cases hpos : 0 < plI d init (p * 256 + l)
   · have he : en (l, ()) = true := by simp only [en, decide_eq_true_eq]; exact ⟨hj.2.2, hpos⟩
-    rw [ite_eq_left hpos, pick_eq (ht (l, ()) he)]
+    rw [ite_eq_left hpos, Buf.val_of_read (ht (l, ()) he)]
     rfl
   · have he : en (l, ()) = false := by simp only [en, decide_eq_false_iff_not]; exact fun h => hpos h.2
     rw [ite_eq_right hpos]

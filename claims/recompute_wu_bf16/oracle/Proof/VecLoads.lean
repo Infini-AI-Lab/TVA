@@ -158,7 +158,7 @@ theorem loadG_safe {d : Inst} (hd : d.ok) {init m : Mem} (hpre : Pre d init)
         (by omega) (by omega)
       simp at this; omega)
   have hP : d.g.ptr 0 + (bos * (IntV.ofNat d.HV : I64) + i_h) = d.g.ptr ((s0 * d.HV + h : Nat) : Int) :=
-    ptr_zero_add d.g h2
+    Buf.ptr_zero_add_int d.g h2
   refine safe_vec_load hag d.g (g := fun r => hIdx d (tokOf s0 it r) h)
     (S := gElems d) (R_g d) hpre.gv hmt ?_ ?_
     (fun r hr => hIdx_mem_g hs hh (by simpa [rowEn] using hr)) ?_
@@ -207,21 +207,9 @@ theorem exp2_safe {R : Set Int} {m : Mem} (hP : Device E.P) {l_g : Tensor [64] F
   refine safe_math (fn := .exp2) (fun i => hP.mathTotal _ _ _) ?_
   intro b_g hb
   refine hk b_g fun r => ?_
-  obtain ⟨ref, href, hacc⟩ := hP.exp2F32
-  have hrf : ref = fun x => (2 : ℝ) ^ x := by
-    have : MathFn.ref .exp2 = some (fun x => (2 : ℝ) ^ x) := rfl
-    rw [this] at href; exact (Option.some.inj href).symm
-  subst hrf
   obtain ⟨hf, h8⟩ := hl r
-  have h2 := two_rpow_le h8
-  have h0 := two_rpow_pos (l_g.get1 r).toReal
-  obtain ⟨h1, h3⟩ := hacc (l_g.get1 r) (b_g.get1 r) (hb (r, ())) hf (Set.mem_univ _) (Set.mem_univ _)
-    (by
-      rw [Format.binary32_maxVal_real]
-      simp only [abs_of_pos h0]
-      norm_num
-      nlinarith)
-  refine ⟨h1, h8, ?_⟩
-  simpa [abs_of_pos h0] using h3
+  obtain ⟨h1, h3⟩ := Device.Exp2F32.apply_le127 hP.exp2F32 (hb (r, ())) hf
+    (h8.trans (by norm_num))
+  exact ⟨h1, h8, h3⟩
 
 end Claims.RecomputeWU

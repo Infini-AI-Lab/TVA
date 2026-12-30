@@ -28,11 +28,6 @@ theorem i32_zero_toInt : (0 : I32).toInt = 0 := IntV.I32.toInt_ofNat (by norm_nu
 
 theorem i32_one_toInt : (1 : I32).toInt = 1 := IntV.I32.toInt_ofNat (by norm_num)
 
-/-- `b.ptr 0 + r` is element `r` of `b`. -/
-theorem buf_ptr_add {d' : DType} (b : Buf d') {r : Nat} (hr : r < 2 ^ 31) :
-    b.ptr 0 + (IntV.ofNat r : I32) = b.ptr (r : Int) := by
-  rw [Ptr.add_int, IntV.I32.toInt_ofNat hr, Buf.ptr_offset, Int.zero_add]
-
 /-- `b.ptr 0 + r - 1` is element `r - 1` of `b`, for `r > 0`. -/
 theorem buf_ptr_sub (b : Buf .i32) {r : Nat} (hr0 : 0 < r) (hr : r < 2 ^ 31) :
     b.ptr 0 + (IntV.ofNat r : I32) - (1 : I32) = b.ptr ((r - 1 : Nat) : Int) := by
@@ -42,10 +37,6 @@ theorem buf_ptr_sub (b : Buf .i32) {r : Nat} (hr0 : 0 < r) (hr : r < 2 ^ 31) :
     Ptr.add_int, IntV.I32.toInt_ofNat hr, Ptr.offset_offset, Buf.ptr_offset]
   congr 1
   omega
-
-/-- Element `i` of a valid buffer can be read. -/
-theorem buf_read_some {d' : DType} (b : Buf d') {m : Mem} (hv : b.Valid m) {i : Nat}
-    (hi : i < b.len) : ∃ v, m.read d' (b.ptr (i : Int)).addr = some v := b.read_some hv hi
 
 /-! ## Floats: an `int32` below `2^24` is exact in `float32` -/
 
@@ -64,41 +55,11 @@ private theorem maxVal32_ge : (2 : ℚ) ^ 24 ≤ Format.binary32.maxVal := by
 /-- An integer of magnitude below `2^24` converts to `float32` exactly. -/
 theorem ofRat_int_f32 {z : ℤ} (hz : |z| < 2 ^ 24) :
     (FloatV.ofRat (z : ℚ) : F32).isFinite = true ∧ (FloatV.ofRat (z : ℚ) : F32).toRat = z := by
-  have hf := Format.binary32_regular
   have hq : |(z : ℚ)| ≤ Format.binary32.maxVal := by
     have : |(z : ℚ)| < 2 ^ 24 := by exact_mod_cast hz
     exact this.le.trans maxVal32_ge
-  unfold FloatV.ofRat
-  by_cases h0 : (z : ℚ) = 0
-  · obtain ⟨h1, h2, h3⟩ := roundRat_zero_spec (f := Format.binary32) (rnd := .rn) (sat := false) (zs := false) hf
-    rw [h0]
-    refine ⟨?_, ?_⟩
-    · unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-    · rw [FloatV.toRat_ofPat h1, h3]
-  obtain ⟨h1, h2, h3⟩ := roundRat_spec hf .rn false false h0 hq
-  refine ⟨?_, ?_⟩
-  · unfold FloatV.isFinite; rw [FloatV.pat_ofPat h1]; exact h2
-  rw [FloatV.toRat_ofPat h1, h3]
-  have ha : 0 < |(z : ℚ)| := abs_pos.mpr h0
-  have hlog : Int.log 2 |(z : ℚ)| ≤ 23 := by
-    have : |(z : ℚ)| < (2 : ℚ) ^ (24 : ℤ) := by exact_mod_cast hz
-    have := log_lt_of_lt ha this
-    omega
-  have hQ : Format.binary32.qexp |(z : ℚ)| ≤ 0 := by
-    rw [qexp_eq ha]
-    have : Format.binary32.emin = -126 := by decide
-    have hm : (Format.binary32.m : ℤ) = 23 := rfl
-    rw [this, hm]; omega
-  set Q := Format.binary32.qexp |(z : ℚ)| with hQdef
-  have hK : |(z : ℚ)| * (2 : ℚ) ^ (-Q) = ((z.natAbs * 2 ^ (-Q).toNat : ℕ) : ℚ) := by
-    push_cast
-    rw [← zpow_natCast, Int.toNat_of_nonneg (by omega)]
-    congr 1
-    rw [Nat.cast_natAbs, Int.cast_abs]
-  rw [roundSig_exact .rn hK]
-  by_cases hneg : (z : ℚ) < 0
-  · rw [ite_eq_left hneg, abs_of_neg hneg]; ring
-  · rw [ite_eq_right hneg, abs_of_nonneg (not_lt.mp hneg), one_mul]
+  obtain ⟨h1, h2, -⟩ := FloatV.ofRat_intCast_exact Format.binary32_regular hz.le hq
+  exact ⟨h1, h2⟩
 
 end Itof
 
@@ -235,7 +196,7 @@ theorem safe_replaceVal {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem �
     refine hk _ ⟨fun hc => ?_, fun hc => ?_⟩
     · have hc' : FloatV.eq v (FloatV.ofRat (a : Rat) : F32) = true :=
         (eq_ofRat_iff haa v).mpr hc
-      rw [if_pos hc']
+      rw [ite_eq_left hc']
       obtain ⟨hf, hv⟩ := ofRat_int_f32 hbb
       refine ⟨⟨hf, ?_⟩, fun hb0 => ?_⟩
       · show ((FloatV.ofRat (b : ℚ) : F32).toRat : ℝ) = (b : ℝ)
@@ -245,7 +206,7 @@ theorem safe_replaceVal {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem �
         show (FloatV.ofPat 0 : F32).bits.toNat = 0
         simp [FloatV.ofPat]
     · have hc' : ¬ FloatV.eq v (FloatV.ofRat (a : Rat) : F32) = true := fun h => hc ((eq_ofRat_iff haa v).mp h)
-      rw [if_neg hc']
+      rw [ite_eq_right hc']
   · have e : (tl.where (Tensor.scalar (v.eq (IntV.ofInt a : I32))) (Tensor.scalar (IntV.ofInt b : I32))
         (Tensor.scalar v)).item =
         if v.toInt = a then (IntV.ofInt b : I32) else v := by
@@ -260,7 +221,7 @@ theorem safe_replaceVal {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem �
         have := hc.2
         simp only [dtReal] at this
         exact_mod_cast this
-      rw [if_pos hc']
+      rw [ite_eq_left hc']
       refine ⟨⟨rfl, ?_⟩, fun hb0 => ?_⟩
       · simp only [dtReal]
         rw [hbi]
@@ -269,7 +230,7 @@ theorem safe_replaceVal {α : Type} {E : Env} {R W : Set Int} {Q : α → Mem �
         show (IntV.ofInt (0 : ℤ) : I32).bits.toNat = 0
         simp [IntV.ofInt]
     · have hc' : ¬ v.toInt = a := fun h => hc ⟨rfl, by simp only [dtReal]; rw [h]⟩
-      rw [if_neg hc']
+      rw [ite_eq_right hc']
 
 /-! ## The running sums -/
 
@@ -279,7 +240,7 @@ variable {d : Inst} {cu : Nat → I32}
 
 theorem start_succ (r : Nat) : start d cu (r + 1) = (cu r).toInt := by
   unfold start
-  rw [if_neg (Nat.succ_ne_zero r)]
+  rw [ite_eq_right (Nat.succ_ne_zero r)]
   congr 3
   omega
 
@@ -426,7 +387,7 @@ theorem safe_tail {d : Inst} {cu : Nat → I32} (hd : d.ok) {init : Mem} (hvo : 
   have hr31 : r < 2 ^ 31 := by have := hd.b_le; omega
   have hve : init.read .i32 (d.cu.ptr (r : Int)).addr = some (cu r) := hcu r hr
   have hil : r < d.inp.len := hd.inp_fits r hr
-  obtain ⟨sv, hsv⟩ := buf_read_some d.inp hvi hil
+  obtain ⟨sv, hsv⟩ := Buf.read_some d.inp hvi hil
   obtain ⟨hs0, hs1⟩ := start_bound hass r (by omega)
   obtain ⟨hn0, hn1⟩ := hass.counts r hr
   have hcb := cu_bound hass hr
@@ -439,7 +400,8 @@ theorem safe_tail {d : Inst} {cu : Nat → I32} (hd : d.ok) {init : Mem} (hvo : 
     rw [IntV.toInt_sub rfl rfl hfit, hend, hst]
     ring
   unfold tail
-  rw [buf_ptr_add d.cu hr31, buf_ptr_add d.inp hr31]
+  rw [Buf.ptr_zero_add_int d.cu (IntV.I32.toInt_ofNat hr31),
+    Buf.ptr_zero_add_int d.inp (IntV.I32.toInt_ofNat hr31)]
   refine safe_load1 (d := .i32) hve
     (fun x hx => Or.inl (d.cu.span_sub_elems (S := cuElems d) ⟨r, hr, rfl⟩ hx)) ?_
   refine safe_load1 hsv
@@ -544,9 +506,8 @@ theorem safe_program {d : Inst} {cu : Nat → I32} (hd : d.ok) {init : Mem}
 
 theorem launch_size (d : Inst) : (launch d).size = d.B := Launch.size_grid1 _ _ _
 
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) := by
-  have hi : (i : Nat) < d.B := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
+  Launch.ctx_grid1_pid0_fin i
 
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 hd.grid_x hd.blocks
@@ -597,8 +558,8 @@ theorem main : claim.Holds := by
       · obtain ⟨r, hr, hjs⟩ := hs
         obtain ⟨v, w, -, hm, -⟩ := hfinal r hr j hjs
         exact ⟨w, hm⟩
-      · push_neg at hs
-        obtain ⟨v, hv⟩ := buf_read_some d.out hvo (hd.out_fits j hj)
+      · push Not at hs
+        obtain ⟨v, hv⟩ := Buf.read_some d.out hvo (hd.out_fits j hj)
         refine ⟨v, ?_⟩
         rw [Mem.read_congr fun x hx => hfr x (fun i hzi => hs i (hlt i)
           (mem_of_span_elems d.out hx hzi))]
@@ -606,7 +567,7 @@ theorem main : claim.Holds := by
     choose! ov hov using hrd
     -- the initial values of `x`
     have hrdi : ∀ i, i < d.B → ∃ v, init.read d.dt (d.inp.ptr (i : Int)).addr = some v :=
-      fun i hi => buf_read_some d.inp hvi (hd.inp_fits i hi)
+      fun i hi => Buf.read_some d.inp hvi (hd.inp_fits i hi)
     choose! iv hiv using hrdi
     refine ⟨ov, iv, cu, fun i hi => hov i hi, fun i hi => hiv i hi, hcu, ⟨?_⟩, ?_⟩
     · intro r hr j hj1 hj2
@@ -619,8 +580,8 @@ theorem main : claim.Holds := by
         ((hov j (seg_sub_last hd hass hr j hjs)).symm.trans hm)
       subst hvv; rw [hww]
       by_cases h : repl d iv r
-      · rw [if_pos h]; exact hrel.1 h
-      · rw [if_neg h]; exact hrel.2 h
+      · rw [ite_eq_left h]; exact hrel.1 h
+      · rw [ite_eq_right h]; exact hrel.2 h
     · intro z hz
       exact hfr z fun i hzi => hz (d.out.elems_mono (seg_sub_writes hass (hlt i)) hzi)
 

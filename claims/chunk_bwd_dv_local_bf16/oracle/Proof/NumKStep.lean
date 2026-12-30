@@ -258,28 +258,20 @@ theorem scale_f32 {c : F64} (h : c.isFinite = true) (h1 : (1 / 2 ^ 32 : ℚ) ≤
     (FloatV.hostF32 c).isFinite = true ∧
       |(FloatV.hostF32 c).toReal - (c.toRat : ℝ)| ≤
         (c.toRat : ℝ) * (1 / 2 ^ 24 + 1 / 2 ^ 117) := by
-  have hnan : c.isNaN = false := ((FloatV.isFinite_iff).mp h).1
-  have hh : FloatV.hostF32 c = (FloatV.cvt c : F32) := by
-    unfold FloatV.hostF32; rw [hnan]; simp
-  rw [hh]
-  have hmax : |c.toRat| ≤ Format.binary32.maxVal := by
-    rw [abs_of_pos (lt_of_lt_of_le (by norm_num) h1), Format.binary32_maxVal]
-    exact h2.trans (by norm_num)
-  obtain ⟨hfin, herr⟩ := FloatV.cvt_err Format.binary32_regular h hmax
-  refine ⟨hfin, ?_⟩
-  have h' := (by exact_mod_cast herr :
-    |((FloatV.cvt c : F32).toRat : ℝ) - (c.toRat : ℝ)| ≤ |(c.toRat : ℝ)| * ((Format.binary32.u : ℚ) : ℝ) +
-      ((Format.binary32.eta : ℚ) : ℝ))
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at h'
   have hc1 : (1 / 2 ^ 32 : ℝ) ≤ (c.toRat : ℝ) := by
     have := (Rat.cast_le (K := ℝ)).mpr h1
     push_cast at this
     exact this
-  rw [abs_of_pos (lt_of_lt_of_le (by norm_num) hc1)] at h'
+  have hc2 : (c.toRat : ℝ) ≤ 2 ^ 32 := by exact_mod_cast h2
+  have hpos : (0 : ℝ) < (c.toRat : ℝ) := lt_of_lt_of_le (by norm_num) hc1
+  have hR : c.toReal = (c.toRat : ℝ) := rfl
+  obtain ⟨hfin, herr⟩ := FloatV.hostF32_err_real h
+    (by rw [hR, abs_of_pos hpos]; exact hc2.trans (by norm_num))
+  refine ⟨hfin, ?_⟩
+  rw [hR, abs_of_pos hpos] at herr
   have e1 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
   have e2 : (2 : ℝ) ^ (-150 : ℤ) ≤ (1 / 2 ^ 32) * (1 / 2 ^ 117) := by norm_num
-  rw [e1] at h'
-  unfold FloatV.toReal
+  rw [e1] at herr
   have := mul_le_mul_of_nonneg_right hc1 (by norm_num : (0 : ℝ) ≤ 1 / 2 ^ 117)
   nlinarith
 

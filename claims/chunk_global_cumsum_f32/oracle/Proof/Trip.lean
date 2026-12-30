@@ -74,7 +74,7 @@ theorem leaf_X (hd : d.ok) {init : Mem}
     rw [X_in hin, Nat.add_comm j]
   · have hef : enE d V i t (⟨j, hj⟩, ()) = false := by simpa using he
     rw [hdis _ hef _ rfl]
-    simp only [bc, litF32_zero]
+    simp only [bc, FloatV.litF32_ofPat_zero]
     have hen : ¬ bt d V i t * d.BT + j < lenOf d V i := by unfold enE at hef; simpa using hef
     have := lo_add_len hAm hi
     rw [X_out (by unfold base; omega)]

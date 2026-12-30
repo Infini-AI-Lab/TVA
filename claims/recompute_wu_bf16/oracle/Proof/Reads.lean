@@ -114,89 +114,37 @@ def vbE (d : Inst) (m : Mem) (f h c : Nat) : BF16 :=
 
 /-! ## Facts from `Inst.ok` -/
 
-/-- `n·X·Y ≤ len` from the last element of an `[n, X, Y]` tensor being inside. -/
-theorem len_of_fits3 {n X Y len : Nat} (hn : 0 < n) (hX : 0 < X) (hY : 0 < Y)
-    (h : (n - 1) * (X * Y) + (X - 1) * Y + (Y - 1) < len) : n * X * Y ≤ len := by
-  obtain ⟨a, rfl⟩ : ∃ a, n = a + 1 := ⟨n - 1, by omega⟩
-  obtain ⟨b, rfl⟩ : ∃ b, X = b + 1 := ⟨X - 1, by omega⟩
-  obtain ⟨c, rfl⟩ : ∃ c, Y = c + 1 := ⟨Y - 1, by omega⟩
-  simp only [Nat.add_sub_cancel] at h
-  have e : (a + 1) * (b + 1) * (c + 1) = a * ((b + 1) * (c + 1)) + b * (c + 1) + c + 1 := by ring
-  omega
-
-/-- `n·X ≤ len` from the last element of an `[n, X]` tensor being inside. -/
-theorem len_of_fits2 {n X len : Nat} (hn : 0 < n) (hX : 0 < X)
-    (h : (n - 1) * X + (X - 1) < len) : n * X ≤ len := by
-  obtain ⟨a, rfl⟩ : ∃ a, n = a + 1 := ⟨n - 1, by omega⟩
-  obtain ⟨b, rfl⟩ : ∃ b, X = b + 1 := ⟨X - 1, by omega⟩
-  simp only [Nat.add_sub_cancel] at h
-  have e : (a + 1) * (b + 1) = a * (b + 1) + b + 1 := by ring
-  omega
-
 /-- The offsets' bound, with `nTok`. -/
 theorem Inst.ok.size_lt' {d : Inst} (hd : d.ok) :
     (nTok d + 64) * d.HV * (d.K + d.V + 64) < 2 ^ 62 := hd.size_lt
 
 /-- `k` holds `[B, T, H, K]`. -/
-theorem Inst.ok.k_len {d : Inst} (hd : d.ok) : nTok d * d.H * d.K ≤ d.k.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.k_fits (nTok d - 1) (d.H - 1) (d.K - 1) (by unfold nTok at *; omega) (by have := hd.h_pos; omega)
-      (by have := hd.k_pos; omega)
-    unfold kIdx at this
-    exact len_of_fits3 h0 hd.h_pos hd.k_pos (by nlinarith)
+theorem Inst.ok.k_len {d : Inst} (hd : d.ok) : nTok d * d.H * d.K ≤ d.k.len :=
+  Nat.mul_le_of_fits3 hd.k_fits
 
 /-- `v` holds `[B, T, HV, V]`. -/
-theorem Inst.ok.v_len {d : Inst} (hd : d.ok) : nTok d * d.HV * d.V ≤ d.v.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.v_fits (nTok d - 1) (d.HV - 1) (d.V - 1) (by unfold nTok at *; omega) (by have := hd.hv_pos; omega)
-      (by have := hd.v_pos; omega)
-    unfold vIdx at this
-    exact len_of_fits3 h0 hd.hv_pos hd.v_pos (by nlinarith)
+theorem Inst.ok.v_len {d : Inst} (hd : d.ok) : nTok d * d.HV * d.V ≤ d.v.len :=
+  Nat.mul_le_of_fits3 hd.v_fits
 
 /-- `A` holds `[B, T, HV, 64]`. -/
-theorem Inst.ok.A_len {d : Inst} (hd : d.ok) : nTok d * d.HV * 64 ≤ d.A.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.A_fits (nTok d - 1) (d.HV - 1) 63 (by unfold nTok at *; omega) (by have := hd.hv_pos; omega)
-      (by norm_num)
-    unfold AIdx at this
-    exact len_of_fits3 h0 hd.hv_pos (by norm_num) (by nlinarith)
+theorem Inst.ok.A_len {d : Inst} (hd : d.ok) : nTok d * d.HV * 64 ≤ d.A.len :=
+  Nat.mul_le_of_fits3 hd.A_fits
 
 /-- `w` holds `[B, T, HV, K]`. -/
-theorem Inst.ok.w_len {d : Inst} (hd : d.ok) : nTok d * d.HV * d.K ≤ d.w.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.w_fits (nTok d - 1) (d.HV - 1) (d.K - 1) (by unfold nTok at *; omega) (by have := hd.hv_pos; omega)
-      (by have := hd.k_pos; omega)
-    unfold wIdx at this
-    exact len_of_fits3 h0 hd.hv_pos hd.k_pos (by nlinarith)
+theorem Inst.ok.w_len {d : Inst} (hd : d.ok) : nTok d * d.HV * d.K ≤ d.w.len :=
+  Nat.mul_le_of_fits3 hd.w_fits
 
 /-- `u` holds `[B, T, HV, V]`. -/
-theorem Inst.ok.u_len {d : Inst} (hd : d.ok) : nTok d * d.HV * d.V ≤ d.u.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.u_fits (nTok d - 1) (d.HV - 1) (d.V - 1) (by unfold nTok at *; omega) (by have := hd.hv_pos; omega)
-      (by have := hd.v_pos; omega)
-    unfold uIdx at this
-    exact len_of_fits3 h0 hd.hv_pos hd.v_pos (by nlinarith)
+theorem Inst.ok.u_len {d : Inst} (hd : d.ok) : nTok d * d.HV * d.V ≤ d.u.len :=
+  Nat.mul_le_of_fits3 hd.u_fits
 
 /-- `beta` holds `[B, T, HV]`. -/
-theorem Inst.ok.beta_len {d : Inst} (hd : d.ok) : nTok d * d.HV ≤ d.beta.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.beta_fits (nTok d - 1) (d.HV - 1) (by unfold nTok at *; omega) (by have := hd.hv_pos; omega)
-    unfold betaIdx at this
-    exact len_of_fits2 h0 hd.hv_pos (by nlinarith)
+theorem Inst.ok.beta_len {d : Inst} (hd : d.ok) : nTok d * d.HV ≤ d.beta.len :=
+  Nat.mul_le_of_fits2 hd.beta_fits
 
 /-- `g` holds `[B, T, HV]`. -/
-theorem Inst.ok.g_len {d : Inst} (hd : d.ok) : nTok d * d.HV ≤ d.g.len := by
-  rcases Nat.eq_zero_or_pos (nTok d) with h0 | h0
-  · rw [h0]; simp
-  · have := hd.g_fits (nTok d - 1) (d.HV - 1) (by unfold nTok at *; omega) (by have := hd.hv_pos; omega)
-    unfold gIdx at this
-    exact len_of_fits2 h0 hd.hv_pos (by nlinarith)
+theorem Inst.ok.g_len {d : Inst} (hd : d.ok) : nTok d * d.HV ≤ d.g.len :=
+  Nat.mul_le_of_fits2 hd.g_fits
 
 /-- A packed batch's `cu_seqlens` holds `N + 1` entries. -/
 theorem Inst.ok.cu_len {d : Inst} (hd : d.ok) (hv : d.isVarlen = true) : d.N + 1 ≤ d.cu.len := by

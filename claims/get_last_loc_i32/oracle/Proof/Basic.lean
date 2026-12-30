@@ -7,7 +7,7 @@ import TVA.Proof
 Program `p` of the grid `cdiv(num_tokens, 256)` serves the requests of its block (`Block.Tile p
 256 num_tokens`): it reads their `prefix_lens` and `req_pool_indices` elements, gathers the table
 entries `tix j = rpi(j) · stride + plen(j) - 1` of the requests with `plen(j) > 0` (`gat`), and
-writes their `result` elements. The values are read from the initial memory (`pick`).
+writes their `result` elements. The values are read from the initial memory (`Buf.val`).
 -/
 
 namespace Claims.GetLastLoc
@@ -17,15 +17,11 @@ open TVA Block
 /-- The number of programs, `cdiv(num_tokens, 256)`. -/
 def G (d : Inst) : Nat := (d.num_tokens + 256 - 1) / 256
 
-/-- The element `j` of a buffer in memory `m` (a default where it cannot be read). -/
-def pick {dt : DType} (m : Mem) (b : Buf dt) (j : Nat) : dt.Val :=
-  (m.read dt (b.ptr j).addr).getD default
-
 /-- Request `j`'s row, read from `m`. -/
-def rpiI (d : Inst) (m : Mem) (j : Nat) : ℤ := (pick m d.req_pool_indices j).toInt
+def rpiI (d : Inst) (m : Mem) (j : Nat) : ℤ := (Buf.val m d.req_pool_indices j).toInt
 
 /-- Request `j`'s cached length, read from `m`. -/
-def plI (d : Inst) (m : Mem) (j : Nat) : ℤ := dLInt (pick m d.prefix_lens j)
+def plI (d : Inst) (m : Mem) (j : Nat) : ℤ := dLInt (Buf.val m d.prefix_lens j)
 
 /-- Request `j`'s last cached position in the flat table. -/
 def tix (d : Inst) (m : Mem) (j : Nat) : ℤ :=
@@ -33,7 +29,7 @@ def tix (d : Inst) (m : Mem) (j : Nat) : ℤ :=
 
 /-- What `result[j]` must hold. -/
 def val (d : Inst) (m : Mem) (j : Nat) : ℤ :=
-  if 0 < plI d m j then (pick m d.req_to_token (tix d m j).toNat).toInt else -1
+  if 0 < plI d m j then (Buf.val m d.req_to_token (tix d m j).toNat).toInt else -1
 
 /-- The table elements program `p` gathers. -/
 def gat (d : Inst) (m : Mem) (p : Nat) : Set Nat :=
@@ -54,25 +50,11 @@ def Q (d : Inst) (init : Mem) (p : Nat) (m : Mem) : Prop :=
 
 /-! ## Facts -/
 
-theorem pick_eq {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : pick m b j = v := by
-  simp only [pick, h, Option.getD_some]
-
-theorem read_pick {dt : DType} {m : Mem} {b : Buf dt} {j : Nat} {v : dt.Val}
-    (h : m.read dt (b.ptr j).addr = some v) : m.read dt (b.ptr j).addr = some (pick m b j) := by
-  rw [pick_eq h]; exact h
-
-/-- A storage that holds every element `i < n` (`*_fits`, the index the identity) has at least `n` elements. -/
-theorem len_of_fits {n len : Nat} (h : ∀ i, i < n → i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); omega
-
-theorem pl_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.prefix_lens.len := len_of_fits hd.prefix_lens_fits
+theorem pl_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.prefix_lens.len := Nat.le_of_fits1 hd.prefix_lens_fits
 theorem rp_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.req_pool_indices.len :=
-  len_of_fits hd.req_pool_indices_fits
-theorem res_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.result.len := len_of_fits hd.result_fits
-theorem rtt_len {d : Inst} (hd : d.ok) : d.table_len ≤ d.req_to_token.len := len_of_fits hd.req_to_token_fits
+  Nat.le_of_fits1 hd.req_pool_indices_fits
+theorem res_len {d : Inst} (hd : d.ok) : d.num_tokens ≤ d.result.len := Nat.le_of_fits1 hd.result_fits
+theorem rtt_len {d : Inst} (hd : d.ok) : d.table_len ≤ d.req_to_token.len := Nat.le_of_fits1 hd.req_to_token_fits
 
 /-- The table has at most `2^62` elements (its `4`-byte elements lie below `2^64`). -/
 theorem table_le {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) : d.table_len ≤ 2 ^ 62 := by
@@ -86,8 +68,8 @@ theorem tix_ok {d : Inst} {init : Mem} (hpre : Pre d init) {j : Nat}
     (hj : j < d.num_tokens) (hpos : 0 < plI d init j) :
     0 ≤ rpiI d init j ∧ 0 ≤ tix d init j ∧ tix d init j < d.table_len := by
   obtain ⟨-, -, -, -, plf, rpf, hplr, hrpr, hA⟩ := hpre
-  have e1 : pick init d.prefix_lens j = plf j := pick_eq (hplr j hj)
-  have e2 : pick init d.req_pool_indices j = rpf j := pick_eq (hrpr j hj)
+  have e1 : Buf.val init d.prefix_lens j = plf j := Buf.val_of_read (hplr j hj)
+  have e2 : Buf.val init d.req_pool_indices j = rpf j := Buf.val_of_read (hrpr j hj)
   have hpl : plI d init j = plen d plf j := by simp only [plI, plen, e1]
   have hrp : rpiI d init j = rpi d rpf j := by simp only [rpiI, rpi, e2]
   obtain ⟨h1, h2⟩ := hA.last_in_table j hj (by rw [← hpl]; exact hpos)

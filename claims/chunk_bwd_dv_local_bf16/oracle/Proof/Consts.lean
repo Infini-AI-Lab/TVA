@@ -1,4 +1,5 @@
 import Claim
+import TVA.Proof.Correct
 
 /-!
 # Constants of the source, and what the proof reads off the generated claim
@@ -61,51 +62,20 @@ structure Rd (d : Inst) (m0 : Mem) (V : Vv d) : Prop where
 
 /-! ## Facts from the generated `Inst.ok` -/
 
-/-- A storage that holds every element of a tensor of `n` index-0 slices of `s` elements each has at
-least `n * s` elements (the last element is below `len`). -/
-theorem len_of_fits3 {n a b len : Nat} (idx : Nat → Nat → Nat → Nat)
-    (hid : ∀ i0 i1 i2, idx i0 i1 i2 = i0 * (a * b) + i1 * b + i2) (ha : 0 < a) (hb : 0 < b)
-    (h : ∀ i0 i1 i2, i0 < n → i1 < a → i2 < b → idx i0 i1 i2 < len) : n * a * b ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · have := h (n - 1) (a - 1) (b - 1) (by omega) (by omega) (by omega)
-    rw [hid] at this
-    obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-    obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
-    simp only [Nat.add_sub_cancel] at this
-    nlinarith
+theorem Inst.ok.q_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.q.len :=
+  Nat.mul_le_of_fits3 hd.q_fits
 
-theorem Inst.ok.q_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.q.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.H) (b := d.K) (qIdx d) (fun _ _ _ => rfl)
-    hd.H_pos hd.K_ok.1 hd.q_fits
-  simpa [Nat.mul_assoc] using this
+theorem Inst.ok.k_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.k.len :=
+  Nat.mul_le_of_fits3 hd.k_fits
 
-theorem Inst.ok.k_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.k.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.H) (b := d.K) (kIdx d) (fun _ _ _ => rfl)
-    hd.H_pos hd.K_ok.1 hd.k_fits
-  simpa [Nat.mul_assoc] using this
+theorem Inst.ok.dO_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.dO.len :=
+  Nat.mul_le_of_fits3 hd.dO_fits
 
-theorem Inst.ok.dO_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.dO.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.HV) (b := d.V) (dOIdx d) (fun _ _ _ => rfl)
-    hd.HV_pos hd.V_pos hd.dO_fits
-  simpa [Nat.mul_assoc] using this
+theorem Inst.ok.dv_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.dv.len :=
+  Nat.mul_le_of_fits3 hd.dv_fits
 
-theorem Inst.ok.dv_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.dv.len := by
-  have := len_of_fits3 (n := d.B * d.T) (a := d.HV) (b := d.V) (dvIdx d) (fun _ _ _ => rfl)
-    hd.HV_pos hd.V_pos hd.dv_fits
-  simpa [Nat.mul_assoc] using this
-
-theorem Inst.ok.g_len {d : Inst} (hd : d.ok) (hG : d.useG = true) : d.B * d.T * d.HV ≤ d.g.len := by
-  rcases Nat.eq_zero_or_pos (d.B * d.T) with h0 | h0
-  · simp [h0]
-  · have := hd.g_fits hG (d.B * d.T - 1) (d.HV - 1) (by omega) (by have := hd.HV_pos; omega)
-    unfold gIdx at this
-    obtain ⟨n', hn'⟩ : ∃ n', d.B * d.T = n' + 1 := ⟨d.B * d.T - 1, by omega⟩
-    obtain ⟨a', ha'⟩ : ∃ a', d.HV = a' + 1 := ⟨d.HV - 1, by have := hd.HV_pos; omega⟩
-    rw [hn', ha'] at this ⊢
-    simp only [Nat.add_sub_cancel] at this
-    nlinarith
+theorem Inst.ok.g_len {d : Inst} (hd : d.ok) (hG : d.useG = true) : d.B * d.T * d.HV ≤ d.g.len :=
+  Nat.mul_le_of_fits2 (hd.g_fits hG)
 
 theorem Inst.ok.K_pos {d : Inst} (hd : d.ok) : 0 < d.K := hd.K_ok.1
 theorem Inst.ok.K_le {d : Inst} (hd : d.ok) : d.K ≤ 256 := hd.K_ok.2

@@ -8,7 +8,7 @@ import Proof.Basic
 An output element is the evaluation of one tree of IEEE `float32` additions (`AddRel false`):
 the block's scan at its lane, joined with the running sum's tree. `tree_err` bounds any such
 tree of depth and node count at most `2^23` by `D·2^-23·A + 2^-126` (`Tree.errBound` relaxed
-with `one_add_pow_le`); `good_of_tree` adds the scale's product (`FloatV.mul_err`) and gives
+with `Tree.errBound_le_lin`); `good_of_tree` adds the scale's product (`FloatV.mul_err`) and gives
 `Good`.
 -/
 
@@ -16,56 +16,27 @@ namespace Claims.ChunkGlobalCumsum
 
 open TVA
 
-/-- `(1 + u)^m ≤ 1 + 2·m·u` whenever `2·m·u ≤ 1`. -/
-theorem one_add_pow_le (u : ℚ) (hu0 : 0 ≤ u) (m : Nat) (hm : 2 * (m : ℚ) * u ≤ 1) :
-    (1 + u) ^ m ≤ 1 + 2 * (m : ℚ) * u := by
-  induction m with
-  | zero => simp
-  | succ k ih =>
-    have hm' : 2 * ((k : ℚ) + 1) * u ≤ 1 := by push_cast at hm; linarith
-    have hk : 2 * (k : ℚ) * u ≤ 1 := by
-      have h1 : 2 * (k : ℚ) * u ≤ 2 * ((k : ℚ) + 1) * u := by nlinarith
-      linarith
-    have ih' := ih hk
-    have hku : 2 * (k : ℚ) * u * u ≤ u := by
-      have h1 := mul_le_mul_of_nonneg_right hk hu0
-      simpa using h1
-    have hmul := mul_le_mul_of_nonneg_right ih' (show (0 : ℚ) ≤ 1 + u by linarith)
-    have hstep : (1 + 2 * (k : ℚ) * u) * (1 + u) ≤ 1 + 2 * ((k : ℚ) + 1) * u := by
-      nlinarith
-    rw [pow_succ]
-    push_cast
-    linarith
-
 /-- The tree bound of `float32` at depth and node count at most `2^23`. -/
 theorem errBound_relax (A : ℚ) (hA : 0 ≤ A) (D N : Nat) (hD : D ≤ 2 ^ 23) (hN : N ≤ 2 ^ 23) :
     Tree.errBound Format.binary32.u Format.binary32.eta D N A ≤
       (D : ℚ) * 2 ^ (-23 : ℤ) * A + 2 ^ (-126 : ℤ) := by
   rw [Format.binary32_u, Format.binary32_eta]
+  have hDQ : (D : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hD
+  have hNQ : (N : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hN
   have h24 : (2 : ℚ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
   have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
   have h126 : (2 : ℚ) ^ (-126 : ℤ) = 1 / 2 ^ 126 := by norm_num
   have h150 : (2 : ℚ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
+  have hp := Tree.one_add_pow_le (x := (2 : ℚ) ^ (-24 : ℤ)) (by positivity) (n := D)
+    (by rw [h24]; linarith)
+  refine (Tree.errBound_le_of_pow_le (N := N) (by positivity) hA hp).trans ?_
   rw [h24, h23, h126, h150]
-  unfold Tree.errBound
-  have hDQ : (D : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hD
-  have hNQ : (N : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hN
-  have hu0 : (0 : ℚ) ≤ 1 / 2 ^ 24 := by norm_num
-  have hm1 : 2 * (D : ℚ) * (1 / 2 ^ 24) ≤ 1 := by nlinarith
-  have hpow := one_add_pow_le (1 / 2 ^ 24) hu0 D hm1
-  have hG : ((1 : ℚ) + 1 / 2 ^ 24) ^ D ≤ 2 := by linarith
-  have hterm : ((1 + 1 / 2 ^ 24) ^ D - 1) * A ≤ (D : ℚ) * (1 / 2 ^ 23) * A := by
-    have hle : (1 + 1 / 2 ^ 24) ^ D - 1 ≤ (D : ℚ) * (1 / 2 ^ 23) := by nlinarith
-    exact mul_le_mul_of_nonneg_right hle hA
-  have hNG : (N : ℚ) * (1 + 1 / 2 ^ 24) ^ D ≤ 2 ^ 23 * 2 :=
-    mul_le_mul hNQ hG (by positivity) (by positivity)
-  have heta : 1 / 2 ^ 150 * (N : ℚ) * (1 + 1 / 2 ^ 24) ^ D ≤ 1 / 2 ^ 126 := by
-    have h1 : 1 / 2 ^ 150 * (N : ℚ) * (1 + 1 / 2 ^ 24) ^ D
-        = 1 / 2 ^ 150 * ((N : ℚ) * (1 + 1 / 2 ^ 24) ^ D) := by ring
-    rw [h1]
-    calc 1 / 2 ^ 150 * ((N : ℚ) * (1 + 1 / 2 ^ 24) ^ D)
-        ≤ 1 / 2 ^ 150 * (2 ^ 23 * 2) := mul_le_mul_of_nonneg_left hNG (by norm_num)
+  have h1 : 1 + 2 * (D : ℚ) * (1 / 2 ^ 24) ≤ 2 := by linarith
+  have h2 : (1 / 2 ^ 150 : ℚ) * N * (1 + 2 * D * (1 / 2 ^ 24)) ≤ 1 / 2 ^ 126 :=
+    calc (1 / 2 ^ 150 : ℚ) * N * (1 + 2 * D * (1 / 2 ^ 24)) ≤ (1 / 2 ^ 150) * 2 ^ 23 * 2 := by
+          gcongr
       _ = 1 / 2 ^ 126 := by norm_num
+  have : (D : ℚ) * (1 / 2 ^ 23) * A = 2 * D * (1 / 2 ^ 24) * A := by ring
   linarith
 
 /-- **A tree of `float32` additions** of depth and node count at most `2^23` over finite leaves

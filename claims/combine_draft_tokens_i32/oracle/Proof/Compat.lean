@@ -101,12 +101,6 @@ theorem rd64_of {b : Buf .i64} {m : Mem} {i : Int} {v : I64}
 
 /-! ## The generated `Inst.ok` in the forms the walk uses -/
 
-/-- A storage that holds every element `i < n` has at least `n` elements. -/
-theorem len_of_fits1 {n len : Nat} (h : ∀ i, i < n → i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); omega
-
 namespace Inst.ok
 
 theorem hgrid {d : Inst} (hd : d.ok) : d.B < 2 ^ 31 := hd.grid_x
@@ -123,23 +117,23 @@ theorem hblock {d : Inst} (hd : d.ok) : ∃ e, e ≤ 20 ∧ d.BLOCK = 2 ^ e := b
   omega
 
 theorem hidx {d : Inst} (hd : d.ok) : d.B ≤ d.idx_mapping.len :=
-  len_of_fits1 fun i hi => by simpa [idx_mappingIdx] using hd.idx_mapping_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [idx_mappingIdx] using hd.idx_mapping_fits i hi
 theorem hseq {d : Inst} (hd : d.ok) : d.B ≤ d.seq_lens.len :=
-  len_of_fits1 fun i hi => by simpa [seq_lensIdx] using hd.seq_lens_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [seq_lensIdx] using hd.seq_lens_fits i hi
 theorem hcu {d : Inst} (hd : d.ok) : d.B + 1 ≤ d.cu_num_logits.len :=
-  len_of_fits1 fun i hi => by simpa [cu_num_logitsIdx] using hd.cu_num_logits_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [cu_num_logitsIdx] using hd.cu_num_logits_fits i hi
 theorem hqsl {d : Inst} (hd : d.ok) : d.B + 1 ≤ d.query_start_loc.len :=
-  len_of_fits1 fun i hi => by simpa [query_start_locIdx] using hd.query_start_loc_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [query_start_locIdx] using hd.query_start_loc_fits i hi
 theorem PL_len {d : Inst} (hd : d.ok) : d.PL ≤ d.prefill_len.len :=
-  len_of_fits1 fun i hi => by simpa [prefill_lenIdx] using hd.prefill_len_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [prefill_lenIdx] using hd.prefill_len_fits i hi
 theorem LS_len {d : Inst} (hd : d.ok) : d.LS ≤ d.last_sampled.len :=
-  len_of_fits1 fun i hi => by simpa [last_sampledIdx] using hd.last_sampled_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [last_sampledIdx] using hd.last_sampled_fits i hi
 theorem D_len {d : Inst} (hd : d.ok) : d.D ≤ d.draft_tokens.len :=
-  len_of_fits1 fun i hi => by simpa [draft_tokensIdx] using hd.draft_tokens_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [draft_tokensIdx] using hd.draft_tokens_fits i hi
 theorem T_len {d : Inst} (hd : d.ok) : d.T ≤ d.input_ids.len :=
-  len_of_fits1 fun i hi => by simpa [input_idsIdx] using hd.input_ids_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [input_idsIdx] using hd.input_ids_fits i hi
 theorem L_len {d : Inst} (hd : d.ok) : d.L ≤ d.logits_indices.len :=
-  len_of_fits1 fun i hi => by simpa [logits_indicesIdx] using hd.logits_indices_fits i hi
+  Nat.le_of_fits1 fun i hi => by simpa [logits_indicesIdx] using hd.logits_indices_fits i hi
 
 /-- `input_ids` (its tensor's elements) shares no byte with `logits_indices` or an input. -/
 theorem hids {d : Inst} (hd : d.ok) :

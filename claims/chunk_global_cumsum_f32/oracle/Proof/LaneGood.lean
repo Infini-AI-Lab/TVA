@@ -33,7 +33,7 @@ theorem scan_sum (f : Nat → ℚ) (rev : Bool) {BT l : Nat} (hl : l < BT) (c : 
   unfold scanL
   cases rev
   · simp only [Bool.false_eq_true, ite_false]
-    rw [list_range_sum (fun j => f (j + c)), range_shift_sum]
+    rw [List.sum_map_range (fun j => f (j + c)), range_shift_sum]
     congr 1
   · simp only [ite_true]
     rw [list_range'_sum (fun j => f (j + c)), Ico_shift_sum]
@@ -148,7 +148,7 @@ theorem mem_rng_in {p q : Nat} (hp1 : loOf d V i ≤ p) (hp2 : p < hiOf d V i)
 
 /-- `float32` leaves outside the sequence are `+0`, whose value is `0`. -/
 theorem X_toRat_out {q : Nat} (hq : hiOf d V i ≤ q) : (X d V i q).toRat = 0 := by
-  rw [X_out (by omega), ofPat_zero_toRat]
+  rw [X_out (by omega), FloatV.toRat_ofPat_zero]
 
 /-- **Lane `l` of trip `t` is good**: its scan tree (renumbered to positions) joined with the
 running sum by the `b_o + b_z` addition, then scaled. -/
@@ -195,7 +195,7 @@ theorem lane_good (hd : d.ok) (hAm : Assumes d V.cu) (hi : i < gridSize d)
           · exact absurd hin (by omega)
       have hm := Finset.mem_Ico.mp hmem
       exact hIR.1.1 q hm.1 hm.2
-    · rw [X_out hin]; exact ofPat_zero_isFinite
+    · rw [X_out hin]; exact FloatV.isFinite_zero_f32
   · -- the exact sum
     have hQ : Tree.sumOf FloatV.toRat (X d V i)
         (.node (tl.mapLeaves (fun j => j + base d V i t)) tz) =

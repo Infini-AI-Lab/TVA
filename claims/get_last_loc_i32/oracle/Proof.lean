@@ -35,11 +35,6 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
 
 theorem launch_size (d : Inst) : (launch d).size = G d := Launch.size_grid1 _ _ _
 
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < G d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp only [Launch.ctx, launch, Launch.grid1]
-  exact Nat.mod_eq_of_lt (by simpa [G] using hi)
-
 /-- Element `j < num_tokens` is in the block of a program of the grid. -/
 theorem div_lt_G {d : Inst} {j : Nat} (hj : j < d.num_tokens) : j / 256 < G d := by
   simp only [G]
@@ -75,7 +70,7 @@ theorem main : claim.Holds := by
   show Correct ((launch d).env P) (model d) (launch d) init (Post d init)
   refine correct_of_safe (fun i => R d init i) (fun i => W d i) (fun i m => Q d init i m)
     (Launch.valid_grid1 hd.grid_x hd.blocks)
-    (fun i => safe_program hd hpre _ (lt_of_lt_of_eq i.isLt (launch_size d)) _ (launch_pid d i))
+    (fun i => safe_program hd hpre _ (lt_of_lt_of_eq i.isLt (launch_size d)) _ (Launch.ctx_grid1_pid0_fin i))
     (fun i j hij => Disjoint.union_right (W_R hd hpre i j)
       (d.result.tile_disjoint fun h => hij (Fin.ext h)))
     (fun i => (W_R hd hpre i i).symm) ?_
@@ -92,18 +87,18 @@ theorem main : claim.Holds := by
     rw [Mem.read_congr fun x hx => hagree x (Or.inr (d.result.span_sub_tile hjt hx))]
     exact hr
   have hrtt : ∀ i, i < d.table_len → init.read .i32 (d.req_to_token.ptr i).addr =
-      some (pick init d.req_to_token i) := by
+      some (Buf.val init d.req_to_token i) := by
     intro i hi
     obtain ⟨v, hv⟩ := Buf.read_some d.req_to_token hvrtt (lt_of_lt_of_le hi (rtt_len hd))
-    exact read_pick hv
-  refine ⟨pick init d.req_to_token, pick init d.req_pool_indices, pick init d.prefix_lens,
-    pick fin d.result, hrtt, fun j hj => read_pick (hrpr j hj),
-    fun j hj => read_pick (hplr j hj), fun j hj => ?_, ⟨fun j hj => ?_⟩,
+    exact Buf.read_val_of_read hv
+  refine ⟨Buf.val init d.req_to_token, Buf.val init d.req_pool_indices, Buf.val init d.prefix_lens,
+    Buf.val fin d.result, hrtt, fun j hj => Buf.read_val_of_read (hrpr j hj),
+    fun j hj => Buf.read_val_of_read (hplr j hj), fun j hj => ?_, ⟨fun j hj => ?_⟩,
     fun z hz => hfr z fun i hzi => hz (tile_sub_res d i hzi)⟩
   · obtain ⟨r, hr, -⟩ := hres j hj
-    exact read_pick hr
+    exact Buf.read_val_of_read hr
   · obtain ⟨r, hr, hv⟩ := hres j hj
-    rw [pick_eq hr, hv]
+    rw [Buf.val_of_read hr, hv]
     rfl
 
 end Claims.GetLastLoc

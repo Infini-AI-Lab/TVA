@@ -79,27 +79,6 @@ theorem block_d_le {d : Inst} (hd : d.ok) : d.BLOCK_DIM ≤ 2 ^ 20 := by
   have : d.BLOCK_DIM ≤ d.BLOCK_M * d.BLOCK_DIM := Nat.le_mul_of_pos_left _ hM
   omega
 
-/-- One power of two, at most `2^20`. -/
-theorem tritonOk_one {a : Nat} (ha : ∃ e, a = 2 ^ e) (h : a ≤ 2 ^ 20) :
-    Shape.TritonOk [a] := by
-  obtain ⟨e, rfl⟩ := ha
-  refine ⟨?_, by simpa using h⟩
-  intro k hk
-  simp only [List.mem_singleton] at hk
-  exact ⟨e, hk.symm ▸ rfl⟩
-
-/-- Two powers of two whose product is at most `2^20`. -/
-theorem tritonOk_two {a b : Nat} (ha : ∃ e, a = 2 ^ e) (hb : ∃ e, b = 2 ^ e)
-    (h : a * b ≤ 2 ^ 20) : Shape.TritonOk [a, b] := by
-  obtain ⟨e, rfl⟩ := ha
-  obtain ⟨e', rfl⟩ := hb
-  refine ⟨?_, by simpa using h⟩
-  intro k hk
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-  rcases hk with rfl | rfl
-  · exact ⟨e, rfl⟩
-  · exact ⟨e', rfl⟩
-
 /-- The launch is valid. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
   have h1 : (launch d).grid 0 < 2 ^ 31 := by rw [grid0_eq]; exact gT_lt hd
@@ -114,13 +93,11 @@ theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid := by
 
 /-- Program `i` has token block `i % gT`. -/
 theorem launch_pid0 (d : Inst) (i : Nat) :
-    ((launch d).ctx i).pid 0 = i % gT d := by
-  simp [Launch.ctx, launch]
+    ((launch d).ctx i).pid 0 = i % gT d := Launch.ctx_pid0 _ i
 
 /-- Program `i` has column block `i / gT`. -/
 theorem launch_pid1 (d : Inst) (i : Nat) :
-    ((launch d).ctx i).pid 1 = i / gT d % gD d := by
-  simp [Launch.ctx, launch]
+    ((launch d).ctx i).pid 1 = i / gT d % gD d := Launch.ctx_pid1 _ i
 
 /-- The token block of any program is inside the grid. -/
 theorem launch_pid0_lt {d : Inst} (hd : d.ok) (i : Nat) :

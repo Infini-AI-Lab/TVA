@@ -21,20 +21,6 @@ namespace Claims.FlattenSampled
 
 open TVA
 
-/-! ## Reading values -/
-
-/-- Element `i` of an `int64` buffer as memory `m` holds it (`0` when absent). -/
-def pick (m : Mem) (b : Buf .i64) (i : Nat) : I64 := (m.read .i64 (b.ptr (i : Int)).addr).getD 0
-
-theorem pick_eq {m : Mem} {b : Buf .i64} {i : Nat} {v : I64}
-    (h : m.read .i64 (b.ptr (i : Int)).addr = some v) : pick m b i = v := by
-  unfold pick; rw [h]; rfl
-
-theorem read_pick {m : Mem} {b : Buf .i64} {i : Nat} {v : I64}
-    (h : m.read .i64 (b.ptr (i : Int)).addr = some v) :
-    m.read .i64 (b.ptr (i : Int)).addr = some (pick m b i) := by
-  rw [pick_eq h]; exact h
-
 /-! ## The running sums -/
 
 section Sums
@@ -263,10 +249,6 @@ theorem safe_trip (E : Env) {r : Nat} (hr : r < d.B) {t : Nat}
 theorem launch_size (d : Inst) : (launch d).size = d.B := by
   simp [launch, Launch.size_grid1]
 
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < d.B := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
-
 include hd hvf hvs hA in
 /-- **One program**, request `r`: it reads inside `R`, writes its slots and leaves `Q`. -/
 theorem safe_program (E : Env)
@@ -336,7 +318,7 @@ theorem main : claim.Holds := by
     lt_of_lt_of_eq i.isLt (launch_size d)
   refine correct_of_safe (fun _ => R d) (fun i => W d cuv nsv i)
     (fun i m => Q d init cuv nsv i m) (Launch.valid_grid1 hd.grid_x hd.blocks)
-    (fun i => safe_program hd hvf hvs hA _ hcu hns (hB i) _ (launch_pid d i)) ?_ ?_ ?_
+    (fun i => safe_program hd hvf hvs hA _ hcu hns (hB i) _ (Launch.ctx_grid1_pid0_fin i)) ?_ ?_ ?_
   · intro i j hij
     exact Disjoint.union_right (W_R hd hA (hB i))
       (W_W hA (hB i) (hB j) fun h => hij (Fin.ext h))
@@ -358,11 +340,9 @@ theorem main : claim.Holds := by
     exact hx
   have hsread : ∀ i0 i1, i0 < d.B → i1 < d.stride →
       init.read .i64 (d.sampled.ptr (sampledIdx d i0 i1)).addr =
-        some (pick init d.sampled (sampledIdx d i0 i1)) := by
-    intro i0 i1 h0 h1
-    obtain ⟨v, hv⟩ := d.sampled.read_some hvs (hd.sampled_fits i0 i1 h0 h1)
-    exact read_pick hv
-  refine ⟨pick fin d.flat, fun i0 i1 => pick init d.sampled (sampledIdx d i0 i1), cuv, nsv,
+        some (d.sampled.val init (sampledIdx d i0 i1)) := fun i0 i1 h0 h1 =>
+    d.sampled.read_val hvs (hd.sampled_fits i0 i1 h0 h1)
+  refine ⟨d.flat.val fin, fun i0 i1 => d.sampled.val init (sampledIdx d i0 i1), cuv, nsv,
     fun i0 hi0 => ?_, hsread, hcu, hns, ⟨fun r hr i hi => ?_⟩, fun z hz => ?_⟩
   · -- every element of `flat` is read in `fin`
     by_cases hw : ∃ r, r < d.B ∧ i0 ∈ slots d cuv nsv r
@@ -371,21 +351,21 @@ theorem main : claim.Holds := by
       have h := hfin r hr i (by omega)
       rw [← hcast] at h
       rw [hsread r i hr hS] at h
-      exact read_pick h
+      exact Buf.read_val_of_read h
     · simp only [not_exists, not_and] at hw
       obtain ⟨v, hv⟩ := d.flat.read_some hvf (hd.flat_fits i0 hi0)
       have h : fin.read .i64 (d.flat.ptr (i0 : Int)).addr = some v := by
         rw [← hv]
         refine Mem.read_congr fun x hx => hfr x fun i hxi => ?_
         exact not_mem_elems (hw i (hB i)) hx hxi
-      exact read_pick h
+      exact Buf.read_val_of_read h
   · -- the copied tokens
     have hi' : (i : Int) < ns d nsv r := by omega
     have hS : i < d.stride := by
       have := (hA.counts r hr).2; omega
     have h := hfin r hr i hi
     rw [← Int.toNat_of_nonneg (slot_lo hA hr i), hsread r i hr hS] at h
-    exact pick_eq h
+    exact Buf.val_of_read h
   · -- the frame
     refine hfr z fun i hzi => hz (d.flat.elems_mono ?_ hzi)
     rintro e ⟨k, hk, hk', rfl⟩

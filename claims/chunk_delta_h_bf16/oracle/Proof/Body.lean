@@ -66,8 +66,7 @@ theorem nv_ptr {d : Inst} (hd : d.ok) {n hv : Nat} (_hn : n < d.N) (_hhv : hv < 
 /-- A pointer offset by an `int64` of known value. -/
 theorem ptr_off {dt : DType} (b : Buf dt) {base : Ptr dt} (hb : base = b.ptr 0) {x : I64} {e : Nat}
     (hx : x.toInt = (e : Int)) : base + x = b.ptr (e : Int) := by
-  show base.offset x.toInt = _
-  rw [hb, hx, Buf.ptr_offset]; simp
+  rw [hb]; exact Buf.ptr_zero_add_int b hx
 
 /-- `(a · c + b) · k` in `int64`, when the result is below `2^63`. -/
 theorem lin2 {a b : I64} {A B c k : Nat} (ha : a.toInt = (A : Int)) (hb : b.toInt = (B : Int))

@@ -860,12 +860,12 @@ theorem safe_wblock_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W 
       else Prog.ret (P0, B0, acc)).bind jp) := by
   refine Safe.bind_ro ?_
   by_cases hc : base0 < d.K
-  · rw [if_pos hc]
+  · rw [ite_eq_left hc]
     refine safe_wblock hd hP hmi hRw hvw hn hhv ht hwp hot hT hok hmk hlen xb acc
       (K := fun b r => Prog.ret (wp + o_t.col 64 * bc (IntV.ofNat (d.HV * d.K) : I64) + o_k.row BT, b, r))
       fun r hr b => ?_
     exact Safe.ret (hk r (Or.inl ⟨hc, hr⟩) _ b)
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     exact Safe.ret (hk acc (Or.inr ⟨hc, rfl⟩) _ _)
 
 theorem safe_kdot_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : Set Int} {α : Type}
@@ -890,12 +890,12 @@ theorem safe_kdot_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W : 
       else Prog.ret (P0, B0, acc)).bind jp) := by
   refine Safe.bind_ro ?_
   by_cases hc : base0 < d.K
-  · rw [if_pos hc]
+  · rw [ite_eq_left hc]
     refine safe_kdot hd hP hmi hRk hvk hn hhv ht hkp hot hT hok hmk hlen vb acc
       (K := fun b r => Prog.ret (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64), b, r))
       fun r hr b => ?_
     exact Safe.ret (hk r (Or.inl ⟨hc, hr⟩) _ b)
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     exact Safe.ret (hk acc (Or.inr ⟨hc, rfl⟩) _ _)
 
 /-- **An optional state block's decay** (`if 64 < K: b_h2 *= g`): as `safe_scale`, or the block unchanged. -/
@@ -906,13 +906,13 @@ theorem safe_scale_opt {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem →
     Safe E R W Q m ((if c then tl.mul b (bc g) else pure b).bind k) := by
   refine Safe.bind_ro ?_
   by_cases hc : c
-  · rw [if_pos hc]
+  · rw [ite_eq_left hc]
     have h := safe_scale (E := E) (R := R) (W := (∅ : Set Int))
       (Q := fun r m' => Safe E R W Q m' (k r)) (m := m) b g (k := Prog.ret)
       fun r hr => Safe.ret (hk r (Or.inl ⟨hc, hr⟩))
     rw [Prog.bind_ret] at h
     exact h
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     exact Safe.ret (hk b (Or.inr ⟨hc, rfl⟩))
 
 /-- What the `[V, K]` update of a block establishes: the loaded tile `bk`, the dot `d_h` of it with the
@@ -948,7 +948,7 @@ theorem safe_kupd_vf_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W
       else Prog.ret (P0, B0, bh)).bind jp) := by
   refine Safe.bind_ro ?_
   by_cases hc : base0 < d.K
-  · rw [if_pos hc]
+  · rw [ite_eq_left hc]
     refine safe_kdot hd hP hmi hRk hvk hn hhv ht hkp hot hT hok hmk hlen vb _
       (K := fun b d_h => (tl.addc bh d_h.trans).bind fun r =>
         Prog.ret (kp + o_k.col BT + o_t.row 64 * bc (IntV.ofNat (d.H * d.K) : I64), b, r))
@@ -956,7 +956,7 @@ theorem safe_kupd_vf_opt {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {R W
     obtain ⟨bk, hbk, hdot⟩ := hdh
     refine safe_addc fun r hr => ?_
     exact Safe.ret (hk r (Or.inl ⟨hc, bk, hbk, d_h, hdot, fun jj a => hr (jj, a, ())⟩) _ b)
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     exact Safe.ret (hk bh (Or.inr ⟨hc, rfl⟩) _ _)
 
 end Claims.ChunkDeltaH.P

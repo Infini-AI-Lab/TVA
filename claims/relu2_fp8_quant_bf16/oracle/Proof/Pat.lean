@@ -155,13 +155,13 @@ theorem cvt_ok {g : Format} (hg : g.Regular) (hs : g.specials = .ieee) {x : Floa
 theorem cvt_nan_f32 {x : FloatV f} (hx : x.isNaN = true) : (FloatV.cvt x : F32).isNaN = true := by
   unfold FloatV.cvt Format.cvt
   have hx' : f.isNaN x.pat = true := hx
-  rw [if_pos hx']; decide +kernel
+  rw [ite_eq_left hx']; decide +kernel
 
 /-- The saturating conversion of a NaN into `float8e4nv` is a NaN. -/
 theorem cvtSat_nan {x : F32} (hx : x.isNaN = true) : (FloatV.cvtSat .rn x : F8E4).isNaN = true := by
   unfold FloatV.cvtSat Format.cvt
   have hx' : Format.binary32.isNaN x.pat = true := hx
-  rw [if_pos hx']; decide +kernel
+  rw [ite_eq_left hx']; decide +kernel
 
 /-- `x != x` holds exactly for a NaN. -/
 theorem ne_self (x : FloatV f) : FloatV.ne x x = x.isNaN := by

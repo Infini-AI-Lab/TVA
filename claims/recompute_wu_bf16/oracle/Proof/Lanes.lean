@@ -54,15 +54,10 @@ theorem mask_tile {m_t : Tensor [64] Bool} {cols : Tensor [64] I32} {nv : I32} {
   rw [hm i, Tensor.get1_ltS, IntV.lt_eq, hc j, hn]
   simp only [Nat.cast_lt, rowEn]
 
-/-- `b.ptr 0 + k` for a scalar `k` of value `x`. -/
-theorem ptr_zero_add {d : DType} (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg w} {x : Int}
-    (h : k.toInt = x) : b.ptr 0 + k = b.ptr x := by
-  rw [Ptr.add_int, Buf.ptr_offset, h, zero_add]
-
 /-- `b.ptr 0 + k + k'` for scalars of values `x`, `y`. -/
 theorem ptr_zero_add2 {d : DType} (b : Buf d) {sg : Bool} {w : Nat} {k : IntV sg w}
     {sg' : Bool} {w' : Nat} {k' : IntV sg' w'} {x y : Int} (h : k.toInt = x) (h' : k'.toInt = y) :
     b.ptr 0 + k + k' = b.ptr (x + y) := by
-  rw [ptr_zero_add b h, Ptr.add_int, Buf.ptr_offset, h']
+  rw [Buf.ptr_zero_add_int b h, Buf.ptr_add_int b h']
 
 end Claims.RecomputeWU

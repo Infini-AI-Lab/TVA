@@ -57,14 +57,10 @@ theorem gt_facts {d : Inst} (hd : d.ok) {P : Platform} (hP : Device.Exp2F32 P) {
 theorem scale_facts {y gt s : F32} (hy : y.isFinite = true) (hgt : gt.isFinite = true)
     (hb : |y.toReal * gt.toReal| ≤ 2 ^ 120) (hs : FloatV.NaNEq (FloatV.mul y gt) s) :
     s.isFinite = true ∧ |s.toReal - gt.toReal * y.toReal| ≤ u32 * |gt.toReal * y.toReal| + e32 := by
-  obtain ⟨hf, he⟩ := FloatV.mul_err_real Format.binary32_regular hy hgt (by
-    rw [Format.binary32_maxVal_real]; exact hb.trans (by norm_num))
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at he
-  rw [hs.eq_of_isFinite hf]
+  obtain ⟨hf, he⟩ := hs.mul_err_f32 hy hgt (hb.trans (by norm_num))
   refine ⟨hf, ?_⟩
   rw [mul_comm gt.toReal y.toReal]
   unfold u32 e32
-  rw [mul_comm (2 ^ (-24 : ℤ) : ℝ)]
   exact he
 
 /-- **A state value from its `bfloat16` rounding**: if the rounding is finite and of norm at most
@@ -112,7 +108,7 @@ theorem cvt_f32_bf16_notNaN {y : F32} (hy : y.isFinite = true) : (FloatV.cvt y :
   have hpat : (FloatV.cvt y : BF16) = FloatV.ofPat
       (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat) :=
     congrArg FloatV.ofPat (Format.cvt_of_finite _ _ _ hy)
-  have hlt := roundRat_lt hreg (by decide) (Format.binary32.sign y.pat) (q := y.toRat)
+  have hlt := Format.roundRat_rn_lt hreg (by decide) (Format.binary32.sign y.pat) (q := y.toRat)
   rw [hpat]
   by_cases hq0 : y.toRat = 0
   · have := (Format.roundRat_zero_spec (f := Format.bfloat16) (rnd := .rn) (sat := false)
@@ -238,7 +234,7 @@ theorem add_zero_left {x r : F32} (hx : x.isFinite = true)
         (Format.binary32.toRat x.pat)) := by
     unfold FloatV.add Format.add
     simp [FloatV.pat_ofPat_zero, h0n, h0i, hxn', hxi', h00]
-  have hlt := roundRat_lt hreg (by decide) (Format.binary32.sign 0 && Format.binary32.sign x.pat)
+  have hlt := Format.roundRat_rn_lt hreg (by decide) (Format.binary32.sign 0 && Format.binary32.sign x.pat)
     (q := Format.binary32.toRat x.pat)
   have key : (FloatV.add (FloatV.ofPat 0) x : F32).isFinite = true ∧
       (FloatV.add (FloatV.ofPat 0) x : F32).toRat = x.toRat := by

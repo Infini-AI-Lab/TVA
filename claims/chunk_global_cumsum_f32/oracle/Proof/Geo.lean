@@ -24,22 +24,6 @@ theorem tensor_scalar_item {α : Type} (r : Tensor [] α) : Tensor.scalar r.item
       exact congrArg g (Subsingleton.elim () i).symm
     simp only [Tensor.scalar, Tensor.item, h]
 
-/-- `+0` holds `0`. -/
-theorem ofPat_zero_toRat : (FloatV.ofPat 0 : F32).toRat = 0 := by
-  apply FloatV.toRat_of_isZero
-  rw [FloatV.pat_ofPat (by decide)]
-  exact Format.isZero_zero
-
-/-- `+0` is finite. -/
-theorem ofPat_zero_isFinite : (FloatV.ofPat 0 : F32).isFinite = true := by
-  rw [FloatV.isFinite_ofPat (by decide)]
-  decide
-
-/-- The literal `0` Triton writes is `+0`. -/
-theorem litF32_zero : (FloatV.litF32 (FloatV.ofPat 0) : F32) = FloatV.ofPat 0 := by
-  have h : (FloatV.ofPat 0 : F64).isZero = true := by decide
-  simp only [FloatV.litF32, h, ite_true]
-
 /-- `tl.zeros([], tl.float32)` is `+0`. -/
 theorem zeros_item : ((tl.zeros [] .f32).item : F32) = FloatV.ofPat 0 := rfl
 

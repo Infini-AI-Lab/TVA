@@ -82,22 +82,8 @@ of `2^x`. -/
 theorem gate_exp {P : Platform} (hP : Device.Exp2F32 P) {xs e : F32} (hx : xs.isFinite = true)
     (hxb : xs.toReal ≤ 9) (he : P.math .exp2 .binary32 xs e) :
     e.isFinite = true ∧
-      |e.toReal - (2 : ℝ) ^ xs.toReal| ≤ 2 ^ (-22 : ℤ) * (2 : ℝ) ^ xs.toReal + 2 ^ (-126 : ℤ) := by
-  obtain ⟨g, hg, h⟩ := hP
-  have hgf : g = fun x : ℝ => (2 : ℝ) ^ x := by
-    simpa [MathFn.ref] using hg.symm
-  subst hgf
-  have h9 : (2 : ℝ) ^ xs.toReal ≤ 2 ^ (9 : ℤ) := two_rpow_le_zpow (by push_cast; exact hxb)
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ xs.toReal := Real.rpow_pos_of_pos (by norm_num) _
-  have hroom : (1 + 2 ^ (-22 : ℤ)) * |(fun x : ℝ => (2 : ℝ) ^ x) xs.toReal| + 2 ^ (-126 : ℤ) ≤
-      ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    beta_reduce
-    rw [Format.binary32_maxVal_real, abs_of_pos hpos]
-    norm_num at h9 ⊢
-    nlinarith
-  have key := h xs e he hx (Set.mem_univ _) (Set.mem_univ _) hroom
-  beta_reduce at key
-  rwa [abs_of_pos hpos] at key
+      |e.toReal - (2 : ℝ) ^ xs.toReal| ≤ 2 ^ (-22 : ℤ) * (2 : ℝ) ^ xs.toReal + 2 ^ (-126 : ℤ) :=
+  hP.apply_le127 he hx (by linarith)
 
 
 /-- **The arithmetic of the gate away from underflow** (`2^dg` not below `2^-128`): `e` is within
@@ -336,15 +322,7 @@ finite. -/
 theorem numG_masked (bv z p : F32) (vb : BF16) (hbv : bv.isFinite = true)
     (hz : z.isFinite = true ∧ z.toReal = 0) (hp : FloatV.NaNEq (FloatV.mul bv z) p)
     (hvb : FloatV.NaNEq (FloatV.cvt p) vb) : vb.isFinite = true := by
-  obtain ⟨hmf, hme⟩ := FloatV.mul_err_real Format.binary32_regular hbv hz.1 (by
-    rw [hz.2, mul_zero, abs_zero, Format.binary32_maxVal_real]
-    norm_num)
-  rw [hz.2, mul_zero, abs_zero, zero_mul, zero_add, sub_zero, Format.binary32_eta_real] at hme
-  have hpeq := hp.eq_of_isFinite hmf
-  subst hpeq
-  have hpb : |(FloatV.mul bv z).toReal| ≤ 2 ^ 100 := by
-    have : (2 : ℝ) ^ (-150 : ℤ) ≤ 2 ^ 100 := by norm_num
-    linarith
-  exact (cvt_bf16 hmf hpb hvb).1
+  obtain ⟨hpf, hp0⟩ := hp.mul_zero Format.binary32_regular hbv hz.1 (by rw [hz.2, mul_zero])
+  exact (hvb.cvt_zero Format.bfloat16_regular hpf hp0).1
 
 end Claims.ChunkDeltaH.P

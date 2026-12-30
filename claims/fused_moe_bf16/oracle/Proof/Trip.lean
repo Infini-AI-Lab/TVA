@@ -66,11 +66,11 @@ theorem trip_safe {P : Platform} {d : Inst} (hd : d.ok) (hP : Device P) {init : 
   have hBKcases := (by omega : d.BK = 64 ∨ d.BK = 128 ∨ d.BK = 256)
   have hrem : (IntV.ofNat d.K - k * IntV.ofNat d.BK : I32).toInt = ((d.K - t * d.BK : Nat) : Int) := by
     have h1 : (k * (IntV.ofNat d.BK : I32)).toInt = ((t * d.BK : Nat) : Int) := by
-      rw [IntV.toInt_mul rfl rfl (by rw [hk, i32_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
-        hk, i32_ofNat (by omega)]
+      rw [IntV.toInt_mul rfl rfl (by rw [hk, IntV.I32.toInt_ofNat (by omega)]; exact sfits_mul_nat (by omega)),
+        hk, IntV.I32.toInt_ofNat (by omega)]
       push_cast; ring
-    rw [IntV.toInt_sub rfl rfl (by rw [i32_ofNat (by omega), h1]; exact s32 (by omega) (by omega)),
-      i32_ofNat (by omega), h1]
+    rw [IntV.toInt_sub rfl rfl (by rw [IntV.I32.toInt_ofNat (by omega), h1]; exact s32 (by omega) (by omega)),
+      IntV.I32.toInt_ofNat (by omega), h1]
     omega
   have hAmask : ∀ (l : Fin d.BM) (kk : Fin d.BK),
       ((tm.col d.BK).and (((tl.arange 0 d.BK).row d.BM).ltS (IntV.ofNat d.K - k * IntV.ofNat d.BK))).get2 l kk
@@ -133,12 +133,12 @@ theorem trip_safe {P : Platform} {d : Inst} (hd : d.ok) (hP : Device P) {init : 
   refine ⟨rfl, ?_, ?_, ?_⟩
   · intro l kk
     show (A.get2 l kk).offset (IntV.ofNat (d.BK * 1) : I32).toInt = _
-    rw [hpA l kk, Buf.ptr_offset, i32_ofNat (by omega)]
+    rw [hpA l kk, Buf.ptr_offset, IntV.I32.toInt_ofNat (by omega)]
     congr 1
     push_cast; ring
   · intro kk j
     show (B.get2 kk j).offset (IntV.ofNat (d.BK * 1) : I32).toInt = _
-    rw [hpB kk j, Buf.ptr_offset, i32_ofNat (by omega)]
+    rw [hpB kk j, Buf.ptr_offset, IntV.I32.toInt_ofNat (by omega)]
     congr 1
     push_cast; ring
   · intro l j hv va vb ha hb hmag

@@ -82,7 +82,7 @@ theorem valid_fin {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin :
       obtain ⟨m, hQ, hagr⟩ := hloc i
       rw [hagr x (Or.inr hi)]
       exact hQ.1.2.2.2 x hx
-    · push_neg at hw
+    · push Not at hw
       rw [hfr x hw]
       exact hpre.uv.2.2.2 x hx
   · by_cases hw : ∃ i : Fin (launch d).size, x ∈ Wf d init i
@@ -90,7 +90,7 @@ theorem valid_fin {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {fin :
       obtain ⟨m, hQ, hagr⟩ := hloc i
       rw [hagr x (Or.inr hi)]
       exact hQ.2.1.2.2.2 x hx
-    · push_neg at hw
+    · push Not at hw
       rw [hfr x hw]
       exact hpre.wv.2.2.2 x hx
 
