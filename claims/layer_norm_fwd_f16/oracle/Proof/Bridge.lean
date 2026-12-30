@@ -159,19 +159,19 @@ theorem rstdTol_eq : rstdTol d (xf hpre) t = (rowP d hd init hpre t ht).rstdTol 
   have hc := ok_cond (assumes hpre) hd.eps_range.1.1 ht
   unfold rstdTol RowP.rstdTol
   by_cases h : (rowP d hd init hpre t ht).cond ≤ 1 / 2
-  · rw [if_pos ⟨hc, by rw [← cond_eq hd hpre ht]; exact h⟩, if_pos h, ← cond_eq hd hpre ht]
+  · rw [ite_eq_left ⟨hc, by rw [← cond_eq hd hpre ht]; exact h⟩, ite_eq_left h, ← cond_eq hd hpre ht]
     rfl
-  · rw [if_neg (fun hh => h (by rw [cond_eq hd hpre ht]; exact hh.2)), if_neg h]
+  · rw [ite_eq_right (fun hh => h (by rw [cond_eq hd hpre ht]; exact hh.2)), ite_eq_right h]
     rfl
 
 theorem zTol_eq (j : Nat) : zTol d (xf hpre) t j = (rowP d hd init hpre t ht).zTol j := by
   have hc := ok_cond (assumes hpre) hd.eps_range.1.1 ht
   unfold zTol RowP.zTol
   by_cases h : (rowP d hd init hpre t ht).cond ≤ 1 / 2
-  · rw [if_pos ⟨hc, by rw [← cond_eq hd hpre ht]; exact h⟩, if_pos h, ← cond_eq hd hpre ht,
+  · rw [ite_eq_left ⟨hc, by rw [← cond_eq hd hpre ht]; exact h⟩, ite_eq_left h, ← cond_eq hd hpre ht,
       ← gam_eq hd hpre ht, ← mTerm_eq hd hpre ht]
     rfl
-  · rw [if_neg (fun hh => h (by rw [cond_eq hd hpre ht]; exact hh.2)), if_neg h]
+  · rw [ite_eq_right (fun hh => h (by rw [cond_eq hd hpre ht]; exact hh.2)), ite_eq_right h]
     rw [← gam_eq hd hpre ht, ← Delta_eq hd hpre ht]
     rfl
 

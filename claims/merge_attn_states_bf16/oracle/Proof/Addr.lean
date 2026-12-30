@@ -16,17 +16,9 @@ open TVA
 
 /-! ## Small facts -/
 
-/-- The lane of a pointer tensor. -/
-theorem ptrAdd_get1 {d : DType} {n : Nat} (p : Ptr d) (offs : Tensor [n] I32) (l : Fin n) :
-    (p + offs).get1 l = p.offset (offs.get1 l).toInt := rfl
-
 /-- A full index of a rank-1 tensor is its `get1` index. -/
 theorem get_eq_get1 {n : Nat} {α : Type} (x : Tensor [n] α) (i : Idx [n]) :
     x.get i = x.get1 i.1 := rfl
-
-/-- `<` of a lane of `x` against a scalar, in terms of `get1`. -/
-theorem get1_ltS {n : Nat} (x : Tensor [n] I32) (a : I32) (i : Fin n) :
-    (x.ltS a).get1 i = IntV.lt (x.get1 i) a := rfl
 
 /-- A lane of `tl.arange 0 n` is its index. -/
 theorem arange_get1_toInt (d : Inst) (hd : d.ok) (l : Fin d.padded) :
@@ -47,7 +39,7 @@ theorem head_mask_get1 (d : Inst) (hd : d.ok) (l : Fin d.padded) :
     have h2 := hd.padded_le
     have h3 : (2 : Nat) ^ 20 < 2 ^ 31 := by norm_num
     omega
-  rw [get1_ltS, IntV.lt_eq, arange_get1_toInt d hd l]
+  rw [Tensor.get1_ltS, IntV.lt_eq, arange_get1_toInt d hd l]
   have h2 : (IntV.ofNat d.head_size : I32).toInt = (d.head_size : Int) :=
     IntV.I32.toInt_ofNat hhs
   rw [h2]
@@ -292,7 +284,7 @@ theorem row_get1_gen (d : Inst) (hd : d.ok) (i : Fin (launch d).size) (l : Fin d
   have hK2 : (tl.program_id ((launch d).ctx i) 1 * IntV.ofNat stride).toInt
       = ((pidH d i * stride : Nat) : Int) :=
     IntV.I32.mul_nat (pidH_toInt d hd i) (IntV.I32.toInt_ofNat hstride) h2
-  rw [ptrAdd_get1, arange_get1_toInt d hd l]
+  rw [Tensor.get1_ptrAdd, arange_get1_toInt d hd l]
   simp only [Ptr.add_int, Buf.ptr_offset, hK1, hK2, hidx]
   congr 1
   push_cast

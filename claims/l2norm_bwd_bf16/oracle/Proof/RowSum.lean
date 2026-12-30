@@ -16,15 +16,6 @@ namespace Claims.L2NormBwd
 
 open TVA
 
-/-- The `List.sum` over `List.range n` as a `Finset.sum`. -/
-theorem list_sum_range (f : Nat → ℚ) (n : Nat) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-      rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
-      simp
-
 /-- `(1 + 3u)^9 ≤ 1 + 27.01·u` for `u = 2^-24`. -/
 theorem pow9_le : (1 + 3 * (2 : ℚ) ^ (-24 : ℤ)) ^ 9 ≤ 1 + 2701 / 100 * (2 : ℚ) ^ (-24 : ℤ) := by
   norm_num [zpow_neg]
@@ -33,42 +24,16 @@ theorem pow9_le : (1 + 3 * (2 : ℚ) ^ (-24 : ℤ)) ^ 9 ≤ 1 + 2701 / 100 * (2 
 `bcastDepthBound 9 K B ≤ 29u·B + 2600η`. -/
 theorem bcast_le {K : Nat} (hK : K ≤ 512) {B : ℚ} (hB : 0 ≤ B) :
     bcastDepthBound 9 K B ≤ 29 * (2 : ℚ) ^ (-24 : ℤ) * B + 2600 * (2 : ℚ) ^ (-150 : ℤ) := by
-  unfold bcastDepthBound Tree.errBound
+  unfold bcastDepthBound
   rw [Format.binary32_u, Format.binary32_eta]
+  have h := Tree.errBound_le_of_pow_le (N := K - 1)
+    (A := (1 + (2 : ℚ) ^ (-24 : ℤ)) * B + K * (2 : ℚ) ^ (-150 : ℤ)) (η := 4 * (2 : ℚ) ^ (-150 : ℤ))
+    (by positivity) (by positivity) pow9_le
   have hKq : (K : ℚ) ≤ 512 := by exact_mod_cast hK
-  have hK1 : ((K - 1 : Nat) : ℚ) ≤ 511 := by
-    have : K - 1 ≤ 511 := by omega
-    exact_mod_cast this
+  have hK1 : ((K - 1 : Nat) : ℚ) ≤ 511 := by exact_mod_cast (by omega : K - 1 ≤ 511)
   have hK0 : (0 : ℚ) ≤ ((K - 1 : Nat) : ℚ) := by positivity
-  have hc := pow9_le
-  have hc1 : 1 ≤ (1 + 3 * (2 : ℚ) ^ (-24 : ℤ)) ^ 9 := one_le_pow₀ (by norm_num)
-  set c := (1 + 3 * (2 : ℚ) ^ (-24 : ℤ)) ^ 9 with hcdef
-  set u : ℚ := (2 : ℚ) ^ (-24 : ℤ) with hu
-  set η : ℚ := (2 : ℚ) ^ (-150 : ℤ) with hη
-  have hu0 : 0 < u := by rw [hu]; positivity
-  have hη0 : 0 < η := by rw [hη]; positivity
-  have huv : u = 1 / 2 ^ 24 := by rw [hu]; norm_num [zpow_neg]
-  have hηv : η = 1 / 2 ^ 150 := by rw [hη]; norm_num [zpow_neg]
-  -- `(c − 1)·((1 + u)·B + K·η)`
-  have h1 : (c - 1) * ((1 + u) * B + K * η) ≤ 2701 / 100 * u * ((1 + u) * B + 512 * η) := by
-    have hpos : 0 ≤ (1 + u) * B + K * η := by positivity
-    have hKe : (1 + u) * B + K * η ≤ (1 + u) * B + 512 * η := by nlinarith
-    calc (c - 1) * ((1 + u) * B + K * η) ≤ 2701 / 100 * u * ((1 + u) * B + K * η) :=
-          mul_le_mul_of_nonneg_right (by linarith) hpos
-      _ ≤ 2701 / 100 * u * ((1 + u) * B + 512 * η) :=
-          mul_le_mul_of_nonneg_left hKe (by positivity)
-  -- `4η·(K − 1)·c`
-  have h2 : 4 * η * ((K - 1 : Nat) : ℚ) * c ≤ 4 * η * 511 * (1 + 2701 / 100 * u) := by
-    have := mul_le_mul hK1 hc (by linarith) (by norm_num)
-    nlinarith
-  have h3 : K * η ≤ 512 * η := by nlinarith
-  have hfin : 2701 / 100 * u * ((1 + u) * B + 512 * η) + 4 * η * 511 * (1 + 2701 / 100 * u) +
-      (u * B + 512 * η) ≤ 29 * u * B + 2600 * η := by
-    rw [huv, hηv]
-    have hB' : 0 ≤ B := hB
-    nlinarith
-  clear_value c u η
-  linarith
+  norm_num [zpow_neg] at h ⊢
+  nlinarith
 
 /-- **The row sum.** The IEEE products `p k` of the lanes `x k`, `y k` (`k < BD ≤ 512`), summed
 along a tree of fusable additions of depth at most `Dp ≤ 9`, with the lanes from `D` on zero and
@@ -96,37 +61,37 @@ theorem rowsum_err {fusion : Bool} {D BD Dp : Nat} (hDB : D ≤ BD) (hBD : BD �
       simp only [FloatV.toReal] at this
       rw [this, zero_mul]
   have hBR : (Bq : ℝ) = rowAbs a g D := by
-    rw [hBq, list_sum_range]
+    rw [hBq, List.sum_map_range]
     push_cast
     rw [rowAbs, ← Finset.sum_subset (Finset.range_subset_range.mpr hDB)]
     · refine Finset.sum_congr rfl (fun k hk => ?_)
       have hk' := Finset.mem_range.mp hk
       have := hlane k (by omega)
-      rw [if_pos hk'] at this
+      rw [ite_eq_left hk'] at this
       rw [this]
     · intro k hk hkD
       have hk' := Finset.mem_range.mp hk
       have hkD' : ¬ k < D := fun h => hkD (Finset.mem_range.mpr h)
       have := hlane k hk'
-      rw [if_neg hkD'] at this
+      rw [ite_eq_right hkD'] at this
       rw [this, abs_zero]
   have hSR : (Sq : ℝ) = rowDot a g D := by
-    rw [hSq, list_sum_range]
+    rw [hSq, List.sum_map_range]
     push_cast
     rw [rowDot, ← Finset.sum_subset (Finset.range_subset_range.mpr hDB)]
     · refine Finset.sum_congr rfl (fun k hk => ?_)
       have hk' := Finset.mem_range.mp hk
       have := hlane k (by omega)
-      rw [if_pos hk'] at this
+      rw [ite_eq_left hk'] at this
       rw [this]
     · intro k hk hkD
       have hk' := Finset.mem_range.mp hk
       have hkD' : ¬ k < D := fun h => hkD (Finset.mem_range.mpr h)
       have := hlane k hk'
-      rw [if_neg hkD'] at this
+      rw [ite_eq_right hkD'] at this
       rw [this]
   have hB0 : 0 ≤ Bq := by
-    rw [hBq, list_sum_range]; exact Finset.sum_nonneg (fun _ _ => abs_nonneg _)
+    rw [hBq, List.sum_map_range]; exact Finset.sum_nonneg (fun _ _ => abs_nonneg _)
   have hBle : Bq ≤ 2 ^ 124 := by
     have : (Bq : ℝ) ≤ 2 ^ 124 := by rw [hBR]; exact hA
     exact_mod_cast this
@@ -134,7 +99,7 @@ theorem rowsum_err {fusion : Bool} {D BD Dp : Nat} (hDB : D ≤ BD) (hBD : BD �
   have hab : ∀ k, k < BD → |(x k).toRat * (y k).toRat| ≤ Format.binary32.maxVal := by
     intro k hk
     have h1 : |(x k).toRat * (y k).toRat| ≤ Bq := by
-      rw [hBq, list_sum_range]
+      rw [hBq, List.sum_map_range]
       exact Finset.single_le_sum (f := fun k => |(x k).toRat * (y k).toRat|)
         (fun _ _ => abs_nonneg _) (Finset.mem_range.mpr hk)
     refine h1.trans (hBle.trans ?_)

@@ -24,37 +24,7 @@ namespace Claims.ExtendAttn
 
 open TVA
 
-theorem get2_mul {m n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x * y).get2 i j = x.get2 i j * y.get2 i j := rfl
-theorem get2_add {m n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x + y).get2 i j = x.get2 i j + y.get2 i j := rfl
-theorem get2_sadd {m n : Nat} {sg : Bool} {w : Nat} (a : IntV sg w) (x : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (a + x).get2 i j = a + x.get2 i j := rfl
-theorem get2_castInt {m n : Nat} {sg sg' : Bool} {w w' : Nat} (x : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x.castInt : Tensor [m, n] (IntV sg' w')).get2 i j = IntV.cast (x.get2 i j) := rfl
-theorem get2_full {m n : Nat} {α : Type} (a : α) (i : Fin m) (j : Fin n) :
-    (Tensor.full a : Tensor [m, n] α).get2 i j = a := rfl
-
-theorem get2_and {m n : Nat} (x y : Tensor [m, n] Bool) (i : Fin m) (j : Fin n) :
-    (x.and y).get2 i j = (x.get2 i j && y.get2 i j) := rfl
-theorem get2_not {m n : Nat} (x : Tensor [m, n] Bool) (i : Fin m) (j : Fin n) :
-    x.not.get2 i j = !x.get2 i j := rfl
-theorem get2_eq {m n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x.eq y).get2 i j = IntV.eq (x.get2 i j) (y.get2 i j) := rfl
-theorem get2_le {m n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x.le y).get2 i j = IntV.le (x.get2 i j) (y.get2 i j) := rfl
-theorem get2_lt {m n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x.lt y).get2 i j = IntV.lt (x.get2 i j) (y.get2 i j) := rfl
-theorem get2_map {m n : Nat} {α β : Type} (f : α → β) (x : Tensor [m, n] α) (i : Fin m) (j : Fin n) :
-    (x.map f).get2 i j = f (x.get2 i j) := rfl
-
 theorem ext_not_not_true {b : Bool} (h : ¬ (!b) = true) : b = true := by simpa using h
-
-theorem get1_lt' {n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [n] (IntV sg w)) (i : Fin n) :
-    (x.lt y).get1 i = IntV.lt (x.get1 i) (y.get1 i) := rfl
-theorem get1_add' {n : Nat} {sg : Bool} {w : Nat} (x y : Tensor [n] (IntV sg w)) (i : Fin n) :
-    (x + y).get1 i = x.get1 i + y.get1 i := rfl
-theorem get1_full' {n : Nat} {α : Type} (a : α) (i : Fin n) : (Tensor.full a : Tensor [n] α).get1 i = a := rfl
 
 theorem safe_convB_name {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {s : Shape}
     {x : Tensor s Bool} {k : Tensor s I32 → Prog α}
@@ -66,7 +36,7 @@ macro "ext_tile" : tactic => `(tactic| (
   repeat refine safe_conv64.2 ?_
   refine k_load_safe (S := _) hd pu hi _ _ (fun e c => kmask_lane hd pu hi hcbe hsn hk e c) ?_ fun kt hKF => ?_
   · intro e c hc he
-    simp only [Tensor.get2_ptrAdd, Buf.ptr_offset, get2_add, get2_mul, get2_sadd, get2_full,
+    simp only [Tensor.get2_ptrAdd, Buf.ptr_offset, Tensor.get2_add, Tensor.get2_mul, Tensor.get2_sadd, Tensor.get2_full,
       Tensor.get2_bcastRows, Tensor.get2_bcastCols, Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1]
     congr 1
     exact (zero_add _).trans (koff_val hd pu hi hs hsn e c hc he)
@@ -83,7 +53,7 @@ macro "ext_tile" : tactic => `(tactic| (
   repeat refine safe_conv64.2 ?_
   refine v_load_safe (S := _) hd pu hi _ _ (fun c e => vmask_lane hd pu hi hcbe hsn hk c e) ?_ fun vt hVF => ?_
   · intro c e hc he
-    simp only [Tensor.get2_ptrAdd, Buf.ptr_offset, get2_add, get2_mul, get2_sadd, get2_full,
+    simp only [Tensor.get2_ptrAdd, Buf.ptr_offset, Tensor.get2_add, Tensor.get2_mul, Tensor.get2_sadd, Tensor.get2_full,
       Tensor.get2_bcastRows, Tensor.get2_bcastCols, Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1]
     congr 1
     exact (zero_add _).trans (voff_val hd pu hi hs hsn e c hc he)
@@ -135,8 +105,8 @@ theorem ext_trip_genA {P : Platform} (hP : Device P) (hd : Inst.ok dA) {init : M
     exact mask2_lane hd pu hi hs hcbe hsn hk r c
   · intro r c hr hb
     simp only [Tensor.get2_ptrAdd, Tensor.get2_ptrAddT, Ptr.add_int, Buf.ptr_offset, Tensor.get2_bcastCols,
-      Tensor.get2_bcastRows, Tensor.get2_unsqueeze0, Ptr.offset_offset, get2_mul, get2_castInt, get2_add,
-      get2_sadd, get2_full, Tensor.get2_unsqueeze1]
+      Tensor.get2_bcastRows, Tensor.get2_unsqueeze0, Ptr.offset_offset, Tensor.get2_mul, Tensor.get2_castInt, Tensor.get2_add,
+      Tensor.get2_sadd, Tensor.get2_full, Tensor.get2_unsqueeze1]
     obtain ⟨hb0, -, -⟩ := prog_range hi
     have hrb : mOf dA i * BM + r < pu.ext (bOf dA i) := hr
     have hext := ext_le_pow hd pu hi
@@ -190,8 +160,8 @@ theorem ext_trip_genA {P : Platform} (hP : Device P) (hd : Inst.ok dA) {init : M
         (decide (validRow pu i r) && vE pu i r (extStart dA i + BN * k) c) := by
       intro r c
       rw [hfm]
-      simp only [get2_and, get2_not, get2_eq, get2_le, get2_map, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
-        Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, get2_full, get2_add, get2_sadd, get1_lt', get1_add', get1_full']
+      simp only [Tensor.get2_and, Tensor.get2_not, Tensor.get2_eq, Tensor.get2_le, Tensor.get2_map, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
+        Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, Tensor.get2_full, Tensor.get2_add, Tensor.get2_sadd, Tensor.get1_lt, Tensor.get1_add, Tensor.get1_full]
       have hn : IntV.lt (sn + (tl.arange 0 BN : Tensor [BN] I32).get1 c) cbe =
           decide (extStart dA i + BN * k + c < blockEnd pu i) := mn_lane hd pu hi hcbe hsn hk c
       have hw : IntV.le (s.cur_block_m * IntV.ofNat BM + (tl.arange 0 BM : Tensor [BM] I32).get1 r)
@@ -260,8 +230,8 @@ theorem ext_trip_genB {P : Platform} (hP : Device P) (hd : Inst.ok dA) {init : M
     exact mask2_lane hd pu hi hs hcbe hsn hk r c
   · intro r c hr hb
     simp only [Tensor.get2_ptrAdd, Tensor.get2_ptrAddT, Ptr.add_int, Buf.ptr_offset, Tensor.get2_bcastCols,
-      Tensor.get2_bcastRows, Tensor.get2_unsqueeze0, Ptr.offset_offset, get2_mul, get2_castInt, get2_add,
-      get2_sadd, get2_full, Tensor.get2_unsqueeze1]
+      Tensor.get2_bcastRows, Tensor.get2_unsqueeze0, Ptr.offset_offset, Tensor.get2_mul, Tensor.get2_castInt, Tensor.get2_add,
+      Tensor.get2_sadd, Tensor.get2_full, Tensor.get2_unsqueeze1]
     obtain ⟨hb0, -, -⟩ := prog_range hi
     have hrb : mOf dA i * BM + r < pu.ext (bOf dA i) := hr
     have hext := ext_le_pow hd pu hi
@@ -308,8 +278,8 @@ theorem ext_trip_genB {P : Platform} (hP : Device P) (hd : Inst.ok dA) {init : M
         (decide (validRow pu i r) && vE pu i r (extStart dA i + BN * k) c) := by
       intro r c
       rw [hfm]
-      simp only [get2_and, get2_not, get2_eq, get2_le, get2_map, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
-        Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, get2_full, get2_add, get2_sadd, get1_lt', get1_add', get1_full']
+      simp only [Tensor.get2_and, Tensor.get2_not, Tensor.get2_eq, Tensor.get2_le, Tensor.get2_map, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
+        Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, Tensor.get2_full, Tensor.get2_add, Tensor.get2_sadd, Tensor.get1_lt, Tensor.get1_add, Tensor.get1_full]
       have hn : IntV.lt (sn + (tl.arange 0 BN : Tensor [BN] I32).get1 c) cbe =
           decide (extStart dA i + BN * k + c < blockEnd pu i) := mn_lane hd pu hi hcbe hsn hk c
       have hW : decide (winLane dA i r (extStart dA i + BN * k + c)) = true := by
@@ -377,9 +347,9 @@ theorem ext_trip_genC {P : Platform} (hP : Device P) (hd : Inst.ok dC) {init : M
         (decide (validRow pu i r) && vE pu i r (extStart dC i + BN * k) c) := by
       intro r c
       rw [hfm]
-      simp only [get2_and, get2_le, get2_castInt, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
-        Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, get2_full, get2_add, get2_sadd, get1_lt', get1_add',
-        get1_full', Tensor.get1_castInt]
+      simp only [Tensor.get2_and, Tensor.get2_le, Tensor.get2_castInt, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
+        Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, Tensor.get2_full, Tensor.get2_add, Tensor.get2_sadd, Tensor.get1_lt, Tensor.get1_add,
+        Tensor.get1_full, Tensor.get1_castInt]
       have hn : IntV.lt (sn + (IntV.cast ((tl.arange 0 BN : Tensor [BN] I32).get1 c) : I64)) cbe =
           decide (extStart dC i + BN * k + c < blockEnd pu i) := mn_lane hd pu hi hcbe hsn hk c
       have hcs : IntV.le (sn + (IntV.cast ((tl.arange 0 BN : Tensor [BN] I32).get1 c) : I64))
@@ -429,9 +399,9 @@ theorem ext_trip_genC {P : Platform} (hP : Device P) (hd : Inst.ok dC) {init : M
     intro r c
     change Tensor.get2 (_ : Tensor [BM, BN] Bool) r c = _
     dsimp only
-    simp only [get2_and, get2_le, get2_castInt, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
-      Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, get2_full, get2_add, get2_sadd, get1_lt', get1_add',
-      get1_full', Tensor.get1_castInt]
+    simp only [Tensor.get2_and, Tensor.get2_le, Tensor.get2_castInt, Tensor.get2_bcastCols, Tensor.get2_bcastRows,
+      Tensor.get2_unsqueeze0, Tensor.get2_unsqueeze1, Tensor.get2_full, Tensor.get2_add, Tensor.get2_sadd, Tensor.get1_lt, Tensor.get1_add,
+      Tensor.get1_full, Tensor.get1_castInt]
     have hn : IntV.lt (sn + (IntV.cast ((tl.arange 0 BN : Tensor [BN] I32).get1 c) : I64)) cbe =
         decide (extStart dC i + BN * k + c < blockEnd pu i) := mn_lane hd pu hi hcbe hsn hk c
     have hcs : IntV.le (sn + (IntV.cast ((tl.arange 0 BN : Tensor [BN] I32).get1 c) : I64))

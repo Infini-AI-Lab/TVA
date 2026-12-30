@@ -794,8 +794,7 @@ theorem yb_gate_fail_bd {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t
       rfl
     linarith [h2.le, h2.ge, h3.le, h3.ge, h4]
   have hx0 : |bx0.toReal| ≤ (2 : ℝ) ^ 57 := by rw [hval]; exact hbddj
-  have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := by
-    simp [FloatV.toReal, FloatV.toRat_neg]
+  have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := FloatV.toReal_neg bmean
   have hbig : (2 : ℝ) ^ 125 ≤ |bmean.toReal| := by
     have h1 : |(FloatV.neg bmean).toReal| = |bmean.toReal| := by rw [hneg, abs_neg]
     have hnum : (2 : ℝ) ^ 125 + (2 : ℝ) ^ 57
@@ -874,16 +873,9 @@ theorem yb_gate_fail_bd {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t
     have h3 : |rstdRef d xs rs t| = rstdRef d xs rs t := abs_of_pos hRpos
     linarith [h1, hrstd, h3.le, h3.ge]
   have hbxle : |bx.toReal| ≤ (2 : ℝ) ^ 128 := by
-    have h1 := FloatV.abs_toRat_le_maxVal (f := binary32) binary32_regular hbxfin
-    have h2 : ((Format.binary32.maxVal : ℚ) : ℝ)
-        = ((2 : ℝ) ^ 24 - 1) * (2 : ℝ) ^ 104 := by
-      rw [Format.binary32_maxVal]
-      push_cast
-      norm_num
-    have h3 : |(bx.toRat : ℝ)| ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by exact_mod_cast h1
-    have h4 : |(bx.toRat : ℝ)| = |bx.toReal| := rfl
-    rw [h4] at h3
-    nlinarith [h2.le, h2.ge, h3]
+    have h3 := FloatV.abs_toReal_le_maxVal binary32_regular hbxfin
+    rw [Format.binary32_maxVal_real] at h3
+    linarith [(by norm_num : ((2 : ℝ) ^ 24 - 1) * 2 ^ 104 ≤ 2 ^ 128)]
   have hnum2 : (2 : ℝ) ^ 128 * ((2 : ℝ) ^ (-103 : ℤ) + (2 : ℝ) ^ (-103 : ℤ))
       ≤ (2 : ℝ) ^ (110 : ℤ) := by norm_num
   have h1 : |brstd.toReal| ≤ (2 : ℝ) ^ (-103 : ℤ) + (2 : ℝ) ^ (-103 : ℤ) := by linarith
@@ -903,8 +895,7 @@ theorem y_bhat_bd {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : N
     (FloatV.mul bx brstd).isFinite = true ∧ |bx.toReal| * |brstd.toReal| ≤ 2 ^ 110 := by
   have hnegfin : (FloatV.neg bmean).isFinite = true := by
     rw [FloatV.isFinite_neg]; exact hmeanfin
-  have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := by
-    simp [FloatV.toReal, FloatV.toRat_neg]
+  have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := FloatV.toReal_neg bmean
   have hbd : |bx.toReal| * |brstd.toReal| ≤ (2 : ℝ) ^ (110 : ℤ) := by
     by_cases hA : 4 * cond d xs rs t ≤ 1
     · by_cases hgate : (|bx0.toRat| + |(FloatV.neg bmean).toRat| : ℚ)

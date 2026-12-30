@@ -26,8 +26,7 @@ theorem corr_eq_negInfC_iff (x : F32) : corr x = negInfC ↔ x = FloatV.negInf �
     · exact Or.inr hp
     · exact Or.inl h
   · rintro (h | h)
-    · have : x ≠ posInfC := by rw [h]; exact negInfC_ne_posInfC
-      simp [this, h]
+    · simp [h]
     · simp [h]
 
 variable {d : Inst} {pl sl : Nat → Nat → F32} {t h : Nat}
@@ -135,11 +134,5 @@ theorem refSum_ok_of (hp : (pl h t).isNaN = false) (hs : (sl h t).isNaN = false)
 theorem refLse_ok_of (hp : (pl h t).isNaN = false) (hs : (sl h t).isNaN = false)
     (hne : ¬ bothEmpty d pl sl t h) : refLse_ok d pl sl t h :=
   ⟨refSum_ok_of hp hs hne, refMax_ok_of hp hs hne⟩
-
-/-- `ofRat 0` is `+0`. -/
-theorem ofRat_zero_bf16 : (FloatV.ofRat (0 : ℚ) : BF16) = zeroB := by
-  unfold FloatV.ofRat zeroB
-  rw [Format.roundRat_zero]
-  congr 1
 
 end Claims.MergeAttnStates

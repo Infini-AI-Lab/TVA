@@ -342,11 +342,6 @@ theorem gather_lane_toInt {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init)
   · rw [IntV.toInt_cast _ (by decide)]; exact hev
   · exact lt_of_lt_of_le (gather_idx_lt hslot hg he hlen) hlen63
 
-/-- The bf16 pattern 0 reads back as the rational 0. -/
-theorem val?_zero_bf16 : DType.val? .bf16 (FloatV.ofPat 0 : BF16) = some 0 := by
-  rw [DType.val?_bf16]
-  exact ⟨FloatV.isFinite_ofPat_zero Format.bfloat16_regular, FloatV.toRat_ofPat_zero⟩
-
 /-- The `k` tile of the load of trip `n`. -/
 theorem kFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i : Nat} (hi : i < (launch d).size)
     {n : Nat} {k ok : Tensor [d.BD, BN] BF16}
@@ -378,7 +373,7 @@ theorem kFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i
     have := h2 (e, c, ()) (by simpa using hc) ok rfl
     show DType.val? .bf16 (k.get (e, c, ())) = _
     rw [this]
-    exact (congrArg (DType.val? .bf16) (hok (e, c, ()))).trans val?_zero_bf16
+    exact (congrArg (DType.val? .bf16) (hok (e, c, ()))).trans DType.val?_zero_bf16
 
 /-- `tl.cvt` of `bfloat16` to `bfloat16` is exact on the finite lanes of `q`. -/
 theorem qFacts_cvt {d : Inst} {init : Mem} (pu : PreU d init) {i : Nat} {q q16 : Tensor [d.BM, d.BD] BF16}
@@ -432,6 +427,6 @@ theorem vFacts_of_load {d : Inst} (hd : d.ok) {init : Mem} (pu : PreU d init) {i
     have := h2 (c, e, ()) (by simpa using hc) ok rfl
     show DType.val? .bf16 (v.get (c, e, ())) = _
     rw [this]
-    exact (congrArg (DType.val? .bf16) (hok (c, e, ()))).trans val?_zero_bf16
+    exact (congrArg (DType.val? .bf16) (hok (c, e, ()))).trans DType.val?_zero_bf16
 
 end Claims.ExtendAttn

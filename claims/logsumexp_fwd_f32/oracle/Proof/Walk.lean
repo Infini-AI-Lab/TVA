@@ -16,7 +16,7 @@ namespace Claims.LogsumexpFwd
 open TVA
 
 /-- `-float('inf')` in `float32` is `−∞`. -/
-theorem negInfC_eq : negInfC = (FloatV.negInf : F32) := by decide
+theorem negInfC_eq : negInfC = (FloatV.negInf : F32) := FloatV.litF32_negInf
 
 /-- The number of valid lanes of block `i`. -/
 def nb (d : Inst) (i : Nat) : Nat := min d.D ((i + 1) * d.BD) - i * d.BD

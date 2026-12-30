@@ -27,11 +27,11 @@ def mOf (d : Inst) (i : Nat) : Nat := i / (d.batch * d.H)
 theorem launch_size (d : Inst) : (launch d).size = d.batch * d.H * nBlocks d := rfl
 
 /-- Program axis 0 of program `i` is its batch index. -/
-theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = bOf d i := rfl
+theorem launch_pid0 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 0 = bOf d i := Launch.ctx_pid0 _ _
 /-- Program axis 1 of program `i` is its head index. -/
-theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = hOf d i := rfl
+theorem launch_pid1 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 1 = hOf d i := Launch.ctx_pid1 _ _
 /-- Program axis 2 of program `i` is its query-block index. -/
-theorem launch_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = mOf d i := rfl
+theorem launch_pid2 (d : Inst) (i : Nat) : ((launch d).ctx i).pid 2 = mOf d i := Launch.ctx_pid2 _ _
 
 /-- `BLOCK_M` is `128` or `64`, a power of two. -/
 theorem bm_pow2 {d : Inst} (hd : d.ok) : ∃ e, d.BM = 2 ^ e := by

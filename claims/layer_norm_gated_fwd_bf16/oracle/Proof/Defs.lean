@@ -25,9 +25,8 @@ abbrev grid (d : Inst) : Nat := (d.Tn + d.BT - 1) / d.BT
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
 
 /-- Program `i` of the launch has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < grid d := lt_of_lt_of_eq i.isLt (launch_size d)
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch runs with `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl

@@ -48,11 +48,6 @@ theorem gidx_lt_buf {d : Inst} (hd : d.ok) {t j : Nat} (hj : j < d.D)
 theorem div32_add {p r : Nat} (hr : r < 32) : (32 * p + r) / 32 = p := by
   rw [Nat.mul_add_div (by norm_num : 0 < 32), Nat.div_eq_of_lt hr, Nat.add_zero]
 
-/-! ## Accessors stated with `get1`/`get2` -/
-
-theorem get1_eq_get {n : Nat} {α : Type} (x : Tensor [n] α) (i : Fin n) :
-    x.get1 i = x.get (i, ()) := rfl
-
 /-! ## `Buf.Addrs` for the computed pointer blocks -/
 
 /-- The `[T, D]` block pointer of a `[32, BD]` access (`x`, `res`, `y`, `res_out`). -/
@@ -94,7 +89,7 @@ theorem vec_addrs {d : Inst} (hd : d.ok) (p : Nat) {dy : DType} (B : Buf dy)
   · obtain ⟨r, j, u⟩ := i
     cases u
     show (md.row 32).get2 r j = decide ((j : Nat) < d.D)
-    rw [get2_row, hmd j]
+    rw [Tensor.get2_row, hmd j]
   · obtain ⟨r, j, u⟩ := i
     cases u
     show (((B.ptr 0 + og.col d.BD * (IntV.ofNat d.D : I64)) + od.row 32)).get2 r j
@@ -250,7 +245,7 @@ theorem W_sub_out (d : Inst) (p : Nat) :
   · exact (d.y.elems_mono (yRows_sub_yElems d p)).trans
       (Set.subset_union_left.trans (Set.subset_union_left.trans Set.subset_union_left))
   · by_cases h : d.hasRes = true
-    · rw [if_pos h]
+    · rw [ite_eq_left h]
       exact (d.res_out.elems_mono (resRows_sub_yRows d p |>.trans (yRows_sub_res_outElems d p))).trans
         (Set.subset_union_right.trans (Set.subset_union_left.trans Set.subset_union_left))
     · rw [resRows_empty p h, Buf.elems_empty]

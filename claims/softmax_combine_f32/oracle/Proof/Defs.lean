@@ -47,9 +47,8 @@ def Qf (d : Inst) (init : Mem) (r : Nat) (m : Mem) : Prop :=
 theorem launch_size (d : Inst) : (launch d).size = d.R := by simp [launch]
 
 /-- Program `p`'s `program_id(0)` is `p`. -/
-theorem launch_pid0 (d : Inst) {p : Nat} (hp : p < d.R) : ((launch d).ctx p).pid 0 = p := by
-  simp only [Launch.ctx, launch, Launch.grid1]
-  exact Nat.mod_eq_of_lt hp
+theorem launch_pid0 (d : Inst) {p : Nat} (hp : p < d.R) : ((launch d).ctx p).pid 0 = p :=
+  Launch.ctx_grid1_pid0 hp
 
 /-- The launch is valid. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=

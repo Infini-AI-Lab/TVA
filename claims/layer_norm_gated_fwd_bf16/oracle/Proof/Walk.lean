@@ -227,7 +227,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
     have hgate : ∀ j, GateOut d.swish P (b_y0.get j) (b_g.get j) (b_y.get j) := fun j => by
       rw [hsw]
       exact ⟨nx.get j, ex.get j, den.get j, sg.get j, hnx j, hex j, hden j, hsg j,
-        by rw [if_neg (by decide)]; exact hy j⟩
+        by rw [ite_eq_right (by decide)]; exact hy j⟩
   on_goal 2 =>
     simp only [tl.sigmoid, bind_assoc]
     refine safe_mul ?_
@@ -245,7 +245,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
     have hgate : ∀ j, GateOut d.swish P (b_y0.get j) (b_g.get j) (b_y.get j) := fun j => by
       rw [hsw]
       exact ⟨nx.get j, ex.get j, den.get j, sg.get j, hnx j, hex j, hden j, hsg j,
-        by rw [if_pos rfl]; exact ⟨b_yg.get j, hyg j, hy j⟩⟩
+        by rw [ite_eq_left rfl]; exact ⟨b_yg.get j, hyg j, hy j⟩⟩
   on_goal 3 =>
     simp only [tl.sigmoid, bind_assoc]
     refine safe_neg ?_
@@ -261,7 +261,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
     have hgate : ∀ j, GateOut d.swish P (b_y0.get j) (b_g.get j) (b_y.get j) := fun j => by
       rw [hsw]
       exact ⟨nx.get j, ex.get j, den.get j, sg.get j, hnx j, hex j, hden j, hsg j,
-        by rw [if_neg (by decide)]; exact hy j⟩
+        by rw [ite_eq_right (by decide)]; exact hy j⟩
   on_goal 4 =>
     simp only [tl.sigmoid, bind_assoc]
     refine safe_mul ?_
@@ -279,7 +279,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
     have hgate : ∀ j, GateOut d.swish P (b_y0.get j) (b_g.get j) (b_y.get j) := fun j => by
       rw [hsw]
       exact ⟨nx.get j, ex.get j, den.get j, sg.get j, hnx j, hex j, hden j, hsg j,
-        by rw [if_pos rfl]; exact ⟨b_yg.get j, hyg j, hy j⟩⟩
+        by rw [ite_eq_left rfl]; exact ⟨b_yg.get j, hyg j, hy j⟩⟩
   -- the rounding, the store of `y`, and `Qn` (all four)
   all_goals
     refine safe_cvt (f := .binary32) (g := .bfloat16) (rnd := .rn) (x := b_y)

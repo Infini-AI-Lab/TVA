@@ -122,14 +122,14 @@ theorem rstdTol_of_good {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat}
     (hok : cond_ok d xs rs t) (h : 4 * cond d xs rs t ≤ 1) :
     rstdTol d xs rs t = 2 * (cond d xs rs t + gam d) * rstdRef d xs rs t := by
   unfold rstdTol
-  rw [if_pos ⟨hok, h⟩]
+  rw [ite_eq_left ⟨hok, h⟩]
 
 /-- `rstdTol` on an ill-conditioned row. -/
 theorem rstdTol_of_bad {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat}
     (h : ¬ 4 * cond d xs rs t ≤ 1) :
     rstdTol d xs rs t = 2 / Real.sqrt (epsR d) := by
   unfold rstdTol
-  rw [if_neg (fun hh => h hh.2)]
+  rw [ite_eq_right (fun hh => h hh.2)]
 
 end
 

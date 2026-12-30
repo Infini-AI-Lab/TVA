@@ -30,7 +30,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
     le_trans (Nat.mul_le_mul_right _ hn.le) hNDb
   cases hs : d.hasScale
   · simp only [model, hs, Translated.Claims.LogsumexpFwd.logsumexp_fwd_kernel,
-      Translated.Claims.LogsumexpFwd.gen_logsumexp_fwd_kernel_no_hasScale, Bool.false_eq_true, if_false, pure_bind]
+      Translated.Claims.LogsumexpFwd.gen_logsumexp_fwd_kernel_no_hasScale, Bool.false_eq_true, ite_false, pure_bind]
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun r0 hr0 => ?_
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun r1 hr1 => ?_
     refine safe_convert (fun _ => ⟨_, rfl⟩) fun o_a hoa => ?_

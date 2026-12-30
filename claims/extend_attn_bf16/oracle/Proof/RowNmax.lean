@@ -48,7 +48,7 @@ theorem nmax_spec {valid : Fin 64 → Bool} {qk : Fin 64 → F32} {rmax emax nma
   have hlt : ∀ x : F32, x.isFinite = true → (FloatV.negInf : F32).toReal < x.toReal := by
     intro x hx
     unfold FloatV.toReal
-    exact_mod_cast negInf_lt_of_finite hx
+    exact_mod_cast FloatV.negInf_toRat_lt Format.binary32_regular hs hx
   have hXp0 : ∀ n, valid n = true → -Xp ≤ (qk n).toReal := fun n hn => by
     have := (abs_le.mp (hq n hn).2).1; linarith
   have hXp1 : -(2 : ℝ) ^ 13 ≤ -Xp ∨ True := Or.inr trivial
@@ -61,7 +61,7 @@ theorem nmax_spec {valid : Fin 64 → Bool} {qk : Fin 64 → F32} {rmax emax nma
       · rfl
       · exfalso
         have := (eq_negInf_iff hrn).mp h
-        rw [this] at hrf; rw [negInf_not_finite] at hrf; cases hrf
+        rw [this] at hrf; rw [FloatV.negInf_isFinite hs] at hrf; cases hrf
     have hrm : FloatV.eq rmax ninf32 = false := heq
     simp only [hrm, Bool.false_eq_true, ite_false] at hnm
     have hr0 : -Xp ≤ rmax.toReal := by

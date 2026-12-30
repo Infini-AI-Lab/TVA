@@ -1,4 +1,4 @@
-import Proof.ValFacts
+import Proof.Setup
 
 /-! Small generic facts the row's leaf needs: the fused addition relation weakened to the plain
 one, a reduction tree's relation lifted along a pointwise implication, the value of the masked
@@ -38,63 +38,27 @@ open Format
 
 noncomputable section
 
-namespace FloatV
-
-/-- The `float32` constant of the zero `float64` is the zero pattern. -/
-theorem litF32_ofPat_zero :
-    FloatV.litF32 (FloatV.ofPat (0 : ℕ) : F64) = (FloatV.ofPat (0 : ℕ) : F32) := by
-  unfold FloatV.litF32
-  rw [ite_eq_left]
-  unfold FloatV.isZero
-  rw [FloatV.pat_ofPat (Nat.two_pow_pos Format.binary64.width)]
-  exact Format.isZero_zero
-
-end FloatV
-
-/-- **The `float32 → bfloat16` conversion relation is the conversion** (up to NaN payload): the
-only applicable case of `FloatRel` for this pair of standard formats. -/
-theorem ConvRel.f32_bf16_cvt {P : Platform} {x : F32} {r : BF16}
-    (h : ConvRel P .f32 .bf16 x r) : FloatV.NaNEq (FloatV.cvt x) r := by
-  have h' : FloatRel P Format.binary32 Format.bfloat16 x r := h
-  unfold FloatRel at h'
-  rw [ite_eq_right (by decide : ¬ (Format.binary32 = Format.bfloat16))] at h'
-  rcases h' with ⟨-, -, h'⟩ | ⟨-, h', -⟩ | ⟨h', -⟩
-  · exact h'
-  · rcases h' with h' | h' <;> exact absurd h' (by decide)
-  · rcases h' with h' | h' <;> exact absurd h' (by decide)
-
 /-- **The masked lane's value is zero**: a converted zero constant of `bfloat16` is a finite
 zero. -/
 theorem ConvRel.f32_bf16_zero {P : Platform} {r : BF16}
     (h : ConvRel P .f32 .bf16 (FloatV.ofPat (0 : ℕ) : F32) r) :
     r.toReal = 0 ∧ r.isFinite = true := by
-  have hav := ConvRel.f32_bf16_cvt h
-  have hfin : (FloatV.cvt (FloatV.ofPat (0 : ℕ) : F32) : BF16).isFinite = true :=
-    FloatV.isFinite_cvt_zero Format.binary32_regular Format.bfloat16_regular
-  have heq : r = FloatV.cvt (FloatV.ofPat (0 : ℕ) : F32) :=
-    FloatV.NaNEq.eq_of_isFinite hav hfin
-  refine ⟨?_, ?_⟩
-  · rw [heq]; exact FloatV.toReal_cvt_zero Format.binary32_regular
-  · rw [heq]; exact hfin
+  have hav := ConvRel.f32_bf16_iff.mp h
+  rw [FloatV.cvt_ofPat_zero Format.binary32_regular] at hav
+  rw [hav.eq_of_isFinite FloatV.isFinite_zero_bf16]
+  exact ⟨FloatV.toReal_ofPat_zero, FloatV.isFinite_zero_bf16⟩
 
-/-- An addition of two finite zeros has value zero. -/
-theorem FloatV.toRat_add_of_zero {f : Format} (_hf : f.Regular) {x y : FloatV f}
+/-- An addition of two finite zeros has value zero (`FloatV.add_err`,
+`FloatV.toReal_eq_zero_of_abs_le_eta`). -/
+theorem FloatV.toRat_add_of_zero {f : Format} (hf : f.Regular) {x y : FloatV f}
     (hxfin : x.isFinite = true) (hyfin : y.isFinite = true)
     (hx : x.toRat = 0) (hy : y.toRat = 0) : (FloatV.add x y).toRat = 0 := by
-  unfold FloatV.add FloatV.toRat at *
-  rw [Format.add_of_finite .rn hxfin hyfin, hx, hy, add_zero]
-  rw [Format.roundRat_zero]
-  rw [FloatV.pat_ofPat
-    (Format.setSign_lt (f.sign x.pat && f.sign y.pat) 0)]
-  exact Format.toRat_setSign_zero f _
-
-/-- An addition of two finite zeros is zero. -/
-theorem FloatV.toReal_add_of_zero {f : Format} (hf : f.Regular) {x y : FloatV f}
-    (hxfin : x.isFinite = true) (hyfin : y.isFinite = true)
-    (hx : x.toRat = 0) (hy : y.toRat = 0) : (FloatV.add x y).toReal = 0 := by
-  unfold FloatV.toReal
-  rw [FloatV.toRat_add_of_zero hf hxfin hyfin hx hy]
-  norm_num
+  have h := (FloatV.add_err hf hxfin hyfin
+    (by rw [hx, hy, add_zero, abs_zero]; exact (Format.maxVal_pos hf).le)).2
+  rw [hx, hy, add_zero, abs_zero, zero_mul, zero_add, sub_zero] at h
+  have h' : (FloatV.add x y).toReal = 0 := FloatV.toReal_eq_zero_of_abs_le_eta hf (by
+    unfold FloatV.toReal; exact_mod_cast h)
+  unfold FloatV.toReal at h'; exact_mod_cast h'
 
 /-- A buffer word's own address is in the set of its elements. -/
 theorem addr_mem_elems {dty : DType} {b : Buf dty} {S : Set Nat} {j : Nat} (hj : j ∈ S) :

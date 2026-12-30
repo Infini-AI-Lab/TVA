@@ -110,20 +110,12 @@ theorem row_stat {P : Platform} (hP : Device P) {fusion : Bool} {sc : ℕ → �
   obtain ⟨d1, hd1, hrex⟩ := hre
   have hreF : re.isFinite = true ∧ |re.toReal| ≤ 1 + 1 / 2 ^ 20 := by
     by_cases hS : S.Nonempty
-    · obtain ⟨hef, hev⟩ := hemaxF hS
-      refine exp_sub_le hP hef hnF hmle ?_ hd1 hrex
-      have hm := (abs_le.mp (hrow.m_bound hS)).1
-      rw [hev]
-      have : (2 : ℝ) ^ 100 ≥ 2 ^ 14 := by norm_num
-      linarith
+    · exact exp_sub_le hP (hemaxF hS).1 hnF hmle hd1 hrex
     · rcases hemaxE hS with h | h
       · rw [h] at hd1
-        obtain ⟨hf, h0⟩ := exp_negInf hP hnF hd1 hrex
+        obtain ⟨hf, h0⟩ := Softmax.exp_sub_negInf hP.expF32NegInf hnF hd1 hrex
         exact ⟨hf, by rw [h0]; norm_num⟩
-      · refine exp_sub_le hP (h ▸ hN0f) hnF (h ▸ hmle) ?_ hd1 hrex
-        rw [h]
-        have : (2 : ℝ) ^ 100 ≥ 2 ^ 13 + 2 ^ 70 := by norm_num
-        linarith
+      · exact exp_sub_le hP (h ▸ hN0f) hnF (h ▸ hmle) hd1 hrex
   -- the scale factor
   have hscale : ∃ g : ℝ, S.Nonempty → |g - 1| ≤ expm1 (e1 + e2 * (nmx.toReal - m)) ∧
       |re.toReal - Real.exp (m - nmx.toReal) * g| ≤ eps0 := by
@@ -158,12 +150,12 @@ theorem row_stat {P : Platform} (hP : Device P) {fusion : Bool} {sc : ℕ → �
         have : (2 : ℝ) ^ 15 ≥ 2 ^ 13 + 2 ^ 13 := by norm_num
         linarith
       obtain ⟨hpf, f, hf, hpr⟩ := exp_ok hP hqf hnF hle hgap hd2 hpe
-      refine ⟨f, hpf, (exp_sub_le hP hqf hnF hle (by linarith) hd2 hpe).2, fun _ => ⟨hf, hpr⟩,
+      refine ⟨f, hpf, (exp_sub_le hP hqf hnF hle hd2 hpe).2, fun _ => ⟨hf, hpr⟩,
         fun h => absurd hv (by simp [h])⟩
     · have hvf : valid n = false := by simpa using hv
       rw [(hq n).2 hvf] at hd2
       have h0 := exp_negInf_eq hP hnF hd2 hpe
-      obtain ⟨hpf, h0r⟩ := exp_negInf hP hnF hd2 hpe
+      obtain ⟨hpf, h0r⟩ := Softmax.exp_sub_negInf hP.expF32NegInf hnF hd2 hpe
       exact ⟨0, hpf, by rw [h0r]; norm_num, fun h => absurd h hv, fun _ => h0⟩
   choose fl hplF hplB hplV hplZ using hpl
   -- the sum

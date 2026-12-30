@@ -17,10 +17,10 @@ open TVA
 /-! ## The constants -/
 
 /-- The claim's `-∞` constant is `FloatV.negInf`. -/
-theorem negInfC_eq_negInf : (negInfC : F32) = FloatV.negInf := by decide
+theorem negInfC_eq_negInf : (negInfC : F32) = FloatV.negInf := FloatV.litF32_negInf
 
 /-- The claim's `+∞` constant is `FloatV.posInf`. -/
-theorem posInfC_eq_posInf : (posInfC : F32) = FloatV.posInf := by decide
+theorem posInfC_eq_posInf : (posInfC : F32) = FloatV.posInf := FloatV.litF32_posInf
 
 /-- The claim's `0.0` constant is `ofPat 0`. -/
 theorem zeroC_eq : (zeroC : F32) = FloatV.ofPat 0 := by decide
@@ -41,21 +41,16 @@ theorem posInfC_isNaN : (posInfC : F32).isNaN = false := by decide
 theorem zeroC_isFinite : (zeroC : F32).isFinite = true := by decide
 
 /-- `0.0` is the rational `0`. -/
-theorem zeroC_toRat : (zeroC : F32).toRat = 0 := by
-  rw [zeroC_eq]
-  exact Format.toRat_of_isZero (f := Format.binary32) (by decide)
+theorem zeroC_toRat : (zeroC : F32).toRat = 0 := by rw [zeroC_eq]; exact FloatV.toRat_ofPat_zero
 
 /-- `0.0` is the real `0`. -/
-theorem zeroC_toReal : (zeroC : F32).toReal = 0 := by
-  rw [FloatV.toReal, zeroC_toRat]; norm_num
+theorem zeroC_toReal : (zeroC : F32).toReal = 0 := by rw [zeroC_eq]; exact FloatV.toReal_ofPat_zero
 
 /-- The `bfloat16` zero is not NaN. -/
 theorem zeroB_isNaN : (zeroB : BF16).isNaN = false := by decide
 
 /-- The `bfloat16` zero is the rational `0`. -/
-theorem zeroB_toRat : (zeroB : BF16).toRat = 0 := by
-  rw [zeroB_eq]
-  exact Format.toRat_of_isZero (f := Format.bfloat16) (by decide)
+theorem zeroB_toRat : (zeroB : BF16).toRat = 0 := by rw [zeroB_eq]; exact FloatV.toRat_ofPat_zero
 
 /-- `-∞` is not `+∞`. -/
 theorem negInfC_ne_posInfC : (negInfC : F32) ≠ posInfC := by decide
@@ -116,15 +111,6 @@ theorem eq_negInfC_of_isInf {p : F32} (hinf : p.isInf = true) (hne : p ≠ posIn
   · exact (eq_negInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hs).trans
       negInfC_eq_negInf.symm
 
-/-- The value `-∞` stands for in the rational reading: `-2^(bias+1)`. -/
-theorem negInf_toRat_general {f : Format} (hf : f.Regular) (hs : f.specials = .ieee) :
-    (FloatV.negInf : FloatV f).toRat = -(2 : ℚ) ^ (f.bias + 1) := by
-  have hinf : f.isInf (f.setSign true f.infMag) = true := by
-    rw [Format.isInf_setSign, Format.isInf_infMag hs]
-  unfold FloatV.toRat
-  rw [FloatV.negInf_pat, Format.toRat_of_isInf hf hinf, Format.sign_setSign]
-  simp
-
 /-- The value `+∞` stands for in the rational reading: `2^(bias+1)`. -/
 theorem posInf_toRat_general {f : Format} (hf : f.Regular) (hs : f.specials = .ieee) :
     (FloatV.posInf : FloatV f).toRat = (2 : ℚ) ^ (f.bias + 1) := by
@@ -137,7 +123,7 @@ theorem posInf_toRat_general {f : Format} (hf : f.Regular) (hs : f.specials = .i
 /-- The rational reading of `-∞` in `float32`. -/
 theorem negInfC_toRat : (negInfC : F32).toRat = -(2 : ℚ) ^ (Format.binary32.bias + 1) := by
   rw [negInfC_eq_negInf]
-  exact negInf_toRat_general Format.binary32_regular (by decide)
+  exact FloatV.negInf_toRat Format.binary32_regular (by decide)
 
 /-- The rational reading of `+∞` in `float32`. -/
 theorem posInfC_toRat : (posInfC : F32).toRat = (2 : ℚ) ^ (Format.binary32.bias + 1) := by
@@ -184,17 +170,7 @@ theorem max_negInfC_right {x : F32} (hx : x.isNaN = false) (hne : x ≠ negInfC)
 
 /-- `0.0` converts to the `bfloat16` zero. -/
 theorem cvtWith_zeroC : (FloatV.cvtWith .rn (zeroC : F32) : BF16) = zeroB := by
-  rw [zeroC_eq]
-  unfold FloatV.cvtWith
-  rw [FloatV.pat_ofPat (by decide : (0 : Nat) < 2 ^ Format.binary32.width)]
-  rw [Format.cvt_of_finite (g := Format.bfloat16) (rnd := .rn) (sat := false)
-    (by decide : Format.binary32.isFinite 0 = true)]
-  have hz : Format.binary32.toRat 0 = 0 :=
-    Format.toRat_of_isZero (f := Format.binary32) (by decide)
-  have hs : Format.binary32.sign 0 = false := by decide
-  rw [hz, hs, Format.roundRat_zero]
-  rw [zeroB_eq]
-  congr 1
+  rw [zeroC_eq, FloatV.cvtWith_rn, FloatV.cvt_ofPat_zero Format.binary32_regular]; rfl
 
 /-! ## `corr` -/
 

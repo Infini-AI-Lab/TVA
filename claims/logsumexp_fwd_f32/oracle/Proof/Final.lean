@@ -176,24 +176,9 @@ lemma add_fused {b : Bool} {x y r : F32} (hx : x.isFinite = true) (hy : y.isFini
     (hroom : |x.toReal| + |y.toReal| ≤ 2 ^ 126) (hr : AddRel b x y r) :
     r.isFinite = true ∧ |r.toReal - (x.toReal + y.toReal)| ≤
       3 * uR * (|x.toReal| + |y.toReal|) + 4 * etaR := by
-  have hroomQ : |x.toRat| + |y.toRat| ≤
-      Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have h1 : ((|x.toRat| + |y.toRat| : ℚ) : ℝ) ≤ 2 ^ 126 := by
-      push_cast; rw [← FloatV.toReal_eq, ← FloatV.toReal_eq]; exact hroom
-    have h2 : |x.toRat| + |y.toRat| ≤ 2 ^ 126 := by exact_mod_cast h1
-    rw [Format.binary32_maxVal, Format.binary32_eta]
-    norm_num at h2 ⊢
-    linarith
-  obtain ⟨hf, he⟩ := FloatV.AddRel.err b32_reg b32_nf (by rw [Format.binary32_u]; norm_num)
-    hr hx hy hroomQ
-  refine ⟨hf, ?_⟩
-  have he' : ((|r.toRat - (x.toRat + y.toRat)| : ℚ) : ℝ) ≤
-      ((3 * Format.binary32.u * (|x.toRat| + |y.toRat|) + 4 * Format.binary32.eta : ℚ) : ℝ) := by
-    exact_mod_cast he
-  push_cast at he'
-  rw [b32_u_cast, b32_eta_cast] at he'
-  simp only [FloatV.toReal_eq]
-  exact he'
+  obtain ⟨hf, he⟩ := FloatV.AddRel.err_f32 hr hx hy (le_of_le_of_eq hroom (by norm_num))
+  rw [show (2 : ℝ) ^ (-148 : ℤ) = 4 * 2 ^ (-150 : ℤ) by norm_num] at he
+  exact ⟨hf, by unfold uR etaR; exact he⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **A block with a scale.** The lanes `v_l` approximate `y_l` (`|y_l| ≤ 2^20`); the subtraction
@@ -285,7 +270,7 @@ theorem final_scale {P : Platform} (hP : Device P) {b : Bool} {B n : Nat} {v t e
       rw [htf' l hlB]
       have := ht l hlB
       rw [h.v_neg l hlB (not_lt.mpr hln)] at this
-      exact sub_masked_fused hmxf (by linarith [show (2 : ℝ) ^ 20 + 1 ≤ 2 ^ 126 by norm_num]) this)
+      exact sub_masked_fused hmxf (by linarith [show (2 : ℝ) ^ 20 + 1 ≤ 2 ^ 120 by norm_num]) this)
     (fun l hl => by rw [htf' l hl, hef' l hl]; exact h.exp l hl)
     (by
       obtain ⟨tr, h1, h2, h3⟩ := h.sum

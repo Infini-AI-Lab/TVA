@@ -116,7 +116,7 @@ theorem safe_mean (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
     have : (2 : ℝ) ≤ d.N := by exact_mod_cast hd.n_ge
     rw [div_le_iff₀ (by linarith)]
     nlinarith [abs_nonneg S.toReal]
-  obtain ⟨hqfin, hqerr⟩ := div_real hP hSfin hnfin hN0 hq' (hq ())
+  obtain ⟨hqfin, hqerr⟩ := hP.divFull.apply (x := S) (hq ()) hSfin hnfin hN0 (hq'.trans_eq (by norm_num))
   refine hk q hqfin ?_
   rw [hnval] at hqerr
   refine r.mean_stage (fun i => (l i).toReal) S.toReal q.item.toReal ?_ ?_ hqerr

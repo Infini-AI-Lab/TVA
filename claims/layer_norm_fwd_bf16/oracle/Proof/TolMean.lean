@@ -10,31 +10,13 @@ open scoped BigOperators
 
 noncomputable section
 
-/-- `(1 + u)^L - 1 ≤ 2·L·u` for `L ≤ 9` and `18u ≤ 1`. -/
-theorem mean_tol_pow_bound {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] {u : K}
-    (hu0 : 0 ≤ u) (hu : 18 * u ≤ 1) :
-    ∀ L : ℕ, L ≤ 9 → (1 + u) ^ L - 1 ≤ (L : K) * 2 * u := by
+/-- `(1 + u)^L - 1 ≤ 2·L·u` for `L ≤ 9` and `18u ≤ 1` (`Tree.one_add_pow_le`). -/
+theorem mean_tol_pow_bound {u : ℚ} (hu0 : 0 ≤ u) (hu : 18 * u ≤ 1) :
+    ∀ L : ℕ, L ≤ 9 → (1 + u) ^ L - 1 ≤ (L : ℚ) * 2 * u := by
   intro L hL
-  induction L with
-  | zero => simp
-  | succ n ih =>
-    have hn : n ≤ 9 := by omega
-    have ih' := ih hn
-    have hnn : (n : K) ≤ 9 := by exact_mod_cast hn
-    have hstep : (1 + u) ^ (n + 1) - 1 = (1 + u) * ((1 + u) ^ n - 1) + u := by
-      rw [pow_succ]; ring
-    rw [hstep]
-    have h1 : (1 + u) * ((1 + u) ^ n - 1) ≤ (1 + u) * ((n : K) * 2 * u) := by
-      apply mul_le_mul_of_nonneg_left ih'
-      linarith
-    have h2 : (1 + u) * ((n : K) * 2 * u) + u ≤ ((n + 1 : ℕ) : K) * 2 * u := by
-      have hnu : 2 * (n : K) * u ≤ 1 := by nlinarith [hnn, hu]
-      have hnu2 : 2 * (n : K) * u * u ≤ u := by nlinarith [hnu, hu0]
-      push_cast
-      nlinarith [hnu2]
-    push_cast at h2 ⊢
-    linarith [h1, h2]
-
+  have hL' : (L : ℚ) ≤ 9 := by exact_mod_cast hL
+  have h := Tree.one_add_pow_le hu0 (n := L) (by nlinarith)
+  linarith
 
 /-- The final real-valued assembly of the mean's error bound: a quotient `Q` known to be
 within `L·2^-23·A` of the exact mean, and within `A`-scale of it, plus the division's own
@@ -236,9 +218,6 @@ theorem mean_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
   have hdvQ : dv.toRat = (d.D : ℚ) := by
     have h : ((dv.toRat : ℚ) : ℝ) = ((d.D : ℚ) : ℝ) := hdv
     exact_mod_cast h
-  have hdv0 : dv.toRat ≠ 0 := by
-    rw [hdvQ, Nat.cast_ne_zero]
-    exact ne_of_gt hDpos
   have hTq_abs : |((List.range d.BD).map fun i => (bx i).toRat).sum| ≤ (2:ℚ)^66 := by
     have heq : ((List.range d.BD).map fun i => (bx i).toRat).sum
         = ∑ j ∈ Finset.range d.D, (bx j).toRat := by rw [hTq_range, hsplitT]
@@ -283,8 +262,13 @@ theorem mean_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
       linarith
     have h2 : (2:ℚ)^68 ≤ (2:ℚ)^126 := by norm_num
     linarith
-  have hdivacc : Device.DivAcc P Format.binary32 (2^126) (2^(-22:ℤ)) (2^(-148:ℤ)) := hdivf
-  obtain ⟨hbmfin, hbmerr⟩ := hdivacc bsum dv bmean hdiv hsum.1 hdvfin hdv0 hqroom
+  obtain ⟨hbmfin, hbmerrR⟩ := Device.DivFull.apply hdivf hdiv hsum.1 hdvfin
+    (by rw [hdv]; exact Nat.cast_ne_zero.mpr hDpos.ne')
+    (by have h : ((|bsum.toRat / dv.toRat| : ℚ) : ℝ) ≤ (((2:ℚ)^126 : ℚ) : ℝ) := by
+          exact_mod_cast hqroom
+        push_cast at h
+        unfold FloatV.toReal
+        exact h.trans (by norm_num))
 
   -- real-valued facts about the pieces
   have huR : ((Format.binary32.u : ℚ) : ℝ) = (2:ℝ)^(-24:ℤ) := by
@@ -321,7 +305,7 @@ theorem mean_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
       rw [huR] at h'
       simpa using h'
     have hE0 : p - 1 ≤ (Nat.clog 2 d.BD : ℝ) * 2 * (2:ℝ)^(-24:ℤ) := by
-      have h := mean_tol_pow_bound (K := ℚ)
+      have h := mean_tol_pow_bound
         (show (0:ℚ) ≤ Format.binary32.u by rw [huval]; norm_num)
         (show 18 * Format.binary32.u ≤ 1 by rw [huval]; norm_num)
         (Nat.clog 2 d.BD) hdepth_le
@@ -414,14 +398,6 @@ theorem mean_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
       rwa [sub_add_cancel] at h
     have h2 : |meanRef d xs rs t| ≤ absMean d xs rs t := abs_meanRef_le_absMean hDpos
     linarith [h1, h2, hQm]
-  -- the division error, cast to the reals
-  have hbmerrR : |bmean.toReal - bsum.toReal / dv.toReal| ≤
-      (2:ℝ)^(-22:ℤ) * |bsum.toReal / dv.toReal| + (2:ℝ)^(-148:ℤ) := by
-    have h' : ((|bmean.toRat - bsum.toRat / dv.toRat| : ℚ) : ℝ)
-        ≤ ((2^(-22:ℤ) * |bsum.toRat / dv.toRat| + 2^(-148:ℤ) : ℚ) : ℝ) := by
-      exact_mod_cast hbmerr
-    push_cast at h'
-    simpa [FloatV.toReal] using h'
   -- the triangle inequality and the final arithmetic
   apply And.intro hbmfin
   have htri : |bmean.toReal - meanRef d xs rs t| ≤

@@ -18,13 +18,6 @@ namespace Claims.SoftmaxCombine
 
 open TVA
 
-/-- A finite `float32` is above `−∞`'s value `−2^128`. -/
-lemma finite_gt_negInf {x : F32} (hx : x.isFinite = true) : -((2 : ℚ) ^ 128) < x.toRat := by
-  have h := FloatV.abs_toRat_le_maxVal b32_reg hx
-  have h2 := maxVal_lt_two_pow
-  have := (abs_le.mp h).1
-  linarith
-
 /-- **The row's max.** -/
 theorem row_max_facts {B n : Nat} (hn : 0 < n) (hnB : n ≤ B) {mv pm : Nat → F32} {mx : F32}
     (hlane : ∀ j, j < n → mv j = pm j) (hmask : ∀ j, n ≤ j → j < B → mv j = FloatV.negInf)
@@ -61,8 +54,8 @@ theorem row_max_facts {B n : Nat} (hn : 0 < n) (hnB : n ≤ B) {mv pm : Nat → 
     rcases hok 0 hn with h | h
     · exfalso
       have h1 := hall 0 hn
-      rw [hm, FloatV.le_iff (FloatV.isFinite_iff.mp h).1 negInf_isNaN32, negInf_toRat] at h1
-      have := finite_gt_negInf h
+      rw [hm, FloatV.le_iff (FloatV.isFinite_iff.mp h).1 negInf_isNaN32, FloatV.negInf_toRat_f32] at h1
+      have := FloatV.lt_toRat_of_isFinite_f32 h
       linarith
     · rw [hm, h]
 
@@ -86,8 +79,8 @@ theorem row_max_finite {n : Nat} {pm : Nat → F32} {mx : F32}
     · rw [hmx0]; exact h
     · exfalso
       have h1 := hle j1 hj1
-      rw [FloatV.le_iff (FloatV.isFinite_iff.mp hf1).1 hmxnan, hmx0, h, negInf_toRat] at h1
-      have := finite_gt_negInf hf1
+      rw [FloatV.le_iff (FloatV.isFinite_iff.mp hf1).1 hmxnan, hmx0, h, FloatV.negInf_toRat_f32] at h1
+      have := FloatV.lt_toRat_of_isFinite_f32 hf1
       linarith
   refine ⟨hmf, ⟨i0, hi0, hmx0⟩, fun j hj hjf => ?_⟩
   have h1 := hle j hj
@@ -113,13 +106,13 @@ lemma sum_filter_range {B n : Nat} (hnB : n ≤ B) (p : Nat → Prop) [Decidable
   have h2 : ∑ i ∈ Finset.Ico n B, (if i < n ∧ p i then f i else 0) = 0 :=
     Finset.sum_eq_zero fun i hi => by
       have := (Finset.mem_Ico.mp hi).1
-      rw [if_neg (fun h => absurd h.1 (by omega))]
+      rw [ite_eq_right (fun h => absurd h.1 (by omega))]
   rw [h2, add_zero]
   refine Finset.sum_congr rfl fun i hi => ?_
   have hi' := Finset.mem_range.mp hi
   by_cases hp : p i
-  · rw [if_pos ⟨hi', hp⟩, if_pos hp]
-  · rw [if_neg (fun h => hp h.2), if_neg hp]
+  · rw [ite_eq_left ⟨hi', hp⟩, ite_eq_left hp]
+  · rw [ite_eq_right (fun h => hp h.2), ite_eq_right hp]
 
 /-- `(1 + u)^9 ≤ 1 + 9.0001·u`. -/
 lemma pow9_le : ((1 : ℚ) + 2 ^ (-24 : ℤ)) ^ 9 ≤ 1 + 9.0001 * 2 ^ (-24 : ℤ) := by norm_num
@@ -128,26 +121,15 @@ lemma pow9_le : ((1 : ℚ) + 2 ^ (-24 : ℤ)) ^ 9 ≤ 1 + 9.0001 * 2 ^ (-24 : �
 lemma errBound_le {B : Nat} (hB : B ≤ 512) (X : ℚ) (hX : 0 ≤ X) :
     ((Tree.errBound Format.binary32.u Format.binary32.eta 9 (B - 1) X : ℚ) : ℝ) ≤
       9.0001 * uR * (X : ℝ) + 511 * etaR * (1 + 9.0001 * uR) := by
-  unfold Tree.errBound
-  rw [Format.binary32_u, Format.binary32_eta]
-  have hp := pow9_le
-  have hp1 : (1 : ℚ) ≤ (1 + 2 ^ (-24 : ℤ)) ^ 9 := one_le_pow₀ (by norm_num)
-  have hBq : ((B - 1 : Nat) : ℚ) ≤ 511 := by
-    have : B - 1 ≤ 511 := by omega
-    exact_mod_cast this
-  have e1 : ((1 + (2 : ℚ) ^ (-24 : ℤ)) ^ 9 - 1) * X ≤ (9.0001 * 2 ^ (-24 : ℤ)) * X :=
-    mul_le_mul_of_nonneg_right (by linarith) hX
-  have e2 : (2 : ℚ) ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) * (1 + 2 ^ (-24 : ℤ)) ^ 9 ≤
-      2 ^ (-150 : ℤ) * 511 * (1 + 9.0001 * 2 ^ (-24 : ℤ)) := by
-    have h1 : (2 : ℚ) ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) ≤ 2 ^ (-150 : ℤ) * 511 :=
-      mul_le_mul_of_nonneg_left hBq (by positivity)
-    exact mul_le_mul h1 hp (by positivity) (by positivity)
-  have hq : ((1 + (2 : ℚ) ^ (-24 : ℤ)) ^ 9 - 1) * X +
-      2 ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) * (1 + 2 ^ (-24 : ℤ)) ^ 9 ≤
+  have h := Tree.errBound_le_of_pow_le (δ := Format.binary32.u) (η := Format.binary32.eta) (N := B - 1) (A := X) (D := 9) (c := 9.0001 * 2 ^ (-24 : ℤ))
+    (by rw [Format.binary32_eta]; positivity) hX (by rw [Format.binary32_u]; exact pow9_le)
+  have hBq : ((B - 1 : Nat) : ℚ) ≤ 511 := by exact_mod_cast (show B - 1 ≤ 511 by omega)
+  have hq : Tree.errBound Format.binary32.u Format.binary32.eta 9 (B - 1) X ≤
       9.0001 * 2 ^ (-24 : ℤ) * X + 2 ^ (-150 : ℤ) * 511 * (1 + 9.0001 * 2 ^ (-24 : ℤ)) := by
-    linarith
-  have hr : (((1 + (2 : ℚ) ^ (-24 : ℤ)) ^ 9 - 1) * X +
-      2 ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) * (1 + 2 ^ (-24 : ℤ)) ^ 9 : ℚ) ≤
+    refine le_trans h ?_
+    rw [Format.binary32_eta]
+    gcongr
+  have hr : ((Tree.errBound Format.binary32.u Format.binary32.eta 9 (B - 1) X : ℚ) : ℝ) ≤
       ((9.0001 * 2 ^ (-24 : ℤ) * X + 2 ^ (-150 : ℤ) * 511 * (1 + 9.0001 * 2 ^ (-24 : ℤ)) : ℚ) : ℝ) := by
     exact_mod_cast hq
   push_cast at hr ⊢
@@ -214,7 +196,7 @@ theorem row_sum_facts {P : Platform} (hP : Device P) {B n : Nat} (hn : 0 < n) (h
         obtain ⟨hpf, hperr⟩ := lane_valid hP.expF32 hf hMf (ho2 hf) hM126 (hMle j hjn hf) ho3 ho4
           ht he hp
         refine ⟨hpf, ?_⟩
-        simp only [rr, bnd, w, g, if_pos hfj, if_pos hjn]
+        simp only [rr, bnd, w, g, ite_eq_left hfj, ite_eq_left hjn]
         have e1 : cA * (|(ps j).toReal| * Real.exp ((pm j).toReal - M.toReal)) +
             cG * (|(ps j).toReal| * Real.exp ((pm j).toReal - M.toReal) * (M.toReal - (pm j).toReal)) +
             cS * |(ps j).toReal| =
@@ -224,17 +206,17 @@ theorem row_sum_facts {P : Platform} (hP : Device P) {B n : Nat} (hn : 0 < n) (h
         rw [e1]; exact hperr
       · have hnf : ¬ fin j := fun h => by
           have h2 := h.2
-          rw [hinf, negInf_not_finite] at h2
+          rw [hinf, FloatV.negInf_isFinite b32_ieee] at h2
           exact Bool.false_ne_true h2
         rw [hinf] at ht
         obtain ⟨hpf, hperr⟩ := lane_negInf hP.expF32NegInf hMf ho3 ht he hp
         refine ⟨hpf, ?_⟩
-        simp only [rr, bnd, if_neg hnf, if_pos hjn, sub_zero, zero_add]
+        simp only [rr, bnd, ite_eq_right hnf, ite_eq_left hjn, sub_zero, zero_add]
         exact hperr
     · have hnf : ¬ fin j := fun h => hjn h.1
       rw [hxm j (not_lt.mp hjn) hjB]
       refine ⟨FloatV.isFinite_ofPat_zero b32_reg, ?_⟩
-      simp only [rr, bnd, if_neg hnf, if_neg hjn, FloatV.toReal_ofPat_zero, sub_zero, abs_zero,
+      simp only [rr, bnd, ite_eq_right hnf, ite_eq_right hjn, FloatV.toReal_ofPat_zero, sub_zero, abs_zero,
         add_zero, le_refl]
   -- the sums over the lanes
   set W := ∑ j ∈ Finset.range B, (if fin j then w j else 0) with hWdef
@@ -283,7 +265,7 @@ theorem row_sum_facts {P : Platform} (hP : Device P) {B n : Nat} (hn : 0 < n) (h
   -- room: every quantity is small
   have hgw : ∀ j, fin j → w j * g j ≤ |(ps j).toReal| := by
     intro j hj
-    have h1 := mul_exp_neg_le_one (g j)
+    have h1 := Softmax.mul_exp_neg_le_one (g j)
     have e1 : w j * g j = |(ps j).toReal| * (g j * Real.exp (-(g j))) := by
       simp only [w, g]; ring_nf
     rw [e1]
@@ -324,7 +306,7 @@ theorem row_sum_facts {P : Platform} (hP : Device P) {B n : Nat} (hn : 0 < n) (h
     linarith
   -- the tree sum
   obtain ⟨t, hcov, hdep, hev⟩ := hS
-  have hD := le_trans hdep (sumBound_le hP.sumDepth hB)
+  have hD := le_trans hdep (Device.SumDepth.sumBound_le hP.sumDepth (k := 9) (le_trans hB (by norm_num)))
   have hxfin : ∀ i, i < B → (xv i).isFinite = true := fun i hi => (hlane i hi).1
   set Xq : ℚ := ∑ i ∈ Finset.range B, |(xv i).toRat| with hXqdef
   have hXq : (Xq : ℝ) = X := by
@@ -335,7 +317,7 @@ theorem row_sum_facts {P : Platform} (hP : Device P) {B n : Nat} (hn : 0 < n) (h
   have hroom : ((List.range B).map fun i => |(xv i).toRat|).sum +
       Tree.errBound Format.binary32.u Format.binary32.eta 9 (B - 1)
         ((List.range B).map fun i => |(xv i).toRat|).sum ≤ Format.binary32.maxVal := by
-    rw [list_range_sum_eq, ← hXqdef]
+    rw [List.sum_map_range, ← hXqdef]
     have h2 : ((Xq + Tree.errBound Format.binary32.u Format.binary32.eta 9 (B - 1) Xq : ℚ) : ℝ) ≤
         ((Format.binary32.maxVal : ℚ) : ℝ) := by
       rw [Rat.cast_add, hXq]
@@ -348,7 +330,7 @@ theorem row_sum_facts {P : Platform} (hP : Device P) {B n : Nat} (hn : 0 < n) (h
     exact_mod_cast h2
   obtain ⟨hSf, hSerr⟩ := sum_err_depth b32_reg xv hcov hD hev hxfin hroom
   refine ⟨hSf, ?_⟩
-  rw [list_range_sum_eq, list_range_sum_eq, ← hXqdef] at hSerr
+  rw [List.sum_map_range, List.sum_map_range, ← hXqdef] at hSerr
   have hSerrR : |S.toReal - ∑ i ∈ Finset.range B, (xv i).toReal| ≤
       9.0001 * uR * X + 511 * etaR * (1 + 9.0001 * uR) := by
     have h1 : ((|S.toRat - ∑ i ∈ Finset.range B, (xv i).toRat| : ℚ) : ℝ) ≤

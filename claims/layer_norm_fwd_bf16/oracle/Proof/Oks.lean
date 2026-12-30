@@ -24,13 +24,13 @@ variable {d : Inst} {x res : Nat → Nat → BF16} {w b : Nat → BF16}
 theorem sv_of_res {t j : Nat} (h : d.hasRes = true) :
     sv d x res t j = (FloatV.add ((x t j).cvt : F32) ((res t j).cvt : F32)).toReal := by
   unfold sv
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 /-- Without a residual, `s j` is the widened `x`. -/
 theorem sv_of_nores {t j : Nat} (h : ¬ d.hasRes = true) :
     sv d x res t j = ((x t j).cvt : F32).toReal := by
   unfold sv
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 /-- The covered values of `x` and `residual`, from `Assumes`. -/
 theorem inOk_all (h : Assumes d x res w b) :

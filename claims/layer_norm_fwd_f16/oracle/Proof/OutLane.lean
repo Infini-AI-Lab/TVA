@@ -68,7 +68,7 @@ theorem out_lane (r : RowP) {j : ℕ} (hj : j < r.N) {fusion : Bool} {mf rs x dd
     calc |dd.toReal| * rs.toReal ≤ 2 ^ 18 * 2 ^ 65 :=
           mul_le_mul hddb hrs65 hrspos.le (by positivity)
       _ ≤ 2 ^ 120 := by norm_num
-  obtain ⟨hxhfin, hz⟩ := mul_lane hddfin hrsfin hprod hxh
+  obtain ⟨hxhfin, hz⟩ := hxh.mul_err_f32 hddfin hrsfin (hprod.trans (by norm_num))
   -- the standardised value
   have hzb : |xh.toReal - r.zRef j| ≤ r.zTol j := by
     by_cases hc : r.cond ≤ 1 / 2
@@ -94,9 +94,8 @@ theorem out_lane (r : RowP) {j : ℕ} (hj : j < r.N) {fusion : Bool} {mf rs x dd
   obtain ⟨hyfin, hy32⟩ := muladd_lane hxhfin hw32e.1 hb32e.1 (hzw.trans (by norm_num)) hy
   rw [hw32e.2, hb32e.2] at hy32
   have hroom32 := y32_room (r.zRef j) (r.zTol j) w.toReal b.toReal xh.toReal y.toReal hzb hroom hy32
-  rw [FloatV.cvtWith_rn] at hy16
-  obtain ⟨hy16fin, hy16err⟩ := cvt_f32_f16_lane hyfin hroom32 hy16
+  obtain ⟨hy16fin, hy16err⟩ := hy16.cvt_err_f32_f16 hyfin hroom32
   exact ⟨hy16fin, y_stage (r.zRef j) (r.zTol j) w.toReal b.toReal xh.toReal y.toReal y16.toReal hzb
-    hroom hy32 hy16err⟩
+    hroom hy32 (by linarith [mul_comm ((2 : ℝ) ^ (-11 : ℤ)) |y.toReal|])⟩
 
 end Claims.LayerNormFwdF16

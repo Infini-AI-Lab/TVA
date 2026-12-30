@@ -50,9 +50,8 @@ theorem mask_facts {d : Inst} {init : Mem} (pu : PreU d init) (hcm : d.cm = true
   exact ⟨h1, fun j hij hj => by simpa using h2 j hij hj⟩
 
 /-- A finite `bfloat16` reads as its rational value. -/
-theorem val?_of_finite {x : BF16} (hf : x.isFinite = true) : DType.val? .bf16 x = some x.toRat := by
-  rw [DType.val?_bf16]
-  exact ⟨hf, rfl⟩
+theorem val?_of_finite {x : BF16} (hf : x.isFinite = true) : DType.val? .bf16 x = some x.toRat :=
+  DType.val?_bf16.mpr ⟨hf, rfl⟩
 
 /-! ## The value assumptions, in the forms the walk uses -/
 

@@ -25,12 +25,12 @@ theorem lane_sum {a b : BF16} {bx0 br bx : F32}
     rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec ha).1
   have hcr : (FloatV.cvtWith .rn b : F32).isFinite = true := by
     rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hb).1
-  have h0' : bx0 = FloatV.cvtWith .rn a := naneq_eq_of_isFinite h0 hc0
-  have hr' : br = FloatV.cvtWith .rn b := naneq_eq_of_isFinite hr hcr
+  have h0' : bx0 = FloatV.cvtWith .rn a := FloatV.NaNEq.eq_of_isFinite h0 hc0
+  have hr' : br = FloatV.cvtWith .rn b := FloatV.NaNEq.eq_of_isFinite hr hcr
   have hfin : (FloatV.add bx0 br).isFinite = true := by
     rw [h0', hr', FloatV.cvtWith_rn, FloatV.cvtWith_rn]
     exact add_cvt_isFinite ha hb hab
-  have hx' : bx = FloatV.add bx0 br := naneq_eq_of_isFinite hx hfin
+  have hx' : bx = FloatV.add bx0 br := FloatV.NaNEq.eq_of_isFinite hx hfin
   rw [hx', h0', hr', FloatV.cvtWith_rn, FloatV.cvtWith_rn]
   exact ⟨rfl, add_cvt_isFinite ha hb hab, add_cvt_abs_le ha hb hab⟩
 
@@ -45,12 +45,12 @@ theorem lane_sum_zero {a b : BF16} {bx0 br bx : F32}
     rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec ha).1
   have hcr : (FloatV.cvtWith .rn b : F32).isFinite = true := by
     rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hb).1
-  have h0' : bx0 = FloatV.cvtWith .rn a := naneq_eq_of_isFinite h0 hc0
-  have hr' : br = FloatV.cvtWith .rn b := naneq_eq_of_isFinite hr hcr
+  have h0' : bx0 = FloatV.cvtWith .rn a := FloatV.NaNEq.eq_of_isFinite h0 hc0
+  have hr' : br = FloatV.cvtWith .rn b := FloatV.NaNEq.eq_of_isFinite hr hcr
   have hfin : (FloatV.add bx0 br).isFinite = true := by
     rw [h0', hr', FloatV.cvtWith_rn, FloatV.cvtWith_rn]
     exact add_cvt_isFinite ha hb (by rw [ha0, hb0]; norm_num)
-  have hx' : bx = FloatV.add bx0 br := naneq_eq_of_isFinite hx hfin
+  have hx' : bx = FloatV.add bx0 br := FloatV.NaNEq.eq_of_isFinite hx hfin
   refine ⟨?_, ?_⟩
   · rw [hx', h0', hr', FloatV.cvtWith_rn, FloatV.cvtWith_rn]
     exact add_cvt_isFinite ha hb (by rw [ha0, hb0]; norm_num)

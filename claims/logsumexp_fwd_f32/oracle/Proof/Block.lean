@@ -13,28 +13,12 @@ namespace Claims.LogsumexpFwd
 
 open TVA
 
-/-- A list sum over `range n` is the `Finset` sum. -/
-lemma list_range_sum_eq {M : Type*} [AddCommMonoid M] (f : Nat → M) (n : Nat) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ m ih =>
-      rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ]
-      simp [ih]
-
 /-- `ln 2^16 ≤ 11.1`. -/
 lemma log_pow16_le : Real.log ((2 : ℝ) ^ 16) ≤ 11.1 := by
   rw [Real.log_pow]
   have := Real.log_two_lt_d9
   push_cast
   linarith
-
-/-- The depth bound of a `tl.sum` over at most `2^16` lanes. -/
-lemma sumBound_le {P : Platform} (hsd : Device.SumDepth P) {B : Nat} (hB : B ≤ 2 ^ 16) :
-    tl.sumBound P B ≤ 16 := by
-  have h1 : Nat.clog 2 B ≤ 16 := Nat.clog_le_of_le_pow hB
-  unfold tl.sumBound
-  exact max_le (le_trans (hsd B) h1) h1
 
 /-- `(1 + u)^16 ≤ 1 + 16.001·u`. -/
 lemma pow16_le : ((1 : ℚ) + 2 ^ (-24 : ℤ)) ^ 16 ≤ 1 + 16.001 * 2 ^ (-24 : ℤ) := by norm_num
@@ -184,9 +168,9 @@ theorem block_log {P : Platform} (hexp : Device.ExpF32 P) (hninf : Device.ExpF32
     nlinarith
   -- the tree sum
   obtain ⟨t, hcov, hdep, hev⟩ := hS
-  have hD := le_trans hdep (sumBound_le hsd hB)
+  have hD := le_trans hdep (hsd.sumBound_le hB)
   have hEabsQ : ((List.range B).map fun i => |(e i).toRat|).sum ≤ 2 ^ 18 := by
-    rw [list_range_sum_eq]
+    rw [List.sum_map_range]
     have : ((∑ i ∈ Finset.range B, |(e i).toRat| : ℚ) : ℝ) = Eabs := by
       rw [hEabsdef]; push_cast; rfl
     have h2 : ((∑ i ∈ Finset.range B, |(e i).toRat| : ℚ) : ℝ) ≤ 2 ^ 18 := by rw [this]; exact hEabs_hi
@@ -194,25 +178,17 @@ theorem block_log {P : Platform} (hexp : Device.ExpF32 P) (hninf : Device.ExpF32
   have hbnd : ∀ X : ℚ, 0 ≤ X → X ≤ 2 ^ 18 →
       Tree.errBound Format.binary32.u Format.binary32.eta 16 (B - 1) X ≤ 16.001 * 2 ^ (-24 : ℤ) * X + 2 ^ (-133 : ℤ) := by
     intro X hX0 hX1
-    unfold Tree.errBound
-    rw [Format.binary32_u, Format.binary32_eta]
-    have hp := pow16_le
-    have hp1 : (1 : ℚ) ≤ (1 + 2 ^ (-24 : ℤ)) ^ 16 := one_le_pow₀ (by norm_num)
-    have hBq : ((B - 1 : Nat) : ℚ) ≤ 2 ^ 16 := by
-      have : B - 1 ≤ 2 ^ 16 := by omega
-      exact_mod_cast this
-    have e1 : ((1 + (2 : ℚ) ^ (-24 : ℤ)) ^ 16 - 1) * X ≤ (16.001 * 2 ^ (-24 : ℤ)) * X :=
-      mul_le_mul_of_nonneg_right (by linarith) hX0
-    have e2 : (2 : ℚ) ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) * (1 + 2 ^ (-24 : ℤ)) ^ 16 ≤
-        2 ^ (-150 : ℤ) * 2 ^ 16 * 2 := by
-      have h1 : (2 : ℚ) ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) ≤ 2 ^ (-150 : ℤ) * 2 ^ 16 :=
-        mul_le_mul_of_nonneg_left hBq (by positivity)
-      have h2 : (1 + (2 : ℚ) ^ (-24 : ℤ)) ^ 16 ≤ 2 := by norm_num
-      exact mul_le_mul h1 h2 (by positivity) (by positivity)
+    refine le_trans (Tree.errBound_le_of_pow_le (δ := Format.binary32.u) (η := Format.binary32.eta)
+      (D := 16) (N := B - 1) (c := 16.001 * 2 ^ (-24 : ℤ))
+      (by rw [Format.binary32_eta]; positivity) hX0 (by rw [Format.binary32_u]; exact pow16_le)) ?_
+    rw [Format.binary32_eta]
+    have hBq : ((B - 1 : Nat) : ℚ) ≤ 2 ^ 16 := by exact_mod_cast (show B - 1 ≤ 2 ^ 16 by omega)
+    have h1 : (2 : ℚ) ^ (-150 : ℤ) * ((B - 1 : Nat) : ℚ) * (1 + 16.001 * 2 ^ (-24 : ℤ)) ≤
+        2 ^ (-150 : ℤ) * 2 ^ 16 * 2 := by gcongr; norm_num
     have e3 : (2 : ℚ) ^ (-150 : ℤ) * 2 ^ 16 * 2 ≤ 2 ^ (-133 : ℤ) := by norm_num
     linarith
   have hEabs0 : (0 : ℚ) ≤ ((List.range B).map fun i => |(e i).toRat|).sum := by
-    rw [list_range_sum_eq]; exact Finset.sum_nonneg fun i _ => abs_nonneg _
+    rw [List.sum_map_range]; exact Finset.sum_nonneg fun i _ => abs_nonneg _
   have hroom : ((List.range B).map fun i => |(e i).toRat|).sum +
       Tree.errBound Format.binary32.u Format.binary32.eta 16 (B - 1)
         ((List.range B).map fun i => |(e i).toRat|).sum ≤ Format.binary32.maxVal := by
@@ -224,7 +200,7 @@ theorem block_log {P : Platform} (hexp : Device.ExpF32 P) (hninf : Device.ExpF32
     linarith
   obtain ⟨hSf, hSerr⟩ := sum_err_depth b32_reg e hcov hD hev hefin hroom
   have hSerr2 := le_trans hSerr (hbnd _ hEabs0 hEabsQ)
-  rw [list_range_sum_eq, list_range_sum_eq] at hSerr2
+  rw [List.sum_map_range, List.sum_map_range] at hSerr2
   have hSerrR : |S.toReal - E| ≤ 16.001 * uR * Eabs + 2 ^ (-133 : ℤ) := by
     have h1 : ((|S.toRat - ∑ i ∈ Finset.range B, (e i).toRat| : ℚ) : ℝ) ≤
         ((16.001 * 2 ^ (-24 : ℤ) * ∑ i ∈ Finset.range B, |(e i).toRat| + 2 ^ (-133 : ℤ) : ℚ) : ℝ) := by

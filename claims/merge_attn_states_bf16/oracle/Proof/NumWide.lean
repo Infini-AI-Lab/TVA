@@ -6,8 +6,8 @@ import Proof.Vals
 /-!
 # Numerical tools
 
-Elementary bounds on `Real.exp` / `Real.log`, a wide variant of `AddRel.err`, and the
-finiteness of a rounding to nearest into `bfloat16` up to the overflow threshold.
+Elementary bounds on `Real.log`, a wide variant of `AddRel.err`, and the
+conversion into `bfloat16` up to the overflow threshold (`Format.roundRat_rn_err_slack`).
 -/
 
 namespace Claims.MergeAttnStates
@@ -15,127 +15,6 @@ namespace Claims.MergeAttnStates
 open TVA
 
 /-! ## Real analysis -/
-
-/-- `x · exp (-x) ≤ 1`. -/
-theorem mul_exp_neg_le (x : ℝ) : x * Real.exp (-x) ≤ 1 := by
-  have h := Real.mul_exp_neg_le_exp_neg_one x
-  have h1 : Real.exp (-1 : ℝ) ≤ 1 := by
-    rw [Real.exp_le_one_iff]; norm_num
-  linarith
-
-/-- For `t ≤ 0`, `|exp t - 1| ≤ |t|`. -/
-theorem abs_exp_sub_one_le_of_nonpos {t : ℝ} (ht : t ≤ 0) : |Real.exp t - 1| ≤ |t| := by
-  have hle : Real.exp t ≤ 1 := Real.exp_le_one_iff.mpr ht
-  have hge : t + 1 ≤ Real.exp t := Real.add_one_le_exp t
-  rw [abs_of_nonpos (by linarith), abs_of_nonpos ht]
-  linarith
-
-/-- **The mean value bound for `exp`.** -/
-theorem exp_sub_le (a b : ℝ) : |Real.exp a - Real.exp b| ≤ |a - b| * Real.exp (max a b) := by
-  rcases le_total a b with h | h
-  · have hmax : max a b = b := max_eq_right h
-    have e1 : Real.exp b * Real.exp (a - b) = Real.exp a := by
-      rw [← Real.exp_add]; congr 1; ring
-    have hfac : Real.exp a - Real.exp b = Real.exp b * (Real.exp (a - b) - 1) := by
-      rw [mul_sub, mul_one, e1]
-    have habs : |Real.exp (a - b) - 1| ≤ |a - b| := abs_exp_sub_one_le_of_nonpos (by linarith)
-    rw [hmax, hfac, abs_mul, abs_of_nonneg (Real.exp_pos b).le]
-    calc Real.exp b * |Real.exp (a - b) - 1| ≤ Real.exp b * |a - b| :=
-          mul_le_mul_of_nonneg_left habs (Real.exp_pos b).le
-      _ = |a - b| * Real.exp b := by ring
-  · have hmax : max a b = a := max_eq_left h
-    have e1 : Real.exp a * Real.exp (b - a) = Real.exp b := by
-      rw [← Real.exp_add]; congr 1; ring
-    have hfac : Real.exp a - Real.exp b = Real.exp a * (1 - Real.exp (b - a)) := by
-      rw [mul_sub, mul_one, e1]
-    have habs : |1 - Real.exp (b - a)| ≤ |b - a| := by
-      rw [abs_sub_comm]; exact abs_exp_sub_one_le_of_nonpos (by linarith)
-    rw [hmax, hfac, abs_mul, abs_of_nonneg (Real.exp_pos a).le]
-    calc Real.exp a * |1 - Real.exp (b - a)| ≤ Real.exp a * |b - a| :=
-          mul_le_mul_of_nonneg_left habs (Real.exp_pos a).le
-      _ = |a - b| * Real.exp a := by rw [abs_sub_comm b a]; ring
-
-/-- Two nearby non-positive arguments have nearby exponentials. -/
-theorem exp_close {a b : ℝ} (hb : b ≤ 0)
-    (h : |a - b| ≤ 2 ^ (-24 : ℤ) * |b| + 2 ^ (-134 : ℤ)) :
-    |Real.exp a - Real.exp b| ≤ 2 ^ (-20 : ℤ) := by
-  set t := -b with ht
-  have ht0 : 0 ≤ t := by rw [ht]; linarith
-  have hbt : b = -t := by rw [ht]; ring
-  have habs : |b| = t := by rw [ht]; exact abs_of_nonpos hb
-  have h' : |a - b| ≤ 2 ^ (-24 : ℤ) * t + 2 ^ (-134 : ℤ) := by rw [habs] at h; exact h
-  have hle : a - b ≤ 2 ^ (-24 : ℤ) * t + 2 ^ (-134 : ℤ) := le_trans (le_abs_self _) h'
-  have hcpos : (0 : ℝ) < 2 ^ (-24 : ℤ) := by positivity
-  have hdpos : (0 : ℝ) < 2 ^ (-134 : ℤ) := by positivity
-  have hkpos : (0 : ℝ) < 1 - 2 ^ (-24 : ℤ) := by norm_num
-  have haC : a ≤ -(1 - 2 ^ (-24 : ℤ)) * t + 2 ^ (-134 : ℤ) := by
-    rw [hbt] at hle; nlinarith
-  have hbC : b ≤ -(1 - 2 ^ (-24 : ℤ)) * t + 2 ^ (-134 : ℤ) := by
-    rw [hbt]; nlinarith
-  have hmaxC : max a b ≤ -(1 - 2 ^ (-24 : ℤ)) * t + 2 ^ (-134 : ℤ) := max_le haC hbC
-  have hexp : Real.exp (max a b) ≤
-      Real.exp (2 ^ (-134 : ℤ) + -(1 - 2 ^ (-24 : ℤ)) * t) :=
-    Real.exp_le_exp.mpr (by rw [add_comm]; exact hmaxC)
-  rw [Real.exp_add] at hexp
-  have hstep0 : 0 ≤ 2 ^ (-24 : ℤ) * t + 2 ^ (-134 : ℤ) := by
-    have := mul_nonneg hcpos.le ht0; linarith
-  have step1 : |Real.exp a - Real.exp b| ≤
-      (2 ^ (-24 : ℤ) * t + 2 ^ (-134 : ℤ)) *
-        (Real.exp (2 ^ (-134 : ℤ)) * Real.exp (-(1 - 2 ^ (-24 : ℤ)) * t)) :=
-    (exp_sub_le a b).trans (mul_le_mul h' hexp (Real.exp_nonneg _) hstep0)
-  set A := Real.exp (-(1 - 2 ^ (-24 : ℤ)) * t) with hA
-  have hA0 : 0 ≤ A := Real.exp_nonneg _
-  have hA1 : A ≤ 1 := by
-    rw [hA, Real.exp_le_one_iff]
-    nlinarith [mul_nonneg hkpos.le ht0]
-  have hm : ((1 - 2 ^ (-24 : ℤ)) * t) * Real.exp (-((1 - 2 ^ (-24 : ℤ)) * t)) ≤ 1 :=
-    mul_exp_neg_le ((1 - 2 ^ (-24 : ℤ)) * t)
-  have hme : ((1 - 2 ^ (-24 : ℤ)) * t) * Real.exp (-((1 - 2 ^ (-24 : ℤ)) * t)) =
-      (1 - 2 ^ (-24 : ℤ)) * (t * A) := by
-    rw [hA]; ring
-  rw [hme] at hm
-  have hdiv2 : (1 : ℝ) / (1 - 2 ^ (-24 : ℤ)) ≤ 2 := by
-    rw [div_le_iff₀ hkpos]; norm_num
-  have hAk2 : t * A ≤ 2 := by
-    have heq : t * A = (1 / (1 - 2 ^ (-24 : ℤ))) * ((1 - 2 ^ (-24 : ℤ)) * (t * A)) := by
-      field_simp
-    rw [heq]
-    calc (1 / (1 - 2 ^ (-24 : ℤ))) * ((1 - 2 ^ (-24 : ℤ)) * (t * A)) ≤ 2 * 1 :=
-          mul_le_mul hdiv2 hm (mul_nonneg hkpos.le (mul_nonneg ht0 hA0)) (by norm_num)
-      _ = 2 := by norm_num
-  have hexp3 : Real.exp (2 ^ (-134 : ℤ)) ≤ 3 := by
-    have hc : (2 : ℝ) ^ (-134 : ℤ) ≤ 1 := by norm_num
-    calc Real.exp (2 ^ (-134 : ℤ)) ≤ Real.exp 1 := Real.exp_le_exp.mpr hc
-      _ ≤ 3 := le_of_lt Real.exp_one_lt_three
-  have hexpand : (2 ^ (-24 : ℤ) * t + 2 ^ (-134 : ℤ)) *
-      (Real.exp (2 ^ (-134 : ℤ)) * A) =
-      Real.exp (2 ^ (-134 : ℤ)) *
-        (2 ^ (-24 : ℤ) * (t * A) + 2 ^ (-134 : ℤ) * A) := by ring
-  have hbound : Real.exp (2 ^ (-134 : ℤ)) *
-      (2 ^ (-24 : ℤ) * (t * A) + 2 ^ (-134 : ℤ) * A) ≤
-      (3 : ℝ) * (2 ^ (-23 : ℤ) + 2 ^ (-134 : ℤ)) := by
-    have h1 : 2 ^ (-24 : ℤ) * (t * A) ≤ 2 ^ (-23 : ℤ) := by
-      have hh := mul_le_mul_of_nonneg_left hAk2 hcpos.le
-      calc (2 : ℝ) ^ (-24 : ℤ) * (t * A) ≤ 2 ^ (-24 : ℤ) * 2 := hh
-        _ = 2 ^ (-23 : ℤ) := by norm_num
-    have h2 : 2 ^ (-134 : ℤ) * A ≤ 2 ^ (-134 : ℤ) := by
-      have hh := mul_le_mul_of_nonneg_left hA1 hdpos.le
-      simpa using hh
-    have hsum : 2 ^ (-24 : ℤ) * (t * A) + 2 ^ (-134 : ℤ) * A ≤
-        2 ^ (-23 : ℤ) + 2 ^ (-134 : ℤ) := by linarith
-    have hsum0 : 0 ≤ 2 ^ (-24 : ℤ) * (t * A) + 2 ^ (-134 : ℤ) * A := by
-      have hh := mul_nonneg hcpos.le (mul_nonneg ht0 hA0)
-      have hh2 := mul_nonneg hdpos.le hA0
-      linarith
-    exact mul_le_mul hexp3 hsum hsum0 (by norm_num)
-  have hnum : (3 : ℝ) * (2 ^ (-23 : ℤ) + 2 ^ (-134 : ℤ)) ≤ 2 ^ (-20 : ℤ) := by norm_num
-  calc |Real.exp a - Real.exp b|
-      ≤ (2 ^ (-24 : ℤ) * t + 2 ^ (-134 : ℤ)) *
-          (Real.exp (2 ^ (-134 : ℤ)) * A) := step1
-    _ = Real.exp (2 ^ (-134 : ℤ)) *
-          (2 ^ (-24 : ℤ) * (t * A) + 2 ^ (-134 : ℤ) * A) := hexpand
-    _ ≤ (3 : ℝ) * (2 ^ (-23 : ℤ) + 2 ^ (-134 : ℤ)) := hbound
-    _ ≤ 2 ^ (-20 : ℤ) := hnum
 
 /-- **The mean value bound for `log`.** -/
 theorem log_sub_le {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
@@ -274,115 +153,10 @@ theorem addRel_err_w {f : Format} (hf : f.Regular) (hs : f.specials ≠ .finite)
 
 /-! ## Rounding into `bfloat16` -/
 
-/-- Rounding to nearest of `x` below `k + 1/2` is at most `k`. -/
-theorem rnat_rn_le {x : ℚ} {k : ℕ} (hx : 0 ≤ x) (h : x < (k : ℚ) + 1 / 2) :
-    Format.rnat .rn x ≤ k := by
-  have h1 := Format.rnat_rn_err (x := x) hx
-  have h2 : (Format.rnat .rn x : ℚ) < (k : ℚ) + 1 := by
-    have := (abs_le.mp h1).2
-    linarith
-  have h3 : Format.rnat .rn x < k + 1 := by exact_mod_cast h2
-  omega
-
-/-- Rounding a magnitude below `(255 + 1/2) · 2^120` to nearest is a valid, finite pattern. -/
-theorem roundRat_bf16_rn_spec (zs : Bool) {q : ℚ}
-    (hq : |q| < (255 + 1 / 2) * 2 ^ (120 : ℤ)) :
-    Format.bfloat16.roundRat .rn false zs q < 2 ^ Format.bfloat16.width ∧
-      Format.bfloat16.isFinite (Format.bfloat16.roundRat .rn false zs q) = true := by
-  by_cases hq0 : q = 0
-  · subst hq0
-    obtain ⟨h1, h2, -⟩ := Format.roundRat_zero_spec (f := Format.bfloat16) (rnd := .rn)
-      (sat := false) (zs := zs) Format.bfloat16_regular
-    exact ⟨h1, h2⟩
-  have ha : 0 < |q| := abs_pos.mpr hq0
-  have hmax : ((Format.roundSig .rn |q| (Format.bfloat16.qexp |q|) : ℕ) : ℚ) *
-      (2 : ℚ) ^ (Format.bfloat16.qexp |q|) ≤ Format.bfloat16.maxVal := by
-    set Q : ℤ := Format.bfloat16.qexp |q| with hQdef
-    obtain ⟨hNle, hQge, hQsub⟩ := Format.roundSig_bounds (f := Format.bfloat16) .rn ha
-    rw [← hQdef] at hNle hQge hQsub
-    set N : ℕ := Format.roundSig .rn |q| Q with hNdef
-    have hm : Format.bfloat16.m = 7 := rfl
-    have hem : Format.bfloat16.emin = -126 := rfl
-    have hmaxv : Format.bfloat16.maxVal = 255 * (2 : ℚ) ^ (120 : ℤ) := by
-      rw [Format.bfloat16_maxVal]; norm_num
-    have hN256 : N ≤ 256 := by
-      have h := hNle
-      rw [hm] at h
-      norm_num at h
-      exact h
-    by_cases hQle120 : Q ≤ 120
-    · by_cases hQlt120 : Q < 120
-      · have hQ119 : Q ≤ 119 := by omega
-        have hNq : (N : ℚ) ≤ 256 := by exact_mod_cast hN256
-        have hQpow : (2 : ℚ) ^ Q ≤ (2 : ℚ) ^ (119 : ℤ) :=
-          zpow_le_zpow_right₀ (by norm_num) hQ119
-        have h1 : (N : ℚ) * (2 : ℚ) ^ Q ≤ 256 * (2 : ℚ) ^ Q :=
-          mul_le_mul_of_nonneg_right hNq (by positivity)
-        have h2 : (256 : ℚ) * (2 : ℚ) ^ Q ≤ 255 * (2 : ℚ) ^ (120 : ℤ) := by
-          have h3 : (256 : ℚ) * (2 : ℚ) ^ Q ≤ 256 * (2 : ℚ) ^ (119 : ℤ) :=
-            mul_le_mul_of_nonneg_left hQpow (by norm_num)
-          have h4 : (256 : ℚ) * (2 : ℚ) ^ (119 : ℤ) ≤ 255 * (2 : ℚ) ^ (120 : ℤ) := by
-            norm_num
-          linarith
-        rw [hmaxv]
-        linarith
-      · have hQeq : Q = 120 := by omega
-        have hx0 : (0 : ℚ) ≤ |q| * (2 : ℚ) ^ (-(120 : ℤ)) := by positivity
-        have hxlt : |q| * (2 : ℚ) ^ (-(120 : ℤ)) < 255 + 1 / 2 := by
-          have hpos : (0 : ℚ) < (2 : ℚ) ^ (-(120 : ℤ)) := zpow_pos (by norm_num) _
-          have h1 := mul_lt_mul_of_pos_right hq hpos
-          have e : ((255 + 1 / 2) * (2 : ℚ) ^ (120 : ℤ)) * (2 : ℚ) ^ (-(120 : ℤ)) =
-              255 + 1 / 2 := by
-            rw [mul_assoc, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]; norm_num
-          rw [e] at h1
-          exact h1
-        have hN255 : Format.rnat .rn (|q| * (2 : ℚ) ^ (-(120 : ℤ))) ≤ 255 := rnat_rn_le hx0 hxlt
-        have hNq : ((Format.rnat .rn (|q| * (2 : ℚ) ^ (-(120 : ℤ))) : ℕ) : ℚ) ≤ 255 := by
-          exact_mod_cast hN255
-        have hp : (0 : ℚ) < (2 : ℚ) ^ (120 : ℤ) := zpow_pos (by norm_num) _
-        rw [hNdef, Format.roundSig_eq, hQeq, hmaxv]
-        calc ((Format.rnat .rn (|q| * (2 : ℚ) ^ (-(120 : ℤ))) : ℕ) : ℚ) * (2 : ℚ) ^ (120 : ℤ)
-            ≤ 255 * (2 : ℚ) ^ (120 : ℤ) := mul_le_mul_of_nonneg_right hNq hp.le
-          _ ≤ 255 * (2 : ℚ) ^ (120 : ℤ) := le_rfl
-    · exfalso
-      have hQge121 : (121 : ℤ) ≤ Q := by omega
-      have hQunfold : Q = max (Format.qlog2 |q|) (-126) - 7 := by
-        rw [hQdef]; unfold Format.qexp; rw [hem, hm]; norm_num
-      have hmaxge : (128 : ℤ) ≤ max (Format.qlog2 |q|) (-126) := by omega
-      have hqlog : (128 : ℤ) ≤ Format.qlog2 |q| := by
-        have := le_max_left (Format.qlog2 |q|) (-126); omega
-      obtain ⟨hspec, -⟩ := Format.qlog2_spec (a := |q|) ha
-      have h2pow : (2 : ℚ) ^ (128 : ℤ) ≤ |q| := by
-        calc (2 : ℚ) ^ (128 : ℤ) ≤ (2 : ℚ) ^ (Format.qlog2 |q|) :=
-              zpow_le_zpow_right₀ (by norm_num) hqlog
-          _ ≤ |q| := hspec
-      have hlt : |q| < (2 : ℚ) ^ (128 : ℤ) := by
-        calc |q| < (255 + 1 / 2) * (2 : ℚ) ^ (120 : ℤ) := hq
-          _ < (2 : ℚ) ^ (128 : ℤ) := by norm_num
-      linarith
-  obtain ⟨hN, hQ, hsub⟩ := Format.roundSig_bounds (f := Format.bfloat16) .rn ha
-  have hle := Format.pack_le_maxMag Format.bfloat16_regular hN hQ hsub hmax
-  have hlt : Format.bfloat16.pack (Format.roundSig .rn |q| (Format.bfloat16.qexp |q|))
-      (Format.bfloat16.qexp |q|) < Format.bfloat16.signBit :=
-    hle.trans_lt (Format.maxMag_lt Format.bfloat16_regular)
-  have hpat : Format.bfloat16.roundRat .rn false zs q =
-      Format.bfloat16.setSign (decide (q < 0))
-        (Format.bfloat16.pack (Format.roundSig .rn |q| (Format.bfloat16.qexp |q|))
-          (Format.bfloat16.qexp |q|)) := by
-    rw [Format.roundRat_of_ne hq0]
-    unfold Format.roundMag Format.encode
-    rw [Format.pow2_eq, ite_eq_left hmax, Format.setSign_of_lt hlt]
-    by_cases h : q < 0 <;> simp [h]
-  refine ⟨?_, ?_⟩
-  · rw [hpat]; exact Format.setSign_lt _ _
-  · rw [hpat, Format.isFinite_setSign]
-    exact Format.isFinite_of_mag_le Format.bfloat16_regular
-      (by rw [Format.mag_of_lt hlt]; exact hle)
-
 /-- **The `float32` to `bfloat16` conversion of an in-range finite value**: it is finite and
 within one `bfloat16` rounding of the input. -/
 theorem cvtWith_bf16_rn {x : F32} (hx : x.isFinite = true)
-    (hq : |x.toRat| < (255 + 1 / 2) * 2 ^ (120 : ℤ)) :
+    (hq : |x.toRat| ≤ (255 + 255 / 512) * 2 ^ (120 : ℤ)) :
     (FloatV.cvtWith .rn x : BF16).isFinite = true ∧
       |(FloatV.cvtWith .rn x : BF16).toRat - x.toRat| ≤
         |(FloatV.cvtWith .rn x : BF16).toRat| * 2 ^ (-8 : ℤ) + 2 ^ (-134 : ℤ) := by
@@ -391,8 +165,11 @@ theorem cvtWith_bf16_rn {x : F32} (hx : x.isFinite = true)
         (Format.binary32.toRat x.pat)) := by
     unfold FloatV.cvtWith
     rw [Format.cvt_of_finite (f := Format.binary32) (g := Format.bfloat16) .rn false hx]
-  have hq' : |Format.binary32.toRat x.pat| < (255 + 1 / 2) * 2 ^ (120 : ℤ) := hq
-  obtain ⟨hlt, hfin⟩ := roundRat_bf16_rn_spec (Format.binary32.sign x.pat) hq'
+  have hq' : |Format.binary32.toRat x.pat| ≤
+      Format.bfloat16.maxVal * (1 + Format.bfloat16.u / 2) := by
+    rw [Format.bfloat16_maxVal, Format.bfloat16_u]; exact hq.trans (le_of_eq (by norm_num))
+  obtain ⟨hlt, hfin, -⟩ := Format.roundRat_rn_err_slack Format.bfloat16_regular false
+    (Format.binary32.sign x.pat) hq'
   have herr := Format.roundRat_rn_err_of_finite (f := Format.bfloat16) Format.bfloat16_regular
     (by decide : Format.bfloat16.specials ≠ .finite) (Format.binary32.sign x.pat) hfin
   rw [hcvt, FloatV.isFinite_ofPat (f := Format.bfloat16) hlt,

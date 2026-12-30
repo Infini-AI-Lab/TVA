@@ -25,23 +25,6 @@ noncomputable def cG : ℝ := 0.8 * 2 ^ (-22 : ℤ)
 /-- The constant of one lane per unit of `|s|` (`tl.exp`'s absolute error). -/
 noncomputable def cS : ℝ := 2 ^ (-140 : ℤ) * (1 + 2 ^ (-20 : ℤ))
 
-/-- The platform's `exp` at `X = |τ|`, unpacked. -/
-lemma exp_acc {P : Platform} (hexp : Device.ExpF32 P) {t e : F32} (ht : t.isFinite = true)
-    (hroom : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t.toReal|)) * Real.exp t.toReal
-      + 2 ^ (-140 : ℤ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ))
-    (he : P.math .exp .binary32 t e) :
-    e.isFinite = true ∧ |e.toReal - Real.exp t.toReal| ≤
-      (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t.toReal|) * Real.exp t.toReal + 2 ^ (-140 : ℤ) := by
-  obtain ⟨ref, href, h⟩ := hexp |t.toReal| (abs_nonneg _)
-  simp only [MathFn.ref, Option.some.injEq] at href
-  subst href
-  have hdom : t.toReal ∈ Set.Icc (-|t.toReal|) |t.toReal| :=
-    ⟨neg_abs_le _, le_abs_self _⟩
-  have hr := h t e he ht hdom (by simp [MathFn.natDom])
-    (by rw [abs_of_pos (Real.exp_pos _)]; exact hroom)
-  rw [abs_of_pos (Real.exp_pos _)] at hr
-  exact hr
-
 set_option maxHeartbeats 2000000 in
 /-- **A lane with a finite partial maximum.** -/
 theorem lane_valid {P : Platform} (hexp : Device.ExpF32 P) {m M s t e p : F32}
@@ -90,7 +73,7 @@ theorem lane_valid {P : Platform} (hexp : Device.ExpF32 P) {m M s t e p : F32}
   have hτe : |τ| * Real.exp τ ≤ 3 := by
     rcases le_or_gt τ 0 with h | h
     · rw [abs_of_nonpos h]
-      have := mul_exp_neg_le_one (-τ)
+      have := Softmax.mul_exp_neg_le_one (-τ)
       rw [neg_neg] at this; linarith
     · rw [abs_of_pos h]
       have h1 : τ ≤ 1 := by linarith
@@ -108,7 +91,7 @@ theorem lane_valid {P : Platform} (hexp : Device.ExpF32 P) {m M s t e p : F32}
     have h3 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * 3 + 2 ^ (-23 : ℤ) * 3 + 2 ^ (-140 : ℤ) ≤ 2 ^ 127 := by
       norm_num
     linarith
-  obtain ⟨hef, heerr⟩ := exp_acc hexp htf hroom he
+  obtain ⟨hef, heerr⟩ := Device.ExpF32.apply hexp he htf le_rfl hroom
   rw [← hτ] at heerr
   set ε := e.toReal with hε
   have hEτ0 := (Real.exp_pos τ).le
@@ -171,7 +154,7 @@ theorem lane_valid {P : Platform} (hexp : Device.ExpF32 P) {m M s t e p : F32}
     -- `e^τ = e^d·e^δ`
     have hsplit : Real.exp τ = E * Real.exp (τ - (a - b)) := by
       rw [hE, ← Real.exp_add]; ring_nf
-    have hδe := abs_exp_sub_one_le hD1
+    have hδe := Softmax.abs_exp_sub_one_le_mul hD1
     rw [← hD] at hδe
     have hρ : D * (1 + D) ≤ 0.004 := by
       have h1 : D * (1 + D) ≤ (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ)) * (1 + (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ))) :=
@@ -270,35 +253,12 @@ theorem lane_valid {P : Platform} (hexp : Device.ExpF32 P) {m M s t e p : F32}
       have h4 : (2 : ℝ) ^ 15 ≤ 3 * 2 ^ 16 / 4 - 1 := by norm_num
       have : a - b = -g := by rw [hg]; ring
       linarith
-    set y := -τ with hy
-    have hy15 : (2 : ℝ) ^ 15 ≤ y := by rw [hy]; linarith
-    have hτy : |τ| = y := by rw [abs_of_neg (by linarith), hy]
-    have hτy' : τ = -y := by rw [hy]; ring
-    have hk := two_add_mul_exp_neg_le hy15
-    have h287 : (2 : ℝ) ^ (-287 : ℤ) ≤ 2 ^ (-200 : ℤ) :=
-      zpow_le_zpow_right₀ (by norm_num) (by norm_num)
-    replace hk := le_trans hk h287
     have hey : |ε| ≤ 2 ^ (-200 : ℤ) + 2 ^ (-140 : ℤ) := by
-      have h1 : |ε| ≤ Real.exp τ + |ε - Real.exp τ| := by
-        have := abs_add_le (Real.exp τ) (ε - Real.exp τ)
-        rwa [add_sub_cancel, abs_of_nonneg hEτ0] at this
-      rw [hτy, hτy'] at heerr
-      rw [hτy'] at h1
-      have h2 : Real.exp (-y) + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * y) * Real.exp (-y) ≤
-          (2 + y) * Real.exp (-y) := by
-        have h3 : (1 : ℝ) + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * y) ≤ 2 + y := by
-          have : (2 : ℝ) ^ (-23 : ℤ) * y ≤ y := by
-            have : (2 : ℝ) ^ (-23 : ℤ) ≤ 1 := by norm_num
-            nlinarith
-          have : (2 : ℝ) ^ (-22 : ℤ) ≤ 1 := by norm_num
-          linarith
-        have := mul_le_mul_of_nonneg_right h3 (Real.exp_pos (-y)).le
-        linarith
-      linarith
+      have := (Device.ExpF32.far hexp htf hτneg he).2; linarith
     have hEg : E ≤ 2 ^ (-200 : ℤ) := by
       have : a - b = -g := by rw [hg]; ring
       rw [hE, this]
-      exact le_trans (Real.exp_le_exp.mpr (by linarith)) (le_trans (exp_neg_big (y := g) (by linarith)) h287)
+      exact Softmax.exp_neg_le_two_zpow (k := 200) (by norm_num; linarith)
     have h1 : |π - σ * E| ≤ |π| + |σ| * E := by
       have := abs_sub (π) (σ * E)
       rwa [abs_mul, abs_of_pos hE0] at this
@@ -329,19 +289,8 @@ theorem lane_negInf {P : Platform} (hninf : Device.ExpF32NegInf P) {M s t e p : 
     (ht : FloatV.NaNEq (FloatV.sub FloatV.negInf M) t) (he : P.math .exp .binary32 t e)
     (hp : FloatV.NaNEq (FloatV.mul s e) p) :
     p.isFinite = true ∧ |p.toReal| ≤ etaR := by
-  rw [FloatV.sub_negInf_left b32_ieee hM] at ht
-  have ht' : t = FloatV.negInf := ht.eq negInf_isNaN32
-  subst ht'
-  have he' := hninf e he
-  subst he'
-  have hz := FloatV.isFinite_ofPat_zero (f := Format.binary32) b32_reg
-  obtain ⟨hmf, hmerr⟩ := FloatV.mul_err_real b32_reg hs hz (by
-    rw [FloatV.toReal_ofPat_zero, mul_zero, abs_zero]
-    exact le_trans (by positivity) b32_maxVal_ge)
-  rw [b32_eta_cast] at hmerr
-  obtain ⟨hpf, -, hpr⟩ := hp.exact_of_isFinite hmf
-  refine ⟨hpf, ?_⟩
-  rw [hpr]
-  simpa using hmerr
+  obtain ⟨hef, he0⟩ := Softmax.exp_sub_negInf hninf hM ht he
+  obtain ⟨hpf, hp0⟩ := hp.mul_zero b32_reg hs hef (by rw [he0, mul_zero])
+  exact ⟨hpf, by rw [hp0, abs_zero]; exact etaR_pos.le⟩
 
 end Claims.SoftmaxCombine

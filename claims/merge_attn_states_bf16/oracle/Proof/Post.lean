@@ -194,7 +194,7 @@ theorem post_of_local {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {f
           have h' : fin.read .bf16 (d.output.ptr (outputIdx d t h j)).addr = some w := hw
           simp only [out, h', Option.getD_some]
         refine ⟨fun hb => ?_, fun hnb => ?_⟩
-        · exact Or.inl (by rw [hv, hbe (bothEmpty_iff.mp hb), ofRat_zero_bf16])
+        · exact Or.inl (by rw [hv, hbe (bothEmpty_iff.mp hb), FloatV.ofRat_zero]; rfl)
         · have hnb' := bothEmpty_iff.not.mp hnb
           obtain ⟨pv, sv, hpv, hsv, hf, hbd⟩ := hval hnb'
           have hpv' : pv = po t h j := Option.some.inj (hpv.symm.trans (hpo t h j ht hh hj))

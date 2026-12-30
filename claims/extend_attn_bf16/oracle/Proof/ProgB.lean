@@ -49,9 +49,9 @@ theorem safe_program_B {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     have e0 : tl.program_id ((launch d).ctx i) 0 = IntV.ofNat (bOf d i) := rfl
     have e1 : tl.program_id ((launch d).ctx i) 1 = IntV.ofNat (hOf d i) := rfl
     have e2 : tl.program_id ((launch d).ctx i) 2 = IntV.ofNat (mOf d i) := rfl
-    have t0 : (IntV.ofNat (bOf d i) : I32).toInt = bOf d i := pre_toInt_i32 (by omega)
-    have t1 : (IntV.ofNat (hOf d i) : I32).toInt = hOf d i := pre_toInt_i32 (by omega)
-    have t2 : (IntV.ofNat (mOf d i) : I32).toInt = mOf d i := pre_toInt_i32 (by omega)
+    have t0 : (IntV.ofNat (bOf d i) : I32).toInt = bOf d i := IntV.I32.toInt_ofNat (by omega)
+    have t1 : (IntV.ofNat (hOf d i) : I32).toInt = hOf d i := IntV.I32.toInt_ofNat (by omega)
+    have t2 : (IntV.ofNat (mOf d i) : I32).toInt = mOf d i := IntV.I32.toInt_ofNat (by omega)
     try simp only [e0, e1, e2]
     have t_one : (IntV.ofInt 1 : I32).toInt = 1 := IntV.toInt_ofInt_one (by norm_num)
     have eExt := pu.ext_cast h01
@@ -59,7 +59,7 @@ theorem safe_program_B {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     have eQs := pu.qs_cast h0
     have eKs := pu.ks_cast hk0'
     refine safe_idiv1 (x := IntV.ofNat (hOf d i)) (y := IntV.ofNat d.kv_group_num)
-      (by rw [t1]; positivity) (by rw [pre_toInt_i32 hkvglt]; exact_mod_cast hkvgpos) fun r hr => ?_
+      (by rw [t1]; positivity) (by rw [IntV.I32.toInt_ofNat hkvglt]; exact_mod_cast hkvgpos) fun r hr => ?_
     refine pre_load1 d.qo t0 (V := qoElems d) (by have := hd.qo_len; omega) ⟨bOf d i, by omega, rfl⟩ pu.vqo
       (rf_qo d) fun v0 hv0 => ?_
     have hv0e : v0 = pu.qo (bOf d i) := Option.some.inj (hv0.symm.trans (pu.rqo (bOf d i) (by omega)))
@@ -80,7 +80,7 @@ theorem safe_program_B {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     have hpr : (w1 - w0).toInt = (pu.val32 (bOf d i + 1) - pu.val32 (bOf d i)) := by
       rw [pre_sub (by omega) (by omega), hw0', hw1']
     have hbm : d.BM ≤ 128 := bm_le hd
-    have hBM : (IntV.ofNat d.BM : I32).toInt = d.BM := pre_toInt_i32 (by omega)
+    have hBM : (IntV.ofNat d.BM : I32).toInt = d.BM := IntV.I32.toInt_ofNat (by omega)
     have hblk : (IntV.ofNat (mOf d i) * IntV.ofNat d.BM : I32).toInt = ((mOf d i * d.BM : Nat) : Int) :=
       IntV.mul_nat t2 hBM (by
         have : mOf d i * d.BM ≤ 2 ^ 16 * 128 := Nat.mul_le_mul (by omega) hbm
@@ -118,7 +118,7 @@ theorem safe_program_B {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
       · show (r.item).toInt = _
         rw [hr, t1]
         simp only [kvh]
-        have : ((d.kv_group_num : Nat) : Int) = (IntV.ofNat d.kv_group_num : I32).toInt := (pre_toInt_i32 hkvglt).symm
+        have : ((d.kv_group_num : Nat) : Int) = (IntV.ofNat d.kv_group_num : I32).toInt := (IntV.I32.toInt_ofNat hkvglt).symm
         rw [← this]; push_cast; rfl
       · show v0.toInt = _; omega
       · show (v1 - v0).toInt = _; rw [hext]; omega

@@ -88,9 +88,8 @@ theorem launch_size (d : Inst) : (launch d).size = (d.T + 31) / 32 := by
   omega
 
 /-- In the launch, the program id of instance `i` along axis 0 is `i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i := by
-  have hi : (i : Nat) < (d.T + 31) / 32 := by rw [← launch_size d]; exact i.isLt
-  simp [Launch.ctx, launch, Launch.grid1, Nat.mod_eq_of_lt hi]
+theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
+  Launch.ctx_grid1_pid0_fin i
 
 /-- `tl.program_id` on instance `i` of the launch returns `i` as an integer value. -/
 theorem program_id_eq (d : Inst) (i : Fin (launch d).size) :
@@ -182,7 +181,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
         have hb : 0 < ((bc (IntV.ofNat d.G : I64) : Tensor [32] I64).get1 r).toInt := by
           have hgf : ((Tensor.full (IntV.ofNat d.G : I64) : Tensor [32] I64).get1 r) =
               (IntV.ofNat d.G : I64) := rfl
-          rw [hgf, toInt_ofNat64' hG2]
+          rw [hgf, IntV.I64.toInt_ofNat (by omega)]
           exact_mod_cast hGpos
         obtain ⟨q, hq, _⟩ := IntV.rem?_of_nonneg ha hb
         exact ⟨q, hq⟩
@@ -195,14 +194,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
             (IntV.ofNat d.T : I32) := rfl
         rw [h2] at h
         have h3 := conv_i32_i64 h
-        rw [toInt_ofNat32' hT31] at h3
+        rw [IntV.I32.toInt_ofNat (by omega)] at h3
         exact h3
       have hT' : IntV.toInt t4.item = (d.T : Int) := by
-        rw [hT, toInt_ofInt64' (by omega) (by omega)]
+        rw [hT, IntV.I64.toInt_ofInt ⟨by omega, by omega⟩]
       have hod : ∀ j : Fin d.BD, IntV.toInt ((tl.arange 0 d.BD).get1 j) = (j : Int) := by
         intro j
         have h2 : (tl.arange 0 d.BD).get1 j = IntV.ofInt (0 + (j : Nat)) := rfl
-        rw [h2, toInt_ofInt32' (by omega) (by omega)]
+        rw [h2, IntV.I32.toInt_ofInt ⟨by omega, by omega⟩]
         omega
       refine safe_convert (d := .f32) (d' := .bf16)
         (fun j => ⟨_, Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl),
@@ -595,7 +594,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             (bc (FloatV.ofPat (0 : ℕ)).litF32)).get2 r ⟨j, hj⟩
                             = bxh.get2 r ⟨j, hj⟩ := by
                         intro j hj hjD
-                        rw [where_lane
+                        rw [Tensor.get2_tl_where
                           (c := ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)).row 32)
                           (x := bxh) (y := (bc (FloatV.ofPat (0 : ℕ)).litF32)) r ⟨j, hj⟩,
                           hmask_t j hj hjD]
@@ -605,7 +604,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             (bc (FloatV.ofPat (0 : ℕ)).litF32)).get2 r ⟨j, hj⟩
                             = (bc (FloatV.ofPat (0 : ℕ)).litF32).get2 r ⟨j, hj⟩ := by
                         intro j hj hjD
-                        rw [where_lane
+                        rw [Tensor.get2_tl_where
                           (c := ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)).row 32)
                           (x := bxh) (y := (bc (FloatV.ofPat (0 : ℕ)).litF32)) r ⟨j, hj⟩,
                           hmask_f j hj hjD]
@@ -703,7 +702,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         have hfm : (FloatV.mul (x j) (x j)).isFinite = true := hmulfin j hj
                         rw [hx_def j hj] at hfm
                         rw [hsq_def j hj, hx_def j hj]
-                        exact naneq_eq_of_isFinite (hbsq1 (r, ⟨j, hj⟩, ())) hfm
+                        exact FloatV.NaNEq.eq_of_isFinite (hbsq1 (r, ⟨j, hj⟩, ())) hfm
                       have hfsq : ∀ j, j < d.BD → (sq j).isFinite = true := by
                         intro j hj
                         rw [hsq_fl j hj]
@@ -730,7 +729,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         (be := be.get (r, ())) (bsq := bsq.get (r, ())) (brstd := brstd.get (r, ()))
                         hd hdvR hdvF one_toReal one_isFinite hbmfin hm.2 hfinD hval hbdd hxfin hdev
                         hzero_x hfsq hsq hcover_x (hbva (r, ())) (AddRel.of_true (hbe (r, ())))
-                        (epsV_isFinite hd) (epsV_ge hd) (epsV_le hd) (epsV_err hd)
+                        (epsV_isFinite hd) (epsV_le hd) (epsV_err hd)
                         (hbsq (r, ())) (hbrstd (r, ()))
                       refine ⟨?_, ?_, ?_, ?_⟩
                       · -- (a) the residual store
@@ -793,21 +792,21 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             rw [← hxv]; exact hxvok.1
                           have hcvt : (FloatV.cvtWith .rn (v.get (r, jj, ())) : F32).isFinite = true := by
                             rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
-                          have h := naneq_eq_of_isFinite (hbx0 (r, jj, ())) hcvt
+                          have h := FloatV.NaNEq.eq_of_isFinite (hbx0 (r, jj, ())) hcvt
                           rw [h, FloatV.cvtWith_rn, ← hxv]
                         have hbrl : br.get (r, jj, ()) = FloatV.cvt (rf t j) := by
                           have hvfin : (v2.get (r, jj, ())).isFinite = true := by
                             rw [← hrv]; exact hrvok.1
                           have hcvt : (FloatV.cvtWith .rn (v2.get (r, jj, ())) : F32).isFinite = true := by
                             rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
-                          have h := naneq_eq_of_isFinite (hbr (r, jj, ())) hcvt
+                          have h := FloatV.NaNEq.eq_of_isFinite (hbr (r, jj, ())) hcvt
                           rw [h, FloatV.cvtWith_rn, ← hrv]
                         have hbxl : bx.get (r, jj, ())
                             = FloatV.add (FloatV.cvt (xf t j)) (FloatV.cvt (rf t j)) := by
                           have hfin : (FloatV.add (bx0.get (r, jj, ())) (br.get (r, jj, ()))).isFinite = true := by
                             rw [hbx0l, hbrl]
                             exact add_cvt_isFinite hxvok.1 hrvok.1 hsum57
-                          have h := naneq_eq_of_isFinite (hbx (r, jj, ())) hfin
+                          have h := FloatV.NaNEq.eq_of_isFinite (hbx (r, jj, ())) hfin
                           rw [h, hbx0l, hbrl]
                         have hbxfin : (bx.get (r, jj, ())).isFinite = true := by
                           rw [hbxl]; exact add_cvt_isFinite hxvok.1 hrvok.1 hsum57
@@ -817,7 +816,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                           have hc : (FloatV.cvtWith .rn (bx.get (r, jj, ())) : BF16).isFinite = true := by
                             rw [FloatV.cvtWith_rn]
                             exact cvt_f32_bf16_fin hbxfin hbx57
-                          have h := naneq_eq_of_isFinite (hbx16 (r, jj, ())) hc
+                          have h := FloatV.NaNEq.eq_of_isFinite (hbx16 (r, jj, ())) hc
                           rw [h, FloatV.cvtWith_rn]
                         have hsv : bx16.get (r, jj, ()) = FloatV.cvt (FloatV.add ((xf t j).cvt : F32) ((rf t j).cvt : F32)) := by
                           rw [hbxl16, hbxl]
@@ -914,7 +913,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                           have hcvt : (FloatV.cvtWith .rn (vw.get (r, jj, ())) : F32).isFinite
                               = true := by
                             rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
-                          have h := naneq_eq_of_isFinite (hbw (r, jj, ())) hcvt
+                          have h := FloatV.NaNEq.eq_of_isFinite (hbw (r, jj, ())) hcvt
                           rw [h, FloatV.cvtWith_rn, hwv]
                         have hbwfin : (bw.get (r, jj, ())).isFinite = true := by
                           rw [hbwl]; exact (cvt_bf16_f32_spec hwvfin).1
@@ -974,7 +973,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                           have hcvt : (FloatV.cvtWith .rn (vb.get (r, jj, ())) : F32).isFinite
                               = true := by
                             rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
-                          have h := naneq_eq_of_isFinite (hbb (r, jj, ())) hcvt
+                          have h := FloatV.NaNEq.eq_of_isFinite (hbb (r, jj, ())) hcvt
                           rw [h, FloatV.cvtWith_rn, hbv]
                         have hbbfin : (bb.get (r, jj, ())).isFinite = true := by
                           rw [hbbl]; exact (cvt_bf16_f32_spec hbvfin).1
@@ -1073,7 +1072,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
         have hb : 0 < ((bc (IntV.ofNat d.G : I64) : Tensor [32] I64).get1 r).toInt := by
           have hgf : ((Tensor.full (IntV.ofNat d.G : I64) : Tensor [32] I64).get1 r) =
               (IntV.ofNat d.G : I64) := rfl
-          rw [hgf, toInt_ofNat64' hG2]
+          rw [hgf, IntV.I64.toInt_ofNat (by omega)]
           exact_mod_cast hGpos
         obtain ⟨q, hq, _⟩ := IntV.rem?_of_nonneg ha hb
         exact ⟨q, hq⟩
@@ -1086,14 +1085,14 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
             (IntV.ofNat d.T : I32) := rfl
         rw [h2] at h
         have h3 := conv_i32_i64 h
-        rw [toInt_ofNat32' hT31] at h3
+        rw [IntV.I32.toInt_ofNat (by omega)] at h3
         exact h3
       have hT' : IntV.toInt t4.item = (d.T : Int) := by
-        rw [hT, toInt_ofInt64' (by omega) (by omega)]
+        rw [hT, IntV.I64.toInt_ofInt ⟨by omega, by omega⟩]
       have hod : ∀ j : Fin d.BD, IntV.toInt ((tl.arange 0 d.BD).get1 j) = (j : Int) := by
         intro j
         have h2 : (tl.arange 0 d.BD).get1 j = IntV.ofInt (0 + (j : Nat)) := rfl
-        rw [h2, toInt_ofInt32' (by omega) (by omega)]
+        rw [h2, IntV.I32.toInt_ofInt ⟨by omega, by omega⟩]
         omega
       refine safe_convert (d := .f32) (d' := .bf16)
         (fun j => ⟨_, Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl),
@@ -1398,7 +1397,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         (bc (FloatV.ofPat (0 : ℕ)).litF32)).get2 r ⟨j, hj⟩
                         = bxh.get2 r ⟨j, hj⟩ := by
                     intro j hj hjD
-                    rw [where_lane
+                    rw [Tensor.get2_tl_where
                       (c := ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)).row 32)
                       (x := bxh) (y := (bc (FloatV.ofPat (0 : ℕ)).litF32)) r ⟨j, hj⟩,
                       hmask_t j hj hjD]
@@ -1408,7 +1407,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         (bc (FloatV.ofPat (0 : ℕ)).litF32)).get2 r ⟨j, hj⟩
                         = (bc (FloatV.ofPat (0 : ℕ)).litF32).get2 r ⟨j, hj⟩ := by
                     intro j hj hjD
-                    rw [where_lane
+                    rw [Tensor.get2_tl_where
                       (c := ((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)).row 32)
                       (x := bxh) (y := (bc (FloatV.ofPat (0 : ℕ)).litF32)) r ⟨j, hj⟩,
                       hmask_f j hj hjD]
@@ -1506,7 +1505,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                     have hfm : (FloatV.mul (x j) (x j)).isFinite = true := hmulfin j hj
                     rw [hx_def j hj] at hfm
                     rw [hsq_def j hj, hx_def j hj]
-                    exact naneq_eq_of_isFinite (hbsq1 (r, ⟨j, hj⟩, ())) hfm
+                    exact FloatV.NaNEq.eq_of_isFinite (hbsq1 (r, ⟨j, hj⟩, ())) hfm
                   have hfsq : ∀ j, j < d.BD → (sq j).isFinite = true := by
                     intro j hj
                     rw [hsq_fl j hj]
@@ -1533,7 +1532,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                     (be := be.get (r, ())) (bsq := bsq.get (r, ())) (brstd := brstd.get (r, ()))
                     hd hdvR hdvF one_toReal one_isFinite hbmfin hm.2 hfinD hval hbdd hxfin hdev
                     hzero_x hfsq hsq hcover_x (hbva (r, ())) (AddRel.of_true (hbe (r, ())))
-                    (epsV_isFinite hd) (epsV_ge hd) (epsV_le hd) (epsV_err hd)
+                    (epsV_isFinite hd) (epsV_le hd) (epsV_err hd)
                     (hbsq (r, ())) (hbrstd (r, ()))
                   refine ⟨?_, ?_, ?_, ?_⟩
                   · -- (a) the residual store
@@ -1621,7 +1620,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                       have hcvt : (FloatV.cvtWith .rn (vw.get (r, jj, ())) : F32).isFinite
                           = true := by
                         rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
-                      have h := naneq_eq_of_isFinite (hbw (r, jj, ())) hcvt
+                      have h := FloatV.NaNEq.eq_of_isFinite (hbw (r, jj, ())) hcvt
                       rw [h, FloatV.cvtWith_rn, hwv]
                     have hbwfin : (bw.get (r, jj, ())).isFinite = true := by
                       rw [hbwl]; exact (cvt_bf16_f32_spec hwvfin).1
@@ -1649,7 +1648,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                       have hcvt : (FloatV.cvtWith .rn (vb.get (r, jj, ())) : F32).isFinite
                           = true := by
                         rw [FloatV.cvtWith_rn]; exact (cvt_bf16_f32_spec hvfin).1
-                      have h := naneq_eq_of_isFinite (hbb (r, jj, ())) hcvt
+                      have h := FloatV.NaNEq.eq_of_isFinite (hbb (r, jj, ())) hcvt
                       rw [h, FloatV.cvtWith_rn, hbv]
                     have hbbfin : (bb.get (r, jj, ())).isFinite = true := by
                       rw [hbbl]; exact (cvt_bf16_f32_spec hbvfin).1

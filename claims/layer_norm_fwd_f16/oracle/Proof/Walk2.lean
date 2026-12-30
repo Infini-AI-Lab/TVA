@@ -205,7 +205,7 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
     rw [abs_div, hnval, abs_of_nonneg (show (0 : ℝ) ≤ d.N from Nat.cast_nonneg _)]
     rw [div_le_iff₀ (by linarith)]
     nlinarith [abs_nonneg S.toReal]
-  obtain ⟨hqfin, hqerr⟩ := div_real hP hSfin hnfin hN0 hq' (hq ())
+  obtain ⟨hqfin, hqerr⟩ := hP.divFull.apply (x := S) (hq ()) hSfin hnfin hN0 (hq'.trans_eq (by norm_num))
   rw [hnval] at hqerr
   obtain ⟨var, hvardef⟩ : ∃ var : F32, var = q.item := ⟨_, rfl⟩
   have hqv : q.get () = var := hvardef.symm
@@ -226,9 +226,10 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
   have heps_le : r.eps ≤ 2 ^ 126 := by
     have := r.eps_le; rwa [show ((2 : ℝ) ^ (126 : ℤ)) = 2 ^ 126 by norm_num] at this
   have hepsR : r.eps = (d.eps).toReal := rfl
-  obtain ⟨hefin, heerr⟩ := hostF32_err (c := d.eps) hd.eps_range.1.1 (by
-    rw [← hepsR, abs_of_pos hepos]; exact heps_le)
+  obtain ⟨hefin, heerr⟩ := FloatV.hostF32_err_real (c := d.eps) hd.eps_range.1.1 (by
+    rw [← hepsR, abs_of_pos hepos]; exact heps_le.trans (by norm_num))
   rw [← hepsR, abs_of_pos hepos] at heerr
+  change _ ≤ u32 * r.eps + eta32 at heerr
   have heb : |(FloatV.hostF32 d.eps).toReal| ≤ 2 ^ 126 + 2 ^ 110 := by
     have h1 := abs_sub_abs_le_abs_sub (FloatV.hostF32 d.eps).toReal r.eps
     rw [abs_of_pos hepos] at h1
@@ -276,7 +277,7 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
     have h4 := le_abs_self (s3.get ()).toReal
     have h5 : (2 : ℝ) ^ 126 + 2 ^ 111 + 2 ^ 111 ≤ 2 ^ 127 := by norm_num
     linarith
-  obtain ⟨hr1fin, hr1err⟩ := sqrt_real hP hsfin hlo hhi (hr1 ())
+  obtain ⟨hr1fin, hr1err⟩ := hP.sqrtF32.apply (hr1 ()) hsfin (Or.inr hlo)
   -- `1 / ·`
   have hsq63 : (2 : ℝ) ^ (-63 : ℤ) ≤ Real.sqrt (s3.get ()).toReal := by
     apply Real.le_sqrt_of_sq_le
@@ -292,8 +293,9 @@ theorem safe_rstd (hd : d.ok) {init : Mem} (hpre : Pre d init) {t : Nat} (ht : t
     rw [litF32_one.2, abs_of_pos (by positivity), div_le_iff₀ hr1pos]
     calc (1 : ℝ) ≤ 2 ^ 126 * 2 ^ (-64 : ℤ) := by norm_num
       _ ≤ 2 ^ 126 * (r1.get ()).toReal := by gcongr
-  obtain ⟨hrsfin, hrserr⟩ := div_real hP litF32_one.1 hr1fin hr1pos.ne' (by
-    simpa using hq1) (hrs ())
+  obtain ⟨hrsfin, hrserr⟩ := hP.divFull.apply (x := FloatV.litF32 (FloatV.ofPat 4607182418800017408 : F64))
+    (hrs ()) litF32_one.1 hr1fin hr1pos.ne' (by
+    simpa using hq1)
   rw [litF32_one.2, one_div, abs_of_pos (inv_pos.mpr hr1pos)] at hrserr
   have hrstd : |(rs.get ()).toReal - 1 / (r1.get ()).toReal| ≤
       2 ^ (-22 : ℤ) * (1 / (r1.get ()).toReal) + 2 ^ (-148 : ℤ) := by

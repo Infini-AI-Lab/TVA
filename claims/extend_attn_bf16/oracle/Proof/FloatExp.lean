@@ -3,12 +3,10 @@ import Proof.CoreLemmas
 /-!
 # `tl.exp` of a rounded difference, as the core analysis wants it
 
-* `f32_sub`: the `float32` difference is finite and within one rounding.
-* `exp_acc`: the device fact for `tl.exp`, for an argument at most `2^-100`.
-* `exp_ok`: `tl.exp (a − b)` for `a ≤ b`: the result is `exp (a − b)` times a factor within
+* `exp_ok`: `tl.exp (a − b)` for `a ≤ b` (the difference by `FloatV.NaNEq.sub_err_f32`, the
+  exponential by `Device.ExpF32.apply_le88`): the result is `exp (a − b)` times a factor within
   `expm1 (e1 + e2·(b − a))` of `1`, up to `eps0` (`TripStat.scale`, `TripStat.weight`).
-* `exp_le_one`: the result of `tl.exp` of a non-positive argument is at most `1 + 2^-20`.
-* `exp_negInf`: `tl.exp (−∞ − b) = 0`.
+* `exp_negInf_eq`: `tl.exp (−∞ − b) = +0` (its value: `Softmax.exp_sub_negInf`).
 -/
 
 namespace Claims.ExtendAttn
@@ -16,86 +14,6 @@ namespace Claims.ExtendAttn
 open TVA
 
 noncomputable section
-
-/-- `x - y` on `float32` (up to NaN payload): finite and within one rounding. -/
-theorem f32_sub {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hb : |x.toReal - y.toReal| ≤ 2 ^ 100) (h : FloatV.NaNEq (FloatV.sub x y) r) :
-    r.isFinite = true ∧
-      |r.toReal - (x.toReal - y.toReal)| ≤ 1 / 2 ^ 24 * |x.toReal - y.toReal| + 1 / 2 ^ 150 := by
-  have hm : (2 : ℝ) ^ 100 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [Format.binary32_maxVal]; norm_num
-  obtain ⟨h1, h2⟩ := FloatV.sub_err_real Format.binary32_regular hx hy (hb.trans hm)
-  obtain ⟨hf, -, hr⟩ := h.exact_of_isFinite h1
-  refine ⟨hf, ?_⟩
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
-  rw [hr]
-  norm_num at h2 ⊢
-  linarith
-
-/-- The device fact for `tl.exp` on `float32`, for a finite argument `d ≤ 2^-100`: finite and
-within `(2^-22 + 2^-23·|d|)·exp d + 2^-140`. -/
-theorem exp_acc {P : Platform} (hP : Device P) {d r : F32} (hd : d.isFinite = true)
-    (hd0 : d.toReal ≤ 1 / 2 ^ 100) (hr : P.math .exp .binary32 d r) :
-    r.isFinite = true ∧
-      |r.toReal - Real.exp d.toReal| ≤
-        (1 / 2 ^ 22 + 1 / 2 ^ 23 * |d.toReal|) * Real.exp d.toReal + 1 / 2 ^ 140 := by
-  obtain ⟨ref, href, hacc⟩ := hP.expF32 |d.toReal| (abs_nonneg _)
-  have href' : ref = Real.exp := by
-    have h := href
-    simp only [TVA.MathFn.ref] at h
-    exact (Option.some.inj h).symm
-  rw [href'] at hacc
-  have hmem : d.toReal ∈ Set.Icc (-|d.toReal|) |d.toReal| :=
-    ⟨neg_abs_le _, le_abs_self _⟩
-  have hexp0 : 0 < Real.exp d.toReal := Real.exp_pos _
-  have hmax : (2 : ℝ) ^ 100 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [Format.binary32_maxVal]; norm_num
-  have hroom : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |d.toReal|)) * |Real.exp d.toReal| +
-      2 ^ (-140 : ℤ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [abs_of_pos hexp0]
-    refine le_trans ?_ hmax
-    by_cases h0 : d.toReal ≤ 0
-    · have hy : |d.toReal| = -d.toReal := abs_of_nonpos h0
-      have h1 : Real.exp d.toReal ≤ 1 := Real.exp_le_one_iff.mpr h0
-      -- `y · exp (−y) ≤ 1`
-      have h2 : |d.toReal| * Real.exp d.toReal ≤ 1 := by
-        rw [hy]
-        have := Real.add_one_le_exp (-d.toReal)
-        have h3 : Real.exp (-d.toReal) * Real.exp d.toReal = 1 := by
-          rw [← Real.exp_add]; simp
-        nlinarith [Real.exp_pos d.toReal, Real.exp_pos (-d.toReal)]
-      have e : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |d.toReal|)) * Real.exp d.toReal =
-          Real.exp d.toReal * (1 + 2 ^ (-22 : ℤ)) + 2 ^ (-23 : ℤ) * (|d.toReal| * Real.exp d.toReal) := by
-        ring
-      rw [e]
-      have h4 : Real.exp d.toReal * (1 + 2 ^ (-22 : ℤ)) ≤ 1 + 2 ^ (-22 : ℤ) := by
-        have : (0 : ℝ) ≤ 1 + 2 ^ (-22 : ℤ) := by positivity
-        nlinarith
-      have h5 : 2 ^ (-23 : ℤ) * (|d.toReal| * Real.exp d.toReal) ≤ 2 ^ (-23 : ℤ) * 1 :=
-        mul_le_mul_of_nonneg_left h2 (by positivity)
-      have hnum : (1 : ℝ) + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * 1 + 2 ^ (-140 : ℤ) ≤ 2 ^ 100 := by norm_num
-      linarith
-    · have h1 : d.toReal ≤ 1 / 2 := hd0.trans (by norm_num)
-      have h2 := exp_le_quad (not_le.mp h0).le h1
-      have h3 : |d.toReal| = d.toReal := abs_of_pos (not_le.mp h0)
-      rw [h3]
-      have h4 : d.toReal ≤ 1 / 2 ^ 100 := hd0
-      have hd2 : d.toReal ^ 2 ≤ 1 / 4 := by nlinarith [not_le.mp h0]
-      have h5 : Real.exp d.toReal ≤ 2 := by linarith
-      have h6 : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * d.toReal)) ≤ 2 := by
-        have h8 : (2 : ℝ) ^ (-23 : ℤ) * d.toReal ≤ 2 ^ (-23 : ℤ) * (1 / 2 ^ 100) :=
-          mul_le_mul_of_nonneg_left h4 (by positivity)
-        calc 1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * d.toReal)
-            ≤ 1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (1 / 2 ^ 100)) := by linarith
-          _ ≤ 2 := by norm_num
-      have h7 := mul_le_mul h6 h5 (Real.exp_pos _).le (by norm_num)
-      have hnum : (2 : ℝ) * 2 + 2 ^ (-140 : ℤ) ≤ 2 ^ 100 := by norm_num
-      linarith
-  obtain ⟨hf, herr⟩ := hacc d r hr hd hmem (Set.mem_univ _) hroom
-  refine ⟨hf, ?_⟩
-  rw [abs_of_pos hexp0] at herr
-  norm_num at herr ⊢
-  exact herr
 
 /-- Clamping a value that is within `θ·E + ζ` of `E ≥ 0` to the interval `E (1 ± θ)` moves it by
 at most `ζ`. -/
@@ -126,8 +44,9 @@ theorem exp_ok {P : Platform} (hP : Device P) {a b d r : F32} (ha : a.isFinite =
   have hy0 : 0 ≤ y := by rw [hy]; linarith
   have hxabs : |a.toReal - b.toReal| = y := by
     rw [abs_of_nonpos (by linarith)]; rw [hy]; ring
-  obtain ⟨hdf, hde⟩ := f32_sub ha hb (by rw [hxabs]; exact hgap.trans (by norm_num)) hd
-  rw [hxabs] at hde
+  obtain ⟨hdf, hde⟩ := hd.sub_err_f32 ha hb (by rw [hxabs]; exact hgap.trans (by norm_num))
+  rw [hxabs, show (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 by norm_num,
+    show (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 by norm_num] at hde
   set x := a.toReal - b.toReal with hx
   have hxy : x = -y := by rw [hx, hy]; ring
   set xt := d.toReal with hxt
@@ -143,7 +62,9 @@ theorem exp_ok {P : Platform} (hP : Device P) {a b d r : F32} (ha : a.isFinite =
     have h2 : 1 / 2 ^ 24 * y ≤ y := by nlinarith
     have h3 : (1 : ℝ) / 2 ^ 150 ≤ 1 / 2 ^ 100 := by norm_num
     nlinarith
-  obtain ⟨hrf, hre⟩ := exp_acc hP hdf hxt0 hr
+  obtain ⟨hrf, hre⟩ := Device.ExpF32.apply_le88 hP.expF32 hr hdf (hxt0.trans (by norm_num)) le_rfl
+  rw [show (2 : ℝ) ^ (-22 : ℤ) = 1 / 2 ^ 22 by norm_num, show (2 : ℝ) ^ (-23 : ℤ) = 1 / 2 ^ 23 by norm_num,
+    show (2 : ℝ) ^ (-140 : ℤ) = 1 / 2 ^ 140 by norm_num] at hre
   refine ⟨hrf, ?_⟩
   set θ := 1 / 2 ^ 22 + 1 / 2 ^ 23 * |xt| with hθ
   have hθ0 : 0 ≤ θ := by rw [hθ]; positivity
@@ -209,61 +130,6 @@ theorem exp_ok {P : Platform} (hP : Device P) {a b d r : F32} (ha : a.isFinite =
     refine hrr'.trans ?_
     unfold eps0; norm_num
 
-/-- `(1 + 2^-22 + 2^-23·|z|)·exp z ≤ 1 + 2^-21` for `z ≤ 2^-100`. -/
-theorem exp_mul_le {z : ℝ} (hz : z ≤ 1 / 2 ^ 100) :
-    (1 + 1 / 2 ^ 22 + 1 / 2 ^ 23 * |z|) * Real.exp z ≤ 1 + 1 / 2 ^ 21 := by
-  by_cases h0 : z ≤ 0
-  · have hy : |z| = -z := abs_of_nonpos h0
-    have h1 : Real.exp z ≤ 1 := Real.exp_le_one_iff.mpr h0
-    have h2 : |z| * Real.exp z ≤ 1 := by
-      rw [hy]
-      have := Real.add_one_le_exp (-z)
-      have h3 : Real.exp (-z) * Real.exp z = 1 := by rw [← Real.exp_add]; simp
-      nlinarith [Real.exp_pos z, Real.exp_pos (-z)]
-    have e : (1 + 1 / 2 ^ 22 + 1 / 2 ^ 23 * |z|) * Real.exp z =
-        Real.exp z * (1 + 1 / 2 ^ 22) + 1 / 2 ^ 23 * (|z| * Real.exp z) := by ring
-    rw [e]
-    have h4 : Real.exp z * (1 + 1 / 2 ^ 22) ≤ 1 + 1 / 2 ^ 22 := by
-      have : (0 : ℝ) ≤ 1 + 1 / 2 ^ 22 := by positivity
-      nlinarith
-    have h5 : 1 / 2 ^ 23 * (|z| * Real.exp z) ≤ 1 / 2 ^ 23 * 1 :=
-      mul_le_mul_of_nonneg_left h2 (by positivity)
-    have hnum : (1 : ℝ) + 1 / 2 ^ 22 + 1 / 2 ^ 23 * 1 ≤ 1 + 1 / 2 ^ 21 := by norm_num
-    linarith
-  · have hz0 := not_le.mp h0
-    have h1 : z ≤ 1 / 2 := hz.trans (by norm_num)
-    have h2 := exp_le_quad hz0.le h1
-    have hd2 : z ^ 2 ≤ 1 / 4 := by nlinarith
-    have h3 : |z| = z := abs_of_pos hz0
-    rw [h3]
-    have h5 : Real.exp z ≤ 1 + 1 / 2 ^ 98 := by
-      have : z ≤ 1 / 2 ^ 100 := hz
-      have hz2 : z ^ 2 ≤ z * (1 / 2 ^ 100) := by nlinarith
-      nlinarith
-    have h6 : (1 + 1 / 2 ^ 22 + 1 / 2 ^ 23 * z) ≤ 1 + 1 / 2 ^ 22 + 1 / 2 ^ 123 := by
-      have : 1 / 2 ^ 23 * z ≤ 1 / 2 ^ 23 * (1 / 2 ^ 100) := mul_le_mul_of_nonneg_left hz (by positivity)
-      have hn : (1 : ℝ) / 2 ^ 23 * (1 / 2 ^ 100) = 1 / 2 ^ 123 := by norm_num
-      linarith
-    have h7 := mul_le_mul h6 h5 (Real.exp_pos _).le (by norm_num)
-    have hnum : (1 + 1 / 2 ^ 22 + 1 / 2 ^ 123 : ℝ) * (1 + 1 / 2 ^ 98) ≤ 1 + 1 / 2 ^ 21 := by norm_num
-    linarith
-
-/-- **`tl.exp` of an argument `d ≤ 2^-100`** is finite and at most `1 + 2^-20` in magnitude. -/
-theorem exp_le_one {P : Platform} (hP : Device P) {d r : F32} (hd : d.isFinite = true)
-    (hd0 : d.toReal ≤ 1 / 2 ^ 100) (hr : P.math .exp .binary32 d r) :
-    r.isFinite = true ∧ |r.toReal| ≤ 1 + 1 / 2 ^ 20 := by
-  obtain ⟨hf, herr⟩ := exp_acc hP hd hd0 hr
-  refine ⟨hf, ?_⟩
-  have h1 := exp_mul_le hd0
-  have h2 : |r.toReal| ≤ |Real.exp d.toReal| + |r.toReal - Real.exp d.toReal| := by
-    have := abs_add_le (Real.exp d.toReal) (r.toReal - Real.exp d.toReal)
-    rw [add_sub_cancel] at this; linarith
-  rw [abs_of_pos (Real.exp_pos _)] at h2
-  have e : (1 / 2 ^ 22 + 1 / 2 ^ 23 * |d.toReal|) * Real.exp d.toReal + Real.exp d.toReal =
-      (1 + 1 / 2 ^ 22 + 1 / 2 ^ 23 * |d.toReal|) * Real.exp d.toReal := by ring
-  have hnum : (1 : ℝ) + 1 / 2 ^ 21 + 1 / 2 ^ 140 ≤ 1 + 1 / 2 ^ 20 := by norm_num
-  linarith
-
 /-- **`tl.exp (−∞ − b) = +0`** for a finite `b`. -/
 theorem exp_negInf_eq {P : Platform} (hP : Device P) {b d r : F32} (hb : b.isFinite = true)
     (hd : FloatV.NaNEq (FloatV.sub FloatV.negInf b) d) (hr : P.math .exp .binary32 d r) :
@@ -275,13 +141,6 @@ theorem exp_negInf_eq {P : Platform} (hP : Device P) {b d r : F32} (hb : b.isFin
   subst hdd
   exact hP.expF32NegInf r hr
 
-/-- **`tl.exp (−∞ − b) = 0`** for a finite `b`. -/
-theorem exp_negInf {P : Platform} (hP : Device P) {b d r : F32} (hb : b.isFinite = true)
-    (hd : FloatV.NaNEq (FloatV.sub FloatV.negInf b) d) (hr : P.math .exp .binary32 d r) :
-    r.isFinite = true ∧ r.toReal = 0 := by
-  have := exp_negInf_eq hP hb hd hr
-  subst this
-  exact ⟨FloatV.isFinite_ofPat_zero Format.binary32_regular, by simp⟩
 
 end
 

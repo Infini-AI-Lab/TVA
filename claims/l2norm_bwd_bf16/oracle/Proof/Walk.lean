@@ -72,13 +72,13 @@ theorem safe_loadT16 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     have hz : v.get i = FloatV.litBF16 (FloatV.ofPat 0) := by
       have h := hv0 i hi (bc (FloatV.litBF16 (FloatV.ofPat 0))) rfl
       simpa only [bc, Tensor.get_full] using h
-    have hz' : (FloatV.litBF16 (FloatV.ofPat 0) : BF16) = FloatV.ofPat 0 := by decide
-    have hzf : (v.get i).isFinite = true := by rw [hz, hz']; decide
+    have hz' : (FloatV.litBF16 (FloatV.ofPat 0) : BF16) = FloatV.ofPat 0 := FloatV.litBF16_ofPat_zero
+    have hzf : (v.get i).isFinite = true := by rw [hz, hz']; exact FloatV.isFinite_zero_bf16
     obtain ⟨hcvf, hcvs⟩ := FloatV.toRat_cvt_of_wider (f := Format.bfloat16) (g := Format.binary32)
       Format.bfloat16_regular Format.binary32_regular Format.wider_bfloat16_binary32 .rn hzf
     have hweq := (hw i).eq (FloatV.isFinite_iff.mp hcvf).1
     refine ⟨by rw [hweq]; exact hcvf, ?_⟩
-    have h0 := bf16_zero_toReal
+    have h0 := FloatV.toReal_ofPat_zero (f := Format.bfloat16)
     simp only [FloatV.toReal] at h0 ⊢
     rw [hweq, hcvs, hz, hz', h0]
 
@@ -105,9 +105,8 @@ theorem safe_loadT32 (hd : d.ok) (hp : p * d.BT + d.BT ≤ 2 ^ 51)
     have hz : v.get i = FloatV.litF32 (FloatV.ofPat 0) := by
       have h := hv0 i hi (bc (FloatV.litF32 (FloatV.ofPat 0))) rfl
       simpa only [bc, Tensor.get_full] using h
-    have hz' : (FloatV.litF32 (FloatV.ofPat 0) : F32) = FloatV.ofPat 0 := by decide
-    rw [hz, hz']
-    exact ⟨by decide, f32_zero_toReal⟩
+    rw [hz, FloatV.litF32_ofPat_zero]
+    exact ⟨FloatV.isFinite_zero_f32, FloatV.toReal_ofPat_zero⟩
 
 /-- **The load of the block's `rstd`** (source line 64). -/
 theorem safe_loadR (hd : d.ok)
@@ -215,7 +214,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
   · have hc : (-(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31) := ⟨by have := hd.rows; omega, by omega⟩
     rcases hd.y_t_dtype with h1 | h1 <;> rcases hd.dy_t_dtype with h2 | h2 <;>
       rcases hd.dx_t_dtype with h3 | h3 <;>
-      rw [model_of3 h1 h2 h3, if_pos hc, hTo32] <;>
+      rw [model_of3 h1 h2 h3, ite_eq_left hc, hTo32] <;>
       simp only [Translated.Claims.L2NormBwd.l2norm_bwd_kernel, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64]
     all_goals
       refine safe_convert (d := .i32) (d' := .i64)
@@ -278,7 +277,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
   · have hc : ¬(-(2 ^ 31 : ℤ) ≤ d.T ∧ d.T < 2 ^ 31) := fun h => hT (by omega)
     rcases hd.y_t_dtype with h1 | h1 <;> rcases hd.dy_t_dtype with h2 | h2 <;>
       rcases hd.dx_t_dtype with h3 | h3 <;>
-      rw [model_of3 h1 h2 h3, if_neg hc, hTo64] <;>
+      rw [model_of3 h1 h2 h3, ite_eq_right hc, hTo64] <;>
       simp only [Translated.Claims.L2NormBwd.l2norm_bwd_kernel, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_bf16_f32_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_bf16_f32_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_bf16_i64, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i32, Translated.Claims.L2NormBwd.gen_l2norm_bwd_kernel_f32_f32_f32_i64]
     all_goals
       refine safe_convert (d := .i32) (d' := .i64)

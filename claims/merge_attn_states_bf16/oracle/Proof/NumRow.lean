@@ -94,24 +94,6 @@ theorem cast_abs_le' {a c : ℚ} (h : |a| ≤ c) : |(a : ℝ)| ≤ (c : ℝ) := 
   have h' : ((|a| : ℚ) : ℝ) ≤ (c : ℝ) := Rat.cast_le.mpr h
   rwa [Rat.cast_abs] at h'
 
-/-- A real ratio bound, cast down to the rationals. -/
-theorem rat_div_abs_le' {a b c : ℚ} (h : |(a : ℝ) / (b : ℝ)| ≤ (c : ℝ)) : |a / b| ≤ c := by
-  have h' : ((|a / b| : ℚ) : ℝ) ≤ (c : ℝ) := by
-    rw [Rat.cast_abs, Rat.cast_div]
-    exact h
-  exact Rat.cast_le.mp h'
-
-/-- The conversion of a finite `bfloat16` value into `float32` is exact. -/
-theorem cvt_bf16_f32 {pv : BF16} {p32 : F32} (hpv : pv.isFinite = true)
-    (hc : FloatV.NaNEq (FloatV.cvtWith .rn pv) p32) :
-    p32 = FloatV.cvtWith .rn pv ∧ p32.isFinite = true ∧ p32.toRat = pv.toRat := by
-  obtain ⟨hfin, hrat⟩ := FloatV.toRat_cvt_of_wider (f := Format.bfloat16) (g := Format.binary32)
-    Format.bfloat16_regular Format.binary32_regular Format.wider_bfloat16_binary32 .rn hpv
-  have hnan : (FloatV.cvtWith .rn pv : F32).isNaN = false := (FloatV.isFinite_iff.mp hfin).1
-  have hy : p32 = FloatV.cvtWith .rn pv := hc.eq hnan
-  exact ⟨hy, by rw [hy]; exact hfin, by rw [hy]; exact hrat⟩
-
-
 /-- A quotient of a bounded numerator by a positive denominator near one. -/
 theorem abs_div_le_close' {a b : ℝ} (hb : 1 - 2 ^ (-18 : ℤ) ≤ b)
     (ha : |a| ≤ 1 + 2 ^ (-16 : ℤ)) :
@@ -124,20 +106,6 @@ theorem abs_div_le_close' {a b : ℝ} (hb : 1 - 2 ^ (-18 : ℤ) ≤ b)
   have hnum : (1 : ℝ) + 2 ^ (-16 : ℤ) ≤ (1 + 2 ^ (-15 : ℤ)) * (1 - 2 ^ (-18 : ℤ)) := by
     norm_num
   linarith [ha, hm, hnum]
-
-/-- The `float32` quotient of the two exponentials is below `2^126`. -/
-theorem div_ratio_q' {pe o : F32} (ho : 1 - 2 ^ (-18 : ℤ) ≤ o.toReal)
-    (hpe : |pe.toReal| ≤ 1 + 2 ^ (-16 : ℤ)) :
-    |pe.toRat / o.toRat| ≤ (2 : ℚ) ^ 126 := by
-  have hpos : (0 : ℝ) < o.toReal := by
-    have h : (0 : ℝ) < 1 - 2 ^ (-18 : ℤ) := by norm_num
-    linarith
-  have hratio : |pe.toReal / o.toReal| ≤ 1 + 2 ^ (-15 : ℤ) := abs_div_le_close' ho hpe
-  apply rat_div_abs_le' (a := pe.toRat) (b := o.toRat) (c := (2 : ℚ) ^ 126)
-  show |pe.toReal / o.toReal| ≤ (((2 : ℚ) ^ 126 : ℚ) : ℝ)
-  push_cast
-  have h2 : (1 : ℝ) + 2 ^ (-15 : ℤ) ≤ (2 : ℝ) ^ 126 := by norm_num
-  linarith
 
 /-- The scale is computed within `2^-16 + 2^-20`. -/
 theorem scale_err' {pe o SP W ps : ℝ}
@@ -227,20 +195,9 @@ theorem scale_bound {P : Platform} (hD : Device.DivFull P)
   have ho_pos : (0 : ℝ) < o.toReal := by
     have h : (0 : ℝ) < 1 - 2 ^ (-18 : ℤ) := by norm_num
     linarith
-  have hoRat : o.toRat ≠ 0 := by
-    intro h
-    have hz : o.toReal = 0 := by show (o.toRat : ℝ) = 0; rw [h]; norm_num
-    linarith
-  have hratioQ : |e.toRat / o.toRat| ≤ (2 : ℚ) ^ 126 := div_ratio_q' ho0 heabs
-  obtain ⟨hpsfin, hpsq⟩ := hD e o ps hd hefin hofin hoRat hratioQ
-  have hpsReal : |ps.toReal - e.toReal / o.toReal| ≤
-      2 ^ (-22 : ℤ) * |e.toReal / o.toReal| + 2 ^ (-148 : ℤ) := by
-    have hc : ((|ps.toRat - e.toRat / o.toRat| : ℚ) : ℝ) ≤
-        (((2 : ℚ) ^ (-22 : ℤ) * |e.toRat / o.toRat| + (2 : ℚ) ^ (-148 : ℤ) : ℚ) : ℝ) :=
-      Rat.cast_le.mpr hpsq
-    push_cast at hc
-    simpa [FloatV.toReal] using hc
   have hratio : |e.toReal / o.toReal| ≤ 1 + 2 ^ (-15 : ℤ) := abs_div_le_close' ho0 heabs
+  obtain ⟨hpsfin, hpsReal⟩ := Device.DivFull.apply hD hd hefin hofin ho_pos.ne'
+    (hratio.trans (by norm_num))
   have hps' : |ps.toReal - e.toReal / o.toReal| ≤
       2 ^ (-22 : ℤ) * (1 + 2 ^ (-15 : ℤ)) + 2 ^ (-148 : ℤ) := by
     have h := mul_le_mul_of_nonneg_left hratio (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (-22 : ℤ))
@@ -464,8 +421,10 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
       |w.toReal - refOutM p s pv.toReal sv.toReal| ≤
         (bf16RoundQ : ℝ) * |refOutM p s pv.toReal sv.toReal| +
           (outTolQ : ℝ) * max |pv.toReal| |sv.toReal| + (absTolQ : ℝ) := by
-  obtain ⟨hp32eq, hp32fin, hp32rat⟩ := cvt_bf16_f32 hpv hc1
-  obtain ⟨hs32eq, hs32fin, hs32rat⟩ := cvt_bf16_f32 hsv hc2
+  obtain ⟨hp32fin, -, hp32rat⟩ := FloatV.NaNEq.widen_exact Format.bfloat16_regular
+    Format.binary32_regular Format.wider_bfloat16_binary32 hc1 hpv
+  obtain ⟨hs32fin, -, hs32rat⟩ := FloatV.NaNEq.widen_exact Format.bfloat16_regular
+    Format.binary32_regular Format.wider_bfloat16_binary32 hc2 hsv
   have hp32R : p32.toReal = pv.toReal := by
     show (p32.toRat : ℝ) = (pv.toRat : ℝ)
     rw [hp32rat]
@@ -629,24 +588,24 @@ theorem merge_row_num {P : Platform} (hD : Device.DivFull P)
           have hc : (2 : ℝ) ^ (-14 : ℤ) + 2 ^ (-21 : ℤ) + 1 ≤ 1 + (2 : ℝ) ^ (-13 : ℤ) := by norm_num
           have hm := mul_le_mul_of_nonneg_right hc hMX0
           linarith [hring, hm]
-  have hqreal : |out32.toReal| < ((255 : ℝ) + 1 / 2) * 2 ^ (120 : ℤ) := by
+  have hqreal : |out32.toReal| ≤ ((255 : ℝ) + 255 / 512) * 2 ^ (120 : ℤ) := by
     have h1 : (1 + 2 ^ (-13 : ℤ)) * MX ≤
         (1 + 2 ^ (-13 : ℤ)) * ((255 : ℝ) * 2 ^ (120 : ℤ)) :=
       mul_le_mul_of_nonneg_left hMXle (by positivity)
-    have h2 : (1 + 2 ^ (-13 : ℤ)) * ((255 : ℝ) * 2 ^ (120 : ℤ)) + 2 ^ (-146 : ℤ) <
-        ((255 : ℝ) + 1 / 2) * 2 ^ (120 : ℤ) := by norm_num
+    have h2 : (1 + 2 ^ (-13 : ℤ)) * ((255 : ℝ) * 2 ^ (120 : ℤ)) + 2 ^ (-146 : ℤ) ≤
+        ((255 : ℝ) + 255 / 512) * 2 ^ (120 : ℤ) := by norm_num
     calc |out32.toReal| ≤ (1 + 2 ^ (-13 : ℤ)) * MX + 2 ^ (-146 : ℤ) := houtAbs
       _ ≤ (1 + 2 ^ (-13 : ℤ)) * ((255 : ℝ) * 2 ^ (120 : ℤ)) + 2 ^ (-146 : ℤ) := by
           linarith [h1]
-      _ < ((255 : ℝ) + 1 / 2) * 2 ^ (120 : ℤ) := h2
-  have hq : |out32.toRat| < (255 + 1 / 2) * 2 ^ (120 : ℤ) := by
-    have hcast : ((|out32.toRat| : ℚ) : ℝ) <
-        (((255 + 1 / 2 : ℚ) * 2 ^ (120 : ℤ) : ℚ) : ℝ) := by
-      have hR : ((((255 + 1 / 2 : ℚ) * 2 ^ (120 : ℤ) : ℚ)) : ℝ) =
-          ((255 : ℝ) + 1 / 2) * 2 ^ (120 : ℤ) := by norm_num
+      _ ≤ ((255 : ℝ) + 255 / 512) * 2 ^ (120 : ℤ) := h2
+  have hq : |out32.toRat| ≤ (255 + 255 / 512) * 2 ^ (120 : ℤ) := by
+    have hcast : ((|out32.toRat| : ℚ) : ℝ) ≤
+        (((255 + 255 / 512 : ℚ) * 2 ^ (120 : ℤ) : ℚ) : ℝ) := by
+      have hR : ((((255 + 255 / 512 : ℚ) * 2 ^ (120 : ℤ) : ℚ)) : ℝ) =
+          ((255 : ℝ) + 255 / 512) * 2 ^ (120 : ℤ) := by norm_num
       rw [hR, Rat.cast_abs]
       simpa [FloatV.toReal] using hqreal
-    exact Rat.cast_lt.mp hcast
+    exact Rat.cast_le.mp hcast
   obtain ⟨hcvtfin, hcvterr⟩ := cvtWith_bf16_rn (x := out32) houtfin hq
   have hweq : w = (FloatV.cvtWith .rn out32 : BF16) :=
     hw.eq (FloatV.isFinite_iff.mp hcvtfin).1

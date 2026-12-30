@@ -59,27 +59,16 @@ theorem mask_lane {d : Inst} (hD : d.D < 2 ^ 31) (hBD : d.BD < 2 ^ 31) (r : Fin 
     (j : Fin d.BD) :
     (((tl.arange 0 d.BD).ltS (IntV.ofNat d.D)).row 32).get2 r j
       = decide ((j : Nat) < d.D) := by
-  rw [Tensor.get2_row, get1_ltS, IntV.lt_eq]
+  rw [Tensor.get2_row, Tensor.get1_ltS, IntV.lt_eq]
   simp only [tl.arange, Tensor.get1_arange, Nat.sub_zero]
   refine decide_eq_decide.mpr ?_
-  rw [toInt_ofInt32' (by omega) (by have := j.isLt; omega), toInt_ofNat32' hD]
+  rw [IntV.I32.toInt_ofInt ⟨by omega, by have := j.isLt; omega⟩, IntV.I32.toInt_ofNat (by omega)]
   omega
-
-/-- **`tl.where` at a lane.** -/
-theorem where_lane {α : Type} {m n : Nat} (c : Tensor [m, n] Bool) (x y : Tensor [m, n] α)
-    (i : Fin m) (j : Fin n) :
-    (tl.where c x y).get2 i j = if c.get2 i j then x.get2 i j else y.get2 i j := rfl
-
-/-- The element of a broadcast constant. -/
-theorem bc_get {α : Type} {s : Shape} (a : α) (i : Idx s) : (bc a : Tensor s α).get i = a := rfl
 
 /-- **The masked lane's constant is the `float32` zero.** -/
 theorem bc_zero_get2 {m n : Nat} (i : Fin m) (j : Fin n) :
     (bc (FloatV.litF32 (FloatV.ofPat (0 : ℕ) : F64)) : Tensor [m, n] F32).get2 i j
-      = (FloatV.ofPat (0 : ℕ) : F32) := by
-  have h : (bc (FloatV.litF32 (FloatV.ofPat (0 : ℕ) : F64)) : Tensor [m, n] F32).get2 i j
-      = FloatV.litF32 (FloatV.ofPat (0 : ℕ) : F64) := rfl
-  rw [h, FloatV.litF32_ofPat_zero]
+      = (FloatV.ofPat (0 : ℕ) : F32) := FloatV.litF32_ofPat_zero
 
 /-- Every lane of a broadcast float32 zero literal has real value 0. -/
 theorem bc_zero_toReal {m n : Nat} (i : Fin m) (j : Fin n) :
@@ -91,21 +80,7 @@ theorem bc_zero_toReal {m n : Nat} (i : Fin m) (j : Fin n) :
 theorem bc_zero_isFinite {m n : Nat} (i : Fin m) (j : Fin n) :
     ((bc (FloatV.litF32 (FloatV.ofPat (0 : ℕ) : F64)) : Tensor [m, n] F32).get2 i j).isFinite
       = true := by
-  rw [bc_zero_get2]
-  exact FloatV.isFinite_ofPat_zero Format.binary32_regular
-
-/-- A finite value is not NaN. -/
-theorem isNaN_eq_false_of_isFinite {f : Format} {x : FloatV f} (h : x.isFinite = true) :
-    x.isNaN = false := by
-  have h' : f.isFinite x.pat = true := h
-  unfold Format.isFinite at h'
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h'
-  exact h'.1
-
-/-- **A `NaNEq` whose left side is finite is an equality.** -/
-theorem naneq_eq_of_isFinite {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
-    (hx : x.isFinite = true) : y = x :=
-  FloatV.NaNEq.eq h (isNaN_eq_false_of_isFinite hx)
+  rw [bc_zero_get2]; exact FloatV.isFinite_zero_f32
 
 /-- A `float32` whose real value is zero has `toRat` zero. -/
 theorem FloatV.toRat_eq_zero_of_toReal {f : Format} {x : FloatV f} (h : x.toReal = 0) :
@@ -119,17 +94,15 @@ theorem FloatV.toRat_eq_zero_of_toReal {f : Format} {x : FloatV f} (h : x.toReal
 theorem two_pow_57_le_bfloat16_maxVal : (2 : ℚ) ^ 57 ≤ Format.bfloat16.maxVal := by
   rw [Format.bfloat16_maxVal]; norm_num
 
-/-- **`bfloat16 → float32` is exact** on finite values (the conversion is a widening). -/
+/-- **`bfloat16 → float32` is exact** on finite values (`FloatV.cvt_bf16_f32_exact`). -/
 theorem cvt_bf16_f32_spec {x : BF16} (hx : x.isFinite = true) :
-    (FloatV.cvt x : F32).isFinite = true ∧ (FloatV.cvt x : F32).toRat = x.toRat := by
-  simpa only [FloatV.cvtWith_rn] using
-    FloatV.toRat_cvt_of_wider Format.bfloat16_regular Format.binary32_regular
-      Format.wider_bfloat16_binary32 .rn hx
+    (FloatV.cvt x : F32).isFinite = true ∧ (FloatV.cvt x : F32).toRat = x.toRat :=
+  ⟨(FloatV.cvt_bf16_f32_exact hx).1, (FloatV.cvt_bf16_f32_exact hx).2.1⟩
 
 /-- **A `float32 → bfloat16` conversion of a value below `2^57` is finite.** -/
 theorem cvt_f32_bf16_fin {x : F32} (hx : x.isFinite = true)
     (h : |x.toRat| ≤ (2 : ℚ) ^ 57) : (FloatV.cvt x : BF16).isFinite = true :=
-  FloatV.isFinite_cvt Format.bfloat16_regular hx (h.trans two_pow_57_le_bfloat16_maxVal)
+  (FloatV.cvt_err Format.bfloat16_regular hx (h.trans two_pow_57_le_bfloat16_maxVal)).1
 
 /-- **The `float32` sum of two widened covered inputs is finite.** -/
 theorem add_cvt_isFinite {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = true)
@@ -137,7 +110,7 @@ theorem add_cvt_isFinite {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite 
     (FloatV.add (FloatV.cvt a) (FloatV.cvt b) : F32).isFinite = true := by
   obtain ⟨haf, har⟩ := cvt_bf16_f32_spec ha
   obtain ⟨hbf, hbr⟩ := cvt_bf16_f32_spec hb
-  refine FloatV.isFinite_add Format.binary32_regular haf hbf ?_
+  refine (FloatV.add_err Format.binary32_regular haf hbf ?_).1
   have h1 : |(FloatV.cvt a : F32).toRat + (FloatV.cvt b : F32).toRat|
       ≤ |a.toRat| + |b.toRat| := by
     rw [har, hbr]; exact abs_add_le _ _
@@ -153,14 +126,10 @@ theorem add_cvt_abs_le {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = 
     refine (abs_add_le _ _).trans ?_
     rw [har, hbr]; exact hab
   have hs : |(FloatV.cvt a : F32).toRat + (FloatV.cvt b : F32).toRat| ≤ (2 : ℚ) ^ 57 := h1
-  have hmax : |(FloatV.cvt a : F32).toRat + (FloatV.cvt b : F32).toRat|
-      ≤ Format.binary32.maxVal := hs.trans two_pow_57_le_binary32_maxVal
   unfold FloatV.add FloatV.toRat
   rw [Format.add_of_finite .rn haf hbf]
   rw [FloatV.pat_ofPat
-    (Format.roundRat_lt (f := Format.binary32)
-      (q := Format.binary32.toRat (FloatV.cvt a).pat + Format.binary32.toRat (FloatV.cvt b).pat)
-      Format.binary32_regular .rn false _ hmax)]
+    (Format.roundRat_rn_lt Format.binary32_regular (by decide) _ _)]
   exact Format.abs_roundRat_le_pow2 Format.binary32_regular .rn false _
     two_pow_57_le_binary32_maxVal binary32_emin_le_57 hs
 

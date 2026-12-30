@@ -35,25 +35,10 @@ theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.BT * d.BD ≤ 2 ^ 20 := by
   have h := (hd.blocks [d.BT, d.BD] (by simp [blockShapes])).2
   simpa using h
 
-/-- `n` rows of `D ≥ 1` elements fit when every element does. -/
-theorem len_of_fits {n D len : Nat} (hD : 0 < D) (h : ∀ i0 i1, i0 < n → i1 < D → i0 * D + i1 < len) :
-    n * D ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    have := h m (D - 1) (by omega) (by omega)
-    have h2 : (m + 1) * D = m * D + D := by ring
-    omega
-
-theorem Inst.ok.y_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.y.len := len_of_fits hd.d_pos hd.y_fits
-theorem Inst.ok.dy_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.dy.len := len_of_fits hd.d_pos hd.dy_fits
-theorem Inst.ok.dx_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.dx.len := len_of_fits hd.d_pos hd.dx_fits
-theorem Inst.ok.r_len {d : Inst} (hd : d.ok) : Tn d ≤ d.rstd.len := by
-  rcases Nat.eq_zero_or_pos (Tn d) with h | h
-  · omega
-  · have := hd.rstd_fits (Tn d - 1) (Nat.sub_lt h Nat.one_pos)
-    simp only [rstdIdx] at this
-    omega
+theorem Inst.ok.y_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.y.len := Nat.mul_le_of_fits2 hd.y_fits
+theorem Inst.ok.dy_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.dy.len := Nat.mul_le_of_fits2 hd.dy_fits
+theorem Inst.ok.dx_len {d : Inst} (hd : d.ok) : Tn d * d.D ≤ d.dx.len := Nat.mul_le_of_fits2 hd.dx_fits
+theorem Inst.ok.r_len {d : Inst} (hd : d.ok) : Tn d ≤ d.rstd.len := Nat.le_of_fits1 hd.rstd_fits
 
 /-- Element `j` of row `t` of the `[T, D]` view: `t·D + j` (the index of `y`, `dy` and `dx`). -/
 def xIdx (d : Inst) (t j : Nat) : Nat := t * d.D + j
@@ -65,16 +50,6 @@ noncomputable def rowDot (a g : Nat → ℝ) (D : Nat) : ℝ := ∑ j ∈ Finset
 
 /-- The absolute dot product of a row, `A = Σ_{j<D} |g_j·a_j|`, in the reals. -/
 noncomputable def rowAbs (a g : Nat → ℝ) (D : Nat) : ℝ := ∑ j ∈ Finset.range D, |g j * a j|
-
-theorem bf16_zero_toReal : (FloatV.ofPat 0 : BF16).toReal = 0 := by
-  show ((Format.bfloat16.toRat 0 : ℚ) : ℝ) = 0
-  have : Format.bfloat16.toRat 0 = 0 := by decide +kernel
-  rw [this]; simp
-
-theorem f32_zero_toReal : (FloatV.ofPat 0 : F32).toReal = 0 := by
-  show ((Format.binary32.toRat 0 : ℚ) : ℝ) = 0
-  have : Format.binary32.toRat 0 = 0 := by decide +kernel
-  rw [this]; simp
 
 /-! ## Reading a buffer of a listed dtype -/
 

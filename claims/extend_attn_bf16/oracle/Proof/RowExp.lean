@@ -12,34 +12,27 @@ open TVA
 
 noncomputable section
 
-/-- The `float32` difference of two finite values `a ≤ b` is at most `2^-100`. -/
-theorem sub_le_small {a b d : F32} (ha : a.isFinite = true) (hb : b.isFinite = true)
-    (hab : a.toReal ≤ b.toReal) (hgap : b.toReal - a.toReal ≤ 2 ^ 100)
-    (hd : FloatV.NaNEq (FloatV.sub a b) d) : d.isFinite = true ∧ d.toReal ≤ 1 / 2 ^ 100 := by
-  have hxa : |a.toReal - b.toReal| ≤ 2 ^ 100 := by
-    rw [abs_of_nonpos (by linarith)]; linarith
-  obtain ⟨hf, he⟩ := f32_sub ha hb hxa hd
-  refine ⟨hf, ?_⟩
-  have h1 := (abs_le.mp he).2
-  rw [abs_of_nonpos (by linarith : a.toReal - b.toReal ≤ 0)] at h1
-  have h2 : (1 : ℝ) / 2 ^ 24 * (-(a.toReal - b.toReal)) ≤ 1 / 2 ^ 24 * 2 ^ 100 := by
-    apply mul_le_mul_of_nonneg_left _ (by norm_num); linarith
-  have : (1 : ℝ) / 2 ^ 150 ≤ 1 / 2 ^ 100 := by norm_num
-  nlinarith
-
-/-- **`tl.exp (a − b)`** for finite `a ≤ b` (gap at most `2^100`): finite and of magnitude at most
-`1 + 2^-20`. -/
+/-- **`tl.exp (a − b)`** for finite `a ≤ b` (`Softmax.exp_sub_lane`): finite and of magnitude at
+most `1 + 2^-20`. -/
 theorem exp_sub_le {P : Platform} (hP : Device P) {a b d r : F32} (ha : a.isFinite = true)
-    (hb : b.isFinite = true) (hab : a.toReal ≤ b.toReal) (hgap : b.toReal - a.toReal ≤ 2 ^ 100)
-    (hd : FloatV.NaNEq (FloatV.sub a b) d) (hr : P.math .exp .binary32 d r) :
+    (hb : b.isFinite = true) (hab : a.toReal ≤ b.toReal) (hd : FloatV.NaNEq (FloatV.sub a b) d) (hr : P.math .exp .binary32 d r) :
     r.isFinite = true ∧ |r.toReal| ≤ 1 + 1 / 2 ^ 20 := by
-  obtain ⟨hdf, hd0⟩ := sub_le_small ha hb hab hgap hd
-  exact exp_le_one hP hdf hd0 hr
-
-/-- **A masked lane's `p`**: `tl.exp (−∞ − b)` is `0`. -/
-theorem p_masked {P : Platform} (hP : Device P) {b d r : F32} (hb : b.isFinite = true)
-    (hd : FloatV.NaNEq (FloatV.sub FloatV.negInf b) d) (hr : P.math .exp .binary32 d r) :
-    r.isFinite = true ∧ r.toReal = 0 := exp_negInf hP hb hd hr
+  obtain ⟨hf, he⟩ := Softmax.exp_sub_lane hP.expF32 hP.expF32NegInf ha hb hab hd hr
+  refine ⟨hf, ?_⟩
+  set E := Real.exp (a.toReal - b.toReal)
+  have h1 : (b.toReal - a.toReal) * E ≤ 1 := by
+    simpa [E, neg_sub] using Softmax.mul_exp_neg_le_one (b.toReal - a.toReal)
+  have h2 : E ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+  have h3 := abs_sub_abs_le_abs_sub r.toReal E
+  rw [abs_of_pos (show 0 < E from Real.exp_pos _)] at h3
+  rw [show ((2 : ℝ) ^ (-22 : ℤ) * (b.toReal - a.toReal) + 2 ^ (-21 : ℤ)) * E =
+    2 ^ (-22 : ℤ) * ((b.toReal - a.toReal) * E) + 2 ^ (-21 : ℤ) * E by ring] at he
+  have h4 : (2 : ℝ) ^ (-22 : ℤ) * ((b.toReal - a.toReal) * E) ≤ 2 ^ (-22 : ℤ) := by
+    simpa using mul_le_mul_of_nonneg_left h1 (by positivity : (0 : ℝ) ≤ 2 ^ (-22 : ℤ))
+  have h5 : (2 : ℝ) ^ (-21 : ℤ) * E ≤ 2 ^ (-21 : ℤ) := by
+    simpa using mul_le_mul_of_nonneg_left h2 (by positivity : (0 : ℝ) ≤ 2 ^ (-21 : ℤ))
+  calc |r.toReal| ≤ 1 + 2 ^ (-22 : ℤ) + 2 ^ (-21 : ℤ) + 2 ^ (-139 : ℤ) := by linarith
+    _ ≤ 1 + 1 / 2 ^ 20 := by norm_num
 
 end
 

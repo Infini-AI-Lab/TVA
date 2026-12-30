@@ -133,12 +133,10 @@ theorem rstd_tol_addrel_split {a b res : F32} (h : AddRel true a b res)
       cases haf
 
 /-- The rational unit roundoff of binary32, cast to the reals, equals `u32`. -/
-theorem rstd_tol_u_cast : ((Format.binary32.u : ℚ) : ℝ) = u32 := by
-  rw [Format.binary32_u]; unfold u32; norm_num
+theorem rstd_tol_u_cast : ((Format.binary32.u : ℚ) : ℝ) = u32 := Format.binary32_u_real
 
 /-- The rational underflow constant of binary32, cast to the reals, equals `eta32`. -/
-theorem rstd_tol_eta_cast : ((Format.binary32.eta : ℚ) : ℝ) = eta32 := by
-  rw [Format.binary32_eta]; unfold eta32; norm_num
+theorem rstd_tol_eta_cast : ((Format.binary32.eta : ℚ) : ℝ) = eta32 := Format.binary32_eta_real
 
 /-- A `float32` addition away from overflow is `(a + b + e)(1 + c)` with `|c| ≤ 2u` and a small `e`. -/
 theorem rstd_tol_addrel_split_real {a b res : F32} (h : AddRel true a b res)
@@ -160,15 +158,6 @@ theorem rstd_tol_addrel_split_real {a b res : F32} (h : AddRel true a b res)
         (((a.toRat : ℝ) + (b.toRat : ℝ) + (e : ℝ)) * (1 + (c : ℝ))) := by
       exact_mod_cast hre
     simpa [FloatV.toReal] using hre'
-
-/-- A sum over `List.range n` is the `Finset.range n` sum. -/
-theorem rstd_tol_list_sum_range {β : Type} [AddCommMonoid β] (f : Nat → β) (n : Nat) :
-    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
-    simp
 
 /-- For an accepted instance the row length `D`, as a real, is positive. -/
 theorem rstd_tol_D_pos {d : Inst} (hd : d.ok) : (0 : ℝ) < d.D := by
@@ -268,8 +257,7 @@ theorem rstd_tol_dev {d : Inst} {xs rs : Nat → Nat → BF16} {t j : Nat} (_hj 
   have hnegfin : (FloatV.neg bmean).isFinite = true := by
     rw [FloatV.isFinite_neg]; exact hbmfin
   obtain ⟨hxfin, c, e, hc, he, hxeq⟩ := rstd_tol_addrel_split_real hdev hbxfin hnegfin hM
-  have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := by
-    simp [FloatV.toReal, FloatV.toRat_neg]
+  have hneg : (FloatV.neg bmean).toReal = -bmean.toReal := FloatV.toReal_neg bmean
   refine ⟨hxfin, c, (meanRef d xs rs t - bmean.toReal) + e, hc, ?_, ?_⟩
   · -- size of the lane mean error
     have h1 : |(meanRef d xs rs t - bmean.toReal) + e|
@@ -294,53 +282,6 @@ theorem rstd_tol_dev {d : Inst} {xs rs : Nat → Nat → BF16} {t j : Nat} (_hj 
     linarith
   · rw [hxeq, hneg, hval]
     ring
-
-/-- One rounded square: a finite lane of magnitude at most `2^58` squares to a finite value within
-`u·x² + η`. -/
-theorem rstd_tol_sq {x sq : F32} (hxfin : x.isFinite = true)
-    (hxbd : |x.toReal| ≤ 2 ^ 58)
-    (hsq : FloatV.NaNEq (FloatV.mul x x) sq) :
-    sq.isFinite = true ∧ |sq.toReal - x.toReal ^ 2| ≤ u32 * x.toReal ^ 2 + eta32 := by
-  have hf : Format.binary32.Regular := Format.binary32_regular
-  have hxrat : |x.toRat| ≤ (2 : ℚ) ^ 58 := by
-    have h1 : |(x.toRat : ℝ)| ≤ (2 : ℝ) ^ 58 := by simpa [FloatV.toReal] using hxbd
-    exact_mod_cast h1
-  have hmax : |x.toRat * x.toRat| ≤ (Format.binary32.maxVal : ℚ) := by
-    rw [abs_mul]
-    have h2 : |x.toRat| * |x.toRat| ≤ (2 : ℚ) ^ 58 * (2 : ℚ) ^ 58 :=
-      mul_le_mul hxrat hxrat (abs_nonneg _) (by norm_num)
-    have h3 : (2 : ℚ) ^ 58 * (2 : ℚ) ^ 58 = 2 ^ 116 := by norm_num
-    have h4 : (2 : ℚ) ^ 116 ≤ (Format.binary32.maxVal : ℚ) := by
-      rw [Format.binary32_maxVal]; norm_num
-    linarith
-  obtain ⟨hmulfin, hmulerr⟩ := FloatV.mul_err hf hxfin hxfin hmax
-  have hmulnan : (FloatV.mul x x).isNaN = false := (FloatV.isFinite_iff.mp hmulfin).1
-  have hq : sq = FloatV.mul x x := hsq.eq hmulnan
-  refine ⟨?_, ?_⟩
-  · rw [hq]; exact hmulfin
-  · rw [hq]
-    have hcast : |((FloatV.mul x x).toRat : ℝ) - ((x.toRat * x.toRat : ℚ) : ℝ)|
-        ≤ (((|x.toRat * x.toRat| * Format.binary32.u + Format.binary32.eta : ℚ)) : ℝ) := by
-      exact_mod_cast hmulerr
-    push_cast at hcast
-    rw [rstd_tol_u_cast, rstd_tol_eta_cast] at hcast
-    have h1 : |((FloatV.mul x x).toRat : ℝ) - (x.toReal * x.toReal)|
-        ≤ |x.toReal * x.toReal| * u32 + eta32 := by
-      simpa [FloatV.toReal] using hcast
-    have h3 : |x.toReal * x.toReal| = x.toReal ^ 2 := by
-      rw [abs_mul, abs_mul_abs_self, pow_two]
-    rw [h3] at h1
-    simpa [FloatV.toReal, pow_two, mul_comm] using h1
-
-/-- A masked lane (`x = 0`) squares to something at most `η` in magnitude. -/
-theorem rstd_tol_sq_zero {x sq : F32} (hxfin : x.isFinite = true) (hx0 : x.toReal = 0)
-    (hsq : FloatV.NaNEq (FloatV.mul x x) sq) :
-    sq.isFinite = true ∧ |sq.toReal| ≤ eta32 := by
-  have hxbd : |x.toReal| ≤ 2 ^ 58 := by rw [hx0]; norm_num
-  obtain ⟨hfin, h⟩ := rstd_tol_sq hxfin hxbd hsq
-  refine ⟨hfin, ?_⟩
-  rw [hx0] at h
-  simpa using h
 
 /-- The reference variance of a row is nonnegative. -/
 theorem rstd_tol_varRef_nonneg {d : Inst} {xs rs : Nat → Nat → BF16} {t : Nat} : 0 ≤ varRef d xs rs t := by
@@ -770,42 +711,20 @@ theorem rstd_tol_chain {W be bsq brstd R Th : ℝ} {u : ℝ}
     linarith [h4u', hsum', h19]
   exact le_trans hf2 hbnd
 
-/-- One rounded square, for lanes of magnitude at most `2^58 + 2^40`. -/
+/-- One rounded square (`Norm.sq_err`), for lanes of magnitude at most `2^58 + 2^40`. -/
 theorem rstd_tol_sq_bd {x sq : F32} (hxfin : x.isFinite = true)
     (hxbd : |x.toReal| ≤ 2 ^ 58 + 2 ^ 40)
     (hsq : FloatV.NaNEq (FloatV.mul x x) sq) :
     sq.isFinite = true ∧ |sq.toReal - x.toReal ^ 2| ≤ u32 * x.toReal ^ 2 + eta32 := by
-  have hf : Format.binary32.Regular := Format.binary32_regular
-  have hxrat : |x.toRat| ≤ ((2 : ℚ) ^ 58 + 2 ^ 40) := by
-    have h1 : |(x.toRat : ℝ)| ≤ ((2 : ℝ) ^ 58 + 2 ^ 40) := by
-      simpa [FloatV.toReal] using hxbd
-    exact_mod_cast h1
-  have hmax : |x.toRat * x.toRat| ≤ (Format.binary32.maxVal : ℚ) := by
-    rw [abs_mul]
-    have h2 : |x.toRat| * |x.toRat| ≤ ((2 : ℚ) ^ 58 + 2 ^ 40) * ((2 : ℚ) ^ 58 + 2 ^ 40) :=
-      mul_le_mul hxrat hxrat (abs_nonneg _) (by positivity)
-    have h4 : ((2 : ℚ) ^ 58 + 2 ^ 40) * ((2 : ℚ) ^ 58 + 2 ^ 40)
-        ≤ (Format.binary32.maxVal : ℚ) := by
-      rw [Format.binary32_maxVal]; norm_num
-    linarith
-  obtain ⟨hmulfin, hmulerr⟩ := FloatV.mul_err hf hxfin hxfin hmax
-  have hmulnan : (FloatV.mul x x).isNaN = false := (FloatV.isFinite_iff.mp hmulfin).1
-  have hq : sq = FloatV.mul x x := hsq.eq hmulnan
-  refine ⟨?_, ?_⟩
-  · rw [hq]; exact hmulfin
-  · rw [hq]
-    have hcast : |((FloatV.mul x x).toRat : ℝ) - ((x.toRat * x.toRat : ℚ) : ℝ)|
-        ≤ (((|x.toRat * x.toRat| * Format.binary32.u + Format.binary32.eta : ℚ)) : ℝ) := by
-      exact_mod_cast hmulerr
-    push_cast at hcast
-    rw [rstd_tol_u_cast, rstd_tol_eta_cast] at hcast
-    have h1 : |((FloatV.mul x x).toRat : ℝ) - (x.toReal * x.toReal)|
-        ≤ |x.toReal * x.toReal| * u32 + eta32 := by
-      simpa [FloatV.toReal] using hcast
-    have h3 : |x.toReal * x.toReal| = x.toReal ^ 2 := by
-      rw [abs_mul, abs_mul_abs_self, pow_two]
-    rw [h3] at h1
-    simpa [FloatV.toReal, pow_two, mul_comm] using h1
+  unfold u32 eta32; exact Norm.sq_err hsq hxfin (hxbd.trans (by norm_num))
+
+/-- A masked lane (`x = 0`) squares to something at most `η` in magnitude. -/
+theorem rstd_tol_sq_zero {x sq : F32} (hxfin : x.isFinite = true) (hx0 : x.toReal = 0)
+    (hsq : FloatV.NaNEq (FloatV.mul x x) sq) :
+    sq.isFinite = true ∧ |sq.toReal| ≤ eta32 := by
+  obtain ⟨hfin, h⟩ := rstd_tol_sq_bd hxfin (by rw [hx0]; norm_num) hsq
+  rw [hx0] at h
+  exact ⟨hfin, by simpa using h⟩
 
 /-- Every masked or unmasked lane of `x` is finite and at most `2^58 + 2^40`. -/
 theorem rstd_tol_x_bd {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
@@ -1052,7 +971,7 @@ theorem rstd_tol_bvar {d : Inst} (hd : d.ok) {_t : Nat}
   -- the absolute sum `AC` of the tree's leaves
   set AC : ℚ := ((List.range d.BD).map fun i => |(sq i).toRat|).sum with hAC
   have hACR : ((AC : ℚ) : ℝ) = ∑ j ∈ Finset.range d.BD, |(sq j).toReal| := by
-    rw [hAC, rstd_tol_list_sum_range]
+    rw [hAC, List.sum_map_range]
     push_cast
     rfl
   have hAq : ((AC : ℚ) : ℝ) ≤ (1 + u32) * XR + (d.BD : ℝ) * eta32 := by
@@ -1117,7 +1036,7 @@ theorem rstd_tol_bvar {d : Inst} (hd : d.ok) {_t : Nat}
   have herrQ : |bvar.toRat - (∑ j ∈ Finset.range d.BD, (sq j).toRat)|
       ≤ Tree.errBound (3 * Format.binary32.u) (4 * Format.binary32.eta) (depth d)
           (d.BD - 1) AC := by
-    simpa only [← hAC, rstd_tol_list_sum_range] using herr
+    simpa only [← hAC, List.sum_map_range] using herr
   have herrR : |bvar.toReal - (∑ j ∈ Finset.range d.BD, (sq j).toReal)|
       ≤ ((1 + 3 * u32) ^ depth d - 1) * ((AC : ℚ) : ℝ)
         + 4 * eta32 * ((d.BD - 1 : ℕ) : ℝ) * (1 + 3 * u32) ^ depth d := by
@@ -1358,7 +1277,7 @@ theorem rstd_tol_bva {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : 
         ≤ (2 : ℝ) ^ (-137 : ℤ) * (d.D : ℝ) := hdelta.trans h7
     exact h2.trans (add_le_add_right h8 _)
   -- the quotient's magnitude, and the division bound
-  have hqmax : |bvar.toRat / dv.toRat| ≤ (2 : ℚ) ^ 126 := by
+  have hqmax : |bvar.toReal / dv.toReal| ≤ (2 : ℝ) ^ (126 : ℤ) := by
     have hbq : |bvar.toReal / (d.D : ℝ)| ≤ (2 : ℝ) ^ 118 := by
       have h4 : |bvar.toReal / (d.D : ℝ)| ≤ V + ((3.1 * (depth d : ℝ) + 1) * u32 * V
           + (2 : ℝ) ^ (-137 : ℤ)) := by
@@ -1372,30 +1291,11 @@ theorem rstd_tol_bva {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : 
         mul_le_mul_of_nonneg_right h7 hV0
       have h9 : (2 : ℝ) ^ (-137 : ℤ) ≤ 1 := by norm_num
       nlinarith [hVle, h8, h9]
-    have h2 : |bvar.toReal / dv.toReal| ≤ (2 : ℝ) ^ 126 := by
-      rw [hdv]
-      refine hbq.trans ?_
-      norm_num
-    have h6 : |(bvar.toRat : ℝ) / (dv.toRat : ℝ)| ≤ (2 : ℝ) ^ 126 := by
-      simpa [FloatV.toReal] using h2
-    have h7 : ((|bvar.toRat / dv.toRat| : ℚ) : ℝ) ≤ ((2 : ℚ) ^ 126 : ℝ) := by
-      push_cast
-      simpa using h6
-    exact_mod_cast h7
-  have hdvne : dv.toRat ≠ 0 := by
-    intro h0
-    have h1 : dv.toReal = 0 := by simp [FloatV.toReal, h0]
-    rw [hdv] at h1
-    have h2 : (d.D : ℝ) = 0 := h1
-    exact (ne_of_gt hDR) h2
-  obtain ⟨hbvafin, hbvaerrQ⟩ := hdivf bvar dv bva hdiv hbvarfin hdvfin hdvne hqmax
-  have hbvaerr : |bva.toReal - bvar.toReal / dv.toReal|
-      ≤ (2 : ℝ) ^ (-22 : ℤ) * |bvar.toReal / dv.toReal| + (2 : ℝ) ^ (-148 : ℤ) := by
-    have h1 : ((|bva.toRat - bvar.toRat / dv.toRat| : ℚ) : ℝ)
-        ≤ ((((2 : ℚ) ^ (-22 : ℤ)) * |bvar.toRat / dv.toRat| + (2 : ℚ) ^ (-148 : ℤ) : ℚ) : ℝ) := by
-      exact_mod_cast hbvaerrQ
-    push_cast at h1
-    simpa [FloatV.toReal] using h1
+    rw [hdv]
+    refine hbq.trans ?_
+    norm_num
+  obtain ⟨hbvafin, hbvaerr⟩ := Device.DivFull.apply hdivf hdiv hbvarfin hdvfin
+    (by rw [hdv]; exact ne_of_gt hDR) hqmax
   refine ⟨hbvafin, ?_⟩
   have hbvad : bvar.toReal / dv.toReal = bvar.toReal / (d.D : ℝ) := by rw [hdv]
   rw [hbvad] at hbvaerr
@@ -1893,7 +1793,7 @@ theorem rstd_tol_be_arith (L W u η b0 : ℝ) (hW : 0 < W) (hu : 0 ≤ u) (hη :
 theorem rstd_tol_be {d : Inst} (hd : d.ok) {V : ℝ} {bva epsV be : F32}
     (hV0 : 0 ≤ V)
     (heps0 : 0 ≤ epsV.toReal) (hepspos : 0 < epsV.toReal)
-    (hepsle : epsV.toReal ≤ (2 : ℝ) ^ (126 : ℤ))
+    (hepsle : epsV.toReal ≤ (2 : ℝ) ^ (126 : ℤ) + 2 ^ (103 : ℤ))
     (hbva : |bva.toReal - V|
       ≤ (3.1 * (depth d : ℝ) + 6) * u32 * V + (2 : ℝ) ^ (-136 : ℤ))
     (hbvabd : |bva.toReal| ≤ (2 : ℝ) ^ 118)
@@ -1914,13 +1814,13 @@ theorem rstd_tol_be {d : Inst} (hd : d.ok) {V : ℝ} {bva epsV be : F32}
     have h1 : |bva.toRat| ≤ (2 : ℚ) ^ 118 := by
       have h2 : |(bva.toRat : ℝ)| ≤ (2 : ℝ) ^ 118 := by simpa [FloatV.toReal] using hbvabd
       exact_mod_cast h2
-    have h2 : |epsV.toRat| ≤ (2 : ℚ) ^ 126 := by
-      have h3 : |(epsV.toRat : ℝ)| ≤ (2 : ℝ) ^ 126 := by
-        have h4 : |epsV.toReal| ≤ (2 : ℝ) ^ 126 := by
-          rw [abs_of_nonneg heps0]; exact hepsle
+    have h2 : |epsV.toRat| ≤ (2 : ℚ) ^ 126 + 2 ^ 103 := by
+      have h3 : |(epsV.toRat : ℝ)| ≤ (2 : ℝ) ^ 126 + 2 ^ 103 := by
+        have h4 : |epsV.toReal| ≤ (2 : ℝ) ^ 126 + 2 ^ 103 := by
+          rw [abs_of_nonneg heps0]; exact hepsle.trans (by norm_num)
         simpa [FloatV.toReal] using h4
       exact_mod_cast h3
-    have hnum : (2 : ℚ) ^ 118 + (2 : ℚ) ^ 126
+    have hnum : (2 : ℚ) ^ 118 + ((2 : ℚ) ^ 126 + 2 ^ 103)
         ≤ (Format.binary32.maxVal : ℚ) / 2 - 2 * Format.binary32.eta := by
       rw [Format.binary32_maxVal, Format.binary32_eta]; norm_num
     linarith
@@ -2008,83 +1908,6 @@ theorem rstd_tol_be {d : Inst} (hd : d.ok) {V : ℝ} {bva epsV be : F32}
   rw [hB]
   exact hmain.trans (hscaled.trans hnum)
 
-
-/-- `(1 + 2^-22)√s + 2^-149` stays in `float32` range for `s ≤ 2^128`. -/
-theorem rstd_tol_room (s : ℝ) (_h0 : 0 ≤ s) (hs : s ≤ (2:ℝ)^(128:ℤ)) :
-    (1 + (2:ℝ)^(-22:ℤ)) * |Real.sqrt s| + (2:ℝ)^(-149:ℤ)
-      ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-  have hs0 : 0 ≤ Real.sqrt s := Real.sqrt_nonneg s
-  rw [abs_of_nonneg hs0]
-  have hge1 : (1:ℝ) ≤ (2:ℝ)^(64:ℤ) := by norm_num
-  have hsq : (2:ℝ)^(128:ℤ) = (2:ℝ)^(64:ℤ) * (2:ℝ)^(64:ℤ) := by
-    rw [← zpow_add₀ (by norm_num : (2:ℝ) ≠ 0)]
-    norm_num
-  have hs' : s ≤ (2:ℝ)^(64:ℤ) * (2:ℝ)^(64:ℤ) := by
-    rw [← hsq]; exact hs
-  have h1 : Real.sqrt s ≤ (2:ℝ)^(64:ℤ) := by
-    calc Real.sqrt s ≤ Real.sqrt ((2:ℝ)^(64:ℤ) * (2:ℝ)^(64:ℤ)) := Real.sqrt_le_sqrt hs'
-      _ = (2:ℝ)^(64:ℤ) := Real.sqrt_mul_self (by norm_num)
-  have hc : (1 + (2:ℝ)^(-22:ℤ)) ≤ 2 := by norm_num
-  have hc2 : (1 + (2:ℝ)^(-22:ℤ)) * Real.sqrt s ≤ 2 * (2:ℝ)^(64:ℤ) := by
-    have h := mul_le_mul hc h1 hs0 (by norm_num)
-    linarith
-  have h2 : 2 * (2:ℝ)^(64:ℤ) = (2:ℝ)^(65:ℤ) := by norm_num
-  have h3 : (2:ℝ)^(65:ℤ) + (2:ℝ)^(-149:ℤ) ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [Format.binary32_maxVal]
-    push_cast
-    norm_num
-  linarith
-
-/-- `tl.sqrt` at `be`: finite and within `4u·√be + 2^-149`. -/
-theorem rstd_tol_sqrt_acc {P : Platform} (hsqrt : Device.SqrtF32 P)
-    {be bsq : F32} (hfin : be.isFinite = true)
-    (hdom : be.toReal = 0 ∨ (2:ℝ)^(-126:ℤ) ≤ be.toReal)
-    (hroom : (1 + (2:ℝ)^(-22:ℤ)) * |Real.sqrt be.toReal| + (2:ℝ)^(-149:ℤ)
-      ≤ ((Format.binary32.maxVal : ℚ) : ℝ))
-    (hmath : P.math .sqrt .binary32 be bsq) :
-    bsq.isFinite = true ∧
-      |bsq.toReal - Real.sqrt be.toReal| ≤ 4 * u32 * Real.sqrt be.toReal + (2:ℝ)^(-149:ℤ) := by
-  obtain ⟨ref, href, H⟩ := hsqrt
-  have hsome : MathFn.ref .sqrt = some Real.sqrt := rfl
-  rw [hsome] at href
-  obtain rfl := Option.some.inj href
-  have hnn : (0:ℝ) ≤ be.toReal := by
-    rcases hdom with h | h
-    · rw [h]
-    · have hz : (0:ℝ) ≤ (2:ℝ)^(-126:ℤ) := by norm_num
-      linarith
-  have hnat : be.toReal ∈ MathFn.natDom .sqrt := hnn
-  have hmem : be.toReal ∈ Device.sqrtDom := by
-    show be.toReal = 0 ∨ (2:ℝ)^(-126:ℤ) ≤ be.toReal
-    exact hdom
-  obtain ⟨hfinr, herr⟩ := H be bsq hmath hfin hmem hnat hroom
-  refine ⟨hfinr, ?_⟩
-  have h4 : (2:ℝ)^(-22:ℤ) = 4 * u32 := by unfold u32; norm_num
-  rw [abs_of_nonneg (Real.sqrt_nonneg _)] at herr
-  rw [h4] at herr
-  exact herr
-
-/-- `1/·` (the default division) at `1` and `bsq`. -/
-theorem rstd_tol_div_acc {P : Platform} (hdivf : Device.DivFull P)
-    {one bsq brstd : F32} (honefin : one.isFinite = true) (hone : one.toRat = 1)
-    (hbsqfin : bsq.isFinite = true) (hbsq0 : bsq.toRat ≠ 0)
-    (hq : |one.toRat / bsq.toRat| ≤ (2:ℚ)^(126:ℤ))
-    (hdivr : P.div .binary32 one bsq brstd) :
-    brstd.isFinite = true ∧
-      |brstd.toReal - 1 / bsq.toReal| ≤ 4 * u32 * |1 / bsq.toReal| + (2:ℝ)^(-148:ℤ) := by
-  have hacc : Device.DivAcc P .binary32 (2^(126:ℤ)) (2^(-22:ℤ)) (2^(-148:ℤ)) := hdivf
-  obtain ⟨hfin, herr⟩ := hacc one bsq brstd hdivr honefin hbsqfin hbsq0 hq
-  refine ⟨hfin, ?_⟩
-  have h' : ((|brstd.toRat - one.toRat / bsq.toRat| : ℚ) : ℝ)
-      ≤ ((2^(-22:ℤ) * |one.toRat / bsq.toRat| + 2^(-148:ℤ) : ℚ) : ℝ) := by
-    exact_mod_cast herr
-  push_cast at h'
-  simp only [FloatV.toReal] at h' ⊢
-  have honeR : ((one.toRat : ℚ) : ℝ) = 1 := by rw [hone]; norm_num
-  rw [honeR] at h'
-  have h4 : (2:ℝ)^(-22:ℤ) = 4 * u32 := by unfold u32; norm_num
-  rw [h4] at h'
-  exact h'
 
 /-- Real-arithmetic step: a lower bound on `epsV` of the form `epsR - (u*epsR + η)` gives `epsR * (1 - 4u) ≤ epsV`. -/
 theorem rstd_tol_step {epsR epsV u η c : ℝ} (hu : 0 ≤ u) (heR : 0 ≤ epsR)
@@ -2632,8 +2455,7 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     (hdivvar : P.div .binary32 bvar dv bva)
     (hadd : AddRel true bva epsV be)
     (hepsfin : epsV.isFinite = true)
-    (hepsge : (2 : ℝ) ^ (-125 : ℤ) ≤ epsV.toReal)
-    (hepsle : epsV.toReal ≤ (2 : ℝ) ^ (126 : ℤ))
+    (hepsle : epsV.toReal ≤ (2 : ℝ) ^ (126 : ℤ) + 2 ^ (103 : ℤ))
     (heps : |epsV.toReal - epsR d| ≤ u32 * epsR d + eta32)
     (hmath : P.math .sqrt .binary32 be bsq)
     (hdivr : P.div .binary32 one bsq brstd) :
@@ -2662,8 +2484,13 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
   have hR0 : 0 < rstdRef d xs rs t := rstd_tol_R_pos hd
   have hRW : rstdRef d xs rs t ^ 2 * (varRef d xs rs t + epsR d) = 1 := rstd_tol_R_sq_mul hd
   have hWpos : 0 < varRef d xs rs t + epsR d := rstd_tol_Ws_pos hd
-  have hepsV0 : 0 ≤ epsV.toReal := le_trans (by norm_num : (0:ℝ) ≤ (2:ℝ)^(-125:ℤ)) hepsge
-  have hepsVpos : 0 < epsV.toReal := lt_of_lt_of_le (by norm_num : (0:ℝ) < (2:ℝ)^(-125:ℤ)) hepsge
+  have hepsVpos : 0 < epsV.toReal := by
+    have h := (abs_le.mp heps).1
+    have h1 : u32 * epsR d ≤ (1/16) * epsR d := mul_le_mul_of_nonneg_right hu16 heps0.le
+    have h2 : 1/2 * u32 * (2:ℝ)^(-125:ℤ) ≤ 1/2 * u32 * epsR d :=
+      mul_le_mul_of_nonneg_left hepsgeR (by positivity)
+    linarith
+  have hepsV0 : 0 ≤ epsV.toReal := hepsVpos.le
   -- ## the per-lane bound on `x`
   have hxbd := rstd_tol_x_bd hd hmeanfin hmean hfinbx hval hbdd hfinx hdev hzero
   have hDb : d.D ≤ d.BD := hd.d_le_bd
@@ -2804,11 +2631,10 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     exact rstd_tol_belo_num heps0 hbeS hB hS
   -- ## `sqrt` at `be`
   have hbe_ge126 : (2:ℝ)^(-126:ℤ) ≤ be.toReal := rstd_tol_ge126_num hbe_lo hepsgeR
-  have hbe_nn : 0 ≤ be.toReal := le_trans (by norm_num : (0:ℝ) ≤ (2:ℝ)^(-126:ℤ)) hbe_ge126
-  have hdom : be.toReal = 0 ∨ (2:ℝ)^(-126:ℤ) ≤ be.toReal := Or.inr hbe_ge126
-  have hroom : (1 + (2:ℝ)^(-22:ℤ))*|Real.sqrt be.toReal| + (2:ℝ)^(-149:ℤ)
-      ≤ ((Format.binary32.maxVal : ℚ):ℝ) := rstd_tol_room be.toReal hbe_nn hbe_hi
-  have hbsq_acc := rstd_tol_sqrt_acc hsqrt hbe.1 hdom hroom hmath
+  have hbsq_acc : bsq.isFinite = true ∧
+      |bsq.toReal - Real.sqrt be.toReal| ≤ 4 * u32 * Real.sqrt be.toReal + (2:ℝ)^(-149:ℤ) := by
+    have h := Device.SqrtF32.apply hsqrt hmath hbe.1 (Or.inr hbe_ge126)
+    rwa [h4u] at h
   have hs63 : (2:ℝ)^(-63:ℤ) ≤ Real.sqrt be.toReal := by
     have h := Real.sqrt_le_sqrt hbe_ge126
     have e : Real.sqrt ((2:ℝ)^(-126:ℤ)) = (2:ℝ)^(-63:ℤ) := by
@@ -2826,32 +2652,17 @@ theorem rstd_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t : Nat}
     have h2 : 4*u32 ≤ 1/2 := by rw [hu32]; norm_num
     exact rstd_tol_bsq_pos_num h2 hs63pos h149le h1
   -- ## `1/·` at `bsq`
-  have honeRat : one.toRat = 1 := by
-    have h : ((one.toRat : ℚ) : ℝ) = 1 := by simpa [FloatV.toReal] using hone
-    exact_mod_cast h
-  have hbsqRat_pos : (0:ℚ) < bsq.toRat := by
-    have h : (0:ℝ) < ((bsq.toRat : ℚ) : ℝ) := by simpa [FloatV.toReal] using hbsq_pos
-    exact_mod_cast h
-  have hbsqRat_ne : bsq.toRat ≠ 0 := ne_of_gt hbsqRat_pos
   have hbsqRge : (2:ℝ)^(-65:ℤ) ≤ bsq.toReal := by
     have h1 := (abs_le.mp hbsq_acc.2).1
     have h2 : 4*u32 ≤ 1/2 := by rw [hu32]; norm_num
     exact rstd_tol_bsq_ge_num h2 hs63 h149le h1
-  have hbsqRat_ge : (2:ℚ)^(-65:ℤ) ≤ bsq.toRat := by
-    have h : (((2:ℚ)^(-65:ℤ) : ℚ) : ℝ) ≤ (bsq.toRat : ℝ) := by
-      push_cast
-      simpa [FloatV.toReal] using hbsqRge
-    exact_mod_cast h
-  have hq : |one.toRat / bsq.toRat| ≤ (2:ℚ)^(126:ℤ) := by
-    have hpos : (0:ℚ) < (2:ℚ)^(-65:ℤ) := by norm_num
-    have h1 : 1/bsq.toRat ≤ 1/(2:ℚ)^(-65:ℤ) := one_div_le_one_div_of_le hpos hbsqRat_ge
-    have h2 : (1:ℚ)/(2:ℚ)^(-65:ℤ) = (2:ℚ)^(65:ℤ) := by norm_num
-    have h3 : (2:ℚ)^(65:ℤ) ≤ (2:ℚ)^(126:ℤ) := by norm_num
-    calc |one.toRat / bsq.toRat| = 1/bsq.toRat := by
-          rw [honeRat, abs_div, abs_one, abs_of_pos hbsqRat_pos, one_div]
-      _ ≤ (2:ℚ)^(65:ℤ) := by rw [← h2]; exact h1
-      _ ≤ (2:ℚ)^(126:ℤ) := h3
-  have hbrstd_acc := rstd_tol_div_acc hdivf honefin honeRat hbsq_acc.1 hbsqRat_ne hq hdivr
+  have hbrstd_acc : brstd.isFinite = true ∧
+      |brstd.toReal - 1 / bsq.toReal| ≤ 4 * u32 * |1 / bsq.toReal| + (2:ℝ)^(-148:ℤ) := by
+    have hq : |one.toReal / bsq.toReal| ≤ (2:ℝ)^(126:ℤ) := by
+      rw [hone, abs_of_pos (one_div_pos.mpr hbsq_pos), one_div_le hbsq_pos (by positivity)]
+      exact le_trans (by norm_num) hbsqRge
+    have h := Device.DivFull.apply hdivf hdivr honefin hbsq_acc.1 hbsq_pos.ne' hq
+    rwa [hone, h4u] at h
   refine ⟨hbrstd_acc.1, ?_⟩
   by_cases hgood : 4 * cond d xs rs t ≤ 1
   · -- ### the well-conditioned branch

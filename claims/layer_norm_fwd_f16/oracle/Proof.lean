@@ -13,8 +13,9 @@ and composes them with `correct_of_safe`.
    variance, the input of `tl.sqrt`, `rstd`, the standardised value and the output are each bounded
    in turn (the rounding errors of the sums, the divisions, the fusable subtractions and `var + eps`
    against the claim's tolerances).
-2. `Proof.Glue`, `Proof.OutLane`: the float operations of the model (`AddRel`, `NaNEq`, the device
-   facts for `/` and `tl.sqrt`) as bounds on real values; `out_lane` is one output element.
+2. `Proof.Glue`, `Proof.OutLane`: the float operations of the model (`AddRel`, `NaNEq`; the device
+   facts for `/` and `tl.sqrt` through the kit's `Device.DivFull.apply`, `Device.SqrtF32.apply`) as
+   bounds on real values; `out_lane` is one output element.
 3. `Proof.Lanes`, `Proof.LoadX`, `Proof.Walk1`, `Proof.Walk2`, `Proof.Walk3`, `Proof.Stores`,
    `Proof.Program`: program `t` walked line by line (`safe_program`): the mean, `rstd`, the two
    stores and the output loop; it reads inside `R d t`, writes inside `W d t`, and ends with

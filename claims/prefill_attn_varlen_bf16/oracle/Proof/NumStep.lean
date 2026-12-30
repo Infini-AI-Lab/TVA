@@ -13,19 +13,10 @@ namespace Num
 
 open Finset
 
-/-- `exp x ≤ 1 + 2x` on `[0, 1/2]`. -/
-private theorem exp_le_lin {x : ℝ} (h0 : 0 ≤ x) (h1 : x ≤ 1 / 2) : Real.exp x ≤ 1 + 2 * x := by
-  rcases h0.eq_or_lt with h | h
-  · subst h; simp
-  · have h3 := Real.exp_bound_div_one_sub_of_interval' h (by linarith)
-    have h2 : 1 / (1 - x) ≤ 1 + 2 * x := by
-      rw [div_le_iff₀ (by linarith)]; nlinarith
-    linarith
-
 /-- The growth factor of a small exponent: `e^ω ≤ 1.1` and `e^ω (1 + B) − 1 ≤ 0.12`. -/
 private theorem growth {ω B : ℝ} (h0 : 0 ≤ ω) (h1 : ω ≤ 1 / 20) (hB0 : 0 ≤ B) (hB : B ≤ 1 / 70) :
     Real.exp ω ≤ 11 / 10 ∧ Real.exp ω * (1 + B) - 1 ≤ 3 / 25 := by
-  have h := exp_le_lin h0 (by linarith)
+  have h := TVA.Softmax.exp_le_one_add_two_mul h0 (by linarith)
   refine ⟨by linarith, ?_⟩
   nlinarith [mul_nonneg (sub_nonneg.mpr (show Real.exp ω ≤ 11 / 10 by linarith)) (show (0:ℝ) ≤ 1 + B by linarith)]
 

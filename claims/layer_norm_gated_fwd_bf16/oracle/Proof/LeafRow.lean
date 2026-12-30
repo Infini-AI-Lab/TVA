@@ -33,13 +33,11 @@ theorem rval_of_read {m : Mem} {b : Buf .bf16} {k : Nat} {v : BF16}
 
 /-- `+0` of `float32` is finite with value `0`. -/
 theorem zero32 : (FloatV.ofPat 0 : F32).isFinite = true ∧ (FloatV.ofPat 0 : F32).toReal = 0 :=
-  ⟨by decide, by rw [FloatV.toReal_eq]; have : (FloatV.ofPat 0 : F32).toRat = 0 := by decide +kernel
-                 rw [this]; norm_num⟩
+  ⟨FloatV.isFinite_zero_f32, FloatV.toReal_ofPat_zero⟩
 
 /-- `+0` of `bfloat16` is finite with value `0`. -/
 theorem zero16 : (FloatV.ofPat 0 : BF16).isFinite = true ∧ (FloatV.ofPat 0 : BF16).toReal = 0 :=
-  ⟨by decide, by rw [FloatV.toReal_eq]; have : (FloatV.ofPat 0 : BF16).toRat = 0 := by decide +kernel
-                 rw [this]; norm_num⟩
+  ⟨FloatV.isFinite_zero_bf16, FloatV.toReal_ofPat_zero⟩
 
 /-- One lane's square: `b_xx = fl(b_xbar²)` is finite and within `u·a² + η` of `a²`, with
 `a = x[t, j]` (`j < D`) or `+0` (`j ≥ D`), `b_xbar` the widened input or `+0`. -/
@@ -50,7 +48,7 @@ theorem lane_sq {a : BF16} {xb : F32} {xx : F32} (ha : a.isFinite = true)
       |xx.toReal - a.toReal ^ 2| ≤ (2 : ℝ) ^ (-24 : ℤ) * a.toReal ^ 2 + (2 : ℝ) ^ (-150 : ℤ) := by
   have hq : |xb.toReal * xb.toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
     rw [hxb.2, ← pow_two, abs_of_nonneg (sq_nonneg _)]; exact hroom
-  obtain ⟨h1, h2⟩ := mul32 hm hxb.1 hxb.1 hq
+  obtain ⟨h1, h2⟩ := FloatV.NaNEq.mul_err_f32 hm hxb.1 hxb.1 hq
   rw [hxb.2, ← pow_two, abs_of_nonneg (sq_nonneg a.toReal)] at h2
   exact ⟨h1, h2⟩
 

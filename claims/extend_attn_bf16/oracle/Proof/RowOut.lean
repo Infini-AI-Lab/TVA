@@ -64,32 +64,18 @@ theorem row_output {P : Platform} (hP : Device P) (d : Inst) {Tp Te D : ℕ} {X 
       have : deno.toReal = 0 := by unfold FloatV.toReal; rw [this]; simp
       linarith
   simp only [heq, Bool.false_eq_true, ite_false] at hdiv
-  -- the division
-  have hdq : deno.toRat ≠ 0 := by
-    intro h0
-    have : deno.toReal = 0 := by unfold FloatV.toReal; rw [h0]; simp
+  -- the division (`Device.DivFull.apply`)
+  have hdiv_b : |(acc e).toReal / deno.toReal| ≤ 2 ^ (126 : ℤ) := by
+    rw [abs_div, abs_of_pos (by linarith : 0 < deno.toReal), div_le_iff₀ (by linarith)]
+    have : (2 : ℝ) ^ 119 ≤ 2 ^ (126 : ℤ) * (1 / 4) := by norm_num
+    have := mul_le_mul_of_nonneg_left (hdV ▸ hl : (1 : ℝ) / 4 ≤ deno.toReal)
+      (by positivity : (0 : ℝ) ≤ 2 ^ (126 : ℤ))
     linarith
-  have habq : |(acc e).toReal| ≤ 2 ^ 119 := hab
-  have hdiv_b : |(acc e).toRat / deno.toRat| ≤ 2 ^ 126 := by
-    have h1 : |((acc e).toReal : ℝ) / deno.toReal| ≤ 2 ^ 126 := by
-      rw [abs_div, abs_of_pos (by linarith : 0 < deno.toReal), div_le_iff₀ (by linarith)]
-      have : (2 : ℝ) ^ 119 ≤ 2 ^ 126 * (1 / 4) := by norm_num
-      have := mul_le_mul_of_nonneg_left (hdV ▸ hl : (1 : ℝ) / 4 ≤ deno.toReal) (by positivity : (0 : ℝ) ≤ 2 ^ 126)
-      linarith
-    have h2 : (((|(acc e).toRat / deno.toRat| : ℚ)) : ℝ) ≤ ((2 ^ 126 : ℚ) : ℝ) := by
-      push_cast
-      unfold FloatV.toReal at h1
-      exact h1
-    exact_mod_cast h2
-  obtain ⟨hof, hoe⟩ := hP.divFull (acc e) deno o hdiv haF hdF hdq hdiv_b
+  obtain ⟨hof, hoe⟩ := Device.DivFull.apply hP.divFull hdiv haF hdF (ne_of_gt (by linarith)) hdiv_b
   have hoe' : |o.toReal - (acc e).toReal / l| ≤ 1 / 2 ^ 22 * |(acc e).toReal / l| + 1 / 2 ^ 148 := by
-    have := (Rat.cast_le (K := ℝ)).mpr hoe
-    push_cast at this
-    unfold FloatV.toReal
-    rw [← hdV]
-    unfold FloatV.toReal at *
-    norm_num at this ⊢
-    linarith
+    rw [← hdV, show (1 : ℝ) / 2 ^ 22 = 2 ^ (-22 : ℤ) by norm_num,
+      show (1 : ℝ) / 2 ^ 148 = 2 ^ (-148 : ℤ) by norm_num]
+    exact hoe
   have hob : |o.toReal| ≤ 2 ^ 123 := by
     have h1 : |(acc e).toReal / l| ≤ 2 ^ 121 := by
       rw [abs_div, abs_of_pos (by linarith : 0 < l), div_le_iff₀ (by linarith)]
@@ -101,19 +87,10 @@ theorem row_output {P : Platform} (hP : Device P) (d : Inst) {Tp Te D : ℕ} {X 
       mul_le_mul_of_nonneg_left h1 (by positivity)
     have h3 : (2 : ℝ) ^ 121 + 1 / 2 ^ 22 * 2 ^ 121 + 1 / 2 ^ 148 ≤ 2 ^ 123 := by norm_num
     linarith
-  -- the store
-  have hm : |o.toReal| ≤ ((Format.bfloat16.maxVal : ℚ) : ℝ) := by
-    rw [Format.bfloat16_maxVal_real]; refine hob.trans ?_; norm_num
-  obtain ⟨hcf1, hce⟩ := FloatV.cvt_err_real (g := Format.bfloat16) Format.bfloat16_regular hof hm
-  have hcv : FloatV.cvtWith .rn o = (FloatV.cvt o : BF16) := FloatV.cvtWith_rn o
-  rw [hcv] at hcvt
-  obtain ⟨hcf, -, hcr⟩ := hcvt.exact_of_isFinite hcf1
+  -- the store (`FloatV.NaNEq.cvt_err_f32_bf16`)
+  obtain ⟨hcf, hce⟩ := hcvt.cvt_err_f32_bf16 hof (hob.trans (by norm_num))
   have hc' : |c.toReal - o.toReal| ≤ ub * |o.toReal| + 1 / 2 ^ 134 := by
-    rw [hcr]
-    rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at hce
-    unfold ub
-    norm_num at hce ⊢
-    linarith
+    unfold ub; norm_num at hce ⊢; linarith
   have hq : |o.toReal - (acc e).toReal / l| ≤ 1 / 2 ^ 22 * |(acc e).toReal / l| + 1 / 2 ^ 148 := hoe'
   have := final_bound d (q := o.toReal) (c := c.toReal) (a := (acc e).toReal) (l := l) hBD hX0 hX hTe hT hK hcard hinv hcol hγ0 hγ hq hc'
   exact ⟨hcf, this.2⟩

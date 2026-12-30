@@ -15,13 +15,13 @@ in `Claim.lean`. The route is `correct_of_safe`: one program of the grid at a ti
    values the `Ensures` clauses ask for on its rows (`Q`, from the per-row invariant `RowDone`). Tiles of distinct programs are disjoint (`hdisj`,
    `hRW`), and the programs' results give `Post` (`hpost`).
 2. Numeric bounds:
-   - the row sum (`Proof.NumSum`, `Proof.RowSum`): `sum_err_bd`;
-   - `/ D`, `+ eps`, `tl.sqrt` and `1 / ·` (`Proof.NumRstd`, `Proof.RstdAux`, `Proof.Consts`,
-     `Proof.RstdRow`): `rstd_row`, within `2^-12` relative;
-   - the gate `tl.sigmoid` (`Proof.SigReal`, `Proof.SigFloat`, `Proof.Gate`): `gate_err`, within
-     `2^-15·σ + 2^-128`, with `tl.exp`'s overflow;
-   - the products and the `bfloat16` rounding (`Proof.Chain`, `Proof.Ops`, `Proof.Elem`):
-     `elem_swish`, `elem_sigmoid`.
+   - the row sum (`Proof.NumSum`, `Proof.RowSum`, the kit's `Norm.sumsq_err`): `sum_err_bd`;
+   - `/ D`, `+ eps`, `tl.sqrt` and `1 / ·` (`Proof.RstdRow`, the kit's `Norm.mean_err`,
+     `Norm.add_eps_err`, `Norm.rstd_sqrt_div`): `rstd_row`, within `2^-12` relative;
+   - the gate `tl.sigmoid` (`Proof.SigReal`, `Proof.Gate`, the kit's `Sigmoid.f32_of_bf16`):
+     `gate_err`, within `2^-15·σ + 2^-128`, with `tl.exp`'s overflow;
+   - the products and the `bfloat16` rounding (`Proof.Chain`, `Proof.Elem`, the kit's
+     `Norm.elem_err`): `elem_swish`, `elem_sigmoid`.
 3. The leaf (`Proof.Leaf`, `Proof.LeafRow`, `Proof.LeafQ`): from the values the walk computed,
    the final memory satisfies `Q` (`qn`).
 4. The walk (`Proof.Walk`, `safe_program`): each program is `Safe`, one `tl.*` operation at a

@@ -20,74 +20,34 @@ open TVA
 
 /-! ## One operation, in the reals -/
 
-/-- `u` and `η` of `float32` in the form used here. -/
-theorem u32R : ((Format.binary32.u : ℚ) : ℝ) = 1 / 2 ^ 24 := by
-  rw [Format.binary32_u]; push_cast; norm_num [zpow_neg]
-
-theorem eta32R : ((Format.binary32.eta : ℚ) : ℝ) = 1 / 2 ^ 150 := by
-  rw [Format.binary32_eta]; push_cast; norm_num [zpow_neg]
-
-theorem max32R : ((Format.binary32.maxVal : ℚ) : ℝ) = (2 ^ 24 - 1) * 2 ^ 104 := by
-  rw [Format.binary32_maxVal]; push_cast; norm_num
-
 /-- **An IEEE `float32` product**, up to NaN payload, of finite operands with `|x·y| ≤ 2^127`: finite
-and within `2^-24·|x·y| + 2^-150`. -/
+and within `2^-24·|x·y| + 2^-150` (`FloatV.NaNEq.mul_err_f32`, constants as rationals). -/
 theorem mulR {x y r : F32} (h : FloatV.NaNEq (FloatV.mul x y) r) (hx : x.isFinite = true)
     (hy : y.isFinite = true) (hm : |x.toReal * y.toReal| ≤ 2 ^ 127) :
     r.isFinite = true ∧
       |r.toReal - x.toReal * y.toReal| ≤ 1 / 2 ^ 24 * |x.toReal * y.toReal| + 1 / 2 ^ 150 := by
-  have hm' : |x.toReal * y.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [max32R]; refine hm.trans ?_; norm_num
-  obtain ⟨hf, he⟩ := FloatV.mul_err_real Format.binary32_regular hx hy hm'
-  have heq : r = FloatV.mul x y := h.eq (FloatV.isFinite_iff.mp hf).1
-  rw [heq]
-  refine ⟨hf, ?_⟩
-  rw [u32R, eta32R] at he
-  linarith
+  obtain ⟨hf, he⟩ := h.mul_err_f32 hx hy (hm.trans_eq (by norm_num))
+  exact ⟨hf, by norm_num [zpow_neg] at he ⊢; linarith⟩
 
 /-- **A fusable `float32` subtraction** `x − y` (`AddRel` of `x` and `−y`) of finite operands with
-`|x| + |y| ≤ 2^126`: finite and within `3·2^-24·(|x| + |y|) + 4·2^-150`. -/
+`|x| + |y| ≤ 2^126`: finite and within `3·2^-24·(|x| + |y|) + 4·2^-150` (`FloatV.AddRel.err_f32`). -/
 theorem subcR {fusion : Bool} {x y r : F32} (h : AddRel fusion x (FloatV.neg y) r)
     (hx : x.isFinite = true) (hy : y.isFinite = true) (hm : |x.toReal| + |y.toReal| ≤ 2 ^ 126) :
     r.isFinite = true ∧
       |r.toReal - (x.toReal - y.toReal)| ≤ 3 / 2 ^ 24 * (|x.toReal| + |y.toReal|) + 4 / 2 ^ 150 := by
   have hny : (FloatV.neg y).isFinite = true := by rw [FloatV.isFinite_neg]; exact hy
-  have hnr : (FloatV.neg y).toRat = -y.toRat := FloatV.toRat_neg y
-  have hmq : |x.toRat| + |(FloatV.neg y).toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    rw [hnr, abs_neg]
-    have hR : ((|x.toRat| + |y.toRat| : ℚ) : ℝ) ≤ 2 ^ 126 := by
-      push_cast; simpa only [FloatV.toReal] using hm
-    have hq : |x.toRat| + |y.toRat| ≤ 2 ^ 126 := by exact_mod_cast hR
-    refine hq.trans ?_
-    rw [Format.binary32_maxVal, Format.binary32_eta]; norm_num [zpow_neg]
-  obtain ⟨hf, he⟩ := FloatV.AddRel.err Format.binary32_regular (by decide)
-    (by rw [Format.binary32_u]; norm_num [zpow_neg]) h hx hny hmq
-  refine ⟨hf, ?_⟩
-  rw [hnr, abs_neg] at he
-  have hR := (Rat.cast_le (K := ℝ)).mpr he
-  push_cast at hR
-  rw [u32R, eta32R] at hR
-  simp only [FloatV.toReal]
-  have e : (r.toRat : ℝ) - ((x.toRat : ℝ) - (y.toRat : ℝ)) = (r.toRat : ℝ) - ((x.toRat : ℝ) + -(y.toRat : ℝ)) := by ring
-  rw [e]
-  linarith
+  obtain ⟨hf, he⟩ := FloatV.AddRel.err_f32 h hx hny
+    (by rw [FloatV.toReal_neg, abs_neg]; exact hm.trans_eq (by norm_num))
+  rw [FloatV.toReal_neg, abs_neg, ← sub_eq_add_neg] at he
+  exact ⟨hf, by norm_num [zpow_neg] at he ⊢; linarith⟩
 
 /-- **The rounding of a `float32` to `bfloat16`**, up to NaN payload, of a finite value with
-`|x| ≤ 2^127`: finite and within `2^-8·|x| + 2^-134`. -/
+`|x| ≤ 2^127`: finite and within `2^-8·|x| + 2^-134` (`FloatV.NaNEq.cvt_err_f32_bf16`). -/
 theorem cvt16R {x : F32} {c : BF16} (h : FloatV.NaNEq (FloatV.cvtWith .rn x) c)
     (hx : x.isFinite = true) (hm : |x.toReal| ≤ 2 ^ 127) :
     c.isFinite = true ∧ |c.toReal - x.toReal| ≤ 1 / 2 ^ 8 * |x.toReal| + 1 / 2 ^ 134 := by
-  have hm' : |x.toReal| ≤ ((Format.bfloat16.maxVal : ℚ) : ℝ) := by
-    rw [Format.bfloat16_maxVal]; push_cast; refine hm.trans ?_; norm_num
-  obtain ⟨hf, he⟩ := FloatV.cvt_err_real (g := Format.bfloat16) Format.bfloat16_regular hx hm'
-  have heq : c = (FloatV.cvt x : BF16) := by
-    rw [FloatV.cvtWith_rn] at h; exact h.eq (FloatV.isFinite_iff.mp hf).1
-  rw [heq]
-  refine ⟨hf, ?_⟩
-  rw [Format.bfloat16_u, Format.bfloat16_eta] at he
-  push_cast at he
-  norm_num [zpow_neg] at he ⊢
-  linarith
+  obtain ⟨hf, he⟩ := h.cvt_err_f32_bf16 hx (hm.trans_eq (by norm_num))
+  exact ⟨hf, by norm_num [zpow_neg] at he ⊢; linarith⟩
 
 /-! ## Room -/
 

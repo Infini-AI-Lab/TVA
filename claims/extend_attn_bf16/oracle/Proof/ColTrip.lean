@@ -124,39 +124,18 @@ theorem v1Sum_nonneg (valid : Fin 64 → Bool) (v : Fin 64 → BF16) : 0 ≤ v1S
 theorem mul_real {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (hb : |x.toReal * y.toReal| ≤ 2 ^ 126) (h : FloatV.NaNEq (FloatV.mul x y) r) :
     r.isFinite = true ∧ |r.toReal - x.toReal * y.toReal| ≤ 1 / 2 ^ 24 * |x.toReal * y.toReal| + 1 / 2 ^ 150 := by
-  have hm : (2 : ℝ) ^ 126 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [Format.binary32_maxVal]; norm_num
-  obtain ⟨h1, h2⟩ := FloatV.mul_err_real Format.binary32_regular hx hy (hb.trans hm)
-  obtain ⟨hf, -, hr⟩ := h.exact_of_isFinite h1
-  refine ⟨hf, ?_⟩
-  rw [hr]
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
-  have e24 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
-  have e150 : (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
-  rw [e24, e150] at h2
-  have := mul_comm (|x.toReal * y.toReal|) (1 / 2 ^ 24 : ℝ)
-  linarith
+  obtain ⟨hf, he⟩ := h.mul_err_f32 hx hy (hb.trans (by norm_num))
+  rw [show (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 by norm_num, show (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 by norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- A fusable `float32` addition of finite operands with room: finite, within `3u (|x| + |y|) + 4η`. -/
 theorem addrel_real {fusion : Bool} {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (hb : |x.toReal| + |y.toReal| ≤ 2 ^ 126) (h : AddRel fusion x y r) :
     r.isFinite = true ∧ |r.toReal - (x.toReal + y.toReal)| ≤
       3 * (1 / 2 ^ 24) * (|x.toReal| + |y.toReal|) + 4 * (1 / 2 ^ 150) := by
-  have hM : |x.toRat| + |y.toRat| ≤ Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have : ((|x.toRat| + |y.toRat| : ℚ) : ℝ) ≤ ((2 ^ 126 : ℚ) : ℝ) := by
-      push_cast; unfold FloatV.toReal at hb; exact hb
-    have h2 : (|x.toRat| + |y.toRat| : ℚ) ≤ 2 ^ 126 := by exact_mod_cast this
-    refine h2.trans ?_
-    rw [Format.binary32_maxVal, Format.binary32_eta]; norm_num
-  obtain ⟨hf, he⟩ := FloatV.AddRel.err Format.binary32_regular (by decide) (by rw [Format.binary32_u]; norm_num)
-    h hx hy hM
-  refine ⟨hf, ?_⟩
-  have he' := (Rat.cast_le (K := ℝ)).mpr he
-  rw [Format.binary32_u, Format.binary32_eta] at he'
-  push_cast at he'
-  unfold FloatV.toReal
-  norm_num at he' ⊢
-  linarith
+  obtain ⟨hf, he⟩ := FloatV.AddRel.err_f32 h hx hy (hb.trans (by norm_num))
+  rw [show (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 by norm_num, show (2 : ℝ) ^ (-148 : ℤ) = 4 * (1 / 2 ^ 150) by norm_num] at he
+  exact ⟨hf, he⟩
 
 /-- **A cached-part trip's accumulator element** `acc * re_scale + dot * v_scale`. -/
 theorem col_pref {P : Platform} (_hP : Device P) {fusion : Bool} {valid : Fin 64 → Bool}

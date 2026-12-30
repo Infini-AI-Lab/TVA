@@ -16,26 +16,18 @@ open TVA
 section
 variable {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem} {dt : DType}
 
-/-- A base pointer plus an index with integer value `n` is the pointer at offset `n`. -/
-theorem pre_ptr1 (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} (hx : x.toInt = n) :
-    (b.ptr 0 + x) = b.ptr (n : Int) := by
-  show (b.ptr 0).offset x.toInt = _
-  rw [hx, Buf.ptr_offset]; simp
-
 /-- A base pointer plus two indices with integer values `n` and `n'` is the pointer at offset `n + n'`. -/
 theorem pre_ptr2 (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} (hx : x.toInt = n)
     {sg' : Bool} {w' : Nat} {y : IntV sg' w'} {n' : Nat} (hy : y.toInt = n') :
     (b.ptr 0 + x + y) = b.ptr ((n + n' : Nat) : Int) := by
-  rw [pre_ptr1 b hx]
-  show (b.ptr (n : Int)).offset y.toInt = _
-  rw [hy, Buf.ptr_offset]; push_cast; rfl
+  rw [Buf.ptr_zero_add_int b hx, Buf.ptr_add_int b hy, Nat.cast_add]
 
 /-- A one-element load at an in-bounds index of a valid readable buffer is safe if the continuation is safe for the value read. -/
 theorem pre_load1 (b : Buf dt) {sg : Bool} {w : Nat} {x : IntV sg w} {n : Nat} {V : Set Nat} (hx : x.toInt = n)
     (hn : n < b.len) (hV : n ∈ V) (hv : b.Valid m) (hR : b.elems V ⊆ R) {k : dt.Val → Prog α}
     (hk : ∀ v, m.read dt (b.ptr (n : Int)).addr = some v → Safe E R W Q m (k v)) :
     Safe E R W Q m (tl.load1 (b.ptr 0 + x) >>= k) := by
-  rw [pre_ptr1 b hx]
+  rw [Buf.ptr_zero_add_int b hx]
   exact safe_load1_buf b hn hv ((b.span_sub_elems hV).trans hR) hk
 
 /-- A one-element load at the sum of two in-bounds indices of a valid readable buffer is safe if the continuation is safe for the value read. -/
@@ -54,10 +46,6 @@ theorem pre_sub {w : Nat} {a b : IntV true w} (h0 : 0 ≤ b.toInt) (h : b.toInt 
   have ha := (IntV.sfits_toInt a).2
   have hp : (0 : Int) < 2 ^ (w - 1) := by positivity
   exact IntV.toInt_sub rfl rfl ⟨by linarith, by linarith⟩
-
-/-- A natural number below 2^31 converts to a 32-bit integer of the same value. -/
-theorem pre_toInt_i32 {n : Nat} (h : n < 2 ^ 31) : (IntV.ofNat n : I32).toInt = n :=
-  IntV.toInt_ofNat (by simpa using h)
 
 /-- A signed `≤` of integers that holds is a true `IntV.le`. -/
 theorem le_true_of {w : Nat} {a b : IntV true w} (h : a.toInt ≤ b.toInt) : IntV.le a b = true := by

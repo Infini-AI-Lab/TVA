@@ -111,7 +111,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   have hvmm : ∀ (l : Nat) (hl : l < d.BLOCK), ¬ l < d.num_splits → vm.get1 ⟨l, hl⟩ = FloatV.negInf := by
     intro l hl hln
     have := hvm' (⟨l, hl⟩, ()) (decide_eq_false hln) _ rfl
-    rw [← negInfC_eq]; exact this
+    rw [← FloatV.litF32_negInf]; exact this
   have hvsv : ∀ (l : Nat) (hl : l < d.BLOCK), l < d.num_splits → vs.get1 ⟨l, hl⟩ = psOf d init r l := by
     intro l hl hln
     have := hvs (⟨l, hl⟩, ()) (decide_eq_true hln)
@@ -201,7 +201,7 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
         show (if _ then _ else _) = _
         rw [show (Tensor.lt (tl.arange 0 d.BLOCK) (bc (IntV.ofNat d.num_splits : I32) : Tensor [d.BLOCK] I32)).get
           (⟨j, h2⟩, ()) = decide (j < d.num_splits) from hmask (⟨j, h2⟩, ()), decide_eq_false (by omega)]
-        exact zeroC_eq)
+        exact FloatV.litF32_ofPat_zero)
       hS
     have hmxe : mx d (pmOf d init) r = mxv.toReal := mx_eq hi0 hMi0 hMf hMle
     refine ⟨hSf, ?_⟩

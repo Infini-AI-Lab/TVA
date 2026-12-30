@@ -20,17 +20,10 @@ theorem hostF32_err {c : F64} (hc : c.isFinite = true) (hlo : (1 : ℝ) / 2 ^ 64
     (hhi : c.toReal ≤ 2 ^ 64) :
     (FloatV.hostF32 c).isFinite = true ∧
       |(FloatV.hostF32 c).toReal - c.toReal| ≤ 1 / 2 ^ 24 * c.toReal + 1 / 2 ^ 150 := by
-  have hn : c.isNaN = false := (FloatV.isFinite_iff.mp hc).1
   have hpos : 0 < c.toReal := lt_of_lt_of_le (by positivity) hlo
-  have hmax : |c.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [abs_of_pos hpos, Format.binary32_maxVal_real]
-    exact hhi.trans (by norm_num)
-  obtain ⟨h1, h2⟩ := FloatV.cvt_err_real (g := Format.binary32) Format.binary32_regular hc hmax
-  simp only [FloatV.hostF32, hn, Bool.false_eq_true, ite_false]
-  rw [Format.binary32_u_real, Format.binary32_eta_real, abs_of_pos hpos] at h2
-  refine ⟨h1, ?_⟩
-  norm_num at h2 ⊢
-  linarith
+  obtain ⟨h1, h2⟩ := FloatV.hostF32_err_real hc (by rw [abs_of_pos hpos]; exact hhi.trans (by norm_num))
+  rw [abs_of_pos hpos] at h2
+  exact ⟨h1, by norm_num at h2 ⊢; linarith⟩
 
 /-- The host's `k_scale = v_scale = 1.0` as a `float32`. -/
 theorem one64_spec : (one64 : F64).isFinite = true ∧ (one64 : F64).toReal = 1 := by
@@ -147,13 +140,8 @@ theorem scale_pref {sm : F64} {ss : F32} (hsm : sm.isFinite = true)
       linarith [he2]
     calc _ ≤ 2 ^ 65 * 2 := mul_le_mul h1 h2 (abs_nonneg _) (by positivity)
       _ ≤ 2 ^ 100 := by norm_num
-  have hm : (2 : ℝ) ^ 100 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-    rw [Format.binary32_maxVal]; norm_num
-  obtain ⟨hmf, hme⟩ := FloatV.mul_err_real Format.binary32_regular hf1 hf2 (hmax.trans hm)
-  obtain ⟨hff, -, hr⟩ := h.exact_of_isFinite hmf
+  obtain ⟨hff, hme⟩ := h.mul_err_f32 hf1 hf2 (hmax.trans (by norm_num))
   refine ⟨hff, ?_⟩
-  rw [hr]
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at hme
   refine scale_arith (k := (FloatV.hostF32 one64).toReal) (s32 := (FloatV.hostF32 sm).toReal) hlo
     he1 ?_ ?_
   · norm_num at he2 ⊢; linarith [he2]
@@ -202,7 +190,7 @@ theorem score_lane (d : Inst) {sig L S X : ℝ} {D ss qk1 : F32} (hBD : d.BD ≤
     rw [abs_of_pos hsig0] at h0
     have e : sig / 2 ^ 20 = sig * (1 / 2 ^ 20) := by ring
     linarith
-  have hprodq : |D.toReal * ss.toReal| ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
+  have hprodq : |D.toReal * ss.toReal| ≤ 2 ^ (127 : ℤ) := by
     rw [abs_mul]
     have h1 := mul_le_mul hDb hss1 (abs_nonneg _) (by positivity)
     have h2 : (L * (1 + 1 / 2 ^ 13) + 1) * (sig * (1 + 1 / 2 ^ 20)) =
@@ -212,25 +200,15 @@ theorem score_lane (d : Inst) {sig L S X : ℝ} {D ss qk1 : F32} (hBD : d.BD ≤
       mul_le_mul_of_nonneg_right (hLX.trans hX) (by positivity)
     have h4 : sig * (1 + 1 / 2 ^ 20) ≤ 2 ^ 64 * (1 + 1 / 2 ^ 20) :=
       mul_le_mul_of_nonneg_right hsig2 (by positivity)
-    rw [Format.binary32_maxVal_real]
     have h5 : (2 : ℝ) ^ 12 * ((1 + 1 / 2 ^ 13) * (1 + 1 / 2 ^ 20)) + 2 ^ 64 * (1 + 1 / 2 ^ 20) ≤
-        (2 ^ 24 - 1) * 2 ^ 104 := by norm_num
+        2 ^ (127 : ℤ) := by norm_num
     linarith
-  obtain ⟨hmf, hme⟩ := FloatV.mul_err_real Format.binary32_regular hDf hssf hprodq
-  obtain ⟨hqf, -, hqr⟩ := hmul.exact_of_isFinite hmf
+  obtain ⟨hqf, hq'⟩ := hmul.mul_err_f32 hDf hssf hprodq
   refine ⟨hqf, ?_⟩
-  rw [hqr]
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at hme
-  have e24 : (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
-  have e150 : (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
-  rw [e24, e150] at hme
-  have hq' : |(FloatV.mul D ss).toReal - D.toReal * ss.toReal| ≤
-      1 / 2 ^ 24 * |D.toReal * ss.toReal| + 1 / 2 ^ 150 := by
-    have := mul_comm (|D.toReal * ss.toReal|) (1 / 2 ^ 24 : ℝ)
-    linarith
+  rw [show (2 : ℝ) ^ (-24 : ℤ) = 1 / 2 ^ 24 by norm_num, show (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 by norm_num] at hq'
   have hmain := score_real hBD hsig1 hsig2 hL0 hLX hX hS hD hss hq'
   refine ⟨by rw [dlt_def]; exact hmain, ?_⟩
-  have h0 := abs_sub_abs_le_abs_sub (FloatV.mul D ss).toReal (sig * S)
+  have h0 := abs_sub_abs_le_abs_sub qk1.toReal (sig * S)
   have h1 : |sig * S| ≤ sig * L := by
     rw [abs_mul, abs_of_pos hsig0]; exact mul_le_mul_of_nonneg_left hS hsig0.le
   rw [dlt_def]

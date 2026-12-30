@@ -37,37 +37,16 @@ lemma etaR_le : etaR ≤ uR / 2 ^ 120 := by unfold uR etaR; norm_num
 
 lemma b32_reg : Format.binary32.Regular := Format.binary32_regular
 lemma b32_ieee : Format.binary32.specials = .ieee := rfl
-lemma b32_nf : Format.binary32.specials ≠ .finite := by decide
 
 /-- `float32`'s rounding constants as reals. -/
-lemma b32_u_cast : ((Format.binary32.u : ℚ) : ℝ) = uR := by
-  unfold uR; rw [Format.binary32_u]; norm_num
+lemma b32_u_cast : ((Format.binary32.u : ℚ) : ℝ) = uR := Format.binary32_u_real
 
-lemma b32_eta_cast : ((Format.binary32.eta : ℚ) : ℝ) = etaR := by
-  unfold etaR; rw [Format.binary32_eta]; norm_num
-
-lemma b32_maxVal_cast :
-    ((Format.binary32.maxVal : ℚ) : ℝ) = ((2 : ℝ) ^ 24 - 1) * 2 ^ 104 := by
-  rw [Format.binary32_maxVal]; norm_num
+lemma b32_eta_cast : ((Format.binary32.eta : ℚ) : ℝ) = etaR := Format.binary32_eta_real
 
 lemma b32_maxVal_ge : (2 : ℝ) ^ 127 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-  rw [b32_maxVal_cast]; norm_num
-
-lemma b32_maxVal_le : ((Format.binary32.maxVal : ℚ) : ℝ) ≤ 2 ^ 128 := by
-  rw [b32_maxVal_cast]; norm_num
+  rw [Format.binary32_maxVal_real]; norm_num
 
 /-! ## `exp` -/
-
-/-- `w ≤ e^w`. -/
-lemma le_exp_self (w : ℝ) : w ≤ Real.exp w := by
-  have := Real.add_one_le_exp w; linarith
-
-/-- `w·e^{-w} ≤ 1` for every `w`. -/
-lemma mul_exp_neg_le_one (w : ℝ) : w * Real.exp (-w) ≤ 1 := by
-  have h1 := le_exp_self w
-  have h2 := (Real.exp_pos (-w)).le
-  have h3 : Real.exp w * Real.exp (-w) = 1 := by rw [← Real.exp_add]; simp
-  nlinarith
 
 /-- `e^-16 ≤ 2^-23`. -/
 lemma exp_neg16_le : Real.exp (-(16 : ℝ)) ≤ (2 : ℝ) ^ (-23 : ℤ) := by
@@ -92,7 +71,7 @@ lemma mul_exp_neg_le16 {w : ℝ} (_hw : 0 ≤ w) :
     linarith
   · have h3 : Real.exp (-w) = Real.exp (-(w - 16)) * Real.exp (-16) := by
       rw [← Real.exp_add]; ring_nf
-    have h4 := mul_exp_neg_le_one (w - 16)
+    have h4 := Softmax.mul_exp_neg_le_one (w - 16)
     have h9 : (w - 16) * Real.exp (-w) ≤ Real.exp (-16) := by
       rw [h3]
       have heq : (w - 16) * (Real.exp (-(w - 16)) * Real.exp (-16))

@@ -31,24 +31,6 @@ theorem Inst.ok.block_le {d : Inst} (hd : d.ok) : d.BT * d.BD ≤ 2 ^ 20 := by
   have h := (hd.blocks [d.BT, d.BD] (by simp [blockShapes])).2
   simpa using h
 
-theorem Inst.ok.eps_fin {d : Inst} (hd : d.ok) : d.eps.isFinite = true := hd.eps_lo.1.1
-
-/-- `eps ≥ 2^-125`, in `ℚ`. -/
-theorem Inst.ok.eps_loQ {d : Inst} (hd : d.ok) : (2 : ℚ) ^ (-125 : ℤ) ≤ d.eps.toRat := by
-  have h := hd.eps_lo.1.2
-  rw [FloatV.toReal] at h
-  have h2 : (((2 : ℚ) ^ (-125 : ℤ) : ℚ) : ℝ) ≤ ((d.eps.toRat : ℚ) : ℝ) := by
-    push_cast; exact h
-  exact_mod_cast h2
-
-/-- `eps ≤ 2^126`, in `ℚ`. -/
-theorem Inst.ok.eps_hiQ {d : Inst} (hd : d.ok) : d.eps.toRat ≤ (2 : ℚ) ^ (126 : ℤ) := by
-  have h := hd.eps_lo.2.2
-  rw [FloatV.toReal] at h
-  have h2 : ((d.eps.toRat : ℚ) : ℝ) ≤ (((2 : ℚ) ^ (126 : ℤ) : ℚ) : ℝ) := by
-    push_cast at h ⊢; exact_mod_cast h
-  exact_mod_cast h2
-
 /-- The rows' storages hold `T` elements. -/
 theorem Inst.ok.r_len {d : Inst} (hd : d.ok) : d.Tn ≤ d.rstd.len := by
   have hTn : d.Tn = d.T.toNat := rfl
@@ -56,17 +38,6 @@ theorem Inst.ok.r_len {d : Inst} (hd : d.ok) : d.Tn ≤ d.rstd.len := by
   · omega
   · have := hd.rstd_fits (d.Tn - 1) (by omega)
     simp only [rstdIdx] at this
-    omega
-
-/-- A `[T, D]` storage that fits every element holds `T·D` elements. -/
-theorem len_of_fits {n : Nat} {T D : Nat} (hD : 0 < D)
-    (h : ∀ i0 i1, i0 < T → i1 < D → i0 * D + i1 < n) : T * D ≤ n := by
-  rcases Nat.eq_zero_or_pos T with h0 | h0
-  · simp [h0]
-  · have := h (T - 1) (D - 1) (by omega) (by omega)
-    have e : T * D = (T - 1) * D + D := by
-      conv_lhs => rw [show T = (T - 1) + 1 by omega]
-      ring
     omega
 
 /-! ## Row blocks and tiles -/

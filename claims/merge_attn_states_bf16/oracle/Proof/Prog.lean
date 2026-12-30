@@ -89,7 +89,7 @@ theorem body_split (d : Inst) (c : Ctx) :
         if !prefix_mask then copyProg d c (olOf d) else mergeProg d c (olOf d)) := by
   unfold model olOf
   cases h : d.outLse
-  · simp only [h, Bool.false_eq_true, ↓reduceIte]; rfl
-  · simp only [h, ↓reduceIte]; rfl
+  · simp only [Bool.false_eq_true, ↓reduceIte]; rfl
+  · simp only [↓reduceIte]; rfl
 
 end Claims.MergeAttnStates

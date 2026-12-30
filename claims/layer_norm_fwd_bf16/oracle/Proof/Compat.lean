@@ -72,23 +72,12 @@ theorem Inst.ok.eps_le (hd : d.ok) : d.eps.toRat ≤ (2 : ℚ) ^ (126 : ℤ) := 
   calc d.eps.toRat ≤ ((2 ^ 126 : ℕ) : ℚ) := h2
     _ = (2 : ℚ) ^ (126 : ℤ) := by norm_num
 
-/-- A `[T, D]` storage with every element inside holds `T·D` elements. -/
-theorem mat_len (hd : d.ok) {len : Nat}
-    (h : ∀ i0 i1, i0 < d.T → i1 < d.D → i0 * d.D + i1 < len) : d.T * d.D ≤ len := by
-  obtain ⟨T', hT⟩ : ∃ T', d.T = T' + 1 := ⟨d.T - 1, by have := hd.t_pos; omega⟩
-  obtain ⟨D', hD⟩ : ∃ D', d.D = D' + 1 := ⟨d.D - 1, by have := hd.d_pos; omega⟩
-  have h1 := h T' D' (by omega) (by omega)
-  rw [hD] at h1 ⊢
-  rw [hT]
-  have h2 : (T' + 1) * (D' + 1) = T' * (D' + 1) + D' + 1 := by ring
-  omega
-
-theorem Inst.ok.x_len (hd : d.ok) : d.T * d.D ≤ d.x.len := mat_len hd hd.x_fits
+theorem Inst.ok.x_len (hd : d.ok) : d.T * d.D ≤ d.x.len := Nat.mul_le_of_fits2 hd.x_fits
 theorem Inst.ok.res_len (hd : d.ok) : d.hasRes = true → d.T * d.D ≤ d.res.len :=
-  fun h => mat_len hd (hd.res_fits h)
-theorem Inst.ok.y_len (hd : d.ok) : d.T * d.D ≤ d.y.len := mat_len hd hd.y_fits
+  fun h => Nat.mul_le_of_fits2 (hd.res_fits h)
+theorem Inst.ok.y_len (hd : d.ok) : d.T * d.D ≤ d.y.len := Nat.mul_le_of_fits2 hd.y_fits
 theorem Inst.ok.res_out_len (hd : d.ok) : d.hasRes = true → d.T * d.D ≤ d.res_out.len :=
-  fun h => mat_len hd (hd.res_out_fits h)
+  fun h => Nat.mul_le_of_fits2 (hd.res_out_fits h)
 
 theorem Inst.ok.mean_len (hd : d.ok) : d.T ≤ d.mean.len := by
   have := hd.mean_fits (d.T - 1) (by have := hd.t_pos; omega)

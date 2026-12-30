@@ -131,11 +131,11 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
       simp only [bc, FloatV.litF32_ofPat_zero, decide_eq_true_eq]
       rfl
     by_cases hjd : j < d.D
-    · rw [if_pos hjd] at hwh
+    · rw [ite_eq_left hjd] at hwh
       have hfinx := hA.x_in t htT j hjd
       rw [hxv j hjd] at hfinx
       have hb16 : b_x16.get (i0, (⟨j, hj⟩, ())) = a j := (haD j hjd).symm
-      obtain ⟨hbf, hbR, -⟩ := widen16 (hcvt (i0, (⟨j, hj⟩, ()))) (by rw [hb16]; exact hfinx)
+      obtain ⟨hbf, hbR⟩ := FloatV.NaNEq.widen_bf16_f32 (hcvt (i0, (⟨j, hj⟩, ()))) (by rw [hb16]; exact hfinx)
       rw [hb16] at hbR
       have hm := hmul (i0, (⟨j, hj⟩, ()))
       rw [hwh] at hm
@@ -144,7 +144,7 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
         have e : (2 : ℝ) ^ (125 : ℤ) ≤ (2 : ℝ) ^ (127 : ℤ) := by norm_num
         linarith
       exact lane_sq hfinx ⟨hbf, hbR⟩ hroom hm
-    · rw [if_neg hjd] at hwh
+    · rw [ite_eq_right hjd] at hwh
       have hm := hmul (i0, (⟨j, hj⟩, ()))
       rw [hwh] at hm
       rw [haPad j hjd]
@@ -193,18 +193,18 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
   have hgok := (hA.g_in t htT j hj).2
   have hwok := (hA.w_in j hj).2
   have hb16 : b_x16.get (i0, (⟨j, hjbd⟩, ())) = xv d init t j := by rw [hxv j hj, haD j hj]; rfl
-  obtain ⟨hbf, hbR, -⟩ := widen16 (hcvt (i0, (⟨j, hjbd⟩, ()))) (by rw [hb16]; exact hfinx)
+  obtain ⟨hbf, hbR⟩ := FloatV.NaNEq.widen_bf16_f32 (hcvt (i0, (⟨j, hjbd⟩, ()))) (by rw [hb16]; exact hfinx)
   rw [hb16] at hbR
   have hgb : b_g16.get (i0, (⟨j, hjbd⟩, ())) = gv d init t j := by
     have h := hg16 _ hen
     rw [hgx] at h
     exact (rval_of_read h).symm
-  obtain ⟨hgf, hgR, hgQ⟩ := widen16 (hcvtg (i0, (⟨j, hjbd⟩, ()))) (by rw [hgb]; exact hgok.1)
-  rw [hgb] at hgR hgQ
+  obtain ⟨hgf, hgR⟩ := FloatV.NaNEq.widen_bf16_f32 (hcvtg (i0, (⟨j, hjbd⟩, ()))) (by rw [hgb]; exact hgok.1)
+  rw [hgb] at hgR
   have hwb : b_w16.get (⟨j, hjbd⟩, ()) = wv d init j := by
     have h := hw16 (⟨j, hjbd⟩, ()) (by simpa only [enW, decide_eq_true_eq] using hj)
     exact (rval_of_read h).symm
-  obtain ⟨hwf, hwR, -⟩ := widen16 (hcvtw (⟨j, hjbd⟩, ())) (by rw [hwb]; exact hwok.1)
+  obtain ⟨hwf, hwR⟩ := FloatV.NaNEq.widen_bf16_f32 (hcvtw (⟨j, hjbd⟩, ())) (by rw [hwb]; exact hwok.1)
   rw [hwb] at hwR
   have hw56 : |(wv d init j).toReal| ≤ (2 : ℝ) ^ (56 : ℤ) := by
     have h := hwok.2
@@ -231,21 +231,21 @@ theorem qn {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (p : Nat) (m 
     rw [Tensor.get_row]; exact hwR
   -- the gate
   obtain ⟨nx, ex, den, sv, hnx, hex, hden, hsv, hy⟩ := hgate (i0, (⟨j, hjbd⟩, ()))
-  obtain ⟨hsfin, hserr⟩ := gate_err hexp hovf hdiv_full hinf hgok.1 hg56 hgf hgR hgQ hnx hex hden hsv
+  obtain ⟨hsfin, hserr⟩ := gate_err hexp hovf hdiv_full hinf hgf hgR hnx hex hden hsv
   have hcv := hcvt16 (i0, (⟨j, hjbd⟩, ()))
   have hsig : ∀ v, sig d v = lsig v := fun v => rfl
   unfold ytol yref zref gateref gmag
   simp only [hsig]
   cases hsw : d.swish with
   | true =>
-    rw [hsw, if_pos rfl] at hy
+    rw [hsw, ite_eq_left rfl] at hy
     obtain ⟨yg, hyg, hy4⟩ := hy
-    simp only [if_true]
+    simp only [ite_true]
     exact elem_swish hRpos hr' hrfin' hZ hbf hbR hwf' hwR' hw56 hgf hgR hg56 hsfin hserr
       (hmA _) (hmB _) hyg hy4 hcv
   | false =>
-    rw [hsw, if_neg (by decide)] at hy
-    simp only [Bool.false_eq_true, if_false]
+    rw [hsw, ite_eq_right (by decide)] at hy
+    simp only [Bool.false_eq_true, ite_false]
     exact elem_sigmoid hRpos hr' hrfin' hZ hbf hbR hwf' hwR' hw56 hsfin hserr
       (hmA _) (hmB _) hy hcv
 

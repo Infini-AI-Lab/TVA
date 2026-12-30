@@ -14,74 +14,9 @@ noncomputable section
 
 /-! ### Bit patterns and `ofPat` -/
 
-/-- Bit arithmetic: `(n mod 2s)/s = (n/s) mod 2`. -/
-lemma y_tol_aux (n s : Nat) (hs : 0 < s) : (n % (2*s)) / s = (n / s) % 2 := by
-  have hq : s * (n / s) + n % s = n := Nat.div_add_mod n s
-  have hr : n % s < s := Nat.mod_lt n hs
-  have hb : (n / s) % 2 ≤ 1 := by have := Nat.mod_lt (n / s) (by norm_num : 0 < 2); omega
-  set q := n / s
-  set r := n % s
-  set b := q % 2
-  set c := q / 2
-  have hqc : q = 2 * c + b := by
-    have hq2 : 2 * (n / s / 2) + (n / s) % 2 = n / s := Nat.div_add_mod (n / s) 2
-    omega
-  have hn : n = (b*s + r) + (2*s) * c := by
-    calc n = s * q + r := hq.symm
-      _ = s * (2*c + b) + r := by rw [hqc]
-      _ = (b*s + r) + (2*s) * c := by ring
-  have hlt : b*s + r < 2*s := by nlinarith
-  have hdiv : (b*s + r) / s = b := by
-    rw [show b*s + r = s*b + r by ring, Nat.mul_add_div hs, Nat.div_eq_of_lt hr, Nat.add_zero]
-  rw [hn, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt, hdiv]
-
-/-- The sign of a bit pattern depends only on the pattern modulo `2^width`. -/
-lemma y_tol_sign_mod (f : Format) (n : Nat) : f.sign (n % 2 ^ f.width) = f.sign n := by
-  have hp : (0:Nat) < 2 ^ f.e * 2 ^ f.m := by positivity
-  have hw : 2 ^ f.width = 2 * (2 ^ f.e * 2 ^ f.m) := by
-    rw [Format.width_eq, pow_add]; ring
-  have hs : f.signBit = 2 ^ f.e * 2 ^ f.m := Format.signBit_eq
-  unfold Format.sign
-  rw [hw, hs, y_tol_aux n (2 ^ f.e * 2 ^ f.m) hp, Nat.mod_mod_of_dvd _ (dvd_refl 2)]
-
-/-- The magnitude of a bit pattern depends only on the pattern modulo `2^width`. -/
-lemma y_tol_mag_mod (f : Format) (n : Nat) : f.mag (n % 2 ^ f.width) = f.mag n := by
-  unfold Format.mag
-  rw [Format.signBit_eq]
-  have hdvd : 2 ^ f.e * 2 ^ f.m ∣ 2 ^ f.width := by
-    rw [Format.width_eq, pow_add]; exact ⟨2, by ring⟩
-  exact Nat.mod_mod_of_dvd n hdvd
-
-/-- The rational value of a bit pattern depends only on the pattern modulo `2^width`. -/
-lemma y_tol_toRat_mod (f : Format) (n : Nat) : f.toRat (n % 2 ^ f.width) = f.toRat n := by
-  unfold Format.toRat
-  rw [y_tol_sign_mod, y_tol_mag_mod]
-
-/-- Finiteness of a bit pattern depends only on the pattern modulo `2^width`. -/
-lemma y_tol_isFinite_mod (f : Format) (n : Nat) : f.isFinite (n % 2 ^ f.width) = f.isFinite n := by
-  unfold Format.isFinite Format.isNaN Format.isInf Format.expField Format.fracField
-  rw [y_tol_mag_mod]
-
-/-- The rational value of the float built from pattern `n` is the format's rational value of `n`. -/
-lemma y_tol_FtoRat_ofPat (f : Format) (n : Nat) :
-    (FloatV.ofPat n : FloatV f).toRat = f.toRat n := by
-  unfold FloatV.toRat FloatV.pat FloatV.ofPat
-  rw [BitVec.toNat_ofNat, y_tol_toRat_mod]
-
-/-- The float built from pattern `n` is finite exactly when the format calls `n` finite. -/
-lemma y_tol_FisFinite_ofPat (f : Format) (n : Nat) :
-    (FloatV.ofPat n : FloatV f).isFinite = f.isFinite n := by
-  unfold FloatV.isFinite FloatV.pat FloatV.ofPat
-  rw [BitVec.toNat_ofNat, y_tol_isFinite_mod]
-
-/-- A `NaNEq` whose right operand is finite is an equality. -/
+/-- A `NaNEq` whose right operand is finite is an equality (`FloatV.NaNEq.eq_of_isFinite`). -/
 lemma y_tol_eq_of_naneq {f : Format} {x r : FloatV f} (h : FloatV.NaNEq x r)
-    (hr : r.isFinite = true) : x = r := by
-  rcases h with h | ⟨-, h2⟩
-  · exact h
-  · rw [FloatV.isFinite_iff] at hr
-    rw [h2] at hr
-    cases hr.1
+    (hr : r.isFinite = true) : x = r := h.symm.eq_of_isFinite hr
 
 /-- The binary32 format does not treat every pattern as finite-only, so it has special values. -/
 lemma y_tol_b32_specials : Format.binary32.specials ≠ .finite := by decide
@@ -134,7 +69,7 @@ lemma y_tol_mul_rel {a c r : F32} (ha : a.isFinite = true) (hc : c.isFinite = tr
   have hfin : Format.binary32.isFinite (Format.binary32.roundRat .rn false
       (Format.binary32.sign a.pat != Format.binary32.sign c.pat)
       (Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)) = true := by
-    rw [← y_tol_FisFinite_ofPat]; exact hr
+    rw [← FloatV.isFinite_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]; exact hr
   have herr := y_tol_round_err_real (q := Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)
     (zs := Format.binary32.sign a.pat != Format.binary32.sign c.pat) hfin
   have htR : (FloatV.ofPat (Format.binary32.roundRat .rn false
@@ -143,7 +78,7 @@ lemma y_tol_mul_rel {a c r : F32} (ha : a.isFinite = true) (hc : c.isFinite = tr
       = ((Format.binary32.toRat (Format.binary32.roundRat .rn false
       (Format.binary32.sign a.pat != Format.binary32.sign c.pat)
       (Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)) : ℚ) : ℝ) := by
-    simp only [FloatV.toReal, y_tol_FtoRat_ofPat]
+    unfold FloatV.toReal; rw [FloatV.toRat_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]
   have hqR : ((Format.binary32.toRat a.pat * Format.binary32.toRat c.pat : ℚ) : ℝ) =
       a.toReal * c.toReal := by
     show ((Format.binary32.toRat a.pat * Format.binary32.toRat c.pat : ℚ) : ℝ)
@@ -171,7 +106,7 @@ lemma y_tol_addrel_rel {a c res : F32} (ha : a.isFinite = true) (hc : c.isFinite
     have hfin : Format.binary32.isFinite (Format.binary32.roundRat .rn false
         (Format.binary32.sign a.pat && Format.binary32.sign c.pat)
         (Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)) = true := by
-      rw [← y_tol_FisFinite_ofPat]; exact hr
+      rw [← FloatV.isFinite_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]; exact hr
     have herr := y_tol_round_err_real (q := Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)
       (zs := Format.binary32.sign a.pat && Format.binary32.sign c.pat) hfin
     have htR : (FloatV.ofPat (Format.binary32.roundRat .rn false
@@ -180,7 +115,7 @@ lemma y_tol_addrel_rel {a c res : F32} (ha : a.isFinite = true) (hc : c.isFinite
         = ((Format.binary32.toRat (Format.binary32.roundRat .rn false
         (Format.binary32.sign a.pat && Format.binary32.sign c.pat)
         (Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)) : ℚ) : ℝ) := by
-      simp only [FloatV.toReal, y_tol_FtoRat_ofPat]
+      unfold FloatV.toReal; rw [FloatV.toRat_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]
     have hqR : ((Format.binary32.toRat a.pat + Format.binary32.toRat c.pat : ℚ) : ℝ) =
         a.toReal + c.toReal := by
       show ((Format.binary32.toRat a.pat + Format.binary32.toRat c.pat : ℚ) : ℝ)
@@ -219,11 +154,11 @@ lemma y_tol_addrel_rel {a c res : F32} (ha : a.isFinite = true) (hc : c.isFinite
         y_tol_eq_of_naneq hne hr
       subst he
       have hfin : Format.binary32.isFinite (Format.binary32.roundRat .rn false z (p + q)) = true := by
-        rw [← y_tol_FisFinite_ofPat]; exact hr
+        rw [← FloatV.isFinite_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]; exact hr
       have herr := y_tol_round_err_real (q := p + q) (zs := z) hfin
       have htR : (FloatV.ofPat (Format.binary32.roundRat .rn false z (p + q)) : F32).toReal
           = ((Format.binary32.toRat (Format.binary32.roundRat .rn false z (p + q)) : ℚ) : ℝ) := by
-        simp only [FloatV.toReal, y_tol_FtoRat_ofPat]
+        unfold FloatV.toReal; rw [FloatV.toRat_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]
       rw [htR] at ⊢
       have hexact : |(p + q) - (a.toRat + c.toRat)| ≤
           Format.binary32.u * (|a.toRat| + |c.toRat|) + Format.binary32.eta := by
@@ -540,34 +475,11 @@ matched by `NaNEq`: finite, and within `u16·|x| + η16`. -/
 lemma y_tol_cvt_res {x : F32} {r : BF16} (h : FloatV.NaNEq (FloatV.cvtWith .rn x) r)
     (hx : x.isFinite = true) (hmax : |x.toReal| ≤ (255 : ℝ) * 2 ^ (120 : ℤ)) :
     r.isFinite = true ∧ |r.toReal - x.toReal| ≤ u16 * |x.toReal| + eta16 := by
-  have hmaxq : |x.toRat| ≤ Format.bfloat16.maxVal := by
-    rw [Format.bfloat16_maxVal]
-    have hm : ((|x.toRat| : ℚ) : ℝ) ≤ (255 : ℝ) * 2 ^ (120 : ℤ) := by
-      rw [Rat.cast_abs]
-      exact hmax
-    have h2 : ((255 : ℝ) * 2 ^ (120 : ℤ)) = (((2 ^ 8 - 1) * 2 ^ 120 : ℚ) : ℝ) := by
-      push_cast
-      norm_num
-    have h3 : ((|x.toRat| : ℚ) : ℝ) ≤ (((2 ^ 8 - 1) * 2 ^ 120 : ℚ) : ℝ) := by
-      rw [← h2]
-      exact hm
-    exact_mod_cast h3
-  obtain ⟨hfin, herr⟩ :=
-    FloatV.cvt_err (f := Format.binary32) (g := Format.bfloat16) Format.bfloat16_regular hx hmaxq
-  have heq : r = (FloatV.cvt x : BF16) :=
-    FloatV.NaNEq.eq (by simpa only [FloatV.cvtWith_rn] using h)
-      (FloatV.isFinite_iff.mp hfin).1
-  subst heq
-  refine ⟨hfin, ?_⟩
-  have hcast : ((|(FloatV.cvt x : BF16).toRat - x.toRat| : ℚ) : ℝ) ≤
-      ((|x.toRat| * Format.bfloat16.u + Format.bfloat16.eta : ℚ) : ℝ) := by
-    exact_mod_cast herr
-  push_cast at hcast
-  rw [Format.bfloat16_u, Format.bfloat16_eta] at hcast
-  push_cast at hcast
-  unfold u16 eta16 FloatV.toReal
-  linarith [hcast]
-
+  obtain ⟨h1, h2⟩ := h.cvt_err_real Format.bfloat16_regular hx
+    (by rw [Format.bfloat16_maxVal_real]; exact hmax.trans (by norm_num))
+  rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at h2
+  unfold u16 eta16
+  exact ⟨h1, by linarith⟩
 
 /-! ### Nonnegativity of the tolerances -/
 
@@ -631,17 +543,6 @@ set_option maxHeartbeats 1600000
 
 /-! ### `FloatV.neg` -/
 
-theorem y_tol_neg_toReal (x : F32) : (FloatV.neg x).toReal = -x.toReal := by
-  show (((FloatV.neg x).toRat : ℚ) : ℝ) = -(((x.toRat : ℚ)) : ℝ)
-  rw [FloatV.toRat_neg]
-  push_cast
-  ring
-
-/-- The negation of a finite float32 is finite. -/
-theorem y_tol_neg_fin {x : F32} (h : x.isFinite = true) : (FloatV.neg x).isFinite = true := by
-  rw [FloatV.isFinite_neg]
-  exact h
-
 /-! ### The deviation of `bx` from `sR j - meanRef` -/
 
 /-- The `float32` deviation `x - mean` is within `2·eTol` of the exact deviation. -/
@@ -654,8 +555,8 @@ theorem y_tol_ebx {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {t j : N
     |bx.toReal - (sv d xs rs t j - meanRef d xs rs t)| ≤ 2 * eTol d xs rs t j := by
   have hD := rstd_tol_D_pos hd
   have hDn : 0 < d.D := by exact_mod_cast hD
-  have hneg : (FloatV.neg bmean).isFinite = true := y_tol_neg_fin hmeanfin
-  have hnegR : (FloatV.neg bmean).toReal = -bmean.toReal := y_tol_neg_toReal bmean
+  have hneg : (FloatV.neg bmean).isFinite = true := (FloatV.isFinite_neg _).trans hmeanfin
+  have hnegR : (FloatV.neg bmean).toReal = -bmean.toReal := FloatV.toReal_neg bmean
   have hadd_err := y_tol_addrel_rel hbx0fin hneg hdev hbxfin
   have h1 : |bx.toReal - (sv d xs rs t j - bmean.toReal)| ≤
       4 * u32 * (|sv d xs rs t j| + |bmean.toReal|) + 8 * eta32 := by
@@ -958,45 +859,14 @@ lemma y_tol_byy {by0 bb byy : F32}
     byy.isFinite = true ∧
       |byy.toReal - (by0.toReal + bb.toReal)| ≤
         3 * u32 * (|by0.toReal| + |bb.toReal|) + 4 * eta32 := by
-  have hu : Format.binary32.u ≤ 1 / 16 := by
-    rw [Format.binary32_u]; norm_num
-  have hq0 : |by0.toRat| ≤ ((2:ℚ) ^ 127 - 2 ^ 110) := by
-    have h2 : ((((2:ℚ) ^ 127 - 2 ^ 110) : ℚ) : ℝ) = (2:ℝ) ^ 127 - 2 ^ 110 := by
-      push_cast; norm_num
-    have h1 : ((|by0.toRat| : ℚ) : ℝ) ≤ (((2:ℚ) ^ 127 - 2 ^ 110 : ℚ) : ℝ) := by
-      rw [h2, Rat.cast_abs]
-      exact hby0bd
-    exact_mod_cast h1
-  have hq1 : |bb.toRat| ≤ ((2:ℚ) ^ 16) := by
-    have h2 : ((((2:ℚ) ^ 16) : ℚ) : ℝ) = (2:ℝ) ^ 16 := by push_cast; norm_num
-    have h1 : ((|bb.toRat| : ℚ) : ℝ) ≤ (((2:ℚ) ^ 16 : ℚ) : ℝ) := by
-      rw [h2, Rat.cast_abs]
-      exact hbbbd
-    exact_mod_cast h1
-  have hroom : |by0.toRat| + |bb.toRat| ≤
-      Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have hsum : |by0.toRat| + |bb.toRat| ≤ ((2:ℚ) ^ 127 - 2 ^ 110) + 2 ^ 16 :=
-      add_le_add hq0 hq1
-    have hnum : ((2:ℚ) ^ 127 - 2 ^ 110) + 2 ^ 16 ≤
-        ((2:ℚ) ^ 127 - 2 ^ 103) - 2 * (2:ℚ) ^ (-150 : ℤ) := by norm_num
-    have hrhs : Format.binary32.maxVal / 2 - 2 * Format.binary32.eta
-        = ((2:ℚ) ^ 127 - 2 ^ 103) - 2 * (2:ℚ) ^ (-150 : ℤ) := by
-      rw [Format.binary32_maxVal, Format.binary32_eta]; ring
-    calc |by0.toRat| + |bb.toRat| ≤ ((2:ℚ) ^ 127 - 2 ^ 110) + 2 ^ 16 := hsum
-      _ ≤ ((2:ℚ) ^ 127 - 2 ^ 103) - 2 * (2:ℚ) ^ (-150 : ℤ) := hnum
-      _ = Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := hrhs.symm
-  obtain ⟨hfin, herr⟩ := FloatV.AddRel.err (f := Format.binary32) Format.binary32_regular
-    y_tol_b32_specials hu hadd hby0fin hbbfin hroom
-  refine ⟨hfin, ?_⟩
-  have hcast : ((|byy.toRat - (by0.toRat + bb.toRat)| : ℚ) : ℝ) ≤
-      ((3 * Format.binary32.u * (|by0.toRat| + |bb.toRat|)
-        + 4 * Format.binary32.eta : ℚ) : ℝ) := by
-    exact_mod_cast herr
-  rw [Format.binary32_u, Format.binary32_eta] at hcast
-  push_cast at hcast
+  obtain ⟨h1, h2⟩ := FloatV.AddRel.err_real Format.binary32_regular y_tol_b32_specials
+    (by rw [Format.binary32_u]; norm_num) hadd hby0fin hbbfin
+    (by rw [Format.binary32_maxVal_real, Format.binary32_eta_real]
+        linarith [add_le_add hby0bd hbbbd, (by norm_num : (2:ℝ) ^ 127 - 2 ^ 110 + 2 ^ 16 ≤
+          (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * 2 ^ (-150 : ℤ))])
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h2
   unfold u32 eta32
-  simpa only [FloatV.toReal] using hcast
-
+  exact ⟨h1, h2⟩
 
 /-- The final chain: `byy`'s addition, its conversion, and the comparison with `yRef`. -/
 lemma y_tol {d : Inst} (hd : d.ok) {xs rs : Nat → Nat → BF16} {ws bs : Nat → BF16} {t j : Nat} (hok : cond_ok d xs rs t) (hj : j < d.D)

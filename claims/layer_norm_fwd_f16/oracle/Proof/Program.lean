@@ -17,10 +17,8 @@ variable {d : Inst}
 
 /-- The pointer `Mean + row` is element `t`. -/
 theorem buf_ptr_pid {dy : DType} (B : Buf dy) {c : Ctx} {t : Nat} (ht31 : t < 2 ^ 31)
-    (hc : c.pid 0 = t) : B.ptr 0 + tl.program_id c 0 = B.ptr (t : Int) := by
-  have hpid : (tl.program_id c 0).toInt = (t : Int) := by
-    rw [tl.program_id, hc]; exact IntV.I32.toInt_ofNat ht31
-  rw [Ptr.add_int, hpid, Buf.ptr_offset]; simp
+    (hc : c.pid 0 = t) : B.ptr 0 + tl.program_id c 0 = B.ptr (t : Int) :=
+  B.ptr_zero_add_int (by rw [tl.program_id, hc]; exact IntV.I32.toInt_ofNat ht31)
 
 /-- The bytes of `mean[t]` are among the elements `{t}` of `mean`. -/
 theorem mean_span_sub {t : Nat} (_ht : t < d.M) :

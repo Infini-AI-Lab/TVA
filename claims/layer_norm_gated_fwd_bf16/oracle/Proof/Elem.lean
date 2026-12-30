@@ -1,5 +1,5 @@
 import Proof.Chain
-import Proof.Ops
+import TVA.Proof
 import Proof.SigReal
 
 /-!
@@ -11,7 +11,8 @@ Lane `(t, j)` computes `h1 = fl(x·rstd)`, `h2 = fl(h1·w)`, then `h3 = fl(h2·g
 `2^-15·σ(g) + 2^-128` of `σ(g)` (`Gate.gate_err`), `|x·R| ≤ 23` and `|w|, |g| ≤ 2^56`, the stored
 value is finite and within `2^-7·|yRef| + 2^-126·(1 + |Z|)·(1 + |w|)·gMag` of
 `yRef = Z·w·gate` (`Z = x·R`): `elem_swish`, `elem_sigmoid`. Each step is a `Chain` step, its
-constants weakened to round ones (`track_mono`).
+constants weakened to round ones (`track_mono`); the first two products are the kit's
+`Norm.elem_err`.
 -/
 
 namespace Claims.LayerNormGatedFwd
@@ -31,39 +32,22 @@ theorem elem_xw {xf wf r h1 h2 : F32} {x w R : ℝ} (hR : 0 < R)
         ((2 : ℝ) ^ (-12 : ℤ) + (2 : ℝ) ^ (-22 : ℤ)) * |x * R * w| +
           (2 : ℝ) ^ (-148 : ℤ) * (1 * (1 + |w|)) ∧
       |h2.toReal| ≤ (2 : ℝ) ^ (62 : ℤ) := by
-  -- `x·r` against `Z = x·R`
-  have hxr : |x * r.toReal - x * R| ≤ (2 : ℝ) ^ (-12 : ℤ) * |x * R| + 0 * 1 := by
-    rw [show x * r.toReal - x * R = x * (r.toReal - R) by ring, abs_mul, abs_mul, abs_of_pos hR]
-    have := mul_le_mul_of_nonneg_left hr (abs_nonneg x)
+  -- `h2 = fl(fl(x·r)·w)` (`Norm.elem_err`, `w` exact)
+  have hK : |x| * R ≤ 23 := by rwa [abs_mul, abs_of_pos hR] at hZ
+  obtain ⟨h2fin, h2e⟩ := Norm.elem_err (ω := 0) (θ := 0) (W := w) hxf hxR hrfin hR (by norm_num)
+    (by norm_num) hr hwf le_rfl (by rw [hwR]; simp) hK (by norm_num)
+    ((mul_le_mul_of_nonneg_left (by simpa using hw56) (by positivity)).trans (by norm_num)) hm1 hm2
+  simp only [add_zero, mul_zero, zero_mul, mul_one] at h2e
+  have h2t' : |h2.toReal - x * R * w| ≤
+      ((2 : ℝ) ^ (-12 : ℤ) + (2 : ℝ) ^ (-22 : ℤ)) * |x * R * w| +
+        (2 : ℝ) ^ (-148 : ℤ) * (1 * (1 + |w|)) := by
+    have e1 := mul_le_mul_of_nonneg_right (show (1 + (2 : ℝ) ^ (-24 : ℤ)) *
+      ((2 : ℝ) ^ (-12 : ℤ) + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-12 : ℤ))) + 2 ^ (-24 : ℤ) ≤
+        2 ^ (-12 : ℤ) + 2 ^ (-22 : ℤ) by norm_num) (abs_nonneg (x * R * w))
+    have e2 := mul_le_mul_of_nonneg_right (show (1 + (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) ≤
+      2 ^ (-148 : ℤ) by norm_num) (abs_nonneg w)
+    have e3 : (2 : ℝ) ^ (-150 : ℤ) ≤ 2 ^ (-148 : ℤ) := by norm_num
     linarith
-  have hxr_abs : |x * r.toReal| ≤ 24 := by
-    have h := abs_le_of_track hxr
-    have e : (1 + (2 : ℝ) ^ (-12 : ℤ)) * 23 + 0 * 1 ≤ 24 := by norm_num
-    have := mul_le_mul_of_nonneg_left hZ (by positivity : (0 : ℝ) ≤ 1 + (2 : ℝ) ^ (-12 : ℤ))
-    linarith
-  obtain ⟨h1fin, h1err⟩ := mul32 hm1 hxf hrfin (by rw [hxR]; exact hxr_abs.trans (by norm_num))
-  rw [hxR] at h1err
-  have h1t := round_step (by positivity) (by positivity) le_rfl le_rfl h1err hxr
-  have h1t' : |h1.toReal - x * R| ≤ ((2 : ℝ) ^ (-12 : ℤ) + (2 : ℝ) ^ (-23 : ℤ)) * |x * R| +
-      (2 : ℝ) ^ (-149 : ℤ) * 1 :=
-    track_mono h1t (by norm_num) (by norm_num) (by norm_num)
-  have h1abs : |h1.toReal| ≤ 25 := by
-    have h := abs_le_of_track h1t'
-    have := mul_le_mul_of_nonneg_left hZ
-      (by positivity : (0 : ℝ) ≤ 1 + ((2 : ℝ) ^ (-12 : ℤ) + (2 : ℝ) ^ (-23 : ℤ)))
-    have e : (1 + ((2 : ℝ) ^ (-12 : ℤ) + (2 : ℝ) ^ (-23 : ℤ))) * 23 + (2 : ℝ) ^ (-149 : ℤ) * 1 ≤ 25 := by
-      norm_num
-    linarith
-  -- `h2 = fl(h1·w)`
-  have hroom2 : |h1.toReal * wf.toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
-    rw [hwR]
-    refine (abs_mul_le_of h1abs hw56).trans ?_
-    norm_num
-  obtain ⟨h2fin, h2err⟩ := mul32 hm2 h1fin hwf hroom2
-  rw [hwR] at h2err
-  have h2t := exact_step (by positivity) (by positivity) le_rfl (by positivity) h1t' h2err
-  have h2t' := track_mono h2t (ε' := (2 : ℝ) ^ (-12 : ℤ) + (2 : ℝ) ^ (-22 : ℤ))
-    (κ' := (2 : ℝ) ^ (-148 : ℤ)) (by norm_num) (by norm_num) (by positivity)
   refine ⟨h2fin, h2t', ?_⟩
   have h := abs_le_of_track h2t'
   have hZw : |x * R * w| ≤ 23 * (2 : ℝ) ^ (56 : ℤ) := abs_mul_le_of hZ hw56
@@ -95,7 +79,7 @@ theorem elem_swish {xf wf gf r h1 h2 h3 sv h4 : F32} {c : BF16} {x w g R : ℝ} 
   -- `h3 = fl(h2·g)`
   have hroom3 : |h2.toReal * gf.toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
     rw [hgR]; refine (abs_mul_le_of h2abs hg56).trans ?_; norm_num
-  obtain ⟨h3fin, h3err⟩ := mul32 hm3 h2fin hgf hroom3
+  obtain ⟨h3fin, h3err⟩ := FloatV.NaNEq.mul_err_f32 hm3 h2fin hgf hroom3
   rw [hgR] at h3err
   have h3t := exact_step (by positivity) (by positivity) (by linarith [abs_nonneg w])
     (by positivity) h2t h3err
@@ -129,7 +113,7 @@ theorem elem_swish {xf wf gf r h1 h2 h3 sv h4 : F32} {c : BF16} {x w g R : ℝ} 
     linarith
   have hroom4 : |h3.toReal * sv.toReal| ≤ (2 : ℝ) ^ (127 : ℤ) :=
     (abs_mul_le_of h3abs hsabs).trans (by norm_num)
-  obtain ⟨h4fin, h4err⟩ := mul32 hm4 h3fin hsfin hroom4
+  obtain ⟨h4fin, h4err⟩ := FloatV.NaNEq.mul_err_f32 hm4 h3fin hsfin hroom4
   have hK : (1 : ℝ) ≤ 1 + |x * R| := by linarith [abs_nonneg (x * R)]
   have hAK : |x * R * w * g| ≤ (1 + |x * R|) * (1 * (1 + |w|) * (1 + |g|)) := by
     rw [abs_mul, abs_mul]
@@ -152,7 +136,7 @@ theorem elem_swish {xf wf gf r h1 h2 h3 sv h4 : F32} {c : BF16} {x w g R : ℝ} 
         (2 : ℝ) ^ (-150 : ℤ)) ≤ (2 : ℝ) ^ (127 : ℤ) := by norm_num
     have := mul_le_mul_of_nonneg_left hp (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (-24 : ℤ))
     linarith
-  obtain ⟨hcfin, hcerr⟩ := cvt16 hc h4fin h4abs
+  obtain ⟨hcfin, hcerr⟩ := FloatV.NaNEq.cvt_err_f32_bf16 hc h4fin h4abs
   have hct := round_step (by positivity) (by positivity) (by nlinarith) (by positivity) hcerr h4t'
   refine ⟨hcfin, ?_⟩
   have hY : x * R * w * (g * lsig g) = x * R * w * g * lsig g := by ring
@@ -188,7 +172,7 @@ theorem elem_sigmoid {xf wf r h1 h2 sv h3 : F32} {c : BF16} {x w g R : ℝ} (hR 
     linarith
   have hroom3 : |h2.toReal * sv.toReal| ≤ (2 : ℝ) ^ (127 : ℤ) :=
     (abs_mul_le_of h2abs hsabs).trans (by norm_num)
-  obtain ⟨h3fin, h3err⟩ := mul32 hm3 h2fin hsfin hroom3
+  obtain ⟨h3fin, h3err⟩ := FloatV.NaNEq.mul_err_f32 hm3 h2fin hsfin hroom3
   have hm : 1 ≤ 1 * (1 + |w|) := by linarith [abs_nonneg w]
   have hK : (1 : ℝ) ≤ 1 + |x * R| := by linarith [abs_nonneg (x * R)]
   have hAK : |x * R * w| ≤ (1 + |x * R|) * (1 * (1 + |w|)) := by
@@ -208,7 +192,7 @@ theorem elem_sigmoid {xf wf r h1 h2 sv h3 : F32} {c : BF16} {x w g R : ℝ} (hR 
         (2 : ℝ) ^ (-150 : ℤ)) ≤ (2 : ℝ) ^ (127 : ℤ) := by norm_num
     have := mul_le_mul_of_nonneg_left hp (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (-24 : ℤ))
     linarith
-  obtain ⟨hcfin, hcerr⟩ := cvt16 hc h3fin h3abs
+  obtain ⟨hcfin, hcerr⟩ := FloatV.NaNEq.cvt_err_f32_bf16 hc h3fin h3abs
   have hct := round_step (by positivity) (by positivity) (by nlinarith) (by positivity) hcerr h3t'
   refine ⟨hcfin, ?_⟩
   have hM : (2 : ℝ) ^ (-126 : ℤ) * ((1 + |x * R|) * (1 * (1 + |w|))) =

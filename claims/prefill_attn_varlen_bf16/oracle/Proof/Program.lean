@@ -10,7 +10,7 @@ section
 # The epilogue: the output tile against the exact attention
 
 `row_post`: the accumulator of a valid row after its last trip, converted to `bfloat16`, is within
-the claim's tolerance of the exact attention (`Num.final_bound` and `cvt_store`). `post_safe_proof`
+the claim's tolerance of the exact attention (`Num.final_bound` and `FloatV.NaNEq.cvt_err_f32_bf16`). `post_safe_proof`
 walks `postProg`: the pointers, the conversion and the masked store of the tile.
 -/
 
@@ -91,7 +91,7 @@ theorem row_post {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {b h p 
     linarith
   have hY5 : rowY d.BD (Xrow d init b h p) ≤ 5000 := by unfold rowY; linarith
   have hacc := Num.acc_le hδ0 hY hY5 ht0 hT1 inv (fun j hj => hvv j hj) hV0 le_rfl hVu hclose
-  obtain ⟨hcf, hce⟩ := cvt_store hfin hacc.1 hc
+  obtain ⟨hcf, hce⟩ := hc.cvt_err_f32_bf16 hfin (hacc.1.trans (by norm_num))
   refine ⟨hcf, ?_⟩
   have := Num.final_bound hT hT1 hD1 hD2 hX0 hX4 hsc rfl rfl inv hvv (vSum_eq d init b h p e.val)
     hclose hce

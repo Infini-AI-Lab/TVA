@@ -17,34 +17,6 @@ open TVA
 
 /-! ## A store keeps the bytes present -/
 
-/-- If `n` bytes read back, each is present. -/
-theorem readBytes_present (m : Mem) : ∀ (n : Nat) (a : Int) (bs : List Bytes.Byte), m.readBytes a n = some bs →
-    ∀ x : Int, a ≤ x → x < a + n → m x ≠ none := by
-  intro n
-  induction n with
-  | zero => intro a bs _ x h1 h2; omega
-  | succ n ih =>
-    intro a bs h x h1 h2
-    simp only [Mem.readBytes] at h
-    cases hma : m a with
-    | none => simp [hma] at h
-    | some b =>
-      cases hr : m.readBytes (a + 1) n with
-      | none => simp [hma, hr] at h
-      | some bs' =>
-        by_cases hxa : x = a
-        · subst hxa; simp [hma]
-        · exact ih (a + 1) bs' hr x (by omega) (by push_cast at h2 ⊢; omega)
-
-/-- The bytes of an element that reads back are present. -/
-theorem present_of_read {m : Mem} {d : DType} {a : Int} {v : d.Val} (h : m.read d a = some v) :
-    ∀ x ∈ Mem.span d a, m x ≠ none := by
-  intro x hx
-  unfold Mem.read at h
-  split_ifs at h with hal
-  obtain ⟨bs, hbs, _⟩ := Option.map_eq_some_iff.mp h
-  exact readBytes_present m d.bytes a bs hbs x hx.1 hx.2
-
 /-- **A scalar store keeps every valid buffer valid**: the stored element reads back, and everything
 outside it is as before. -/
 theorem valid_after_store1 {d d' : DType} {b : Buf d} {m m' : Mem} {p : Ptr d'} {v : d'.Val}
@@ -52,7 +24,7 @@ theorem valid_after_store1 {d d' : DType} {b : Buf d} {m m' : Mem} {p : Ptr d'} 
     (hfr : ∀ x, x ∉ Mem.span d' p.addr → m' x = m x) : b.Valid m' := by
   refine Buf.valid_of_agree hv fun x hx => ?_
   by_cases hs : x ∈ Mem.span d' p.addr
-  · exact present_of_read hread x hs
+  · exact Mem.present_of_read hread x hs
   · rw [hfr x hs]; exact hv.2.2.2 x hx
 
 /-! ## Rows and elements lie in the claim's element sets -/

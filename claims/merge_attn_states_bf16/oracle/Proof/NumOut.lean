@@ -3,7 +3,6 @@ import TVA.Proof
 import TVA
 import Proof.NumFacts
 import Proof.NumWide
-import Proof.NumSlack
 import Proof.NumMerge
 
 /-!
@@ -60,6 +59,42 @@ theorem one_le_refSum {p s : F32} (hne : ¬ (p = negInfC ∧ s = negInfC)) :
         unfold refSumM
         rw [hside]
         linarith
+
+/-! ## A rounding above `maxVal`, by a hair
+
+The merged lse is `log (refSumM) + refMaxM`, computed as `l + M`. Both addends are finite and
+`|l| ≤ 1`, so the exact sum is at most `maxVal + 1` in magnitude, yet it can exceed `maxVal`
+(only when `M` is exactly `±maxVal`). It still rounds to a finite value
+(`FloatV.add_err_real_slack`: `maxVal + 1 ≤ maxVal·(1 + u/2)`). -/
+
+/-- **Adding a small finite value to a finite `float32`**: the result is finite and within one
+rounding of the exact sum (relative to itself), even when the sum exceeds `maxVal` by at most
+one. -/
+theorem add_err_slack {l M r : F32} (hl : l.isFinite = true) (hM : M.isFinite = true)
+    (hr : FloatV.NaNEq (FloatV.add l M) r)
+    (hq : |l.toRat + M.toRat| ≤ Format.binary32.maxVal + 1) :
+    r.isFinite = true ∧
+      |r.toRat - (l.toRat + M.toRat)| ≤
+        |r.toRat| * Format.binary32.u + Format.binary32.eta := by
+  have hslack : |l.toReal + M.toReal| ≤
+      ((Format.binary32.maxVal : ℚ) : ℝ) * (1 + ((Format.binary32.u : ℚ) : ℝ) / 2) := by
+    have h1 : ((|l.toRat + M.toRat| : ℚ) : ℝ) ≤ ((Format.binary32.maxVal + 1 : ℚ) : ℝ) := by
+      exact_mod_cast hq
+    push_cast at h1
+    rw [Format.binary32_maxVal_real, Format.binary32_u_real]
+    rw [Format.binary32_maxVal_real] at h1
+    exact h1.trans (by norm_num)
+  obtain ⟨h1, -⟩ := FloatV.add_err_real_slack Format.binary32_regular hl hM hslack
+  rw [hr.eq_of_isFinite h1]
+  refine ⟨h1, ?_⟩
+  have hlt := Format.roundRat_rn_lt Format.binary32_regular (by decide)
+    (Format.binary32.sign l.pat && Format.binary32.sign M.pat)
+    (Format.binary32.toRat l.pat + Format.binary32.toRat M.pat)
+  unfold FloatV.add at h1 ⊢
+  rw [Format.add_of_finite .rn hl hM] at h1 ⊢
+  rw [FloatV.isFinite_ofPat hlt] at h1
+  rw [FloatV.toRat_ofPat hlt]
+  exact Format.roundRat_rn_err_of_finite Format.binary32_regular (by decide) _ h1
 
 /-! ## The abstract triangle bound -/
 
@@ -128,10 +163,6 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
   have eta_val : (Format.binary32.eta : ℝ) = (2 : ℝ) ^ (-150 : ℤ) := by
     rw [Format.binary32_eta]
     norm_num
-  have hmax3q : (3 : ℚ) ≤ Format.binary32.maxVal := by
-    rw [Format.binary32_maxVal]
-    norm_num
-  have hmax3 : (3 : ℝ) ≤ (Format.binary32.maxVal : ℝ) := by exact_mod_cast hmax3q
   have hMV0 : (0 : ℚ) ≤ Format.binary32.maxVal := by
     rw [Format.binary32_maxVal]
     norm_num
@@ -182,25 +213,7 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
         _ ≤ Real.log o.toReal := hstep1
     exact abs_le.mpr ⟨hlower, hupper⟩
   -- the accuracy of the logarithm
-  obtain ⟨ref, href, hacc⟩ := hL
-  have href' : ref = Real.log := by
-    have h := href
-    simp only [TVA.MathFn.ref] at h
-    exact (Option.some.inj h).symm
-  rw [href'] at hacc
-  have hmem : o.toReal ∈ TVA.MathFn.natDom .log := by
-    change (0 : ℝ) < o.toReal
-    exact ho_pos
-  have hroom : (1 + (2 : ℝ) ^ (-22 : ℤ)) * |Real.log o.toReal| + (2 : ℝ) ^ (-149 : ℤ) ≤
-      (Format.binary32.maxVal : ℝ) := by
-    have hc2 : (1 + (2 : ℝ) ^ (-22 : ℤ)) ≤ 2 := by norm_num
-    have hmul : (1 + (2 : ℝ) ^ (-22 : ℤ)) * |Real.log o.toReal| ≤ 2 * (3 / 4) :=
-      mul_le_mul hc2 hLabs (abs_nonneg _) (by norm_num)
-    calc (1 + (2 : ℝ) ^ (-22 : ℤ)) * |Real.log o.toReal| + (2 : ℝ) ^ (-149 : ℤ)
-        ≤ 2 * (3 / 4) + (2 : ℝ) ^ (-149 : ℤ) := add_le_add hmul (le_refl _)
-      _ ≤ 3 := by norm_num
-      _ ≤ (Format.binary32.maxVal : ℝ) := hmax3
-  obtain ⟨hlfin, hlerr⟩ := hacc o l hl hm.hofin trivial hmem hroom
+  obtain ⟨hlfin, hlerr⟩ := Device.LogF32.apply hL hl hm.hofin ho_pos
   have hlerr2 : |l.toReal - Real.log o.toReal| ≤ (2 : ℝ) ^ (-21 : ℤ) := by
     have hmul : (2 : ℝ) ^ (-22 : ℤ) * |Real.log o.toReal| ≤ (2 : ℝ) ^ (-22 : ℤ) * (3 / 4) :=
       mul_le_mul_of_nonneg_left hLabs (by norm_num)
@@ -287,7 +300,7 @@ theorem merge_lse_out {P : Platform} (hL : Device.LogF32 P)
       have h2 : |M.toRat| ≤ Format.binary32.maxVal := finite_abs_le_maxVal hm.hMfin
       linarith
     obtain ⟨hfin0, herr0⟩ :=
-      add_err_slack (l := l) (M := M) (r := cl0) hlfin hm.hMfin hc hq0 hq
+      add_err_slack (l := l) (M := M) (r := cl0) hlfin hm.hMfin hc hq
     have h1 : |cl0.toReal - (l.toReal + M.toReal)| ≤
         |cl0.toReal| * (2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-150 : ℤ) := by
       have hcast : ((|cl0.toRat - (l.toRat + M.toRat)| : ℚ) : ℝ) ≤

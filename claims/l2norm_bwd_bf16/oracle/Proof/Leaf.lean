@@ -38,13 +38,6 @@ theorem loadOk_of {t t0 : DType} (b : Buf t) (h : t = t0) {init : Mem} {d : Inst
     LoadOk (⟨b.base, b.len⟩ : Buf t0) init d p v → LoadOk b init d p v := by
   subst h; exact id
 
-/-- The depth bound of a sum over `BD ≤ 512` lanes on a platform with balanced trees is `9`. -/
-theorem sumBound_le {P : Platform} (hP : Device.SumDepth P) {n : Nat} (hn : n ≤ 512) :
-    tl.sumBound P n ≤ 9 := by
-  have hc : Nat.clog 2 n ≤ 9 := Nat.clog_le_of_le_pow (by simpa using hn)
-  unfold tl.sumBound
-  exact max_le ((hP n).trans hc) hc
-
 /-- `|S| ≤ A`. -/
 theorem rowDot_abs (a g : Nat → ℝ) (D : Nat) : |rowDot a g D| ≤ rowAbs a g D :=
   Finset.abs_sum_le_sum_abs _ _
@@ -139,9 +132,9 @@ theorem leaf {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} {
   let g : Nat → ℝ := fun j => if h : j < d.D then (b_dy.get (L j (col_lt_bd hd h))).toReal else 0
   let r : ℝ := (b_rstd.get (i0, ())).toReal
   have ha : ∀ j (hj : j < d.D), a j = (b_y.get (L j (col_lt_bd hd hj))).toReal := by
-    intro j hj; simp only [a, dif_pos hj]
+    intro j hj; simp only [a, dite_eq_left hj]
   have hgj : ∀ j (hj : j < d.D), g j = (b_dy.get (L j (col_lt_bd hd hj))).toReal := by
-    intro j hj; simp only [g, dif_pos hj]
+    intro j hj; simp only [g, dite_eq_left hj]
   have hva : ∀ j, j < d.D → ValAt d.y init (xIdx d t j) (a j) := by
     intro j hj
     have := (hy.1 _ (hLen j hj)).1
@@ -165,24 +158,24 @@ theorem leaf {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {p : Nat} {
   have hAle : rowAbs a g d.D ≤ 2 ^ 124 := (room hA0 (hroom 0 hd.d_pos)).1
   -- the row sum
   obtain ⟨tr, hcov, hdep, hev⟩ := hs i0
-  have hsrow := rowsum_err (fusion := fusion) hd.d_bd hd.bd_le (sumBound_le hsd hd.bd_le)
+  have hsrow := rowsum_err (fusion := fusion) hd.d_bd hd.bd_le (Device.SumDepth.sumBound_le hsd (hd.bd_le.trans (by norm_num)))
     (fun k => if h : k < d.BD then b_dy.get (L k h) else default)
     (fun k => if h : k < d.BD then b_y.get (L k h) else default)
     (fun j => if h : j < d.BD then pr.get2 i0 ⟨j, h⟩ else default) a g
-    (fun k hk => by simp only [dif_pos hk]; exact hp _) hcov hdep hev
+    (fun k hk => by simp only [dite_eq_left hk]; exact hp _) hcov hdep hev
     (fun k hk => by
-      simp only [dif_pos hk]
+      simp only [dite_eq_left hk]
       by_cases hkD : k < d.D
       · exact (hg.1 _ (hLen k hkD)).2
       · exact (hg.2 _ (hLoff k hk (by omega))).1)
     (fun k hk => by
-      simp only [dif_pos hk]
+      simp only [dite_eq_left hk]
       by_cases hkD : k < d.D
       · exact (hy.1 _ (hLen k hkD)).2
       · exact (hy.2 _ (hLoff k hk (by omega))).1)
-    (fun k hk => by simp only [dif_pos (col_lt_bd hd hk)]; exact (hgj k hk).symm)
-    (fun k hk => by simp only [dif_pos (col_lt_bd hd hk)]; exact (ha k hk).symm)
-    (fun k hDk hk => by simp only [dif_pos hk]; exact (hg.2 _ (hLoff k hk hDk)).2)
+    (fun k hk => by simp only [dite_eq_left (col_lt_bd hd hk)]; exact (hgj k hk).symm)
+    (fun k hk => by simp only [dite_eq_left (col_lt_bd hd hk)]; exact (ha k hk).symm)
+    (fun k hDk hk => by simp only [dite_eq_left hk]; exact (hg.2 _ (hLoff k hk hDk)).2)
     hAle
   obtain ⟨hsf, hserr⟩ := hsrow
   -- each column
