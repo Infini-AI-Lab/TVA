@@ -34,11 +34,11 @@ past `a`'s end reads bytes the launch was not given: `Step.loadUB`, outcome `ub`
 strides (`stride_am = 128`, `stride_ak = 1`, …), one program, `a` of **one** element at `2^32`,
 `b = ⟨2^34, 16384⟩`, `c = ⟨2^36, 128⟩`; the memory holds exactly the three buffers' bytes.
 
-**Refutation outline** (`oracle/Proof.lean`, ~190 lines): `bad_ok` (each field of `Inst.ok` by `norm_num [bad, steps]` and the generator's proof scripts; `a`'s length is
-none of them); `bad_pre` (buffers valid in `mem`, `Assumes` by `norm_num`). A small kit: `Silent` (silent steps of
-one program with memory unchanged), `Reach.trans`, `silent_reach` (silent steps of program `i` are a
-launch trace), `pick_lanes` / `pick_guard` / `pick_convert` (a total lanewise `pick`, a true guard,
-the `f32 → f16` conversion via `convRel_cvt16`, copied from the base oracle). `bad_prog`: 7 lanewise
+**Refutation outline** (`oracle/Proof.lean`, ~145 lines): `bad_ok` (each field of `Inst.ok` by `norm_num [bad, steps]` and the generator's proof scripts; `a`'s length is
+none of them); `bad_pre` (buffers valid in `mem`, `Assumes` by `norm_num`). The kit's refutation steps: `Silent` (silent steps of
+one program with memory unchanged), `Reach.trans`, `Silent.reach` (silent steps of program `i` are a
+launch trace), `Step.lanes` / `Step.guard` / `Step.convert_f32_f16` (a total lanewise `pick`, a true
+guard, the `f32 → f16` conversion). `bad_prog`: 7 lanewise
 picks (`num_pid_m`, `num_pid_n`, `group_id`, `pid_m`'s two `%`, `pid_n`'s `%` and `//`), the 8
 `tl.assume` guards, 3 more lanewise picks (`offs_am`, `offs_bn` by `decide +kernel`, the loop bound),
 then `tl.forRange` unfolded (`simp only [Prog.bind, tl.forRange]`, `rw [ite_eq_left (by decide)]`,

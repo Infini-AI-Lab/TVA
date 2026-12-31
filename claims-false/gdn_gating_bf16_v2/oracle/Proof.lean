@@ -18,33 +18,6 @@ open TVA
 /-- A memory in which every byte is present (and `0`). -/
 def zeroMem : Mem := fun _ => some 0
 
-theorem readBytes_zeroMem : ∀ (n : Nat) (a : Int),
-    zeroMem.readBytes a n = some (List.replicate n 0) := by
-  intro n
-  induction n with
-  | zero => intro a; rfl
-  | succ n ih =>
-    intro a
-    show (match zeroMem a, zeroMem.readBytes (a + 1) n with
-      | some b, some bs => some (b :: bs)
-      | _, _ => none) = _
-    rw [ih (a + 1)]
-    rfl
-
-theorem zeroMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
-    zeroMem.read d a = some (DType.ofBits d 0) := by
-  simp only [Mem.read, h, ↓reduceIte, readBytes_zeroMem, Option.map_some]
-  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
-  rw [hlv]
-
-theorem valid_zeroMem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
-    (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid zeroMem :=
-  ⟨h0, h1, h2, fun _ _ => by simp [zeroMem]⟩
-
 theorem zero_f32 : (DType.ofBits .f32 0 : F32).isFinite = true ∧
     (DType.ofBits .f32 0 : F32).toReal = 0 := ⟨FloatV.isFinite_zero_f32, FloatV.toReal_ofPat_zero⟩
 
@@ -126,22 +99,22 @@ theorem bad_pre : Pre bad zeroMem := by
   have b4 : DType.bytes DType.f32 = 4 := rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, fun _ => DType.ofBits .f32 0, fun _ _ => DType.ofBits .bf16 0,
     fun _ => DType.ofBits .bf16 0, fun _ _ => DType.ofBits .bf16 0, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals try (apply valid_zeroMem <;> simp only [bad, bf, b4] <;> norm_num)
+  all_goals try (apply Buf.valid_of_present <;> simp only [bad, bf, b4, zeroMem] <;> norm_num)
   · intro i hi
     simp only [bad, A_logIdx] at hi ⊢
-    exact zeroMem_read ⟨by simp only [Buf.ptr_addr, b4]; omega, by simp only [Buf.ptr_addr, b4]; omega,
+    exact Mem.read_of_allZero (fun _ => rfl) ⟨by simp only [Buf.ptr_addr, b4]; omega, by simp only [Buf.ptr_addr, b4]; omega,
       by simp only [Buf.ptr_addr, b4]; omega⟩
   · intro i h hi hh
     simp only [bad, aIdx] at hi hh ⊢
-    exact zeroMem_read ⟨by simp only [Buf.ptr_addr, bf]; push_cast; omega,
+    exact Mem.read_of_allZero (fun _ => rfl) ⟨by simp only [Buf.ptr_addr, bf]; push_cast; omega,
       by simp only [Buf.ptr_addr, bf]; push_cast; omega, by simp only [Buf.ptr_addr, bf]; push_cast; omega⟩
   · intro i hi
     simp only [bad, dt_biasIdx] at hi ⊢
-    exact zeroMem_read ⟨by simp only [Buf.ptr_addr, bf]; omega, by simp only [Buf.ptr_addr, bf]; omega,
+    exact Mem.read_of_allZero (fun _ => rfl) ⟨by simp only [Buf.ptr_addr, bf]; omega, by simp only [Buf.ptr_addr, bf]; omega,
       by simp only [Buf.ptr_addr, bf]; omega⟩
   · intro i h hi hh
     simp only [bad, bIdx] at hi hh ⊢
-    exact zeroMem_read ⟨by simp only [Buf.ptr_addr, bf]; push_cast; omega,
+    exact Mem.read_of_allZero (fun _ => rfl) ⟨by simp only [Buf.ptr_addr, bf]; push_cast; omega,
       by simp only [Buf.ptr_addr, bf]; push_cast; omega, by simp only [Buf.ptr_addr, bf]; push_cast; omega⟩
   · refine ⟨fun h hh => ⟨zero_f32.1, zero_f32.1, by rw [zero_f32.2]; exact expRoom_zero _⟩,
       fun i hi h hh => ⟨⟨zero_bf16.1, zero_bf16.1⟩, zero_bf16.1, zero_bf16.1, ?_⟩,
@@ -162,7 +135,7 @@ theorem bad_ub (P : Platform) :
   have r1 := Reach.step_update r0 (Step.load (Tensor.full (DType.ofBits .f32 0)) (by
     intro i a h
     rw [Tensor.get_full]
-    refine zeroMem_read (aligned_of_all h ?_)
+    refine Mem.read_of_allZero (fun _ => rfl) (aligned_of_all h ?_)
     clear h
     revert i
     decide))

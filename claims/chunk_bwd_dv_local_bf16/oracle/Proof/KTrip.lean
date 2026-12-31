@@ -74,7 +74,7 @@ theorem otHK_lane {d : Inst} (hd : d.ok) (V : Vv d) {init : Mem}
       (((chkOf d V r bh * d.BT + l.val) * (d.H * d.K) : Nat) : Int) := by
   have h1 := qk_tile_lt hd V hr hbh
   have hlen : d.B * d.T * d.H * d.K ≤ d.k.len := hd.k_len
-  have hv := buf_len_le hpre.2.1
+  have hv := Buf.Valid.len_mul_le hpre.2.1
   simp only [DType.bytes] at hv
   have hi' : chkOf d V r bh * d.BT + l.val ≤ lenOf d V r bh - 1 := by
     have := (en_iff r bh l.val).mp hl; omega

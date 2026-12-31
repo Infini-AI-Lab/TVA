@@ -996,27 +996,6 @@ open TVA Classical
 
 set_option maxHeartbeats 800000
 
-/-! ### Numeric facts -/
-
-private lemma three_pow126_le_maxValbf : 3 * (2:ℝ)^126 ≤ (Format.bfloat16.maxVal : ℝ) := by
-  rw [Format.bfloat16_maxVal_real]; norm_num
-
-/-- `Device.ExpF32.near`'s error bound, written as the claim's `errE`. -/
-private lemma exp_near_eq (D e : ℝ) :
-    ((1 + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + e)) * Real.exp e - 1) * Real.exp D +
-        2 ^ (-140 : ℤ) =
-      (1 + ((2:ℝ)^(-22:ℤ) + (2:ℝ)^(-23:ℤ) * (|D| + e))) * Real.exp (D + e) - Real.exp D +
-        (2:ℝ)^(-140:ℤ) := by
-  rw [Real.exp_add]; ring
-
-/-- `dRef ≤ 64` leaves `Device.ExpF32.near` its room `dRef + dErr ≤ 88`. -/
-private lemma room88 {D : ℝ} (hD : D ≤ 64) : D + (|D| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ)) ≤ 88 := by
-  have h24 : (2:ℝ)^(-24:ℤ) ≤ 1 / 4 := by norm_num
-  have h150 : (2:ℝ)^(-150:ℤ) ≤ 1 := by norm_num
-  generalize (2:ℝ)^(-24:ℤ) = u at *
-  generalize (2:ℝ)^(-150:ℤ) = v at *
-  rcases abs_cases D with ⟨hA, hA0⟩ | ⟨hA, hA0⟩ <;> rw [hA] <;> nlinarith
-
 /-! ### Nonnegativity of the claim's error bounds -/
 
 private lemma errE_nonneg {m₀ : Mem} {d : Inst} {c h t : Nat} : 0 ≤ errEI m₀ d c h t := by
@@ -1251,8 +1230,7 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
     simp only [hD', hD]
     exact hs32
   -- the exponential
-  obtain ⟨hdexpfin, hdexp_err⟩ := hexpacc.near hexp' hdsfin hdsubD (room88 hD64)
-  rw [exp_near_eq] at hdexp_err
+  obtain ⟨hdexpfin, hdexp_err⟩ := hexpacc.near_errE hexp' hdsfin hdsubD (Device.ExpF32.room_le64 hD64 le_rfl)
   replace hdexp_err : |dexp.toReal - Real.exp (dRefI m₀ d c h t)| ≤ errEI m₀ d c h t := by
     simpa only [errE, expRel] using hdexp_err
   have hdexp_abs : |dexp.toReal| ≤ eHatI m₀ d c h t := by
@@ -1301,7 +1279,7 @@ theorem hb_chain {E : Env} {d : Inst} {m₀ : Mem} {c h t n : Nat}
   have hroom_r_real : |(b2.toRat : ℝ)| ≤ (Format.bfloat16.maxVal : ℝ) := by
     have h1 := le_trans hb2S.2 hp_le
     simp only [FloatV.toReal] at h1 ⊢
-    linarith [three_pow126_le_maxValbf]
+    linarith [Format.three_mul_two_pow_le_bfloat16_maxVal]
   obtain ⟨hrfin, hr_err⟩ := hr.cvt_err_real Format.bfloat16_regular hb2fin hroom_r_real
   rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at hr_err
   have hrS := r_chain (tgt := bVI m₀ d t h n * wRefI m₀ d c h t)
@@ -1371,8 +1349,7 @@ theorem wFinite {E : Env} {d : Inst} {m₀ : Mem} {c h t : Nat}
     simp only [hD', hD]
     exact hs32
   -- the exponential
-  obtain ⟨hdexpfin, hdexp_err⟩ := hexpacc.near hexp' hdsfin hdsubD (room88 hD64)
-  rw [exp_near_eq] at hdexp_err
+  obtain ⟨hdexpfin, hdexp_err⟩ := hexpacc.near_errE hexp' hdsfin hdsubD (Device.ExpF32.room_le64 hD64 le_rfl)
   replace hdexp_err : |dexp.toReal - Real.exp (dRefI m₀ d c h t)| ≤ errEI m₀ d c h t := by
     simpa only [errE, expRel] using hdexp_err
   have hdexp_abs : |dexp.toReal| ≤ eHatI m₀ d c h t := by

@@ -44,7 +44,9 @@ theorem body_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
     have hBN : BN = 128 := rfl
     omega
   rw [body_eq hd ((launch d).ctx i)]
-  simp only [tl.program_id, launch_pid0, launch_pid1, launch_pid2]
+  simp only [tl.program_id, Launch.ctx_pid0_of_grid (x := gx d) (launch d) rfl,
+    Launch.ctx_pid1_of_grid_unit (x := gx d) (launch d) rfl,
+    Launch.ctx_pid2_of_grid_unit (x := gx d) (launch d) rfl]
   -- peel 1: convert .i32 .i64 (program_id c 2)
   refine safe_conv_i32_i64_scalar (n := (IntV.ofNat ((i : Nat) / gx d) : I32)) ?_
   rw [IntV.I32.toInt_ofNat hiG]
@@ -192,7 +194,7 @@ theorem body_safe {P : Platform} {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre
             rw [h5]
             linarith
           · -- the `for k in range(0, cdiv(K, BK))` loop
-            refine safe_forRange_ne (E := (launch d).env P) (R := R d init i)
+            refine safe_forRange_ro (E := (launch d).env P) (R := R d init i)
               (Q := fun _ m => Q d init i m) (m := init)
               (I := inv d init i) (Wk := W d init i)
               (lo := (IntV.ofInt 0 : I32))

@@ -20,17 +20,10 @@ theorem pid_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : (i : Nat) < 2 
     simpa only [launch_size] using i.isLt
   exact lt_trans hi (grid_lt hd)
 
-/-- Program `i` of the launch reads `program_id 0` as the `int32` `i`. -/
-theorem pid_val (d : Inst) (i : Fin (launch d).size) :
-    tl.program_id ((launch d).ctx i) 0 = (IntV.ofNat (i : Nat) : I32) := by
-  simp only [tl.program_id]
-  rw [launch_pid d i]
-
 /-- Its value as an integer is `i`. -/
 theorem pid_toInt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) :
-    (tl.program_id ((launch d).ctx i) 0).toInt = (i : Nat) := by
-  rw [pid_val]
-  exact IntV.I32.toInt_ofNat (pid_lt hd i)
+    (tl.program_id ((launch d).ctx i) 0).toInt = (i : Nat) :=
+  tl.toInt_program_id (Launch.ctx_pid0_of_eq (launch d) rfl i) (pid_lt hd i)
 
 /-- The two coordinates of program `i`: `pid_m` its row, `pid_n` its column. -/
 theorem gridM_lt {d : Inst} (hd : d.ok) : gridM d < 2 ^ 31 := by

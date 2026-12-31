@@ -2,6 +2,8 @@ import Proof.Mean
 
 namespace Claims.LayerNormFwdF16
 
+open TVA
+
 namespace RowP
 
 variable (r : RowP)
@@ -17,13 +19,6 @@ theorem var_coef {u E D : ℝ} (hu0 : 0 < u) (hu : u ≤ 1 / 10 ^ 7)
       100002 / 100000 * D * u * (100001 / 100000) := by gcongr
   have h4 : u * u ≤ u / 10 ^ 7 := by nlinarith
   nlinarith [mul_nonneg (sub_nonneg.2 hD) hu0.le]
-
-/-- Sum of the squares over the whole block is the sum over the row. -/
-theorem sum_block_sq (d : ℕ → ℝ) (hd0 : ∀ j, r.N ≤ j → j < r.B → d j = 0) :
-    ∑ j ∈ Finset.range r.B, d j ^ 2 = ∑ j ∈ Finset.range r.N, d j ^ 2 := by
-  rw [← Finset.sum_range_add_sum_Ico _ r.n_le_block]
-  rw [Finset.sum_eq_zero (s := Finset.Ico r.N r.B) (fun j hj => by
-    simp [hd0 j (Finset.mem_Ico.1 hj).1 (Finset.mem_Ico.1 hj).2]), add_zero]
 
 /-- **From the squares to the stored variance**: each square rounds (`v`), the `2^D` squares are
 summed along a tree of depth `D` (`T`), and `T / N` is divided (`var`). -/
@@ -43,7 +38,8 @@ theorem var_chain (d v : ℕ → ℝ) (T var : ℝ)
   have hu0 : (0 : ℝ) < u32 := by unfold u32; positivity
   have hu1 : u32 = 2 ^ (-24 : ℤ) := rfl
   have hη0 : (0 : ℝ) < eta32 := by unfold eta32; positivity
-  have hQ := r.sum_block_sq d hd0
+  have hQ := Dot.sum_range_of_zero r.n_le_block (fun j => d j ^ 2) fun j h1 h2 => by
+    simp [hd0 j h1 h2]
   set Q := ∑ j ∈ Finset.range r.N, d j ^ 2 with hQdef
   have hQ0 : 0 ≤ Q := Finset.sum_nonneg fun j _ => sq_nonneg _
   set n : ℝ := (r.N : ℝ) with hn

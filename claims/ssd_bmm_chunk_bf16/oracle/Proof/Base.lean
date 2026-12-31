@@ -221,19 +221,6 @@ theorem launch_size (d : Inst) : (launch d).size = gx d * 1 * gz d := rfl
 theorem launch_size' (d : Inst) : (launch d).size = gx d * gz d := by
   rw [launch_size, Nat.mul_one]
 
-/-- Axis 0 of program `i`'s id is `i % gx`. -/
-theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i % gx d := by
-  simp [Launch.ctx, launch, gx, BM, BN]
-
-/-- Axis 1 of program `i`'s id is `0` (the grid's `y` is `1`). -/
-theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 1 = 0 := by
-  simp [Launch.ctx, launch, Nat.mod_one]
-
-/-- Axis 2 of program `i`'s id is `i / gx`. -/
-theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 2 = i / gx d := by
-  simp [Launch.ctx, launch, gx, BM, BN]
-
 /-- There is at least one chunk. -/
 theorem nch_pos {d : Inst} (hd : d.ok) : 0 < nch d := by
   have hC : 0 < d.C := by have := hd.C_ge; omega

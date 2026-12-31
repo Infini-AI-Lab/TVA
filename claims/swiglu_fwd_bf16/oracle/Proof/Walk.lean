@@ -88,13 +88,6 @@ theorem t_lt {d : Inst} (hd : d.ok) : d.N * d.D < 2 ^ 51 := by
       _ = 2 ^ 51 := by norm_num
   omega
 
-/-- A valid buffer of `bfloat16` holds at most `2^63` elements. -/
-theorem len_le {b : Buf .bf16} {m : Mem} (hv : b.Valid m) : b.len ≤ 2 ^ 63 := by
-  obtain ⟨h0, h1, -, -⟩ := hv
-  have : DType.bytes DType.bf16 = 2 := rfl
-  rw [this] at h1
-  omega
-
 /-- **One program** of the launch, the one with `program_id(0) = p`, is safe from `init`: it
 reads its elements of `x` and `y`, writes its block of `z`, and ends with `Q`. -/
 theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init : Mem}
@@ -105,8 +98,8 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   have hT := t_lt hd
   have hD := hd.d_pos
   obtain ⟨hvx, hvy, hvz, xP, yP, hrx, hry, hAs⟩ := hpre
-  have hxl := len_le hvx
-  have hyl := len_le hvy
+  have hxl := hvx.len_le_of_bytes2 rfl
+  have hyl := hvy.len_le_of_bytes2 rfl
   have hG : G d < 2 ^ 31 := hd.grid_x
   have hpid : (tl.program_id c 0).toInt = (p : Int) := by
     rw [tl.program_id, hc]; exact IntV.I32.toInt_ofNat (by omega)

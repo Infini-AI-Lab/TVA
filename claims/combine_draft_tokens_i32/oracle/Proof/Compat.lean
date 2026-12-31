@@ -4,35 +4,22 @@ import TVA.Proof
 /-!
 # `combine_draft_tokens_i32`: what the proof uses of the generated claim
 
-The walk reads the initial memory directly (`rd32`, `rd64`: the value an element holds), so its facts about each
-request (`ReqOk`) are stated on memory; `req_ok` derives them from the generated `Pre`. The generated
-`Inst.ok` facts are given in the forms the walk uses (`Inst.ok.hgrid`, ...), and the sets of elements the programs
-write (`logOut`, `idsOut`) as the proof's own footprints.
+The walk reads the initial memory directly (the kit's `Buf.rd32`, `Buf.rd64`: the value an element
+holds), so its facts about each request (`ReqOk`) are stated on memory; `req_ok` derives them from
+the generated `Pre`. The generated `Inst.ok` facts are given in the forms the walk uses
+(`Inst.ok.hgrid`, ...), and the sets of elements the programs write (`logOut`, `idsOut`) as the
+proof's own footprints.
 -/
 
 namespace Claims.CombineDraftTokens
 
 open TVA
 
-/-- The `int32` value memory `m` holds at element `i` of `b`, as an `Int` (`0` when the bytes
-are absent). -/
-def rd32 (b : Buf .i32) (m : Mem) (i : Int) : Int :=
-  match m.read .i32 (b.ptr i).addr with | some v => v.toInt | none => 0
-
-/-- The `int64` value memory `m` holds at element `i` of `b`, as an `Int` (`0` when the bytes
-are absent). -/
-def rd64 (b : Buf .i64) (m : Mem) (i : Int) : Int :=
-  match m.read .i64 (b.ptr i).addr with | some v => v.toInt | none => 0
-
-/-- The `int32` truncation (two's complement, what storing an `int64` into an `int32` pointer
-gives) of the `int64` value memory `m` holds at element `i` of `b`. -/
-def rdt64 (b : Buf .i64) (m : Mem) (i : Int) : Int := Int.bmod (rd64 b m i) (2 ^ 32)
-
 /-- Request `b`'s request-state row, `idx_mapping[b]`. -/
-def mridx (d : Inst) (m : Mem) (b : Nat) : Int := rd64 d.idx_mapping m b
+def mridx (d : Inst) (m : Mem) (b : Nat) : Int := Buf.rd64 d.idx_mapping m b
 
 /-- `cu_num_logits[b]`. -/
-def cuAt (d : Inst) (m : Mem) (b : Nat) : Int := rd32 d.cu_num_logits m b
+def cuAt (d : Inst) (m : Mem) (b : Nat) : Int := Buf.rd32 d.cu_num_logits m b
 
 /-- Request `b`'s number of logits, `cu_num_logits[b + 1] - cu_num_logits[b]`. -/
 def nlog (d : Inst) (m : Mem) (b : Nat) : Int := cuAt d m (b + 1) - cuAt d m b
@@ -41,16 +28,16 @@ def nlog (d : Inst) (m : Mem) (b : Nat) : Int := cuAt d m (b + 1) - cuAt d m b
 def ndraft (d : Inst) (m : Mem) (b : Nat) : Int := nlog d m b - d.N
 
 /-- `query_start_loc[b]`. -/
-def mqsl (d : Inst) (m : Mem) (b : Nat) : Int := rd32 d.query_start_loc m b
+def mqsl (d : Inst) (m : Mem) (b : Nat) : Int := Buf.rd32 d.query_start_loc m b
 
 /-- Request `b`'s query end, `query_start_loc[b + 1]`. -/
 def mqend (d : Inst) (m : Mem) (b : Nat) : Int := mqsl d m (b + 1)
 
 /-- `seq_lens[b]`. -/
-def seqAt (d : Inst) (m : Mem) (b : Nat) : Int := rd32 d.seq_lens m b
+def seqAt (d : Inst) (m : Mem) (b : Nat) : Int := Buf.rd32 d.seq_lens m b
 
 /-- Request `b`'s prefill length, `prefill_len[idx_mapping[b]]`. -/
-def plAt (d : Inst) (m : Mem) (b : Nat) : Int := rd32 d.prefill_len m (mridx d m b)
+def plAt (d : Inst) (m : Mem) (b : Nat) : Int := Buf.rd32 d.prefill_len m (mridx d m b)
 
 /-- Request `b` is past its prefill: `seq_lens[b] > prefill_len[idx_mapping[b]]` (the programs
 that do not return at line 96). -/
@@ -88,16 +75,6 @@ def idsOut (d : Inst) (init : Mem) : Set Nat :=
         (t : Int) = mqend d init b - ndraft d init b + j))}
 
 /-! ## Reads -/
-
-/-- `rd32` of an element read as `v`. -/
-theorem rd32_of {b : Buf .i32} {m : Mem} {i : Int} {v : I32}
-    (h : m.read .i32 (b.ptr i).addr = some v) : rd32 b m i = v.toInt := by
-  simp only [rd32, h]
-
-/-- `rd64` of an element read as `v`. -/
-theorem rd64_of {b : Buf .i64} {m : Mem} {i : Int} {v : I64}
-    (h : m.read .i64 (b.ptr i).addr = some v) : rd64 b m i = v.toInt := by
-  simp only [rd64, h]
 
 /-! ## The generated `Inst.ok` in the forms the walk uses -/
 
@@ -197,10 +174,10 @@ theorem pre_vals {d : Inst} {init : Mem} (hpre : Pre d init) :
       (∀ b, b < d.B + 1 → mqsl d init b = qsl d qslv b) := by
   obtain ⟨-, -, -, -, -, -, -, -, -, idxv, seqv', cuv, qslv, hr_idx, hr_seq, hr_cu, hr_qsl, hA⟩ := hpre
   exact ⟨idxv, seqv', cuv, qslv, hA,
-    fun b hb => rd64_of (i := (b : Int)) (hr_idx b hb),
-    fun b hb => rd32_of (i := (b : Int)) (hr_seq b hb),
-    fun b hb => rd32_of (i := (b : Int)) (hr_cu b hb),
-    fun b hb => rd32_of (i := (b : Int)) (hr_qsl b hb)⟩
+    fun b hb => Buf.rd64_of_read (i := (b : Int)) (hr_idx b hb),
+    fun b hb => Buf.rd32_of_read (i := (b : Int)) (hr_seq b hb),
+    fun b hb => Buf.rd32_of_read (i := (b : Int)) (hr_cu b hb),
+    fun b hb => Buf.rd32_of_read (i := (b : Int)) (hr_qsl b hb)⟩
 
 /-- Request `b`'s entries are in range. -/
 theorem req_ok {d : Inst} {init : Mem} (hpre : Pre d init) (b : Nat) (hb : b < d.B) : ReqOk d init b := by

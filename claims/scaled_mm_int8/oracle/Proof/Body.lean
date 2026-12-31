@@ -398,7 +398,7 @@ macro "tail_cov " pmT:term:max pnT:term:max acc:term:max hpm:term:max hpn:term:m
                       have h2 : (IntV.ofNat d.N : I32).toInt = (d.N : Int) :=
                         IntV.I32.toInt_ofNat (by have := hd.N_le; have := BN_pos hd; omega)
                       exact h.trans h2
-                    refine safe_store_buf_ret (b := d.c)
+                    refine safe_store_buf_last (b := d.c)
                       (g := fun i : Idx [d.BM, d.BN] =>
                         (pm d p * d.BM + (i.1 : Nat)) * d.stride_cm +
                           (pn d p * d.BN + (i.2.1 : Nat)) * d.stride_cn)

@@ -153,11 +153,8 @@ private theorem mul_bnd {f : Format} (hf : f.Regular) {x y p : FloatV f}
     (hp : FloatV.NaNEq (FloatV.mul x y) p)
     (hmax : |x.toRat * y.toRat| ≤ f.maxVal) :
     p.isFinite = true ∧ |p.toRat - x.toRat * y.toRat| ≤ f.u * |x.toRat * y.toRat| + f.eta := by
-  obtain ⟨hfin, herr⟩ := FloatV.mul_err hf hxf hyf hmax
-  rw [hp.eq (FloatV.isFinite_iff.mp hfin).1]
-  have hcomm : |x.toRat * y.toRat| * f.u = f.u * |x.toRat * y.toRat| := mul_comm _ _
-  rw [hcomm] at herr
-  exact ⟨hfin, herr⟩
+  obtain ⟨h1, h2⟩ := hp.mul_err hf hxf hyf hmax
+  exact ⟨h1, by rwa [mul_comm |x.toRat * y.toRat| f.u] at h2⟩
 
 private theorem add_rel_bnd {f : Format} (hf : f.Regular) (hs : f.specials ≠ .finite)
     {x y r : FloatV f} {X Y : ℚ}

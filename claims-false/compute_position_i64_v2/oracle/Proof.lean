@@ -34,10 +34,6 @@ theorem bad_ok : bad.ok := inst_setup_single_token_ok
 theorem mem_present (x : Int) : mem x ≠ none := by
   unfold mem; split_ifs <;> simp
 
-theorem valid_mem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
-    (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid mem :=
-  ⟨h0, h1, h2, fun x _ => mem_present x⟩
-
 /-- `extend_seq_lens[0]` reads `1`. -/
 theorem seq0 : mem.read .i32 (bad.extend_seq_lens.ptr ((0 : Nat) : Int)).addr = some (IntV.ofInt 1) := by
   decide +kernel
@@ -48,7 +44,7 @@ def seqv : Nat → I32 := fun i => if i = 0 then IntV.ofInt 1 else IntV.ofInt 0
 theorem bad_pre : Pre bad mem := by
   refine ⟨?_, ?_, fun h => by simp [bad, inst_setup_single_token] at h, ?_, seqv, fun _ => IntV.ofInt 0, ?_,
     fun h => by simp [bad, inst_setup_single_token] at h, ⟨?_, ?_⟩⟩
-  all_goals try (apply valid_mem <;> norm_num [bad, inst_setup_single_token, DType.bytes])
+  all_goals try (refine Buf.valid_of_present _ ?_ ?_ ?_ mem_present <;> norm_num [bad, inst_setup_single_token, DType.bytes])
   · intro i hi
     have : i = 0 := by simp [bad, inst_setup_single_token] at hi; omega
     subst this
@@ -66,28 +62,6 @@ theorem bad_pre : Pre bad mem := by
     rw [h3]; norm_num
 
 /-! ## The run -/
-
-/-- A trace from `c'` after one step from `c` is a trace from `c`. -/
-theorem Reach.head {N : Nat} {E : Env} {c c' c'' : Config N} {ev : Fin N × Event}
-    {tr : List (Fin N × Event)} (s : LStep E c ev c') (h : Reach E c' tr c'') :
-    Reach E c (ev :: tr) c'' := by
-  induction h with
-  | refl => exact Reach.tail (Reach.refl _) s
-  | tail _ s' ih => exact Reach.tail ih s'
-
-/-- Run program `i` one step, then go on from the configuration it leaves. -/
-theorem run_step {N : Nat} {E : Env} {c : Config N} {Q : Config N → Prop} (i : Fin N)
-    {m' : Mem} {p' : Prog Unit} {e : Event} (hs : Step E c.mem (c.progs i) (.next m' p' e))
-    (h : ∃ tr c'', Reach E ⟨m', Function.update c.progs i p'⟩ tr c'' ∧ Q c'') :
-    ∃ tr c'', Reach E c tr c'' ∧ Q c'' := by
-  obtain ⟨tr, c'', hr, hq⟩ := h
-  exact ⟨_, c'', Reach.head (LStep.step i hs) hr, hq⟩
-
-/-- A scalar partial computation (`//`) with the result `r`. -/
-theorem lanes0 {α β : Type} {E : Env} {m : Mem} {g : Idx [] → Option β} (r : β)
-    {k : Tensor [] β → Prog α} (h : g () = some r) :
-    Step E m (.pick (Site.lanes [] β g) k) (.next m (k (Tensor.scalar r)) .silent) :=
-  Step.pick _ (fun i => by cases i; exact h)
 
 /-- The address of `extend_start_loc[0]` in `bad`. -/
 def esl0 : Int := (bad.extend_start_loc.ptr 0).addr
@@ -108,7 +82,7 @@ theorem bad_run (P : Platform) : ∃ tr c, Reach ((launch bad).env P)
   refine run_step ⟨0, by decide⟩ Step.env ?r4
   refine run_step ⟨0, by decide⟩ Step.convert_i32_i64 ?r5
   -- line 83: `tl.cdiv(1, 512) = 1`
-  refine run_step ⟨0, by decide⟩ (lanes0 (IntV.ofInt 1 : I32) ?d6) ?r6
+  refine run_step ⟨0, by decide⟩ (Step.lanes_scalar (IntV.ofInt 1 : I32) ?d6) ?r6
   case d6 => decide
   -- lines 84-90: one trip; the values converted to `int64`, then the masked store
   refine run_step ⟨0, by decide⟩ Step.env ?r7

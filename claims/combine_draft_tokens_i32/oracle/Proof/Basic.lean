@@ -18,10 +18,6 @@ open TVA
 /-- The grid has one program per request. -/
 theorem launch_size (d : Inst) : (launch d).size = d.B := Launch.size_grid1 _ _ _
 
-/-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- The launch is valid: fewer than `2^31` programs, block shape `[BLOCK_SIZE]`. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 hd.grid_x hd.blocks
@@ -63,13 +59,13 @@ def QL (d : Inst) (init : Mem) (b : Nat) (m : Mem) : Prop :=
 def QA (d : Inst) (init : Mem) (b : Nat) (m : Mem) : Prop :=
   LastOn d init b → ∃ w : I32,
     m.read .i32 (d.input_ids.ptr (mqend d init b - nlog d init b)).addr = some w ∧
-    w.toInt = rdt64 d.last_sampled init (mridx d init b)
+    w.toInt = Buf.rdt64 d.last_sampled init (mridx d init b)
 
 /-- The draft tokens of request `b` in `m`. -/
 def QD (d : Inst) (init : Mem) (b : Nat) (m : Mem) : Prop :=
   Decode d init b → ∀ j : Nat, (j : Int) < ndraft d init b → ∃ w : I32,
     m.read .i32 (d.input_ids.ptr (mqend d init b - ndraft d init b + j)).addr = some w ∧
-    w.toInt = rdt64 d.draft_tokens init (mridx d init b * d.dstride + j)
+    w.toInt = Buf.rdt64 d.draft_tokens init (mridx d init b * d.dstride + j)
 
 /-- What program `b` leaves. -/
 def Q (d : Inst) (init : Mem) (b : Nat) (m : Mem) : Prop :=
@@ -101,18 +97,6 @@ theorem convRel_i64_i32_bmod {P : Platform} {x : I64} {r : I32} (h : ConvRel P .
 theorem read_keep {d : DType} {b : Buf d} {m init : Mem} (h : ∀ x ∈ b.bytes, m x = init x)
     {j : Nat} (hj : j < b.len) : m.read d (b.ptr (j : Int)).addr = init.read d (b.ptr (j : Int)).addr :=
   Mem.read_congr fun x hx => h x (b.span_sub hj hx)
-
-/-- An `int32` element's value fits `int32`. -/
-theorem rd32_bounds (b : Buf .i32) (m : Mem) (i : Int) :
-    -(2 ^ 31 : Int) ≤ rd32 b m i ∧ rd32 b m i < 2 ^ 31 := by
-  unfold rd32
-  split
-  · rename_i v _
-    have := IntV.sfits_toInt v
-    simp only [IntV.SFits] at this
-    norm_num at this
-    exact this
-  · norm_num
 
 /-! ## The running sums -/
 

@@ -101,14 +101,13 @@ theorem launch_pid1 (d : Inst) (i : Nat) :
 
 /-- The token block of any program is inside the grid. -/
 theorem launch_pid0_lt {d : Inst} (hd : d.ok) (i : Nat) :
-    ((launch d).ctx i).pid 0 < gT d := by
-  rw [launch_pid0]; exact Nat.mod_lt _ (gT_pos hd)
+    ((launch d).ctx i).pid 0 < gT d :=
+  Launch.ctx_pid0_lt (launch d) (gT_pos hd) i
 
 /-- The column block of any program is inside the grid. -/
 theorem launch_pid1_lt {d : Inst} (hd : d.ok) (i : Nat) :
-    ((launch d).ctx i).pid 1 < gD d := by
-  rw [launch_pid1]
-  exact Nat.mod_lt _ (gD_pos hd)
+    ((launch d).ctx i).pid 1 < gD d :=
+  Launch.ctx_pid1_lt (launch d) (gD_pos hd) i
 
 /-- Every token tile is a program's. -/
 theorem div_lt_gT {d : Inst} (hd : d.ok) {t : Nat} (ht : t < d.T) : t / d.BLOCK_M < gT d := by

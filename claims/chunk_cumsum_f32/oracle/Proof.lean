@@ -49,7 +49,7 @@ theorem main : claim.Holds := by
     (fun i m => Q d (sVal d init) cuf cif i m) (launch_valid hd) ?_ ?_ ?_ ?_
   · intro i
     exact safe_program hd hvs hvo hsH hcu hci hA _ (lt_of_lt_of_eq i.isLt (launch_size d))
-      (launch_pid d i)
+      (Launch.ctx_pid0_of_eq (launch d) rfl i)
   · intro i j hij
     have hi : (i : Nat) < gridSize d := lt_of_lt_of_eq i.isLt (launch_size d)
     have hj : (j : Nat) < gridSize d := lt_of_lt_of_eq j.isLt (launch_size d)

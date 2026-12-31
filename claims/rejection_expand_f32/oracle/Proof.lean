@@ -43,21 +43,12 @@ theorem buf_ptr_sub (b : Buf .i32) {r : Nat} (hr0 : 0 < r) (hr : r < 2 ^ 31) :
 section Itof
 open Format
 
-/-- `2^24` is below `float32`'s largest value. -/
-private theorem maxVal32_ge : (2 : ℚ) ^ 24 ≤ Format.binary32.maxVal := by
-  have h : Format.binary32.maxVal = (2 ^ 24 - 1) * 2 ^ 104 := by
-    rw [Format.maxVal_eq]; unfold Format.topSig Format.topExp Format.bias Format.binary32; norm_num
-  rw [h]
-  calc (2 : ℚ) ^ 24 ≤ (2 ^ 24 - 1) * 2 := by norm_num
-    _ ≤ (2 ^ 24 - 1) * 2 ^ 104 :=
-        mul_le_mul_of_nonneg_left (le_self_pow₀ (by norm_num) (by norm_num)) (by norm_num)
-
 /-- An integer of magnitude below `2^24` converts to `float32` exactly. -/
 theorem ofRat_int_f32 {z : ℤ} (hz : |z| < 2 ^ 24) :
     (FloatV.ofRat (z : ℚ) : F32).isFinite = true ∧ (FloatV.ofRat (z : ℚ) : F32).toRat = z := by
   have hq : |(z : ℚ)| ≤ Format.binary32.maxVal := by
     have : |(z : ℚ)| < 2 ^ 24 := by exact_mod_cast hz
-    exact this.le.trans maxVal32_ge
+    exact this.le.trans (Format.two_pow_le_binary32_maxVal (by norm_num))
   obtain ⟨h1, h2, -⟩ := FloatV.ofRat_intCast_exact Format.binary32_regular hz.le hq
   exact ⟨h1, h2⟩
 
@@ -506,9 +497,6 @@ theorem safe_program {d : Inst} {cu : Nat → I32} (hd : d.ok) {init : Mem}
 
 theorem launch_size (d : Inst) : (launch d).size = d.B := Launch.size_grid1 _ _ _
 
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
-  Launch.ctx_grid1_pid0_fin i
-
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 hd.grid_x hd.blocks
 
@@ -532,7 +520,7 @@ theorem main : claim.Holds := by
   have hlt : ∀ i : Fin (launch d).size, (i : Nat) < d.B := fun i => lt_of_lt_of_eq i.isLt (launch_size d)
   refine correct_of_safe (fun _ => R d) (fun i => W d cu i) (fun i m => Q d cu init i m)
     (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
-  · rw [body_eq d hd, launch_pid]
+  · rw [body_eq d hd, Launch.ctx_pid0_of_eq (launch d) rfl]
     exact safe_program hd hvo hvi hvc hass hcu _ (hlt i)
   · intro i j hij
     have hij' : (i : Nat) ≠ j := fun h => hij (Fin.ext h)

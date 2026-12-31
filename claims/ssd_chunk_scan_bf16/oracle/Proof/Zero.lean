@@ -72,17 +72,6 @@ theorem exists_conv_f32_bf16 (P : Platform) (x : F32) : ∃ r, ConvRel P .f32 .b
 /-- A platform conversion `float32 → bfloat16` of `zf32` is the `bfloat16` zero pattern. -/
 theorem convRel_zf32 {P : Platform} {r : BF16} (h : ConvRel P .f32 .bf16 zf32 r) :
     r = (FloatV.ofPat (0 : Nat) : BF16) := by
-  rw [zf32_eq] at h
-  simp only [ConvRel, ofFloatRel, FloatRel] at h
-  simp only [show Format.binary32 ≠ Format.bfloat16 from by decide] at h
-  rcases h with ⟨-, -, h | h⟩ | ⟨-, hg, -⟩ | ⟨hf, -⟩
-  · rw [cvt_f32_bf16_zero] at h
-    exact h.symm
-  · rw [cvt_f32_bf16_zero, BF16_zero_notNaN] at h
-    exact absurd h.1 (by simp)
-  · rw [Format.F8] at hg
-    rcases hg with h' | h' <;> exact absurd h' (by decide)
-  · rw [Format.F8] at hf
-    rcases hf with h' | h' <;> exact absurd h' (by decide)
+  rw [zf32_eq] at h; exact ConvRel.f32_bf16_zero h
 
 end Claims.SsdChunkScan.Pf

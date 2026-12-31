@@ -1,5 +1,4 @@
 import Proof.LeafAux
-import Proof.RoundBound
 import Proof.Lanes
 
 /-! The facts a row's leaf needs about individual lanes: reading its own lane of a block, the
@@ -90,10 +89,6 @@ theorem FloatV.toRat_eq_zero_of_toReal {f : Format} {x : FloatV f} (h : x.toReal
 
 /-! ### Conversions and the `float32` sum of two covered inputs -/
 
-/-- `2^57` is a finite `bfloat16`. -/
-theorem two_pow_57_le_bfloat16_maxVal : (2 : ℚ) ^ 57 ≤ Format.bfloat16.maxVal := by
-  rw [Format.bfloat16_maxVal]; norm_num
-
 /-- **`bfloat16 → float32` is exact** on finite values (`FloatV.cvt_bf16_f32_exact`). -/
 theorem cvt_bf16_f32_spec {x : BF16} (hx : x.isFinite = true) :
     (FloatV.cvt x : F32).isFinite = true ∧ (FloatV.cvt x : F32).toRat = x.toRat :=
@@ -102,7 +97,7 @@ theorem cvt_bf16_f32_spec {x : BF16} (hx : x.isFinite = true) :
 /-- **A `float32 → bfloat16` conversion of a value below `2^57` is finite.** -/
 theorem cvt_f32_bf16_fin {x : F32} (hx : x.isFinite = true)
     (h : |x.toRat| ≤ (2 : ℚ) ^ 57) : (FloatV.cvt x : BF16).isFinite = true :=
-  (FloatV.cvt_err Format.bfloat16_regular hx (h.trans two_pow_57_le_bfloat16_maxVal)).1
+  (FloatV.cvt_err Format.bfloat16_regular hx (h.trans (Format.two_pow_le_bfloat16_maxVal (by norm_num)))).1
 
 /-- **The `float32` sum of two widened covered inputs is finite.** -/
 theorem add_cvt_isFinite {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = true)
@@ -114,7 +109,7 @@ theorem add_cvt_isFinite {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite 
   have h1 : |(FloatV.cvt a : F32).toRat + (FloatV.cvt b : F32).toRat|
       ≤ |a.toRat| + |b.toRat| := by
     rw [har, hbr]; exact abs_add_le _ _
-  exact h1.trans (hab.trans two_pow_57_le_binary32_maxVal)
+  exact h1.trans (hab.trans (Format.two_pow_le_binary32_maxVal (by norm_num)))
 
 /-- **The `float32` sum of two widened covered inputs is below `2^57`.** -/
 theorem add_cvt_abs_le {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = true)
@@ -122,16 +117,10 @@ theorem add_cvt_abs_le {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = 
     |(FloatV.add (FloatV.cvt a) (FloatV.cvt b) : F32).toRat| ≤ (2 : ℚ) ^ 57 := by
   obtain ⟨haf, har⟩ := cvt_bf16_f32_spec ha
   obtain ⟨hbf, hbr⟩ := cvt_bf16_f32_spec hb
-  have h1 : |(FloatV.cvt a : F32).toRat + (FloatV.cvt b : F32).toRat| ≤ (2 : ℚ) ^ 57 := by
-    refine (abs_add_le _ _).trans ?_
-    rw [har, hbr]; exact hab
-  have hs : |(FloatV.cvt a : F32).toRat + (FloatV.cvt b : F32).toRat| ≤ (2 : ℚ) ^ 57 := h1
-  unfold FloatV.add FloatV.toRat
-  rw [Format.add_of_finite .rn haf hbf]
-  rw [FloatV.pat_ofPat
-    (Format.roundRat_rn_lt Format.binary32_regular (by decide) _ _)]
-  exact Format.abs_roundRat_le_pow2 Format.binary32_regular .rn false _
-    two_pow_57_le_binary32_maxVal binary32_emin_le_57 hs
+  have h := FloatV.abs_add_le_two_zpow Format.binary32_regular haf hbf (E := ((57 : ℕ) : ℤ))
+    (by rw [zpow_natCast]; exact Format.two_pow_le_binary32_maxVal (by norm_num)) (by decide)
+    (by rw [zpow_natCast, har, hbr]; exact (abs_add_le _ _).trans hab)
+  rwa [zpow_natCast] at h
 
 /-- **The `float32` sum of two widened zero inputs is zero.** -/
 theorem add_cvt_zero {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = true)
@@ -139,7 +128,7 @@ theorem add_cvt_zero {a b : BF16} (ha : a.isFinite = true) (hb : b.isFinite = tr
     (FloatV.add (FloatV.cvt a) (FloatV.cvt b) : F32).toRat = 0 := by
   obtain ⟨haf, har⟩ := cvt_bf16_f32_spec ha
   obtain ⟨hbf, hbr⟩ := cvt_bf16_f32_spec hb
-  exact FloatV.toRat_add_of_zero Format.binary32_regular haf hbf (by rw [har, ha0])
+  exact (FloatV.add_zero_left_exact Format.binary32_regular haf hbf (by rw [har, ha0])).2.trans
     (by rw [hbr, hb0])
 
 end

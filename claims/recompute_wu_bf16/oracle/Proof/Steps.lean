@@ -14,11 +14,6 @@ namespace Claims.RecomputeWU
 
 open TVA
 
-
-/-- Lane `(r, c)` of `b[:, None]`, as the translation writes it, is lane `r` of `b`. -/
-theorem lane_col {α : Type} (b : Tensor [64] α) (r c : Fin 64) :
-    (Tensor.bcastCols (Tensor.unsqueeze1 b) 64).get (r, c, ()) = b.get1 r := rfl
-
 /-- **Line 115 for a `float32` `beta`**: the lanes of `b_vb`, from the three operations'
 results. -/
 theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.beta_t = .f32)
@@ -33,7 +28,7 @@ theorem vb32_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.beta_t = 
   have e1 := h1 (r, c, ())
   have e2 := h2 (r, c, ())
   have e3 := h3 (r, c, ())
-  rw [lane_col] at e2
+  rw [Tensor.get_bcastCols_unsqueeze1, Tensor.get_tuple1] at e2
   by_cases hr : rowEn it len r = true
   · have hrow : it * 64 + r < len := by simpa [rowEn] using hr
     have htok : tokOf s0 it r < nTok d := by unfold tokOf; omega
@@ -91,7 +86,7 @@ theorem vb16_lane {d : Inst} {init : Mem} (hpre : Pre d init) (hbb : d.beta_t = 
     VbLane d init s0 len it h t b_vb := by
   intro r c hc
   have e2 := h2 (r, c, ())
-  rw [lane_col] at e2
+  rw [Tensor.get_bcastCols_unsqueeze1, Tensor.get_tuple1] at e2
   by_cases hr : rowEn it len r = true
   · have hrow : it * 64 + r < len := by simpa [rowEn] using hr
     have htok : tokOf s0 it r < nTok d := by unfold tokOf; omega
@@ -157,7 +152,7 @@ theorem kb32_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
   have e2 := h2 (r, c, ())
   have e3 := h3 (r, c, ())
   have e4 := h4 (r, c, ())
-  rw [lane_col] at e2 e3
+  rw [Tensor.get_bcastCols_unsqueeze1, Tensor.get_tuple1] at e2 e3
   obtain ⟨hEf, hEg, hEe⟩ := hE r
   have hef : (b_g.get1 r).isFinite = true := hEf
   by_cases hr : rowEn it len r = true
@@ -231,7 +226,7 @@ theorem kb16_lane {d : Inst} {init : Mem} (hd : d.ok) (hpre : Pre d init) (hbb :
   have e2 := h2 (r, c, ())
   have e3 := h3 (r, c, ())
   have e4 := h4 (r, c, ())
-  rw [lane_col] at e1 e3
+  rw [Tensor.get_bcastCols_unsqueeze1, Tensor.get_tuple1] at e1 e3
   obtain ⟨hEf, hEg, hEe⟩ := hE r
   have hef : (b_g.get1 r).isFinite = true := hEf
   by_cases hr : rowEn it len r = true

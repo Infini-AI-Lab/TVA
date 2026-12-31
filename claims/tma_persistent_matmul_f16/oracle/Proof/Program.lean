@@ -324,9 +324,7 @@ theorem launch_pid_toInt {d : Inst} (hd : d.ok) {i : Fin (launch d).size} :
     have h1 : min d.NUM_SMS (tiles d) ≤ d.NUM_SMS := min_le_left _ _
     have h2 := hd.sms.2
     omega
-  show (IntV.ofNat (((launch d).ctx i).pid 0)).toInt = ((i : Nat) : Int)
-  rw [launch_pid d i]
-  exact IntV.I32.toInt_ofNat h31
+  exact tl.toInt_program_id (Launch.ctx_pid0_of_eq (launch d) rfl i) h31
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 4000 in

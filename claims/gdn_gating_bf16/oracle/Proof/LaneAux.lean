@@ -18,14 +18,6 @@ namespace Claims.GdnGating
 
 open TVA
 
-/-! ## Casting a rational bound to the reals -/
-
-/-- A rational error bound `|a - b| ≤ |b|·u + e` casts to the same bound over `ℝ`. -/
-theorem rat_abs_le_mul_add_cast {a b u e : ℚ} (h : |a - b| ≤ |b| * u + e) :
-    |(a : ℝ) - (b : ℝ)| ≤ |(b : ℝ)| * (u : ℝ) + (e : ℝ) := by
-  have h' : ((|a - b| : ℚ) : ℝ) ≤ ((|b| * u + e : ℚ) : ℝ) := by exact_mod_cast h
-  rwa [Rat.cast_abs, Rat.cast_sub, Rat.cast_add, Rat.cast_mul, Rat.cast_abs] at h'
-
 /-! ## The extremes of the two formats -/
 
 /-- `bfloat16`'s largest finite value, as a real number. -/
@@ -68,49 +60,10 @@ theorem naneq_fin_left {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
     (hy : y.isFinite = true) : x.isFinite = true := by
   rw [h.isFinite_eq]; exact hy
 
-/-- The left side of a `NaNEq` fact equals the right side when the latter is finite. -/
-theorem naneq_eq_right {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
-    (hy : y.isFinite = true) : x = y :=
-  h.symm.eq (Format.not_isNaN_of_isFinite hy)
-
 /-- The left side of a `NaNEq` fact is not finite when the right side is not finite. -/
 theorem naneq_notFinite_left {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
     (hy : y.isFinite = false) : x.isFinite = false := by
   rw [h.isFinite_eq]; exact hy
-
-/-! ## A finite product beyond `maxVal` -/
-
-/-- A product of two finite values that is finite is within one rounding of the exact product,
-even when the exact product is past `maxVal`. -/
-theorem mul_err_any {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hfin : (FloatV.mul x y).isFinite = true) :
-    |(FloatV.mul x y).toReal - (x.toReal * y.toReal)| ≤
-      |x.toReal * y.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) := by
-  by_cases hroom : |x.toRat * y.toRat| ≤ Format.binary32.maxVal
-  · obtain ⟨-, herr⟩ := mul_exact_err_fin hx hy hroom (FloatV.NaNEq.refl _)
-    simpa using herr
-  · push Not at hroom
-    have hpat : (FloatV.mul x y).pat = Format.binary32.roundRat RoundMode.rn false
-        (Format.binary32.sign x.pat != Format.binary32.sign y.pat)
-        (Format.binary32.toRat x.pat * Format.binary32.toRat y.pat) := by
-      unfold FloatV.mul
-      rw [Format.mul_of_finite RoundMode.rn hx hy]
-      exact FloatV.pat_ofPat (roundRat_lt_width _ _)
-    have hfin' : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false
-        (Format.binary32.sign x.pat != Format.binary32.sign y.pat)
-        (Format.binary32.toRat x.pat * Format.binary32.toRat y.pat)) = true := by
-      rw [← hpat]
-      exact hfin
-    have hrw : (FloatV.mul x y).toRat = Format.binary32.toRat (Format.binary32.roundRat
-        RoundMode.rn false (Format.binary32.sign x.pat != Format.binary32.sign y.pat)
-        (Format.binary32.toRat x.pat * Format.binary32.toRat y.pat)) := by
-      have h : (FloatV.mul x y).toRat = Format.binary32.toRat (FloatV.mul x y).pat := rfl
-      rw [h, hpat]
-    have hrat := roundRat_rn_fin_err hfin'
-    rw [← hrw] at hrat
-    have key := rat_abs_le_mul_add_cast (a := (FloatV.mul x y).toRat)
-      (b := x.toRat * y.toRat) (u := 2 ^ (-24 : ℤ)) (e := 2 ^ (-150 : ℤ)) hrat
-    simpa [FloatV.toReal] using key
 
 /-! ## Room for a product with `oneF32` -/
 

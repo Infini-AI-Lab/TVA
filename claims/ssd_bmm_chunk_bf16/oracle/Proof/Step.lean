@@ -239,7 +239,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
     · intro z1 hz1
       have hz1e : ∀ idx : Idx [BM, BK], z1.get idx = (FloatV.ofPat 0 : BF16) := by
         intro idx
-        refine conv_bf16_zero (P := ((launch d).env P).P) ?_
+        refine ConvRel.f32_bf16_zero (P := ((launch d).env P).P) ?_
         simpa only [tl.full, Tensor.get_full, zf32_eq] using hz1 idx
       refine safe_load_buf d.a (aLoad_addrs hd i t ht ⟨rfl, hptrA, hptrB, hnum⟩)
         (fun idx hen => aLoad_lt hd i t idx hen) hpre.1 (aLoad_R hd i t) ?_
@@ -260,7 +260,7 @@ theorem step_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
         · intro z2 hz2
           have hz2e : ∀ idx : Idx [BK, BN], z2.get idx = (FloatV.ofPat 0 : BF16) := by
             intro idx
-            refine conv_bf16_zero (P := ((launch d).env P).P) ?_
+            refine ConvRel.f32_bf16_zero (P := ((launch d).env P).P) ?_
             simpa only [tl.full, Tensor.get_full, zf32_eq] using hz2 idx
           refine safe_load_buf d.b (bLoad_addrs hd i t ht ⟨rfl, hptrA, hptrB, hnum⟩)
             (fun idx hen => bLoad_lt hd i t idx hen) hpre.2.1 (bLoad_R hd i t) ?_

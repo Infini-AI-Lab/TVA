@@ -311,7 +311,7 @@ theorem lane_gelu {P : Platform} (hP : Device P) {fusion : Bool}
   obtain ⟨hcore, -⟩ := act_core hs0 hs1 hX0 hsg twe the ote he12 acte
   refine ⟨actf, ?_, fun h0 => ?_⟩
   · rw [geluF_eq]; exact hcore
-  · obtain ⟨hf', hh0⟩ := mul_zero_right hhf hs h0 h12
-    exact (mul_zero_left hf' hh0 otf h14).2
+  · obtain ⟨hf', hh0⟩ := h12.mul_zero_rat Format.binary32_regular hhf hs (by rw [h0, mul_zero])
+    exact (h14.mul_zero_rat Format.binary32_regular hf' otf (by rw [hh0, zero_mul])).2
 
 end Claims.GeluAndMulSparse

@@ -134,30 +134,6 @@ theorem Inst.ok.grid_b {d : Inst} (hd : d.ok) : d.B < 2 ^ 16 := hd.grid_y
 
 theorem Inst.ok.grid_h {d : Inst} (hd : d.ok) : d.H < 2 ^ 16 := hd.grid_z
 
-/-- A `[a, b, c, e]` storage that fits every element holds `a·b·c·e` elements. -/
-theorem len_of_fits4 {n a b c e : Nat}
-    (h : ∀ i0 i1 i2 i3, i0 < a → i1 < b → i2 < c → i3 < e →
-      i0 * ((b * c) * e) + i1 * (c * e) + i2 * e + i3 < n) : a * b * c * e ≤ n := by
-  rcases Nat.eq_zero_or_pos a with h0 | ha
-  · simp [h0]
-  rcases Nat.eq_zero_or_pos b with h1 | hb
-  · simp [h1]
-  rcases Nat.eq_zero_or_pos c with h2 | hc
-  · simp [h2]
-  rcases Nat.eq_zero_or_pos e with h3 | he
-  · simp [h3]
-  have := h (a - 1) (b - 1) (c - 1) (e - 1) (by omega) (by omega) (by omega) (by omega)
-  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
-  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
-  obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
-  obtain ⟨e', rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
-  simp only [Nat.add_sub_cancel] at this
-  have key : (a' + 1) * (b' + 1) * (c' + 1) * (e' + 1) =
-      a' * ((b' + 1) * (c' + 1) * (e' + 1)) + b' * ((c' + 1) * (e' + 1)) + c' * (e' + 1) + e' + 1 := by
-    ring
-  rw [key]
-  omega
-
 theorem nTok_mul {d : Inst} (hd : d.ok) : nTok d * d.H * d.D = d.B * d.T * d.H * d.D := by
   by_cases hv : d.isVarlen = true
   · have hb := hd.varlen_b hv
@@ -165,10 +141,10 @@ theorem nTok_mul {d : Inst} (hd : d.ok) : nTok d * d.H * d.D = d.B * d.T * d.H *
   · simp [nTok, hv]
 
 theorem Inst.ok.x_len {d : Inst} (hd : d.ok) : nTok d * d.H * d.D ≤ d.x.len := by
-  rw [nTok_mul hd]; exact len_of_fits4 hd.x_fits
+  rw [nTok_mul hd]; exact Nat.mul_le_of_fits4 hd.x_fits
 
 theorem Inst.ok.y_len {d : Inst} (hd : d.ok) : nTok d * d.H * d.D ≤ d.y.len := by
-  rw [nTok_mul hd]; exact len_of_fits4 hd.y_fits
+  rw [nTok_mul hd]; exact Nat.mul_le_of_fits4 hd.y_fits
 
 theorem Inst.ok.cos_len {d : Inst} (hd : d.ok) : d.TR * d.R ≤ d.cos.len :=
   Nat.mul_le_of_fits2 hd.cos_fits

@@ -137,12 +137,6 @@ theorem fin_frame {d : Inst} {init : Mem} (fin : Mem)
 
 /-! ## The generated `Post` -/
 
-theorem rd32_pick {b : Buf .i32} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    rd32 b m (i : Int) = (b.val m i).toInt := rd32_of (b.read_val hv hi)
-
-theorem rd64_pick {b : Buf .i64} {m : Mem} (hv : b.Valid m) {i : Nat} (hi : i < b.len) :
-    rd64 b m (i : Int) = (b.val m i).toInt := rd64_of (b.read_val hv hi)
-
 /-- Two elements of a buffer sharing a byte are the same element. -/
 theorem span_eq {dt : DType} (b : Buf dt) {i j : Nat} {z : Int}
     (hi : z ∈ Mem.span dt (b.ptr (i : Int)).addr) (hj : z ∈ Mem.span dt (b.ptr (j : Int)).addr) :
@@ -180,13 +174,13 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
   have hBl := hd.hcu
   -- the walk's reads are the values
   have e_cu : ∀ b, b ≤ d.B → cuAt d init b = cu d cuP b := fun b hb =>
-    rd32_pick hv_cu (by have := hd.hcu; omega)
+    Buf.rd32_eq_val hv_cu (by have := hd.hcu; omega)
   have e_qsl : ∀ b, b ≤ d.B → mqsl d init b = qsl d qslP b := fun b hb =>
-    rd32_pick hv_qsl (by have := hd.hqsl; omega)
+    Buf.rd32_eq_val hv_qsl (by have := hd.hqsl; omega)
   have e_idx : ∀ b, b < d.B → mridx d init b = ridx d idxP b := fun b hb =>
-    rd64_pick hv_idx (by have := hd.hidx; omega)
+    Buf.rd64_eq_val hv_idx (by have := hd.hidx; omega)
   have e_seq : ∀ b, b < d.B → seqAt d init b = seqv d seqP b := fun b hb =>
-    rd32_pick hv_seq (by have := hd.hseq; omega)
+    Buf.rd32_eq_val hv_seq (by have := hd.hseq; omega)
   have e_nl : ∀ b, b < d.B → nlog d init b = nl d cuP b := fun b hb => by
     simp only [nlog, nl, e_cu b (by omega), e_cu (b + 1) (by omega)]
   have e_nd : ∀ b, b < d.B → ndraft d init b = nd d cuP b := fun b hb => by
@@ -197,9 +191,9 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
     obtain ⟨hr0, hrpl, -⟩ := (req_ok hpre) b hb
     have hk : ((mridx d init b).toNat : Int) = mridx d init b := Int.toNat_of_nonneg hr0
     have hl : (mridx d init b).toNat < d.prefill_len.len := by have := hd.PL_len; omega
-    have h1 : plAt d init b = rd32 d.prefill_len init (((mridx d init b).toNat : Nat) : Int) := by
+    have h1 : plAt d init b = Buf.rd32 d.prefill_len init (((mridx d init b).toNat : Nat) : Int) := by
       simp only [plAt, hk]
-    rw [h1, rd32_pick hv_pl hl]
+    rw [h1, Buf.rd32_eq_val hv_pl hl]
     simp only [plv, ← e_idx b hb]
     rfl
   have hdec : ∀ b, b < d.B → (Decode d init b ↔ decode d idxP seqP plP b) := fun b hb => by
@@ -300,8 +294,8 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
     show (Buf.val fin d.input_ids (qend d qslP b - nl d cuP b).toNat).toInt = _
     rw [Buf.val_of_read hr]
     rw [hv]
-    simp only [rdt64]
-    rw [← hkr, rd64_pick hv_last hls]
+    simp only [Buf.rdt64]
+    rw [← hkr, Buf.rd64_eq_val hv_last hls]
   · -- draft tokens
     intro b hb hdc j hj
     have hdc' := (hdec b hb).mpr hdc
@@ -328,8 +322,8 @@ theorem post_of {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (fin : M
     show (Buf.val fin d.input_ids (qend d qslP b - nd d cuP b + j).toNat).toInt = _
     rw [Buf.val_of_read hr]
     rw [hv]
-    simp only [rdt64]
-    rw [← hkr, rd64_pick hv_draft hdl]
+    simp only [Buf.rdt64]
+    rw [← hkr, Buf.rd64_eq_val hv_draft hdl]
   · -- the frame
     intro z hz
     refine po4 z ?_ ?_

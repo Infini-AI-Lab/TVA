@@ -21,70 +21,6 @@ namespace Claims.L2NormBwdV2
 
 open TVA
 
-/-! ## The steps taken -/
-
-section Steps
-variable {α : Type} {E : Env} {m : Mem}
-
-/-- A guard that holds. -/
-theorem step_guard {c : Prop} {dec : Decidable c} {k : Unit → Prog α} (h : c) :
-    Step E m (.pick (@Site.guard c dec) k) (.next m (k ()) .silent) :=
-  Step.pick (s := @Site.guard c dec) () h
-
-/-- An exact float operation: its IEEE result. -/
-theorem step_upToNaN {s : Shape} {f : Format} {v : Tensor s (FloatV f)}
-    {k : Tensor s (FloatV f) → Prog α} :
-    Step E m (.pick (Site.upToNaN s f v) k) (.next m (k v) .silent) :=
-  Step.pick (s := Site.upToNaN s f v) v (fun _ => Or.inl rfl)
-
-/-- A fusable addition: the IEEE sum. -/
-theorem step_addc {s : Shape} {f : Format} {fusion : Bool} {x y : Tensor s (FloatV f)}
-    {k : Tensor s (FloatV f) → Prog α} :
-    Step E m (.pick (Site.addc s f fusion x y) k)
-      (.next m (k (Tensor.map2 FloatV.add x y)) .silent) :=
-  Step.pick (s := Site.addc s f fusion x y) _ (fun i => by
-    show AddRel fusion (x.get i) (y.get i) ((Tensor.map2 FloatV.add x y).get i)
-    rw [Tensor.get_map2]
-    exact AddRel.ieee _ _ _)
-
-/-- A row sum over one column: the one-leaf tree, the element itself. -/
-theorem step_fsum1_1 {f : Format} {fusion : Bool} {depth mm : Nat} {x : Tensor [mm, 1] (FloatV f)}
-    {k : Tensor [mm] (FloatV f) → Prog α} :
-    Step E m (.pick (Site.fsum1 f fusion depth mm 1 x) k)
-      (.next m (k (Tensor.of1 fun i => x.get2 i 0)) .silent) :=
-  Step.pick (s := Site.fsum1 f fusion depth mm 1 x) _ (fun _ => ⟨.leaf 0, List.Perm.refl _, Nat.zero_le _, Tree.Eval.leaf 0⟩)
-
-/-- A load whose enabled lanes read `v`. -/
-theorem step_load {d : DType} [DecidableEq d.Val] {s : Shape} {addrs : Idx s → Option Int}
-    {k : Tensor s d.Val → Prog α} (v : Tensor s d.Val)
-    (h : ∀ i, (addrs i).all (fun a => decide (m.read d a = some (v.get i))) = true) :
-    Step E m (.load d s addrs k) (.next m (k v) { reads := accBytes d addrs }) :=
-  Step.load v (fun i a ha => by have := h i; rw [ha] at this; simpa using this)
-
-/-- A store whose enabled lanes are writable, in index order. -/
-theorem step_store {d : DType} {s : Shape} {addrs : Idx s → Option Int} {vals : Tensor s d.Val}
-    {k : Prog α}
-    (h : ∀ i, (addrs i).all (fun a => decide (Mem.Aligned d a ∧ ∀ j : Nat, j < d.bytes → m (a + j) ≠ none)) = true) :
-    Step E m (.store d s addrs vals k)
-      (.next (writeAll m d addrs vals (enabled addrs)) k { writes := accBytes d addrs }) :=
-  Step.store _ (fun i a ha => by have := h i; rw [ha] at this; simpa [Mem.Writable] using this)
-    (List.Perm.refl _)
-
-/-- A statement about every index of a `[1, 1]` tile is one about its only index. -/
-theorem idx11 {P : Idx [1, 1] → Prop} (h : P ((0 : Fin 1), (0 : Fin 1), ())) : ∀ i, P i := by
-  rintro ⟨a, b, ⟨⟩⟩
-  obtain rfl := Subsingleton.elim a 0
-  obtain rfl := Subsingleton.elim b 0
-  exact h
-
-/-- A statement about every index of a `[1]` tile is one about its only index. -/
-theorem idx1 {P : Idx [1] → Prop} (h : P ((0 : Fin 1), ())) : ∀ i, P i := by
-  rintro ⟨a, ⟨⟩⟩
-  obtain rfl := Subsingleton.elim a 0
-  exact h
-
-end Steps
-
 /-! ## The counterexample -/
 
 /-- The double `1e-6`, pattern `0x3EB0C6F7A0B5ED8D`. -/
@@ -169,10 +105,6 @@ def mem : Mem := fun a =>
 theorem mem_present (x : Int) : mem x ≠ none := by
   unfold mem; split_ifs <;> simp
 
-theorem valid_mem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
-    (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid mem :=
-  ⟨h0, h1, h2, fun x _ => mem_present x⟩
-
 theorem read_y : mem.read .bf16 (bad.y.ptr (yIdx bad 0 0)).addr = some big := by decide +kernel
 theorem read_dy : mem.read .bf16 (bad.dy.ptr (dyIdx bad 0 0)).addr = some big := by decide +kernel
 theorem read_rstd : mem.read .f32 (bad.rstd.ptr (rstdIdx bad 0)).addr = some one := by
@@ -182,8 +114,10 @@ theorem big_fin : big.isFinite = true := by decide +kernel
 theorem one_fin : one.isFinite = true := by decide +kernel
 
 theorem bad_pre : Pre bad mem := by
-  refine ⟨valid_mem _ (by decide) (by decide) (by decide), valid_mem _ (by decide) (by decide) (by decide),
-    valid_mem _ (by decide) (by decide) (by decide), valid_mem _ (by decide) (by decide) (by decide),
+  refine ⟨Buf.valid_of_present _ (by decide) (by decide) (by decide) mem_present,
+    Buf.valid_of_present _ (by decide) (by decide) (by decide) mem_present,
+    Buf.valid_of_present _ (by decide) (by decide) (by decide) mem_present,
+    Buf.valid_of_present _ (by decide) (by decide) (by decide) mem_present,
     fun _ _ => big, fun _ _ => big, fun _ => one, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i0 i1 h0 h1
     obtain rfl : i0 = 0 := by simp [bad] at h0; omega
@@ -219,32 +153,32 @@ theorem bad_run : ∃ tr c, Reach ((launch bad).env Device.refPlatform)
   replace h := h.step Step.env
   replace h := h.step Step.convert_i32_i64
   -- the load of `y`, widened to `float32`
-  replace h := h.step (step_load (Tensor.full big) (idx11 (by decide +kernel)))
-  replace h := h.step (step_guard (by decide))
-  replace h := h.step step_upToNaN
+  replace h := h.step (Step.load_of_decide (Tensor.full big) (Idx.forall_one_one (by decide +kernel)))
+  replace h := h.step (Step.guard (by decide))
+  replace h := h.step Step.upToNaN
   -- the load of `rstd`
-  replace h := h.step (step_load (Tensor.full one) (idx1 (by decide +kernel)))
+  replace h := h.step (Step.load_of_decide (Tensor.full one) (Idx.forall_one (by decide +kernel)))
   -- the load of `dy`, widened to `float32`
-  replace h := h.step (step_load (Tensor.full big) (idx11 (by decide +kernel)))
-  replace h := h.step (step_guard (by decide))
-  replace h := h.step step_upToNaN
+  replace h := h.step (Step.load_of_decide (Tensor.full big) (Idx.forall_one_one (by decide +kernel)))
+  replace h := h.step (Step.guard (by decide))
+  replace h := h.step Step.upToNaN
   -- `dy * rstd`, `dy * y`
-  replace h := h.step step_upToNaN
-  replace h := h.step step_upToNaN
+  replace h := h.step Step.upToNaN
+  replace h := h.step Step.upToNaN
   -- the row sum (`tl.sum1c`: the launch's fusion flag, then the platform's depth)
   replace h := h.step Step.env
   replace h := h.step Step.env
-  replace h := h.step step_fsum1_1
+  replace h := h.step Step.fsum1_one
   -- `S * y`, `(S * y) * rstd`
-  replace h := h.step step_upToNaN
-  replace h := h.step step_upToNaN
+  replace h := h.step Step.upToNaN
+  replace h := h.step Step.upToNaN
   -- the fusable subtraction
   replace h := h.step Step.env
-  replace h := h.step step_addc
+  replace h := h.step Step.addc
   -- the rounding to `bfloat16`, and the store
-  replace h := h.step (step_guard (by decide))
-  replace h := h.step step_upToNaN
-  replace h := h.step (step_store (idx11 (by decide +kernel)))
+  replace h := h.step (Step.guard (by decide))
+  replace h := h.step Step.upToNaN
+  replace h := h.step (Step.store_of_decide (Idx.forall_one_one (by decide +kernel)))
   obtain ⟨tr, c, hr, hm, hp⟩ := h
   refine ⟨tr, c, hr, ?_, ?_⟩
   · intro i

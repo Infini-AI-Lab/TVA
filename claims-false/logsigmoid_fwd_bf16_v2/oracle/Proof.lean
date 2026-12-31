@@ -16,7 +16,7 @@ at `2^34`, and `y` of two elements at `2^34 + 2`, so `y[0]` is the bytes of `x[1
   every float step (`tl.cvt`, `tl.minimum`, `tl.abs`, `-`, `tl.exp`, `+`, `tl.log`, `-`, `/`, the
   conversion of the stride, `tl.cvt`). Their values are not computed: if a `pick` allowed no
   value, or the store were invalid, that configuration would be stuck on undefined behaviour,
-  which `WellBehaved.noUB` excludes; so some allowed value exists (`advP`, `advS`). The store of
+  which `WellBehaved.noUB` excludes; so some allowed value exists (`Reach.pick`, `Reach.store`). The store of
   `y[0]` writes the bytes `2^34 + 2, 2^34 + 3`.
 
 The two steps conflict, belong to different programs and are no atomics: an `InterRace` on a
@@ -27,50 +27,6 @@ configuration as `⟨m, Function.update ps i p⟩` (`Reach.step_update`), so tha
 namespace Claims.LogsigmoidFwdV2
 
 open TVA
-
-/-! ## Traces -/
-
-section Traces
-variable {E : Env} {N : Nat}
-
-/-- The empty trace at the end of a trace. -/
-theorem Reach.here {c c' : Config N} {tr : List (Fin N × Event)} (_ : Reach E c tr c') :
-    Reach E c' [] c' := .refl _
-
-/-- A step of a `pick` that is not undefined behaviour: some allowed value. -/
-theorem advP {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N → Prog Unit}
-    {i : Fin N} {s : Sig.Site} {k : Sig.Out s → Prog Unit}
-    (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E)
-    (h : Reach E st tr ⟨m, Function.update ps i (.pick s k)⟩) :
-    ∃ b, Reach E st (tr ++ [(i, .silent)]) ⟨m, Function.update ps i (k b)⟩ := by
-  by_cases hne : ∃ b, Sig.Allows s b
-  · obtain ⟨b, hb⟩ := hne
-    exact ⟨b, Reach.step_update h (Step.pick b hb)⟩
-  · push Not at hne
-    refine absurd ⟨i, ?_⟩ (hnub _ _ h)
-    show Step E m (Function.update ps i _ i) .ub
-    rw [Function.update_self]; exact Step.pickUB hne
-
-/-- A step of a `store` that is not undefined behaviour. -/
-theorem advS {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N → Prog Unit}
-    {i : Fin N} {d : DType} {s : Shape} {addrs : Idx s → Option Int} {vals : Tensor s d.Val}
-    {k : Prog Unit} (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E)
-    (h : Reach E st tr ⟨m, Function.update ps i (.store d s addrs vals k)⟩) :
-    Reach E st (tr ++ [(i, { writes := accBytes d addrs })])
-      ⟨writeAll m d addrs vals (enabled addrs), Function.update ps i k⟩ := by
-  by_cases hok : StoreOk m d addrs
-  · exact Reach.step_update h (Step.store _ hok (List.Perm.refl _))
-  · refine absurd ⟨i, ?_⟩ (hnub _ _ h)
-    show Step E m (Function.update ps i _ i) .ub
-    rw [Function.update_self]; exact Step.storeUB hok
-
-/-- No undefined behaviour from a reachable configuration on. -/
-theorem nub_from {st c1 : Config N} {tr1 : List (Fin N × Event)}
-    (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) (r : Reach E st tr1 c1) :
-    ∀ tr c, Reach E c1 tr c → ¬ c.StuckUB E :=
-  fun _ _ h => hnub _ _ (Reach.trans r h)
-
-end Traces
 
 /-! ## The counterexample -/
 
@@ -144,12 +100,8 @@ theorem bad_race (P : Platform) (hnub : ∀ tr c, Reach ((launch bad).env P)
   have r := Reach.step_update r Step.convert_i32_i64
   have r := Reach.step_update r Step.env
   have r := Reach.step_update r Step.convert_i32_i64
-  have r := Reach.step_update r (Step.pick (Tensor.full (IntV.ofInt 1 : I64)) (by
-    intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
-    decide))
-  have r := Reach.step_update r (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
-    intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
-    decide))
+  have r := Reach.step_update r (Step.pick (Tensor.full (IntV.ofInt 1 : I64)) (Idx.forall_one (by decide)))
+  have r := Reach.step_update r (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (Idx.forall_one (by decide)))
   have r := Reach.step_update r Step.env
   have r := Reach.step_update r Step.convert_i32_i64
   have r := Reach.step_update r (Step.load (Tensor.full (DType.ofBits .bf16 0 : BF16)) (by
@@ -158,19 +110,15 @@ theorem bad_race (P : Platform) (hnub : ∀ tr c, Reach ((launch bad).env P)
       Option.some.inj (h.symm.trans (by decide : _ = some ((2 : Int) ^ 34 + 2)))
     show mem.read _ _ = _
     decide))
-  have hnub1 := nub_from hnub r
+  have hnub1 := Reach.noUB_from hnub r
   have q := Reach.step (Reach.here r) i0 Step.env
   have q := Reach.step_update q Step.convert_i32_i64
   have q := Reach.step_update q Step.env
   have q := Reach.step_update q Step.convert_i32_i64
   have q := Reach.step_update q Step.env
   have q := Reach.step_update q Step.convert_i32_i64
-  have q := Reach.step_update q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
-    intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
-    decide))
-  have q := Reach.step_update q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (by
-    intro i; obtain rfl : i = ((0 : Fin 1), ()) := Subsingleton.elim (α := Fin 1 × Unit) _ _
-    decide))
+  have q := Reach.step_update q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (Idx.forall_one (by decide)))
+  have q := Reach.step_update q (Step.pick (Tensor.full (IntV.ofInt 0 : I64)) (Idx.forall_one (by decide)))
   have q := Reach.step_update q Step.env
   have q := Reach.step_update q Step.convert_i32_i64
   have q := Reach.step_update q (Step.load (Tensor.full (DType.ofBits .bf16 0 : BF16)) (by
@@ -179,24 +127,24 @@ theorem bad_race (P : Platform) (hnub : ∀ tr c, Reach ((launch bad).env P)
       Option.some.inj (h.symm.trans (by decide : _ = some ((2 : Int) ^ 34)))
     show mem.read _ _ = _
     decide))
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
   have q := Reach.step_update q Step.env
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
   have q := Reach.step_update q Step.env
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
   have q := Reach.step_update q Step.env
-  obtain ⟨_, q⟩ := advP hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
   have q := Reach.step_update q Step.env
   have q := Reach.step_update q Step.convert_i32_i64
-  obtain ⟨_, q⟩ := advP hnub1 q
-  obtain ⟨_, q⟩ := advP hnub1 q
-  have q := advS hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  obtain ⟨_, q⟩ := Reach.pick hnub1 q
+  have q := Reach.store hnub1 q
   refine ⟨_, _, Reach.trans r q, InterRace.of_steps (by decide) (Or.inr ⟨2 ^ 34 + 2, ?_, ?_⟩) ?_⟩
   · exact ⟨((0 : Fin 1), ()), 2 ^ 34 + 2, by decide, le_refl _, by norm_num [DType.bytes]⟩
   · exact ⟨((0 : Fin 1), ()), 2 ^ 34 + 2, by decide, le_refl _, by norm_num [DType.bytes]⟩

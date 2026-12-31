@@ -22,52 +22,6 @@ def ElemPost (xb : BF16) (s : F32) (o : F8E4) : Prop :=
   (((((FloatV.lt (FloatV.ofRat (0 : ℚ) : BF16) xb = true) ∧ (((FloatV.mul (xb.cvt : F32) (xb.cvt : F32)).cvt : BF16) = FloatV.posInf ∨ ((FloatV.mul (xb.cvt : F32) (xb.cvt : F32)).cvt : BF16) = FloatV.negInf)) ∧ (s.isFinite = true)) ∧ (s.isFinite = true ∧ (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|)) → (o.bits.toNat = (if s.isFinite = true ∧ s.toReal > (0 : ℝ) then 126 else 254))) ∧
   ((((FloatV.le xb (FloatV.ofRat (0 : ℚ) : BF16) = true) ∧ (s.isFinite = true)) ∧ (s.isFinite = true ∧ (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|)) → (o.bits.toNat = (if s.isFinite = true ∧ s.toReal > (0 : ℝ) then 0 else 128)))
 
-/-- **The reciprocal of a scale in the division's bound** is finite, within the bound, and has the
-scale's sign (so it is not a zero). -/
-theorem recip {P : Platform} (hP : Device P) {s r : F32} (hr : P.div .binary32 (ofRat 1 : F32) s r)
-    (hs : s.isFinite = true) (hs2 : (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|) :
-    r.isFinite = true ∧
-      |r.toReal - 1 / s.toReal| ≤ 2 ^ (-22 : ℤ) * |1 / s.toReal| + 2 ^ (-148 : ℤ) ∧
-      (0 < s.toRat → 0 < r.toRat) ∧ (s.toRat < 0 → r.toRat < 0) := by
-  have hs2q : (2 : ℚ) ^ (-126 : ℤ) ≤ |s.toRat| := by
-    have : ((2 : ℚ) ^ (-126 : ℤ) : ℝ) ≤ ((|s.toRat| : ℚ) : ℝ) := by
-      push_cast; exact hs2
-    exact_mod_cast this
-  have hs0 : s.toRat ≠ 0 := by
-    intro h; rw [h, abs_zero] at hs2q; exact absurd hs2q (not_le.mpr (by positivity))
-  have hspos : 0 < |s.toRat| := abs_pos.mpr hs0
-  have hq : |(ofRat 1 : F32).toRat / s.toRat| ≤ 2 ^ 126 := by
-    rw [toRat_ofRat_one_f32, abs_div, abs_one, div_le_iff₀ hspos]
-    calc (1 : ℚ) = 2 ^ 126 * 2 ^ (-126 : ℤ) := by norm_num
-      _ ≤ 2 ^ 126 * |s.toRat| := by gcongr
-  obtain ⟨hrf, hb⟩ := hP.divFull (ofRat 1 : F32) s r hr isFinite_ofRat_one_f32 hs hs0 (by exact_mod_cast hq)
-  rw [toRat_ofRat_one_f32] at hb
-  have hmax : |s.toRat| < 2 ^ 128 :=
-    lt_of_le_of_lt (abs_toRat_le_maxVal Format.binary32_regular hs) Format.binary32_maxVal_lt
-  -- `|1/s| > 2^-128`, so the bound is below `|1/s|`
-  have hinv : (2 : ℚ) ^ (-128 : ℤ) < |1 / s.toRat| := by
-    rw [abs_div, abs_one, lt_div_iff₀ hspos]
-    calc (2 : ℚ) ^ (-128 : ℤ) * |s.toRat| < 2 ^ (-128 : ℤ) * 2 ^ 128 := by gcongr
-      _ = 1 := by norm_num
-  have hlt : (2 : ℚ) ^ (-22 : ℤ) * |1 / s.toRat| + 2 ^ (-148 : ℤ) < |1 / s.toRat| := by
-    have : (2 : ℚ) ^ (-148 : ℤ) < (1 - 2 ^ (-22 : ℤ)) * 2 ^ (-128 : ℤ) := by norm_num
-    nlinarith
-  refine ⟨hrf, ?_, ?_, ?_⟩
-  · have : ((|r.toRat - 1 / s.toRat| : ℚ) : ℝ) ≤
-        (((2 : ℚ) ^ (-22 : ℤ) * |1 / s.toRat| + 2 ^ (-148 : ℤ) : ℚ) : ℝ) := by exact_mod_cast hb
-    push_cast at this
-    simpa [FloatV.toReal_eq] using this
-  · intro hpos
-    have h1 : 0 < 1 / s.toRat := by positivity
-    rw [abs_of_pos h1] at hlt hb
-    have := (abs_le.mp hb).1
-    linarith
-  · intro hneg
-    have h1 : 1 / s.toRat < 0 := by rw [one_div]; exact inv_lt_zero.mpr hneg
-    rw [abs_of_neg h1] at hlt hb
-    have := (abs_le.mp hb).2
-    linarith
-
 /-- `a < x` is false for a NaN `x`. -/
 theorem lt_nan {f : Format} {a x : FloatV f} (hx : x.isNaN = true) : FloatV.lt a x = false := by
   unfold FloatV.lt Format.cmp
@@ -191,7 +145,7 @@ theorem elem {P : Platform} (hP : Device P) {xb : BF16} {s : F32} {o : F8E4}
     refine ⟨(fun h => by rw [hxn] at h; cases h), (fun _ => by rw [ho']; exact hcf), ?_, ?_, ?_⟩
     · -- `pos`
       rintro ⟨⟨⟨hlt, hBf⟩, hsf⟩, -, hs2⟩
-      obtain ⟨hrf, hrb, -, -⟩ := recip hP hr hsf hs2
+      obtain ⟨hrf, hrb, -, -⟩ := Device.DivFull.recip hP.divFull hr hsf hs2
       have hx0 : 0 < xb.toRat := by
         rw [ofRat_zero] at hlt
         have := (lt_iff hz0 hxn).mp hlt
@@ -222,7 +176,7 @@ theorem elem {P : Platform} (hP : Device P) {xb : BF16} {s : F32} {o : F8E4}
       exact NaNEq.refl _
     · -- `big`
       rintro ⟨⟨⟨hlt, hB⟩, hsf⟩, -, hs2⟩
-      obtain ⟨hrf, -, hrpos, hrneg⟩ := recip hP hr hsf hs2
+      obtain ⟨hrf, -, hrpos, hrneg⟩ := Device.DivFull.recip hP.divFull hr hsf hs2
       have hs0 : s.toRat ≠ 0 := by
         intro h; rw [FloatV.toReal_eq, h] at hs2; norm_num at hs2
       have hx0 : 0 < xb.toRat := by
@@ -274,7 +228,7 @@ theorem elem {P : Platform} (hP : Device P) {xb : BF16} {s : F32} {o : F8E4}
         decide +kernel
     · -- `nonpos`
       rintro ⟨⟨hle, hsf⟩, -, hs2⟩
-      obtain ⟨hrf, -, hrpos, hrneg⟩ := recip hP hr hsf hs2
+      obtain ⟨hrf, -, hrpos, hrneg⟩ := Device.DivFull.recip hP.divFull hr hsf hs2
       have hs0 : s.toRat ≠ 0 := by
         intro h; rw [FloatV.toReal_eq, h] at hs2; norm_num at hs2
       have hx0 : xb.toRat ≤ 0 := by

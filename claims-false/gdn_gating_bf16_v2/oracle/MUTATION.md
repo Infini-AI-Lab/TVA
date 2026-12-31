@@ -25,10 +25,10 @@ byte present). Program `2` (= `(2, 0, 0)`): `2 · 2^30` wraps to `-2^31`, lane 0
 loads `a`'s element `-2^31`, at `2^20 - 2^32 < 0`, an unaligned/out-of-range access: `Mem.read` is
 `none`.
 
-**Refutation outline** (`oracle/Proof.lean`, ~175 lines): `bad_ok` by `simp`/`omega` and the
-per-element disjointness (`Buf.elems_disjoint_of`); `bad_pre` as the witness of the claim's `claim_satisfiable` (`zeroMem_read`, `zero_f32`,
+**Refutation outline** (`oracle/Proof.lean`, ~149 lines): `bad_ok` by `simp`/`omega` and the
+per-element disjointness (`Buf.elems_disjoint_of`); `bad_pre` as the witness of the claim's `claim_satisfiable` (`Mem.read_of_allZero`, `Buf.valid_of_present`, `zero_f32`,
 `zero_bf16`, `expRoom_zero`); `bad_ub`: one step, the valid load of `A_log` (`Step.load` with
-zeros; `LoadOk` by `zeroMem_read` and a `decide` over the 8 lanes' alignment), then `Step.loadUB`
+zeros; `LoadOk` by `Mem.read_of_allZero` and a `decide` over the 8 lanes' alignment), then `Step.loadUB`
 at lane 0, address `2^20 - 2^32` (both side goals `decide`); `refute` applies `claim.Holds` to `bad`, `bad_ok`, `bad_pre` and gets the outcome `.ub` from `bad_ub`, a contradiction.
 Grader: about 30 s.
 

@@ -188,7 +188,7 @@ theorem glue_nonvf {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m m1
         rw [hsread b hb a ⟨jj, hjj⟩ hc hjV]
         have hyfin : (YY jj t (64 * b + a)).isFinite = true := hYfin
         rw [← hrep' b hb a ⟨jj, hjj⟩] at hyfin ⊢
-        exact congrArg some (((hstore b hb a ⟨jj, hjj⟩).eq (cvt_f32_bf16_notNaN hyfin)))
+        exact congrArg some (((hstore b hb a ⟨jj, hjj⟩).eq (FloatV.isNaN_cvt_of_isFinite Format.bfloat16_regular Format.bfloat16_ieee hyfin)))
       · intro hV hSt
         obtain ⟨-, ⟨hfa, hnorm⟩, -⟩ := hcore hV hSt
         refine ⟨fun c hc => ?_, ?_⟩

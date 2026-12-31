@@ -1,6 +1,9 @@
 import Proof.Row
+import TVA.Proof
 
 namespace Claims.LayerNormFwdF16
+
+open TVA
 
 namespace RowP
 
@@ -27,9 +30,7 @@ theorem mean_coef {u E D : ℝ} (hu0 : 0 < u) (hu : u ≤ 1 / 10 ^ 7)
 /-- Sum of `xl` over the whole block is `N · mu`. -/
 theorem sum_xl : ∑ j ∈ Finset.range r.B, r.xl j = r.N * r.mu := by
   have h : ∑ j ∈ Finset.range r.B, r.xl j = ∑ j ∈ Finset.range r.N, r.x j := by
-    rw [← Finset.sum_range_add_sum_Ico _ r.n_le_block]
-    rw [Finset.sum_eq_zero (s := Finset.Ico r.N r.B) (fun j hj => by
-      simp [xl, (Finset.mem_Ico.1 hj).1.not_gt]), add_zero]
+    rw [Dot.sum_range_of_zero r.n_le_block _ fun j h _ => by simp [xl, h.not_gt]]
     exact Finset.sum_congr rfl fun j hj => by simp [xl, Finset.mem_range.1 hj]
   have hN : (r.N : ℝ) ≠ 0 := by have := r.n_ge; positivity
   rw [h]; unfold mu; field_simp
@@ -37,9 +38,7 @@ theorem sum_xl : ∑ j ∈ Finset.range r.B, r.xl j = r.N * r.mu := by
 /-- Sum of `|xl|` over the whole block is `N · aMean`. -/
 theorem sum_abs_xl : ∑ j ∈ Finset.range r.B, |r.xl j| = r.N * r.aMean := by
   have h : ∑ j ∈ Finset.range r.B, |r.xl j| = ∑ j ∈ Finset.range r.N, |r.x j| := by
-    rw [← Finset.sum_range_add_sum_Ico _ r.n_le_block]
-    rw [Finset.sum_eq_zero (s := Finset.Ico r.N r.B) (fun j hj => by
-      simp [xl, (Finset.mem_Ico.1 hj).1.not_gt]), add_zero]
+    rw [Dot.sum_range_of_zero r.n_le_block _ fun j h _ => by simp [xl, h.not_gt]]
     exact Finset.sum_congr rfl fun j hj => by simp [xl, Finset.mem_range.1 hj]
   have hN : (r.N : ℝ) ≠ 0 := by have := r.n_ge; positivity
   rw [h]; unfold aMean; field_simp

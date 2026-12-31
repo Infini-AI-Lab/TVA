@@ -153,7 +153,7 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
     · intro l hl
       obtain ⟨r, c, ⟨⟩⟩ := l
       simp only [decide_eq_true_eq] at hl
-      exact ptr0_add d.q (offsQ d s) (r, c, ()) (offsQ_lane hd pu hi hs r c hl.1 hl.2)
+      exact Tensor.get_ptrAdd_zero d.q (offsQ d s) (r, c, ()) (offsQ_lane hd pu hi hs r c hl.1 hl.2)
     · intro l hl
       obtain ⟨r, c, ⟨⟩⟩ := l
       simp only [decide_eq_true_eq] at hl
@@ -271,7 +271,7 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
           case hp =>
             rintro ⟨r, e, ⟨⟩⟩ hen
             simp only [decide_eq_true_eq] at hen
-            exact ptr0_add d.o (offsO d s) (r, e, ()) (offsO_lane hd pu hi hs r e hen.1 hen.2)
+            exact Tensor.get_ptrAdd_zero d.o (offsO d s) (r, e, ()) (offsO_lane hd pu hi hs r e hen.1 hen.2)
           case hin =>
             rintro ⟨r, e, ⟨⟩⟩ hen
             simp only [decide_eq_true_eq] at hen
@@ -352,7 +352,7 @@ theorem safe_program_C {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {in
           case hp =>
             rintro ⟨r, e, ⟨⟩⟩ hen
             simp only [decide_eq_true_eq] at hen
-            exact ptr0_add d.o (offsO d s) (r, e, ()) (offsO_lane hd pu hi hs r e hen.1 hen.2)
+            exact Tensor.get_ptrAdd_zero d.o (offsO d s) (r, e, ()) (offsO_lane hd pu hi hs r e hen.1 hen.2)
           case hin =>
             rintro ⟨r, e, ⟨⟩⟩ hen
             simp only [decide_eq_true_eq] at hen

@@ -152,15 +152,9 @@ private theorem NL_exp_step {P : Platform} (hexp : Device.ExpF32 P) {a b xt ex :
     rw [NL_u32, NL_eta32] at hxtD0
     simp only [FloatV.toReal] at hxtD0 ⊢
     rw [hDdef]; linarith
-  have hroom : D + (uF * |D| + etaF) ≤ 88 := by
-    have k : uF = 1 / 16777216 := by norm_num [uF]
-    have k2 : etaF ≤ 1 := by norm_num [etaF]
-    rw [k]
-    rcases abs_cases D with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith
-  obtain ⟨hexfin, hnear⟩ := hexp.near hex hxtfin hxtD hroom
-  have herr : |(ex.toRat : ℝ) - Real.exp D| ≤ errE D (uF * |D| + etaF) := by
-    refine hnear.trans (le_of_eq ?_)
-    unfold errE expRel; rw [Real.exp_add D]; ring
+  obtain ⟨hexfin, hnear⟩ :=
+    hexp.near_le64 hex hxtfin hD (le_of_eq (by unfold uF etaF; ring)) hxtD
+  have herr : |(ex.toRat : ℝ) - Real.exp D| ≤ errE D (uF * |D| + etaF) := hnear
   refine ⟨hexfin, herr, ?_⟩
   have h1 := abs_add_le (Real.exp D) ((ex.toRat : ℝ) - Real.exp D)
   rw [show Real.exp D + ((ex.toRat : ℝ) - Real.exp D) = ex.toRat by ring,
@@ -170,18 +164,6 @@ private theorem NL_exp_step {P : Platform} (hexp : Device.ExpF32 P) {a b xt ex :
 
 
 /-! ### The weight chain -/
-
-/-- Auxiliary fact: pow121 le maxVal32. -/
-private lemma pow121_le_maxVal32 : (2 : ℝ) ^ 121 ≤ (Format.binary32.maxVal : ℝ) := by
-  rw [Format.binary32_maxVal_real]; norm_num
-
-/-- Auxiliary fact: pow120 le maxVal32. -/
-private lemma pow120_le_maxVal32 : (2 : ℝ) ^ 120 ≤ (Format.binary32.maxVal : ℝ) := by
-  rw [Format.binary32_maxVal_real]; norm_num
-
-/-- Auxiliary fact: pow122 le maxValbf. -/
-private lemma pow122_le_maxValbf : (2 : ℝ) ^ 122 ≤ (Format.bfloat16.maxVal : ℝ) := by
-  rw [Format.bfloat16_maxVal_real]; norm_num
 
 /-- The room of the three roundings: a bound on the products. -/
 private theorem NL_room {cb ex q1 dt eH : ℝ} (hee : |ex| ≤ eH) (h1 : |cb| * eH ≤ 2 ^ 120)
@@ -234,14 +216,16 @@ private theorem NL_chain {cb ex dt q1 q2 : F32} {w16 : BF16} (hcb : cb.isFinite 
       rw [abs_mul]; exact mul_le_mul_of_nonneg_left hee (abs_nonneg _)
     exact hp.trans h1
   obtain ⟨hq1fin, e1⟩ := hq1.mul_err_real Format.binary32_regular hcb hex
-    (by simp only [FloatV.toReal]; exact hm1.trans (pow120_le_maxVal32))
+    (by simp only [FloatV.toReal]
+        exact hm1.trans (Format.two_pow_le_binary32_maxVal_real (by norm_num)))
   have hq1err : |(q1.toRat : ℝ) - cb.toRat * ex.toRat| ≤ |(cb.toRat : ℝ) * ex.toRat| * uF + etaF := by
     rw [NL_u32, NL_eta32] at e1
     simpa only [FloatV.toReal] using e1
   obtain ⟨-, hroom2⟩ := NL_room hee h1 h2 hdtm hq1err
   -- the second product
   obtain ⟨hq2fin, e2⟩ := hq2.mul_err_real Format.binary32_regular hq1fin hdt
-    (by simp only [FloatV.toReal]; exact hroom2.trans (pow121_le_maxVal32))
+    (by simp only [FloatV.toReal]
+        exact hroom2.trans (Format.two_pow_le_binary32_maxVal_real (by norm_num)))
   have hq2err : |(q2.toRat : ℝ) - q1.toRat * dt.toRat| ≤ |(q1.toRat : ℝ) * dt.toRat| * uF + etaF := by
     rw [NL_u32, NL_eta32] at e2
     simpa only [FloatV.toReal] using e2
@@ -255,7 +239,7 @@ private theorem NL_chain {cb ex dt q1 q2 : F32} {w16 : BF16} (hcb : cb.isFinite 
     have hh : |(q2.toRat : ℝ)| ≤ 2 ^ 122 := by
       have : (2 : ℝ) ^ 121 * (1 + 1 / 16777216) + 1 / 2 ^ 150 ≤ 2 ^ 122 := by norm_num
       nlinarith [abs_nonneg ((q1.toRat : ℝ) * dt.toRat)]
-    exact hh.trans pow122_le_maxValbf
+    exact hh.trans (Format.two_pow_le_bfloat16_maxVal_real (by norm_num))
   obtain ⟨hwf, e3⟩ := hw.cvt_err_real Format.bfloat16_regular hq2fin
     (by simpa only [FloatV.toReal] using hq2m)
   refine ⟨hq1fin, hq2fin, hwf, hq1err, hq2err, ?_⟩

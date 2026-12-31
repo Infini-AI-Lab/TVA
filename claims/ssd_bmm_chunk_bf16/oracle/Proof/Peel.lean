@@ -168,40 +168,6 @@ theorem prog_lt {d : Inst} (hd : d.ok) (i : Fin (launch d).size) : (i : Nat) < 2
 /-- The `float32` with bit pattern `0` is `+0`. -/
 theorem f32_ofBits_zero : (DType.ofBits .f32 0 : F32) = FloatV.ofPat 0 := rfl
 
-/-- `tl.zeros [BM,BN] .f32` is the `+0` matrix. -/
-theorem zeros_f32_get2 (mll : Fin BM) (nn : Fin BN) :
-    (tl.zeros [BM, BN] .f32).get2 mll nn = (FloatV.ofPat 0 : F32) := rfl
-
-/-- `tl.convert .f32 .bf16` sends `+0` to `+0`. -/
-theorem conv_bf16_zero {P : Platform} {r : BF16}
-    (h : ConvRel P .f32 .bf16 (FloatV.ofPat 0) r) : r = FloatV.ofPat 0 := by
-  have h1 := ConvRel.f32_bf16_iff.mp h
-  rw [FloatV.cvt_ofPat_zero Format.binary32_regular] at h1
-  exact h1.eq (FloatV.isNaN_ofPat_zero Format.bfloat16_regular)
-
-/-! ## A loop rule with no writes in the body -/
-
-/-- The rule for `tl.forRange` with a loop-carried state and a body that writes nothing: if an invariant holds at each turn and the body keeps it, it holds at the end. -/
-theorem safe_forRange_ne {σ : Type} {α : Type} {sg : Bool} {w : Nat} {lo hi step : IntV sg w} {init : σ}
-    {body : IntV sg w → σ → Prog σ} {k : σ → Prog α} {E : Env} {R : Set Int}
-    {Q : α → Mem → Prop} {m : Mem}
-    (hrange : tl.RangeOk lo hi step)
-    (I : Nat → σ → Mem → Prop) {Wk : Set Int}
-    (h0 : I 0 init m)
-    (hstep : ∀ t, t < tl.tripCount lo.toInt hi.toInt step.toInt → ∀ st m₁, I t st m₁ →
-      Safe E R ∅ (fun st' m₂ => I (t + 1) st' m₂) m₁
-        (body (IntV.ofInt (lo.toInt + t * step.toInt)) st))
-    (hk : ∀ st m₁, I (tl.tripCount lo.toInt hi.toInt step.toInt) st m₁ → Safe E R Wk Q m₁ (k st)) :
-    Safe E R Wk Q m (tl.forRange lo hi step init body >>= k) := by
-  have hWt : ∀ t u, t < u → u < tl.tripCount lo.toInt hi.toInt step.toInt →
-      Disjoint ((fun _ => (∅ : Set Int)) t) ((fun _ => (∅ : Set Int)) u) := by
-    intro t u _ _
-    simp
-  have h := safe_forRange (E := E) (R := R) (Q := Q) (m := m) hrange I (fun _ => ∅) (Wk := Wk)
-    hWt (by rw [iterW_empty]; exact Set.empty_disjoint Wk) h0 hstep hk
-  rw [iterW_empty, Set.empty_union] at h
-  exact h
-
 /-! ## The loop invariant's ingredients -/
 
 /-- The step's relative error bound. -/

@@ -1,35 +1,10 @@
 import Proof.Setup
 
-/-! Small generic facts the row's leaf needs: the fused addition relation weakened to the plain
-one, a reduction tree's relation lifted along a pointwise implication, the value of the masked
-lane's zero constant, and the magnitude bounds that let a rounded `float32` stay below `2^57`. -/
-
-namespace TVA
-
-
-noncomputable section
-
-/-- **A fused addition is a plain one** (`AddRel`'s fused cases are guarded by `fusion = true`). -/
-theorem AddRel.of_true {f : Format} {fusion : Bool} {x y r : FloatV f}
-    (h : AddRel fusion x y r) : AddRel true x y r := by
-  unfold AddRel at h ⊢
-  rcases h with h | ⟨hf, h⟩
-  · exact Or.inl h
-  · obtain rfl := hf
-    exact Or.inr ⟨rfl, h⟩
-
-/-- **Lifting a reduction tree along a pointwise implication** of its combination relations. -/
-theorem Tree.Eval.mono {α : Type} {op op' : α → α → α → Prop} {x : Nat → α}
-    (h : ∀ a b c, op a b c → op' a b c) :
-    ∀ {t : Tree} {r : α}, t.Eval op x r → t.Eval op' x r := by
-  intro t r he
-  induction he with
-  | leaf i => exact .leaf i
-  | node _ _ hc ih1 ih2 => exact .node ih1 ih2 (h _ _ _ hc)
-
-end
-
-end TVA
+/-! Small generic facts the row's leaf needs: reads framed against a disjoint write, element
+sets, and a row's lanes in its program's block image. (The fused addition weakened to the plain
+one is the kit's `AddRel.to_fusion_true`, a tree lifted along it `Tree.Eval.imp`; the masked
+lane's zero constant `TVA.ConvRel.f32_bf16_zero`; `2^57 ≤ maxVal`
+`Format.two_pow_le_binary32_maxVal`.) -/
 
 namespace Claims.LayerNormFwd
 
@@ -37,35 +12,6 @@ open TVA
 open Format
 
 noncomputable section
-
-/-- **The masked lane's value is zero**: a converted zero constant of `bfloat16` is a finite
-zero. -/
-theorem ConvRel.f32_bf16_zero {P : Platform} {r : BF16}
-    (h : ConvRel P .f32 .bf16 (FloatV.ofPat (0 : ℕ) : F32) r) :
-    r.toReal = 0 ∧ r.isFinite = true := by
-  have hav := ConvRel.f32_bf16_iff.mp h
-  rw [FloatV.cvt_ofPat_zero Format.binary32_regular] at hav
-  rw [hav.eq_of_isFinite FloatV.isFinite_zero_bf16]
-  exact ⟨FloatV.toReal_ofPat_zero, FloatV.isFinite_zero_bf16⟩
-
-/-- An addition of two finite zeros has value zero (`FloatV.add_err`,
-`FloatV.toReal_eq_zero_of_abs_le_eta`). -/
-theorem FloatV.toRat_add_of_zero {f : Format} (hf : f.Regular) {x y : FloatV f}
-    (hxfin : x.isFinite = true) (hyfin : y.isFinite = true)
-    (hx : x.toRat = 0) (hy : y.toRat = 0) : (FloatV.add x y).toRat = 0 := by
-  have h := (FloatV.add_err hf hxfin hyfin
-    (by rw [hx, hy, add_zero, abs_zero]; exact (Format.maxVal_pos hf).le)).2
-  rw [hx, hy, add_zero, abs_zero, zero_mul, zero_add, sub_zero] at h
-  have h' : (FloatV.add x y).toReal = 0 := FloatV.toReal_eq_zero_of_abs_le_eta hf (by
-    unfold FloatV.toReal; exact_mod_cast h)
-  unfold FloatV.toReal at h'; exact_mod_cast h'
-
-/-- A buffer word's own address is in the set of its elements. -/
-theorem addr_mem_elems {dty : DType} {b : Buf dty} {S : Set Nat} {j : Nat} (hj : j ∈ S) :
-    (b.ptr (j : Int)).addr ∈ b.elems S := by
-  refine Buf.span_sub_elems b hj ?_
-  simpa using Mem.mem_span (d := dty) (a := (b.ptr (j : Int)).addr) (i := 0)
-    (DType.bytes_pos dty)
 
 /-- **A read that stays in one buffer is unaffected by a write to a disjoint buffer.** -/
 theorem read_frame {dty : DType} {B : Buf dty} {S : Set Nat} {j : Nat} (hj : j ∈ S)
@@ -113,14 +59,6 @@ theorem mem_img_row {d : Inst} {p t : Nat} (hp : t / 32 = p) (ht : t < d.T) :
     exact decide_eq_true ht
   · dsimp only
     rw [h32]
-
-/-- `2^57` is a finite `float32`. -/
-theorem two_pow_57_le_binary32_maxVal : (2 : ℚ) ^ 57 ≤ Format.binary32.maxVal := by
-  rw [Format.binary32_maxVal]; norm_num
-
-/-- `2^57` lies above `float32`'s smallest exponent. -/
-theorem binary32_emin_le_57 : Format.binary32.emin ≤ (57 : ℤ) := by
-  decide
 
 end
 

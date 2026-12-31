@@ -19,20 +19,6 @@ abbrev Bn (d : Inst) : Nat := (d.H + 8 - 1) / 8
 theorem launch_size (d : Inst) : (launch d).size = d.batch * Bn d := by
   simp [Launch.size, launch, Bn]
 
-/-- Program `i` of the grid: `pid 0 = i % batch`. -/
-theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = (i : Nat) % d.batch := rfl
-
-/-- Program `i` of the grid: `pid 1 = 0` (the grid's second axis is `1`). -/
-theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 1 = 0 := by
-  rw [Launch.ctx_pid1]; simp [launch, Nat.mod_one]
-
-/-- Program `i` of the grid: `pid 2 = i / batch`. -/
-theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 2 = (i : Nat) / d.batch := by
-  rw [Launch.ctx_pid2]; simp [launch]
-
 /-- `Bn d ≤ d.H`: the number of blocks of 8 heads does not exceed the heads. -/
 theorem bn_le (d : Inst) : Bn d ≤ d.H := by
   unfold Bn

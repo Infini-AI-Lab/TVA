@@ -85,16 +85,8 @@ theorem add_err_slack {l M r : F32} (hl : l.isFinite = true) (hM : M.isFinite = 
     rw [Format.binary32_maxVal_real] at h1
     exact h1.trans (by norm_num)
   obtain ⟨h1, -⟩ := FloatV.add_err_real_slack Format.binary32_regular hl hM hslack
-  rw [hr.eq_of_isFinite h1]
-  refine ⟨h1, ?_⟩
-  have hlt := Format.roundRat_rn_lt Format.binary32_regular (by decide)
-    (Format.binary32.sign l.pat && Format.binary32.sign M.pat)
-    (Format.binary32.toRat l.pat + Format.binary32.toRat M.pat)
-  unfold FloatV.add at h1 ⊢
-  rw [Format.add_of_finite .rn hl hM] at h1 ⊢
-  rw [FloatV.isFinite_ofPat hlt] at h1
-  rw [FloatV.toRat_ofPat hlt]
-  exact Format.roundRat_rn_err_of_finite Format.binary32_regular (by decide) _ h1
+  have hrf : r.isFinite = true := by rw [← hr.isFinite_eq]; exact h1
+  exact ⟨hrf, (hr.add_err_of_isFinite Format.binary32_regular (by decide) hl hM hrf).2⟩
 
 /-! ## The abstract triangle bound -/
 

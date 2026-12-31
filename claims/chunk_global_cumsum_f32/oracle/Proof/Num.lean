@@ -8,36 +8,13 @@ import Proof.Basic
 An output element is the evaluation of one tree of IEEE `float32` additions (`AddRel false`):
 the block's scan at its lane, joined with the running sum's tree. `tree_err` bounds any such
 tree of depth and node count at most `2^23` by `D·2^-23·A + 2^-126` (`Tree.errBound` relaxed
-with `Tree.errBound_le_lin`); `good_of_tree` adds the scale's product (`FloatV.mul_err`) and gives
+with `Tree.errBound_f32_le`); `good_of_tree` adds the scale's product (`FloatV.mul_err`) and gives
 `Good`.
 -/
 
 namespace Claims.ChunkGlobalCumsum
 
 open TVA
-
-/-- The tree bound of `float32` at depth and node count at most `2^23`. -/
-theorem errBound_relax (A : ℚ) (hA : 0 ≤ A) (D N : Nat) (hD : D ≤ 2 ^ 23) (hN : N ≤ 2 ^ 23) :
-    Tree.errBound Format.binary32.u Format.binary32.eta D N A ≤
-      (D : ℚ) * 2 ^ (-23 : ℤ) * A + 2 ^ (-126 : ℤ) := by
-  rw [Format.binary32_u, Format.binary32_eta]
-  have hDQ : (D : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hD
-  have hNQ : (N : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hN
-  have h24 : (2 : ℚ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
-  have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
-  have h126 : (2 : ℚ) ^ (-126 : ℤ) = 1 / 2 ^ 126 := by norm_num
-  have h150 : (2 : ℚ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
-  have hp := Tree.one_add_pow_le (x := (2 : ℚ) ^ (-24 : ℤ)) (by positivity) (n := D)
-    (by rw [h24]; linarith)
-  refine (Tree.errBound_le_of_pow_le (N := N) (by positivity) hA hp).trans ?_
-  rw [h24, h23, h126, h150]
-  have h1 : 1 + 2 * (D : ℚ) * (1 / 2 ^ 24) ≤ 2 := by linarith
-  have h2 : (1 / 2 ^ 150 : ℚ) * N * (1 + 2 * D * (1 / 2 ^ 24)) ≤ 1 / 2 ^ 126 :=
-    calc (1 / 2 ^ 150 : ℚ) * N * (1 + 2 * D * (1 / 2 ^ 24)) ≤ (1 / 2 ^ 150) * 2 ^ 23 * 2 := by
-          gcongr
-      _ = 1 / 2 ^ 126 := by norm_num
-  have : (D : ℚ) * (1 / 2 ^ 23) * A = 2 * D * (1 / 2 ^ 24) * A := by ring
-  linarith
 
 /-- **A tree of `float32` additions** of depth and node count at most `2^23` over finite leaves
 whose magnitudes sum to at most `2^126`: finite, within `D·2^-23·A + 2^-126` of the exact sum. -/
@@ -49,7 +26,7 @@ theorem tree_err {x : Nat → F32} {t : Tree} {r : F32} (h : t.Eval (AddRel fals
       |r.toRat - Tree.sumOf FloatV.toRat x t| ≤
         (t.depth : ℚ) * 2 ^ (-23 : ℤ) * Tree.absSumOf FloatV.toRat x t + 2 ^ (-126 : ℤ) := by
   have hA0 := Tree.absSumOf_nonneg FloatV.toRat x t
-  have hrel := errBound_relax _ hA0 t.depth t.nodes hD hN
+  have hrel := Tree.errBound_f32_le hA0 hD hN
   have hM : Tree.absSumOf FloatV.toRat x t +
       Tree.errBound Format.binary32.u Format.binary32.eta t.depth t.nodes
         (Tree.absSumOf FloatV.toRat x t) ≤ Format.binary32.maxVal := by

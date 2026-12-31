@@ -60,22 +60,13 @@ def rv : Tensor [512] I64 := ⟨fun i => IntV.ofInt (if i.1.val = 1 then 1 else 
 /-- The only program. -/
 def p0 : Fin (launch bad).size := ⟨0, by decide⟩
 
-/-- A load is fine when every lane's check passes (a decidable form of `LoadOk`). -/
-theorem loadOk_of {s : Shape} {m : Mem} {d : DType} {addrs : Idx s → Option Int} {v : Tensor s d.Val}
-    (h : ∀ i, (addrs i).all (fun a => decide (m.read d a = some (v.get i))) = true) :
-    LoadOk m d addrs v := by
-  intro i a ha
-  have := h i
-  rw [ha] at this
-  simpa using this
-
 /-- The launch can end in undefined behaviour: program `0` loads `sorted_topk_ids[0]` and the
 `reorder_ids` tile, and its store writes lane `1` past `src2dst`. -/
 theorem bad_ub (P : Platform) :
     Outcomes ((launch bad).env P) (model bad) (launch bad) mem .ub := by
   have r := (Reach.refl (E := (launch bad).env P) (Config.start (model bad) (launch bad) mem)).tail
     (.step p0 (Step.load (Tensor.scalar (IntV.ofInt 0 : I32)) (by intro i a h; cases h; cases i; show mem.read _ _ = _; decide)))
-  have r := r.tail (.step p0 (Step.load rv (loadOk_of (by decide +kernel))))
+  have r := r.tail (.step p0 (Step.load rv (LoadOk.of_decide (by decide +kernel))))
   exact ⟨_, _, r, p0, Step.storeUB (fun h => (h ((1 : Fin 512), ()) (2 ^ 34 + 4) (by decide +kernel)).2 0 (by decide) (by decide +kernel))⟩
 
 /-- The memory is covered: the buffers are valid, `sorted = [0, 0]` and `reorder = [0, 1]` meet

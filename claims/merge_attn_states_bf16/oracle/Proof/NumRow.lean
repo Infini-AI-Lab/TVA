@@ -377,7 +377,7 @@ theorem add_bound {prodp prods out32 : F32} {MX : ℝ}
     rw [Format.binary32_u, Format.binary32_eta, Format.binary32_maxVal]
     push_cast
     simpa [FloatV.toReal] using hMreal
-  obtain ⟨hfin, herr⟩ := addRel_err_w (f := Format.binary32) Format.binary32_regular
+  obtain ⟨hfin, herr⟩ := FloatV.AddRel.err_wide (f := Format.binary32) Format.binary32_regular
     (by decide : Format.binary32.specials ≠ .finite)
     (by rw [Format.binary32_u]; norm_num : Format.binary32.u ≤ 1 / 16) ha hf1 hf2 hM
   refine ⟨hfin, ?_⟩

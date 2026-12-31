@@ -1,7 +1,6 @@
 import Proof.Defs
 import Proof.Lanes
 import Proof.Ptr
-import Proof.Zero
 import Proof.Spec
 
 /-!
@@ -14,10 +13,10 @@ its tile of `BLOCK_H` columns of output row `row`. The proof:
 2. `Lanes`: the `int64` expressions of the kernel (range masks, local row times stride) do not
    wrap and equal the claim's integers;
 3. `Ptr`: the pointer of each lane of the loads and the store is the element the claim names;
-4. `Zero`: the masked-off value `other` is the `bfloat16` `+0`;
-5. `safe_program` (here): one program, walked line by line with the rules of `TVA.Proof.Rules`;
-6. `Spec`: footprints of distinct programs do not conflict, and the programs' results give `Post`;
-7. `main` (here): `correct_of_safe` ties 5 and 6 together.
+4. `safe_program` (here): one program, walked line by line with the rules of `TVA.Proof.Rules`
+   (the masked-off value `other` is the `bfloat16` `+0`: `ConvRel.f32_bf16_zero`);
+5. `Spec`: footprints of distinct programs do not conflict, and the programs' results give `Post`;
+6. `main` (here): `correct_of_safe` ties 4 and 5 together.
 -/
 
 namespace Claims.VocabEmbedding
@@ -71,11 +70,6 @@ theorem convRel_i64_exists {P : Platform} {dt : DType} (hdt : dt = .i32 ∨ dt =
     exact ⟨IntV.ofInt x.toInt, rfl⟩
   · cases h
     exact ⟨IntV.ofInt x.toInt, rfl⟩
-
-/-- A `float32` element's conversion to `bfloat16` is its rounding. -/
-theorem convRel_bf16_cvt {P : Platform} (x : F32) :
-    ConvRel P .f32 .bf16 x (FloatV.cvt x) := by
-  exact FloatRel.cvt_of_std (f := .binary32) (g := .bfloat16) (by decide) (by decide) (by decide) x
 
 /-! ## The block mask, lane by lane -/
 
@@ -172,11 +166,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   refine safe_convert ?_ ?_
   · intro i
     exact ⟨FloatV.cvt ((tl.full [d.BLOCK_H] (FloatV.litF32 (FloatV.ofPat 0))).get i),
-      convRel_bf16_cvt _⟩
+      ConvRel.cvt_f32_bf16 _⟩
   intro other hother
   have hother0 : ∀ l : Fin (d.BLOCK_H - 0), other.get (l, ()) = (FloatV.ofPat 0 : BF16) := by
     intro l
-    exact convRel_bf16_zero (P := E.P) (hother (l, ()))
+    exact ConvRel.f32_bf16_zero (by rw [← FloatV.litF32_ofPat_zero]; exact hother (l, ()))
   -- line 96: `vals = tl.load(weight_ptr + local_id * weight_stride0 + cols, mask, other)`
   refine safe_load_buf (d := .bf16) (s := [d.BLOCK_H - 0]) (b := d.weight)
     (ptrs := d.weight.ptr 0 + (localIdT d token.item).item * (IntV.ofNat d.weight_stride0 : I64) +

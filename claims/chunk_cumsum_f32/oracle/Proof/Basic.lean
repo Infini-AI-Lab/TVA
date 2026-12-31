@@ -5,9 +5,9 @@ import Proof.Facts
 /-!
 # The model's body, unfolded, and the launch
 
-`body_eq` writes the model's body out line by line; `launch_size`, `launch_pid` and `launch_valid`
-say the launch is a valid one-dimensional grid of `gridSize d` programs whose program `i` has
-`program_id(0) = i`.
+`body_eq` writes the model's body out line by line; `launch_size` and `launch_valid` say the
+launch is a valid one-dimensional grid of `gridSize d` programs (program `i` has `program_id(0) = i`:
+the kit's `Launch.ctx_pid0_of_eq`).
 -/
 
 namespace Claims.ChunkCumsum
@@ -58,10 +58,6 @@ theorem body_eq (d : Inst) (hd : d.ok) (c : Ctx) :
 
 /-- The grid has `gridSize d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = gridSize d := Launch.size_grid1 _ _ _
-
-/-- Program number `i`'s first grid coordinate. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
 
 /-- `BT` is positive. -/
 theorem bt_pos {d : Inst} (hd : d.ok) : 0 < d.BT := by

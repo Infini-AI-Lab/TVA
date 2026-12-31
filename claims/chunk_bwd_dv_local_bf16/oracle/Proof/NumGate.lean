@@ -90,48 +90,6 @@ theorem rpow_two_gap {a b e : ℝ} (h : |b - a| ≤ e) : |(2 : ℝ) ^ b - (2 : �
     rw [hinv, abs_of_nonpos (by nlinarith)]
     nlinarith
 
-/-- **The exact difference rounds with one rounding when the result is finite.** -/
-theorem sub_finite_err {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hfin : (FloatV.sub x y).isFinite = true) :
-    |(FloatV.sub x y).toRat - (x.toRat - y.toRat)| ≤
-      |x.toRat - y.toRat| * Format.binary32.u + Format.binary32.eta := by
-  have hf := Format.binary32_regular
-  by_cases hin : |x.toRat - y.toRat| ≤ Format.binary32.maxVal
-  · exact (FloatV.sub_err hf hx hy hin).2
-  · push Not at hin
-    have hxf : Format.binary32.isFinite x.pat = true := hx
-    have hyf : Format.binary32.isFinite y.pat = true := hy
-    have hsub : (FloatV.sub x y) = FloatV.ofPat (Format.binary32.roundRat .rn false
-        (Format.binary32.sign x.pat && !Format.binary32.sign y.pat) (x.toRat - y.toRat)) := by
-      unfold FloatV.sub
-      rw [Format.sub_of_finite .rn hxf hyf]
-      rfl
-    have hfin' : Format.binary32.isFinite (Format.binary32.roundRat .rn false
-        (Format.binary32.sign x.pat && !Format.binary32.sign y.pat) (x.toRat - y.toRat)) = true := by
-      by_contra hcon
-      have hlt : Format.binary32.roundRat .rn false
-          (Format.binary32.sign x.pat && !Format.binary32.sign y.pat) (x.toRat - y.toRat)
-          < 2 ^ Format.binary32.width := by
-        exact Format.roundRat_rn_lt Format.binary32_regular (by decide) _ _
-      rw [hsub, FloatV.isFinite_ofPat hlt] at hfin
-      exact hcon hfin
-    have herr := Format.roundRat_rn_err_of_finite hf (by decide) _ hfin'
-    have hlt : Format.binary32.roundRat .rn false
-        (Format.binary32.sign x.pat && !Format.binary32.sign y.pat) (x.toRat - y.toRat)
-        < 2 ^ Format.binary32.width := Format.roundRat_rn_lt Format.binary32_regular (by decide) _ _
-    have hval : (FloatV.sub x y).toRat = Format.binary32.toRat (Format.binary32.roundRat .rn false
-        (Format.binary32.sign x.pat && !Format.binary32.sign y.pat) (x.toRat - y.toRat)) := by
-      rw [hsub, FloatV.toRat_ofPat hlt]
-    rw [hval]
-    refine herr.trans ?_
-    have hle : |Format.binary32.toRat (Format.binary32.roundRat .rn false
-        (Format.binary32.sign x.pat && !Format.binary32.sign y.pat) (x.toRat - y.toRat))| ≤
-        Format.binary32.maxVal := by
-      have := FloatV.abs_toRat_le_maxVal hf (x := FloatV.sub x y) hfin
-      rwa [hval] at this
-    have hu0 := Format.u_nonneg (f := Format.binary32)
-    nlinarith [mul_le_mul_of_nonneg_right hle hu0, mul_le_mul_of_nonneg_right hin.le hu0]
-
 /-- **The gate factor**: for finite `float32` values `x`, `y` with `x - y ≤ 64`, `tl.exp2` of
 the `float32` difference (every result the platform allows) is finite and within `wErrR` of
 `2^(x - y)`. -/
@@ -149,7 +107,7 @@ theorem gate_exp2 {P : Platform} (hP : Device P) {x y : F32} (hx : x.isFinite = 
     have hnan : (FloatV.sub x y).isNaN = false := ((FloatV.isFinite_iff).mp hfin).1
     have hse : s = FloatV.sub x y := hs.eq hnan
     subst hse
-    have hbd := sub_finite_err hx hy hfin
+    have hbd := (FloatV.sub_err_of_isFinite Format.binary32_regular (by decide) hx hy hfin).1
     set q : ℚ := x.toRat - y.toRat with hq
     have hdg : (q : ℝ) = (x.toRat : ℝ) - y.toRat := by rw [hq]; push_cast; ring
     rw [← hdg] at hup ⊢

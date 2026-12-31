@@ -9,7 +9,7 @@ One row: the `BD ≤ 512` lanes `x k` (`dy`) and `y k` (`y`), their IEEE product
 a tree of fusable additions of depth at most `9` (`tl.sumBound` with `Device.SumDepth`). The lanes
 from `D` on are zeros. With `g`, `a` the row's real values, `S = Σ_{k<D} g_k·a_k` and
 `A = Σ_{k<D} |g_k·a_k| ≤ 2^124`, the sum is finite and within `29·2^-24·A + 2600·2^-150` of `S`
-(`rowsum_err`, from `sum_bcast_mul_depth_err`).
+(`rowsum_err`, from `Dot.sum_mul_err`).
 -/
 
 namespace Claims.L2NormBwd
@@ -19,21 +19,6 @@ open TVA
 /-- `(1 + 3u)^9 ≤ 1 + 27.01·u` for `u = 2^-24`. -/
 theorem pow9_le : (1 + 3 * (2 : ℚ) ^ (-24 : ℤ)) ^ 9 ≤ 1 + 2701 / 100 * (2 : ℚ) ^ (-24 : ℤ) := by
   norm_num [zpow_neg]
-
-/-- **The bound of the row sum**, at depth `9` and at most `512` lanes:
-`bcastDepthBound 9 K B ≤ 29u·B + 2600η`. -/
-theorem bcast_le {K : Nat} (hK : K ≤ 512) {B : ℚ} (hB : 0 ≤ B) :
-    bcastDepthBound 9 K B ≤ 29 * (2 : ℚ) ^ (-24 : ℤ) * B + 2600 * (2 : ℚ) ^ (-150 : ℤ) := by
-  unfold bcastDepthBound
-  rw [Format.binary32_u, Format.binary32_eta]
-  have h := Tree.errBound_le_of_pow_le (N := K - 1)
-    (A := (1 + (2 : ℚ) ^ (-24 : ℤ)) * B + K * (2 : ℚ) ^ (-150 : ℤ)) (η := 4 * (2 : ℚ) ^ (-150 : ℤ))
-    (by positivity) (by positivity) pow9_le
-  have hKq : (K : ℚ) ≤ 512 := by exact_mod_cast hK
-  have hK1 : ((K - 1 : Nat) : ℚ) ≤ 511 := by exact_mod_cast (by omega : K - 1 ≤ 511)
-  have hK0 : (0 : ℚ) ≤ ((K - 1 : Nat) : ℚ) := by positivity
-  norm_num [zpow_neg] at h ⊢
-  nlinarith
 
 /-- **The row sum.** The IEEE products `p k` of the lanes `x k`, `y k` (`k < BD ≤ 512`), summed
 along a tree of fusable additions of depth at most `Dp ≤ 9`, with the lanes from `D` on zero and
@@ -49,90 +34,36 @@ theorem rowsum_err {fusion : Bool} {D BD Dp : Nat} (hDB : D ≤ BD) (hBD : BD �
     (hA : rowAbs a g D ≤ 2 ^ 124) :
     s.isFinite = true ∧
       |s.toReal - rowDot a g D| ≤ 29 / 2 ^ 24 * rowAbs a g D + 2600 / 2 ^ 150 := by
-  set Bq : ℚ := ((List.range BD).map fun k => |(x k).toRat * (y k).toRat|).sum with hBq
-  set Sq : ℚ := ((List.range BD).map fun k => (x k).toRat * (y k).toRat).sum with hSq
-  -- the lanes as reals
-  have hlane : ∀ k, k < BD → ((x k).toRat * (y k).toRat : ℝ) =
-      if k < D then g k * a k else 0 := by
-    intro k hk
-    split_ifs with hkD
-    · rw [← hxg k hkD, ← hya k hkD]; rfl
-    · have := hz k (by omega) hk
-      simp only [FloatV.toReal] at this
-      rw [this, zero_mul]
-  have hBR : (Bq : ℝ) = rowAbs a g D := by
-    rw [hBq, List.sum_map_range]
-    push_cast
-    rw [rowAbs, ← Finset.sum_subset (Finset.range_subset_range.mpr hDB)]
-    · refine Finset.sum_congr rfl (fun k hk => ?_)
-      have hk' := Finset.mem_range.mp hk
-      have := hlane k (by omega)
-      rw [ite_eq_left hk'] at this
-      rw [this]
-    · intro k hk hkD
-      have hk' := Finset.mem_range.mp hk
-      have hkD' : ¬ k < D := fun h => hkD (Finset.mem_range.mpr h)
-      have := hlane k hk'
-      rw [ite_eq_right hkD'] at this
-      rw [this, abs_zero]
-  have hSR : (Sq : ℝ) = rowDot a g D := by
-    rw [hSq, List.sum_map_range]
-    push_cast
-    rw [rowDot, ← Finset.sum_subset (Finset.range_subset_range.mpr hDB)]
-    · refine Finset.sum_congr rfl (fun k hk => ?_)
-      have hk' := Finset.mem_range.mp hk
-      have := hlane k (by omega)
-      rw [ite_eq_left hk'] at this
-      rw [this]
-    · intro k hk hkD
-      have hk' := Finset.mem_range.mp hk
-      have hkD' : ¬ k < D := fun h => hkD (Finset.mem_range.mpr h)
-      have := hlane k hk'
-      rw [ite_eq_right hkD'] at this
-      rw [this]
-  have hB0 : 0 ≤ Bq := by
-    rw [hBq, List.sum_map_range]; exact Finset.sum_nonneg (fun _ _ => abs_nonneg _)
-  have hBle : Bq ≤ 2 ^ 124 := by
-    have : (Bq : ℝ) ≤ 2 ^ 124 := by rw [hBR]; exact hA
-    exact_mod_cast this
-  -- each product is in range
-  have hab : ∀ k, k < BD → |(x k).toRat * (y k).toRat| ≤ Format.binary32.maxVal := by
-    intro k hk
-    have h1 : |(x k).toRat * (y k).toRat| ≤ Bq := by
-      rw [hBq, List.sum_map_range]
-      exact Finset.single_le_sum (f := fun k => |(x k).toRat * (y k).toRat|)
-        (fun _ _ => abs_nonneg _) (Finset.mem_range.mpr hk)
-    refine h1.trans (hBle.trans ?_)
-    rw [Format.binary32_maxVal]; norm_num
-  -- room for the tree
-  have hM : ((1 + Format.binary32.u) * Bq + BD * Format.binary32.eta) +
-      Tree.errBound (3 * Format.binary32.u) (4 * Format.binary32.eta) 9 (BD - 1)
-        ((1 + Format.binary32.u) * Bq + BD * Format.binary32.eta) ≤
-        Format.binary32.maxVal / 2 - 2 * Format.binary32.eta := by
-    have hb := bcast_le hBD hB0
-    unfold bcastDepthBound at hb
-    rw [Format.binary32_u, Format.binary32_eta, Format.binary32_maxVal]
-    rw [Format.binary32_u, Format.binary32_eta] at hb
-    have hBDq : (BD : ℚ) ≤ 512 := by exact_mod_cast hBD
-    have key : ∀ E u η : ℚ, u = 2 ^ (-24 : ℤ) → η = 2 ^ (-150 : ℤ) →
-        E + (u * Bq + BD * η) ≤ 29 * u * Bq + 2600 * η →
-        (1 + u) * Bq + BD * η + E ≤ (2 ^ 24 - 1) * 2 ^ 104 / 2 - 2 * η := by
-      intro E u η hu hη h
-      subst hu hη
-      norm_num [zpow_neg] at h ⊢
-      nlinarith [hBle, hBDq, hB0]
-    exact key _ _ _ rfl rfl hb
-  obtain ⟨hfin, herr⟩ := sum_bcast_mul_depth_err (fusion := fusion) (K := BD) (D := 9) x y p hp
-    hcov (hd.trans hDp) ht hx hy hab hM
+  have hA0 : 0 ≤ rowAbs a g D := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have hBDr : (BD : ℝ) ≤ 512 := by exact_mod_cast hBD
+  obtain ⟨hfin, herr⟩ := Dot.sum_mul_err (Dp := 9) x y p g a hDB hp hcov (hd.trans hDp) ht hx hy
+    hxg hya (fun k h1 h2 => Or.inl (hz k h1 h2)) (c := 2701 / 100 * 2 ^ (-24 : ℤ)) (by
+      have := pow9_le; push_cast at this ⊢; linarith) (by
+      push_cast
+      have hb : ((1 : ℝ) + 2701 / 100 * 2 ^ (-24 : ℤ)) * ((1 + 2 ^ (-24 : ℤ)) * 2 ^ 124 +
+          5 * 512 * 2 ^ (-150 : ℤ)) ≤ 2 ^ (127 : ℤ) - 2 ^ (104 : ℤ) := by norm_num
+      have h1 : (1 + 2 ^ (-24 : ℤ)) * rowAbs a g D + 5 * BD * 2 ^ (-150 : ℤ) ≤
+          (1 + 2 ^ (-24 : ℤ)) * 2 ^ 124 + 5 * 512 * 2 ^ (-150 : ℤ) := by
+        have := mul_le_mul_of_nonneg_left hA (by positivity : (0 : ℝ) ≤ 1 + 2 ^ (-24 : ℤ))
+        have := mul_le_mul_of_nonneg_right hBDr (by positivity : (0 : ℝ) ≤ 5 * 2 ^ (-150 : ℤ))
+        linarith
+      have := mul_le_mul_of_nonneg_left h1 (by positivity : (0 : ℝ) ≤ 1 + 2701 / 100 * 2 ^ (-24 : ℤ))
+      unfold rowAbs at this
+      linarith)
   refine ⟨hfin, ?_⟩
-  have hb := bcast_le hBD hB0
-  have hq : |s.toRat - Sq| ≤ 29 * (2 : ℚ) ^ (-24 : ℤ) * Bq + 2600 * (2 : ℚ) ^ (-150 : ℤ) :=
-    herr.trans hb
-  have hR := (Rat.cast_le (K := ℝ)).mpr hq
-  push_cast at hR
-  rw [hSR, hBR] at hR
-  simp only [FloatV.toReal]
-  norm_num [zpow_neg] at hR ⊢
+  unfold rowDot
+  push_cast at herr
+  have hc1 : (2 : ℝ) ^ (-24 : ℤ) + 2701 / 100 * 2 ^ (-24 : ℤ) * (1 + 2 ^ (-24 : ℤ)) ≤ 29 / 2 ^ 24 := by
+    norm_num
+  have hc2 : 5 * (1 + 2701 / 100 * (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) * 512 ≤ 2600 / 2 ^ 150 := by
+    norm_num
+  have h1 := mul_le_mul_of_nonneg_right hc1 hA0
+  have h2 : 5 * BD * (1 + 2701 / 100 * (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) ≤
+      5 * (1 + 2701 / 100 * (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ) * 512 := by
+    have := mul_le_mul_of_nonneg_left hBDr
+      (by positivity : (0 : ℝ) ≤ 5 * (1 + 2701 / 100 * (2 : ℝ) ^ (-24 : ℤ)) * 2 ^ (-150 : ℤ))
+    linarith
+  unfold rowAbs at h1 ⊢
   linarith
 
 end Claims.L2NormBwd

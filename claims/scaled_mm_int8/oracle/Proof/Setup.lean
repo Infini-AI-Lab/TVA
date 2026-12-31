@@ -102,31 +102,4 @@ theorem Inv.acc {d : Inst} {init : Mem} {p t : Nat} {st : St d} (h : Inv d init 
       ∑ k ∈ Finset.range (t * d.BK), rA init d (pm d p * d.BM + i.1) k * rB init d k (pn d p * d.BN + j.1) :=
   h.2.2.2 i j hi hj
 
-/-- `safe_store_buf` with the trailing bind absorbed, so it applies to a bare `tl.store`. -/
-theorem safe_store_buf_ret {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {d : DType}
-    {s : Shape} {m : Mem} (b : Buf d) {ptrs : Tensor s (Ptr d)} {mask : Option (Tensor s Bool)}
-    {vals : Tensor s d.Val} {g : Idx s → Nat} {en : Idx s → Bool}
-    (hA : b.Addrs (tl.addrs ptrs mask) g en) (hin : ∀ i, en i = true → g i < b.len)
-    (hinj : ∀ i j, en i = true → en j = true → g i = g j → i = j)
-    (hv : b.Valid m) (hW : b.elems (Buf.img g en) ⊆ W)
-    (hk : ∀ m', (∀ i, en i = true → m'.read d (b.ptr (g i : Int)).addr = some (vals.get i)) →
-      (∀ x, x ∉ b.elems (Buf.img g en) → m' x = m x) → (∀ x, m x ≠ none → m' x ≠ none) →
-      Safe E R (W \ b.elems (Buf.img g en)) Q m' (Prog.ret ())) :
-    Safe E R W Q m (tl.store ptrs vals mask) := by
-  change Safe E R W Q m (tl.store ptrs vals mask >>= Prog.ret)
-  exact safe_store_buf (b := b) (g := g) (en := en) (k := Prog.ret) hA hin hinj hv hW hk
-
-/-- A `for` loop whose body only reads memory, with invariant `I`, is safe when the range is accepted and `I` is kept. -/
-theorem safe_forRange_ro {E : Env} {R Wk : Set Int} {α : Type} {σ : Type} {sg : Bool} {w : Nat}
-    {lo hi step : IntV sg w} {init : σ} {body : IntV sg w → σ → Prog σ} {k : σ → Prog α}
-    {Q : α → Mem → Prop} {m : Mem}
-    (hrange : tl.RangeOk lo hi step) (I : Nat → σ → Mem → Prop) (h0 : I 0 init m)
-    (hstep : ∀ t, t < tl.tripCount lo.toInt hi.toInt step.toInt → ∀ st m₁, I t st m₁ →
-      Safe E R ∅ (fun st' m₂ => I (t + 1) st' m₂) m₁ (body (IntV.ofInt (lo.toInt + t * step.toInt)) st))
-    (hk : ∀ st m₁, I (tl.tripCount lo.toInt hi.toInt step.toInt) st m₁ → Safe E R Wk Q m₁ (k st)) :
-    Safe E R Wk Q m (tl.forRange lo hi step init body >>= k) := by
-  have h := safe_forRange (E := E) (R := R) (Q := Q) (m := m) (Wt := fun _ => ∅) hrange I
-    (by intro t u _ _; simp) (by simp [iterW_empty]) h0 hstep hk
-  simpa [iterW_empty] using h
-
 end Claims.ScaledMmInt8

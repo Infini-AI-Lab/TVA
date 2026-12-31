@@ -366,8 +366,8 @@ theorem numfinal_addc {fusion : Bool} {x D acc r : F32} (hx : x.isFinite = true)
     (hmm : FloatV.NaNEq (FloatV.mul x D) m) (hr : AddRel fusion acc m r) :
     r.isFinite = true ∧ |r.toReal - (x.toReal * D.toReal + acc.toReal)| ≤
       2 ^ (-21 : ℤ) * (|x.toReal * D.toReal| + |acc.toReal|) + 6 * 2 ^ (-150 : ℤ) := by
-  have hmax : (2 : ℝ) ^ 122 ≤ (Format.binary32.maxVal : ℝ) := by
-    rw [Format.binary32_maxVal_real]; norm_num
+  have hmax : (2 : ℝ) ^ 122 ≤ (Format.binary32.maxVal : ℝ) :=
+    Format.two_pow_le_binary32_maxVal_real (by norm_num)
   have hxD : 0 ≤ |x.toReal * D.toReal| := abs_nonneg _
   have hac : 0 ≤ |acc.toReal| := abs_nonneg _
   have hu : (0 : ℝ) < 2 ^ (-24 : ℤ) := by positivity

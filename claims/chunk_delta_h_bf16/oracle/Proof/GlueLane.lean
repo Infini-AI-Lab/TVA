@@ -75,10 +75,7 @@ theorem vf_consts : (0 ≤ rD + 4 * u32 ∧ rD + 4 * u32 ≤ 16 / 10 ^ 6) ∧
 /-- A lane of `tl.zeros` is a finite zero. -/
 theorem zeros_lane {m n : Nat} (i : Fin m) (jj : Fin n) : ((tl.zeros [m, n] .f32).get2 i jj).isFinite = true ∧
     ((tl.zeros [m, n] .f32).get2 i jj).toReal = 0 := by
-  obtain ⟨hf, hr⟩ := DType.val?_f32.1 (DType.val?_zero_f32)
-  have e : (tl.zeros [m, n] .f32).get2 i jj = FloatV.ofPat 0 := rfl
-  rw [e]
-  exact ⟨hf, by unfold FloatV.toReal; rw [hr]; simp⟩
+  rw [Tensor.get2_tl_zeros_f32]; exact ⟨FloatV.isFinite_zero_f32, FloatV.toReal_ofPat_zero⟩
 
 /-- **One column of a trip (`[K, V]` layout), from the blocks' tiles.** `lane_core` at lane `jj`. -/
 theorem lane_nonvf_fam {d : Inst} (hd : d.ok) {E : Env} (hP : Device E.P) {init m5 : Mem}

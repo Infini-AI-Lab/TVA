@@ -195,10 +195,6 @@ theorem launch_size (d : Inst) : (launch d).size = grid d := by
   rw [h]
   rfl
 
-/-- Program `i` has `tl.program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- The launch is valid: fewer than `2^31` programs, every block shape a power of two. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 hd.grid_x hd.blocks
@@ -435,7 +431,7 @@ theorem safe_pidPrefix {P : Platform} {R W : Set Int} {α : Type} {Q : α → Me
   have hBN31 : d.BN < 2 ^ 31 := by omega
   have hpid : (IntV.ofNat (i : Nat) : I32).toInt = (i : Int) := i32_pid d hd i
   unfold pidPrefix
-  simp only [tl.program_id, launch_pid]
+  simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
   refine safe_idiv1 (w := 32) ?_ ?_ ?_
   · rw [toInt_add_ofNat (a := d.EM) (b := d.BM - 1) (by have := hd.EM_le; omega)]; positivity
   · rw [IntV.I32.toInt_ofNat hBM31]; exact_mod_cast hBM0

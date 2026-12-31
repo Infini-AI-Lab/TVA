@@ -294,7 +294,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       intro r1 hr1
       simp only [Prog.pure_eq]
       have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
-        simp only [tl.program_id, launch_pid]
+        simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
         exact IntV.I32.toInt_ofNat hi_lt
       have hT32 : IntV.toInt (IntV.ofNat (Tn d) : I32) = ((Tn d : Nat) : Int) := IntV.I32.toInt_ofNat hT
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
@@ -327,7 +327,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       intro o_a hoa
       simp only [Prog.pure_eq]
       have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
-        simp only [tl.program_id, launch_pid]
+        simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
         exact IntV.I32.toInt_ofNat hi_lt
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
         have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
@@ -372,7 +372,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       intro r1 hr1
       simp only [Prog.pure_eq]
       have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
-        simp only [tl.program_id, launch_pid]
+        simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
         exact IntV.I32.toInt_ofNat hi_lt
       have hT32 : IntV.toInt (IntV.ofNat (Tn d) : I32) = ((Tn d : Nat) : Int) := IntV.I32.toInt_ofNat hT
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
@@ -405,7 +405,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       intro o_a hoa
       simp only [Prog.pure_eq]
       have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
-        simp only [tl.program_id, launch_pid]
+        simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
         exact IntV.I32.toInt_ofNat hi_lt
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
         have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()

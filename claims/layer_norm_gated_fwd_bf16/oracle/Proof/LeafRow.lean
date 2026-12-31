@@ -46,10 +46,7 @@ theorem lane_sq {a : BF16} {xb : F32} {xx : F32} (ha : a.isFinite = true)
     (hm : FloatV.NaNEq (FloatV.mul xb xb) xx) :
     xx.isFinite = true ∧
       |xx.toReal - a.toReal ^ 2| ≤ (2 : ℝ) ^ (-24 : ℤ) * a.toReal ^ 2 + (2 : ℝ) ^ (-150 : ℤ) := by
-  have hq : |xb.toReal * xb.toReal| ≤ (2 : ℝ) ^ (127 : ℤ) := by
-    rw [hxb.2, ← pow_two, abs_of_nonneg (sq_nonneg _)]; exact hroom
-  obtain ⟨h1, h2⟩ := FloatV.NaNEq.mul_err_f32 hm hxb.1 hxb.1 hq
-  rw [hxb.2, ← pow_two, abs_of_nonneg (sq_nonneg a.toReal)] at h2
-  exact ⟨h1, h2⟩
+  have := Norm.sq_err_of_sq_le hm hxb.1 (by rw [hxb.2]; exact hroom)
+  rwa [hxb.2] at this
 
 end Claims.LayerNormGatedFwd

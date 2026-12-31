@@ -37,21 +37,21 @@ open TVA
 theorem pid0_eq (d : Inst) (i : Fin (launch d).size) :
     tl.program_id ((launch d).ctx i) 0 = (IntV.ofNat (qOf d i) : I32) := by
   show (IntV.ofNat (((launch d).ctx i).pid 0) : I32) = _
-  rw [launch_pid0]
+  rw [Launch.ctx_pid0_of_grid (launch d) rfl]
   rfl
 
 /-- `program_id(1)` of program `i` as an `int32`. -/
 theorem pid1_eq (d : Inst) (i : Fin (launch d).size) :
     tl.program_id ((launch d).ctx i) 1 = (IntV.ofNat (chunkOf d i) : I32) := by
   show (IntV.ofNat (((launch d).ctx i).pid 1) : I32) = _
-  rw [launch_pid1]
+  rw [Launch.ctx_pid1_of_grid (launch d) rfl]
   rfl
 
 /-- `program_id(2)` of program `i` as an `int32`. -/
 theorem pid2_eq (d : Inst) (i : Fin (launch d).size) :
     tl.program_id ((launch d).ctx i) 2 = (IntV.ofNat (headOf d i) : I32) := by
   show (IntV.ofNat (((launch d).ctx i).pid 2) : I32) = _
-  rw [launch_pid2]
+  rw [Launch.ctx_pid2_of_grid (launch d) rfl]
   rfl
 
 /-! ### `IntV` arithmetic on nonnegative values -/

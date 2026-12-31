@@ -8,7 +8,7 @@ device facts for `/` (`DivFull`) and `tl.math.log2` (`Log2F32`), the product bef
 finite, at least `C`, and within `C·2^-17` of `v = C · max(log₂(L / 64), 1)` (`core_chain`), so
 its truncation satisfies `CoreOk` (`core_trunc`):
 
-* `L` and `C` convert exactly (`itof_exact`), `64.0` and `1.0` are exact (`c64_val`, `c1_val`);
+* `L` and `C` convert exactly (`tl.ItofRel.binary32_exact_rat`), `64.0` and `1.0` are exact (`c64_val`, `c1_val`);
 * `|div(L, 64) − L/64| ≤ (2^-22 + 2^-142)·L/64`, so `log₂` moves by at most `3·(2^-22 + 2^-142)`
   (`logb_close`);
 * `Log2F32` adds `2^-22·17 + 2^-149`; in all `|lg − log₂(L/64)| ≤ 21·2^-22`, and `tl.maximum`
@@ -31,7 +31,7 @@ theorem mul_ge_nat {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
   set q := x.toRat * y.toRat with hq
   have hq0 : 0 < q := lt_of_lt_of_le (by exact_mod_cast hC1) hC
   have hqm : |q| ≤ Format.binary32.maxVal := by
-    rw [abs_of_pos hq0]; exact hlt.le.trans two24_le_maxVal32
+    rw [abs_of_pos hq0]; exact hlt.le.trans (Format.two_pow_le_binary32_maxVal (by norm_num))
   obtain ⟨hb, -, hv⟩ := Format.roundRat_spec (f := Format.binary32) Format.binary32_regular .rn
     false (x.sign != y.sign) hq0.ne' hqm
   unfold FloatV.mul
@@ -190,9 +190,9 @@ theorem core_chain {P : Platform} (hP : Device P) {L C : ℕ} (hL1 : 1 ≤ L) (h
   have hmax32 : ((Format.binary32.maxVal : ℚ) : ℝ) = (2 ^ 24 - 1) * 2 ^ 104 :=
     Format.binary32_maxVal_real
   -- the exact conversions and constants
-  obtain ⟨hmslf, hmslv⟩ := itof_exact (z := (L : ℤ)) (by
+  obtain ⟨hmslf, hmslv⟩ := tl.ItofRel.binary32_exact_rat (z := (L : ℤ)) (by
     rw [abs_of_nonneg (by positivity)]; exact_mod_cast hL.trans (by norm_num)) hmsl
-  obtain ⟨hdccf, hdccv⟩ := itof_exact (z := (C : ℤ)) (by
+  obtain ⟨hdccf, hdccv⟩ := tl.ItofRel.binary32_exact_rat (z := (C : ℤ)) (by
     rw [abs_of_nonneg (by positivity)]; exact_mod_cast hC.trans (by norm_num)) hdcc
   obtain ⟨h64f, h64v⟩ := c64_val
   obtain ⟨h1f, h1v⟩ := c1_val

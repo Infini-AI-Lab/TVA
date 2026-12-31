@@ -27,41 +27,16 @@ theorem par_of_X (hd : d.ok) {init : Mem} {bh n : Nat} (hn : n < d.N_CTX) {X : �
     exact h2.trans h1
   · exact hX.trans (by norm_num)
 
-/-- `tl.math.log2` on a `float32` in `[1/2, 2^18]`: finite, within `q22·|log₂ x| + 2^-149`. -/
+/-- `tl.math.log2` on a `float32` `≥ 1/2` (`Device.Log2F32.apply`): finite, within
+`q22·|log₂ x| + 2^-149`. -/
 theorem log2_fact {P : Platform} (hP : Device P) {x w : F32} (hxw : P.math .log2 .binary32 x w)
-    (hx : x.isFinite = true) (hlo : 1 / 2 ≤ x.toReal) (hhi : x.toReal ≤ 2 ^ 18) :
+    (hx : x.isFinite = true) (hlo : 1 / 2 ≤ x.toReal) :
     w.isFinite = true ∧ |w.toReal - Real.logb 2 x.toReal| ≤ q22 * |Real.logb 2 x.toReal| + 1 / 2 ^ 149 := by
-  obtain ⟨ref, href, h⟩ := hP.log2F32
-  have hr : ref = Real.logb 2 := by
-    simp only [MathFn.ref, Option.some.injEq] at href; exact href.symm
-  subst hr
-  have hpos : 0 < x.toReal := by linarith
-  have hlb : |Real.logb 2 x.toReal| ≤ 18 := by
-    rw [abs_le]
-    constructor
-    · have : Real.logb 2 (1 / 2) ≤ Real.logb 2 x.toReal :=
-        Real.logb_le_logb_of_le (by norm_num) (by norm_num) hlo
-      have e : Real.logb 2 (1 / 2 : ℝ) = -1 := by
-        rw [one_div, Real.logb_inv, Real.logb_self_eq_one (by norm_num)]
-      linarith
-    · have : Real.logb 2 x.toReal ≤ Real.logb 2 (2 ^ 18) :=
-        Real.logb_le_logb_of_le (by norm_num) hpos hhi
-      have e : Real.logb 2 ((2 : ℝ) ^ 18) = 18 := by
-        rw [show ((2 : ℝ) ^ 18) = (2 : ℝ) ^ ((18 : ℕ) : ℝ) by norm_num,
-          Real.logb_rpow (by norm_num) (by norm_num)]
-        norm_num
-      linarith
-  obtain ⟨hf, he⟩ := h x w hxw hx (Set.mem_univ _) (Set.mem_Ioi.mpr hpos) (by
-    rw [Format.binary32_maxVal_real]
-    have : (0 : ℝ) ≤ (2 : ℝ) ^ (-22 : ℤ) := by positivity
-    have h1 : (2 : ℝ) ^ (-22 : ℤ) ≤ 1 := by norm_num
-    have h2 : (2 : ℝ) ^ (-149 : ℤ) ≤ 1 := by norm_num
-    nlinarith [abs_nonneg (Real.logb 2 x.toReal)])
-  refine ⟨hf, ?_⟩
+  obtain ⟨h1, h2⟩ := hP.log2F32.apply hxw hx (by linarith)
+  refine ⟨h1, ?_⟩
   have e22 : (2 : ℝ) ^ (-22 : ℤ) = q22 := by unfold q22; norm_num
   have e149 : (2 : ℝ) ^ (-149 : ℤ) = 1 / 2 ^ 149 := by norm_num
-  rw [e22, e149] at he
-  exact he
+  rwa [e22, e149] at h2
 
 /-- The default `/` on `float32` (`div.full`): finite, within `q22·|x/y| + 2^-148`, for a quotient
 of magnitude at most `2^126`. -/
@@ -143,7 +118,7 @@ theorem row_M {P : Platform} (hP : Device P) (hd : d.ok) {init : Mem} {bh sm T :
   have hbox0 := Box.of_par hpar0 hT2 hT1
   have hDpos : 0 < d.HEAD_DIM := by rcases head_dim' hd with h | h | h <;> omega
   obtain ⟨-, hl12, hl2, -, -⟩ := ratio_facts hpar0 hT2 hT1 hM0 hL0 hA0 (e := 0) hDpos
-  obtain ⟨hwf, hwe⟩ := log2_fact hP hw hlf hl12 hl2
+  obtain ⟨hwf, hwe⟩ := log2_fact hP hw hlf hl12
   have hlb : |Real.logb 2 (lt.get1 r).toReal| ≤ 18 := by
     have hl0 : 0 < (lt.get1 r).toReal := by linarith
     rw [abs_le]

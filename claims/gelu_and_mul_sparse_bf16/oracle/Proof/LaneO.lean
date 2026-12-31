@@ -107,12 +107,12 @@ theorem lane_out {act av pr u : F32} {actb y : BF16} {G : ℝ}
     have hQu0 : 0 ≤ Q * |u.toReal| := by positivity
     have hpr0 := abs_nonneg (pr.toReal - G * u.toReal)
     nlinarith
-  · obtain ⟨-, hb0⟩ := cvt16_zero hact h0 h1
+  · obtain ⟨-, hb0⟩ := h1.cvt_zero_rat Format.bfloat16_regular hact h0
     have hav0 : av.toRat = 0 := by
       have h5 : av.toReal = 0 := by rw [avv, FloatV.toReal_eq, hb0]; norm_num
       rw [FloatV.toReal_eq] at h5; exact_mod_cast h5
-    obtain ⟨-, hpr0⟩ := mul_zero_left avf hav0 hu h3
-    exact (cvt16_zero prf hpr0 h4).2
+    obtain ⟨-, hpr0⟩ := h3.mul_zero_rat Format.binary32_regular avf hu (by rw [hav0, zero_mul])
+    exact (h4.cvt_zero_rat Format.bfloat16_regular prf hpr0).2
 
 /-- **From the kernel's sparse gate to the exact one**: `geluF` is `2`-Lipschitz on `[0, ∞)` and
 at least half its argument, so the lane's bound against `geluF s · u` becomes the claim's `yTol`

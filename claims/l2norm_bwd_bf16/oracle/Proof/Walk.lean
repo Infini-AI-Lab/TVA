@@ -223,9 +223,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
         (hex := fun _ => ⟨_, rfl⟩) ?_
       intro o_a hoa
-      have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
-        simp only [tl.program_id, launch_pid]
-        exact IntV.I32.toInt_ofNat hi_lt
+      have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) :=
+        tl.toInt_program_id (Launch.ctx_pid0_of_eq (launch d) rfl i) hi_lt
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
         have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
         rw [h1, hi32]
@@ -286,9 +285,8 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (P 
       refine safe_convert (d := .i32) (d' := .i64) (x := tl.arange 0 d.BT)
         (hex := fun _ => ⟨_, rfl⟩) ?_
       intro o_a hoa
-      have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) := by
-        simp only [tl.program_id, launch_pid]
-        exact IntV.I32.toInt_ofNat hi_lt
+      have hi32 : IntV.toInt (tl.program_id ((launch d).ctx i) 0) = (i.val : Int) :=
+        tl.toInt_program_id (Launch.ctx_pid0_of_eq (launch d) rfl i) hi_lt
       have hi_t : IntV.toInt r.item = (i.val : Int) := by
         have h1 : r.item = IntV.ofInt (IntV.toInt (tl.program_id ((launch d).ctx i) 0)) := hr ()
         rw [h1, hi32]

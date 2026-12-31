@@ -27,7 +27,7 @@ def bodyProg (d : Inst) (b : Nat) : Prog Unit := do
 theorem body_eq (d : Inst) (i : Fin (launch d).size) :
     (model d).body ((launch d).ctx i) = bodyProg d i := by
   simp only [model, Translated.Claims.CombineDraftTokens.combine_sampled_and_draft_tokens_kernel,
-    Translated.Claims.CombineDraftTokens.gen_combine_sampled_and_draft_tokens_kernel, tl.program_id, launch_pid]
+    Translated.Claims.CombineDraftTokens.gen_combine_sampled_and_draft_tokens_kernel, tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
   rfl
 
 /-- `b.ptr 0 + k + 1` is the pointer to element `k + 1`. -/
@@ -105,11 +105,11 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
     (span_R_cu d (show b + 1 < d.B + 1 by omega)) fun ce hce => ?_
   refine safe_load1_buf d.query_start_loc hqs1 (v_qsl hpre)
     (span_R_qsl d (show b + 1 < d.B + 1 by omega)) fun qe hqe => ?_
-  have hri' : ri.toInt = mridx d init b := (rd64_of hri).symm
-  have hcs' : cs.toInt = cuAt d init b := (rd32_of hcs).symm
-  have hce' : ce.toInt = cuAt d init (b + 1) := (rd32_of hce).symm
-  have hqe' : qe.toInt = mqend d init b := (rd32_of hqe).symm
-  have hqb : mqend d init b < 2 ^ 31 := (rd32_bounds d.query_start_loc init ((b + 1 : Nat) : Int)).2
+  have hri' : ri.toInt = mridx d init b := (Buf.rd64_of_read hri).symm
+  have hcs' : cs.toInt = cuAt d init b := (Buf.rd32_of_read hcs).symm
+  have hce' : ce.toInt = cuAt d init (b + 1) := (Buf.rd32_of_read hce).symm
+  have hqe' : qe.toInt = mqend d init b := (Buf.rd32_of_read hqe).symm
+  have hqb : mqend d init b < 2 ^ 31 := (Buf.rd32_bounds d.query_start_loc init ((b + 1 : Nat) : Int)).2
   have hnl : (ce - cs).toInt = nlog d init b :=
     IntV.toInt_sub hce' hcs' (sf32 (by simp only [nlog] at hNl; omega)
       (by simp only [nlog] at hlB ⊢; omega))

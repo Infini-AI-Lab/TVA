@@ -95,23 +95,6 @@ theorem muladd_step {fusion : Bool} {s v n r : F32} (hs : s.isFinite = true)
 /-- `2^-150` as a fraction. -/
 theorem z150 : (2 : ℝ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
 
-/-- **The decay's error** (`Device.ExpF32`): if the computed exponent is within `δ` of the exact
-`D`, `D ≤ 64`, then every result of `tl.exp` is finite and within the claim's `errE` of `e^D`. -/
-theorem exp_step {P : Platform} (hexp : Device.ExpF32 P) {D δ : ℝ} (hD : D ≤ 64) (hδ0 : 0 ≤ δ)
-    (hδ : δ ≤ |D| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ)) {a e : F32} (ha : a.isFinite = true)
-    (hae : |a.toReal - D| ≤ δ) (he : P.math .exp .binary32 a e) :
-    e.isFinite = true ∧ |e.toReal - Real.exp D| ≤
-      (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|D| + δ))) * Real.exp (D + δ) - Real.exp D +
-        2 ^ (-140 : ℤ) := by
-  have hroom : D + δ ≤ 88 := by
-    have k2 : (2 : ℝ) ^ (-150 : ℤ) ≤ 1 := by norm_num
-    rw [show (2 : ℝ) ^ (-24 : ℤ) = 1 / 16777216 by norm_num] at hδ
-    rcases abs_cases D with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] at hδ <;> linarith
-  obtain ⟨hf, herr⟩ := hexp.near he ha hae hroom
-  refine ⟨hf, herr.trans (le_of_eq ?_)⟩
-  rw [Real.exp_add]; ring
-
-
 /-- **The decay's exponent**: the `float32` difference of two non-positive finite `dA_cumsum`
 values is finite and within `|d|·2^-24 + 2^-150` of the exact difference `d`. -/
 theorem sub_step {q b a : F32} (hq : q.isFinite = true) (hq0 : q.toRat ≤ 0)
@@ -165,10 +148,6 @@ theorem chunk_final {d : Inst} {S D I : Nat → Nat → Nat → F32} {h m c : Na
   rw [tol_succ, z150, hrho]
   rw [hn] at hre
   linarith
-
-/-- The decay's error bound is non-negative. -/
-theorem dErr_nonneg (d : Inst) (D : Nat → Nat → Nat → F32) (h c : Nat) : 0 ≤ dErr d D h c := by
-  unfold dErr; split_ifs <;> positivity
 
 /-- The decay's error bound is at most one `float32` rounding of the exponent. -/
 theorem dErr_le (d : Inst) (D : Nat → Nat → Nat → F32) (h c : Nat) :
@@ -225,7 +204,7 @@ theorem prod_exp {P : Platform} (hexp : Device.ExpF32 P) {d : Inst}
         eHat d D h c * tolIn d S D I h m c + errE d D h c * |xRef d S D I h m c| ∧
       |e.toReal * v.toReal| ≤ eHat d D h c * (|xRef d S D I h m c| + tolIn d S D I h m c) := by
   have hD64 := (hV.2 h hh m hm c hc).1.2
-  obtain ⟨hef, hee⟩ := exp_step hexp hD64 (dErr_nonneg d D h c) (dErr_le d D h c) hdAf hdAe he
+  obtain ⟨hef, hee⟩ := hexp.near_le64 he hdAf hD64 (dErr_le d D h c) hdAe
   have hee' : |e.toReal - Real.exp (dRef d D h c)| ≤ errE d D h c := hee
   have hE := Real.exp_pos (dRef d D h c)
   have he_abs : |e.toReal| ≤ eHat d D h c := by

@@ -4,9 +4,10 @@ import TVA.Proof
 /-!
 # The numeric bound of one `float32` scan position
 
-`Tree.sum_err_list` bounds a tree's error by `Tree.errBound`; the relaxation below turns it into the
-claim's tolerance. `scan_scale_bound` adds the one rounding of the scale multiplication
-(`FloatV.mul_err`), which is a `NaNEq` result (`tl.mul` is `upToNaN`).
+`Tree.sum_err_list` bounds a tree's error by `Tree.errBound`; the kit's `Tree.errBound_f32_le_succ`
+turns it into the claim's tolerance (`Tree.errBound_f32_scale_le` with one more rounding).
+`scan_scale_bound` adds the one rounding of the scale multiplication (`FloatV.mul_err`), which is a
+`NaNEq` result (`tl.mul` is `upToNaN`).
 -/
 
 namespace Claims.ChunkCumsum
@@ -28,30 +29,11 @@ private lemma scan_len_le (L : List Nat) (hm : L.length - 1 ≤ 2 ^ 20) :
   have h4 : (2 : ℚ) ^ 20 + 1 ≤ 2 ^ 21 := by norm_num
   linarith
 
-/-- The `float32` error bound at most `2^20` steps is within the claim's tolerance. -/
-private lemma scan_errBound_relax (A : ℚ) (hA : 0 ≤ A) (m : Nat) (hm : m ≤ 2 ^ 20) :
-    Tree.errBound Format.binary32.u Format.binary32.eta m m A ≤
-      ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by
-  rw [Format.binary32_u, Format.binary32_eta]
-  have hmq : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
-  have hm0 : (0 : ℚ) ≤ m := by positivity
-  refine (Tree.errBound_le_lin (D := m) (N := m) (by positivity) (by positivity) hA
-    (by nlinarith [show (2 : ℚ) ^ 20 * 2 ^ (-24 : ℤ) ≤ 1 by norm_num,
-      show (0 : ℚ) < 2 ^ (-24 : ℤ) by positivity])).trans ?_
-  have e1 : 2 * (m : ℚ) * 2 ^ (-24 : ℤ) * A ≤ ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A := by
-    apply mul_le_mul_of_nonneg_right _ hA
-    nlinarith [show (2 : ℚ) ^ (-23 : ℤ) = 2 * 2 ^ (-24 : ℤ) by norm_num,
-      show (0 : ℚ) < 2 ^ (-24 : ℤ) by positivity]
-  have e2 : 3 * (2 : ℚ) ^ (-150 : ℤ) * m ≤ 2 ^ (-128 : ℤ) := by
-    have := mul_le_mul_of_nonneg_left hmq (by positivity : (0 : ℚ) ≤ 3 * 2 ^ (-150 : ℤ))
-    exact this.trans (by norm_num)
-  linarith
-
 /-- The hypothesis of `TVA.sum_err_list` holds under the claim's assumptions. -/
 private lemma scan_maxVal (A : ℚ) (hA0 : 0 ≤ A) (hA1 : A ≤ 2 ^ 126) (m : Nat)
     (hm : m ≤ 2 ^ 20) :
     A + Tree.errBound Format.binary32.u Format.binary32.eta m m A ≤ Format.binary32.maxVal := by
-  have hrelax := scan_errBound_relax A hA0 m hm
+  have hrelax := Tree.errBound_f32_le_succ hA0 le_rfl le_rfl hm
   have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
   have h128 : (2 : ℚ) ^ (-128 : ℤ) = 1 / 2 ^ 128 := by norm_num
   rw [h23, h128] at hrelax
@@ -85,7 +67,7 @@ theorem scan_bound {t : Tree} {L : List Nat} {x : Nat → F32} {r : F32} {S A : 
   have hlen : 0 < L.length := by
     rw [← hL.length_eq]
     exact Tree.leaves_length_pos t
-  have hrelax := scan_errBound_relax A hA0 (L.length - 1) hm
+  have hrelax := Tree.errBound_f32_le_succ hA0 le_rfl le_rfl hm
   have hcast : ((L.length - 1 : Nat) : ℚ) + 1 = (L.length : ℚ) := by
     have h1 : L.length - 1 + 1 = L.length := Nat.sub_add_cancel hlen
     have h2 := congrArg (fun n : Nat => (n : ℚ)) h1
@@ -93,51 +75,6 @@ theorem scan_bound {t : Tree} {L : List Nat} {x : Nat → F32} {r : F32} {S A : 
     exact h2
   rw [hcast] at hrelax
   exact ⟨hfin, herr.trans hrelax⟩
-
-/-- With one more rounding (the scale multiplication) the tolerance grows by `|σ|`. -/
-private lemma scan_scale_relax (A : ℚ) (hA : 0 ≤ A) (m : Nat) (hm : m ≤ 2 ^ 20) :
-    2 ^ (-24 : ℤ) * A +
-        (1 + 2 ^ (-24 : ℤ)) * Tree.errBound (2 ^ (-24 : ℤ)) (2 ^ (-150 : ℤ)) m m A +
-        2 ^ (-150 : ℤ) ≤ ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by
-  have h24 : (2 : ℚ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
-  have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
-  have h128 : (2 : ℚ) ^ (-128 : ℤ) = 1 / 2 ^ 128 := by norm_num
-  have h150 : (2 : ℚ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
-  rw [h24, h23, h128, h150] at *
-  unfold Tree.errBound
-  have hmQ : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
-  have hu0 : (0 : ℚ) ≤ 1 / 2 ^ 24 := by norm_num
-  have hm1 : 2 * ((m : ℚ) + 1) * (1 / 2 ^ 24) ≤ 1 := by nlinarith
-  have hpow := Tree.one_add_pow_le hu0 (n := m + 1) (by push_cast; nlinarith)
-  have hGtop : ((1 : ℚ) + 1 / 2 ^ 24) ^ (m + 1) ≤ 5 / 4 := by
-    have h : 2 * ((m + 1 : Nat) : ℚ) * (1 / 2 ^ 24) ≤ 1 / 4 := by
-      push_cast
-      nlinarith
-    linarith
-  have e : 1 / 2 ^ 24 * A +
-      (1 + 1 / 2 ^ 24) * (((1 + 1 / 2 ^ 24) ^ m - 1) * A +
-        1 / 2 ^ 150 * (m : ℚ) * (1 + 1 / 2 ^ 24) ^ m) + 1 / 2 ^ 150 =
-      ((1 + 1 / 2 ^ 24) ^ (m + 1) - 1) * A +
-        1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) + 1) := by
-    rw [pow_succ]
-    ring
-  rw [e]
-  have hterm : ((1 + 1 / 2 ^ 24) ^ (m + 1) - 1) * A ≤
-      ((m : ℚ) + 1) * (1 / 2 ^ 23) * A := by
-    have hle : (1 + 1 / 2 ^ 24) ^ (m + 1) - 1 ≤ ((m : ℚ) + 1) * (1 / 2 ^ 23) := by
-      have hc : ((m + 1 : Nat) : ℚ) = (m : ℚ) + 1 := by push_cast; ring
-      nlinarith
-    exact mul_le_mul_of_nonneg_right hle hA
-  have hmul : (m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) ≤ 2 ^ 20 * (5 / 4) :=
-    mul_le_mul hmQ hGtop (by positivity) (by positivity)
-  have heta : 1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) + 1) ≤ 1 / 2 ^ 128 := by
-    have hstep : 1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) + 1) ≤
-        1 / 2 ^ 150 * (2 ^ 20 * (5 / 4) + 1) := by
-      apply mul_le_mul_of_nonneg_left _ (by norm_num)
-      linarith
-    have hnum : (1 / 2 ^ 150 : ℚ) * (2 ^ 20 * (5 / 4) + 1) ≤ 1 / 2 ^ 128 := by norm_num
-    linarith
-  nlinarith
 
 /-- The absolute sum of a list of rationals is at most the sum of absolute values. -/
 private lemma list_abs_sum_le (lst : List ℚ) : |lst.sum| ≤ (lst.map fun q => |q|).sum := by
@@ -182,7 +119,7 @@ theorem scan_scale_bound {t : Tree} {L : List Nat} {x : Nat → F32} {r v σ : F
     have h2 := congrArg (fun n : Nat => (n : ℚ)) h1
     push_cast at h2 ⊢
     exact h2
-  have hrelax := scan_errBound_relax A hA0 (L.length - 1) hm
+  have hrelax := Tree.errBound_f32_le_succ hA0 le_rfl le_rfl hm
   rw [hcast] at hrelax
   rw [Format.binary32_u, Format.binary32_eta] at hrelax
   have hErelax : E ≤ (L.length : ℚ) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by
@@ -272,7 +209,7 @@ theorem scan_scale_bound {t : Tree} {L : List Nat} {x : Nat → F32} {r v σ : F
       have h := hwerr'
       have := mul_le_mul_of_nonneg_right hrσ (by norm_num : (0 : ℚ) ≤ 1 / 2 ^ 24)
       linarith
-    have hscale := scan_scale_relax A hA0 (L.length - 1) hm
+    have hscale := Tree.errBound_f32_scale_le hA0 hm
     rw [hcast] at hscale
     have hscale' : 2 ^ (-24 : ℤ) * A + (1 + 2 ^ (-24 : ℤ)) * E + 2 ^ (-150 : ℤ) ≤
         (L.length : ℚ) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by

@@ -11,26 +11,6 @@ namespace Claims.GdnGating
 
 open TVA
 
-/-- A finite round-to-nearest result is within one rounding of the exact value. -/
-theorem roundRat_rn_fin_err {zs : Bool} {q : ℚ}
-    (h : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false zs q) = true) :
-    |Format.binary32.toRat (Format.binary32.roundRat RoundMode.rn false zs q) - q| ≤
-      |q| * (2 : ℚ) ^ (-24 : ℤ) + (2 : ℚ) ^ (-150 : ℤ) := by
-  by_cases hq : |q| ≤ Format.binary32.maxVal
-  · obtain ⟨-, -, herr⟩ := Format.roundRat_rn_err Format.binary32_regular false zs hq
-    rwa [Format.binary32_u, Format.binary32_eta] at herr
-  · push Not at hq
-    have herr := Format.roundRat_rn_err_of_finite Format.binary32_regular (by decide) zs h
-    have hle := Format.abs_toRat_le_maxVal Format.binary32_regular h
-    rw [Format.binary32_u, Format.binary32_eta] at herr
-    have hmul : |Format.binary32.toRat (Format.binary32.roundRat RoundMode.rn false zs q)| *
-        (2 : ℚ) ^ (-24 : ℤ) ≤ Format.binary32.maxVal * (2 : ℚ) ^ (-24 : ℤ) :=
-      mul_le_mul_of_nonneg_right hle (by positivity)
-    have hmul2 : Format.binary32.maxVal * (2 : ℚ) ^ (-24 : ℤ) ≤
-        |q| * (2 : ℚ) ^ (-24 : ℤ) :=
-      mul_le_mul_of_nonneg_right hq.le (by positivity)
-    linarith
-
 /-- A non-finite round-to-nearest result has an exact value past `maxVal`. -/
 theorem roundRat_rn_not_finite_gt_maxVal {zs : Bool} {q : ℚ}
     (h : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false zs q) = false) :

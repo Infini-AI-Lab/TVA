@@ -104,15 +104,15 @@ theorem sfits_nat {n : Nat} (h : n < 2 ^ 31) : IntV.SFits 32 (n : Int) := by
 
 /-- The program id `i_b`. -/
 theorem iB_eq (d : Inst) (i : Fin (launch d).size) : iB d i = IntV.ofNat (tok d i.val) := by
-  rw [iB, tl.program_id, launch_pid0]
+  rw [iB, tl.program_id, Launch.ctx_pid0_of_grid (launch d) rfl]
 
 /-- The program id `i_s` (the grid's second axis is `1`). -/
 theorem iS_eq (d : Inst) (i : Fin (launch d).size) : iS d i = IntV.ofNat 0 := by
-  rw [iS, tl.program_id, launch_pid1]
+  rw [iS, tl.program_id, Launch.ctx_pid1_of_grid_unit (launch d) rfl]
 
 /-- The program id `i_d`. -/
 theorem iD_eq (d : Inst) (i : Fin (launch d).size) : iD d i = IntV.ofNat (blk d i.val) := by
-  rw [iD, tl.program_id, launch_pid2]
+  rw [iD, tl.program_id, Launch.ctx_pid2_of_grid_unit (launch d) rfl]
 
 /-- The grid's first axis is positive. -/
 theorem batch_pos {d : Inst} (i : Fin (launch d).size) : 0 < d.batch := by

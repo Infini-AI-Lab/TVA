@@ -156,40 +156,4 @@ theorem colNorm_lin2_le {n : ℕ} {x y z : ℕ → ℝ} {a a' b : ℝ} (ha : 0 �
   rw [e1, e2] at h1
   linarith
 
-/-- A finite `float32` value that rounds to a finite `bfloat16` is within the format's relative
-rounding error plus its smallest increment. -/
-theorem cvt_bf16_err_of_finite {y : F32} {h : BF16} (hy : y.isFinite = true)
-    (hh : FloatV.NaNEq (FloatV.cvt y) h) (hhf : h.isFinite = true) :
-    |h.toReal - y.toReal| ≤ 2 ^ (-8 : ℤ) * |y.toReal| + 2 ^ (-134 : ℤ) := by
-  have hcf : (FloatV.cvt y : BF16).isFinite = true := by rw [hh.isFinite_eq]; exact hhf
-  have heq : h = FloatV.cvt y := hh.eq_of_isFinite hcf
-  have hu := Format.bfloat16_u_real
-  have he := Format.bfloat16_eta_real
-  have hmr := Format.bfloat16_maxVal_real
-  subst heq
-  by_cases hm : |y.toReal| ≤ (Format.bfloat16.maxVal : ℝ)
-  · obtain ⟨-, h2⟩ := FloatV.cvt_err_real (g := Format.bfloat16) Format.bfloat16_regular hy hm
-    rw [hu, he] at h2
-    linarith [mul_comm |y.toReal| ((2:ℝ) ^ (-8 : ℤ))]
-  · rw [not_le] at hm
-    have hpat : (FloatV.cvt y : BF16) = FloatV.ofPat
-        (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat) :=
-      congrArg FloatV.ofPat (Format.cvt_of_finite _ _ _ hy)
-    have hlt := Format.roundRat_rn_lt Format.bfloat16_regular (by decide) (Format.binary32.sign y.pat) (q := y.toRat)
-    have hfin : Format.bfloat16.isFinite (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat) = true := by
-      rw [hpat, FloatV.isFinite_ofPat hlt] at hcf; exact hcf
-    have herr := Format.roundRat_rn_err_of_finite Format.bfloat16_regular (by decide) (Format.binary32.sign y.pat) (q := y.toRat) hfin
-    have habs := Format.abs_toRat_le_maxVal Format.bfloat16_regular hfin
-    rw [hpat, FloatV.toReal_eq, FloatV.toRat_ofPat hlt]
-    generalize Format.bfloat16.toRat _ = r at herr habs ⊢
-    have h1 : |((r : ℚ) : ℝ) - ((y.toRat : ℚ) : ℝ)| ≤ |(r : ℝ)| * (Format.bfloat16.u : ℝ) + (Format.bfloat16.eta : ℝ) := by
-      have := herr
-      exact_mod_cast this
-    have h2 : |(r : ℝ)| ≤ (Format.bfloat16.maxVal : ℝ) := by exact_mod_cast habs
-    rw [hu, he] at h1
-    have h3 : |(r : ℝ)| ≤ |y.toReal| := by linarith
-    have hq : ((y.toRat : ℚ) : ℝ) = y.toReal := rfl
-    rw [hq] at h1
-    nlinarith [zpow_pos (by norm_num : (0:ℝ) < 2) (-8 : ℤ)]
-
 end Claims.ChunkDeltaH.P

@@ -6,8 +6,8 @@ import Proof.Lane
 The row's lanes `j < B`: the first `n` hold the row's partial maxima `pm j` and sums `ps j`, the
 others `−∞` and `+0`.
 
-* `row_max_facts`: the `tl.max` of the lanes (any tree) is one of the `pm j`, and no `pm j` is
-  larger, when every `pm j` is finite or `−∞`.
+* the `tl.max` of the lanes (any tree) is one of the `pm j`, and no `pm j` is larger, when every
+  `pm j` is finite or `−∞`: the kit's `Softmax.row_max_padded`.
 * `row_max_finite`: when moreover one `pm j` is finite, the max is a finite `pm i0`.
 * `row_sum_facts`: the `tl.sum` (a tree of depth at most `9`) of the lanes `s · tl.exp(m − M)`
   (`+0` on masked lanes) is finite and within the claim's tolerance of
@@ -17,47 +17,6 @@ others `−∞` and `+0`.
 namespace Claims.SoftmaxCombine
 
 open TVA
-
-/-- **The row's max.** -/
-theorem row_max_facts {B n : Nat} (hn : 0 < n) (hnB : n ≤ B) {mv pm : Nat → F32} {mx : F32}
-    (hlane : ∀ j, j < n → mv j = pm j) (hmask : ∀ j, n ≤ j → j < B → mv j = FloatV.negInf)
-    (hev : ∃ t : Tree, t.Covers B ∧ t.Eval (FloatV.MaxRel true) mv mx)
-    (hok : ∀ j, j < n → (pm j).isFinite = true ∨ pm j = FloatV.negInf) :
-    (∃ j, j < n ∧ mx = pm j) ∧ (∀ j, j < n → FloatV.le (pm j) mx = true) := by
-  obtain ⟨t, hcov, hev⟩ := hev
-  have hleaf_lt : ∀ i ∈ t.leaves, i < B := by
-    intro i hi
-    have h : i ∈ List.range B := hcov.subset hi
-    simpa using h
-  have hnan : ∀ i, i < B → (mv i).isNaN = false := by
-    intro i hi
-    by_cases hin : i < n
-    · rw [hlane i hin]
-      rcases hok i hin with h | h
-      · exact (FloatV.isFinite_iff.mp h).1
-      · rw [h]; exact negInf_isNaN32
-    · rw [hmask i (not_lt.mp hin) hi]; exact negInf_isNaN32
-  obtain ⟨⟨i0, hi0, hmx⟩, hle⟩ := Tree.eval_maxRel hev (fun i hi => hnan i (hleaf_lt i hi))
-  have hleB : ∀ j, j < B → FloatV.le (mv j) mx = true := by
-    intro j hj
-    have := hle j (hcov.symm.subset (List.mem_range.mpr hj))
-    simpa using this
-  have hall : ∀ j, j < n → FloatV.le (pm j) mx = true := by
-    intro j hj
-    rw [← hlane j hj]; exact hleB j (lt_of_lt_of_le hj hnB)
-  refine ⟨?_, hall⟩
-  have hi0B := hleaf_lt i0 hi0
-  by_cases hi0n : i0 < n
-  · exact ⟨i0, hi0n, by rw [hmx, hlane i0 hi0n]⟩
-  · have hm : mx = FloatV.negInf := by rw [hmx, hmask i0 (not_lt.mp hi0n) hi0B]
-    refine ⟨0, hn, ?_⟩
-    rcases hok 0 hn with h | h
-    · exfalso
-      have h1 := hall 0 hn
-      rw [hm, FloatV.le_iff (FloatV.isFinite_iff.mp h).1 negInf_isNaN32, FloatV.negInf_toRat_f32] at h1
-      have := FloatV.lt_toRat_of_isFinite_f32 h
-      linarith
-    · rw [hm, h]
 
 /-- **The row's max is finite** when one partial maximum is: it is a finite `pm i0`, at least every
 finite `pm j`. -/

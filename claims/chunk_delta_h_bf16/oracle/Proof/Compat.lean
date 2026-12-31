@@ -84,58 +84,29 @@ theorem _root_.Claims.ChunkDeltaH.Inst.ok.grid_lt {d : Inst} (hd : d.ok) : gridN
 theorem _root_.Claims.ChunkDeltaH.Inst.ok.cuD_int {d : Inst} (hd : d.ok) : d.cuD = .i32 ∨ d.cuD = .i64 :=
   hd.cuD_dtype
 
-/-- A four-digit mixed-radix number: the last one is below `len` only if the product is at most `len`. -/
-theorem len_of_last4 {len A B C D : Nat}
-    (h : ∀ a b c e, a < A → b < B → c < C → e < D → ((a * B + b) * C + c) * D + e < len) :
-    A * B * C * D ≤ len := by
-  by_cases hA : A = 0
-  · subst hA; simp
-  by_cases hB : B = 0
-  · subst hB; simp
-  by_cases hC : C = 0
-  · subst hC; simp
-  by_cases hD : D = 0
-  · subst hD; simp
-  obtain ⟨a, rfl⟩ : ∃ a, A = a + 1 := ⟨A - 1, by omega⟩
-  obtain ⟨b, rfl⟩ : ∃ b, B = b + 1 := ⟨B - 1, by omega⟩
-  obtain ⟨c, rfl⟩ : ∃ c, C = c + 1 := ⟨C - 1, by omega⟩
-  obtain ⟨e, rfl⟩ : ∃ e, D = e + 1 := ⟨D - 1, by omega⟩
-  have := h a b c e (by omega) (by omega) (by omega) (by omega)
-  have e1 : (a + 1) * (b + 1) * (c + 1) * (e + 1) = ((a * (b + 1) + b) * (c + 1) + c) * (e + 1) + e + 1 := by
-    ring
-  omega
-
-theorem len_of_last3 {len A B C : Nat}
-    (h : ∀ a b c, a < A → b < B → c < C → (a * B + b) * C + c < len) : A * B * C ≤ len := by
-  have := len_of_last4 (len := len) (A := A) (B := B) (C := C) (D := 1)
-    (fun a b c e ha hb hc he => by
-      have : e = 0 := by omega
-      subst this; simpa using h a b c ha hb hc)
-  simpa using this
-
 theorem _root_.Claims.ChunkDeltaH.Inst.ok.k_len {d : Inst} (hd : d.ok) : d.B * d.T * d.H * d.K ≤ d.k.len :=
-  len_of_last4 fun a b c e ha hb hc he => by
+  Nat.mul_le_of_fits4_nested fun a b c e ha hb hc he => by
     have h := hd.k_fits a b c e ha hb hc he
     rw [← kIdx_eq] at h; exact h
 
 theorem _root_.Claims.ChunkDeltaH.Inst.ok.w_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.K ≤ d.w.len :=
-  len_of_last4 fun a b c e ha hb hc he => by
+  Nat.mul_le_of_fits4_nested fun a b c e ha hb hc he => by
     have h := hd.w_fits a b c e ha hb hc he
     rw [← wIdx_eq] at h; exact h
 
 theorem _root_.Claims.ChunkDeltaH.Inst.ok.u_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.u.len :=
-  len_of_last4 fun a b c e ha hb hc he => by
+  Nat.mul_le_of_fits4_nested fun a b c e ha hb hc he => by
     have h := hd.u_fits a b c e ha hb hc he
     rw [← uIdx_eq] at h; exact h
 
 theorem _root_.Claims.ChunkDeltaH.Inst.ok.vn_len {d : Inst} (hd : d.ok) : d.B * d.T * d.HV * d.V ≤ d.vn.len :=
-  len_of_last4 fun a b c e ha hb hc he => by
+  Nat.mul_le_of_fits4_nested fun a b c e ha hb hc he => by
     have h := hd.vn_fits a b c e ha hb hc he
     rw [← vnIdx_eq] at h; exact h
 
 theorem _root_.Claims.ChunkDeltaH.Inst.ok.g_len {d : Inst} (hd : d.ok) (hg : d.useG = true) :
     d.B * d.T * d.HV ≤ d.g.len :=
-  len_of_last3 fun a b c ha hb hc => by
+  Nat.mul_le_of_fits3_nested fun a b c ha hb hc => by
     have h := hd.g_fits hg a b c ha hb hc
     rw [← gIdx_eq] at h; exact h
 
@@ -146,26 +117,26 @@ theorem _root_.Claims.ChunkDeltaH.Inst.ok.h_len {d : Inst} (hd : d.ok) :
     have h := hd.h_fits a b c e (by simpa [NTt, BT] using ha) hb hc he
     rw [← hIdx_eq] at h; exact h
   by_cases hv : d.vf = true
-  · have := len_of_last4 (A := d.B * NTt d) (B := d.HV) (C := d.V) (D := d.K) (len := d.h.len)
+  · have := Nat.mul_le_of_fits4_nested (a := d.B * NTt d) (b := d.HV) (c := d.V) (e := d.K) (len := d.h.len)
       fun a b c e ha hb hc he => by
         have := key a b e c ha hb he hc
         simpa [hIdx, hv] using this
     calc d.B * NTt d * d.HV * d.K * d.V = d.B * NTt d * d.HV * d.V * d.K := by ring
       _ ≤ _ := this
-  · exact len_of_last4 fun a b c e ha hb hc he => by
+  · exact Nat.mul_le_of_fits4_nested fun a b c e ha hb hc he => by
       have := key a b c e ha hb hc he
       simpa [hIdx, hv] using this
 
 theorem sIdx_len {d : Inst} {len : Nat} (key : ∀ a b c e, a < d.N → b < d.HV → c < d.K → e < d.V →
     sIdx d a b c e < len) : d.N * d.HV * d.K * d.V ≤ len := by
   by_cases hv : d.vf = true
-  · have := len_of_last4 (A := d.N) (B := d.HV) (C := d.V) (D := d.K) (len := len)
+  · have := Nat.mul_le_of_fits4_nested (a := d.N) (b := d.HV) (c := d.V) (e := d.K) (len := len)
       fun a b c e ha hb hc he => by
         have := key a b e c ha hb he hc
         simpa [sIdx, hv] using this
     calc d.N * d.HV * d.K * d.V = d.N * d.HV * d.V * d.K := by ring
       _ ≤ _ := this
-  · exact len_of_last4 fun a b c e ha hb hc he => by
+  · exact Nat.mul_le_of_fits4_nested fun a b c e ha hb hc he => by
       have := key a b c e ha hb hc he
       simpa [sIdx, hv] using this
 

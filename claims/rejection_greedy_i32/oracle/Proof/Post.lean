@@ -26,15 +26,15 @@ theorem acc_iff {d : Inst} (hd : d.ok) {init : Mem} (hF : Pre d init)
   have key : ∀ k : Nat, (k : Int) < nOf d init r →
       ((draft (Int.toNat (st d cu r + (k : ℤ)))).toInt =
         tgt d target (Int.toNat (st d cu r + (k : ℤ))) ↔
-      rd32 d.draft init (startOf d init r + (k : Int)) =
-        rdt64 d.target init (startOf d init r + (k : Int))) := by
+      Buf.rd32 d.draft init (startOf d init r + (k : Int)) =
+        Buf.rdt64 d.target init (startOf d init r + (k : Int))) := by
     intro k hk
     rw [st_eq hcu hr]
     have hidx : ((Int.toNat (startOf d init r + (k : Int)) : Nat) : Int) =
         startOf d init r + (k : Int) := Int.toNat_of_nonneg (by omega)
     have hlt : Int.toNat (startOf d init r + (k : Int)) < d.num_tokens := by omega
-    have h1 := rd32_eq (hdr _ hlt)
-    have h2 := rdt64_eq (htr _ hlt)
+    have h1 := Buf.rd32_of_read (hdr _ hlt)
+    have h2 := Buf.rdt64_of_read (htr _ hlt)
     simp only [draftIdx] at h1
     simp only [targetIdx] at h2
     rw [hidx] at h1 h2
@@ -137,8 +137,8 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
         simp only [greedyIdx] at this ⊢
         rw [this]
       · simp [hm]
-    have hbonus : ((pick32 d.bonus init (bonusIdx d r 0))).toInt = rd32 d.bonus init (r : Int) := by
-      have := rd32_eq (b := d.bonus) (i := (r : Int)) (hbr r 0 hr (by norm_num))
+    have hbonus : ((pick32 d.bonus init (bonusIdx d r 0))).toInt = Buf.rd32 d.bonus init (r : Int) := by
+      have := Buf.rd32_of_read (b := d.bonus) (i := (r : Int)) (hbr r 0 hr (by norm_num))
       exact this.symm
     have hpe : expect d init r c = none →
         pick32 d.out fin (outIdx d r c) = pick32 d.out init (outIdx d r c) := by
@@ -163,9 +163,9 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
       have hacc : ∀ c' : Nat, (c' : Int) ≤ nOf d init r → (acc d cu (fun i => pick32 d.draft init (draftIdx d i)) (fun i => pick64 d.target init (targetIdx d i)) r c' ↔ (c' : Int) ≤ matchLen d init r) := fun c' hc' => acc_iff hd hpre' hcu hdr htr hr hc'
       have hxp : expect d init r c =
           (if (c : Int) < min (matchLen d init r + 1) (nOf d init r) then
-            some (rdt64 d.target init (startOf d init r + (c : Int)))
+            some (Buf.rdt64 d.target init (startOf d init r + (c : Int)))
           else if (c : Int) = nOf d init r ∧ matchLen d init r = nOf d init r then
-            some (rd32 d.bonus init (r : Int)) else none) := by
+            some (Buf.rd32 d.bonus init (r : Int)) else none) := by
         simp [expect, hg]
       rw [hxp] at hq
       by_cases h1 : (c : Int) < min (matchLen d init r + 1) (nOf d init r)
@@ -182,7 +182,7 @@ theorem post_of_rows {d : Inst} (hd : d.ok) {init fin : Mem} (hpre : Pre d init)
         have hidx : ((Int.toNat (startOf d init r + (c : Int)) : Nat) : Int) = startOf d init r + (c : Int) :=
           Int.toNat_of_nonneg (by omega)
         have hlt : Int.toNat (startOf d init r + (c : Int)) < d.num_tokens := by omega
-        have ht := rdt64_eq (htr _ hlt)
+        have ht := Buf.rdt64_of_read (htr _ hlt)
         simp only [targetIdx] at ht
         rw [hidx] at ht
         simp only [tgt, targetIdx]

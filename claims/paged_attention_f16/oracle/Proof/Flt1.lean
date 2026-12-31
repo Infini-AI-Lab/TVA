@@ -328,9 +328,6 @@ theorem scores_row {E : Env} (hP : Device E.P) {Pg Dm : ℕ} (hD : Dm ≤ 256) (
 theorem negInf_notFinite : (FloatV.negInf : F32).isFinite = false :=
   FloatV.negInf_isFinite Format.binary32_ieee
 
-/-- `−∞` is not NaN. -/
-theorem negInf_nan : (FloatV.negInf : F32).isNaN = false := FloatV.negInf_isNaN Format.binary32_ieee
-
 /-- **The running maximum.** `sp` holds the masked scores of one page: lanes `i < c` (`1 ≤ c ≤
 Pg`) are finite, the others `−∞`. `mx` is their maximum along a tree (`tl.max`), `mn` the maximum
 of `mx` and the old maximum `mi` (`−∞` or finite; `tl.maximum`). Then `mn` is finite, at least
@@ -347,72 +344,15 @@ theorem max_new {Pg c : ℕ} (hc : 1 ≤ c) (hcP : c ≤ Pg) (sp : Tensor [Pg] F
       ((∃ i : Fin Pg, i.val < c ∧ mn.toReal = (sp.get1 i).toReal) ∨
         (mi.isFinite = true ∧ mn = mi)) := by
   obtain ⟨t, hcov, heval⟩ := hmx
-  have hPg : 0 < Pg := by omega
   set x : ℕ → F32 := fun j => if h : j < Pg then sp.get1 ⟨j, h⟩ else default with hx
-  have hnan : ∀ i ∈ t.leaves, (x i).isNaN = false := by
-    intro i hi
-    have hi' : i < Pg := List.mem_range.mp (hcov.subset hi)
-    simp only [hx, dite_eq_left hi']
-    by_cases hic : i < c
-    · exact (FloatV.isFinite_iff.mp (hfin ⟨i, hi'⟩ hic)).1
-    · rw [hneg ⟨i, hi'⟩ (by simpa using hic)]; exact negInf_nan
-  obtain ⟨⟨i0, hi0, hmxeq⟩, hle⟩ := Tree.eval_maxRel_toReal heval hnan
-  have hi0' : i0 < Pg := List.mem_range.mp (hcov.subset hi0)
-  have hleaf : ∀ i, i < Pg → i ∈ t.leaves := fun i hi => hcov.mem_iff.mpr (List.mem_range.mpr hi)
-  -- mx is finite and equal to a valid lane
-  have hx0 : (x 0).isFinite = true := by
-    simp only [hx, dite_eq_left hPg]; exact hfin ⟨0, hPg⟩ (show 0 < c by omega)
-  have hx0le := hle 0 (hleaf 0 hPg)
-  have hi0c : i0 < c := by
-    by_contra hic
-    have hx0n : x i0 = FloatV.negInf := by
-      simp only [hx, dite_eq_left hi0']; exact hneg ⟨i0, hi0'⟩ (by simpa using hic)
-    rw [hmxeq, hx0n] at hx0le
-    have hxn := (FloatV.isFinite_iff.mp hx0).1
-    obtain ⟨hl, heq⟩ := FloatV.negInf_toRat_le Format.binary32_regular Format.binary32_ieee hxn
-    have h1 : (x 0).toRat ≤ (FloatV.negInf : F32).toRat := by
-      unfold FloatV.toReal at hx0le; exact_mod_cast hx0le
-    have := heq (le_antisymm hl h1)
-    rw [this] at hx0
-    rw [negInf_notFinite] at hx0; cases hx0
-  have hmxfin : mx.isFinite = true := by
-    rw [hmxeq]; simp only [hx, dite_eq_left hi0']; exact hfin ⟨i0, hi0'⟩ hi0c
-  have hmxn := (FloatV.isFinite_iff.mp hmxfin).1
-  have hmin : mi.isNaN = false := by
-    rcases hmi with h | h
-    · rw [h]; exact negInf_nan
-    · exact (FloatV.isFinite_iff.mp h).1
-  have hmem := hmn.mem hmin hmxn
-  have hmnfin : mn.isFinite = true := by
-    rcases hmi with h | h
-    · rw [h] at hmn
-      have := FloatV.MaxRel.negInf_left Format.binary32_regular Format.binary32_ieee hmn hmxn
-      rw [this]; exact hmxfin
-    · rcases hmem with h' | h' <;> rw [h'] <;> assumption
-  have hleR : ∀ y, y.isNaN = false → FloatV.le y mn = true → y.toReal ≤ mn.toReal := by
-    intro y hy hh
-    have hmnn := (FloatV.isFinite_iff.mp hmnfin).1
-    have := (FloatV.le_iff hy hmnn).mp hh
-    unfold FloatV.toReal; exact_mod_cast this
-  obtain ⟨hl1, hl2⟩ := hmn.le hmin hmxn
-  have hmx_le : mx.toReal ≤ mn.toReal := hleR mx hmxn hl2
-  refine ⟨hmnfin, ?_, ?_, ?_⟩
-  · intro hfi; exact hleR mi hmin hl1
-  · intro i hi
-    have := hle i (hleaf i i.2)
-    simp only [hx, dite_eq_left i.2] at this
-    exact this.trans hmx_le
-  · rcases hmi with h | h
-    · rw [h] at hmn
-      have := FloatV.MaxRel.negInf_left Format.binary32_regular Format.binary32_ieee hmn hmxn
-      left
-      refine ⟨⟨i0, hi0'⟩, hi0c, ?_⟩
-      rw [this, hmxeq]; simp only [hx, dite_eq_left hi0']
-    · rcases hmem with h' | h'
-      · right; exact ⟨h, h'⟩
-      · left
-        refine ⟨⟨i0, hi0'⟩, hi0c, ?_⟩
-        rw [h', hmxeq]; simp only [hx, dite_eq_left hi0']
+  have hxi : ∀ i : Fin Pg, x i.val = sp.get1 i := fun i => by simp [hx, i.2]
+  obtain ⟨h1, h2, h3, h4⟩ := Softmax.running_max hc hcP hcov
+    (fun i hi => by rw [hxi ⟨i, by omega⟩]; exact hfin ⟨i, by omega⟩ hi)
+    (fun i hi hiP => by rw [hxi ⟨i, hiP⟩]; exact hneg ⟨i, hiP⟩ hi) heval hmi hmn
+  refine ⟨h1, h2, fun i hi => by rw [← hxi i]; exact h3 i hi, ?_⟩
+  rcases h4 with ⟨i, hi, he⟩ | h
+  · exact Or.inl ⟨⟨i, by omega⟩, hi, by rw [he, hxi ⟨i, by omega⟩]⟩
+  · exact Or.inr h
 
 /-- **`tl.exp` of a finite `float32` of magnitude at most `4200` (and at most `1`)**: finite and
 within `(2^-22 + 2^-23·|x|)·e^x + 2^-140` of `e^x` (the device fact, with `X := |x|`). -/
@@ -472,68 +412,33 @@ theorem alpha_ok {E : Env} (hP : Device E.P) {mi mn xh ah : F32} {μ μ' : ℝ}
     rw [abs_of_nonpos (by linarith : μ - μ' ≤ 0)] at h1
     have : -(μ - μ') = d := by rw [hd]; ring
     linarith
-  obtain ⟨hf, he⟩ := exp_fact hP hxf hxup (by linarith) hexp
-  refine ⟨hf, ?_⟩
-  have hexpd := TVA.Softmax.abs_exp_sub_exp_le_mul (x := μ - μ') (y := xh.toReal) hxlo
-    (by linarith)
-  set ex := Real.exp (μ - μ') with hex
-  have hex0 : 0 < ex := Real.exp_pos _
-  set eh := Real.exp xh.toReal with heh
-  have hq : δ * (1 + δ) ≤ 100013 / 100000 * δ := by nlinarith
-  have heh1 : eh ≤ ex * (1 + 100013 / 100000 * δ - 100000 / 100000 * 0 + 0) := by
-    have := (abs_le.mp hexpd).2
-    nlinarith
+  obtain ⟨hf, he⟩ := hP.expF32.near_quad hexp hxf hxlo (by linarith) (by linarith)
+  refine ⟨hf, he.trans ?_⟩
+  rw [habs]
+  have hex0 : 0 < Real.exp (μ - μ') := Real.exp_pos _
   have hq2 : δ * (1 + δ) ≤ 131 / 1000000 := by nlinarith
-  have hq3 : δ * (1 + δ) ≤ 100013 / 100000 * δ := hq
+  have hq3 : δ * (1 + δ) ≤ 100013 / 100000 * δ := by nlinarith
   have hη : (1 / 2 ^ 150 : ℝ) ≤ 1 / 1000000 * u := by unfold u; norm_num
   have hdu0 : 0 ≤ d * u := mul_nonneg hd0 hu.le
-  have hexd : |eh - ex| ≤ δ * (1 + δ) * ex := hexpd
-  have heh : eh ≤ ex * (1 + δ * (1 + δ)) := by
-    have := (abs_le.mp hexd).2
-    nlinarith
-  have hA0 : 0 ≤ 4 * u + 2 * u * |xh.toReal| := by positivity
-  have hs1 : (4 * u + 2 * u * |xh.toReal|) * eh ≤
-      (4 * u + 2 * u * (d + δ)) * (ex * (1 + δ * (1 + δ))) := by
-    have h1 : 4 * u + 2 * u * |xh.toReal| ≤ 4 * u + 2 * u * (d + δ) := by
-      have := mul_le_mul_of_nonneg_left hxabs (by positivity : (0 : ℝ) ≤ 2 * u)
-      linarith
-    exact mul_le_mul h1 heh (Real.exp_pos _).le (by positivity)
+  have e22 : (2 : ℝ) ^ (-22 : ℤ) = 4 * u := by unfold u; norm_num
+  have e23 : (2 : ℝ) ^ (-23 : ℤ) = 2 * u := by unfold u; norm_num
+  have h9 : (2 : ℝ) ^ (-140 : ℤ) ≤ zeta0 := by unfold zeta0; norm_num
+  rw [e22, e23]
   have hbracket : (4 * u + 2 * u * (d + δ)) * (1 + δ * (1 + δ)) + δ * (1 + δ) ≤ aA0 + aA1 * d := by
-    have hdd : d * δ * u ≤ d * (13 / 100000) * u := by
-      have : d * δ ≤ d * (13 / 100000) := mul_le_mul_of_nonneg_left hδ1 hd0
-      exact mul_le_mul_of_nonneg_right this hu.le
     have h1 : (4 * u + 2 * u * (d + δ)) * (δ * (1 + δ)) ≤
         (4 * u + 2 * u * (d + δ)) * (131 / 1000000) :=
       mul_le_mul_of_nonneg_left hq2 (by positivity)
     have h2 : u * δ ≤ u * (13 / 100000) := mul_le_mul_of_nonneg_left hδ1 hu.le
-    have h3 : 2 * u * (d + δ) * (1 + δ * (1 + δ)) = 2 * u * (d + δ) + 2 * u * (d + δ) * (δ * (1 + δ)) := by ring
     unfold aA0 aA1
     have hδeq : δ = d * u + 1 / 2 ^ 150 := rfl
     linarith [hdu0, h1, h2, hq3, hη, hu, hδeq]
-  have h5 : |ah.toReal - ex| ≤ (aA0 + aA1 * d) * ex + zeta0 := by
-    have h6 : |ah.toReal - ex| ≤ |ah.toReal - eh| + |eh - ex| := by
-      have := abs_add_le (ah.toReal - eh) (eh - ex)
-      rwa [show ah.toReal - eh + (eh - ex) = ah.toReal - ex by ring] at this
-    have h7 : δ * (1 + δ) * ex ≤ δ * (1 + δ) * ex := le_rfl
-    have h8 : (aA0 + aA1 * d) * ex ≥ ((4 * u + 2 * u * (d + δ)) * (1 + δ * (1 + δ)) + δ * (1 + δ)) * ex :=
-      mul_le_mul_of_nonneg_right hbracket hex0.le
-    have h9 : (1 / 2 ^ 140 : ℝ) ≤ zeta0 := by unfold zeta0; norm_num
-    have e : (4 * u + 2 * u * (d + δ)) * (ex * (1 + δ * (1 + δ))) =
-        ((4 * u + 2 * u * (d + δ)) * (1 + δ * (1 + δ))) * ex := by ring
-    have e2 : ((4 * u + 2 * u * (d + δ)) * (1 + δ * (1 + δ)) + δ * (1 + δ)) * ex =
-        ((4 * u + 2 * u * (d + δ)) * (1 + δ * (1 + δ))) * ex + δ * (1 + δ) * ex := by ring
-    linarith
-  exact h5
+  exact add_le_add (mul_le_mul_of_nonneg_right hbracket hex0.le) h9
 
 /-- **The first rescaling factor** (`m_old = −∞`) is `+0`. -/
 theorem alpha_first {E : Env} (hP : Device E.P) {mn xh ah : F32} (hmn : mn.isFinite = true)
     (hsub : FloatV.NaNEq (FloatV.sub FloatV.negInf mn) xh)
-    (hexp : E.P.math .exp .binary32 xh ah) : ah = FloatV.ofPat 0 := by
-  have h1 : FloatV.sub FloatV.negInf mn = FloatV.negInf := FloatV.sub_negInf_left rfl hmn
-  rw [h1] at hsub
-  have hx : xh = FloatV.negInf := hsub.eq (FloatV.negInf_isNaN rfl)
-  subst hx
-  exact hP.expF32NegInf ah hexp
+    (hexp : E.P.math .exp .binary32 xh ah) : ah = FloatV.ofPat 0 :=
+  Softmax.exp_sub_negInf_eq hP.expF32NegInf hmn hsub hexp
 
 /-- **A masked lane's weight** (`ŝ = −∞`) is `+0`. -/
 theorem lane_masked {E : Env} (hP : Device E.P) {mn xh ph : F32} (hmn : mn.isFinite = true)

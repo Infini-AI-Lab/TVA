@@ -93,10 +93,10 @@ theorem pref_trip_gen {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
       simp only [hen.1, ite_true] at hsl
       obtain ⟨sl, -, -, hlt, hel⟩ := slot_read pu hb hen.1
       have hS : pu.slot (bOf d i) (BN * n + c.val) < d.S := by omega
-      refine ptr0_add d.kb _ _ ?_
+      refine Tensor.get_ptrAdd_zero d.kb _ _ ?_
       have := gather_lane_toInt hd pu hi hs (kv := kvloc.get1 c) hsl hS (st := d.sbkt) (sh := d.sbkh)
         (len := d.kb.len) hd.strides_lt.2.2.2.2.2.2.2.2.1 hd.strides_lt.2.2.2.2.2.2.2.2.2.1
-        hd.heads_nat.2.2.2.2.1 (hd.kb_len (by omega)) (buf_len_le pu.vkb)
+        hd.heads_nat.2.2.2.2.1 (hd.kb_len (by omega)) (pu.vkb.len_le_of_bytes2 rfl)
         (ev := (tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) hen.2
         (IntV.I32.toInt_tl_arange (n := d.BD) (by have := hd.bd_le; omega) e)
       exact this
@@ -142,10 +142,10 @@ theorem pref_trip_gen {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {ini
       simp only [hen.1, ite_true] at hsl
       obtain ⟨sl, -, -, hlt, hel⟩ := slot_read pu hb hen.1
       have hS : pu.slot (bOf d i) (BN * n + c.val) < d.S := by omega
-      refine ptr0_add d.vb _ _ ?_
+      refine Tensor.get_ptrAdd_zero d.vb _ _ ?_
       have := gather_lane_toInt hd pu hi hs (kv := kvloc.get1 c) hsl hS (st := d.sbvt) (sh := d.sbvh)
         (len := d.vb.len) hd.strides_lt.2.2.2.2.2.2.2.2.2.2.1 hd.strides_lt.2.2.2.2.2.2.2.2.2.2.2
-        hd.heads_nat.2.2.2.2.2 (hd.vb_len (by omega)) (buf_len_le pu.vvb)
+        hd.heads_nat.2.2.2.2.2 (hd.vb_len (by omega)) (pu.vvb.len_le_of_bytes2 rfl)
         (ev := (tl.arange 0 d.BD : Tensor [d.BD] I32).get1 e) hen.2
         (IntV.I32.toInt_tl_arange (n := d.BD) (by have := hd.bd_le; omega) e)
       exact this

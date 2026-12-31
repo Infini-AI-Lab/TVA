@@ -150,10 +150,6 @@ theorem n_max_lt {d : Inst} (hd : d.ok) : max d.n 1 < 2 ^ 31 := by
 /-- The launch has `grid d` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
 
-/-- Program `i` of the launch has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- The launch has `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 
@@ -339,6 +335,6 @@ theorem body_pid (d : Inst) (i : Fin (launch d).size) :
           pair_mask d.gps d.maxLoras d.width d.hasGroups
         add_counts (d.counts.ptr 0) bucket_ids pair_mask d.numBuckets d.bins) := by
   rw [body_eq]
-  simp only [tl.program_id, launch_pid, offs, mask]
+  simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl, offs, mask]
 
 end Claims.RouteHistogram

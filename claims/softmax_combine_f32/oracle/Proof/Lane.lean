@@ -142,84 +142,12 @@ theorem lane_valid {P : Platform} (hexp : Device.ExpF32 P) {m M s t e p : F32}
     linarith
   rcases le_or_gt g (2 ^ 16) with hgs | hgb
   · -- near the maximum
-    have hδ0 : |τ - (a - b)| ≤ 2 ^ (-8 : ℤ) + etaR := by
-      have h1 : g * uR ≤ 2 ^ 16 * uR := mul_le_mul_of_nonneg_right hgs hu.le
-      have h2 : (2 : ℝ) ^ 16 * uR = 2 ^ (-8 : ℤ) := by unfold uR; norm_num
-      linarith
-    have hη0 : etaR ≤ 2 ^ (-150 : ℤ) := le_of_eq rfl
-    set D := |τ - (a - b)| with hD
-    have hD1 : D ≤ 1 := by
-      have : (2 : ℝ) ^ (-8 : ℤ) + 2 ^ (-150 : ℤ) ≤ 1 := by norm_num
-      linarith
-    -- `e^τ = e^d·e^δ`
-    have hsplit : Real.exp τ = E * Real.exp (τ - (a - b)) := by
-      rw [hE, ← Real.exp_add]; ring_nf
-    have hδe := Softmax.abs_exp_sub_one_le_mul hD1
-    rw [← hD] at hδe
-    have hρ : D * (1 + D) ≤ 0.004 := by
-      have h1 : D * (1 + D) ≤ (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ)) * (1 + (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ))) :=
-        mul_le_mul hδ0 (by linarith) (by positivity) (by positivity)
-      have h2 : ((2 : ℝ) ^ (-8 : ℤ) + 2 ^ (-150 : ℤ)) * (1 + (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ))) ≤ 0.004 := by
-        norm_num
-      exact le_trans h1 h2
-    have hτE : |Real.exp τ - E| ≤ E * (D * (1 + D)) := by
-      rw [hsplit, show E * Real.exp (τ - (a - b)) - E = E * (Real.exp (τ - (a - b)) - 1) by ring,
-        abs_mul, abs_of_pos hE0]
-      exact mul_le_mul_of_nonneg_left hδe hE0.le
-    have hEτ : Real.exp τ ≤ 1.004 * E := by
-      have := (abs_le.mp hτE).2
-      have h2 : E * (D * (1 + D)) ≤ E * 0.004 := mul_le_mul_of_nonneg_left hρ hE0.le
-      linarith
-    have hτabs : |τ| ≤ g + D := by
-      have h1 : |τ| ≤ |a - b| + |τ - (a - b)| := by
-        have := abs_add_le (a - b) (τ - (a - b))
-        rwa [add_sub_cancel] at this
-      rw [habsd] at h1; exact h1
-    -- `|e − e^d| ≤ α·E + β·g·E + 2^-140`
-    have hDu : D ≤ g * uR + etaR := hδ
-    have hD1' : D * (1 + D) ≤ 1.004 * (g * uR + etaR) := by
-      have h1 : 1 + D ≤ 1.004 := by
-        have h5 := hδ0
-        unfold etaR at h5
-        have : (2 : ℝ) ^ (-8 : ℤ) + 2 ^ (-150 : ℤ) ≤ 0.004 := by norm_num
-        have h6 := le_trans h5 this
-        linarith
-      have h2 : D * (1 + D) ≤ D * 1.004 := mul_le_mul_of_nonneg_left h1 (abs_nonneg _)
-      linarith
     have hee : |ε - E| ≤ 1.007 * 2 ^ (-22 : ℤ) * E + 0.76 * 2 ^ (-22 : ℤ) * (g * E) +
         2 ^ (-140 : ℤ) := by
-      have h1 : |ε - E| ≤ |ε - Real.exp τ| + |Real.exp τ - E| := by
-        have := abs_add_le (ε - Real.exp τ) (Real.exp τ - E)
-        rwa [show ε - Real.exp τ + (Real.exp τ - E) = ε - E by ring] at this
-      -- the `exp` part
-      have h2 : (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |τ|) * Real.exp τ ≤
-          (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (g + D)) * (1.004 * E) :=
-        mul_le_mul (by have := mul_le_mul_of_nonneg_left hτabs (show (0 : ℝ) ≤ 2 ^ (-23 : ℤ) by positivity); linarith)
-          hEτ hEτ0 (by positivity)
-      -- the subtraction part
-      have h3 : E * (D * (1 + D)) ≤ E * (1.004 * (g * uR + etaR)) := mul_le_mul_of_nonneg_left hD1' hE0.le
-      have h4 : (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (g + D)) * (1.004 * E) ≤
-          (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (g + (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ)))) * (1.004 * E) :=
-        mul_le_mul_of_nonneg_right (by
-          have := mul_le_mul_of_nonneg_left (show g + D ≤ g + (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ)) by linarith)
-            (show (0 : ℝ) ≤ 2 ^ (-23 : ℤ) by positivity)
-          linarith) (by positivity)
-      have hgE : 0 ≤ g * E := mul_nonneg hg0 hE0.le
-      have e1 : (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (g + (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ)))) * (1.004 * E) +
-          E * (1.004 * (g * uR + etaR)) =
-          ((2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ))) * 1.004 + 1.004 * etaR) * E +
-          (2 ^ (-23 : ℤ) * 1.004 + 1.004 * uR) * (g * E) := by ring
-      have c1 : ((2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (2 ^ (-8 : ℤ) + 2 ^ (-150 : ℤ))) * 1.004 + 1.004 * etaR
-          ≤ 1.007 * 2 ^ (-22 : ℤ) := by unfold etaR; norm_num
-      have c2 : (2 : ℝ) ^ (-23 : ℤ) * 1.004 + 1.004 * uR ≤ 0.76 * 2 ^ (-22 : ℤ) := by unfold uR; norm_num
-      have k1 := mul_le_mul_of_nonneg_right c1 hE0.le
-      have k2 := mul_le_mul_of_nonneg_right c2 hgE
-      generalize (2 : ℝ) ^ (-22 : ℤ) = w1 at *
-      generalize (2 : ℝ) ^ (-23 : ℤ) = w2 at *
-      generalize (2 : ℝ) ^ (-8 : ℤ) = w3 at *
-      generalize (2 : ℝ) ^ (-150 : ℤ) = w4 at *
-      generalize (2 : ℝ) ^ (-140 : ℤ) = w5 at *
-      linarith
+      obtain ⟨-, h⟩ := Softmax.exp_sub_lane_gap hexp hm hM hle (Z := g) le_rfl hgs ht he
+      rw [← hε, ← ha, ← hb, ← hE] at h
+      refine h.trans (le_of_eq ?_)
+      norm_num; ring
     -- assemble
     have hfin : (1 + uR) * |ε - E| + uR * E ≤ cA * E + cG * (E * g) + cS := by
       have h1 : (1 + uR) * |ε - E| ≤ (1 + uR) * (1.007 * 2 ^ (-22 : ℤ) * E +

@@ -60,65 +60,14 @@ theorem negInfC_ne_posInfC : (negInfC : F32) ≠ posInfC := by decide
 /-- `-∞` is not zero. -/
 theorem negInfC_isZero : (negInfC : F32).isZero = false := by decide
 
-/-- The magnitude of an infinite pattern is `infMag`. -/
-theorem mag_eq_infMag_of_isInf {f : Format} (hs : f.specials = .ieee) {n : ℕ}
-    (h : f.isInf n = true) : f.mag n = f.infMag := by
-  unfold Format.isInf at h
-  rw [hs] at h
-  simp only [Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨h1, h2⟩ := h
-  simp only [Format.expField, Format.fracField] at h1 h2
-  have hdm := Nat.div_add_mod (f.mag n) (2 ^ f.m)
-  rw [h1, h2] at hdm
-  unfold Format.infMag
-  rw [← hdm, Nat.add_zero]
-  exact Nat.mul_comm _ _
-
-/-- An infinity with the sign bit set is `-∞`. -/
-theorem eq_negInf_of_isInf_sign {f : Format} (hs : f.specials = .ieee) {p : FloatV f}
-    (hinf : p.isInf = true) (hsign : p.sign = true) : p = FloatV.negInf := by
-  apply FloatV.ext_pat
-  rw [FloatV.negInf_pat]
-  have hmag := mag_eq_infMag_of_isInf hs hinf
-  have hsign' : f.sign p.pat = true := hsign
-  have h1 : f.setSign (f.sign p.pat) (f.mag p.pat) = p.pat := by
-    have hset : f.setSign (f.sign p.pat) (f.mag p.pat) = f.setSign (f.sign p.pat) p.pat := by
-      simp [Format.setSign, Format.mag_mag]
-    rw [hset, Format.eq_setSign (FloatV.pat_lt p)]
-  calc p.pat = f.setSign (f.sign p.pat) (f.mag p.pat) := h1.symm
-    _ = f.setSign true f.infMag := by rw [hsign', hmag]
-
-/-- An infinity without the sign bit is `+∞`. -/
-theorem eq_posInf_of_isInf_sign {f : Format} (hs : f.specials = .ieee) {p : FloatV f}
-    (hinf : p.isInf = true) (hsign : p.sign = false) : p = FloatV.posInf := by
-  apply FloatV.ext_pat
-  rw [FloatV.posInf_pat]
-  have hmag := mag_eq_infMag_of_isInf hs hinf
-  have hsign' : f.sign p.pat = false := hsign
-  have h1 : f.setSign (f.sign p.pat) (f.mag p.pat) = p.pat := by
-    have hset : f.setSign (f.sign p.pat) (f.mag p.pat) = f.setSign (f.sign p.pat) p.pat := by
-      simp [Format.setSign, Format.mag_mag]
-    rw [hset, Format.eq_setSign (FloatV.pat_lt p)]
-  calc p.pat = f.setSign (f.sign p.pat) (f.mag p.pat) := h1.symm
-    _ = f.setSign false f.infMag := by rw [hsign', hmag]
-
 /-- An infinite, non-NaN value that is not `+∞` is `−∞`. -/
 theorem eq_negInfC_of_isInf {p : F32} (hinf : p.isInf = true) (hne : p ≠ posInfC) :
     p = negInfC := by
   cases hs : p.sign
-  · have h := eq_posInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hs
+  · have h := FloatV.eq_posInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hs
     exact absurd (h.trans posInfC_eq_posInf.symm) hne
-  · exact (eq_negInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hs).trans
+  · exact (FloatV.eq_negInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hs).trans
       negInfC_eq_negInf.symm
-
-/-- The value `+∞` stands for in the rational reading: `2^(bias+1)`. -/
-theorem posInf_toRat_general {f : Format} (hf : f.Regular) (hs : f.specials = .ieee) :
-    (FloatV.posInf : FloatV f).toRat = (2 : ℚ) ^ (f.bias + 1) := by
-  have hinf : f.isInf (f.setSign false f.infMag) = true := by
-    rw [Format.isInf_setSign, Format.isInf_infMag hs]
-  unfold FloatV.toRat
-  rw [FloatV.posInf_pat, Format.toRat_of_isInf hf hinf, Format.sign_setSign]
-  simp
 
 /-- The rational reading of `-∞` in `float32`. -/
 theorem negInfC_toRat : (negInfC : F32).toRat = -(2 : ℚ) ^ (Format.binary32.bias + 1) := by
@@ -128,43 +77,17 @@ theorem negInfC_toRat : (negInfC : F32).toRat = -(2 : ℚ) ^ (Format.binary32.bi
 /-- The rational reading of `+∞` in `float32`. -/
 theorem posInfC_toRat : (posInfC : F32).toRat = (2 : ℚ) ^ (Format.binary32.bias + 1) := by
   rw [posInfC_eq_posInf]
-  exact posInf_toRat_general Format.binary32_regular (by decide)
-
-/-- A non-NaN value that is not finite is infinite. -/
-theorem isInf_of_not_isFinite {f : Format} {x : FloatV f} (hn : x.isNaN = false)
-    (hf : x.isFinite = false) : x.isInf = true := by
-  by_contra h
-  have h' : x.isInf = false := by cases hx : x.isInf <;> simp_all
-  have hfin : x.isFinite = true := by
-    rw [FloatV.isFinite, Format.isFinite_iff]
-    exact ⟨hn, h'⟩
-  rw [hfin] at hf
-  exact Bool.false_ne_true hf.symm
-
-/-- `max(x, -∞) = x` for `x` not NaN and not `-∞`. -/
-theorem max_negInf_right' {f : Format} (hf : f.Regular) (hs : f.specials = .ieee)
-    {x : FloatV f} (hx : x.isNaN = false) (hne : x ≠ FloatV.negInf) :
-    FloatV.max x FloatV.negInf = x := by
-  have hni : (FloatV.negInf : FloatV f).isNaN = false := FloatV.negInf_isNaN hs
-  rcases FloatV.max_mem hx hni with h | h
-  · exact h
-  · exfalso
-    have h1 : (FloatV.max x FloatV.negInf).toRat = x.toRat := by
-      rw [FloatV.toRat_max hx hni]
-      exact max_eq_left (FloatV.negInf_toRat_le hf hs hx).1
-    rw [h] at h1
-    exact hne ((FloatV.negInf_toRat_le hf hs hx).2 h1)
+  exact FloatV.posInf_toRat Format.binary32_regular (by decide)
 
 /-- `max(-∞, y) = y` for `y` not NaN. -/
 theorem max_negInfC_left {y : F32} (hy : y.isNaN = false) : FloatV.max negInfC y = y := by
   rw [negInfC_eq_negInf]
   exact FloatV.max_negInf_left (f := Format.binary32) Format.binary32_regular (by decide) hy
 
-/-- `max(x, -∞) = x` for `x` not NaN and not `-∞`. -/
-theorem max_negInfC_right {x : F32} (hx : x.isNaN = false) (hne : x ≠ negInfC) :
-    FloatV.max x negInfC = x := by
-  rw [negInfC_eq_negInf] at hne ⊢
-  exact max_negInf_right' Format.binary32_regular (by decide) hx hne
+/-- `max(x, -∞) = x` for `x` not NaN. -/
+theorem max_negInfC_right {x : F32} (hx : x.isNaN = false) : FloatV.max x negInfC = x := by
+  rw [negInfC_eq_negInf]
+  exact FloatV.max_negInf_right Format.binary32_regular (by decide) hx
 
 /-! ## The conversion of `zeroC` into `bfloat16` -/
 
@@ -200,7 +123,7 @@ theorem corr_finite_or {p : F32} (hp : p.isNaN = false) :
   · by_cases hf : p.isFinite = true
     · exact Or.inl hf
     · refine Or.inr (eq_negInfC_of_isInf ?_ h)
-      exact isInf_of_not_isFinite hp (by
+      exact FloatV.isInf_of_not_isFinite hp (by
         cases hh : p.isFinite
         · rfl
         · exact absurd hh hf)
@@ -238,7 +161,7 @@ theorem eq_posInfC_iff {p : F32} (hp : p.isNaN = false) :
         rw [hval, hs] at hrat
         simp at hrat
         linarith
-    exact (eq_posInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hsign).trans
+    exact (FloatV.eq_posInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hsign).trans
       posInfC_eq_posInf.symm
   · intro h
     rw [h]
@@ -276,7 +199,7 @@ theorem eq_negInfC_iff {p : F32} (hp : p.isNaN = false) :
         simp at hrat
         linarith
       · rfl
-    exact (eq_negInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hsign).trans
+    exact (FloatV.eq_negInf_of_isInf_sign (f := Format.binary32) (by decide) hinf hsign).trans
       negInfC_eq_negInf.symm
   · intro h
     rw [h]
@@ -339,7 +262,7 @@ theorem maxRel_toReal_refMax {x y M : F32} (hM : FloatV.MaxRel true x y M) (hx :
     · by_cases hyinf : y = negInfC
       · rw [hyinf]
         rw [refMax_negInf_right hxinf]
-        rw [max_negInfC_right hx hxinf]
+        rw [max_negInfC_right hx]
       · rw [refMax_eq_max hxinf hyinf]
         rw [FloatV.toReal, FloatV.toReal, FloatV.toReal, FloatV.toRat_max hx hy]
         exact Rat.cast_max _ _
@@ -369,28 +292,6 @@ theorem maxRel_eq_negInf_both {M : F32} (hM : FloatV.MaxRel true negInfC negInfC
   · simp only [ite_true] at hM
     have hm : FloatV.max negInfC negInfC = negInfC := max_negInfC_left negInfC_isNaN
     have hn : (FloatV.max negInfC negInfC).isNaN = false := by rw [hm]; exact negInfC_isNaN
-    exact (hM.eq hn).trans hm
-  · rw [negInfC_isZero] at hz
-    exact absurd hz Bool.false_ne_true
-
-/-- **One side empty.** -/
-theorem maxRel_eq_of_negInf_left {y M : F32} (hM : FloatV.MaxRel true negInfC y M)
-    (hy : y.isNaN = false) (_hy' : y ≠ negInfC) : M = y := by
-  rcases hM with hM | ⟨hz, -, -⟩
-  · simp only [ite_true] at hM
-    have hm : FloatV.max negInfC y = y := max_negInfC_left hy
-    have hn : (FloatV.max negInfC y).isNaN = false := by rw [hm]; exact hy
-    exact (hM.eq hn).trans hm
-  · rw [negInfC_isZero] at hz
-    exact absurd hz Bool.false_ne_true
-
-/-- A `tl.maximum` against `-∞` of a value not NaN and not `-∞` is that value. -/
-theorem maxRel_eq_of_negInf_right {x M : F32} (hM : FloatV.MaxRel true x negInfC M)
-    (hx : x.isNaN = false) (hx' : x ≠ negInfC) : M = x := by
-  rcases hM with hM | ⟨-, hz, -⟩
-  · simp only [ite_true] at hM
-    have hm : FloatV.max x negInfC = x := max_negInfC_right hx hx'
-    have hn : (FloatV.max x negInfC).isNaN = false := by rw [hm]; exact hx
     exact (hM.eq hn).trans hm
   · rw [negInfC_isZero] at hz
     exact absurd hz Bool.false_ne_true

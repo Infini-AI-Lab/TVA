@@ -18,26 +18,6 @@ set_option maxHeartbeats 800000
 /-- The lane of `tl.where(sg0 < 0.0, 0.0, sg0)` (line 84). -/
 def sgSel (x : F32) : F32 := if FloatV.lt x (c32 0) then c32 0 else x
 
-/-- A product with a zero left operand is a zero (exactly, finite). -/
-theorem mul_zero_left {x y r : F32} (hx : x.isFinite = true) (hx0 : x.toRat = 0)
-    (hy : y.isFinite = true) (h : FloatV.NaNEq (FloatV.mul x y) r) :
-    r.isFinite = true ∧ r.toRat = 0 := by
-  have h' := h.mul_zero Format.binary32_regular hx hy (by simp [FloatV.toReal_eq, hx0])
-  exact ⟨h'.1, by have := h'.2; rw [FloatV.toReal_eq] at this; exact_mod_cast this⟩
-
-/-- A product with a zero right operand is a zero (exactly, finite). -/
-theorem mul_zero_right {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hy0 : y.toRat = 0) (h : FloatV.NaNEq (FloatV.mul x y) r) :
-    r.isFinite = true ∧ r.toRat = 0 := by
-  have h' := h.mul_zero Format.binary32_regular hx hy (by simp [FloatV.toReal_eq, hy0])
-  exact ⟨h'.1, by have := h'.2; rw [FloatV.toReal_eq] at this; exact_mod_cast this⟩
-
-/-- The `bfloat16` rounding of a zero is a zero. -/
-theorem cvt16_zero {x : F32} {r : BF16} (hx : x.isFinite = true) (hx0 : x.toRat = 0)
-    (h : FloatV.NaNEq (FloatV.cvtWith .rn x) r) : r.isFinite = true ∧ r.toRat = 0 := by
-  have h' := h.cvt_zero Format.bfloat16_regular hx (by rw [FloatV.toReal_eq, hx0]; simp)
-  exact ⟨h'.1, by have := h'.2; rw [FloatV.toReal_eq] at this; exact_mod_cast this⟩
-
 /-- `+0` of `float32` has value `0`. -/
 theorem c32_zero_val : (c32 0).isFinite = true ∧ (c32 0).toRat = 0 ∧ (c32 0).isNaN = false := by
   rw [c_zero]

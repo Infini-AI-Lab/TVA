@@ -16,8 +16,8 @@ negative address `2^20 - 2^32`: undefined behaviour.
 Before that load the program takes 17 steps (the load of its slot, `0` in the all-zero memory, its
 conversions, `//` and `%` by `block_size`, the two conversions of `token_idx`, `//` and `%` of the
 tile positions by `head_size`, their two conversions, and the conversion of the tile positions to
-`uint32` for the mask). The step lemmas are stated on `bind`s so that the translation's kernel
-matches each step syntactically.
+`uint32` for the mask). Each is a kit step lemma (`Step.load1`, `Step.idiv_const`,
+`Step.irem_const`, `Step.convert_*`).
 -/
 
 namespace Claims.KvCacheWriteV2
@@ -119,30 +119,6 @@ theorem bad_ok : bad.ok where
     subst hs
     all_goals exact tritonOk_of (by decide) (by decide)
 
-/-- The memory every byte of which is present and `0` (`testMem`) reads `0` at an aligned address. -/
-theorem readBytes_testMem : ∀ (n : Nat) (a : Int),
-    testMem.readBytes a n = some (List.replicate n 0) := by
-  intro n
-  induction n with
-  | zero => intro a; rfl
-  | succ n ih =>
-    intro a
-    show (match testMem a, testMem.readBytes (a + 1) n with
-      | some b, some bs => some (b :: bs)
-      | _, _ => none) = _
-    rw [ih (a + 1)]
-    rfl
-
-theorem oracleMem_read {d : DType} {a : Int} (h : Mem.Aligned d a) :
-    testMem.read d a = some (DType.ofBits d 0) := by
-  simp only [Mem.read, h, ↓reduceIte, readBytes_testMem, Option.map_some]
-  have hlv : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0 := by
-    intro n
-    induction n with
-    | zero => rfl
-    | succ n ih => simp only [List.replicate, Bytes.leValue, ih]; norm_num
-  rw [hlv]
-
 theorem bad_pre : Pre bad testMem := by
   refine ⟨⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩, ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩,
     ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩, ⟨?_, ?_, ?_, fun _ _ => by simp [testMem]⟩,
@@ -153,7 +129,7 @@ theorem bad_pre : Pre bad testMem := by
     simp only [slot_mappingIdx]
     have h0 : i0 = 0 := by simp only [bad] at hi0; omega
     subst h0
-    exact oracleMem_read (by simp only [bad, Buf.ptr_addr, DType.bytes]; norm_num [Mem.Aligned]; decide)
+    exact Mem.read_of_allZero (fun _ => rfl) (by simp only [bad, Buf.ptr_addr, DType.bytes]; norm_num [Mem.Aligned]; decide)
   · intro t _
     have h0 : (DType.ofBits .i64 0).toInt = 0 := by decide +kernel
     rw [h0]; simp [bad]
@@ -162,49 +138,6 @@ theorem bad_pre : Pre bad testMem := by
     omega
   all_goals (simp only [bad, n, DType.bytes]; norm_num)
 
-/-- A scalar load that a program runs first, at a valid address. -/
-theorem step_load1 {E : Env} {m : Mem} {d : DType} {β : Type} (p : Ptr d) (v : d.Val)
-    (h : m.read d p.addr = some v) (f : d.Val → Prog β) :
-    Step E m ((tl.load1 p).bind f)
-      (.next m (f v) { reads := accBytes d (s := []) (fun _ => some p.addr) }) := by
-  show Step E m (Prog.load d [] (fun _ => some p.addr) (fun v => (Prog.ret v.item).bind f)) _
-  exact Step.load (Tensor.scalar v) (fun _ a ha => by cases ha; exact h)
-
-/-- The `pick` step of a conversion `int32 → uint32`: the same bits, read unsigned. -/
-theorem step_cvt_u32 {E : Env} {m : Mem} {s : Shape} {β : Type} (x : Tensor s DType.i32.Val)
-    (f : Tensor s DType.u32.Val → Prog β) :
-    Step E m ((Prog.pick (Site.convert E.P s .i32 .u32 x) Prog.ret).bind f)
-      (.next m (f (x.map fun (v : I32) => (IntV.ofInt v.toInt : U32))) .silent) := by
-  show Step E m (Prog.pick (Site.convert E.P s .i32 .u32 x) (fun b => (Prog.ret b).bind f)) _
-  exact Step.pick (s := Site.convert E.P s .i32 .u32 x) (k := fun b => (Prog.ret b).bind f)
-    (x.map fun (v : I32) => (IntV.ofInt v.toInt : U32)) (fun _ => rfl)
-
-/-- `x // y` by a constant divisor `c` other than `0` and `-1`. -/
-theorem step_idiv {E : Env} {m : Mem} {s : Shape} {w : Nat} {β : Type} (x y : Tensor s (IntV true w))
-    (c : IntV true w) (hy : ∀ i, y.get i = c) (h0 : c.bits ≠ 0) (h1 : c.bits ≠ -1)
-    (f : Tensor s (IntV true w) → Prog β) :
-    Step E m ((tl.idiv x y).bind f)
-      (.next m (f ⟨fun i => ⟨(x.get i).bits.sdiv c.bits⟩⟩) .silent) := by
-  show Step E m (Prog.pick (Site.lanes s _ fun i => (x.get i).div? (y.get i))
-    (fun b => (Prog.ret b).bind f)) _
-  exact Step.pick (s := Site.lanes s _ fun i => (x.get i).div? (y.get i))
-    (k := fun b => (Prog.ret b).bind f) ⟨fun i => ⟨(x.get i).bits.sdiv c.bits⟩⟩
-    (fun i => by
-      simp only [hy i, IntV.div?]; rw [ite_eq_right h0, ite_eq_left trivial, ite_eq_right (fun h => h1 h.2)])
-
-/-- `x % y` by a constant divisor `c` other than `0` and `-1`. -/
-theorem step_irem {E : Env} {m : Mem} {s : Shape} {w : Nat} {β : Type} (x y : Tensor s (IntV true w))
-    (c : IntV true w) (hy : ∀ i, y.get i = c) (h0 : c.bits ≠ 0) (h1 : c.bits ≠ -1)
-    (f : Tensor s (IntV true w) → Prog β) :
-    Step E m ((tl.irem x y).bind f)
-      (.next m (f ⟨fun i => ⟨(x.get i).bits.srem c.bits⟩⟩) .silent) := by
-  show Step E m (Prog.pick (Site.lanes s _ fun i => (x.get i).rem? (y.get i))
-    (fun b => (Prog.ret b).bind f)) _
-  exact Step.pick (s := Site.lanes s _ fun i => (x.get i).rem? (y.get i))
-    (k := fun b => (Prog.ret b).bind f) ⟨fun i => ⟨(x.get i).bits.srem c.bits⟩⟩
-    (fun i => by
-      simp only [hy i, IntV.rem?]; rw [ite_eq_right h0, ite_eq_left trivial, ite_eq_right (fun h => h1 h.2)])
-
 theorem bad_ub (P : Platform) :
     Outcomes ((launch bad).env P) (model bad) (launch bad) testMem .ub := by
   have r0 : Reach ((launch bad).env P) (Config.start (model bad) (launch bad) testMem) []
@@ -212,26 +145,26 @@ theorem bad_ub (P : Platform) :
         ⟨2 ^ 15, by decide⟩
         ((Config.start (model bad) (launch bad) testMem).progs ⟨2 ^ 15, by decide⟩)⟩ := by
     rw [Function.update_eq_self]; exact .refl _
-  have r1 := Reach.step_update r0 (step_load1 _ (DType.ofBits .i64 0) (oracleMem_read (by decide)) _)
+  have r1 := Reach.step_update r0 (Step.load1 _ (DType.ofBits .i64 0) (Mem.read_of_allZero (fun _ => rfl) (by decide)) _)
   have r2 := Reach.step_update r1 Step.env
   have r3 := Reach.step_update r2 Step.convert_i64_i64
   have r3a := Reach.step_update r3 Step.env
   have r3b := Reach.step_update r3a Step.convert_i32_i64
-  have r4 := Reach.step_update r3b (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
-  have r5 := Reach.step_update r4 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r4 := Reach.step_update r3b (Step.idiv_const _ _ _ (fun _ => rfl) (by decide) (by decide))
+  have r5 := Reach.step_update r4 (Step.irem_const _ _ _ (fun _ => rfl) (by decide) (by decide))
   have r6 := Reach.step_update r5 Step.env
   have r7 := Reach.step_update r6 Step.convert_i32_i64
   have r8 := Reach.step_update r7 Step.env
   have r9 := Reach.step_update r8 Step.convert_i32_i64
-  have r10 := Reach.step_update r9 (step_idiv _ _ _ (fun _ => rfl) (by decide) (by decide) _)
-  have r11 := Reach.step_update r10 (step_irem _ _ _ (fun _ => rfl) (by decide) (by decide) _)
+  have r10 := Reach.step_update r9 (Step.idiv_const _ _ _ (fun _ => rfl) (by decide) (by decide))
+  have r11 := Reach.step_update r10 (Step.irem_const _ _ _ (fun _ => rfl) (by decide) (by decide))
   have r12 := Reach.step_update r11 Step.env
   have r13 := Reach.step_update r12 Step.convert_i32_i64
   have r14 := Reach.step_update r13 Step.env
   have r15 := Reach.step_update r14 Step.convert_i32_i64
   -- `n < 2 ^ 31` is false and `n < 2 ^ 32` true: the mask's constant is a `uint32`
   have r16 := Reach.step_update r15 Step.env
-  have r17 := Reach.step_update r16 (step_cvt_u32 _ _)
+  have r17 := Reach.step_update r16 Step.convert_i32_u32
   refine ⟨_, _, r17, ⟨2 ^ 15, by decide⟩, ?_⟩
   simp only [Function.update_self]
   exact Step.loadUB ⟨((0 : Fin (2 ^ 16)), ()), 2 ^ 20 - 2 ^ 32, by decide, by decide⟩

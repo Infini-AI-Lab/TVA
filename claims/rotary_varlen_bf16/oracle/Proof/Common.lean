@@ -167,10 +167,6 @@ theorem ofNat_R_I32 {d : Inst} (hd : d.ok) :
   have h2 : d.BD ≤ 2 ^ 20 := bd_le hd
   omega
 
-/-- Lane `i` of `tl.arange(0, BD)` is `i`. -/
-theorem g_arange_bd (n : Nat) (i : Fin n) :
-    (tl.arange 0 n).get1 i = IntV.ofInt (0 + (i.val : Int)) := rfl
-
 /-- Lane `i` of `tl.arange(0, n)` is `i`. -/
 theorem g_arange (n : Nat) (i : Fin n) :
     (tl.arange 0 n).get (i, ()) = IntV.ofInt (0 + (i.val : Int)) := rfl
@@ -204,22 +200,6 @@ theorem g_muls1 {n : Nat} (x : Tensor [n] I32) (a : I32) (i : Fin n) :
 theorem g_sub1 {n : Nat} (x y : Tensor [n] I32) (i : Fin n) :
     (x - y).get (i, ()) = x.get (i, ()) - y.get (i, ()) := rfl
 
-/-- A lane of `x < a` is the comparison of the lane with the scalar. -/
-theorem g_ltS1 {n : Nat} (x : Tensor [n] I32) (a : I32) (i : Fin n) :
-    (x.ltS a).get (i, ()) = IntV.lt (x.get (i, ())) a := rfl
-
-/-- A lane of `not x` is the negation of the lane. -/
-theorem g_not1 {n : Nat} (x : Tensor [n] Bool) (i : Fin n) :
-    x.not.get (i, ()) = !x.get (i, ()) := rfl
-
-/-- A lane of `x and y` is the conjunction of the lanes. -/
-theorem g_and1 {n : Nat} (x y : Tensor [n] Bool) (i : Fin n) :
-    (x.and y).get (i, ()) = (x.get (i, ()) && y.get (i, ())) := rfl
-
-/-- A lane of `x == y` is the comparison of the lanes. -/
-theorem g_eq1 {n : Nat} (x y : Tensor [n] I32) (i : Fin n) :
-    (x.eq y).get (i, ()) = IntV.eq (x.get (i, ())) (y.get (i, ())) := rfl
-
 /-- A lane of a cast is the cast of the lane. -/
 theorem g_cast1 {n : Nat} {sg sg' : Bool} {w w' : Nat}
     (x : Tensor [n] (IntV sg w)) (i : Fin n) :
@@ -233,14 +213,6 @@ theorem g_row1 {α : Type} {m n : Nat} (x : Tensor [n] α) (i : Fin m) (j : Fin 
 theorem g_col1 {α : Type} {m n : Nat} (x : Tensor [m] α) (i : Fin m) (j : Fin n) :
     (x.col n).get (i, j, ()) = x.get (i, ()) := rfl
 
-/-- A lane of the conjunction of two tiles is the conjunction of the lanes. -/
-theorem g2_and {m n : Nat} (x y : Tensor [m, n] Bool) (i : Fin m) (j : Fin n) :
-    (x.and y).get (i, j, ()) = (x.get (i, j, ()) && y.get (i, j, ())) := rfl
-
-/-- A lane of a tile compared with a scalar is the comparison of the lane. -/
-theorem g2_ltS {m n : Nat} (x : Tensor [m, n] I32) (a : I32) (i : Fin m) (j : Fin n) :
-    (x.ltS a).get (i, j, ()) = IntV.lt (x.get (i, j, ())) a := rfl
-
 /-- A lane of a tile times a scalar is the product. -/
 theorem g2_muls {m n : Nat} (x : Tensor [m, n] I64) (a : I64) (i : Fin m) (j : Fin n) :
     (x * a).get (i, j, ()) = x.get (i, j, ()) * a := rfl
@@ -248,17 +220,6 @@ theorem g2_muls {m n : Nat} (x : Tensor [m, n] I64) (a : I64) (i : Fin m) (j : F
 /-- A lane of a sum of two tiles is the sum of the lanes. -/
 theorem g2_add {m n : Nat} (x y : Tensor [m, n] I64) (i : Fin m) (j : Fin n) :
     (x + y).get (i, j, ()) = x.get (i, j, ()) + y.get (i, j, ()) := rfl
-
-/-- A lane of a cast tile is the cast of the lane. -/
-theorem g2_cast {m n : Nat} {sg sg' : Bool} {w w' : Nat}
-    (x : Tensor [m, n] (IntV sg w)) (i : Fin m) (j : Fin n) :
-    (x.castInt : Tensor [m, n] (IntV sg' w')).get (i, j, ()) = IntV.cast (x.get (i, j, ())) := rfl
-
-/-- A lane of `tl.where` picks the lane of one of the two branches. -/
-theorem g2_where {α : Type} {m n : Nat} (c : Tensor [m, n] Bool)
-    (x y : Tensor [m, n] α) (i : Fin m) (j : Fin n) :
-    (tl.where c x y).get (i, j, ()) =
-      (if c.get (i, j, ()) then x.get (i, j, ()) else y.get (i, j, ())) := rfl
 
 /-- A lane of a base pointer plus an offset tile is the pointer plus the offset. -/
 theorem g2_ptrAdd {m n : Nat} {sg : Bool} {w : Nat} (p : Ptr .bf16)
@@ -270,11 +231,6 @@ theorem g2_ptrAddT {m n : Nat} {sg : Bool} {w : Nat}
     (ps : Tensor [m, n] (Ptr .bf16)) (offs : Tensor [m, n] (IntV sg w))
     (i : Fin m) (j : Fin n) :
     (ps + offs).get (i, j, ()) = (ps.get (i, j, ())).offset (offs.get (i, j, ())).toInt := rfl
-
-/-- A lane of a base pointer plus an offset vector is the pointer plus the offset. -/
-theorem g_ptrAdd {n : Nat} {sg : Bool} {w : Nat} (p : Ptr .bf16)
-    (offs : Tensor [n] (IntV sg w)) (i : Fin n) :
-    (p + offs).get (i, ()) = p.offset (offs.get (i, ())).toInt := rfl
 
 /-- `get_split` for an index in `Fin n`. -/
 theorem get_split_fin (n : Nat) (i_t : I64) (i : Fin n) :

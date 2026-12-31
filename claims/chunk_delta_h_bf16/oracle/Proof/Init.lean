@@ -68,7 +68,7 @@ theorem init_val {d : Inst} (_hd : d.ok) {init : Mem} (hV : Vals init d) {n hv j
     r.isFinite = true ∧ (c < d.K → r.toReal = h0v init d n hv j c) ∧ (d.K ≤ c → r.toReal = 0) := by
   by_cases hc : c < d.K
   · obtain ⟨hf, -⟩ := vals_h0 hV huse hn hhv hc hj (hvr hc)
-    obtain ⟨hrf, hrr⟩ := add_zero_left hf hadd
+    obtain ⟨hrf, hrr⟩ := hadd.add_zero_left Format.binary32_regular hf
     refine ⟨hrf, fun _ => ?_, fun h => absurd h (not_le.2 hc)⟩
     have e : h0v init d n hv j c = v.toReal := by
       show (if d.useH0 = true then (hinV init d n hv c j).toReal else 0) = _
@@ -77,7 +77,7 @@ theorem init_val {d : Inst} (_hd : d.ok) {init : Mem} (hV : Vals init d) {n hv j
     unfold FloatV.toReal; rw [hrr]
   · have hz := hvz hc
     subst hz
-    obtain ⟨hrf, hrr⟩ := add_zero_left zf_zf32.1 hadd
+    obtain ⟨hrf, hrr⟩ := hadd.add_zero_left Format.binary32_regular zf_zf32.1
     refine ⟨hrf, fun h => absurd h hc, fun _ => ?_⟩
     unfold FloatV.toReal
     rw [hrr]

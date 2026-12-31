@@ -30,7 +30,7 @@ theorem inv_zero {d : Inst} (hd : d.ok) (i : Fin (launch d).size) {init : Mem} :
     rw [bPtrs_get hd i kk nn hn]
     norm_num
   · intro mll nn _ _ va vb _ _ _
-    rw [zeros_f32_get2 mll nn, FloatV.toRat_ofPat_zero]
+    rw [Tensor.get2_tl_zeros_f32 mll nn, FloatV.toRat_ofPat_zero]
     have hmin : min (0 * BK) d.K = 0 := by simp
     rw [hmin, dotSum_zero, DotLoop.bound]
     simp

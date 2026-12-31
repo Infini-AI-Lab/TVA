@@ -28,12 +28,6 @@ def oneF32 : F32 := FloatV.litF32 (FloatV.ofPat 0x3FF0000000000000)
 /-- The `float32` tensor the Python number `0.` becomes as an argument of `tl.minimum`. -/
 def zeroF32 : F32 := FloatV.litF32 (FloatV.ofPat 0)
 
-theorem zeroF32_isNaN : zeroF32.isNaN = false := by decide
-
-theorem zeroF32_toReal : zeroF32.toReal = 0 := by
-  have : zeroF32.toRat = 0 := by decide +kernel
-  simp [FloatV.toReal, this]
-
 theorem oneF32_isFinite : oneF32.isFinite = true := by decide +kernel
 
 theorem oneF32_toReal : oneF32.toReal = 1 := by
@@ -166,11 +160,11 @@ theorem lane {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P)
   obtain ⟨hbxf, hbxv⟩ := cvt_up hv hbx
   have hbxn : bx.isNaN = false := Format.not_isNaN_of_isFinite hbxf
   have hbmf : bm.isFinite = true := by
-    rcases hbm.mem zeroF32_isNaN hbxn with h | h
+    rcases hbm.mem FloatV.isNaN_litF32_zero hbxn with h | h
     · rw [h]; decide
     · rw [h]; exact hbxf
   have hbmv : bm.toReal = min 0 v.toReal := by
-    rw [hbm.toReal_eq_min zeroF32_isNaN hbxn, zeroF32_toReal, hbxv]
+    rw [hbm.toReal_eq_min FloatV.isNaN_litF32_zero hbxn, zeroF32, FloatV.toReal_litF32_zero, hbxv]
   obtain ⟨hbaf, hbav⟩ := abs_exact hbxf hba
   obtain ⟨hbnaf, hbnav⟩ := neg_exact hbaf hbna
   rw [hbav, hbxv] at hbnav

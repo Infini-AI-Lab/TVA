@@ -225,30 +225,15 @@ theorem foldF_err (x : Nat → F32) (K : Nat) (A : ℚ)
       |(foldF x K).toRat - ∑ k ∈ Finset.range K, (x k).toRat| ≤ E1 K A :=
   foldF_bound x K A hKle hfin hA0 hA hM K le_rfl
 
-/-- For `K ≤ 2^20`, `(1+u)^K · (1 - K·u) ≤ 1`, hence `(1+u)^K ≤ 16/15`. -/
+/-- For `K ≤ 2^20`, `(1+u)^K ≤ 1 + (16/15)·K·u` (`Tree.one_add_pow_le_of_le`, `c = 1/16`). -/
 theorem pow16 : ∀ K : Nat, K ≤ 2 ^ 20 →
     (1 + u32) ^ K ≤ 1 + (16 / 15 : ℚ) * (K : ℚ) * u32 := by
-  intro K
-  induction K with
-  | zero => intro _; norm_num
-  | succ n ih =>
-    intro hK
-    have hn : n ≤ 2 ^ 20 := by omega
-    have hprev := ih hn
-    have hu0 : (0:ℚ) ≤ u32 := by rw [u32_eq]; exact Format.u_nonneg
-    have hu : u32 = 1/16777216 := by norm_num [u32]
-    have hnq : (n:ℚ) ≤ 2^20 - 1 := by
-      have h : ((n+1 : Nat) : ℚ) ≤ ((2:ℕ) : ℚ)^20 := by exact_mod_cast hK
-      push_cast at h
-      linarith
-    have hnu : (n:ℚ) * u32 ≤ 1/16 := by nlinarith
-    have hstep : (1 + (16/15:ℚ) * (n:ℚ) * u32) * (1 + u32) ≤ 1 + (16/15:ℚ) * ((n:ℚ) + 1) * u32 := by
-      nlinarith
-    calc (1+u32)^(n+1) = (1+u32)^n * (1+u32) := pow_succ _ _
-      _ ≤ (1 + (16/15:ℚ) * (n:ℚ) * u32) * (1+u32) := by
-          exact mul_le_mul_of_nonneg_right hprev (by linarith)
-      _ ≤ 1 + (16/15:ℚ) * ((n:ℚ)+1) * u32 := hstep
-      _ = 1 + (16/15:ℚ) * ((n+1:Nat):ℚ) * u32 := by push_cast; ring
+  intro K hK
+  have hu : u32 = 1/16777216 := by norm_num [u32]
+  have hKq : (K : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hK
+  have h := Tree.one_add_pow_le_of_le (x := u32) (c := 1 / 16) (n := K) (by rw [hu]; norm_num)
+    (by rw [hu]; nlinarith) (by norm_num)
+  refine h.trans (le_of_eq ?_); ring
 
 /-- `pow16` at the top of the range: `(1+u)^K < 2` for `K ≤ 2^20`. -/
 theorem pow16_le_two (K : Nat) (hK : K ≤ 2^20) : (1 + u32)^K ≤ 2 := by
@@ -573,82 +558,5 @@ theorem Fx_le_tol_weak (K : Nat) (S A σ σ32 : ℚ)
   rw [abs_mul]
   simp only [h8, h22, h126]
   linear_combination hFx + hAA + hAAS + hAAS2 + hAA_a + hAA_A + hconst
-
-/-- A value `NaNEq` to a non-NaN value is that value. -/
-theorem NaNEq.eq_right {f : Format} {x y : FloatV f} (h : FloatV.NaNEq x y)
-    (hy : y.isNaN = false) : x = y := by
-  rcases h with h | ⟨-, hy'⟩
-  · exact h
-  · rw [hy] at hy'; cases hy'
-
-/-- A product with a NaN operand is NaN. -/
-theorem mul_isNaN {f : Format} {x y : FloatV f} (hx : x.isNaN = true) :
-    FloatV.mul x y = FloatV.ofPat f.nanMag := by
-  have hx' : f.isNaN x.pat = true := hx
-  show FloatV.ofPat (f.mul .rn x.pat y.pat) = FloatV.ofPat f.nanMag
-  rw [Format.mul, ite_eq_left (by rw [hx']; rfl)]
-
-/-- `tl.mul` respects `NaNEq` in its left operand. -/
-theorem mul_congr_left {f : Format} {a b c : FloatV f} (h : FloatV.NaNEq a b) :
-    FloatV.mul a c = FloatV.mul b c := by
-  rcases h with h | ⟨ha, hb⟩
-  · rw [h]
-  · rw [mul_isNaN ha, mul_isNaN hb]
-
-/-- `tl.mul` respects `NaNEq` in its right operand. -/
-theorem mul_congr_right {f : Format} {a b c : FloatV f} (h : FloatV.NaNEq a b) :
-    FloatV.mul c a = FloatV.mul c b := by
-  rcases h with h | ⟨ha, hb⟩
-  · rw [h]
-  · rw [show FloatV.mul c a = FloatV.ofPat f.nanMag from by
-        show FloatV.ofPat (f.mul .rn c.pat a.pat) = FloatV.ofPat f.nanMag
-        have ha' : f.isNaN a.pat = true := ha
-        rw [Format.mul, ite_eq_left (by rw [ha']; rw [Bool.or_comm]; rfl)],
-      show FloatV.mul c b = FloatV.ofPat f.nanMag from by
-        show FloatV.ofPat (f.mul .rn c.pat b.pat) = FloatV.ofPat f.nanMag
-        have hb' : f.isNaN b.pat = true := hb
-        rw [Format.mul, ite_eq_left (by rw [hb']; rw [Bool.or_comm]; rfl)]]
-
-/-- A sum with a NaN operand is NaN. -/
-theorem add_isNaN {f : Format} {x y : FloatV f} (hx : x.isNaN = true) :
-    FloatV.add x y = FloatV.ofPat f.nanMag := by
-  have hx' : f.isNaN x.pat = true := hx
-  show FloatV.ofPat (f.add .rn x.pat y.pat) = FloatV.ofPat f.nanMag
-  rw [Format.add, ite_eq_left (by rw [hx']; rfl)]
-
-/-- `tl.add` respects `NaNEq` in its left operand. -/
-theorem add_congr_left {f : Format} {a b c : FloatV f} (h : FloatV.NaNEq a b) :
-    FloatV.add a c = FloatV.add b c := by
-  rcases h with h | ⟨ha, hb⟩
-  · rw [h]
-  · rw [add_isNaN ha, add_isNaN hb]
-
-/-- `tl.add` respects `NaNEq` in its right operand. -/
-theorem add_congr_right {f : Format} {a b c : FloatV f} (h : FloatV.NaNEq a b) :
-    FloatV.add c a = FloatV.add c b := by
-  rcases h with h | ⟨ha, hb⟩
-  · rw [h]
-  · rw [show FloatV.add c a = FloatV.ofPat f.nanMag from by
-        show FloatV.ofPat (f.add .rn c.pat a.pat) = FloatV.ofPat f.nanMag
-        have ha' : f.isNaN a.pat = true := ha
-        rw [Format.add, ite_eq_left (by rw [ha']; rw [Bool.or_comm]; rfl)],
-      show FloatV.add c b = FloatV.ofPat f.nanMag from by
-        show FloatV.ofPat (f.add .rn c.pat b.pat) = FloatV.ofPat f.nanMag
-        have hb' : f.isNaN b.pat = true := hb
-        rw [Format.add, ite_eq_left (by rw [hb']; rw [Bool.or_comm]; rfl)]]
-
-/-- A conversion of a NaN is NaN. -/
-theorem cvt_isNaN {f g : Format} {x : FloatV f} (hx : x.isNaN = true) :
-    (FloatV.cvt x : FloatV g) = FloatV.ofPat g.nanMag := by
-  have hx' : f.isNaN x.pat = true := hx
-  show FloatV.ofPat (Format.cvt f g .rn false x.pat) = FloatV.ofPat g.nanMag
-  rw [Format.cvt, ite_eq_left hx']
-
-/-- A conversion respects `NaNEq`. -/
-theorem cvt_congr {f g : Format} {x y : FloatV f} (h : FloatV.NaNEq x y) :
-    (FloatV.cvt x : FloatV g) = FloatV.cvt y := by
-  rcases h with h | ⟨hx, hy⟩
-  · rw [h]
-  · rw [cvt_isNaN hx, cvt_isNaN hy]
 
 end Claims.MoeSumReduce

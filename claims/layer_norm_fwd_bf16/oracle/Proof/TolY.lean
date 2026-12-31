@@ -28,65 +28,25 @@ lemma y_tol_round_err_real {q : ℚ} {zs : Bool}
     (hfin : Format.binary32.isFinite (Format.binary32.roundRat .rn false zs q) = true) :
     |((Format.binary32.toRat (Format.binary32.roundRat .rn false zs q) : ℚ) : ℝ) - (q : ℝ)| ≤
       2 * (2:ℝ) ^ (-24 : ℤ) * |(q : ℝ)| + 2 * (2:ℝ) ^ (-150 : ℤ) := by
-  have h := Format.roundRat_rn_err_of_finite (f := Format.binary32) Format.binary32_regular
-    y_tol_b32_specials zs hfin
+  have h := Format.roundRat_rn_err_fin Format.binary32_regular y_tol_b32_specials zs hfin
   have h1 : ((|Format.binary32.toRat (Format.binary32.roundRat .rn false zs q) - q| : ℚ) : ℝ) ≤
-      ((|Format.binary32.toRat (Format.binary32.roundRat .rn false zs q)| * Format.binary32.u +
-        Format.binary32.eta : ℚ) : ℝ) := by
+      ((|q| * Format.binary32.u + Format.binary32.eta : ℚ) : ℝ) := by
     exact_mod_cast h
   push_cast at h1
-  rw [Format.binary32_u, Format.binary32_eta] at h1
-  push_cast at h1
-  have hUval : (2:ℝ) ^ (-24 : ℤ) = 1/16777216 := by norm_num
-  rw [hUval] at h1 ⊢
-  set r : ℝ := ((Format.binary32.toRat (Format.binary32.roundRat .rn false zs q) : ℚ) : ℝ)
-  have htri : |r| ≤ |(q:ℝ)| + |r - (q:ℝ)| := by
-    calc |r| = |(r - (q:ℝ)) + (q:ℝ)| := by ring_nf
-      _ ≤ |r - (q:ℝ)| + |(q:ℝ)| := abs_add_le _ _
-      _ = |(q:ℝ)| + |r - (q:ℝ)| := by ring
-  have h2 : |r - (q:ℝ)| ≤ (|(q:ℝ)| + |r - (q:ℝ)|) * (1/16777216) + 2^(-150:ℤ) := by
-    calc |r - (q:ℝ)| ≤ |r| * (1/16777216) + 2^(-150:ℤ) := h1
-      _ ≤ (|(q:ℝ)| + |r - (q:ℝ)|) * (1/16777216) + 2^(-150:ℤ) := by
-          have := mul_le_mul_of_nonneg_right htri (by norm_num : (0:ℝ) ≤ 1/16777216)
-          linarith
-  have h4 : |r - (q:ℝ)| * (1 - 1/16777216) ≤ (1/16777216) * |(q:ℝ)| + 2^(-150:ℤ) := by
-    nlinarith [h2]
-  have hhalf : (1:ℝ)/2 ≤ 1 - 1/16777216 := by norm_num
-  have hm := mul_le_mul_of_nonneg_left hhalf (abs_nonneg (r - (q:ℝ)))
-  have h5 : |r - (q:ℝ)| / 2 ≤ (1/16777216) * |(q:ℝ)| + 2^(-150:ℤ) := by linarith [h4, hm]
-  show |r - (q:ℝ)| ≤ 2 * (1/16777216) * |(q:ℝ)| + 2 * 2^(-150:ℤ)
-  linarith [h5]
+  rw [Format.binary32_u_real, Format.binary32_eta_real] at h1
+  have h2 : (0 : ℝ) ≤ (2:ℝ) ^ (-24 : ℤ) * |(q : ℝ)| := by positivity
+  have h3 : (0 : ℝ) ≤ (2:ℝ) ^ (-150 : ℤ) := by positivity
+  linarith
 
 /-- The rounding error of a `float32` product, result-relative. -/
 lemma y_tol_mul_rel {a c r : F32} (ha : a.isFinite = true) (hc : c.isFinite = true)
     (h : FloatV.NaNEq (FloatV.mul a c) r) (hr : r.isFinite = true) :
     |r.toReal - a.toReal * c.toReal| ≤
       2 * (2:ℝ) ^ (-24 : ℤ) * |a.toReal * c.toReal| + 2 * (2:ℝ) ^ (-150 : ℤ) := by
-  have he : FloatV.mul a c = r := y_tol_eq_of_naneq h hr
-  subst he
-  unfold FloatV.mul at hr ⊢
-  rw [Format.mul_of_finite .rn ha hc] at hr ⊢
-  have hfin : Format.binary32.isFinite (Format.binary32.roundRat .rn false
-      (Format.binary32.sign a.pat != Format.binary32.sign c.pat)
-      (Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)) = true := by
-    rw [← FloatV.isFinite_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]; exact hr
-  have herr := y_tol_round_err_real (q := Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)
-    (zs := Format.binary32.sign a.pat != Format.binary32.sign c.pat) hfin
-  have htR : (FloatV.ofPat (Format.binary32.roundRat .rn false
-      (Format.binary32.sign a.pat != Format.binary32.sign c.pat)
-      (Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)) : F32).toReal
-      = ((Format.binary32.toRat (Format.binary32.roundRat .rn false
-      (Format.binary32.sign a.pat != Format.binary32.sign c.pat)
-      (Format.binary32.toRat a.pat * Format.binary32.toRat c.pat)) : ℚ) : ℝ) := by
-    unfold FloatV.toReal; rw [FloatV.toRat_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]
-  have hqR : ((Format.binary32.toRat a.pat * Format.binary32.toRat c.pat : ℚ) : ℝ) =
-      a.toReal * c.toReal := by
-    show ((Format.binary32.toRat a.pat * Format.binary32.toRat c.pat : ℚ) : ℝ)
-      = ((Format.binary32.toRat a.pat : ℚ) : ℝ) * ((Format.binary32.toRat c.pat : ℚ) : ℝ)
-    push_cast; ring
-  rw [hqR] at herr
-  rw [htR] at ⊢
-  exact herr
+  have h1 := h.mul_err_f32_of_isFinite ha hc hr
+  have h2 : (0 : ℝ) ≤ (2:ℝ) ^ (-24 : ℤ) * |a.toReal * c.toReal| := by positivity
+  have h3 : (0 : ℝ) ≤ (2:ℝ) ^ (-150 : ℤ) := by positivity
+  linarith
 
 /-- The error of one contractible addition (`AddRel`, any fusion) of finite operands with finite
 result: within `4u(|a| + |c|) + 8η`. -/
@@ -99,36 +59,9 @@ lemma y_tol_addrel_rel {a c res : F32} (ha : a.isFinite = true) (hc : c.isFinite
   have ha0 := abs_nonneg a.toReal
   have hc0 := abs_nonneg c.toReal
   rcases h with hne | ⟨-, hfu⟩
-  · have he : FloatV.add a c = res := y_tol_eq_of_naneq hne hr
-    subst he
-    unfold FloatV.add at hr ⊢
-    rw [Format.add_of_finite .rn ha hc] at hr ⊢
-    have hfin : Format.binary32.isFinite (Format.binary32.roundRat .rn false
-        (Format.binary32.sign a.pat && Format.binary32.sign c.pat)
-        (Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)) = true := by
-      rw [← FloatV.isFinite_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]; exact hr
-    have herr := y_tol_round_err_real (q := Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)
-      (zs := Format.binary32.sign a.pat && Format.binary32.sign c.pat) hfin
-    have htR : (FloatV.ofPat (Format.binary32.roundRat .rn false
-        (Format.binary32.sign a.pat && Format.binary32.sign c.pat)
-        (Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)) : F32).toReal
-        = ((Format.binary32.toRat (Format.binary32.roundRat .rn false
-        (Format.binary32.sign a.pat && Format.binary32.sign c.pat)
-        (Format.binary32.toRat a.pat + Format.binary32.toRat c.pat)) : ℚ) : ℝ) := by
-      unfold FloatV.toReal; rw [FloatV.toRat_ofPat (Format.roundRat_rn_lt Format.binary32_regular y_tol_b32_specials _ _)]
-    have hqR : ((Format.binary32.toRat a.pat + Format.binary32.toRat c.pat : ℚ) : ℝ) =
-        a.toReal + c.toReal := by
-      show ((Format.binary32.toRat a.pat + Format.binary32.toRat c.pat : ℚ) : ℝ)
-        = ((Format.binary32.toRat a.pat : ℚ) : ℝ) + ((Format.binary32.toRat c.pat : ℚ) : ℝ)
-      push_cast; ring
-    rw [hqR] at herr
-    rw [htR] at ⊢
+  · have herr := hne.add_err_f32_of_isFinite ha hc hr
     have htri : |a.toReal + c.toReal| ≤ |a.toReal| + |c.toReal| := abs_add_le _ _
-    have h6 : 2 * (2:ℝ)^(-24:ℤ) * |a.toReal + c.toReal| ≤
-        4 * (2:ℝ)^(-24:ℤ) * (|a.toReal| + |c.toReal|) := by
-      have hS : (0:ℝ) ≤ |a.toReal| + |c.toReal| := by linarith
-      nlinarith [mul_le_mul_of_nonneg_left htri (le_of_lt (by positivity : (0:ℝ) < 2 * (2:ℝ)^(-24:ℤ)))]
-    linarith [herr, h6]
+    nlinarith [mul_le_mul_of_nonneg_left htri hu0.le, mul_nonneg hu0.le ha0, mul_nonneg hu0.le hc0]
   · rcases hfu with ⟨p, q, hp, hq, hone, z, hne⟩ | ⟨p, hp, hyi, -⟩ | ⟨q, hq, hxi, -⟩
     · have hpe := RoundsTo.err Format.binary32_regular y_tol_b32_specials hp ha
       have hqe := RoundsTo.err Format.binary32_regular y_tol_b32_specials hq hc

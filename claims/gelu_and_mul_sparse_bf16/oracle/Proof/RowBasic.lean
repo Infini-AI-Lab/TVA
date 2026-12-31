@@ -11,24 +11,6 @@ namespace Claims.GeluAndMulSparse
 
 open TVA
 
-/-- `(1 + x)^n − 1 ≤ n·x·(1 + x)^n` for `x ≥ 0`. -/
-theorem one_add_pow_sub_one_le {x : ℝ} (hx : 0 ≤ x) (n : ℕ) :
-    (1 + x) ^ n - 1 ≤ n * x * (1 + x) ^ n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have h1 : 1 ≤ (1 + x) ^ n := one_le_pow₀ (by linarith)
-    have e : (1 + x) ^ (n + 1) - 1 = (1 + x) * ((1 + x) ^ n - 1) + x := by ring
-    rw [e]
-    push_cast
-    have h2 : (1 + x) * ((1 + x) ^ n - 1) ≤ (1 + x) * (n * x * (1 + x) ^ n) :=
-      mul_le_mul_of_nonneg_left ih (by linarith)
-    have h3 : x ≤ x * (1 + x) ^ (n + 1) := by
-      have : 1 ≤ (1 + x) ^ (n + 1) := one_le_pow₀ (by linarith)
-      nlinarith
-    have e2 : (1 + x) * (n * x * (1 + x) ^ n) = n * x * (1 + x) ^ (n + 1) := by ring
-    nlinarith
-
 /-- `(1 + u)^L ≤ 1 + 2^-9` for `L ≤ 15`. -/
 theorem pow_u_le {L : ℕ} (hL : L ≤ 15) : (1 + u32) ^ L ≤ 1 + 2 ^ (-9 : ℤ) := by
   calc (1 + u32) ^ L ≤ (1 + u32) ^ 15 := pow_le_pow_right₀ (by unfold u32; norm_num) hL
@@ -42,7 +24,7 @@ theorem pow_3u_le {L : ℕ} (hL : L ≤ 15) : (1 + 3 * u32) ^ L ≤ 1 + 2 ^ (-8 
 /-- `(1 + u)^L − 1 ≤ L·u·(1 + 2^-9)`. -/
 theorem pow_u_sub_le {L : ℕ} (hL : L ≤ 15) :
     (1 + u32) ^ L - 1 ≤ L * u32 * (1 + 2 ^ (-9 : ℤ)) := by
-  have h := one_add_pow_sub_one_le (x := u32) (by unfold u32; positivity) L
+  have h := Tree.one_add_pow_sub_one_le (x := u32) (by unfold u32; positivity) L
   have h2 := pow_u_le hL
   have : (0 : ℝ) ≤ L * u32 := by unfold u32; positivity
   nlinarith
@@ -50,7 +32,7 @@ theorem pow_u_sub_le {L : ℕ} (hL : L ≤ 15) :
 /-- `(1 + 3u)^L − 1 ≤ 3·L·u·(1 + 2^-8)`. -/
 theorem pow_3u_sub_le {L : ℕ} (hL : L ≤ 15) :
     (1 + 3 * u32) ^ L - 1 ≤ 3 * L * u32 * (1 + 2 ^ (-8 : ℤ)) := by
-  have h := one_add_pow_sub_one_le (x := 3 * u32) (by unfold u32; positivity) L
+  have h := Tree.one_add_pow_sub_one_le (x := 3 * u32) (by unfold u32; positivity) L
   have h2 := pow_3u_le hL
   have : (0 : ℝ) ≤ L * u32 := by unfold u32; positivity
   nlinarith

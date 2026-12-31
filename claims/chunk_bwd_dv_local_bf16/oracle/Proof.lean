@@ -54,7 +54,7 @@ theorem main : claim.Holds := by
     (fun i => W d V (i % nChunks d) (i / nChunks d % nRows d))
     (fun i m => Q d V (i % nChunks d) (i / nChunks d % nRows d) m) (launch_valid hd)
     (fun i => ?_) ?_ ?_ ?_
-  · exact safe_program hP hd V hpre0 hrd (hs i).1 (hs i).2 (launch_pid0 d i) (launch_pid1 d i)
+  · exact safe_program hP hd V hpre0 hrd (hs i).1 (hs i).2 (Launch.ctx_pid0_of_grid (launch d) rfl i) (Launch.ctx_pid1_of_grid (launch d) rfl i)
   · intro i j hij
     refine W_disjoint_all hd V (hs i).1 (hs i).2 (hs j).1 (hs j).2 ?_
     by_contra hcon

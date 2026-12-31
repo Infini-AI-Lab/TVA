@@ -1046,29 +1046,13 @@ theorem di_gY_lt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {i : Na
     dGY d init i (l, c, ()) < len :=
   di_gX0_lt hd hpre hi hlen hlan hc
 
-/-- `where` at an `Idx`-typed index. -/
-theorem g2_where_idx {α : Type} {m n : Nat} (c : Tensor [m, n] Bool)
-    (x y : Tensor [m, n] α) (i : Idx [m, n]) :
-    (tl.where c x y).get i = (if c.get i then x.get i else y.get i) := rfl
-
 /-- The conversion of `other=0.0` (a `float32` tensor) to the pointer's `bfloat16`, then the rest. -/
 theorem di_zero_conv {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → Prop} {m : Mem}
     (d : Inst) {k : Tensor [d.BT, d.BD] BF16 → Prog α}
     (hk : ∀ z : Tensor [d.BT, d.BD] BF16, Safe E R W Q m (k z)) :
     Safe E R W Q m
       (tl.convert .f32 .bf16 (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0))) >>= k) := by
-  refine safe_convert ?_ ?_
-  · intro idx
-    refine ⟨FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0)), ?_⟩
-    have hg : (tl.full [d.BT, d.BD] (FloatV.litF32 (FloatV.ofPat 0))).get idx
-        = FloatV.litF32 (FloatV.ofPat 0) := rfl
-    rw [hg]
-    show FloatRel E.P Format.binary32 Format.bfloat16
-      (FloatV.litF32 (FloatV.ofPat 0))
-      (FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0)))
-    exact Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), FloatV.NaNEq.refl _⟩
-  · intro z _
-    exact hk z
+  exact safe_convert (fun _ => ⟨_, ConvRel.cvt_f32_bf16 _⟩) fun z _ => hk z
 
 /- The interleaved tail as a tactic: from the state the stage macros leave (`i_t`, `x_h`, `y_h`,
 `T_n`, `o_cs` and `hit`, `hT`, `hx`, `hy`, `hocs`, `hint`), the loads, the rotation and the stores end
@@ -1383,7 +1367,7 @@ macro "tail_i" : tactic => `(tactic| (
                                               exact even_get hint hrp (⟨l, hl⟩ : Fin d.BT) (⟨c, hcBD⟩ : Fin d.BD)
                                             have hcon : (tl.where (Tensor.bcastRows (Tensor.eq r_par (bc (IntV.ofInt 0 : I32) : Tensor [1, d.BD] I32)) d.BT) b_dif b_sum).get kk
                                                 = b_dif.get kk := by
-                                              simp only [g2_where_idx, hev]
+                                              simp only [Tensor.get_tl_where, hev]
                                               simp [hisF]
                                             have hres := tolR_sub (a := l_x0.get kk) (b := l_x1.get kk) (cs := l_cos.get kk)
                                               (sn := l_sin.get kk) (af := b_x0.get kk) (bf := b_x1.get kk) (cf := b_cos.get kk)
@@ -1407,7 +1391,7 @@ macro "tail_i" : tactic => `(tactic| (
                                               exact even_get hint hrp (⟨l, hl⟩ : Fin d.BT) (⟨c, hcBD⟩ : Fin d.BD)
                                             have hcon : (tl.where (Tensor.bcastRows (Tensor.eq r_par (bc (IntV.ofInt 0 : I32) : Tensor [1, d.BD] I32)) d.BT) b_dif b_sum).get kk
                                                 = b_sum.get kk := by
-                                              simp only [g2_where_idx, hev]
+                                              simp only [Tensor.get_tl_where, hev]
                                               simp [hisF]
                                             have hres := tolR_add (a := l_x0.get kk) (b := l_x1.get kk) (cs := l_cos.get kk)
                                               (sn := l_sin.get kk) (af := b_x0.get kk) (bf := b_x1.get kk) (cf := b_cos.get kk)

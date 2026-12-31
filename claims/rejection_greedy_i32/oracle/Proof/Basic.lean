@@ -73,10 +73,6 @@ theorem body_eq (d : Inst) (c : Ctx) : (model d).body c = prog d (c.pid 0) := by
 theorem launch_size (d : Inst) : (launch d).size = d.B := by
   simp [launch, Launch.size_grid1]
 
-/-- Program `i` of the launch has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- The launch has `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 

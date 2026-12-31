@@ -429,8 +429,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                               (zz.get ix)) (ix : Idx [32, d.BD]),
                           (zz.get ix).toReal = 0 ∧ (zz.get ix).isFinite = true := by
                         intro zz hzz ix
-                        refine ConvRel.f32_bf16_zero (P := ((launch d).env P).P) ?_
-                        simpa only [tl.full, Tensor.full, FloatV.litF32_ofPat_zero] using hzz ix
+                        rw [TVA.ConvRel.f32_bf16_zero (P := ((launch d).env P).P) (r := zz.get ix)
+                          (by simpa only [tl.full, Tensor.full, FloatV.litF32_ofPat_zero] using hzz ix)]
+                        exact ⟨FloatV.toReal_ofPat_zero, FloatV.isFinite_zero_bf16⟩
                       have hfin : ∀ j, j < d.BD →
                           (if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default).isFinite
                             = true := by
@@ -668,7 +669,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             else default) j)
                             = (if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default) := rfl
                         rw [hbapp, dite_eq_left hjBD, hx_def j hjBD, hwhere_t j hjBD hj]
-                        exact AddRel.of_true (hbxh (r, ⟨j, hjBD⟩, ()))
+                        exact AddRel.to_fusion_true (hbxh (r, ⟨j, hjBD⟩, ()))
                       have hzero_x : ∀ j, j < d.BD → d.D ≤ j → (x j).toReal = 0 := by
                         intro j hj hjD
                         rw [hx_def j hj, hwhere_f j hj (by omega)]
@@ -716,7 +717,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             Tree.Eval (AddRel true) sq tr (bvar.get1 r) := by
                         obtain ⟨tr, hcov, hdep, hev⟩ := hbvar r
                         exact ⟨tr, hcov, hdep.trans (max_le (hsumD _) le_rfl),
-                          Tree.Eval.mono (fun a b c h => AddRel.of_true h) hev⟩
+                          Tree.Eval.imp (fun a b c h => AddRel.to_fusion_true h) hev⟩
                       have hrt := rstd_tol (hok := hokc t ht) (d := d) (xs := xf) (rs := rf) (t := t) (P := P)
                         (hdivf := hdivf) (hsqrt := hsqrt)
                         (bx := fun j => if h : j < d.BD then bx.get (r, ⟨j, h⟩, ()) else default)
@@ -728,7 +729,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         (x := x) (sq := sq) (bvar := bvar.get1 r) (bva := bva.get (r, ()))
                         (be := be.get (r, ())) (bsq := bsq.get (r, ())) (brstd := brstd.get (r, ()))
                         hd hdvR hdvF one_toReal one_isFinite hbmfin hm.2 hfinD hval hbdd hxfin hdev
-                        hzero_x hfsq hsq hcover_x (hbva (r, ())) (AddRel.of_true (hbe (r, ())))
+                        hzero_x hfsq hsq hcover_x (hbva (r, ())) (AddRel.to_fusion_true (hbe (r, ())))
                         (epsV_isFinite hd) (epsV_le hd) (epsV_err hd)
                         (hbsq (r, ())) (hbrstd (r, ()))
                       refine ⟨?_, ?_, ?_, ?_⟩
@@ -1015,7 +1016,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             (FloatV.neg (bmean.get (r, ()))) (bx2.get (r, jj, ())) := by
                           have h := hbx2 (r, jj, ())
                           simp only [Tensor.get_col] at h
-                          exact AddRel.of_true h
+                          exact AddRel.to_fusion_true h
                         have hvalj : (bx.get (r, jj, ())).toReal = sv d xf rf t j := by
                           have h := hval j hj
                           rw [dite_eq_left hjBD] at h
@@ -1033,7 +1034,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                             hvalj hfinb (hbdd j hj) hbmfin hm.2 hrt.1 hrt.2 hdevD2 hbx2fin
                             hhat1 hbwfin hbwbd (hy0 (r, jj, ()))
                         have hyy1 : AddRel true (by0.get (r, jj, ())) (bb.get (r, jj, ()))
-                            (byy.get (r, jj, ())) := AddRel.of_true (hyy (r, jj, ()))
+                            (byy.get (r, jj, ())) := AddRel.to_fusion_true (hyy (r, jj, ()))
                         have hyt := y_tol (hok := hokc t ht) (ws := wf) (bs := bf) (d := d) hd (xs := xf) (rs := rf) (t := t) (j := j) hj
                           (bx0 := bx.get (r, jj, ())) (bmean := bmean.get (r, ()))
                           (bx := bx2.get (r, jj, ())) (brstd := brstd.get (r, ()))
@@ -1288,8 +1289,9 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                           (zz.get ix)) (ix : Idx [32, d.BD]),
                       (zz.get ix).toReal = 0 ∧ (zz.get ix).isFinite = true := by
                     intro zz hzz ix
-                    refine ConvRel.f32_bf16_zero (P := ((launch d).env P).P) ?_
-                    simpa only [tl.full, Tensor.full, FloatV.litF32_ofPat_zero] using hzz ix
+                    rw [TVA.ConvRel.f32_bf16_zero (P := ((launch d).env P).P) (r := zz.get ix)
+                      (by simpa only [tl.full, Tensor.full, FloatV.litF32_ofPat_zero] using hzz ix)]
+                    exact ⟨FloatV.toReal_ofPat_zero, FloatV.isFinite_zero_bf16⟩
                   have hfin : ∀ j, j < d.BD →
                       (if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default).isFinite
                         = true := by
@@ -1471,7 +1473,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         else default) j)
                         = (if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default) := rfl
                     rw [hbapp, dite_eq_left hjBD, hx_def j hjBD, hwhere_t j hjBD hj]
-                    exact AddRel.of_true (hbxh (r, ⟨j, hjBD⟩, ()))
+                    exact AddRel.to_fusion_true (hbxh (r, ⟨j, hjBD⟩, ()))
                   have hzero_x : ∀ j, j < d.BD → d.D ≤ j → (x j).toReal = 0 := by
                     intro j hj hjD
                     rw [hx_def j hj, hwhere_f j hj (by omega)]
@@ -1519,7 +1521,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         Tree.Eval (AddRel true) sq tr (bvar.get1 r) := by
                     obtain ⟨tr, hcov, hdep, hev⟩ := hbvar r
                     exact ⟨tr, hcov, hdep.trans (max_le (hsumD _) le_rfl),
-                      Tree.Eval.mono (fun a b c h => AddRel.of_true h) hev⟩
+                      Tree.Eval.imp (fun a b c h => AddRel.to_fusion_true h) hev⟩
                   have hrt := rstd_tol (hok := hokc t ht) (d := d) (xs := xf) (rs := rf) (t := t) (P := P)
                     (hdivf := hdivf) (hsqrt := hsqrt)
                     (bx := fun j => if h : j < d.BD then bx0.get (r, ⟨j, h⟩, ()) else default)
@@ -1531,7 +1533,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                     (x := x) (sq := sq) (bvar := bvar.get1 r) (bva := bva.get (r, ()))
                     (be := be.get (r, ())) (bsq := bsq.get (r, ())) (brstd := brstd.get (r, ()))
                     hd hdvR hdvF one_toReal one_isFinite hbmfin hm.2 hfinD hval hbdd hxfin hdev
-                    hzero_x hfsq hsq hcover_x (hbva (r, ())) (AddRel.of_true (hbe (r, ())))
+                    hzero_x hfsq hsq hcover_x (hbva (r, ())) (AddRel.to_fusion_true (hbe (r, ())))
                     (epsV_isFinite hd) (epsV_le hd) (epsV_err hd)
                     (hbsq (r, ())) (hbrstd (r, ()))
                   refine ⟨?_, ?_, ?_, ?_⟩
@@ -1690,7 +1692,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         (FloatV.neg (bmean.get (r, ()))) (bx2.get (r, jj, ())) := by
                       have h := hbx2 (r, jj, ())
                       simp only [Tensor.get_col] at h
-                      exact AddRel.of_true h
+                      exact AddRel.to_fusion_true h
                     have hvalj : (bx0.get (r, jj, ())).toReal = sv d xf rf t j := by
                       have h := hval j hj
                       rw [dite_eq_left hjBD] at h
@@ -1708,7 +1710,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem}
                         hvalj hfinb (hbdd j hj) hbmfin hm.2 hrt.1 hrt.2 hdevD2 hbx2fin
                         hhat1 hbwfin hbwbd (hy0 (r, jj, ()))
                     have hyy1 : AddRel true (by0.get (r, jj, ())) (bb.get (r, jj, ()))
-                        (byy.get (r, jj, ())) := AddRel.of_true (hyy (r, jj, ()))
+                        (byy.get (r, jj, ())) := AddRel.to_fusion_true (hyy (r, jj, ()))
                     have hyt := y_tol (hok := hokc t ht) (ws := wf) (bs := bf) (d := d) hd (xs := xf) (rs := rf) (t := t) (j := j) hj
                       (bx0 := bx0.get (r, jj, ())) (bmean := bmean.get (r, ()))
                       (bx := bx2.get (r, jj, ())) (brstd := brstd.get (r, ()))

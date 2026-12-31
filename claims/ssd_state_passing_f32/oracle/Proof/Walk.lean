@@ -14,13 +14,6 @@ namespace Claims.SsdStatePassing
 
 open TVA Classical
 
-/-- A program id below `2^31` is its own `int32` value. -/
-theorem program_id_toInt {c : Ctx} {a : Fin 3} {n : Nat} (hc : c.pid a = n) (hn : n < 2 ^ 31) :
-    (tl.program_id c a).toInt = (n : Int) := by
-  unfold tl.program_id
-  rw [hc]
-  exact IntV.I32.toInt_ofNat hn
-
 /-- The lanes of `pid_m * 1024 + tl.arange(0, 1024)` of program `pm`. -/
 theorem offsM_lane {d : Inst} (hd : d.ok) {c : Ctx} {pm : Nat} (hc0 : c.pid 0 = pm)
     (hpm : pm * BL < d.dim) (k : Fin 1024) :
@@ -30,7 +23,7 @@ theorem offsM_lane {d : Inst} (hd : d.ok) {c : Ctx} {pm : Nat} (hc0 : c.pid 0 = 
   rw [BL_eq] at hpm
   have hp : pm * 1024 + 1024 ≤ 2 ^ 31 := by omega
   have hpid : (tl.program_id c 0).toInt = (pm : Int) :=
-    program_id_toInt hc0 (by omega)
+    tl.toInt_program_id hc0 (by omega)
   have hstart : (tl.program_id c 0 * IntV.ofInt 1024 : I32).toInt = ((pm * 1024 : Nat) : Int) := by
     have h1024 : (IntV.ofInt 1024 : I32).toInt = ((1024 : Nat) : Int) := by
       have := IntV.I32.toInt_ofInt (x := 1024) ⟨by norm_num, by norm_num⟩
@@ -87,8 +80,8 @@ theorem batch_head {c : Ctx} {h : Nat} (hc1 : c.pid 1 = 0) (hc2 : c.pid 2 = h)
     {A B : I32} {a b : Nat} (hA : A.toInt = a) (hB : B.toInt = b) (hh : h < 2 ^ 31)
     (hlt : h * b < 2 ^ 31) :
     (tl.program_id c 1 * A + tl.program_id c 2 * B).toInt = ((h * b : Nat) : Int) := by
-  have e1 : (tl.program_id c 1).toInt = ((0 : Nat) : Int) := program_id_toInt hc1 (by norm_num)
-  have e2 : (tl.program_id c 2).toInt = (h : Int) := program_id_toInt hc2 hh
+  have e1 : (tl.program_id c 1).toInt = ((0 : Nat) : Int) := tl.toInt_program_id hc1 (by norm_num)
+  have e2 : (tl.program_id c 2).toInt = (h : Int) := tl.toInt_program_id hc2 hh
   have m1 : (tl.program_id c 1 * A).toInt = ((0 * a : Nat) : Int) :=
     IntV.I32.mul_nat e1 hA (by simp)
   have m2 : (tl.program_id c 2 * B).toInt = ((h * b : Nat) : Int) :=
@@ -100,12 +93,12 @@ theorem batch_head {c : Ctx} {h : Nat} (hc1 : c.pid 1 = 0) (hc2 : c.pid 2 = h)
 theorem head_only {c : Ctx} {h : Nat} (hc2 : c.pid 2 = h) {B : I32} {b : Nat} (hB : B.toInt = b)
     (hh : h < 2 ^ 31) (hlt : h * b < 2 ^ 31) :
     (tl.program_id c 2 * B).toInt = ((h * b : Nat) : Int) :=
-  IntV.I32.mul_nat (program_id_toInt hc2 hh) hB hlt
+  IntV.I32.mul_nat (tl.toInt_program_id hc2 hh) hB hlt
 
 /-- The `seq_idx` pointer is the start of the buffer. -/
 theorem seq_ptr_eq {d : Inst} (hd : d.ok) {c : Ctx} (hc1 : c.pid 1 = 0) :
     d.seq_idx.ptr 0 + tl.program_id c 1 * IntV.ofNat d.seqlen = d.seq_idx.ptr 0 := by
-  have e1 : (tl.program_id c 1).toInt = ((0 : Nat) : Int) := program_id_toInt hc1 (by norm_num)
+  have e1 : (tl.program_id c 1).toInt = ((0 : Nat) : Int) := tl.toInt_program_id hc1 (by norm_num)
   have m1 : (tl.program_id c 1 * IntV.ofNat d.seqlen : I32).toInt = ((0 * d.seqlen : Nat) : Int) :=
     IntV.I32.mul_nat e1 (IntV.I32.toInt_ofNat (seqlen_lt hd)) (by simp)
   rw [Ptr.add_int, m1, Buf.ptr_offset]

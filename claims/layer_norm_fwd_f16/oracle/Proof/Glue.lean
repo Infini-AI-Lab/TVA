@@ -16,102 +16,16 @@ open TVA
 
 set_option maxHeartbeats 800000
 
-/-- The arithmetic of a fused subtraction: one operand exact, the other within one rounding, and the
-sum rounded once. -/
-theorem lane_sub_core (a b p q res u η : ℚ) (hu : 0 ≤ u) (hu1 : u ≤ 1) (hη : 0 ≤ η)
-    (hres : |res - (p + q)| ≤ |p + q| * u + η) (hp : |p - a| ≤ |a| * u + η)
-    (hq : |q + b| ≤ |b| * u + η) (hpq : p = a ∨ q = -b) :
-    |res - (a - b)| ≤ u * |a - b| + u * (1 + u) * (|a| + |b|) + 3 * η := by
-  have ha := abs_nonneg a
-  have hb := abs_nonneg b
-  have hab := abs_nonneg (a - b)
-  have hua : 0 ≤ u * (1 + u) * |a| := by positivity
-  have hub : 0 ≤ u * (1 + u) * |b| := by positivity
-  have huη : u * η ≤ η := by nlinarith
-  rcases hpq with rfl | rfl
-  · have h1 : |p + q| ≤ |p - b| + (|b| * u + η) := by
-      have : p + q = (p - b) + (q + b) := by ring
-      rw [this]; exact (abs_add_le _ _).trans (by linarith)
-    have h2 : |res - (p - b)| ≤ |res - (p + q)| + |q + b| := by
-      have : res - (p - b) = (res - (p + q)) + (q + b) := by ring
-      rw [this]; exact abs_add_le _ _
-    nlinarith [mul_le_mul_of_nonneg_right h1 hu]
-  · have h1 : |p + -b| ≤ |a - b| + (|a| * u + η) := by
-      have : p + (-b) = (a - b) + (p - a) := by ring
-      rw [this]; exact (abs_add_le _ _).trans (by linarith)
-    have h2 : |res - (a - b)| ≤ |res - (p + -b)| + |p - a| := by
-      have : res - (a - b) = (res - (p + -b)) + (p - a) := by ring
-      rw [this]; exact abs_add_le _ _
-    nlinarith [mul_le_mul_of_nonneg_right h1 hu]
-
 /-- **A fusable subtraction** `x - m` of finite `float32` values of moderate size: finite, with the
 lane error `LaneErr`. -/
 theorem lane_sub {fusion : Bool} {x m r : F32} (hx : x.isFinite = true) (hm : m.isFinite = true)
     (hxb' : |x.toReal| ≤ 2 ^ 20) (hmb' : |m.toReal| ≤ 2 ^ 20)
     (h : AddRel fusion x (FloatV.neg m) r) :
     r.isFinite = true ∧ LaneErr x.toReal m.toReal r.toReal := by
-  have hxb : |x.toRat| ≤ 2 ^ 20 := by unfold FloatV.toReal at hxb'; exact_mod_cast hxb'
-  have hmb : |m.toRat| ≤ 2 ^ 20 := by unfold FloatV.toReal at hmb'; exact_mod_cast hmb'
-  have hf := Format.binary32_regular
-  have hs : Format.binary32.specials ≠ Format.Specials.finite := by
-    rw [(Format.binary32_std.ieee)]; decide
-  have hu : Format.binary32.u = 2 ^ (-24 : ℤ) := Format.binary32_u
-  have he : Format.binary32.eta = 2 ^ (-150 : ℤ) := Format.binary32_eta
-  have hM : (Format.binary32.maxVal : ℚ) = (2 ^ 24 - 1) * 2 ^ 104 := Format.binary32_maxVal
-  have hmn : (FloatV.neg m).isFinite = true := (FloatV.isFinite_neg m).trans hm
-  have hmnr : (FloatV.neg m).toRat = -m.toRat := FloatV.toRat_neg m
-  have hu0 : (0 : ℚ) ≤ 2 ^ (-24 : ℤ) := by positivity
-  have hu1 : (2 : ℚ) ^ (-24 : ℤ) ≤ 1 := by norm_num
-  have hη0 : (0 : ℚ) ≤ 2 ^ (-150 : ℤ) := by positivity
-  have hmaxv22 : (2 : ℚ) ^ 22 ≤ Format.binary32.maxVal := by rw [hM]; norm_num
-  have habs : |x.toRat + (FloatV.neg m).toRat| ≤ 2 ^ 21 := by
-    rw [hmnr]
-    calc _ ≤ |x.toRat| + |-m.toRat| := abs_add_le _ _
-      _ ≤ 2 ^ 20 + 2 ^ 20 := by rw [abs_neg]; linarith
-      _ = 2 ^ 21 := by norm_num
-  have hmaxv : (2 : ℚ) ^ 21 ≤ Format.binary32.maxVal := by rw [hM]; norm_num
-  have key : r.isFinite = true ∧ |r.toRat - (x.toRat - m.toRat)| ≤
-      2 ^ (-24 : ℤ) * |x.toRat - m.toRat| + 2 ^ (-24 : ℤ) * (1 + 2 ^ (-24 : ℤ)) *
-        (|x.toRat| + |m.toRat|) + 3 * 2 ^ (-150 : ℤ) := by
-    have h1 : 0 ≤ 2 ^ (-24 : ℤ) * (1 + 2 ^ (-24 : ℤ)) * (|x.toRat| + |m.toRat|) := by positivity
-    rcases h with hne | ⟨-, hfu⟩
-    · obtain ⟨hfin, herr⟩ := FloatV.add_err hf hx hmn (habs.trans hmaxv)
-      rw [hne.eq (FloatV.isFinite_iff.mp hfin).1]
-      refine ⟨hfin, ?_⟩
-      rw [hmnr, ← sub_eq_add_neg, hu, he] at herr
-      have h2 : |x.toRat - m.toRat| * 2 ^ (-24 : ℤ) = 2 ^ (-24 : ℤ) * |x.toRat - m.toRat| :=
-        mul_comm _ _
-      linarith
-    · rcases hfu with ⟨p, q, hp, hq, hpq, z, hne⟩ | ⟨p, -, hyi, -⟩ | ⟨q, -, hxi, -⟩
-      · have ep := RoundsTo.err hf hs hp hx
-        have eq := RoundsTo.err hf hs hq hmn
-        rw [hmnr, hu, he] at eq
-        rw [hu, he] at ep
-        rw [abs_neg] at eq
-        have hpq' : |p + q| ≤ 2 ^ 22 := by
-          have := abs_add_le p q
-          have h3 : |p| ≤ |x.toRat| + (|x.toRat| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ)) := by
-            have := abs_sub_abs_le_abs_sub p x.toRat; linarith [abs_sub_comm p x.toRat]
-          have h4 : |q| ≤ |m.toRat| + (|m.toRat| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ)) := by
-            have := abs_sub_abs_le_abs_sub q (-m.toRat); rw [abs_neg] at this
-            linarith [abs_sub_comm q (-m.toRat)]
-          norm_num at h3 h4 ⊢
-          nlinarith [abs_nonneg p, abs_nonneg q]
-        obtain ⟨hfin, herr⟩ := FloatV.ofPat_roundRat_err hf false z (hpq'.trans hmaxv22)
-        rw [hne.eq (FloatV.isFinite_iff.mp hfin).1]
-        refine ⟨hfin, ?_⟩
-        rw [hu, he] at herr
-        have := lane_sub_core x.toRat m.toRat p q _ (2 ^ (-24 : ℤ)) (2 ^ (-150 : ℤ)) hu0 hu1 hη0
-          herr ep (by rw [show q + m.toRat = q - -m.toRat by ring]; exact eq) (by rwa [hmnr] at hpq)
-        exact this
-      · exfalso; rw [(FloatV.isFinite_iff.mp hmn).2] at hyi; cases hyi
-      · exfalso; rw [(FloatV.isFinite_iff.mp hx).2] at hxi; cases hxi
-  obtain ⟨hfin, herr⟩ := key
-  refine ⟨hfin, ?_⟩
-  unfold LaneErr u32 eta32 FloatV.toReal
-  have := (Rat.cast_le (K := ℝ)).mpr herr
-  push_cast at this
-  convert this using 2
+  obtain ⟨h1, h2⟩ := Norm.subc_sharp_f32 h hx hm (by
+    have : (2 : ℝ) ^ 20 + 2 ^ 20 ≤ 2 ^ (126 : ℤ) := by norm_num
+    linarith)
+  exact ⟨h1, by unfold LaneErr u32 eta32; exact h2⟩
 
 /-- `+0 + x`: the first trip's `_mean += a` is within one rounding of `a`. -/
 theorem add_zero_lane {x r : F32} (hx : x.isFinite = true) (hb : |x.toReal| ≤ 2 ^ 20)
@@ -190,18 +104,17 @@ theorem itof_exact {N : ℕ} (hN : N < 2 ^ 24) {r : F32}
   exact ⟨h1, by rw [h2]; simp⟩
 
 /-- **A fusable addition** (`tl.addc`) of finite `float32` values with room: finite, within
-`3u(|x| + |y|) + 4η` of `x + y`. (The kit's `AddRel.err_f32` asks room `2^126`; `eps` may reach
-`2^126` here.) -/
+`3u(|x| + |y|) + 4η` of `x + y` (the kit's `AddRel.err_f32_wide`: `eps` may reach `2^126` here,
+beyond `AddRel.err_f32`'s room). -/
 theorem addc_real {fusion : Bool} {x y r : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
     (hb : |x.toReal| + |y.toReal| ≤ 2 ^ 126 + 2 ^ 111)
     (h : AddRel fusion x y r) :
     r.isFinite = true ∧
       |r.toReal - (x.toReal + y.toReal)| ≤ 3 * u32 * (|x.toReal| + |y.toReal|) + 4 * eta32 := by
-  obtain ⟨hfin, herr⟩ := FloatV.AddRel.err_real Format.binary32_regular (by decide)
-    (by rw [Format.binary32_u]; norm_num) h hx hy
-    (by rw [Format.binary32_maxVal_real, Format.binary32_eta_real]; exact hb.trans (by norm_num))
-  rw [Format.binary32_u_real, Format.binary32_eta_real] at herr
-  exact ⟨hfin, herr⟩
+  obtain ⟨h1, h2⟩ := FloatV.AddRel.err_f32_wide h hx hy
+    (hb.trans (by rw [Format.binary32_maxVal_real, Format.binary32_eta_real]; norm_num))
+  refine ⟨h1, h2.trans (le_of_eq ?_)⟩
+  unfold u32 eta32; norm_num
 
 /-- **`tl.mul_add a b c`** of finite `float32` values with room: finite, within
 `3u(|a b| + |c|) + 4η` of `a b + c`. -/

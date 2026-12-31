@@ -869,18 +869,7 @@ theorem ne_zero_conv {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → P
     (hk : ∀ z : Tensor [d.BT, d.BD / 2] BF16, Safe E R W Q m (k z)) :
     Safe E R W Q m
       (tl.convert .f32 .bf16 (tl.full [d.BT, d.BD / 2] (FloatV.litF32 (FloatV.ofPat 0))) >>= k) := by
-  refine safe_convert ?_ ?_
-  · intro idx
-    refine ⟨FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0)), ?_⟩
-    have hg : (tl.full [d.BT, d.BD / 2] (FloatV.litF32 (FloatV.ofPat 0))).get idx
-        = FloatV.litF32 (FloatV.ofPat 0) := rfl
-    rw [hg]
-    show FloatRel E.P Format.binary32 Format.bfloat16
-      (FloatV.litF32 (FloatV.ofPat 0))
-      (FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0)))
-    exact Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inr (Or.inl rfl), FloatV.NaNEq.refl _⟩
-  · intro z _
-    exact hk z
+  exact safe_convert (fun _ => ⟨_, ConvRel.cvt_f32_bf16 _⟩) fun z _ => hk z
 
 /- The non-interleaved tail as a tactic: from the state the stage macros leave (`i_t`, `x_h`, `y_h`,
 `T_n`, `o_cs` and `hit`, `hT`, `hx`, `hy`, `hocs`, `hint`), the loads, the rotation and the stores end

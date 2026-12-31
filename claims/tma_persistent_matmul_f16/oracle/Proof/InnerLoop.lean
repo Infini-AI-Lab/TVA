@@ -31,15 +31,11 @@ noncomputable def AccInv (d : Inst) (init : Mem) (T q : Nat)
           - pSum d init (128 * pidM d T + r.val) (256 * pidN d T + n.val) q|
         ≤ E d init (128 * pidM d T + r.val) (256 * pidN d T + n.val) q
 
-/-- Every element of the zero accumulator is `+0`. -/
-theorem zeros_get2 (r : Fin 128) (n : Fin 256) :
-    (tl.zeros [128, 256] .f32).get2 r n = (FloatV.ofPat 0 : F32) := rfl
-
 /-- The zero accumulator satisfies the invariant at `q = 0`. -/
 theorem AccInv_zero (d : Inst) (init : Mem) (T : Nat) :
     AccInv d init T 0 (tl.zeros [128, 256] .f32) := by
   intro r n _ _ _ _
-  have hz := zeros_get2 r n
+  have hz := Tensor.get2_tl_zeros_f32 r n
   have hfin : (FloatV.ofPat 0 : F32).isFinite = true := by
     rw [FloatV.isFinite_ofPat (f := Format.binary32) (by norm_num : 0 < 2 ^ 32)]
     exact Format.isFinite_zero Format.binary32_regular

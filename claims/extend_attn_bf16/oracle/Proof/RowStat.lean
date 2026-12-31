@@ -154,7 +154,7 @@ theorem row_stat {P : Platform} (hP : Device P) {fusion : Bool} {sc : ℕ → �
         fun h => absurd hv (by simp [h])⟩
     · have hvf : valid n = false := by simpa using hv
       rw [(hq n).2 hvf] at hd2
-      have h0 := exp_negInf_eq hP hnF hd2 hpe
+      have h0 := Softmax.exp_sub_negInf_eq hP.expF32NegInf hnF hd2 hpe
       obtain ⟨hpf, h0r⟩ := Softmax.exp_sub_negInf hP.expF32NegInf hnF hd2 hpe
       exact ⟨0, hpf, by rw [h0r]; norm_num, fun h => absurd h hv, fun _ => h0⟩
   choose fl hplF hplB hplV hplZ using hpl

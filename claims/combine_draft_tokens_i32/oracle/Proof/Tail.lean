@@ -80,7 +80,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     (valid_keep (v_seq hpre) hP) (span_R_seq d hb) fun sv hsv => ?_
   have hsv' : sv.toInt = seqAt d init b := by
     rw [read_keep' (fun x hx => hR x (sub_R_seq d hx)) (seq_mem d hb)] at hsv
-    exact (rd32_of hsv).symm
+    exact (Buf.rd32_of_read hsv).symm
   -- line 95
   have hk : ((mridx d init b).toNat : Int) = mridx d init b := Int.toNat_of_nonneg hr0
   have hri' : ri.toInt = (((mridx d init b).toNat : Nat) : Int) := by rw [hk, hri]
@@ -91,7 +91,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     (span_R_pl d hplP) fun pv hpv => ?_
   have hpv' : pv.toInt = plAt d init b := by
     rw [read_keep' (fun x hx => hR x (sub_R_pl d hx)) (pl_mem d hplP), hk] at hpv
-    exact (rd32_of hpv).symm
+    exact (Buf.rd32_of_read hpv).symm
   -- line 96
   by_cases hle : seqAt d init b ≤ plAt d init b
   · have hc : sv.le pv = true := by rw [IntV.le_eq, hsv', hpv']; exact decide_eq_true hle
@@ -120,7 +120,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
     fun m' h1 h2 h3 h4 => safe_draft hd hpre E hb ri qe _ hri hqe hnd hdec h1 h2 h3 h4
   by_cases hN : 0 < d.N
   · rw [ite_eq_left hN]
-    have hsb := (rd32_bounds d.seq_lens init b).2
+    have hsb := (Buf.rd32_bounds d.seq_lens init b).2
     have hsb' : seqAt d init b < 2 ^ 31 := hsb
     have hfpos : (sv - (ce - cs)).toInt = seqAt d init b - nlog d init b :=
       IntV.toInt_sub hsv' hnl (sf32 (by omega) (by omega))
@@ -140,7 +140,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
       have hk0 : 0 ≤ mqend d init b - nlog d init b := by simp only [mqend] at hq ⊢; omega
       have hkk : ((mqend d init b - nlog d init b).toNat : Int) = mqend d init b - nlog d init b :=
         Int.toNat_of_nonneg hk0
-      have hqb : mqend d init b < 2 ^ 31 := (rd32_bounds d.query_start_loc init ((b + 1 : Nat) : Int)).2
+      have hqb : mqend d init b < 2 ^ 31 := (Buf.rd32_bounds d.query_start_loc init ((b + 1 : Nat) : Int)).2
       have hlsv : (qe - (ce - cs)).toInt = (((mqend d init b - nlog d init b).toNat : Nat) : Int) := by
         rw [hkk]; exact IntV.toInt_sub hqe hnl (sf32 (by omega) (by omega))
       have hltT : (mqend d init b - nlog d init b).toNat < d.T := by omega
@@ -165,7 +165,7 @@ theorem safe_tail {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : E
         · rw [← hkk]; exact hm2
         · have h1 : l32.item.toInt = Int.bmod lv.toInt (2 ^ 32) := convRel_i64_i32_bmod (hl32 ())
           rw [read_keep' (fun x hx => hR x (sub_R_last d hx)) (last_mem d hlsP), hk] at hlv
-          rw [h1, rdt64, rd64_of hlv]
+          rw [h1, Buf.rdt64_of_read hlv]
     · have hc' : ¬ (pv.le (sv - (ce - cs)) = true) := by
         rw [IntV.le_eq, hpv', hfpos]; simpa using hf
       rw [ite_eq_right hc']

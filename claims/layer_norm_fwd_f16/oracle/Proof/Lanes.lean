@@ -87,18 +87,9 @@ theorem safe_other16 {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → P
     {k : Tensor [B] F16 → Prog α}
     (hk : ∀ o : Tensor [B] F16, (∀ i, o.get i = FloatV.ofPat 0) → Safe E R W Q m (k o)) :
     Safe E R W Q m (other16 B >>= k) := by
-  have h0 : FloatV.NaNEq (FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0) : F32) : F16) (FloatV.ofPat 0) := by
-    rw [FloatV.litF32_ofPat_zero, FloatV.cvt_ofPat_zero Format.binary32_regular]
-    exact Or.inl rfl
   unfold other16
-  refine safe_convert (fun i => ⟨FloatV.ofPat 0, ?_⟩) fun o ho => hk o fun i => ?_
-  · exact ConvRel.f32_f16_iff.mpr h0
-  · have : FloatV.NaNEq (FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0) : F32) : F16) (o.get i) :=
-      ConvRel.f32_f16_iff.mp (ho i)
-    have hn : (FloatV.cvt (FloatV.litF32 (FloatV.ofPat 0) : F32) : F16).isNaN = false := by
-      rw [FloatV.litF32_ofPat_zero, FloatV.cvt_ofPat_zero Format.binary32_regular]
-      exact FloatV.isNaN_ofPat_zero Format.binary16_regular
-    rw [this.eq hn, FloatV.litF32_ofPat_zero, FloatV.cvt_ofPat_zero Format.binary32_regular]
+  exact safe_convert (fun _ => ⟨_, ConvRel.cvt_f32_f16 _⟩) fun o ho => hk o fun i =>
+    ConvRel.f32_f16_zero (by rw [← FloatV.litF32_ofPat_zero]; exact ho i)
 
 
 /-- `BLOCK_SIZE ≤ 32768` on a covered instance. -/

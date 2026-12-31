@@ -168,7 +168,7 @@ theorem safe_draft {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E : 
         rw [read_keep' (fun x hx => hR x (sub_R_draft d hx)) (draft_mem d (hinD i hei)), hgR i] at hr
         have hr' : init.read .i64
             (d.draft_tokens.ptr (mridx d init b * d.dstride + (j : Int))).addr = some (dv.get i) := hr
-        rw [rdt64, rd64_of hr']
+        rw [Buf.rdt64_of_read hr']
   · have hc : ¬ ((0 : I32).lt nd = true) := by
       rw [IntV.lt_eq, toInt_zero32, hnd]; simpa using hpos
     rw [ite_eq_right hc]

@@ -6,7 +6,7 @@ import Proof.Defs
 Program `r` computes `row = r`, `row·n` (`int32`, no wrap by `row_i32`), the lanes
 `tl.arange(0, BLOCK)` and the mask `lane < n`; loads row `r` of `partial_max` (`−∞` on masked
 lanes) and of `partial_sum` (`+0`); then `tl.max`, `m − m_all`, `tl.exp`, the product, `tl.where`,
-`tl.sum`, and the two stores. `Qf` follows from `row_max_facts`, `row_max_finite` and
+`tl.sum`, and the two stores. `Qf` follows from `Softmax.row_max_padded`, `row_max_finite` and
 `row_sum_facts`.
 -/
 
@@ -150,7 +150,8 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   refine ⟨mxv, S, hm2max, hm2, ?_, ?_⟩
   · -- the max
     intro hok
-    obtain ⟨⟨j, hj, hj'⟩, hle⟩ := row_max_facts (B := d.BLOCK) (n := d.num_splits) (pm := pmOf d init r) hn0 hnB
+    obtain ⟨⟨j, hj, hj'⟩, hle⟩ := Softmax.row_max_padded b32_reg Format.binary32_ieee
+      (B := d.BLOCK) (n := d.num_splits) (pm := pmOf d init r) hn0 hnB
       (mv := fun j => if h : j < d.BLOCK then vm.get1 ⟨j, h⟩ else default)
       (fun j hj => by simp only [dite_eq_left (lt_of_lt_of_le hj hnB)]; exact hvmv j _ hj)
       (fun j h1 h2 => by simp only [dite_eq_left h2]; exact hvmm j h2 (by omega))
@@ -159,7 +160,8 @@ theorem safe_program {P : Platform} (hP : Device P) {d : Inst} (hd : d.ok) {init
   · -- the sum
     intro hok
     obtain ⟨⟨hmok, hfin⟩, hall⟩ := hok
-    obtain ⟨hmx', hle⟩ := row_max_facts (B := d.BLOCK) (n := d.num_splits) (pm := pmOf d init r) hn0 hnB
+    obtain ⟨hmx', hle⟩ := Softmax.row_max_padded b32_reg Format.binary32_ieee
+      (B := d.BLOCK) (n := d.num_splits) (pm := pmOf d init r) hn0 hnB
       (mv := fun j => if h : j < d.BLOCK then vm.get1 ⟨j, h⟩ else default)
       (fun j hj => by simp only [dite_eq_left (lt_of_lt_of_le hj hnB)]; exact hvmv j _ hj)
       (fun j h1 h2 => by simp only [dite_eq_left h2]; exact hvmm j h2 (by omega))

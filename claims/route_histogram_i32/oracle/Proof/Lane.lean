@@ -264,21 +264,6 @@ theorem stepInc_counts_ne {d : Inst} {k b : Int} (h : k ≠ b) (o n : I32) :
 Given the values the two loads read, the resulting tensor is `RawOk`: every lane below `n` holds
 its pair's bucket, or `-1` where `bk` is `NUM_BUCKETS - 1`. -/
 
-private theorem castInt_toInt_eq {s : Shape} (x : Tensor s I32) (i : Idx s) :
-    ((x.castInt : Tensor s I32).get i).toInt = (x.get i).toInt := by
-  simp only [Tensor.get_castInt]
-  exact IntV.toInt_cast _ (le_refl _)
-
-/-- A lane the condition keeps takes the first operand of `tl.where`. -/
-private theorem where_true {s : Shape} {α : Type} {c : Tensor s Bool} {x y : Tensor s α}
-    (i : Idx s) (h : c.get i = true) : (tl.where c x y).get i = x.get i := by
-  simp only [tl.where, Tensor.get_where, h, ite_true]
-
-/-- A lane the condition cuts takes the second operand of `tl.where`. -/
-private theorem where_false {s : Shape} {α : Type} {c : Tensor s Bool} {x y : Tensor s α}
-    (i : Idx s) (h : c.get i = false) : (tl.where c x y).get i = y.get i := by
-  simp only [tl.where, Tensor.get_where, h, Bool.false_eq_true, ite_false]
-
 /-- `MAX_LORAS` fits `int32`. -/
 private theorem maxLoras_lt_i32 {d : Inst} (hd : d.ok) : d.maxLoras < 2 ^ 31 := by
   have hbe := hd.buckets_eq
@@ -341,9 +326,9 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
         IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml]
       rw [decide_eq_true hz, decide_eq_true hlt]
       rfl
-    rw [where_true i hcond]
+    rw [Tensor.get_tl_where_of_true hcond]
     left
-    rw [castInt_toInt_eq, ← hsl_def]
+    rw [Tensor.toInt_get_castInt _ le_rfl, ← hsl_def]
     have hb : bk d init (p * d.block + (l : Nat)) = sl.toNat := by
       rw [bk_live_slot hslv hgiv hlive, ite_eq_right hif]
     rw [hb, Int.toNat_of_nonneg hz]
@@ -360,7 +345,7 @@ theorem raw_nogroups {d : Inst} (hd : d.ok) {p : Nat} {slots : Tensor [d.block] 
         rfl
       · rw [decide_eq_false h1]
         rfl
-    rw [where_false i hcond]
+    rw [Tensor.get_tl_where_of_false hcond]
     right
     exact ⟨by simp only [tl.full, Tensor.get_full, ofInt_neg_one_toInt],
       bk_dead hslv hgiv hlive⟩
@@ -400,9 +385,9 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
         IntV.le_eq, IntV.lt_eq, IntV.toInt_ofInt_zero, IntV.I32.toInt_ofNat hml]
       rw [decide_eq_true hz, decide_eq_true hlt, decide_eq_true hgz]
       rfl
-    rw [where_true i hcond]
+    rw [Tensor.get_tl_where_of_true hcond]
     left
-    rw [castInt_toInt_eq, ← hsl_def]
+    rw [Tensor.toInt_get_castInt _ le_rfl, ← hsl_def]
     have hb : bk d init (p * d.block + (l : Nat)) = sl.toNat :=
       bk_live_g1 hslv hgiv hlive hgps
     rw [hb, Int.toNat_of_nonneg hz]
@@ -423,7 +408,7 @@ theorem raw_g1 {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
           rfl
       · rw [decide_eq_false h1]
         rfl
-    rw [where_false i hcond]
+    rw [Tensor.get_tl_where_of_false hcond]
     right
     exact ⟨by simp only [tl.full, Tensor.get_full, ofInt_neg_one_toInt],
       bk_dead hslv hgiv hlive⟩
@@ -477,7 +462,7 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
         IntV.I32.toInt_ofNat hgpslt]
       rw [decide_eq_true hz, decide_eq_true hlt, decide_eq_true hgz, decide_eq_true hglt]
       rfl
-    rw [where_true i hcond]
+    rw [Tensor.get_tl_where_of_true hcond]
     left
     have ha : (IntV.cast (slots.get i) : I32).toInt = (sl.toNat : Int) := by
       rw [IntV.toInt_cast (slots.get i) (le_refl 32), ← hsl_def]
@@ -549,7 +534,7 @@ theorem raw_gN {d : Inst} (hd : d.ok) {p : Nat} {slots groups : Tensor [d.block]
           rfl
       · rw [decide_eq_false h1]
         rfl
-    rw [where_false i hcond]
+    rw [Tensor.get_tl_where_of_false hcond]
     right
     exact ⟨by simp only [tl.full, Tensor.get_full, ofInt_neg_one_toInt],
       bk_dead hslv hgiv hlive⟩

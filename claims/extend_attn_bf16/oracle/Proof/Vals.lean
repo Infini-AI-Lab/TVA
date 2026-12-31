@@ -285,26 +285,18 @@ theorem scale_hi : d.sm_scale.toReal ≤ 2 ^ 64 := by
 
 theorem scale_fin : d.sm_scale.isFinite = true := hd.scale.1.1
 
-omit hd in
-/-- The last element of a tensor `[T, G, D]` with strides `[s0, s1, 1]` is inside its storage. -/
-theorem len_of_fits3 {T G D len s0 s1 : Nat} (hT : 0 < T) (hG : 0 < G) (hD : 0 < D)
-    (h : ∀ i0 i1 i2, i0 < T → i1 < G → i2 < D → i0 * s0 + i1 * s1 + i2 < len) :
-    (T - 1) * s0 + (G - 1) * s1 + D ≤ len := by
-  have := h (T - 1) (G - 1) (D - 1) (by omega) (by omega) (by omega)
-  omega
-
 theorem q_len (hT : 0 < d.T) (hH : 0 < d.H) : (d.T - 1) * d.sqt + (d.H - 1) * d.sqh + d.D ≤ d.q.len :=
-  len_of_fits3 hT hH hd.D_pos hd.q_fits
+  Nat.le_of_fits3_strided hT hH hd.D_pos hd.q_fits
 theorem k_len (hT : 0 < d.T) : (d.T - 1) * d.skt + (d.HKV - 1) * d.skh + d.D ≤ d.k.len :=
-  len_of_fits3 hT hd.kv_pos hd.D_pos hd.k_fits
+  Nat.le_of_fits3_strided hT hd.kv_pos hd.D_pos hd.k_fits
 theorem v_len (hT : 0 < d.T) : (d.T - 1) * d.svt + (d.HKV - 1) * d.svh + d.D ≤ d.v.len :=
-  len_of_fits3 hT hd.kv_pos hd.D_pos hd.v_fits
+  Nat.le_of_fits3_strided hT hd.kv_pos hd.D_pos hd.v_fits
 theorem o_len (hT : 0 < d.T) (hH : 0 < d.H) : (d.T - 1) * d.sot + (d.H - 1) * d.soh + d.D ≤ d.o.len :=
-  len_of_fits3 hT hH hd.D_pos hd.o_fits
+  Nat.le_of_fits3_strided hT hH hd.D_pos hd.o_fits
 theorem kb_len (hS : 0 < d.S) : (d.S - 1) * d.sbkt + (d.HKV - 1) * d.sbkh + d.D ≤ d.kb.len :=
-  len_of_fits3 hS hd.kv_pos hd.D_pos hd.kb_fits
+  Nat.le_of_fits3_strided hS hd.kv_pos hd.D_pos hd.kb_fits
 theorem vb_len (hS : 0 < d.S) : (d.S - 1) * d.sbvt + (d.HKV - 1) * d.sbvh + d.D ≤ d.vb.len :=
-  len_of_fits3 hS hd.kv_pos hd.D_pos hd.vb_fits
+  Nat.le_of_fits3_strided hS hd.kv_pos hd.D_pos hd.vb_fits
 
 theorem qo_len : d.batch + 1 ≤ d.qo.len := by
   have := hd.qo_fits d.batch (by omega); simpa [qoIdx] using this

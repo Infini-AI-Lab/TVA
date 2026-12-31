@@ -23,13 +23,13 @@ not `claim.Holds`. (`y = x` exactly would instead give an `IntraRace` in every p
 (`t1`), `x = ⟨2^34, 2⟩`, `y = ⟨2^34 + 2, 2⟩` (`y[0]` = bytes of `x[1]`); memory: the six bytes from
 `2^34`, all `0` (every input `+0`).
 
-**Refutation** (`oracle/Proof.lean`, 241 lines; it is the race, not a `Post` failure). From
+**Refutation** (`oracle/Proof.lean`, 189 lines; it is the race, not a `Post` failure). From
 `claim.Holds` take `WellBehaved` (`hwb`). Build one trace: program 1's steps up to its load of `x[1]`
 (integer conversions `env` + `pick` with the sign-extended values, `//` and `%` with explicit
 values, `Step.load` with the value in memory), then program 0's integer steps, its load of `x[0]`,
-every float `pick` and `env`, and its store. The float values are never computed: `advP` takes an
+every float `pick` and `env`, and its store. The float values are never computed: the kit's `Reach.pick` takes an
 allowed value from `hwb.noUB` (a `pick` with none would be stuck on undefined behaviour), and
-`advS` gets `StoreOk` the same way. `Reach.step_update` keeps configurations as `⟨m, update ps i p⟩` (without
+`Reach.store` gets `StoreOk` the same way. `Reach.step_update` keeps configurations as `⟨m, update ps i p⟩` (without
 it the nested configurations blow up `isDefEq`). `InterRace.of_steps` then shows `InterRace` on
 `(L ++ [load of x[1] by program 1]) ++ (M ++ [store of y[0] by program 0])` (byte `2^34 + 2` in
 both, different programs, no atomics, `HB` relates only steps of one program, `HB.same`), and

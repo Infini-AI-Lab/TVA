@@ -37,7 +37,7 @@ theorem safe_gload {d : Inst} (hd : d.ok) (V : Vv d) {init : Mem} (hpre : Pre d 
   have hgv : d.g.Valid init := hpre.2.2.1 hG
   have hlt := g_tile_lt hd V hr hbh
   have hlen : d.B * d.T * d.HV ≤ d.g.len := hd.g_len hG
-  have hglen := buf_len_le hgv
+  have hglen := Buf.Valid.len_mul_le hgv
   simp only [DType.bytes] at hglen
   have hHV : d.HV < 2 ^ 31 := by
     have := hd.hvv_lt

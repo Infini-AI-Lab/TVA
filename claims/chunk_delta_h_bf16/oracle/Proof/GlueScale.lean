@@ -67,7 +67,7 @@ theorem scale_facts {y gt s : F32} (hy : y.isFinite = true) (hgt : gt.isFinite =
 `2^40`, the value is at most `2^41`. -/
 theorem Y_le {y : F32} {h : BF16} (hy : y.isFinite = true) (hh : FloatV.NaNEq (FloatV.cvt y) h)
     (hhf : h.isFinite = true) (hb : |h.toReal| ≤ 2 ^ 40) : |y.toReal| ≤ 2 ^ 41 := by
-  have := cvt_bf16_err_of_finite hy hh hhf
+  have := FloatV.NaNEq.cvt_err_f32_bf16_of_isFinite hh hy hhf
   have h8 : (2 : ℝ) ^ (-8 : ℤ) = 1 / 256 := by norm_num
   have h134 : (2 : ℝ) ^ (-134 : ℤ) ≤ 1 := by norm_num
   rw [h8] at this
@@ -101,60 +101,6 @@ theorem pad_arith {ys gtv S Yn pb eB ρ α : ℝ} (hys : |ys| ≤ pb) (hgt : |gt
   have h4 : (1 + ρ) * |S| ≤ (1 + rD + 3 * u32) * ((1 + u32) * (eB * pb) + e32) := by
     apply mul_le_mul (by linarith) h2 (abs_nonneg _) (by linarith)
   nlinarith [mul_nonneg hR (mul_nonneg heB hpb)]
-
-/-- **The `bfloat16` rounding of a finite `float32` is not a NaN** (it is finite or an infinity). -/
-theorem cvt_f32_bf16_notNaN {y : F32} (hy : y.isFinite = true) : (FloatV.cvt y : BF16).isNaN = false := by
-  have hreg := Format.bfloat16_regular
-  have hpat : (FloatV.cvt y : BF16) = FloatV.ofPat
-      (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat) :=
-    congrArg FloatV.ofPat (Format.cvt_of_finite _ _ _ hy)
-  have hlt := Format.roundRat_rn_lt hreg (by decide) (Format.binary32.sign y.pat) (q := y.toRat)
-  rw [hpat]
-  by_cases hq0 : y.toRat = 0
-  · have := (Format.roundRat_zero_spec (f := Format.bfloat16) (rnd := .rn) (sat := false)
-      (zs := Format.binary32.sign y.pat) hreg)
-    rw [hq0]
-    have hfin : (FloatV.ofPat (Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) 0) : BF16).isFinite = true := by
-      rw [FloatV.isFinite_ofPat this.1]; exact this.2.1
-    exact (FloatV.isFinite_iff.1 hfin).1
-  · have ha : 0 < |y.toRat| := abs_pos.mpr hq0
-    obtain ⟨hN, hQ, hsub⟩ := Format.roundSig_bounds (f := Format.bfloat16) .rn ha
-    by_cases hover : (Format.roundSig .rn |y.toRat| (Format.bfloat16.qexp |y.toRat|) : ℚ) *
-        (2 : ℚ) ^ (Format.bfloat16.qexp |y.toRat|) ≤ Format.bfloat16.maxVal
-    · have hle := Format.pack_le_maxMag hreg hN hQ hsub hover
-      have hlt' := hle.trans_lt (Format.maxMag_lt hreg)
-      have hpat2 : Format.bfloat16.roundRat .rn false (Format.binary32.sign y.pat) y.toRat =
-          Format.bfloat16.setSign (decide (y.toRat < 0)) (Format.bfloat16.pack
-            (Format.roundSig .rn |y.toRat| (Format.bfloat16.qexp |y.toRat|)) (Format.bfloat16.qexp |y.toRat|)) := by
-        rw [Format.roundRat_of_ne hq0]
-        unfold Format.roundMag Format.encode
-        rw [Format.pow2_eq, ite_eq_left hover, Format.setSign_of_lt hlt']
-        by_cases h : y.toRat < 0 <;> simp [h]
-      rw [hpat2, FloatV.isNaN_ofPat (Format.setSign_lt _ _), Format.isNaN_setSign]
-      have hfin : Format.bfloat16.isFinite (Format.bfloat16.pack
-            (Format.roundSig .rn |y.toRat| (Format.bfloat16.qexp |y.toRat|)) (Format.bfloat16.qexp |y.toRat|)) = true :=
-        Format.isFinite_of_mag_le hreg (by rw [Format.mag_of_lt hlt']; exact hle)
-      simp only [Format.isFinite, Bool.and_eq_true, Bool.not_eq_true'] at hfin
-      exact hfin.1
-    · have hsp : Format.bfloat16.specials = .ieee := rfl
-      have hmag : Format.bfloat16.roundMag .rn false |y.toRat| = Format.bfloat16.infMag := by
-        unfold Format.roundMag Format.encode
-        rw [Format.pow2_eq, ite_eq_right hover]
-        simp [hsp]
-      rw [Format.roundRat_of_ne hq0, hmag]
-      have hlt2 := FloatV.infMag_lt_signBit (f := Format.bfloat16)
-      have hI := Format.isInf_infMag (f := Format.bfloat16) hsp
-      have hpos : (if y.toRat < 0 then Format.bfloat16.signBit else 0) + Format.bfloat16.infMag =
-          Format.bfloat16.setSign (decide (y.toRat < 0)) Format.bfloat16.infMag := by
-        rw [Format.setSign_of_lt hlt2]; by_cases h : y.toRat < 0 <;> simp [h]
-      rw [hpos, FloatV.isNaN_ofPat (Format.setSign_lt _ _), Format.isNaN_setSign]
-      have hw : Format.bfloat16.infMag < 2 ^ Format.bfloat16.width := by
-        have := Format.setSign_lt (f := Format.bfloat16) false Format.bfloat16.infMag
-        rwa [Format.setSign_of_lt hlt2] at this
-      have h2 : (FloatV.ofPat Format.bfloat16.infMag : BF16).isInf = true := by
-        rw [FloatV.isInf_ofPat hw]; exact hI
-      have h3 := FloatV.isNaN_of_isInf h2
-      rwa [FloatV.isNaN_ofPat hw] at h3
 
 /-- **The `[V, K]` layout's update, one lane**: the dot `D` (within `rD·L + aD` of the sum `Sg`,
 `|Sg| ≤ L`) added to the decayed state `S` (a fusable `+`): finite and within
@@ -212,51 +158,5 @@ theorem upd_vf_pad {fusion : Bool} {S D Yn : F32} (hS : S.isFinite = true) (hD :
   have h1 := abs_sub_abs_le_abs_sub Yn.toReal (S.toReal + D.toReal)
   have h2 := abs_add_le S.toReal D.toReal
   nlinarith [mul_nonneg hu0 hS0, mul_nonneg hu0 haD0]
-
-/-- **`0 + x = x`** in `float32`, for a finite `x`: the sum is finite and has the value of `x`. -/
-theorem add_zero_left {x r : F32} (hx : x.isFinite = true)
-    (h : FloatV.NaNEq (FloatV.add (FloatV.ofPat 0) x) r) : r.isFinite = true ∧ r.toRat = x.toRat := by
-  have hreg := Format.binary32_regular
-  have hxn' : Format.binary32.isNaN x.pat = false := (FloatV.isFinite_iff.1 hx).1
-  have hxi' : Format.binary32.isInf x.pat = false := (FloatV.isFinite_iff.1 hx).2
-  have hx' : Format.binary32.isFinite x.pat = true := hx
-  have h0n : Format.binary32.isNaN 0 = false := by
-    have := FloatV.isNaN_ofPat_zero (f := Format.binary32) hreg
-    rwa [show (FloatV.ofPat 0 : F32).isNaN = Format.binary32.isNaN 0 from
-      FloatV.isNaN_ofPat (by decide)] at this
-  have h0i : Format.binary32.isInf 0 = false := by
-    have := FloatV.isInf_ofPat_zero (f := Format.binary32) hreg
-    rwa [show (FloatV.ofPat 0 : F32).isInf = Format.binary32.isInf 0 from
-      FloatV.isInf_ofPat (by decide)] at this
-  have h00 : Format.binary32.toRat 0 = 0 := FloatV.toRat_ofPat_zero
-  have hadd : (FloatV.add (FloatV.ofPat 0) x : F32) = FloatV.ofPat
-      (Format.binary32.roundRat .rn false (Format.binary32.sign 0 && Format.binary32.sign x.pat)
-        (Format.binary32.toRat x.pat)) := by
-    unfold FloatV.add Format.add
-    simp [FloatV.pat_ofPat_zero, h0n, h0i, hxn', hxi', h00]
-  have hlt := Format.roundRat_rn_lt hreg (by decide) (Format.binary32.sign 0 && Format.binary32.sign x.pat)
-    (q := Format.binary32.toRat x.pat)
-  have key : (FloatV.add (FloatV.ofPat 0) x : F32).isFinite = true ∧
-      (FloatV.add (FloatV.ofPat 0) x : F32).toRat = x.toRat := by
-    rw [hadd, FloatV.isFinite_ofPat hlt, FloatV.toRat_ofPat hlt]
-    by_cases hq : Format.binary32.toRat x.pat = 0
-    · have hx0 : x.toRat = 0 := hq
-      rw [hx0, hq]
-      have := Format.roundRat_zero_spec (f := Format.binary32) (rnd := .rn) (sat := false)
-        (zs := Format.binary32.sign 0 && Format.binary32.sign x.pat) hreg
-      exact ⟨this.2.1, this.2.2⟩
-    · have hc := Format.cvt_of_wider hreg hreg (by unfold Format.Wider; exact ⟨le_rfl, le_rfl, le_rfl⟩) .rn false hx'
-      rw [Format.cvt_of_finite _ _ _ hx'] at hc
-      obtain ⟨hcf, hcr⟩ := hc
-      have e : Format.binary32.roundRat .rn false (Format.binary32.sign 0 && Format.binary32.sign x.pat)
-          (Format.binary32.toRat x.pat) = Format.binary32.roundRat .rn false (Format.binary32.sign x.pat)
-          (Format.binary32.toRat x.pat) := by
-        rw [Format.roundRat_of_ne hq, Format.roundRat_of_ne hq]
-      rw [e]
-      exact ⟨hcf, hcr⟩
-  have hf := key.1
-  have heq := h.eq_of_isFinite hf
-  rw [heq]
-  exact key
 
 end Claims.ChunkDeltaH.P

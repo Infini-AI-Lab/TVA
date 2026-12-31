@@ -65,35 +65,7 @@ theorem expRoom_of_bounds {t : ℝ} (hlo : -((10 : ℝ) ^ 40) ≤ t) (hhi : t �
 
 /-- `ExpRoomP` forces its argument below 89. -/
 theorem expRoom_lt {t : ℝ} (h : ExpRoomP t) : t < 89 := by
-  by_contra hc
-  push Not at hc
   simp only [ExpRoomP, ExpRoom] at h
-  have hlog : (128:ℝ) * Real.log 2 < 89 := by nlinarith [Real.log_two_lt_d9]
-  have hexp2 : Real.exp (128 * Real.log 2) = (2:ℝ)^128 := by
-    rw [show (128:ℝ) = ((128:ℕ):ℝ) by norm_num, Real.exp_nat_mul,
-      Real.exp_log (by norm_num)]
-  have he1 : (2:ℝ)^128 < Real.exp 89 := by
-    have h3 := Real.exp_lt_exp.mpr hlog
-    rwa [hexp2] at h3
-  have hmax : (Format.binary32.maxVal : ℝ) < Real.exp 89 := by
-    have hm : (Format.binary32.maxVal : ℝ) < (2:ℝ)^128 := by
-      rw [Format.binary32_maxVal]
-      norm_num
-    linarith
-  have hf : (1:ℝ) ≤ 1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t|) := by
-    have h1 : (0:ℝ) ≤ 2 ^ (-22 : ℤ) := by positivity
-    have h2 : (0:ℝ) ≤ 2 ^ (-23 : ℤ) * |t| := by positivity
-    linarith
-  have he : Real.exp 89 ≤ Real.exp t := Real.exp_le_exp.mpr hc
-  have hge : Real.exp t ≤ (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t|)) * Real.exp t := by
-    calc Real.exp t = 1 * Real.exp t := by ring
-      _ ≤ _ := mul_le_mul_of_nonneg_right hf (Real.exp_nonneg t)
-  have hchain : Real.exp t ≤ (Format.binary32.maxVal : ℝ) := by
-    calc Real.exp t ≤ (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t|)) * Real.exp t := hge
-      _ ≤ (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * |t|)) * Real.exp t + 2 ^ (-140 : ℤ) := by
-          have h0 : (0:ℝ) ≤ 2 ^ (-140 : ℤ) := by positivity
-          linarith
-      _ ≤ (Format.binary32.maxVal : ℝ) := h
-  linarith
+  exact Device.ExpF32.lt_89_of_room (abs_nonneg t) h
 
 end Claims.GdnGating

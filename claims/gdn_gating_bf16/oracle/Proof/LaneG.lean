@@ -86,37 +86,6 @@ theorem E_abs_small_low {A E : ℝ} (hA : A ≤ -89)
   nlinarith only [hE, h3, h4, h6, h140le, Real.exp_nonneg A, hepos, h1, h2]
 
 
-/-- add error without room -/
-theorem add_err_any {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true)
-    (hfin : (FloatV.add x y).isFinite = true) :
-    |(FloatV.add x y).toReal - (x.toReal + y.toReal)| ≤
-      |x.toReal + y.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) := by
-  by_cases hroom : |x.toRat + y.toRat| ≤ Format.binary32.maxVal
-  · obtain ⟨-, herr⟩ := add_exact_err_fin hx hy hroom (FloatV.NaNEq.refl _)
-    simpa using herr
-  · push Not at hroom
-    have hpat : (FloatV.add x y).pat = Format.binary32.roundRat RoundMode.rn false
-        (Format.binary32.sign x.pat && Format.binary32.sign y.pat)
-        (Format.binary32.toRat x.pat + Format.binary32.toRat y.pat) := by
-      unfold FloatV.add
-      rw [Format.add_of_finite RoundMode.rn hx hy]
-      exact FloatV.pat_ofPat (roundRat_lt_width _ _)
-    have hfin' : Format.binary32.isFinite (Format.binary32.roundRat RoundMode.rn false
-        (Format.binary32.sign x.pat && Format.binary32.sign y.pat)
-        (Format.binary32.toRat x.pat + Format.binary32.toRat y.pat)) = true := by
-      rw [← hpat]
-      exact hfin
-    have hrw : (FloatV.add x y).toRat = Format.binary32.toRat (Format.binary32.roundRat
-        RoundMode.rn false (Format.binary32.sign x.pat && Format.binary32.sign y.pat)
-        (Format.binary32.toRat x.pat + Format.binary32.toRat y.pat)) := by
-      have h : (FloatV.add x y).toRat = Format.binary32.toRat (FloatV.add x y).pat := rfl
-      rw [h, hpat]
-    have hrat := roundRat_rn_fin_err hfin'
-    rw [← hrw] at hrat
-    have key := rat_abs_le_mul_add_cast (a := (FloatV.add x y).toRat)
-      (b := x.toRat + y.toRat) (u := 2 ^ (-24 : ℤ)) (e := 2 ^ (-150 : ℤ)) hrat
-    simpa [FloatV.toReal] using key
-
 /-- A positive-value overflow pushes `|E|` above `1/8`. -/
 theorem E_abs_ge_of_big {E S : ℝ} (hS : |S| ≤ (2 : ℝ) ^ 130)
     (hbig : (1 - 2 ^ (-22 : ℤ)) * (Format.binary32.maxVal : ℝ) ≤ |E * S|) :
@@ -264,20 +233,14 @@ theorem lane_tail {A x0 E : ℝ} {neA sp gg : F32}
         (2 : ℝ) ^ 129 ≤ (2 : ℝ) ^ 130 := by norm_num
     linarith only [h1, h2, h5, h8]
   by_cases hfin : (FloatV.mul neA sp).isFinite = true
-  · have herr := mul_err_any hneAfin hspfin hfin
+  · have herr := (FloatV.NaNEq.refl _).mul_err_f32_of_isFinite hneAfin hspfin hfin
     have hggeq : gg = FloatV.mul neA sp := FloatV.NaNEq.eq_of_isFinite hgg hfin
     have hggfin : gg.isFinite = true := fin_of_naneq_fin hgg hfin
     have hgv : |gg.toReal + E * sp.toReal| ≤
         2 ^ (-24 : ℤ) * |E * sp.toReal| + 2 ^ (-150 : ℤ) := by
       have h1 : neA.toReal * sp.toReal = -(E * sp.toReal) := by rw [hneA]; ring
-      rw [h1, abs_neg] at herr
-      rw [hggeq]
-      have h2 : (FloatV.mul neA sp).toReal - -(E * sp.toReal) =
-          (FloatV.mul neA sp).toReal + E * sp.toReal := by ring
-      rw [h2] at herr
-      calc |(FloatV.mul neA sp).toReal + E * sp.toReal|
-          ≤ |E * sp.toReal| * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) := herr
-        _ = 2 ^ (-24 : ℤ) * |E * sp.toReal| + 2 ^ (-150 : ℤ) := by ring
+      rw [h1, abs_neg, sub_neg_eq_add] at herr
+      rwa [hggeq]
     by_cases hAlow : A ≤ -89
     · exact Or.inl ⟨hggfin, g_bound_low hAlow hE hS hgv⟩
     · push Not at hAlow
@@ -376,15 +339,10 @@ theorem lane_g {P : Platform} (hexp : Device.ExpF32 P) (hlog : Device.LogF32 P) 
   obtain ⟨hneAfin, hneAval⟩ := neg_exact heAfin hneA
   by_cases hxfin : x.isFinite = true
   · -- ============ `x` finite ============
-    have hxeq : FloatV.add xa xb = x := naneq_eq_right hx hxfin
     have hxf : |x.toReal - (av.toReal + bv.toReal)| ≤
         (2 : ℝ) ^ (-24 : ℤ) * |av.toReal + bv.toReal| + (2 : ℝ) ^ (-150 : ℤ) := by
-      have h := add_err_any hxafin hxbfin (by rw [hxeq]; exact hxfin)
-      rw [hxeq, hxaval, hxbval] at h
-      have h2 : |av.toReal + bv.toReal| * 2 ^ (-24 : ℤ) =
-          2 ^ (-24 : ℤ) * |av.toReal + bv.toReal| := by ring
-      rw [h2] at h
-      exact h
+      have h := hx.add_err_f32_of_isFinite hxafin hxbfin hxfin
+      rwa [hxaval, hxbval] at h
     have hxf_le : |x.toReal| ≤ (2 : ℝ) ^ 129 :=
       abs_xf_le (bf16_sum_abs_le (bf16_abs_toReal_le hav) (bf16_abs_toReal_le hbv)) hxf
     obtain ⟨ht1fin, ht1err⟩ := mul_exact_err_fin oneF32_isFinite hxfin (one_mul_room hxfin) ht1

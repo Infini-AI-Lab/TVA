@@ -7,9 +7,6 @@ import TVA.Proof
 The kernel's accumulator, lane by lane, is a left fold in `float32` over the slots, adding the
 widened input of each valid slot and skipping the others (`fold`). This file proves:
 
-* `add_nanEq`, `cvt_nanEq`: an IEEE addition, and a rounding to `bfloat16`, of operands equal up
-  to NaN payload are equal up to NaN payload (a NaN operand gives the canonical NaN), so the
-  device's results, each up to NaN payload, stay so through the fold;
 * `fold_bound`: with the valid slots' inputs finite and their magnitudes summing to at most
   `2^126`, every partial fold is finite and within `j·c·(A + 2^-126)` of the exact partial sum,
   `c = 2^-24·(1 + 2^-10)` (each addition is one rounding, `FloatV.add_err`: within
@@ -26,30 +23,6 @@ namespace Claims.MaskedTopkSum
 open TVA
 
 set_option maxHeartbeats 1000000
-
-/-- An IEEE addition of operands equal up to NaN payload gives results equal up to NaN payload
-(a NaN operand gives the canonical NaN). -/
-theorem add_nanEq {f : Format} {a a' b b' : FloatV f} (ha : FloatV.NaNEq a a') (hb : FloatV.NaNEq b b') :
-    FloatV.NaNEq (FloatV.add a b) (FloatV.add a' b') := by
-  rcases ha with rfl | ⟨ha, ha'⟩
-  · rcases hb with rfl | ⟨hb, hb'⟩
-    · exact Or.inl rfl
-    · left
-      simp only [FloatV.isNaN] at hb hb'
-      simp only [FloatV.add, Format.add, hb, hb', Bool.or_true, ite_true]
-  · left
-    simp only [FloatV.isNaN] at ha ha'
-    simp only [FloatV.add, Format.add, ha, ha', Bool.true_or, ite_true]
-
-/-- The rounding to `bfloat16` of a value equal, up to NaN payload, to `y` is equal, up to NaN
-payload, to `y`'s rounding (every NaN rounds to the canonical NaN). -/
-theorem cvt_nanEq {x y : F32} (h : FloatV.NaNEq y x) :
-    FloatV.NaNEq (FloatV.cvtWith .rn x : BF16) (FloatV.cvt y : BF16) := by
-  rcases h with rfl | ⟨hy, hx⟩
-  · rw [FloatV.cvtWith_rn]; exact Or.inl rfl
-  · left
-    simp only [FloatV.isNaN] at hx hy
-    simp only [FloatV.cvtWith, FloatV.cvt, Format.cvt, hx, hy, ite_true]
 
 /-- The `float32` fold over the slots `0, …, j - 1` from `+0`: a valid slot (`v k`) adds its
 widened input `x k`, a skipped one leaves the sum. -/

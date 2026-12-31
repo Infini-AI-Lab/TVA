@@ -74,54 +74,6 @@ theorem bad_ok : bad.ok where
     all_goals exact tritonOk_of (by decide) (by decide)
 
 
-/-- Program steps that leave memory unchanged and touch nothing. -/
-inductive Silent (E : Env) (m : Mem) : Prog Unit → Prog Unit → Prop where
-  | refl (p : Prog Unit) : Silent E m p p
-  | step {p q r : Prog Unit} : Step E m p (.next m q .silent) → Silent E m q r → Silent E m p r
-
-/-- Silent steps of program `i` alone are a trace of the launch. -/
-theorem silent_reach {N : Nat} {E : Env} {m : Mem} {p q : Prog Unit} (h : Silent E m p q) :
-    ∀ (progs : Fin N → Prog Unit) (i : Fin N), progs i = p →
-      ∃ tr, Reach E ⟨m, progs⟩ tr ⟨m, Function.update progs i q⟩ := by
-  induction h with
-  | refl p =>
-    intro progs i hi
-    exact ⟨[], by rw [← hi, Function.update_eq_self]; exact .refl _⟩
-  | @step p q r hs _ ih =>
-    intro progs i hi
-    obtain ⟨tr, htr⟩ := ih (Function.update progs i q) i (by simp)
-    rw [Function.update_idem] at htr
-    refine ⟨[(i, .silent)] ++ tr, Reach.trans ?_ htr⟩
-    have hs' : Step E (⟨m, progs⟩ : Config N).mem ((⟨m, progs⟩ : Config N).progs i) (.next m q .silent) := by
-      simp only; rw [hi]; exact hs
-    exact .tail (.refl _) (LStep.step i hs')
-
-/-- A lanewise `pick` whose lanes all have a value steps silently to that tensor. -/
-theorem pick_lanes {E : Env} {m : Mem} {s : Shape} {α : Type} {g : Idx s → Option α}
-    {k : Tensor s α → Prog Unit} (h : ∀ i, (g i).isSome) :
-    Step E m (.pick (.lanes s α g) k) (.next m (k ⟨fun i => (g i).get (h i)⟩) .silent) :=
-  Step.pick _ (fun i => by simp)
-
-/-- A true guard (`tl.assume`) steps silently. -/
-theorem pick_guard {E : Env} {m : Mem} {c : Prop} [Decidable c] {k : Unit → Prog Unit} (h : c) :
-    Step E m (.pick (.guard c) k) (.next m (k ()) .silent) :=
-  Step.pick (s := (Site.guard c : Site)) () h
-
-/-- One rounding down to `float16` is what `ConvRel` allows from `float32`. -/
-theorem convRel_cvt16 (P : Platform) (x : F32) :
-    ConvRel P .f32 .f16 x (FloatV.cvt x) := by
-  show FloatRel P .binary32 .binary16 x (FloatV.cvt x)
-  unfold FloatRel
-  have hne : ¬(Format.binary32 = Format.binary16) := by decide
-  simp only [hne, ite_false]
-  exact Or.inl ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl rfl, FloatV.NaNEq.refl _⟩
-
-/-- A `float32` to `float16` conversion steps silently to the rounded values. -/
-theorem pick_convert {E : Env} {m : Mem} {P : Platform} {s : Shape} {x : Tensor s F32}
-    {k : Tensor s F16 → Prog Unit} :
-    Step E m (.pick (.convert P s .f32 .f16 x) k) (.next m (k ⟨fun i => FloatV.cvt (x.get i)⟩) .silent) :=
-  Step.pick (s := (Site.convert P s .f32 .f16 x : Site)) _ (fun i => convRel_cvt16 P (x.get i))
-
 /-- The initial memory: exactly the bytes of the three buffers are present (all `0`). -/
 def mem : Mem := fun z =>
   if (2 ^ 32 ≤ z ∧ z < 2 ^ 32 + 2) ∨ (2 ^ 34 ≤ z ∧ z < 2 ^ 34 + 32768) ∨
@@ -146,33 +98,33 @@ theorem bad_prog (P : Platform) : ∃ q, Silent ((launch bad).env P) mem
   refine ⟨?q, ?h1, ?h2⟩
   case h1 =>
     -- `num_pid_m`, `num_pid_n`, `group_id`, `pid_m`'s two `%`, `pid_n`'s `%` and `//`
-    refine .step (pick_lanes (by decide)) ?_
-    refine .step (pick_lanes (by decide)) ?_
-    refine .step (pick_lanes (by decide)) ?_
-    refine .step (pick_lanes (by decide)) ?_
-    refine .step (pick_lanes (by decide)) ?_
-    refine .step (pick_lanes (by decide)) ?_
-    refine .step (pick_lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide)) ?_
     -- the eight `tl.assume`s
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
-    refine .step (pick_guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
+    refine .step (Step.guard (by decide)) ?_
     -- `offs_am`, `offs_bn` (`%`), and the loop bound `cdiv(K, 64)`
-    refine .step (pick_lanes (by decide +kernel)) ?_
-    refine .step (pick_lanes (by decide +kernel)) ?_
-    refine .step (pick_lanes (by decide)) ?_
+    refine .step (Step.lanes (by decide +kernel)) ?_
+    refine .step (Step.lanes (by decide +kernel)) ?_
+    refine .step (Step.lanes (by decide)) ?_
     -- the loop runs (`RangeOk`), twice; its first trip converts `other` to `float16`
     simp only [Prog.bind, tl.forRange]
     rw [ite_eq_left (by decide)]
     generalize hT : tl.tripCount _ _ _ = T
     obtain rfl : T = 2 := by rw [← hT]; decide
     refine .step Step.env ?_
-    refine .step pick_convert ?_
+    refine .step Step.convert_f32_f16 ?_
     exact .refl _
   case h2 =>
     exact Step.loadUB ⟨(((0 : Fin 128), (1 : Fin 64), ()) : Idx [128, 64]), 2 ^ 32 + 2, by decide,
@@ -181,7 +133,7 @@ theorem bad_prog (P : Platform) : ∃ q, Silent ((launch bad).env P) mem
 /-- The launch can end in undefined behaviour. -/
 theorem bad_ub (P : Platform) : Outcomes ((launch bad).env P) (model bad) (launch bad) mem .ub := by
   obtain ⟨q, hs, hq⟩ := bad_prog P
-  obtain ⟨tr, htr⟩ := silent_reach hs (Config.start (model bad) (launch bad) mem).progs
+  obtain ⟨tr, htr⟩ := Silent.reach hs (Config.start (model bad) (launch bad) mem).progs
     ⟨0, by decide⟩ rfl
   exact ⟨tr, _, htr, ⟨0, by decide⟩, by simpa using hq⟩
 

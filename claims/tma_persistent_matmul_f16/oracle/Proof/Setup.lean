@@ -50,10 +50,6 @@ the kernel are the tile count and `steps K`.
 theorem launch_size (d : Inst) : (launch d).size = min d.NUM_SMS (tiles d) :=
   Launch.size_grid1 _ _ _
 
-/-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- Every covered launch is valid. -/
 theorem launch_valid {d : Inst} (hd : d.ok) : (launch d).Valid :=
   Launch.valid_grid1 (lt_of_le_of_lt (Nat.min_le_left _ _) hd.sms.2) hd.blocks

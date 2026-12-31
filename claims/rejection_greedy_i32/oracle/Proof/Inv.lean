@@ -15,13 +15,6 @@ open TVA
 
 /-! ## Buffers at integer indices -/
 
-/-- Element `i` (an `Int` index) of a view of a buffer lies in the view's bytes. -/
-theorem buf_span_sub_elems {d' : DType} (b : Buf d') {S : Set Nat} {i : Int} (h0 : 0 ≤ i)
-    (hS : i.toNat ∈ S) : Mem.span d' (b.ptr i).addr ⊆ b.elems S := by
-  have hc : (i.toNat : Int) = i := Int.toNat_of_nonneg h0
-  have h := b.span_sub_elems hS
-  rwa [hc] at h
-
 /-- Draft position `i < num_tokens` is in the draft view. -/
 theorem draft_mem {d : Inst} {i : Int} (h0 : 0 ≤ i) (hi : i < d.num_tokens) :
     i.toNat ∈ draftElems d := ⟨i.toNat, by omega, rfl⟩
@@ -69,22 +62,6 @@ theorem greedy_mem {d : Inst} {r : Nat} (hr : r < d.B) : r ∈ greedyElems d := 
 /-- Column `j` of row `r` of the output is inside the storage. -/
 theorem out_lt_len {d : Inst} (hd : d.ok) {r j : Nat} (hr : r < d.B) (hj : j < d.S + 1) :
     oidx d r j < d.out.len := hd.out_fits r j hr hj
-
-/-- Element `i` (an `Int` index in range) of a valid buffer can be read. -/
-theorem buf_read_some_int {d' : DType} (b : Buf d') {m : Mem} (hv : b.Valid m) {i : Int}
-    (h0 : 0 ≤ i) (hi : i < (b.len : Int)) : ∃ v, m.read d' (b.ptr i).addr = some v := by
-  have hc : (i.toNat : Int) = i := Int.toNat_of_nonneg h0
-  have hi' : i.toNat < b.len := by omega
-  obtain ⟨v, hv'⟩ := b.read_some hv hi'
-  exact ⟨v, by rw [← hc]; exact hv'⟩
-
-/-- Element `i` (an `Int` index in range) of a valid buffer is aligned. -/
-theorem buf_aligned_int {d' : DType} (b : Buf d') {m : Mem} (hv : b.Valid m) {i : Int}
-    (h0 : 0 ≤ i) (hi : i < (b.len : Int)) : Mem.Aligned d' (b.ptr i).addr := by
-  have hc : (i.toNat : Int) = i := Int.toNat_of_nonneg h0
-  have hi' : i.toNat < b.len := by omega
-  have h := b.aligned hv hi'
-  rwa [hc] at h
 
 /-! ## Footprints -/
 
@@ -158,7 +135,7 @@ theorem read_frame {d : Inst} {init m : Mem} {r : Nat}
     (h0 : 0 ≤ i) (hi : i.toNat ∈ S) :
     m.read d' (b.ptr i).addr = init.read d' (b.ptr i).addr :=
   Mem.read_congr fun x hx =>
-    hfr x fun hxw => Set.disjoint_left.mp hb hxw (buf_span_sub_elems b h0 hi hx)
+    hfr x fun hxw => Set.disjoint_left.mp hb hxw (Buf.span_sub_elems_int b h0 hi hx)
 
 /-! ## The invariant -/
 
@@ -166,7 +143,7 @@ theorem read_frame {d : Inst} {init m : Mem} {r : Nat}
 `t` that is also up to `matchLen`. -/
 def EV (d : Inst) (init : Mem) (r t j : Nat) : Option Int :=
   if (j : Int) ≤ matchLen d init r ∧ (j : Int) < (t : Int) then
-    some (rdt64 d.target init (startOf d init r + (j : Int)))
+    some (Buf.rdt64 d.target init (startOf d init r + (j : Int)))
   else none
 
 /-- The state after `t` trips: `rejected`, the columns of row `r`, and the untouched bytes. -/
@@ -184,7 +161,7 @@ def Invs (d : Inst) (init : Mem) (r t : Nat) (rej : Bool) (m : Mem) : Prop :=
 /-- `EV` at a column below both `matchLen` (included) and the trip count is the converted target. -/
 theorem EV_some {d : Inst} {init : Mem} {r t j : Nat} (h1 : (j : Int) ≤ matchLen d init r)
     (h2 : (j : Int) < (t : Int)) :
-    EV d init r t j = some (rdt64 d.target init (startOf d init r + (j : Int))) := by
+    EV d init r t j = some (Buf.rdt64 d.target init (startOf d init r + (j : Int))) := by
   unfold EV
   rw [ite_eq_left (⟨h1, h2⟩)]
 
@@ -286,8 +263,8 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       omega
     have hlenD : startOf d init r + (t : Int) < (d.draft.len : Int) := draft_len hd hstt0 hltN
     have hlenT : startOf d init r + (t : Int) < (d.target.len : Int) := target_len hd hstt0 hltN
-    obtain ⟨v0, hv0i⟩ := buf_read_some_int d.draft (pre_draft_valid hpre) hstt0 hlenD
-    obtain ⟨v1, hv1i⟩ := buf_read_some_int d.target (pre_target_valid hpre) hstt0 hlenT
+    obtain ⟨v0, hv0i⟩ := Buf.read_some_int d.draft (pre_draft_valid hpre) hstt0 hlenD
+    obtain ⟨v1, hv1i⟩ := Buf.read_some_int d.target (pre_target_valid hpre) hstt0 hlenT
     have hv0 : m.read .i32 (d.draft.ptr (startOf d init r + (t : Int))).addr = some v0 := by
       rw [read_frame (r := r) hfr (Wf_disjoint_draft hd hr) hstt0 (draft_mem hstt0 hltN)]
       exact hv0i
@@ -297,7 +274,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
     have hoidx : oidx d r t < d.out.len := out_lt_len hd hr hS1
     have hw : m.Writable .i32 (d.out.ptr (oidx d r t)).addr := by
       refine ⟨?_, ?_⟩
-      · exact buf_aligned_int d.out (pre_out_valid hpre) (Int.natCast_nonneg _) (by exact_mod_cast hoidx)
+      · exact Buf.aligned_int d.out (pre_out_valid hpre) (Int.natCast_nonneg _) (by exact_mod_cast hoidx)
       · intro k hkk
         exact hI.2.2.2 _ (Wt_sub_Wf hS1 (Mem.mem_span hkk))
     rw [tripBody_false,
@@ -306,22 +283,22 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       out_ptr_eq (r := r) (t := t) (rowOff_toInt hd hr) hpos]
     refine safe_load1 (d := .i32) hv0 ?_ ?_
     · intro x hx
-      exact draft_sub_Rf d (buf_span_sub_elems d.draft hstt0 (draft_mem hstt0 hltN) hx)
+      exact draft_sub_Rf d (Buf.span_sub_elems_int d.draft hstt0 (draft_mem hstt0 hltN) hx)
     dsimp only
     refine safe_load1 (d := .i64) hv1 ?_ ?_
     · intro x hx
-      exact target_sub_Rf d (buf_span_sub_elems d.target hstt0 (target_mem hstt0 hltN) hx)
+      exact target_sub_Rf d (Buf.span_sub_elems_int d.target hstt0 (target_mem hstt0 hltN) hx)
     refine safe_convert (d := .i64) (d' := .i32) (x := Tensor.scalar v1) ?_ ?_
     · intro i
       exact ⟨IntV.ofInt v1.toInt, rfl⟩
     intro rt hrt
     have hconv' : rt.get () = IntV.ofInt v1.toInt := hrt ()
-    have hwv : (rt.get ()).toInt = rdt64 d.target init (startOf d init r + (t : Int)) := by
-      rw [hconv', IntV.toInt_ofInt_bmod, rdt64_eq hv1i]
+    have hwv : (rt.get ()).toInt = Buf.rdt64 d.target init (startOf d init r + (t : Int)) := by
+      rw [hconv', IntV.toInt_ofInt_bmod, Buf.rdt64_of_read hv1i]
     have hiff : (v0.eq (rt.get ())) = true ↔
-        rd32 d.draft init (startOf d init r + (t : Int)) =
-          rdt64 d.target init (startOf d init r + (t : Int)) := by
-      rw [rd32_eq hv0i, ← hwv]
+        Buf.rd32 d.draft init (startOf d init r + (t : Int)) =
+          Buf.rdt64 d.target init (startOf d init r + (t : Int)) := by
+      rw [Buf.rd32_of_read hv0i, ← hwv]
       exact IntV.cmpKey_eq v0 (rt.get ())
     refine safe_store_any (ptrs := Tensor.scalar (d.out.ptr (oidx d r t)))
       (vals := Tensor.scalar (rt.get ())) (mask := none) ?_ ?_ ?_
@@ -344,8 +321,8 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
         rw [hrej]
         simp
         omega
-      · have hne : rd32 d.draft init (startOf d init r + (t : Int)) ≠
-            rdt64 d.target init (startOf d init r + (t : Int)) :=
+      · have hne : Buf.rd32 d.draft init (startOf d init r + (t : Int)) ≠
+            Buf.rdt64 d.target init (startOf d init r + (t : Int)) :=
           matchLen_ne_of_lt d init r ht0 htnI hkle (by omega)
         have hbe : (v0.eq (rt.get ())) = false := by
           cases h : (v0.eq (rt.get ()))
@@ -360,7 +337,7 @@ theorem safe_trip {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : N
       by_cases hjt : j = t
       · subst j
         have hEv : EV d init r (t + 1) t = some
-            (rdt64 d.target init (startOf d init r + (t : Int))) :=
+            (Buf.rdt64 d.target init (startOf d init r + (t : Int))) :=
           EV_some hkle (by push_cast; omega)
         rw [hEv]
         exact ⟨rt.get (), hread, hwv⟩

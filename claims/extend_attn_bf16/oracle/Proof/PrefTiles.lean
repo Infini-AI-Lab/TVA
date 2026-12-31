@@ -297,16 +297,6 @@ theorem maskD_lane' {d : Inst} (hd : d.ok) (e : Fin d.BD) :
   rw [IntV.lt_eq, IntV.I32.toInt_tl_arange (n := d.BD) (by omega) e, IntV.toInt_ofNat (by norm_num; omega)]
   simp only [Nat.cast_lt]
 
-/-- A valid `bfloat16` buffer has at most `2^63` elements. -/
-theorem buf_len_le {b : Buf .bf16} {m : Mem} (hv : b.Valid m) : b.len ≤ 2 ^ 63 := by
-  have h := hv.2.1
-  have h0 := hv.1
-  have : (DType.bf16.bytes : Int) = 2 := rfl
-  rw [this] at h
-  have h2 : (b.len : Int) * 2 ≤ 2 ^ 64 := by omega
-  have : (b.len : Int) ≤ 2 ^ 63 := by omega
-  exact_mod_cast this
-
 /-- The key/value head index `kvh d h` is below the number of key/value heads. -/
 theorem kvh_lt' {d : Inst} (hd : d.ok) {h : Nat} (hh : h < d.H) : kvh d h < d.HKV := by
   have hpos := hd.kv_pos

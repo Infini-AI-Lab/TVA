@@ -106,13 +106,8 @@ theorem bad_ok : bad.ok where
 
 /-- Every aligned `int32` read of `testMem` gives `0`. -/
 theorem oracleMem_read {a : Int} (ha : Mem.Aligned .i32 a) :
-    ∃ v : I32, testMem.read .i32 a = some v ∧ v.toInt = 0 := by
-  have hb : testMem.readBytes a 4 = some [0, 0, 0, 0] := by
-    simp [Mem.readBytes, testMem]
-  unfold Mem.read
-  rw [show DType.i32.bytes = 4 from rfl]
-  simp only [ha, ite_true, hb, Option.map_some]
-  exact ⟨_, rfl, by decide⟩
+    ∃ v : I32, testMem.read .i32 a = some v ∧ v.toInt = 0 :=
+  ⟨_, Mem.read_of_allZero (fun _ => rfl) ha, by decide⟩
 
 /-- The counterexample's inputs are covered: every storage is valid in `testMem`, and `seq_lens[0] = 0`. -/
 theorem bad_pre : Pre bad testMem := by

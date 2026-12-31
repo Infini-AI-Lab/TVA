@@ -72,10 +72,6 @@ theorem body_eq_i64 (d : Inst) (seed : I64) (c : Ctx) :
 /-- The grid has `cdiv(n, BLOCK_SIZE)` programs. -/
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
 
-/-- Program `i` of the grid has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- `BLOCK_SIZE` is positive (a power of two). -/
 theorem block_pos {d : Inst} (hd : d.ok) : 0 < d.BLOCK_SIZE := by
   obtain ⟨e, he⟩ := (blocks_facts hd).1
@@ -242,7 +238,7 @@ theorem main : claim.Holds := by
       have hm : model d = Translated.Claims.SeededDropout.gen__seeded_dropout_i32 (d.x.ptr 0) (d.output.ptr 0) (IntV.ofNat d.n) (p32 d) (IntV.ofInt d.seed : I32) d.BLOCK_SIZE := by
         unfold model
         rw [ite_eq_left h1]; rfl
-      rw [hm, body_eq_i32 d (IntV.ofInt d.seed : I32) ((launch d).ctx i), launch_pid d i]
+      rw [hm, body_eq_i32 d (IntV.ofInt d.seed : I32) ((launch d).ctx i), Launch.ctx_pid0_of_eq (launch d) rfl i]
       exact safe_program hd (IntV.ofInt d.seed : I32) (by rw [hb]; exact ofInt64_setWidth d.seed)
         (by rw [hb]; exact ofInt64_hi d.seed) hpre _ hp hdivt hdivfull
     · have h2 : d.seed < 2 ^ 63 := hd.seed_pyint.2
@@ -251,7 +247,7 @@ theorem main : claim.Holds := by
       have hm : model d = Translated.Claims.SeededDropout.gen__seeded_dropout_i64 (d.x.ptr 0) (d.output.ptr 0) (IntV.ofNat d.n) (p32 d) (IntV.ofInt d.seed : I64) d.BLOCK_SIZE := by
         unfold model
         rw [ite_eq_right h1]; rfl
-      rw [hm, body_eq_i64 d (IntV.ofInt d.seed : I64) ((launch d).ctx i), launch_pid d i]
+      rw [hm, body_eq_i64 d (IntV.ofInt d.seed : I64) ((launch d).ctx i), Launch.ctx_pid0_of_eq (launch d) rfl i]
       exact safe_program hd (IntV.ofInt d.seed : I64) (by rw [hb]; exact ofInt64_setWidth d.seed)
         (by rw [hb]; exact ofInt64_hi d.seed) hpre _ hp hdivt hdivfull
   refine correct_of_safe (fun i => R d i) (fun i => W d i) (fun i m => Q d init i m)

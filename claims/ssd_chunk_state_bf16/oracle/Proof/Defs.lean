@@ -32,21 +32,6 @@ open TVA
 /-- The number of programs of the launch: `gx · nchunks · nheads`. -/
 theorem launch_size (d : Inst) : (launch d).size = gx d * d.nc * d.nheads := rfl
 
-/-- `program_id(0)` of program `i`: its tile (`i mod gx`). -/
-theorem launch_pid0 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 0 = (i : Nat) % gx d :=
-  Launch.ctx_pid0 _ _
-
-/-- `program_id(1)` of program `i`: its chunk. -/
-theorem launch_pid1 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 1 = (i : Nat) / gx d % d.nc :=
-  Launch.ctx_pid1 _ _
-
-/-- `program_id(2)` of program `i`: its head. -/
-theorem launch_pid2 (d : Inst) (i : Fin (launch d).size) :
-    ((launch d).ctx i).pid 2 = (i : Nat) / (gx d * d.nc) :=
-  Launch.ctx_pid2 _ _
-
 /-- The chunk size is positive. -/
 theorem chunk_pos {d : Inst} (hd : d.ok) : 0 < d.chunk := by
   obtain ⟨k, hk⟩ := hd.chunk_pow2

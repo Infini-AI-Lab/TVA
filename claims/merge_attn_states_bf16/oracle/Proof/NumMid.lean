@@ -132,13 +132,15 @@ theorem merge_lse_mid {P : Platform} (hE : Device.ExpF32 P)
   have hMfin : M.isFinite = true := by
     rcases eq_or_ne p negInfC with hpe | hpe
     · have hse : s ≠ negInfC := fun h => hne ⟨hpe, h⟩
-      have hMeq : M = s := maxRel_eq_of_negInf_left (hpe ▸ hM) hs hse
+      have hMeq : M = s := FloatV.MaxRel.negInf_left Format.binary32_regular Format.binary32_ieee
+        (by rw [← negInfC_eq_negInf]; exact hpe ▸ hM) hs
       rw [hMeq]
       rcases hsf with hf | hf
       · exact hf
       · exact absurd hf hse
     · rcases eq_or_ne s negInfC with hse | hse
-      · have hMeq : M = p := maxRel_eq_of_negInf_right (hse ▸ hM) hp hpe
+      · have hMeq : M = p := FloatV.MaxRel.negInf_right Format.binary32_regular Format.binary32_ieee
+          (by rw [← negInfC_eq_negInf]; exact hse ▸ hM) hp
         rw [hMeq]
         rcases hpf with hf | hf
         · exact hf

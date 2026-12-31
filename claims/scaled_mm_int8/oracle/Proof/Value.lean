@@ -351,27 +351,14 @@ theorem itof_bound (S : ℤ) (hS : |((S : ℚ))| ≤ 2 ^ 31) :
   have h4 : (|S| : ℤ) < (2:ℤ)^53 := by exact_mod_cast h3
   simpa using h4
 
-/-- An integer within `2^31` is within `float32`'s range. -/
-theorem S_le_max (S : ℤ) (hS : |((S : ℚ))| ≤ 2 ^ 31) :
-    |((S : ℚ))| ≤ Format.binary32.maxVal := by
-  have h1 : ((2:ℚ)^31) ≤ ((2:ℚ)^24 - 1) * 2^104 := by norm_num
-  rw [Format.binary32_maxVal]
-  linarith [abs_nonneg ((S:ℚ))]
-
-/-- The `int32` accumulator converts to `float32` as the nearest value, finite, within `e1`. -/
+/-- The `int32` accumulator converts to `float32` finite, within `e1`. -/
 theorem x0_prep {S : ℤ} {x0 : F32} (hS : |((S : ℚ))| ≤ 2 ^ 31)
     (h0 : tl.ItofRel .binary32 S x0) :
-    x0 = FloatV.ofRat ((S : ℚ)) ∧ x0.isFinite = true ∧
-      |x0.toRat - ((S : ℚ))| ≤ e1 ((S : ℚ)) := by
-  have hx0 : x0 = FloatV.ofRat ((S : ℚ)) := by
-    have h := (tl.itofRel_binary32 (itof_bound S hS)).mp h0
-    simpa using h
-  obtain ⟨hfin, herr⟩ := FloatV.ofRat_err (f := Format.binary32) Format.binary32_regular
-    (q := ((S : ℚ))) (S_le_max S hS)
-  refine ⟨hx0, ?_, ?_⟩
-  · rw [hx0]; exact hfin
-  · rw [hx0]
-    simpa [e1, u32, eta32] using herr
+    x0.isFinite = true ∧ |x0.toRat - ((S : ℚ))| ≤ e1 ((S : ℚ)) := by
+  obtain ⟨hfin, herr⟩ := tl.ItofRel.binary32_err_rat (itof_bound S hS).le h0
+  refine ⟨hfin, ?_⟩
+  rw [e1, u32, eta32, Format.binary32_u, Format.binary32_eta]
+  linarith [mul_comm |(S : ℚ)| ((2 : ℚ) ^ (-24 : ℤ))]
 
 /-- Without a bias, the `float32` chain stays within `tol` of `R`. -/
 theorem tol_of_nobias {S : ℤ} {sa sb x0 x1 x2 : F32}
@@ -385,7 +372,7 @@ theorem tol_of_nobias {S : ℤ} {sa sb x0 x1 x2 : F32}
       |x2.toRat - (sa.toRat * sb.toRat * ((S : ℚ)) + 0)| ≤ tol sa.toRat sb.toRat ((S : ℚ)) 0 := by
   have hu0 : (0:ℚ) ≤ u32 := by unfold u32; exact Format.u_nonneg
   have he0 : (0:ℚ) ≤ eta32 := by unfold eta32; exact Format.eta_nonneg
-  obtain ⟨hx0, hx0fin, hx0err⟩ := x0_prep hS h0
+  obtain ⟨hx0fin, hx0err⟩ := x0_prep hS h0
   have hx0abs : |x0.toRat| ≤ |((S : ℚ))| + e1 ((S : ℚ)) := by
     have h := abs_sub_abs_le_abs_sub x0.toRat ((S : ℚ))
     linarith
@@ -501,7 +488,7 @@ theorem tol_of_bias {S : ℤ} {sa sb x0 x1 x2 x3 bv : F32} {β : ℚ}
       |x3.toRat - (sa.toRat * sb.toRat * ((S : ℚ)) + β)| ≤ tol sa.toRat sb.toRat ((S : ℚ)) β := by
   have hu0 : (0:ℚ) ≤ u32 := by unfold u32; exact Format.u_nonneg
   have he0 : (0:ℚ) ≤ eta32 := by unfold eta32; exact Format.eta_nonneg
-  obtain ⟨hx0, hx0fin, hx0err⟩ := x0_prep hS h0
+  obtain ⟨hx0fin, hx0err⟩ := x0_prep hS h0
   have hx0abs : |x0.toRat| ≤ |((S : ℚ))| + e1 ((S : ℚ)) := by
     have h := abs_sub_abs_le_abs_sub x0.toRat ((S : ℚ))
     linarith

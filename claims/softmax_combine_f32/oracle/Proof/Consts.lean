@@ -29,8 +29,8 @@ lemma b32_u_cast : ((Format.binary32.u : ℚ) : ℝ) = uR := Format.binary32_u_r
 
 lemma b32_eta_cast : ((Format.binary32.eta : ℚ) : ℝ) = etaR := Format.binary32_eta_real
 
-lemma b32_maxVal_ge : (2 : ℝ) ^ 127 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) := by
-  rw [Format.binary32_maxVal_real]; norm_num
+lemma b32_maxVal_ge : (2 : ℝ) ^ 127 ≤ ((Format.binary32.maxVal : ℚ) : ℝ) :=
+  Format.two_pow_le_binary32_maxVal_real (by norm_num)
 
 /-- `−∞` is not NaN. -/
 lemma negInf_isNaN32 : (FloatV.negInf : F32).isNaN = false := FloatV.negInf_isNaN b32_ieee

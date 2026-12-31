@@ -19,14 +19,6 @@ open TVA
 private lemma maxVal32_le_pow128 : (Format.binary32.maxVal : ℝ) ≤ (2:ℝ)^128 := by
   rw [Format.binary32_maxVal_real]; norm_num
 
-/-- `2^126` is within `float32`'s range. -/
-private lemma pow126_le_maxVal32 : (2:ℝ)^126 ≤ (Format.binary32.maxVal : ℝ) := by
-  rw [Format.binary32_maxVal_real]; norm_num
-
-/-- `2^120` is within `bfloat16`'s range. -/
-private lemma pow120_le_maxValbf : (2:ℝ)^120 ≤ (Format.bfloat16.maxVal : ℝ) := by
-  rw [Format.bfloat16_maxVal_real]; norm_num
-
 /-! ## The scale of the entering state -/
 
 /-- A rational of magnitude at most `float32`'s largest value, as a real. -/
@@ -43,14 +35,8 @@ private lemma scale_core {P : Platform} (hexp : Device.ExpF32 P) {D δ : ℝ} {x
     (hδF : δ ≤ |D| * (2:ℝ)^(-24:ℤ) + (2:ℝ)^(-150:ℤ)) (hxf : xt.isFinite = true)
     (hxD : |(xt.toRat : ℝ) - D| ≤ δ) (hex : P.math .exp .binary32 xt e) :
     e.isFinite = true ∧ |(e.toRat : ℝ) - Real.exp D| ≤ errE D δ ∧ |(e.toRat : ℝ)| ≤ eHat D δ := by
-  have hroom : D + δ ≤ 88 := by
-    have k2 : (2:ℝ)^(-150:ℤ) ≤ 1 := by norm_num
-    rw [show (2:ℝ)^(-24:ℤ) = 1 / 16777216 by norm_num] at hδF
-    rcases abs_cases D with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] at hδF <;> linarith
-  obtain ⟨hfin, hnear⟩ := hexp.near hex hxf hxD hroom
-  have herrE : |(e.toRat : ℝ) - Real.exp D| ≤ errE D δ := by
-    refine hnear.trans (le_of_eq ?_)
-    unfold errE expRel; rw [Real.exp_add]; ring
+  obtain ⟨hfin, hnear⟩ := hexp.near_le64 hex hxf hD hδF hxD
+  have herrE : |(e.toRat : ℝ) - Real.exp D| ≤ errE D δ := hnear
   refine ⟨hfin, herrE, ?_⟩
   have h1 : |(e.toRat : ℝ)| ≤ |Real.exp D| + |(e.toRat : ℝ) - Real.exp D| := by
     have hadd := abs_add_le (Real.exp D) ((e.toRat : ℝ) - Real.exp D)
@@ -300,7 +286,7 @@ private lemma bf_lane {s : F32} {x : BF16} (hs : s.isFinite = true) (h120 : |s.t
     x.isFinite = true ∧ |(x.toRat : ℝ) - (s.toRat : ℝ)| ≤ uB * |(s.toRat : ℝ)| + etaB := by
   obtain ⟨hxf, herr⟩ := hx.cvt_err_real Format.bfloat16_regular hs (by
     have : |(s.toRat : ℝ)| ≤ 2 ^ 120 := by exact_mod_cast h120
-    exact this.trans pow120_le_maxValbf)
+    exact this.trans (Format.two_pow_le_bfloat16_maxVal_real (by norm_num)))
   rw [Format.bfloat16_u_real, Format.bfloat16_eta_real] at herr
   refine ⟨hxf, ?_⟩
   unfold uB etaB
@@ -437,9 +423,8 @@ private theorem state_dot {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} 
     unfold Device.absDot16
     calc ((d.BSD : ℚ) + 2) * 2 ^ (-126 : ℤ) ≤ (128 + 2) * 2 ^ (-126 : ℤ) := by gcongr
       _ ≤ 1 := by norm_num
-  have hmax : (2 : ℚ) ^ 126 ≤ Format.binary32.maxVal := by
-    have := pow126_le_maxVal32
-    exact_mod_cast this
+  have hmax : (2 : ℚ) ^ 126 ≤ Format.binary32.maxVal :=
+    Format.two_pow_le_binary32_maxVal (by norm_num)
   have hroom : |(0 : ℚ)| + ∑ n, Device.liftMag .bf16 (va n) * Device.liftMag .bf16 (vb n) +
       (Device.relDot16 d.BSD * (|(0 : ℚ)| + ∑ n, Device.liftMag .bf16 (va n) *
         Device.liftMag .bf16 (vb n)) + Device.absDot16 d.BSD) ≤ DType.bound .f32 := by
@@ -606,7 +591,7 @@ theorem accA_fact {P : Platform} (hdot : Device.DotBF16 P) {m₀ : Mem} {d : Ins
       rw [mul_comm]
       exact hHM
     have hmerr := FloatV.mul_err_real Format.binary32_regular hrf hef
-      (hre120.trans ((by norm_num : (2:ℝ) ^ 120 ≤ 2 ^ 126).trans pow126_le_maxVal32))
+      (hre120.trans (Format.two_pow_le_binary32_maxVal_real (by norm_num)))
     have hacc : acc0.get2 ii jj = FloatV.mul (r.get2 ii jj) e :=
       FloatV.NaNEq.eq_of_isFinite hm hmerr.1
     have hmr := hmerr.2

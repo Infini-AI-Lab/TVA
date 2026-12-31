@@ -92,7 +92,7 @@ theorem core_s {d : Inst} (hd : d.ok) {P : Platform} (hE : Device.Exp2F32 P) {in
     intro c hc
     refine ⟨hYf c hc, ?_⟩
     rw [hHs c hc]
-    exact cvt_bf16_err_of_finite (hYf c hc) (hxhc c hc) (hxhf c hc)
+    exact FloatV.NaNEq.cvt_err_f32_bf16_of_isFinite (hxhc c hc) (hYf c hc) (hxhf c hc)
   have hYall : ∀ c, c < 64 * nb → (Y c).isFinite = true ∧ |(Y c).toReal| ≤ 2 ^ 100 := by
     intro c hc
     by_cases hcK : c < d.K

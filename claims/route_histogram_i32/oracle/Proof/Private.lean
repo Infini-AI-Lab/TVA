@@ -40,13 +40,6 @@ private theorem add_counts_where_self {B : Nat} (ptr : Ptr .i32) (t : Tensor [B]
   simp only [add_counts, add_counts_plain, add_counts_hist]
   rw [where_self]
 
-/-- `x.to(tl.int32)` of an `int32` tensor is `x`. -/
-private theorem castInt_self {s : Shape} (x : Tensor s I32) : (x.castInt : Tensor s I32) = x := by
-  apply Tensor.ext
-  funext i
-  simp only [Tensor.get_castInt, IntV.cast]
-  simp [BitVec.signExtend_eq]
-
 /-- **One program** of the launch is `SafeA`: it reads only `Rpriv`, writes nothing privately, updates the cells of `counts` with its atomics, and ends with `Qset`. -/
 theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : p < grid d)
     (hpre : Pre d m) :
@@ -271,7 +264,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
                 (tl.full [d.block - 0] (IntV.ofInt (-1) : I32))) :=
             by
               have h := raw_g1 hd hg hgps hsl hgr
-              simp only [castInt_self] at h
+              simp only [Tensor.castInt_self] at h
               exact h
           simp only [Prog.pure_eq, Prog.ret_bind]
           refine Safe.ret ?_
@@ -290,7 +283,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
                 (tl.full [d.block - 0] (IntV.ofInt (-1) : I32))) :=
             by
               have h := raw_gN hd hg hgps hsl hgr
-              simp only [castInt_self] at h
+              simp only [Tensor.castInt_self] at h
               exact h
           simp only [Prog.pure_eq, Prog.ret_bind]
           refine Safe.ret ?_
@@ -307,7 +300,7 @@ theorem safe_private {d : Inst} (hd : d.ok) {E : Env} {m : Mem} {p : Nat} (hp : 
               (tl.full [d.block - 0] (IntV.ofInt (-1) : I32))) :=
           by
               have h := raw_nogroups hd hnofalse hsl
-              simp only [castInt_self] at h
+              simp only [Tensor.castInt_self] at h
               exact h
         simp only [Prog.pure_eq, Prog.ret_bind]
         refine Safe.ret ?_

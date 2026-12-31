@@ -107,10 +107,6 @@ theorem last_tok_lt : baseOf d V r bh + lenOf d V r bh - 1 < d.B * d.T := by
 
 end Geom
 
-/-- A valid buffer's length times its element size is at most `2^64`. -/
-theorem buf_len_le {d : DType} {b : Buf d} {m : Mem} (h : b.Valid m) : b.len * d.bytes ≤ 2 ^ 64 := by
-  have := h.1; have := h.2.1; omega
-
 section Geom2
 variable {d : Inst} (hd : d.ok) (V : Vv d) {r bh : Nat}
   (hr : r < nChunks d) (hbh : bh < nRows d)

@@ -433,15 +433,7 @@ theorem convert_zero_safe {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem 
     Safe E R W Q m (tl.convert .f32 .bf16 (tl.full s zf32) >>= k) := by
   refine safe_convert (d := .f32) (d' := .bf16) (fun i => ⟨_, ConvRel.cvt_f32_bf16 _⟩) ?_
   intro z hz
-  refine hk z fun i => ?_
-  have h := ConvRel.f32_bf16_iff.mp (hz i)
-  have h' : (FloatV.cvt ((tl.full s zf32 : Tensor s F32).get i) : BF16) = FloatV.ofPat 0 := by
-    show (FloatV.cvt (zf32 : F32) : BF16) = _
-    unfold zf32
-    rw [FloatV.litF32_ofPat_zero]
-    exact FloatV.cvt_ofPat_zero Format.binary32_regular
-  rw [h'] at h
-  exact h.eq (by decide +kernel)
+  exact hk z fun i => ConvRel.f32_bf16_zero (by rw [← FloatV.litF32_ofPat_zero]; exact hz i)
 
 end Statements
 

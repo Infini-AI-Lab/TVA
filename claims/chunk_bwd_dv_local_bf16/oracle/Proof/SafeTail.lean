@@ -21,8 +21,8 @@ theorem offs_lt {d : Inst} (hd : d.ok) (V : Vv d) {init : Mem}
     qOff d V r bh < 2 ^ 63 ∧ oOff d V r bh < 2 ^ 63 := by
   have h1 := qk_tile_lt hd V hr hbh
   have h2 := o_tile_lt hd V hr hbh
-  have hq := buf_len_le hpre.1
-  have hdo := buf_len_le hpre.2.2.2.1
+  have hq := Buf.Valid.len_mul_le hpre.1
+  have hdo := Buf.Valid.len_mul_le hpre.2.2.2.1
   have hqlen := hd.q_len
   have hdlen := hd.dO_len
   simp only [DType.bytes] at hq hdo

@@ -14,138 +14,22 @@ open scoped BigOperators
 
 noncomputable section
 
-/-- **Turning a bound `|r − t| ≤ |t|·u + η` into the product form** used by the variance chain.
-If `t` is within `M·u + η` of `s`, then `r = (s + e)·(1 + c)` with `|c| ≤ 2u` and
-`|e| ≤ M·u + 4η`.  (Either the relative error of `r` against `t` is within `2u`, or it is so small
-that `|t|·u ≤ η` and everything is absolute.) -/
-theorem rstd_tol_clip {u η M s t r : ℚ} (hu : 0 ≤ u) (hη : 0 ≤ η) (_hM : 0 ≤ M)
-    (hrt : |r - t| ≤ |t| * u + η) (hts : |t - s| ≤ M * u + η) :
-    ∃ c e : ℚ, |c| ≤ 2 * u ∧ |e| ≤ M * u + 4 * η ∧ r = (s + e) * (1 + c) := by
-  by_cases ht : t = 0
-  · refine ⟨0, r - s, by simpa using hu, ?_, by simp⟩
-    rw [ht] at hrt hts
-    simp only [abs_zero, zero_mul, zero_add, sub_zero] at hrt
-    have h1 : |r - s| ≤ |r| + |s| := by
-      have h2 := abs_add_le r (-s)
-      simpa [sub_eq_add_neg] using h2
-    have h3 : |s| ≤ M * u + η := by simpa using hts
-    nlinarith [abs_nonneg s]
-  · have ht' : 0 < |t| := abs_pos.mpr ht
-    by_cases hc : |r - t| ≤ 2 * u * |t|
-    · refine ⟨(r - t) / t, t - s, ?_, ?_, ?_⟩
-      · rw [abs_div]
-        exact (div_le_iff₀ ht').mpr (by linarith)
-      · linarith
-      · field_simp
-        ring
-    · push Not at hc
-      refine ⟨0, r - s, by simpa using hu, ?_, by simp⟩
-      have hle : |r - t| ≤ 2 * η := by nlinarith [abs_nonneg t]
-      have h1 : |r - s| ≤ |r - t| + |t - s| := by
-        have h2 := abs_add_le (r - t) (t - s)
-        have e : r - t + (t - s) = r - s := by ring
-        rwa [e] at h2
-      linarith
-
-/-- **The key split of a `tl.addc` node.** `AddRel true a b res` (IEEE or fused) puts `res` within
-a *multiplicative* `(1 + c)`, `|c| ≤ 2u`, of `a + b + e`, where the absolute part `e` is at most
-`u·max(|a|,|b|) + 4η`.  This is what the variance chain needs and what `FloatV.AddRel.err`'s
-`3u(|a|+|b|) + 4η` cannot supply. -/
-theorem rstd_tol_addrel_split {a b res : F32} (h : AddRel true a b res)
-    (ha : a.isFinite = true) (hb : b.isFinite = true)
-    (hM : |a.toRat| + |b.toRat| ≤ (Format.binary32.maxVal : ℚ) / 2 - 2 * Format.binary32.eta) :
-    res.isFinite = true ∧ ∃ c e : ℚ, |c| ≤ 2 * Format.binary32.u ∧
-      |e| ≤ Format.binary32.u * max |a.toRat| |b.toRat| + 4 * Format.binary32.eta ∧
-      res.toRat = (a.toRat + b.toRat + e) * (1 + c) := by
-  have hf : Format.binary32.Regular := Format.binary32_regular
-  have hu0 : (0 : ℚ) ≤ Format.binary32.u := Format.u_nonneg
-  have he0 : (0 : ℚ) ≤ Format.binary32.eta := Format.eta_nonneg
-  have hmv0 : (0 : ℚ) < Format.binary32.maxVal := Format.maxVal_pos hf
-  have hu1 : Format.binary32.u ≤ 1 := by rw [Format.binary32_u]; norm_num
-  have hmax : |a.toRat + b.toRat| ≤ Format.binary32.maxVal := by
-    have h1 : |a.toRat + b.toRat| ≤ |a.toRat| + |b.toRat| := abs_add_le _ _
-    nlinarith [hmv0, he0]
-  obtain ⟨haddfin, hadderr⟩ := FloatV.add_err hf ha hb hmax
-  have hnan : (FloatV.add a b).isNaN = false := (FloatV.isFinite_iff.mp haddfin).1
-  have hM0 : (0 : ℚ) ≤ max |a.toRat| |b.toRat| := le_trans (abs_nonneg _) (le_max_left _ _)
-  rcases h with hne | ⟨-, hfu⟩
-  · have hr : res = FloatV.add a b := hne.eq hnan
-    rw [hr]
-    refine ⟨haddfin, ?_⟩
-    have hts : |(a.toRat + b.toRat) - (a.toRat + b.toRat)| ≤
-        max |a.toRat| |b.toRat| * Format.binary32.u + Format.binary32.eta := by
-      have : (0 : ℚ) ≤ max |a.toRat| |b.toRat| * Format.binary32.u + Format.binary32.eta := by
-        nlinarith
-      simpa using this
-    obtain ⟨c, e, hc, he, hre⟩ := rstd_tol_clip hu0 he0 hM0 hadderr hts
-    exact ⟨c, e, hc, by nlinarith, hre⟩
-  · rcases hfu with ⟨p, q, hp, hq, hpq, z, hne⟩ | ⟨p, hp, hbi, hr⟩ | ⟨q, hq, hai, hr⟩
-    · have hpabs := RoundsTo.abs_le hf (by decide) hp ha
-      have hqabs := RoundsTo.abs_le hf (by decide) hq hb
-      have hpqM : |p + q| ≤ Format.binary32.maxVal := by
-        have h1 : |p + q| ≤ |p| + |q| := abs_add_le _ _
-        have h3 : Format.binary32.u * (|a.toRat| + |b.toRat|) ≤
-            Format.binary32.u * (Format.binary32.maxVal / 2 - 2 * Format.binary32.eta) :=
-          mul_le_mul_of_nonneg_left hM hu0
-        have h5 : Format.binary32.u * (Format.binary32.maxVal / 2) ≤
-            1 * (Format.binary32.maxVal / 2) :=
-          mul_le_mul_of_nonneg_right hu1 (by linarith)
-        have h4 : Format.binary32.u * (Format.binary32.maxVal / 2 - 2 * Format.binary32.eta) ≤
-            Format.binary32.maxVal / 2 := by
-          nlinarith [mul_nonneg hu0 he0]
-        nlinarith
-      obtain ⟨hrfin, hrerr⟩ := FloatV.ofPat_roundRat_err hf false z hpqM
-      have hrnan : (FloatV.ofPat (Format.binary32.roundRat .rn false z (p + q)) : F32).isNaN = false :=
-        (FloatV.isFinite_iff.mp hrfin).1
-      have hr : res = FloatV.ofPat (Format.binary32.roundRat .rn false z (p + q)) := hne.eq hrnan
-      rw [hr]
-      refine ⟨hrfin, ?_⟩
-      have hts : |(p + q) - (a.toRat + b.toRat)| ≤
-          max |a.toRat| |b.toRat| * Format.binary32.u + Format.binary32.eta := by
-        rcases hpq with hpaeq | hqbeq
-        · have hqerr := RoundsTo.err hf (by decide) hq hb
-          have hbM : |b.toRat| ≤ max |a.toRat| |b.toRat| := le_max_right _ _
-          have hbm : Format.binary32.u * |b.toRat| ≤
-              Format.binary32.u * max |a.toRat| |b.toRat| :=
-            mul_le_mul_of_nonneg_left hbM hu0
-          rw [hpaeq]
-          have heq : a.toRat + q - (a.toRat + b.toRat) = q - b.toRat := by ring
-          rw [heq]
-          linarith
-        · have hperr := RoundsTo.err hf (by decide) hp ha
-          have haM : |a.toRat| ≤ max |a.toRat| |b.toRat| := le_max_left _ _
-          have ham : Format.binary32.u * |a.toRat| ≤
-              Format.binary32.u * max |a.toRat| |b.toRat| :=
-            mul_le_mul_of_nonneg_left haM hu0
-          rw [hqbeq]
-          have heq : p + b.toRat - (a.toRat + b.toRat) = p - a.toRat := by ring
-          rw [heq]
-          linarith
-      obtain ⟨c, e, hc, he, hre⟩ := rstd_tol_clip hu0 he0 hM0 hrerr hts
-      exact ⟨c, e, hc, by nlinarith [he], hre⟩
-    · exfalso
-      have hbf : b.isInf = false := (FloatV.isFinite_iff.mp hb).2
-      rw [hbi] at hbf
-      cases hbf
-    · exfalso
-      have haf : a.isInf = false := (FloatV.isFinite_iff.mp ha).2
-      rw [hai] at haf
-      cases haf
-
 /-- The rational unit roundoff of binary32, cast to the reals, equals `u32`. -/
 theorem rstd_tol_u_cast : ((Format.binary32.u : ℚ) : ℝ) = u32 := Format.binary32_u_real
 
 /-- The rational underflow constant of binary32, cast to the reals, equals `eta32`. -/
 theorem rstd_tol_eta_cast : ((Format.binary32.eta : ℚ) : ℝ) = eta32 := Format.binary32_eta_real
 
-/-- A `float32` addition away from overflow is `(a + b + e)(1 + c)` with `|c| ≤ 2u` and a small `e`. -/
+/-- A `float32` addition away from overflow is `(a + b + e)(1 + c)` with `|c| ≤ 2u` and a small `e`
+(`Norm.addRel_split`, in the reals). -/
 theorem rstd_tol_addrel_split_real {a b res : F32} (h : AddRel true a b res)
     (ha : a.isFinite = true) (hb : b.isFinite = true)
     (hM : |a.toRat| + |b.toRat| ≤ (Format.binary32.maxVal : ℚ) / 2 - 2 * Format.binary32.eta) :
     res.isFinite = true ∧ ∃ c e : ℝ, |c| ≤ 2 * u32 ∧
       |e| ≤ u32 * max |a.toReal| |b.toReal| + 4 * eta32 ∧
       res.toReal = (a.toReal + b.toReal + e) * (1 + c) := by
-  obtain ⟨hfin, c, e, hc, he, hre⟩ := rstd_tol_addrel_split h ha hb hM
+  obtain ⟨hfin, c, e, hc, he, hre⟩ := Norm.addRel_split Format.binary32_regular (by decide)
+    (by rw [Format.binary32_u]; norm_num) h ha hb hM
   refine ⟨hfin, c, e, ?_, ?_, ?_⟩
   · have hc' : |(c : ℝ)| ≤ 2 * ((Format.binary32.u : ℚ) : ℝ) := by exact_mod_cast hc
     rwa [rstd_tol_u_cast] at hc'

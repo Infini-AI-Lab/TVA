@@ -12,11 +12,6 @@ namespace Claims.SeededDropout
 open TVA
 open TVA.Format
 
-/-- `2^31` is below `float32`'s largest value. -/
-theorem two_pow_31_le_maxVal : (2 : ℚ) ^ 31 ≤ Format.binary32.maxVal := by
-  rw [Format.binary32_maxVal]
-  norm_num
-
 /-- `Philox.scale32` is at most `1` in magnitude. -/
 theorem scale32_toRat_abs_le_one : |(Philox.scale32 : F32).toRat| ≤ 1 := by
   rw [scale32_toRat, abs_of_pos (by norm_num)]
@@ -31,7 +26,7 @@ theorem ofRat_isFinite {z : Nat} (hz : z < 2 ^ 31) :
     have h : ((z : ℕ) : ℚ) < ((2 : ℕ) ^ 31 : ℚ) := by exact_mod_cast hz
     push_cast at h
     exact h
-  exact le_trans hzq.le two_pow_31_le_maxVal
+  exact le_trans hzq.le (Format.two_pow_le_binary32_maxVal (by norm_num))
 
 /-- Every random number of the claim is finite and not a NaN. -/
 theorem randF32_isFinite (seed : Int) (j : Nat) :

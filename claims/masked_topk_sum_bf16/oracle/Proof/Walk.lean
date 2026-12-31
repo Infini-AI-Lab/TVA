@@ -147,7 +147,7 @@ theorem safe_slotAdd {E : Env} {R W : Set Int} {α : Type} {Q : α → Mem → P
     rw [h]; rfl
   have h1 := hx5 i
   rw [FloatV.cvtWith_rn, hxv] at h1
-  exact (add_nanEq (FloatV.NaNEq.refl _) h1).trans (hr i)
+  exact (FloatV.NaNEq.add_congr (FloatV.NaNEq.refl _) h1).trans (hr i)
 
 /-- The pointer of id `j` of token `t`: element `t·topk + j` of `topk_ids`. -/
 theorem ids_ptr_eq {dt : DType} (ids : Buf dt) {d : Inst} {t j : Nat} (hj : j < 2 ^ 20) {base : I64}
@@ -182,7 +182,7 @@ theorem safe_step32 {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : M
   · rw [ite_eq_left (by rw [hle]; exact hvj)]
     refine safe_slotAdd hd ht hb hj hc hK hbase hv hR acc fun r hr => hcont r fun i hi => ?_
     simp only [fold, hvj, ite_true]
-    exact (hr i hi).symm.trans (add_nanEq (hacc i hi) (FloatV.NaNEq.refl _))
+    exact (hr i hi).symm.trans (FloatV.NaNEq.add_congr (hacc i hi) (FloatV.NaNEq.refl _))
   · rw [ite_eq_right (by rw [hle]; exact hvj)]
     refine hcont acc fun i hi => ?_
     have hvj' : v j = false := by simpa using hvj
@@ -218,7 +218,7 @@ theorem safe_step64 {E : Env} {R W : Set Int} {Q : Unit → Mem → Prop} {m : M
   · rw [ite_eq_left (by rw [hle]; exact hvj)]
     refine safe_slotAdd hd ht hb hj hc hK hbase hv hR acc fun r hr => hcont r fun i hi => ?_
     simp only [fold, hvj, ite_true]
-    exact (hr i hi).symm.trans (add_nanEq (hacc i hi) (FloatV.NaNEq.refl _))
+    exact (hr i hi).symm.trans (FloatV.NaNEq.add_congr (hacc i hi) (FloatV.NaNEq.refl _))
   · rw [ite_eq_right (by rw [hle]; exact hvj)]
     refine hcont acc fun i hi => ?_
     have hvj' : v j = false := by simpa using hvj
@@ -293,7 +293,7 @@ theorem safe_tail {E : Env} {R : Set Int} {d : Inst} (hd : d.ok) {init : Mem} {t
       rwa [hci] at this
     · have ha := hacc i (by omega)
       rw [hci] at ha
-      exact (ho i).symm.trans (cvt_nanEq ha.symm)
+      exact (ho i).symm.trans (FloatV.NaNEq.cvtWith_congr .rn ha)
 
 /-- The zero accumulator is the empty fold. -/
 theorem inv_zero (d : Inst) (v : Nat → Bool) (m : Mem) (t b : Nat) :

@@ -27,10 +27,6 @@ theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _
 /-- The launch does not set `debug`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl
 
-/-- Program `i` has program id `i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = (i : Nat) :=
-  Launch.ctx_grid1_pid0_fin i
-
 /-- `M` is positive. -/
 theorem M_pos {d : Inst} (hd : d.ok) : 0 < d.M := hd.M_ok.1.1
 
@@ -96,29 +92,11 @@ theorem b_len {d : Inst} (hd : d.ok) : d.N * (d.K / d.EB) ≤ d.b.len :=
 
 /-- `a_scale`'s storage holds `(M / 128) · (K / 128) · 512` elements. -/
 theorem as_len {d : Inst} (hd : d.ok) : d.M / 128 * (d.K / 128) * 512 ≤ d.a_scale.len := by
-  have hM : 0 < d.M / 128 := by have := hd.M_ok; omega
-  have hK : 0 < d.K / 128 := by have := hd.K_ok; omega
-  have h := hd.a_scale_fits 0 (d.M / 128 - 1) (d.K / 128 - 1) 1 255 (by omega) (by omega) (by omega)
-    (by omega) (by omega)
-  simp only [a_scaleIdx] at h
-  obtain ⟨m, hm⟩ : ∃ m, d.M / 128 = m + 1 := ⟨d.M / 128 - 1, by omega⟩
-  obtain ⟨k, hk⟩ : ∃ k, d.K / 128 = k + 1 := ⟨d.K / 128 - 1, by omega⟩
-  rw [hm, hk] at h ⊢
-  simp only [Nat.add_sub_cancel] at h
-  nlinarith
+  have h := Nat.mul_le_of_fits5 hd.a_scale_fits; linarith
 
 /-- `b_scale`'s storage holds `(N / 128) · (K / 128) · 512` elements. -/
 theorem bs_len {d : Inst} (hd : d.ok) : d.N / 128 * (d.K / 128) * 512 ≤ d.b_scale.len := by
-  have hM : 0 < d.N / 128 := by have := hd.N_ok; omega
-  have hK : 0 < d.K / 128 := by have := hd.K_ok; omega
-  have h := hd.b_scale_fits 0 (d.N / 128 - 1) (d.K / 128 - 1) 1 255 (by omega) (by omega) (by omega)
-    (by omega) (by omega)
-  simp only [b_scaleIdx] at h
-  obtain ⟨m, hm⟩ : ∃ m, d.N / 128 = m + 1 := ⟨d.N / 128 - 1, by omega⟩
-  obtain ⟨k, hk⟩ : ∃ k, d.K / 128 = k + 1 := ⟨d.K / 128 - 1, by omega⟩
-  rw [hm, hk] at h ⊢
-  simp only [Nat.add_sub_cancel] at h
-  nlinarith
+  have h := Nat.mul_le_of_fits5 hd.b_scale_fits; linarith
 
 /-- `c`'s storage holds `M · N` elements. -/
 theorem c_len {d : Inst} (hd : d.ok) : d.M * d.N ≤ d.c.len :=

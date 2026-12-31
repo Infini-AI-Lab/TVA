@@ -27,7 +27,7 @@ theorem main : claim.Holds := by
   refine correct_of_safe (fun _ => Rf d) (fun i => Wf d i) (fun i m => Qf d init i m)
     (launch_valid hd) (fun i => ?_) ?_ ?_ ?_
   · -- program `i`
-    rw [body_eq, launch_pid]
+    rw [body_eq, Launch.ctx_pid0_of_eq (launch d) rfl]
     exact safe_program hd hpre _ (lt_of_lt_of_eq i.isLt (launch_size d))
   · -- a program's row shares no byte with what another program reads or writes
     intro i j hij

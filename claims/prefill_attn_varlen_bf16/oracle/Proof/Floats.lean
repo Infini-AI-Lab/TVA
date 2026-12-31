@@ -24,55 +24,11 @@ theorem f32_exp_sub {P : Platform} (hP : Device P) {s m a p : F32}
     (ha : FloatV.NaNEq (FloatV.sub s m) a) (hp : P.math .exp .binary32 a p) :
     p.isFinite = true ∧ |p.toReal - Real.exp (s.toReal - m.toReal)| ≤
       2 ^ (-22 : ℤ) * (8 / 5 + 4 / 5 * Z) * Real.exp (s.toReal - m.toReal) + 2 ^ (-140 : ℤ) := by
-  set d := s.toReal - m.toReal with hd
-  have hd0 : d ≤ 0 := by rw [hd]; linarith
-  have hdZ : |d| ≤ Z := by rw [abs_of_nonpos hd0]; linarith
-  have hZ0 : 0 ≤ Z := (abs_nonneg _).trans hdZ
-  obtain ⟨haf, hae⟩ := ha.sub_err_f32 hs hm (hdZ.trans (hZ1.trans (by norm_num)))
-  set ε := 2 ^ (-24 : ℤ) * |d| + 2 ^ (-150 : ℤ) with hε
-  have hε1 : ε ≤ 2 ^ (-24 : ℤ) * Z + 2 ^ (-150 : ℤ) := by
-    rw [hε]; have : (0 : ℝ) ≤ 2 ^ (-24 : ℤ) := by norm_num
-    nlinarith
-  have hεs : ε ≤ 7 / 10000 := by
-    have h1 : (2 : ℝ) ^ (-24 : ℤ) * 10000 + 2 ^ (-150 : ℤ) ≤ 7 / 10000 := by norm_num
-    have h2 : (2 : ℝ) ^ (-24 : ℤ) * Z ≤ 2 ^ (-24 : ℤ) * 10000 :=
-      mul_le_mul_of_nonneg_left hZ1 (by norm_num)
-    exact hε1.trans ((add_le_add h2 le_rfl).trans h1)
-  have hε0 : 0 ≤ ε := by rw [hε]; positivity
-  -- the exponential of the rounded argument (`Device.ExpF32.near`, `δ = ε`)
-  obtain ⟨hpf, hpe⟩ := hP.expF32.near hp haf hae (by linarith)
-  refine ⟨hpf, hpe.trans ?_⟩
-  -- `e^ε ≤ 1 + ε·(1 + ε)`, then the factor is at most `2^-22·(8/5 + 4/5·Z)`
-  have hexp : Real.exp ε ≤ 1 + ε * (1 + ε) := by
-    have h := (abs_le.mp (TVA.Softmax.abs_exp_sub_one_le_mul (d := ε)
-      (by rw [abs_of_nonneg hε0]; linarith))).2
-    rw [abs_of_nonneg hε0] at h; linarith
-  have hc0 : (0 : ℝ) ≤ 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|d| + ε) := by positivity
-  have hc1 : (2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|d| + ε) ≤
-      2 ^ (-22 : ℤ) * (1 + Z / 2 + 1 / 1000) := by
-    have : (2 : ℝ) ^ (-23 : ℤ) = 2 ^ (-22 : ℤ) / 2 := by norm_num
-    rw [this]; nlinarith [(by norm_num : (0 : ℝ) < 2 ^ (-22 : ℤ))]
-  have hε2 : ε ≤ 2 ^ (-22 : ℤ) * (Z / 4 + 1 / 1000) := by
-    have h24 : (2 : ℝ) ^ (-24 : ℤ) = 2 ^ (-22 : ℤ) / 4 := by norm_num
-    have h150 : (2 : ℝ) ^ (-150 : ℤ) ≤ 2 ^ (-22 : ℤ) / 1000 := by norm_num
-    rw [h24] at hε1; linarith
-  have key : (1 + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|d| + ε)) * Real.exp ε - 1 ≤
-      2 ^ (-22 : ℤ) * (8 / 5 + 4 / 5 * Z) := by
-    set c := (2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|d| + ε) with hc
-    have e1 : (1 + 2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * (|d| + ε)) = 1 + c := by rw [hc]; ring
-    rw [e1]
-    have h1 : (1 + c) * Real.exp ε ≤ (1 + c) * (1 + ε * (1 + ε)) :=
-      mul_le_mul_of_nonneg_left hexp (by linarith)
-    have hcs : c ≤ 2 / 1000 := by
-      have : (2 : ℝ) ^ (-22 : ℤ) * (1 + 10000 / 2 + 1 / 1000) ≤ 2 / 1000 := by norm_num
-      nlinarith [(by norm_num : (0 : ℝ) < 2 ^ (-22 : ℤ))]
-    have h2 : ε * (1 + ε) * (1 + c) ≤ ε * (1 + 3 / 1000) * (1 + 3 / 1000) := by
-      apply mul_le_mul (mul_le_mul_of_nonneg_left (by linarith) hε0) (by linarith) (by linarith)
-      positivity
-    have h3 : (1 + c) * (1 + ε * (1 + ε)) - 1 = c + ε * (1 + ε) * (1 + c) := by ring
-    nlinarith [(by norm_num : (0 : ℝ) < 2 ^ (-22 : ℤ))]
-  have := mul_le_mul_of_nonneg_right key (Real.exp_pos d).le
-  linarith
+  obtain ⟨hf, he⟩ := Softmax.exp_sub_lane_gap hP.expF32 hs hm hsm hZ (hZ1.trans (by norm_num)) ha hp
+  refine ⟨hf, he.trans (add_le_add (mul_le_mul_of_nonneg_right ?_ (Real.exp_pos _).le) le_rfl)⟩
+  have hZ0 : 0 ≤ Z := by linarith
+  have : (0 : ℝ) < 2 ^ (-22 : ℤ) := by positivity
+  nlinarith
 
 
 end Claims.PrefillAttnVarlen
@@ -343,40 +299,6 @@ theorem score_arith {N s L X x σ y D : ℝ} (hN0 : 0 ≤ N) (hN : N ≤ 256)
     _ = _ := by ring
 
 
-/-- A finite `float32` plus `-∞` is `-∞`. -/
-theorem add_negInf {x : F32} (hx : x.isFinite = true) :
-    FloatV.add x FloatV.negInf = FloatV.negInf := by
-  have hxn := FloatV.isFinite_iff.mp hx
-  have hs : Format.binary32.specials = .ieee := rfl
-  unfold FloatV.add Format.add
-  have h1 : Format.binary32.isNaN (FloatV.negInf : F32).pat = false := FloatV.negInf_isNaN hs
-  have h2 : Format.binary32.isInf (FloatV.negInf : F32).pat = true := FloatV.negInf_isInf hs
-  have h3 : Format.binary32.isNaN x.pat = false := hxn.1
-  have h4 : Format.binary32.isInf x.pat = false := hxn.2
-  simp only [h1, h2, h3, h4, Bool.or_false, Bool.false_eq_true, ite_false, ite_true]
-  unfold Format.infPat; rw [hs]
-  have := FloatV.negInf_sign (f := Format.binary32); unfold FloatV.sign at this; rw [this]
-  rfl
-
-/-- `fma x y -∞` of finite `x`, `y` is `-∞`. -/
-theorem fma_negInf {x y : F32} (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    FloatV.fma x y FloatV.negInf = FloatV.negInf := by
-  have hxn := FloatV.isFinite_iff.mp hx
-  have hyn := FloatV.isFinite_iff.mp hy
-  have hs : Format.binary32.specials = .ieee := rfl
-  unfold FloatV.fma Format.fma
-  have h1 : Format.binary32.isNaN (FloatV.negInf : F32).pat = false := FloatV.negInf_isNaN hs
-  have h2 : Format.binary32.isInf (FloatV.negInf : F32).pat = true := FloatV.negInf_isInf hs
-  have h3 : Format.binary32.isNaN x.pat = false := hxn.1
-  have h4 : Format.binary32.isInf x.pat = false := hxn.2
-  have h5 : Format.binary32.isNaN y.pat = false := hyn.1
-  have h6 : Format.binary32.isInf y.pat = false := hyn.2
-  simp only [h3, h4, h5, h6, h1, h2, Bool.or_false, Bool.false_eq_true, ite_false, ite_true]
-  unfold Format.infPat; rw [hs]
-  have := FloatV.negInf_sign (f := Format.binary32); unfold FloatV.sign at this; rw [this]
-  rfl
-
-
 /-- A product of finite `float32` values below `2^13` in magnitude is finite and within one rounding
 of the exact product. -/
 private theorem mul_lane {x σ : F32} (hx : x.isFinite = true) (hσ : σ.isFinite = true)
@@ -513,9 +435,9 @@ theorem score_lane_masked {P : Platform} (hP : Device P) {fusion : Bool} {BD : �
   have hnn : (FloatV.negInf : F32).isNaN = false := FloatV.negInf_isNaN hs
   rw [ninf32_eq] at hy
   rcases hy with h | ⟨-, h⟩
-  · rw [add_negInf hmf] at h
+  · rw [FloatV.add_negInf_right Format.binary32_ieee hmf] at h
     exact h.eq hnn
-  · rw [fma_negInf hxf hσf] at h
+  · rw [FloatV.fma_negInf Format.binary32_ieee hxf hσf] at h
     exact h.eq hnn
 
 end Claims.PrefillAttnVarlen
@@ -1210,40 +1132,11 @@ theorem max_row {x : ℕ → F32} {mij : F32} {L t : ℕ} (hL : 128 * t ≤ L)
     have := hle c ((hblk c).mp hc').1
     unfold FloatV.toReal; exact_mod_cast this⟩
 
-/-- **The new running maximum** `tl.maximum(m_i, m_ij)`: from `-∞` it is `m_ij`; from a finite
-`m_i` it is finite with value `max`. -/
-theorem max_new {mi mij mnew : F32} (hmx : FloatV.MaxRel true mi mij mnew)
-    (hmij : mij.isFinite = true) (hmi : mi = FloatV.negInf ∨ mi.isFinite = true) :
-    mnew.isFinite = true ∧ (mi = FloatV.negInf → mnew = mij) ∧
-      (mi.isFinite = true → mnew.toReal = Max.max mi.toReal mij.toReal) := by
-  have hs : Format.binary32.specials = .ieee := by decide
-  have hy := (FloatV.isFinite_iff.mp hmij).1
-  have hx : mi.isNaN = false := by
-    rcases hmi with h | h
-    · rw [h]; exact FloatV.negInf_isNaN hs
-    · exact (FloatV.isFinite_iff.mp h).1
-  have hmem := hmx.mem hx hy
-  refine ⟨?_, fun h => ?_, fun h => hmx.toReal_eq_max hx hy⟩
-  · rcases hmi with h' | h'
-    · have := FloatV.MaxRel.negInf_left Format.binary32_regular hs (h' ▸ hmx) hy
-      rw [this]; exact hmij
-    · rcases hmem with h | h
-      · rw [h]; exact h'
-      · rw [h]; exact hmij
-  · rw [h] at hmx
-    exact FloatV.MaxRel.negInf_left Format.binary32_regular hs hmx hy
-
 /-- `tl.exp(s - m)` for `s = -∞` and a finite `m` is `+0`. -/
 theorem exp_sub_negInf {P : Platform} (hP : Device P) {s m a p : F32} (hs : s = FloatV.negInf)
     (hm : m.isFinite = true) (ha : FloatV.NaNEq (FloatV.sub s m) a)
     (hp : P.math .exp .binary32 a p) : p = FloatV.ofPat 0 := by
-  subst hs
-  have h1 := FloatV.sub_negInf_left (f := Format.binary32) (by decide) hm
-  have h2 : (FloatV.sub (FloatV.negInf : F32) m).isNaN = false := by
-    rw [h1]; exact FloatV.negInf_isNaN (by decide)
-  have h3 : a = FloatV.negInf := by rw [ha.eq h2, h1]
-  rw [h3] at hp
-  exact hP.expF32NegInf p hp
+  subst hs; exact Softmax.exp_sub_negInf_eq hP.expF32NegInf hm ha hp
 
 /-- `tl.exp(s - m)` for finite `s ≤ m` with `m - s ≤ 2Y`: within `rE Y · e^(s-m) + ηE`. -/
 theorem exp_sub_rE {P : Platform} (hP : Device P) {s m a p : F32} {Y : ℝ}
@@ -1306,7 +1199,7 @@ theorem alpha_new {P : Platform} (hP : Device P) {t : ℕ} {Y : ℝ} {mi mij mne
           α = Real.exp (mi.toReal - mnew.toReal))) ∧
         |alpha.toReal - α| ≤ Num.rA Δ * α + Num.ηE := by
   rcases hmi with ⟨ht, hmi⟩ | ⟨ht, hmif, hmi1, hmi2⟩
-  · obtain ⟨hf, hnew, -⟩ := max_new hmx hmij (Or.inl hmi)
+  · obtain ⟨hf, hnew, -⟩ := Softmax.max_new hmx hmij (Or.inl hmi)
     have hnew' := hnew hmi
     have hal := exp_sub_negInf hP hmi hf hsub hexp
     rw [hnew'] at hf ⊢
@@ -1315,7 +1208,7 @@ theorem alpha_new {P : Platform} (hP : Device P) {t : ℕ} {Y : ℝ} {mi mij mne
     · rw [hal, FloatV.toReal_ofPat_zero]
       unfold Num.rA Num.ηE
       norm_num
-  · obtain ⟨hf, -, hmax⟩ := max_new hmx hmij (Or.inr hmif)
+  · obtain ⟨hf, -, hmax⟩ := Softmax.max_new hmx hmij (Or.inr hmif)
     have hm := hmax hmif
     have hsm : mi.toReal ≤ mnew.toReal := by rw [hm]; exact le_max_left _ _
     have hnY : mnew.toReal ≤ Y := by rw [hm]; exact max_le hmi2 hmijY.2

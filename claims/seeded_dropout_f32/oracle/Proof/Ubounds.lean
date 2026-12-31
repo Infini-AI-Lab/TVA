@@ -56,7 +56,7 @@ theorem ofRat_toRat_le_two_pow_31 {z : Nat} (hz : z < 2 ^ 31) :
       exact h
     have hq : |(z : ℚ)| ≤ Format.binary32.maxVal := by
       rw [abs_of_nonneg (by positivity)]
-      exact hzq.le.trans two_pow_31_le_maxVal
+      exact hzq.le.trans (Format.two_pow_le_binary32_maxVal (by norm_num))
     have hne : (z : ℚ) ≠ 0 := by positivity
     obtain ⟨hlt, -, hval⟩ := Format.roundRat_spec (f := Format.binary32)
       Format.binary32_regular .rn false false hne hq

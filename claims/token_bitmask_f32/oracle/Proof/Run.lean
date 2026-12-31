@@ -73,7 +73,7 @@ theorem safe_program {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) (E 
   have hR := hd.range_le
   have hitems : items d = d.num_rows * nb d := rfl
   rw [body_eq]
-  simp only [tl.program_id, launch_pid]
+  simp only [tl.program_id, Launch.ctx_pid0_of_eq (launch d) rfl]
   -- line 104: `num_blocks = tl.cdiv(vocab_size, 4096)`
   have hx : ∀ u : Idx [], ((Tensor.scalar ((IntV.ofNat d.vocab_size : I32) +
       (IntV.ofInt 4095 : I32))).get u).toInt = ((d.vocab_size + 4095 : Nat) : Int) := by

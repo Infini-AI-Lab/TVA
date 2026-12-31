@@ -29,66 +29,14 @@ open TVA TVA.Format
 
 /-! ### The value `2^-125` survives the round trip through `f32`, for small arguments -/
 
-/-- Rounding a rational in `[2^-125, maxVal]` to `float32` stays at least `2^-125`. -/
-theorem roundRat_rn_ge (sat zs : Bool) {q : ℚ} (hq0 : 0 < q)
-    (hlo : (2 : ℚ) ^ (-125 : ℤ) ≤ q) (hhi : q ≤ Format.binary32.maxVal) :
-    (2 : ℚ) ^ (-125 : ℤ) ≤ Format.binary32.toRat (Format.binary32.roundRat .rn sat zs q) := by
-  have hqne : q ≠ 0 := ne_of_gt hq0
-  obtain ⟨hlt, hfin, hval⟩ :=
-    Format.roundRat_spec (f := Format.binary32) Format.binary32_regular .rn sat zs hqne
-      (by rw [abs_of_pos hq0]; exact hhi)
-  have hsign : ¬ (q < 0) := not_lt.mpr (le_of_lt hq0)
-  rw [hval]
-  simp only [hsign, ite_false, one_mul, abs_of_pos hq0]
-  have hlog : (-125 : ℤ) ≤ Int.log 2 q := Format.le_log_of_le hq0 hlo
-  have hemin : Format.binary32.emin ≤ Int.log 2 q := by
-    rw [Format.binary32_emin]; linarith
-  have hsig : (2 ^ Format.binary32.m : ℕ) ≤ Format.roundSig .rn q (Format.binary32.qexp q) :=
-    Format.roundSig_ge .rn hq0 hemin
-  have hsig' : (2 : ℚ) ^ (23 : ℤ) ≤ ((Format.roundSig .rn q (Format.binary32.qexp q) : ℕ) : ℚ) := by
-    have h2 : (2 : ℚ) ^ (23 : ℤ) = ((2 ^ Format.binary32.m : ℕ) : ℚ) := by
-      norm_num [Format.binary32]
-    rw [h2]
-    exact_mod_cast hsig
-  have hQ : (-148 : ℤ) ≤ Format.binary32.qexp q := by
-    rw [Format.qexp_eq hq0]
-    have hm : (Format.binary32.m : ℤ) = 23 := by decide
-    have h1 : Int.log 2 q ≤ max (Int.log 2 q) Format.binary32.emin := le_max_left _ _
-    omega
-  have hpow : (2 : ℚ) ^ (-148 : ℤ) ≤ (2 : ℚ) ^ (Format.binary32.qexp q) :=
-    zpow_le_zpow_right₀ (by norm_num) hQ
-  have hmul := mul_le_mul hsig' hpow (by positivity) (by positivity)
-  calc (2 : ℚ) ^ (-125 : ℤ) = (2 : ℚ) ^ (23 : ℤ) * (2 : ℚ) ^ (-148 : ℤ) := by
-        rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-        norm_num
-    _ ≤ _ := hmul
-
 /-- The device's `float32` value of a host `eps ≥ 2^-125` is at least `2^-125`. -/
 theorem hostF32_ge {c : F64} (hfin : c.isFinite = true)
     (hlo : (2 : ℚ) ^ (-125 : ℤ) ≤ c.toRat) (hhi : c.toRat ≤ (2 : ℚ) ^ (126 : ℤ)) :
     (2 : ℝ) ^ (-125 : ℤ) ≤ (FloatV.hostF32 c).toReal := by
-  have hnan : c.isNaN = false := Format.not_isNaN_of_isFinite hfin
-  rw [FloatV.hostF32_eq_cvt hnan]
-  have hq0 : 0 < c.toRat := lt_of_lt_of_le (by norm_num) hlo
-  have hhi' : c.toRat ≤ Format.binary32.maxVal := by
-    refine hhi.trans ?_
-    rw [Format.binary32_maxVal]; norm_num
-  have hlt : Format.binary32.roundRat .rn false (Format.binary64.sign c.pat)
-      (Format.binary64.toRat c.pat) < 2 ^ Format.binary32.width :=
-    (Format.roundRat_spec (f := Format.binary32) Format.binary32_regular .rn false _
-      (ne_of_gt hq0) (by rw [abs_of_pos hq0]; exact hhi')).1
-  have hcvt : (FloatV.cvt c : F32).toRat
-      = Format.binary32.toRat (Format.binary32.roundRat .rn false (Format.binary64.sign c.pat)
-          (Format.binary64.toRat c.pat)) := by
-    unfold FloatV.cvt
-    rw [Format.cvt_of_finite Format.binary32 .rn false hfin]
-    exact FloatV.toRat_ofPat hlt
-  simp only [FloatV.toReal]
-  rw [hcvt]
-  have hge := roundRat_rn_ge false (Format.binary64.sign c.pat) hq0 hlo hhi'
-  have hgeR := Rat.cast_le (K := ℝ).mpr hge
-  push_cast at hgeR
-  exact hgeR
+  have h := FloatV.two_zpow_le_hostF32 hfin (by norm_num) hlo
+    (hhi.trans (Format.two_zpow_le_binary32_maxVal (by norm_num)))
+  have e : (((2 : ℚ) ^ (-125 : ℤ) : ℚ) : ℝ) = (2 : ℝ) ^ (-125 : ℤ) := by push_cast; rfl
+  rw [FloatV.toReal_eq, ← e]; exact_mod_cast h
 
 /-! ### The `rstd` chain, with room up to `2^127` (the `f32` copy of `eps` may exceed `2^126`) -/
 
@@ -210,7 +158,7 @@ theorem rstd_err_wide {A e s1 s2 q r : ℝ}
     exact (Real.le_sqrt h0 hs2pos.le).2 h1
   have hinv_sqrt : |(Real.sqrt s2)⁻¹ - (Real.sqrt V)⁻¹|
       ≤ κ / ((2 - κ) * (1 - κ)) * (Real.sqrt V)⁻¹ :=
-    inv_sqrt_abs_sub_le hs2pos.le hVpos hκ0 hκ1 hδ
+    by simpa only [one_div] using Norm.inv_sqrt_pert_sharp hVpos hκ0 (by linarith) hδ
   have hs2sqrt_ge : (2 : ℝ) ^ (-64 : ℤ) ≤ Real.sqrt s2 := by
     have hA : (2 : ℝ) ^ (-64 : ℤ) = (2 : ℝ) ^ (-63 : ℤ) * (1 / 2) := by norm_num
     have hB : (2 : ℝ) ^ (-63 : ℤ) * (1 / 2) ≤ Real.sqrt V * (1 / 2) :=

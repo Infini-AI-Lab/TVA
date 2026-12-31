@@ -44,31 +44,6 @@ theorem oH_lt_31 {d : Inst} (hd : d.ok) : oH d < 2 ^ 31 := by
     exact Nat.le_mul_of_pos_left _ hd.G_pos
   exact lt_of_le_of_lt h1 (oC_lt_31 hd)
 
-/-- Lane `(m, n)` of `tl.where c x y` picks `x` or `y` by the lane of `c`. -/
-theorem where_get_lane {BM BN : Nat} (c : Tensor [BM, BN] Bool) (x y : Tensor [BM, BN] F32)
-    (m : Fin BM) (n : Fin BN) :
-    (tl.where c x y).get (m, n, ()) =
-      if c.get (m, n, ()) then x.get (m, n, ()) else y.get (m, n, ()) := rfl
-
-/-- Lane `(m, n)` of `x[:, None] == y[None, :]` compares the lanes `x m` and `y n`. -/
-theorem eq_col_row_get {BM BN : Nat} (x : Tensor [BM] I32) (y : Tensor [BN] I32)
-    (m : Fin BM) (n : Fin BN) :
-    ((x.col BN).eq (y.row BM)).get (m, n, ()) = IntV.eq (x.get (m, ())) (y.get (n, ())) := rfl
-
-/-- Where the condition holds, `tl.where` takes the first value. -/
-theorem where_get_true {BM BN : Nat} (c : Tensor [BM, BN] Bool) (x y : Tensor [BM, BN] F32)
-    (m : Fin BM) (n : Fin BN) (h : c.get (m, n, ()) = true) :
-    (tl.where c x y).get (m, n, ()) = x.get (m, n, ()) := by
-  rw [where_get_lane]
-  exact ite_eq_left h
-
-/-- Where the condition fails, `tl.where` takes the second value. -/
-theorem where_get_false {BM BN : Nat} (c : Tensor [BM, BN] Bool) (x y : Tensor [BM, BN] F32)
-    (m : Fin BM) (n : Fin BN) (h : c.get (m, n, ()) = false) :
-    (tl.where c x y).get (m, n, ()) = y.get (m, n, ()) := by
-  rw [where_get_lane]
-  exact ite_eq_right (by rw [h]; exact Bool.false_ne_true)
-
 /-- The store after the loop: from the invariant after all `steps d.K` turns, the program leaves
 `Q`. -/
 theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size)
@@ -324,10 +299,9 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
                     (tl.full [BM, BN] zf32)).get (⟨m, hm⟩, ⟨n, hn⟩, ()) =
                   st.2.2.get2 ⟨m, hm⟩ ⟨n, hn⟩ := by
                 have hc : ((vm.col BN).eq (vn.row BM)).get (⟨m, hm⟩, ⟨n, hn⟩, ()) = true := by
-                  rw [eq_col_row_get]
+                  rw [Tensor.get_tuple2, Tensor.get2_eq_col_row]
                   exact heq
-                exact where_get_true ((vm.col BN).eq (vn.row BM)) st.2.2 (tl.full [BM, BN] zf32)
-                  ⟨m, hm⟩ ⟨n, hn⟩ hc
+                exact Tensor.get_tl_where_of_true hc
               rw [hvg]
               intro va vb hva hvb hmag
               have hva' : ∀ k, k < d.K →
@@ -382,10 +356,9 @@ theorem post_safe {P : Platform} {d : Inst} (hd : d.ok) (i : Fin (launch d).size
               have hvg : (tl.where ((vm.col BN).eq (vn.row BM)) st.2.2
                     (tl.full [BM, BN] zf32)).get (⟨m, hm⟩, ⟨n, hn⟩, ()) = zf32 := by
                 have hc : ((vm.col BN).eq (vn.row BM)).get (⟨m, hm⟩, ⟨n, hn⟩, ()) = false := by
-                  rw [eq_col_row_get]
+                  rw [Tensor.get_tuple2, Tensor.get2_eq_col_row]
                   exact heqf
-                exact where_get_false ((vm.col BN).eq (vn.row BM)) st.2.2 (tl.full [BM, BN] zf32)
-                  ⟨m, hm⟩ ⟨n, hn⟩ hc
+                exact Tensor.get_tl_where_of_false hc
               rw [hvg]
               exact Or.inl zf32_eq.symm
 

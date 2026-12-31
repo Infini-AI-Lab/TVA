@@ -11,13 +11,6 @@ namespace Claims.ExtendAttn
 
 open TVA
 
-/-- A buffer's base pointer plus an offset of natural value `n` is element `n`. -/
-theorem ptr0_add {d : DType} (b : Buf d) {s : Shape} {sg : Bool} {w : Nat}
-    (offs : Tensor s (IntV sg w)) (i : Idx s) {n : Nat} (h : (offs.get i).toInt = n) :
-    (b.ptr 0 + offs).get i = b.ptr (n : Int) := by
-  change (b.ptr 0).offset (offs.get i).toInt = _
-  rw [h, Buf.ptr_offset]; simp
-
 /-- The value of the row-major offset `((a + p) + x) * s0 + c + y` at `qo_indptr`'s type, when no
 step wraps. -/
 theorem qoff_val (qo32 : Bool) {a p : QI qo32} {x s0 c y : I32} {A P X S0 C Y : Nat}

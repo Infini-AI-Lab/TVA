@@ -121,20 +121,15 @@ theorem safe_step (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
         intro a ha
         refine safe_ret ⟨rfl, ?_⟩
         intro i he
-        refine FloatV.NaNEq.trans ?_ (ha i)
-        refine Or.inl ?_
-        calc FloatV.add (foldF (laneX d m p0 p1 i) k) (laneX d m p0 p1 i k)
-            = FloatV.add (acc.get i) (laneX d m p0 p1 i k) := add_congr_left (hacc i he)
-          _ = FloatV.add (acc.get i) (t32.get i) := by
-              refine add_congr_right ?_
-              have h1 := hv1 i he
-              have hxv : v.get i = xv d m (laneT d p0 i) k (laneJ d p1 i) := by
-                unfold xv
-                rw [← inIdx_eq_inputIdx, h1]
-                rfl
-              have h := ht32 i
-              rw [hxv] at h
-              exact h
+        refine FloatV.NaNEq.trans ((hacc i he).add_congr ?_) (ha i)
+        have h1 := hv1 i he
+        have hxv : v.get i = xv d m (laneT d p0 i) k (laneJ d p1 i) := by
+          unfold xv
+          rw [← inIdx_eq_inputIdx, h1]
+          rfl
+        have h := ht32 i
+        rw [hxv] at h
+        exact h
 
 /-- The accumulation loop is safe and leaves each enabled lane holding the running sum. -/
 theorem safe_loop (d : Inst) (hd : d.ok) {E : Env} {R : Set Int} {m : Mem}
@@ -296,19 +291,13 @@ theorem safe_out (d : Inst) (hd : d.ok) {E : Env} {R W : Set Int} {m : Mem}
       have hvb := value_bound d.K (refSum d m t j) (absSum d m t j) ((sigma d).toRat)
         ((sigma32 d).toRat) hd.K_pos hd.K_le hA0 hS hσrel (laneX d m p0 p1 i0) hxf hSe hxS
         (room d hd hIR)
-      have hmul : FloatV.mul (foldF (laneX d m p0 p1 i0) d.K) (sigma32 d)
-          = FloatV.mul (acc.get i0) (sigma32 d) := by
-        simpa only [Tensor.get_full] using
-          mul_congr_left (f := .binary32) (hacc i0 hen)
       have h2 : FloatV.NaNEq (FloatV.mul (foldF (laneX d m p0 p1 i0) d.K) (sigma32 d))
-          (acc2.get i0) := by
-        rw [hmul]
-        simpa only [Tensor.get_full] using hacc2 i0
+          (acc2.get i0) :=
+        ((hacc i0 hen).mul_congr (.refl _)).trans (by simpa only [Tensor.get_full] using hacc2 i0)
       have h3 : FloatV.NaNEq
           (FloatV.cvt (FloatV.mul (foldF (laneX d m p0 p1 i0) d.K) (sigma32 d)))
-          (out.get i0) := by
-        rw [cvt_congr (f := .binary32) (g := .bfloat16) h2]
-        exact hout i0
+          (out.get i0) :=
+        h2.cvt_congr.trans (hout i0)
       exact (hvb.2 (sigma32 d) rfl hσ32).2 (out.get i0) h3
 
 set_option maxHeartbeats 1000000 in

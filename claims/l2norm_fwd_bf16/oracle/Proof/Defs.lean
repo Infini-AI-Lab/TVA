@@ -8,7 +8,7 @@ import Proof.Facts
 
 Program `p` of the grid reads the `[BT, D]` tile of `x`, writes its `[BT, D]` tile of `y` and its
 `BT` elements of `rstd` (`R`, `W`), and leaves there the `rstd` and `y` values `Post` asks for on
-its rows (`Q`). This file proves the grid facts (`launch_size`, `launch_pid`, validity), that
+its rows (`Q`). This file proves the grid facts (`launch_size`, validity), that
 distinct programs have disjoint write footprints and that no program reads what it writes
 (`hdisj`, `hRW`), and that the per-program results give `Post` (`hpost`).
 -/
@@ -24,10 +24,6 @@ abbrev grid (d : Inst) : Nat := (Tn d + d.BT - 1) / d.BT
 
 /-- The launch has one program per `cdiv(T, BT)` block of rows. -/
 theorem launch_size (d : Inst) : (launch d).size = grid d := Launch.size_grid1 _ _ _
-
-/-- Program `i` of the launch has `program_id(0) = i`. -/
-theorem launch_pid (d : Inst) (i : Fin (launch d).size) : ((launch d).ctx i).pid 0 = i :=
-  Launch.ctx_grid1_pid0_fin i
 
 /-- The launch runs with `debug = false`. -/
 theorem launch_debug (d : Inst) : (launch d).debug = false := rfl

@@ -33,13 +33,10 @@ theorem bad_nct : bad.num_computed_tokens = ⟨c0, 1⟩ := rfl
 which is `1`. -/
 def mem : Mem := fun a => if a = c0 then some 1 else some 0
 
-theorem valid_mem {d : DType} (b : Buf d) (h0 : 0 ≤ b.base)
-    (h1 : b.base + b.len * d.bytes ≤ 2 ^ 64) (h2 : b.base % d.bytes = 0) : b.Valid mem :=
-  ⟨h0, h1, h2, fun x _ => by unfold mem; split_ifs <;> simp⟩
-
 theorem bad_pre : Pre bad mem := by
+  have hm : ∀ x, mem x ≠ none := fun x => by unfold mem; split_ifs <;> simp
   refine ⟨?_, ?_, ?_, ?_, ?_, fun _ => 0, fun _ => 0, fun _ => 1, ?_, ?_, ?_, ?_⟩
-  all_goals try (apply valid_mem <;> norm_num [bad, inst_setup_one_request, DType.bytes])
+  all_goals try (refine Buf.valid_of_present _ ?_ ?_ ?_ hm <;> norm_num [bad, inst_setup_one_request, DType.bytes])
   · intro i0 hi0
     have : i0 < 2 := by simpa [bad, inst_setup_one_request] using hi0
     interval_cases i0 <;> decide
@@ -65,22 +62,6 @@ theorem bad_pre : Pre bad mem := by
       subst this
       show 0 ≤ ((1 : I32).toInt) ∧ (1 : I32).toInt ≤ ((2 ^ 22 : Nat) : Int)
       decide
-
-/-- A trace from `c'` after one step from `c` is a trace from `c`. -/
-theorem Reach.head {N : Nat} {E : Env} {c c' c'' : Config N} {ev : Fin N × Event}
-    {tr : List (Fin N × Event)} (s : LStep E c ev c') (h : Reach E c' tr c'') :
-    Reach E c (ev :: tr) c'' := by
-  induction h with
-  | refl => exact Reach.tail (Reach.refl _) s
-  | tail _ s' ih => exact Reach.tail ih s'
-
-/-- Run program `i` one step, then go on from the configuration it leaves. -/
-theorem run_step {N : Nat} {E : Env} {c : Config N} {Q : Config N → Prop} (i : Fin N)
-    {m' : Mem} {p' : Prog Unit} {e : Event} (hs : Step E c.mem (c.progs i) (.next m' p' e))
-    (h : ∃ tr c'', Reach E ⟨m', Function.update c.progs i p'⟩ tr c'' ∧ Q c'') :
-    ∃ tr c'', Reach E c tr c'' ∧ Q c'' := by
-  obtain ⟨tr, c'', hr, hq⟩ := h
-  exact ⟨_, c'', Reach.head (LStep.step i hs) hr, hq⟩
 
 /-- Program `1`, the zeroing program, has no trip: it is finished from the start. -/
 theorem prog1_done : (model bad).body ((launch bad).ctx 1) = .ret () := rfl

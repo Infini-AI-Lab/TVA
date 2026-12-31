@@ -26,17 +26,6 @@ open TVA
 /-- A nonnegative integer below `n` has a `toNat` below `n`. -/
 theorem toNat_lt_of_lt {x : Int} {n : Nat} (h0 : 0 ≤ x) (h : x < (n : Int)) : x.toNat < n := by omega
 
-/-- A conversion gives one value for every NaN, so it respects equality up to NaN payload. -/
-theorem cvt_congr {f g : Format} {x y : FloatV f} (h : FloatV.NaNEq x y) :
-    (FloatV.cvt x : FloatV g) = FloatV.cvt y := by
-  rcases h with rfl | ⟨hx, hy⟩
-  · rfl
-  · have hx' : f.isNaN x.pat = true := hx
-    have hy' : f.isNaN y.pat = true := hy
-    unfold FloatV.cvt
-    rw [show Format.cvt f g .rn false x.pat = g.nanMag by simp [Format.cvt, hx'],
-      show Format.cvt f g .rn false y.pat = g.nanMag by simp [Format.cvt, hy']]
-
 /-- Without the routing weight, the rounding of an accumulator within `T` of `S` is finite when `|S| + T`
 is within the `bfloat16` range. -/
 theorem fin_norw {u : F32} {cv : BF16} {S T : ℚ} (hu : u.isFinite = true) (hT : |u.toRat - S| ≤ T)
@@ -45,29 +34,19 @@ theorem fin_norw {u : F32} {cv : BF16} {S T : ℚ} (hu : u.isFinite = true) (hT 
   have hmax : |u.toRat| ≤ Format.bfloat16.maxVal := by
     have := abs_sub_abs_le_abs_sub u.toRat S
     linarith
-  obtain ⟨hfin, -⟩ := FloatV.cvt_err (g := Format.bfloat16) Format.bfloat16_regular hu hmax
-  rw [← hnan.isFinite_eq]; exact hfin
+  exact (hnan.cvt_err Format.bfloat16_regular hu hmax).1
 
 /-- With the routing weight: the product and its rounding are finite when `|u · w| ≤ 2^126`. -/
 theorem fin_rw {u wv : F32} {r : F32} {cv : BF16} (hwf : wv.isFinite = true) (hu : u.isFinite = true)
     (h1 : |u.toRat * wv.toRat| ≤ 2 ^ 126) (hmul : FloatV.NaNEq (FloatV.mul u wv) r)
     (hcv : FloatV.NaNEq (FloatV.cvt r) cv) : (FloatV.mul u wv).isFinite = true ∧ cv.isFinite = true := by
-  have hmax32 : |u.toRat * wv.toRat| ≤ Format.binary32.maxVal := by
-    rw [Format.binary32_maxVal]; refine h1.trans ?_; norm_num
-  obtain ⟨hmfin, hmerr⟩ := FloatV.mul_err Format.binary32_regular hu hwf hmax32
-  have hrfin : r.isFinite = true := by rw [← hmul.isFinite_eq]; exact hmfin
-  refine ⟨hmfin, ?_⟩
-  have hrval : r.toRat = (FloatV.mul u wv).toRat := (hmul.exact_of_isFinite hmfin).2.1
-  have hr2 : |r.toRat| ≤ Format.bfloat16.maxVal := by
-    rw [Format.binary32_u, Format.binary32_eta] at hmerr
-    rw [Format.bfloat16_maxVal, hrval]
-    have h2 := abs_sub_abs_le_abs_sub (FloatV.mul u wv).toRat (u.toRat * wv.toRat)
-    have h3 : |u.toRat * wv.toRat| * 2 ^ (-24 : ℤ) ≤ 2 ^ 126 * 2 ^ (-24 : ℤ) :=
-      mul_le_mul_of_nonneg_right h1 (by norm_num)
-    have h4 : (2 : ℚ) ^ 126 * 2 ^ (-24 : ℤ) + 2 ^ (-150 : ℤ) + 2 ^ 126 ≤ (2 ^ 8 - 1) * 2 ^ 120 := by norm_num
-    linarith
-  obtain ⟨hcfin, -⟩ := FloatV.cvt_err (g := Format.bfloat16) Format.bfloat16_regular hrfin hr2
-  rw [← hcv.isFinite_eq]; exact hcfin
+  obtain ⟨hrf, hre⟩ := hmul.mul_err_f32_rat hu hwf (h1.trans (by norm_num))
+  have hmf : (FloatV.mul u wv).isFinite = true := by rw [hmul.isFinite_eq]; exact hrf
+  have h2 := abs_sub_abs_le_abs_sub r.toRat (u.toRat * wv.toRat)
+  have h3 : (2 : ℚ) ^ (-24 : ℤ) * |u.toRat * wv.toRat| ≤ 2 ^ (-24 : ℤ) * 2 ^ 126 :=
+    mul_le_mul_of_nonneg_left h1 (by norm_num)
+  have h4 : (2 : ℚ) ^ (-24 : ℤ) * 2 ^ 126 + 2 ^ (-150 : ℤ) + 2 ^ 126 ≤ 2 ^ (127 : ℤ) := by norm_num
+  exact ⟨hmf, (hcv.cvt_err_f32_bf16_rat hrf (by linarith)).1⟩
 
 /-- **A stored lane satisfies `QE`**: the lane's accumulator after all trips is within `tol` of the exact
 dot product, and the stored element is the rounding of it (times the routing weight). -/
@@ -144,7 +123,7 @@ theorem QE_of_lane {d : Inst} (hd : d.ok) {init m' : Mem} (hpre : Pre d init)
   · rw [ite_eq_left hrw]
     obtain ⟨r, hmul, hcv⟩ := hrel.2 hrw
     refine ⟨?_, ?_⟩
-    · rw [cvt_congr hmul]; exact hcv.symm
+    · exact (hmul.cvt_congr.trans hcv).symm
     · rintro ⟨-, -, hwf, hle⟩
       have hu' : |(acc.get2 ⟨l, hl⟩ ⟨j, hj⟩).toReal| ≤
           |dsum d (Av d init) (Bv d init) f e (pnN * d.BN + j)| +

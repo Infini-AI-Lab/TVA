@@ -69,12 +69,6 @@ theorem b_le {d : Inst} (hd : d.ok) : d.B ≤ 2 ^ 20 := by
 theorem b_pos {d : Inst} (hd : d.ok) : 0 < d.B := by
   obtain ⟨e, he⟩ := b_pow2 hd; rw [he]; exact Nat.two_pow_pos e
 
-/-- A storage that holds the elements below `n` is at least `n` long. -/
-theorem le_len_of_fits {n len : Nat} (h : ∀ i, i < n → i < len) : n ≤ len := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have := h (n - 1) (by omega); omega
-
 /-- Row `r` of `x` is in the storage. -/
 theorem x_rows {d : Inst} (hd : d.ok) {r : Nat} (hr : r < d.N) : r * sxN d + d.D ≤ d.x.len := by
   have := hd.x_fits r (d.D - 1) hr (by have := hd.d_pos; omega)

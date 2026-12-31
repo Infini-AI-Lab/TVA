@@ -15,18 +15,6 @@ open TVA
 
 /-! ## Memory helpers -/
 
-/-- `rd32` of an element that memory reads as `v` is `v.toInt`. -/
-theorem rd32_eq {b : Buf .i32} {m : Mem} {i : Int} {v : I32}
-    (h : m.read .i32 (b.ptr i).addr = some v) : rd32 b m i = v.toInt := by
-  rw [Buf.ptr_addr] at h
-  simp [rd32, h]
-
-/-- `rdt64` of an element that memory reads as `v` is `v.toInt` truncated to `int32`. -/
-theorem rdt64_eq {b : Buf .i64} {m : Mem} {i : Int} {v : IntV true 64}
-    (h : m.read .i64 (b.ptr i).addr = some v) : rdt64 b m i = Int.bmod v.toInt (2 ^ 32) := by
-  rw [Buf.ptr_addr] at h
-  simp [rdt64, h]
-
 /-- `greedyAt` of a mask element that memory reads as `v` is `v`. -/
 theorem greedyAt_eq {d : Inst} (hm : d.use_mask = true) {m : Mem} {r : Nat}
     {v : Bool} (h : m.read .i1 (d.greedy.ptr (r : Int)).addr = some v) : greedyAt d m r = v := by
@@ -35,11 +23,11 @@ theorem greedyAt_eq {d : Inst} (hm : d.use_mask = true) {m : Mem} {r : Nat}
 
 /-! ## What the proof uses of `Pre` -/
 
-/-- The `cu` values `cu` read from memory are what `rd32` reads. -/
+/-- The `cu` values `cu` read from memory are what `Buf.rd32` reads. -/
 theorem rd32_cu {d : Inst} {init : Mem} {cu : Nat → I32}
     (hcu : ∀ i, i < d.B → init.read .i32 (d.cu.ptr (cuIdx d i)).addr = some (cu i)) {i : Nat}
-    (hi : i < d.B) : rd32 d.cu init (i : Int) = (cu i).toInt :=
-  rd32_eq (i := (i : Int)) (hcu i hi)
+    (hi : i < d.B) : Buf.rd32 d.cu init (i : Int) = (cu i).toInt :=
+  Buf.rd32_of_read (i := (i : Int)) (hcu i hi)
 
 /-- The start `st` of the spec, at the `cu` values read from memory, is `startOf`. -/
 theorem st_eq {d : Inst} {init : Mem} {cu : Nat → I32}
@@ -74,7 +62,7 @@ theorem pre_greedy_valid {d : Inst} {init : Mem} (h : Pre d init) :
     d.use_mask = true → d.greedy.Valid init := h.2.2.2.2.2.1
 
 /-- The first running sum is nonnegative. -/
-theorem pre_cu0 {d : Inst} (hd : d.ok) {init : Mem} (h : Pre d init) : 0 ≤ rd32 d.cu init 0 := by
+theorem pre_cu0 {d : Inst} (hd : d.ok) {init : Mem} (h : Pre d init) : 0 ≤ Buf.rd32 d.cu init 0 := by
   obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
   have := (ha.cu_sorted 0 hd.batch_pos).1.2
   simp only [st] at this
@@ -84,7 +72,7 @@ theorem pre_cu0 {d : Inst} (hd : d.ok) {init : Mem} (h : Pre d init) : 0 ≤ rd3
 
 /-- The running sums do not decrease from `r` to `r + 1`. -/
 theorem pre_cu_step {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r + 1 < d.B) :
-    rd32 d.cu init ((r : Nat) : Int) ≤ rd32 d.cu init ((r + 1 : Nat) : Int) := by
+    Buf.rd32 d.cu init ((r : Nat) : Int) ≤ Buf.rd32 d.cu init ((r + 1 : Nat) : Int) := by
   obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
   have h1 := (ha.cu_sorted (r + 1) hr).1.2
   have h2 : st d cu (r + 1) = (cu r).toInt := by
@@ -95,7 +83,7 @@ theorem pre_cu_step {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r +
 
 /-- Every running sum is at most the number of drafts. -/
 theorem pre_cu_nt {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r < d.B) :
-    rd32 d.cu init ((r : Nat) : Int) ≤ (d.num_tokens : Int) := by
+    Buf.rd32 d.cu init ((r : Nat) : Int) ≤ (d.num_tokens : Int) := by
   obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
   rw [rd32_cu hcu hr]
   exact (ha.cu_sorted r hr).2
@@ -109,7 +97,7 @@ theorem pre_nOf_le {d : Inst} {init : Mem} (h : Pre d init) (r : Nat) (hr : r < 
 
 /-- The last running sum is at most `2^22`. -/
 theorem pre_cu_22 {d : Inst} (hd : d.ok) {init : Mem} (h : Pre d init) :
-    rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ 2 ^ 22 := by
+    Buf.rd32 d.cu init ((d.B - 1 : Nat) : Int) ≤ 2 ^ 22 := by
   obtain ⟨-, -, -, -, -, -, cu, hcu, ha⟩ := h
   have hB := hd.batch_pos
   have hh : d.B - 1 < d.B := by omega
@@ -132,7 +120,7 @@ theorem B_pos {d : Inst} (hd : d.ok) : 0 < d.B := hd.batch_pos
 /-- The running sums are nondecreasing: `cu[a] ≤ cu[a + k]` for requests in the batch. -/
 theorem cu_mono {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
     ∀ (i j : Nat), i ≤ j → j < d.B →
-      rd32 d.cu init (i : Int) ≤ rd32 d.cu init (j : Int) := by
+      Buf.rd32 d.cu init (i : Int) ≤ Buf.rd32 d.cu init (j : Int) := by
   intro i j
   induction j with
   | zero =>
@@ -151,22 +139,22 @@ theorem cu_mono {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) :
 
 /-- Every running sum is nonnegative. -/
 theorem cu_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    0 ≤ rd32 d.cu init (r : Int) :=
+    0 ≤ Buf.rd32 d.cu init (r : Int) :=
   le_trans (pre_cu0 hd hpre) (cu_mono hd hpre 0 r (Nat.zero_le _) hr)
 
 /-- Every running sum is at most the last one. -/
 theorem cu_le_last {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    rd32 d.cu init (r : Int) ≤ rd32 d.cu init ((d.B - 1 : Nat) : Int) :=
+    Buf.rd32 d.cu init (r : Int) ≤ Buf.rd32 d.cu init ((d.B - 1 : Nat) : Int) :=
   cu_mono hd hpre r (d.B - 1) (by omega) (by omega)
 
 /-- Every running sum is within the drafts. -/
 theorem cu_le_nt {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    rd32 d.cu init (r : Int) ≤ (d.num_tokens : Int) :=
+    Buf.rd32 d.cu init (r : Int) ≤ (d.num_tokens : Int) :=
   pre_cu_nt hpre r hr
 
 /-- Every running sum is at most `2^22`. -/
 theorem cu_le_22 {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat} (hr : r < d.B) :
-    rd32 d.cu init (r : Int) ≤ 2 ^ 22 :=
+    Buf.rd32 d.cu init (r : Int) ≤ 2 ^ 22 :=
   le_trans (cu_le_last hd hpre hr) (pre_cu_22 hd hpre)
 
 /-! ## `startOf` and `nOf` -/
@@ -177,7 +165,7 @@ theorem startOf_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {
   rcases Nat.eq_zero_or_pos r with h | h
   · subst h
     simp [startOf]
-  · have hrw : startOf d init r = rd32 d.cu init ((r - 1 : Nat) : Int) := by
+  · have hrw : startOf d init r = Buf.rd32 d.cu init ((r - 1 : Nat) : Int) := by
       simp [startOf, Nat.pos_iff_ne_zero.mp h]
     rw [hrw]
     exact le_trans (pre_cu0 hd hpre) (cu_mono hd hpre 0 (r - 1) (Nat.zero_le _) (by omega))
@@ -190,7 +178,7 @@ theorem nOf_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : 
     have h0 : startOf d init 0 = 0 := by simp [startOf]
     simp only [nOf, h0]
     simpa using pre_cu0 hd hpre
-  · have hrw : startOf d init r = rd32 d.cu init ((r - 1 : Nat) : Int) := by
+  · have hrw : startOf d init r = Buf.rd32 d.cu init ((r - 1 : Nat) : Int) := by
       simp [startOf, Nat.pos_iff_ne_zero.mp h]
     have := cu_mono hd hpre (r - 1) r (by omega) hr
     simp only [nOf, hrw]
@@ -198,13 +186,13 @@ theorem nOf_nonneg {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : 
 
 /-- A request's start plus its draft count is its running sum. -/
 theorem startOf_add_nOf {d : Inst} (init : Mem) (r : Nat) :
-    startOf d init r + nOf d init r = rd32 d.cu init (r : Int) := by
+    startOf d init r + nOf d init r = Buf.rd32 d.cu init (r : Int) := by
   simp only [nOf]
   ring
 
 /-- A request's start is at most its start plus its draft count. -/
 theorem startOf_le_startOf_add {d : Inst} (hd : d.ok) {init : Mem} (hpre : Pre d init) {r : Nat}
-    (hr : r < d.B) : startOf d init r ≤ rd32 d.cu init (r : Int) := by
+    (hr : r < d.B) : startOf d init r ≤ Buf.rd32 d.cu init (r : Int) := by
   have h := startOf_add_nOf (d := d) init r
   have := nOf_nonneg hd hpre hr
   omega
