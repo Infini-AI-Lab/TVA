@@ -10,6 +10,9 @@ The proof rules for `TVA.Triton.Loop`: a loop invariant and a write footprint pe
 * `safe_forRange`: `for i in range(lo, hi, step)`, the same over the trip number, with the
   induction variable `lo + t * step`.
 * `safe_while`: an invariant and a variant that every iteration decreases.
+* `safe_forN_ro`, `safe_forRange_ro`: a loop whose body writes nothing (`Wt = ∅`).
+* `tl.forN_peel`, `tl.forRange_peel`, `tl.forRange_zero`: the first trip of a loop as a separate
+  step (for a counterexample run), and a loop with no trip.
 
 Different iterations write disjoint bytes (a conflict across iterations is a conflict within the
 program); the loop's write footprint is `iterW Wt n`. A loop that writes nothing takes
@@ -89,6 +92,67 @@ theorem safe_forRange {σ : Type} {sg : Bool} {w : Nat} {lo hi step : IntV sg w}
       (tl.forRange lo hi step init body >>= k) := by
   simp only [tl.forRange, ite_eq_left hrange]
   exact safe_forN_bind I Wt hWt hWk h0 hstep hk
+
+/-! ## Loops whose body writes nothing, and peeling the first trip -/
+
+/-- `tl.forN` whose iterations write nothing (only read and compute), followed by the rest of the
+program: the loop adds nothing to the write footprint. -/
+theorem safe_forN_ro {σ : Type} {n : Nat} {body : Nat → σ → Prog σ} {init : σ} {k : σ → Prog α}
+    (I : Nat → σ → Mem → Prop) {Wk : Set Int} (h0 : I 0 init m)
+    (hstep : ∀ t, t < n → ∀ st m₁, I t st m₁ →
+      Safe E R ∅ (fun st' m₂ => I (t + 1) st' m₂) m₁ (body t st))
+    (hk : ∀ st m₁, I n st m₁ → Safe E R Wk Q m₁ (k st)) :
+    Safe E R Wk Q m (tl.forN n body init >>= k) := by
+  have h := safe_forN_bind (E := E) (R := R) (Q := Q) (m := m) I (fun _ => ∅) (Wk := Wk)
+    (fun _ _ _ _ => by simp) (by rw [iterW_empty]; exact Set.empty_disjoint Wk) h0 hstep hk
+  rwa [iterW_empty, Set.empty_union] at h
+
+/-- **`for i in range(lo, hi, step)` whose body writes nothing** (only reads and computes, e.g. a
+`tl.dot` accumulation), followed by the rest of the program: `safe_forRange` with `Wt = ∅`, the
+loop adding nothing to the write footprint. -/
+theorem safe_forRange_ro {σ : Type} {sg : Bool} {w : Nat} {lo hi step : IntV sg w} {init : σ}
+    {body : IntV sg w → σ → Prog σ} {k : σ → Prog α} (hrange : tl.RangeOk lo hi step)
+    (I : Nat → σ → Mem → Prop) {Wk : Set Int} (h0 : I 0 init m)
+    (hstep : ∀ t, t < tl.tripCount lo.toInt hi.toInt step.toInt → ∀ st m₁, I t st m₁ →
+      Safe E R ∅ (fun st' m₂ => I (t + 1) st' m₂) m₁
+        (body (IntV.ofInt (lo.toInt + t * step.toInt)) st))
+    (hk : ∀ st m₁, I (tl.tripCount lo.toInt hi.toInt step.toInt) st m₁ → Safe E R Wk Q m₁ (k st)) :
+    Safe E R Wk Q m (tl.forRange lo hi step init body >>= k) := by
+  simp only [tl.forRange, ite_eq_left hrange]
+  exact safe_forN_ro I h0 hstep hk
+
+/-- **Peeling the first trip of `tl.forN`**: `n + 1` trips are trip `0`, then `n` trips of the
+shifted body. -/
+theorem tl.forN_peel {σ : Type} (n : Nat) (body : Nat → σ → Prog σ) (init : σ) :
+    tl.forN (n + 1) body init =
+      (body 0 init).bind (fun st => tl.forN n (fun t => body (t + 1)) st) := by
+  induction n generalizing init with
+  | zero => simp [tl.forN]
+  | succ n ih =>
+    rw [tl.forN, ih, Prog.bind_assoc]
+    rfl
+
+/-- **Peeling the first trip of `for i in range(lo, hi, step)`** with `n + 1` trips within
+`tl.RangeOk`: the body at `lo`, then `n` trips at `lo + (t + 1) * step`. -/
+theorem tl.forRange_peel {sg : Bool} {w : Nat} (lo hi step : IntV sg w) (n : Nat)
+    (hok : tl.RangeOk lo hi step) (ht : tl.tripCount lo.toInt hi.toInt step.toInt = n + 1)
+    {σ : Type} (init : σ) (body : IntV sg w → σ → Prog σ) :
+    tl.forRange lo hi step init body =
+      (body (IntV.ofInt (lo.toInt + ((0 : Nat) : Int) * step.toInt)) init).bind
+        (fun st => tl.forN n
+          (fun t => body (IntV.ofInt (lo.toInt + ((t + 1 : Nat) : Int) * step.toInt))) st) := by
+  unfold tl.forRange
+  rw [ite_eq_left hok, ht, tl.forN_peel]
+
+/-- `tl.forRange` with no trip (`tripCount = 0`) within `tl.RangeOk` returns its initial
+state. -/
+theorem tl.forRange_zero {sg : Bool} {w : Nat} {lo hi step : IntV sg w}
+    (hok : tl.RangeOk lo hi step) (ht : tl.tripCount lo.toInt hi.toInt step.toInt = 0)
+    {σ : Type} (init : σ) (body : IntV sg w → σ → Prog σ) :
+    tl.forRange lo hi step init body = Prog.ret init := by
+  unfold tl.forRange
+  rw [ite_eq_left hok, ht]; rfl
+
 
 /-- **`while` loop** (`tl.whileLoop`) with an invariant `I` and a variant `μ` that every
 iteration decreases. The condition writes nothing; the iteration from a state `st` writes inside

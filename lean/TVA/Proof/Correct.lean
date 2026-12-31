@@ -1,4 +1,5 @@
 import TVA.Proof.Compose
+import TVA.Proof.Int.Basic
 
 /-!
 # The endpoint: `Correct` from per-program `Safe`
@@ -14,6 +15,12 @@ whose memory satisfies the specification. `correct_of_safe` reduces that to
 3. the footprint conditions: no program writes what another reads or writes, and no program reads
    what it writes;
 4. the programs' post-conditions together give the specification.
+
+Glue for the generated claim: program ids of the claim's own `launch d` (`Launch.ctx_pid0_of_eq
+(launch d) rfl`, `Launch.ctx_pid0_of_grid (launch d) rfl`, unit axes, `tl.toInt_program_id`), and
+storage lengths from the generated `*_fits` (`Nat.le_of_fits1`, `Nat.mul_le_of_fits2` … `fits5`,
+the nested index forms `Nat.mul_le_of_fits3_nested`/`fits4_nested`, the strided
+`Nat.le_of_fits2_strided`, `Nat.le_of_fits3_strided`, `Nat.le_of_fits3_outer_strided`).
 
 How this fits: model → `Safe` per program → `correct_of_safe`. The work is in step 2; steps 3 and 4
 are usually a few lines about tiles of buffers (`Buf.elems_disjoint`, `Buf.elems_disjoint_of`).
@@ -131,6 +138,184 @@ theorem Nat.mul_le_of_fits3 {a b c len : Nat}
   simp only [Nat.add_sub_cancel] at this
   have e : (a' + 1) * (b' + 1) * (c' + 1) = a' * ((b' + 1) * (c' + 1)) + b' * (c' + 1) + c' + 1 := by
     ring
+  omega
+
+/-! ## Glue: program ids of the claim's own launch
+
+`rw` and `simp` do not unfold a claim's `launch d`, so a lemma stated on `Launch.grid1 …` does not
+rewrite `((launch d).ctx i).pid 0`. The lemmas below take the shape of the launch as a hypothesis
+that `rfl` proves once `L` is given: `Launch.ctx_pid0_of_eq (launch d) rfl` is a lemma about
+`((launch d).ctx i).pid 0` for every `i`, ready for `rw [...]` or `simp only [...]`;
+`Launch.ctx_pid0_of_grid (launch d) rfl i` gives `i % x` for the grid `![x, y, z]` the claim
+writes. -/
+
+/-- **Program `i` of a launch that is a one-dimensional grid has `tl.program_id(0) = i`**:
+`rw [Launch.ctx_pid0_of_eq (launch d) rfl]` for a claim's `launch d := Launch.grid1 …`. -/
+theorem Launch.ctx_pid0_of_eq (L : Launch) {n : Nat} {bl : List Shape} {fu : Bool}
+    (h : L = Launch.grid1 n bl fu) (i : Fin L.size) : (L.ctx i).pid 0 = i := by
+  subst h; exact Launch.ctx_grid1_pid0_fin i
+
+/-- A launch that is a one-dimensional grid has `tl.program_id(1) = 0` (use with `rfl`, as
+`Launch.ctx_pid0_of_eq`). -/
+theorem Launch.ctx_pid1_of_eq (L : Launch) {n : Nat} {bl : List Shape} {fu : Bool}
+    (h : L = Launch.grid1 n bl fu) (i : Nat) : (L.ctx i).pid 1 = 0 := by
+  subst h; exact Launch.ctx_grid1_pid1
+
+/-- Program `i` of a launch that is a one-dimensional grid has `tl.program_id(2) = 0` (use with
+`rfl`, as `Launch.ctx_pid0_of_eq`). -/
+theorem Launch.ctx_pid2_of_eq (L : Launch) {n : Nat} {bl : List Shape} {fu : Bool}
+    (h : L = Launch.grid1 n bl fu) (i : Fin L.size) : (L.ctx i).pid 2 = 0 := by
+  subst h; exact Launch.ctx_grid1_pid2 (lt_of_lt_of_eq i.isLt (Launch.size_grid1 n bl fu))
+
+/-- `tl.program_id(0)` of program `i` is `i % x` for a launch whose grid is `![x, y, z]`
+(`Launch.ctx_pid0_of_grid (launch d) rfl i`). -/
+theorem Launch.ctx_pid0_of_grid (L : Launch) {x y z : Nat} (h : L.grid = ![x, y, z]) (i : Nat) :
+    (L.ctx i).pid 0 = i % x := by
+  rw [Launch.ctx_pid0, h]; rfl
+
+/-- `tl.program_id(1)` of program `i` is `i / x % y` for a launch whose grid is `![x, y, z]`. -/
+theorem Launch.ctx_pid1_of_grid (L : Launch) {x y z : Nat} (h : L.grid = ![x, y, z]) (i : Nat) :
+    (L.ctx i).pid 1 = i / x % y := by
+  rw [Launch.ctx_pid1, h]; rfl
+
+/-- `tl.program_id(2)` of program `i` is `i / (x * y)` for a launch whose grid is `![x, y, z]`. -/
+theorem Launch.ctx_pid2_of_grid (L : Launch) {x y z : Nat} (h : L.grid = ![x, y, z]) (i : Nat) :
+    (L.ctx i).pid 2 = i / (x * y) := by
+  rw [Launch.ctx_pid2, h]; rfl
+
+/-- On a grid `![x, 1, z]` (a unit axis `1`), `tl.program_id(1) = 0`. -/
+theorem Launch.ctx_pid1_of_grid_unit (L : Launch) {x z : Nat} (h : L.grid = ![x, 1, z])
+    (i : Nat) : (L.ctx i).pid 1 = 0 := by
+  rw [Launch.ctx_pid1_of_grid L h, Nat.mod_one]
+
+/-- On a grid `![x, 1, z]` (a unit axis `1`), `tl.program_id(2) = i / x`. -/
+theorem Launch.ctx_pid2_of_grid_unit (L : Launch) {x z : Nat} (h : L.grid = ![x, 1, z])
+    (i : Nat) : (L.ctx i).pid 2 = i / x := by
+  rw [Launch.ctx_pid2_of_grid L h, Nat.mul_one]
+
+/-- On a grid `![n, 1, 1]`, program `i` of the launch has `tl.program_id(0) = i`. -/
+theorem Launch.ctx_pid0_of_grid1 (L : Launch) {n : Nat} (h : L.grid = ![n, 1, 1])
+    (i : Fin L.size) : (L.ctx i).pid 0 = i := by
+  have hs : L.size = n := by simp [Launch.size, h]
+  rw [Launch.ctx_pid0_of_grid L h, Nat.mod_eq_of_lt (lt_of_lt_of_eq i.isLt hs)]
+
+/-- `tl.program_id(0)` of any program `i : Nat` is below the grid's `x` when `x > 0`. -/
+theorem Launch.ctx_pid0_lt (L : Launch) (h : 0 < L.grid 0) (i : Nat) : (L.ctx i).pid 0 < L.grid 0 := by
+  rw [Launch.ctx_pid0]; exact Nat.mod_lt _ h
+
+/-- `tl.program_id(1)` of any program `i : Nat` is below the grid's `y` when `y > 0`. -/
+theorem Launch.ctx_pid1_lt (L : Launch) (h : 0 < L.grid 1) (i : Nat) : (L.ctx i).pid 1 < L.grid 1 := by
+  rw [Launch.ctx_pid1]; exact Nat.mod_lt _ h
+
+/-- **The value of `tl.program_id(axis)`**: a program id `n < 2^31` is its own `int32` value. -/
+theorem tl.toInt_program_id {c : Ctx} {a : Fin 3} {n : Nat} (hc : c.pid a = n) (hn : n < 2 ^ 31) :
+    (tl.program_id c a).toInt = (n : Int) := by
+  unfold tl.program_id
+  rw [hc]
+  exact IntV.toInt_ofNat (w := 32) hn
+
+/-! ## Glue: lengths from higher-rank and strided `*_fits` -/
+
+/-- A storage that holds every element of a row-major `a × b × c × e` view (the generated `*_fits`
+with the index `i * (b * c * e) + j * (c * e) + k * e + l`) has at least `a * b * c * e`
+elements. -/
+theorem Nat.mul_le_of_fits4 {a b c e len : Nat}
+    (h : ∀ i j k l, i < a → j < b → k < c → l < e → i * (b * c * e) + j * (c * e) + k * e + l < len) :
+    a * b * c * e ≤ len := by
+  rcases Nat.eq_zero_or_pos a with rfl | ha
+  · simp
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · simp
+  rcases Nat.eq_zero_or_pos c with rfl | hc
+  · simp
+  rcases Nat.eq_zero_or_pos e with rfl | he
+  · simp
+  have := h (a - 1) (b - 1) (c - 1) (e - 1) (by omega) (by omega) (by omega) (by omega)
+  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
+  obtain ⟨e', rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
+  simp only [Nat.add_sub_cancel] at this
+  have key : (a' + 1) * (b' + 1) * (c' + 1) * (e' + 1) =
+      a' * ((b' + 1) * (c' + 1) * (e' + 1)) + b' * ((c' + 1) * (e' + 1)) + c' * (e' + 1) + e' + 1 := by
+    ring
+  omega
+
+/-- A storage that holds every element of a row-major five-dimensional view (the generated
+`*_fits` with the index `i * (b * c * e * f) + j * (c * e * f) + k * (e * f) + l * f + o`) has at
+least `a * b * c * e * f` elements. -/
+theorem Nat.mul_le_of_fits5 {a b c e f len : Nat}
+    (h : ∀ i j k l o, i < a → j < b → k < c → l < e → o < f →
+      i * (b * c * e * f) + j * (c * e * f) + k * (e * f) + l * f + o < len) :
+    a * b * c * e * f ≤ len := by
+  rcases Nat.eq_zero_or_pos a with rfl | ha
+  · simp
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · simp
+  rcases Nat.eq_zero_or_pos c with rfl | hc
+  · simp
+  rcases Nat.eq_zero_or_pos e with rfl | he
+  · simp
+  rcases Nat.eq_zero_or_pos f with rfl | hf
+  · simp
+  have := h (a - 1) (b - 1) (c - 1) (e - 1) (f - 1) (by omega) (by omega) (by omega) (by omega)
+    (by omega)
+  obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  obtain ⟨c', rfl⟩ : ∃ c', c = c' + 1 := ⟨c - 1, by omega⟩
+  obtain ⟨e', rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
+  obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+  simp only [Nat.add_sub_cancel] at this
+  have key : (a' + 1) * (b' + 1) * (c' + 1) * (e' + 1) * (f' + 1) =
+      a' * ((b' + 1) * (c' + 1) * (e' + 1) * (f' + 1)) + b' * ((c' + 1) * (e' + 1) * (f' + 1)) +
+        c' * ((e' + 1) * (f' + 1)) + e' * (f' + 1) + f' + 1 := by
+    ring
+  omega
+
+/-- The nested (Horner) form of a three-dimensional index: a storage that holds every element
+`(i * b + j) * c + k` of an `a × b × c` view has at least `a * b * c` elements. -/
+theorem Nat.mul_le_of_fits3_nested {a b c len : Nat}
+    (h : ∀ i j k, i < a → j < b → k < c → (i * b + j) * c + k < len) : a * b * c ≤ len :=
+  Nat.mul_le_of_fits3 fun i j k hi hj hk => by
+    have := h i j k hi hj hk
+    have e : (i * b + j) * c + k = i * (b * c) + j * c + k := by ring
+    omega
+
+/-- The nested (Horner) form of a four-dimensional index: a storage that holds every element
+`((i * b + j) * c + k) * e + l` of an `a × b × c × e` view has at least `a * b * c * e`
+elements. -/
+theorem Nat.mul_le_of_fits4_nested {a b c e len : Nat}
+    (h : ∀ i j k l, i < a → j < b → k < c → l < e → ((i * b + j) * c + k) * e + l < len) :
+    a * b * c * e ≤ len :=
+  Nat.mul_le_of_fits4 fun i j k l hi hj hk hl => by
+    have := h i j k l hi hj hk hl
+    have e' : ((i * b + j) * c + k) * e + l = i * (b * c * e) + j * (c * e) + k * e + l := by ring
+    omega
+
+/-- A storage that holds every element `i * s + j` (`i < a`, `j < b`) of a two-dimensional view
+with row stride `s` reaches `(a - 1) * s + b`, when the view is not empty. -/
+theorem Nat.le_of_fits2_strided {a b s len : Nat} (ha : 0 < a) (hb : 0 < b)
+    (h : ∀ i j, i < a → j < b → i * s + j < len) : (a - 1) * s + b ≤ len := by
+  have := h (a - 1) (b - 1) (by omega) (by omega)
+  omega
+
+/-- **A strided three-dimensional view**: a storage that holds every element
+`i * s0 + j * s1 + k` (`i < a`, `j < b`, `k < c`) reaches `(a - 1) * s0 + (b - 1) * s1 + c`, when
+the view is not empty. -/
+theorem Nat.le_of_fits3_strided {a b c s0 s1 len : Nat} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
+    (h : ∀ i j k, i < a → j < b → k < c → i * s0 + j * s1 + k < len) :
+    (a - 1) * s0 + (b - 1) * s1 + c ≤ len := by
+  have := h (a - 1) (b - 1) (c - 1) (by omega) (by omega) (by omega)
+  omega
+
+/-- A three-dimensional view with an outer stride `s` and packed inner rows (`i * s + j * c + k`)
+reaches `(a - 1) * s + b * c`, when the view is not empty. -/
+theorem Nat.le_of_fits3_outer_strided {a b c s len : Nat} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
+    (h : ∀ i j k, i < a → j < b → k < c → i * s + j * c + k < len) : (a - 1) * s + b * c ≤ len := by
+  have := Nat.le_of_fits3_strided ha hb hc h
+  have e : (b - 1) * c + c = b * c := by
+    obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+    simp only [Nat.add_sub_cancel]; ring
   omega
 
 /-- **The endpoint of a claim's proof.** The launch `L` of `k` from `init` is `Correct` for the

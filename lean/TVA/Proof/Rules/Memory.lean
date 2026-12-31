@@ -11,7 +11,8 @@ The proof rules for `TVA.Triton.Memory`.
   the writes).
 * **Buffer elements.** Most accesses address elements of one buffer (`Buf.Addrs`,
   `TVA.Proof.Buf`): `safe_load_buf` gives each enabled lane its element, `safe_store_buf` leaves
-  each stored element holding its value. Scalars: `safe_load1`, `safe_load1_buf`, `safe_store1`.
+  each stored element holding its value (`safe_store_buf_last` for a bare `tl.store` with no
+  continuation). Scalars: `safe_load1`, `safe_load1_buf`, `safe_store1`.
 * **Padding** of block-pointer and descriptor loads: `safe_pad`, `Padding.exists_holds`.
 * **Atomics on elements the program owns**: `safe_atomic_buf`, for an atomic whose result is
   unused (`Safe` requires it). Atomics on cells several programs update need the shared-atomics
@@ -220,6 +221,21 @@ theorem safe_store_buf (b : Buf d) {ptrs : Tensor s (Ptr d)} {mask : Option (Ten
     exact writeAll_frame _ _ _ _ hx
   · intro x hx
     exact writeAll_present _ _ _ hx
+
+/-- **`safe_store_buf` for a bare `tl.store`** (the program's last line, no continuation): the
+rest is `Prog.ret ()`. -/
+theorem safe_store_buf_last (b : Buf d) {ptrs : Tensor s (Ptr d)} {mask : Option (Tensor s Bool)}
+    {vals : Tensor s d.Val} {g : Idx s → Nat} {en : Idx s → Bool} {Q : Unit → Mem → Prop}
+    (hA : b.Addrs (tl.addrs ptrs mask) g en) (hin : ∀ i, en i = true → g i < b.len)
+    (hinj : ∀ i j, en i = true → en j = true → g i = g j → i = j)
+    (hv : b.Valid m) (hW : b.elems (Buf.img g en) ⊆ W)
+    (hk : ∀ m', (∀ i, en i = true → m'.read d (b.ptr (g i : Int)).addr = some (vals.get i)) →
+      (∀ x, x ∉ b.elems (Buf.img g en) → m' x = m x) → (∀ x, m x ≠ none → m' x ≠ none) →
+      Safe E R (W \ b.elems (Buf.img g en)) Q m' (Prog.ret ())) :
+    Safe E R W Q m (tl.store ptrs vals mask) := by
+  change Safe E R W Q m (tl.store ptrs vals mask >>= Prog.ret)
+  exact safe_store_buf (b := b) (g := g) (en := en) (k := Prog.ret) hA hin hinj hv hW hk
+
 
 /-! ## Padding -/
 

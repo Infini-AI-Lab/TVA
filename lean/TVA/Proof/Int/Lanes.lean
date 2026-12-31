@@ -17,6 +17,12 @@ proof follows the value of each lane `i` (`x.get1 i`, which is `x.get (i, ())`):
   `get2_smul`, `get2_muls`, `get2_lt`, `get2_ltS`, `get2_le`, `get2_eq`, `get2_castInt`. The
   `get_*` lemmas do not rewrite at an index written as a tuple (`(l, ())`): use these.
   `get1_eq_get`, `get2_eq_get` go back to `get`; `scalar_item`: `Tensor.scalar r.item = r`.
+* at the tuple index the model's accesses produce (`x.get (i, ())`, `x.get (i, j, ())`):
+  `get_tuple1`, `get_tuple2` turn them into `get1`/`get2` (not `@[simp]`; put them in a
+  `simp only` set); `get_tl_where`, `get_tl_where_of_true`, `get_tl_where_of_false` at any index
+  (and `get1_`/`get2_` forms); `get_tl_zeros`, `get2_tl_zeros_f32` (`bf16`, `f16`, `get1_`);
+  `b[:, None]`/`b[None, :]` broadcast: `get2_bcastCols_unsqueeze1`, `get2_bcastRows_unsqueeze0`
+  (and tuple forms `get_bcastCols_unsqueeze1`, …); `get2_eq_col_row`.
 * `Tensor.toInt_get1_add`, `toInt_get1_sub`, `toInt_get1_mul`, `toInt_get1_sadd`,
   `toInt_get1_muls`: the value of a lane of `x + y`, `x - y`, `x * y`, `a + x`, `x * a` from the
   values of the operands' lanes, when it fits.
@@ -274,6 +280,117 @@ variable {m : Nat}
     (j : Fin n) : (x.castInt : Tensor [m, n] (IntV sg' w')).get2 i j = IntV.cast (x.get2 i j) := rfl
 
 end IntLanes2
+
+/-! ## Lanes at a tuple index, `tl.where`, `tl.zeros`, `b[:, None]`
+
+The model's memory operations and pointer arithmetic produce lanes written `x.get (i, ())` and
+`x.get (i, j, ())`. `get_tuple1` and `get_tuple2` turn them into `get1`/`get2`, after which the
+`get1_*`/`get2_*` lemmas above apply: `simp only [Tensor.get_tuple2, Tensor.get2_tl_where, …]`.
+They are not `@[simp]` (a global rewrite of every `get` at a tuple would change what a plain
+`simp` leaves in existing proofs). -/
+
+section TupleLanes
+variable {α : Type} {m : Nat} {s : Shape}
+
+/-- A lane at the tuple `(i, ())` is the `get1` lane `i`. -/
+theorem get_tuple1 (x : Tensor [n] α) (i : Fin n) : x.get (i, ()) = x.get1 i := rfl
+
+/-- A lane at the tuple `(i, j, ())` is the `get2` lane `(i, j)`. -/
+theorem get_tuple2 (x : Tensor [m, n] α) (i : Fin m) (j : Fin n) : x.get (i, j, ()) = x.get2 i j :=
+  rfl
+
+/-- Lane `i` of `tl.where(c, x, y)`, at any index: `x`'s where `c` holds, `y`'s elsewhere. -/
+theorem get_tl_where (c : Tensor s Bool) (x y : Tensor s α) (i : Idx s) :
+    (tl.where c x y).get i = if c.get i then x.get i else y.get i := rfl
+
+/-- **Where the condition holds, `tl.where(c, x, y)` takes `x`** (any index, also a tuple:
+`Tensor.get_tl_where_of_true h` with `h : c.get (m, n, ()) = true`). -/
+theorem get_tl_where_of_true {c : Tensor s Bool} {x y : Tensor s α} {i : Idx s}
+    (h : c.get i = true) : (tl.where c x y).get i = x.get i := by
+  rw [get_tl_where, h]; rfl
+
+/-- **Where the condition fails, `tl.where(c, x, y)` takes `y`** (any index, also a tuple). -/
+theorem get_tl_where_of_false {c : Tensor s Bool} {x y : Tensor s α} {i : Idx s}
+    (h : c.get i = false) : (tl.where c x y).get i = y.get i := by
+  rw [get_tl_where, h]; rfl
+
+/-- Lane `i` of `tl.where(c, x, y)` where `c` holds is lane `i` of `x`. -/
+theorem get1_tl_where_of_true {c : Tensor [n] Bool} {x y : Tensor [n] α} {i : Fin n}
+    (h : c.get1 i = true) : (tl.where c x y).get1 i = x.get1 i := get_tl_where_of_true h
+
+/-- Lane `i` of `tl.where(c, x, y)` where `c` fails is lane `i` of `y`. -/
+theorem get1_tl_where_of_false {c : Tensor [n] Bool} {x y : Tensor [n] α} {i : Fin n}
+    (h : c.get1 i = false) : (tl.where c x y).get1 i = y.get1 i := get_tl_where_of_false h
+
+/-- Lane `(i, j)` of `tl.where(c, x, y)` where `c` holds is lane `(i, j)` of `x`. -/
+theorem get2_tl_where_of_true {c : Tensor [m, n] Bool} {x y : Tensor [m, n] α} {i : Fin m}
+    {j : Fin n} (h : c.get2 i j = true) : (tl.where c x y).get2 i j = x.get2 i j :=
+  get_tl_where_of_true h
+
+/-- Lane `(i, j)` of `tl.where(c, x, y)` where `c` fails is lane `(i, j)` of `y`. -/
+theorem get2_tl_where_of_false {c : Tensor [m, n] Bool} {x y : Tensor [m, n] α} {i : Fin m}
+    {j : Fin n} (h : c.get2 i j = false) : (tl.where c x y).get2 i j = y.get2 i j :=
+  get_tl_where_of_false h
+
+/-- Every lane of `tl.zeros(shape, dtype)` is `d.ofBits 0` (`+0` for a float dtype), at any
+index. -/
+theorem get_tl_zeros (d : DType) (i : Idx s) : (tl.zeros s d).get i = d.ofBits 0 := rfl
+
+/-- Every lane of `tl.zeros([n], dtype)` is `d.ofBits 0`. -/
+theorem get1_tl_zeros (d : DType) (i : Fin n) : (tl.zeros [n] d).get1 i = d.ofBits 0 := rfl
+
+/-- Every lane of `tl.zeros([m, n], dtype)` is `d.ofBits 0`. -/
+theorem get2_tl_zeros (d : DType) (i : Fin m) (j : Fin n) :
+    (tl.zeros [m, n] d).get2 i j = d.ofBits 0 := rfl
+
+/-- Every lane of `tl.zeros([n], tl.float32)` is `+0`. -/
+theorem get1_tl_zeros_f32 (i : Fin n) : (tl.zeros [n] .f32).get1 i = (FloatV.ofPat 0 : F32) := rfl
+
+/-- Every lane of `tl.zeros([m, n], tl.float32)` is `+0`. -/
+theorem get2_tl_zeros_f32 (i : Fin m) (j : Fin n) :
+    (tl.zeros [m, n] .f32).get2 i j = (FloatV.ofPat 0 : F32) := rfl
+
+/-- Every lane of `tl.zeros([n], tl.bfloat16)` is `+0`. -/
+theorem get1_tl_zeros_bf16 (i : Fin n) : (tl.zeros [n] .bf16).get1 i = (FloatV.ofPat 0 : BF16) :=
+  rfl
+
+/-- Every lane of `tl.zeros([m, n], tl.bfloat16)` is `+0`. -/
+theorem get2_tl_zeros_bf16 (i : Fin m) (j : Fin n) :
+    (tl.zeros [m, n] .bf16).get2 i j = (FloatV.ofPat 0 : BF16) := rfl
+
+/-- Every lane of `tl.zeros([n], tl.float16)` is `+0`. -/
+theorem get1_tl_zeros_f16 (i : Fin n) : (tl.zeros [n] .f16).get1 i = (FloatV.ofPat 0 : F16) := rfl
+
+/-- Every lane of `tl.zeros([m, n], tl.float16)` is `+0`. -/
+theorem get2_tl_zeros_f16 (i : Fin m) (j : Fin n) :
+    (tl.zeros [m, n] .f16).get2 i j = (FloatV.ofPat 0 : F16) := rfl
+
+/-- Lane `(i, j)` of `b[:, None]` broadcast to `n` columns (`bcastCols (unsqueeze1 b) n`) is
+lane `i` of `b`. -/
+theorem get2_bcastCols_unsqueeze1 (b : Tensor [m] α) (i : Fin m) (j : Fin n) :
+    (b.unsqueeze1.bcastCols n).get2 i j = b.get1 i := rfl
+
+/-- Lane `(i, j)` of `b[None, :]` broadcast to `m` rows (`bcastRows (unsqueeze0 b) m`) is lane
+`j` of `b`. -/
+theorem get2_bcastRows_unsqueeze0 (b : Tensor [n] α) (i : Fin m) (j : Fin n) :
+    (b.unsqueeze0.bcastRows m).get2 i j = b.get1 j := rfl
+
+/-- `get2_bcastCols_unsqueeze1` at the tuple `(i, j, ())`: lane `(i, j)` of `b[:, None]` broadcast
+is `b.get (i, ())`. -/
+theorem get_bcastCols_unsqueeze1 (b : Tensor [m] α) (i : Fin m) (j : Fin n) :
+    (b.unsqueeze1.bcastCols n).get (i, j, ()) = b.get (i, ()) := rfl
+
+/-- `get2_bcastRows_unsqueeze0` at the tuple `(i, j, ())`: lane `(i, j)` of `b[None, :]`
+broadcast is `b.get (j, ())`. -/
+theorem get_bcastRows_unsqueeze0 (b : Tensor [n] α) (i : Fin m) (j : Fin n) :
+    (b.unsqueeze0.bcastRows m).get (i, j, ()) = b.get (j, ()) := rfl
+
+/-- Lane `(i, j)` of `x[:, None] == y[None, :]` compares lane `i` of `x` with lane `j` of `y`. -/
+theorem get2_eq_col_row {sg : Bool} {w : Nat} (x : Tensor [m] (IntV sg w))
+    (y : Tensor [n] (IntV sg w)) (i : Fin m) (j : Fin n) :
+    ((x.col n).eq (y.row m)).get2 i j = (x.get1 i).eq (y.get1 j) := rfl
+
+end TupleLanes
 
 /-! ## Integer `tl.sum` of a rank-1 tensor -/
 

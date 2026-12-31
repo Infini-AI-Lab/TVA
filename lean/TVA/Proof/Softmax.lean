@@ -3,6 +3,8 @@ import TVA.Proof.Softmax.Exact
 import TVA.Proof.Softmax.Error
 import TVA.Proof.Softmax.TwoRate
 import TVA.Proof.Softmax.Lane
+import TVA.Proof.Softmax.Gap
+import TVA.Proof.Softmax.RowMax
 
 /-!
 # Online softmax
@@ -35,6 +37,11 @@ float error lemmas and the device facts (`tl.math.exp2`, `tl.dot`, `tl.sum`).
   device facts: `exp_sub_lane` (`tl.sub`, any gap), `exp_sub_negInf` (a masked lane), `subc_approx`
   and `exp_subc_lane` (`tl.subc` of approximations), `exp_masked_lane` and `exp_subc_masked` (a
   masked lane through `tl.subc`).
+* `TVA.Proof.Softmax.Gap`: a lane with a gap bound `m − x ≤ Z ≤ 2^16`: `exp_sub_lane_gap`
+  (`2^-22·(101/100 + 19/25·Z)·e^(x−m) + 2^-140`), `exp_sub_lane_mul` (multiplicative form
+  `p = e^(x−m)·f + ρ`), `exp_sub_negInf_eq` (a masked lane is exactly `+0`), `exists_clamp`.
+* `TVA.Proof.Softmax.RowMax`: `max_new` (`tl.maximum` of a running maximum that may be `−∞`),
+  `running_max` (after a padded row), `row_max_padded` (partial maxima that may all be `−∞`).
 
 Everything is in the namespace `TVA.Softmax`.
 -/

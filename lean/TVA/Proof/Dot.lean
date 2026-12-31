@@ -5,6 +5,7 @@ import TVA.Proof.Dot.Chunk8
 import TVA.Proof.Dot.Chunk16
 import TVA.Proof.Dot.Scaled
 import TVA.Proof.Dot.Sm90
+import TVA.Proof.Dot.RowSum
 
 /-!
 # The `tl.dot` accumulation kit
@@ -31,6 +32,8 @@ in the shape it was measured in. This kit turns them into bounds on the patterns
   exact values of scaled elements.
 * `TVA.Proof.Dot.Sm90`: the device facts in the shapes a proof wants, from `h : Device P`
   (`h.dotE5m2Lift`, `h.dotF16Acc`, `h.dotI8_eq`), and `sum_bcast_mul_err`.
+* `TVA.Proof.Dot.RowSum`: a row's `tl.sum(x * y)` in `ℝ` with lanes masked to zero past `D`
+  (`Dot.sum_mul_err`), and `Dot.sum_range_of_zero`.
 
 A GEMM proof: `safe_dot_add` in the loop body, `DotLoop.dotAdd_step` (or `DotLift.dotAdd_step`
 with `h.dotF16 p`, `h.dotE5m2Lift p`, …) for each output element, and `DotLoop.accum` across the

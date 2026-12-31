@@ -20,6 +20,10 @@ so `hP.expF32.apply …` reads as the fact applied:
 * `Device.ExpF32.near` (an argument `t` within `δ` of a real `D`: the error against `e^D`),
   `ExpF32.near_lin` (the same, linear in `δ ≤ 1/12`);
 * `Device.DivF32InfDividend.negInf_div`: `−∞ / y = −∞` for a finite `y > 0`;
+* `Device.Log2F32.apply` (`x > 0`); `Device.ExpF32.lt_89_of_exp_le`, `ExpF32.lt_89_of_room` (an
+  exponential that fits `float32`, or `ExpF32.apply`'s room, has an argument below `89`);
+  `Device.DivFull.apply_rat` (the fact in `ℚ`), `DivFull.sign_rat` (the result keeps the quotient's
+  sign), `DivFull.recip` (`1 / s` for `|s| ≥ 2^-126`: error and sign);
 * `Device.SumDepth.sumBound_le`: a float reduction over `n ≤ 2^k` positions has a tree of depth
   at most `k`.
 
@@ -403,5 +407,130 @@ theorem Exp2F32.apply_le127 {P : Platform} (h : Device.Exp2F32 P) {x r : F32}
   have e3 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * 2 ^ (127 : ℤ) + 2 ^ (-126 : ℤ) ≤ (2 ^ 24 - 1) * 2 ^ 104 := by
     norm_num
   linarith
+
+/-! ## More facts unpacked: `log2`, the reach of `tl.exp`, the division in `ℚ` -/
+
+/-- **`tl.math.log2` on `float32`, unpacked** (`Device.Log2F32`): for a finite `x > 0` (no room
+needed: `|log₂ x| ≤ 149`), finite and within `2^-22·|log₂ x| + 2^-149` of `log₂ x`. -/
+theorem Log2F32.apply {P : Platform} (h : Device.Log2F32 P) {x r : F32}
+    (hr : P.math .log2 .binary32 x r) (hx : x.isFinite = true) (hx0 : 0 < x.toReal) :
+    r.isFinite = true ∧ |r.toReal - Real.logb 2 x.toReal| ≤
+      (2 : ℝ) ^ (-22 : ℤ) * |Real.logb 2 x.toReal| + (2 : ℝ) ^ (-149 : ℤ) := by
+  obtain ⟨ref, href, hacc⟩ := h
+  simp only [MathFn.ref, Option.some.injEq] at href
+  subst href
+  have hup : Real.logb 2 x.toReal ≤ 128 := by
+    have h1 := (abs_le.mp (FloatV.abs_toReal_le_maxVal Format.binary32_regular hx)).2
+    rw [Format.binary32_maxVal_real] at h1
+    have h2 : x.toReal ≤ (2 : ℝ) ^ (128 : ℝ) := h1.trans (by norm_num)
+    have h3 := Real.logb_le_logb_of_le (b := 2) (by norm_num) hx0 h2
+    rwa [Real.logb_rpow (by norm_num) (by norm_num)] at h3
+  have hlo : -149 ≤ Real.logb 2 x.toReal := by
+    have h1 := FloatV.two_eta_le_abs_toReal Format.binary32_regular (ne_of_gt hx0)
+    rw [Format.binary32_eta_real, abs_of_pos hx0] at h1
+    have e : (2 : ℝ) ^ (-149 : ℝ) = (2 : ℝ) ^ (-149 : ℤ) := by
+      rw [← Real.rpow_intCast]; norm_num
+    have h2 : (2 : ℝ) ^ (-149 : ℝ) ≤ x.toReal := le_trans (by rw [e]; norm_num) h1
+    have h3 := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) h2
+    rwa [Real.logb_rpow (by norm_num) (by norm_num)] at h3
+  have habs : |Real.logb 2 x.toReal| ≤ 149 := abs_le.mpr ⟨by linarith, by linarith⟩
+  have hroom : (1 + (2 : ℝ) ^ (-22 : ℤ)) * |Real.logb 2 x.toReal| + (2 : ℝ) ^ (-149 : ℤ) ≤
+      ((Format.binary32.maxVal : ℚ) : ℝ) := by
+    rw [Format.binary32_maxVal_real]
+    have := mul_le_mul_of_nonneg_left habs (by positivity : (0 : ℝ) ≤ 1 + 2 ^ (-22 : ℤ))
+    have e3 : (1 + (2 : ℝ) ^ (-22 : ℤ)) * 149 + 2 ^ (-149 : ℤ) ≤ (2 ^ 24 - 1) * 2 ^ 104 := by
+      norm_num
+    linarith
+  exact hacc x r hr hx (Set.mem_univ _) (Set.mem_Ioi.mpr hx0) hroom
+
+/-- **An exponential that fits `float32` has an argument below `89`**: `e^t ≤ maxVal` gives
+`t < 89` (`maxVal < 2^128` and `128·ln 2 < 89`). -/
+theorem ExpF32.lt_89_of_exp_le {t : ℝ} (h : Real.exp t ≤ ((Format.binary32.maxVal : ℚ) : ℝ)) :
+    t < 89 := by
+  by_contra hc
+  push Not at hc
+  have hmax : ((Format.binary32.maxVal : ℚ) : ℝ) < (2 : ℝ) ^ 128 := by
+    rw [Format.binary32_maxVal_real]; norm_num
+  have hlog : (128 : ℝ) * Real.log 2 < 89 := by nlinarith [Real.log_two_lt_d9]
+  have hexp2 : Real.exp (128 * Real.log 2) = (2 : ℝ) ^ 128 := by
+    rw [show (128 : ℝ) = ((128 : ℕ) : ℝ) by norm_num, Real.exp_nat_mul, Real.exp_log (by norm_num)]
+  have h1 : (2 : ℝ) ^ 128 < Real.exp t := by
+    rw [← hexp2]; exact Real.exp_lt_exp.mpr (by linarith)
+  linarith
+
+/-- **The room of `Device.ExpF32` forces the argument below `89`**: for any `X ≥ 0`, the room
+`(1 + 2^-22 + 2^-23·X)·e^t + 2^-140 ≤ maxVal` (as `ExpF32.apply` takes it, e.g. at `X = |t|`)
+gives `t < 89`. -/
+theorem ExpF32.lt_89_of_room {t X : ℝ} (hX : 0 ≤ X)
+    (h : (1 + (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * X)) * Real.exp t + 2 ^ (-140 : ℤ) ≤
+      ((Format.binary32.maxVal : ℚ) : ℝ)) : t < 89 := by
+  refine lt_89_of_exp_le (le_trans ?_ h)
+  have he := Real.exp_pos t
+  have h1 : (0 : ℝ) ≤ (2 ^ (-22 : ℤ) + 2 ^ (-23 : ℤ) * X) * Real.exp t := by positivity
+  have h2 : (0 : ℝ) ≤ 2 ^ (-140 : ℤ) := by positivity
+  nlinarith
+
+/-- **The default `float32` division in `ℚ`** (`Device.DivFull`, with the platform's relation
+first): for finite `x`, `y ≠ 0` and `|x/y| ≤ 2^126`, finite and within `2^-22·|x/y| + 2^-148`. -/
+theorem DivFull.apply_rat {P : Platform} (h : Device.DivFull P) {x y r : F32}
+    (hr : P.div .binary32 x y r) (hx : x.isFinite = true) (hy : y.isFinite = true)
+    (hy0 : y.toRat ≠ 0) (hq : |x.toRat / y.toRat| ≤ (2 : ℚ) ^ 126) :
+    r.isFinite = true ∧ |r.toRat - x.toRat / y.toRat| ≤
+      (2 : ℚ) ^ (-22 : ℤ) * |x.toRat / y.toRat| + (2 : ℚ) ^ (-148 : ℤ) :=
+  h x y r hr hx hy hy0 hq
+
+/-- **The default `float32` division keeps the quotient's sign**: for finite `x`, `y ≠ 0` with
+`2^-147 ≤ |x/y| ≤ 2^126`, the result is positive when `x/y` is and negative when `x/y` is. -/
+theorem DivFull.sign_rat {P : Platform} (h : Device.DivFull P) {x y r : F32}
+    (hr : P.div .binary32 x y r) (hx : x.isFinite = true) (hy : y.isFinite = true)
+    (hy0 : y.toRat ≠ 0) (hq : |x.toRat / y.toRat| ≤ (2 : ℚ) ^ 126)
+    (hlo : (2 : ℚ) ^ (-147 : ℤ) ≤ |x.toRat / y.toRat|) :
+    (0 < x.toRat / y.toRat → 0 < r.toRat) ∧ (x.toRat / y.toRat < 0 → r.toRat < 0) := by
+  obtain ⟨-, hb⟩ := h x y r hr hx hy hy0 hq
+  have hlt : (2 : ℚ) ^ (-22 : ℤ) * |x.toRat / y.toRat| + 2 ^ (-148 : ℤ) < |x.toRat / y.toRat| := by
+    have : (2 : ℚ) ^ (-148 : ℤ) < (1 - 2 ^ (-22 : ℤ)) * 2 ^ (-147 : ℤ) := by norm_num
+    nlinarith
+  refine ⟨fun hpos => ?_, fun hneg => ?_⟩
+  · rw [abs_of_pos hpos] at hlt hb
+    have := (abs_le.mp hb).1
+    linarith
+  · rw [abs_of_neg hneg] at hlt hb
+    have := (abs_le.mp hb).2
+    linarith
+
+/-- **A reciprocal `1 / s` with the default `float32` division** (`Device.DivFull`), for a finite
+`s` with `|s| ≥ 2^-126`: finite, within `2^-22·|1/s| + 2^-148` of `1/s`, and of `s`'s sign. -/
+theorem DivFull.recip {P : Platform} (h : Device.DivFull P) {s r : F32}
+    (hr : P.div .binary32 (FloatV.ofRat 1 : F32) s r) (hs : s.isFinite = true)
+    (hs2 : (2 : ℝ) ^ (-126 : ℤ) ≤ |s.toReal|) :
+    r.isFinite = true ∧
+      |r.toReal - 1 / s.toReal| ≤ 2 ^ (-22 : ℤ) * |1 / s.toReal| + 2 ^ (-148 : ℤ) ∧
+      (0 < s.toRat → 0 < r.toRat) ∧ (s.toRat < 0 → r.toRat < 0) := by
+  have hs2q : (2 : ℚ) ^ (-126 : ℤ) ≤ |s.toRat| := by
+    have : ((2 : ℚ) ^ (-126 : ℤ) : ℝ) ≤ ((|s.toRat| : ℚ) : ℝ) := by
+      push_cast; exact hs2
+    exact_mod_cast this
+  have hs0 : s.toRat ≠ 0 := by
+    intro h0; rw [h0, abs_zero] at hs2q; exact absurd hs2q (not_le.mpr (by positivity))
+  have hspos : 0 < |s.toRat| := abs_pos.mpr hs0
+  have hq : |(FloatV.ofRat 1 : F32).toRat / s.toRat| ≤ 2 ^ 126 := by
+    rw [FloatV.toRat_ofRat_one_f32, abs_div, abs_one, div_le_iff₀ hspos]
+    calc (1 : ℚ) = 2 ^ 126 * 2 ^ (-126 : ℤ) := by norm_num
+      _ ≤ 2 ^ 126 * |s.toRat| := by gcongr
+  have hmax : |s.toRat| < 2 ^ 128 :=
+    lt_of_le_of_lt (FloatV.abs_toRat_le_maxVal Format.binary32_regular hs) Format.binary32_maxVal_lt
+  have hinv : (2 : ℚ) ^ (-147 : ℤ) ≤ |(FloatV.ofRat 1 : F32).toRat / s.toRat| := by
+    rw [FloatV.toRat_ofRat_one_f32, abs_div, abs_one, le_div_iff₀ hspos]
+    calc (2 : ℚ) ^ (-147 : ℤ) * |s.toRat| ≤ 2 ^ (-147 : ℤ) * 2 ^ 128 := by gcongr
+      _ ≤ 1 := by norm_num
+  have hsg := DivFull.sign_rat h hr FloatV.isFinite_ofRat_one_f32 hs hs0 hq hinv
+  obtain ⟨hrf, hb⟩ := h _ s r hr FloatV.isFinite_ofRat_one_f32 hs hs0 hq
+  rw [FloatV.toRat_ofRat_one_f32] at hb hsg
+  refine ⟨hrf, ?_, fun hpos => hsg.1 (by positivity), fun hneg => hsg.2 ?_⟩
+  · have : ((|r.toRat - 1 / s.toRat| : ℚ) : ℝ) ≤
+        (((2 : ℚ) ^ (-22 : ℤ) * |1 / s.toRat| + 2 ^ (-148 : ℤ) : ℚ) : ℝ) := by exact_mod_cast hb
+    push_cast at this
+    simpa [FloatV.toReal_eq] using this
+  · rw [one_div]; exact inv_lt_zero.mpr hneg
 
 end TVA.Device

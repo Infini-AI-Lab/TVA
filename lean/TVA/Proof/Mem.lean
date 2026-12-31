@@ -18,6 +18,8 @@ The facts about `Mem` (`TVA.Memory`) and about the accesses of a `tl.load` or `t
   `Mem.writable_write`, `writeAll_present`, `writeAll_writable`); a successful read touches only
   present bytes at an aligned address (`Mem.present_of_read`, `Mem.aligned_of_read`; together
   `Mem.writable_of_read`).
+* **A memory of zeros** (a counterexample's `testMem`): an aligned element whose bytes are present
+  and `0` reads as `d.ofBits 0` (`Mem.read_of_zero`, `Mem.read_of_allZero`, `Mem.readBytes_of_zero`).
 * **Stores to distinct elements.** When no two enabled lanes overlap (`DistinctLanes`), a store
   reads back lane by lane in any order of its lanes (`writeAll_read`).
 
@@ -210,6 +212,42 @@ theorem write_present {m : Mem} {d : DType} {a : Int} (v : d.Val) {x : Int} (hx 
 theorem writable_write {m : Mem} {d d' : DType} {a b : Int} (v : d.Val) (h : m.Writable d' b) :
     (m.write d a v).Writable d' b :=
   ⟨h.1, fun i hi => write_present v (h.2 i hi)⟩
+
+/-! ### A memory of zeros (counterexamples) -/
+
+/-- `n` bytes from `a` that are all present and `0` read as `n` zero bytes. -/
+theorem readBytes_of_zero {m : Mem} : ∀ {n : Nat} {a : Int}, (∀ k : Nat, k < n → m (a + k) = some 0) →
+    m.readBytes a n = some (List.replicate n 0)
+  | 0, _, _ => rfl
+  | n + 1, a, h => by
+    have h0 : m a = some 0 := by simpa using h 0 (by omega)
+    have ih := readBytes_of_zero (n := n) (a := a + 1) fun k hk => by
+      have := h (k + 1) (by omega); rwa [show a + ((k + 1 : Nat) : Int) = a + 1 + k by push_cast; ring]
+        at this
+    simp only [readBytes, h0, ih, List.replicate_succ]
+
+/-- The little-endian value of zero bytes is `0`. -/
+theorem _root_.TVA.Bytes.leValue_replicate_zero : ∀ n : Nat, Bytes.leValue (List.replicate n 0) = 0
+  | 0 => rfl
+  | n + 1 => by simp only [List.replicate_succ, Bytes.leValue, Bytes.leValue_replicate_zero n]; rfl
+
+/-- **An aligned element whose bytes are all present and `0` reads as `d.ofBits 0`** (`+0` for a
+float dtype, `0` for an integer dtype). -/
+theorem read_of_zero {m : Mem} {d : DType} {a : Int} (ha : Aligned d a)
+    (h : ∀ k : Nat, k < d.bytes → m (a + k) = some 0) : m.read d a = some (d.ofBits 0) := by
+  simp only [read, ha, ite_true, readBytes_of_zero h, Option.map_some,
+    Bytes.leValue_replicate_zero]
+
+/-- **In a memory where every byte is present and `0`** (`testMem`, `fun _ => some 0`), every
+aligned element reads as `d.ofBits 0`. -/
+theorem read_of_allZero {m : Mem} (hm : ∀ x, m x = some 0) {d : DType} {a : Int}
+    (ha : Aligned d a) : m.read d a = some (d.ofBits 0) :=
+  read_of_zero ha fun _ _ => hm _
+
+/-- In a memory where every byte is present and `0`, `n` bytes read as `n` zero bytes. -/
+theorem readBytes_of_allZero {m : Mem} (hm : ∀ x, m x = some 0) (a : Int) (n : Nat) :
+    m.readBytes a n = some (List.replicate n 0) :=
+  readBytes_of_zero fun _ _ => hm _
 
 end Mem
 

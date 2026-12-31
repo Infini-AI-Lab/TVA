@@ -17,7 +17,8 @@ the rest `k`, for every result the conversion may give.
 
 Integers converted to floats: `tl.ItofRel.exact` (into a standard format, an integer of magnitude
 at most `2^(m+1)` is exact), `tl.ItofRel.binary32_exact` (`|z| ≤ 2^24`), `tl.ItofRel.binary32_err`
-(`|z| ≤ 2^53`: one rounding, `2^-24·|z| + 2^-150`).
+(`|z| ≤ 2^53`: one rounding, `2^-24·|z| + 2^-150`); in `ℚ`: `tl.ItofRel.binary32_exact_rat`,
+`tl.ItofRel.binary32_err_rat`.
 
 How this fits: model → `Safe` per program (the rules of `TVA.Proof.Rules`) → `correct_of_safe`.
 -/
@@ -206,6 +207,26 @@ theorem ItofRel.binary32_err {z : ℤ} (hz : |z| ≤ 2 ^ 53) {r : F32} (h : tl.I
   push_cast at h3
   rw [hzR]; push_cast
   linarith
+
+/-- **An integer `|z| ≤ 2^24` converted to `float32` is exact, in `ℚ`** (`tl.ItofRel .binary32`):
+finite, with value `z`. -/
+theorem ItofRel.binary32_exact_rat {z : ℤ} (hz : |z| ≤ 2 ^ 24) {r : F32}
+    (h : tl.ItofRel .binary32 z r) : r.isFinite = true ∧ r.toRat = z := by
+  obtain ⟨h1, h2, -⟩ := ItofRel.exact Format.binary32_std hz h
+  exact ⟨h1, h2⟩
+
+/-- **An integer `|z| ≤ 2^53` converted to `float32`, in `ℚ`** (`tl.ItofRel .binary32`): one
+rounding, finite and within `2^-24·|z| + 2^-150`. -/
+theorem ItofRel.binary32_err_rat {z : ℤ} (hz : |z| ≤ 2 ^ 53) {r : F32}
+    (h : tl.ItofRel .binary32 z r) :
+    r.isFinite = true ∧ |r.toRat - z| ≤ (2 : ℚ) ^ (-24 : ℤ) * |(z : ℚ)| + (2 : ℚ) ^ (-150 : ℤ) := by
+  obtain ⟨h1, h2⟩ := ItofRel.binary32_err hz h
+  refine ⟨h1, ?_⟩
+  have e : (((2 : ℚ) ^ (-24 : ℤ) * |(z : ℚ)| + (2 : ℚ) ^ (-150 : ℤ) : ℚ) : ℝ) =
+      (2 : ℝ) ^ (-24 : ℤ) * |(z : ℝ)| + (2 : ℝ) ^ (-150 : ℤ) := by push_cast; rfl
+  have e2 : ((r.toRat - z : ℚ) : ℝ) = r.toReal - z := by push_cast; rfl
+  rw [← e, ← e2, ← Rat.cast_abs] at h2
+  exact_mod_cast h2
 
 end tl
 

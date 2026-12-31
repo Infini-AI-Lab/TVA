@@ -3,6 +3,7 @@ import TVA.Proof.Int
 import TVA.Proof.Float
 import TVA.Proof.Softmax
 import TVA.Proof.Norm
+import TVA.Proof.Norm.LayerNorm
 import TVA.Proof.Recurrence
 import TVA.Proof.Dot
 import TVA.Proof.Pattern
@@ -11,6 +12,7 @@ import TVA.Proof.Scan
 import TVA.Proof.Random
 import TVA.Proof.Refute
 import TVA.Proof.RangeSum
+import TVA.Proof.FloatGlue
 
 /-!
 # The proof kit
@@ -29,5 +31,6 @@ definitions in `TVA`.
 * `TVA.Proof.Scan`, `TVA.Proof.Random`: scans, sorts, histograms, and `tl.rand`;
 * `TVA.Proof.Softmax`, `TVA.Proof.Recurrence`: online softmax (and one softmax lane,
   `tl.exp(x − m)`) and decayed recurrences;
-* `TVA.Proof.Norm`: row normalisation (RMSNorm, L2 norm): the factor `rstd` and the output element.
+* `TVA.Proof.Norm`: row normalisation (RMSNorm, L2 norm): the factor `rstd` and the output element;
+  `TVA.Proof.Norm.LayerNorm`: deviations from the mean and the variance of a layer norm.
 -/

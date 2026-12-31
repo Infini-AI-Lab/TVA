@@ -26,7 +26,9 @@ for every widening pair (`toInt_i8_i32`, `toInt_u8_i32`, `toInt_u32_u64`, …) a
 the value of a converted `int1` (`0` or `1`). `ConvRel.exists_i32_i64`, `exists_i64_i64`,
 `exists_i64_i32` give the existence premise of the rule for `tl.convert`.
 `IntV.toInt_ofInt_toInt`, `toInt_ofInt_toInt_unsigned` and `toInt_ofInt_toInt_unsigned_le` are
-the widening facts on `IntV.ofInt a.toInt`, the form `ConvRel` unfolds to.
+the widening facts on `IntV.ofInt a.toInt`, the form `ConvRel` unfolds to. A cast to the same
+type is the identity (`IntV.cast_self`, `Tensor.castInt_self`); a lane of a widening `castInt`
+keeps its value (`Tensor.toInt_get_castInt`).
 -/
 namespace TVA
 
@@ -102,6 +104,13 @@ the cast; every `ConvRel.iff_cast_*` is this. -/
 theorem ofInt_iff_cast {s' : Bool} {w' : Nat} {x : IntV s w} {r : IntV s' w'} :
     r = IntV.ofInt x.toInt ↔ r = IntV.cast x := by
   rw [cast_eq_ofInt]
+
+
+/-- A cast to the same type is the identity (`x.to(tl.int32)` of an `int32`). -/
+theorem cast_self (a : IntV s w) : (a.cast : IntV s w) = a := by
+  cases a with
+  | mk bits =>
+    cases s <;> simp [IntV.cast, BitVec.signExtend_eq, BitVec.setWidth_eq]
 
 end IntV
 
@@ -496,5 +505,21 @@ theorem exists_i64_i32 (x : I64) : ∃ r : I32, ConvRel P .i64 .i32 x r :=
   ⟨_, iff_cast_i64_i32.mpr rfl⟩
 
 end ConvRel
+
+namespace Tensor
+
+/-- `x.castInt` to the tensor's own type is `x` (`x.to(tl.int32)` of an `int32` tensor). -/
+theorem castInt_self {s : Shape} {sg : Bool} {w : Nat} (x : Tensor s (IntV sg w)) :
+    (x.castInt : Tensor s (IntV sg w)) = x := by
+  cases x with
+  | mk g => simp only [Tensor.castInt, Tensor.map]; congr 1; funext i; exact IntV.cast_self (g i)
+
+/-- A lane of a widening `x.castInt` of a signed tensor (at any index) keeps its value, in
+particular a cast to the same type (`w = w'`). -/
+theorem toInt_get_castInt {s : Shape} {w w' : Nat} (x : Tensor s (IntV true w)) (h : w ≤ w')
+    (i : Idx s) : ((x.castInt : Tensor s (IntV true w')).get i).toInt = (x.get i).toInt :=
+  IntV.toInt_cast _ h
+
+end Tensor
 
 end TVA

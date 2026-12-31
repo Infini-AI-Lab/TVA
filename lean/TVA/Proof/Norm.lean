@@ -10,7 +10,8 @@ each from the `tl.*` results (as the `Safe` rules give them) and the device fact
 with its constants written in. The relative errors stay symbolic (`ρ`, `α`, …), so a kernel chains
 the steps and compares the closed form with its tolerance by `norm_num` at the end.
 
-* `Norm.sq_err`: one lane's square `x * x` (`tl.mul`);
+* `Norm.sq_err`: one lane's square `x * x` (`tl.mul`), `|x| ≤ 2^63`; `Norm.sq_err_of_sq_le`: room
+  `x² ≤ 2^127`;
 * `Norm.sumsq_err`: `tl.sum(x * x)` along a tree of fusable additions (`sumc_err_approx` with
   `ρ = 2^-24`, `ε = 2^-150`), given `(1 + 3·2^-24)^D ≤ 1 + c` for the tree's depth `D`;
 * `Norm.mean_err`: the quotient by the row length `N` (`/`, `Device.DivFull`), `N` an exact
@@ -22,12 +23,18 @@ the steps and compares the closed form with its tolerance by `norm_num` at the e
 * `Norm.inv_sqrt_pert` (real): a relative perturbation `ρ ≤ 1/8` of `V` moves `1/√V` by at most
   `(2/3)·ρ`, relative; `Norm.inv_sqrt_of_rel`: an approximation of `1/√v` within `c/√v` is within
   `((2/3)ρ + c·(1 + (2/3)ρ))/√V` of `1/√V`;
-* `Norm.rstd_rsqrt` (`tl.math.rsqrt`, `Device.RsqrtF32`; `c = 2^-22 + 2^-84`) and
-  `Norm.rstd_sqrt_div` (`1.0 / tl.sqrt(v)`, `Device.SqrtF32` and `Device.DivFull`;
-  `c = 2^-21 + 2^-40`): the factor, from `v` within `ρ·V` of `V ≥ 2^-125`;
+* `Norm.inv_sqrt_pert_sharp`, `Norm.inv_sqrt_of_rel_sharp`: the same with
+  `κ = ρ/((2 − ρ)(1 − ρ))` (about `ρ/2`) instead of `(2/3)·ρ`, for `ρ < 1`;
+* `Norm.rsqrt_rel` (`tl.math.rsqrt`, `Device.RsqrtF32`; `c = 2^-22 + 2^-84`) and
+  `Norm.sqrt_div_rel` (`1.0 / tl.sqrt(v)`, `Device.SqrtF32` and `Device.DivFull`;
+  `c = 2^-21 + 2^-40`): the factor against `1/√v` for a finite `v ≥ 2^-126`;
+* `Norm.rstd_rsqrt`, `Norm.rstd_sqrt_div` (`ρ ≤ 1/8`) and `Norm.rstd_rsqrt_sharp`,
+  `Norm.rstd_sqrt_div_sharp` (`ρ ≤ 1/2`): the factor, from `v` within `ρ·V` of `V ≥ 2^-125`;
 * `Norm.elem_err`: `x * rstd * c`, two `float32` products, where the weight `c` is exact
   (`w.to(tl.float32)`: `ω = θ = 0`) or itself rounded (`1.0 + w`: `ω = 2^-24`, `θ = 2^-150`); the
   rounding to the output dtype is `FloatV.NaNEq.cvt_approx_f32_bf16` / `cvt_approx_f32_f16`.
+
+A layer norm's deviations `x − mean` and its variance are in `TVA.Proof.Norm.LayerNorm`.
 
 Everything is in the namespace `TVA.Norm`.
 -/
@@ -103,6 +110,76 @@ theorem inv_sqrt_of_rel {r v V ρ c : ℝ} (hV : 0 < V) (hρ0 : 0 ≤ ρ) (hρ :
       (2 / 3) * ρ * (1 / Real.sqrt V) + c * ((1 + (2 / 3) * ρ) * (1 / Real.sqrt V)) := by ring
   rw [e]; linarith
 
+/-- **A perturbed inverse square root, sharp.** For `V > 0` and `|v − V| ≤ ρ·V` with
+`0 ≤ ρ < 1`, `|1/√v − 1/√V| ≤ ρ/((2 − ρ)(1 − ρ))·(1/√V)` (about `ρ/2` for small `ρ`, against
+`inv_sqrt_pert`'s `(2/3)·ρ`). -/
+theorem inv_sqrt_pert_sharp {v V ρ : ℝ} (hV : 0 < V) (hρ0 : 0 ≤ ρ) (hρ : ρ < 1)
+    (h : |v - V| ≤ ρ * V) :
+    |1 / Real.sqrt v - 1 / Real.sqrt V| ≤ ρ / ((2 - ρ) * (1 - ρ)) * (1 / Real.sqrt V) := by
+  have hvlo : (1 - ρ) * V ≤ v := by have := (abs_le.mp h).1; nlinarith
+  have hv : 0 < v := by
+    have : 0 < (1 - ρ) * V := mul_pos (by linarith) hV
+    linarith
+  set a := Real.sqrt v with ha
+  set b := Real.sqrt V with hb
+  have ha0 : 0 < a := Real.sqrt_pos.mpr hv
+  have hb0 : 0 < b := Real.sqrt_pos.mpr hV
+  have ha2 : a * a = v := Real.mul_self_sqrt hv.le
+  have hb2 : b * b = V := Real.mul_self_sqrt hV.le
+  have hab : (1 - ρ) * b ≤ a := by
+    by_contra hc
+    replace hc := lt_of_not_ge hc
+    have h1 : a * a < ((1 - ρ) * b) * ((1 - ρ) * b) := mul_self_lt_mul_self ha0.le hc
+    have h2 : ((1 - ρ) * b) * ((1 - ρ) * b) = (1 - ρ) * (1 - ρ) * V := by rw [← hb2]; ring
+    have h3 : (1 - ρ) * (1 - ρ) * V ≤ (1 - ρ) * V := by
+      have : (1 - ρ) * (1 - ρ) ≤ 1 - ρ := by nlinarith
+      nlinarith
+    linarith
+  have hid : (1 / a - 1 / b) * (a * b * (a + b)) = V - v := by
+    field_simp
+    rw [← ha2, ← hb2]
+    ring
+  set K := (2 - ρ) * (1 - ρ) with hK
+  have hK0 : 0 < K := by rw [hK]; exact mul_pos (by linarith) (by linarith)
+  have hD : K * (b * b * b) ≤ a * b * (a + b) := by
+    have h2 : (1 - ρ) * b * b ≤ a * b := mul_le_mul_of_nonneg_right hab hb0.le
+    have h3 : (2 - ρ) * b ≤ a + b := by linarith
+    have h1 : (1 - ρ) * b * b * ((2 - ρ) * b) ≤ a * b * (a + b) :=
+      mul_le_mul h2 h3 (by nlinarith) (by positivity)
+    have e : K * (b * b * b) = (1 - ρ) * b * b * ((2 - ρ) * b) := by rw [hK]; ring
+    linarith
+  have hkey : |1 / a - 1 / b| * (K * (b * b * b)) ≤ ρ * (b * b) := by
+    have h1 : |1 / a - 1 / b| * (K * (b * b * b)) ≤ |1 / a - 1 / b| * (a * b * (a + b)) :=
+      mul_le_mul_of_nonneg_left hD (abs_nonneg _)
+    have h2 : |1 / a - 1 / b| * (a * b * (a + b)) = |V - v| := by
+      rw [← hid, abs_mul, abs_of_pos (by positivity : 0 < a * b * (a + b))]
+    have h3 : |V - v| ≤ ρ * (b * b) := by rw [abs_sub_comm, hb2]; exact h
+    linarith
+  have hpos : 0 < K * (b * b * b) := by positivity
+  have hR : ρ / K * (1 / b) * (K * (b * b * b)) = ρ * (b * b) := by
+    field_simp
+  rw [← hR] at hkey
+  exact le_of_mul_le_mul_right hkey hpos
+
+/-- **An approximate inverse square root of a perturbed value, sharp.** If `r` is within
+`c·(1/√v)` of `1/√v` and `v` within `ρ·V` of `V > 0` (`0 ≤ ρ < 1`), then with
+`κ = ρ/((2 − ρ)(1 − ρ))`, `r` is within `(κ + c·(1 + κ))·(1/√V)` of `1/√V`. -/
+theorem inv_sqrt_of_rel_sharp {r v V ρ c : ℝ} (hV : 0 < V) (hρ0 : 0 ≤ ρ) (hρ : ρ < 1)
+    (hc : 0 ≤ c) (hv : |v - V| ≤ ρ * V) (hr : |r - 1 / Real.sqrt v| ≤ c * (1 / Real.sqrt v)) :
+    |r - 1 / Real.sqrt V| ≤
+      (ρ / ((2 - ρ) * (1 - ρ)) + c * (1 + ρ / ((2 - ρ) * (1 - ρ)))) * (1 / Real.sqrt V) := by
+  have hp := inv_sqrt_pert_sharp hV hρ0 hρ hv
+  set κ := ρ / ((2 - ρ) * (1 - ρ)) with hκ
+  have hle : 1 / Real.sqrt v ≤ (1 + κ) * (1 / Real.sqrt V) := by
+    have := (abs_le.mp hp).2; linarith
+  have h1 : c * (1 / Real.sqrt v) ≤ c * ((1 + κ) * (1 / Real.sqrt V)) :=
+    mul_le_mul_of_nonneg_left hle hc
+  have htri : |r - 1 / Real.sqrt V| ≤ |r - 1 / Real.sqrt v| + |1 / Real.sqrt v - 1 / Real.sqrt V| :=
+    abs_sub_le _ _ _
+  have e : (κ + c * (1 + κ)) * (1 / Real.sqrt V) =
+      κ * (1 / Real.sqrt V) + c * ((1 + κ) * (1 / Real.sqrt V)) := by ring
+  rw [e]; linarith
+
 /-! ## The factor `rstd` -/
 
 /-- A finite `float32` is at most `2^128` in magnitude. -/
@@ -133,18 +210,15 @@ private theorem v_ge {v V ρ : ℝ} (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ :
   have h3 : (2 : ℝ) ^ (-126 : ℤ) ≤ (7 / 8) * 2 ^ (-125 : ℤ) := by norm_num
   exact h3.trans ((mul_le_mul_of_nonneg_left hV (by norm_num : (0 : ℝ) ≤ 7 / 8)).trans h2)
 
-/-- **`rstd = tl.math.rsqrt(v)`** (`Device.RsqrtF32`). For a finite `v` within `ρ·V` of
-`V ≥ 2^-125` (`0 ≤ ρ ≤ 1/8`), the result is finite and within
-`((2/3)·ρ + (2^-22 + 2^-84)·(1 + (2/3)·ρ))·(1/√V)` of `1/√V`. -/
-theorem rstd_rsqrt {P : Platform} (hrs : Device.RsqrtF32 P) {v r : F32} {V ρ : ℝ}
-    (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ 1 / 8)
-    (hvf : v.isFinite = true) (hv : |v.toReal - V| ≤ ρ * V) (hr : P.math .rsqrt .binary32 v r) :
-    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt V| ≤
-      ((2 / 3) * ρ + ((2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-84 : ℤ)) * (1 + (2 / 3) * ρ)) * (1 / Real.sqrt V) := by
-  have hv126 := v_ge hV hρ hv
-  have hV0 : 0 < V := lt_of_lt_of_le (by positivity) hV
+/-- **`tl.math.rsqrt(v)` against `1/√v`** (`Device.RsqrtF32`): for a finite `v ≥ 2^-126`, the result
+is finite and within `(2^-22 + 2^-84)·(1/√v)` of `1/√v` (the absolute error charged to `1/√v`). -/
+theorem rsqrt_rel {P : Platform} (hrs : Device.RsqrtF32 P) {v r : F32}
+    (hvf : v.isFinite = true) (hv126 : (2 : ℝ) ^ (-126 : ℤ) ≤ v.toReal)
+    (hr : P.math .rsqrt .binary32 v r) :
+    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt v.toReal| ≤
+      ((2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-84 : ℤ)) * (1 / Real.sqrt v.toReal) := by
   obtain ⟨h1, h2⟩ := hrs.apply hr hvf hv126
-  refine ⟨h1, inv_sqrt_of_rel hV0 hρ0 hρ (by positivity) hv ?_⟩
+  refine ⟨h1, ?_⟩
   have hge := inv_sqrt_ge (lt_of_lt_of_le (by positivity) hv126) (toReal_le_two_pow128 hvf)
   have h3 : (2 : ℝ) ^ (-149 : ℤ) ≤ 2 ^ (-84 : ℤ) * (1 / Real.sqrt v.toReal) := by
     have := mul_le_mul_of_nonneg_left hge (by positivity : (0 : ℝ) ≤ 2 ^ (-84 : ℤ))
@@ -155,18 +229,15 @@ theorem rstd_rsqrt {P : Platform} (hrs : Device.RsqrtF32 P) {v r : F32} {V ρ : 
       2 ^ (-22 : ℤ) * (1 / Real.sqrt v.toReal) + 2 ^ (-84 : ℤ) * (1 / Real.sqrt v.toReal) := by ring
   rw [e]; linarith
 
-/-- **`rstd = 1.0 / tl.sqrt(v)`** (`Device.SqrtF32`, then `Device.DivFull` with an exact `1`).
-For a finite `v` within `ρ·V` of `V ≥ 2^-125` (`0 ≤ ρ ≤ 1/8`), the result is finite and within
-`((2/3)·ρ + (2^-21 + 2^-40)·(1 + (2/3)·ρ))·(1/√V)` of `1/√V`. -/
-theorem rstd_sqrt_div {P : Platform} (hsq : Device.SqrtF32 P) (hdiv : Device.DivFull P)
-    {v s one r : F32} {V ρ : ℝ}
-    (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ 1 / 8)
-    (hvf : v.isFinite = true) (hv : |v.toReal - V| ≤ ρ * V) (hs : P.math .sqrt .binary32 v s)
+/-- **`1.0 / tl.sqrt(v)` against `1/√v`** (`Device.SqrtF32`, then `Device.DivFull` with an exact
+`1`): for a finite `v ≥ 2^-126`, the result is finite and within `(2^-21 + 2^-40)·(1/√v)` of
+`1/√v`. -/
+theorem sqrt_div_rel {P : Platform} (hsq : Device.SqrtF32 P) (hdiv : Device.DivFull P)
+    {v s one r : F32} (hvf : v.isFinite = true) (hv126 : (2 : ℝ) ^ (-126 : ℤ) ≤ v.toReal)
+    (hs : P.math .sqrt .binary32 v s)
     (hof : one.isFinite = true) (hov : one.toReal = 1) (hr : P.div .binary32 one s r) :
-    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt V| ≤
-      ((2 / 3) * ρ + ((2 : ℝ) ^ (-21 : ℤ) + 2 ^ (-40 : ℤ)) * (1 + (2 / 3) * ρ)) * (1 / Real.sqrt V) := by
-  have hv126 := v_ge hV hρ hv
-  have hV0 : 0 < V := lt_of_lt_of_le (by positivity) hV
+    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt v.toReal| ≤
+      ((2 : ℝ) ^ (-21 : ℤ) + 2 ^ (-40 : ℤ)) * (1 / Real.sqrt v.toReal) := by
   have hvpos : 0 < v.toReal := lt_of_lt_of_le (by positivity) hv126
   obtain ⟨hsf, hserr⟩ := hsq.apply hs hvf (Or.inr hv126)
   set w := Real.sqrt v.toReal with hw
@@ -220,8 +291,7 @@ theorem rstd_sqrt_div {P : Platform} (hsq : Device.SqrtF32 P) (hdiv : Device.Div
     linarith
   obtain ⟨hrf, hrerr⟩ := hdiv.apply hr hof hsf hs0.ne' hq126
   rw [hq, abs_of_pos hinvs0] at hrerr
-  refine ⟨hrf, inv_sqrt_of_rel hV0 hρ0 hρ (by positivity) hv ?_⟩
-  rw [← hw, ← hWdef]
+  refine ⟨hrf, ?_⟩
   -- `|1/s − W| ≤ σ·(1 + 2σ)·W`
   have hdiff : |1 / s.toReal - W| ≤ σ * ((1 + 2 * σ) * W) := by
     have e : 1 / s.toReal - W = (w - s.toReal) * (1 / s.toReal) * W := by
@@ -252,6 +322,73 @@ theorem rstd_sqrt_div {P : Platform} (hsq : Device.SqrtF32 P) (hdiv : Device.Div
   generalize (2 : ℝ) ^ (-21 : ℤ) + 2 ^ (-40 : ℤ) = k at *
   linarith
 
+/-- **`rstd = tl.math.rsqrt(v)`** (`Device.RsqrtF32`). For a finite `v` within `ρ·V` of
+`V ≥ 2^-125` (`0 ≤ ρ ≤ 1/8`), the result is finite and within
+`((2/3)·ρ + (2^-22 + 2^-84)·(1 + (2/3)·ρ))·(1/√V)` of `1/√V`. -/
+theorem rstd_rsqrt {P : Platform} (hrs : Device.RsqrtF32 P) {v r : F32} {V ρ : ℝ}
+    (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ 1 / 8)
+    (hvf : v.isFinite = true) (hv : |v.toReal - V| ≤ ρ * V) (hr : P.math .rsqrt .binary32 v r) :
+    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt V| ≤
+      ((2 / 3) * ρ + ((2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-84 : ℤ)) * (1 + (2 / 3) * ρ)) * (1 / Real.sqrt V) := by
+  have hV0 : 0 < V := lt_of_lt_of_le (by positivity) hV
+  obtain ⟨h1, h2⟩ := rsqrt_rel hrs hvf (v_ge hV hρ hv) hr
+  exact ⟨h1, inv_sqrt_of_rel hV0 hρ0 hρ (by positivity) hv h2⟩
+
+/-- **`rstd = 1.0 / tl.sqrt(v)`** (`Device.SqrtF32`, then `Device.DivFull` with an exact `1`).
+For a finite `v` within `ρ·V` of `V ≥ 2^-125` (`0 ≤ ρ ≤ 1/8`), the result is finite and within
+`((2/3)·ρ + (2^-21 + 2^-40)·(1 + (2/3)·ρ))·(1/√V)` of `1/√V`. -/
+theorem rstd_sqrt_div {P : Platform} (hsq : Device.SqrtF32 P) (hdiv : Device.DivFull P)
+    {v s one r : F32} {V ρ : ℝ}
+    (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ 1 / 8)
+    (hvf : v.isFinite = true) (hv : |v.toReal - V| ≤ ρ * V) (hs : P.math .sqrt .binary32 v s)
+    (hof : one.isFinite = true) (hov : one.toReal = 1) (hr : P.div .binary32 one s r) :
+    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt V| ≤
+      ((2 / 3) * ρ + ((2 : ℝ) ^ (-21 : ℤ) + 2 ^ (-40 : ℤ)) * (1 + (2 / 3) * ρ)) * (1 / Real.sqrt V) := by
+  have hV0 : 0 < V := lt_of_lt_of_le (by positivity) hV
+  obtain ⟨h1, h2⟩ := sqrt_div_rel hsq hdiv hvf (v_ge hV hρ hv) hs hof hov hr
+  exact ⟨h1, inv_sqrt_of_rel hV0 hρ0 hρ (by positivity) hv h2⟩
+
+/-! ## Sharp forms: `ρ/((2 − ρ)(1 − ρ))` instead of `(2/3)·ρ` -/
+
+/-- From `|v − V| ≤ ρ·V`, `ρ ≤ 1/2` and `V ≥ 2^-125`: `v ≥ 2^-126`. -/
+private theorem v_ge_half {v V ρ : ℝ} (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ : ρ ≤ 1 / 2)
+    (hv : |v - V| ≤ ρ * V) : (2 : ℝ) ^ (-126 : ℤ) ≤ v := by
+  have h1 := (abs_le.mp hv).1
+  have hV0 : 0 ≤ V := le_trans (by positivity) hV
+  have h2 : (1 / 2) * V ≤ v := by nlinarith
+  have h3 : (2 : ℝ) ^ (-126 : ℤ) = (1 / 2) * 2 ^ (-125 : ℤ) := by norm_num
+  rw [h3]
+  exact (mul_le_mul_of_nonneg_left hV (by norm_num : (0 : ℝ) ≤ 1 / 2)).trans h2
+
+/-- **`rstd = tl.math.rsqrt(v)`, sharp** (`Device.RsqrtF32`). For a finite `v` within `ρ·V` of
+`V ≥ 2^-125` (`0 ≤ ρ ≤ 1/2`), with `κ = ρ/((2 − ρ)(1 − ρ))`, the result is finite and within
+`(κ + (2^-22 + 2^-84)·(1 + κ))·(1/√V)` of `1/√V`. -/
+theorem rstd_rsqrt_sharp {P : Platform} (hrs : Device.RsqrtF32 P) {v r : F32} {V ρ : ℝ}
+    (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ 1 / 2)
+    (hvf : v.isFinite = true) (hv : |v.toReal - V| ≤ ρ * V) (hr : P.math .rsqrt .binary32 v r) :
+    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt V| ≤
+      (ρ / ((2 - ρ) * (1 - ρ)) + ((2 : ℝ) ^ (-22 : ℤ) + 2 ^ (-84 : ℤ)) *
+        (1 + ρ / ((2 - ρ) * (1 - ρ)))) * (1 / Real.sqrt V) := by
+  have hV0 : 0 < V := lt_of_lt_of_le (by positivity) hV
+  obtain ⟨h1, h2⟩ := rsqrt_rel hrs hvf (v_ge_half hV hρ hv) hr
+  exact ⟨h1, inv_sqrt_of_rel_sharp hV0 hρ0 (by linarith) (by positivity) hv h2⟩
+
+/-- **`rstd = 1.0 / tl.sqrt(v)`, sharp** (`Device.SqrtF32`, then `Device.DivFull` with an exact
+`1`). For a finite `v` within `ρ·V` of `V ≥ 2^-125` (`0 ≤ ρ ≤ 1/2`), with
+`κ = ρ/((2 − ρ)(1 − ρ))`, the result is finite and within `(κ + (2^-21 + 2^-40)·(1 + κ))·(1/√V)`
+of `1/√V`. -/
+theorem rstd_sqrt_div_sharp {P : Platform} (hsq : Device.SqrtF32 P) (hdiv : Device.DivFull P)
+    {v s one r : F32} {V ρ : ℝ}
+    (hV : (2 : ℝ) ^ (-125 : ℤ) ≤ V) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ 1 / 2)
+    (hvf : v.isFinite = true) (hv : |v.toReal - V| ≤ ρ * V) (hs : P.math .sqrt .binary32 v s)
+    (hof : one.isFinite = true) (hov : one.toReal = 1) (hr : P.div .binary32 one s r) :
+    r.isFinite = true ∧ |r.toReal - 1 / Real.sqrt V| ≤
+      (ρ / ((2 - ρ) * (1 - ρ)) + ((2 : ℝ) ^ (-21 : ℤ) + 2 ^ (-40 : ℤ)) *
+        (1 + ρ / ((2 - ρ) * (1 - ρ)))) * (1 / Real.sqrt V) := by
+  have hV0 : 0 < V := lt_of_lt_of_le (by positivity) hV
+  obtain ⟨h1, h2⟩ := sqrt_div_rel hsq hdiv hvf (v_ge_half hV hρ hv) hs hof hov hr
+  exact ⟨h1, inv_sqrt_of_rel_sharp hV0 hρ0 (by linarith) (by positivity) hv h2⟩
+
 /-! ## The row statistic -/
 
 /-- **One lane's square** `x * x` (`tl.mul`) of a finite `float32` `|x| ≤ 2^63`: finite and within
@@ -267,6 +404,17 @@ theorem sq_err {x r : F32} (h : FloatV.NaNEq (FloatV.mul x x) r) (hx : x.isFinit
     have e : ((2 : ℝ) ^ (63 : ℤ)) ^ 2 ≤ 2 ^ (127 : ℤ) := by norm_num
     linarith
   obtain ⟨h1, h2⟩ := h.mul_err_f32 hx hx hroom
+  rw [hsq, ← pow_two] at h2
+  exact ⟨h1, h2⟩
+
+/-- **One lane's square with room `x² ≤ 2^127`** (`tl.mul` of a finite `float32` by itself):
+finite and within `2^-24·x² + 2^-150` of `x²`. `Norm.sq_err` with the room stated on the square. -/
+theorem sq_err_of_sq_le {x r : F32} (h : FloatV.NaNEq (FloatV.mul x x) r) (hx : x.isFinite = true)
+    (hroom : x.toReal ^ 2 ≤ (2 : ℝ) ^ (127 : ℤ)) :
+    r.isFinite = true ∧ |r.toReal - x.toReal ^ 2| ≤ 2 ^ (-24 : ℤ) * x.toReal ^ 2 + 2 ^ (-150 : ℤ) := by
+  have hsq : |x.toReal * x.toReal| = x.toReal ^ 2 := by
+    rw [← pow_two, abs_of_nonneg (sq_nonneg _)]
+  obtain ⟨h1, h2⟩ := h.mul_err_f32 hx hx (by rw [hsq]; exact hroom)
   rw [hsq, ← pow_two] at h2
   exact ⟨h1, h2⟩
 

@@ -1,5 +1,6 @@
 import TVA.Proof.Basic
 import TVA.Proof.Int.Cast
+import TVA.Proof.Float.Widen
 import TVA.Claim
 
 /-!
@@ -27,6 +28,19 @@ The run itself is built step by step:
   `⟨m, Function.update ps i p⟩`), `Reach.trans`; `InterRace.of_steps` reads the race on the trace.
 * Conversions between integer dtypes are a `pick` with one allowed value:
   `Step.convert_i32_i64`, `Step.convert_i32_i32`, `Step.convert_i64_i64`, `Step.convert_i64_i32`.
+* With the trace kept and no reachable undefined behaviour (`hnub`): `Reach.pick`, `Reach.load`,
+  `Reach.store` (the `Walk` steps on a kept trace), `Reach.noUB_from` (no undefined behaviour from
+  a reachable configuration on), `Reach.here` (start a second trace where one ends).
+* Forward runs: `Reach.head` (a step, then a trace) and `run_step` (step program `i`, then go on
+  from where it leaves); `Silent`, `Silent.reach` (a run of silent steps of one program).
+* One step at common sites: `Step.of_eq`, `Step.guard`, `Step.upToNaN`, `Step.addc` (the IEEE
+  sum), `Step.fsum_one`, `Step.fsum1_one`, `Step.lanes`, `Step.lanes_scalar`, `Step.idiv_const`,
+  `Step.irem_const`, `Step.load1`; conversions `Step.convert_f32_f16`, `Step.convert_f32_bf16`,
+  `Step.convert_f16_f32`, `Step.convert_bf16_f32`, `Step.convert_i32_u32`; concrete loads and
+  stores checked by `decide`: `LoadOk.of_decide`, `StoreOk.of_decide`, `Step.load_of_decide`,
+  `Step.store_of_decide`; `Idx.forall_one`, `Idx.forall_one_one` (every index of a `[1]`,
+  `[1, 1]` tile). A memory of zeros: `Mem.read_of_allZero`, `Buf.valid_of_present`; loops:
+  `tl.forN_peel`, `tl.forRange_peel`.
 
 A typical refutation through undefined behaviour:
 ```
@@ -102,6 +116,118 @@ theorem InterRace.of_steps {L M : List (Fin N × Event)} {x y : Fin N × Event} 
   exact hne he
 
 end Traces
+
+/-! ## Traces that keep every step
+
+A race refutation needs the trace, so `Walk` (which forgets it) does not do. These are the
+`Walk.pick`, `Walk.load`, `Walk.store` steps on a trace kept as `⟨m, Function.update ps i p⟩`
+(`Reach.step_update`): in a launch with no reachable undefined behaviour (`hnub`, what
+`WellBehaved.noUB` gives), a `pick`, load or store of program `i` takes some allowed step. -/
+
+section KeptTraces
+variable {E : Env} {N : Nat}
+
+/-- The empty trace at the end of a trace (to start a second trace there: `Reach.trans r q`). -/
+theorem Reach.here {c c' : Config N} {tr : List (Fin N × Event)} (_ : Reach E c tr c') :
+    Reach E c' [] c' := .refl _
+
+/-- **A forward run**: a step, then a trace from where it leaves, is a trace. -/
+theorem Reach.head {c c' c'' : Config N} {ev : Fin N × Event} {tr : List (Fin N × Event)}
+    (s : LStep E c ev c') (h : Reach E c' tr c'') : Reach E c (ev :: tr) c'' := by
+  induction h with
+  | refl => exact Reach.tail (Reach.refl _) s
+  | tail _ s' ih => exact Reach.tail ih s'
+
+/-- **No undefined behaviour from a reachable configuration on**: from `hnub` at the start and
+a trace `r` to `c1`, no configuration reachable from `c1` is stuck on undefined behaviour. -/
+theorem Reach.noUB_from {st c1 : Config N} {tr1 : List (Fin N × Event)}
+    (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E) (r : Reach E st tr1 c1) :
+    ∀ tr c, Reach E c1 tr c → ¬ c.StuckUB E :=
+  fun _ _ h => hnub _ _ (Reach.trans r h)
+
+/-- **A `pick` without undefined behaviour, on a kept trace**: some allowed value `b`. -/
+theorem Reach.pick {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N → Prog Unit}
+    {i : Fin N} {s : Sig.Site} {k : Sig.Out s → Prog Unit}
+    (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E)
+    (h : Reach E st tr ⟨m, Function.update ps i (.pick s k)⟩) :
+    ∃ b, Reach E st (tr ++ [(i, .silent)]) ⟨m, Function.update ps i (k b)⟩ := by
+  by_cases hne : ∃ b, Sig.Allows s b
+  · obtain ⟨b, hb⟩ := hne
+    exact ⟨b, Reach.step_update h (Step.pick b hb)⟩
+  · refine absurd ⟨i, ?_⟩ (hnub _ _ h)
+    show Step E m (Function.update ps i _ i) .ub
+    rw [Function.update_self]; exact Step.pickUB fun b hb => hne ⟨b, hb⟩
+
+/-- **A load without undefined behaviour, on a kept trace**: it reads some value `v`. -/
+theorem Reach.load {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N → Prog Unit}
+    {i : Fin N} {d : DType} {s : Shape} {addrs : Idx s → Option Int}
+    {k : Tensor s d.Val → Prog Unit} (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E)
+    (h : Reach E st tr ⟨m, Function.update ps i (.load d s addrs k)⟩) :
+    ∃ v, Reach E st (tr ++ [(i, { reads := accBytes d addrs })])
+      ⟨m, Function.update ps i (k v)⟩ := by
+  by_cases hb : LoadBad m d addrs
+  · refine absurd ⟨i, ?_⟩ (hnub _ _ h)
+    show Step E m (Function.update ps i _ i) .ub
+    rw [Function.update_self]; exact Step.loadUB hb
+  · refine ⟨⟨fun j => ((addrs j).bind (m.read d)).getD (d.ofBits 0)⟩,
+      Reach.step_update h (Step.load _ ?_)⟩
+    intro j a hj
+    have hn : m.read d a ≠ none := fun hn => hb ⟨j, a, hj, hn⟩
+    obtain ⟨w, hw⟩ := Option.ne_none_iff_exists'.mp hn
+    simp [hj, hw]
+
+/-- **A store without undefined behaviour, on a kept trace**: it writes its enabled lanes (in
+index order). -/
+theorem Reach.store {st : Config N} {tr : List (Fin N × Event)} {m : Mem} {ps : Fin N → Prog Unit}
+    {i : Fin N} {d : DType} {s : Shape} {addrs : Idx s → Option Int} {vals : Tensor s d.Val}
+    {k : Prog Unit} (hnub : ∀ tr c, Reach E st tr c → ¬ c.StuckUB E)
+    (h : Reach E st tr ⟨m, Function.update ps i (.store d s addrs vals k)⟩) :
+    Reach E st (tr ++ [(i, { writes := accBytes d addrs })])
+      ⟨writeAll m d addrs vals (enabled addrs), Function.update ps i k⟩ := by
+  by_cases hok : StoreOk m d addrs
+  · exact Reach.step_update h (Step.store _ hok (List.Perm.refl _))
+  · refine absurd ⟨i, ?_⟩ (hnub _ _ h)
+    show Step E m (Function.update ps i _ i) .ub
+    rw [Function.update_self]; exact Step.storeUB hok
+
+/-- **Run one step of program `i`, then go on** from the configuration it leaves (a refutation
+written top to bottom: `refine run_step i hs ?_` for each step, the goal some trace from the
+current configuration to one satisfying `Q`, e.g. `Config.Done ∧ ¬ Post` or `StuckUB`). -/
+theorem run_step {c : Config N} {Q : Config N → Prop} (i : Fin N) {m' : Mem} {p' : Prog Unit}
+    {e : Event} (hs : Step E c.mem (c.progs i) (.next m' p' e))
+    (h : ∃ tr c'', Reach E ⟨m', Function.update c.progs i p'⟩ tr c'' ∧ Q c'') :
+    ∃ tr c'', Reach E c tr c'' ∧ Q c'' := by
+  obtain ⟨tr, c'', hr, hq⟩ := h
+  exact ⟨_, c'', Reach.head (LStep.step i hs) hr, hq⟩
+
+/-- `Silent E m p q`: program `p` reaches `q` by steps that touch no memory (`pick`, `env`,
+`loop`), memory `m` unchanged. -/
+inductive Silent (E : Env) (m : Mem) : Prog Unit → Prog Unit → Prop where
+  /-- No step. -/
+  | refl (p : Prog Unit) : Silent E m p p
+  /-- A silent step, then more. -/
+  | step {p q r : Prog Unit} : Step E m p (.next m q .silent) → Silent E m q r → Silent E m p r
+
+/-- **A run of silent steps of one program is one trace** of the launch, the program's slot
+updated to where the run ends. -/
+theorem Silent.reach {m : Mem} {p q : Prog Unit} (h : Silent E m p q) :
+    ∀ (progs : Fin N → Prog Unit) (i : Fin N), progs i = p →
+      ∃ tr, Reach E ⟨m, progs⟩ tr ⟨m, Function.update progs i q⟩ := by
+  induction h with
+  | refl p =>
+    intro progs i hi
+    exact ⟨[], by rw [← hi, Function.update_eq_self]; exact .refl _⟩
+  | @step p q r hs _ ih =>
+    intro progs i hi
+    obtain ⟨tr, htr⟩ := ih (Function.update progs i q) i (by simp)
+    rw [Function.update_idem] at htr
+    refine ⟨[(i, .silent)] ++ tr, Reach.trans ?_ htr⟩
+    have hs' : Step E (⟨m, progs⟩ : Config N).mem ((⟨m, progs⟩ : Config N).progs i)
+        (.next m q .silent) := by
+      simp only; rw [hi]; exact hs
+    exact .tail (.refl _) (LStep.step i hs')
+
+end KeptTraces
 
 /-! ## Walking one program -/
 
@@ -190,6 +316,177 @@ theorem Step.convert_i64_i32 {x : Tensor s I64} {k : Tensor s I32 → Prog α} :
   Step.pick _ fun _ => ConvRel.iff_cast_i64_i32.mpr rfl
 
 end Steps
+
+/-! ## One step at common sites -/
+
+section MoreSteps
+variable {E : Env} {m : Mem} {α : Type} {P : Platform} {s : Shape}
+
+/-- A step of a program equal to one that steps (rewrite the program first, e.g. after unfolding
+the model). -/
+theorem Step.of_eq {p q : Prog α} {r : Out α} (h : p = q) (hs : Step E m q r) : Step E m p r :=
+  h ▸ hs
+
+/-- A guard whose condition holds steps silently to the rest. -/
+theorem Step.guard {c : Prop} [dec : Decidable c] {k : Unit → Prog α} (h : c) :
+    Step E m (.pick (@Site.guard c dec) k) (.next m (k ()) .silent) :=
+  Step.pick (s := @Site.guard c dec) () h
+
+/-- An exact float operation (`Site.upToNaN`) steps to its IEEE value. -/
+theorem Step.upToNaN {f : Format} {v : Tensor s (FloatV f)} {k : Tensor s (FloatV f) → Prog α} :
+    Step E m (.pick (Site.upToNaN s f v) k) (.next m (k v) .silent) :=
+  Step.pick (s := Site.upToNaN s f v) v (fun _ => FloatV.NaNEq.refl _)
+
+/-- An addition a product may feed (`Site.addc`) steps to the IEEE sum (`AddRel.ieee`). -/
+theorem Step.addc {f : Format} {fusion : Bool} {x y : Tensor s (FloatV f)}
+    {k : Tensor s (FloatV f) → Prog α} :
+    Step E m (.pick (Site.addc s f fusion x y) k)
+      (.next m (k (Tensor.map2 FloatV.add x y)) .silent) :=
+  Step.pick (s := Site.addc s f fusion x y) _ (fun _ => AddRel.ieee _ _ _)
+
+/-- The float sum of a one-element tensor (`tl.sum` of `[1]`) steps to that element. -/
+theorem Step.fsum_one {f : Format} {fusion : Bool} {depth : Nat} {x : Tensor [1] (FloatV f)}
+    {k : FloatV f → Prog α} :
+    Step E m (.pick (Site.fsum f fusion depth 1 x) k) (.next m (k (x.get1 0)) .silent) :=
+  Step.pick (s := Site.fsum f fusion depth 1 x) _
+    ⟨.leaf 0, List.Perm.refl _, Nat.zero_le _, Tree.Eval.leaf 0⟩
+
+/-- The row sums of a one-column tile (`tl.sum(x, axis=1)` of `[m, 1]`) step to the column. -/
+theorem Step.fsum1_one {f : Format} {fusion : Bool} {depth mm : Nat} {x : Tensor [mm, 1] (FloatV f)}
+    {k : Tensor [mm] (FloatV f) → Prog α} :
+    Step E m (.pick (Site.fsum1 f fusion depth mm 1 x) k)
+      (.next m (k (Tensor.of1 fun i => x.get2 i 0)) .silent) :=
+  Step.pick (s := Site.fsum1 f fusion depth mm 1 x) _
+    (fun _ => ⟨.leaf 0, List.Perm.refl _, Nat.zero_le _, Tree.Eval.leaf 0⟩)
+
+/-- A partial lanewise computation (`Site.lanes`: `//`, `%`, shifts) whose every lane is defined
+steps to the tensor of the lanes. -/
+theorem Step.lanes {β : Type} {g : Idx s → Option β} {k : Tensor s β → Prog α}
+    (h : ∀ i, (g i).isSome) :
+    Step E m (.pick (Site.lanes s β g) k) (.next m (k ⟨fun i => (g i).get (h i)⟩) .silent) :=
+  Step.pick _ (fun i => by simp)
+
+/-- A scalar partial computation (`Site.lanes` at shape `[]`) with the value `r` steps to it. -/
+theorem Step.lanes_scalar {β : Type} {g : Idx [] → Option β} (r : β) {k : Tensor [] β → Prog α}
+    (h : g () = some r) :
+    Step E m (.pick (Site.lanes [] β g) k) (.next m (k (Tensor.scalar r)) .silent) :=
+  Step.pick _ (fun i => by cases i; exact h)
+
+/-- `x // y` of signed integers, `y` the constant `c ≠ 0, −1` in every lane, steps to the lanes'
+`sdiv`. -/
+theorem Step.idiv_const {w : Nat} (x y : Tensor s (IntV true w)) (c : IntV true w)
+    (hy : ∀ i, y.get i = c) (h0 : c.bits ≠ 0) (h1 : c.bits ≠ -1)
+    {k : Tensor s (IntV true w) → Prog α} :
+    Step E m (.pick (Site.lanes s _ fun i => (x.get i).div? (y.get i)) k)
+      (.next m (k ⟨fun i => ⟨(x.get i).bits.sdiv c.bits⟩⟩) .silent) :=
+  Step.pick _ (fun i => by
+    simp only [hy i, IntV.div?]
+    rw [ite_eq_right h0, ite_eq_left trivial, ite_eq_right (fun h => h1 h.2)])
+
+/-- `x % y` of signed integers, `y` the constant `c ≠ 0, −1` in every lane, steps to the lanes'
+`srem`. -/
+theorem Step.irem_const {w : Nat} (x y : Tensor s (IntV true w)) (c : IntV true w)
+    (hy : ∀ i, y.get i = c) (h0 : c.bits ≠ 0) (h1 : c.bits ≠ -1)
+    {k : Tensor s (IntV true w) → Prog α} :
+    Step E m (.pick (Site.lanes s _ fun i => (x.get i).rem? (y.get i)) k)
+      (.next m (k ⟨fun i => ⟨(x.get i).bits.srem c.bits⟩⟩) .silent) :=
+  Step.pick _ (fun i => by
+    simp only [hy i, IntV.rem?]
+    rw [ite_eq_right h0, ite_eq_left trivial, ite_eq_right (fun h => h1 h.2)])
+
+/-- The `pick` of `x.to(tl.uint32)` for an `int32` tensor steps to the reinterpretation. -/
+theorem Step.convert_i32_u32 {x : Tensor s I32} {k : Tensor s U32 → Prog α} :
+    Step E m (.pick (Site.convert P s .i32 .u32 x) k) (.next m (k x.castInt) .silent) :=
+  Step.pick _ fun _ => ConvRel.iff_cast_i32_u32.mpr rfl
+
+/-- The `pick` of `x.to(tl.float16)` for a `float32` tensor steps to the rounding
+`FloatV.cvt`. -/
+theorem Step.convert_f32_f16 {x : Tensor s F32} {k : Tensor s F16 → Prog α} :
+    Step E m (.pick (Site.convert P s .f32 .f16 x) k)
+      (.next m (k (x.map fun v => (FloatV.cvt v : F16))) .silent) :=
+  Step.pick _ fun i => ConvRel.cvt_f32_f16 (x.get i)
+
+/-- The `pick` of `x.to(tl.bfloat16)` for a `float32` tensor steps to the rounding
+`FloatV.cvt`. -/
+theorem Step.convert_f32_bf16 {x : Tensor s F32} {k : Tensor s BF16 → Prog α} :
+    Step E m (.pick (Site.convert P s .f32 .bf16 x) k)
+      (.next m (k (x.map fun v => (FloatV.cvt v : BF16))) .silent) :=
+  Step.pick _ fun i => ConvRel.cvt_f32_bf16 (x.get i)
+
+/-- The `pick` of `x.to(tl.float32)` for a `float16` tensor steps to `FloatV.cvt` (exact). -/
+theorem Step.convert_f16_f32 {x : Tensor s F16} {k : Tensor s F32 → Prog α} :
+    Step E m (.pick (Site.convert P s .f16 .f32 x) k)
+      (.next m (k (x.map fun v => (FloatV.cvt v : F32))) .silent) :=
+  Step.pick _ fun i => ConvRel.cvt_f16_f32 (x.get i)
+
+/-- The `pick` of `x.to(tl.float32)` for a `bfloat16` tensor steps to `FloatV.cvt` (exact). -/
+theorem Step.convert_bf16_f32 {x : Tensor s BF16} {k : Tensor s F32 → Prog α} :
+    Step E m (.pick (Site.convert P s .bf16 .f32 x) k)
+      (.next m (k (x.map fun v => (FloatV.cvt v : F32))) .silent) :=
+  Step.pick _ fun i => ConvRel.cvt_bf16_f32 (x.get i)
+
+/-- **A decidable `LoadOk`**: every lane's address, when enabled, reads the lane of `v`
+(`LoadOk.of_decide (by decide)` on a concrete memory). -/
+theorem LoadOk.of_decide {d : DType} {addrs : Idx s → Option Int} {v : Tensor s d.Val}
+    (h : ∀ i, (addrs i).all (fun a => decide (m.read d a = some (v.get i))) = true) :
+    LoadOk m d addrs v := by
+  intro i a ha
+  have := h i
+  rw [ha] at this
+  simpa using this
+
+/-- **A decidable `StoreOk`**: every enabled lane's address is aligned and its bytes present
+(`StoreOk.of_decide (by decide)` on a concrete memory). -/
+theorem StoreOk.of_decide {d : DType} {addrs : Idx s → Option Int}
+    (h : ∀ i, (addrs i).all (fun a =>
+      decide (Mem.Aligned d a ∧ ∀ j : Nat, j < d.bytes → m (a + j) ≠ none)) = true) :
+    StoreOk m d addrs := by
+  intro i a ha
+  have := h i
+  rw [ha] at this
+  simpa [Mem.Writable] using this
+
+/-- A load whose lanes read `v` (checked by `decide`) steps to `v`. -/
+theorem Step.load_of_decide {d : DType} {addrs : Idx s → Option Int}
+    {k : Tensor s d.Val → Prog α} (v : Tensor s d.Val)
+    (h : ∀ i, (addrs i).all (fun a => decide (m.read d a = some (v.get i))) = true) :
+    Step E m (.load d s addrs k) (.next m (k v) { reads := accBytes d addrs }) :=
+  Step.load v (LoadOk.of_decide h)
+
+/-- A store whose lanes can write (checked by `decide`) steps, writing the lanes in index
+order. -/
+theorem Step.store_of_decide {d : DType} {addrs : Idx s → Option Int} {vals : Tensor s d.Val}
+    {k : Prog α}
+    (h : ∀ i, (addrs i).all (fun a =>
+      decide (Mem.Aligned d a ∧ ∀ j : Nat, j < d.bytes → m (a + j) ≠ none)) = true) :
+    Step E m (.store d s addrs vals k)
+      (.next (writeAll m d addrs vals (enabled addrs)) k { writes := accBytes d addrs }) :=
+  Step.store _ (StoreOk.of_decide h) (List.Perm.refl _)
+
+/-- A scalar load `tl.load(p)` of an element that reads as `v` steps to the rest with `v`. -/
+theorem Step.load1 {d : DType} {β : Type} (p : Ptr d) (v : d.Val)
+    (h : m.read d p.addr = some v) (f : d.Val → Prog β) :
+    Step E m ((tl.load1 p).bind f)
+      (.next m (f v) { reads := accBytes d (s := []) (fun _ => some p.addr) }) := by
+  show Step E m (Prog.load d [] (fun _ => some p.addr) (fun v => (Prog.ret v.item).bind f)) _
+  exact Step.load (Tensor.scalar v) (fun _ a ha => by cases ha; exact h)
+
+/-- Every index of a `[1]` tile is `(0, ())`: a statement about index `(0, ())` holds at every
+index. -/
+theorem Idx.forall_one {Pr : Idx [1] → Prop} (h : Pr ((0 : Fin 1), ())) : ∀ i, Pr i := by
+  rintro ⟨a, ⟨⟩⟩
+  obtain rfl := Subsingleton.elim a 0
+  exact h
+
+/-- Every index of a `[1, 1]` tile is `(0, 0, ())`. -/
+theorem Idx.forall_one_one {Pr : Idx [1, 1] → Prop} (h : Pr ((0 : Fin 1), (0 : Fin 1), ())) :
+    ∀ i, Pr i := by
+  rintro ⟨a, b, ⟨⟩⟩
+  obtain rfl := Subsingleton.elim a 0
+  obtain rfl := Subsingleton.elim b 0
+  exact h
+
+end MoreSteps
 
 /-! ## The claim is false -/
 

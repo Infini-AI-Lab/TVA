@@ -25,7 +25,9 @@ over `n` leaves uses `depth ≤ nodes = n − 1` (`depth_le_nodes`, `nodes_of_co
 platform's depth bound (`tl.sumBound`, `Device.SumDepth.sumBound_le`). `errBound_mono` compares
 bounds; `errBound_le_of_pow_le` (from `(1 + δ)^D ≤ 1 + c`: at most `c·A + η·N·(1 + c)`) and
 `errBound_le_lin` (`D·δ ≤ 1`: at most `2·D·δ·A + 3·η·N`, via `one_add_pow_le`) put it in closed
-form.
+form; for `float32`, `errBound_f32_le` (depth and nodes at most `2^23`: `D·2^-23·A + 2^-126`),
+`errBound_f32_le_succ` (at most `m ≤ 2^20`: `(m + 1)·2^-23·A + 2^-128`) and
+`errBound_f32_scale_le` (the same with one more rounding).
 -/
 namespace TVA.Tree
 
@@ -264,6 +266,101 @@ theorem errBound_le_lin {δ η A : ℚ} {D N : ℕ} (hδ : 0 ≤ δ) (hη : 0 �
   have h1 := errBound_le_of_pow_le (N := N) hη hA (c := 2 * D * δ) (by linarith)
   have h3 : η * N * (1 + 2 * D * δ) ≤ η * N * 3 :=
     mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+  linarith
+
+/-! ## `float32` trees in closed form -/
+
+/-- **A `float32` tree bound in closed form**, depth and node count at most `2^23`:
+`errBound u η D N A ≤ D·2^-23·A + 2^-126`. -/
+theorem errBound_f32_le {A : ℚ} (hA : 0 ≤ A) {D N : ℕ} (hD : D ≤ 2 ^ 23) (hN : N ≤ 2 ^ 23) :
+    errBound Format.binary32.u Format.binary32.eta D N A ≤
+      (D : ℚ) * 2 ^ (-23 : ℤ) * A + 2 ^ (-126 : ℤ) := by
+  rw [Format.binary32_u, Format.binary32_eta]
+  have hDQ : (D : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hD
+  have hNQ : (N : ℚ) ≤ 2 ^ 23 := by exact_mod_cast hN
+  have h24 : (2 : ℚ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
+  have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
+  have h126 : (2 : ℚ) ^ (-126 : ℤ) = 1 / 2 ^ 126 := by norm_num
+  have h150 : (2 : ℚ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
+  have hp := one_add_pow_le (x := (2 : ℚ) ^ (-24 : ℤ)) (by positivity) (n := D)
+    (by rw [h24]; linarith)
+  refine (errBound_le_of_pow_le (N := N) (by positivity) hA hp).trans ?_
+  rw [h24, h23, h126, h150]
+  have h1 : 1 + 2 * (D : ℚ) * (1 / 2 ^ 24) ≤ 2 := by linarith
+  have h2 : (1 / 2 ^ 150 : ℚ) * N * (1 + 2 * D * (1 / 2 ^ 24)) ≤ 1 / 2 ^ 126 :=
+    calc (1 / 2 ^ 150 : ℚ) * N * (1 + 2 * D * (1 / 2 ^ 24)) ≤ (1 / 2 ^ 150) * 2 ^ 23 * 2 := by
+          gcongr
+      _ = 1 / 2 ^ 126 := by norm_num
+  have : (D : ℚ) * (1 / 2 ^ 23) * A = 2 * D * (1 / 2 ^ 24) * A := by ring
+  linarith
+
+/-- **A `float32` scan or sum of at most `2^20` steps in closed form**: a tree of depth and node
+count at most `m ≤ 2^20` has `errBound u η D N A ≤ (m + 1)·2^-23·A + 2^-128`. -/
+theorem errBound_f32_le_succ {A : ℚ} (hA : 0 ≤ A) {D N m : ℕ} (hD : D ≤ m) (hN : N ≤ m)
+    (hm : m ≤ 2 ^ 20) :
+    errBound Format.binary32.u Format.binary32.eta D N A ≤
+      ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by
+  have hu0 : (0 : ℚ) ≤ Format.binary32.u := Format.u_nonneg
+  have he0 : (0 : ℚ) ≤ Format.binary32.eta := Format.eta_nonneg
+  refine (errBound_mono hu0 he0 hD hN hA le_rfl).trans ?_
+  rw [Format.binary32_u, Format.binary32_eta]
+  have hmq : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
+  have hm0 : (0 : ℚ) ≤ m := by positivity
+  refine (errBound_le_lin (D := m) (N := m) (by positivity) (by positivity) hA
+    (by nlinarith [show (2 : ℚ) ^ 20 * 2 ^ (-24 : ℤ) ≤ 1 by norm_num,
+      show (0 : ℚ) < 2 ^ (-24 : ℤ) by positivity])).trans ?_
+  have e1 : 2 * (m : ℚ) * 2 ^ (-24 : ℤ) * A ≤ ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A := by
+    apply mul_le_mul_of_nonneg_right _ hA
+    nlinarith [show (2 : ℚ) ^ (-23 : ℤ) = 2 * 2 ^ (-24 : ℤ) by norm_num,
+      show (0 : ℚ) < 2 ^ (-24 : ℤ) by positivity]
+  have e2 : 3 * (2 : ℚ) ^ (-150 : ℤ) * m ≤ 2 ^ (-128 : ℤ) := by
+    have := mul_le_mul_of_nonneg_left hmq (by positivity : (0 : ℚ) ≤ 3 * 2 ^ (-150 : ℤ))
+    exact this.trans (by norm_num)
+  linarith
+
+/-- **A `float32` scan of at most `2^20` steps followed by one more rounding** (a scale's
+product): `2^-24·A + (1 + 2^-24)·errBound + 2^-150 ≤ (m + 1)·2^-23·A + 2^-128`, with the
+constants of `float32` written in. -/
+theorem errBound_f32_scale_le {A : ℚ} (hA : 0 ≤ A) {m : ℕ} (hm : m ≤ 2 ^ 20) :
+    2 ^ (-24 : ℤ) * A + (1 + 2 ^ (-24 : ℤ)) * errBound (2 ^ (-24 : ℤ)) (2 ^ (-150 : ℤ)) m m A +
+        2 ^ (-150 : ℤ) ≤ ((m : ℚ) + 1) * 2 ^ (-23 : ℤ) * A + 2 ^ (-128 : ℤ) := by
+  have h24 : (2 : ℚ) ^ (-24 : ℤ) = 1 / 2 ^ 24 := by norm_num
+  have h23 : (2 : ℚ) ^ (-23 : ℤ) = 1 / 2 ^ 23 := by norm_num
+  have h128 : (2 : ℚ) ^ (-128 : ℤ) = 1 / 2 ^ 128 := by norm_num
+  have h150 : (2 : ℚ) ^ (-150 : ℤ) = 1 / 2 ^ 150 := by norm_num
+  rw [h24, h23, h128, h150]
+  unfold errBound
+  have hmQ : (m : ℚ) ≤ 2 ^ 20 := by exact_mod_cast hm
+  have hu0 : (0 : ℚ) ≤ 1 / 2 ^ 24 := by norm_num
+  have hm1 : 2 * ((m : ℚ) + 1) * (1 / 2 ^ 24) ≤ 1 := by nlinarith
+  have hpow := one_add_pow_le hu0 (n := m + 1) (by push_cast; nlinarith)
+  have hGtop : ((1 : ℚ) + 1 / 2 ^ 24) ^ (m + 1) ≤ 5 / 4 := by
+    have h : 2 * ((m + 1 : Nat) : ℚ) * (1 / 2 ^ 24) ≤ 1 / 4 := by
+      push_cast
+      nlinarith
+    linarith
+  have e : 1 / 2 ^ 24 * A +
+      (1 + 1 / 2 ^ 24) * (((1 + 1 / 2 ^ 24) ^ m - 1) * A +
+        1 / 2 ^ 150 * (m : ℚ) * (1 + 1 / 2 ^ 24) ^ m) + 1 / 2 ^ 150 =
+      ((1 + 1 / 2 ^ 24) ^ (m + 1) - 1) * A +
+        1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) + 1) := by
+    rw [pow_succ]
+    ring
+  rw [e]
+  have hterm : ((1 + 1 / 2 ^ 24) ^ (m + 1) - 1) * A ≤ ((m : ℚ) + 1) * (1 / 2 ^ 23) * A := by
+    have hle : (1 + 1 / 2 ^ 24 : ℚ) ^ (m + 1) - 1 ≤ ((m : ℚ) + 1) * (1 / 2 ^ 23) := by
+      have hc : ((m + 1 : Nat) : ℚ) = (m : ℚ) + 1 := by push_cast; ring
+      nlinarith
+    exact mul_le_mul_of_nonneg_right hle hA
+  have hmul : (m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) ≤ 2 ^ 20 * (5 / 4) :=
+    mul_le_mul hmQ hGtop (by positivity) (by positivity)
+  have heta : 1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) + 1) ≤ 1 / 2 ^ 128 := by
+    have hstep : 1 / 2 ^ 150 * ((m : ℚ) * (1 + 1 / 2 ^ 24) ^ (m + 1) + 1) ≤
+        1 / 2 ^ 150 * (2 ^ 20 * (5 / 4) + 1) := by
+      apply mul_le_mul_of_nonneg_left _ (by norm_num)
+      linarith
+    have hnum : (1 / 2 ^ 150 : ℚ) * (2 ^ 20 * (5 / 4) + 1) ≤ 1 / 2 ^ 128 := by norm_num
+    linarith
   linarith
 
 end TVA.Tree

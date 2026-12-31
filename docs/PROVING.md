@@ -401,3 +401,24 @@ names in `index/NAMES.tsv` for the file).
 | `|exp x − 1| ≤ …`, `exp x ≤ 1 + 2x`, `|exp a − exp b| ≤ …` | `Softmax.abs_exp_sub_one_le_mul`, `Softmax.exp_le_one_add_two_mul`, `Softmax.abs_exp_sub_exp_le` |
 | a counterexample run (`¬ claim.Holds`): a walk of one program, a trace with a race | `TVA.Proof.Refute`: `Walk.start`, `Walk.step`, `Walk.pick`, `Walk.load`, `Walk.store`, `Walk.ub`; `Reach.step`, `Reach.step_update`, `Reach.trans`, `InterRace.of_steps`; `Step.convert_i32_i64` and the other integer conversions |
 | the end of a refutation | `Claim.not_holds_of_ub`, `not_holds_of_interRace`, `not_holds_of_ok` (a normal end breaking `Post`), `not_holds_of_invalid`, `not_holds_of_not_wellBehaved` |
+| a finite result is one rounding, without a room hypothesis (`add`, `sub`, `mul`, `fma`, `div_rn`, `cvt`) | `TVA.Proof.Float.Finite`; `AddRel.err_wide`, `err_f32_wide` |
+| the float error lemmas in `ℚ` (`toRat`); `maxVal` bounds in `ℚ` | `TVA.Proof.Float.RatErr`: `NaNEq.add_err`, …, `cvt_err`, the `*_f32_rat` forms, `two_pow_le_binary32_maxVal`, `binary32_maxVal_ge_rat`, `mul_zero_rat`, `cvt_zero_rat` |
+| `NaNEq` congruences; `+0 + x = x`; `x + −∞ = −∞`; `fma` with `−∞`; a narrowing conversion of `+0` | `TVA.Proof.Float.Special`: `NaNEq.add_congr` and the other `*_congr`, `NaNEq.add_zero_left`, `add_zero_right`, `add_negInf_right`, `fma_negInf`, `ConvRel.f32_bf16_zero`, `f32_f16_zero` |
+| rounding keeps a power-of-two bound | `TVA.Proof.Float.PowBound`: `abs_roundRat_le_two_pow`, `two_zpow_le_roundRat` (and the `cvt`, `add`, `mul`, `hostF32` forms) |
+| `(1 + x)^n` sharper than `Tree.one_add_pow_le` | `TVA.Proof.Float.Pow`: `Tree.one_add_pow_mul_le_one`, `one_add_pow_le_inv`, `one_add_pow_le_div`, `one_add_pow_le_sq`, `one_add_pow_sub_one_le` |
+| `ExpF32.near` in the "errE" form, its room, a sharper linear form | `TVA.Proof.Float.ExpGap`: `ExpF32.near_errE`, `room_le64`, `near_quad`, `near_lin_sharp` |
+| `Log2F32`, `DivFull` in `ℚ`, an `exp` that fits in `float32` | `Device.Log2F32.apply`, `Device.DivFull.apply_rat`, `Device.ExpF32.lt_89_of_room` |
+| a `float32` scan or sum's error, closed form | `Tree.errBound_f32_le`, `errBound_f32_scale_le` |
+| a softmax lane with a gap bound; `tl.exp(−∞ − m) = +0`; a running or padded row max | `TVA.Proof.Softmax.Gap`: `exp_sub_lane_gap`, `exp_sub_lane_mul`, `exp_sub_negInf_eq`; `TVA.Proof.Softmax.RowMax`: `max_new`, `running_max`, `row_max_padded` |
+| layer norm: a sharp fused subtraction, the multiplicative split, the variance; a sharp `rsqrt` | `TVA.Proof.Norm.LayerNorm`: `addRel_sharp_f32`, `subc_sharp_f32`, `addRel_split_f32`, `var_rel`; `Norm.inv_sqrt_pert_sharp`, `rstd_rsqrt_sharp`, `sq_err_of_sq_le` |
+| a row's dot product along an `AddRel` tree, zero lanes past `D` | `Dot.sum_mul_err`, `Dot.sum_range_of_zero` |
+| `tl.program_id` of `(launch d).ctx i` under `rw`/`simp`; a grid with a unit axis; `program_id` as an integer | `Launch.ctx_pid0_of_eq (launch d) rfl`, `Launch.ctx_pid0_lt`, `ctx_pid1_lt`, `tl.toInt_program_id` |
+| a length from a 4-D, 5-D, nested or strided `*_fits` | `Nat.mul_le_of_fits4`, `mul_le_of_fits5`, `le_of_fits2_strided`, `le_of_fits3_strided`, `le_of_fits3_outer_strided` |
+| `x.get (i, ())` as `get1`; lanes of `tl.zeros`, `b[:, None]`, `b[None, :]` | `Tensor.get_tuple1`, `get_tuple2` |
+| buffer facts at an `Int` index, `Int`-valued readers, a valid buffer's length | `Buf.rd32`, `rd64`, `rdt64`; `Buf.Valid.len_mul_le`, `Buf.valid_of_present`; `Tensor.get_ptrAdd_zero` |
+| reads of an all-zero memory | `Mem.read_of_allZero` |
+| a loop's first iteration, a body with no writes, a last bare `tl.store` | `tl.forN_peel`, `tl.forRange_peel`, `tl.forRange_zero`; `safe_forRange_ro`, `safe_forN_ro`; `safe_store_buf_last` |
+| a refutation that keeps its trace; a forward run; a concrete load or store | `Reach.pick`, `Reach.load`, `Reach.store`, `Reach.noUB_from`, `Reach.here`, `Reach.head`, `run_step`, `Silent.reach`; `LoadOk.of_decide`, `StoreOk.of_decide`, `Idx.forall_one` |
+
+A module of an oracle sees kit lemmas only if it imports them: `import TVA.Proof` (importing `Claim` alone is not
+enough).

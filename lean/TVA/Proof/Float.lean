@@ -16,6 +16,12 @@ import TVA.Proof.Float.SumBcast
 import TVA.Proof.Float.ExpBounds
 import TVA.Proof.Float.Device
 import TVA.Proof.Float.Sigmoid
+import TVA.Proof.Float.Finite
+import TVA.Proof.Float.RatErr
+import TVA.Proof.Float.Special
+import TVA.Proof.Float.PowBound
+import TVA.Proof.Float.Pow
+import TVA.Proof.Float.ExpGap
 
 /-!
 # The float part of the proof kit
@@ -55,4 +61,8 @@ The files, in the order they build on each other:
 | `ExpBounds` | `x·e^(−x) ≤ 1`, `e^(−x) ≤ 2^(−k)` |
 | `Device` | the `float32` device facts unpacked (`ExpF32.apply`, `ExpF32.near`, `DivFull.apply`, …), `SumDepth.sumBound_le` |
 | `Sigmoid` | `tl.sigmoid` on `float32` (`Sigmoid.f32`, `Sigmoid.f32_under`), the `bfloat16` gap below `−88.5` |
+| `Finite` | a finite result is one rounding without room (`add_err_of_isFinite`, …, `NaNEq.*_err_of_isFinite`, relative to `q` and to the result), never a NaN, `AddRel.err_wide` |
+| `RatErr` | `tl.*` errors in `ℚ` (`NaNEq.add_err`, …, `NaNEq.mul_err_f32_rat`, …), `2^n ≤ maxVal`, zeros in `ℚ` |
+| `Special` | `NaNEq` congruences (`NaNEq.add_congr`, …), adding a zero is exact, `0.0` of `float32`, `+0` converted, `x + (−∞)`, `fma x y (−∞)` |
+| `PowBound` | rounding keeps a power-of-two bound (`abs_roundRat_le_two_zpow`, `two_zpow_le_roundRat`, on `cvt`, `add`, `mul`, `hostF32`) |
 -/
