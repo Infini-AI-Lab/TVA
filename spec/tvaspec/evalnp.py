@@ -127,6 +127,10 @@ class Contain:
 INT_SEARCH = range(-8, 1 << 12)      # `exists x in int` that is not an interval of `x`: a witness is looked for here
 
 
+class _RecFallback(Exception):
+    """A recursive call the vectorized recursion (`call_rec_vec`) does not take: back to the per-tuple path."""
+
+
 class TooLarge(Exception):
     """The check of an instance passed its budget (`tva-spec test --max-elems / --max-seconds`): an array past the
     element cap, or the time past the deadline. The instance is reported as not tested, not as failing."""
@@ -852,6 +856,9 @@ class Evaluator:
         if f in self.defs:
             d = self.defs[f]
             vals = [self.as_number(self.num(ae, env)) for ae in e.args]
+            ctx = self._recvec[-1] if self.__dict__.get("_recvec") else None
+            if ctx is not None and ctx["name"] == f:
+                return self.rec_vec_lookup(ctx, d, vals)
             # (inside `exists x in real/int` too for a recursive def: the variable reaches a def only through its
             # arguments, and these are plain scalars here, so the value does not depend on it)
             if all(isinstance(v, V) and np.ndim(v.a) == 0 and np.ndim(v.ok) == 0 for v in vals) and \
@@ -892,7 +899,8 @@ class Evaluator:
                         self.depth = saved
                 return cache[key]
             if self.is_rec(d) and any(np.ndim(v.a) > 0 for v in vals):
-                return self.call_rec(d, vals)
+                r = self.call_rec_vec(d, vals)
+                return r if r is not None else self.call_rec(d, vals)
             # a def of arrays: memoized per clause by its argument values. A def reads only its arguments and the
             # tensors, so the same arguments give the same value; specs call the same def many times with the same
             # arguments (`dotKQ(b, n, m)` inside `expE`, `expErr`, `pBound`, ...), each a sum over a further axis.
@@ -1049,6 +1057,79 @@ class Evaluator:
             from .ext import nodes
             cache[d.name] = any(isinstance(x, Call) and x.fn == d.name for x in nodes(d.body))
         return cache[d.name]
+
+    REC_VEC_MAX = 512           # the deepest recursion `call_rec_vec` takes (its levels nest Python frames)
+
+    def call_rec_vec(self, d, vals):
+        """A recursive def on one integer, the others arrays (`err(i, j, t) = if t == 0 then 0 else step(i, j, t - 1,
+        err(i, j, t - 1))` with `i`, `j` over every output): each level once, over all the arrays together, instead of
+        once per argument tuple (`call_rec`). Its recursive calls must pass the same arrays and a level in
+        `0..t`; they are evaluated as reached (top-down, each level once), so the levels, and what they note, are those
+        the per-tuple evaluation reaches. `None` (the per-tuple path) otherwise."""
+        if not all(isinstance(v, V) for v in vals):
+            return None
+        tk = [v.t if not isinstance(v.t, tuple) else v.t[1] for v in vals]
+        scal = [i for i, v in enumerate(vals) if np.ndim(v.a) == 0 and tk[i] in ("nat", "int") and np.ndim(v.ok) == 0]
+        if len(scal) != 1 or any(np.ndim(v.ok) for v in vals):
+            return None
+        r = scal[0]
+        T = int(vals[r].a)
+        if not 0 <= T <= self.REC_VEC_MAX:
+            return None
+        ctx = {"name": d.name, "r": r, "vals": vals, "T": T, "table": {}, "d": d}
+        n0, cov0, oob0 = len(self.pend), dict(self.cover), self.oob
+        stack = self.__dict__.setdefault("_recvec", [])
+        stack.append(ctx)
+        # inside `exists v in f32: ... tol(i, j) ...` too: the body sees only the def's arguments, plain values here,
+        # never the variable (as for a recursive def of scalars, `_call`), so it is evaluated as outside the `exists`
+        rv, iv = self.real_var, self.__dict__.get("int_var")
+        self.real_var = None
+        try:
+            out = self.rec_vec_level(ctx, T)
+        except _RecFallback:
+            del self.pend[n0:]
+            self.cover, self.oob = cov0, oob0
+            return None
+        finally:
+            stack.pop()
+            self.real_var = rv
+            if iv is not None:
+                self.int_var = iv
+        shp = np.broadcast_shapes(*[np.shape(v.a) for v in vals])
+        a = np.broadcast_to(np.asarray(out.a, np.float64 if d.type == "real" else None), shp)
+        ok = out.ok if np.ndim(out.ok) == 0 else np.broadcast_to(np.asarray(out.ok), shp)
+        return V(np.array(a), d.type if d.type in ("real", "int", "nat") else out.t, ok)
+
+    def rec_vec_level(self, ctx, k):
+        """Level `k` of a vectorized recursion: the def's body with the recursion argument `k`."""
+        table = ctx["table"]
+        if k not in table:
+            d, r = ctx["d"], ctx["r"]
+            env2 = {an: (v if i != r else V(np.int64(k), v.t)) for i, ((an, at), v) in enumerate(zip(d.args, ctx["vals"]))}
+            if d.type == "prop":
+                raise _RecFallback()
+            res = self.num(d.body, env2)
+            if isinstance(res, V) and isinstance(res.t, tuple) and d.type == "real":
+                res = self.as_number(res)      # a tensor element (`dv[i]` at the base): its value, finite or not (`ok`)
+            if not isinstance(res, V) or isinstance(res.t, tuple) or np.asarray(res.a).dtype == object:
+                raise _RecFallback()
+            table[k] = res
+        return table[k]
+
+    def rec_vec_lookup(self, ctx, d, vals):
+        """A recursive call inside a vectorized recursion: a level of its table, when it passes the same arrays."""
+        r = ctx["r"]
+        if len(vals) != len(ctx["vals"]) or not all(isinstance(v, V) for v in vals):
+            raise _RecFallback()
+        for i, (v, w) in enumerate(zip(vals, ctx["vals"])):
+            if i != r and not (v.a is w.a or (np.shape(v.a) == np.shape(w.a) and np.array_equal(v.a, w.a))):
+                raise _RecFallback()
+        if np.ndim(vals[r].a) != 0 or np.ndim(vals[r].ok) != 0:
+            raise _RecFallback()
+        k = int(vals[r].a)
+        if not 0 <= k <= ctx["T"]:
+            raise _RecFallback()
+        return self.rec_vec_level(ctx, k)
 
     def call_rec(self, d, vals):
         """A recursive def applied to arrays: evaluated once per distinct argument tuple (a def reads only its

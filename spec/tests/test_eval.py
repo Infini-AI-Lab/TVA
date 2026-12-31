@@ -915,6 +915,47 @@ checks.append(("--mem-limit-gb: a killed instance is not tested, a failing one f
                _rc2 == 1 and "stopped past the memory limit (4 GB)" in _buf.getvalue()
                and "FAIL: 2 of 3 runs meet the spec (1 of them not fully tested" in _buf.getvalue()))
 
+# a recursive def on one integer, the others arrays (`err(i, j, t - 1)` over every output): each level once over the
+# arrays (`call_rec_vec`), not once per tuple (`call_rec`); the same values, `ok` and branch notes. A recursive call
+# that changes another argument (`g(i + 1, t - 1)`) goes the per-tuple way
+rvp = parse(mini + """def acc(i : nat, t : nat) : real := if t == 0 then dv[i] else 2 * acc(i, t - 1) + dv[i]
+def br(i : nat, t : nat) : real := if t == 0 then 0 else (if dv[i] > 0 then br(i, t - 1) + 1 else br(i, t - 1) - dv[i])
+def sh(i : nat, t : nat) : real := if t == 0 then dv[i] else sh(min(i + 1, n - 1), t - 1) + 1
+def inx(i : nat, t : nat) : prop := exists x in real: x <= 2 * acc(i, t) and acc(i, t) <= x
+""")
+def _rv(fn, vec):
+    old = Evaluator.REC_VEC_MAX
+    Evaluator.REC_VEC_MAX = 512 if vec else -1
+    took = []
+    orig = Evaluator.call_rec_vec
+    def w(self, d, vals):
+        r = orig(self, d, vals); took.append(r is not None); return r
+    Evaluator.call_rec_vec = w
+    try:
+        dvv = np.array([1.5, -2.0, 0.0, 3.25, -0.5, 7.0, np.inf, 2.0])
+        ev = Evaluator(rvp, {"n": 8}, {"dv": dvv}, {"dv": [1]})
+        ev.clause = fn
+        ev.depth = 1
+        r = ev.call(Call(fn, [Name("i"), Num(Fraction(5))]), {"i": V(np.arange(8), "nat")})
+        if fn == "inx":
+            return np.asarray(r.a if isinstance(r, V) else r), np.ones(8, bool), dict(ev.cover), any(took)
+        return np.asarray(r.a), np.broadcast_to(np.asarray(r.ok), np.shape(r.a)), dict(ev.cover), any(took)
+    finally:
+        Evaluator.REC_VEC_MAX = old
+        Evaluator.call_rec_vec = orig
+_rvs = {fn: (_rv(fn, True), _rv(fn, False)) for fn in ("acc", "br", "sh", "inx")}
+def _rv_same(a, b):         # values where they are finite (`ok`); where not, a value is no number (`as_number`: 0)
+    return bool(np.array_equal(a[1], b[1])) and bool(np.array_equal(a[0][a[1]], b[0][b[1]])) and \
+        {k for k, v in a[2].items() if v} == {k for k, v in b[2].items() if v}
+checks += [
+    ("a recursive def over arrays, level by level: the per-tuple values, `ok` and branch notes (`t - 1` chain, "
+     "a branch on the data)", _rv_same(*_rvs["acc"]) and _rv_same(*_rvs["br"])),
+    ("... taken level by level; a call that changes another argument (`sh(i + 1, t - 1)`) goes per tuple, same value",
+     _rvs["acc"][0][3] and _rvs["br"][0][3] and not _rvs["sh"][0][3] and _rv_same(*_rvs["sh"])),
+    ("... inside `exists x in real` too (the body sees only its arguments): level by level, the per-tuple verdict",
+     _rvs["inx"][0][3] and bool(np.array_equal(_rvs["inx"][0][0], _rvs["inx"][1][0]))),
+]
+
 bad = [name for name, ok in checks if not ok]
 for name, ok in checks:
     print(("ok   " if ok else "FAIL ") + name)
