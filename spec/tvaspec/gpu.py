@@ -24,7 +24,7 @@ import time
 
 import numpy as np
 
-from .evalnp import Evaluator, Unsupported, const_eval, instance_params, lets_env
+from .evalnp import Evaluator, TooLarge, Unsupported, const_eval, instance_params, lets_env
 from .lean import default_strides
 from .syntax import DTYPES, FLOAT_DTYPES, Call, Family, If, Name, Num, Read, Spec, Str, SpecError, Quant, Bin, Tensor, Un
 
@@ -87,7 +87,62 @@ def bits(t):
     return t.view(getattr(torch, INT_VIEW[t.element_size()])).clone()
 
 
-def run_tests(spec: Spec, here: str, only, seed: int, trials: int) -> int:
+MAX_ELEMS = 1 << 28        # the default budget of an instance's check: no array past this many elements,
+MAX_SECONDS = 600          # and at most this many seconds (`--max-elems`, `--max-seconds`; 0: no limit)
+
+
+def run_isolated(path: str, insts, seed: int, trials: int, max_elems: int, max_seconds: float, mem_gb: float) -> int:
+    """`--mem-limit-gb`: each instance in a process of its own, under that memory limit (`systemd-run --user --scope -p
+    MemoryMax`), and a time limit that covers the input generation too. An instance killed past either is reported as
+    not tested; the others keep their results."""
+    import re
+    import subprocess
+    failures, untested, runs = 0, 0, 0
+    wall = (3 * max_seconds + 600) if max_seconds else None
+    for ins in insts:
+        cmd = ["systemd-run", "--user", "--scope", "-q", "-p", f"MemoryMax={mem_gb:g}G", "-p", "MemorySwapMax=0",
+               sys.executable, "-m", "tvaspec", "test", path, "--instance", ins.name, "--seed", str(seed),
+               "--trials", str(trials), "--max-elems", str(max_elems), "--max-seconds", str(max_seconds)]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=wall)
+            out, rc = p.stdout, p.returncode
+        except subprocess.TimeoutExpired as e:
+            out, rc = (e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")), "time"
+        body = [ln for ln in out.splitlines() if ln.strip() and not re.match(r"(PASS|FAIL): ", ln)]
+        print("\n".join(body), flush=True)
+        runs += trials
+        m = re.search(r"\((\d+) of them not fully tested", out)
+        if rc == 0:
+            untested += int(m.group(1)) if m else 0
+        elif rc == 1:
+            failures += len(re.findall(r"^   FAILS \(kernel", out, re.M)) or 1
+        else:
+            why = "the time limit" if rc == "time" else f"the memory limit ({mem_gb:g} GB)" if rc in (137, -9) \
+                else f"exit {rc}"
+            print(f"   NOT TESTED: the instance's process was stopped past {why} (in the input generation, the "
+                  f"launch, or the check); --instance {ins.name} with a larger --mem-limit-gb runs it", flush=True)
+            if rc not in (137, -9, "time"):
+                failures += trials
+            else:
+                untested += trials
+    print(f"\n{'PASS' if not failures else 'FAIL'}: {runs - failures} of {runs} runs meet the spec" +
+          (f" ({untested} of them not fully tested: past the budget, --max-elems / --max-seconds / --mem-limit-gb)"
+           if untested else ""))
+    return 1 if failures else 0
+
+
+def run_tests(spec: Spec, here: str, only, seed: int, trials: int, max_elems: int = MAX_ELEMS,
+              max_seconds: float = MAX_SECONDS, mem_gb: float = 0, path: str = "") -> int:
+    if mem_gb:
+        insts = [i for i in spec.instances if not only or i.name in only]
+        for i in insts:
+            if i.notest and not only:
+                print(f"== instance {i.name}: skipped (`notest`: covered in Lean, not run on the GPU; --instance {i.name} runs it)")
+        insts = [i for i in insts if only or not i.notest]
+        if not insts:
+            print("no instance to test (add `instance <name> { ... }` to the spec)")
+            return 1
+        return run_isolated(path, insts, seed, trials, max_elems, max_seconds, mem_gb)
     import torch
     kernel = load_kernel(spec, here)
     insts = [i for i in spec.instances if not only or i.name in only]
@@ -98,22 +153,44 @@ def run_tests(spec: Spec, here: str, only, seed: int, trials: int) -> int:
     if not insts:
         print("no instance to test (add `instance <name> { ... }` to the spec)")
         return 1
-    failures = 0
+    failures, untested = 0, 0
     for ins in insts:
         for trial in range(trials):
             rng = np.random.default_rng(seed + trial)
-            ok = run_one(spec, kernel, ins, rng, torch)
+            budget = {"elems": max_elems or None,
+                      "deadline": time.monotonic() + max_seconds if max_seconds else None, "untested": False}
+            try:
+                ok = run_one(spec, kernel, ins, rng, torch, budget)
+            except TooLarge as e:
+                print(f"   NOT TESTED: the check is too large ({e}); --instance {ins.name} with a larger "
+                      "--max-elems / --max-seconds (0: no limit) runs it")
+                ok, budget["untested"] = True, True
+            except torch.OutOfMemoryError as e:
+                # the instance's storages (and their index arrays) do not fit on this GPU: not a verdict on the kernel
+                print(f"   NOT TESTED: the instance does not fit in the GPU's memory "
+                      f"({str(e).splitlines()[0][:120]})")
+                ok, budget["untested"] = True, True
+                torch.cuda.empty_cache()
             failures += not ok
+            untested += budget["untested"] and ok
     print(f"\n{'PASS' if not failures else 'FAIL'}: {len(insts) * trials - failures} of "
-          f"{len(insts) * trials} runs meet the spec")
+          f"{len(insts) * trials} runs meet the spec" +
+          (f" ({untested} of them not fully tested: past the budget, --max-elems / --max-seconds)" if untested else ""))
     return 1 if failures else 0
 
 
-def run_one(spec, kernel, ins, rng, torch) -> bool:
+def _ev(budget, *args):
+    """An evaluator with the instance's budget (`TooLarge` past it)."""
+    ev = Evaluator(*args)
+    ev.max_elems, ev.deadline = budget["elems"], budget["deadline"]
+    return ev
+
+
+def run_one(spec, kernel, ins, rng, torch, budget) -> bool:
     params = instance_params(spec, ins)
     env = lets_env(spec, params)
     print(f"== instance {ins.name}: " + ", ".join(f"{k}={v}" for k, v in params.items()))
-    ev = Evaluator(spec, env)
+    ev = _ev(budget, spec, env)
     # 1. the conditions
     bad = []
     for c in spec.clauses:
@@ -167,7 +244,7 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
     for t in spec.tensors:
         if isinstance(t, Family):
             bases[t.name] = [b.data_ptr() + GUARD * b.element_size() for b in fam[t.name]]
-    ev = Evaluator(spec, env, values, strides, raw, bases)
+    ev = _ev(budget, spec, env, values, strides, raw, bases)
     bad = []
     for c in spec.clauses:
         if c.kind == "require" and uses_base(c.body) and not bool(np.all(ev.prop(c.body, {}))):
@@ -265,7 +342,7 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
         if t.role != "in":
             values[f"{t.name}_init"] = Store(init[t.name][GUARD:])
             raw[f"{t.name}_init"] = Store(init[t.name][GUARD:], raw=True)
-    ev = Evaluator(spec, env, values, strides, raw, bases)
+    ev = _ev(budget, spec, env, values, strides, raw, bases)
     all_ok = True
     for c in spec.clauses:
         if c.kind != "ensure":
@@ -275,6 +352,10 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             r = bool(np.all(ev.prop(c.body, {})))
         except Unsupported as e:
             print(f"   ensure {c.name}: NOT TESTED ({e})")
+            continue
+        except TooLarge as e:
+            print(f"   ensure {c.name}: NOT TESTED (too large: {e})")
+            ev.pend, budget["untested"] = [], True
             continue
         ratio = ev.finish_ratio(c.name)
         wit = ev.stats.get("_witness", {}).get(c.name)
@@ -293,7 +374,13 @@ def run_one(spec, kernel, ins, rng, torch) -> bool:
             what = "its premise never held" if br == "premise" else f"the `{br}` branch was never taken"
             print(f"   ensure {c.name}: line {ln}: {what} (the test did not exercise it; see `gen`)")
     # the frame
-    wset = written_elements(spec, ev, env, views, strides)
+    try:
+        wset = written_elements(spec, ev, env, views, strides)
+    except TooLarge as e:
+        print(f"   frame: NOT TESTED (too large: {e})")
+        budget["untested"] = True
+        print(f"   {'ok' if all_ok else 'FAILS'} (kernel {dt * 1e3:.1f} ms incl. compile)")
+        return all_ok
     for t in spec.tensors:
         if isinstance(t, Family):          # an input: every member is unchanged, guards included
             for g, (b0, b1) in enumerate(zip(fam_init[t.name], fam[t.name])):

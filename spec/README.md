@@ -51,6 +51,14 @@ CUDA_VISIBLE_DEVICES=1 python -m tvaspec test ../claims/vec_add_f32/spec.tvs  # 
 
 (`python` is `~/fpv/tva/.venv/bin/python`: numpy, torch, Triton 3.8.0.)
 
+The test checks the spec's exact math in float64 numpy, so an instance at a benchmark's size (attention at 16K tokens,
+a 1M-token context) can take far longer than its kernel. Each instance has a budget: `--max-elems` (default `2^28`:
+no array of the check past that many elements) and `--max-seconds` (default 600). An instance past it, or one whose
+storages do not fit in the GPU's memory, is reported `NOT TESTED` and counted apart in the summary, not as a
+failure. `--mem-limit-gb N` runs each instance in a process of its own under that memory limit (`systemd-run --user`),
+which also bounds a `gen` hint's numpy; an instance stopped past it is not tested either. `--instance NAME` with a
+larger budget (`0`: no limit) runs any instance, a `notest` one too.
+
 The whole spec of the vector addition of Triton's tutorial 01:
 
 ```

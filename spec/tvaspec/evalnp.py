@@ -27,6 +27,7 @@ arrays broadcast from the right.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 import sys
 from dataclasses import dataclass
@@ -34,8 +35,9 @@ from fractions import Fraction
 
 import numpy as np
 
-from .syntax import (DTYPES, FLOAT_DTYPES, INT_PARAMS, Bin, Call, Def, Expr, Family, HostFn, If, Inf, Let, ListLit, Name, Num,
-                     Quant, Read, SpecError, Un)
+from .ext import nodes
+from .syntax import (DTYPES, FLOAT_DTYPES, INT_PARAMS, Bin, Binder, Call, Def, Expr, Family, HostFn, If, Inf, Let, ListLit,
+                     Name, Num, Quant, Read, SpecError, Un)
 
 sys.setrecursionlimit(50000)
 SLACK = 1e-12
@@ -125,12 +127,55 @@ class Contain:
 INT_SEARCH = range(-8, 1 << 12)      # `exists x in int` that is not an interval of `x`: a witness is looked for here
 
 
+class TooLarge(Exception):
+    """The check of an instance passed its budget (`tva-spec test --max-elems / --max-seconds`): an array past the
+    element cap, or the time past the deadline. The instance is reported as not tested, not as failing."""
+
+
 class Unsupported(Exception):
     pass
 
 
 def _all(a, axis):
     return np.all(a, axis=axis)
+
+
+def _same(x, y) -> bool:
+    """Two expressions alike but for their lines."""
+    if type(x) is not type(y):
+        return False
+    if dataclasses.is_dataclass(x):
+        return all(f.name == "line" or _same(getattr(x, f.name), getattr(y, f.name)) for f in dataclasses.fields(x))
+    if isinstance(x, (list, tuple)):
+        return len(x) == len(y) and all(_same(a, b) for a, b in zip(x, y))
+    return x == y
+
+
+def _mentions(e, var) -> bool:
+    """`var` occurs in `e` (any `Name` of it, bound or not: a conservative test)."""
+    return any(isinstance(n, Name) and n.id == var for n in nodes(e)) or \
+        any(isinstance(n, Binder) and n.var == var for n in nodes(e))
+
+
+def _rename(e, old, new):
+    """`e` with the variable `old` renamed `new` (`None` where an inner binder takes either name: not renamed)."""
+    if isinstance(e, Name):
+        return Name(new, line=e.line) if e.id == old else e
+    if isinstance(e, Quant) and any(b.var in (old, new) for b in e.binders):
+        return None
+    if dataclasses.is_dataclass(e) and not isinstance(e, type):
+        kw = {}
+        for f in dataclasses.fields(e):
+            v = getattr(e, f.name)
+            r = _rename(v, old, new) if (dataclasses.is_dataclass(v) or isinstance(v, list)) else v
+            if r is None and v is not None:
+                return None
+            kw[f.name] = r
+        return type(e)(**kw)
+    if isinstance(e, list):
+        out = [_rename(x, old, new) for x in e]
+        return None if any(o is None and x is not None for o, x in zip(out, e)) else out
+    return e
 
 
 class Evaluator:
@@ -156,8 +201,19 @@ class Evaluator:
         self.oob = 0
         self.peak = 0             # the largest array made so far (elements): sizes the chunks of an outer `forall`
         self.cover: dict = {}     # (clause, line, branch) -> how many evaluations took it
+        self.max_elems = None     # the budget of the check (`TooLarge` past it): the largest array, in elements,
+        self.deadline = None      # and the time (`time.monotonic()`) by which it must be done
 
     # ------------------------------------------------------------------ helpers
+    def budget(self, n: int = 0):
+        """Raise `TooLarge` when an array of `n` elements is past the element cap, or the time past the deadline."""
+        if self.max_elems is not None and n > self.max_elems:
+            raise TooLarge(f"an array of {n:.3g} elements, past the cap of {self.max_elems:.3g} (--max-elems)")
+        if self.deadline is not None:
+            import time
+            if time.monotonic() > self.deadline:
+                raise TooLarge("past the time budget (--max-seconds)")
+
     def bind_axis(self, n: int) -> np.ndarray:
         a = np.arange(n, dtype=np.int64)
         return a.reshape((n,) + (1,) * self.depth)
@@ -283,6 +339,7 @@ class Evaluator:
         if isinstance(a, Affine) or isinstance(b, Affine):
             return self.affine(op, a, b)
         ok = a.ok & b.ok if not (a.ok is True and b.ok is True) else True
+        self.budget(int(np.prod(np.broadcast_shapes(np.shape(a.a), np.shape(b.a)), dtype=np.int64)))
         if op == "^":
             k = b.a
             if np.ndim(k) == 0 and int(k) < 0 or a.t == "real" or b.t in ("real", "int"):
@@ -355,6 +412,10 @@ class Evaluator:
 
     def _reduce(self, kind, binders, body, env):
         b = binders[0]
+        if kind == "sum" and len(binders) == 1 and b.cond is None and self.real_var is None:
+            r = self.prefix_sum(b, body, env)
+            if r is not None:
+                return r
         var, valid, nok = self.range_of(b, env)
         env2 = dict(env)
         env2[b.var] = V(var, "nat")
@@ -367,6 +428,23 @@ class Evaluator:
                 valid = np.asarray(valid) & np.asarray(c)
             if len(binders) > 1:
                 x = self._reduce(kind, binders[1:], body, env2)
+            elif kind == "sum" and isinstance(body, Bin) and body.op == "*":
+                # `sum(k: a * b)`: the factors separately, then (real, every index valid) a contraction that never
+                # builds the product array (`einsum`); otherwise their product, as `arith` makes it
+                fa = self.as_number(self.num(body.a, env2))
+                fb = self.as_number(self.num(body.b, env2))
+                got = self.sum_product(fa, fb, valid) \
+                    if isinstance(fa, V) and isinstance(fb, V) and join(fa.t, fb.t) == "real" else None
+                if got is not None:
+                    r, ok = got
+                    return V(r, "real", ok & nok if nok is not True else ok)
+                if isinstance(fa, Affine) or isinstance(fb, Affine):
+                    x = self.affine("*", fa, fb)
+                else:
+                    okx = fa.ok & fb.ok if not (fa.ok is True and fb.ok is True) else True
+                    tx = join(fa.t, fb.t)
+                    x = V(np.asarray(fa.a, np.float64) * np.asarray(fb.a, np.float64), tx, okx) if tx == "real" \
+                        else V(int_op(lambda p, q: p * q, fa.a, fb.a), tx, okx)
             else:
                 x = self.as_number(self.num(body, env2))
             if isinstance(x, Affine):
@@ -374,13 +452,15 @@ class Evaluator:
             ok_arr = np.broadcast_to(np.asarray(x.ok), np.broadcast_shapes(np.shape(x.ok), np.shape(valid)))
             val = np.asarray(x.a, dtype=np.float64 if (x.t == "real" or kind in ("max", "min")) else None)
             shp = np.broadcast_shapes(np.shape(val), np.shape(valid))
+            self.budget(int(np.prod(shp, dtype=np.int64)))
             self.peak = max(self.peak, int(np.prod(shp, dtype=np.int64)))
             val = np.broadcast_to(val, shp)
             vb = np.broadcast_to(valid, shp)
             okb = np.broadcast_to(ok_arr, np.broadcast_shapes(shp, np.shape(ok_arr))) if np.ndim(ok_arr) else ok_arr
             ax = len(shp) - self.depth
+            allv = bool(np.all(valid))
             if kind == "sum":
-                r = np.sum(np.where(vb, val, 0), axis=ax)
+                r = np.sum(val if allv else np.where(vb, val, 0), axis=ax)
             elif kind == "prod":
                 one = np.where(vb, val, 1)
                 r = np.prod(one if x.t == "real" else one.astype(object), axis=ax)
@@ -394,13 +474,182 @@ class Evaluator:
                 r = np.where(np.isposinf(m), 0.0, m)
             if np.ndim(okb):
                 okb = np.broadcast_to(okb, shp)
-                ok = np.all(np.where(vb, okb, True), axis=ax)
+                ok = np.all(okb if allv else np.where(vb, okb, True), axis=ax)
             else:
                 ok = okb
             t = "real" if kind in ("max", "min") else x.t
         finally:
             self.depth -= 1
         return V(r, t, ok & nok if nok is not True else ok)
+
+    def prefix_sum(self, b, body, env):
+        """`sum(k < n: f(k))` / `sum(k in lo..hi: f(k))` whose bounds vary (they depend on other bound variables) while
+        `f` does not vary with those variables: `f` once over the whole index range, summed in blocks between the
+        distinct bounds, and each sum the sum of its blocks, instead of one masked range per bound (`part(i, j, t) = sum(e < 64 t: ...)` for every step
+        `t`, `sum(q in rlo(n, p)..rhi(n, p): ...)`). Reals only, bounds at least 0; `None` (the general path) otherwise,
+        or when evaluating the whole range reads out of range."""
+        n = self.as_number(self.num(b.bound, env))
+        lo = self.as_number(self.num(b.lo, env)) if b.lo is not None else None
+        if not isinstance(n, V) or (lo is not None and not isinstance(lo, V)):
+            return None
+        hi_a = np.asarray(n.a)
+        lo_a = np.asarray(lo.a) if lo is not None else np.zeros((), np.int64)
+        if (np.ndim(hi_a) == 0 and np.ndim(lo_a) == 0) or hi_a.dtype == object or lo_a.dtype == object:
+            return None             # a fixed range: the general path has nothing to repeat
+        if np.size(hi_a) == 0 or np.size(lo_a) == 0 or np.min(lo_a) < 0:
+            return None
+        lmin = int(np.min(lo_a))
+        top = int(np.max(hi_a))
+        if top - lmin <= 1:
+            return None
+        # only when it is clearly cheaper: the general path makes `f` over the longest range at every bound (`nmax`
+        # values each); this one makes `f` once over the whole range, then one block sum per distinct bound at every
+        # bound. A short window that starts anywhere (`sum(q in cstart(p)..p + 1: ...)`) has as many distinct bounds as
+        # positions: the general path there.
+        nblocks = len(np.unique(np.concatenate([np.ravel(np.clip(hi_a, lmin, top)), np.ravel(np.clip(lo_a, lmin, top)),
+                                                [lmin, top]]))) - 1
+        nmax = int(np.max(np.broadcast_to(hi_a, np.broadcast_shapes(hi_a.shape, lo_a.shape))
+                          - np.broadcast_to(lo_a, np.broadcast_shapes(hi_a.shape, lo_a.shape))))
+        bsize = int(np.size(np.broadcast_to(hi_a, np.broadcast_shapes(hi_a.shape, lo_a.shape))))
+        if 2 * ((top - lmin) + nblocks * bsize) > max(nmax, 0) * bsize:
+            return None
+        oob0, cov0, npend = self.oob, dict(self.cover), len(self.pend)
+        idx = self.bind_axis(top - lmin) + lmin
+        env2 = dict(env)
+        env2[b.var] = V(idx, "nat")
+        self.depth += 1
+        try:
+            x = self.as_number(self.num(body, env2))
+            if not isinstance(x, V) or x.t != "real" or self.oob != oob0 or len(self.pend) != npend:
+                self.oob, self.cover = oob0, cov0
+                del self.pend[npend:]
+                return None
+            val = np.asarray(x.a, np.float64)
+            L = max(val.ndim, idx.ndim, hi_a.ndim + 0, lo_a.ndim)
+            val = val.reshape((1,) * (L - val.ndim) + val.shape)
+            ax = L - self.depth
+            bshape = np.broadcast_shapes(hi_a.shape, lo_a.shape)
+            bshape = (1,) * (L - len(bshape)) + bshape
+            if any(bshape[i] > 1 and val.shape[i] > 1 for i in range(L) if i != ax):
+                self.cover = cov0       # `f` varies with the bounds' variables: the general path
+                return None
+            # the range splits at every distinct bound into blocks; each block is summed once (`reduceat`), and each
+            # sum is the sum of the blocks inside its range: no differences of running sums, so no cancellation
+            def lift(y):
+                return y.reshape((1,) * (L - y.ndim) + y.shape)
+            hb = np.clip(lift(hi_a), lmin, top)
+            lb = np.clip(lift(lo_a), lmin, top)
+            B = np.unique(np.concatenate([np.ravel(hb), np.ravel(lb), [lmin, top]]).astype(np.int64))
+            starts = B[:-1] - lmin
+            bsum = np.add.reduceat(val, starts, axis=ax)
+            shp_b = [1] * L
+            shp_b[ax] = len(B) - 1
+            inside = (B[:-1].reshape(shp_b) >= lb) & (B[1:].reshape(shp_b) <= hb)
+            self.peak = max(self.peak, int(np.prod(np.broadcast_shapes(inside.shape, bsum.shape), dtype=np.int64)))
+            r = np.sum(np.where(inside, bsum, 0.0), axis=ax)
+            okx = x.ok
+            if np.ndim(okx):
+                o = np.asarray(okx, bool)
+                o = o.reshape((1,) * (L - o.ndim) + o.shape)
+                bad = np.add.reduceat((~o).astype(np.int64), starts, axis=ax)
+                ok = ~np.any(inside & (bad > 0), axis=ax)
+            else:
+                ok = okx
+            if n.ok is not True or (lo is not None and lo.ok is not True):
+                nok = n.ok if lo is None or lo.ok is True else (lo.ok if n.ok is True else n.ok & lo.ok)
+                ok = nok & ok if ok is not True else nok
+            self.peak = max(self.peak, int(np.size(r)))
+            return V(r, "real", ok)
+        finally:
+            self.depth -= 1
+
+    def pairwise_alt(self, binders, body):
+        """`forall k < n, k2 < n: P(k) and P(k2) -> |g(k) - g(k2)| <= c` (a spread bound, `c` free of `k`, `k2`) as
+        `forall k < n: P(k) -> |g(k) - min(k2 < n where P(k2): g(k2))| <= c`: n evaluations instead of n^2 (a vocabulary
+        of 128256). The same verdict: rounding is monotone, so the largest computed `|g(k) - g(k2)|` is that of the
+        largest and the smallest `g`, a pair the second form compares too, and the slack of a comparison grows with its
+        left side, so the comparisons of the other pairs hold when that one does. `P` must not compare numbers (its
+        ratios would count as the minimum's); `None` (the general path) for anything else."""
+        cache = self.__dict__.setdefault("_pairwise", {})
+        key = id(body)
+        if key in cache:
+            return cache[key]
+        cache[key] = None
+        b1, b2 = binders
+        if any(x.bound is None or x.lo is not None or x.cond is not None for x in (b1, b2)) or b1.var == b2.var \
+                or not _same(b1.bound, b2.bound) or _mentions(b1.bound, b1.var):
+            return None
+        if not (isinstance(body, Bin) and body.op == "->" and isinstance(body.a, Bin) and body.a.op == "and"):
+            return None
+        P1, P2, C = body.a.a, body.a.b, body.b
+        if not (isinstance(C, Bin) and C.op in ("<=", "<") and isinstance(C.a, Un) and C.a.op == "abs"
+                and isinstance(C.a.a, Bin) and C.a.a.op == "-"):
+            return None
+        g1, g2, c = C.a.a.a, C.a.a.b, C.b
+        k, k2 = b1.var, b2.var
+        if (_mentions(P1, k2) or _mentions(g1, k2) or _mentions(c, k) or _mentions(c, k2)
+                or not _same(P2, _rename(P1, k, k2)) or not _same(g2, _rename(g1, k, k2))
+                or any(isinstance(x, Bin) and x.op in ("==", "!=", "<", "<=", ">", ">=") for x in nodes(P1))):
+            return None
+        mn = Quant("min", [Binder(k2, b2.bound, b2.line, b2.dtype, None, P2)], g2, line=C.line)
+        alt = ([b1], Bin("->", P1, Bin(C.op, Un("abs", Bin("-", g1, mn, line=C.line), line=C.line), c, line=C.line),
+                         line=body.line))
+        cache[key] = alt
+        return alt
+
+    def sum_product(self, fa, fb, valid):
+        """`sum` over the newest variable's axis of `fa * fb` (reals), as `_reduce` computes it but without the product
+        array: each factor keeps only its own axes (a size-1 axis is a broadcast one), and `einsum` contracts them. A
+        range that varies (`j in p..cend(p)`: not every index valid) is folded into the factor it makes the smaller
+        array, as `0` outside the range; only when the other factor is finite everywhere (`inf * 0` would be `nan`,
+        where `_reduce` masks the product): else `None`, the general path. The `ok` of a sum is the conjunction over
+        the range, factor by factor."""
+        A, B = np.asarray(fa.a, np.float64), np.asarray(fb.a, np.float64)
+        shp = np.broadcast_shapes(A.shape, B.shape, np.shape(valid))
+        L = len(shp)
+        ax = L - self.depth
+        A = A.reshape((1,) * (L - A.ndim) + A.shape)
+        B = B.reshape((1,) * (L - B.ndim) + B.shape)
+        Vm = np.asarray(valid, bool)
+        Vm = Vm.reshape((1,) * (L - Vm.ndim) + Vm.shape)
+        allv = bool(np.all(Vm))
+        if not allv:
+            sa_ = np.broadcast_shapes(A.shape, Vm.shape)
+            sb_ = np.broadcast_shapes(B.shape, Vm.shape)
+            fold_a = int(np.prod(sa_, dtype=np.int64)) <= int(np.prod(sb_, dtype=np.int64))
+            self.budget(min(int(np.prod(sa_, dtype=np.int64)), int(np.prod(sb_, dtype=np.int64))))
+            other = B if fold_a else A
+            if not bool(np.all(np.isfinite(other))):
+                return None
+            if fold_a:
+                A = np.where(Vm, A, 0.0)
+            else:
+                B = np.where(Vm, B, 0.0)
+        letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        if L > len(letters):
+            r = np.sum(np.broadcast_to(A * B, shp), axis=ax)
+        else:
+            def sub(X):
+                keep = [i for i in range(L) if X.shape[i] != 1]
+                return X.reshape([X.shape[i] for i in keep]), "".join(letters[i] for i in keep)
+            (A2, sa), (B2, sb) = sub(A), sub(B)
+            outax = [i for i in range(L) if i != ax and shp[i] != 1]
+            out = "".join(letters[i] for i in outax)
+            r = np.einsum(f"{sa},{sb}->{out}", A2, B2, optimize=True)
+            r = np.asarray(r).reshape([shp[i] if shp[i] != 1 else 1 for i in range(L) if i != ax])
+        self.peak = max(self.peak, int(np.prod([shp[i] for i in range(L) if i != ax], dtype=np.int64)))
+
+        def okred(o):
+            if np.ndim(o) == 0:
+                return bool(o)
+            o = np.asarray(o, bool)
+            o = o.reshape((1,) * (L - o.ndim) + o.shape)
+            return np.all(o if allv else (o | ~Vm), axis=ax)
+        oa, ob = okred(fa.ok), okred(fb.ok)
+        if oa is True and ob is True:
+            return r, True
+        ok = np.logical_and(oa, ob)
+        return r, np.broadcast_to(ok, np.broadcast_shapes(np.shape(ok), np.shape(r))) if np.ndim(ok) else bool(ok)
 
     def elem_arg(self, x, env):
         """A float element operand, or an infinity literal, as float64 values."""
@@ -409,6 +658,7 @@ class Evaluator:
         return np.asarray(self.num(x, env).a, np.float64)
 
     def call(self, e: Call, env):
+        self.budget()
         try:
             return self._call(e, env)
         except AttributeError:      # a function that does not take the variable of `exists x in ...` (`cdiv(.., E)`)
@@ -568,6 +818,15 @@ class Evaluator:
         if f == "liftmag":
             floor = {"f8e5": 2.0 ** -14, "f8e4nv": 2.0 ** -6, "f16": 2.0 ** -14,
                      "bf16": 2.0 ** -126}.get(e.args[0].id, 0.0)
+            got = self.read(e.args[1], env, block=True) if isinstance(e.args[1], Read) and self.real_var is None else None
+            if got is not None:
+                # `liftmag(f, t[j, ..])` with `j` a window over every position: at the distinct indices, then gathered
+                blk, sel = got
+                x = self.as_number(blk)
+                a = np.asarray(x.a, np.float64)
+                lm = np.where(a == 0, 0.0, np.maximum(np.abs(a), floor))
+                ok = x.ok if np.ndim(x.ok) == 0 else np.asarray(x.ok)[sel]
+                return V(lm[sel], "real", ok)
             x = self.as_number(self.num(e.args[1], env))
             a = np.asarray(x.a, np.float64)
             return V(np.where(a == 0, 0.0, np.maximum(np.abs(a), floor)), "real", x.ok)
@@ -634,14 +893,125 @@ class Evaluator:
                 return cache[key]
             if self.is_rec(d) and any(np.ndim(v.a) > 0 for v in vals):
                 return self.call_rec(d, vals)
-            env2 = {an: v for (an, at), v in zip(d.args, vals)}
-            if d.type == "prop":
-                return V(self.prop(d.body, env2), "prop")
-            r = self.num(d.body, env2)
-            if d.type == "real" and isinstance(r, V) and r.t != "real":
-                r = V(np.asarray(r.a, np.float64), "real", r.ok)
+            # a def of arrays: memoized per clause by its argument values. A def reads only its arguments and the
+            # tensors, so the same arguments give the same value; specs call the same def many times with the same
+            # arguments (`dotKQ(b, n, m)` inside `expE`, `expErr`, `pBound`, ...), each a sum over a further axis.
+            # A hit replays what the evaluation noted (ratios, branch coverage, out-of-range reads), so the report is
+            # the one a fresh evaluation gives.
+            key = self.memo_key(f, vals)
+            memo = self.__dict__.setdefault("_arrmemo", {})
+            if key is not None and key in memo:
+                r, pend, cover, oob, peak = memo[key]
+                self.pend.extend(pend)
+                for k_, n_ in cover.items():
+                    self.cover[k_] = self.cover.get(k_, 0) + n_
+                self.oob += oob
+                self.peak = max(self.peak, peak)
+                return r
+            n0, cov0, oob0 = len(self.pend), dict(self.cover), self.oob
+            r = self.call_compressed(d, vals) if d.type != "prop" else None
+            if r is None:
+                env2 = {an: v for (an, at), v in zip(d.args, vals)}
+                if d.type == "prop":
+                    r = V(self.prop(d.body, env2), "prop")
+                else:
+                    r = self.num(d.body, env2)
+                    if d.type == "real" and isinstance(r, V) and r.t != "real":
+                        r = V(np.asarray(r.a, np.float64), "real", r.ok)
+            if key is not None and isinstance(r, V):
+                size = int(np.size(r.a))
+                used = self.__dict__.get("_arrmemo_size", 0)
+                if used + size <= self.MEMO_ELEMS:
+                    memo[key] = (r, self.pend[n0:], {k_: n_ - cov0.get(k_, 0) for k_, n_ in self.cover.items()
+                                                    if n_ != cov0.get(k_, 0)}, self.oob - oob0, self.peak)
+                    self._arrmemo_size = used + size
             return r
         raise SpecError(f"unknown function {f!r}", e.line)
+
+    MEMO_ELEMS = 1 << 27        # the per-clause memo of array defs keeps at most this many result elements
+    COMPRESS_MIN = 1 << 20      # a call or read gathered from its distinct arguments only from this many elements
+
+    @staticmethod
+    def distinct(arrs):
+        """For integer arrays `arrs` (broadcastable): each one's distinct values `u`, each on an axis of its own
+        (`(1, .., len(u), .., 1)`), and where each element of it sits in them (`inv`, its own shape); `None` unless
+        their combinations are far fewer than the broadcast elements (a window `j = p + i` of `T` positions has about
+        `T` values, broadcast over `T x BT`)."""
+        shp = np.broadcast_shapes(*[np.shape(a) for a in arrs])
+        full = int(np.prod(shp, dtype=np.int64))
+        if full < Evaluator.COMPRESS_MIN:
+            return None
+        us, invs = [], []
+        for a in arrs:
+            a = np.asarray(a)
+            if a.dtype.kind not in "iu":
+                return None
+            u, inv = np.unique(a, return_inverse=True)
+            us.append(u)
+            invs.append(inv.reshape(a.shape))
+        small = int(np.prod([len(u) for u in us], dtype=np.int64))
+        if 8 * small > full:
+            return None
+        m = len(arrs)
+        axes = [u.reshape([len(u) if i == k else 1 for i in range(m)]) for k, u in enumerate(us)]
+        return axes, invs, shp
+
+    def call_compressed(self, d, vals):
+        """A def of integer arguments broadcast over many more elements than their distinct combinations
+        (`domag(j, hv, e)` with `j` a window over every position): evaluated once at each combination of distinct
+        values (a def reads only its arguments and the tensors), then gathered. Kept only when that evaluation noted
+        nothing (no tolerance ratio, branch, or out-of-range read: those of the combinations that do not occur would
+        count); else `None`, the general path."""
+        if isinstance(self.real_var, str) or not vals or not all(isinstance(v, V) for v in vals):
+            return None
+        tk = [v.t if not isinstance(v.t, tuple) else None for v in vals]
+        if any(t not in ("nat", "int") for t in tk) or any(np.ndim(v.ok) for v in vals):
+            return None
+        got = self.distinct([np.asarray(v.a) for v in vals])
+        if got is None:
+            return None
+        axes, invs, shp = got
+        n0, cov0, oob0 = len(self.pend), dict(self.cover), self.oob
+        saved = self.depth
+        self.depth = len(vals)
+        try:
+            env2 = {an: V(ax, t) for (an, at), ax, t in zip(d.args, axes, tk)}
+            r = self.num(d.body, env2)
+        finally:
+            self.depth = saved
+        if len(self.pend) != n0 or self.cover != cov0 or self.oob != oob0 or not isinstance(r, V) \
+                or isinstance(r.t, tuple) or np.asarray(r.a).dtype == object:
+            del self.pend[n0:]
+            self.cover, self.oob = cov0, oob0
+            return None
+        ushape = tuple(len(np.ravel(a)) for a in axes)
+        self.budget(int(np.prod(shp, dtype=np.int64)))
+        a = np.broadcast_to(np.asarray(r.a), ushape)[tuple(invs)]
+        ok = r.ok if np.ndim(r.ok) == 0 else np.broadcast_to(np.asarray(r.ok), ushape)[tuple(invs)]
+        if d.type == "real" and r.t != "real":
+            a = np.asarray(a, np.float64)
+        t = "real" if d.type == "real" else r.t
+        self.peak = max(self.peak, int(np.size(a)))
+        return V(a, t, ok)
+
+    def memo_key(self, f, vals):
+        """The memo key of a def call: its name and its arguments' values (shape, dtype, bytes, type, `ok`); `None` when an
+        argument is not a plain value (the real variable of an `exists`, an affine form)."""
+        if isinstance(self.real_var, str) or not all(isinstance(v, V) for v in vals):
+            return None
+        import hashlib
+        h = hashlib.blake2b(digest_size=16)
+        parts = []
+        for v in vals:
+            a = np.ascontiguousarray(np.asarray(v.a))
+            if a.dtype == object:
+                return None
+            h.update(a.tobytes())
+            ok = np.asarray(v.ok)
+            h.update(np.ascontiguousarray(ok).tobytes())
+            t = v.t if not isinstance(v.t, tuple) else v.t[1]
+            parts.append((a.shape, str(a.dtype), "int" if t in ("nat", "int") else t, ok.shape))
+        return (f, tuple(parts), h.digest())
 
     def specnorm(self, e: Call, env) -> V:
         """`specnorm(A, m, n)`: the largest singular value of the `m x n` matrix `A(lead.., a, b)`, once per distinct argument
@@ -733,10 +1103,12 @@ class Evaluator:
             self.oob += int(np.count_nonzero(sel & ~inb))
         return V(vals, ("val", t.dtype), True, raw)
 
-    def read(self, e: Read, env) -> V:
+    def read(self, e: Read, env, block=False):
+        """Tensor `e.tensor`'s elements at `e.index`. With `block`, when the indices have far fewer distinct combinations
+        than elements: `(values at the combinations, where each element sits in them)`, not gathered (`None` else)."""
         t = self.tensors[e.tensor]
         if isinstance(t, Family):
-            return self.read_family(e, env)
+            return None if block else self.read_family(e, env)
         name = f"{t.name}_init" if (e.initial and t.role == "inout") else t.name
         if e.initial and t.role == "out":
             name = f"{t.name}_init"
@@ -746,10 +1118,41 @@ class Evaluator:
         idx = [self.as_number(self.num(i, env)) for i in e.index]
         shape = [const_eval(s, self.params) for s in t.shape]
         strides = self.strides[t.name]
+        got = self.distinct([np.asarray(i.a) for i in idx]) if idx else None
+        if got is not None:
+            # far fewer distinct index combinations than elements (`dO[j, hv, e]` with `j` a window over every
+            # position): the block of distinct combinations read once, then gathered; the out-of-range reads are
+            # counted on the indices as they are, not on the block
+            axes, invs, shp = got
+            self.budget(int(np.prod(shp, dtype=np.int64)))
+            r = self.read_at(t, name, store, axes, shape, strides, count_oob=False)
+            sel = tuple(invs)
+            ushape = tuple(len(np.ravel(a)) for a in axes)
+            inb = True
+            for i, n in zip(idx, shape):
+                ia = np.asarray(i.a, dtype=np.int64)
+                if np.ndim(ia) and (ia.min() < 0 or ia.max() >= n):
+                    inb = inb & (ia >= 0) & (ia < n)
+            if np.ndim(inb):
+                inb = np.broadcast_to(inb, shp)
+                self.oob += int(np.size(inb) - np.count_nonzero(inb))
+            self.peak = max(self.peak, int(np.prod(shp, dtype=np.int64)))
+            blk = V(np.broadcast_to(r.a, ushape), r.t, True,
+                    np.broadcast_to(r.raw, ushape) if r.raw is not None else None)
+            if block:
+                return blk, sel
+            return V(blk.a[sel], r.t, True, blk.raw[sel] if blk.raw is not None else None)
+        if block:
+            return None
+        return self.read_at(t, name, store, [i.a for i in idx], shape, strides)
+
+    def read_at(self, t, name, store, idx, shape, strides, count_oob=True) -> V:
+        """The elements of `name` (tensor `t`) at the index arrays `idx` (broadcast together)."""
+        self.budget(int(np.prod(np.broadcast_shapes(*[np.shape(i) for i in idx]), dtype=np.int64)) if idx else 0)
         off = 0
         inb = True
         for i, n, s in zip(idx, shape, strides):
-            ia = np.asarray(i.a, dtype=np.int64)
+            ia = np.asarray(i, dtype=np.int64)
             inb = inb & (ia >= 0) & (ia < n)
             off = off + np.clip(ia, 0, max(n - 1, 0)) * s
         off = np.asarray(off, dtype=np.int64)
@@ -761,7 +1164,7 @@ class Evaluator:
             vals = store[pos]
             if name in self.raw:
                 raw = self.raw[name][pos]
-        if np.ndim(inb) and not np.all(inb):
+        if count_oob and np.ndim(inb) and not np.all(inb):
             self.oob += int(np.size(inb) - np.count_nonzero(inb))
         return V(vals, ("val", self.params.get(t.dtype, t.dtype)), True, raw)
 
@@ -864,21 +1267,38 @@ class Evaluator:
     CHUNK_ELEMS = 1 << 24
 
     def quant(self, kind, binders, body, env, window=None):
+        if kind == "forall" and len(binders) == 2 and window is None:
+            alt = self.pairwise_alt(binders, body)
+            if alt is not None:
+                return self.quant("forall", alt[0], alt[1], env)
         b = binders[0]
         if kind == "forall" and b.bound is not None and self.depth == 0 and self.real_var is None and window is None:
             # the outermost `forall`: its values in chunks, sized so that no array has more than CHUNK_ELEMS elements
-            # (the first chunk is one value, which measures the arrays the body makes)
+            # (the first chunk is one value, which measures the arrays the body makes). A conjunction, so the verdict
+            # is the same; the ratios, branch notes and out-of-range reads of the chunks add up as those of the whole
+            # range would. (Nested ones are not chunked: smaller arrays would cost the memo and the gathering of
+            # distinct indices more than they save; `--max-elems` bounds the memory instead.)
             nmax = len(self.range_of(b, env)[0])
             if nmax > 1:
-                self.peak = 0
-                out, pos, c = None, 0, 1
+                outer_peak, self.peak = self.peak, 0
+                wit = self.stats.setdefault("_witness", {})
+                out, pos, c, top = None, 0, 1, 0
                 while pos < nmax:
+                    self.budget()
                     stop = min(nmax, pos + c)
+                    had = self.clause in wit
                     r = np.asarray(self.quant(kind, binders, body, env, (pos, stop)))
+                    if self.clause is not None and not had and self.clause in wit and pos:
+                        # a failure found in this chunk: its index of this variable counts from the chunk's start
+                        w = wit[self.clause]
+                        if len(w) > self.depth:
+                            w[self.depth] += pos
                     out = r if out is None else out & r
+                    top = max(top, self.peak)
                     if pos == 0:
                         c = max(1, self.CHUNK_ELEMS // max(self.peak, 1))
                     pos = stop
+                self.peak = max(outer_peak, top)
                 return out
         if b.bound is None and b.dtype.startswith("fn"):
             raise Unsupported("a function-valued quantifier (`exists C : nat -> real`)")
@@ -962,8 +1382,6 @@ class Evaluator:
                     if bad.size and self.clause not in wit:
                         # the failing values of the variables bound so far, outermost first
                         wit[self.clause] = list(reversed(bad[0].tolist()))
-                        if window is not None:
-                            wit[self.clause][0] += window[0]
         finally:
             self.depth -= 1
         return out
@@ -1102,6 +1520,7 @@ class Evaluator:
         """The tightest ratio of a finished clause (None if no comparison of reals was tested)."""
         vals = [float(np.max(a)) for a in self.pend if np.size(a)]
         self.pend = []
+        self._arrmemo, self._arrmemo_size = {}, 0      # the memo of array defs is per clause (it replays the clause's notes)
         return max(vals) if vals else None
 
     def affine_atom(self, op, a, b):

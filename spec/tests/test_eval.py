@@ -357,6 +357,179 @@ except RecursionError:
 checks.append(("a recursive def 20000 levels deep evaluates (bottom-up, no recursion error)", r_deep == 40000))
 checks.append(("`or`: where the right side holds, the left side's bound does not count (no huge ratio)",
                bool(r_or) and (ratio_or is None or ratio_or <= 1)))
+# sums whose bounds vary with other variables (`part(i, j, t) = sum(e < 64 t: ...)`): summed in blocks between the
+# distinct bounds, each block once. The result must equal the direct masked sum, also where the running sums are
+# huge (`dv[0] = 2^60`) and a difference of running sums would lose the small integers (`ps`, whose ranges all start
+# at 0, without it: a sum of 2^60 and 63 small integers rounds by the order of its additions).
+psp = parse(mini + """def ps(t : nat) : real := sum(e < 16 * t: dv[e])
+def psd(t : nat) : real := sum(e < n: if e < 16 * t then dv[e] else 0)
+def rs(a : nat, b : nat) : real := sum(e in a..b: dv[e])
+def rsd(a : nat, b : nat) : real := sum(e < n: if a <= e and e < b then dv[e] else 0)
+def rsp(a : nat, b : nat) : real := sum(e in a..b: dv[e] * dv[e])
+def rspd(a : nat, b : nat) : real := sum(e < n: if a <= e and e < b then dv[e] * dv[e] else 0)
+""")
+_dv = np.array([2.0 ** 60] + [float(k) for k in range(1, 64)])
+_dvbad = _dv.copy(); _dvbad[7] = np.inf
+_used = []
+_orig_ps = Evaluator.prefix_sum
+def _count_ps(self, *a, **k):
+    r = _orig_ps(self, *a, **k)
+    _used.append(r is not None)
+    return r
+Evaluator.prefix_sum = _count_ps
+def _two(fast, slow, dv):
+    ev = Evaluator(psp, {"n": 64}, {"dv": dv}, {"dv": [1]})
+    ev.depth = 2
+    env = {"a": V(np.arange(6), "nat"), "b": V(5 * np.arange(13).reshape(13, 1), "nat"), "t": V(np.arange(5), "nat")}
+    args = [Name("t")] if fast == "ps" else [Name("a"), Name("b")]
+    r1, r2 = ev.call(Call(fast, args), env), ev.call(Call(slow, args), env)
+    ok1 = np.broadcast_to(np.asarray(r1.ok), np.shape(r1.a)); ok2 = np.broadcast_to(np.asarray(r2.ok), np.shape(r2.a))
+    keep = (np.arange(6) >= 1) if fast != "ps" else np.ones(5, bool)     # ranges from 0 include 2^60: order-dependent
+    keep = np.broadcast_to(keep, np.shape(r1.a))
+    return bool(np.all(np.where(keep, r1.a == r2.a, True))) and bool(np.all(ok1 == ok2))
+try:
+    _r_ps, _r_rs, _r_rsp = _two("ps", "psd", np.where(np.arange(64) == 0, 0.0, _dv)), _two("rs", "rsd", _dv), _two("rsp", "rspd", _dv)
+    _r_bad = _two("rs", "rsd", _dvbad)
+    _n_used = sum(_used)
+finally:
+    Evaluator.prefix_sum = _orig_ps
+checks += [
+    ("a sum with a varying upper bound (`sum(e < 16 * t: ...)`) equals the direct masked sum", _r_ps),
+    ("a sum over `a..b` with varying bounds equals the direct masked sum, exactly, beside a 2^60 element", _r_rs and _r_rsp),
+    ("a varying-bound sum is finite (`ok`) exactly where its range avoids a non-finite element", _r_bad),
+    ("the varying-bound sums take the block path", _n_used >= 4),
+]
+# a spread bound `forall k, k2: P(k) and P(k2) -> |g(k) - g(k2)| <= c` (topk_log_softmax's row condition, n^2 for a
+# vocabulary): evaluated as `forall k: P(k) -> |g(k) - min(k2 where P(k2): g(k2))| <= c`, the same verdict
+spp = parse(mini + """def spread(c : real) : prop := forall k < n, k2 < n: finite(dv[k]) and finite(dv[k2]) -> |dv[k] - dv[k2]| <= c
+def spreadlt(c : real) : prop := forall k < n, k2 < n: finite(dv[k]) and finite(dv[k2]) -> |dv[k] - dv[k2]| < c
+def prem(c : real) : prop := spread(c) -> 0 < 1
+""")
+def _spread(dv, fn, c, alt=True):
+    ev = Evaluator(spp, {"n": len(dv)}, {"dv": np.asarray(dv, float)}, {"dv": [1]})
+    if not alt:
+        ev._pairwise = {id(ev.defs[x].body.body): None for x in ("spread", "spreadlt")}
+    r = ev.call(Call(fn, [Num(Fraction(c))]), {})
+    return bool(np.all(r.a if isinstance(r, V) else r)), ev
+_inf = float("inf")
+_cases = [([1.0, 5.0, -2.0, 3.0], 7), ([1.0, 5.0, -2.0, 3.0], Fraction(69999, 10000)), ([1.0, _inf, -2.0, -_inf, 4.0], 6),
+          ([1.0, _inf, -2.0, -_inf, 4.0], 5), ([_inf, -_inf, float("nan")], 0), ([2.0 ** 127, -(2.0 ** 127), 0.0], 2 ** 128),
+          ([2.0 ** 127, -(2.0 ** 127), 0.0], 2 ** 127)]
+_same_all = all(_spread(dv, fn, c)[0] == _spread(dv, fn, c, alt=False)[0] for dv, c in _cases for fn in ("spread", "spreadlt"))
+_took = _spread([1.0, 5.0], "spread", 4)[1]._pairwise
+checks += [
+    ("a spread bound over pairs has the verdict of its min form (at, under and over the bound, with infinities, empty)",
+     _same_all and [_spread(dv, "spread", c)[0] for dv, c in _cases] == [True, False, True, False, True, True, False]),
+    ("the spread bound takes the min form (n evaluations, not n^2)", any(v is not None for v in _took.values())),
+]
+# a sum of a product over a range that varies (`sum(j in p..cend(p): A(p, j) * dO[j])`): the range folded into one
+# factor of the contraction; equal to the direct masked sum, `ok` exactly where its range reads no non-finite element
+msp = parse(mini + """def wv(p : nat, j : nat) : real := (p + 1) * (j + 2)
+def ms(p : nat) : real := sum(j in p..min(p + 3, 8): wv(p, j) * dv[j])
+def msd(p : nat) : real := sum(j < n: if p <= j and j < min(p + 3, 8) then wv(p, j) * dv[j] else 0)
+def wq(p : nat, q : nat, j : nat) : real := (p + q + 1) * (j + 2)
+def mq(p : nat, q : nat) : real := sum(j in p..min(p + 3, 8): wq(p, q, j) * dv[j])
+def mqd(p : nat, q : nat) : real := sum(j < n: if p <= j and j < min(p + 3, 8) then wq(p, q, j) * dv[j] else 0)
+def winf(p : nat, j : nat) : real := if 8 <= j then exp(2000) else (p + 1) * (j + 2)
+def mi(p : nat) : real := sum(j in p..min(p + 3, 8): dv[j] * winf(p, j))
+def mid(p : nat) : real := sum(j < n: if p <= j and j < min(p + 3, 8) then dv[j] * winf(p, j) else 0)
+""")
+_mused = []
+_orig_sp = Evaluator.sum_product
+def _count_sp(self, fa, fb, valid):
+    r = _orig_sp(self, fa, fb, valid)
+    _mused.append(r is not None and not bool(np.all(valid)))
+    return r
+Evaluator.sum_product = _count_sp
+def _msum(dv, f="ms", fd="msd"):
+    ev = Evaluator(msp, {"n": 12}, {"dv": dv}, {"dv": [1]})
+    if f == "mq":       # two outer variables: the range (by `p`) folds into `dv[j]`, the smaller array
+        ev.depth = 2
+        env, args = {"p": V(np.arange(10).reshape(10, 1), "nat"), "q": V(np.arange(4), "nat")}, [Name("p"), Name("q")]
+    else:
+        ev.depth = 1
+        env, args = {"p": V(np.arange(10), "nat")}, [Name("p")]
+    r1, r2 = ev.call(Call(f, args), env), ev.call(Call(fd, args), env)
+    o1 = np.broadcast_to(np.asarray(r1.ok), np.shape(r1.a)); o2 = np.broadcast_to(np.asarray(r2.ok), np.shape(r2.a))
+    return bool(np.all(r1.a == r2.a)) and bool(np.all(o1 == o2)), o1
+try:
+    _m1, _ = _msum(np.arange(12, dtype=float) - 5)
+    _dvi = np.arange(12, dtype=float); _dvi[7] = np.inf
+    _m2, _o2 = _msum(_dvi)
+    _dv9 = np.arange(12, dtype=float); _dv9[9] = np.inf          # read only outside every range
+    _m3, _o3 = _msum(_dv9)
+    _m4, _ = _msum(np.arange(12, dtype=float) - 5, "mq", "mqd")
+    _m5, _ = _msum(np.arange(12, dtype=float) - 5, "mi", "mid")
+finally:
+    Evaluator.sum_product = _orig_sp
+checks += [
+    ("a sum of a product over a varying range (`j in p..min(p + 3, 8)`) equals the direct masked sum", _m1),
+    ("... and is finite (`ok`) exactly where its range avoids a non-finite element",
+     _m2 and list(_o2) == [True] * 5 + [False] * 3 + [True] * 2),
+    ("... and a non-finite element read only outside every range does not count (`ok` everywhere)",
+     _m3 and bool(np.all(_o3))),
+    ("... the range folded into the second factor (two outer variables) equals the direct masked sum", _m4),
+    ("... an infinite factor outside the range is masked, not multiplied by 0 (no `nan`)", _m5),
+    ("the varying-range product takes the masked contraction", any(_mused)),
+]
+# reads and def calls broadcast over a window (`dO[j, hv, e]`, `j in p..cend(p)`): gathered from their distinct
+# index combinations. Same values, `ok`, out-of-range count and branch notes as the plain evaluation, also with the
+# window running past the end (out-of-range reads) and with a def whose `if` notes a branch (not compressed)
+cps = parse(mini + """def dm(j : nat, c : nat) : real := liftmag(bf16, dv[j]) * (c + 1)
+def dc(j : nat) : real := if j < 5 then dv[j] else 0
+def win(p : nat, c : nat) : real := sum(j in p..p + 16: dm(min(j, n - 1), c) * dv[j] + dc(j) + liftmag(bf16, dv[j]) + (if liftmag(bf16, dv[j]) < 2^-130 then 1000 else 0))
+""")
+def _cwin(compress):
+    old = Evaluator.COMPRESS_MIN
+    Evaluator.COMPRESS_MIN = 0 if compress else 1 << 60
+    used = []
+    oc, orr = Evaluator.call_compressed, Evaluator.distinct
+    def cc(self, d, vals):
+        r = oc(self, d, vals); used.append(("call", d.name, r is not None)); return r
+    Evaluator.call_compressed = cc
+    try:
+        dvv = np.linspace(-3, 3, 64); dvv[10] = 0.0; dvv[11] = 1e-40
+        ev = Evaluator(cps, {"n": 64}, {"dv": dvv}, {"dv": [1]})
+        ev.clause = "win"
+        ev.depth = 2
+        env = {"p": V(np.arange(64).reshape(64, 1), "nat"), "c": V(np.arange(4), "nat")}
+        r = ev.call(Call("win", [Name("p"), Name("c")]), env)
+        return np.asarray(r.a), np.broadcast_to(np.asarray(r.ok), np.shape(r.a)), ev.oob, dict(ev.cover), used
+    finally:
+        Evaluator.COMPRESS_MIN = old
+        Evaluator.call_compressed = oc
+_cw1, _cw0 = _cwin(True), _cwin(False)
+checks += [
+    ("a read / def call gathered from its distinct index combinations: the same values, `ok`, out-of-range count, "
+     "branch notes", bool(np.array_equal(_cw1[0], _cw0[0])) and bool(np.array_equal(_cw1[1], _cw0[1]))
+     and _cw1[2] == _cw0[2] > 0 and _cw1[3] == _cw0[3]),
+    ("... `dm` is gathered; `dc` (its `if` notes a branch) is evaluated plainly",
+     ("call", "dm", True) in _cw1[4] and ("call", "dc", True) not in _cw1[4]),
+]
+# a `forall` evaluated in chunks (no array past CHUNK_ELEMS): the same verdict, and the failure reported
+# at its real indices (`p` counted from 0, not from its chunk's start)
+chp = parse(mini + """ensure nest : forall p < n: forall q < 8: dv[p] + q < 69.5
+ensure nest_ok : forall p < n: forall q < 8: dv[p] + q < 80
+""")
+def _chunked(limit):
+    old = Evaluator.CHUNK_ELEMS
+    Evaluator.CHUNK_ELEMS = limit
+    try:
+        ev = Evaluator(chp, {"n": 64}, {"dv": np.arange(64, dtype=float)}, {"dv": [1]})
+        out = []
+        for c in chp.clauses:
+            ev.clause = c.name
+            out.append(bool(np.all(ev.prop(c.body, {}))))
+        return out, ev.stats.get("_witness", {}).get("nest")
+    finally:
+        Evaluator.CHUNK_ELEMS = old
+_ch_big, _ch_small = _chunked(1 << 24), _chunked(4)
+_w = _ch_small[1]
+checks += [
+    ("`forall`s in chunks of 4 elements: the same verdicts", _ch_big[0] == _ch_small[0] == [False, True]),
+    ("... and the reported failure is a real one, at its absolute indices",
+     _w is not None and len(_w) >= 2 and 0 <= _w[0] < 64 and 0 <= _w[1] < 8 and _w[0] + _w[1] >= 70),
+]
 _t = emit(parse(mini + "writes dv[f] for f < n\n"), "")
 checks.append(("the writes set binds its own `e` and the user's `f`", "{e | ∃ f, f < d.n ∧ e = dvIdx d f}" in _t))
 
@@ -554,7 +727,7 @@ import io, contextlib
 from tvaspec import gpu as _gpu
 _ran = []
 _old = (_gpu.load_kernel, _gpu.run_one)
-_gpu.load_kernel, _gpu.run_one = (lambda *a: None), (lambda spec, k, ins, rng, torch: _ran.append(ins.name) or True)
+_gpu.load_kernel, _gpu.run_one = (lambda *a: None), (lambda spec, k, ins, rng, torch, budget=None: _ran.append(ins.name) or True)
 _buf = io.StringIO()
 with contextlib.redirect_stdout(_buf):
     _gpu.run_tests(sp12, "", None, 0, 1)
@@ -681,6 +854,66 @@ checks += [
      "ident := fun i => (i : Nat)" in text15 and "ident := fun i => (((2 * i) / 2) : Nat)" in text15
      and "ident := fun i => ((i + (0 * 4)) : Nat)" in text15),
 ]
+
+# the test's budget: an instance whose check would make an array past --max-elems, or take past --max-seconds, is
+# reported as not tested (`TooLarge`), not as failing; the other runs are counted as before
+from tvaspec.evalnp import TooLarge                     # noqa: E402
+bgp = parse(mini + "def big(k : nat) : real := sum(e < 4096: e * k)\n")
+def _budget(elems=None, past=False, k=V(np.arange(64), "nat")):
+    ev = Evaluator(bgp, {"n": 1}, {}, {})
+    ev.max_elems = elems
+    ev.deadline = (0.0 if past else None)
+    ev.depth = 1
+    try:
+        ev.call(Call("big", [Name("k")]), {"k": k})
+        return "ran"
+    except TooLarge:
+        return "too large"
+import io, contextlib                                    # noqa: E402
+_old = (_gpu.load_kernel, _gpu.run_one)
+def _raise(spec, k, ins, rng, torch, budget=None):
+    if ins.name == "b":
+        raise TooLarge("an array of 1e+12 elements")
+    if ins.name == "c":
+        raise torch.OutOfMemoryError("CUDA out of memory. Tried to allocate 32.00 GiB")
+    return True
+_gpu.load_kernel, _gpu.run_one = (lambda *a: None), _raise
+_buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(_buf):
+        _rc = _gpu.run_tests(parse(mini + "instance a { n = 1 }\ninstance b { n = 2 }\ninstance c { n = 3 }\n"), "", None, 0, 1)
+finally:
+    _gpu.load_kernel, _gpu.run_one = _old
+checks += [
+    ("an array past --max-elems stops the check (TooLarge); a small one runs",
+     _budget(elems=1000) == "too large" and _budget(elems=1 << 20) == "ran" and _budget() == "ran"),
+    ("past --max-seconds the check stops (TooLarge)", _budget(past=True) == "too large"),
+    ("a run past the budget, or too large for the GPU, is reported not tested, not failing (exit 0, counted)",
+     _rc == 0 and "NOT TESTED: the check is too large" in _buf.getvalue()
+     and "3 of 3 runs meet the spec (2 of them not fully tested" in _buf.getvalue()
+     and "does not fit in the GPU's memory" in _buf.getvalue()),
+]
+
+# --mem-limit-gb: each instance in its own process under a memory limit; one killed past it (137) is not tested,
+# one that fails (1) fails, one that passes (0) passes
+import subprocess as _sp                                 # noqa: E402
+class _P:
+    def __init__(self, rc, out): self.returncode, self.stdout = rc, out
+_rcs = {"a": _P(0, "== instance a\n   ok (kernel 1 ms)\nPASS: 1 of 1 runs meet the spec\n"),
+        "b": _P(137, "== instance b\n"),
+        "c": _P(1, "== instance c\n   FAILS (kernel 1 ms)\nFAIL: 0 of 1 runs meet the spec\n")}
+_old_run = _sp.run
+_sp.run = lambda cmd, **kw: _rcs[cmd[cmd.index("--instance") + 1]]
+_buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(_buf):
+        _rc2 = _gpu.run_tests(parse(mini + "instance a { n = 1 }\ninstance b { n = 2 }\ninstance c { n = 3 }\n"), "",
+                              None, 0, 1, 1 << 28, 600, 4, "spec.tvs")
+finally:
+    _sp.run = _old_run
+checks.append(("--mem-limit-gb: a killed instance is not tested, a failing one fails, the summary counts both",
+               _rc2 == 1 and "stopped past the memory limit (4 GB)" in _buf.getvalue()
+               and "FAIL: 2 of 3 runs meet the spec (1 of them not fully tested" in _buf.getvalue()))
 
 bad = [name for name, ok in checks if not ok]
 for name, ok in checks:

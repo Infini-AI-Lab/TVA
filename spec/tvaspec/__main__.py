@@ -27,6 +27,14 @@ def main(argv=None) -> int:
     t.add_argument("--instance", action="append", help="only these instances")
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--trials", type=int, default=1, help="random inputs per instance")
+    t.add_argument("--max-elems", type=int, default=None,
+                   help="an instance whose check makes an array past this many elements is not tested "
+                        "(default 2^28; 0: no limit)")
+    t.add_argument("--max-seconds", type=float, default=None,
+                   help="an instance whose check takes longer is not tested (default 600; 0: no limit)")
+    t.add_argument("--mem-limit-gb", type=float, default=0,
+                   help="run each instance in a process of its own under this memory limit (systemd-run --user); "
+                        "one stopped past it is not tested (default: off)")
     args = ap.parse_args(argv)
     try:
         path = os.path.join(args.dir, "spec.tvs") if args.cmd == "folder" else args.spec
@@ -55,7 +63,11 @@ def main(argv=None) -> int:
             from .lean import emit
             emit(spec, "")          # the same checks as `lean`: names, types, conditions
             from .gpu import run_tests
-            return run_tests(spec, here, args.instance, args.seed, args.trials)
+            from .gpu import MAX_ELEMS, MAX_SECONDS
+            return run_tests(spec, here, args.instance, args.seed, args.trials,
+                             MAX_ELEMS if args.max_elems is None else args.max_elems,
+                             MAX_SECONDS if args.max_seconds is None else args.max_seconds,
+                             args.mem_limit_gb, os.path.abspath(path))
     except SpecError as e:
         print(f"{getattr(args, 'spec', None) or args.dir}: {e}", file=sys.stderr)
         return 1
