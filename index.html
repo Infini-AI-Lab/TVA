@@ -229,6 +229,7 @@
   <div class="toc-group"><div class="toc-part">Part 2 · TVA</div><ul>
     <li><a href="#what-tva-is">What TVA is</a></li>
     <li><a href="#stating-a-claim">Stating a claim</a></li>
+    <li><a href="#testing-a-claim-on-the-gpu">Testing a claim on the GPU</a></li>
     <li><a href="#from-triton-source-to-a-lean-model">From Triton source to a Lean model</a></li>
   </ul></div>
   <div class="toc-group"><div class="toc-part">Part 3 · Semantics and trust</div><ul>
@@ -376,6 +377,51 @@ and checks the same spec on what it leaves.
 <strong>Who writes specs.</strong> TVA is for whoever knows what a kernel must do: its developer, and more and
 more the coding agent that wrote or changed it. That author states the promise once, in a few lines;
 other agents prove it. TVA does not infer intent from a reference implementation: the spec is the intent.
+</p>
+
+<h2 id="testing-a-claim-on-the-gpu">Testing a claim on the GPU</h2>
+<p>
+A proof can take an agent hours. A wrong spec (a tolerance too tight, an index off by one, an assumption the host
+never meets) makes the claim false, and no amount of proving will close it. So before anyone proves anything,
+<code>tva-spec test</code> checks the spec against the real kernel, in seconds to minutes.
+</p>
+<p>
+<strong>What it runs.</strong> For each <code>instance</code> of the spec, the test allocates every tensor with a
+guard band of sentinel bytes on both sides, fills the inputs (with the spec's <code>gen</code> hints where it
+gives them, e.g. the test distributions of the upstream repo), checks the <code>assume</code> clauses on them, and
+launches the kernel directly on the H200.
+</p>
+<p>
+<strong>What it checks.</strong> Every <code>ensure</code> clause is evaluated on what the launch left, exactly as
+the claim states it: sums, bounds and roundings in float64 numpy on the CPU, at every output element. The
+evaluator implements the same spec language the Lean claim is generated from, and its regression suite (222
+checks) compares the two. The test also checks the frame: every byte the <code>writes</code> clause does not
+allow, sentinels included, must be unchanged. It reports how close each bound came and which branches the inputs
+never exercised:
+</p>
+<pre><code>== instance setup_gdn_g: varlen=0, useG=1, B=2, T=1024, H=6, HV=6, K=256, V=512, BT=64, ...
+   ensure dv_bound: ok, tightest bound used 0.866 of its tolerance
+   ensure dv_bound: line 66: the `then` branch was never taken (the test did not exercise it; see `gen`)
+   ok (kernel 428.5 ms incl. compile)</code></pre>
+<p><small>
+(<code>chunk_bwd_dv_local_bf16</code>, one of the fla gated-delta-rule kernels; the time includes Triton's compile.)</small>
+</p>
+<p>
+<strong>A test is not a proof.</strong> The test samples a few launches with a few inputs; the proof covers every
+launch the claim admits and every input. Nothing the test does is trusted: a claim is verified only by its
+proof. The test is the cheap first filter that keeps agents from spending hours on a spec that is wrong.
+</p>
+<p>
+<strong>Benchmark-sized instances.</strong> A claim's instances are the launches the upstream code really makes,
+including its benchmarks: attention at 16K tokens, a 1M-token context. The kernel runs in milliseconds, but
+checking the exact math there takes 10<sup>11</sup> to 10<sup>13</sup> operations on the CPU. The evaluator
+avoids repeated work: it reuses a definition's value for the same arguments, contracts sums of products instead of
+building them, reads a window over every position once per distinct index, and evaluates a recursive error bound
+one level at a time over all outputs. What still does not fit gets a budget: an instance whose check would build
+an array past 2<sup>28</sup> elements, run past 10 minutes, or not fit in GPU memory is reported
+<em>not tested</em> and counted apart, never as a pass or a failure. On the 81 current true claims, the test
+runs 1,286 instances (88 more are marked <code>notest</code>): 1,184 are fully checked and pass, and 102,
+all benchmark-sized, are past the budget.
 </p>
 
 <h2 id="from-triton-source-to-a-lean-model">From Triton source to a Lean model</h2>
